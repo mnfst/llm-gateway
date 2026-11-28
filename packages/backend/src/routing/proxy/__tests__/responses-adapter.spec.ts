@@ -44,6 +44,15 @@ function firstEventData(sse: string, type: string): Record<string, any> | null {
 
 describe('Responses adapter', () => {
   describe('toChatCompletionsRequest', () => {
+    it('maps reasoning.effort to reasoning_effort', () => {
+      expect(
+        toChatCompletionsRequest({ input: 'hi', reasoning: { effort: 'high' } }),
+      ).toHaveProperty('reasoning_effort', 'high');
+      expect(
+        toChatCompletionsRequest({ input: 'hi', reasoning: { summary: 'auto' } }),
+      ).not.toHaveProperty('reasoning_effort');
+    });
+
     it('converts string input, instructions, tools, and max_output_tokens', () => {
       const result = toChatCompletionsRequest({
         model: 'gpt-5',
