@@ -617,6 +617,7 @@ const ConnectionDetail: Component = () => {
   };
 
   const handleRename = async () => {
+    if (renaming()) return;
     const c = conn();
     if (!c) return;
     const newLabel = renameValue().trim();
@@ -643,6 +644,7 @@ const ConnectionDetail: Component = () => {
   };
 
   const handleDisconnect = async () => {
+    if (deletingConnection()) return;
     const c = conn();
     if (!c) return;
     if (!c.is_active && !deleteConfirmMatches()) return;
