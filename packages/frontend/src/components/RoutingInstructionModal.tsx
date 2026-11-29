@@ -159,6 +159,7 @@ const RoutingInstructionModal: Component<Props> = (props) => {
               keyPrefix={apiKeyData()?.keyPrefix ?? null}
               baseUrl={baseUrl()}
               platform={agentPlatform()}
+              agentName={props.agentName}
             />
           </Show>
 

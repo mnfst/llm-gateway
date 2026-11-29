@@ -39,6 +39,7 @@ interface ModelRow {
   input_price: string;
   output_price: string;
   price_estimated: boolean;
+  runtime_context_window?: number;
 }
 
 const ESTIMATED_PRICE_TOOLTIP = 'Estimated price. This may not be accurate.';
@@ -58,6 +59,7 @@ const toModelRows = (models: CustomProviderModel[] | undefined): ModelRow[] =>
     output_price:
       m.output_price_per_million_tokens != null ? String(m.output_price_per_million_tokens) : '',
     price_estimated: m.price_estimated === true,
+    runtime_context_window: m.runtime_context_window,
   }));
 
 const CustomProviderForm: Component<Props> = (props) => {
@@ -94,6 +96,9 @@ const CustomProviderForm: Component<Props> = (props) => {
   const [editingKey, setEditingKey] = createSignal(false);
   const [rows, setRows] = createSignal<ModelRow[]>(
     props.initialData ? toModelRows(props.initialData.models) : prefillRows(),
+  );
+  const [runtimeContextUrl, setRuntimeContextUrl] = createSignal(
+    props.initialData?.base_url.trim(),
   );
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
@@ -191,6 +196,7 @@ const CustomProviderForm: Component<Props> = (props) => {
         setProbeError('Server returned no models');
         return;
       }
+      setRuntimeContextUrl(url);
       setRows(toModelRows(models));
     } catch (e) {
       setProbeError(e instanceof Error ? e.message : 'Probe failed');
@@ -205,7 +211,18 @@ const CustomProviderForm: Component<Props> = (props) => {
     value: string,
   ) => {
     setRows((prev) =>
-      prev.map((r, i) => (i === index ? { ...r, [field]: value, price_estimated: false } : r)),
+      prev.map((row, i) =>
+        i === index
+          ? {
+              ...row,
+              [field]: value,
+              price_estimated: false,
+              ...(field === 'model_name' && value.trim() !== row.model_name.trim()
+                ? { runtime_context_window: undefined }
+                : {}),
+            }
+          : row,
+      ),
     );
   };
 
@@ -225,6 +242,11 @@ const CustomProviderForm: Component<Props> = (props) => {
   const buildModels = (): CustomProviderModel[] =>
     validModels().map((r) => ({
       model_name: r.model_name.trim(),
+      ...(r.runtime_context_window != null &&
+      apiKind() === 'openai' &&
+      baseUrl().trim() === runtimeContextUrl()
+        ? { runtime_context_window: r.runtime_context_window }
+        : {}),
       ...(r.input_price !== ''
         ? { input_price_per_million_tokens: parsePrice(r.input_price) }
         : {}),

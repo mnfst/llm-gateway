@@ -328,6 +328,7 @@ const Settings: Component = () => {
               baseUrl={baseUrl()}
               hideFullKey
               platform={currentPlatform()}
+              agentName={agentName()}
             />
           </div>
         </Show>

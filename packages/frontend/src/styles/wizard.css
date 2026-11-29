@@ -761,6 +761,33 @@
   padding: 0;
 }
 
+.opencode-setup__model {
+  max-width: 20rem;
+  margin-bottom: 12px;
+}
+
+.opencode-setup__model .custom-select,
+.opencode-setup__model .custom-select__trigger {
+  width: 100%;
+}
+
+.opencode-setup__model .custom-select__value {
+  /* This option contains text only, so use block layout for ellipsis. */
+  display: block !important;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.opencode-setup__model .custom-select__dropdown {
+  width: 100%;
+}
+
+.opencode-setup__model .custom-select__option-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* ── CLI block with eye toggle overlay ────────────── */
 .setup-cli-block {
   position: relative;

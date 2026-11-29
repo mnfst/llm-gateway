@@ -1082,12 +1082,19 @@ describe('ModelDiscoveryService', () => {
         }),
       ];
       providerRepo.find.mockResolvedValue(providers);
-      customProviderRepo.find.mockResolvedValue([makeCustomProvider()]);
+      customProviderRepo.find.mockResolvedValue([
+        makeCustomProvider({
+          models: [
+            { model_name: 'inkling', context_window: 1048576, runtime_context_window: 4096 },
+          ],
+        }),
+      ]);
 
       const result = await service.getModelsForAgent('agent-1');
 
       expect(result).toHaveLength(1);
       expect(result[0].authType).toBe('local');
+      expect(result[0]).toMatchObject({ contextWindow: 4096, contextWindowSource: 'runtime' });
     });
 
     it('should deduplicate duplicate models for the same provider and auth type', async () => {

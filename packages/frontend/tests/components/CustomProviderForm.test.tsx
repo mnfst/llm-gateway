@@ -1636,6 +1636,35 @@ describe("CustomProviderForm — edit mode: extra API key + delete UI branches",
     });
   });
 
+  it.each([
+    { change: "provider name", field: "llama.cpp", value: "Development", expected: 8192 },
+    { change: "endpoint", field: "http://localhost:8080/v1", value: "http://localhost:8081/v1", expected: undefined },
+    { change: "model ID", field: "local-model", value: "new-model", expected: undefined },
+  ])("preserves the runtime context only for the same endpoint and model after editing $change", async ({
+    field,
+    value,
+    expected,
+  }) => {
+    render(() => (
+      <CustomProviderForm
+        agentName="test-agent"
+        onCreated={onCreated}
+        onBack={onBack}
+        initialData={{
+          ...initialData,
+          name: "llama.cpp",
+          base_url: "http://localhost:8080/v1",
+          has_api_key: false,
+          models: [{ model_name: "local-model", runtime_context_window: 8192 }],
+        }}
+      />
+    ));
+    fireEvent.input(screen.getByDisplayValue(field), { target: { value } });
+    fireEvent.click(screen.getByText("Save changes"));
+    await waitFor(() => expect(mockUpdateCustomProvider).toHaveBeenCalledOnce());
+    expect(mockUpdateCustomProvider.mock.calls[0][2].models[0].runtime_context_window).toBe(expected);
+  });
+
   it("closes the confirm modal when the overlay itself is clicked", async () => {
     const { container } = render(() => (
       <CustomProviderForm

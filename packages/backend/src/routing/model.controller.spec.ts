@@ -317,6 +317,25 @@ describe('ModelController', () => {
       expect(result).toEqual([]);
     });
 
+    it('pairs the runtime window with the model ID harnesses can request', async () => {
+      mockDiscoveryService.getModelsForAgent.mockResolvedValue([
+        makeDiscovered({
+          id: 'custom:llama/inkling',
+          provider: 'custom:llama',
+          providerAlias: 'llama.cpp',
+          authType: 'local',
+          contextWindow: 4096,
+          contextWindowSource: 'runtime',
+        }),
+      ]);
+      const result = await controller.getAvailableModels(mockCtx, mockAgentName);
+      expect(result[0]).toMatchObject({
+        public_model_id: 'llama.cpp/inkling',
+        context_window: 4096,
+        runtime_context_window: 4096,
+      });
+    });
+
     it('should map DiscoveredModel fields to response format', async () => {
       mockDiscoveryService.getModelsForAgent.mockResolvedValue([
         makeDiscovered({

@@ -1117,6 +1117,25 @@ describe('CustomProviderService', () => {
       expect(init.redirect).toBe('error');
     });
 
+    it('takes the running llama.cpp context from model metadata', async () => {
+      const { svc } = makeDeps({});
+      global.fetch = jest.fn().mockResolvedValue(
+        jsonResponse({
+          data: [
+            { id: 'inkling', owned_by: 'llamacpp', meta: { n_ctx: 4096, n_ctx_train: 1048576 } },
+            { id: 'unloaded', owned_by: 'llamacpp', meta: { n_ctx_train: 1048576 } },
+            { id: 'other', owned_by: 'other', meta: { n_ctx: 8192 } },
+          ],
+        }),
+      ) as unknown as typeof fetch;
+
+      await expect(svc.probeModels('http://host.docker.internal:8080/v1')).resolves.toEqual([
+        { model_name: 'inkling', runtime_context_window: 4096 },
+        { model_name: 'unloaded' },
+        { model_name: 'other' },
+      ]);
+    });
+
     it('enriches probed models with models.dev pricing when provider name matches', async () => {
       const modelsDevSync = {
         lookupCustomProviderModel: jest.fn().mockReturnValue({

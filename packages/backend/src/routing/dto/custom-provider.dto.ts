@@ -3,6 +3,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsNumber,
+  IsInt,
   IsArray,
   ValidateNested,
   Matches,
@@ -13,6 +14,7 @@ import {
   IsUrl,
   IsIn,
   Min,
+  Max,
   IsBoolean,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
@@ -70,6 +72,12 @@ export class CustomProviderModelDto {
   @Min(1)
   @Type(() => Number)
   context_window?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  runtime_context_window?: number;
 
   @IsOptional()
   @IsBoolean()
