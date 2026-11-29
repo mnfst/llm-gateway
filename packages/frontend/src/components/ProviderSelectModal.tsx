@@ -28,7 +28,7 @@ const ProviderSelectModal: Component<Props> = (props) => {
     >
       <div
         class="modal-card"
-        style="max-width: 480px; padding: 0; max-height: calc(100vh - 64px); overflow-y: auto;"
+        style="max-width: 480px; padding: 0; max-height: calc(100vh - 64px); overflow-x: hidden; overflow-y: auto;"
         role="dialog"
         aria-modal="true"
         aria-labelledby="provider-modal-title"
