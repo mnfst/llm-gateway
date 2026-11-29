@@ -1782,15 +1782,21 @@ describe('ConnectionDetail (analytics)', () => {
     expect(screen.getByText('Disconnect')).toBeDefined();
   });
 
-  it('closes the manage modal when Escape is pressed on the overlay', async () => {
+  it('moves focus into Manage, wraps Tab, and restores focus after Escape', async () => {
     render(() => <ConnectionDetail />);
-    await openManageModal();
-    expect(screen.getByText('Connection name')).toBeDefined();
+    const trigger = await screen.findByRole('button', { name: 'Manage' });
+    trigger.focus();
+    fireEvent.click(trigger);
 
-    const overlay = document.querySelector('.modal-overlay') as HTMLElement;
-    fireEvent.keyDown(overlay, { key: 'Escape' });
+    const close = await screen.findByRole('button', { name: 'Close' });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+    const done = screen.getByRole('button', { name: 'Done' });
+    expect(document.activeElement).toBe(done);
+    fireEvent.keyDown(done, { key: 'Escape' });
 
-    await waitFor(() => expect(screen.queryByText('Connection name')).toBeNull());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 
   it('renders the subscription connection-info copy for an active subscription', async () => {
