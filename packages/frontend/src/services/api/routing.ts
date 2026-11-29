@@ -366,6 +366,8 @@ export interface AvailableModel {
   /** Per-request USD cost for per-request subscriptions (e.g. OpenCode Go). */
   cost_per_request?: number | null;
   context_window: number;
+  public_model_id?: string;
+  runtime_context_window?: number;
   capability_reasoning: boolean;
   capability_code: boolean;
   capabilities?: ModelCapability[];
@@ -467,6 +469,7 @@ export interface CustomProviderModel {
   input_price_per_million_tokens?: number;
   output_price_per_million_tokens?: number;
   context_window?: number;
+  runtime_context_window?: number;
   price_estimated?: boolean;
 }
 

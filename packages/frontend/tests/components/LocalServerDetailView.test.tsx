@@ -108,7 +108,9 @@ describe('LocalServerDetailView', () => {
   });
 
   it('creates a custom provider via createCustomProvider on Connect with zero pricing', async () => {
-    mockProbe.mockResolvedValue({ models: [{ model_name: 'single' }] });
+    mockProbe.mockResolvedValue({
+      models: [{ model_name: 'single', runtime_context_window: 4096 }],
+    });
     mockCreate.mockResolvedValue({ id: 'cp-1' });
     const onConnected = vi.fn();
 
@@ -138,6 +140,7 @@ describe('LocalServerDetailView', () => {
         models: [
           {
             model_name: 'single',
+            runtime_context_window: 4096,
             input_price_per_million_tokens: 0,
             output_price_per_million_tokens: 0,
           },
@@ -469,17 +472,29 @@ describe('LocalServerDetailView', () => {
     });
   });
 
-  it('opens in edit mode with pre-selected models and calls updateCustomProvider on save', async () => {
-    mockProbe.mockResolvedValue({
-      models: [{ model_name: 'alpha' }, { model_name: 'beta' }, { model_name: 'gamma' }],
-    });
+  it('saves the refreshed llama.cpp context on the existing connection', async () => {
+    mockProbe
+      .mockResolvedValueOnce({
+        models: [
+          { model_name: 'alpha', runtime_context_window: 4096 },
+          { model_name: 'beta' },
+          { model_name: 'gamma' },
+        ],
+      })
+      .mockResolvedValue({
+        models: [
+          { model_name: 'alpha', runtime_context_window: 8192 },
+          { model_name: 'beta' },
+          { model_name: 'gamma' },
+        ],
+      });
     mockUpdate.mockResolvedValue({});
     const onConnected = vi.fn();
 
     const editData = {
       id: 'cp-42',
-      name: 'LM Studio',
-      base_url: 'http://localhost:1234/v1',
+      name: 'llama.cpp',
+      base_url: 'http://localhost:8080/v1',
       models: [
         { model_name: 'alpha', input_price_per_million_tokens: 0, output_price_per_million_tokens: 0 },
         { model_name: 'beta', input_price_per_million_tokens: 0, output_price_per_million_tokens: 0 },
@@ -489,7 +504,7 @@ describe('LocalServerDetailView', () => {
     const { container } = render(() => (
       <LocalServerDetailView
         agentName="a1"
-        provider={lmsProv}
+        provider={llamacppProv}
         editData={editData}
         onConnected={onConnected}
         onBack={vi.fn()}
@@ -510,12 +525,19 @@ describe('LocalServerDetailView', () => {
       return b as HTMLButtonElement;
     });
 
+    const refreshButton = container.querySelector('[aria-label="Refresh model list"]');
+    expect(refreshButton).not.toBeNull();
+    fireEvent.click(refreshButton!);
+    await waitFor(() => {
+      expect(mockProbe).toHaveBeenCalledTimes(2);
+      expect(saveBtn.disabled).toBe(false);
+    });
     fireEvent.click(saveBtn);
 
     await waitFor(() => {
       expect(mockUpdate).toHaveBeenCalledWith('a1', 'cp-42', {
         models: expect.arrayContaining([
-          expect.objectContaining({ model_name: 'alpha' }),
+          expect.objectContaining({ model_name: 'alpha', runtime_context_window: 8192 }),
           expect.objectContaining({ model_name: 'beta' }),
         ]),
       });

@@ -338,6 +338,34 @@ describe('ProxyController', () => {
     });
   });
 
+  it('exposes the server-reported context on a named llama.cpp model', async () => {
+    modelDiscovery.getModelsForAgent.mockResolvedValue([
+      makeDiscoveredModel({
+        id: 'custom:provider-1/inkling-2-mini-q2',
+        provider: 'custom:provider-1',
+        providerAlias: 'llama-cpp',
+        providerName: 'llama.cpp',
+        authType: 'local',
+        contextWindow: 4096,
+        contextWindowSource: 'runtime',
+      }),
+    ]);
+
+    await expect(controller.models(mockRequest({}) as never)).resolves.toEqual({
+      object: 'list',
+      data: [
+        { id: 'auto', object: 'model', created: 0, owned_by: 'manifest' },
+        {
+          id: 'llama-cpp/inkling-2-mini-q2',
+          object: 'model',
+          created: 0,
+          owned_by: 'llama.cpp',
+          context_length: 4096,
+        },
+      ],
+    });
+  });
+
   it('should expose provider-native route metadata when requested', async () => {
     modelDiscovery.getModelsForAgent.mockResolvedValue([
       makeDiscoveredModel({

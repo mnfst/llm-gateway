@@ -761,6 +761,11 @@
   padding: 0;
 }
 
+.opencode-setup__model {
+  max-width: 20rem;
+  margin-bottom: 12px;
+}
+
 /* ── CLI block with eye toggle overlay ────────────── */
 .setup-cli-block {
   position: relative;

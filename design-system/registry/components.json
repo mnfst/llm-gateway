@@ -2377,6 +2377,14 @@
         "notifications.css"
       ]
     },
+    "opencode-setup": {
+      "classes": [
+        "opencode-setup__model"
+      ],
+      "files": [
+        "wizard.css"
+      ]
+    },
     "output-controls": {
       "classes": [
         "output-controls",
@@ -5114,8 +5122,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 317,
-    "classes": 1703,
+    "blocks": 318,
+    "classes": 1704,
     "canonicalRules": 46,
     "ghostRules": 46
   }

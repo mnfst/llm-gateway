@@ -592,17 +592,26 @@ export class CustomProviderService {
       if (!contentType.includes('application/json')) {
         throw new BadRequestException(classifyProbeError({ url, contentType }).message);
       }
-      const body = (await res.json()) as { data?: { id?: string }[] };
+      const body = (await res.json()) as {
+        data?: { id?: string; owned_by?: string; meta?: { n_ctx?: unknown } }[];
+      };
       const items = body?.data ?? [];
-      const filtered = items.filter(
-        (m): m is { id: string } =>
-          typeof m.id === 'string' && m.id.length > 0 && !isEmbeddingModel(m.id),
-      );
-      return this.enrichCustomProviderModels(
-        providerName,
-        filtered.map((m) => ({ model_name: m.id })),
-        { defaultContextWindow: false },
-      );
+      const models: CustomProviderModel[] = [];
+      for (const item of items) {
+        if (typeof item.id !== 'string' || !item.id || isEmbeddingModel(item.id)) continue;
+        const model: CustomProviderModel = { model_name: item.id };
+        const context = item.meta?.n_ctx;
+        if (
+          item.owned_by === 'llamacpp' &&
+          typeof context === 'number' &&
+          Number.isSafeInteger(context) &&
+          context > 0
+        ) {
+          model.runtime_context_window = context;
+        }
+        models.push(model);
+      }
+      return this.enrichCustomProviderModels(providerName, models, { defaultContextWindow: false });
     } catch (err) {
       if (err instanceof BadRequestException) throw err;
       throw new BadRequestException(classifyProbeError({ url, error: err as Error }).message);
@@ -688,6 +697,9 @@ export class CustomProviderService {
       if (inputPrice !== undefined) enriched.input_price_per_million_tokens = inputPrice;
       if (outputPrice !== undefined) enriched.output_price_per_million_tokens = outputPrice;
       if (contextWindow !== undefined) enriched.context_window = contextWindow;
+      if (model.runtime_context_window != null) {
+        enriched.runtime_context_window = model.runtime_context_window;
+      }
       if (priceEstimated) enriched.price_estimated = true;
       return enriched;
     });

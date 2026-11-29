@@ -6,6 +6,8 @@ export interface CustomProviderModel {
   input_price_per_million_tokens?: number;
   output_price_per_million_tokens?: number;
   context_window?: number;
+  /** Actual context capacity reported by the running local server. */
+  runtime_context_window?: number;
   price_estimated?: boolean;
 }
 

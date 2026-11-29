@@ -96,7 +96,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (317 BEM blocks, 1703 classes)
+## Blocks (318 BEM blocks, 1704 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -273,6 +273,7 @@ notif-table (notifications.css): notif-table notif-table--flush notif-table__act
 notification-modal (notifications.css): notification-modal__select
 notification-rule (notifications.css): notification-rule__delete notification-rule__edit
 notification-toggle (notifications.css): notification-toggle notification-toggle__slider
+opencode-setup (wizard.css): opencode-setup__model
 output-controls (routing.css): output-controls output-controls--compact output-controls__field output-controls__label output-controls__segment output-controls__segment--active output-controls__segments
 overview (agents.css): overview__platform-icon
 overview-split (analytics-overview.css): overview-split
