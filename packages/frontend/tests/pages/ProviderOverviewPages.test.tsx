@@ -1386,6 +1386,12 @@ describe('ConnectionDetail (analytics)', () => {
     apiMocks.getGlobalProviders.mockResolvedValue({
       providers: [
         {
+          provider: 'custom:cp-retired-alias',
+          display_name: 'llama-cpp',
+          auth_type: 'local',
+          connections: [{ id: 'conn-retired-alias', is_active: false }],
+        },
+        {
           provider: 'custom:cp-llama',
           display_name: 'llama.cpp',
           auth_type: 'local',

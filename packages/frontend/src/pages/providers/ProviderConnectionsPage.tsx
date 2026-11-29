@@ -389,12 +389,12 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
   const hasUsage = (summary: TenantProviderSummary) =>
     summary.consumption_tokens > 0 || summary.consumption_messages > 0;
 
+  const connectionProviderName = (summary: TenantProviderSummary) =>
+    summary.display_name ?? providerDisplayName(summary.provider, customProviders() ?? []);
+
   const localServerTileId = (summary: TenantProviderSummary) => {
     if (summary.auth_type !== 'local' || !summary.provider.startsWith('custom:')) return undefined;
-    const name =
-      summary.display_name ?? customProviderName(summary.provider, customProviders() ?? []);
-    if (!name) return undefined;
-    const normalizedName = normalizeProviderName(name);
+    const normalizedName = normalizeProviderName(connectionProviderName(summary));
     return PROVIDERS.find(
       (provider) =>
         provider.defaultLocalPort && normalizeProviderName(provider.name) === normalizedName,
@@ -402,11 +402,13 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
   };
 
   const activeLocalServers = createMemo(() => {
-    const providers = new Map<string, string>();
+    const providers = new Map<string, TenantProviderSummary[]>();
     for (const summary of connectedSummaries()) {
       const id = localServerTileId(summary);
       if (id && summary.connections.some((connection) => connection.is_active)) {
-        providers.set(id, summary.provider);
+        const matches = providers.get(id) ?? [];
+        matches.push(summary);
+        providers.set(id, matches);
       }
     }
     return providers;
@@ -429,8 +431,7 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
         rows.push({
           summary,
           connection,
-          name:
-            summary.display_name ?? providerDisplayName(summary.provider, customProviders() ?? []),
+          name: connectionProviderName(summary),
         });
       }
     }
@@ -524,8 +525,14 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
     setShowModal(true);
   };
 
-  const openCatalogProvider = (providerId: string) =>
-    openModal(activeLocalServers().get(providerId) ?? providerId);
+  const openCatalogProvider = (providerId: string) => {
+    const matches = activeLocalServers().get(providerId) ?? [];
+    const canonicalName = standardProviderName(providerId)?.toLowerCase();
+    const saved =
+      matches.find((summary) => connectionProviderName(summary).toLowerCase() === canonicalName) ??
+      matches.slice().sort((a, b) => a.provider.localeCompare(b.provider))[0];
+    openModal(saved?.provider ?? providerId);
+  };
 
   // Deep-link support: visiting a provider page with ?add=true auto-opens the
   // connect modal so onboarding surfaces can route a user straight into adding
@@ -703,7 +710,7 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                             <span style="font-weight: 500;">{row.name}</span>
                             <Show
                               when={
-                                row.summary.auth_type !== 'local' &&
+                                !localServerTileId(row.summary) &&
                                 row.summary.provider.startsWith('custom:')
                               }
                             >

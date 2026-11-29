@@ -815,6 +815,18 @@ describe('provider pages', () => {
             display_name: 'llama.cpp',
             connections: [connection('local-llama', 'My llama.cpp')],
           },
+          {
+            ...localSummary,
+            provider: 'custom:cp-alias',
+            display_name: 'llama-cpp',
+            connections: [connection('local-alias', 'Backup llama.cpp')],
+          },
+          {
+            ...localSummary,
+            provider: 'custom:cp-other',
+            display_name: 'Other local server',
+            connections: [connection('local-other', 'My other server')],
+          },
         ],
       });
       mockGetProviderUsage.mockResolvedValue({
@@ -847,7 +859,9 @@ describe('provider pages', () => {
       expect(within(catalogEntry).getByText('llama.cpp')).toBeDefined();
       expect(within(catalogEntry).getByText('Connected')).toBeDefined();
       expect(screen.queryByText('Old connection')).toBeNull();
-      expect(screen.queryByText('Custom', { exact: true })).toBeNull();
+      const customRow = screen.getByText('Other local server').closest<HTMLElement>('tr')!;
+      expect(within(customRow).getByText('Custom', { exact: true })).toBeDefined();
+      expect(screen.getAllByText('Custom', { exact: true })).toHaveLength(1);
 
       fireEvent.click(edit);
       expect(mockProviderSelectModal).toHaveBeenCalledWith(

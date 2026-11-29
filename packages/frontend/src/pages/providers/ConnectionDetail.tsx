@@ -553,14 +553,15 @@ const ConnectionDetail: Component = () => {
       const { providers } = await getGlobalProviders();
       const normalizedName = normalizeProviderName(name);
       return providers
-        .find(
+        .filter(
           (provider) =>
             provider.auth_type === 'local' &&
             provider.provider.startsWith('custom:') &&
             provider.display_name &&
             normalizeProviderName(provider.display_name) === normalizedName,
         )
-        ?.connections.find((connection) => connection.is_active)?.id;
+        .flatMap((provider) => provider.connections)
+        .find((connection) => connection.is_active)?.id;
     } catch {
       return undefined;
     }
@@ -769,7 +770,7 @@ const ConnectionDetail: Component = () => {
                       </h1>
                     </div>
                     <div class="connection-detail__badges">
-                      <Show when={isCustomProvider() && c.auth_type !== 'local'}>
+                      <Show when={isCustomProvider() && !localProviderDef()}>
                         <span
                           class="connection-detail__badge"
                           style="padding: 2px 8px; border: 1px solid hsl(var(--border)); color: hsl(var(--muted-foreground)); font-size: var(--font-size-xs); font-weight: 500;"
