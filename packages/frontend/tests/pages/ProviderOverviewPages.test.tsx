@@ -1385,6 +1385,22 @@ describe('ConnectionDetail (analytics)', () => {
     await waitFor(() => expect(screen.getByText('Edit custom provider')).toBeDefined());
   });
 
+  it('opens the custom edit form without a harness', async () => {
+    apiMocks.getAgents.mockResolvedValue({ agents: [] });
+    routerState.params = { connectionId: 'conn-custom' };
+    apiMocks.getConnectionDetail.mockResolvedValue({
+      ...connectionDetail,
+      connection: { ...connectionDetail.connection, id: 'conn-custom', provider: 'custom:cp-1' },
+    });
+    render(() => <ConnectionDetail />);
+
+    await screen.findByText('Custom Provider', { selector: 'h1' });
+    fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Edit custom provider' })).toBeDefined();
+    expect(apiMocks.getCustomProviders).toHaveBeenCalledWith('');
+  });
+
   it('opens the active replacement when visiting an old llama.cpp connection', async () => {
     routerState.params = { connectionId: 'conn-old-llama' };
     apiMocks.getConnectionDetail.mockResolvedValue({
@@ -1801,9 +1817,8 @@ describe('ConnectionDetail (analytics)', () => {
   });
 
   it('hides model refresh for a custom provider in the fallback modal', async () => {
-    // No harness → the custom-provider form can't load, so the generic modal
-    // shows. Discovery skips custom providers, so offering refresh would lie.
-    apiMocks.getAgents.mockResolvedValue({ agents: [] });
+    // Missing provider details use the generic modal without discovery.
+    apiMocks.getCustomProviders.mockResolvedValue([]);
     routerState.params = { connectionId: 'conn-custom' };
     apiMocks.getConnectionDetail.mockResolvedValue({
       ...connectionDetail,

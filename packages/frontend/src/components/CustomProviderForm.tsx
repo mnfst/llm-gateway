@@ -109,7 +109,7 @@ const CustomProviderForm: Component<Props> = (props) => {
   // spot through ProviderKeyForm, independently of "Save changes". Local-style
   // providers (LM Studio, Ollama names) keep the single optional key field.
   const [connections, { refetch: refetchConnections }] = createResource(
-    () => (props.initialData ? props.agentName : null),
+    () => (props.initialData && props.agentName ? props.agentName : null),
     // A failed refresh after a key change keeps the list already on screen.
     async (agentName: string, { value }: { value?: RoutingProvider[] }) => {
       try {
@@ -130,6 +130,7 @@ const CustomProviderForm: Component<Props> = (props) => {
   // the key section (fetch failed, or no row for this provider).
   const showKeyField = () =>
     !isEdit() ||
+    !props.agentName ||
     isLocalConnection() ||
     (!!connections.error && !connections.loading) ||
     (loadedConnections() !== undefined && ownConnections().length === 0);

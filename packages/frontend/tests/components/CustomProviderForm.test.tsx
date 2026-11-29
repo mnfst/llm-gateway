@@ -1009,6 +1009,32 @@ describe("CustomProviderForm — edit mode", () => {
     });
   });
 
+  it("edits a workspace provider without looking up harness connections", async () => {
+    render(() => (
+      <CustomProviderForm
+        agentName=""
+        onCreated={onCreated}
+        onBack={onBack}
+        onDeleted={onDeleted}
+        initialData={initialData}
+      />
+    ));
+    expect(await screen.findByLabelText("Current API key (masked)")).toBeDefined();
+    fireEvent.input(screen.getByLabelText("Base URL"), {
+      target: { value: "https://updated.example/v1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() =>
+      expect(mockUpdateCustomProvider).toHaveBeenCalledWith(
+        "",
+        "cp-1",
+        expect.objectContaining({ base_url: "https://updated.example/v1" }),
+      ),
+    );
+    expect(mockGetProviders).not.toHaveBeenCalled();
+  });
+
   it("handles delete error gracefully", async () => {
     mockDeleteCustomProvider.mockRejectedValue(new Error("delete failed"));
 
