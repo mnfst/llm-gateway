@@ -189,17 +189,15 @@ describe('Sidebar — global nav links', () => {
     }
   });
 
-  it('shows the Integrations entries with their New pills', async () => {
+  it('shows the MCP server and CLI links', async () => {
     const { container } = render(() => <Sidebar />);
     await waitFor(() =>
       expect(container.querySelector('a[href="/providers/local"]')).not.toBeNull(),
     );
     const mcp = container.querySelector('a[href="/integrations/mcp"]');
     const cli = container.querySelector('a[href="/integrations/cli"]');
-    expect(mcp?.textContent).toContain('MCP server');
-    expect(cli?.textContent).toContain('CLI');
-    expect(mcp?.querySelector('.sidebar__badge')?.textContent).toBe('New');
-    expect(cli?.querySelector('.sidebar__badge')?.textContent).toBe('New');
+    expect(mcp?.textContent?.trim()).toBe('MCP server');
+    expect(cli?.textContent?.trim()).toBe('CLI');
   });
 });
 
