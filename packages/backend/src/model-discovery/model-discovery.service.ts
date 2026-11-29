@@ -185,7 +185,8 @@ export class ModelDiscoveryService {
       } else if (lowerProvider === 'copilot' && this.copilotTokenService) {
         try {
           apiKey = await this.copilotTokenService.getCopilotToken(apiKey);
-        } catch {
+        } catch (error) {
+          if (options.requireFreshModels) throw error;
           this.logger.warn(
             'Copilot token exchange failed for model discovery — falling back to known models',
           );
