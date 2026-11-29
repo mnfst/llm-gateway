@@ -712,19 +712,18 @@ const ConnectionDetail: Component = () => {
         </div>
       </Show>
       <Show
-        when={!notFound() && !hasError() && detail() && conn()}
+        when={conn()}
         fallback={
           <Show when={!notFound() && !hasError()}>
             <div style="width: 100%; height: 300px; border-radius: var(--radius); background: hsl(var(--muted) / 0.45); animation: skeleton-pulse 1.2s ease-in-out infinite;" />
           </Show>
         }
       >
-        {(() => {
-          const c = conn()!;
+        {(connection) => {
           return (
             <>
               <Title>
-                {providerDisplayName()} / {c.label} | Manifest
+                {providerDisplayName()} / {connection().label} | Manifest
               </Title>
 
               {/* Back link */}
@@ -743,7 +742,7 @@ const ConnectionDetail: Component = () => {
                   <div class="connection-detail__title-row">
                     <div class="connection-detail__title">
                       <span style="display: flex; align-items: center; flex-shrink: 0; width: 32px; height: 32px;">
-                        {providerIcon(provDef()?.id ?? c.provider, 32) ?? (
+                        {providerIcon(provDef()?.id ?? connection().provider, 32) ?? (
                           <span
                             style={{
                               display: 'inline-flex',
@@ -765,7 +764,7 @@ const ConnectionDetail: Component = () => {
                       <h1 class="page-header__title">
                         {providerDisplayName()}
                         <span style="font-size: var(--font-size-sm); font-weight: 400; color: hsl(var(--muted-foreground));">
-                          {c.label}
+                          {connection().label}
                         </span>
                       </h1>
                     </div>
@@ -779,7 +778,7 @@ const ConnectionDetail: Component = () => {
                         </span>
                       </Show>
                       <Show
-                        when={c.is_active}
+                        when={connection().is_active}
                         fallback={
                           <span
                             class="connection-detail__badge"
@@ -803,7 +802,7 @@ const ConnectionDetail: Component = () => {
                       <span style="font-weight: 600; color: hsl(var(--foreground));">
                         Connection name:
                       </span>{' '}
-                      <span style="color: hsl(var(--muted-foreground));">{c.label}</span>
+                      <span style="color: hsl(var(--muted-foreground));">{connection().label}</span>
                     </span>
                     <span>
                       <span style="font-weight: 600; color: hsl(var(--foreground));">Models:</span>{' '}
@@ -814,7 +813,7 @@ const ConnectionDetail: Component = () => {
                         First connection:
                       </span>{' '}
                       <span style="color: hsl(var(--muted-foreground));">
-                        {c.connected_at ? formatTimeAgo(c.connected_at) : '—'}
+                        {connection().connected_at ? formatTimeAgo(connection().connected_at) : '—'}
                       </span>
                     </span>
                     <span>
@@ -822,7 +821,7 @@ const ConnectionDetail: Component = () => {
                         Last used:
                       </span>{' '}
                       <span style="color: hsl(var(--muted-foreground));">
-                        {c.last_used_at ? formatTimeAgo(c.last_used_at) : '—'}
+                        {connection().last_used_at ? formatTimeAgo(connection().last_used_at) : '—'}
                       </span>
                     </span>
                   </div>
@@ -1079,7 +1078,7 @@ const ConnectionDetail: Component = () => {
                                   {msg.model ? (
                                     <>
                                       <span style="display: inline-flex; flex-shrink: 0; position: relative; width: 14px; height: 14px;">
-                                        {providerIcon(msg.provider ?? c.provider, 14)}
+                                        {providerIcon(msg.provider ?? connection().provider, 14)}
                                       </span>
                                       {getModelDisplayName(msg.model)}
                                     </>
@@ -1341,7 +1340,7 @@ const ConnectionDetail: Component = () => {
                           </Show>
                         </div>
 
-                        <Show when={c.is_active}>
+                        <Show when={connection().is_active}>
                           {/* Models */}
                           <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid hsl(var(--border));">
                             <span style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground));">
@@ -1363,9 +1362,9 @@ const ConnectionDetail: Component = () => {
                           {/* Connection info */}
                           <div style="padding: 12px 0; border-top: 1px solid hsl(var(--border)); font-size: var(--font-size-sm); color: hsl(var(--muted-foreground));">
                             Connected via{' '}
-                            {c.auth_type === 'subscription'
-                              ? c.auth_type
-                              : c.auth_type === 'api_key'
+                            {connection().auth_type === 'subscription'
+                              ? connection().auth_type
+                              : connection().auth_type === 'api_key'
                                 ? 'API key'
                                 : 'local server'}
                           </div>
@@ -1389,7 +1388,7 @@ const ConnectionDetail: Component = () => {
                           </div>
                         </Show>
 
-                        <Show when={!c.is_active}>
+                        <Show when={!connection().is_active}>
                           <Show
                             when={showDeleteConfirm()}
                             fallback={
@@ -1441,7 +1440,7 @@ const ConnectionDetail: Component = () => {
                                     handleDisconnect();
                                   }
                                 }}
-                                placeholder={c.label}
+                                placeholder={connection().label}
                               />
                               <div class="connection-delete-confirmation__footer">
                                 <button
@@ -1502,7 +1501,7 @@ const ConnectionDetail: Component = () => {
               </Show>
             </>
           );
-        })()}
+        }}
       </Show>
     </div>
   );
