@@ -113,8 +113,16 @@ describe('CustomProviderController', () => {
       expect(mockCustomProviderService.remove).toHaveBeenCalledWith('tenant-1', 'cp-1', 'user-1');
     });
 
-    it('rejects mutations when there is no owning tenant', () => {
+    it('rejects writes and probes when there is no owning tenant', () => {
+      const body = { base_url: 'https://api.groq.com/v2' };
+      expect(() => controller.probeForWorkspace(noTenant, body)).toThrow(NotFoundException);
+      expect(() => controller.updateForWorkspace(noTenant, 'cp-1', body)).toThrow(
+        NotFoundException,
+      );
       expect(() => controller.removeForWorkspace(noTenant, 'cp-1')).toThrow(NotFoundException);
+
+      expect(mockCustomProviderService.probeModels).not.toHaveBeenCalled();
+      expect(mockCustomProviderService.update).not.toHaveBeenCalled();
       expect(mockCustomProviderService.remove).not.toHaveBeenCalled();
     });
   });
