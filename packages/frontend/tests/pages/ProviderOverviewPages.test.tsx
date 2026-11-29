@@ -1616,6 +1616,25 @@ describe('ConnectionDetail (analytics)', () => {
     expect(apiMocks.getConnectionDetail.mock.calls.length).toBeGreaterThan(1);
   });
 
+  it('submits a rename only once while Enter is pressed repeatedly', async () => {
+    let finishRename!: () => void;
+    apiMocks.renameConnection.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishRename = resolve;
+      }),
+    );
+    render(() => <ConnectionDetail />);
+    const input = await openManageModal();
+    fireEvent.input(input, { target: { value: 'Renamed' } });
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(apiMocks.renameConnection).toHaveBeenCalledTimes(1);
+    finishRename();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('shows an inline error when renaming a connection fails', async () => {
     apiMocks.renameConnection.mockRejectedValueOnce(new Error('rename boom'));
     render(() => <ConnectionDetail />);
@@ -1921,6 +1940,31 @@ describe('ConnectionDetail (analytics)', () => {
 
     await waitFor(() => expect(screen.queryByText('Connection name')).toBeNull());
     expect(apiMocks.disconnectConnection).not.toHaveBeenCalled();
+  });
+
+  it('submits an inactive delete only once while Enter is pressed repeatedly', async () => {
+    apiMocks.getConnectionDetail.mockResolvedValue({
+      ...connectionDetail,
+      connection: { ...connectionDetail.connection, is_active: false },
+    });
+    let finishDelete!: (result: { notifications: string[] }) => void;
+    apiMocks.disconnectConnection.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishDelete = resolve;
+      }),
+    );
+    render(() => <ConnectionDetail />);
+    await openManageModal();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete', exact: true }));
+    const input = screen.getByLabelText('Type the connection name to confirm');
+    fireEvent.input(input, { target: { value: 'Default' } });
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(apiMocks.disconnectConnection).toHaveBeenCalledTimes(1);
+    finishDelete({ notifications: [] });
+    await waitFor(() => expect(routerState.navigate).toHaveBeenCalled());
   });
 
   it('deletes an inactive subscription connection and navigates back on success', async () => {
