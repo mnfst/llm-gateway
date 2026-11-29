@@ -1026,8 +1026,9 @@ describe('ConnectionDetail (analytics)', () => {
       ],
     });
     render(() => <ConnectionDetail />);
-    expect(await screen.findByText('request-')).toBeDefined();
-    expect(screen.queryByText('attempt-')).toBeNull();
+    const requestCell = await screen.findByRole('cell', { name: 'request-' });
+    const rows = requestCell.closest('tbody')!.rows;
+    expect(Array.from(rows, (row) => row.cells[1]?.textContent)).toEqual(['request-', '—']);
   });
 
   it('persists chart range and view selection', async () => {
