@@ -135,6 +135,7 @@ vi.mock('../../src/services/providers.js', () => ({
     { id: 'openai', name: 'OpenAI' },
     { id: 'anthropic', name: 'Anthropic', supportsSubscription: true },
     { id: 'ollama', name: 'Ollama', localOnly: true },
+    { id: 'llamacpp', name: 'llama.cpp', localOnly: true, defaultLocalPort: 8080 },
   ],
 }));
 
@@ -364,7 +365,9 @@ const { MOCK_FREE_PLAN_REQUESTS_PER_MONTH } = vi.hoisted(() => ({
   MOCK_FREE_PLAN_REQUESTS_PER_MONTH: 10_000,
 }));
 
-vi.mock('manifest-shared', () => ({
+vi.mock('manifest-shared', async (importOriginal) => ({
+  normalizeProviderName: (await importOriginal<typeof import('manifest-shared')>())
+    .normalizeProviderName,
   FREE_PLAN_REQUESTS_PER_MONTH: MOCK_FREE_PLAN_REQUESTS_PER_MONTH,
   PLAN_LIMITS: {
     free: { requestsPerMonth: MOCK_FREE_PLAN_REQUESTS_PER_MONTH },
@@ -1364,6 +1367,75 @@ describe('ConnectionDetail (analytics)', () => {
     fireEvent.click(screen.getByText('Manage'));
     // Custom providers open the CustomProviderForm in edit mode
     await waitFor(() => expect(screen.getByText('Edit custom provider')).toBeDefined());
+  });
+
+  it('opens the active replacement when visiting an old llama.cpp connection', async () => {
+    routerState.params = { connectionId: 'conn-old-llama' };
+    apiMocks.getConnectionDetail.mockResolvedValue({
+      ...connectionDetail,
+      connection: {
+        ...connectionDetail.connection,
+        id: 'conn-old-llama',
+        provider: 'llamacpp',
+        auth_type: 'local',
+        label: 'Old llama.cpp',
+        cached_model_count: 0,
+        is_active: false,
+      },
+    });
+    apiMocks.getGlobalProviders.mockResolvedValue({
+      providers: [
+        {
+          provider: 'custom:cp-retired-alias',
+          display_name: 'llama-cpp',
+          auth_type: 'local',
+          connections: [{ id: 'conn-retired-alias', is_active: false }],
+        },
+        {
+          provider: 'custom:cp-llama',
+          display_name: 'llama.cpp',
+          auth_type: 'local',
+          connections: [{ id: 'conn-new-llama', is_active: true }],
+        },
+      ],
+      model_counts: {},
+    });
+
+    render(() => <ConnectionDetail />);
+    await waitFor(() =>
+      expect(routerState.navigate).toHaveBeenCalledWith('/providers/connections/conn-new-llama', {
+        replace: true,
+      }),
+    );
+  });
+
+  it('shows llama.cpp branding and the saved model count for its local connection', async () => {
+    routerState.params = { connectionId: 'conn-new-llama' };
+    const models = [{ model_name: 'inkling-2-mini-local' }];
+    apiMocks.getCustomProviders.mockResolvedValue([{ id: 'cp-llama', name: 'llama.cpp', models }]);
+    apiMocks.getConnectionDetail.mockResolvedValue({
+      ...connectionDetail,
+      connection: {
+        ...connectionDetail.connection,
+        id: 'conn-new-llama',
+        provider: 'custom:cp-llama',
+        auth_type: 'local',
+        cached_model_count: 0,
+      },
+    });
+
+    const { container } = render(() => <ConnectionDetail />);
+    await screen.findByRole('heading', { name: /llama\.cpp/ });
+
+    expect(
+      container.querySelector('.connection-detail__title [data-provider-icon="llamacpp"]'),
+    ).not.toBeNull();
+    expect(screen.getByText('Models:').parentElement?.textContent).toMatch(/Models:\s*1/);
+    expect(screen.queryByText('Custom')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+    expect(screen.getByText(/^1 model$/)).toBeDefined();
+    expect(screen.getByText('Connection name')).toBeDefined();
+    expect(screen.queryByTestId('custom-provider-form')).toBeNull();
   });
 
   const setupCustomConnectionDetail = () => {

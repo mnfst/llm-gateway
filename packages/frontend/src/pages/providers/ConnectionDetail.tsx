@@ -27,7 +27,7 @@ import {
   CONNECTION_SUCCESS_RATE_TOOLTIP,
   CONNECTION_HARNESS_SUCCESS_RATE_TOOLTIP,
 } from '../../services/api/analytics.js';
-import { platformIcon } from 'manifest-shared';
+import { normalizeProviderName, platformIcon } from 'manifest-shared';
 import { PROVIDERS } from '../../services/providers.js';
 import { providerIcon } from '../../components/ProviderIcon.jsx';
 import FilterSelect from '../../components/FilterSelect.jsx';
@@ -37,7 +37,11 @@ import {
   formatTimeAgo,
   customProviderColor,
 } from '../../services/formatters.js';
-import { getAgents, getCustomProviders as fetchCustomProviders } from '../../services/api.js';
+import {
+  getAgents,
+  getCustomProviders as fetchCustomProviders,
+  getGlobalProviders,
+} from '../../services/api.js';
 import {
   renameConnection,
   disconnectConnection,
@@ -155,7 +159,6 @@ const ConnectionDetail: Component = () => {
   );
 
   const conn = () => (detail.error ? null : (detail()?.connection ?? null));
-  const provDef = () => PROVIDERS.find((p) => p.id === conn()?.provider);
   const isCustomProvider = () => conn()?.provider?.startsWith('custom:') ?? false;
 
   // Fetch custom provider name for custom: providers
@@ -177,12 +180,23 @@ const ConnectionDetail: Component = () => {
     },
   );
 
+  const localProviderDef = () => {
+    const custom = customProviderData();
+    if (!custom || conn()?.auth_type !== 'local') return undefined;
+    const name = normalizeProviderName(custom.name);
+    return PROVIDERS.find((p) => p.defaultLocalPort && normalizeProviderName(p.name) === name);
+  };
+  const provDef = () => PROVIDERS.find((p) => p.id === conn()?.provider) ?? localProviderDef();
   const providerDisplayName = () => {
     if (provDef()) return provDef()!.name;
     const cp = customProviderData();
     if (cp) return cp.name;
     return conn()?.provider ?? '';
   };
+  const modelCount = () =>
+    (isCustomProvider() ? customProviderData()?.models?.length : undefined) ??
+    conn()?.cached_model_count ??
+    0;
 
   // Deep links into the Requests log, scoped to THIS connection and the
   // card's current window, so the list matches what the card counted.
@@ -526,6 +540,32 @@ const ConnectionDetail: Component = () => {
   const [showDeleteConfirm, setShowDeleteConfirm] = createSignal(false);
   const [deleteConfirmName, setDeleteConfirmName] = createSignal('');
   const [deletingConnection, setDeletingConnection] = createSignal(false);
+  const inactiveLocalServer = () => {
+    const connection = conn();
+    if (connection?.is_active || connection?.auth_type !== 'local' || isCustomProvider()) {
+      return undefined;
+    }
+    const provider = provDef();
+    return provider?.defaultLocalPort ? provider.name : undefined;
+  };
+  const [activeLocalConnectionId] = createResource(inactiveLocalServer, async (name) => {
+    try {
+      const { providers } = await getGlobalProviders();
+      const normalizedName = normalizeProviderName(name);
+      return providers
+        .filter(
+          (provider) =>
+            provider.auth_type === 'local' &&
+            provider.provider.startsWith('custom:') &&
+            provider.display_name &&
+            normalizeProviderName(provider.display_name) === normalizedName,
+        )
+        .flatMap((provider) => provider.connections)
+        .find((connection) => connection.is_active)?.id;
+    } catch {
+      return undefined;
+    }
+  });
 
   // Only the custom-provider edit form still goes through agent-scoped routes.
   const [agents] = createResource(async () => {
@@ -552,6 +592,14 @@ const ConnectionDetail: Component = () => {
     setShowDeleteConfirm(false);
     setDeleteConfirmName('');
   };
+
+  createEffect(() => {
+    const id = activeLocalConnectionId();
+    if (id && id !== params.connectionId && inactiveLocalServer()) {
+      closeManageModal();
+      navigate(`/providers/connections/${encodeURIComponent(id)}`, { replace: true });
+    }
+  });
 
   const openDeleteConfirm = () => {
     setDeleteConfirmName('');
@@ -695,29 +743,24 @@ const ConnectionDetail: Component = () => {
                   <div class="connection-detail__title-row">
                     <div class="connection-detail__title">
                       <span style="display: flex; align-items: center; flex-shrink: 0; width: 32px; height: 32px;">
-                        <Show
-                          when={providerIcon(c.provider, 32)}
-                          fallback={
-                            <span
-                              style={{
-                                display: 'inline-flex',
-                                'align-items': 'center',
-                                'justify-content': 'center',
-                                width: '32px',
-                                height: '32px',
-                                'border-radius': '8px',
-                                'font-size': '16px',
-                                'font-weight': '700',
-                                color: 'white',
-                                background: customProviderColor(providerDisplayName()),
-                              }}
-                            >
-                              {providerDisplayName().charAt(0).toUpperCase()}
-                            </span>
-                          }
-                        >
-                          {providerIcon(c.provider, 32)}
-                        </Show>
+                        {providerIcon(provDef()?.id ?? c.provider, 32) ?? (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              'align-items': 'center',
+                              'justify-content': 'center',
+                              width: '32px',
+                              height: '32px',
+                              'border-radius': '8px',
+                              'font-size': '16px',
+                              'font-weight': '700',
+                              color: 'white',
+                              background: customProviderColor(providerDisplayName()),
+                            }}
+                          >
+                            {providerDisplayName().charAt(0).toUpperCase()}
+                          </span>
+                        )}
                       </span>
                       <h1 class="page-header__title">
                         {providerDisplayName()}
@@ -727,7 +770,7 @@ const ConnectionDetail: Component = () => {
                       </h1>
                     </div>
                     <div class="connection-detail__badges">
-                      <Show when={isCustomProvider()}>
+                      <Show when={isCustomProvider() && !localProviderDef()}>
                         <span
                           class="connection-detail__badge"
                           style="padding: 2px 8px; border: 1px solid hsl(var(--border)); color: hsl(var(--muted-foreground)); font-size: var(--font-size-xs); font-weight: 500;"
@@ -764,9 +807,7 @@ const ConnectionDetail: Component = () => {
                     </span>
                     <span>
                       <span style="font-weight: 600; color: hsl(var(--foreground));">Models:</span>{' '}
-                      <span style="color: hsl(var(--muted-foreground));">
-                        {c.cached_model_count}
-                      </span>
+                      <span style="color: hsl(var(--muted-foreground));">{modelCount()}</span>
                     </span>
                     <span>
                       <span style="font-weight: 600; color: hsl(var(--foreground));">
@@ -1220,7 +1261,7 @@ const ConnectionDetail: Component = () => {
               {/* Manage connection modal */}
               <Show when={showManageModal()}>
                 <Show
-                  when={isCustomProvider() && customProviderData()}
+                  when={isCustomProvider() && customProviderData() && !localProviderDef()}
                   fallback={
                     <div
                       class="modal-overlay"
@@ -1304,7 +1345,7 @@ const ConnectionDetail: Component = () => {
                           {/* Models */}
                           <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid hsl(var(--border));">
                             <span style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground));">
-                              {c.cached_model_count ?? 0} models
+                              {modelCount()} {modelCount() === 1 ? 'model' : 'models'}
                             </span>
                             {/* Custom provider models are entered by hand; discovery skips them. */}
                             <Show when={!isCustomProvider()}>
