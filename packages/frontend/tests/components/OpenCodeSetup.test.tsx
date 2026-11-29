@@ -100,7 +100,14 @@ describe("OpenCodeSetup", () => {
     ));
 
     expect(screen.getByRole("status").textContent).toContain("Checking connected models");
-    await vi.waitFor(() => expect(container.textContent).toContain('"model": "manifest/auto"'));
+    const copy = container.querySelector(
+      '.setup-cli-block__actions [aria-label="Copy to clipboard"]',
+    );
+    expect(copy).not.toBeNull();
+    fireEvent.click(copy!);
+    await vi.waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(expect.stringContaining('"model": "manifest/auto"')),
+    );
     expect(screen.queryByRole("button", { name: "OpenCode model" })).toBeNull();
   });
 

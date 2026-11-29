@@ -116,8 +116,9 @@ const OpenCodeSetup: Component<Props> = (props) => {
   );
 
   const [modelChoice, setModelChoice] = createSignal<string>();
+  const catalog = () => (availableModels.loading ? [] : (availableModels() ?? []));
   const localModels = createMemo(() =>
-    (availableModels() ?? []).flatMap((model): LocalModel[] => {
+    catalog().flatMap((model): LocalModel[] => {
       const id = model.public_model_id;
       const context = model.runtime_context_window;
       if (model.auth_type !== 'local' || !id || id === 'auto' || !context) return [];
@@ -131,7 +132,7 @@ const OpenCodeSetup: Component<Props> = (props) => {
   const selectedModel = () => {
     const choice = modelChoice();
     if (choice && modelOptions().some((option) => option.value === choice)) return choice;
-    return availableModels()?.length === 1 ? (localModels()[0]?.id ?? 'auto') : 'auto';
+    return catalog().length === 1 ? (localModels()[0]?.id ?? 'auto') : 'auto';
   };
 
   const placeholderKey = 'mnfst_YOUR_KEY';
@@ -152,56 +153,52 @@ const OpenCodeSetup: Component<Props> = (props) => {
 
   return (
     <div class="setup-agents-card">
-      <Show
-        when={!availableModels.loading}
-        fallback={
-          <p class="setup-method__hint" role="status">
-            Checking connected models…
-          </p>
-        }
-      >
-        <Show when={localModels().length > 0}>
-          <div class="opencode-setup__model">
-            <Select
-              label="OpenCode model"
-              options={modelOptions()}
-              value={selectedModel()}
-              onChange={setModelChoice}
-            />
-          </div>
-        </Show>
-        <p class="setup-method__hint">
-          <Show
-            when={selectedModel() !== 'auto'}
-            fallback={
-              <>
-                Add this block to your global{' '}
-                <code class="setup-model-hint__code">~/.config/opencode/opencode.json</code>.
-              </>
-            }
-          >
-            Add this block to <code class="setup-model-hint__code">opencode.json</code> in your
-            project. OpenCode will start with the focused Manifest Local agent.
-          </Show>
+      <Show when={availableModels.loading}>
+        <p class="setup-method__hint" role="status">
+          Checking connected models…
         </p>
-
-        <div class="setup-cli-block">
-          <div class="setup-cli-block__actions">
-            <Show when={hasFullKey()}>
-              <button
-                class="modal-terminal__copy"
-                onClick={() => setKeyRevealed(!keyRevealed())}
-                aria-label={keyRevealed() ? 'Hide API key' : 'Reveal API key'}
-                title={keyRevealed() ? 'Hide key' : 'Reveal key'}
-              >
-                <EyeIcon open={keyRevealed()} />
-              </button>
-            </Show>
-            <CopyButton text={settingsCopy()} />
-          </div>
-          <CodeBlock code={settingsShown()} language="json" />
+      </Show>
+      <Show when={localModels().length > 0}>
+        <div class="opencode-setup__model">
+          <Select
+            label="OpenCode model"
+            options={modelOptions()}
+            value={selectedModel()}
+            onChange={setModelChoice}
+          />
         </div>
       </Show>
+      <p class="setup-method__hint">
+        <Show
+          when={selectedModel() !== 'auto'}
+          fallback={
+            <>
+              Add this block to your global{' '}
+              <code class="setup-model-hint__code">~/.config/opencode/opencode.json</code>.
+            </>
+          }
+        >
+          Add this block to <code class="setup-model-hint__code">opencode.json</code> in your
+          project. OpenCode will start with the focused Manifest Local agent.
+        </Show>
+      </p>
+
+      <div class="setup-cli-block">
+        <div class="setup-cli-block__actions">
+          <Show when={hasFullKey()}>
+            <button
+              class="modal-terminal__copy"
+              onClick={() => setKeyRevealed(!keyRevealed())}
+              aria-label={keyRevealed() ? 'Hide API key' : 'Reveal API key'}
+              title={keyRevealed() ? 'Hide key' : 'Reveal key'}
+            >
+              <EyeIcon open={keyRevealed()} />
+            </button>
+          </Show>
+          <CopyButton text={settingsCopy()} />
+        </div>
+        <CodeBlock code={settingsShown()} language="json" />
+      </div>
     </div>
   );
 };

@@ -1084,7 +1084,8 @@
         "connection-detail.css",
         "custom-select.css",
         "discovery.css",
-        "routing-providers.css"
+        "routing-providers.css",
+        "wizard.css"
       ]
     },
     "dark": {
