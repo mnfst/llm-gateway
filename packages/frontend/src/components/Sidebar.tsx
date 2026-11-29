@@ -140,9 +140,6 @@ const Sidebar: Component<SidebarProps> = (props) => {
         Subscriptions
       </A>
 
-      {/* Integrations: surfaces that drive Manifest from outside the dashboard.
-          The "New" pills are a showcase device, not structure — delete the two
-          spans once these stop being new. n8n joins here when it gets a page. */}
       <div class="sidebar__section-label">INTEGRATIONS</div>
       <Show when={mcpEnabled()}>
         <A
@@ -152,7 +149,6 @@ const Sidebar: Component<SidebarProps> = (props) => {
           aria-current={isGlobalActive('/integrations/mcp') ? 'page' : undefined}
         >
           MCP server
-          <span class="sidebar__badge">New</span>
         </A>
       </Show>
       <A
@@ -162,7 +158,6 @@ const Sidebar: Component<SidebarProps> = (props) => {
         aria-current={isGlobalActive('/integrations/cli') ? 'page' : undefined}
       >
         CLI
-        <span class="sidebar__badge">New</span>
       </A>
 
       <div class="sidebar__section-label">TOOLS</div>

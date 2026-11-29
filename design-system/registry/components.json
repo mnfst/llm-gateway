@@ -3618,7 +3618,6 @@
       "classes": [
         "sidebar",
         "sidebar--mobile-open",
-        "sidebar__badge",
         "sidebar__feedback",
         "sidebar__feedback-hint",
         "sidebar__feedback-title",
@@ -4535,63 +4534,63 @@
       "prop": "padding",
       "value": "6px 12px",
       "file": "theme.css",
-      "line": 942
+      "line": 927
     },
     {
       "selector": ".theme-toggle",
       "prop": "width",
       "value": "100%",
       "file": "theme.css",
-      "line": 951
+      "line": 936
     },
     {
       "selector": ".chart-tooltip",
       "prop": "font-size",
       "value": "var(--font-size-xs)",
       "file": "theme.css",
-      "line": 1028
+      "line": 1013
     },
     {
       "selector": ".expandable-card__fade",
       "prop": "height",
       "value": "64px",
       "file": "theme.css",
-      "line": 1059
+      "line": 1044
     },
     {
       "selector": ".expandable-card__fade",
       "prop": "background",
       "value": "linear-gradient(transparent, hsl(var(--card)) 70%)",
       "file": "theme.css",
-      "line": 1060
+      "line": 1045
     },
     {
       "selector": ".expandable-card__fade",
       "prop": "padding-bottom",
       "value": "12px",
       "file": "theme.css",
-      "line": 1065
+      "line": 1050
     },
     {
       "selector": ".modal",
       "prop": "box-shadow",
       "value": "rgba(0, 0, 0, 0.08) 0px 0px 0px 1px,\n    0 25px 50px -12px rgb(0 0 0 / 0.25)",
       "file": "theme.css",
-      "line": 1116
+      "line": 1101
     },
     {
       "selector": ".modal__close",
       "prop": "width",
       "value": "2rem",
       "file": "theme.css",
-      "line": 1141
+      "line": 1126
     },
     {
       "selector": ".modal__close",
       "prop": "height",
       "value": "2rem",
       "file": "theme.css",
-      "line": 1142
+      "line": 1127
     },
     {
       "selector": ".toast",
@@ -4751,7 +4750,7 @@
       "value": "var(--tooltip-font-size)",
       "file": "charts.css",
       "line": 78,
-      "losesTo": "theme.css:1028"
+      "losesTo": "theme.css:1013"
     },
     {
       "selector": ".expandable-card__fade",
@@ -4759,7 +4758,7 @@
       "value": "80px",
       "file": "charts.css",
       "line": 110,
-      "losesTo": "theme.css:1059"
+      "losesTo": "theme.css:1044"
     },
     {
       "selector": ".expandable-card__fade",
@@ -4767,7 +4766,7 @@
       "value": "linear-gradient(transparent, hsl(var(--card)) 60%)",
       "file": "charts.css",
       "line": 111,
-      "losesTo": "theme.css:1060"
+      "losesTo": "theme.css:1045"
     },
     {
       "selector": ".expandable-card__fade",
@@ -4775,7 +4774,7 @@
       "value": "16px",
       "file": "charts.css",
       "line": 116,
-      "losesTo": "theme.css:1065"
+      "losesTo": "theme.css:1050"
     },
     {
       "selector": ".toast",
@@ -4887,7 +4886,7 @@
       "value": "2rem",
       "file": "layout.css",
       "line": 141,
-      "losesTo": "theme.css:951"
+      "losesTo": "theme.css:936"
     },
     {
       "selector": ".theme-toggle",
@@ -4895,7 +4894,7 @@
       "value": "0",
       "file": "layout.css",
       "line": 149,
-      "losesTo": "theme.css:942"
+      "losesTo": "theme.css:927"
     },
     {
       "selector": ".modal",
@@ -4903,7 +4902,7 @@
       "value": "var(--card-shadow),\n    0 25px 50px -12px rgb(0 0 0 / 0.25)",
       "file": "modals.css",
       "line": 22,
-      "losesTo": "theme.css:1116"
+      "losesTo": "theme.css:1101"
     },
     {
       "selector": ".modal__close",
@@ -4911,7 +4910,7 @@
       "value": "32px",
       "file": "modals.css",
       "line": 47,
-      "losesTo": "theme.css:1141"
+      "losesTo": "theme.css:1126"
     },
     {
       "selector": ".modal__close",
@@ -4919,7 +4918,7 @@
       "value": "32px",
       "file": "modals.css",
       "line": 48,
-      "losesTo": "theme.css:1142"
+      "losesTo": "theme.css:1127"
     },
     {
       "selector": ".setup-modal__header",
@@ -5116,7 +5115,7 @@
     "tokens": 79,
     "darkOverrides": 38,
     "blocks": 317,
-    "classes": 1704,
+    "classes": 1703,
     "canonicalRules": 46,
     "ghostRules": 46
   }
