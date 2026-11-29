@@ -48,7 +48,7 @@ export function useFocusTrap(
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab') return;
+      if (event.defaultPrevented || event.key !== 'Tab') return;
       const list = root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
       if (list.length === 0) {
         event.preventDefault();

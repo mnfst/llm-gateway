@@ -1793,7 +1793,9 @@ describe('ConnectionDetail (analytics)', () => {
     fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
     const done = screen.getByRole('button', { name: 'Done' });
     expect(document.activeElement).toBe(done);
-    fireEvent.keyDown(done, { key: 'Escape' });
+    fireEvent.keyDown(done, { key: 'Tab' });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: 'Escape' });
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(trigger);

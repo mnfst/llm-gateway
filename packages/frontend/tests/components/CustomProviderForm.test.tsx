@@ -1062,6 +1062,36 @@ describe("CustomProviderForm — edit mode", () => {
     expect(mockDeleteCustomProvider).not.toHaveBeenCalled();
   });
 
+  it("keeps focus inside the delete confirmation and restores it when closed", async () => {
+    render(() => (
+      <div onKeyDown={(event) => {
+        if (event.key === "Escape") onBack();
+      }}>
+        <CustomProviderForm
+          agentName="test-agent"
+          onCreated={onCreated}
+          onBack={onBack}
+          onDeleted={onDeleted}
+          initialData={initialData}
+        />
+      </div>
+    ));
+    const opener = screen.getByRole("button", { name: "Delete provider" });
+    opener.focus();
+    fireEvent.click(opener);
+    const close = await screen.findByRole("button", { name: "Close" });
+    const confirm = screen.getByRole("button", { name: "Delete", exact: true });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(confirm);
+    fireEvent.keyDown(confirm, { key: "Tab" });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
   it("closes delete confirm modal on Escape key", async () => {
     const { container } = render(() => (
       <CustomProviderForm

@@ -16,6 +16,7 @@ import { checkIsSelfHosted } from '../services/setup-status.js';
 import { customProviderColor } from '../services/formatters.js';
 import type { ProviderDef } from '../services/providers.js';
 import type { CustomProviderPrefill } from '../services/routing-params.js';
+import { useFocusTrap } from '../services/use-focus-trap.js';
 import InfoTooltip from './InfoTooltip.jsx';
 import ProviderKeyForm, { MAX_KEYS_PER_PROVIDER } from './ProviderKeyForm.jsx';
 
@@ -97,6 +98,8 @@ const CustomProviderForm: Component<Props> = (props) => {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = createSignal(false);
+  const [deleteDialog, setDeleteDialog] = createSignal<HTMLElement>();
+  useFocusTrap(showDeleteConfirm, deleteDialog);
   const [probeBusy, setProbeBusy] = createSignal(false);
   const [probeError, setProbeError] = createSignal<string | null>(null);
   const [isSelfHosted] = createResource(() => checkIsSelfHosted());
@@ -689,7 +692,10 @@ const CustomProviderForm: Component<Props> = (props) => {
             if (e.target === e.currentTarget) setShowDeleteConfirm(false);
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') setShowDeleteConfirm(false);
+            if (e.key === 'Escape') {
+              e.stopPropagation();
+              setShowDeleteConfirm(false);
+            }
           }}
         >
           <div
@@ -698,6 +704,7 @@ const CustomProviderForm: Component<Props> = (props) => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-provider-modal-title"
+            ref={setDeleteDialog}
           >
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
               <h3
