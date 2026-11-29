@@ -96,6 +96,7 @@ interface ModelsCacheEntry {
 interface DiscoverModelsOptions {
   forceRefresh?: boolean;
   skipModelsDevRefresh?: boolean;
+  requireFreshModels?: boolean;
 }
 
 @Injectable()
@@ -148,6 +149,7 @@ export class ModelDiscoveryService {
         apiKey = decryptWithAny(provider.api_key_encrypted, getDecryptionSecrets()).plaintext;
       } catch {
         this.logger.warn(`Failed to decrypt key for provider ${provider.provider}`);
+        if (options.requireFreshModels) throw new Error('Could not decrypt connection credentials');
         return [];
       }
     }
@@ -362,6 +364,10 @@ export class ModelDiscoveryService {
     const filtered = reconciled.filter(
       (model) => carriesText(model.inputModalities) && carriesText(model.outputModalities),
     );
+
+    if (filtered.length === 0 && options.requireFreshModels) {
+      throw new Error('Discovery returned no usable models');
+    }
 
     const previousCachedCount = Array.isArray(provider.cached_models)
       ? provider.cached_models.length

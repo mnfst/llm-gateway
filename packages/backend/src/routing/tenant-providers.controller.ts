@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   Body,
   Controller,
   Delete,
@@ -18,7 +19,10 @@ import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.de
 import { TenantProvider } from '../entities/tenant-provider.entity';
 import { ModelPricingCacheService } from '../model-prices/model-pricing-cache.service';
 import { CustomProviderService } from './custom-provider/custom-provider.service';
-import { filterProvidersForDeployment } from '../common/utils/provider-availability';
+import {
+  filterProvidersForDeployment,
+  isProviderAvailableForDeployment,
+} from '../common/utils/provider-availability';
 import { ProviderService } from './routing-core/provider.service';
 import { RoutingCacheService } from './routing-core/routing-cache.service';
 import { ModelDiscoveryService } from '../model-discovery/model-discovery.service';
@@ -75,6 +79,31 @@ export class TenantProvidersController {
   async refreshModels(@TenantCtx() ctx: TenantContext) {
     const tenantId = this.requireTenant(ctx);
     await this.discoveryService.discoverAllForAgent(tenantId, { forceRefresh: true });
+    await this.invalidateTenantRouting(tenantId);
+    return { ok: true };
+  }
+
+  @Post('connections/:id/refresh-models')
+  async refreshConnectionModels(@TenantCtx() ctx: TenantContext, @Param('id') id: string) {
+    const tenantId = this.requireTenant(ctx);
+    const connection = await this.providerRepo.findOne({
+      where: { id, tenant_id: tenantId, is_active: true },
+    });
+    if (
+      !connection ||
+      connection.provider.startsWith('custom:') ||
+      !isProviderAvailableForDeployment(connection.provider)
+    ) {
+      throw new NotFoundException('Refreshable connection not found');
+    }
+    try {
+      await this.discoveryService.discoverModels(connection, {
+        forceRefresh: true,
+        requireFreshModels: true,
+      });
+    } catch {
+      throw new BadGatewayException('Could not refresh models for this connection');
+    }
     await this.invalidateTenantRouting(tenantId);
     return { ok: true };
   }
