@@ -53,6 +53,7 @@ import { AGENT_COLORS } from '../../components/MultiAgentTokenChart.jsx';
 import Select from '../../components/Select.jsx';
 import { setConnectionBreadcrumb } from '../../services/connection-breadcrumb-store.js';
 import { toast } from '../../services/toast-store.js';
+import { useFocusTrap } from '../../services/use-focus-trap.js';
 import '../../styles/charts.css';
 import '../../styles/analytics-overview.css';
 import '../../styles/connection-detail.css';
@@ -533,6 +534,8 @@ const ConnectionDetail: Component = () => {
 
   // Manage modal state
   const [showManageModal, setShowManageModal] = createSignal(false);
+  const [manageDialog, setManageDialog] = createSignal<HTMLElement>();
+  useFocusTrap(showManageModal, manageDialog);
   const [renameValue, setRenameValue] = createSignal('');
   const [renaming, setRenaming] = createSignal(false);
   const [renameError, setRenameError] = createSignal('');
@@ -1276,6 +1279,8 @@ const ConnectionDetail: Component = () => {
                         style="max-width: 420px; padding: 24px;"
                         role="dialog"
                         aria-modal="true"
+                        aria-label="Manage connection"
+                        ref={setManageDialog}
                       >
                         {/* Header with provider name and close button */}
                         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
@@ -1480,6 +1485,7 @@ const ConnectionDetail: Component = () => {
                       role="dialog"
                       aria-modal="true"
                       aria-label="Edit custom provider"
+                      ref={setManageDialog}
                       style="max-width: 600px; max-height: 85vh; overflow-y: auto;"
                     >
                       <CustomProviderForm
