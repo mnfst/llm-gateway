@@ -42,6 +42,7 @@ import {
   getCustomProviders as fetchCustomProviders,
   getGlobalProviders,
 } from '../../services/api.js';
+import { ReportedMutationError } from '../../services/api/core.js';
 import {
   renameConnection,
   disconnectConnection,
@@ -655,7 +656,9 @@ const ConnectionDetail: Component = () => {
       toast.success('Connection removed');
       navigate(backLink());
     } catch (e: any) {
-      toast.error(e?.message ?? 'Failed to disconnect');
+      if (!(e instanceof ReportedMutationError)) {
+        toast.error(e?.message ?? 'Failed to disconnect');
+      }
     } finally {
       setDeletingConnection(false);
     }
@@ -667,8 +670,10 @@ const ConnectionDetail: Component = () => {
       await refreshConnectionModels();
       toast.success('Models refreshed');
       refetchDetail();
-    } catch {
-      toast.error('Failed to refresh models');
+    } catch (error) {
+      if (!(error instanceof ReportedMutationError)) {
+        toast.error('Failed to refresh models');
+      }
     } finally {
       setRefreshingModels(false);
     }

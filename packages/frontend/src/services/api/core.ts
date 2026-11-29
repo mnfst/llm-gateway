@@ -85,12 +85,15 @@ export async function parseErrorMessage(res: Response): Promise<string> {
   return `Request failed (${res.status})`;
 }
 
+// HTTP errors already displayed to the user by fetchMutate.
+export class ReportedMutationError extends Error {}
+
 export async function fetchMutate<T = void>(path: string, options: RequestInit): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, { credentials: 'include', ...options });
   if (!res.ok) {
     const message = await parseErrorMessage(res);
     toast.error(message);
-    throw new Error(message);
+    throw new ReportedMutationError(message);
   }
   // A mutation (POST/PUT/PATCH/DELETE) can change data behind any number of GET
   // keys (e.g. renaming an agent touches the agent list, every per-agent view,
