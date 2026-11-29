@@ -92,7 +92,7 @@ const ProviderSelectContent: Component<ProviderSelectContentProps> = (props) => 
     return (
       localServerEditData() ??
       props.customProviders?.find(
-        (custom) => normalizeProviderName(custom.name) === normalizeProviderName(provider.name),
+        (custom) => custom.name.toLowerCase() === provider.name.toLowerCase(),
       )
     );
   });

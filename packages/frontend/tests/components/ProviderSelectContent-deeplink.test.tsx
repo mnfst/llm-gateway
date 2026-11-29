@@ -128,6 +128,13 @@ describe('ProviderSelectContent — providerDeepLink', () => {
         customProviders={[
           {
             ...customProvider,
+            id: 'cp-alias',
+            name: 'llama-cpp',
+            base_url: 'http://localhost:9080/v1',
+            models: [{ model_name: 'llama-3.1-8b' }],
+          },
+          {
+            ...customProvider,
             name: 'llama.cpp',
             base_url: 'http://localhost:9090/v1',
             models: [{ model_name: 'llama-3.1-8b' }],
@@ -141,7 +148,15 @@ describe('ProviderSelectContent — providerDeepLink', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
 
     expect(probeCustomProvider).toHaveBeenCalledWith('test-agent', 'http://localhost:9090/v1');
-    expect(updateCustomProvider).toHaveBeenCalledWith('test-agent', 'cp-1', expect.any(Object));
+    expect(updateCustomProvider).toHaveBeenCalledWith('test-agent', 'cp-1', {
+      models: [
+        {
+          model_name: 'llama-3.1-8b',
+          input_price_per_million_tokens: 0,
+          output_price_per_million_tokens: 0,
+        },
+      ],
+    });
     expect(createCustomProvider).not.toHaveBeenCalled();
   });
 
