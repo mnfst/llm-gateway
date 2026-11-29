@@ -1071,7 +1071,7 @@ const ConnectionDetail: Component = () => {
                                 {msg.timestamp ? formatTimeAgo(msg.timestamp) : '—'}
                               </td>
                               <td style="font-family: var(--font-mono, monospace); font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">
-                                {msg.id ? msg.id.slice(0, 8) : '—'}
+                                {msg.request_id ? msg.request_id.slice(0, 8) : '—'}
                               </td>
                               <td style="max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                                 <span style="display: inline-flex; align-items: center; gap: 4px;">

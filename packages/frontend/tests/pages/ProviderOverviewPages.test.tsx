@@ -1017,6 +1017,20 @@ describe('ConnectionDetail (analytics)', () => {
     }
   });
 
+  it('shows the Request ID for a recent Provider Attempt', async () => {
+    apiMocks.getConnectionDetail.mockResolvedValue({
+      ...connectionDetail,
+      recent_messages: [
+        { ...connectionDetail.recent_messages[0], id: 'attempt-1', request_id: 'request-1' },
+        { ...connectionDetail.recent_messages[0], id: 'attempt-2', request_id: null },
+      ],
+    });
+    render(() => <ConnectionDetail />);
+    const requestCell = await screen.findByRole('cell', { name: 'request-' });
+    const rows = requestCell.closest('tbody')!.rows;
+    expect(Array.from(rows, (row) => row.cells[1]?.textContent)).toEqual(['request-', '—']);
+  });
+
   it('persists chart range and view selection', async () => {
     render(() => <ConnectionDetail />);
     await waitFor(() => expect(screen.getAllByText('Default').length).toBeGreaterThan(0));

@@ -388,10 +388,9 @@ export class ProviderAnalyticsController {
     );
 
     // Recent messages (top 5)
-    const msgQb = selectMessageRowColumns(
-      this.messageRepo.createQueryBuilder('at'),
-      costExpr,
-    ).where('at.tenant_id = :tid', { tid: tenantId });
+    const msgQb = selectMessageRowColumns(this.messageRepo.createQueryBuilder('at'), costExpr)
+      .addSelect('at.request_id', 'request_id')
+      .where('at.tenant_id = :tid', { tid: tenantId });
     // Keep reserved Playground runs out of the recent-messages list too.
     excludePlaygroundAgents(msgQb);
     filterByTenantProviderId(msgQb, connId);
