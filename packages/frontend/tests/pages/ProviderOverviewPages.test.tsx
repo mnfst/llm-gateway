@@ -1137,37 +1137,11 @@ describe('ConnectionDetail (analytics)', () => {
     ['Failed attempts', '&attempts=has_failed'],
     ['Succeeded attempts', '&attempts=has_succeeded'],
     ['Fallback retries', '&trigger=fallback'],
+    ['Autofixed attempts', '&trigger=autofix'],
   ])('links the %s card to the connection-scoped Requests log', async (label, extra) => {
-    const { container } = render(() => <ConnectionDetail />);
-    await waitFor(() => expect(screen.getAllByText('Default').length).toBeGreaterThan(0));
-    const card = await waitFor(() => {
-      const found = [...container.querySelectorAll('.overview-stat-card')].find((c) =>
-        c.textContent?.includes(label),
-      );
-      expect(found).toBeDefined();
-      return found!;
-    });
-    fireEvent.click(card);
-    // Scoped to THIS connection and the card's window, never the whole provider.
-    expect(routerState.navigate).toHaveBeenCalledWith(
-      `/messages?connections=conn-openai&range=7d${extra}`,
-    );
-  });
-
-  it('links the Autofixed attempts card', async () => {
-    const { container } = render(() => <ConnectionDetail />);
-    await waitFor(() => expect(screen.getAllByText('Default').length).toBeGreaterThan(0));
-    const card = await waitFor(() => {
-      const found = [...container.querySelectorAll('.overview-stat-card')].find((c) =>
-        c.textContent?.includes('Autofixed attempts'),
-      );
-      expect(found).toBeDefined();
-      return found!;
-    });
-    fireEvent.click(card);
-    expect(routerState.navigate).toHaveBeenCalledWith(
-      '/messages?connections=conn-openai&range=7d&trigger=autofix',
-    );
+    render(() => <ConnectionDetail />);
+    const link = await screen.findByRole('link', { name: new RegExp(label) });
+    expect(link.getAttribute('href')).toBe(`/messages?connections=conn-openai&range=7d${extra}`);
   });
 
   it('opens the inline manage modal from the connection detail', async () => {
