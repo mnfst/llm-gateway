@@ -1020,6 +1020,18 @@ describe("CustomProviderForm — edit mode", () => {
       />
     ));
     expect(await screen.findByLabelText("Current API key (masked)")).toBeDefined();
+    fireEvent.input(screen.getByLabelText("Base URL"), {
+      target: { value: "https://updated.example/v1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() =>
+      expect(mockUpdateCustomProvider).toHaveBeenCalledWith(
+        "",
+        "cp-1",
+        expect.objectContaining({ base_url: "https://updated.example/v1" }),
+      ),
+    );
     expect(mockGetProviders).not.toHaveBeenCalled();
   });
 
