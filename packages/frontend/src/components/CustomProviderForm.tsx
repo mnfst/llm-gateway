@@ -127,6 +127,7 @@ const CustomProviderForm: Component<Props> = (props) => {
   // the key section (fetch failed, or no row for this provider).
   const showKeyField = () =>
     !isEdit() ||
+    !props.agentName ||
     isLocalConnection() ||
     (!!connections.error && !connections.loading) ||
     (loadedConnections() !== undefined && ownConnections().length === 0);

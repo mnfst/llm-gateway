@@ -27,6 +27,26 @@ describe('routing API client (additional coverage)', () => {
     routing.invalidateCustomProvidersCache();
   });
 
+  it('uses workspace endpoints to manage a custom provider without a harness', async () => {
+    const fetchMock = setupFetch([]);
+    await routing.getCustomProviders('');
+    await routing.probeCustomProvider('', 'https://provider.example', undefined, 'openai');
+    await routing.updateCustomProvider('', 'cp-1', { name: 'Renamed' });
+    await routing.deleteCustomProvider('', 'cp-1');
+
+    expect(
+      fetchMock.mock.calls.map(([url, init]) => [
+        new URL(url, window.location.origin).pathname,
+        init?.method ?? 'GET',
+      ]),
+    ).toEqual([
+      ['/api/v1/providers/custom-providers', 'GET'],
+      ['/api/v1/providers/custom-providers/probe', 'POST'],
+      ['/api/v1/providers/custom-providers/cp-1', 'PUT'],
+      ['/api/v1/providers/custom-providers/cp-1', 'DELETE'],
+    ]);
+  });
+
   it('getRoutingStatus GETs the status endpoint', async () => {
     const fetchMock = setupFetch({ enabled: true, reason: null });
     const out = await routing.getRoutingStatus('demo');
