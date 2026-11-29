@@ -42,6 +42,7 @@ import {
   getCustomProviders as fetchCustomProviders,
   getGlobalProviders,
 } from '../../services/api.js';
+import { ReportedMutationError } from '../../services/api/core.js';
 import {
   renameConnection,
   disconnectConnection,
@@ -53,7 +54,6 @@ import { AGENT_COLORS } from '../../components/MultiAgentTokenChart.jsx';
 import Select from '../../components/Select.jsx';
 import { setConnectionBreadcrumb } from '../../services/connection-breadcrumb-store.js';
 import { toast } from '../../services/toast-store.js';
-import { ReportedMutationError } from '../../services/api/core.js';
 import '../../styles/charts.css';
 import '../../styles/analytics-overview.css';
 import '../../styles/connection-detail.css';
