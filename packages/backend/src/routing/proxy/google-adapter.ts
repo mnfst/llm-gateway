@@ -371,6 +371,7 @@ export function toGoogleRequest(
   body: Record<string, unknown>,
   _model: string,
   signatureLookup?: SignatureLookup,
+  options: { supportsTopK?: boolean } = {},
 ): Record<string, unknown> {
   const messages = (body.messages as OpenAIMessage[]) || [];
   const contents: GeminiContent[] = [];
@@ -436,6 +437,9 @@ export function toGoogleRequest(
   if (body.temperature !== undefined) genConfig.temperature = body.temperature;
   if (body.top_p !== undefined) genConfig.topP = body.top_p;
   if (body.seed !== undefined) genConfig.seed = body.seed;
+  if (options.supportsTopK && body.top_k !== undefined && !('topK' in genConfig)) {
+    genConfig.topK = body.top_k;
+  }
   // chat_completions `stop` accepts a string or string[]; Gemini
   // `stopSequences` is always an array. An explicit empty `stop` ([] or '')
   // means "no stop sequences", so it also clears native ones.
