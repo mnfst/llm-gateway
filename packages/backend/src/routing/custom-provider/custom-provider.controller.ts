@@ -25,7 +25,7 @@ export class CustomProviderController {
 
   @Get('providers/custom-providers')
   listForWorkspace(@TenantCtx() ctx: TenantContext) {
-    return this.listForTenant(this.requireTenant(ctx));
+    return ctx.tenantId ? this.listForTenant(ctx.tenantId) : [];
   }
 
   @Post('providers/custom-providers/probe')
