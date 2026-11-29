@@ -55,7 +55,9 @@ vi.mock('../../src/components/CustomProviderForm.jsx', () => ({
 
 vi.mock('../../src/components/ProviderIcon.jsx', () => ({
   providerIcon: (providerId: string) =>
-    providerId === 'openai' ? <span data-testid="provider-icon" /> : null,
+    providerId === 'openai' || providerId === 'llamacpp' ? (
+      <span data-testid="provider-icon" data-provider-icon={providerId} />
+    ) : null,
 }));
 
 vi.mock('../../src/services/providers.js', async (importOriginal) => ({
@@ -859,6 +861,9 @@ describe('provider pages', () => {
       expect(within(catalogEntry).getByText('llama.cpp')).toBeDefined();
       expect(within(catalogEntry).getByText('Connected')).toBeDefined();
       expect(screen.queryByText('Old connection')).toBeNull();
+      const aliasRow = screen.getByText('Backup llama.cpp').closest<HTMLElement>('tr')!;
+      expect(aliasRow.querySelector('[data-provider-icon="llamacpp"]')).not.toBeNull();
+      expect(within(aliasRow).queryByText('Custom', { exact: true })).toBeNull();
       const customRow = screen.getByText('Other local server').closest<HTMLElement>('tr')!;
       expect(within(customRow).getByText('Custom', { exact: true })).toBeDefined();
       expect(screen.getAllByText('Custom', { exact: true })).toHaveLength(1);
