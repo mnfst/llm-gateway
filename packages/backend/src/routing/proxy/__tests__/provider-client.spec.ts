@@ -2423,6 +2423,25 @@ describe('ProviderClient', () => {
   });
 
   describe('ChatGPT subscription provider', () => {
+    it.each([
+      ['priority', 'priority'],
+      [undefined, undefined],
+      ['flex', undefined],
+    ])('forwards %s as a subscription request tier of %s', async (serviceTier, expected) => {
+      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+
+      await client.forward({
+        provider: 'openai',
+        apiKey: 'oauth-token',
+        model: 'gpt-6.2-sol',
+        body: { ...body, service_tier: serviceTier },
+        stream: false,
+        authType: 'subscription',
+      });
+
+      expect(JSON.parse(mockFetch.mock.calls[0][1].body).service_tier).toBe(expected);
+    });
+
     it('routes to chatgpt.com Codex backend with subscription authType', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
 
@@ -4227,7 +4246,7 @@ describe('ProviderClient', () => {
           provider: 'xai',
           apiKey: 'sk-xai',
           model,
-          body,
+          body: { ...body, service_tier: 'priority' },
           stream: false,
         });
 
@@ -4240,6 +4259,7 @@ describe('ProviderClient', () => {
         ]);
         expect(sentBody.store).toBe(false);
         expect(sentBody.messages).toBeUndefined();
+        expect(sentBody.service_tier).toBeUndefined();
         expect(result.isChatGpt).toBe(true);
         expect(result.isResponses).toBe(false);
       },

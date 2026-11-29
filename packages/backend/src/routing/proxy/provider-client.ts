@@ -874,6 +874,10 @@ export class ProviderClient {
                 endpointKey === 'xai-responses',
               mapReasoningEffort: mapReasoningSummary,
             });
+      // Codex accepts an explicit Fast mode request on subscription attempts.
+      if (endpointKey === 'openai-subscription' && requestSource.service_tier === 'priority') {
+        requestBody.service_tier = 'priority';
+      }
       if (endpointKey === 'xai-responses' || endpoint.acceptsPromptCacheKey) {
         applyHashedPromptCacheKey(requestBody, ctx.providerCacheKey);
       }
