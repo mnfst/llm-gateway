@@ -53,6 +53,7 @@ import { AGENT_COLORS } from '../../components/MultiAgentTokenChart.jsx';
 import Select from '../../components/Select.jsx';
 import { setConnectionBreadcrumb } from '../../services/connection-breadcrumb-store.js';
 import { toast } from '../../services/toast-store.js';
+import { ReportedMutationError } from '../../services/api/core.js';
 import '../../styles/charts.css';
 import '../../styles/analytics-overview.css';
 import '../../styles/connection-detail.css';
@@ -652,7 +653,9 @@ const ConnectionDetail: Component = () => {
       toast.success('Connection removed');
       navigate(backLink());
     } catch (e: any) {
-      toast.error(e?.message ?? 'Failed to disconnect');
+      if (!(e instanceof ReportedMutationError)) {
+        toast.error(e?.message ?? 'Failed to disconnect');
+      }
     } finally {
       setDeletingConnection(false);
     }
@@ -664,8 +667,10 @@ const ConnectionDetail: Component = () => {
       await refreshConnectionModels();
       toast.success('Models refreshed');
       refetchDetail();
-    } catch {
-      toast.error('Failed to refresh models');
+    } catch (error) {
+      if (!(error instanceof ReportedMutationError)) {
+        toast.error('Failed to refresh models');
+      }
     } finally {
       setRefreshingModels(false);
     }

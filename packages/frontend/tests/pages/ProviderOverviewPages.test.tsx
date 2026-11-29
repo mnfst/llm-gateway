@@ -49,7 +49,8 @@ vi.mock('@solidjs/router', () => ({
   useSearchParams: () => [{}],
 }));
 
-vi.mock('../../src/services/api/core.js', () => ({
+vi.mock('../../src/services/api/core.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/services/api/core.js')>()),
   fetchJson: () => Promise.resolve({ by_class: {}, by_origin: {} }),
   fetchMutate: (...args: unknown[]) => apiMocks.fetchMutate(...args),
   routingPath: (agent: string, path: string) => `/api/v1/routing/${agent}/${path}`,
@@ -391,6 +392,7 @@ vi.mock('../../src/services/setup-status.js', () => ({
 }));
 
 import GlobalOverview from '../../src/pages/GlobalOverview';
+import { ReportedMutationError } from '../../src/services/api/core.js';
 import ConnectionDetail from '../../src/pages/providers/ConnectionDetail';
 import { resetPlanStore } from '../../src/services/plan-store';
 
@@ -1752,6 +1754,25 @@ describe('ConnectionDetail (analytics)', () => {
     fireEvent.click(screen.getByText('Refresh models'));
 
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Failed to refresh models'));
+  });
+
+  it('keeps the notification already shown by a failed refresh or disconnect', async () => {
+    apiMocks.refreshConnectionModels.mockRejectedValueOnce(
+      new ReportedMutationError('refresh failed'),
+    );
+    apiMocks.disconnectConnection.mockRejectedValueOnce(
+      new ReportedMutationError('disconnect failed'),
+    );
+    render(() => <ConnectionDetail />);
+    await openManageModal();
+
+    fireEvent.click(screen.getByText('Refresh models'));
+    await screen.findByText('Refresh models');
+
+    fireEvent.click(screen.getByText('Disconnect'));
+    await screen.findByText('Disconnect');
+
+    expect(toastMock.error).not.toHaveBeenCalled();
   });
 
   it('refreshes models when the workspace has no harness', async () => {
