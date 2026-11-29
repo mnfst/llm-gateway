@@ -1727,15 +1727,21 @@ describe('ConnectionDetail (analytics)', () => {
     expect(routerState.navigate).toHaveBeenCalledWith('/providers/usage-based');
   });
 
-  it('refreshes models and refetches on success', async () => {
+  it('updates the model count without remounting the manage dialog', async () => {
+    apiMocks.getConnectionDetail.mockResolvedValueOnce(connectionDetail).mockResolvedValueOnce({
+      ...connectionDetail,
+      connection: { ...connectionDetail.connection, cached_model_count: 11 },
+    });
     render(() => <ConnectionDetail />);
     await openManageModal();
+    const dialog = screen.getByRole('dialog');
 
     fireEvent.click(screen.getByText('Refresh models'));
 
-    await waitFor(() => expect(apiMocks.refreshConnectionModels).toHaveBeenCalledWith());
+    expect(await screen.findByText('11 models')).toBeDefined();
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(apiMocks.refreshConnectionModels).toHaveBeenCalledWith();
     expect(toastMock.success).toHaveBeenCalledWith('Models refreshed');
-    expect(apiMocks.getConnectionDetail.mock.calls.length).toBeGreaterThan(1);
   });
 
   it('shows an error toast when refreshing models fails', async () => {
