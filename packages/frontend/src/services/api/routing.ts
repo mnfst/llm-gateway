@@ -142,8 +142,11 @@ export function renameConnection(
   );
 }
 
-export function refreshConnectionModels() {
-  return fetchMutate<{ ok: boolean }>('/providers/refresh-models', { method: 'POST' });
+export function refreshConnectionModels(connectionId: string) {
+  return fetchMutate<{ ok: boolean }>(
+    `/providers/connections/${encodeURIComponent(connectionId)}/refresh-models`,
+    { method: 'POST' },
+  );
 }
 
 export function reorderProviderKeys(

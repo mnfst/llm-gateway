@@ -650,6 +650,31 @@ describe('ModelDiscoveryService', () => {
 
   /* ── discoverAllForAgent ── */
 
+  it('reports empty discovery during a connection refresh without overwriting cached models', async () => {
+    const cachedModels = [makeModel({ id: 'previous-model' })];
+    const provider = makeProvider({ provider: 'openai', cached_models: cachedModels });
+    fetcher.fetch.mockResolvedValue([]);
+
+    await expect(service.discoverModels(provider, { requireFreshModels: true })).rejects.toThrow(
+      'Discovery returned no usable models',
+    );
+    expect(provider.cached_models).toEqual([makeModel({ id: 'previous-model' })]);
+    expect(providerRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed Copilot token exchange during a connection refresh', async () => {
+    const provider = makeProvider({ provider: 'copilot', auth_type: 'subscription' });
+    mockCopilotTokenService.getCopilotToken.mockRejectedValueOnce(
+      new Error('Token exchange failed'),
+    );
+
+    await expect(service.discoverModels(provider, { requireFreshModels: true })).rejects.toThrow(
+      'Token exchange failed',
+    );
+    expect(fetcher.fetch).not.toHaveBeenCalled();
+    expect(providerRepo.save).not.toHaveBeenCalled();
+  });
+
   describe('discoverAllForAgent', () => {
     it('should discover models for all active non-custom providers', async () => {
       const providers = [

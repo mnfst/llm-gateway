@@ -666,7 +666,7 @@ const ConnectionDetail: Component = () => {
   const handleRefreshModels = async () => {
     setRefreshingModels(true);
     try {
-      await refreshConnectionModels();
+      await refreshConnectionModels(params.connectionId);
       toast.success('Models refreshed');
       refetchDetail();
     } catch (error) {

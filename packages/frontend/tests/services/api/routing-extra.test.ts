@@ -511,11 +511,11 @@ describe('routing API client (additional coverage)', () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ newLabel: 'New' });
   });
 
-  it('refreshConnectionModels POSTs the tenant-level refresh', async () => {
+  it('refreshConnectionModels POSTs the connection refresh', async () => {
     const fetchMock = setupFetch({ ok: true });
-    await routing.refreshConnectionModels();
+    await routing.refreshConnectionModels('connection-1');
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toContain('/api/v1/providers/refresh-models');
+    expect(url).toBe('/api/v1/providers/connections/connection-1/refresh-models');
     expect(init.method).toBe('POST');
   });
 });
