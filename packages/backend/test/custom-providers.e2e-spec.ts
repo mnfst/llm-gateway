@@ -75,9 +75,12 @@ describe('Custom Providers (e2e)', () => {
     const updated = await request(app.getHttpServer())
       .put(`/api/v1/providers/custom-providers/${createdId}`)
       .set(headers)
-      .send({ name: 'Groq' })
+      .send({ base_url: 'https://gateway.example.com/v1' })
       .expect(200);
-    expect(updated.body).toMatchObject({ id: createdId, name: 'Groq' });
+    expect(updated.body).toMatchObject({
+      id: createdId,
+      base_url: 'https://gateway.example.com/v1',
+    });
   });
 
   it('GET /available-models includes custom provider models', async () => {

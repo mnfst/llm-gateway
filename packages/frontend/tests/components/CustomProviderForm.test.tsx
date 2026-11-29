@@ -1009,6 +1009,20 @@ describe("CustomProviderForm — edit mode", () => {
     });
   });
 
+  it("edits a workspace provider without looking up harness connections", async () => {
+    render(() => (
+      <CustomProviderForm
+        agentName=""
+        onCreated={onCreated}
+        onBack={onBack}
+        onDeleted={onDeleted}
+        initialData={initialData}
+      />
+    ));
+    expect(await screen.findByLabelText("Current API key (masked)")).toBeDefined();
+    expect(mockGetProviders).not.toHaveBeenCalled();
+  });
+
   it("handles delete error gracefully", async () => {
     mockDeleteCustomProvider.mockRejectedValue(new Error("delete failed"));
 
