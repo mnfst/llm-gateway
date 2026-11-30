@@ -193,6 +193,17 @@ describe('resolveEndpointKey', () => {
     expect(resolveEndpointKey('Ollama-Cloud')).toBe('ollama-cloud');
   });
 
+  it('resolves sglang and its sgl alias to a loopback /v1 endpoint', () => {
+    expect(resolveEndpointKey('sglang')).toBe('sglang');
+    expect(resolveEndpointKey('SGL')).toBe('sglang');
+    expect(resolveEndpointKey('SGLang')).toBe('sglang');
+
+    const endpoint = PROVIDER_ENDPOINTS['sglang'];
+    expect(endpoint.baseUrl).toBe('http://localhost:30000');
+    expect(endpoint.buildPath('sglang/Qwen/Qwen2.5-7B-Instruct')).toBe('/v1/chat/completions');
+    expect(endpoint.format).toBe('openai');
+  });
+
   it('resolves opencode-go and its opencodego alias', () => {
     expect(resolveEndpointKey('opencode-go')).toBe('opencode-go');
     expect(resolveEndpointKey('OpenCode-Go')).toBe('opencode-go');

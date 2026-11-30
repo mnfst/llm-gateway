@@ -413,6 +413,18 @@ export const SHARED_PROVIDERS: readonly SharedProviderEntry[] = [
     keyPlaceholder: '',
   },
   {
+    id: 'sglang',
+    displayName: 'SGLang',
+    aliases: ['sgl'],
+    openRouterPrefixes: [],
+    requiresApiKey: false,
+    localOnly: true,
+    color: '#2563EB',
+    keyPrefix: '',
+    minKeyLength: 0,
+    keyPlaceholder: '',
+  },
+  {
     id: 'openai',
     displayName: 'OpenAI',
     aliases: [],
@@ -622,5 +634,12 @@ export const LOCAL_SERVER_HINTS: Readonly<Record<string, LocalServerHint>> = {
       linkLabel: 'Add custom provider',
       after: ' to register the model manually.',
     },
+  },
+  sglang: {
+    defaultPort: 30000,
+    setupCommand: 'python -m sglang.launch_server --model-path <hf-model> --port 30000',
+    setupNote:
+      'Replace <hf-model> with the Hugging Face repo id to serve, e.g. Qwen/Qwen2.5-7B-Instruct. Each launch_server process serves one model; every model the endpoint lists in /v1/models is imported, so run one server per model or point at an SGLang router to expose more.',
+    installUrl: 'https://docs.sglang.ai/get_started/install.html',
   },
 };

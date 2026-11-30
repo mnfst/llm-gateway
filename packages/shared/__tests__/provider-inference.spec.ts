@@ -59,6 +59,9 @@ describe('inferProviderFromModel', () => {
     ['opencode-zen/gpt-5.5', 'opencode-zen'],
     ['llamacpp/Qwen3.5-9B-Q4_K_M.gguf', 'llamacpp'],
     ['llamacpp/mistral-7b-instruct-v0.3.Q4_K_M.gguf', 'llamacpp'],
+    ['sglang/Qwen/Qwen2.5-7B-Instruct', 'sglang'],
+    ['sglang/meta-llama/Llama-3-8B-Instruct', 'sglang'],
+    ['sglang/plain-model-name', 'sglang'],
     ['openrouter/auto', 'openrouter'],
     ['anthropic/claude-sonnet-4', 'openrouter'],
   ])('infers %s as %s', (model, expected) => {

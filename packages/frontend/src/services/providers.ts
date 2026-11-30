@@ -329,6 +329,13 @@ const PROVIDER_UI: Record<string, ProviderUIOverlay> = {
     models: [],
     defaultLocalPort: 1234,
   },
+  sglang: {
+    initial: 'SG',
+    subtitle: 'High-throughput OpenAI-compatible server for Hugging Face models',
+    noKeyRequired: true,
+    models: [],
+    defaultLocalPort: 30000,
+  },
   minimax: {
     initial: 'Mm',
     subtitle: 'MiniMax M3, M2.7, M2.5',
@@ -550,6 +557,7 @@ const PROVIDER_ORDER = [
   'opencode-zen',
   'openrouter',
   'pioneer',
+  'sglang',
   'xai',
   'xiaomi',
   'zai',

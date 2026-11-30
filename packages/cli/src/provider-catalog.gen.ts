@@ -168,6 +168,12 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     authTypes: ['subscription'],
   },
   {
+    id: 'sglang',
+    displayName: 'SGLang',
+    aliases: ['sgl'],
+    authTypes: ['local'],
+  },
+  {
     id: 'openai',
     displayName: 'OpenAI',
     authTypes: ['api_key', 'subscription'],

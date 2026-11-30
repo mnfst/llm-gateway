@@ -323,6 +323,12 @@ function stripModelPrefix(model: string, endpointKey: string): string {
   if (endpointKey === 'commandcode' || endpointKey === 'commandcode-anthropic') {
     return model.startsWith('commandcode/') ? model.slice('commandcode/'.length) : model;
   }
+  // Strip our routing prefix only, and only when still attached: a
+  // provider-qualified route has already removed it, and the rest of the id is
+  // the server's own Hugging Face repo id (`Qwen/Qwen2.5-7B-Instruct`).
+  if (endpointKey === 'sglang') {
+    return model.startsWith('sglang/') ? model.slice('sglang/'.length) : model;
+  }
   // Custom providers, Fireworks, Groq, Hugging Face, Kilo, Nous, NVIDIA NIM, Ollama, Pioneer, and ClinePass: model IDs from these APIs contain
   // legitimate slash segments (e.g. "accounts/fireworks/models/deepseek-v3p1",
   // "MiniMaxAI/MiniMax-2.7", "meta-llama/llama-guard-4-12b", "anthropic/claude-sonnet-4.5",
