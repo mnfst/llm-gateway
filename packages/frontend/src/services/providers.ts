@@ -334,9 +334,10 @@ const PROVIDER_UI: Record<string, ProviderUIOverlay> = {
     subtitle: 'High-throughput OpenAI-compatible server for Hugging Face models',
     noKeyRequired: true,
     models: [],
-    // No defaultLocalPort: that gate opens LocalServerDetailView, which saves a
-    // custom-provider connection with a user-entered base URL and would bypass
-    // the fixed SGLANG_HOST endpoint. SGLang takes the one-click local connect.
+    // No defaultLocalPort here. That gate opens LocalServerDetailView, which
+    // saves a custom-provider connection with a user-entered base URL and would
+    // bypass the fixed SGLANG_HOST endpoint. SGLang takes the one-click local
+    // connect instead.
   },
   minimax: {
     initial: 'Mm',
