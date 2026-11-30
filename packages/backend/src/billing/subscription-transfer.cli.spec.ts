@@ -94,6 +94,21 @@ describe('subscription-transfer CLI', () => {
     expect(process.exitCode).toBeUndefined();
   });
 
+  it('passes --allow-link to the plan', async () => {
+    const stripe = fakeStripe();
+    (stripe.customers.retrieve as jest.Mock).mockResolvedValue({
+      id: 'cus_1',
+      invoice_settings: null,
+      default_source: null,
+    });
+    (stripe.customers.listPaymentMethods as jest.Mock).mockResolvedValue({
+      data: [{ id: 'pm_l', type: 'link', created: 1 }],
+    });
+    const { promise, log } = run(['x.csv', '--allow-link'], stripe);
+    await promise;
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('pays with link pm_l'));
+  });
+
   it('exits with an error code when a creation fails', async () => {
     const stripe = fakeStripe(jest.fn().mockRejectedValue(new Error('card declined')));
     const { promise, log } = run(['x.csv', '--apply', '--account=acct_b'], stripe);

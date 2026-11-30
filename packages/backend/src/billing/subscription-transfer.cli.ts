@@ -22,7 +22,8 @@ import {
  * Reads STRIPE_SECRET_KEY and STRIPE_PRO_PRICE_ID of the Buddyweb account.
  * Without --apply it only prints what it would create. --apply also requires
  * --account with the id the preview printed, so a key from the wrong account
- * never writes.
+ * never writes. --allow-link charges a customer's Stripe Link payment method
+ * when they have no card.
  */
 
 export interface MainDeps {
@@ -64,6 +65,7 @@ export async function main(deps: MainDeps = {}): Promise<void> {
   const file = argv.find((arg) => !arg.startsWith('--'));
   if (!file) throw new Error('Pass the path of the subscriptions export (CSV)');
   const apply = argv.includes('--apply');
+  const allowLink = argv.includes('--allow-link');
   const expectedAccount = argv.find((arg) => arg.startsWith('--account='))?.slice(10);
 
   const rows = parseSubscriptionExport((deps.readFile ?? ((p) => readFileSync(p, 'utf8')))(file));
@@ -73,6 +75,7 @@ export async function main(deps: MainDeps = {}): Promise<void> {
     rows,
     requireEnv(env, 'STRIPE_PRO_PRICE_ID'),
     deps.now,
+    { allowLink },
   );
 
   logger.log(apply ? 'Subscription transfer (APPLY)' : 'Subscription transfer (DRY RUN)');

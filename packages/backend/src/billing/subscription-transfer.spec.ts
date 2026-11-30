@@ -283,6 +283,31 @@ describe('planSubscriptionTransfer', () => {
     expect(stripe.customers.listPaymentMethods).toHaveBeenCalledWith('cus_one', { limit: 20 });
   });
 
+  it('charges the newest Link payment method only when allowed', async () => {
+    const stripe = fakeStripe({
+      customers: {
+        cus_link: { id: 'cus_link', invoice_settings: null, default_source: null },
+      },
+      methods: {
+        cus_link: [
+          { id: 'pm_link_old', type: 'link', created: 1 },
+          { id: 'pm_link_new', type: 'link', created: 2 },
+        ],
+      },
+    });
+    const rows = [row({ customerId: 'cus_link' })];
+    const refused = await planSubscriptionTransfer(stripe, rows, 'price_pro', NOW);
+    expect(refused.decisions[0]).toMatchObject({ action: 'skip' });
+    const allowed = await planSubscriptionTransfer(stripe, rows, 'price_pro', NOW, {
+      allowLink: true,
+    });
+    expect(allowed.decisions[0]).toMatchObject({
+      action: 'create',
+      payment: 'link pm_link_new',
+      params: { default_payment_method: 'pm_link_new' },
+    });
+  });
+
   it('reports an account without a display name and uses the current time by default', async () => {
     const stripe = fakeStripe();
     stripe.accounts.retrieveCurrent.mockResolvedValueOnce({ id: 'acct_x', settings: null });

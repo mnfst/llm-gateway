@@ -192,6 +192,7 @@ function priceLabel(amountMinor: number | null, currency: string, interval: stri
 async function defaultPaymentMethod(
   stripe: TransferStripe,
   customer: Stripe.Customer,
+  allowLink: boolean,
 ): Promise<{ id?: string; note?: string; error?: string }> {
   if (customer.invoice_settings?.default_payment_method || customer.default_source) {
     return { note: 'customer default' };
@@ -208,6 +209,8 @@ async function defaultPaymentMethod(
   }
   if (data.length === 0)
     return { error: 'the customer has no payment method on the Buddyweb account' };
+  const links = data.filter((pm) => pm.type === 'link').sort((a, b) => b.created - a.created);
+  if (allowLink && links.length > 0) return { id: links[0].id, note: `link ${links[0].id}` };
   const found = data.map((pm) => `${pm.type} ${pm.id}`).join(', ');
   return { error: `no card on the Buddyweb account, only: ${found}` };
 }
@@ -217,6 +220,7 @@ async function decide(
   row: ExportedSubscription,
   priceId: string,
   now: number,
+  allowLink: boolean,
 ): Promise<TransferDecision> {
   if (!TRANSFERRED_STATUSES.has(row.status)) {
     return { action: 'skip', row, reason: `status is ${row.status}` };
@@ -245,7 +249,7 @@ async function decide(
   if (live) {
     return { action: 'skip', row, reason: `already has ${live.id} (${live.status})` };
   }
-  const payment = await defaultPaymentMethod(stripe, customer);
+  const payment = await defaultPaymentMethod(stripe, customer, allowLink);
   if (payment.error) return { action: 'skip', row, reason: payment.error };
   return {
     action: 'create',
@@ -276,6 +280,7 @@ export async function planSubscriptionTransfer(
   rows: ExportedSubscription[],
   priceId: string,
   now: number = Date.now(),
+  options: { allowLink?: boolean } = {},
 ): Promise<TransferPlan> {
   const account = await stripe.accounts.retrieveCurrent();
   const price = await stripe.prices.retrieve(priceId);
@@ -292,7 +297,9 @@ export async function planSubscriptionTransfer(
     }
   }
   const decisions: TransferDecision[] = [];
-  for (const row of rows) decisions.push(await decide(stripe, row, priceId, now));
+  for (const row of rows) {
+    decisions.push(await decide(stripe, row, priceId, now, options.allowLink ?? false));
+  }
   return {
     accountId: account.id,
     accountName: account.settings?.dashboard?.display_name ?? null,
