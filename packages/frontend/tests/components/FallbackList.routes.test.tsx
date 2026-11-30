@@ -41,6 +41,8 @@ vi.mock("../../src/services/provider-utils.js", () => ({
 }));
 
 import FallbackList from "../../src/components/FallbackList";
+import { resetModelDeprecationsStore } from "../../src/services/model-deprecations-store.js";
+import { deprecation } from "../services/model-deprecation-fixtures.js";
 import type { ModelRoute } from "../../src/services/api/routing";
 
 /**
@@ -298,5 +300,50 @@ describe("FallbackList route-aware behaviors", () => {
       expect(onUpdate).toHaveBeenCalledTimes(2);
       expect(onUpdate).toHaveBeenLastCalledWith(fallbacks, fallbackRoutes);
     });
+  });
+});
+
+describe("FallbackList model deprecation tag", () => {
+  beforeEach(() => {
+    resetModelDeprecationsStore({
+      items: [
+        deprecation({ provider: "anthropic", model: "claude-opus-4-6", level: "deprecated" }),
+        deprecation({ provider: "openrouter", model: "gpt-4o", level: "retired" }),
+      ],
+      routed: [],
+    });
+  });
+
+  it("tags the deprecated fallback of the provider its route names", () => {
+    const { container } = render(() => (
+      <FallbackList
+        {...baseProps}
+        fallbacks={["gpt-4o", "claude-opus-4-6"]}
+        fallbackRoutes={[
+          { provider: "openai", authType: "api_key", model: "gpt-4o" },
+          { provider: "anthropic", authType: "api_key", model: "claude-opus-4-6" },
+        ]}
+        onUpdate={vi.fn()}
+      />
+    ));
+
+    // gpt-4o is retired at OpenRouter only, so the OpenAI route stays untagged.
+    const tags = [...container.querySelectorAll(".model-deprecation-tag")];
+    expect(tags.map((tag) => tag.textContent)).toEqual(["Deprecated"]);
+    resetModelDeprecationsStore();
+  });
+
+  it("falls back to the provider of the discovered model when there is no route", () => {
+    const { container } = render(() => (
+      <FallbackList
+        {...baseProps}
+        fallbacks={["claude-opus-4-6"]}
+        fallbackRoutes={null}
+        onUpdate={vi.fn()}
+      />
+    ));
+
+    expect(container.querySelector(".model-deprecation-tag")?.textContent).toBe("Deprecated");
+    resetModelDeprecationsStore();
   });
 });

@@ -96,7 +96,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (318 BEM blocks, 1704 classes)
+## Blocks (319 BEM blocks, 1708 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -258,6 +258,7 @@ modal-terminal (agents.css, wizard.css): modal-terminal modal-terminal__body mod
 model-bar (data.css, theme.css): model-bar model-bar__fill model-bar__name model-bar__pct model-bar__track
 model-capability-badge (routing.css): model-capability-badge model-capability-badge--icon-only model-capability-badge--unknown model-capability-badge__icon
 model-capability-badges (routing.css): model-capability-badges model-capability-badges--compact model-capability-badges--empty
+model-deprecation-tag (model-deprecation.css): model-deprecation-tag model-deprecation-tag--danger model-deprecation-tag--warning
 model-filter (model-filter.css): model-filter model-filter__clear-all model-filter__combobox model-filter__dropdown model-filter__dropdown-group model-filter__dropdown-item model-filter__dropdown-item--highlighted model-filter__dropdown-item-name model-filter__dropdown-item-type model-filter__dropdown-label model-filter__empty model-filter__empty-hint model-filter__empty-title model-filter__input-wrapper model-filter__provider-icon model-filter__provider-icon--mono model-filter__row model-filter__search model-filter__search-icon model-filter__summary model-filter__tag model-filter__tag--provider model-filter__tag-remove model-filter__tag-type model-filter__tag-value model-filter__tags
 model-modality-badges (routing-modal.css): model-modality-badges
 model-params (params-card.css, routing.css): model-params__body model-params__default-hint model-params__dialog model-params__empty model-params__empty-link model-params__field model-params__footer model-params__footer-actions model-params__group model-params__group-card model-params__group-header model-params__help model-params__help-tooltip model-params__label-hint model-params__label-title model-params__number model-params__number--slider model-params__param-key model-params__request-link model-params__reset model-params__row model-params__row--disabled model-params__row-control model-params__row-text model-params__separator model-params__slider model-params__slider-bound model-params__slider-bounds model-params__slider-control model-params__slider-field model-params__slider-field--disabled model-params__slider-tick model-params__slider-track-bg model-params__slider-track-wrapper model-params__status model-params__toggle
@@ -267,7 +268,7 @@ msg-highlight (data.css): msg-highlight
 msg-row (data.css): msg-row--clickable msg-row--expanded msg-row--selected
 no-connections-prompt (routing.css): no-connections-prompt no-connections-prompt__card no-connections-prompt__card-desc no-connections-prompt__card-icon no-connections-prompt__card-title no-connections-prompt__cards no-connections-prompt__desc no-connections-prompt__header no-connections-prompt__title
 not-found (layout.css): not-found not-found__code not-found__link not-found__text not-found__title
-notif-dropdown (notifications-bell.css): notif-dropdown notif-dropdown__desc notif-dropdown__dot notif-dropdown__dot-col notif-dropdown__header notif-dropdown__item notif-dropdown__item--read notif-dropdown__list notif-dropdown__title
+notif-dropdown (notifications-bell.css): notif-dropdown notif-dropdown__desc notif-dropdown__dot notif-dropdown__dot-col notif-dropdown__header notif-dropdown__item notif-dropdown__item--read notif-dropdown__list notif-dropdown__text notif-dropdown__title
 notif-hint (notifications.css): notif-hint
 notif-table (notifications.css): notif-table notif-table--flush notif-table__actions notif-table__mono notif-table__period notif-table__row--disabled
 notification-modal (notifications.css): notification-modal__select
@@ -323,7 +324,7 @@ routing-deprecation (routing-deprecation.css): routing-deprecation routing-depre
 routing-disable-btn (routing.css): routing-disable-btn
 routing-enable-card (routing.css): routing-enable-card routing-enable-card__desc routing-enable-card__icon routing-enable-card__title
 routing-footer (routing.css): routing-footer routing-footer__instructions routing-footer__sep
-routing-modal (routing-modal.css, routing.css): routing-modal__cap-pill routing-modal__cap-pill--active routing-modal__card routing-modal__empty routing-modal__filter-bar routing-modal__filter-check routing-modal__filter-left routing-modal__filter-pill routing-modal__filter-pill--active routing-modal__filter-pill-icon routing-modal__filter-right routing-modal__group routing-modal__group-header routing-modal__group-icon routing-modal__group-name routing-modal__group-refresh routing-modal__group-refresh-icon--spinning routing-modal__header routing-modal__inline-picker routing-modal__list routing-modal__model routing-modal__model--disabled routing-modal__model-cell routing-modal__model-cell--price routing-modal__model-cell-label routing-modal__model-disabled-reason routing-modal__model-id routing-modal__model-id--subscription routing-modal__model-label routing-modal__model-left routing-modal__model-meta routing-modal__model-price routing-modal__recommended routing-modal__role-tag routing-modal__search routing-modal__search-icon routing-modal__search-wrap routing-modal__selected-display routing-modal__selected-hint routing-modal__selected-label routing-modal__subtitle routing-modal__table-head routing-modal__title
+routing-modal (model-deprecation.css, routing-modal.css, routing.css): routing-modal__cap-pill routing-modal__cap-pill--active routing-modal__card routing-modal__empty routing-modal__filter-bar routing-modal__filter-check routing-modal__filter-left routing-modal__filter-pill routing-modal__filter-pill--active routing-modal__filter-pill-icon routing-modal__filter-right routing-modal__group routing-modal__group-header routing-modal__group-icon routing-modal__group-name routing-modal__group-refresh routing-modal__group-refresh-icon--spinning routing-modal__header routing-modal__inline-picker routing-modal__list routing-modal__model routing-modal__model--disabled routing-modal__model-cell routing-modal__model-cell--price routing-modal__model-cell-label routing-modal__model-disabled-reason routing-modal__model-id routing-modal__model-id--subscription routing-modal__model-label routing-modal__model-left routing-modal__model-meta routing-modal__model-price routing-modal__recommended routing-modal__role-tag routing-modal__search routing-modal__search-icon routing-modal__search-wrap routing-modal__selected-display routing-modal__selected-hint routing-modal__selected-label routing-modal__subtitle routing-modal__table-head routing-modal__title
 routing-no-providers (routing.css): routing-no-providers routing-no-providers__desc routing-no-providers__icon routing-no-providers__title
 routing-page-header (routing.css): routing-page-header
 routing-pipeline-help (routing-tabs.css): routing-pipeline-help routing-pipeline-help__label
@@ -422,7 +423,7 @@ workspace-table (agents.css): workspace-table__actions workspace-table__icon wor
 ## Migration map — legacy component → primitive to use instead (0)
 (empty until primitives exist)
 
-## Canonical rules — same selector+property declared twice with different values; the winner renders (46)
+## Canonical rules — same selector+property declared twice with different values; the winner renders (47)
 .view-more-link { color: hsl(var(--foreground)) }  ← analytics-overview.css:213
 .custom-select__option--top > svg { margin-top: calc((18px - 14px) / 2) }  ← custom-select.css:142
 .custom-select__option--top > img { margin-top: calc((18px - 14px) / 2) }  ← custom-select.css:142
@@ -460,19 +461,20 @@ workspace-table (agents.css): workspace-table__actions workspace-table__icon wor
     0 25px 50px -12px rgb(0 0 0 / 0.25) }  ← theme.css:1101
 .modal__close { width: 2rem }  ← theme.css:1126
 .modal__close { height: 2rem }  ← theme.css:1127
-.toast { align-items: flex-start }  ← toast.css:16
-.toast { gap: var(--gap-sm) }  ← toast.css:17
-.toast { padding: 12px var(--gap-md) }  ← toast.css:18
+.toast { position: static }  ← toast.css:15
+.toast { align-items: flex-start }  ← toast.css:17
+.toast { gap: var(--gap-sm) }  ← toast.css:18
+.toast { padding: 12px var(--gap-md) }  ← toast.css:19
 .toast { box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1),
-    0 2px 4px -2px rgb(0 0 0 / 0.1) }  ← toast.css:22
-.toast { animation: toastSlideIn 200ms ease-out }  ← toast.css:26
+    0 2px 4px -2px rgb(0 0 0 / 0.1) }  ← toast.css:23
+.toast { animation: toastSlideIn 200ms ease-out }  ← toast.css:27
 .welcome__progress-header span { letter-spacing: 0.02em }  ← welcome.css:554
 .welcome__text-link:focus-visible { outline: 2px solid hsl(var(--ring)) }  ← welcome.css:865
 .welcome__text-link:focus-visible { outline-offset: 3px }  ← welcome.css:866
 .welcome__route-test-heading { align-items: center }  ← welcome.css:903
 .welcome__route-test-heading { gap: 10px }  ← welcome.css:904
 
-## Ghost rules — declared but always losing; edit the canonical rule instead, delete these in the refactor project (46)
+## Ghost rules — declared but always losing; edit the canonical rule instead, delete these in the refactor project (47)
 .summary-card { box-shadow: var(--card-shadow) }  at cards.css:7 loses to theme.css:196
 .trend--up { color: hsl(var(--muted-foreground)) }  at cards.css:48 loses to theme.css:237
 .trend--down { color: hsl(var(--muted-foreground)) }  at cards.css:48 loses to theme.css:242
@@ -487,11 +489,12 @@ workspace-table (agents.css): workspace-table__actions workspace-table__icon wor
 .expandable-card__fade { height: 80px }  at charts.css:110 loses to theme.css:1044
 .expandable-card__fade { background: linear-gradient(transparent, hsl(var(--card)) 60%) }  at charts.css:111 loses to theme.css:1045
 .expandable-card__fade { padding-bottom: 16px }  at charts.css:116 loses to theme.css:1050
-.toast { align-items: center }  at controls.css:124 loses to toast.css:16
-.toast { gap: 10px }  at controls.css:125 loses to toast.css:17
-.toast { padding: 12px 16px }  at controls.css:126 loses to toast.css:18
-.toast { box-shadow: 0 4px 16px rgb(0 0 0 / 0.15) }  at controls.css:129 loses to toast.css:22
-.toast { animation: toast-in 200ms ease-out }  at controls.css:132 loses to toast.css:26
+.toast { position: fixed }  at controls.css:120 loses to toast.css:15
+.toast { align-items: center }  at controls.css:124 loses to toast.css:17
+.toast { gap: 10px }  at controls.css:125 loses to toast.css:18
+.toast { padding: 12px 16px }  at controls.css:126 loses to toast.css:19
+.toast { box-shadow: 0 4px 16px rgb(0 0 0 / 0.15) }  at controls.css:129 loses to toast.css:23
+.toast { animation: toast-in 200ms ease-out }  at controls.css:132 loses to toast.css:27
 .sidebar { padding: var(--gap-md) 0 }  at controls.css:213 loses to theme.css:784
 .custom-select__option--top > svg { margin-top: calc((18px - 13px) / 2) }  at custom-select.css:137 loses to custom-select.css:142
 .custom-select__option--top > img { margin-top: calc((18px - 13px) / 2) }  at custom-select.css:137 loses to custom-select.css:142
@@ -521,12 +524,13 @@ workspace-table (agents.css): workspace-table__actions workspace-table__icon wor
 .welcome__route-test-heading { align-items: flex-start }  at welcome.css:873 loses to welcome.css:903
 .welcome__route-test-heading { gap: 14px }  at welcome.css:875 loses to welcome.css:904
 
-## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (20)
+## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (21)
 agent-chart-tooltip.css ← components/ChartHoverTooltip.tsx
 analytics-overview.css ← components/AutofixKpiCards.tsx, pages/GlobalOverview.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
 connection-detail.css ← pages/providers/ConnectionDetail.tsx
 discovery.css ← pages/Discovery.tsx
 filter-select.css ← components/FilterSelect.tsx
+model-deprecation.css ← components/ModelDeprecationTag.tsx
 model-filter.css ← components/ModelPricesFilterBar.tsx, pages/MessageLog.tsx
 notifications-bell.css ← components/NotificationBell.tsx
 overview.css ← pages/GlobalOverview.tsx, pages/MessageLog.tsx, pages/Overview.tsx

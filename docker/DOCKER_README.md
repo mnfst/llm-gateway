@@ -417,6 +417,8 @@ sets this automatically).
 | `SENTRY_DSN`                       | No          | unset                                        | Opt-in error monitoring. Sentry is not initialised unless set                                                                                                                                              |
 | `MANIFEST_TELEMETRY_DISABLED`      | No          | `0`                                          | Set `1` to disable anonymous usage telemetry                                                                                                                                                               |
 | `TELEMETRY_ENDPOINT`               | No          | `https://telemetry.manifest.build/v1/report` | Send the usage report to your own collector instead                                                                                                                                                        |
+| `MODEL_DEPRECATIONS_DISABLED`      | No          | unset                                        | Set `true` to never download the model deprecation catalogue. The dashboard then shows no deprecation tag or notification                                                                                  |
+| `MODEL_DEPRECATIONS_URL`           | No          | `https://manifest.build/models/catalog.json` | Read the model deprecation catalogue from your own mirror instead                                                                                                                                          |
 | `AUTOFIX_GLOBAL_ENABLED`           | No          | `true`                                       | Deployment-wide Autofix kill switch. Set `false` to make no calls to the Autofix service at all, boot health check included                                                                                |
 
 `NODE_ENV` and `SEED_DATA` are deliberately fixed by the compose file and are
@@ -426,6 +428,25 @@ first-run setup wizard to create your admin account.
 
 Full env var reference:
 [manifest.build/llm-gateway/docs/reference/environment-variables](https://manifest.build/llm-gateway/docs/reference/environment-variables/)
+
+## Model deprecation notes
+
+The dashboard marks the models a provider has deprecated or scheduled for
+shutdown, and its notification bell lists the ones a harness still routes to
+once the shutdown is close or has passed. To know them, Manifest downloads one
+public JSON file, `https://manifest.build/models/catalog.json`, when it starts
+and about once a day after that.
+
+The request is a plain `GET`. Later requests add an `If-None-Match` header so an
+unchanged file is not downloaded again. It carries no install ID, no model
+names, no provider list and no credentials: the whole catalogue is downloaded
+and compared with your routing inside your install. Nothing is written to the
+database, and no email is sent.
+
+To turn it off, for example on an air-gapped host, set
+`MODEL_DEPRECATIONS_DISABLED=true` in your `.env` file and restart the
+container. No request is made, and the tags and notifications never appear. To
+read the file from your own mirror, set `MODEL_DEPRECATIONS_URL`.
 
 ## Anonymous usage telemetry
 

@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "generated_at": "2026-11-27T21:00:12.419Z",
+  "imminent_days": 30,
+  "note": "Fixture for tests and local development. Fields the gateway does not know are ignored.",
+  "providers": [
+    {
+      "slug": "openai",
+      "name": "OpenAI",
+      "aliases": ["openai"],
+      "url": "https://manifest.build/models/openai/"
+    },
+    {
+      "slug": "anthropic",
+      "name": "Anthropic",
+      "aliases": ["anthropic"],
+      "url": "https://manifest.build/models/anthropic/"
+    },
+    {
+      "slug": "gemini-api",
+      "name": "Gemini API",
+      "aliases": ["gemini", "google"],
+      "url": "https://manifest.build/models/gemini-api/"
+    },
+    {
+      "slug": "openrouter",
+      "name": "OpenRouter",
+      "aliases": ["openrouter"],
+      "url": "https://manifest.build/models/openrouter/"
+    }
+  ],
+  "models": [
+    {
+      "provider": "openai",
+      "model": "gpt-4o",
+      "outcome": "fails",
+      "announced_on": "2026-06-01",
+      "shutdown_on": "2026-12-09",
+      "replacement": "Move to gpt-5.1, recommended by OpenAI.",
+      "url": "https://manifest.build/models/openai/gpt-4o/",
+      "family": "gpt-4o"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-4o-mini-tts",
+      "outcome": "fails",
+      "announced_on": null,
+      "shutdown_on": "2027-06-01",
+      "replacement": "Move to gpt-realtime-2.1-mini, recommended by OpenAI.",
+      "url": "https://manifest.build/models/openai/gpt-4o-mini-tts/"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-3.5-turbo-instruct",
+      "outcome": "fails",
+      "announced_on": "2026-10-15",
+      "shutdown_on": null,
+      "replacement": null,
+      "url": "https://manifest.build/models/openai/gpt-3.5-turbo-instruct/"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-4.1-nano",
+      "outcome": "throttled",
+      "announced_on": null,
+      "shutdown_on": null,
+      "replacement": null,
+      "url": "https://manifest.build/models/openai/gpt-4.1-nano/"
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-4-5-20250929",
+      "outcome": "fails",
+      "announced_on": "2026-07-01",
+      "shutdown_on": "2026-10-01",
+      "replacement": "Move to claude-sonnet-4-6.",
+      "url": "https://manifest.build/models/anthropic/claude-sonnet-4-5-20250929/"
+    },
+    {
+      "provider": "gemini-api",
+      "model": "gemini-2.0-flash",
+      "outcome": "redirected",
+      "announced_on": "2026-09-01",
+      "shutdown_on": null,
+      "replacement": null,
+      "url": "https://manifest.build/models/gemini-api/gemini-2.0-flash/"
+    },
+    {
+      "provider": "openrouter",
+      "model": "openai/gpt-4o",
+      "outcome": "fails",
+      "announced_on": null,
+      "shutdown_on": "2026-12-09",
+      "replacement": null,
+      "url": "https://manifest.build/models/openrouter/openai-gpt-4o/"
+    }
+  ]
+}

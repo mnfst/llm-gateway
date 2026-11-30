@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockGetStatus = vi.fn();
 const mockGetAgents = vi.fn();
+const mockGetDeprecations = vi.fn();
 
 vi.mock('@solidjs/router', () => ({
   A: (props: any) => (
@@ -40,6 +41,10 @@ vi.mock('../../src/services/api.js', () => ({
   getAgents: (...args: unknown[]) => mockGetAgents(...args),
 }));
 
+vi.mock('../../src/services/api/model-deprecations.js', () => ({
+  getModelDeprecations: (...args: unknown[]) => mockGetDeprecations(...args),
+}));
+
 vi.mock('../../src/services/sse.js', async () => {
   const { createSignal } = await import('solid-js');
   const [messagePing, setMessagePing] = createSignal(0);
@@ -52,6 +57,7 @@ vi.mock('../../src/services/sse.js', async () => {
 });
 
 import NotificationBell from '../../src/components/NotificationBell';
+import { resetModelDeprecationsStore } from '../../src/services/model-deprecations-store.js';
 import * as sse from '../../src/services/sse.js';
 
 const setMessagePing = (sse as unknown as { __setMessagePing: (n: number) => void })
@@ -61,6 +67,9 @@ describe('NotificationBell', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     localStorage.clear();
+    resetModelDeprecationsStore();
+    mockGetDeprecations.mockReset();
+    mockGetDeprecations.mockResolvedValue({ items: [], routed: [] });
     mockGetStatus.mockResolvedValue({
       any_enabled: false,
       enabled_agents: [],
