@@ -1,4 +1,5 @@
 import { PROVIDER_REGISTRY } from '../../../common/constants/providers';
+import { SGLANG_HOST } from '../../../common/constants/sglang';
 import {
   buildCustomEndpoint,
   buildEndpointOverride,
@@ -193,13 +194,13 @@ describe('resolveEndpointKey', () => {
     expect(resolveEndpointKey('Ollama-Cloud')).toBe('ollama-cloud');
   });
 
-  it('resolves sglang and its sgl alias to a loopback /v1 endpoint', () => {
+  it('resolves sglang and its sgl alias to its /v1 endpoint', () => {
     expect(resolveEndpointKey('sglang')).toBe('sglang');
     expect(resolveEndpointKey('SGL')).toBe('sglang');
     expect(resolveEndpointKey('SGLang')).toBe('sglang');
 
     const endpoint = PROVIDER_ENDPOINTS['sglang'];
-    expect(endpoint.baseUrl).toBe('http://localhost:30000');
+    expect(endpoint.baseUrl).toBe(SGLANG_HOST);
     expect(endpoint.buildPath('sglang/Qwen/Qwen2.5-7B-Instruct')).toBe('/v1/chat/completions');
     expect(endpoint.format).toBe('openai');
   });

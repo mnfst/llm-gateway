@@ -1183,13 +1183,16 @@ describe('local provider coverage', () => {
     }
   });
 
-  it('SGLang is a local provider on port 30000 with no key required', () => {
+  it('connects SGLang through the canonical provider, not a custom one', () => {
     const sglang = getProvider('sglang')!;
 
     expect(sglang).toBeDefined();
     expect(sglang.localOnly).toBe(true);
+    // `noKeyRequired` is what renders the one-click Connect button; a
+    // `defaultLocalPort` would instead route the tile to LocalServerDetailView,
+    // which stores a `custom:<uuid>` connection and never touches SGLANG_HOST.
     expect(sglang.noKeyRequired).toBe(true);
-    expect(sglang.defaultLocalPort).toBe(30000);
+    expect(sglang.defaultLocalPort).toBeUndefined();
     expect(sglang.color).toBe(SHARED_PROVIDER_BY_ID.get('sglang')!.color);
   });
 });

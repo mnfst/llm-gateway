@@ -313,7 +313,7 @@ describe('LOCAL_SERVER_HINTS', () => {
     expect(hint.defaultPort).toBe(30000);
     expect(hint.setupCommand).toContain('sglang.launch_server');
     expect(hint.setupCommand).toContain('--port 30000');
-    expect(hint.installUrl).toBe('https://docs.sglang.ai/get_started/install.html');
+    expect(hint.installUrl).toBe('https://docs.sglang.io/docs/get-started/install');
   });
 });
 

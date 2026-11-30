@@ -752,9 +752,8 @@ const parseOllama = createModelParser<OllamaModelEntry>({
 
 /**
  * Discovered ids carry a `sglang/` prefix. SGLang publishes Hugging Face repo
- * ids, which already contain a slash, and an unprefixed
- * `meta-llama/Llama-3-8B-Instruct` is attributed to OpenRouter by inference and
- * to DashScope by the availability check.
+ * ids, which already contain a slash, and an unprefixed `Qwen/Qwen2.5-7B-Instruct`
+ * loses to the `openrouter` vendor-prefix fallback in inference.
  */
 const parseSglang = createModelParser<OpenAIModelEntry>({
   arrayKey: 'data',

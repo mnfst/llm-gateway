@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent } from '@solidjs/testing-library';
 
 import ProviderLocalTab from '../../src/components/ProviderLocalTab';
-import type { ProviderDef } from '../../src/services/providers';
+import { getProvider, type ProviderDef } from '../../src/services/providers';
 
 const provider = (overrides: Partial<ProviderDef> & { id: string; name: string }): ProviderDef =>
   ({
@@ -72,6 +72,25 @@ describe('ProviderLocalTab', () => {
     ));
     fireEvent.click(container.querySelector('button.provider-toggle') as HTMLButtonElement);
     expect(onOpenDetail).toHaveBeenCalledWith('ollama', 'local');
+  });
+
+  it('sends the real SGLang tile to the canonical connect flow, not the probe view', () => {
+    const onOpenDetail = vi.fn();
+    const onOpenLocalServer = vi.fn();
+    const { container } = render(() => (
+      <ProviderLocalTab
+        {...baseProps}
+        localProviders={[getProvider('sglang')!]}
+        customProviders={[]}
+        onOpenDetail={onOpenDetail}
+        onOpenLocalServer={onOpenLocalServer}
+      />
+    ));
+    fireEvent.click(container.querySelector('button.provider-toggle') as HTMLButtonElement);
+    // LocalServerDetailView would save a `custom:<uuid>` connection, which never
+    // reaches the fixed SGLANG_HOST endpoint or the sglang/ prefix handling.
+    expect(onOpenLocalServer).not.toHaveBeenCalled();
+    expect(onOpenDetail).toHaveBeenCalledWith('sglang', 'local');
   });
 
   it('hides the empty LM Studio tile when a canonical-named custom provider already exists', () => {

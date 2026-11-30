@@ -639,7 +639,7 @@ export const LOCAL_SERVER_HINTS: Readonly<Record<string, LocalServerHint>> = {
     defaultPort: 30000,
     setupCommand: 'python -m sglang.launch_server --model-path <hf-model> --port 30000',
     setupNote:
-      'Replace <hf-model> with the Hugging Face repo id to serve, e.g. Qwen/Qwen2.5-7B-Instruct. Each launch_server process serves one model; every model the endpoint lists in /v1/models is imported, so run one server per model or point at an SGLang router to expose more.',
-    installUrl: 'https://docs.sglang.ai/get_started/install.html',
+      'Replace <hf-model> with the Hugging Face repo id to serve, e.g. Qwen/Qwen2.5-7B-Instruct. Each launch_server process serves one model; every model the endpoint lists in /v1/models is imported, so run one server per model or point at an SGLang router to expose more. Add --host 0.0.0.0 when Manifest runs in Docker: SGLang listens on 127.0.0.1 by default.',
+    installUrl: 'https://docs.sglang.io/docs/get-started/install',
   },
 };

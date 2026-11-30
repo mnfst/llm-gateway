@@ -1,5 +1,6 @@
 import { ProviderModelFetcherService, PROVIDER_CONFIGS } from './provider-model-fetcher.service';
 import { CODEX_CLI_VERSION } from '../common/constants/subscription-clients';
+import { SGLANG_HOST } from '../common/constants/sglang';
 
 describe('ProviderModelFetcherService', () => {
   let service: ProviderModelFetcherService;
@@ -2603,7 +2604,7 @@ describe('ProviderModelFetcherService', () => {
 
       await service.fetch('sglang', '');
 
-      expect(fetchSpy.mock.calls[0][0]).toBe('http://localhost:30000/v1/models');
+      expect(fetchSpy.mock.calls[0][0]).toBe(`${SGLANG_HOST}/v1/models`);
       expect(fetchSpy.mock.calls[0][1]?.headers).not.toHaveProperty('Authorization');
     });
   });
