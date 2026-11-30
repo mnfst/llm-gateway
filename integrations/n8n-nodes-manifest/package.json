@@ -62,20 +62,5 @@
   "peerDependencies": {
     "@n8n/ai-node-sdk": "*",
     "n8n-workflow": "*"
-  },
-  "overrides": {
-    "axios": "^1.20.0",
-    "qs": "^6.16.1",
-    "nanoid@^3": "^3.3.19",
-    "rimraf@^6": "^6.1.4",
-    "minimatch@>=7 <11.0.1": "^11.0.1",
-    "uuid@^10": "^11.1.1",
-    "handlebars": "^4.7.10",
-    "undici@^6": "^6.29.1",
-    "undici@^7": "^7.30.1",
-    "brace-expansion@^1": "^1.1.21",
-    "brace-expansion@^2": "^2.1.7",
-    "brace-expansion@>=4 <5.0.12": "^5.0.12",
-    "zod@^4": "^4.6.7"
   }
 }
