@@ -101,6 +101,13 @@ export function resolveForwardEndpoint(
   if (lower === 'copilot' && forwardModel.startsWith('copilot/')) {
     forwardModel = forwardModel.substring('copilot/'.length);
   }
+  // SGLang serves Hugging Face repo ids, which carry a slash of their own, so
+  // the prefix this project adds has to come off exactly once. The route layer
+  // already consumes it for a provider-qualified request; removing it here
+  // leaves a bare id untouched.
+  if (lower === 'sglang' && forwardModel.startsWith('sglang/')) {
+    forwardModel = forwardModel.substring('sglang/'.length);
+  }
   if (
     lower === 'minimax' &&
     (authType === 'subscription' || (authType === 'api_key' && providerRegion === 'cn')) &&
