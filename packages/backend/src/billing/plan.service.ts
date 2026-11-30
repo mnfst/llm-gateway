@@ -27,7 +27,7 @@ import {
   normalizeBillingEmailPreferences,
 } from './billing-email-preferences';
 import { REQUEST_USAGE_CUTOVER_STATE, requestQuotaWindowStartMs } from './request-quota-window';
-import { PAID_SUBSCRIPTION_STATUS_SQL_LIST } from './subscription-status';
+import { LEGACY_GRACE_STATUS, PAID_SUBSCRIPTION_STATUS_SQL_LIST } from './subscription-status';
 
 const PRICE_CACHE_TTL_MS = 60 * 60 * 1000;
 const BILLING_PRICE_UNAVAILABLE: BillingPrice = Object.freeze({
@@ -136,11 +136,14 @@ export class PlanService implements OnModuleInit {
     LEFT JOIN "tenants" t
            ON t."id" = $1
     LEFT JOIN LATERAL (
-          SELECT "plan", "cancelAtPeriodEnd", "periodEnd"
+          SELECT "plan", "status", "cancelAtPeriodEnd", "periodEnd"
             FROM "subscription"
            WHERE "referenceId" = COALESCE(t."owner_user_id", $2)
-             AND "status" IN (${PAID_SUBSCRIPTION_STATUS_SQL_LIST})
-        ORDER BY "periodEnd" DESC NULLS LAST
+             AND ("status" IN (${PAID_SUBSCRIPTION_STATUS_SQL_LIST})
+                  OR ("status" = '${LEGACY_GRACE_STATUS}' AND "periodEnd" > NOW()))
+        -- A subscription on the current Stripe account wins over a legacy one,
+        -- whatever the dates, so the owner sees the Buddyweb subscription.
+        ORDER BY ("status" = '${LEGACY_GRACE_STATUS}') ASC, "periodEnd" DESC NULLS LAST
            LIMIT 1
          ) s
            ON COALESCE(t."owner_user_id", $2) IS NOT NULL`,

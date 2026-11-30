@@ -9,6 +9,8 @@ import { VerifyEmailEmail } from '../notifications/emails/verify-email';
 import { ResetPasswordEmail } from '../notifications/emails/reset-password';
 import { sendEmail } from '../notifications/services/email-providers/send-email';
 import { isBillingEnabled, getStripeClient } from '../billing/billing.config';
+import { getCheckoutSessionParams } from '../billing/checkout-session-params';
+import { isAccountTransferSubscription } from '../billing/subscription-transfer';
 import { optionalPositiveInteger } from '../config/env.util';
 import {
   previousPlanFromEvent,
@@ -197,10 +199,14 @@ function buildPlugins() {
       subscription: {
         enabled: true,
         plans,
+        getCheckoutSessionParams,
         onSubscriptionComplete: async ({ event, subscription }) => {
           await sendSubscriptionConfirmedEmail(database, event, subscription);
         },
-        onSubscriptionCreated: async ({ event, subscription }) => {
+        onSubscriptionCreated: async ({ event, subscription, stripeSubscription }) => {
+          // A subscription moved from the former Stripe account changes nothing
+          // for the subscriber, so it gets no "subscription confirmed" email.
+          if (isAccountTransferSubscription(stripeSubscription)) return;
           await sendSubscriptionConfirmedEmail(database, event, subscription);
         },
         onSubscriptionUpdate: async ({ event, subscription }) => {

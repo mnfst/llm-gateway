@@ -521,7 +521,7 @@ describe('Account', () => {
       mockGetBillingStatus.mockResolvedValue(proStatus);
       render(() => <Account />);
       const button = await screen.findByText('Manage subscription');
-      expect(screen.getByText('Pro · $20/mo')).toBeDefined();
+      expect(screen.getByText('Pro · $20/mo + tax')).toBeDefined();
       expect(screen.getByText('Unlimited')).toBeDefined();
       expect(screen.queryByText(/No subscription\./)).toBeNull();
       fireEvent.click(button);
