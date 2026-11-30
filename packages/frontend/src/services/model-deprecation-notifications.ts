@@ -1,4 +1,4 @@
-import { TIER_LABELS } from 'manifest-shared';
+import { SHARED_PROVIDER_BY_ID_OR_ALIAS, TIER_LABELS } from 'manifest-shared';
 import type { RoutedModelDeprecation } from './api/model-deprecations.js';
 import { daysPhrase, formatShortDay } from './model-deprecation-copy.js';
 import { SPECIFICITY_STAGES } from './providers.js';
@@ -16,10 +16,14 @@ export interface DeprecationNotification {
 
 const KEY_PREFIX = 'deprecation';
 
+/** Registry id of the provider, so `google` and `gemini` routes share one line. */
+function providerKey(provider: string): string {
+  const lower = provider.trim().toLowerCase();
+  return SHARED_PROVIDER_BY_ID_OR_ALIAS.get(lower)?.id ?? lower;
+}
+
 function notificationKey(entry: RoutedModelDeprecation): string {
-  return [KEY_PREFIX, entry.agent, entry.provider.toLowerCase(), entry.model, entry.level].join(
-    '|',
-  );
+  return [KEY_PREFIX, entry.agent, providerKey(entry.provider), entry.model, entry.level].join('|');
 }
 
 /** "Standard tier", "Coding task tier" or "Premium custom tier". */

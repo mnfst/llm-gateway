@@ -17,6 +17,8 @@ import {
 const [response, setResponse] = createSignal<ModelDeprecationsResponse | null>(null);
 
 let inflight: Promise<void> | null = null;
+/** Set when a refresh is asked for while one is in flight: one more follows it. */
+let again = false;
 /** Bumped by every reset so a fetch started before it cannot write back. */
 let generation = 0;
 
@@ -42,12 +44,17 @@ const byPair = createRoot(() =>
 );
 
 /**
- * Fetch the workspace's deprecations. Concurrent callers share one request.
- * Never rejects: on a failure the previous answer stays in place, so a
- * network blip does not make tags flicker away.
+ * Fetch the workspace's deprecations. Concurrent callers share one request,
+ * and a call that lands while it is in flight makes one more follow it, so a
+ * routing change saved mid-request is not missed. Never rejects: on a failure
+ * the previous answer stays in place, so a network blip does not make tags
+ * flicker away.
  */
 export function refreshModelDeprecations(): Promise<void> {
-  if (inflight) return inflight;
+  if (inflight) {
+    again = true;
+    return inflight;
+  }
   const owner = generation;
   const request: Promise<void> = getModelDeprecations()
     .then((next) => {
@@ -55,7 +62,12 @@ export function refreshModelDeprecations(): Promise<void> {
     })
     .catch(() => undefined)
     .finally(() => {
-      if (inflight === request) inflight = null;
+      if (inflight !== request) return;
+      inflight = null;
+      if (again) {
+        again = false;
+        void refreshModelDeprecations();
+      }
     });
   inflight = request;
   return request;
@@ -83,5 +95,6 @@ export function routedDeprecations(): RoutedModelDeprecation[] {
 export function resetModelDeprecationsStore(next: ModelDeprecationsResponse | null = null): void {
   setResponse(next);
   inflight = null;
+  again = false;
   generation += 1;
 }

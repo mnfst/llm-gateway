@@ -49,6 +49,16 @@ describe('parseModelDeprecationCatalog', () => {
     expect(catalog.imminentDays).toBe(DEFAULT_IMMINENT_DAYS);
   });
 
+  it('lets a provider answer to its own slug, even with no alias', () => {
+    const catalog = parseModelDeprecationCatalog({
+      version: 1,
+      providers: [{ slug: 'groq', name: 'Groq', aliases: [] }],
+      models: [],
+    });
+
+    expect(catalog.providerSlugByAlias.get('groq')).toBe('groq');
+  });
+
   it('lowercases aliases and model keys, and defaults optional fields to null', () => {
     const catalog = parseModelDeprecationCatalog({
       version: 1,

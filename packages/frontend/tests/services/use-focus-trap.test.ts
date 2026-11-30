@@ -7,10 +7,7 @@ import { useFocusTrap } from '../../src/services/use-focus-trap';
  * that lives in the document but outside the trap. Returns dispose to tear
  * down the Solid root cleanly.
  */
-function setupTrap(opts: {
-  childCount: number;
-  containerTabIndex?: number;
-}) {
+function setupTrap(opts: { childCount: number; containerTabIndex?: number }) {
   const outside = document.createElement('button');
   outside.textContent = 'outside';
   document.body.appendChild(outside);

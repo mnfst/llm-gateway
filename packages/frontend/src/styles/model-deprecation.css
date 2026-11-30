@@ -38,8 +38,9 @@ a.model-deprecation-tag:focus-visible {
   color: hsl(var(--destructive));
 }
 
-/* Inside the model picker the tag follows the label, like .routing-modal__role-tag. */
-.routing-modal__model-label .model-deprecation-tag {
-  margin-left: 6px;
-  vertical-align: middle;
+/* Inside the model picker the tag sits beside the label, outside its
+ * ellipsis, so a long model name can never clip the warning. */
+.routing-modal__model-left:has(> .model-deprecation-tag) {
+  display: flex;
+  gap: 6px;
 }

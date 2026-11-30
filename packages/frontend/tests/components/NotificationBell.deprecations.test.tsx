@@ -185,6 +185,20 @@ describe('NotificationBell model deprecations', () => {
     await waitFor(() => expect(mockGetDeprecations).toHaveBeenCalledTimes(2));
   });
 
+  it('refetches after a save made in this tab', async () => {
+    const { fetchMutate } = await import('../../src/services/api/core.js');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve('') }),
+    );
+    render(() => <NotificationBell />);
+    await waitFor(() => expect(mockGetDeprecations).toHaveBeenCalledTimes(1));
+
+    await fetchMutate('/routing/demo/tiers/standard', { method: 'PUT' });
+    await waitFor(() => expect(mockGetDeprecations).toHaveBeenCalledTimes(2));
+    vi.unstubAllGlobals();
+  });
+
   it('keeps the Autofix items when loading deprecations fails', async () => {
     mockGetDeprecations.mockRejectedValue(new Error('offline'));
     render(() => <NotificationBell />);

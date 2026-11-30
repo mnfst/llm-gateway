@@ -774,12 +774,12 @@ const ModelPickerModal: Component<Props> = (props) => {
                           <Show when={modelRole(model.value, item.provId, activeTab())}>
                             {(role) => <span class="routing-modal__role-tag">{role()}</span>}
                           </Show>
-                          <ModelDeprecationTag
-                            provider={model.pricing.provider}
-                            model={model.value}
-                            link={false}
-                          />
                         </span>
+                        <ModelDeprecationTag
+                          provider={item.provId}
+                          model={model.value}
+                          link={false}
+                        />
                       </span>
                       <span class="routing-modal__model-cell">
                         <span class="routing-modal__model-cell-label">Capabilities</span>

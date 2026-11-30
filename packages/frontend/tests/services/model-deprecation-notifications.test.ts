@@ -89,13 +89,26 @@ describe('buildDeprecationNotifications', () => {
     ]);
   });
 
+  it('keeps one line for a provider routed under its id and under an alias', () => {
+    const items = buildDeprecationNotifications([
+      routed({ provider: 'gemini', model: 'gemini-2.0-flash' }),
+      routed({ provider: 'google', model: 'gemini-2.0-flash', where_name: 'simple' }),
+    ]);
+
+    expect(items.map((item) => item.key)).toEqual([
+      'deprecation|alpha|gemini|gemini-2.0-flash|imminent',
+    ]);
+    expect(items[0]?.text).toContain('used in 1 more place');
+  });
+
   it('gives the same model a new key once it is retired', () => {
     const before = buildDeprecationNotifications([routed()]);
     const after = buildDeprecationNotifications([
       routed({ level: 'retired', days_until_shutdown: 0 }),
     ]);
 
-    expect(after[0]?.key).not.toBe(before[0]?.key);
+    expect(before.map((n) => n.key)).toEqual(['deprecation|alpha|openai|gpt-4o-mini-tts|imminent']);
+    expect(after.map((n) => n.key)).toEqual(['deprecation|alpha|openai|gpt-4o-mini-tts|retired']);
   });
 
   it('lists retired models first, then the closest shutdown', () => {

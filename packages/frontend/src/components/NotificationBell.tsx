@@ -12,6 +12,7 @@ import '../styles/notifications-bell.css';
 import { A } from '@solidjs/router';
 import { getWorkspaceAutofixStatus } from '../services/api/analytics.js';
 import { getAgents } from '../services/api.js';
+import { mutationPing } from '../services/api/core.js';
 import { agentPing, routingPing } from '../services/sse.js';
 import { buildDeprecationNotifications } from '../services/model-deprecation-notifications.js';
 import {
@@ -95,11 +96,12 @@ const NotificationBell: Component = () => {
     },
   );
 
-  // Model deprecations are refetched when a harness or its routing changes,
-  // and otherwise once an hour: the catalogue behind them changes about once a
-  // day, so the one-minute poll above would only load the database. The store
-  // keeps the answer, so the model tags on the Routing page read it without
-  // fetching.
+  // Model deprecations are refetched when a harness or its routing changes
+  // (server events, plus this tab's own saves: a tier or fallback save emits
+  // no event), and otherwise once an hour. The catalogue behind them changes
+  // about once a day, so the one-minute poll above would only load the
+  // database. The store keeps the answer, so the model tags on the Routing
+  // page read it without fetching.
   const [slowTick, setSlowTick] = createSignal(0);
   const slowInterval = setInterval(() => setSlowTick((n) => n + 1), DEPRECATIONS_POLL_MS);
   onCleanup(() => clearInterval(slowInterval));
@@ -107,6 +109,7 @@ const NotificationBell: Component = () => {
   createEffect(() => {
     agentPing();
     routingPing();
+    mutationPing();
     slowTick();
     void refreshModelDeprecations();
   });

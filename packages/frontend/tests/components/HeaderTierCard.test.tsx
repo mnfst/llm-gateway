@@ -1633,7 +1633,7 @@ describe('HeaderTierCard model deprecation tag', () => {
     const tag = container.querySelector('.routing-card__override .model-deprecation-tag')!;
     expect(tag.textContent).toBe('Retires in 12 days');
     fireEvent.click(tag);
-    expect(document.querySelector('.modal-overlay')).toBeNull();
+    expect(container.querySelector('[data-testid="model-picker"]')).toBeNull();
     resetModelDeprecationsStore();
   });
 });

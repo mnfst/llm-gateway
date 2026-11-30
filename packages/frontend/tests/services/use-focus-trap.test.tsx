@@ -10,10 +10,7 @@ beforeEach(() => {
   // jsdom doesn't lay out the DOM, so offsetParent is always null. The trap
   // util filters with `el.offsetParent !== null` to skip hidden nodes — patch
   // the prototype so every test element is considered visible.
-  offsetParentDescriptor = Object.getOwnPropertyDescriptor(
-    HTMLElement.prototype,
-    'offsetParent',
-  );
+  offsetParentDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent');
   Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
     configurable: true,
     get(): HTMLElement | null {
@@ -102,7 +99,9 @@ describe('useFocusTrap', () => {
     render(() => (
       <Trap open={true} initialFocus={() => target}>
         <button id="b1">b1</button>
-        <button id="b2" ref={(el) => (target = el)}>b2</button>
+        <button id="b2" ref={(el) => (target = el)}>
+          b2
+        </button>
       </Trap>
     ));
     await flush();
@@ -146,7 +145,9 @@ describe('useFocusTrap', () => {
     ));
     await flush();
     (document.getElementById('b2') as HTMLElement).focus();
-    getByTestId('trap').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    getByTestId('trap').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
     expect(document.activeElement?.id).toBe('b2');
   });
 

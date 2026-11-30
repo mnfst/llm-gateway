@@ -74,14 +74,15 @@ function indexProviders(list: CatalogProvider[]): Map<string, CatalogProvider> {
 }
 
 /**
- * An alias claimed by two catalogue providers resolves to neither: the gateway
- * could not tell which one a route means.
+ * A provider answers to its own slug and to its aliases. A name claimed by two
+ * catalogue providers resolves to neither: the gateway could not tell which
+ * one a route means.
  */
 function indexAliases(providers: ReadonlyMap<string, CatalogProvider>): Map<string, string> {
   const slugByAlias = new Map<string, string>();
   const ambiguous = new Set<string>();
   for (const provider of providers.values()) {
-    for (const alias of new Set(provider.aliases)) {
+    for (const alias of new Set([provider.slug, ...provider.aliases])) {
       if (slugByAlias.has(alias)) ambiguous.add(alias);
       slugByAlias.set(alias, provider.slug);
     }

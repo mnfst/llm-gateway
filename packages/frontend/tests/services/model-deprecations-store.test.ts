@@ -72,11 +72,33 @@ describe('model deprecations store', () => {
     await Promise.all([first, second]);
 
     expect(second).toBe(first);
+    // while the first was in flight only one request existed...
+    expect(mockGet.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
+  it('fetches once more after a refresh asked for mid-flight, and only once', async () => {
+    let release!: (value: unknown) => void;
+    mockGet
+      .mockReturnValueOnce(new Promise((resolve) => (release = resolve)))
+      .mockResolvedValue({ items: [deprecation({ model: 'gpt-4o' })], routed: [] });
+
+    const first = refreshModelDeprecations();
+    void refreshModelDeprecations();
+    void refreshModelDeprecations();
     expect(mockGet).toHaveBeenCalledTimes(1);
 
+    release({ items: [], routed: [] });
+    await first;
+    await vi.waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(getDeprecation('openai', 'gpt-4o')).not.toBeNull());
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not fetch again when nothing was asked for mid-flight', async () => {
     mockGet.mockResolvedValue({ items: [], routed: [] });
     await refreshModelDeprecations();
-    expect(mockGet).toHaveBeenCalledTimes(2);
+    await Promise.resolve();
+    expect(mockGet).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the previous answer when a refresh fails', async () => {

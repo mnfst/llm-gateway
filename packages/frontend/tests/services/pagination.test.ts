@@ -1,6 +1,6 @@
-import { describe, it, expect } from "vitest";
-import { createRoot, createSignal } from "solid-js";
-import { createClientPagination } from "../../src/services/pagination";
+import { describe, it, expect } from 'vitest';
+import { createRoot, createSignal } from 'solid-js';
+import { createClientPagination } from '../../src/services/pagination';
 
 function withRoot<T>(fn: () => T): T {
   let result!: T;
@@ -11,8 +11,8 @@ function withRoot<T>(fn: () => T): T {
   return result;
 }
 
-describe("createClientPagination", () => {
-  it("returns first page items", () => {
+describe('createClientPagination', () => {
+  it('returns first page items', () => {
     withRoot(() => {
       const [items] = createSignal([1, 2, 3, 4, 5]);
       const pager = createClientPagination(items, 3);
@@ -24,7 +24,7 @@ describe("createClientPagination", () => {
     });
   });
 
-  it("navigates to next page", () => {
+  it('navigates to next page', () => {
     withRoot(() => {
       const [items] = createSignal([1, 2, 3, 4, 5]);
       const pager = createClientPagination(items, 3);
@@ -35,7 +35,7 @@ describe("createClientPagination", () => {
     });
   });
 
-  it("navigates back with previousPage", () => {
+  it('navigates back with previousPage', () => {
     withRoot(() => {
       const [items] = createSignal([1, 2, 3, 4, 5]);
       const pager = createClientPagination(items, 3);
@@ -46,7 +46,7 @@ describe("createClientPagination", () => {
     });
   });
 
-  it("previousPage is no-op on page 1", () => {
+  it('previousPage is no-op on page 1', () => {
     withRoot(() => {
       const [items] = createSignal([1, 2, 3]);
       const pager = createClientPagination(items, 2);
@@ -55,7 +55,7 @@ describe("createClientPagination", () => {
     });
   });
 
-  it("nextPage is no-op on last page", () => {
+  it('nextPage is no-op on last page', () => {
     withRoot(() => {
       const [items] = createSignal([1, 2, 3]);
       const pager = createClientPagination(items, 3);
@@ -64,7 +64,7 @@ describe("createClientPagination", () => {
     });
   });
 
-  it("clamps page when list shrinks", () => {
+  it('clamps page when list shrinks', () => {
     withRoot(() => {
       const [items, setItems] = createSignal([1, 2, 3, 4, 5, 6]);
       const pager = createClientPagination(items, 3);
@@ -76,7 +76,7 @@ describe("createClientPagination", () => {
     });
   });
 
-  it("resetPage returns to page 1", () => {
+  it('resetPage returns to page 1', () => {
     withRoot(() => {
       const [items] = createSignal([1, 2, 3, 4, 5]);
       const pager = createClientPagination(items, 2);
@@ -88,7 +88,7 @@ describe("createClientPagination", () => {
     });
   });
 
-  it("handles empty input", () => {
+  it('handles empty input', () => {
     withRoot(() => {
       const [items] = createSignal<number[]>([]);
       const pager = createClientPagination(items, 5);
@@ -100,7 +100,7 @@ describe("createClientPagination", () => {
     });
   });
 
-  it("handles partial last page", () => {
+  it('handles partial last page', () => {
     withRoot(() => {
       const [items] = createSignal([1, 2, 3, 4]);
       const pager = createClientPagination(items, 3);
@@ -110,7 +110,7 @@ describe("createClientPagination", () => {
     });
   });
 
-  it("uses default page size of 25", () => {
+  it('uses default page size of 25', () => {
     withRoot(() => {
       const [items] = createSignal(Array.from({ length: 60 }, (_, i) => i));
       const pager = createClientPagination(items);

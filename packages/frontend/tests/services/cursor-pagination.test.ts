@@ -1,6 +1,6 @@
-import { describe, it, expect } from "vitest";
-import { createRoot } from "solid-js";
-import { createCursorPagination } from "../../src/services/cursor-pagination";
+import { describe, it, expect } from 'vitest';
+import { createRoot } from 'solid-js';
+import { createCursorPagination } from '../../src/services/cursor-pagination';
 
 function withRoot<T>(fn: () => T): T {
   let result!: T;
@@ -11,8 +11,8 @@ function withRoot<T>(fn: () => T): T {
   return result;
 }
 
-describe("createCursorPagination", () => {
-  it("starts on page 1 with no cursor", () => {
+describe('createCursorPagination', () => {
+  it('starts on page 1 with no cursor', () => {
     withRoot(() => {
       const pager = createCursorPagination(50);
       expect(pager.currentPage()).toBe(1);
@@ -22,15 +22,15 @@ describe("createCursorPagination", () => {
     });
   });
 
-  it("enables next after recordResponse with cursor", () => {
+  it('enables next after recordResponse with cursor', () => {
     withRoot(() => {
       const pager = createCursorPagination(50);
-      pager.recordResponse("cursor-page-2");
+      pager.recordResponse('cursor-page-2');
       expect(pager.hasNextPage()).toBe(true);
     });
   });
 
-  it("does not enable next when recordResponse receives null", () => {
+  it('does not enable next when recordResponse receives null', () => {
     withRoot(() => {
       const pager = createCursorPagination(50);
       pager.recordResponse(null);
@@ -38,20 +38,20 @@ describe("createCursorPagination", () => {
     });
   });
 
-  it("navigates to next page with correct cursor", () => {
+  it('navigates to next page with correct cursor', () => {
     withRoot(() => {
       const pager = createCursorPagination(50);
-      pager.recordResponse("cursor-page-2");
+      pager.recordResponse('cursor-page-2');
       pager.nextPage();
       expect(pager.currentPage()).toBe(2);
-      expect(pager.currentCursor()).toBe("cursor-page-2");
+      expect(pager.currentCursor()).toBe('cursor-page-2');
     });
   });
 
-  it("navigates back to previous page", () => {
+  it('navigates back to previous page', () => {
     withRoot(() => {
       const pager = createCursorPagination(50);
-      pager.recordResponse("cursor-page-2");
+      pager.recordResponse('cursor-page-2');
       pager.nextPage();
       pager.previousPage();
       expect(pager.currentPage()).toBe(1);
@@ -59,25 +59,25 @@ describe("createCursorPagination", () => {
     });
   });
 
-  it("cursor history works across multiple pages", () => {
+  it('cursor history works across multiple pages', () => {
     withRoot(() => {
       const pager = createCursorPagination(10);
-      pager.recordResponse("cursor-2");
+      pager.recordResponse('cursor-2');
       pager.nextPage();
-      pager.recordResponse("cursor-3");
+      pager.recordResponse('cursor-3');
       pager.nextPage();
       expect(pager.currentPage()).toBe(3);
-      expect(pager.currentCursor()).toBe("cursor-3");
+      expect(pager.currentCursor()).toBe('cursor-3');
       pager.previousPage();
       expect(pager.currentPage()).toBe(2);
-      expect(pager.currentCursor()).toBe("cursor-2");
+      expect(pager.currentCursor()).toBe('cursor-2');
       pager.previousPage();
       expect(pager.currentPage()).toBe(1);
       expect(pager.currentCursor()).toBeUndefined();
     });
   });
 
-  it("previousPage is no-op on page 1", () => {
+  it('previousPage is no-op on page 1', () => {
     withRoot(() => {
       const pager = createCursorPagination(50);
       pager.previousPage();
@@ -85,7 +85,7 @@ describe("createCursorPagination", () => {
     });
   });
 
-  it("nextPage is no-op when no next cursor", () => {
+  it('nextPage is no-op when no next cursor', () => {
     withRoot(() => {
       const pager = createCursorPagination(50);
       pager.nextPage();
@@ -93,12 +93,12 @@ describe("createCursorPagination", () => {
     });
   });
 
-  it("resetPage clears all state", () => {
+  it('resetPage clears all state', () => {
     withRoot(() => {
       const pager = createCursorPagination(50);
-      pager.recordResponse("cursor-2");
+      pager.recordResponse('cursor-2');
       pager.nextPage();
-      pager.recordResponse("cursor-3");
+      pager.recordResponse('cursor-3');
       pager.nextPage();
       pager.resetPage();
       expect(pager.currentPage()).toBe(1);
@@ -107,7 +107,7 @@ describe("createCursorPagination", () => {
     });
   });
 
-  it("uses default page size of 50", () => {
+  it('uses default page size of 50', () => {
     withRoot(() => {
       const pager = createCursorPagination();
       expect(pager.pageSize).toBe(50);

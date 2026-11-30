@@ -1620,10 +1620,12 @@ describe('ModelPickerModal model deprecation tag', () => {
     ));
 
     const tags = [
-      ...container.querySelectorAll('.routing-modal__model-label .model-deprecation-tag'),
+      ...container.querySelectorAll('.routing-modal__model-left > .model-deprecation-tag'),
     ];
     expect(tags.map((tag) => tag.textContent)).toEqual([expect.stringContaining('Deprecated')]);
     expect(tags[0]?.tagName).toBe('SPAN');
+    // beside the label, not inside its ellipsis, so a long name cannot clip it
+    expect(tags[0]?.closest('.routing-modal__model-label')).toBeNull();
     expect(tags[0]?.closest('button')?.textContent).toContain('GPT-4o');
     resetModelDeprecationsStore();
   });

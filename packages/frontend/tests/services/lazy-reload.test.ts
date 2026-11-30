@@ -49,9 +49,7 @@ describe('lazyReload', () => {
     sessionStorage.setItem(RELOAD_KEY, '1');
     const factory = lazyReload(() => Promise.reject(new Error('still broken')));
 
-    await expect(
-      (factory as unknown as () => Promise<unknown>)(),
-    ).rejects.toThrow('still broken');
+    await expect((factory as unknown as () => Promise<unknown>)()).rejects.toThrow('still broken');
 
     expect(reloadMock).not.toHaveBeenCalled();
     expect(sessionStorage.getItem(RELOAD_KEY)).toBeNull();
