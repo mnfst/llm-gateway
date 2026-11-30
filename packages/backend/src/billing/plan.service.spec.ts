@@ -227,8 +227,7 @@ describe('PlanService', () => {
           : Promise.resolve([
               {
                 subscriptionPlan: 'pro',
-                subscriptionStatus: 'legacy_grace',
-                cancelAtPeriodEnd: true,
+                cancelAtPeriodEnd: false,
                 periodEnd: '2026-12-15T00:00:00.000Z',
               },
             ]),
@@ -236,9 +235,8 @@ describe('PlanService', () => {
       const status = await service.getBillingStatus(CTX);
       expect(status).toMatchObject({
         plan: 'pro',
-        cancelAtPeriodEnd: true,
+        cancelAtPeriodEnd: false,
         subscriptionPeriodEnd: '2026-12-15T00:00:00.000Z',
-        legacySubscription: true,
       });
       const snapshotSql = mockQuery.mock.calls
         .map(([sql]) => sql as string)

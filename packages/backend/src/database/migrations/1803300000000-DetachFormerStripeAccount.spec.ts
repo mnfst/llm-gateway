@@ -24,19 +24,22 @@ async function run(columns: Array<{ table_name: string; column_name: string }>):
 describe('DetachFormerStripeAccount1803300000000', () => {
   beforeEach(() => jest.mocked(isSelfHosted).mockReturnValue(false));
 
-  it('detaches paid rows, then clears the other ids, then the users', async () => {
+  it('clears the users without a paid subscription, then detaches paid rows, then the other ids', async () => {
     const statements = await run(ALL_COLUMNS);
     expect(statements).toHaveLength(3);
-    expect(statements[0]).toContain(`SET "status" = 'legacy_grace', "cancelAtPeriodEnd" = true`);
-    expect(statements[0]).toContain(
+    expect(statements[0]).toBe(
+      'UPDATE "user" u SET "stripeCustomerId" = NULL WHERE u."stripeCustomerId" IS NOT NULL ' +
+        'AND NOT EXISTS ( SELECT 1 FROM "subscription" s WHERE s."referenceId" = u."id" ' +
+        `AND s."status" IN ('active', 'trialing', 'past_due', 'legacy_grace'))`,
+    );
+    expect(statements[1]).toContain(`SET "status" = 'legacy_grace', "stripeCustomerId" = NULL`);
+    expect(statements[1]).not.toContain('cancelAtPeriodEnd');
+    expect(statements[1]).toContain(
       `"stripeScheduleId" = NULL WHERE "status" IN ('active', 'trialing', 'past_due') AND "stripeSubscriptionId" IS NOT NULL`,
     );
-    expect(statements[0]).not.toContain('"periodEnd"');
-    expect(statements[1]).toContain(
+    expect(statements[1]).not.toContain('"periodEnd"');
+    expect(statements[2]).toContain(
       'WHERE "stripeCustomerId" IS NOT NULL OR "stripeSubscriptionId" IS NOT NULL',
-    );
-    expect(statements[2]).toBe(
-      'UPDATE "user" SET "stripeCustomerId" = NULL WHERE "stripeCustomerId" IS NOT NULL',
     );
   });
 
@@ -44,6 +47,13 @@ describe('DetachFormerStripeAccount1803300000000', () => {
     const statements = await run(ALL_COLUMNS.filter((c) => c.column_name !== 'stripeScheduleId'));
     expect(statements).toHaveLength(3);
     expect(statements.join(' ')).not.toContain('stripeScheduleId');
+  });
+
+  it('clears every user when the subscription table has no Stripe columns', async () => {
+    const statements = await run(ALL_COLUMNS.filter((c) => c.table_name === 'user'));
+    expect(statements).toEqual([
+      'UPDATE "user" u SET "stripeCustomerId" = NULL WHERE u."stripeCustomerId" IS NOT NULL',
+    ]);
   });
 
   it('skips a database where billing was never enabled', async () => {

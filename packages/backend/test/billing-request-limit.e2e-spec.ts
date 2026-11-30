@@ -266,7 +266,9 @@ describe('request limit gate (/v1 proxy)', () => {
       .get(PlanService)
       .getBillingStatus({ tenantId: tenantRows[0].id, userId: TEST_USER_ID });
     expect(status.plan).toBe('pro');
-    expect(status.legacySubscription).toBe(false);
+    expect(new Date(status.subscriptionPeriodEnd!).getTime()).toBeLessThan(
+      Date.now() + 15 * 24 * 60 * 60 * 1000,
+    );
   });
 
   it('allows requests once the tenant is on an active pro subscription (unlimited)', async () => {

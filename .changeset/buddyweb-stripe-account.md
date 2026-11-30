@@ -2,4 +2,4 @@
 'manifest': minor
 ---
 
-Collect VAT at checkout on the new Stripe account, show "+ tax" next to the Pro price, and keep subscribers from the former Stripe account on Pro until the end of their paid period.
+Collect VAT at checkout on the new Stripe account and show "+ tax" next to the Pro price. Existing subscribers move to the new account at the same price and renewal date, with nothing to do.

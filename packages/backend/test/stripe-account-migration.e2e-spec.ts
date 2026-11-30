@@ -2,10 +2,8 @@ import { INestApplication } from '@nestjs/common';
 import { DataSource, QueryRunner } from 'typeorm';
 import { createTestApp } from './helpers';
 import {
-  applyStripeAccountMigration,
   planStripeAccountMigration,
   type SqlRunner,
-  type TransactionalSqlRunner,
 } from '../src/billing/stripe-account-migration';
 import { DetachFormerStripeAccount1803300000000 } from '../src/database/migrations/1803300000000-DetachFormerStripeAccount';
 
@@ -15,16 +13,23 @@ import { DetachFormerStripeAccount1803300000000 } from '../src/database/migratio
  * other suites rely on.
  */
 
+async function migrate(): Promise<void> {
+  const prev = process.env['MANIFEST_MODE'];
+  process.env['MANIFEST_MODE'] = 'cloud';
+  try {
+    await new DetachFormerStripeAccount1803300000000().up(qr);
+  } finally {
+    if (prev === undefined) delete process.env['MANIFEST_MODE'];
+    else process.env['MANIFEST_MODE'] = prev;
+  }
+}
+
 let app: INestApplication;
 let ds: DataSource;
 let qr: QueryRunner;
 
-function runner(): TransactionalSqlRunner {
-  const query = <T>(sql: string, params?: unknown[]) => qr.query(sql, params) as Promise<T>;
-  return {
-    query,
-    transaction: <T>(work: (tx: SqlRunner) => Promise<T>) => work({ query }),
-  };
+function runner(): SqlRunner {
+  return { query: <T>(sql: string, params?: unknown[]) => qr.query(sql, params) as Promise<T> };
 }
 
 beforeAll(async () => {
@@ -78,17 +83,17 @@ afterEach(async () => {
 });
 
 describe('Stripe account migration (PostgreSQL)', () => {
-  it('plans the paid row, the other rows and the users', async () => {
+  it('previews the paid row with its customer id, the other rows and the users to clear', async () => {
     const plan = await planStripeAccountMigration(runner());
-    expect(plan.paidSubscriptions.map((row) => [row.id, row.email])).toEqual([
-      ['mig-s1', 'paid@example.com'],
+    expect(plan.paidSubscriptions.map((row) => [row.id, row.email, row.stripeCustomerId])).toEqual([
+      ['mig-s1', 'paid@example.com', 'cus_old1'],
     ]);
     expect(plan.otherSubscriptionRows).toBe(2);
-    expect(plan.usersWithCustomerId).toBeGreaterThanOrEqual(2);
+    expect(plan.usersToClear).toBeGreaterThanOrEqual(1);
   });
 
-  it('detaches paid rows, clears every Stripe id and is idempotent', async () => {
-    await applyStripeAccountMigration(runner());
+  it('keeps the paying customer id, detaches paid rows and clears every other Stripe id', async () => {
+    await migrate();
 
     const rows = await qr.query(
       `SELECT "id", "status", "stripeCustomerId", "stripeSubscriptionId", "stripeScheduleId",
@@ -99,7 +104,7 @@ describe('Stripe account migration (PostgreSQL)', () => {
       expect.objectContaining({
         id: 'mig-s1',
         status: 'legacy_grace',
-        cancelAtPeriodEnd: true,
+        cancelAtPeriodEnd: false,
         stripeCustomerId: null,
         stripeSubscriptionId: null,
         stripeScheduleId: null,
@@ -114,46 +119,27 @@ describe('Stripe account migration (PostgreSQL)', () => {
       expect.objectContaining({ id: 'mig-s3', status: 'incomplete', stripeCustomerId: null }),
     ]);
 
-    const after = await planStripeAccountMigration(runner());
-    expect(after).toEqual({
-      paidSubscriptions: [],
-      otherSubscriptionRows: 0,
-      usersWithCustomerId: 0,
-    });
-
-    await applyStripeAccountMigration(runner());
-    const again = await qr.query(`SELECT "status" FROM "subscription" WHERE "id" = 'mig-s1'`);
-    expect(again[0].status).toBe('legacy_grace');
-  });
-
-  it('the TypeORM migration writes the same result as the CLI', async () => {
-    const prev = process.env['MANIFEST_MODE'];
-    process.env['MANIFEST_MODE'] = 'cloud';
-    try {
-      await new DetachFormerStripeAccount1803300000000().up(qr);
-    } finally {
-      if (prev === undefined) delete process.env['MANIFEST_MODE'];
-      else process.env['MANIFEST_MODE'] = prev;
-    }
-
-    const rows = await qr.query(
-      `SELECT "id", "status", "cancelAtPeriodEnd", "stripeCustomerId", "stripeSubscriptionId", "periodEnd"
-         FROM "subscription" ORDER BY "id"`,
+    const users = await qr.query(
+      `SELECT "id", "stripeCustomerId" FROM "user" WHERE "id" IN ('mig-u1', 'mig-u2') ORDER BY "id"`,
     );
-    expect(rows.map((r: { id: string; status: string }) => [r.id, r.status])).toEqual([
-      ['mig-s1', 'legacy_grace'],
-      ['mig-s2', 'canceled'],
-      ['mig-s3', 'incomplete'],
+    expect(users).toEqual([
+      { id: 'mig-u1', stripeCustomerId: 'cus_old1' },
+      { id: 'mig-u2', stripeCustomerId: null },
     ]);
-    expect(rows[0].periodEnd).toEqual(new Date('2099-01-15T00:00:00Z'));
-    expect(rows[0].cancelAtPeriodEnd).toBe(true);
-    expect(rows.every((r: { stripeCustomerId: unknown }) => r.stripeCustomerId === null)).toBe(
-      true,
-    );
+
     expect(await planStripeAccountMigration(runner())).toEqual({
       paidSubscriptions: [],
       otherSubscriptionRows: 0,
-      usersWithCustomerId: 0,
+      usersToClear: 0,
     });
+  });
+
+  it('keeps the same customer ids when it runs a second time', async () => {
+    await migrate();
+    await migrate();
+    const [user] = await qr.query(`SELECT "stripeCustomerId" FROM "user" WHERE "id" = 'mig-u1'`);
+    expect(user.stripeCustomerId).toBe('cus_old1');
+    const [row] = await qr.query(`SELECT "status" FROM "subscription" WHERE "id" = 'mig-s1'`);
+    expect(row.status).toBe('legacy_grace');
   });
 });

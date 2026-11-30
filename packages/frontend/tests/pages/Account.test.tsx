@@ -537,24 +537,6 @@ describe('Account', () => {
       await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
     });
 
-    it('offers to subscribe again while Pro comes from the former Stripe account', async () => {
-      mockGetBillingStatus.mockResolvedValue({
-        ...proStatus,
-        cancelAtPeriodEnd: true,
-        subscriptionPeriodEnd: '2026-12-15T00:00:00.000Z',
-        legacySubscription: true,
-      });
-
-      render(() => <Account />);
-
-      await screen.findByText(/Manifest moved to a new billing account/);
-      expect(screen.getByText(/You'll keep Pro access until/)).toBeDefined();
-      expect(screen.queryByText('Manage subscription')).toBeNull();
-      const subscribe = screen.getByRole('button', { name: /^Subscribe/ });
-      fireEvent.click(subscribe);
-      expect(mockUpgrade).toHaveBeenCalledWith(expect.objectContaining({ plan: 'pro' }));
-    });
-
     it('shows the scheduled cancellation access date for Pro users', async () => {
       mockGetBillingStatus.mockResolvedValue({
         ...proStatus,

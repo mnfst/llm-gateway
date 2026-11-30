@@ -427,12 +427,10 @@ const Account: Component = () => {
               <span class="billing-footer__note">
                 {billing()!.plan === 'free'
                   ? 'No subscription. Requests are not routed until you subscribe.'
-                  : billing()!.legacySubscription
-                    ? 'Manifest moved to a new billing account. Subscribe again to keep Pro after your current period.'
-                    : 'Update your payment method and view invoices.'}
+                  : 'Update your payment method and view invoices.'}
               </span>
               <Show
-                when={billing()!.plan === 'free' || billing()!.legacySubscription}
+                when={billing()!.plan === 'free'}
                 fallback={
                   <div class="billing-footer__actions">
                     <button

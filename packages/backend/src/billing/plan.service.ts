@@ -62,12 +62,10 @@ interface BillingSnapshot {
   billingEmailPreferences: Partial<BillingEmailPreferences> | null;
   cancelAtPeriodEnd: boolean;
   periodEnd: string | null;
-  legacySubscription: boolean;
 }
 
 interface BillingSnapshotRow {
   subscriptionPlan: string | null;
-  subscriptionStatus: string | null;
   cancelAtPeriodEnd: boolean | null;
   periodEnd: string | null;
   limitOverrides: { requestsPerMonth?: number } | null;
@@ -125,7 +123,6 @@ export class PlanService implements OnModuleInit {
         billingEmailPreferences: null,
         cancelAtPeriodEnd: false,
         periodEnd: null,
-        legacySubscription: false,
       };
     }
     const rows: BillingSnapshotRow[] = await this.dataSource.query(
@@ -133,7 +130,6 @@ export class PlanService implements OnModuleInit {
           t."limit_overrides" AS "limitOverrides",
           t."billing_email_preferences" AS "billingEmailPreferences",
           s."plan" AS "subscriptionPlan",
-          s."status" AS "subscriptionStatus",
           s."cancelAtPeriodEnd" AS "cancelAtPeriodEnd",
           s."periodEnd" AS "periodEnd"
          FROM (SELECT 1) seed
@@ -146,7 +142,7 @@ export class PlanService implements OnModuleInit {
              AND ("status" IN (${PAID_SUBSCRIPTION_STATUS_SQL_LIST})
                   OR ("status" = '${LEGACY_GRACE_STATUS}' AND "periodEnd" > NOW()))
         -- A subscription on the current Stripe account wins over a legacy one,
-        -- whatever the dates, so a re-subscribed owner gets the billing portal.
+        -- whatever the dates, so the owner sees the Buddyweb subscription.
         ORDER BY ("status" = '${LEGACY_GRACE_STATUS}') ASC, "periodEnd" DESC NULLS LAST
            LIMIT 1
          ) s
@@ -160,7 +156,6 @@ export class PlanService implements OnModuleInit {
       billingEmailPreferences: row?.billingEmailPreferences ?? null,
       cancelAtPeriodEnd: row?.cancelAtPeriodEnd ?? false,
       periodEnd: row?.periodEnd ?? null,
-      legacySubscription: row?.subscriptionStatus === LEGACY_GRACE_STATUS,
     };
   }
 
@@ -478,7 +473,6 @@ export class PlanService implements OnModuleInit {
         requests: { used: null, limit: null, periodEnd: null },
         cancelAtPeriodEnd: false,
         subscriptionPeriodEnd: null,
-        legacySubscription: false,
       };
     }
     const snapshot = await this.getBillingSnapshot(ctx);
@@ -501,7 +495,6 @@ export class PlanService implements OnModuleInit {
       },
       cancelAtPeriodEnd: snapshot.cancelAtPeriodEnd,
       subscriptionPeriodEnd: snapshot.periodEnd,
-      legacySubscription: snapshot.legacySubscription,
     };
   }
 
