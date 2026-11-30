@@ -243,9 +243,8 @@ export function excludePlaygroundAgents<T extends ObjectLiteral>(
  * request, so there are two predicates:
  *
  *  - `EXCLUDE_DIRECT_ATTEMPTS_PREDICATE` filters an attempt-level aggregate
- *    directly. `IS DISTINCT FROM` rather than `!=` because an attempt recorded
- *    before a route was chosen (pending/cancelled) carries a NULL
- *    `routing_reason`, which `!=` would drop (NULL comparison yields NULL).
+ *    directly. `IS DISTINCT FROM` also keeps rows with no recorded routing
+ *    reason, for example a cancelled request that did not reach a provider.
  *  - `sqlExcludeDirectRequests(alias)` filters a request-level aggregate via
  *    `NOT EXISTS` on its attempts — mirroring how `getRequests` applies every
  *    other attempt-level facet. A request with no attempts at all (recorded

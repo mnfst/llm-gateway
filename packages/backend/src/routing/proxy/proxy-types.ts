@@ -47,6 +47,8 @@ export interface ProviderAttemptStart {
   model: string;
   authType?: string;
   tenantProviderId?: string | null;
+  /** The caller selected the model and Manifest routing did not override it. */
+  direct?: true;
   /** Reserve ordering for a Manifest-local route failure without a pending provider-call row. */
   providerCallStarted?: boolean;
   /**

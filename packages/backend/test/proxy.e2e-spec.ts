@@ -12,6 +12,7 @@ import { PricingSyncService } from '../src/database/pricing-sync.service';
 import { ModelPricingCacheService } from '../src/model-prices/model-pricing-cache.service';
 import { RoutingCacheService } from '../src/routing/routing-core/routing-cache.service';
 import { ModelDiscoveryService } from '../src/model-discovery/model-discovery.service';
+import { ProxyMessageRecorder } from '../src/routing/proxy/proxy-message-recorder';
 
 let app: INestApplication;
 let ds: DataSource;
@@ -91,6 +92,73 @@ afterAll(async () => {
 
 const api = () => request(app.getHttpServer());
 const bearer = (r: request.Test) => r.set('Authorization', `Bearer ${TEST_OTLP_KEY}`);
+
+describe('Harness Overview while a provider call is pending', () => {
+  it.each([
+    { model: 'openai/gpt-4o-mini', visible: false },
+    { model: 'auto', visible: true },
+  ])('sets visibility for $model before it finishes', async ({ model, visible }) => {
+    let finishUpstream!: () => void;
+    const upstream = new Promise<void>((resolve) => {
+      finishUpstream = resolve;
+    });
+    let attemptReady!: (id: string) => void;
+    const pendingId = new Promise<string>((resolve) => {
+      attemptReady = resolve;
+    });
+    const recorder = app.get(ProxyMessageRecorder);
+    const recordPending = recorder.recordPendingProviderAttempt.bind(recorder);
+    const pending = jest
+      .spyOn(recorder, 'recordPendingProviderAttempt')
+      .mockImplementationOnce(async (ctx, requestId, attempt, start) => {
+        const written = await recordPending(ctx, requestId, attempt, start);
+        attemptReady(requestId);
+        return written;
+      });
+    const fetchOriginal = global.fetch;
+    const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async (url, init) => {
+      if (url !== 'https://api.openai.com/v1/chat/completions') return fetchOriginal(url, init);
+      await upstream;
+      return Response.json({
+        model: 'gpt-4o-mini',
+        choices: [{ message: { role: 'assistant', content: 'pong' }, finish_reason: 'stop' }],
+      });
+    });
+
+    const completion = bearer(api().post('/v1/chat/completions'))
+      .send({ model, stream: false, messages: [{ role: 'user', content: 'ping' }] })
+      .then((result) => result);
+    try {
+      const id = await Promise.race([
+        pendingId,
+        completion.then(({ status }) => {
+          throw new Error(`Proxy finished early: HTTP ${status}`);
+        }),
+      ]);
+      const query = { agent_name: 'test-agent', range: visible ? '6h' : '24h' };
+      const [overview, requests] = await Promise.all([
+        api()
+          .get('/api/v1/overview/details')
+          .query(query)
+          .set('x-api-key', TEST_API_KEY)
+          .expect(200),
+        api().get('/api/v1/messages').query(query).set('x-api-key', TEST_API_KEY).expect(200),
+      ]);
+      expect(requests.body.items).toContainEqual(
+        expect.objectContaining({ id, status: 'pending' }),
+      );
+      expect(overview.body.recent_activity.some((row: { id: string }) => row.id === id)).toBe(
+        visible,
+      );
+    } finally {
+      finishUpstream();
+      await completion;
+      pending.mockRestore();
+      fetchSpy.mockRestore();
+    }
+    expect((await completion).status).toBe(200);
+  });
+});
 
 describe('Proxy E2E — /v1/models', () => {
   it('rejects unauthenticated requests with HTTP 401', async () => {

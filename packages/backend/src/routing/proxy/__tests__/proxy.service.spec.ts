@@ -1414,9 +1414,11 @@ describe('ProxyService — orchestration', () => {
       modelDiscovery.getModelsForAgent.mockResolvedValue([
         discoveredModel({ id: 'gpt-4o-mini', provider: 'openai', authType: 'api_key' }),
       ]);
+      const startAttempt = jest.fn();
 
       const result = await svc.proxyRequest(
         baseOpts({
+          startProviderAttempt: startAttempt,
           body: {
             model: 'openai/gpt-4o-mini',
             messages: [{ role: 'user', content: 'hi' }],
@@ -1445,6 +1447,13 @@ describe('ProxyService — orchestration', () => {
       );
       expect(modelParamsService.get).not.toHaveBeenCalled();
       expect(providerParamSpecs.getSpecs).not.toHaveBeenCalled();
+      const [{ startProviderAttempt }] = fallbackService.tryForwardToProvider.mock.calls[0];
+      startProviderAttempt?.({ provider: 'openai', model: 'gpt-4o-mini' });
+      expect(startAttempt).toHaveBeenCalledWith({
+        provider: 'openai',
+        model: 'gpt-4o-mini',
+        direct: true,
+      });
       expect(result.meta).toMatchObject({
         tier: 'direct',
         reason: 'direct',
