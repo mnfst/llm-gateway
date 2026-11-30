@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import { toast } from '../toast-store.js';
 import { cachedFetch, isCacheable, invalidateAll } from './cache.js';
 
@@ -85,6 +86,13 @@ export async function parseErrorMessage(res: Response): Promise<string> {
   return `Request failed (${res.status})`;
 }
 
+/**
+ * Bumped after every successful mutation. Views whose data no server event
+ * covers (a tier or fallback save emits none) key their refetch on it.
+ */
+const [mutationPing, setMutationPing] = createSignal(0);
+export { mutationPing };
+
 // HTTP errors already displayed to the user by fetchMutate.
 export class ReportedMutationError extends Error {}
 
@@ -101,6 +109,7 @@ export async function fetchMutate<T = void>(path: string, options: RequestInit):
   // path alone, so drop the whole GET cache — the next navigation refetches
   // fresh. Mutations are rare relative to reads, so this is cheap and correct.
   invalidateAll();
+  setMutationPing((n) => n + 1);
   const text = await res.text();
   if (!text) return undefined as T;
   return JSON.parse(text) as T;

@@ -31,6 +31,7 @@ import ModelCapabilityBadges, {
   ModelModalityBadges,
 } from './ModelCapabilityBadges.js';
 import VirtualList from './VirtualList.js';
+import ModelDeprecationTag from './ModelDeprecationTag.jsx';
 
 const PICKER_NARROW_QUERY = '(max-width: 640px)';
 const PICKER_GROUP_HEADER_HEIGHT = 32;
@@ -774,6 +775,11 @@ const ModelPickerModal: Component<Props> = (props) => {
                             {(role) => <span class="routing-modal__role-tag">{role()}</span>}
                           </Show>
                         </span>
+                        <ModelDeprecationTag
+                          provider={item.provId}
+                          model={model.value}
+                          link={false}
+                        />
                       </span>
                       <span class="routing-modal__model-cell">
                         <span class="routing-modal__model-cell-label">Capabilities</span>

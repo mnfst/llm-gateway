@@ -28,6 +28,7 @@ import { SseModule } from './sse/sse.module';
 import { GithubModule } from './github/github.module';
 import { ServicesContactModule } from './services-contact/services-contact.module';
 import { VersionModule } from './version/version.module';
+import { ModelDeprecationsModule } from './model-deprecations/model-deprecations.module';
 import { ErrorPagesModule } from './error-pages/error-pages.module';
 import { SetupModule } from './setup/setup.module';
 import { FreeModelsModule } from './free-models/free-models.module';
@@ -115,6 +116,7 @@ const mcpImports = mcpAvailability().enabled ? [McpModule] : [];
     GithubModule,
     ServicesContactModule,
     VersionModule,
+    ModelDeprecationsModule,
     ErrorPagesModule,
     SetupModule,
     FreeModelsModule,

@@ -73,6 +73,8 @@ vi.mock('../../src/services/toast-store.js', () => ({
 }));
 
 import ModelPickerModal from '../../src/components/ModelPickerModal';
+import { resetModelDeprecationsStore } from '../../src/services/model-deprecations-store.js';
+import { deprecation } from '../services/model-deprecation-fixtures.js';
 import type {
   AvailableModel,
   CustomProviderData,
@@ -1598,5 +1600,33 @@ describe('ModelPickerModal', () => {
       expect(container.textContent).toContain('GPT-4o 000');
       expect(container.textContent).not.toContain('GPT-4o 199');
     });
+  });
+});
+
+describe('ModelPickerModal model deprecation tag', () => {
+  it('tags deprecated models without nesting a link inside the row button', () => {
+    resetModelDeprecationsStore({
+      items: [deprecation({ provider: 'openai', model: 'gpt-4o', level: 'deprecated' })],
+      routed: [],
+    });
+    const { container } = render(() => (
+      <ModelPickerModal
+        tierId="default"
+        models={baseModels}
+        tiers={[]}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />
+    ));
+
+    const tags = [
+      ...container.querySelectorAll('.routing-modal__model-left > .model-deprecation-tag'),
+    ];
+    expect(tags.map((tag) => tag.textContent)).toEqual([expect.stringContaining('Deprecated')]);
+    expect(tags[0]?.tagName).toBe('SPAN');
+    // beside the label, not inside its ellipsis, so a long name cannot clip it
+    expect(tags[0]?.closest('.routing-modal__model-label')).toBeNull();
+    expect(tags[0]?.closest('button')?.textContent).toContain('GPT-4o');
+    resetModelDeprecationsStore();
   });
 });
