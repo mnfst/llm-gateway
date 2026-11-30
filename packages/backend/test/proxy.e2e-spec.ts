@@ -192,14 +192,16 @@ describe('Harness Overview during the provider attempt lifecycle', () => {
         }
         if (terminalRange) {
           // Terminal writers run after the HTTP client has received its result.
+          let row: { status: string; routing_reason: string | null } | undefined;
           for (let attempt = 0; attempt < 100; attempt++) {
-            const [row] = await ds.query(
-              'SELECT status FROM agent_messages WHERE request_id = $1',
+            [row] = await ds.query(
+              'SELECT status, routing_reason FROM agent_messages WHERE request_id = $1',
               [id],
             );
             if (row?.status === outcome) break;
             await delay(10);
           }
+          expect(row).toEqual({ status: outcome, routing_reason: 'direct' });
           await expectVisibility(id, terminalRange, outcome, false);
         }
       } finally {
