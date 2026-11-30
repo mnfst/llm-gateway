@@ -106,7 +106,8 @@ export type { SignatureLookup, ThinkingBlockLookup } from './proxy-types';
 // protocol facts (a field that is simply not part of a given API) and
 // cross-protocol translations. Model- and version-specific corrections — a
 // parameter that some models accept and others reject — stay out of here and
-// belong to Autofix, where the provider error can scope a patch.
+// belong to Autofix, where the provider error can scope a patch. The exception
+// is the legacy `max_tokens` alias (see `sanitizeOpenAiBody`).
 
 /**
  * Providers that use `max_completion_tokens` without a legacy alias rewrite.
@@ -146,10 +147,12 @@ const MISTRAL_TOOL_CALL_ID_REGEX = /^[A-Za-z0-9]{9}$/;
 const NVIDIA_NEMOTRON_FAMILY_RE = /^nemotron(?:[-_.\d]|$)/i;
 
 /**
- * OpenAI models that require `max_completion_tokens` instead of `max_tokens`.
- * All o-series reasoning models and GPT-5+ models use the new parameter.
+ * OpenAI models that require `max_completion_tokens` instead of `max_tokens`:
+ * all o-series reasoning models, and GPT models from this major version on.
  */
-const OPENAI_MAX_COMPLETION_TOKENS_RE = /^(o\d|gpt-5)/i;
+const OPENAI_O_SERIES_RE = /^o\d/i;
+const GPT_MAJOR_VERSION_RE = /^gpt-(\d+)/i;
+const MIN_GPT_MAJOR_FOR_MAX_COMPLETION_TOKENS = 5;
 
 /**
  * Endpoints that ultimately hit OpenAI infrastructure and therefore need
@@ -160,10 +163,9 @@ const OPENAI_MAX_COMPLETION_TOKENS_RE = /^(o\d|gpt-5)/i;
 const OPENAI_MAX_COMPLETION_TOKENS_ENDPOINTS = new Set(['openai', 'copilot']);
 
 function usesOpenAiMaxCompletionTokens(endpointKey: string, bareModel: string): boolean {
-  return (
-    OPENAI_MAX_COMPLETION_TOKENS_ENDPOINTS.has(endpointKey) &&
-    OPENAI_MAX_COMPLETION_TOKENS_RE.test(bareModel)
-  );
+  if (!OPENAI_MAX_COMPLETION_TOKENS_ENDPOINTS.has(endpointKey)) return false;
+  const gptMajor = Number(GPT_MAJOR_VERSION_RE.exec(bareModel)?.[1]);
+  return OPENAI_O_SERIES_RE.test(bareModel) || gptMajor >= MIN_GPT_MAJOR_FOR_MAX_COMPLETION_TOKENS;
 }
 
 export type ReasoningContentCallback = (firstToolCallId: string, content: string) => void;
@@ -351,6 +353,11 @@ export interface SanitizeOpenAiBodyOptions {
 /**
  * Normalize unconditional OpenAI-compatible wire differences. Provider- and
  * model-specific parameter corrections are intentionally left to Autofix.
+ *
+ * One exception: `max_completion_tokens` is the current Chat Completions field,
+ * so for o-series / GPT-5+ on OpenAI-backed endpoints the legacy `max_tokens`
+ * alias is normalized before the first upstream request. When the caller sends
+ * both, the explicit `max_completion_tokens` wins and `max_tokens` is removed.
  */
 export function sanitizeOpenAiBody(
   body: Record<string, unknown>,
@@ -386,9 +393,9 @@ export function sanitizeOpenAiBody(
       cleaned['max_completion_tokens'] = value;
       continue;
     }
-    // Both caps were sent: `max_completion_tokens` stays, and the rejected
+    // Both caps were sent: `max_completion_tokens` stays, and the legacy
     // `max_tokens` goes.
-    if (options.requireMaxCompletionTokens && key === 'max_tokens') continue;
+    if (needsMaxCompletionTokens && key === 'max_tokens') continue;
     if (passthroughTopLevel) {
       // OpenRouter forwards the whole body for most models, but NVIDIA Nemotron
       // hosts validate strictly and reject Anthropic-style `thinking`. Drop it

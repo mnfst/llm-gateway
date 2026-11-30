@@ -35,6 +35,60 @@ describe('TenantProvidersController', () => {
       models_fetched_at: '2026-01-01T00:00:00.000Z',
     }) as TenantProvider;
 
+  describe('refreshing one connection', () => {
+    const connection = makeProvider('connection-id', 'Second key');
+    const findOne = jest.fn();
+    const discoverModels = jest.fn();
+    const routingCache = { invalidateAgent: jest.fn(), invalidateTenant: jest.fn() };
+    const controller = new TenantProvidersController(
+      { findOne } as never,
+      {} as never,
+      {} as never,
+      { listOwnedAgentIds: jest.fn().mockResolvedValue(['agent-id']) } as never,
+      { discoverModels } as never,
+      routingCache as never,
+      {} as never,
+    );
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      findOne.mockResolvedValue(connection);
+      discoverModels.mockResolvedValue([{ id: 'gpt-4o' }]);
+    });
+
+    it('refreshes only the selected active connection owned by the tenant', async () => {
+      await expect(controller.refreshConnectionModels(ctx, connection.id)).resolves.toEqual({
+        ok: true,
+      });
+      expect(findOne).toHaveBeenCalledWith({
+        where: { id: connection.id, tenant_id: ctx.tenantId, is_active: true },
+      });
+      expect(discoverModels).toHaveBeenCalledWith(connection, {
+        forceRefresh: true,
+        requireFreshModels: true,
+      });
+      expect(routingCache.invalidateAgent).toHaveBeenCalledWith('agent-id');
+      expect(routingCache.invalidateTenant).toHaveBeenCalledWith(ctx.tenantId);
+    });
+
+    it('rejects an unavailable connection before contacting the provider', async () => {
+      findOne.mockResolvedValueOnce(null);
+      await expect(
+        controller.refreshConnectionModels(ctx, 'other-tenant-id'),
+      ).rejects.toMatchObject({ status: 404 });
+      expect(discoverModels).not.toHaveBeenCalled();
+    });
+
+    it('returns a model refresh error when discovery fails', async () => {
+      discoverModels.mockRejectedValueOnce(new Error('Discovery failed'));
+      await expect(controller.refreshConnectionModels(ctx, connection.id)).rejects.toMatchObject({
+        status: 502,
+        message: 'Could not refresh models for this connection',
+      });
+      expect(routingCache.invalidateTenant).not.toHaveBeenCalled();
+    });
+  });
+
   it('lists multiple provider rows without deleting them', async () => {
     const providerRepo = {
       find: jest

@@ -2331,6 +2331,44 @@ describe('ProviderClient', () => {
       expect(sentBody.stream).toBeUndefined();
     });
 
+    it.each([
+      ['google', 'google/gemini-2.5-flash-lite', { temperature: 0.7, topK: 1 }],
+      ['google', 'gemini-3.6-flash', { temperature: 0.7 }],
+      ['vertex', 'gemini-2.5-flash-lite', { temperature: 0.7 }],
+    ])(
+      'maps the top_k alias only on the supported route (%s, %s)',
+      async (provider, model, config) => {
+        mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+
+        await client.forward({
+          provider,
+          apiKey: 'AIza-test',
+          model,
+          body: { ...body, top_k: 1 },
+          stream: false,
+        });
+
+        const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
+        expect(sentBody.generationConfig).toEqual(config);
+        expect(sentBody).not.toHaveProperty('top_k');
+      },
+    );
+
+    it('keeps the native topK value when the request also sends top_k', async () => {
+      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+
+      await client.forward({
+        provider: 'google',
+        apiKey: 'AIza-test',
+        model: 'gemini-2.5-flash-lite',
+        body: { ...body, top_k: 1, generationConfig: { topK: 40 } },
+        stream: false,
+      });
+
+      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
+      expect(sentBody.generationConfig).toEqual({ temperature: 0.7, topK: 40 });
+    });
+
     it('resolves a Responses conversion once for a Gemini endpoint', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
       const resolveChatBody = jest
@@ -2385,6 +2423,25 @@ describe('ProviderClient', () => {
   });
 
   describe('ChatGPT subscription provider', () => {
+    it.each([
+      ['priority', 'priority'],
+      [undefined, undefined],
+      ['flex', undefined],
+    ])('forwards %s as a subscription request tier of %s', async (serviceTier, expected) => {
+      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+
+      await client.forward({
+        provider: 'openai',
+        apiKey: 'oauth-token',
+        model: 'gpt-6.2-sol',
+        body: { ...body, service_tier: serviceTier },
+        stream: false,
+        authType: 'subscription',
+      });
+
+      expect(JSON.parse(mockFetch.mock.calls[0][1].body).service_tier).toBe(expected);
+    });
+
     it('routes to chatgpt.com Codex backend with subscription authType', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
 
@@ -4189,7 +4246,7 @@ describe('ProviderClient', () => {
           provider: 'xai',
           apiKey: 'sk-xai',
           model,
-          body,
+          body: { ...body, service_tier: 'priority' },
           stream: false,
         });
 
@@ -4202,6 +4259,7 @@ describe('ProviderClient', () => {
         ]);
         expect(sentBody.store).toBe(false);
         expect(sentBody.messages).toBeUndefined();
+        expect(sentBody.service_tier).toBeUndefined();
         expect(result.isChatGpt).toBe(true);
         expect(result.isResponses).toBe(false);
       },

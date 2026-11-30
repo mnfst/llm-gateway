@@ -2,7 +2,7 @@ import { LEGACY_GRACE_STATUS, PAID_SUBSCRIPTION_STATUS_SQL_LIST } from './subscr
 
 /**
  * One-time switch from the former Stripe account (MNFST, Inc.) to the current
- * one (Buddyweb). The TypeORM migration 1803200000000 runs the same statements
+ * one (Buddyweb). The TypeORM migration 1803300000000 runs the same statements
  * during the deploy that switches the keys; this module and its CLI
  * (`stripe-account-migration.cli.ts`) preview them, and can apply them again
  * by hand if needed.

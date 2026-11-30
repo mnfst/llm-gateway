@@ -49,7 +49,8 @@ vi.mock('@solidjs/router', () => ({
   useSearchParams: () => [{}],
 }));
 
-vi.mock('../../src/services/api/core.js', () => ({
+vi.mock('../../src/services/api/core.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/services/api/core.js')>()),
   fetchJson: () => Promise.resolve({ by_class: {}, by_origin: {} }),
   fetchMutate: (...args: unknown[]) => apiMocks.fetchMutate(...args),
   routingPath: (agent: string, path: string) => `/api/v1/routing/${agent}/${path}`,
@@ -135,6 +136,7 @@ vi.mock('../../src/services/providers.js', () => ({
     { id: 'openai', name: 'OpenAI' },
     { id: 'anthropic', name: 'Anthropic', supportsSubscription: true },
     { id: 'ollama', name: 'Ollama', localOnly: true },
+    { id: 'llamacpp', name: 'llama.cpp', localOnly: true, defaultLocalPort: 8080 },
   ],
 }));
 
@@ -364,7 +366,9 @@ const { MOCK_FREE_PLAN_REQUESTS_PER_MONTH } = vi.hoisted(() => ({
   MOCK_FREE_PLAN_REQUESTS_PER_MONTH: 10_000,
 }));
 
-vi.mock('manifest-shared', () => ({
+vi.mock('manifest-shared', async (importOriginal) => ({
+  normalizeProviderName: (await importOriginal<typeof import('manifest-shared')>())
+    .normalizeProviderName,
   FREE_PLAN_REQUESTS_PER_MONTH: MOCK_FREE_PLAN_REQUESTS_PER_MONTH,
   PLAN_LIMITS: {
     free: { requestsPerMonth: MOCK_FREE_PLAN_REQUESTS_PER_MONTH },
@@ -388,6 +392,7 @@ vi.mock('../../src/services/setup-status.js', () => ({
 }));
 
 import GlobalOverview from '../../src/pages/GlobalOverview';
+import { ReportedMutationError } from '../../src/services/api/core.js';
 import ConnectionDetail from '../../src/pages/providers/ConnectionDetail';
 import { resetPlanStore } from '../../src/services/plan-store';
 
@@ -1014,6 +1019,20 @@ describe('ConnectionDetail (analytics)', () => {
     }
   });
 
+  it('shows the Request ID for a recent Provider Attempt', async () => {
+    apiMocks.getConnectionDetail.mockResolvedValue({
+      ...connectionDetail,
+      recent_messages: [
+        { ...connectionDetail.recent_messages[0], id: 'attempt-1', request_id: 'request-1' },
+        { ...connectionDetail.recent_messages[0], id: 'attempt-2', request_id: null },
+      ],
+    });
+    render(() => <ConnectionDetail />);
+    const requestCell = await screen.findByRole('cell', { name: 'request-' });
+    const rows = requestCell.closest('tbody')!.rows;
+    expect(Array.from(rows, (row) => row.cells[1]?.textContent)).toEqual(['request-', '—']);
+  });
+
   it('persists chart range and view selection', async () => {
     render(() => <ConnectionDetail />);
     await waitFor(() => expect(screen.getAllByText('Default').length).toBeGreaterThan(0));
@@ -1134,37 +1153,11 @@ describe('ConnectionDetail (analytics)', () => {
     ['Failed attempts', '&attempts=has_failed'],
     ['Succeeded attempts', '&attempts=has_succeeded'],
     ['Fallback retries', '&trigger=fallback'],
+    ['Autofixed attempts', '&trigger=autofix'],
   ])('links the %s card to the connection-scoped Requests log', async (label, extra) => {
-    const { container } = render(() => <ConnectionDetail />);
-    await waitFor(() => expect(screen.getAllByText('Default').length).toBeGreaterThan(0));
-    const card = await waitFor(() => {
-      const found = [...container.querySelectorAll('.overview-stat-card')].find((c) =>
-        c.textContent?.includes(label),
-      );
-      expect(found).toBeDefined();
-      return found!;
-    });
-    fireEvent.click(card);
-    // Scoped to THIS connection and the card's window, never the whole provider.
-    expect(routerState.navigate).toHaveBeenCalledWith(
-      `/messages?connections=conn-openai&range=7d${extra}`,
-    );
-  });
-
-  it('links the Autofixed attempts card', async () => {
-    const { container } = render(() => <ConnectionDetail />);
-    await waitFor(() => expect(screen.getAllByText('Default').length).toBeGreaterThan(0));
-    const card = await waitFor(() => {
-      const found = [...container.querySelectorAll('.overview-stat-card')].find((c) =>
-        c.textContent?.includes('Autofixed attempts'),
-      );
-      expect(found).toBeDefined();
-      return found!;
-    });
-    fireEvent.click(card);
-    expect(routerState.navigate).toHaveBeenCalledWith(
-      '/messages?connections=conn-openai&range=7d&trigger=autofix',
-    );
+    render(() => <ConnectionDetail />);
+    const link = await screen.findByRole('link', { name: new RegExp(label) });
+    expect(link.getAttribute('href')).toBe(`/messages?connections=conn-openai&range=7d${extra}`);
   });
 
   it('opens the inline manage modal from the connection detail', async () => {
@@ -1366,6 +1359,91 @@ describe('ConnectionDetail (analytics)', () => {
     await waitFor(() => expect(screen.getByText('Edit custom provider')).toBeDefined());
   });
 
+  it('opens the custom edit form without a harness', async () => {
+    apiMocks.getAgents.mockResolvedValue({ agents: [] });
+    routerState.params = { connectionId: 'conn-custom' };
+    apiMocks.getConnectionDetail.mockResolvedValue({
+      ...connectionDetail,
+      connection: { ...connectionDetail.connection, id: 'conn-custom', provider: 'custom:cp-1' },
+    });
+    render(() => <ConnectionDetail />);
+
+    await screen.findByText('Custom Provider', { selector: 'h1' });
+    fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Edit custom provider' })).toBeDefined();
+    expect(apiMocks.getCustomProviders).toHaveBeenCalledWith('');
+  });
+
+  it('opens the active replacement when visiting an old llama.cpp connection', async () => {
+    routerState.params = { connectionId: 'conn-old-llama' };
+    apiMocks.getConnectionDetail.mockResolvedValue({
+      ...connectionDetail,
+      connection: {
+        ...connectionDetail.connection,
+        id: 'conn-old-llama',
+        provider: 'llamacpp',
+        auth_type: 'local',
+        label: 'Old llama.cpp',
+        cached_model_count: 0,
+        is_active: false,
+      },
+    });
+    apiMocks.getGlobalProviders.mockResolvedValue({
+      providers: [
+        {
+          provider: 'custom:cp-retired-alias',
+          display_name: 'llama-cpp',
+          auth_type: 'local',
+          connections: [{ id: 'conn-retired-alias', is_active: false }],
+        },
+        {
+          provider: 'custom:cp-llama',
+          display_name: 'llama.cpp',
+          auth_type: 'local',
+          connections: [{ id: 'conn-new-llama', is_active: true }],
+        },
+      ],
+      model_counts: {},
+    });
+
+    render(() => <ConnectionDetail />);
+    await waitFor(() =>
+      expect(routerState.navigate).toHaveBeenCalledWith('/providers/connections/conn-new-llama', {
+        replace: true,
+      }),
+    );
+  });
+
+  it('shows llama.cpp branding and the saved model count for its local connection', async () => {
+    routerState.params = { connectionId: 'conn-new-llama' };
+    const models = [{ model_name: 'inkling-2-mini-local' }];
+    apiMocks.getCustomProviders.mockResolvedValue([{ id: 'cp-llama', name: 'llama.cpp', models }]);
+    apiMocks.getConnectionDetail.mockResolvedValue({
+      ...connectionDetail,
+      connection: {
+        ...connectionDetail.connection,
+        id: 'conn-new-llama',
+        provider: 'custom:cp-llama',
+        auth_type: 'local',
+        cached_model_count: 0,
+      },
+    });
+
+    const { container } = render(() => <ConnectionDetail />);
+    await screen.findByRole('heading', { name: /llama\.cpp/ });
+
+    expect(
+      container.querySelector('.connection-detail__title [data-provider-icon="llamacpp"]'),
+    ).not.toBeNull();
+    expect(screen.getByText('Models:').parentElement?.textContent).toMatch(/Models:\s*1/);
+    expect(screen.queryByText('Custom')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+    expect(screen.getByText(/^1 model$/)).toBeDefined();
+    expect(screen.getByText('Connection name')).toBeDefined();
+    expect(screen.queryByTestId('custom-provider-form')).toBeNull();
+  });
+
   const setupCustomConnectionDetail = () => {
     routerState.params = { connectionId: 'conn-custom' };
     apiMocks.getConnectionDetail.mockResolvedValue({
@@ -1512,6 +1590,25 @@ describe('ConnectionDetail (analytics)', () => {
     expect(apiMocks.getConnectionDetail.mock.calls.length).toBeGreaterThan(1);
   });
 
+  it('submits a rename only once while Enter is pressed repeatedly', async () => {
+    let finishRename!: () => void;
+    apiMocks.renameConnection.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishRename = resolve;
+      }),
+    );
+    render(() => <ConnectionDetail />);
+    const input = await openManageModal();
+    fireEvent.input(input, { target: { value: 'Renamed' } });
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(apiMocks.renameConnection).toHaveBeenCalledTimes(1);
+    finishRename();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('shows an inline error when renaming a connection fails', async () => {
     apiMocks.renameConnection.mockRejectedValueOnce(new Error('rename boom'));
     render(() => <ConnectionDetail />);
@@ -1655,15 +1752,21 @@ describe('ConnectionDetail (analytics)', () => {
     expect(routerState.navigate).toHaveBeenCalledWith('/providers/usage-based');
   });
 
-  it('refreshes models and refetches on success', async () => {
+  it('updates the model count without remounting the manage dialog', async () => {
+    apiMocks.getConnectionDetail.mockResolvedValueOnce(connectionDetail).mockResolvedValueOnce({
+      ...connectionDetail,
+      connection: { ...connectionDetail.connection, cached_model_count: 11 },
+    });
     render(() => <ConnectionDetail />);
     await openManageModal();
+    const dialog = screen.getByRole('dialog');
 
     fireEvent.click(screen.getByText('Refresh models'));
 
-    await waitFor(() => expect(apiMocks.refreshConnectionModels).toHaveBeenCalledWith());
+    expect(await screen.findByText('11 models')).toBeDefined();
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(apiMocks.refreshConnectionModels).toHaveBeenCalledWith('conn-openai');
     expect(toastMock.success).toHaveBeenCalledWith('Models refreshed');
-    expect(apiMocks.getConnectionDetail.mock.calls.length).toBeGreaterThan(1);
   });
 
   it('shows an error toast when refreshing models fails', async () => {
@@ -1674,6 +1777,25 @@ describe('ConnectionDetail (analytics)', () => {
     fireEvent.click(screen.getByText('Refresh models'));
 
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Failed to refresh models'));
+  });
+
+  it('keeps the notification already shown by a failed refresh or disconnect', async () => {
+    apiMocks.refreshConnectionModels.mockRejectedValueOnce(
+      new ReportedMutationError('refresh failed'),
+    );
+    apiMocks.disconnectConnection.mockRejectedValueOnce(
+      new ReportedMutationError('disconnect failed'),
+    );
+    render(() => <ConnectionDetail />);
+    await openManageModal();
+
+    fireEvent.click(screen.getByText('Refresh models'));
+    await screen.findByText('Refresh models');
+
+    fireEvent.click(screen.getByText('Disconnect'));
+    await screen.findByText('Disconnect');
+
+    expect(toastMock.error).not.toHaveBeenCalled();
   });
 
   it('refreshes models when the workspace has no harness', async () => {
@@ -1688,9 +1810,8 @@ describe('ConnectionDetail (analytics)', () => {
   });
 
   it('hides model refresh for a custom provider in the fallback modal', async () => {
-    // No harness → the custom-provider form can't load, so the generic modal
-    // shows. Discovery skips custom providers, so offering refresh would lie.
-    apiMocks.getAgents.mockResolvedValue({ agents: [] });
+    // Missing provider details use the generic modal without discovery.
+    apiMocks.getCustomProviders.mockResolvedValue([]);
     routerState.params = { connectionId: 'conn-custom' };
     apiMocks.getConnectionDetail.mockResolvedValue({
       ...connectionDetail,
@@ -1704,15 +1825,23 @@ describe('ConnectionDetail (analytics)', () => {
     expect(screen.getByText('Disconnect')).toBeDefined();
   });
 
-  it('closes the manage modal when Escape is pressed on the overlay', async () => {
+  it('moves focus into Manage, wraps Tab, and restores focus after Escape', async () => {
     render(() => <ConnectionDetail />);
-    await openManageModal();
-    expect(screen.getByText('Connection name')).toBeDefined();
+    const trigger = await screen.findByRole('button', { name: 'Manage' });
+    trigger.focus();
+    fireEvent.click(trigger);
 
-    const overlay = document.querySelector('.modal-overlay') as HTMLElement;
-    fireEvent.keyDown(overlay, { key: 'Escape' });
+    const close = await screen.findByRole('button', { name: 'Close' });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+    const done = screen.getByRole('button', { name: 'Done' });
+    expect(document.activeElement).toBe(done);
+    fireEvent.keyDown(done, { key: 'Tab' });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: 'Escape' });
 
-    await waitFor(() => expect(screen.queryByText('Connection name')).toBeNull());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 
   it('renders the subscription connection-info copy for an active subscription', async () => {
@@ -1785,6 +1914,31 @@ describe('ConnectionDetail (analytics)', () => {
 
     await waitFor(() => expect(screen.queryByText('Connection name')).toBeNull());
     expect(apiMocks.disconnectConnection).not.toHaveBeenCalled();
+  });
+
+  it('submits an inactive delete only once while Enter is pressed repeatedly', async () => {
+    apiMocks.getConnectionDetail.mockResolvedValue({
+      ...connectionDetail,
+      connection: { ...connectionDetail.connection, is_active: false },
+    });
+    let finishDelete!: (result: { notifications: string[] }) => void;
+    apiMocks.disconnectConnection.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishDelete = resolve;
+      }),
+    );
+    render(() => <ConnectionDetail />);
+    await openManageModal();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete', exact: true }));
+    const input = screen.getByLabelText('Type the connection name to confirm');
+    fireEvent.input(input, { target: { value: 'Default' } });
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(apiMocks.disconnectConnection).toHaveBeenCalledTimes(1);
+    finishDelete({ notifications: [] });
+    await waitFor(() => expect(routerState.navigate).toHaveBeenCalled());
   });
 
   it('deletes an inactive subscription connection and navigates back on success', async () => {

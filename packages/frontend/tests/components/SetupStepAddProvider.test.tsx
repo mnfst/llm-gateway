@@ -23,10 +23,9 @@ describe("SetupStepAddProvider", () => {
     expect(screen.getByText("Connect your harness to Manifest")).toBeDefined();
   });
 
-  it("shows description with auto model", () => {
+  it("shows where to find the harness configuration", () => {
     const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
-    expect(container.textContent).toContain("auto");
-    expect(container.textContent).toContain("Point your harness");
+    expect(container.textContent).toContain("Point your harness at the Manifest endpoint");
   });
 
   it("renders Agents and Toolkits segmented tabs", () => {

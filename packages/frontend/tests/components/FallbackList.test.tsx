@@ -1322,6 +1322,7 @@ describe('FallbackList', () => {
       // attribute (Solid lazily reads child props — `setParams` only fires
       // when the affordance calls it on save).
       fireEvent.click(btn!);
+      await vi.dynamicImportSettled();
       const toggle = await waitFor(() => getByRole('button', { name: /Thinking mode/ }));
       fireEvent.click(toggle);
       fireEvent.click(getByRole('button', { name: 'Save' }));

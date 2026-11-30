@@ -1,5 +1,5 @@
 import { isSelfHosted } from '../../common/utils/detect-self-hosted';
-import { DetachFormerStripeAccount1803200000000 } from './1803200000000-DetachFormerStripeAccount';
+import { DetachFormerStripeAccount1803300000000 } from './1803300000000-DetachFormerStripeAccount';
 
 jest.mock('../../common/utils/detect-self-hosted', () => ({ isSelfHosted: jest.fn() }));
 
@@ -15,13 +15,13 @@ async function run(columns: Array<{ table_name: string; column_name: string }>):
   const query = jest.fn(async (sql: string) =>
     sql.includes('information_schema.columns') ? columns : [],
   );
-  await new DetachFormerStripeAccount1803200000000().up({ query } as never);
+  await new DetachFormerStripeAccount1803300000000().up({ query } as never);
   return query.mock.calls
     .map(([sql]) => String(sql).replace(/\s+/g, ' ').trim())
     .filter((sql) => !sql.includes('information_schema'));
 }
 
-describe('DetachFormerStripeAccount1803200000000', () => {
+describe('DetachFormerStripeAccount1803300000000', () => {
   beforeEach(() => jest.mocked(isSelfHosted).mockReturnValue(false));
 
   it('detaches paid rows, then clears the other ids, then the users', async () => {
@@ -53,11 +53,11 @@ describe('DetachFormerStripeAccount1803200000000', () => {
   it('does nothing on a self-hosted install', async () => {
     jest.mocked(isSelfHosted).mockReturnValue(true);
     const query = jest.fn();
-    await new DetachFormerStripeAccount1803200000000().up({ query } as never);
+    await new DetachFormerStripeAccount1803300000000().up({ query } as never);
     expect(query).not.toHaveBeenCalled();
   });
 
   it('cannot be reverted', async () => {
-    await expect(new DetachFormerStripeAccount1803200000000().down()).resolves.toBeUndefined();
+    await expect(new DetachFormerStripeAccount1803300000000().down()).resolves.toBeUndefined();
   });
 });

@@ -1009,6 +1009,32 @@ describe("CustomProviderForm — edit mode", () => {
     });
   });
 
+  it("edits a workspace provider without looking up harness connections", async () => {
+    render(() => (
+      <CustomProviderForm
+        agentName=""
+        onCreated={onCreated}
+        onBack={onBack}
+        onDeleted={onDeleted}
+        initialData={initialData}
+      />
+    ));
+    expect(await screen.findByLabelText("Current API key (masked)")).toBeDefined();
+    fireEvent.input(screen.getByLabelText("Base URL"), {
+      target: { value: "https://updated.example/v1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() =>
+      expect(mockUpdateCustomProvider).toHaveBeenCalledWith(
+        "",
+        "cp-1",
+        expect.objectContaining({ base_url: "https://updated.example/v1" }),
+      ),
+    );
+    expect(mockGetProviders).not.toHaveBeenCalled();
+  });
+
   it("handles delete error gracefully", async () => {
     mockDeleteCustomProvider.mockRejectedValue(new Error("delete failed"));
 
@@ -1060,6 +1086,36 @@ describe("CustomProviderForm — edit mode", () => {
     fireEvent.click(screen.getByText("Cancel"));
 
     expect(mockDeleteCustomProvider).not.toHaveBeenCalled();
+  });
+
+  it("keeps focus inside the delete confirmation and restores it when closed", async () => {
+    render(() => (
+      <div onKeyDown={(event) => {
+        if (event.key === "Escape") onBack();
+      }}>
+        <CustomProviderForm
+          agentName="test-agent"
+          onCreated={onCreated}
+          onBack={onBack}
+          onDeleted={onDeleted}
+          initialData={initialData}
+        />
+      </div>
+    ));
+    const opener = screen.getByRole("button", { name: "Delete provider" });
+    opener.focus();
+    fireEvent.click(opener);
+    const close = await screen.findByRole("button", { name: "Close" });
+    const confirm = screen.getByRole("button", { name: "Delete", exact: true });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(confirm);
+    fireEvent.keyDown(confirm, { key: "Tab" });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(onBack).not.toHaveBeenCalled();
   });
 
   it("closes delete confirm modal on Escape key", async () => {
@@ -1578,6 +1634,35 @@ describe("CustomProviderForm — edit mode: extra API key + delete UI branches",
         ],
       });
     });
+  });
+
+  it.each([
+    { change: "provider name", field: "llama.cpp", value: "Development", expected: 8192 },
+    { change: "endpoint", field: "http://localhost:8080/v1", value: "http://localhost:8081/v1", expected: undefined },
+    { change: "model ID", field: "local-model", value: "new-model", expected: undefined },
+  ])("preserves the runtime context only for the same endpoint and model after editing $change", async ({
+    field,
+    value,
+    expected,
+  }) => {
+    render(() => (
+      <CustomProviderForm
+        agentName="test-agent"
+        onCreated={onCreated}
+        onBack={onBack}
+        initialData={{
+          ...initialData,
+          name: "llama.cpp",
+          base_url: "http://localhost:8080/v1",
+          has_api_key: false,
+          models: [{ model_name: "local-model", runtime_context_window: 8192 }],
+        }}
+      />
+    ));
+    fireEvent.input(screen.getByDisplayValue(field), { target: { value } });
+    fireEvent.click(screen.getByText("Save changes"));
+    await waitFor(() => expect(mockUpdateCustomProvider).toHaveBeenCalledOnce());
+    expect(mockUpdateCustomProvider.mock.calls[0][2].models[0].runtime_context_window).toBe(expected);
   });
 
   it("closes the confirm modal when the overlay itself is clicked", async () => {

@@ -65,6 +65,24 @@ describe('Custom Providers (e2e)', () => {
     expect(res.body[0].name).toBe('Groq');
   });
 
+  it('lists and updates the existing provider through the workspace routes', async () => {
+    const list = await request(app.getHttpServer())
+      .get('/api/v1/providers/custom-providers')
+      .set(headers)
+      .expect(200);
+    expect(list.body).toEqual([expect.objectContaining({ id: createdId, name: 'Groq' })]);
+
+    const updated = await request(app.getHttpServer())
+      .put(`/api/v1/providers/custom-providers/${createdId}`)
+      .set(headers)
+      .send({ base_url: 'https://gateway.example.com/v1' })
+      .expect(200);
+    expect(updated.body).toMatchObject({
+      id: createdId,
+      base_url: 'https://gateway.example.com/v1',
+    });
+  });
+
   it('GET /available-models includes custom provider models', async () => {
     const res = await request(app.getHttpServer())
       .get(`/api/v1/routing/${agentName}/available-models`)
@@ -104,9 +122,7 @@ describe('Custom Providers (e2e)', () => {
       .put(`/api/v1/routing/${agentName}/custom-providers/${createdId}`)
       .set(headers)
       .send({
-        models: [
-          { model_name: 'new-model', input_price_per_million_tokens: 1.0 },
-        ],
+        models: [{ model_name: 'new-model', input_price_per_million_tokens: 1.0 }],
       })
       .expect(200);
 
@@ -372,11 +388,13 @@ describe('Custom Providers (e2e)', () => {
       .send({
         name: 'Free Provider',
         base_url: 'http://localhost:9001/v1',
-        models: [{
-          model_name: 'free-model',
-          input_price_per_million_tokens: 0,
-          output_price_per_million_tokens: 0,
-        }],
+        models: [
+          {
+            model_name: 'free-model',
+            input_price_per_million_tokens: 0,
+            output_price_per_million_tokens: 0,
+          },
+        ],
       })
       .expect(201);
 

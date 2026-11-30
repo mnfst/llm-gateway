@@ -16,6 +16,7 @@ import { checkIsSelfHosted } from '../services/setup-status.js';
 import { customProviderColor } from '../services/formatters.js';
 import type { ProviderDef } from '../services/providers.js';
 import type { CustomProviderPrefill } from '../services/routing-params.js';
+import { useFocusTrap } from '../services/use-focus-trap.js';
 import InfoTooltip from './InfoTooltip.jsx';
 import ProviderKeyForm, { MAX_KEYS_PER_PROVIDER } from './ProviderKeyForm.jsx';
 
@@ -38,6 +39,7 @@ interface ModelRow {
   input_price: string;
   output_price: string;
   price_estimated: boolean;
+  runtime_context_window?: number;
 }
 
 const ESTIMATED_PRICE_TOOLTIP = 'Estimated price. This may not be accurate.';
@@ -57,6 +59,7 @@ const toModelRows = (models: CustomProviderModel[] | undefined): ModelRow[] =>
     output_price:
       m.output_price_per_million_tokens != null ? String(m.output_price_per_million_tokens) : '',
     price_estimated: m.price_estimated === true,
+    runtime_context_window: m.runtime_context_window,
   }));
 
 const CustomProviderForm: Component<Props> = (props) => {
@@ -94,9 +97,14 @@ const CustomProviderForm: Component<Props> = (props) => {
   const [rows, setRows] = createSignal<ModelRow[]>(
     props.initialData ? toModelRows(props.initialData.models) : prefillRows(),
   );
+  const [runtimeContextUrl, setRuntimeContextUrl] = createSignal(
+    props.initialData?.base_url.trim(),
+  );
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = createSignal(false);
+  const [deleteDialog, setDeleteDialog] = createSignal<HTMLElement>();
+  useFocusTrap(showDeleteConfirm, deleteDialog);
   const [probeBusy, setProbeBusy] = createSignal(false);
   const [probeError, setProbeError] = createSignal<string | null>(null);
   const [isSelfHosted] = createResource(() => checkIsSelfHosted());
@@ -106,7 +114,7 @@ const CustomProviderForm: Component<Props> = (props) => {
   // spot through ProviderKeyForm, independently of "Save changes". Local-style
   // providers (LM Studio, Ollama names) keep the single optional key field.
   const [connections, { refetch: refetchConnections }] = createResource(
-    () => (props.initialData ? props.agentName : null),
+    () => (props.initialData && props.agentName ? props.agentName : null),
     // A failed refresh after a key change keeps the list already on screen.
     async (agentName: string, { value }: { value?: RoutingProvider[] }) => {
       try {
@@ -127,6 +135,7 @@ const CustomProviderForm: Component<Props> = (props) => {
   // the key section (fetch failed, or no row for this provider).
   const showKeyField = () =>
     !isEdit() ||
+    !props.agentName ||
     isLocalConnection() ||
     (!!connections.error && !connections.loading) ||
     (loadedConnections() !== undefined && ownConnections().length === 0);
@@ -187,6 +196,7 @@ const CustomProviderForm: Component<Props> = (props) => {
         setProbeError('Server returned no models');
         return;
       }
+      setRuntimeContextUrl(url);
       setRows(toModelRows(models));
     } catch (e) {
       setProbeError(e instanceof Error ? e.message : 'Probe failed');
@@ -201,7 +211,18 @@ const CustomProviderForm: Component<Props> = (props) => {
     value: string,
   ) => {
     setRows((prev) =>
-      prev.map((r, i) => (i === index ? { ...r, [field]: value, price_estimated: false } : r)),
+      prev.map((row, i) =>
+        i === index
+          ? {
+              ...row,
+              [field]: value,
+              price_estimated: false,
+              ...(field === 'model_name' && value.trim() !== row.model_name.trim()
+                ? { runtime_context_window: undefined }
+                : {}),
+            }
+          : row,
+      ),
     );
   };
 
@@ -221,6 +242,11 @@ const CustomProviderForm: Component<Props> = (props) => {
   const buildModels = (): CustomProviderModel[] =>
     validModels().map((r) => ({
       model_name: r.model_name.trim(),
+      ...(r.runtime_context_window != null &&
+      apiKind() === 'openai' &&
+      baseUrl().trim() === runtimeContextUrl()
+        ? { runtime_context_window: r.runtime_context_window }
+        : {}),
       ...(r.input_price !== ''
         ? { input_price_per_million_tokens: parsePrice(r.input_price) }
         : {}),
@@ -689,7 +715,10 @@ const CustomProviderForm: Component<Props> = (props) => {
             if (e.target === e.currentTarget) setShowDeleteConfirm(false);
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') setShowDeleteConfirm(false);
+            if (e.key === 'Escape') {
+              e.stopPropagation();
+              setShowDeleteConfirm(false);
+            }
           }}
         >
           <div
@@ -698,6 +727,7 @@ const CustomProviderForm: Component<Props> = (props) => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-provider-modal-title"
+            ref={setDeleteDialog}
           >
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
               <h3

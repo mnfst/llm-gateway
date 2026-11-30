@@ -7,7 +7,7 @@ import {
   type SqlRunner,
   type TransactionalSqlRunner,
 } from '../src/billing/stripe-account-migration';
-import { DetachFormerStripeAccount1803200000000 } from '../src/database/migrations/1803200000000-DetachFormerStripeAccount';
+import { DetachFormerStripeAccount1803300000000 } from '../src/database/migrations/1803300000000-DetachFormerStripeAccount';
 
 /**
  * Runs the one-time Stripe account migration against real PostgreSQL, inside a
@@ -130,7 +130,7 @@ describe('Stripe account migration (PostgreSQL)', () => {
     const prev = process.env['MANIFEST_MODE'];
     process.env['MANIFEST_MODE'] = 'cloud';
     try {
-      await new DetachFormerStripeAccount1803200000000().up(qr);
+      await new DetachFormerStripeAccount1803300000000().up(qr);
     } finally {
       if (prev === undefined) delete process.env['MANIFEST_MODE'];
       else process.env['MANIFEST_MODE'] = prev;

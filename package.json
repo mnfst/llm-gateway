@@ -65,26 +65,35 @@
     "nanoid": "^3.3.19",
     "defu": "^6.1.5",
     "picomatch": "^4.0.4",
-    "path-to-regexp": "8.4.1",
-    "brace-expansion": "5.0.9",
-    "multer": "2.3.0",
+    "path-to-regexp": "8.4.2",
+    "multer": "2.5.0",
     "read-yaml-file": {
       "js-yaml": "3.15.2"
     },
-    "undici": "^6.27.0",
     "form-data": "^4.0.6",
-    "ws": "^8.21.0"
+    "ws": "^8.21.0",
+    "brace-expansion@^1": "^1.1.21",
+    "brace-expansion@^2": "^2.1.7",
+    "brace-expansion@>=4 <5.0.12": "^5.0.12",
+    "glob@>=9 <14.0.2": "^14.0.2",
+    "minimatch@>=7 <11.0.1": "^11.0.1",
+    "undici@^6": "^6.29.1",
+    "undici@^8": "^8.12.2",
+    "zod@^4": "^4.6.7",
+    "@codecov/bundler-plugin-core": {
+      "zod": "^4.6.7"
+    }
   },
   "devDependencies": {
     "@changesets/cli": "^2.31.1",
-    "@typescript-eslint/eslint-plugin": "^8.69.0",
-    "@typescript-eslint/parser": "^8.56.0",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
     "ajv": "8.20.0",
-    "eslint": "^10.10.0",
+    "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.8",
     "husky": "^9.1.7",
     "lint-staged": "^17.4.1",
     "prettier": "^3.9.6",
-    "turbo": "^2"
+    "turbo": "^2.11.13"
   }
 }

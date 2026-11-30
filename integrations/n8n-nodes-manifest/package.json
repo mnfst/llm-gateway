@@ -56,7 +56,7 @@
     "@n8n/node-cli": "^0.38.7",
     "eslint": "9.32.0",
     "prettier": "3.6.2",
-    "release-it": "^21.0.0",
+    "release-it": "^21.1.3",
     "typescript": "5.9.2"
   },
   "peerDependencies": {

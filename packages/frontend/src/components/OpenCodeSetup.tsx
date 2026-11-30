@@ -1,33 +1,76 @@
-import { createSignal, Show, type Component } from 'solid-js';
+import { createMemo, createResource, createSignal, Show, type Component } from 'solid-js';
+import { getAvailableModels } from '../services/api/routing.js';
 import CopyButton from './CopyButton.jsx';
 import CodeBlock from './CodeBlock.jsx';
+import Select from './Select.jsx';
 
 interface Props {
   apiKey: string | null;
   keyPrefix: string | null;
   baseUrl: string;
+  agentName?: string;
 }
 
-function getOpenCodeConfig(baseUrl: string, apiKey: string): string {
-  return `{
-  "$schema": "https://opencode.ai/config.json",
-  "provider": {
-    "manifest": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "Manifest",
-      "options": {
-        "baseURL": "${baseUrl}",
-        "apiKey": "${apiKey}"
+interface LocalModel {
+  id: string;
+  name: string;
+  context: number;
+}
+
+function getOpenCodeConfig(
+  baseUrl: string,
+  apiKey: string,
+  localModels: LocalModel[],
+  selectedModel: string,
+): string {
+  const model = `manifest/${selectedModel}`;
+  const models = {
+    auto: { name: 'Manifest Auto' },
+    ...Object.fromEntries(
+      localModels.map(({ id, name, context }) => [
+        id,
+        {
+          name,
+          // Leave most of a small local window free for instructions and tools.
+          limit: { context, output: Math.max(1, Math.min(4096, Math.floor(context / 4))) },
+        },
+      ]),
+    ),
+  };
+  return JSON.stringify(
+    {
+      $schema: 'https://opencode.ai/config.json',
+      provider: {
+        manifest: {
+          npm: '@ai-sdk/openai-compatible',
+          name: 'Manifest',
+          options: { baseURL: baseUrl, apiKey },
+          models,
+        },
       },
-      "models": {
-        "auto": {
-          "name": "Manifest Auto"
-        }
-      }
-    }
-  },
-  "model": "manifest/auto"
-}`;
+      model,
+      ...(selectedModel !== 'auto' && {
+        small_model: model,
+        default_agent: 'manifest-local',
+        agent: {
+          'manifest-local': {
+            mode: 'primary',
+            description: 'Focused file edits and tests on a local model.',
+            prompt:
+              'Inspect only the files relevant to the task. Make the smallest correct edit and run the relevant tests from the project directory. Keep the final answer short.',
+            permission: {
+              skill: 'deny',
+              task: 'deny',
+              todowrite: 'deny',
+              webfetch: 'deny',
+            },
+          },
+        },
+      }),
+    },
+    null,
+    2,
+  );
 }
 
 const EyeIcon: Component<{ open: boolean }> = (props) => (
@@ -61,6 +104,36 @@ const EyeIcon: Component<{ open: boolean }> = (props) => (
 
 const OpenCodeSetup: Component<Props> = (props) => {
   const [keyRevealed, setKeyRevealed] = createSignal(false);
+  const [availableModels] = createResource(
+    () => props.agentName,
+    async (agentName) => {
+      try {
+        return await getAvailableModels(agentName);
+      } catch {
+        return [];
+      }
+    },
+  );
+
+  const [modelChoice, setModelChoice] = createSignal<string>();
+  const catalog = () => (availableModels.loading ? [] : (availableModels() ?? []));
+  const localModels = createMemo(() =>
+    catalog().flatMap((model): LocalModel[] => {
+      const id = model.public_model_id;
+      const context = model.runtime_context_window;
+      if (model.auth_type !== 'local' || !id || id === 'auto' || !context) return [];
+      return [{ id, name: model.display_name ?? id, context }];
+    }),
+  );
+  const modelOptions = () => [
+    { value: 'auto', label: 'Manifest Auto' },
+    ...localModels().map((model) => ({ value: model.id, label: model.name })),
+  ];
+  const selectedModel = () => {
+    const choice = modelChoice();
+    if (choice && modelOptions().some((option) => option.value === choice)) return choice;
+    return catalog().length === 1 ? (localModels()[0]?.id ?? 'auto') : 'auto';
+  };
 
   const placeholderKey = 'mnfst_YOUR_KEY';
   const hasFullKey = () => !!props.apiKey;
@@ -71,14 +144,43 @@ const OpenCodeSetup: Component<Props> = (props) => {
     return keyRevealed() ? props.apiKey : masked();
   };
 
-  const settingsCopy = () => getOpenCodeConfig(props.baseUrl, copyKey());
-  const settingsShown = () => getOpenCodeConfig(props.baseUrl, visibleKey());
+  const settingsCopy = createMemo(() =>
+    getOpenCodeConfig(props.baseUrl, copyKey(), localModels(), selectedModel()),
+  );
+  const settingsShown = createMemo(() =>
+    getOpenCodeConfig(props.baseUrl, visibleKey(), localModels(), selectedModel()),
+  );
 
   return (
     <div class="setup-agents-card">
+      <Show when={availableModels.loading}>
+        <p class="setup-method__hint" role="status">
+          Checking connected models…
+        </p>
+      </Show>
+      <Show when={localModels().length > 0}>
+        <div class="opencode-setup__model">
+          <Select
+            label="OpenCode model"
+            options={modelOptions()}
+            value={selectedModel()}
+            onChange={setModelChoice}
+          />
+        </div>
+      </Show>
       <p class="setup-method__hint">
-        Add this block to your global{' '}
-        <code class="setup-model-hint__code">~/.config/opencode/opencode.json</code>.
+        <Show
+          when={selectedModel() !== 'auto'}
+          fallback={
+            <>
+              Add this block to your global{' '}
+              <code class="setup-model-hint__code">~/.config/opencode/opencode.json</code>.
+            </>
+          }
+        >
+          Add this block to <code class="setup-model-hint__code">opencode.json</code> in your
+          project. OpenCode will start with the focused Manifest Local agent.
+        </Show>
       </p>
 
       <div class="setup-cli-block">

@@ -50,6 +50,83 @@ describe('CustomProviderController', () => {
     );
   });
 
+  describe('workspace routes', () => {
+    const noTenant = { tenantId: null, userId: 'user-1' };
+
+    afterEach(() => {
+      expect(mockResolveAgent.resolve).not.toHaveBeenCalled();
+    });
+
+    it('lists custom providers by the authenticated tenant', async () => {
+      mockCustomProviderService.list.mockResolvedValue([{ id: 'cp-1', name: 'Groq' }]);
+
+      await expect(controller.listForWorkspace(mockCtx)).resolves.toEqual([
+        expect.objectContaining({ id: 'cp-1', name: 'Groq', has_api_key: false }),
+      ]);
+      expect(mockCustomProviderService.list).toHaveBeenCalledWith('tenant-1');
+    });
+
+    it('returns an empty list before the tenant exists', () => {
+      expect(controller.listForWorkspace(noTenant)).toEqual([]);
+      expect(mockCustomProviderService.list).not.toHaveBeenCalled();
+    });
+
+    it('probes with the stored key for the same tenant', async () => {
+      const body = {
+        provider_id: 'cp-1',
+        base_url: 'https://api.groq.com/v1',
+        api_kind: 'openai' as const,
+      };
+      mockCustomProviderService.loadStoredApiKey.mockResolvedValue('stored-key');
+
+      await expect(controller.probeForWorkspace(mockCtx, body)).resolves.toEqual({
+        models: [{ model_name: 'm1' }, { model_name: 'm2' }],
+      });
+      expect(mockCustomProviderService.loadStoredApiKey).toHaveBeenCalledWith(
+        'tenant-1',
+        'cp-1',
+        body.base_url,
+        'openai',
+      );
+      expect(mockCustomProviderService.probeModels).toHaveBeenCalledWith(
+        body.base_url,
+        'stored-key',
+        'openai',
+        undefined,
+      );
+    });
+
+    it('updates and removes a provider within the authenticated tenant', async () => {
+      const body = { base_url: 'https://api.groq.com/v2' };
+      await expect(controller.updateForWorkspace(mockCtx, 'cp-1', body)).resolves.toMatchObject({
+        id: 'cp-1',
+        base_url: body.base_url,
+      });
+      expect(mockCustomProviderService.update).toHaveBeenCalledWith(
+        'cp-1',
+        'tenant-1',
+        body,
+        'user-1',
+      );
+
+      await expect(controller.removeForWorkspace(mockCtx, 'cp-1')).resolves.toEqual({ ok: true });
+      expect(mockCustomProviderService.remove).toHaveBeenCalledWith('tenant-1', 'cp-1', 'user-1');
+    });
+
+    it('rejects writes and probes when there is no owning tenant', () => {
+      const body = { base_url: 'https://api.groq.com/v2' };
+      expect(() => controller.probeForWorkspace(noTenant, body)).toThrow(NotFoundException);
+      expect(() => controller.updateForWorkspace(noTenant, 'cp-1', body)).toThrow(
+        NotFoundException,
+      );
+      expect(() => controller.removeForWorkspace(noTenant, 'cp-1')).toThrow(NotFoundException);
+
+      expect(mockCustomProviderService.probeModels).not.toHaveBeenCalled();
+      expect(mockCustomProviderService.update).not.toHaveBeenCalled();
+      expect(mockCustomProviderService.remove).not.toHaveBeenCalled();
+    });
+  });
+
   /* ── resolveAgent ── */
 
   describe('resolveAgent', () => {

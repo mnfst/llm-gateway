@@ -31,6 +31,7 @@ import ModelCapabilityBadges, {
   ModelModalityBadges,
 } from './ModelCapabilityBadges.js';
 import VirtualList from './VirtualList.js';
+import ModelDeprecationTag from './ModelDeprecationTag.jsx';
 
 const PICKER_NARROW_QUERY = '(max-width: 640px)';
 const PICKER_GROUP_HEADER_HEIGHT = 32;
@@ -117,7 +118,18 @@ const ModelPickerModal: Component<Props> = (props) => {
   const hasApiKey = () =>
     (props.connectedProviders ?? []).some((p) => isUsable(p) && p.auth_type === 'api_key');
   const hasLocal = () =>
-    (props.connectedProviders ?? []).some((p) => isUsable(p) && p.auth_type === 'local');
+    (props.connectedProviders ?? []).some(
+      (p) =>
+        p.is_active &&
+        p.auth_type === 'local' &&
+        (isUsable(p) ||
+          // Saved local endpoints publish models without populating the discovery cache.
+          props.models.some(
+            (model) =>
+              model.auth_type === 'local' &&
+              model.provider.toLowerCase() === p.provider.toLowerCase(),
+          )),
+    );
   // Show the tab strip whenever the user has models in more than one auth
   // category — otherwise the picker is single-category and the tabs add
   // noise. Local counts as its own category alongside subscription/api_key.
@@ -133,7 +145,8 @@ const ModelPickerModal: Component<Props> = (props) => {
     if (hasLocal() && !hasApiKey()) return 'local';
     return 'api_key';
   };
-  const [activeTab, setActiveTab] = createSignal<AuthType>(resolveInitialTab());
+  const [selectedTab, setActiveTab] = createSignal<AuthType>();
+  const activeTab = () => selectedTab() ?? resolveInitialTab();
   const [search, setSearch] = createSignal('');
   const [showFreeOnly, setShowFreeOnly] = createSignal(false);
   /** Required capabilities: only show models that have ALL of these. */
@@ -762,6 +775,11 @@ const ModelPickerModal: Component<Props> = (props) => {
                             {(role) => <span class="routing-modal__role-tag">{role()}</span>}
                           </Show>
                         </span>
+                        <ModelDeprecationTag
+                          provider={item.provId}
+                          model={model.value}
+                          link={false}
+                        />
                       </span>
                       <span class="routing-modal__model-cell">
                         <span class="routing-modal__model-cell-label">Capabilities</span>

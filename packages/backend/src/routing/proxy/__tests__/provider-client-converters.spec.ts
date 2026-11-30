@@ -800,7 +800,7 @@ describe('provider-client-converters', () => {
       expect(result).not.toHaveProperty('max_completion_tokens');
     });
 
-    it('should not convert when max_completion_tokens already present', () => {
+    it('keeps max_completion_tokens and removes max_tokens when both are sent', () => {
       const body = {
         messages: [{ role: 'user', content: 'Hi' }],
         model: 'gpt-5.2',
@@ -811,7 +811,16 @@ describe('provider-client-converters', () => {
       const result = sanitizeOpenAiBody(body, 'openai', 'gpt-5.2');
 
       expect(result).toHaveProperty('max_completion_tokens', 2000);
-      expect(result).toHaveProperty('max_tokens', 1000);
+      expect(result).not.toHaveProperty('max_tokens');
+    });
+
+    it('removes max_tokens on Copilot when both caps are sent', () => {
+      const body = { messages: [], max_completion_tokens: 2000, max_tokens: 1000 };
+
+      const result = sanitizeOpenAiBody(body, 'copilot', 'copilot/gpt-6-sol');
+
+      expect(result).toHaveProperty('max_completion_tokens', 2000);
+      expect(result).not.toHaveProperty('max_tokens');
     });
 
     it('should not convert max_tokens for non-OpenAI providers', () => {
@@ -903,6 +912,20 @@ describe('provider-client-converters', () => {
 
       expect(result).toHaveProperty('max_completion_tokens', 16384);
       expect(result).not.toHaveProperty('max_tokens');
+    });
+
+    it('should convert max_tokens for GPT-6 models on OpenAI and Copilot', () => {
+      for (const [endpoint, model] of [
+        ['openai', 'gpt-6-sol'],
+        ['openai', 'openai/gpt-6-luna'],
+        ['copilot', 'copilot/gpt-6-sol'],
+        ['openai', 'gpt-10-mini'],
+      ]) {
+        const result = sanitizeOpenAiBody({ messages: [], max_tokens: 4096 }, endpoint, model);
+
+        expect(result).toHaveProperty('max_completion_tokens', 4096);
+        expect(result).not.toHaveProperty('max_tokens');
+      }
     });
 
     it('should convert max_tokens for gpt-5-chat-latest model', () => {

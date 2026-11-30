@@ -650,6 +650,31 @@ describe('ModelDiscoveryService', () => {
 
   /* ── discoverAllForAgent ── */
 
+  it('reports empty discovery during a connection refresh without overwriting cached models', async () => {
+    const cachedModels = [makeModel({ id: 'previous-model' })];
+    const provider = makeProvider({ provider: 'openai', cached_models: cachedModels });
+    fetcher.fetch.mockResolvedValue([]);
+
+    await expect(service.discoverModels(provider, { requireFreshModels: true })).rejects.toThrow(
+      'Discovery returned no usable models',
+    );
+    expect(provider.cached_models).toEqual([makeModel({ id: 'previous-model' })]);
+    expect(providerRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed Copilot token exchange during a connection refresh', async () => {
+    const provider = makeProvider({ provider: 'copilot', auth_type: 'subscription' });
+    mockCopilotTokenService.getCopilotToken.mockRejectedValueOnce(
+      new Error('Token exchange failed'),
+    );
+
+    await expect(service.discoverModels(provider, { requireFreshModels: true })).rejects.toThrow(
+      'Token exchange failed',
+    );
+    expect(fetcher.fetch).not.toHaveBeenCalled();
+    expect(providerRepo.save).not.toHaveBeenCalled();
+  });
+
   describe('discoverAllForAgent', () => {
     it('should discover models for all active non-custom providers', async () => {
       const providers = [
@@ -1057,12 +1082,19 @@ describe('ModelDiscoveryService', () => {
         }),
       ];
       providerRepo.find.mockResolvedValue(providers);
-      customProviderRepo.find.mockResolvedValue([makeCustomProvider()]);
+      customProviderRepo.find.mockResolvedValue([
+        makeCustomProvider({
+          models: [
+            { model_name: 'inkling', context_window: 1048576, runtime_context_window: 4096 },
+          ],
+        }),
+      ]);
 
       const result = await service.getModelsForAgent('agent-1');
 
       expect(result).toHaveLength(1);
       expect(result[0].authType).toBe('local');
+      expect(result[0]).toMatchObject({ contextWindow: 4096, contextWindowSource: 'runtime' });
     });
 
     it('should deduplicate duplicate models for the same provider and auth type', async () => {
@@ -2064,6 +2096,7 @@ describe('ModelDiscoveryService', () => {
       expect(result.map((m) => m.id).sort()).toEqual([
         'claude-fable-5',
         'claude-fable-5-1',
+        'claude-fable-5-2',
         'claude-haiku-4',
         'claude-haiku-5-5',
         'claude-opus-4',
@@ -2493,10 +2526,11 @@ describe('ModelDiscoveryService', () => {
       );
 
       // Subscription membership comes only from the curated knownModels list.
-      expect(result).toHaveLength(10);
+      expect(result).toHaveLength(11);
       expect(result.map((m) => m.id).sort()).toEqual([
         'claude-fable-5',
         'claude-fable-5-1',
+        'claude-fable-5-2',
         'claude-haiku-4',
         'claude-haiku-5-5',
         'claude-opus-4',
@@ -2701,10 +2735,11 @@ describe('ModelDiscoveryService', () => {
       );
 
       // Even without pricingSync, knownModels are returned directly
-      expect(result).toHaveLength(10);
+      expect(result).toHaveLength(11);
       expect(result.map((m) => m.id).sort()).toEqual([
         'claude-fable-5',
         'claude-fable-5-1',
+        'claude-fable-5-2',
         'claude-haiku-4',
         'claude-haiku-5-5',
         'claude-opus-4',

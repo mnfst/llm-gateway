@@ -14,6 +14,7 @@ import { customProviderColor, formatPerRequestCost } from '../services/formatter
 import FallbackList from '../components/FallbackList.js';
 import ModelParamsAffordance from '../components/ModelParamsAffordance.jsx';
 import RouteKeyChip from '../components/RouteKeyChip.js';
+import ModelDeprecationTag from '../components/ModelDeprecationTag.jsx';
 import { setFallbacks as setFallbacksApi } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
 import { modelParamsScopeForTier } from 'manifest-shared';
@@ -517,6 +518,7 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
                               })()}
                             </Show>
                             <span class="routing-card__main">{labelFor(modelName())}</span>
+                            <ModelDeprecationTag provider={provId()} model={modelName()} />
                             <Show when={!isManual()}>
                               <span class="routing-card__auto-tag">auto</span>
                             </Show>

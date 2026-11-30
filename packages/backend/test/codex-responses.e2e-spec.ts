@@ -9,10 +9,11 @@ import {
   createProxyBodyBudgetMiddleware,
 } from '../src/common/middleware/body-parser-limits';
 import { INestApplication } from '@nestjs/common';
-import { createServer, Server } from 'http';
+import { createServer, Server, ServerResponse } from 'http';
 import { AddressInfo } from 'net';
 import { DataSource } from 'typeorm';
 import request from 'supertest';
+import { createParser, type EventSourceMessage } from 'eventsource-parser';
 import { createTestApp, TEST_API_KEY } from './helpers';
 import { collectResponsesSseResponse } from '../src/routing/proxy/responses-adapter';
 
@@ -36,7 +37,7 @@ const input = [
 
 // A real HTTP upstream: only provider generation is scripted. Onboarding,
 // key authentication, route selection, transport, SSE and recording are real.
-describe('Codex Responses tool loop (e2e)', () => {
+describe('Codex Responses (e2e)', () => {
   let app: INestApplication;
   let upstream: Server;
   let apiKey: string;
@@ -44,6 +45,7 @@ describe('Codex Responses tool loop (e2e)', () => {
   const received: Json[] = [];
   const upstreamErrors: string[] = [];
   let makeReply: (body: Json) => Json;
+  let writeNativeResponse: (res: ServerResponse) => void;
   let recordedBefore = 0;
 
   beforeAll(async () => {
@@ -52,6 +54,12 @@ describe('Codex Responses tool loop (e2e)', () => {
         let raw = '';
         for await (const part of req) raw += part;
         const body = JSON.parse(raw);
+        if (req.url === '/v1/responses') {
+          expect(req.headers.authorization).toBe('Bearer sk-responses-fixture-key');
+          expect(body).toMatchObject({ model: 'gpt-4o', input: 'Hello', stream: true });
+          writeNativeResponse(res);
+          return;
+        }
         received.push(body);
         expect(req.url).toBe('/v1/chat/completions');
         expect(req.headers.authorization).toBe('Bearer fixture-provider-key');
@@ -148,6 +156,9 @@ describe('Codex Responses tool loop (e2e)', () => {
     upstreamErrors.length = 0;
     makeReply = () => {
       throw new Error('Unexpected provider request');
+    };
+    writeNativeResponse = () => {
+      throw new Error('Unexpected native Responses request');
     };
     const [row] = await app
       .get(DataSource)
@@ -264,6 +275,133 @@ describe('Codex Responses tool loop (e2e)', () => {
       expect(rows.every((row) => row.status === 'success')).toBe(true);
     },
   );
+  describe('native Responses streams', () => {
+    let redirectProviderFetch: jest.SpyInstance;
+
+    beforeAll(async () => {
+      const providerUrl = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`;
+      const upstreamFetch = global.fetch;
+      // Keep native endpoint selection and send the request over real HTTP to the fixture.
+      redirectProviderFetch = jest.spyOn(global, 'fetch').mockImplementation((input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        if (url.origin === 'https://api.openai.com') {
+          return upstreamFetch(`${providerUrl}${url.pathname}${url.search}`, init);
+        }
+        return upstreamFetch(input, init);
+      });
+      await request(app.getHttpServer())
+        .post('/api/v1/routing/codex-e2e/providers')
+        .set('x-api-key', TEST_API_KEY)
+        .send({ provider: 'openai', apiKey: 'sk-responses-fixture-key' })
+        .expect(201);
+    });
+
+    afterAll(() => redirectProviderFetch?.mockRestore());
+
+    function sse(type: string, data: Record<string, unknown>): string {
+      return `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+    }
+
+    const providerResponse = {
+      id: 'resp_fixture',
+      object: 'response',
+      model: 'gpt-4o',
+      output: [],
+    };
+
+    function writeCreated(res: ServerResponse): void {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write(
+        sse('response.created', {
+          sequence_number: 0,
+          response: { ...providerResponse, status: 'in_progress' },
+        }),
+      );
+    }
+
+    async function streamResponses(
+      onEvent?: (event: EventSourceMessage) => void,
+    ): Promise<EventSourceMessage[]> {
+      const events: EventSourceMessage[] = [];
+      const parser = createParser({
+        onEvent(event) {
+          events.push(event);
+          onEvent?.(event);
+        },
+      });
+      await request(app.getHttpServer())
+        .post('/v1/responses')
+        .set('Authorization', `Bearer ${apiKey}`)
+        .send({ model: 'openai/gpt-4o', input: 'Hello', stream: true })
+        .buffer(true)
+        .parse((res, done) => {
+          res.setEncoding('utf8');
+          res.on('data', (chunk: string) => parser.feed(chunk));
+          res.once('end', () => done(null, events));
+        })
+        .timeout({ deadline: 4000 })
+        .expect(200)
+        .expect('Content-Type', /text\/event-stream/);
+      expect(upstreamErrors).toEqual([]);
+      return events;
+    }
+
+    it('preserves response.incomplete and its reason as the terminal event', async () => {
+      writeNativeResponse = (res) => {
+        writeCreated(res);
+        res.end(
+          sse('response.incomplete', {
+            sequence_number: 1,
+            response: {
+              ...providerResponse,
+              status: 'incomplete',
+              incomplete_details: { reason: 'max_output_tokens' },
+            },
+          }),
+        );
+      };
+
+      const events = await streamResponses();
+
+      expect(events.map((event) => event.event)).toEqual([
+        'response.created',
+        'response.incomplete',
+      ]);
+      expect(JSON.parse(events[1].data)).toMatchObject({
+        type: 'response.incomplete',
+        response: {
+          id: 'resp_fixture',
+          status: 'incomplete',
+          incomplete_details: { reason: 'max_output_tokens' },
+        },
+      });
+    });
+
+    it('reports a provider disconnect before the terminal event as a stream error', async () => {
+      let upstreamResponse: ServerResponse | undefined;
+      writeNativeResponse = (res) => {
+        upstreamResponse = res;
+        writeCreated(res);
+      };
+
+      try {
+        const events = await streamResponses((event) => {
+          // Disconnect after Manifest has already forwarded part of the stream.
+          if (event.event === 'response.created') upstreamResponse?.destroy();
+        });
+
+        expect(events.map((event) => event.event)).toEqual(['response.created', 'error']);
+        expect(JSON.parse(events[1].data)).toMatchObject({
+          type: 'error',
+          code: 'stream_interrupted',
+          sequence_number: 1,
+        });
+      } finally {
+        upstreamResponse?.destroy();
+      }
+    });
+  });
+
   // Opt-in real-client smoke: CODEX_CLI_BINARY=codex npm run test:e2e -- codex-responses.
   // CI always runs the HTTP loops above without needing a Codex installation.
   const codexCli = process.env.CODEX_CLI_BINARY;

@@ -156,6 +156,9 @@ export function toChatCompletionsRequest(body: JsonRecord): JsonRecord {
   }
 
   if (body.max_output_tokens !== undefined) chatBody.max_tokens = body.max_output_tokens;
+  if (isRecord(body.reasoning) && typeof body.reasoning.effort === 'string') {
+    chatBody.reasoning_effort = body.reasoning.effort;
+  }
   const responseFormat = toChatResponseFormat(body.text);
   if (responseFormat) chatBody.response_format = responseFormat;
   if (Array.isArray(body.tools)) chatBody.tools = chatTools(body.tools, names);

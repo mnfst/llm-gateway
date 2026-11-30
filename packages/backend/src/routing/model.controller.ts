@@ -9,6 +9,7 @@ import { OllamaSyncService } from '../database/ollama-sync.service';
 import { PricingSyncService } from '../database/pricing-sync.service';
 import { ModelsDevSyncService } from '../database/models-dev-sync.service';
 import { RoutingCacheService } from './routing-core/routing-cache.service';
+import { openAiModelId } from './routing-core/public-model-id';
 import { currentMinimaxModelChoices, resolveProviderMetadataIdentity } from 'manifest-shared';
 import {
   inputModalitiesFromCapabilities,
@@ -174,6 +175,10 @@ export class ModelController {
           output_price_per_token: m.outputPricePerToken,
           ...(costPerRequest != null ? { cost_per_request: costPerRequest } : {}),
           context_window: m.contextWindow,
+          ...(m.contextWindowSource === 'runtime' && {
+            public_model_id: openAiModelId(m),
+            runtime_context_window: m.contextWindow,
+          }),
           capability_reasoning: m.capabilityReasoning,
           capability_code: m.capabilityCode,
           ...(modelCapabilities ? { capabilities: modelCapabilities } : {}),

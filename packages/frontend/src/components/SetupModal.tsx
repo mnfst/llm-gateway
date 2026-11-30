@@ -100,6 +100,7 @@ const SetupModal: Component<{
               keyPrefix={apiKeyData()?.keyPrefix ?? null}
               baseUrl={baseUrl()}
               platform={props.agentPlatform}
+              agentName={props.agentName}
             />
           </Show>
 

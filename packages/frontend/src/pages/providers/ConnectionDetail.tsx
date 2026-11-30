@@ -27,7 +27,7 @@ import {
   CONNECTION_SUCCESS_RATE_TOOLTIP,
   CONNECTION_HARNESS_SUCCESS_RATE_TOOLTIP,
 } from '../../services/api/analytics.js';
-import { platformIcon } from 'manifest-shared';
+import { normalizeProviderName, platformIcon } from 'manifest-shared';
 import { PROVIDERS } from '../../services/providers.js';
 import { providerIcon } from '../../components/ProviderIcon.jsx';
 import FilterSelect from '../../components/FilterSelect.jsx';
@@ -37,7 +37,12 @@ import {
   formatTimeAgo,
   customProviderColor,
 } from '../../services/formatters.js';
-import { getAgents, getCustomProviders as fetchCustomProviders } from '../../services/api.js';
+import {
+  getAgents,
+  getCustomProviders as fetchCustomProviders,
+  getGlobalProviders,
+} from '../../services/api.js';
+import { ReportedMutationError } from '../../services/api/core.js';
 import {
   renameConnection,
   disconnectConnection,
@@ -49,6 +54,7 @@ import { AGENT_COLORS } from '../../components/MultiAgentTokenChart.jsx';
 import Select from '../../components/Select.jsx';
 import { setConnectionBreadcrumb } from '../../services/connection-breadcrumb-store.js';
 import { toast } from '../../services/toast-store.js';
+import { useFocusTrap } from '../../services/use-focus-trap.js';
 import '../../styles/charts.css';
 import '../../styles/analytics-overview.css';
 import '../../styles/connection-detail.css';
@@ -155,16 +161,14 @@ const ConnectionDetail: Component = () => {
   );
 
   const conn = () => (detail.error ? null : (detail()?.connection ?? null));
-  const provDef = () => PROVIDERS.find((p) => p.id === conn()?.provider);
   const isCustomProvider = () => conn()?.provider?.startsWith('custom:') ?? false;
 
   // Fetch custom provider name for custom: providers
   const [customProviderData] = createResource(
     () => {
       const c = conn();
-      if (!c || !c.provider.startsWith('custom:')) return null;
-      const agentName = (agents() ?? [])[0]?.agent_name;
-      return agentName ? { agentName, providerId: c.provider.replace('custom:', '') } : null;
+      if (!c || !c.provider.startsWith('custom:') || agents.loading) return null;
+      return { agentName: firstAgentName(), providerId: c.provider.slice('custom:'.length) };
     },
     async (p) => {
       if (!p) return null;
@@ -177,12 +181,23 @@ const ConnectionDetail: Component = () => {
     },
   );
 
+  const localProviderDef = () => {
+    const custom = customProviderData();
+    if (!custom || conn()?.auth_type !== 'local') return undefined;
+    const name = normalizeProviderName(custom.name);
+    return PROVIDERS.find((p) => p.defaultLocalPort && normalizeProviderName(p.name) === name);
+  };
+  const provDef = () => PROVIDERS.find((p) => p.id === conn()?.provider) ?? localProviderDef();
   const providerDisplayName = () => {
     if (provDef()) return provDef()!.name;
     const cp = customProviderData();
     if (cp) return cp.name;
     return conn()?.provider ?? '';
   };
+  const modelCount = () =>
+    (isCustomProvider() ? customProviderData()?.models?.length : undefined) ??
+    conn()?.cached_model_count ??
+    0;
 
   // Deep links into the Requests log, scoped to THIS connection and the
   // card's current window, so the list matches what the card counted.
@@ -519,6 +534,8 @@ const ConnectionDetail: Component = () => {
 
   // Manage modal state
   const [showManageModal, setShowManageModal] = createSignal(false);
+  const [manageDialog, setManageDialog] = createSignal<HTMLElement>();
+  useFocusTrap(showManageModal, manageDialog);
   const [renameValue, setRenameValue] = createSignal('');
   const [renaming, setRenaming] = createSignal(false);
   const [renameError, setRenameError] = createSignal('');
@@ -526,8 +543,34 @@ const ConnectionDetail: Component = () => {
   const [showDeleteConfirm, setShowDeleteConfirm] = createSignal(false);
   const [deleteConfirmName, setDeleteConfirmName] = createSignal('');
   const [deletingConnection, setDeletingConnection] = createSignal(false);
+  const inactiveLocalServer = () => {
+    const connection = conn();
+    if (connection?.is_active || connection?.auth_type !== 'local' || isCustomProvider()) {
+      return undefined;
+    }
+    const provider = provDef();
+    return provider?.defaultLocalPort ? provider.name : undefined;
+  };
+  const [activeLocalConnectionId] = createResource(inactiveLocalServer, async (name) => {
+    try {
+      const { providers } = await getGlobalProviders();
+      const normalizedName = normalizeProviderName(name);
+      return providers
+        .filter(
+          (provider) =>
+            provider.auth_type === 'local' &&
+            provider.provider.startsWith('custom:') &&
+            provider.display_name &&
+            normalizeProviderName(provider.display_name) === normalizedName,
+        )
+        .flatMap((provider) => provider.connections)
+        .find((connection) => connection.is_active)?.id;
+    } catch {
+      return undefined;
+    }
+  });
 
-  // Only the custom-provider edit form still goes through agent-scoped routes.
+  // Use agent-scoped key management when a harness is available.
   const [agents] = createResource(async () => {
     try {
       const res = await getAgents();
@@ -553,6 +596,14 @@ const ConnectionDetail: Component = () => {
     setDeleteConfirmName('');
   };
 
+  createEffect(() => {
+    const id = activeLocalConnectionId();
+    if (id && id !== params.connectionId && inactiveLocalServer()) {
+      closeManageModal();
+      navigate(`/providers/connections/${encodeURIComponent(id)}`, { replace: true });
+    }
+  });
+
   const openDeleteConfirm = () => {
     setDeleteConfirmName('');
     setShowDeleteConfirm(true);
@@ -569,6 +620,7 @@ const ConnectionDetail: Component = () => {
   };
 
   const handleRename = async () => {
+    if (renaming()) return;
     const c = conn();
     if (!c) return;
     const newLabel = renameValue().trim();
@@ -595,6 +647,7 @@ const ConnectionDetail: Component = () => {
   };
 
   const handleDisconnect = async () => {
+    if (deletingConnection()) return;
     const c = conn();
     if (!c) return;
     if (!c.is_active && !deleteConfirmMatches()) return;
@@ -604,7 +657,9 @@ const ConnectionDetail: Component = () => {
       toast.success('Connection removed');
       navigate(backLink());
     } catch (e: any) {
-      toast.error(e?.message ?? 'Failed to disconnect');
+      if (!(e instanceof ReportedMutationError)) {
+        toast.error(e?.message ?? 'Failed to disconnect');
+      }
     } finally {
       setDeletingConnection(false);
     }
@@ -613,11 +668,13 @@ const ConnectionDetail: Component = () => {
   const handleRefreshModels = async () => {
     setRefreshingModels(true);
     try {
-      await refreshConnectionModels();
+      await refreshConnectionModels(params.connectionId);
       toast.success('Models refreshed');
       refetchDetail();
-    } catch {
-      toast.error('Failed to refresh models');
+    } catch (error) {
+      if (!(error instanceof ReportedMutationError)) {
+        toast.error('Failed to refresh models');
+      }
     } finally {
       setRefreshingModels(false);
     }
@@ -664,19 +721,18 @@ const ConnectionDetail: Component = () => {
         </div>
       </Show>
       <Show
-        when={!notFound() && !hasError() && detail() && conn()}
+        when={conn()}
         fallback={
           <Show when={!notFound() && !hasError()}>
             <div style="width: 100%; height: 300px; border-radius: var(--radius); background: hsl(var(--muted) / 0.45); animation: skeleton-pulse 1.2s ease-in-out infinite;" />
           </Show>
         }
       >
-        {(() => {
-          const c = conn()!;
+        {(connection) => {
           return (
             <>
               <Title>
-                {providerDisplayName()} / {c.label} | Manifest
+                {providerDisplayName()} / {connection().label} | Manifest
               </Title>
 
               {/* Back link */}
@@ -695,39 +751,34 @@ const ConnectionDetail: Component = () => {
                   <div class="connection-detail__title-row">
                     <div class="connection-detail__title">
                       <span style="display: flex; align-items: center; flex-shrink: 0; width: 32px; height: 32px;">
-                        <Show
-                          when={providerIcon(c.provider, 32)}
-                          fallback={
-                            <span
-                              style={{
-                                display: 'inline-flex',
-                                'align-items': 'center',
-                                'justify-content': 'center',
-                                width: '32px',
-                                height: '32px',
-                                'border-radius': '8px',
-                                'font-size': '16px',
-                                'font-weight': '700',
-                                color: 'white',
-                                background: customProviderColor(providerDisplayName()),
-                              }}
-                            >
-                              {providerDisplayName().charAt(0).toUpperCase()}
-                            </span>
-                          }
-                        >
-                          {providerIcon(c.provider, 32)}
-                        </Show>
+                        {providerIcon(provDef()?.id ?? connection().provider, 32) ?? (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              'align-items': 'center',
+                              'justify-content': 'center',
+                              width: '32px',
+                              height: '32px',
+                              'border-radius': '8px',
+                              'font-size': '16px',
+                              'font-weight': '700',
+                              color: 'white',
+                              background: customProviderColor(providerDisplayName()),
+                            }}
+                          >
+                            {providerDisplayName().charAt(0).toUpperCase()}
+                          </span>
+                        )}
                       </span>
                       <h1 class="page-header__title">
                         {providerDisplayName()}
                         <span style="font-size: var(--font-size-sm); font-weight: 400; color: hsl(var(--muted-foreground));">
-                          {c.label}
+                          {connection().label}
                         </span>
                       </h1>
                     </div>
                     <div class="connection-detail__badges">
-                      <Show when={isCustomProvider()}>
+                      <Show when={isCustomProvider() && !localProviderDef()}>
                         <span
                           class="connection-detail__badge"
                           style="padding: 2px 8px; border: 1px solid hsl(var(--border)); color: hsl(var(--muted-foreground)); font-size: var(--font-size-xs); font-weight: 500;"
@@ -736,7 +787,7 @@ const ConnectionDetail: Component = () => {
                         </span>
                       </Show>
                       <Show
-                        when={c.is_active}
+                        when={connection().is_active}
                         fallback={
                           <span
                             class="connection-detail__badge"
@@ -760,20 +811,18 @@ const ConnectionDetail: Component = () => {
                       <span style="font-weight: 600; color: hsl(var(--foreground));">
                         Connection name:
                       </span>{' '}
-                      <span style="color: hsl(var(--muted-foreground));">{c.label}</span>
+                      <span style="color: hsl(var(--muted-foreground));">{connection().label}</span>
                     </span>
                     <span>
                       <span style="font-weight: 600; color: hsl(var(--foreground));">Models:</span>{' '}
-                      <span style="color: hsl(var(--muted-foreground));">
-                        {c.cached_model_count}
-                      </span>
+                      <span style="color: hsl(var(--muted-foreground));">{modelCount()}</span>
                     </span>
                     <span>
                       <span style="font-weight: 600; color: hsl(var(--foreground));">
                         First connection:
                       </span>{' '}
                       <span style="color: hsl(var(--muted-foreground));">
-                        {c.connected_at ? formatTimeAgo(c.connected_at) : '—'}
+                        {connection().connected_at ? formatTimeAgo(connection().connected_at) : '—'}
                       </span>
                     </span>
                     <span>
@@ -781,7 +830,7 @@ const ConnectionDetail: Component = () => {
                         Last used:
                       </span>{' '}
                       <span style="color: hsl(var(--muted-foreground));">
-                        {c.last_used_at ? formatTimeAgo(c.last_used_at) : '—'}
+                        {connection().last_used_at ? formatTimeAgo(connection().last_used_at) : '—'}
                       </span>
                     </span>
                   </div>
@@ -833,11 +882,11 @@ const ConnectionDetail: Component = () => {
                     </span>
                   </div>
                 </div>
-                <div
+                <A
                   class="overview-stat-card"
-                  style="cursor: pointer;"
+                  style="text-decoration: none;"
                   title="View the requests holding these succeeded attempts"
-                  onClick={() => navigate(requestsLink('&attempts=has_succeeded'))}
+                  href={requestsLink('&attempts=has_succeeded')}
                 >
                   <span class="overview-stat-card__label">Succeeded attempts</span>
                   <div class="overview-stat-card__value-row">
@@ -846,12 +895,12 @@ const ConnectionDetail: Component = () => {
                     </span>
                     {viewMore()}
                   </div>
-                </div>
-                <div
+                </A>
+                <A
                   class="overview-stat-card"
-                  style="cursor: pointer;"
+                  style="text-decoration: none;"
                   title="View the requests holding these failed attempts"
-                  onClick={() => navigate(requestsLink('&attempts=has_failed'))}
+                  href={requestsLink('&attempts=has_failed')}
                 >
                   <span class="overview-stat-card__label">Failed attempts</span>
                   <div class="overview-stat-card__value-row">
@@ -860,12 +909,12 @@ const ConnectionDetail: Component = () => {
                     </span>
                     {viewMore()}
                   </div>
-                </div>
-                <div
+                </A>
+                <A
                   class="overview-stat-card"
-                  style="cursor: pointer;"
+                  style="text-decoration: none;"
                   title="View the requests where this connection ran a fallback retry"
-                  onClick={() => navigate(requestsLink('&trigger=fallback'))}
+                  href={requestsLink('&trigger=fallback')}
                 >
                   <span class="overview-stat-card__label">Fallback retries</span>
                   <div class="overview-stat-card__value-row">
@@ -879,12 +928,12 @@ const ConnectionDetail: Component = () => {
                     </Show>
                     {viewMore()}
                   </div>
-                </div>
-                <div
+                </A>
+                <A
                   class="overview-stat-card"
-                  style="cursor: pointer;"
+                  style="text-decoration: none;"
                   title="View the requests where this connection ran an autofixed attempt"
-                  onClick={() => navigate(requestsLink('&trigger=autofix'))}
+                  href={requestsLink('&trigger=autofix')}
                 >
                   <span class="overview-stat-card__label">Autofixed attempts</span>
                   <div class="overview-stat-card__value-row">
@@ -898,7 +947,7 @@ const ConnectionDetail: Component = () => {
                     </Show>
                     {viewMore()}
                   </div>
-                </div>
+                </A>
               </div>
 
               {/* Chart */}
@@ -1031,14 +1080,14 @@ const ConnectionDetail: Component = () => {
                                 {msg.timestamp ? formatTimeAgo(msg.timestamp) : '—'}
                               </td>
                               <td style="font-family: var(--font-mono, monospace); font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">
-                                {msg.id ? msg.id.slice(0, 8) : '—'}
+                                {msg.request_id ? msg.request_id.slice(0, 8) : '—'}
                               </td>
                               <td style="max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                                 <span style="display: inline-flex; align-items: center; gap: 4px;">
                                   {msg.model ? (
                                     <>
                                       <span style="display: inline-flex; flex-shrink: 0; position: relative; width: 14px; height: 14px;">
-                                        {providerIcon(msg.provider ?? c.provider, 14)}
+                                        {providerIcon(msg.provider ?? connection().provider, 14)}
                                       </span>
                                       {getModelDisplayName(msg.model)}
                                     </>
@@ -1220,7 +1269,7 @@ const ConnectionDetail: Component = () => {
               {/* Manage connection modal */}
               <Show when={showManageModal()}>
                 <Show
-                  when={isCustomProvider() && customProviderData()}
+                  when={isCustomProvider() && customProviderData() && !localProviderDef()}
                   fallback={
                     <div
                       class="modal-overlay"
@@ -1236,6 +1285,8 @@ const ConnectionDetail: Component = () => {
                         style="max-width: 420px; padding: 24px;"
                         role="dialog"
                         aria-modal="true"
+                        aria-label="Manage connection"
+                        ref={setManageDialog}
                       >
                         {/* Header with provider name and close button */}
                         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
@@ -1300,11 +1351,11 @@ const ConnectionDetail: Component = () => {
                           </Show>
                         </div>
 
-                        <Show when={c.is_active}>
+                        <Show when={connection().is_active}>
                           {/* Models */}
                           <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid hsl(var(--border));">
                             <span style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground));">
-                              {c.cached_model_count ?? 0} models
+                              {modelCount()} {modelCount() === 1 ? 'model' : 'models'}
                             </span>
                             {/* Custom provider models are entered by hand; discovery skips them. */}
                             <Show when={!isCustomProvider()}>
@@ -1322,9 +1373,9 @@ const ConnectionDetail: Component = () => {
                           {/* Connection info */}
                           <div style="padding: 12px 0; border-top: 1px solid hsl(var(--border)); font-size: var(--font-size-sm); color: hsl(var(--muted-foreground));">
                             Connected via{' '}
-                            {c.auth_type === 'subscription'
-                              ? c.auth_type
-                              : c.auth_type === 'api_key'
+                            {connection().auth_type === 'subscription'
+                              ? connection().auth_type
+                              : connection().auth_type === 'api_key'
                                 ? 'API key'
                                 : 'local server'}
                           </div>
@@ -1348,7 +1399,7 @@ const ConnectionDetail: Component = () => {
                           </div>
                         </Show>
 
-                        <Show when={!c.is_active}>
+                        <Show when={!connection().is_active}>
                           <Show
                             when={showDeleteConfirm()}
                             fallback={
@@ -1400,7 +1451,7 @@ const ConnectionDetail: Component = () => {
                                     handleDisconnect();
                                   }
                                 }}
-                                placeholder={c.label}
+                                placeholder={connection().label}
                               />
                               <div class="connection-delete-confirmation__footer">
                                 <button
@@ -1440,6 +1491,7 @@ const ConnectionDetail: Component = () => {
                       role="dialog"
                       aria-modal="true"
                       aria-label="Edit custom provider"
+                      ref={setManageDialog}
                       style="max-width: 600px; max-height: 85vh; overflow-y: auto;"
                     >
                       <CustomProviderForm
@@ -1461,7 +1513,7 @@ const ConnectionDetail: Component = () => {
               </Show>
             </>
           );
-        })()}
+        }}
       </Show>
     </div>
   );

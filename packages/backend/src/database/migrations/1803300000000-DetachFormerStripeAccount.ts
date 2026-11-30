@@ -27,8 +27,8 @@ import { isSelfHosted } from '../../common/utils/detect-self-hosted';
  * is a no-op because the cleared ids are gone and belong to an account the
  * service no longer reaches.
  */
-export class DetachFormerStripeAccount1803200000000 implements MigrationInterface {
-  name = 'DetachFormerStripeAccount1803200000000';
+export class DetachFormerStripeAccount1803300000000 implements MigrationInterface {
+  name = 'DetachFormerStripeAccount1803300000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     if (isSelfHosted()) return;

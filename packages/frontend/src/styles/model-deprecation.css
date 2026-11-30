@@ -1,0 +1,46 @@
+/* Tag next to a model name once its provider has deprecated the model or
+ * scheduled its shutdown. Sized like .routing-card__skipped-badge so it sits
+ * in the same rows. */
+.model-deprecation-tag {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 4px;
+  background: hsl(var(--background));
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-3xs);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+a.model-deprecation-tag:hover,
+a.model-deprecation-tag:focus-visible {
+  text-decoration: underline;
+}
+
+/* Shutdown is close: the amber of .status-badge--retry, with the text kept in
+ * the foreground colour because amber on amber is hard to read at this size. */
+.model-deprecation-tag--warning {
+  border-color: hsl(var(--chart-5) / 0.5);
+  background: hsl(var(--chart-5) / 0.15);
+  color: hsl(var(--foreground));
+}
+
+/* Already shut down: same colours as .status-badge--error. */
+.model-deprecation-tag--danger {
+  border-color: hsl(var(--destructive) / 0.3);
+  background: hsl(var(--destructive) / 0.1);
+  color: hsl(var(--destructive));
+}
+
+/* Inside the model picker the tag sits beside the label, outside its
+ * ellipsis, so a long model name can never clip the warning. */
+.routing-modal__model-left:has(> .model-deprecation-tag) {
+  display: flex;
+  gap: 6px;
+}

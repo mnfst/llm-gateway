@@ -19,6 +19,7 @@ import {
   getBedrockRuntimeBaseUrl,
 } from '../bedrock-region';
 import { getBedrockRuntimeCapabilities } from '../bedrock-runtime-capabilities';
+import type { ParameterCapabilityEndpoint } from './modelparams-capabilities';
 import { getQwenCompatibleBaseUrl } from '../qwen-region';
 import { getXiaomiTokenPlanBaseUrl } from '../xiaomi-region';
 import { getZaiCodingPlanBaseUrl } from '../zai-region';
@@ -37,6 +38,8 @@ export interface ProviderEndpoint {
    */
   buildStreamPath?: (model: string) => string;
   format: 'openai' | 'google' | 'anthropic' | 'chatgpt' | 'kiro';
+  /** Exact modelparams identity for configurable native parameters. */
+  parameterCapabilityEndpoint?: ParameterCapabilityEndpoint;
   /**
    * How this endpoint can report exact token usage for streaming responses.
    * `openai_stream_options` means the proxy should request a final usage event
@@ -490,6 +493,11 @@ export const PROVIDER_ENDPOINTS: Record<string, ProviderEndpoint> = {
     // generated; only `:streamGenerateContent` streams incrementally.
     buildStreamPath: (model: string) => `/v1beta/models/${model}:streamGenerateContent`,
     format: 'google',
+    parameterCapabilityEndpoint: {
+      provider: 'google',
+      authType: 'api_key',
+      apiSurface: 'google-generate-content',
+    },
   },
   // Vertex AI: the same Gemini wire format as `google`, on Google Cloud's
   // serving stack. Vertex has two addressing modes and both end in the same
@@ -517,6 +525,11 @@ export const PROVIDER_ENDPOINTS: Record<string, ProviderEndpoint> = {
     // stream, so adding it would produce the query string twice.
     buildStreamPath: (model: string) => `/publishers/google/models/${model}:streamGenerateContent`,
     format: 'google',
+    parameterCapabilityEndpoint: {
+      provider: 'vertex',
+      authType: 'api_key',
+      apiSurface: 'google-vertex-generate-content',
+    },
   },
   // Gemini OAuth (gemini-cli flow) routes through the CodeAssist API, which
   // wraps the standard Gemini request/response in a small envelope and
@@ -534,6 +547,11 @@ export const PROVIDER_ENDPOINTS: Record<string, ProviderEndpoint> = {
     buildStreamPath: () => '/v1internal:streamGenerateContent',
     format: 'google',
     codeAssistEnvelope: true,
+    parameterCapabilityEndpoint: {
+      provider: 'google',
+      authType: 'subscription',
+      apiSurface: 'google-generate-content',
+    },
   },
   copilot: {
     baseUrl: 'https://api.githubcopilot.com',
@@ -650,6 +668,11 @@ export const PROVIDER_ENDPOINTS: Record<string, ProviderEndpoint> = {
     }),
     buildPath: (model: string) => `/v1/models/${model}:generateContent`,
     format: 'google',
+    parameterCapabilityEndpoint: {
+      provider: 'opencode-zen',
+      authType: 'api_key',
+      apiSurface: 'google-generate-content',
+    },
   },
 };
 

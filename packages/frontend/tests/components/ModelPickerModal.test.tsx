@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, screen, waitFor } from '@solidjs/testing-library';
-import { createResource, Suspense } from 'solid-js';
+import { createResource, createSignal, Suspense } from 'solid-js';
 
 vi.mock('../../src/components/ProviderIcon.js', () => ({
   providerIcon: () => null,
@@ -73,6 +73,8 @@ vi.mock('../../src/services/toast-store.js', () => ({
 }));
 
 import ModelPickerModal from '../../src/components/ModelPickerModal';
+import { resetModelDeprecationsStore } from '../../src/services/model-deprecations-store.js';
+import { deprecation } from '../services/model-deprecation-fixtures.js';
 import type {
   AvailableModel,
   CustomProviderData,
@@ -943,6 +945,48 @@ describe('ModelPickerModal', () => {
     expect(container.textContent).toContain('Runs on your machine');
   });
 
+  it('selects a saved local model when the connection has no key or discovery cache', async () => {
+    const provider = 'custom:local-llama';
+    const name = 'inkling-2-mini-local';
+    const modelName = `${provider}/${name}`;
+    const [models, setModels] = createSignal<AvailableModel[]>([]);
+    const onSelect = vi.fn();
+    render(() => (
+      <ModelPickerModal
+        tierId="default"
+        models={models()}
+        tiers={[]}
+        connectedProviders={[
+          {
+            id: 'llama-connection',
+            provider,
+            auth_type: 'local',
+            is_active: true,
+            has_api_key: false,
+            cached_model_count: 0,
+            connected_at: '2025-01-01',
+          },
+        ]}
+        onSelect={onSelect}
+        onClose={vi.fn()}
+      />
+    ));
+    setModels([
+      {
+        ...baseModels[0]!,
+        model_name: modelName,
+        provider,
+        provider_display_name: 'llama.cpp',
+        display_name: name,
+        auth_type: 'local',
+      },
+    ]);
+
+    const model = await screen.findByRole('button', { name: new RegExp(name) });
+    fireEvent.click(model);
+    expect(onSelect).toHaveBeenCalledWith('default', modelName, provider, 'local');
+  });
+
   it('renders the included per-request quota burn rate when present', () => {
     const gatewayProviders: RoutingProvider[] = [
       {
@@ -1556,5 +1600,33 @@ describe('ModelPickerModal', () => {
       expect(container.textContent).toContain('GPT-4o 000');
       expect(container.textContent).not.toContain('GPT-4o 199');
     });
+  });
+});
+
+describe('ModelPickerModal model deprecation tag', () => {
+  it('tags deprecated models without nesting a link inside the row button', () => {
+    resetModelDeprecationsStore({
+      items: [deprecation({ provider: 'openai', model: 'gpt-4o', level: 'deprecated' })],
+      routed: [],
+    });
+    const { container } = render(() => (
+      <ModelPickerModal
+        tierId="default"
+        models={baseModels}
+        tiers={[]}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />
+    ));
+
+    const tags = [
+      ...container.querySelectorAll('.routing-modal__model-left > .model-deprecation-tag'),
+    ];
+    expect(tags.map((tag) => tag.textContent)).toEqual([expect.stringContaining('Deprecated')]);
+    expect(tags[0]?.tagName).toBe('SPAN');
+    // beside the label, not inside its ellipsis, so a long name cannot clip it
+    expect(tags[0]?.closest('.routing-modal__model-label')).toBeNull();
+    expect(tags[0]?.closest('button')?.textContent).toContain('GPT-4o');
+    resetModelDeprecationsStore();
   });
 });

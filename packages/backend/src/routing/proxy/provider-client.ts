@@ -41,6 +41,7 @@ import {
 } from './proxy-types';
 import { CodexSessionAffinity } from './codex-session-affinity';
 import { ModelsDevReasoningCatalog } from './reasoning-model-catalog';
+import { isConfigurableModelParameter } from './modelparams-capabilities';
 import { toNativeResponsesRequest } from './responses-adapter';
 import { responsesToolNames, ResponsesToolNames } from './responses-tools';
 import { forwardKiroChat } from './kiro-adapter';
@@ -734,7 +735,14 @@ export class ProviderClient {
           : endpoint.buildPath(bareModel);
       let url = `${endpoint.baseUrl}${path}`;
       if (stream) url += '?alt=sse';
-      const innerBody = toGoogleRequest(requestSource, bareModel, ctx.signatureLookup);
+      const capabilityEndpoint = endpoint.parameterCapabilityEndpoint;
+      const supportsTopK =
+        requestSource.top_k !== undefined &&
+        capabilityEndpoint !== undefined &&
+        isConfigurableModelParameter(capabilityEndpoint, bareModel, 'generationConfig.topK');
+      const innerBody = toGoogleRequest(requestSource, bareModel, ctx.signatureLookup, {
+        supportsTopK,
+      });
       const requestBody = endpoint.codeAssistEnvelope
         ? // CodeAssist routes by `cloudaicompanionProject` rather than URL
           // path; the project id was stashed in the OAuth blob's `u` field
@@ -866,6 +874,10 @@ export class ProviderClient {
                 endpointKey === 'xai-responses',
               mapReasoningEffort: mapReasoningSummary,
             });
+      // Codex accepts an explicit Fast mode request on subscription attempts.
+      if (endpointKey === 'openai-subscription' && requestSource.service_tier === 'priority') {
+        requestBody.service_tier = 'priority';
+      }
       if (endpointKey === 'xai-responses' || endpoint.acceptsPromptCacheKey) {
         applyHashedPromptCacheKey(requestBody, ctx.providerCacheKey);
       }

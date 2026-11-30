@@ -1084,7 +1084,8 @@
         "connection-detail.css",
         "custom-select.css",
         "discovery.css",
-        "routing-providers.css"
+        "routing-providers.css",
+        "wizard.css"
       ]
     },
     "dark": {
@@ -2131,6 +2132,16 @@
         "routing.css"
       ]
     },
+    "model-deprecation-tag": {
+      "classes": [
+        "model-deprecation-tag",
+        "model-deprecation-tag--danger",
+        "model-deprecation-tag--warning"
+      ],
+      "files": [
+        "model-deprecation.css"
+      ]
+    },
     "model-filter": {
       "classes": [
         "model-filter",
@@ -2324,6 +2335,7 @@
         "notif-dropdown__item",
         "notif-dropdown__item--read",
         "notif-dropdown__list",
+        "notif-dropdown__text",
         "notif-dropdown__title"
       ],
       "files": [
@@ -2375,6 +2387,14 @@
       ],
       "files": [
         "notifications.css"
+      ]
+    },
+    "opencode-setup": {
+      "classes": [
+        "opencode-setup__model"
+      ],
+      "files": [
+        "wizard.css"
       ]
     },
     "output-controls": {
@@ -3193,6 +3213,7 @@
         "routing-modal__title"
       ],
       "files": [
+        "model-deprecation.css",
         "routing-modal.css",
         "routing.css"
       ]
@@ -3618,7 +3639,6 @@
       "classes": [
         "sidebar",
         "sidebar--mobile-open",
-        "sidebar__badge",
         "sidebar__feedback",
         "sidebar__feedback-hint",
         "sidebar__feedback-title",
@@ -4535,98 +4555,105 @@
       "prop": "padding",
       "value": "6px 12px",
       "file": "theme.css",
-      "line": 942
+      "line": 927
     },
     {
       "selector": ".theme-toggle",
       "prop": "width",
       "value": "100%",
       "file": "theme.css",
-      "line": 951
+      "line": 936
     },
     {
       "selector": ".chart-tooltip",
       "prop": "font-size",
       "value": "var(--font-size-xs)",
       "file": "theme.css",
-      "line": 1028
+      "line": 1013
     },
     {
       "selector": ".expandable-card__fade",
       "prop": "height",
       "value": "64px",
       "file": "theme.css",
-      "line": 1059
+      "line": 1044
     },
     {
       "selector": ".expandable-card__fade",
       "prop": "background",
       "value": "linear-gradient(transparent, hsl(var(--card)) 70%)",
       "file": "theme.css",
-      "line": 1060
+      "line": 1045
     },
     {
       "selector": ".expandable-card__fade",
       "prop": "padding-bottom",
       "value": "12px",
       "file": "theme.css",
-      "line": 1065
+      "line": 1050
     },
     {
       "selector": ".modal",
       "prop": "box-shadow",
       "value": "rgba(0, 0, 0, 0.08) 0px 0px 0px 1px,\n    0 25px 50px -12px rgb(0 0 0 / 0.25)",
       "file": "theme.css",
-      "line": 1116
+      "line": 1101
     },
     {
       "selector": ".modal__close",
       "prop": "width",
       "value": "2rem",
       "file": "theme.css",
-      "line": 1141
+      "line": 1126
     },
     {
       "selector": ".modal__close",
       "prop": "height",
       "value": "2rem",
       "file": "theme.css",
-      "line": 1142
+      "line": 1127
+    },
+    {
+      "selector": ".toast",
+      "prop": "position",
+      "value": "static",
+      "file": "toast.css",
+      "line": 15
     },
     {
       "selector": ".toast",
       "prop": "align-items",
       "value": "flex-start",
       "file": "toast.css",
-      "line": 16
+      "line": 17
     },
     {
       "selector": ".toast",
       "prop": "gap",
       "value": "var(--gap-sm)",
       "file": "toast.css",
-      "line": 17
+      "line": 18
     },
     {
       "selector": ".toast",
       "prop": "padding",
       "value": "12px var(--gap-md)",
       "file": "toast.css",
-      "line": 18
+      "line": 19
     },
     {
       "selector": ".toast",
       "prop": "box-shadow",
       "value": "0 4px 6px -1px rgb(0 0 0 / 0.1),\n    0 2px 4px -2px rgb(0 0 0 / 0.1)",
       "file": "toast.css",
-      "line": 22
+      "line": 23
     },
     {
       "selector": ".toast",
       "prop": "animation",
       "value": "toastSlideIn 200ms ease-out",
       "file": "toast.css",
-      "line": 26
+      "line": 27
     },
     {
       "selector": ".welcome__progress-header span",
@@ -4751,7 +4778,7 @@
       "value": "var(--tooltip-font-size)",
       "file": "charts.css",
       "line": 78,
-      "losesTo": "theme.css:1028"
+      "losesTo": "theme.css:1013"
     },
     {
       "selector": ".expandable-card__fade",
@@ -4759,7 +4786,7 @@
       "value": "80px",
       "file": "charts.css",
       "line": 110,
-      "losesTo": "theme.css:1059"
+      "losesTo": "theme.css:1044"
     },
     {
       "selector": ".expandable-card__fade",
@@ -4767,7 +4794,7 @@
       "value": "linear-gradient(transparent, hsl(var(--card)) 60%)",
       "file": "charts.css",
       "line": 111,
-      "losesTo": "theme.css:1060"
+      "losesTo": "theme.css:1045"
     },
     {
       "selector": ".expandable-card__fade",
@@ -4775,7 +4802,15 @@
       "value": "16px",
       "file": "charts.css",
       "line": 116,
-      "losesTo": "theme.css:1065"
+      "losesTo": "theme.css:1050"
+    },
+    {
+      "selector": ".toast",
+      "prop": "position",
+      "value": "fixed",
+      "file": "controls.css",
+      "line": 120,
+      "losesTo": "toast.css:15"
     },
     {
       "selector": ".toast",
@@ -4783,7 +4818,7 @@
       "value": "center",
       "file": "controls.css",
       "line": 124,
-      "losesTo": "toast.css:16"
+      "losesTo": "toast.css:17"
     },
     {
       "selector": ".toast",
@@ -4791,7 +4826,7 @@
       "value": "10px",
       "file": "controls.css",
       "line": 125,
-      "losesTo": "toast.css:17"
+      "losesTo": "toast.css:18"
     },
     {
       "selector": ".toast",
@@ -4799,7 +4834,7 @@
       "value": "12px 16px",
       "file": "controls.css",
       "line": 126,
-      "losesTo": "toast.css:18"
+      "losesTo": "toast.css:19"
     },
     {
       "selector": ".toast",
@@ -4807,7 +4842,7 @@
       "value": "0 4px 16px rgb(0 0 0 / 0.15)",
       "file": "controls.css",
       "line": 129,
-      "losesTo": "toast.css:22"
+      "losesTo": "toast.css:23"
     },
     {
       "selector": ".toast",
@@ -4815,7 +4850,7 @@
       "value": "toast-in 200ms ease-out",
       "file": "controls.css",
       "line": 132,
-      "losesTo": "toast.css:26"
+      "losesTo": "toast.css:27"
     },
     {
       "selector": ".sidebar",
@@ -4887,7 +4922,7 @@
       "value": "2rem",
       "file": "layout.css",
       "line": 141,
-      "losesTo": "theme.css:951"
+      "losesTo": "theme.css:936"
     },
     {
       "selector": ".theme-toggle",
@@ -4895,7 +4930,7 @@
       "value": "0",
       "file": "layout.css",
       "line": 149,
-      "losesTo": "theme.css:942"
+      "losesTo": "theme.css:927"
     },
     {
       "selector": ".modal",
@@ -4903,7 +4938,7 @@
       "value": "var(--card-shadow),\n    0 25px 50px -12px rgb(0 0 0 / 0.25)",
       "file": "modals.css",
       "line": 22,
-      "losesTo": "theme.css:1116"
+      "losesTo": "theme.css:1101"
     },
     {
       "selector": ".modal__close",
@@ -4911,7 +4946,7 @@
       "value": "32px",
       "file": "modals.css",
       "line": 47,
-      "losesTo": "theme.css:1141"
+      "losesTo": "theme.css:1126"
     },
     {
       "selector": ".modal__close",
@@ -4919,7 +4954,7 @@
       "value": "32px",
       "file": "modals.css",
       "line": 48,
-      "losesTo": "theme.css:1142"
+      "losesTo": "theme.css:1127"
     },
     {
       "selector": ".setup-modal__header",
@@ -5053,6 +5088,9 @@
     "filter-select.css": [
       "components/FilterSelect.tsx"
     ],
+    "model-deprecation.css": [
+      "components/ModelDeprecationTag.tsx"
+    ],
     "model-filter.css": [
       "components/ModelPricesFilterBar.tsx",
       "pages/MessageLog.tsx"
@@ -5115,9 +5153,9 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 317,
-    "classes": 1704,
-    "canonicalRules": 46,
-    "ghostRules": 46
+    "blocks": 319,
+    "classes": 1708,
+    "canonicalRules": 47,
+    "ghostRules": 47
   }
 }

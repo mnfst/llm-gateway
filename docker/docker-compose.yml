@@ -70,6 +70,7 @@ services:
       # when the same instance answers on more than one domain.
       - BETTER_AUTH_ALLOWED_HOSTS=${BETTER_AUTH_ALLOWED_HOSTS:-}
       - MCP_ENABLED=${MCP_ENABLED:-}
+      - MCP_ALLOW_ANONYMOUS_CLIENT_REGISTRATION=${MCP_ALLOW_ANONYMOUS_CLIENT_REGISTRATION:-}
       # Defaults to the host-installed Ollama. Override in .env if your
       # Ollama runs elsewhere (e.g. on another host on your LAN).
       - OLLAMA_HOST=${OLLAMA_HOST:-http://host.docker.internal:11434}
@@ -169,6 +170,13 @@ services:
       # latest Manifest release so it can show a "new version available"
       # badge. Set MANIFEST_UPDATE_CHECK_DISABLED=1 on air-gapped installs.
       - MANIFEST_UPDATE_CHECK_DISABLED=${MANIFEST_UPDATE_CHECK_DISABLED:-0}
+      # Model deprecation notes (opt-out). At boot and about once a day the
+      # gateway reads one public JSON file listing deprecated models, with a
+      # plain GET that sends nothing about this install. Set
+      # MODEL_DEPRECATIONS_DISABLED=true on air-gapped installs, or point
+      # MODEL_DEPRECATIONS_URL at your own mirror of the file.
+      - MODEL_DEPRECATIONS_DISABLED=${MODEL_DEPRECATIONS_DISABLED:-}
+      - MODEL_DEPRECATIONS_URL=${MODEL_DEPRECATIONS_URL:-}
     depends_on:
       postgres:
         condition: service_healthy
