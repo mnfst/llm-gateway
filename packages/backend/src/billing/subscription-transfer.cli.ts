@@ -46,8 +46,10 @@ function realStripe(secretKey: string): TransferStripe {
   return {
     accounts: { retrieveCurrent: () => client.accounts.retrieveCurrent() },
     prices: { retrieve: (id) => client.prices.retrieve(id) },
-    customers: { retrieve: (id) => client.customers.retrieve(id) },
-    paymentMethods: { list: (params) => client.paymentMethods.list(params) },
+    customers: {
+      retrieve: (id) => client.customers.retrieve(id),
+      listPaymentMethods: (id, params) => client.customers.listPaymentMethods(id, params),
+    },
     subscriptions: {
       list: (params) => client.subscriptions.list(params),
       create: (params, options) => client.subscriptions.create(params, options),
