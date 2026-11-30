@@ -104,8 +104,9 @@ export function resolveForwardEndpoint(
   // SGLang serves Hugging Face repo ids, which carry a slash of their own, so
   // the prefix this project adds has to come off exactly once. The route layer
   // already consumes it for a provider-qualified request; removing it here
-  // leaves a bare id untouched.
-  if (lower === 'sglang' && forwardModel.startsWith('sglang/')) {
+  // leaves a bare id untouched. Match the canonical endpoint key so the `sgl`
+  // alias is stripped too.
+  if (resolveEndpointKey(provider) === 'sglang' && forwardModel.startsWith('sglang/')) {
     forwardModel = forwardModel.substring('sglang/'.length);
   }
   if (

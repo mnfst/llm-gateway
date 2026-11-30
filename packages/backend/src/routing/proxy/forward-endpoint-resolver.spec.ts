@@ -44,6 +44,15 @@ describe('resolveForwardEndpoint', () => {
     expect(out.forwardModel).toBe('Qwen/Qwen2.5-7B-Instruct');
   });
 
+  it.each(['sgl', 'SGL', 'SGLang'])('strips the sglang/ prefix for the %s alias', (alias) => {
+    const out = resolveForwardEndpoint({
+      provider: alias,
+      authType: 'local',
+      model: 'sglang/Qwen/Qwen2.5-7B-Instruct',
+    });
+    expect(out.forwardModel).toBe('Qwen/Qwen2.5-7B-Instruct');
+  });
+
   it('builds the MiniMax CN endpoint for API-key credentials', () => {
     const out = resolveForwardEndpoint({
       provider: 'minimax',
