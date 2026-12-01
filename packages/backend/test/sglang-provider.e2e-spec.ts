@@ -244,7 +244,9 @@ describe('SGLang proxy', () => {
       .send({ model: `sglang/${QWEN}`, stream: true, messages: [{ role: 'user', content: 'hi' }] })
       .expect(200);
 
-    expect(res.text).toContain('data: ');
+    expect(res.headers['content-type']).toMatch(/text\/event-stream/);
+    expect(res.text).toContain(`streamed by ${QWEN}`);
+    expect(res.text).toContain('data: [DONE]');
     const forwarded = recorded.find(
       (r) => r.method === 'POST' && r.path === '/v1/chat/completions',
     );
