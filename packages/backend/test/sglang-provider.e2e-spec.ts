@@ -55,7 +55,32 @@ function startStubServer(): Promise<number> {
       }
 
       if (req.method === 'POST' && path === '/v1/chat/completions') {
-        const body = JSON.parse(raw) as { model?: string };
+        const body = JSON.parse(raw) as { model?: string; stream?: boolean };
+        if (body.stream) {
+          res.writeHead(200, { 'content-type': 'text/event-stream' });
+          res.write(
+            `data: ${JSON.stringify({
+              id: 'chatcmpl-sglang-stub',
+              object: 'chat.completion.chunk',
+              created: 0,
+              model: body.model,
+              choices: [{ index: 0, delta: { content: `streamed by ${body.model}` } }],
+            })}\n\n`,
+          );
+          res.write(
+            `data: ${JSON.stringify({
+              id: 'chatcmpl-sglang-stub',
+              object: 'chat.completion.chunk',
+              created: 0,
+              model: body.model,
+              choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+              usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 },
+            })}\n\n`,
+          );
+          res.write('data: [DONE]\n\n');
+          res.end();
+          return;
+        }
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(
           JSON.stringify({
@@ -168,10 +193,17 @@ describe('SGLang discovery', () => {
     // The e2e app stubs the fetcher (helpers overrideProvider), so discovery is
     // exercised against the real class and the real socket here.
     /* eslint-disable @typescript-eslint/no-var-requires */
-    const { ProviderModelFetcherService } = require('../src/model-discovery/provider-model-fetcher.service');
+    const {
+      ProviderModelFetcherService,
+    } = require('../src/model-discovery/provider-model-fetcher.service');
     /* eslint-enable @typescript-eslint/no-var-requires */
-    const fetcher: { fetch: (id: string, key: string, auth?: string) => Promise<{ id: string; provider: string }[]> } =
-      new ProviderModelFetcherService();
+    const fetcher: {
+      fetch: (
+        id: string,
+        key: string,
+        auth?: string,
+      ) => Promise<{ id: string; provider: string }[]>;
+    } = new ProviderModelFetcherService();
 
     const models = await fetcher.fetch('sglang', '', 'local');
 
@@ -203,6 +235,29 @@ describe('SGLang proxy', () => {
     expect(forwarded!.body?.model).toBe(wireModel);
   });
 
+  it('streams and asks the server for token usage', async () => {
+    recorded = recorded.filter((r) => r.method !== 'POST');
+
+    const res = await request(app.getHttpServer())
+      .post('/v1/chat/completions')
+      .set(proxyHeaders)
+      .send({ model: `sglang/${QWEN}`, stream: true, messages: [{ role: 'user', content: 'hi' }] })
+      .expect(200);
+
+    expect(res.text).toContain('data: ');
+    const forwarded = recorded.find(
+      (r) => r.method === 'POST' && r.path === '/v1/chat/completions',
+    );
+    expect(forwarded).toBeDefined();
+    expect(forwarded!.body).toEqual(
+      expect.objectContaining({
+        model: QWEN,
+        stream: true,
+        stream_options: { include_usage: true },
+      }),
+    );
+  });
+
   it('refuses a bare Hugging Face id, because the prefix is what names the provider', async () => {
     // `meta-llama/Llama-3-8B-Instruct` reads as an OpenRouter vendor/model pair,
     // so a bare id can never be attributed to SGLang. Clients use the ids
@@ -218,10 +273,7 @@ describe('SGLang proxy', () => {
   });
 
   it('exposes the provider-qualified ids through /v1/models', async () => {
-    const res = await request(app.getHttpServer())
-      .get('/v1/models')
-      .set(proxyHeaders)
-      .expect(200);
+    const res = await request(app.getHttpServer()).get('/v1/models').set(proxyHeaders).expect(200);
 
     const ids = (res.body.data as { id: string }[]).map((m) => m.id);
     expect(ids).toContain(`sglang/${QWEN}`);

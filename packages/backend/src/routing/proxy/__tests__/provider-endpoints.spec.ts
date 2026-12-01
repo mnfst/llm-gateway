@@ -206,6 +206,9 @@ describe('resolveEndpointKey', () => {
     // A local SGLang server takes no credentials, so the only header is the
     // content type.
     expect(endpoint.buildHeaders('')).toEqual({ 'Content-Type': 'application/json' });
+    // Streaming a local model still reports exact token usage, which needs the
+    // OpenAI `stream_options.include_usage` request field.
+    expect(endpoint.streamUsageReporting).toBe('openai_stream_options');
   });
 
   it('resolves opencode-go and its opencodego alias', () => {

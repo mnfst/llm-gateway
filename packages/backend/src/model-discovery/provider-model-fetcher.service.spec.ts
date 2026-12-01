@@ -2599,6 +2599,22 @@ describe('ProviderModelFetcherService', () => {
       );
     });
 
+    it('drops entries without a usable id', async () => {
+      // A malformed catalog must not turn into an empty model id, which would
+      // publish `sglang/` as a routable model.
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          object: 'list',
+          data: [{ id: 'Qwen/Qwen2.5-7B-Instruct' }, { id: '' }, { id: 42 }, {}],
+        }),
+      });
+
+      const result = await service.fetch('sglang', '');
+
+      expect(result.map((m) => m.id)).toEqual(['sglang/Qwen/Qwen2.5-7B-Instruct']);
+    });
+
     it('discovers from the SGLang /v1/models endpoint with no API key', async () => {
       fetchSpy.mockResolvedValue({ ok: true, json: async () => ({ data: [] }) });
 
