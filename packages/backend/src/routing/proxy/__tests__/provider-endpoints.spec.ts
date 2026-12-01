@@ -203,6 +203,9 @@ describe('resolveEndpointKey', () => {
     expect(endpoint.baseUrl).toBe(SGLANG_HOST);
     expect(endpoint.buildPath('sglang/Qwen/Qwen2.5-7B-Instruct')).toBe('/v1/chat/completions');
     expect(endpoint.format).toBe('openai');
+    // A local SGLang server takes no credentials, so the only header is the
+    // content type.
+    expect(endpoint.buildHeaders('')).toEqual({ 'Content-Type': 'application/json' });
   });
 
   it('resolves opencode-go and its opencodego alias', () => {
