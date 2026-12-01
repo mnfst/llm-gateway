@@ -15,20 +15,20 @@ describe('SGLANG_HOST', () => {
     jest.resetModules();
   });
 
-  it('defaults to the loopback port SGLang listens on', () => {
+  it('defaults to the loopback port SGLang listens on', async () => {
     delete process.env['SGLANG_HOST'];
     jest.resetModules();
 
-    const { SGLANG_HOST } = require('./sglang') as typeof import('./sglang');
+    const { SGLANG_HOST } = await import('./sglang');
 
     expect(SGLANG_HOST).toBe('http://localhost:30000');
   });
 
-  it('takes the endpoint from the environment when set', () => {
+  it('takes the endpoint from the environment when set', async () => {
     process.env['SGLANG_HOST'] = 'http://host.docker.internal:30000';
     jest.resetModules();
 
-    const { SGLANG_HOST } = require('./sglang') as typeof import('./sglang');
+    const { SGLANG_HOST } = await import('./sglang');
 
     expect(SGLANG_HOST).toBe('http://host.docker.internal:30000');
   });
