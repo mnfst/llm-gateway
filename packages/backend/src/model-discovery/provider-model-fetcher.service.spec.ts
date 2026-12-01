@@ -2615,6 +2615,14 @@ describe('ProviderModelFetcherService', () => {
       expect(result.map((m) => m.id)).toEqual(['sglang/Qwen/Qwen2.5-7B-Instruct']);
     });
 
+    it('returns nothing instead of throwing when the server is not running', async () => {
+      // Clicking the tile before `launch_server` is up must still connect, with
+      // zero models, so the user can start the server and refresh.
+      fetchSpy.mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:30000'));
+
+      await expect(service.fetch('sglang', '')).resolves.toEqual([]);
+    });
+
     it('discovers from the SGLang /v1/models endpoint with no API key', async () => {
       fetchSpy.mockResolvedValue({ ok: true, json: async () => ({ data: [] }) });
 
