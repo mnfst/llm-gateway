@@ -33,7 +33,6 @@ import { ErrorPagesModule } from './error-pages/error-pages.module';
 import { SetupModule } from './setup/setup.module';
 import { FreeModelsModule } from './free-models/free-models.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
-import { WaitlistModule } from './waitlist/waitlist.module';
 import { BillingModule } from './billing/billing.module';
 import { DiscoveryModule } from './discovery/discovery.module';
 import { CrmMetricsModule } from './crm-metrics/crm-metrics.module';
@@ -122,7 +121,6 @@ const mcpImports = mcpAvailability().enabled ? [McpModule] : [];
     FreeModelsModule,
     TelemetryModule,
     BackfillModule,
-    WaitlistModule,
     BillingModule,
     DiscoveryModule,
     ...mcpImports,

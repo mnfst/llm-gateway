@@ -3,8 +3,9 @@ import { isSelfHosted } from '../common/utils/detect-self-hosted';
 import { ServicesContactDto } from './dto/services-contact.dto';
 
 /**
- * Endpoint of the manifest.build Vercel function (mnfst/website api/contact.js)
- * that emails each services request to the Manifest team. Nothing is stored.
+ * Endpoint of the manifest.build contact function (mnfst/website api/contact.js).
+ * It stores each services request as a lead in Peacock, emails it to
+ * hello@manifest.build and posts it to the #_contact Slack channel.
  */
 export const SERVICES_CONTACT_URL = 'https://manifest.build/api/contact/';
 
@@ -30,7 +31,7 @@ export class ServicesContactController {
     } catch {
       throw new BadGatewayException('manifest.build is unreachable');
     }
-    if (!res.ok) throw new BadGatewayException('manifest.build did not send the email');
+    if (!res.ok) throw new BadGatewayException('manifest.build did not save the request');
     return { ok: true };
   }
 }
