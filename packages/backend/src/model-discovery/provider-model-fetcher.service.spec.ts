@@ -2292,6 +2292,72 @@ describe('ProviderModelFetcherService', () => {
       );
     });
 
+    it('should follow nextPageToken and request the maximum page size', async () => {
+      fetchSpy
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            models: [
+              {
+                name: 'models/gemini-2.5-pro',
+                supportedGenerationMethods: ['generateContent'],
+              },
+              {
+                name: 'models/gemini-2.5-flash-001',
+                supportedGenerationMethods: ['generateContent'],
+              },
+            ],
+            nextPageToken: 'page-2',
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            models: [
+              {
+                name: 'models/gemini-2.5-flash',
+                supportedGenerationMethods: ['generateContent'],
+              },
+            ],
+          }),
+        });
+
+      const result = await service.fetch('gemini', 'gemini-key');
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      const firstUrl = new URL(fetchSpy.mock.calls[0][0] as string);
+      const secondUrl = new URL(fetchSpy.mock.calls[1][0] as string);
+      expect(firstUrl.searchParams.get('key')).toBe('gemini-key');
+      expect(firstUrl.searchParams.get('pageSize')).toBe('1000');
+      expect(firstUrl.searchParams.get('pageToken')).toBeNull();
+      expect(secondUrl.searchParams.get('pageToken')).toBe('page-2');
+      // Versioned variants are deduplicated against aliases from other pages.
+      expect(result.map((m) => m.id)).toEqual(['gemini-2.5-pro', 'gemini-2.5-flash']);
+    });
+
+    it('should stop paginating when Gemini repeats a page token', async () => {
+      fetchSpy.mockImplementation(async () => {
+        const page = fetchSpy.mock.calls.length;
+        return {
+          ok: true,
+          json: async () => ({
+            models: [
+              {
+                name: `models/gemini-page-${page}`,
+                supportedGenerationMethods: ['generateContent'],
+              },
+            ],
+            nextPageToken: 'same-token',
+          }),
+        };
+      });
+
+      const result = await service.fetch('gemini', 'gemini-key');
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(result.map((m) => m.id)).toEqual(['gemini-page-1', 'gemini-page-2']);
+    });
+
     it('should return [] immediately without any HTTP call when authType is subscription', async () => {
       // CodeAssist does not expose a /models endpoint; the discovery fallback
       // chain handles Gemini subscription models via the OpenRouter cache.

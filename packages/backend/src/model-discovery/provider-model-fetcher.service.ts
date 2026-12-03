@@ -64,6 +64,9 @@ const FIREWORKS_MODELS_URL = 'https://api.fireworks.ai/v1/accounts/fireworks/mod
 const HUGGING_FACE_MODELS_URL = 'https://router.huggingface.co/v1/models';
 const FIREWORKS_MODELS_PAGE_SIZE = 200;
 const FIREWORKS_MODELS_MAX_PAGES = 20;
+// Gemini's models.list defaults to 50 entries per page; 1000 is the maximum.
+const GEMINI_MODELS_PAGE_SIZE = 1000;
+const GEMINI_MODELS_MAX_PAGES = 20;
 const NOUS_PORTAL_MODELS_URL = 'https://inference-api.nousresearch.com/v1/models';
 const OPENCODE_GO_MODELS_URL = 'https://opencode.ai/zen/go/v1/models';
 const PIONEER_MODELS_URL = 'https://api.pioneer.ai/v1/models';
@@ -1172,6 +1175,9 @@ export class ProviderModelFetcherService {
     if (configKey === 'fireworks') {
       return this.fetchFireworksModels(config, apiKey, providerId);
     }
+    if (configKey === 'gemini') {
+      return this.fetchGeminiModels(config, apiKey, providerId);
+    }
     if (configKey === 'pioneer') {
       return this.fetchPioneerModels(config, apiKey, providerId, authType);
     }
@@ -1360,6 +1366,66 @@ export class ProviderModelFetcherService {
       } while (pageToken);
 
       return filterNonChatModels(all, 'fireworks');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`Failed to fetch models from ${providerId}: ${message}`);
+      return [];
+    }
+  }
+
+  private async fetchGeminiModels(
+    config: FetcherConfig,
+    apiKey: string,
+    providerId: string,
+  ): Promise<DiscoveredModel[]> {
+    const baseUrl =
+      typeof config.endpoint === 'function' ? config.endpoint(apiKey) : config.endpoint;
+    const headers = config.buildHeaders(apiKey);
+    // Collect raw entries from every page and parse them once, so the
+    // alias/versioned-variant deduplication in parseGemini sees the full list.
+    const entries: unknown[] = [];
+    let pageToken: string | undefined;
+    let pageCount = 0;
+    const seenPageTokens = new Set<string>();
+
+    try {
+      do {
+        if (pageToken) {
+          if (seenPageTokens.has(pageToken)) {
+            this.logger.warn(`Stopping Gemini model pagination after repeated token`);
+            break;
+          }
+          seenPageTokens.add(pageToken);
+        }
+
+        const url = new URL(baseUrl);
+        url.searchParams.set('pageSize', String(GEMINI_MODELS_PAGE_SIZE));
+        if (pageToken) url.searchParams.set('pageToken', pageToken);
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+        const res = await fetch(url.toString(), { headers, signal: controller.signal });
+        clearTimeout(timeout);
+        pageCount += 1;
+
+        if (!res.ok) {
+          this.logger.warn(`Provider ${providerId} returned ${res.status} from Gemini models API`);
+          return [];
+        }
+
+        const body = (await res.json()) as { models?: unknown; nextPageToken?: unknown };
+        if (Array.isArray(body?.models)) entries.push(...body.models);
+        const nextPageToken = body?.nextPageToken;
+        pageToken =
+          typeof nextPageToken === 'string' && nextPageToken.length > 0 ? nextPageToken : undefined;
+        if (pageToken && pageCount >= GEMINI_MODELS_MAX_PAGES) {
+          this.logger.warn(
+            `Stopping Gemini model pagination after ${GEMINI_MODELS_MAX_PAGES} pages`,
+          );
+          pageToken = undefined;
+        }
+      } while (pageToken);
+
+      return filterNonChatModels(config.parse({ models: entries }, providerId), 'gemini');
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.warn(`Failed to fetch models from ${providerId}: ${message}`);
