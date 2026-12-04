@@ -131,6 +131,13 @@ const OPENAI_ONLY_FIELDS = new Set([
   'reasoning_effort',
 ]);
 
+/** Non-passthrough endpoints whose Chat Completions API implements `reasoning_effort`. */
+const CHAT_REASONING_EFFORT_ENDPOINTS = new Set(['xai', 'deepseek']);
+
+export function acceptsChatReasoningEffort(endpointKey: string): boolean {
+  return CHAT_REASONING_EFFORT_ENDPOINTS.has(endpointKey);
+}
+
 const OLLAMA_ENDPOINTS = new Set(['ollama', 'ollama-cloud']);
 const MISTRAL_TOOL_CALL_ID_REGEX = /^[A-Za-z0-9]{9}$/;
 
@@ -410,8 +417,7 @@ export function sanitizeOpenAiBody(
     // below. Models that reject a level are left to Autofix.
     if (
       key === 'reasoning_effort' &&
-      (endpointKey === 'xai' ||
-        endpointKey === 'deepseek' ||
+      (acceptsChatReasoningEffort(endpointKey) ||
         options.keepReasoningEffort ||
         options.forwardReasoningEffort)
     ) {
