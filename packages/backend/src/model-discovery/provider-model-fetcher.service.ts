@@ -1175,14 +1175,14 @@ export class ProviderModelFetcherService {
     if (configKey === 'fireworks') {
       return this.fetchFireworksModels(config, apiKey, providerId);
     }
-    if (configKey === 'gemini') {
-      return this.fetchGeminiModels(config, apiKey, providerId);
-    }
     if (configKey === 'pioneer') {
       return this.fetchPioneerModels(config, apiKey, providerId, authType);
     }
 
     let url = typeof config.endpoint === 'function' ? config.endpoint(apiKey) : config.endpoint;
+    if (configKey === 'gemini') {
+      return this.fetchGeminiModels(url, config, apiKey, providerId);
+    }
     if (endpointOverride && configKey === 'minimax') {
       const minimaxBaseUrl = normalizeProviderBaseUrl(endpointOverride);
       if (minimaxBaseUrl === MINIMAX_BASE_URLS.global || minimaxBaseUrl === MINIMAX_BASE_URLS.cn) {
@@ -1374,12 +1374,11 @@ export class ProviderModelFetcherService {
   }
 
   private async fetchGeminiModels(
+    baseUrl: string,
     config: FetcherConfig,
     apiKey: string,
     providerId: string,
   ): Promise<DiscoveredModel[]> {
-    const baseUrl =
-      typeof config.endpoint === 'function' ? config.endpoint(apiKey) : config.endpoint;
     const headers = config.buildHeaders(apiKey);
     // Collect raw entries from every page and parse them once, so the
     // alias/versioned-variant deduplication in parseGemini sees the full list.
@@ -1403,13 +1402,17 @@ export class ProviderModelFetcherService {
         if (pageToken) url.searchParams.set('pageToken', pageToken);
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-        const res = await fetch(url.toString(), { headers, signal: controller.signal });
-        clearTimeout(timeout);
+        let res: Response;
+        try {
+          res = await fetch(url.toString(), { headers, signal: controller.signal });
+        } finally {
+          clearTimeout(timeout);
+        }
         pageCount += 1;
 
         if (!res.ok) {
           this.logger.warn(`Provider ${providerId} returned ${res.status} from Gemini models API`);
-          return [];
+          break;
         }
 
         const body = (await res.json()) as { models?: unknown; nextPageToken?: unknown };
@@ -1424,13 +1427,13 @@ export class ProviderModelFetcherService {
           pageToken = undefined;
         }
       } while (pageToken);
-
-      return filterNonChatModels(config.parse({ models: entries }, providerId), 'gemini');
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.warn(`Failed to fetch models from ${providerId}: ${message}`);
-      return [];
     }
+
+    if (entries.length === 0) return [];
+    return filterNonChatModels(config.parse({ models: entries }, providerId), 'gemini');
   }
 
   private buildFireworksModelsUrl(pageToken?: string): string {
