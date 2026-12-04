@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ProviderClient } from '../provider-client';
 import { PROVIDER_ENDPOINTS } from '../provider-endpoints';
+import { messagesToChatCompletionsRequest } from '../anthropic-messages-adapter';
 
 /** Exercise the real serializer and fetch transport against a credential-free HTTP server. */
 describe('MiniMax HTTP boundary', () => {
@@ -133,6 +134,56 @@ describe('MiniMax HTTP boundary', () => {
     });
     expect(received[0].body.reasoning_effort).toBe('high');
   });
+
+  it.each(['low', 'medium', 'high', 'xhigh', 'max', undefined])(
+    'translates Messages effort %s for a MiniMax Chat upstream',
+    async (effort) => {
+      const body = {
+        model: 'MiniMax-M4',
+        messages: [{ role: 'user', content: 'hello' }],
+        ...(effort ? { output_config: { effort } } : {}),
+      };
+      await client.forward({
+        provider: 'minimax',
+        model: body.model,
+        apiKey: 'test-not-a-secret',
+        apiMode: 'messages',
+        body,
+        resolveChatBody: async () => messagesToChatCompletionsRequest(body),
+        stream: false,
+      });
+      expect(received[0].path).toBe('/v1/chat/completions');
+      expect(received[0].body.reasoning_effort).toBe(effort);
+      expect(received[0].body).not.toHaveProperty('output_config');
+    },
+  );
+
+  it.each([
+    ['minimax', { effort: 'xhigh' }, undefined, 'xhigh'],
+    ['minimax', { effort: 'xhigh' }, 'medium', 'medium'],
+    ['minimax', { format: { type: 'json_schema' } }, undefined, undefined],
+    ['custom:tenant', { effort: 'xhigh' }, undefined, undefined],
+  ] as const)(
+    'maps only MiniMax effort on an endpoint override (%s, %j, %s)',
+    async (provider, outputConfig, savedEffort, expected) => {
+      const body = { messages: [{ role: 'user', content: 'hello' }], output_config: outputConfig };
+      await client.forward({
+        provider,
+        model: 'MiniMax-M4',
+        apiKey: 'test-not-a-secret',
+        customEndpoint: PROVIDER_ENDPOINTS.minimax,
+        apiMode: 'messages',
+        body,
+        resolveChatBody: async () => ({
+          ...messagesToChatCompletionsRequest(body),
+          ...(savedEffort ? { reasoning_effort: savedEffort } : {}),
+        }),
+        stream: false,
+      });
+      expect(received[0].body.reasoning_effort).toBe(expected);
+      expect(received[0].body).not.toHaveProperty('output_config');
+    },
+  );
 
   it.each([
     ['minimax', 'high'],
