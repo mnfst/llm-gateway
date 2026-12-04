@@ -7,6 +7,7 @@ import {
   ManagedFreeProviderConfig,
 } from '../common/constants/managed-free-providers';
 import { OLLAMA_CLOUD_HOST, OLLAMA_HOST } from '../common/constants/ollama';
+import { SGLANG_HOST } from '../common/constants/sglang';
 import {
   CODEX_CLI_ORIGINATOR,
   CODEX_CLI_USER_AGENT,
@@ -749,6 +750,21 @@ const parseOllama = createModelParser<OllamaModelEntry>({
   qualityScore: 2,
 });
 
+/**
+ * Discovered ids carry a `sglang/` prefix. SGLang publishes Hugging Face repo
+ * ids, which already contain a slash, and an unprefixed `Qwen/Qwen2.5-7B-Instruct`
+ * loses to the `openrouter` vendor-prefix fallback in inference.
+ */
+const parseSglang = createModelParser<OpenAIModelEntry>({
+  arrayKey: 'data',
+  filter: (entry) => typeof entry.id === 'string' && entry.id.length > 0,
+  getId: (entry) => `sglang/${entry.id}`,
+  getDisplayName: (entry) => entry.id,
+  inputPricePerToken: 0,
+  outputPricePerToken: 0,
+  qualityScore: 2,
+});
+
 /* ── OpenAI subscription (Codex CLI models API) ── */
 
 interface OpenAISubscriptionModelEntry {
@@ -1086,6 +1102,11 @@ export const PROVIDER_CONFIGS: Record<string, FetcherConfig> = {
     endpoint: `${OLLAMA_CLOUD_HOST}/api/tags`,
     buildHeaders: bearerHeaders,
     parse: parseOllama,
+  },
+  sglang: {
+    endpoint: `${SGLANG_HOST}/v1/models`,
+    buildHeaders: () => ({}),
+    parse: parseSglang,
   },
   copilot: {
     endpoint: 'https://api.githubcopilot.com/models',

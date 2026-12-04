@@ -3,6 +3,7 @@ import {
   MANAGED_FREE_PROVIDER_CONFIGS,
 } from '../../common/constants/managed-free-providers';
 import { OLLAMA_CLOUD_HOST, OLLAMA_HOST } from '../../common/constants/ollama';
+import { SGLANG_HOST } from '../../common/constants/sglang';
 import { stripVendorPrefix } from '../../common/constants/openai-models';
 import { PROVIDER_BY_ID_OR_ALIAS } from '../../common/constants/providers';
 import {
@@ -603,6 +604,13 @@ export const PROVIDER_ENDPOINTS: Record<string, ProviderEndpoint> = {
   'ollama-cloud': {
     baseUrl: OLLAMA_CLOUD_HOST,
     buildHeaders: openaiHeaders,
+    buildPath: openaiPath,
+    format: 'openai',
+    ...openaiStreamUsage,
+  },
+  sglang: {
+    baseUrl: SGLANG_HOST,
+    buildHeaders: () => ({ 'Content-Type': 'application/json' }),
     buildPath: openaiPath,
     format: 'openai',
     ...openaiStreamUsage,

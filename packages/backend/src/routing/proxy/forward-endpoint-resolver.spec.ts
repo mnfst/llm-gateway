@@ -23,6 +23,36 @@ describe('resolveForwardEndpoint', () => {
     expect(out.customEndpoint).toBeUndefined();
   });
 
+  it('strips the sglang/ prefix from a Hugging Face repo id', () => {
+    const out = resolveForwardEndpoint({
+      provider: 'sglang',
+      authType: 'local',
+      model: 'sglang/Qwen/Qwen2.5-7B-Instruct',
+    });
+    expect(out.forwardModel).toBe('Qwen/Qwen2.5-7B-Instruct');
+    expect(out.customEndpoint).toBeUndefined();
+  });
+
+  it('leaves an already bare SGLang model id untouched', () => {
+    // A provider-qualified route consumes the prefix before this resolver runs,
+    // so the server's own id must survive a second visit unchanged.
+    const out = resolveForwardEndpoint({
+      provider: 'sglang',
+      authType: 'local',
+      model: 'Qwen/Qwen2.5-7B-Instruct',
+    });
+    expect(out.forwardModel).toBe('Qwen/Qwen2.5-7B-Instruct');
+  });
+
+  it.each(['sgl', 'SGL', 'SGLang'])('strips the sglang/ prefix for the %s alias', (alias) => {
+    const out = resolveForwardEndpoint({
+      provider: alias,
+      authType: 'local',
+      model: 'sglang/Qwen/Qwen2.5-7B-Instruct',
+    });
+    expect(out.forwardModel).toBe('Qwen/Qwen2.5-7B-Instruct');
+  });
+
   it('builds the MiniMax CN endpoint for API-key credentials', () => {
     const out = resolveForwardEndpoint({
       provider: 'minimax',

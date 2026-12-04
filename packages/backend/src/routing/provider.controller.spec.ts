@@ -528,6 +528,29 @@ describe('ProviderController', () => {
       expect(mockProviderService.upsertProvider).toHaveBeenCalled();
     });
 
+    it('connects SGLang keyless as a local provider and discovers its models', async () => {
+      // The local-tab tile takes this path: no key, no base URL, and discovery
+      // against SGLANG_HOST. Ollama's pre-connect sync is Ollama-only.
+      const providerResult = {
+        id: 'p1',
+        provider: 'sglang',
+        is_active: true,
+        auth_type: 'local',
+      };
+      mockProviderService.upsertProvider.mockResolvedValue({
+        provider: providerResult,
+        isNew: true,
+      });
+
+      await controller.upsertProvider(mockCtx, mockAgentName, {
+        provider: 'sglang',
+        authType: 'local',
+      });
+
+      expect(mockOllamaSync.sync).not.toHaveBeenCalled();
+      expect(mockDiscoveryService.discoverModels).toHaveBeenCalledWith(providerResult);
+    });
+
     it('rejects built-in local providers in cloud before contacting localhost', async () => {
       process.env['MANIFEST_MODE'] = 'cloud';
 

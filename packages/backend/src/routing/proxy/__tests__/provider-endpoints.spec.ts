@@ -1,4 +1,5 @@
 import { PROVIDER_REGISTRY } from '../../../common/constants/providers';
+import { SGLANG_HOST } from '../../../common/constants/sglang';
 import {
   buildCustomEndpoint,
   buildEndpointOverride,
@@ -191,6 +192,23 @@ describe('resolveEndpointKey', () => {
   it('resolves ollama-cloud to ollama-cloud', () => {
     expect(resolveEndpointKey('ollama-cloud')).toBe('ollama-cloud');
     expect(resolveEndpointKey('Ollama-Cloud')).toBe('ollama-cloud');
+  });
+
+  it('resolves sglang and its sgl alias to its /v1 endpoint', () => {
+    expect(resolveEndpointKey('sglang')).toBe('sglang');
+    expect(resolveEndpointKey('SGL')).toBe('sglang');
+    expect(resolveEndpointKey('SGLang')).toBe('sglang');
+
+    const endpoint = PROVIDER_ENDPOINTS['sglang'];
+    expect(endpoint.baseUrl).toBe(SGLANG_HOST);
+    expect(endpoint.buildPath('sglang/Qwen/Qwen2.5-7B-Instruct')).toBe('/v1/chat/completions');
+    expect(endpoint.format).toBe('openai');
+    // A local SGLang server takes no credentials, so the only header is the
+    // content type.
+    expect(endpoint.buildHeaders('')).toEqual({ 'Content-Type': 'application/json' });
+    // Streaming a local model still reports exact token usage, which needs the
+    // OpenAI `stream_options.include_usage` request field.
+    expect(endpoint.streamUsageReporting).toBe('openai_stream_options');
   });
 
   it('resolves opencode-go and its opencodego alias', () => {

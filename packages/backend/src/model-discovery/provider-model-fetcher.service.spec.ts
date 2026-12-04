@@ -1,5 +1,6 @@
 import { ProviderModelFetcherService, PROVIDER_CONFIGS } from './provider-model-fetcher.service';
 import { CODEX_CLI_VERSION } from '../common/constants/subscription-clients';
+import { SGLANG_HOST } from '../common/constants/sglang';
 
 describe('ProviderModelFetcherService', () => {
   let service: ProviderModelFetcherService;
@@ -50,6 +51,7 @@ describe('ProviderModelFetcherService', () => {
       'gemini-free',
       'ollama',
       'ollama-cloud',
+      'sglang',
       'copilot',
       'opencode-zen',
     ];
@@ -2557,6 +2559,77 @@ describe('ProviderModelFetcherService', () => {
 
       const result = await service.fetch('openrouter', '');
       expect(result).toEqual([]);
+    });
+  });
+
+  /* ── SGLang provider ── */
+
+  describe('parseSglang (via sglang provider)', () => {
+    it('prefixes Hugging Face repo ids with sglang/ so bare ids stay unambiguous', async () => {
+      // SGLang serves HF repo ids, many of which already contain a slash
+      // (`meta-llama/Llama-3-8B-Instruct`). Without the provider prefix those
+      // ids get attributed to OpenRouter, and the availability check treats a
+      // `qwen/` prefix as an unusable DashScope id.
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          object: 'list',
+          data: [
+            { id: 'Qwen/Qwen2.5-7B-Instruct', object: 'model', owned_by: 'sglang' },
+            { id: 'meta-llama/Llama-3-8B-Instruct', object: 'model' },
+            { id: 'plain-model-name' },
+          ],
+        }),
+      });
+
+      const result = await service.fetch('sglang', '');
+
+      expect(result.map((m) => m.id)).toEqual([
+        'sglang/Qwen/Qwen2.5-7B-Instruct',
+        'sglang/meta-llama/Llama-3-8B-Instruct',
+        'sglang/plain-model-name',
+      ]);
+      expect(result[0]).toEqual(
+        expect.objectContaining({
+          provider: 'sglang',
+          displayName: 'Qwen/Qwen2.5-7B-Instruct',
+          inputPricePerToken: 0,
+          outputPricePerToken: 0,
+        }),
+      );
+    });
+
+    it('drops entries without a usable id', async () => {
+      // A malformed catalog must not turn into an empty model id, which would
+      // publish `sglang/` as a routable model.
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          object: 'list',
+          data: [{ id: 'Qwen/Qwen2.5-7B-Instruct' }, { id: '' }, { id: 42 }, {}],
+        }),
+      });
+
+      const result = await service.fetch('sglang', '');
+
+      expect(result.map((m) => m.id)).toEqual(['sglang/Qwen/Qwen2.5-7B-Instruct']);
+    });
+
+    it('returns nothing instead of throwing when the server is not running', async () => {
+      // Clicking the tile before `launch_server` is up must still connect, with
+      // zero models, so the user can start the server and refresh.
+      fetchSpy.mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:30000'));
+
+      await expect(service.fetch('sglang', '')).resolves.toEqual([]);
+    });
+
+    it('discovers from the SGLang /v1/models endpoint with no API key', async () => {
+      fetchSpy.mockResolvedValue({ ok: true, json: async () => ({ data: [] }) });
+
+      await service.fetch('sglang', '');
+
+      expect(fetchSpy.mock.calls[0][0]).toBe(`${SGLANG_HOST}/v1/models`);
+      expect(fetchSpy.mock.calls[0][1]?.headers).not.toHaveProperty('Authorization');
     });
   });
 

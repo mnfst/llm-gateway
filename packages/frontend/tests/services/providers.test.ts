@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { CANONICAL_LOCAL_IDS, SHARED_PROVIDER_BY_ID } from 'manifest-shared';
 import {
   PROVIDERS,
   STAGES,
@@ -1168,5 +1169,30 @@ describe('buildProviderDef', () => {
     expect(() => buildProviderDef(fakeShared)).toThrow(
       'Missing UI overlay for shared provider "nonexistent-provider"',
     );
+  });
+});
+
+/* ── Local provider coverage ───────────────────── */
+
+describe('local provider coverage', () => {
+  it('lists every canonical local provider from the shared registry', () => {
+    // PROVIDERS is built from PROVIDER_ORDER, so a provider added to the shared
+    // registry but left out of that array never reaches the Local tab.
+    for (const id of CANONICAL_LOCAL_IDS) {
+      expect(getProvider(id), `missing local provider: ${id}`).toBeDefined();
+    }
+  });
+
+  it('connects SGLang through the canonical provider, not a custom one', () => {
+    const sglang = getProvider('sglang')!;
+
+    expect(sglang).toBeDefined();
+    expect(sglang.localOnly).toBe(true);
+    // `noKeyRequired` is what renders the one-click Connect button; a
+    // `defaultLocalPort` would instead route the tile to LocalServerDetailView,
+    // which stores a `custom:<uuid>` connection and never touches SGLANG_HOST.
+    expect(sglang.noKeyRequired).toBe(true);
+    expect(sglang.defaultLocalPort).toBeUndefined();
+    expect(sglang.color).toBe(SHARED_PROVIDER_BY_ID.get('sglang')!.color);
   });
 });
