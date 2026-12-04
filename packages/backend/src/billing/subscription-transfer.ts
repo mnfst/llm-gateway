@@ -146,11 +146,10 @@ export interface TransferStripe {
   };
   customers: {
     retrieve(id: string): Promise<Stripe.Customer | Stripe.DeletedCustomer>;
-  };
-  paymentMethods: {
-    list(params: { customer: string; type: 'card'; limit: number }): Promise<{
-      data: Array<Pick<Stripe.PaymentMethod, 'id'>>;
-    }>;
+    listPaymentMethods(
+      id: string,
+      params: { limit: number },
+    ): Promise<{ data: Array<Pick<Stripe.PaymentMethod, 'id' | 'type' | 'created'>> }>;
   };
   subscriptions: {
     list(params: { customer: string; status: 'all'; limit: number }): Promise<{
@@ -164,7 +163,13 @@ export interface TransferStripe {
 }
 
 export type TransferDecision =
-  | { action: 'create'; row: ExportedSubscription; params: Stripe.SubscriptionCreateParams }
+  | {
+      action: 'create';
+      row: ExportedSubscription;
+      params: Stripe.SubscriptionCreateParams;
+      /** How the payment method was chosen, shown in the preview. */
+      payment?: string;
+    }
   | { action: 'skip'; row: ExportedSubscription; reason: string };
 
 export interface TransferPlan {
@@ -178,23 +183,36 @@ function priceLabel(amountMinor: number | null, currency: string, interval: stri
   return `${((amountMinor ?? 0) / 100).toFixed(2)} ${currency} per ${interval ?? 'one-time'}`;
 }
 
+/**
+ * The payment method to charge. Checkout stores it on the subscription, not on
+ * the customer, and subscriptions are not copied, so a copied customer usually
+ * has no default. Then the newest card wins: it is the one the subscriber used
+ * for their latest checkout.
+ */
 async function defaultPaymentMethod(
   stripe: TransferStripe,
   customer: Stripe.Customer,
-): Promise<{ id?: string; error?: string }> {
-  if (customer.invoice_settings?.default_payment_method || customer.default_source) return {};
-  const { data } = await stripe.paymentMethods.list({
-    customer: customer.id,
-    type: 'card',
-    limit: 2,
-  });
-  if (data.length === 1) return { id: data[0].id };
-  return {
-    error:
-      data.length === 0
-        ? 'the customer has no card on the Buddyweb account'
-        : 'the customer has several cards and no default one',
-  };
+  allowLink: boolean,
+): Promise<{ id?: string; note?: string; error?: string }> {
+  if (customer.invoice_settings?.default_payment_method || customer.default_source) {
+    return { note: 'customer default' };
+  }
+  const { data } = await stripe.customers.listPaymentMethods(customer.id, { limit: 20 });
+  const cards = data.filter((pm) => pm.type === 'card').sort((a, b) => b.created - a.created);
+  if (cards.length > 0) {
+    const newest = cards[0];
+    return {
+      id: newest.id,
+      note:
+        cards.length === 1 ? `card ${newest.id}` : `newest of ${cards.length} cards, ${newest.id}`,
+    };
+  }
+  if (data.length === 0)
+    return { error: 'the customer has no payment method on the Buddyweb account' };
+  const links = data.filter((pm) => pm.type === 'link').sort((a, b) => b.created - a.created);
+  if (allowLink && links.length > 0) return { id: links[0].id, note: `link ${links[0].id}` };
+  const found = data.map((pm) => `${pm.type} ${pm.id}`).join(', ');
+  return { error: `no card on the Buddyweb account, only: ${found}` };
 }
 
 async function decide(
@@ -202,6 +220,7 @@ async function decide(
   row: ExportedSubscription,
   priceId: string,
   now: number,
+  allowLink: boolean,
 ): Promise<TransferDecision> {
   if (!TRANSFERRED_STATUSES.has(row.status)) {
     return { action: 'skip', row, reason: `status is ${row.status}` };
@@ -230,11 +249,12 @@ async function decide(
   if (live) {
     return { action: 'skip', row, reason: `already has ${live.id} (${live.status})` };
   }
-  const payment = await defaultPaymentMethod(stripe, customer);
+  const payment = await defaultPaymentMethod(stripe, customer, allowLink);
   if (payment.error) return { action: 'skip', row, reason: payment.error };
   return {
     action: 'create',
     row,
+    payment: payment.note,
     params: {
       customer: row.customerId,
       items: [{ price: priceId }],
@@ -260,6 +280,7 @@ export async function planSubscriptionTransfer(
   rows: ExportedSubscription[],
   priceId: string,
   now: number = Date.now(),
+  options: { allowLink?: boolean } = {},
 ): Promise<TransferPlan> {
   const account = await stripe.accounts.retrieveCurrent();
   const price = await stripe.prices.retrieve(priceId);
@@ -276,7 +297,9 @@ export async function planSubscriptionTransfer(
     }
   }
   const decisions: TransferDecision[] = [];
-  for (const row of rows) decisions.push(await decide(stripe, row, priceId, now));
+  for (const row of rows) {
+    decisions.push(await decide(stripe, row, priceId, now, options.allowLink ?? false));
+  }
   return {
     accountId: account.id,
     accountName: account.settings?.dashboard?.display_name ?? null,
@@ -294,7 +317,7 @@ export function describeSubscriptionTransfer(plan: TransferPlan): string[] {
     const who = `${decision.row.email} ${decision.row.customerId}`;
     lines.push(
       decision.action === 'create'
-        ? `  CREATE ${who}: first charge on ${decision.row.periodEnd} UTC (was ${decision.row.id})`
+        ? `  CREATE ${who}: first charge on ${decision.row.periodEnd} UTC (was ${decision.row.id}), pays with ${decision.payment ?? 'customer default'}`
         : `  SKIP   ${who}: ${decision.reason}`,
     );
   }
