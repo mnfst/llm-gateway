@@ -90,10 +90,10 @@
     "@typescript-eslint/parser": "^8.74.0",
     "ajv": "8.20.0",
     "eslint": "^10.15.0",
-    "eslint-config-prettier": "^10.1.8",
+    "eslint-config-prettier": "^10.1.9",
     "husky": "^9.1.7",
-    "lint-staged": "^17.4.1",
-    "prettier": "^3.9.6",
+    "lint-staged": "^17.6.2",
+    "prettier": "^3.10.1",
     "turbo": "^2.11.13"
   }
 }
