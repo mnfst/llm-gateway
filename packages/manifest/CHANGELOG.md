@@ -1,5 +1,21 @@
 # manifest
 
+## 6.31.0
+
+### Minor Changes
+
+- c9860e7: Collect VAT at checkout on the new Stripe account and show "+ tax" next to the Pro price. Existing subscribers move to the new account at the same price and renewal date, with nothing to do.
+- fe6e4a8: Show when a model you route to is deprecated or scheduled for shutdown by its provider. A small tag appears next to the model's name on the Routing page and in the model picker, and the notification bell lists the models a harness still routes to once the shutdown is close or has passed. The data is a public catalogue read with a plain GET that sends nothing about your install; set `MODEL_DEPRECATIONS_DISABLED=true` to turn it off or `MODEL_DEPRECATIONS_URL` to read it from your own mirror.
+
+### Patch Changes
+
+- 0b865cc: Honor the reasoning effort set by Messages clients when forwarding requests to xAI and DeepSeek Chat Completions.
+- 8788039: Honor the reasoning effort set by Messages clients when forwarding requests to MiniMax's Chat Completions API.
+- 1ce7940: Update Node.js and dependencies to address published security advisories in the gateway.
+- 6bd9cc7: Remove the "Autofix is inactive" notifications from the dashboard bell.
+- 02fe80a: Keep requests that select their own model out of the harness overview once the provider call starts, including while they are pending.
+- ffa0d28: Remove the retired `POST /api/v1/waitlist/autofix/claim` and `POST /api/v1/waitlist/pivot/claim` endpoints. Older self-hosted dashboards that still post to them now get a 404.
+
 ## 6.30.0
 
 ### Minor Changes
