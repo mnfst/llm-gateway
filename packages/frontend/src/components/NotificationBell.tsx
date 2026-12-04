@@ -1,5 +1,4 @@
 import {
-  createResource,
   createSignal,
   createMemo,
   createEffect,
@@ -10,8 +9,6 @@ import {
 } from 'solid-js';
 import '../styles/notifications-bell.css';
 import { A } from '@solidjs/router';
-import { getWorkspaceAutofixStatus } from '../services/api/analytics.js';
-import { getAgents } from '../services/api.js';
 import { mutationPing } from '../services/api/core.js';
 import { agentPing, routingPing } from '../services/sse.js';
 import { buildDeprecationNotifications } from '../services/model-deprecation-notifications.js';
@@ -34,7 +31,7 @@ function getReadSet(): Set<string> {
   return new Set();
 }
 
-/** `key` is a harness name (Autofix items) or a deprecation notification key. */
+/** `key` is a deprecation notification key. */
 function markRead(key: string) {
   const s = getReadSet();
   s.add(key);
@@ -43,11 +40,6 @@ function markRead(key: string) {
   } catch {
     /* ignore */
   }
-}
-
-interface AgentRow {
-  agent_name: string;
-  display_name: string;
 }
 
 const NotificationBell: Component = () => {
@@ -64,44 +56,12 @@ const NotificationBell: Component = () => {
     onCleanup(() => document.removeEventListener('mousedown', handler));
   }
 
-  // Poll once a minute to catch autofix toggle changes (no SSE for this
-  // mutation). The status only changes on a toggle, never on traffic, so it
-  // must not key on messagePing: every gateway request fires that ping, and
-  // refetching on each one made this bell the busiest dashboard endpoint in
-  // production, competing with the Overview for the same database pool.
-  const [tick, setTick] = createSignal(0);
-  const interval = setInterval(() => setTick((n) => n + 1), 60_000);
-  onCleanup(() => clearInterval(interval));
-
-  const [status] = createResource(
-    () => ({ _a: agentPing(), _r: routingPing(), _t: tick() }),
-    async () => {
-      try {
-        return await getWorkspaceAutofixStatus();
-      } catch {
-        return null;
-      }
-    },
-  );
-
-  const [agentList] = createResource(
-    () => ({ _a: agentPing() }),
-    async () => {
-      try {
-        const data = (await getAgents()) as { agents?: AgentRow[] } | AgentRow[];
-        return Array.isArray(data) ? data : (data?.agents ?? []);
-      } catch {
-        return [] as AgentRow[];
-      }
-    },
-  );
-
   // Model deprecations are refetched when a harness or its routing changes
   // (server events, plus this tab's own saves: a tier or fallback save emits
   // no event), and otherwise once an hour. The catalogue behind them changes
-  // about once a day, so the one-minute poll above would only load the
-  // database. The store keeps the answer, so the model tags on the Routing
-  // page read it without fetching.
+  // about once a day, so a faster poll would only load the database. The store
+  // keeps the answer, so the model tags on the Routing page read it without
+  // fetching.
   const [slowTick, setSlowTick] = createSignal(0);
   const slowInterval = setInterval(() => setSlowTick((n) => n + 1), DEPRECATIONS_POLL_MS);
   onCleanup(() => clearInterval(slowInterval));
@@ -116,44 +76,8 @@ const NotificationBell: Component = () => {
 
   const deprecationItems = createMemo(() => buildDeprecationNotifications(routedDeprecations()));
 
-  const disabledAgents = createMemo(() => {
-    const s = status();
-    const list = agentList() ?? [];
-    if (!s) return [];
-    const enabledSet = new Set(s.enabled_agents);
-    return list
-      .filter((a) => !enabledSet.has(a.agent_name))
-      .map((a) => ({ name: a.agent_name, display: a.display_name || a.agent_name }));
-  });
-
-  // When an agent gets enabled, remove it from the read set so the
-  // notification reappears fresh if it's later disabled again.
-  createEffect(() => {
-    const s = status();
-    if (!s) return;
-    const enabled = new Set(s.enabled_agents);
-    const read = getReadSet();
-    let changed = false;
-    for (const name of read) {
-      if (enabled.has(name)) {
-        read.delete(name);
-        changed = true;
-      }
-    }
-    if (changed) {
-      try {
-        localStorage.setItem(READ_KEY, JSON.stringify([...read]));
-      } catch {
-        /* ignore */
-      }
-      setReadSet(new Set(read));
-    }
-  });
-
   const unreadCount = createMemo(
-    () =>
-      disabledAgents().filter((a) => !readSet().has(a.name)).length +
-      deprecationItems().filter((item) => !readSet().has(item.key)).length,
+    () => deprecationItems().filter((item) => !readSet().has(item.key)).length,
   );
 
   const handleClick = (key: string) => {
@@ -163,7 +87,7 @@ const NotificationBell: Component = () => {
   };
 
   return (
-    <Show when={disabledAgents().length > 0 || deprecationItems().length > 0}>
+    <Show when={deprecationItems().length > 0}>
       <div ref={rootRef} style="position: relative;">
         <button
           class="btn btn--outline btn--sm"
@@ -207,29 +131,6 @@ const NotificationBell: Component = () => {
                       <span class="notif-dropdown__text">
                         <strong>{item.model}</strong>
                         {item.text}
-                      </span>
-                    </A>
-                  );
-                }}
-              </For>
-              <For each={disabledAgents()}>
-                {(agent) => {
-                  const isRead = () => readSet().has(agent.name);
-                  return (
-                    <A
-                      href={`/harnesses/${encodeURIComponent(agent.name)}/settings?highlight=autofix`}
-                      class="notif-dropdown__item"
-                      classList={{ 'notif-dropdown__item--read': isRead() }}
-                      onClick={() => handleClick(agent.name)}
-                    >
-                      <div class="notif-dropdown__dot-col">
-                        <Show when={!isRead()}>
-                          <span class="notif-dropdown__dot" />
-                        </Show>
-                      </div>
-                      <span style="font-size: 14px;">
-                        Autofix is inactive on <strong>{agent.display}</strong>. Enable it to get
-                        the full dashboard experience.
                       </span>
                     </A>
                   );
