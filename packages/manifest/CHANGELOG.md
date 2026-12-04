@@ -1,5 +1,11 @@
 # manifest
 
+## 6.31.1
+
+### Patch Changes
+
+- 3c5ba66: Discover every Gemini model when connecting with an API key by following the models API pagination
+
 ## 6.31.0
 
 ### Minor Changes
