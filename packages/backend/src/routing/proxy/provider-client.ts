@@ -23,6 +23,7 @@ import {
   toAnthropicRequest,
   toResponsesRequest,
   sanitizeOpenAiBody,
+  acceptsChatReasoningEffort,
   collectChatGptSseResponse as chatGptSseCollector,
   convertChatGptResponse as chatGptResponseConverter,
   createChatGptStreamTransformer as chatGptStreamTransformerFactory,
@@ -931,8 +932,11 @@ export class ProviderClient {
       keepReasoningEffort: isMinimax,
     });
     // The translated Chat body no longer carries the native Messages output_config.
+    // Restore its effort only where the Chat API implements `reasoning_effort`.
+    // Bedrock Runtime GPT is left out: its Chat API rejects function tools next to
+    // reasoning, and only Chat callers get rerouted to Responses for that.
     if (
-      isMinimax &&
+      (isMinimax || acceptsChatReasoningEffort(endpointKey)) &&
       ctx.apiMode === 'messages' &&
       isRecord(body.output_config) &&
       typeof body.output_config.effort === 'string'
