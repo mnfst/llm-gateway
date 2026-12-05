@@ -28,6 +28,7 @@ describe('ProviderModelFetcherService', () => {
       'fireworks',
       'groq',
       'huggingface',
+      'iteracompute',
       'kilo',
       'mistral',
       'mistral-subscription',
@@ -1762,6 +1763,81 @@ describe('ProviderModelFetcherService', () => {
           headers: { Authorization: 'Bearer gsk_test_key' },
         }),
       );
+    });
+  });
+
+  describe('iteracompute provider', () => {
+    it('fetches IteraCompute models with bearer auth, scales USD/1M prices, and filters non-chat models', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          data: [
+            {
+              id: 'anthropic/claude-sonnet-5-5',
+              context_window: 1000000,
+              max_output_tokens: 128000,
+              reasoning: { supported: true },
+              pricing: { input: '2', output: '10' },
+              model_disclosure: {
+                request_contract: {
+                  gateway_endpoints: ['/v1/chat/completions', '/v1/responses', '/v1/messages'],
+                },
+                model_parameters: {
+                  features: { tools: true, reasoning: true, vision: true },
+                },
+              },
+            },
+            {
+              id: 'openai/gpt-image-2.6-flare',
+              pricing: { input: '5', output: '0' },
+            },
+            {
+              id: 'kling/kling-3.0',
+              pricing: { input: null, output: null },
+            },
+            {
+              id: 'wan/wan3.0-video',
+              pricing: { input: '1', output: '2' },
+              model_disclosure: {
+                request_contract: { gateway_endpoints: ['/v1/videos'] },
+              },
+            },
+          ],
+        }),
+      });
+
+      const result = await service.fetch('iteracompute', 'ic-test-token');
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://api.iteracompute.com/v1/models',
+        expect.objectContaining({
+          headers: { Authorization: 'Bearer ic-test-token' },
+        }),
+      );
+      expect(result).toEqual([
+        expect.objectContaining({
+          id: 'anthropic/claude-sonnet-5-5',
+          displayName: 'anthropic/claude-sonnet-5-5',
+          provider: 'iteracompute',
+          contextWindow: 1000000,
+          inputPricePerToken: 2 / 1_000_000,
+          outputPricePerToken: 10 / 1_000_000,
+          capabilityReasoning: true,
+          capabilityCode: true,
+          inputModalities: ['text', 'image'],
+          outputModalities: ['text'],
+        }),
+      ]);
+    });
+
+    it('returns [] when IteraCompute catalog data field is missing', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({}),
+      });
+
+      const result = await service.fetch('iteracompute', 'ic-test-token');
+      expect(result).toEqual([]);
     });
   });
 

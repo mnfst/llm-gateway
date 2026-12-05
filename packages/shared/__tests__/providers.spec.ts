@@ -216,6 +216,16 @@ describe('SHARED_PROVIDER_BY_ID', () => {
     expect(cerebras!.keyPlaceholder).toBe('Cerebras API key');
   });
 
+  it('iteracompute exposes API-key provider metadata', () => {
+    const ic = SHARED_PROVIDER_BY_ID.get('iteracompute');
+    expect(ic).toBeDefined();
+    expect(ic!.displayName).toBe('IteraCompute');
+    expect(ic!.openRouterPrefixes).toEqual([]);
+    expect(ic!.keyPrefix).toBe('');
+    expect(ic!.minKeyLength).toBe(10);
+    expect(ic!.keyPlaceholder).toBe('IteraCompute API key');
+  });
+
   it('pioneer exposes API-key provider metadata', () => {
     const pioneer = SHARED_PROVIDER_BY_ID.get('pioneer');
     expect(pioneer).toBeDefined();

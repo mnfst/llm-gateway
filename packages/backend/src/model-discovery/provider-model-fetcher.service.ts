@@ -59,6 +59,7 @@ const XIAOMI_TOKEN_PLAN_MODELS_URL = `${getXiaomiTokenPlanBaseUrl()}/v1/models`;
 const QWEN_TOKEN_PLAN_MODELS_URL =
   'https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/models';
 const QWEN_TOKEN_PLAN_CONTEXT_WINDOW = 991000;
+const ITERACOMPUTE_MODELS_URL = 'https://api.iteracompute.com/v1/models';
 const KILO_GATEWAY_BASE = 'https://api.kilo.ai/api/gateway';
 const FIREWORKS_MODELS_URL = 'https://api.fireworks.ai/v1/accounts/fireworks/models';
 const HUGGING_FACE_MODELS_URL = 'https://router.huggingface.co/v1/models';
@@ -691,6 +692,83 @@ function parseOpenRouter(body: unknown, provider: string): DiscoveredModel[] {
     });
 }
 
+interface IteraComputeModelEntry {
+  id?: string;
+  context_window?: number | null;
+  max_output_tokens?: number | null;
+  reasoning?: {
+    supported?: boolean;
+  } | null;
+  pricing?: {
+    input?: string | number | null;
+    output?: string | number | null;
+  } | null;
+  model_disclosure?: {
+    request_contract?: {
+      gateway_endpoints?: string[];
+    } | null;
+    model_parameters?: {
+      limits?: {
+        context_tokens?: number | null;
+      } | null;
+      features?: {
+        tools?: boolean;
+        reasoning?: boolean;
+        vision?: boolean;
+      } | null;
+    } | null;
+  } | null;
+}
+
+function parseIteraCompute(body: unknown, provider: string): DiscoveredModel[] {
+  const data = (body as { data?: unknown[] })?.data;
+  if (!Array.isArray(data)) return [];
+  return data
+    .filter((m: unknown) => {
+      const entry = m as IteraComputeModelEntry;
+      if (typeof entry.id !== 'string' || entry.id.length === 0) return false;
+      const endpoints = entry.model_disclosure?.request_contract?.gateway_endpoints;
+      if (
+        Array.isArray(endpoints) &&
+        endpoints.length > 0 &&
+        !endpoints.includes('/v1/chat/completions')
+      ) {
+        return false;
+      }
+      if (entry.pricing?.input == null || entry.pricing?.output == null) return false;
+      const input = Number(entry.pricing.input);
+      const output = Number(entry.pricing.output);
+      if (!Number.isFinite(input) || !Number.isFinite(output) || input < 0 || output <= 0) {
+        return false;
+      }
+      return true;
+    })
+    .map((m: unknown) => {
+      const entry = m as IteraComputeModelEntry;
+      const id = entry.id as string;
+      const inputPerMillion = Number(entry.pricing!.input);
+      const outputPerMillion = Number(entry.pricing!.output);
+      const features = entry.model_disclosure?.model_parameters?.features;
+      const contextWindow =
+        entry.context_window ??
+        entry.model_disclosure?.model_parameters?.limits?.context_tokens ??
+        DEFAULT_CONTEXT_WINDOW;
+      return {
+        id,
+        displayName: id,
+        provider,
+        contextWindow,
+        inputPricePerToken: inputPerMillion / 1_000_000,
+        outputPricePerToken: outputPerMillion / 1_000_000,
+        capabilityReasoning: Boolean(entry.reasoning?.supported || features?.reasoning),
+        capabilityCode: Boolean(features?.tools),
+        inputModalities: features?.vision ? ['text', 'image'] : ['text'],
+        outputModalities: ['text'],
+        qualityScore: 3,
+      };
+    });
+}
+
 interface KiloModelEntry {
   id: string;
   name?: string;
@@ -959,6 +1037,11 @@ export const PROVIDER_CONFIGS: Record<string, FetcherConfig> = {
     endpoint: FIREWORKS_MODELS_URL,
     buildHeaders: bearerHeaders,
     parse: parseFireworks,
+  },
+  iteracompute: {
+    endpoint: ITERACOMPUTE_MODELS_URL,
+    buildHeaders: bearerHeaders,
+    parse: parseIteraCompute,
   },
   kilo: {
     endpoint: `${KILO_GATEWAY_BASE}/models`,

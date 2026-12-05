@@ -333,6 +333,7 @@ function stripModelPrefix(model: string, endpointKey: string): string {
     endpointKey === 'fireworks' ||
     endpointKey === 'groq' ||
     endpointKey === 'huggingface' ||
+    endpointKey === 'iteracompute' ||
     endpointKey === 'kilo' ||
     endpointKey === 'nous' ||
     endpointKey === 'nvidia' ||

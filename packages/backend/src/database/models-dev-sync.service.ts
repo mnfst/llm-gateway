@@ -57,6 +57,7 @@ const PROVIDER_ID_MAP: Readonly<Record<string, string>> = {
  * connections are priced from their own API instead.
  */
 const CAPABILITY_ONLY_PROVIDER_ID_MAP: Readonly<Record<string, string>> = {
+  iteracompute: 'iteracompute',
   kilo: 'kilo',
   pioneer: 'pioneer',
   'cline-pass': 'cline-pass',
