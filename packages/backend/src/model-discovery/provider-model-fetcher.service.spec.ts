@@ -1777,7 +1777,7 @@ describe('ProviderModelFetcherService', () => {
               context_window: 1000000,
               max_output_tokens: 128000,
               reasoning: { supported: true },
-              pricing: { input: '2', output: '10' },
+              pricing: { input: '2', cached_input: '0.1', cache_write: '2.5', output: '10' },
               model_disclosure: {
                 request_contract: {
                   gateway_endpoints: ['/v1/chat/completions', '/v1/responses', '/v1/messages'],
@@ -1794,6 +1794,14 @@ describe('ProviderModelFetcherService', () => {
             {
               id: 'kling/kling-3.0',
               pricing: { input: null, output: null },
+            },
+            {
+              id: 'vendor/blank-input-price',
+              pricing: { input: '', output: '10' },
+            },
+            {
+              id: 'vendor/whitespace-input-price',
+              pricing: { input: '   ', output: '10' },
             },
             {
               id: 'wan/wan3.0-video',
@@ -1822,6 +1830,8 @@ describe('ProviderModelFetcherService', () => {
           contextWindow: 1000000,
           inputPricePerToken: 2 / 1_000_000,
           outputPricePerToken: 10 / 1_000_000,
+          cacheReadPricePerToken: 0.1 / 1_000_000,
+          cacheWritePricePerToken: 2.5 / 1_000_000,
           capabilityReasoning: true,
           capabilityCode: true,
           inputModalities: ['text', 'image'],

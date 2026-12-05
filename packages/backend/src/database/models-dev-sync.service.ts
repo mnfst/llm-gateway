@@ -57,6 +57,9 @@ const PROVIDER_ID_MAP: Readonly<Record<string, string>> = {
  * connections are priced from their own API instead.
  */
 const CAPABILITY_ONLY_PROVIDER_ID_MAP: Readonly<Record<string, string>> = {
+  // IteraCompute's /models parser already derives pricing and capabilities from
+  // its own catalog feed; listing it here keeps models.dev reseller pricing out
+  // of the shared pricing cache while still allowing capability fallback.
   iteracompute: 'iteracompute',
   kilo: 'kilo',
   pioneer: 'pioneer',

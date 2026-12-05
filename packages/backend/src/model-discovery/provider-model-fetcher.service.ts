@@ -701,6 +701,8 @@ interface IteraComputeModelEntry {
   } | null;
   pricing?: {
     input?: string | number | null;
+    cached_input?: string | number | null;
+    cache_write?: string | number | null;
     output?: string | number | null;
   } | null;
   model_disclosure?: {
@@ -720,53 +722,61 @@ interface IteraComputeModelEntry {
   } | null;
 }
 
+function parseIteraComputeRate(raw: string | number | null | undefined): number | undefined {
+  if (raw == null) return undefined;
+  if (typeof raw === 'string' && raw.trim().length === 0) return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
 function parseIteraCompute(body: unknown, provider: string): DiscoveredModel[] {
   const data = (body as { data?: unknown[] })?.data;
   if (!Array.isArray(data)) return [];
-  return data
-    .filter((m: unknown) => {
-      const entry = m as IteraComputeModelEntry;
-      if (typeof entry.id !== 'string' || entry.id.length === 0) return false;
-      const endpoints = entry.model_disclosure?.request_contract?.gateway_endpoints;
-      if (
-        Array.isArray(endpoints) &&
-        endpoints.length > 0 &&
-        !endpoints.includes('/v1/chat/completions')
-      ) {
-        return false;
-      }
-      if (entry.pricing?.input == null || entry.pricing?.output == null) return false;
-      const input = Number(entry.pricing.input);
-      const output = Number(entry.pricing.output);
-      if (!Number.isFinite(input) || !Number.isFinite(output) || input < 0 || output <= 0) {
-        return false;
-      }
-      return true;
-    })
-    .map((m: unknown) => {
-      const entry = m as IteraComputeModelEntry;
-      const id = entry.id as string;
-      const inputPerMillion = Number(entry.pricing!.input);
-      const outputPerMillion = Number(entry.pricing!.output);
-      const features = entry.model_disclosure?.model_parameters?.features;
-      const contextWindow =
-        entry.context_window ??
-        entry.model_disclosure?.model_parameters?.limits?.context_tokens ??
-        DEFAULT_CONTEXT_WINDOW;
-      return {
-        id,
-        displayName: id,
-        provider,
-        contextWindow,
-        inputPricePerToken: inputPerMillion / 1_000_000,
-        outputPricePerToken: outputPerMillion / 1_000_000,
-        capabilityReasoning: Boolean(entry.reasoning?.supported || features?.reasoning),
-        capabilityCode: Boolean(features?.tools),
-        inputModalities: features?.vision ? ['text', 'image'] : ['text'],
-        outputModalities: ['text'],
-        qualityScore: 3,
-      };
+  const results: DiscoveredModel[] = [];
+  for (const m of data) {
+    const entry = m as IteraComputeModelEntry;
+    if (typeof entry.id !== 'string' || entry.id.length === 0) continue;
+    const endpoints = entry.model_disclosure?.request_contract?.gateway_endpoints;
+    if (
+      Array.isArray(endpoints) &&
+      endpoints.length > 0 &&
+      !endpoints.includes('/v1/chat/completions')
+    ) {
+      continue;
+    }
+    const inputPerMillion = parseIteraComputeRate(entry.pricing?.input);
+    const outputPerMillion = parseIteraComputeRate(entry.pricing?.output);
+    if (inputPerMillion === undefined || outputPerMillion === undefined || outputPerMillion <= 0) {
+      continue;
+    }
+    const cacheReadPerMillion = parseIteraComputeRate(entry.pricing?.cached_input);
+    const cacheWritePerMillion = parseIteraComputeRate(entry.pricing?.cache_write);
+    const features = entry.model_disclosure?.model_parameters?.features;
+    const contextWindow =
+      entry.context_window ??
+      entry.model_disclosure?.model_parameters?.limits?.context_tokens ??
+      DEFAULT_CONTEXT_WINDOW;
+    results.push({
+      id: entry.id,
+      displayName: entry.id,
+      provider,
+      contextWindow,
+      inputPricePerToken: inputPerMillion / 1_000_000,
+      outputPricePerToken: outputPerMillion / 1_000_000,
+      ...(cacheReadPerMillion !== undefined && {
+        cacheReadPricePerToken: cacheReadPerMillion / 1_000_000,
+      }),
+      ...(cacheWritePerMillion !== undefined && {
+        cacheWritePricePerToken: cacheWritePerMillion / 1_000_000,
+      }),
+      capabilityReasoning: Boolean(entry.reasoning?.supported || features?.reasoning),
+      capabilityCode: Boolean(features?.tools),
+      inputModalities: features?.vision ? ['text', 'image'] : ['text'],
+      outputModalities: ['text'],
+      qualityScore: 3,
     });
+  }
+  return results;
 }
 
 interface KiloModelEntry {

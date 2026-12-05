@@ -763,7 +763,7 @@ describe('PROVIDERS', () => {
     expect(ic.keyPlaceholder).toBe('IteraCompute API key');
     expect(ic.minKeyLength).toBe(10);
     expect(ic.models).toEqual([]);
-    expect(getRoutingProviderApiKeyUrl('iteracompute')).toBe('https://iteracompute.com');
+    expect(getRoutingProviderApiKeyUrl('iteracompute')).toBe('https://iteracompute.com/api-keys');
   });
 
   it('Kilo is an API-key gateway provider with dynamic models', () => {

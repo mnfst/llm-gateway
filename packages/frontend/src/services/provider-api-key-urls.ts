@@ -14,7 +14,7 @@ export const ROUTING_PROVIDER_API_KEY_URLS: Record<string, string> = {
   kiro: 'https://app.kiro.dev',
   groq: 'https://console.groq.com/keys',
   huggingface: 'https://huggingface.co/settings/tokens',
-  iteracompute: 'https://iteracompute.com',
+  iteracompute: 'https://iteracompute.com/api-keys',
   kilo: 'https://app.kilo.ai',
   meta: 'https://dev.meta.ai/',
   minimax: 'https://platform.minimax.io/user-center/basic-information/interface-key',
