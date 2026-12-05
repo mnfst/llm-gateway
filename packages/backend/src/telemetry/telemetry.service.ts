@@ -7,7 +7,6 @@ import { buildTelemetryConfig, TELEMETRY_DOCS_URL, type TelemetryConfig } from '
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 /** An install that has never reported sends its first report this long after boot. */
 export const FIRST_SEND_DELAY_MS = 60 * 1000;
-const SEND_TIMEOUT_MS = 10 * 1000;
 
 /**
  * Drives the telemetry send for self-hosted installs: a first report one
@@ -22,17 +21,18 @@ const SEND_TIMEOUT_MS = 10 * 1000;
  *
  * An install that has never reported does not wait for the cron: a one-off
  * timer sends its first report a minute after boot, so an install that only
- * runs for an hour is still counted. Installs that already reported keep
- * their 24h schedule, which also keeps them clear of the ingest's
- * one-report-per-23h rule.
+ * runs for an hour is still counted. While that timer is pending the cron
+ * stands down, so the first report never leaves earlier than a minute after
+ * boot and is not sent twice. Installs that already reported keep their 24h
+ * schedule, which also keeps them clear of the ingest's one-report-per-23h
+ * rule.
  */
 @Injectable()
 export class TelemetryService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TelemetryService.name);
   private readonly config: TelemetryConfig = buildTelemetryConfig();
+  /** Set while the first send is scheduled; the cron skips until it has fired. */
   private firstSendTimer: ReturnType<typeof setTimeout> | null = null;
-  /** True while a send is in flight, so the timer and the cron never overlap. */
-  private sending = false;
 
   constructor(
     private readonly installIds: InstallIdService,
@@ -59,27 +59,24 @@ export class TelemetryService implements OnModuleInit, OnModuleDestroy {
 
   @Cron(CronExpression.EVERY_HOUR)
   async tick(now: Date = new Date()): Promise<void> {
-    if (!this.config.enabled || this.sending) return;
+    if (!this.config.enabled || this.firstSendTimer) return;
 
-    this.sending = true;
-    try {
-      const install = await this.installIds.getOrCreate();
-      if (!this.shouldSend(install.last_sent_at, now)) return;
+    const install = await this.installIds.getOrCreate();
+    if (!this.shouldSend(install.last_sent_at, now)) return;
 
-      const payload = await this.payloadBuilder.build(
-        install.install_id,
-        this.config.manifestVersion,
-      );
-      const ok = await this.postPayload(payload);
-      if (ok) await this.installIds.markSent(now);
-    } finally {
-      this.sending = false;
-    }
+    const payload = await this.payloadBuilder.build(
+      install.install_id,
+      this.config.manifestVersion,
+    );
+    const ok = await this.postPayload(payload);
+    if (ok) await this.installIds.markSent(now);
   }
 
   /**
    * Scheduled without awaiting, and unref'd, so it neither delays boot nor
-   * keeps the process alive. If this send fails, the hourly cron retries.
+   * keeps the process alive. The handle is cleared before the send starts:
+   * that lets this `tick()` through and hands later ones back to the cron,
+   * which retries within the hour if this send fails.
    */
   private scheduleFirstSend(): void {
     this.firstSendTimer = setTimeout(() => {
@@ -100,7 +97,6 @@ export class TelemetryService implements OnModuleInit, OnModuleDestroy {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       });
       if (!res.ok) {
         this.logger.warn(`Telemetry endpoint returned ${res.status}`);

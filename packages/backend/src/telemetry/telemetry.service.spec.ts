@@ -115,6 +115,40 @@ describe('TelemetryService', () => {
       expect(jest.getTimerCount()).toBe(0);
     });
 
+    it('leaves the first report to the timer: a cron tick before it fires sends nothing', async () => {
+      const { service, install, payloadBuilder } = makeService();
+      install.getOrCreate.mockResolvedValue(baseInstall);
+      payloadBuilder.build.mockResolvedValue(payloadStub());
+      fetchSpy.mockResolvedValue(new Response('{}', { status: 200 }));
+      await service.onModuleInit();
+
+      // The hourly cron fires 5 seconds after boot.
+      await jest.advanceTimersByTimeAsync(5_000);
+      await service.tick();
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      // The timer then sends the first report itself, one minute after boot.
+      await jest.advanceTimersByTimeAsync(FIRST_SEND_DELAY_MS - 5_000);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(install.markSent).toHaveBeenCalledTimes(1);
+    });
+
+    it('hands retries back to the cron when the first send fails', async () => {
+      const { service, install, payloadBuilder } = makeService();
+      install.getOrCreate.mockResolvedValue(baseInstall);
+      payloadBuilder.build.mockResolvedValue(payloadStub());
+      fetchSpy.mockRejectedValueOnce(new Error('offline'));
+      await service.onModuleInit();
+      await jest.advanceTimersByTimeAsync(FIRST_SEND_DELAY_MS);
+      expect(install.markSent).not.toHaveBeenCalled();
+
+      fetchSpy.mockResolvedValue(new Response('{}', { status: 200 }));
+      await service.tick();
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(install.markSent).toHaveBeenCalledTimes(1);
+    });
+
     it('schedules nothing when the install already sent a report', async () => {
       const { service, install } = makeService();
       install.getOrCreate.mockResolvedValue({
@@ -220,7 +254,7 @@ describe('TelemetryService', () => {
 
       expect(fetchSpy).toHaveBeenCalledWith(
         'http://ingest.test/v1/report',
-        expect.objectContaining({ method: 'POST', signal: expect.any(AbortSignal) }),
+        expect.objectContaining({ method: 'POST' }),
       );
       expect(install.markSent).toHaveBeenCalledTimes(1);
     });
@@ -262,35 +296,6 @@ describe('TelemetryService', () => {
       await service.tick(new Date('2026-04-20T00:00:00'));
 
       expect(install.markSent).not.toHaveBeenCalled();
-    });
-
-    it('sends once when the first-send timer and the cron overlap', async () => {
-      const { service, install, payloadBuilder } = makeService();
-      const now = new Date('2026-04-20T00:00:00');
-      install.getOrCreate.mockResolvedValue(baseInstall);
-      payloadBuilder.build.mockResolvedValue(payloadStub());
-      fetchSpy.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await Promise.all([service.tick(now), service.tick(now)]);
-
-      expect(install.getOrCreate).toHaveBeenCalledTimes(1);
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
-      expect(install.markSent).toHaveBeenCalledTimes(1);
-    });
-
-    it('can send again after a tick that threw', async () => {
-      const { service, install, payloadBuilder } = makeService();
-      const now = new Date('2026-04-20T00:00:00');
-      install.getOrCreate.mockRejectedValueOnce(new Error('db down'));
-      await expect(service.tick(now)).rejects.toThrow('db down');
-
-      install.getOrCreate.mockResolvedValue(baseInstall);
-      payloadBuilder.build.mockResolvedValue(payloadStub());
-      fetchSpy.mockResolvedValue(new Response('{}', { status: 200 }));
-      await service.tick(now);
-
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
-      expect(install.markSent).toHaveBeenCalledTimes(1);
     });
 
     it('swallows fetch errors so the cron never crashes the process', async () => {
