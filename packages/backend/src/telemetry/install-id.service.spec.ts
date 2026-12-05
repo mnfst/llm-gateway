@@ -77,37 +77,19 @@ describe('InstallIdService', () => {
       await expect(service.getOrCreate()).rejects.toThrow(/missing after upsert/);
     });
 
-    it('inserts first_send_at within the next 24h (jitter)', async () => {
+    it('inserts a row that has never sent, with no first-send delay stored', async () => {
       findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(rowTemplate);
-      const before = Date.now();
 
       await service.getOrCreate();
 
-      const inserted = values.mock.calls[0]?.[0] as { first_send_at: string };
-      expect(inserted.first_send_at).toBeDefined();
-      const fsa = new Date(inserted.first_send_at).getTime();
-      expect(fsa).toBeGreaterThanOrEqual(before);
-      expect(fsa).toBeLessThanOrEqual(Date.now() + 24 * 60 * 60 * 1000);
-    });
-
-    it('picks a different first_send_at on successive calls (jitter is random)', async () => {
-      // Two fresh services that each insert — the first_send_at values
-      // should differ because Math.random is seeded per-call. A regression
-      // that always returned `Date.now()` would make them equal.
-      findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(rowTemplate);
-      await service.getOrCreate();
-      const first = (values.mock.calls[0]?.[0] as { first_send_at: string }).first_send_at;
-
-      values.mockClear();
-      findOne.mockReset();
-      findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(rowTemplate);
-      // Force a different Math.random bucket so the test is deterministic.
-      const spy = jest.spyOn(Math, 'random').mockReturnValue(0.999);
-      await service.getOrCreate();
-      const second = (values.mock.calls[0]?.[0] as { first_send_at: string }).first_send_at;
-      spy.mockRestore();
-
-      expect(second).not.toBe(first);
+      const inserted = values.mock.calls[0]?.[0] as {
+        id: string;
+        first_send_at: string | null;
+        last_sent_at: string | null;
+      };
+      expect(inserted.id).toBe(SINGLETON_ID);
+      expect(inserted.first_send_at).toBeNull();
+      expect(inserted.last_sent_at).toBeNull();
     });
   });
 

@@ -651,10 +651,13 @@ raw IPs.
 **Opt-out**: `MANIFEST_TELEMETRY_DISABLED=1`. Also auto-disabled when
 `NODE_ENV !== 'production'` so dev instances never report.
 
-**Cadence**: `@Cron(CronExpression.EVERY_HOUR)` fires once an hour but
-short-circuits unless the last send was ≥24h ago (and the first-send jitter
-window has elapsed). Hourly tick + timestamp check beats a daily cron
-because it survives restarts without missing windows.
+**Cadence**: an install that has never reported sends its first report one
+minute after boot (a one-off timer in `TelemetryService`), so short-lived
+installs are still counted. After that, `@Cron(CronExpression.EVERY_HOUR)`
+fires once an hour but short-circuits unless the last send was ≥24h ago.
+Hourly tick + timestamp check beats a daily cron because it survives
+restarts without missing windows. `install_metadata.first_send_at` is a
+legacy column: it is no longer written or read.
 
 **Extending the payload**: bump `TELEMETRY_SCHEMA_VERSION` and add fields
 additively — the ingest (peacock-backend) rejects unknown `schema_version`

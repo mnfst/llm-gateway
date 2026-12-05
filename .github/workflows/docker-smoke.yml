@@ -28,6 +28,13 @@ on:
 permissions:
   contents: read
 
+# These jobs boot real production stacks on fresh databases. Without the
+# opt-out, each one would send a telemetry report a minute after boot and be
+# counted as a new install. Compose reads this from the shell before `.env`,
+# so it reaches every `docker compose up` below, install.sh included.
+env:
+  MANIFEST_TELEMETRY_DISABLED: "1"
+
 jobs:
   smoke:
     name: Compose smoke test (read-only)
