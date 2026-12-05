@@ -802,5 +802,89 @@ describe('AgentEnabledProvidersController', () => {
       expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
       expect(tier.fallback_routes).toHaveLength(2);
     });
+
+    it('bypasses conflict check and deletes access when force=true even with active primary and fallback routes', async () => {
+      const overrideRoute = { provider: 'openai', authType: 'api_key' as const, model: 'gpt-4o' };
+      const fallbackRoutes = [
+        { provider: 'openai', authType: 'api_key' as const, model: 'gpt-4o-mini' },
+      ];
+      const tier: Partial<TierAssignment> = {
+        tier: 'standard',
+        override_route: overrideRoute,
+        auto_assigned_route: null,
+        fallback_routes: fallbackRoutes,
+      };
+      const { controller, tenantProviderRepo, tierRepo, enabledProviderRepo, providerService } =
+        makeController({
+          tenantProviderRepo: {
+            findOne: jest.fn().mockResolvedValue({
+              id: PROVIDER_ID,
+              tenant_id: TENANT_ID,
+              provider: 'openai',
+              auth_type: 'api_key',
+              label: 'Default',
+              cached_models: [{ id: 'gpt-4o' }],
+            } as Partial<TenantProvider>),
+          },
+          tierRepo: {
+            find: jest.fn().mockResolvedValue([tier]),
+          },
+        });
+
+      const result = await controller.disable(ctx, 'my-agent', PROVIDER_ID, 'true');
+
+      expect(result).toEqual({ ok: true });
+      expect(tenantProviderRepo.findOne).not.toHaveBeenCalled();
+      expect(tierRepo.find).not.toHaveBeenCalled();
+      expect(enabledProviderRepo.delete).toHaveBeenCalledWith({
+        agent_id: AGENT_ID,
+        tenant_provider_id: PROVIDER_ID,
+      });
+      expect(providerService.recalculateTiers).toHaveBeenCalledWith(AGENT_ID, TENANT_ID);
+      expect(tier.override_route).toEqual(overrideRoute);
+      expect(tier.fallback_routes).toEqual(fallbackRoutes);
+    });
+
+    it.each(['false', '1', ''])('still throws conflict when force=%j', async (forceValue) => {
+      const tier: Partial<TierAssignment> = {
+        tier: 'standard',
+        override_route: { provider: 'openai', authType: 'api_key', model: 'gpt-4o' },
+        auto_assigned_route: null,
+        fallback_routes: null,
+      };
+      const { controller, enabledProviderRepo, providerService } = makeController({
+        tenantProviderRepo: {
+          findOne: jest.fn().mockResolvedValue({
+            id: PROVIDER_ID,
+            tenant_id: TENANT_ID,
+            provider: 'openai',
+            auth_type: 'api_key',
+            label: 'Default',
+            cached_models: [{ id: 'gpt-4o' }],
+          } as Partial<TenantProvider>),
+        },
+        tierRepo: {
+          find: jest.fn().mockResolvedValue([tier]),
+        },
+      });
+
+      await expect(controller.disable(ctx, 'my-agent', PROVIDER_ID, forceValue)).rejects.toThrow(
+        /assigned to this harness/,
+      );
+
+      expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
+      expect(providerService.recalculateTiers).not.toHaveBeenCalled();
+    });
+
+    it('still throws 404 when agent not found even if force=true', async () => {
+      const { controller, enabledProviderRepo } = makeController({
+        agentRepo: { findOne: jest.fn().mockResolvedValue(null) },
+      });
+
+      await expect(controller.disable(ctx, 'missing', PROVIDER_ID, 'true')).rejects.toBeInstanceOf(
+        HttpException,
+      );
+      expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
+    });
   });
 });
