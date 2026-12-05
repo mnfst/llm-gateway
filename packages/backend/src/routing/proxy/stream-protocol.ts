@@ -1,5 +1,6 @@
 import type { EventSourceMessage } from 'eventsource-parser';
 import { TRANSPORT_NETWORK_HTTP_STATUS, TRANSPORT_TIMEOUT_HTTP_STATUS } from 'manifest-shared';
+import { ANTHROPIC_ERROR_TYPE_BY_STATUS } from './anthropic-messages-adapter';
 import type { ProviderWireFormat } from './proxy-types';
 
 export type StreamFailureReason =
@@ -64,7 +65,13 @@ function nestedRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-function providerError(event: ParsedEvent): StreamFailure {
+// Anthropic stream `error` events carry a typed error (e.g. overloaded_error)
+// but no HTTP status, so derive the status from the type.
+const ANTHROPIC_STATUS_BY_ERROR_TYPE: Record<string, number> = Object.fromEntries(
+  Object.entries(ANTHROPIC_ERROR_TYPE_BY_STATUS).map(([status, type]) => [type, Number(status)]),
+);
+
+function providerError(event: ParsedEvent, protocol: ProviderWireFormat): StreamFailure {
   const error = nestedRecord(event.data?.error);
   const response = nestedRecord(event.data?.response);
   const responseError = nestedRecord(response?.error);
@@ -78,7 +85,16 @@ function providerError(event: ParsedEvent): StreamFailure {
     (candidate): candidate is string =>
       typeof candidate === 'string' && candidate.trim().length > 0,
   );
-  const statusCandidates = [error?.status, responseError?.status, event.data?.status];
+  const anthropicStatus =
+    protocol === 'anthropic_messages' && typeof error?.type === 'string'
+      ? ANTHROPIC_STATUS_BY_ERROR_TYPE[error.type]
+      : undefined;
+  const statusCandidates = [
+    error?.status,
+    responseError?.status,
+    event.data?.status,
+    anthropicStatus,
+  ];
   const status = statusCandidates.find(
     (candidate): candidate is number =>
       typeof candidate === 'number' &&
@@ -118,12 +134,12 @@ export class StreamProtocolObserver {
 
     const parsed = parseEvent(event);
     if (parsed.type === 'error' || parsed.data?.error) {
-      throw providerError(parsed);
+      throw providerError(parsed, this.protocol);
     }
 
     if (this.protocol === 'openai_responses') {
       if (parsed.type === 'response.failed') {
-        throw providerError(parsed);
+        throw providerError(parsed, this.protocol);
       }
       if (parsed.type === 'response.completed' || parsed.type === 'response.incomplete') {
         this.completed = true;
