@@ -310,8 +310,9 @@ describe('TelemetryService', () => {
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       expect(install.markSent).toHaveBeenCalledTimes(1);
 
-      // The request settled, so a later tick is free to send again.
-      await service.tick(now);
+      // The request settled, so the next daily report goes out as usual.
+      install.getOrCreate.mockResolvedValue({ ...baseInstall, last_sent_at: now.toISOString() });
+      await service.tick(new Date(now.getTime() + 25 * 60 * 60 * 1000));
       expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
 
