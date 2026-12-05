@@ -2,4 +2,4 @@
 "manifest": patch
 ---
 
-Send the first anonymous telemetry report one minute after a self-hosted install first boots, instead of at a random time in the first 24 hours
+A self-hosted install that has not reported yet sends its first anonymous telemetry report one minute after it starts, instead of at a random time in its first 24 hours

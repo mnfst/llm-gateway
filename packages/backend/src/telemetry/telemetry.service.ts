@@ -33,6 +33,12 @@ export class TelemetryService implements OnModuleInit, OnModuleDestroy {
   private readonly config: TelemetryConfig = buildTelemetryConfig();
   /** Set while the first send is scheduled; the cron skips until it has fired. */
   private firstSendTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * True while a POST is in flight, so a slow first send and the next cron
+   * tick cannot both report. It only wraps the request, which always settles
+   * (fetch times out on its own), so it cannot stay set.
+   */
+  private posting = false;
 
   constructor(
     private readonly installIds: InstallIdService,
@@ -68,7 +74,14 @@ export class TelemetryService implements OnModuleInit, OnModuleDestroy {
       install.install_id,
       this.config.manifestVersion,
     );
-    const ok = await this.postPayload(payload);
+    if (this.posting) return;
+    this.posting = true;
+    let ok = false;
+    try {
+      ok = await this.postPayload(payload);
+    } finally {
+      this.posting = false;
+    }
     if (ok) await this.installIds.markSent(now);
   }
 

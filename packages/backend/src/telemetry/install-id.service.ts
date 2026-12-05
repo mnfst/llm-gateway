@@ -26,10 +26,9 @@ export class InstallIdService {
       .values({
         id: SINGLETON_ID,
         install_id: randomUUID(),
-        // No longer used: the first report goes out a minute after boot
-        // (see TelemetryService). The column stays for rows written by
-        // older versions.
-        first_send_at: null,
+        // `first_send_at` is left out on purpose. It is a legacy column: the
+        // first report now goes out a minute after boot (see
+        // TelemetryService), and only rows from older versions carry a value.
         last_sent_at: null,
       })
       .orIgnore()

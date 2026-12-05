@@ -652,9 +652,9 @@ raw IPs.
 `NODE_ENV !== 'production'` so dev instances never report.
 
 **Cadence**: an install that has never reported sends its first report one
-minute after boot (a one-off timer in `TelemetryService`), so short-lived
-installs are still counted. The cron stands down while that timer is
-pending. After that, `@Cron(CronExpression.EVERY_HOUR)`
+minute after boot (a one-off timer in `TelemetryService`, armed again on
+each boot until a report goes through), so short-lived installs are still
+counted. The cron stands down while that timer is pending. After that, `@Cron(CronExpression.EVERY_HOUR)`
 fires once an hour but short-circuits unless the last send was ≥24h ago.
 Hourly tick + timestamp check beats a daily cron because it survives
 restarts without missing windows. `install_metadata.first_send_at` is a

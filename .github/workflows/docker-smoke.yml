@@ -35,7 +35,7 @@ permissions:
 # from the shell before `.env`, so it reaches every `docker compose up` below,
 # install.sh included.
 env:
-  TELEMETRY_ENDPOINT: "http://127.0.0.1:9/v1/report"
+  TELEMETRY_ENDPOINT: "http://127.0.0.1:38002/v1/report"
 
 jobs:
   smoke:

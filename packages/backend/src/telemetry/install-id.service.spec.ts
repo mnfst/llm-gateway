@@ -77,19 +77,15 @@ describe('InstallIdService', () => {
       await expect(service.getOrCreate()).rejects.toThrow(/missing after upsert/);
     });
 
-    it('inserts a row that has never sent, with no first-send delay stored', async () => {
+    it('inserts a row that has never sent and leaves the legacy first_send_at alone', async () => {
       findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(rowTemplate);
 
       await service.getOrCreate();
 
-      const inserted = values.mock.calls[0]?.[0] as {
-        id: string;
-        first_send_at: string | null;
-        last_sent_at: string | null;
-      };
+      const inserted = values.mock.calls[0]?.[0] as Record<string, unknown>;
       expect(inserted.id).toBe(SINGLETON_ID);
-      expect(inserted.first_send_at).toBeNull();
       expect(inserted.last_sent_at).toBeNull();
+      expect(inserted).not.toHaveProperty('first_send_at');
     });
   });
 

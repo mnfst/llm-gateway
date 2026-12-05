@@ -298,6 +298,23 @@ describe('TelemetryService', () => {
       expect(install.markSent).not.toHaveBeenCalled();
     });
 
+    it('sends once when a second tick starts while the first request is in flight', async () => {
+      const { service, install, payloadBuilder } = makeService();
+      const now = new Date('2026-04-20T00:00:00');
+      install.getOrCreate.mockResolvedValue(baseInstall);
+      payloadBuilder.build.mockResolvedValue(payloadStub());
+      fetchSpy.mockResolvedValue(new Response('{}', { status: 200 }));
+
+      await Promise.all([service.tick(now), service.tick(now)]);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(install.markSent).toHaveBeenCalledTimes(1);
+
+      // The request settled, so a later tick is free to send again.
+      await service.tick(now);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
     it('swallows fetch errors so the cron never crashes the process', async () => {
       const { service, install, payloadBuilder } = makeService();
       install.getOrCreate.mockResolvedValue(baseInstall);

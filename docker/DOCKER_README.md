@@ -451,8 +451,8 @@ read the file from your own mirror, set `MODEL_DEPRECATIONS_URL`.
 ## Anonymous usage telemetry
 
 Manifest sends a small anonymous usage report once per 24h so the maintainers
-can see how the project is being used. The first report is sent about a
-minute after the first start. Aggregates only — no prompts, no
+can see how the project is being used. An install that has not reported yet
+sends its first report about a minute after it starts. Aggregates only — no prompts, no
 message contents, no API keys, nothing that identifies a user. The report is
 a random install UUID (generated once, no PII), the Manifest version, and
 aggregate counters grouped by provider, routing tier, auth type, agent
