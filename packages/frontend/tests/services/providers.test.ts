@@ -754,6 +754,18 @@ describe('PROVIDERS', () => {
     expect(nous.models).toEqual([]);
   });
 
+  it('IteraCompute is an API-key gateway provider with dynamic models', () => {
+    const ic = PROVIDERS.find((p) => p.id === 'iteracompute')!;
+    expect(ic).toBeDefined();
+    expect(ic.name).toBe('IteraCompute');
+    expect(ic.supportsSubscription).toBeUndefined();
+    expect(ic.subscriptionOnly).toBeUndefined();
+    expect(ic.keyPlaceholder).toBe('IteraCompute API key');
+    expect(ic.minKeyLength).toBe(10);
+    expect(ic.models).toEqual([]);
+    expect(getRoutingProviderApiKeyUrl('iteracompute')).toBe('https://iteracompute.com/api-keys');
+  });
+
   it('Kilo is an API-key gateway provider with dynamic models', () => {
     const kilo = PROVIDERS.find((p) => p.id === 'kilo')!;
     expect(kilo).toBeDefined();
