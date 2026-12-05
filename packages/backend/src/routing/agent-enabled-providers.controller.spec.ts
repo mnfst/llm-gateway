@@ -881,9 +881,11 @@ describe('AgentEnabledProvidersController', () => {
         agentRepo: { findOne: jest.fn().mockResolvedValue(null) },
       });
 
-      await expect(controller.disable(ctx, 'missing', PROVIDER_ID, 'true')).rejects.toBeInstanceOf(
-        HttpException,
-      );
+      const error = await controller
+        .disable(ctx, 'missing', PROVIDER_ID, 'true')
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(HttpException);
+      expect((error as HttpException).getStatus()).toBe(404);
       expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
     });
   });
