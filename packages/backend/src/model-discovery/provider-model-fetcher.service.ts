@@ -59,6 +59,7 @@ const XIAOMI_TOKEN_PLAN_MODELS_URL = `${getXiaomiTokenPlanBaseUrl()}/v1/models`;
 const QWEN_TOKEN_PLAN_MODELS_URL =
   'https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/models';
 const QWEN_TOKEN_PLAN_CONTEXT_WINDOW = 991000;
+const ITERACOMPUTE_MODELS_URL = 'https://api.iteracompute.com/v1/models';
 const KILO_GATEWAY_BASE = 'https://api.kilo.ai/api/gateway';
 const FIREWORKS_MODELS_URL = 'https://api.fireworks.ai/v1/accounts/fireworks/models';
 const HUGGING_FACE_MODELS_URL = 'https://router.huggingface.co/v1/models';
@@ -691,6 +692,93 @@ function parseOpenRouter(body: unknown, provider: string): DiscoveredModel[] {
     });
 }
 
+interface IteraComputeModelEntry {
+  id?: string;
+  context_window?: number | null;
+  max_output_tokens?: number | null;
+  reasoning?: {
+    supported?: boolean;
+  } | null;
+  pricing?: {
+    input?: string | number | null;
+    cached_input?: string | number | null;
+    cache_write?: string | number | null;
+    output?: string | number | null;
+  } | null;
+  model_disclosure?: {
+    request_contract?: {
+      gateway_endpoints?: string[];
+    } | null;
+    model_parameters?: {
+      limits?: {
+        context_tokens?: number | null;
+      } | null;
+      features?: {
+        tools?: boolean;
+        reasoning?: boolean;
+        vision?: boolean;
+      } | null;
+    } | null;
+  } | null;
+}
+
+function parseIteraComputeRate(raw: string | number | null | undefined): number | undefined {
+  if (raw == null) return undefined;
+  if (typeof raw === 'string' && raw.trim().length === 0) return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+function parseIteraCompute(body: unknown, provider: string): DiscoveredModel[] {
+  const data = (body as { data?: unknown[] })?.data;
+  if (!Array.isArray(data)) return [];
+  const results: DiscoveredModel[] = [];
+  for (const m of data) {
+    const entry = m as IteraComputeModelEntry;
+    if (typeof entry.id !== 'string' || entry.id.length === 0) continue;
+    const endpoints = entry.model_disclosure?.request_contract?.gateway_endpoints;
+    if (
+      Array.isArray(endpoints) &&
+      endpoints.length > 0 &&
+      !endpoints.includes('/v1/chat/completions')
+    ) {
+      continue;
+    }
+    const inputPerMillion = parseIteraComputeRate(entry.pricing?.input);
+    const outputPerMillion = parseIteraComputeRate(entry.pricing?.output);
+    if (inputPerMillion === undefined || outputPerMillion === undefined || outputPerMillion <= 0) {
+      continue;
+    }
+    const cacheReadPerMillion = parseIteraComputeRate(entry.pricing?.cached_input);
+    const cacheWritePerMillion = parseIteraComputeRate(entry.pricing?.cache_write);
+    const features = entry.model_disclosure?.model_parameters?.features;
+    const contextWindow =
+      entry.context_window ??
+      entry.model_disclosure?.model_parameters?.limits?.context_tokens ??
+      DEFAULT_CONTEXT_WINDOW;
+    results.push({
+      id: entry.id,
+      displayName: entry.id,
+      provider,
+      contextWindow,
+      inputPricePerToken: inputPerMillion / 1_000_000,
+      outputPricePerToken: outputPerMillion / 1_000_000,
+      ...(cacheReadPerMillion !== undefined && {
+        cacheReadPricePerToken: cacheReadPerMillion / 1_000_000,
+      }),
+      ...(cacheWritePerMillion !== undefined && {
+        cacheWritePricePerToken: cacheWritePerMillion / 1_000_000,
+      }),
+      capabilityReasoning: Boolean(entry.reasoning?.supported || features?.reasoning),
+      capabilityCode: Boolean(features?.tools),
+      inputModalities: features?.vision ? ['text', 'image'] : ['text'],
+      outputModalities: ['text'],
+      qualityScore: 3,
+    });
+  }
+  return results;
+}
+
 interface KiloModelEntry {
   id: string;
   name?: string;
@@ -959,6 +1047,11 @@ export const PROVIDER_CONFIGS: Record<string, FetcherConfig> = {
     endpoint: FIREWORKS_MODELS_URL,
     buildHeaders: bearerHeaders,
     parse: parseFireworks,
+  },
+  iteracompute: {
+    endpoint: ITERACOMPUTE_MODELS_URL,
+    buildHeaders: bearerHeaders,
+    parse: parseIteraCompute,
   },
   kilo: {
     endpoint: `${KILO_GATEWAY_BASE}/models`,
