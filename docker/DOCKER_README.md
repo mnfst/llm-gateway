@@ -451,14 +451,18 @@ read the file from your own mirror, set `MODEL_DEPRECATIONS_URL`.
 ## Anonymous usage telemetry
 
 Manifest sends a small anonymous usage report once per 24h so the maintainers
-can see how the project is being used. Aggregates only — no prompts, no
+can see how the project is being used. An install that has not reported yet
+sends its first report about a minute after it starts. Aggregates only — no prompts, no
 message contents, no API keys, nothing that identifies a user. The report is
 a random install UUID (generated once, no PII), the Manifest version, and
 aggregate counters grouped by provider, routing tier, auth type, agent
 platform, OS, and arch.
 
 To disable, set `MANIFEST_TELEMETRY_DISABLED=1` in your `.env` file and
-restart the container. The full field list is published at
+restart the container. Set it before the first start if you want no report
+at all: with the installer, run it as
+`MANIFEST_TELEMETRY_DISABLED=1 bash install.sh`; with `docker run`, add
+`-e MANIFEST_TELEMETRY_DISABLED=1`. The full field list is published at
 [manifest.build/llm-gateway/docs/self-hosted#telemetry](https://manifest.build/llm-gateway/docs/self-hosted/#telemetry).
 
 ## Autofix privacy and instance identity

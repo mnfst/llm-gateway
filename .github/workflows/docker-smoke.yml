@@ -28,6 +28,15 @@ on:
 permissions:
   contents: read
 
+# These jobs boot real production stacks on fresh databases. Each one would
+# send a telemetry report a minute after boot and be counted as a new install.
+# Telemetry stays on, so the jobs still cover its boot path, but the report
+# goes to a closed local port instead of the real ingest. Compose reads this
+# from the shell before `.env`, so it reaches every `docker compose up` below,
+# install.sh included.
+env:
+  TELEMETRY_ENDPOINT: "http://127.0.0.1:38002/v1/report"
+
 jobs:
   smoke:
     name: Compose smoke test (read-only)

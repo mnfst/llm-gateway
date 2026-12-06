@@ -26,7 +26,9 @@ export class InstallIdService {
       .values({
         id: SINGLETON_ID,
         install_id: randomUUID(),
-        first_send_at: this.computeFirstSendAt(),
+        // `first_send_at` is left out on purpose. It is a legacy column: the
+        // first report now goes out a minute after boot (see
+        // TelemetryService), and only rows from older versions carry a value.
         last_sent_at: null,
       })
       .orIgnore()
@@ -39,14 +41,5 @@ export class InstallIdService {
 
   async markSent(now: Date): Promise<void> {
     await this.repo.update(SINGLETON_ID, { last_sent_at: now.toISOString() });
-  }
-
-  /**
-   * Random 0–24h offset on first boot. Prevents a fleet of installs booted
-   * via a rolling upgrade from all hitting the ingest at the same minute.
-   */
-  private computeFirstSendAt(): string {
-    const jitterMs = Math.floor(Math.random() * 24 * 60 * 60 * 1000);
-    return new Date(Date.now() + jitterMs).toISOString();
   }
 }
