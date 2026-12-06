@@ -460,7 +460,9 @@ platform, OS, and arch.
 
 To disable, set `MANIFEST_TELEMETRY_DISABLED=1` in your `.env` file and
 restart the container. Set it before the first start if you want no report
-at all. The full field list is published at
+at all: with the installer, run it as
+`MANIFEST_TELEMETRY_DISABLED=1 bash install.sh`; with `docker run`, add
+`-e MANIFEST_TELEMETRY_DISABLED=1`. The full field list is published at
 [manifest.build/llm-gateway/docs/self-hosted#telemetry](https://manifest.build/llm-gateway/docs/self-hosted/#telemetry).
 
 ## Autofix privacy and instance identity

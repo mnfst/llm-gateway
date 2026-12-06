@@ -316,6 +316,41 @@ describe('TelemetryService', () => {
       expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
 
+    it('sends once when a second tick starts before the first has recorded its send', async () => {
+      const { service, install, payloadBuilder } = makeService();
+      const now = new Date('2026-04-20T00:00:00');
+      install.getOrCreate.mockResolvedValue(baseInstall);
+      payloadBuilder.build.mockResolvedValue(payloadStub());
+      fetchSpy.mockResolvedValue(new Response('{}', { status: 200 }));
+      let recorded!: () => void;
+      install.markSent.mockReturnValue(new Promise<void>((resolve) => (recorded = resolve)));
+
+      const first = service.tick(now);
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(install.markSent).toHaveBeenCalledTimes(1);
+
+      // The request is over but `last_sent_at` is not written yet.
+      await service.tick(now);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      recorded();
+      await first;
+    });
+
+    it('lets the next tick through after a tick that threw', async () => {
+      const { service, install, payloadBuilder } = makeService();
+      install.getOrCreate.mockRejectedValueOnce(new Error('db down'));
+      await expect(service.tick(new Date('2026-04-20T00:00:00'))).rejects.toThrow('db down');
+
+      install.getOrCreate.mockResolvedValue(baseInstall);
+      payloadBuilder.build.mockResolvedValue(payloadStub());
+      fetchSpy.mockResolvedValue(new Response('{}', { status: 200 }));
+      await service.tick(new Date('2026-04-20T01:00:00'));
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
     it('swallows fetch errors so the cron never crashes the process', async () => {
       const { service, install, payloadBuilder } = makeService();
       install.getOrCreate.mockResolvedValue(baseInstall);

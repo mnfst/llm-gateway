@@ -21,7 +21,7 @@ export const FIRST_SEND_DELAY_MS = 60 * 1000;
  *
  * An install that has never reported does not wait for the cron: a one-off
  * timer sends its first report a minute after boot, so an install that only
- * runs for an hour is still counted. While that timer is pending the cron
+ * runs for a few minutes is still counted. While that timer is pending the cron
  * stands down, so the first report never leaves earlier than a minute after
  * boot and is not sent twice. Installs that already reported keep their 24h
  * schedule, which also keeps them clear of the ingest's one-report-per-23h
@@ -34,11 +34,11 @@ export class TelemetryService implements OnModuleInit, OnModuleDestroy {
   /** Set while the first send is scheduled; the cron skips until it has fired. */
   private firstSendTimer: ReturnType<typeof setTimeout> | null = null;
   /**
-   * True while a POST is in flight, so a slow first send and the next cron
-   * tick cannot both report. It only wraps the request, which always settles
-   * (fetch times out on its own), so it cannot stay set.
+   * True while a tick is running, so the first send and a cron tick that
+   * overlap cannot both report. It covers the whole tick, down to the write of
+   * `last_sent_at`: a tick that starts later reads the row after that write.
    */
-  private posting = false;
+  private sending = false;
 
   constructor(
     private readonly installIds: InstallIdService,
@@ -55,7 +55,12 @@ export class TelemetryService implements OnModuleInit, OnModuleDestroy {
       `Anonymous usage telemetry is enabled. Install ID: ${install.install_id}. ` +
         `To disable: set MANIFEST_TELEMETRY_DISABLED=1. What we send: ${TELEMETRY_DOCS_URL}`,
     );
-    if (!install.last_sent_at) this.scheduleFirstSend();
+    if (!install.last_sent_at) {
+      this.logger.log(
+        'This install has not reported yet: the first report is sent in about a minute.',
+      );
+      this.scheduleFirstSend();
+    }
   }
 
   onModuleDestroy(): void {
@@ -67,22 +72,20 @@ export class TelemetryService implements OnModuleInit, OnModuleDestroy {
   async tick(now: Date = new Date()): Promise<void> {
     if (!this.config.enabled || this.firstSendTimer) return;
 
-    const install = await this.installIds.getOrCreate();
-    if (!this.shouldSend(install.last_sent_at, now)) return;
-
-    const payload = await this.payloadBuilder.build(
-      install.install_id,
-      this.config.manifestVersion,
-    );
-    if (this.posting) return;
-    this.posting = true;
-    let ok = false;
+    if (this.sending) return;
+    this.sending = true;
     try {
-      ok = await this.postPayload(payload);
+      const install = await this.installIds.getOrCreate();
+      if (!this.shouldSend(install.last_sent_at, now)) return;
+
+      const payload = await this.payloadBuilder.build(
+        install.install_id,
+        this.config.manifestVersion,
+      );
+      if (await this.postPayload(payload)) await this.installIds.markSent(now);
     } finally {
-      this.posting = false;
+      this.sending = false;
     }
-    if (ok) await this.installIds.markSent(now);
   }
 
   /**
