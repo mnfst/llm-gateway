@@ -3492,6 +3492,62 @@ describe('ProxyController', () => {
       expect(res.end).toHaveBeenCalled();
     });
 
+    it('should keep the Anthropic error type when a native messages stream reports overload', async () => {
+      proxyService.proxyRequest.mockResolvedValue({
+        forward: {
+          response: new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                const encoder = new TextEncoder();
+                controller.enqueue(
+                  encoder.encode(
+                    'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":10}}}\n\n',
+                  ),
+                );
+                controller.enqueue(
+                  encoder.encode(
+                    'event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n',
+                  ),
+                );
+                controller.close();
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+          ),
+          isGoogle: false,
+          isAnthropic: true,
+          isChatGpt: false,
+        },
+        meta: {
+          tier: 'standard',
+          model: 'claude-sonnet-4',
+          provider: 'Anthropic',
+          confidence: 0.8,
+        },
+      });
+
+      (providerClient as Record<string, jest.Mock>).createAnthropicStreamTransformer = jest
+        .fn()
+        .mockReturnValue(jest.fn(() => null));
+
+      const req = mockRequest({
+        model: 'claude-sonnet-4',
+        max_tokens: 64,
+        messages: [{ role: 'user', content: 'hi' }],
+        stream: true,
+      });
+      const { res, written } = mockResponse();
+
+      await controller.messages(req as never, res as never);
+
+      const payload = written.join('');
+      expect(payload).toContain('event: error');
+      expect(payload).toContain('"type":"overloaded_error"');
+      expect(payload).not.toContain('"type":"api_error"');
+      expect(payload).toContain('Overloaded');
+      expect(res.end).toHaveBeenCalled();
+    });
+
     it('should not call res.end when headers sent and writableEnded is true', async () => {
       proxyService.proxyRequest.mockResolvedValue({
         forward: {

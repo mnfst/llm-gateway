@@ -61,6 +61,7 @@ import type {
   StartProviderAttempt,
 } from './proxy-types';
 import { ResponsesSseError } from './chatgpt-adapter';
+import { ANTHROPIC_ERROR_TYPE_BY_STATUS } from './anthropic-messages-adapter';
 import { redactInlineImageDataUrls } from './inline-image-redaction';
 import { scrubSecrets } from '../../common/utils/secret-scrub';
 import { openAiModelId, subscriptionOpenAiModelId } from './openai-model-id';
@@ -871,7 +872,10 @@ export class ProxyController {
       res.write(
         `event: error\ndata: ${JSON.stringify({
           type: 'error',
-          error: { type: 'api_error', message: streamError.message },
+          error: {
+            type: ANTHROPIC_ERROR_TYPE_BY_STATUS[streamError.status] ?? 'api_error',
+            message: streamError.message,
+          },
         })}\n\n`,
       );
     } else if (apiMode === 'responses') {

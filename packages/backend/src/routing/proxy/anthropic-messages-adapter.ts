@@ -800,7 +800,7 @@ function buildMessageStartEvent(state: StreamState, data: JsonRecord): string {
   });
 }
 
-const ANTHROPIC_ERROR_TYPE_BY_STATUS: Record<number, string> = {
+export const ANTHROPIC_ERROR_TYPE_BY_STATUS: Record<number, string> = {
   400: 'invalid_request_error',
   401: 'authentication_error',
   403: 'permission_error',

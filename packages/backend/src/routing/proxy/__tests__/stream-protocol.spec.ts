@@ -90,6 +90,17 @@ describe('StreamProtocolObserver', () => {
     ).toThrow(expect.objectContaining({ message: 'overloaded' }));
   });
 
+  it.each([
+    ['overloaded_error', 529],
+    ['rate_limit_error', 429],
+    ['invalid_request_error', 400],
+  ])('maps Anthropic %s stream errors to HTTP %i', (type, status) => {
+    const observer = new StreamProtocolObserver('anthropic_messages');
+    expect(() =>
+      observer.observe(event({ type: 'error', error: { type, message: 'Overloaded' } }, 'error')),
+    ).toThrow(expect.objectContaining({ reason: 'upstream_error', status, message: 'Overloaded' }));
+  });
+
   it.each(['google_generate_content', 'google_code_assist'] as const)(
     'treats clean EOF as terminal for %s without marking a provider outcome',
     (protocol) => {
