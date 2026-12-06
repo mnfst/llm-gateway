@@ -37,7 +37,7 @@ function fakeStripe(
     price?: { unit_amount: number | null; currency: string; interval?: string };
     customers?: Record<string, object>;
     subscriptions?: Record<string, Array<{ id: string; status: string }>>;
-    cards?: Record<string, Array<{ id: string }>>;
+    methods?: Record<string, Array<{ id: string; type: string; created: number }>>;
   } = {},
 ) {
   const price = options.price ?? { unit_amount: 1900, currency: 'usd', interval: 'month' };
@@ -65,10 +65,8 @@ function fakeStripe(
             default_source: null,
           },
       ),
-    },
-    paymentMethods: {
-      list: jest.fn(async ({ customer }: { customer: string }) => ({
-        data: options.cards?.[customer] ?? [],
+      listPaymentMethods: jest.fn(async (customer: string) => ({
+        data: options.methods?.[customer] ?? [],
       })),
     },
     subscriptions: {
@@ -159,6 +157,7 @@ describe('planSubscriptionTransfer', () => {
       {
         action: 'create',
         row: row(),
+        payment: 'customer default',
         params: {
           customer: 'cus_1',
           items: [{ price: 'price_pro' }],
@@ -231,7 +230,7 @@ describe('planSubscriptionTransfer', () => {
     ]);
   });
 
-  it('uses the only card when the customer has no default, and skips otherwise', async () => {
+  it('uses the newest card when the customer has no default, and skips otherwise', async () => {
     const noDefault = (id: string) => ({
       id,
       invoice_settings: { default_payment_method: null },
@@ -242,23 +241,71 @@ describe('planSubscriptionTransfer', () => {
         cus_one: noDefault('cus_one'),
         cus_none: noDefault('cus_none'),
         cus_two: noDefault('cus_two'),
+        cus_link: noDefault('cus_link'),
         cus_src: { id: 'cus_src', invoice_settings: null, default_source: 'card_1' },
       },
-      cards: { cus_one: [{ id: 'pm_only' }], cus_two: [{ id: 'pm_a' }, { id: 'pm_b' }] },
+      methods: {
+        cus_one: [{ id: 'pm_only', type: 'card', created: 1 }],
+        cus_two: [
+          { id: 'pm_old', type: 'card', created: 1 },
+          { id: 'pm_link', type: 'link', created: 9 },
+          { id: 'pm_new', type: 'card', created: 5 },
+        ],
+        cus_link: [{ id: 'pm_l', type: 'link', created: 1 }],
+      },
     });
     const plan = await planSubscriptionTransfer(
       stripe,
-      ['cus_one', 'cus_none', 'cus_two', 'cus_src'].map((customerId) => row({ customerId })),
+      ['cus_one', 'cus_none', 'cus_two', 'cus_link', 'cus_src'].map((customerId) =>
+        row({ customerId }),
+      ),
       'price_pro',
       NOW,
     );
 
-    const [one, none, two, src] = plan.decisions;
-    expect(one).toMatchObject({ action: 'create', params: { default_payment_method: 'pm_only' } });
-    expect(none).toMatchObject({ reason: 'the customer has no card on the Buddyweb account' });
-    expect(two).toMatchObject({ reason: 'the customer has several cards and no default one' });
-    expect(src.action).toBe('create');
+    const [one, none, two, link, src] = plan.decisions;
+    expect(one).toMatchObject({
+      action: 'create',
+      payment: 'card pm_only',
+      params: { default_payment_method: 'pm_only' },
+    });
+    expect(none).toMatchObject({
+      reason: 'the customer has no payment method on the Buddyweb account',
+    });
+    expect(two).toMatchObject({
+      action: 'create',
+      payment: 'newest of 2 cards, pm_new',
+      params: { default_payment_method: 'pm_new' },
+    });
+    expect(link).toMatchObject({ reason: 'no card on the Buddyweb account, only: link pm_l' });
+    expect(src).toMatchObject({ action: 'create', payment: 'customer default' });
     expect(src.action === 'create' && src.params.default_payment_method).toBeUndefined();
+    expect(stripe.customers.listPaymentMethods).toHaveBeenCalledWith('cus_one', { limit: 20 });
+  });
+
+  it('charges the newest Link payment method only when allowed', async () => {
+    const stripe = fakeStripe({
+      customers: {
+        cus_link: { id: 'cus_link', invoice_settings: null, default_source: null },
+      },
+      methods: {
+        cus_link: [
+          { id: 'pm_link_old', type: 'link', created: 1 },
+          { id: 'pm_link_new', type: 'link', created: 2 },
+        ],
+      },
+    });
+    const rows = [row({ customerId: 'cus_link' })];
+    const refused = await planSubscriptionTransfer(stripe, rows, 'price_pro', NOW);
+    expect(refused.decisions[0]).toMatchObject({ action: 'skip' });
+    const allowed = await planSubscriptionTransfer(stripe, rows, 'price_pro', NOW, {
+      allowLink: true,
+    });
+    expect(allowed.decisions[0]).toMatchObject({
+      action: 'create',
+      payment: 'link pm_link_new',
+      params: { default_payment_method: 'pm_link_new' },
+    });
   });
 
   it('reports an account without a display name and uses the current time by default', async () => {
@@ -284,14 +331,21 @@ describe('describeSubscriptionTransfer', () => {
         decisions: [
           { action: 'create', row: row(), params: { customer: 'cus_1' } },
           { action: 'skip', row: row({ customerId: 'cus_2' }), reason: 'status is canceled' },
+          {
+            action: 'create',
+            row: row({ customerId: 'cus_3' }),
+            params: { customer: 'cus_3' },
+            payment: 'card pm_1',
+          },
         ],
       }),
     ).toEqual([
       'Buddyweb account: acct_buddyweb (no display name)',
       'Pro price: 19.00 usd per month, no tax added',
-      '  CREATE a@example.com cus_1: first charge on 2026-12-05 08:56 UTC (was sub_old1)',
+      '  CREATE a@example.com cus_1: first charge on 2026-12-05 08:56 UTC (was sub_old1), pays with customer default',
       '  SKIP   a@example.com cus_2: status is canceled',
-      '1 to create, 1 skipped',
+      '  CREATE a@example.com cus_3: first charge on 2026-12-05 08:56 UTC (was sub_old1), pays with card pm_1',
+      '2 to create, 1 skipped',
     ]);
   });
 });
