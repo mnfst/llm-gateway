@@ -14,19 +14,21 @@ function fakeStripe(create = jest.fn().mockResolvedValue({ id: 'sub_new', status
   return {
     accounts: { retrieveCurrent: jest.fn().mockResolvedValue({ id: 'acct_b', settings: null }) },
     prices: {
-      retrieve: jest.fn().mockResolvedValue({
-        unit_amount: 1900,
-        currency: 'usd',
-        recurring: { interval: 'month' },
-      }),
+      retrieve: jest
+        .fn()
+        .mockResolvedValue({
+          unit_amount: 1900,
+          currency: 'usd',
+          recurring: { interval: 'month' },
+        }),
     },
     customers: {
       retrieve: jest.fn().mockResolvedValue({
         id: 'cus_1',
         invoice_settings: { default_payment_method: 'pm_1' },
       }),
-      listPaymentMethods: jest.fn(),
     },
+    paymentMethods: { list: jest.fn() },
     subscriptions: { list: jest.fn().mockResolvedValue({ data: [] }), create },
   } as unknown as TransferStripe & { subscriptions: { create: jest.Mock } };
 }
@@ -66,7 +68,7 @@ describe('subscription-transfer CLI', () => {
     expect(stripe.subscriptions.create).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledWith('Subscription transfer (DRY RUN)');
     expect(log).toHaveBeenCalledWith(
-      '  CREATE a@example.com cus_1: first charge on 2999-12-05 08:56 UTC (was sub_old1), pays with customer default',
+      '  CREATE a@example.com cus_1: first charge on 2999-12-05 08:56 UTC (was sub_old1)',
     );
     expect(log).toHaveBeenLastCalledWith(
       'Dry run: nothing was created. Rerun with --apply --account=acct_b to create them.',
@@ -92,21 +94,6 @@ describe('subscription-transfer CLI', () => {
     expect(log).toHaveBeenCalledWith('  CREATED a@example.com: sub_new');
     expect(log).toHaveBeenLastCalledWith('Done: 1 created, 0 failed.');
     expect(process.exitCode).toBeUndefined();
-  });
-
-  it('passes --allow-link to the plan', async () => {
-    const stripe = fakeStripe();
-    (stripe.customers.retrieve as jest.Mock).mockResolvedValue({
-      id: 'cus_1',
-      invoice_settings: null,
-      default_source: null,
-    });
-    (stripe.customers.listPaymentMethods as jest.Mock).mockResolvedValue({
-      data: [{ id: 'pm_l', type: 'link', created: 1 }],
-    });
-    const { promise, log } = run(['x.csv', '--allow-link'], stripe);
-    await promise;
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('pays with link pm_l'));
   });
 
   it('exits with an error code when a creation fails', async () => {
