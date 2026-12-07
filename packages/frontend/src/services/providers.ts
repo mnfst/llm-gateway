@@ -497,7 +497,7 @@ const PROVIDER_UI: Record<string, ProviderUIOverlay> = {
   },
   edenai: {
     initial: 'EA',
-    subtitle: 'One key, 700+ models (EU)',
+    subtitle: 'One key, many vendors',
     models: [],
   },
 };

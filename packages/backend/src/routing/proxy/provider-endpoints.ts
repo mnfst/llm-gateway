@@ -287,8 +287,8 @@ export const PROVIDER_ENDPOINTS: Record<string, ProviderEndpoint> = {
     format: 'openai',
     ...openaiStreamUsage,
   },
-  // Eden AI — EU-based, OpenAI-compatible gateway. Chat completions live at
-  // /v3/chat/completions (not /v1); models use `provider/model` ids.
+  // Eden AI, an OpenAI-compatible gateway. Chat completions live at
+  // /v3/chat/completions (not /v1); a model id is what GET /v3/models returns.
   edenai: {
     baseUrl: 'https://api.edenai.run',
     buildHeaders: openaiHeaders,
