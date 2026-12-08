@@ -90,7 +90,7 @@ describe('chatgpt-adapter', () => {
       };
       const req = toResponsesRequest(body, 'gpt-5');
       expect(req.tools).toEqual([
-        { type: 'function', name: 'add', parameters: { type: 'object' } },
+        { type: 'function', name: 'add', parameters: { type: 'object' }, strict: false },
       ]);
     });
 
@@ -252,6 +252,7 @@ describe('chatgpt-adapter', () => {
             properties: { code: { type: 'string' } },
             required: ['code'],
           },
+          strict: false,
         },
       ]);
 
