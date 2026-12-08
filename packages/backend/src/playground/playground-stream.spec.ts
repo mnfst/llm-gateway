@@ -59,6 +59,42 @@ describe('consumeProviderStream', () => {
     expect(result.totalMs).toBeGreaterThanOrEqual(0);
   });
 
+  it.each([
+    ['an OpenAI error chunk', 'data: {"error":{"message":"overloaded"}}\n\n'],
+    [
+      'an unterminated named error event',
+      'event: error\ndata: {"type":"error","error":{"message":"overloaded"}}',
+    ],
+  ])('rejects on %s after partial content', async (_name, errorEvent) => {
+    const deltas: string[] = [];
+    await expect(
+      consumeProviderStream(
+        sseStream(['data: {"choices":[{"delta":{"content":"ho"}}]}\n\n', errorEvent]),
+        OPENAI,
+        'm',
+        providerClientStub(),
+        (t) => deltas.push(t),
+        Date.now(),
+      ),
+    ).rejects.toThrow('overloaded');
+    expect(deltas).toEqual(['ho']);
+  });
+
+  it('rejects on a Responses response.failed event', async () => {
+    await expect(
+      consumeProviderStream(
+        sseStream([
+          'event: response.failed\ndata: {"response":{"error":{"message":"server_error"}}}\n\n',
+        ]),
+        { isGoogle: false, isAnthropic: false, isChatGpt: true },
+        'm',
+        providerClientStub({ createChatGptStreamTransformer: jest.fn(() => () => null) }),
+        () => undefined,
+        Date.now(),
+      ),
+    ).rejects.toThrow('server_error');
+  });
+
   it('returns ttftMs=null and totalMs from "now" when nothing streamed', async () => {
     const startedAt = Date.now() - 50;
     const result = await consumeProviderStream(
