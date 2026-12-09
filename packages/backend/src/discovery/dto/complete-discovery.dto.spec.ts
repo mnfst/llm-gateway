@@ -14,9 +14,13 @@ describe('CompleteDiscoveryDto', () => {
         name: 'Jane Doe',
         email: 'jane@example.com',
         projectType: 'ai_agent',
-        companySize: '21-100',
+        companySize: '11-100',
       }),
     ).toHaveLength(0);
+  });
+
+  it.each(['1', '2-10', '11-100'])('accepts the company size %s', (companySize) => {
+    expect(validate({ companySize })).toHaveLength(0);
   });
 
   it('accepts an empty payload for Skip', () => {

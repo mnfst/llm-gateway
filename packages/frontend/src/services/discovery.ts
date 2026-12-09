@@ -38,8 +38,9 @@ export const PROJECT_TYPE_OPTIONS: DiscoveryOption[] = [
 
 export const COMPANY_SIZE_OPTIONS: DiscoveryOption[] = [
   { label: "I'm not using Manifest for work", value: 'not_for_work' },
-  { label: '1–20', value: '1-20' },
-  { label: '21–100', value: '21-100' },
+  { label: 'Just me', value: '1' },
+  { label: '2–10', value: '2-10' },
+  { label: '11–100', value: '11-100' },
   { label: '101–500', value: '101-500' },
   { label: '501–1,000', value: '501-1000' },
   { label: '1,000+', value: '1000+' },
