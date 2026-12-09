@@ -648,11 +648,13 @@ User-facing spec: https://manifest.build/llm-gateway/docs/self-hosted/#telemetry
 message contents, model names, custom provider URLs, OAuth client IDs,
 raw IPs.
 
-**The discovery survey is linked to the report.** When telemetry is on, the
-one-time self-hosted discovery form (`discovery/`) forwards the same
-`install_id` with the answers a person typed in, so Peacock can read them next
-to that install's usage. With telemetry off the survey goes out without it.
-The form says so above its fields.
+**The discovery survey is separate from the report.** The list above is what
+the telemetry payload never carries. The one-time self-hosted discovery form
+(`discovery/`) is a different, optional submission that holds what a person
+typed in, an email included when they give one. When telemetry is on, it also
+carries the report's `install_id`, so Peacock can read the answers next to that
+install's usage. With telemetry off it goes out without the id. The form says
+so above its fields.
 
 **Opt-out**: `MANIFEST_TELEMETRY_DISABLED=1`. Also auto-disabled when
 `NODE_ENV !== 'production'` so dev instances never report.
