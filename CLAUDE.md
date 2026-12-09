@@ -426,7 +426,7 @@ Every resource belongs to a tenant; users only authenticate and (optionally) app
 | GET/PATCH                 | `/api/v1/billing/*`                                                                             | Session/API Key                           | Billing status, light `plan` endpoint, email preferences (Stripe)                                                                                                                                                                                 |
 | GET/POST                  | `/api/v1/autofix/status` / `.../enable-all`                                                     | Session/API Key                           | Workspace Autofix coverage + API-only fleet enable (no dashboard caller)                                                                                                                                                                          |
 | GET                       | `/api/v1/overview/autofix-*`                                                                    | Session/API Key                           | Autofix analytics (stats, timeseries, per-agent/provider/model)                                                                                                                                                                                   |
-| POST                      | `/api/v1/discovery/complete`                                                                    | Session/API Key                           | Best-effort self-hosted discovery submission forwarded to Peacock                                                                                                                                                                                 |
+| POST                      | `/api/v1/discovery/complete`                                                                    | Session/API Key                           | Best-effort self-hosted discovery submission forwarded to Peacock, with the telemetry `install_id` when telemetry is on                                                                                                                           |
 | GET/POST/DELETE           | `/api/v1/internal/error-pages*`                                                                 | Public (`x-internal-secret` header)       | Custom error-page config (Peacock CMS push API)                                                                                                                                                                                                   |
 | GET                       | `/api/v1/internal/crm-metrics*`                                                                 | Public (`x-internal-secret` header)       | **Cloud only.** Autofix-healed user cohort, pivot waitlist claims, and corporate signups, for the outreach CRM (`CRM_METRICS_SECRET`)                                                                                                             |
 | GET/PUT/DELETE            | `/api/v1/agents/:agentName/enabled-providers*`                                                  | Session/API Key                           | Per-agent provider enable/disable + impact preview                                                                                                                                                                                                |
@@ -647,6 +647,12 @@ User-facing spec: https://manifest.build/llm-gateway/docs/self-hosted/#telemetry
 **Explicitly never sent**: tenant/user IDs, emails, API keys, prompts,
 message contents, model names, custom provider URLs, OAuth client IDs,
 raw IPs.
+
+**The discovery survey is linked to the report.** When telemetry is on, the
+one-time self-hosted discovery form (`discovery/`) forwards the same
+`install_id` with the answers a person typed in, so Peacock can read them next
+to that install's usage. With telemetry off the survey goes out without it.
+The form says so above its fields.
 
 **Opt-out**: `MANIFEST_TELEMETRY_DISABLED=1`. Also auto-disabled when
 `NODE_ENV !== 'production'` so dev instances never report.

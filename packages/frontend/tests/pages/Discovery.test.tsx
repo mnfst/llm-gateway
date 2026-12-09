@@ -125,6 +125,8 @@ describe('Discovery page', () => {
     expect(screen.getByRole('button', { name: 'How big is your company?' })).toBeDefined();
     expect(screen.getByText('Continue')).toBeDefined();
     expect(screen.getByText('Skip')).toBeDefined();
+    // Says up front that the answers are linked to the anonymous usage report.
+    expect(screen.getByText(/we link your answers to it/)).toBeDefined();
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
