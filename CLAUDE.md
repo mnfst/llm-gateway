@@ -641,6 +641,21 @@ send one aggregate usage report per 24h to `TELEMETRY_ENDPOINT` (default
   `{command, ok, duration_ms, agent_runtime?, at}`. Same
   `MANIFEST_TELEMETRY_DISABLED=1` opt-out.
 - Runtime: `platform` (`process.platform`), `arch` (`process.arch`)
+- Depth fields, built by `DepthAggregatesService` and sent as one group (all
+  or none: if a query fails the group is left out, never filled with zeros):
+  `deployment` (hosting platform read from the markers it sets, a name from
+  `DEPLOYMENTS` in `deployment.ts`: `railway`, `kubernetes`, `docker`, `bare`…;
+  never a marker's value), `users_total` / `users_active_24h` (accounts, and
+  accounts whose agents routed a request in the window), `latency_ms_p50` /
+  `latency_ms_p95` (successful requests; `null` when there were none),
+  `requests_by_outcome` (`success` / `fallback` / `healed` / `failed` /
+  `pending` / `cancelled`, in Peacock's classification order),
+  `errors_by_origin` (whitelisted to `ERROR_ORIGINS`; NULL → `"unknown"`,
+  anything else → `"other"`), `features_in_use`
+  (counts from config tables: fallback routes, header tiers, specificity and
+  complexity routing, Autofix, recording, spend alerts and limits, custom
+  providers, provider and subscription connections, email provider).
+  Peacock tells a report that carries the group by `deployment`.
 
 User-facing spec: https://manifest.build/llm-gateway/docs/self-hosted/#telemetry
 
@@ -668,9 +683,12 @@ Hourly tick + timestamp check beats a daily cron because it survives
 restarts without missing windows. `install_metadata.first_send_at` is a
 legacy column: it is no longer written or read.
 
-**Extending the payload**: bump `TELEMETRY_SCHEMA_VERSION` and add fields
-additively — the ingest (peacock-backend) rejects unknown `schema_version`
-values with 400, so downgrades stay safe.
+**Extending the payload**: add optional fields and keep `schema_version: 1`
+(a receiver feature-detects on presence). The ingest (peacock-backend)
+rejects unknown fields and any other `schema_version` with 400, so the field
+must be accepted there, with a plausibility bound, and deployed before the
+Manifest release that sends it. Fields added together should travel together,
+so Peacock can tell which reports carry them.
 
 ## Error Monitoring (Sentry, opt-in)
 

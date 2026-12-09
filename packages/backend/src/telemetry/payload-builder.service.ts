@@ -9,8 +9,10 @@ import { AgentMessage } from '../entities/agent-message.entity';
 import { ManifestRequest } from '../entities/request.entity';
 import { sqlIsFailedStatus } from '../analytics/services/query-helpers';
 import { CLI_KEY_NAME } from '../auth/cli-auth.service';
-import type { TelemetryPayloadV1 } from './dto/telemetry-payload';
+import type { TelemetryReport } from './dto/telemetry-payload';
 import { TELEMETRY_SCHEMA_VERSION } from './telemetry.config';
+import { bucketsToRecord, type BucketRow } from './buckets';
+import { DepthAggregatesService } from './depth-aggregates.service';
 
 const TIER_WHITELIST: ReadonlySet<string> = new Set<string>([...TIER_SLOTS, ...ALL_TIERS]);
 const AUTH_TYPE_WHITELIST: ReadonlySet<string> = new Set<string>(AUTH_TYPES);
@@ -72,11 +74,6 @@ interface ProviderAggregateRow {
   cost: string | null;
 }
 
-interface BucketRow {
-  bucket: string | null;
-  count: string;
-}
-
 interface TotalsRow {
   total: string;
   input_tokens: string | null;
@@ -102,9 +99,10 @@ export class PayloadBuilderService {
     private readonly requests: Repository<ManifestRequest>,
     @InjectRepository(ApiKey)
     private readonly apiKeys: Repository<ApiKey>,
+    private readonly depth: DepthAggregatesService,
   ) {}
 
-  async build(installId: string, manifestVersion: string): Promise<TelemetryPayloadV1> {
+  async build(installId: string, manifestVersion: string): Promise<TelemetryReport> {
     const [
       providerRows,
       tierRows,
@@ -116,6 +114,7 @@ export class PayloadBuilderService {
       errorClassRows,
       cliKeys,
       mcp,
+      depth,
     ] = await Promise.all([
       this.messagesByProvider(),
       this.messagesByBucket('routing_tier'),
@@ -127,6 +126,7 @@ export class PayloadBuilderService {
       this.failedRequestsByClass(),
       this.cliKeyCounts(),
       this.mcpAggregates(),
+      this.depth.build(),
     ]);
 
     return {
@@ -139,8 +139,8 @@ export class PayloadBuilderService {
       // shared enums. If a future write path inserts an unexpected string,
       // it collapses to `"other"` instead of leaking verbatim to the
       // telemetry endpoint.
-      messages_by_tier: this.bucketsToRecord(tierRows, 'unknown', TIER_WHITELIST),
-      messages_by_auth_type: this.bucketsToRecord(authRows, 'unknown', AUTH_TYPE_WHITELIST),
+      messages_by_tier: bucketsToRecord(tierRows, 'unknown', TIER_WHITELIST),
+      messages_by_auth_type: bucketsToRecord(authRows, 'unknown', AUTH_TYPE_WHITELIST),
       tokens_input_total: Number(totals.input_tokens ?? 0),
       tokens_output_total: Number(totals.output_tokens ?? 0),
       cost_usd_total: roundCents(Number(totals.cost ?? 0)),
@@ -149,9 +149,9 @@ export class PayloadBuilderService {
       errors_total: Number(requestCounts.failed ?? 0),
       // NULL error_class (unclassified failures) buckets under "unknown";
       // anything outside the shared taxonomy collapses to "other".
-      errors_by_class: this.bucketsToRecord(errorClassRows, 'unknown', ERROR_CLASS_WHITELIST),
+      errors_by_class: bucketsToRecord(errorClassRows, 'unknown', ERROR_CLASS_WHITELIST),
       agents_total: agentsTotal,
-      agents_by_platform: this.bucketsToRecord(agentPlatformRows, 'unknown'),
+      agents_by_platform: bucketsToRecord(agentPlatformRows, 'unknown'),
       cli_keys_total: cliKeys.total,
       cli_keys_active_7d: cliKeys.active7d,
       mcp_clients_total: mcp.clients_total,
@@ -161,6 +161,7 @@ export class PayloadBuilderService {
       mcp_clients_by_name: mcp.clients_by_name,
       platform: process.platform,
       arch: process.arch,
+      ...depth,
     };
   }
 
@@ -400,22 +401,6 @@ export class PayloadBuilderService {
     if (!provider) return 'unknown';
     const entry = PROVIDER_BY_ID_OR_ALIAS.get(provider.toLowerCase());
     return entry ? entry.id : 'custom';
-  }
-
-  private bucketsToRecord(
-    rows: BucketRow[],
-    nullLabel: string,
-    whitelist?: ReadonlySet<string>,
-  ): Record<string, number> {
-    const out: Record<string, number> = {};
-    for (const row of rows) {
-      let key = row.bucket ?? nullLabel;
-      if (whitelist && row.bucket !== null && !whitelist.has(row.bucket)) {
-        key = 'other';
-      }
-      out[key] = (out[key] ?? 0) + Number(row.count);
-    }
-    return out;
   }
 }
 

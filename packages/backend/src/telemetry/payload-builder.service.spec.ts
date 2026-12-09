@@ -4,6 +4,8 @@ import { Agent } from '../entities/agent.entity';
 import { ApiKey } from '../entities/api-key.entity';
 import { AgentMessage } from '../entities/agent-message.entity';
 import { ManifestRequest } from '../entities/request.entity';
+import { DepthAggregatesService } from './depth-aggregates.service';
+import type { TelemetryDepthFields } from './dto/telemetry-payload';
 import { PayloadBuilderService } from './payload-builder.service';
 
 interface ProviderRow {
@@ -61,6 +63,8 @@ interface MockData {
   mcpNames: McpNameRow[];
   /** When set, every raw OAuth query rejects with this error. */
   mcpQueryError: Error | undefined;
+  /** What the depth service returns: the whole group, or `{}` when it failed. */
+  depth: TelemetryDepthFields | Record<string, never>;
 }
 
 function defaultData(): MockData {
@@ -77,6 +81,7 @@ function defaultData(): MockData {
     mcpCounts: { clients: '0', consents: '0', tokens: '0', active_clients: '0' },
     mcpNames: [],
     mcpQueryError: undefined,
+    depth: {},
   };
 }
 
@@ -155,6 +160,7 @@ async function makeServiceWithRepo(partial: Partial<MockData>): Promise<MakeServ
       { provide: getRepositoryToken(Agent), useValue: agentsRepoMock },
       { provide: getRepositoryToken(ManifestRequest), useValue: requestsRepo },
       { provide: getRepositoryToken(ApiKey), useValue: apiKeysRepo },
+      { provide: DepthAggregatesService, useValue: { build: async () => data.depth } },
     ],
   }).compile();
 
@@ -176,6 +182,35 @@ describe('PayloadBuilderService', () => {
     expect(payload.manifest_version).toBe('5.47.0');
     expect(payload.platform).toBe(process.platform);
     expect(payload.arch).toBe(process.arch);
+  });
+
+  it('adds the depth fields to the report when they were built', async () => {
+    const depth: TelemetryDepthFields = {
+      deployment: 'docker',
+      users_total: 3,
+      users_active_24h: 1,
+      latency_ms_p50: 1200,
+      latency_ms_p95: 8000,
+      requests_by_outcome: { success: 8, fallback: 1, failed: 1 },
+      errors_by_origin: { provider: 1 },
+      features_in_use: { fallback_routes: 2 },
+    };
+    const service = await makeService({ depth });
+
+    const payload = await service.build('inst', '1.0.0');
+
+    expect(payload).toMatchObject(depth);
+    expect(payload.messages_total).toBe(0);
+  });
+
+  it('sends the v1 report without the depth group when it could not be built', async () => {
+    const service = await makeService({ depth: {} });
+
+    const payload = await service.build('inst', '1.0.0');
+
+    expect(payload).not.toHaveProperty('deployment');
+    expect(payload).not.toHaveProperty('features_in_use');
+    expect(payload.schema_version).toBe(1);
   });
 
   it('aggregates message counts and token totals across the 24h window', async () => {

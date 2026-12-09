@@ -100,3 +100,38 @@ export interface TelemetryPayloadV1 {
   platform: string;
   arch: string;
 }
+
+/**
+ * Depth fields, sent together (all or none) so the receiver can tell a report
+ * that carries them by `deployment`. Every value is an aggregate or a bucket
+ * name from a fixed list; no identifier, name or value typed by a user.
+ */
+export interface TelemetryDepthFields {
+  /** Hosting platform detected from its markers (`DEPLOYMENTS` in deployment.ts). */
+  deployment: string;
+  /** Accounts on the install (`user` rows). */
+  users_total: number;
+  /** Accounts whose agents routed at least one request in the window. */
+  users_active_24h: number;
+  /** Median duration of the window's successful requests in ms; null with none. */
+  latency_ms_p50: number | null;
+  /** 95th percentile of the same; null with none. */
+  latency_ms_p95: number | null;
+  /**
+   * Requests by how they ended: `success`, `fallback` (a fallback hop saved
+   * it), `healed` (Auto-fix saved it), `failed`, `pending`, `cancelled`.
+   */
+  requests_by_outcome: Record<string, number>;
+  /** Failed requests by `error_origin` (shared taxonomy; NULL → `"unknown"`). */
+  errors_by_origin: Record<string, number>;
+  /**
+   * Features set up, each a count from its config table: `fallback_routes`,
+   * `header_tiers`, `specificity_routing`, `complexity_routing`, `autofix`,
+   * `request_recording`, `spend_alerts`, `spend_limits`, `custom_providers`,
+   * `provider_connections`, `subscription_connections`, `email_provider`.
+   */
+  features_in_use: Record<string, number>;
+}
+
+/** What one daily report carries: the v1 payload plus, when built, the depth fields. */
+export type TelemetryReport = TelemetryPayloadV1 & Partial<TelemetryDepthFields>;
