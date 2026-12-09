@@ -64,9 +64,10 @@ const FEATURES_SQL = `
       WHERE ${LIVE_AGENT} AND ${HAS_FALLBACK('t.fallback_routes')})
     + (SELECT COUNT(*) FROM specificity_assignments s JOIN agents a ON a.id = s.agent_id
       WHERE ${LIVE_AGENT} AND s.is_active AND ${HAS_FALLBACK('s.fallback_routes')})
-    + (SELECT COUNT(*) FROM header_tiers h
-      WHERE h.enabled AND ${HAS_FALLBACK('h.fallback_routes')}) AS fallback_routes,
-    (SELECT COUNT(*) FROM header_tiers h WHERE h.enabled) AS header_tiers,
+    + (SELECT COUNT(*) FROM header_tiers h JOIN agents a ON a.id = h.agent_id
+      WHERE ${LIVE_AGENT} AND h.enabled AND ${HAS_FALLBACK('h.fallback_routes')}) AS fallback_routes,
+    (SELECT COUNT(*) FROM header_tiers h JOIN agents a ON a.id = h.agent_id
+      WHERE ${LIVE_AGENT} AND h.enabled) AS header_tiers,
     (SELECT COUNT(*) FROM specificity_assignments s JOIN agents a ON a.id = s.agent_id
       WHERE ${LIVE_AGENT} AND s.is_active) AS specificity_routing,
     (SELECT COUNT(*) FROM agents a

@@ -650,7 +650,8 @@ send one aggregate usage report per 24h to `TELEMETRY_ENDPOINT` (default
   `latency_ms_p95` (successful requests; `null` when there were none),
   `requests_by_outcome` (`success` / `fallback` / `healed` / `failed` /
   `pending` / `cancelled`, in Peacock's classification order),
-  `errors_by_origin` (whitelisted to `ERROR_ORIGINS`), `features_in_use`
+  `errors_by_origin` (whitelisted to `ERROR_ORIGINS`; NULL → `"unknown"`,
+  anything else → `"other"`), `features_in_use`
   (counts from config tables: fallback routes, header tiers, specificity and
   complexity routing, Autofix, recording, spend alerts and limits, custom
   providers, provider and subscription connections, email provider).
