@@ -54,7 +54,7 @@ describe('DiscoverySyncService', () => {
       name: 'Jane',
       email: 'jane@example.com',
       projectType: 'ai_agent',
-      companySize: '1-20',
+      companySize: '2-10',
     };
 
     await service.submit(submission);
@@ -70,11 +70,11 @@ describe('DiscoverySyncService', () => {
   it('links the survey to the install when telemetry is on', async () => {
     telemetry(true);
 
-    await service.submit({ email: 'jane@example.com', companySize: '1-20' });
+    await service.submit({ email: 'jane@example.com', companySize: '2-10' });
 
     expect(sentBody()).toEqual({
       email: 'jane@example.com',
-      companySize: '1-20',
+      companySize: '2-10',
       installId: INSTALL_ID,
     });
   });
