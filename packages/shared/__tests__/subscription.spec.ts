@@ -407,6 +407,8 @@ describe('getSubscriptionKnownModels', () => {
 
   it('returns the fixed model ids for moonshot Kimi Coding Plan', () => {
     expect(getSubscriptionKnownModels('moonshot')).toEqual([
+      'k3.1-pro',
+      'k3.1-pro-highspeed',
       'k3',
       'k3-256k',
       'kimi-for-coding',
@@ -589,6 +591,8 @@ describe('getSubscriptionCapabilities', () => {
       supportsBatching: false,
     });
     expect(caps?.modelContextWindows?.['k3']).toBe(1048576);
+    expect(caps?.modelContextWindows?.['k3.1-pro']).toBe(1048576);
+    expect(caps?.modelContextWindows?.['k3.1-pro-highspeed']).toBe(1048576);
     expect(caps?.modelContextWindows?.['k3-256k']).toBe(262144);
   });
 

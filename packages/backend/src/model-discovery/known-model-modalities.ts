@@ -49,6 +49,8 @@ const KNOWN_MODEL_MODALITIES: Readonly<Record<string, KnownCapabilities>> = {
   // Kimi Coding Plan has no /models endpoint and the subscription catalog is
   // curated, so no upstream source carries these modalities. Keys use the
   // wire-format ids the coding endpoint expects (k3, not kimi-k3).
+  'moonshot/k3.1-pro': TEXT_IMAGE_VIDEO_TOOLS,
+  'moonshot/k3.1-pro-highspeed': TEXT_IMAGE_VIDEO_TOOLS,
   'moonshot/k3': TEXT_IMAGE_VIDEO_TOOLS,
   'moonshot/k3-256k': TEXT_IMAGE_TOOLS,
   'moonshot/kimi-for-coding': TEXT_IMAGE_VIDEO_TOOLS,

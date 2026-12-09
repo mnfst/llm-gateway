@@ -38,6 +38,8 @@ describe('inferProviderFromModel', () => {
     ['moonshot-v1', 'moonshot'],
     ['k3', 'moonshot'],
     ['k3-256k', 'moonshot'],
+    ['k3.1-pro', 'moonshot'],
+    ['k3.1-pro-highspeed', 'moonshot'],
     ['kimi-for-coding', 'moonshot'],
     ['kimi-for-coding-highspeed', 'moonshot'],
     ['MiniMax-M2.5', 'minimax'],
@@ -90,7 +92,7 @@ describe('inferProviderFromModel', () => {
     expect(inferProviderFromModel('unknown-model')).toBeUndefined();
   });
 
-  it('matches only exact k3 or k3-<suffix>, not unrelated k3-prefixed ids', () => {
+  it('matches only the Kimi Coding Plan k3 ids, not unrelated k3-prefixed ids', () => {
     expect(inferProviderFromModel('k3pro')).toBeUndefined();
     expect(inferProviderFromModel('k30')).toBeUndefined();
     expect(inferProviderFromModel('k3.5-turbo')).toBeUndefined();
