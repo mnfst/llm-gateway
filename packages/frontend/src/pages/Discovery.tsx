@@ -122,6 +122,7 @@ const Discovery: Component = () => {
                 to learn about your experience and get your feedback. No newsletters or marketing
                 emails.
               </p>
+              <p>When this install sends its anonymous usage report, we link your answers to it.</p>
             </div>
           </aside>
           <div class="discovery-card__form">

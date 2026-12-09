@@ -1,24 +1,40 @@
 import { isSelfHosted } from '../common/utils/detect-self-hosted';
+import type { InstallIdService } from '../telemetry/install-id.service';
+import { buildTelemetryConfig } from '../telemetry/telemetry.config';
 import { DiscoverySyncService } from './discovery-sync.service';
 
 jest.mock('../common/utils/detect-self-hosted', () => ({
   isSelfHosted: jest.fn(),
 }));
+jest.mock('../telemetry/telemetry.config', () => ({
+  buildTelemetryConfig: jest.fn(),
+}));
 
 const mockIsSelfHosted = isSelfHosted as jest.MockedFunction<typeof isSelfHosted>;
+const mockTelemetryConfig = buildTelemetryConfig as jest.MockedFunction<
+  typeof buildTelemetryConfig
+>;
+const INSTALL_ID = '11111111-1111-4111-8111-111111111111';
 
 describe('DiscoverySyncService', () => {
   const originalNodeEnv = process.env['NODE_ENV'];
   const originalDiscoveryEndpoint = process.env['DISCOVERY_ENDPOINT'];
   let service: DiscoverySyncService;
   let fetchSpy: jest.SpyInstance;
+  let getOrCreate: jest.Mock;
+
+  const telemetry = (enabled: boolean) =>
+    mockTelemetryConfig.mockReturnValue({ enabled, endpoint: 'x', manifestVersion: '6.0.0' });
+  const sentBody = () => JSON.parse(fetchSpy.mock.calls[0][1].body as string);
 
   beforeEach(() => {
     process.env['NODE_ENV'] = 'production';
     delete process.env['DISCOVERY_ENDPOINT'];
     mockIsSelfHosted.mockReturnValue(true);
+    telemetry(false);
+    getOrCreate = jest.fn().mockResolvedValue({ install_id: INSTALL_ID });
     fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true } as Response);
-    service = new DiscoverySyncService();
+    service = new DiscoverySyncService({ getOrCreate } as unknown as InstallIdService);
   });
 
   afterEach(() => {
@@ -49,6 +65,34 @@ describe('DiscoverySyncService', () => {
       body: JSON.stringify(submission),
       signal: expect.any(AbortSignal),
     });
+  });
+
+  it('links the survey to the install when telemetry is on', async () => {
+    telemetry(true);
+
+    await service.submit({ email: 'jane@example.com', companySize: '1-20' });
+
+    expect(sentBody()).toEqual({
+      email: 'jane@example.com',
+      companySize: '1-20',
+      installId: INSTALL_ID,
+    });
+  });
+
+  it('sends the survey unlinked when telemetry is off', async () => {
+    await service.submit({ email: 'jane@example.com' });
+
+    expect(getOrCreate).not.toHaveBeenCalled();
+    expect(sentBody()).toEqual({ email: 'jane@example.com' });
+  });
+
+  it('still sends the survey when the install id cannot be read', async () => {
+    telemetry(true);
+    getOrCreate.mockRejectedValueOnce(new Error('db down'));
+
+    await service.submit({ email: 'jane@example.com' });
+
+    expect(sentBody()).toEqual({ email: 'jane@example.com' });
   });
 
   it('supports a local endpoint override for end-to-end testing', async () => {
