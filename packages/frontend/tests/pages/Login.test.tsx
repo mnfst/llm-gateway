@@ -34,8 +34,10 @@ vi.mock('../../src/services/toast-store.js', () => ({
 }));
 
 const mockCheckSocialProviders = vi.fn().mockResolvedValue([]);
+const mockCheckSignupsEnabled = vi.fn().mockResolvedValue(true);
 vi.mock('../../src/services/setup-status.js', () => ({
   checkSocialProviders: (...args: unknown[]) => mockCheckSocialProviders(...args),
+  checkSignupsEnabled: (...args: unknown[]) => mockCheckSignupsEnabled(...args),
 }));
 
 import Login from '../../src/pages/Login';
@@ -48,6 +50,7 @@ describe('Login', () => {
     mockLocationSearch = '';
     mockSignInEmail.mockResolvedValue({});
     mockCheckSocialProviders.mockResolvedValue([]);
+    mockCheckSignupsEnabled.mockResolvedValue(true);
     localStorage.clear();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
   });
@@ -93,6 +96,22 @@ describe('Login', () => {
   it('has link to register', () => {
     render(() => <Login />);
     expect(screen.getByText('Sign up')).toBeDefined();
+  });
+
+  it('hides the register link when sign-ups are closed', async () => {
+    mockCheckSignupsEnabled.mockResolvedValue(false);
+    render(() => <Login />);
+    await vi.waitFor(() => {
+      expect(screen.queryByText('Sign up')).toBeNull();
+    });
+  });
+
+  it('explains a social sign-up refused because sign-ups are closed', async () => {
+    mockSearchParams = { error: 'SIGNUPS_DISABLED' };
+    const { container } = render(() => <Login />);
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain('Sign-ups are closed on this Manifest instance');
+    });
   });
 
   it('preserves the query string on the register link', () => {

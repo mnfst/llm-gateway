@@ -267,6 +267,36 @@ describe('SetupService', () => {
     });
   });
 
+  describe('isSignupsEnabled', () => {
+    const saved = { signups: process.env['SIGNUPS_ENABLED'], mode: process.env['MANIFEST_MODE'] };
+
+    afterEach(() => {
+      for (const [key, value] of [
+        ['SIGNUPS_ENABLED', saved.signups],
+        ['MANIFEST_MODE', saved.mode],
+      ] as const) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    });
+
+    it('follows SIGNUPS_ENABLED', () => {
+      process.env['SIGNUPS_ENABLED'] = 'false';
+      expect(service.isSignupsEnabled()).toBe(false);
+      process.env['SIGNUPS_ENABLED'] = 'true';
+      process.env['MANIFEST_MODE'] = 'selfhosted';
+      expect(service.isSignupsEnabled()).toBe(true);
+    });
+
+    it('defaults to closed on self-hosted and open on cloud', () => {
+      delete process.env['SIGNUPS_ENABLED'];
+      process.env['MANIFEST_MODE'] = 'selfhosted';
+      expect(service.isSignupsEnabled()).toBe(false);
+      process.env['MANIFEST_MODE'] = 'cloud';
+      expect(service.isSignupsEnabled()).toBe(true);
+    });
+  });
+
   describe('isMcpEnabled', () => {
     const envKeys = ['BETTER_AUTH_URL', 'MCP_ENABLED'];
     let savedEnv: Record<string, string | undefined>;

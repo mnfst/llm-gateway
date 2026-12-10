@@ -5,6 +5,7 @@ import { OLLAMA_HOST } from '../common/constants/ollama';
 import { getContainerHostAlias, isSelfHosted } from '../common/utils/detect-self-hosted';
 import { isEmailConfigured } from '../notifications/services/email-providers/send-email';
 import { mcpAvailability } from '../auth/mcp-availability';
+import { signupsEnabled } from '../auth/signup-policy';
 
 /**
  * Postgres advisory lock key reserved for the first-run setup wizard.
@@ -71,6 +72,15 @@ export class SetupService {
    */
   isMcpEnabled(): boolean {
     return mcpAvailability().enabled;
+  }
+
+  /**
+   * Returns true when new accounts may register — `SIGNUPS_ENABLED`, or the
+   * mode default (open on Cloud, closed on self-hosted). The login page hides
+   * its "Sign up" link when false; Better Auth enforces it either way.
+   */
+  isSignupsEnabled(): boolean {
+    return signupsEnabled();
   }
 
   /**

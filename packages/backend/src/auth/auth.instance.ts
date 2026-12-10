@@ -1,4 +1,5 @@
 import { betterAuth } from 'better-auth';
+import { APIError } from 'better-auth/api';
 import type { Auth } from 'better-auth';
 import { jwt } from 'better-auth/plugins';
 import { cimd } from '@better-auth/cimd';
@@ -21,6 +22,7 @@ import {
 import { fetchClientMetadataResource } from './cimd-client-metadata-fetch';
 import { authOriginFromEnv, mcpAvailability } from './mcp-availability';
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE, MCP_SCOPES } from './mcp-scopes';
+import { canCreateUser, signupsEnabled, SIGNUPS_DISABLED_MESSAGE } from './signup-policy';
 
 const port = process.env['PORT'] ?? '3001';
 const isDev = (process.env['NODE_ENV'] ?? '') !== 'production';
@@ -142,6 +144,22 @@ function createDatabaseConnection() {
 }
 
 const database = createDatabaseConnection();
+
+/**
+ * Closed sign-ups are enforced on the user insert itself, so email sign-up,
+ * first-time OAuth login and any later path are refused alike. Better Auth's
+ * own `emailAndPassword.disableSignUp` would also refuse the setup wizard's
+ * `signUpEmail()` call, which creates the first admin. The OAuth callback
+ * turns the thrown code into `/login?error=SIGNUPS_DISABLED`.
+ *
+ * The policy is read per call, not at import: this module loads before Nest's
+ * ConfigModule copies `.env` into `process.env`, so a `MANIFEST_MODE` or
+ * `SIGNUPS_ENABLED` set only in `.env` would otherwise be missed.
+ */
+async function guardUserCreation(): Promise<void> {
+  if (await canCreateUser(database, signupsEnabled())) return;
+  throw new APIError('FORBIDDEN', { code: 'SIGNUPS_DISABLED', message: SIGNUPS_DISABLED_MESSAGE });
+}
 
 const betterAuthSecret = process.env['BETTER_AUTH_SECRET'] ?? '';
 const nodeEnv = process.env['NODE_ENV'] ?? '';
@@ -334,6 +352,9 @@ const pluginAuth = betterAuth({
       enabled: !!(process.env['DISCORD_CLIENT_ID'] && process.env['DISCORD_CLIENT_SECRET']),
       scope: ['identify', 'email'],
     },
+  },
+  databaseHooks: {
+    user: { create: { before: guardUserCreation } },
   },
   trustedOrigins: buildTrustedOrigins(),
 });

@@ -17,6 +17,7 @@ export class SetupController {
     localLlmHost: string;
     emailConfigured: boolean;
     mcpEnabled: boolean;
+    signupsEnabled: boolean;
   }> {
     const selfHosted = this.setupService.isSelfHosted();
     const ollamaAvailable = selfHosted ? await this.setupService.isOllamaAvailable() : false;
@@ -28,6 +29,7 @@ export class SetupController {
       localLlmHost: this.setupService.getLocalLlmHost(),
       emailConfigured: this.setupService.isEmailConfigured(),
       mcpEnabled: this.setupService.isMcpEnabled(),
+      signupsEnabled: this.setupService.isSignupsEnabled(),
     };
   }
 

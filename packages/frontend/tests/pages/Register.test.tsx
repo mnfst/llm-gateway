@@ -8,9 +8,11 @@ const mockSubscriptionUpgrade = vi.fn().mockResolvedValue({});
 const mockGetBillingStatus = vi.fn().mockResolvedValue({ enabled: false, plan: 'free' });
 const mockCheckIsSelfHosted = vi.fn().mockResolvedValue(false);
 const mockCheckSocialProviders = vi.fn().mockResolvedValue([]);
+const mockCheckSignupsEnabled = vi.fn().mockResolvedValue(true);
 const mockNavigate = vi.fn();
 const mockToastError = vi.fn();
 let mockLocationSearch = '';
+let mockSessionUser: { id: string; name: string; email: string } | null = null;
 let mockSearchParams: Record<string, string | undefined> = {};
 
 vi.mock('@solidjs/router', () => ({
@@ -32,7 +34,7 @@ vi.mock('@solidjs/meta', () => ({
 vi.mock('../../src/services/auth-client.js', () => ({
   authClient: {
     useSession: () => () => ({
-      data: { user: { id: 'u1', name: 'Test User', email: 'test@test.com' } },
+      data: mockSessionUser ? { user: mockSessionUser } : null,
       isPending: false,
     }),
     signUp: { email: (...args: unknown[]) => mockSignUpEmail(...args) },
@@ -57,6 +59,7 @@ vi.mock('../../src/services/toast-store.js', () => ({
 vi.mock('../../src/services/setup-status.js', () => ({
   checkSocialProviders: (...args: unknown[]) => mockCheckSocialProviders(...args),
   checkIsSelfHosted: (...args: unknown[]) => mockCheckIsSelfHosted(...args),
+  checkSignupsEnabled: (...args: unknown[]) => mockCheckSignupsEnabled(...args),
 }));
 
 import Register from '../../src/pages/Register';
@@ -71,9 +74,42 @@ describe('Register', () => {
     mockGetBillingStatus.mockResolvedValue({ enabled: false, plan: 'free' });
     mockCheckIsSelfHosted.mockResolvedValue(false);
     mockCheckSocialProviders.mockResolvedValue([]);
+    mockCheckSignupsEnabled.mockResolvedValue(true);
+    mockSessionUser = { id: 'u1', name: 'Test User', email: 'test@test.com' };
     mockLocationSearch = '';
     mockSearchParams = {};
     localStorage.clear();
+  });
+
+  it('replaces the form with a notice when sign-ups are closed', async () => {
+    mockCheckSignupsEnabled.mockResolvedValue(false);
+    mockLocationSearch = '?redirect=%2Fupgrade';
+    render(() => <Register />);
+    await vi.waitFor(() => {
+      expect(screen.getByText('Sign-ups are closed')).toBeDefined();
+    });
+    expect(screen.queryByText('Create account')).toBeNull();
+    expect(screen.getByText('Sign in').getAttribute('href')).toBe('/login?redirect=%2Fupgrade');
+  });
+
+  it('keeps the plan step reachable when sign-ups are closed', async () => {
+    mockCheckSignupsEnabled.mockResolvedValue(false);
+    mockSearchParams = { step: 'plan' };
+    render(() => <Register />);
+    await vi.waitFor(() => {
+      expect(screen.getByText('Choose your plan')).toBeDefined();
+    });
+    expect(screen.queryByText('Sign-ups are closed')).toBeNull();
+  });
+
+  it('shows the closed notice on the plan step to a signed-out visitor', async () => {
+    mockCheckSignupsEnabled.mockResolvedValue(false);
+    mockSearchParams = { step: 'plan' };
+    mockSessionUser = null;
+    render(() => <Register />);
+    await vi.waitFor(() => {
+      expect(screen.getByText('Sign-ups are closed')).toBeDefined();
+    });
   });
 
   it('renders create account heading', () => {
