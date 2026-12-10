@@ -1,5 +1,17 @@
 # manifest
 
+## 6.32.0
+
+### Minor Changes
+
+- ad05ef2: Add `SIGNUPS_ENABLED` to control whether new accounts can register. Self-hosted installs now refuse new sign-ups (email and first-time social login) once the admin account exists; set `SIGNUPS_ENABLED=true` to let anyone who can reach the instance register again. Manifest Cloud stays open.
+
+### Patch Changes
+
+- 78c4595: The self-hosted sign-up survey now carries the install's anonymous telemetry id when telemetry is on, so the team can read the answers next to the install's usage report. With `MANIFEST_TELEMETRY_DISABLED=1` the survey is sent without it.
+- cc8717e: The self-hosted sign-up survey asks for company size as "Just me", 2–10 and 11–100 instead of 1–20 and 21–100, so solo users stand apart from small teams.
+- 19776b1: The anonymous telemetry report of a self-hosted install now also says where it runs (Docker, Kubernetes, Railway…), how many accounts it has, how fast and how its requests end (served, saved by a fallback or Auto-fix, failed), where failures came from (provider, network, setup, limits, the caller's own request) and which features are set up. Still no prompts, model names, emails or keys. Opt out with `MANIFEST_TELEMETRY_DISABLED=1`.
+
 ## 6.31.1
 
 ### Patch Changes
