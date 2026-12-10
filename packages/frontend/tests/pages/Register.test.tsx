@@ -8,6 +8,7 @@ const mockSubscriptionUpgrade = vi.fn().mockResolvedValue({});
 const mockGetBillingStatus = vi.fn().mockResolvedValue({ enabled: false, plan: 'free' });
 const mockCheckIsSelfHosted = vi.fn().mockResolvedValue(false);
 const mockCheckSocialProviders = vi.fn().mockResolvedValue([]);
+const mockCheckSignupsEnabled = vi.fn().mockResolvedValue(true);
 const mockNavigate = vi.fn();
 const mockToastError = vi.fn();
 let mockLocationSearch = '';
@@ -57,6 +58,7 @@ vi.mock('../../src/services/toast-store.js', () => ({
 vi.mock('../../src/services/setup-status.js', () => ({
   checkSocialProviders: (...args: unknown[]) => mockCheckSocialProviders(...args),
   checkIsSelfHosted: (...args: unknown[]) => mockCheckIsSelfHosted(...args),
+  checkSignupsEnabled: (...args: unknown[]) => mockCheckSignupsEnabled(...args),
 }));
 
 import Register from '../../src/pages/Register';
@@ -71,9 +73,29 @@ describe('Register', () => {
     mockGetBillingStatus.mockResolvedValue({ enabled: false, plan: 'free' });
     mockCheckIsSelfHosted.mockResolvedValue(false);
     mockCheckSocialProviders.mockResolvedValue([]);
+    mockCheckSignupsEnabled.mockResolvedValue(true);
     mockLocationSearch = '';
     mockSearchParams = {};
     localStorage.clear();
+  });
+
+  it('replaces the form with a notice when sign-ups are closed', async () => {
+    mockCheckSignupsEnabled.mockResolvedValue(false);
+    mockLocationSearch = '?redirect=%2Fupgrade';
+    render(() => <Register />);
+    await vi.waitFor(() => {
+      expect(screen.getByText('Sign-ups are closed')).toBeDefined();
+    });
+    expect(screen.queryByText('Create account')).toBeNull();
+    expect(screen.getByText('Sign in').getAttribute('href')).toBe('/login?redirect=%2Fupgrade');
+  });
+
+  it('keeps the plan step reachable when sign-ups are closed', async () => {
+    mockCheckSignupsEnabled.mockResolvedValue(false);
+    mockSearchParams = { step: 'plan' };
+    render(() => <Register />);
+    await Promise.resolve();
+    expect(screen.queryByText('Sign-ups are closed')).toBeNull();
   });
 
   it('renders create account heading', () => {

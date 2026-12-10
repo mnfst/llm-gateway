@@ -31,6 +31,7 @@ vi.mock("../../src/services/toast-store.js", () => ({
 const mockCheckSocialProviders = vi.fn().mockResolvedValue([]);
 vi.mock("../../src/services/setup-status.js", () => ({
   checkSocialProviders: (...args: unknown[]) => mockCheckSocialProviders(...args),
+  checkSignupsEnabled: () => Promise.resolve(true),
 }));
 
 import Login from "../../src/pages/Login";

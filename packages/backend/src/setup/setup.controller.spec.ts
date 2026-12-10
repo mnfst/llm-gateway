@@ -16,6 +16,7 @@ describe('SetupController', () => {
   let mockGetLocalLlmHost: jest.Mock;
   let mockIsEmailConfigured: jest.Mock;
   let mockIsMcpEnabled: jest.Mock;
+  let mockIsSignupsEnabled: jest.Mock;
 
   beforeEach(async () => {
     mockNeedsSetup = jest.fn();
@@ -26,6 +27,7 @@ describe('SetupController', () => {
     mockGetLocalLlmHost = jest.fn().mockReturnValue('localhost');
     mockIsEmailConfigured = jest.fn().mockReturnValue(true);
     mockIsMcpEnabled = jest.fn().mockReturnValue(true);
+    mockIsSignupsEnabled = jest.fn().mockReturnValue(true);
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [SetupController],
@@ -41,6 +43,7 @@ describe('SetupController', () => {
             getLocalLlmHost: mockGetLocalLlmHost,
             isEmailConfigured: mockIsEmailConfigured,
             isMcpEnabled: mockIsMcpEnabled,
+            isSignupsEnabled: mockIsSignupsEnabled,
           },
         },
       ],
@@ -57,6 +60,13 @@ describe('SetupController', () => {
       expect(result.mcpEnabled).toBe(false);
     });
 
+    it('reports signupsEnabled=false when registration is closed', async () => {
+      mockNeedsSetup.mockResolvedValue(false);
+      mockIsSignupsEnabled.mockReturnValue(false);
+      const result = await controller.getStatus();
+      expect(result.signupsEnabled).toBe(false);
+    });
+
     it('returns needsSetup=true with empty socialProviders in cloud mode', async () => {
       mockNeedsSetup.mockResolvedValue(true);
       const result = await controller.getStatus();
@@ -68,6 +78,7 @@ describe('SetupController', () => {
         localLlmHost: 'localhost',
         emailConfigured: true,
         mcpEnabled: true,
+        signupsEnabled: true,
       });
     });
 
@@ -82,6 +93,7 @@ describe('SetupController', () => {
         localLlmHost: 'localhost',
         emailConfigured: true,
         mcpEnabled: true,
+        signupsEnabled: true,
       });
     });
 
@@ -97,6 +109,7 @@ describe('SetupController', () => {
         localLlmHost: 'localhost',
         emailConfigured: true,
         mcpEnabled: true,
+        signupsEnabled: true,
       });
     });
 
@@ -113,6 +126,7 @@ describe('SetupController', () => {
         localLlmHost: 'localhost',
         emailConfigured: true,
         mcpEnabled: true,
+        signupsEnabled: true,
       });
     });
 
@@ -129,6 +143,7 @@ describe('SetupController', () => {
         localLlmHost: 'localhost',
         emailConfigured: true,
         mcpEnabled: true,
+        signupsEnabled: true,
       });
     });
 

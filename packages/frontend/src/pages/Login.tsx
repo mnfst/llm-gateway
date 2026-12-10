@@ -5,7 +5,7 @@ import SocialButtons from '../components/SocialButtons.jsx';
 import { authClient } from '../services/auth-client.js';
 import { appendSearch, getAuthDestination } from '../services/auth-redirects.js';
 import { getLastAuthMethod, setLastAuthMethod } from '../services/last-auth-method.js';
-import { checkSocialProviders } from '../services/setup-status.js';
+import { checkSignupsEnabled, checkSocialProviders } from '../services/setup-status.js';
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -24,6 +24,7 @@ const Login: Component = () => {
   const [needsVerification, setNeedsVerification] = createSignal(false);
   const [resendCooldown, setResendCooldown] = createSignal(0);
   const [socialProviders, setSocialProviders] = createSignal<string[]>([]);
+  const [signupsEnabled, setSignupsEnabled] = createSignal(true);
   const [lastAuthMethod] = createSignal(getLastAuthMethod());
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -35,10 +36,15 @@ const Login: Component = () => {
     if (searchParams.error === 'account_not_linked') {
       setNeedsVerification(true);
       setError('This email already has an account. Enter it below to get a verification link.');
+    } else if (searchParams.error === 'SIGNUPS_DISABLED') {
+      setError(
+        'Sign-ups are closed on this Manifest instance. Sign in with an existing account or ask its administrator for access.',
+      );
     } else if (searchParams.error || searchParams.oauth === 'failed') {
       setError('Login failed. Please try again or use a different method.');
     }
     setSocialProviders(await checkSocialProviders());
+    setSignupsEnabled(await checkSignupsEnabled());
   });
 
   let cooldownInterval: ReturnType<typeof setInterval> | undefined;
@@ -216,12 +222,14 @@ const Login: Component = () => {
           {loading() ? <span class="spinner" /> : 'Sign in'}
         </button>
       </form>
-      <div class="auth-footer">
-        <span>Don't have an account? </span>
-        <A href={appendSearch('/register', location.search)} class="auth-footer__link">
-          Sign up
-        </A>
-      </div>
+      <Show when={signupsEnabled()}>
+        <div class="auth-footer">
+          <span>Don't have an account? </span>
+          <A href={appendSearch('/register', location.search)} class="auth-footer__link">
+            Sign up
+          </A>
+        </div>
+      </Show>
     </>
   );
 };
