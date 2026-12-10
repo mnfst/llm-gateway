@@ -370,15 +370,18 @@ const RegisterForm: Component = () => {
 
 /**
  * Closed sign-ups (`SIGNUPS_ENABLED=false`, the self-hosted default) replace the
- * form with a notice. The plan step stays reachable: it runs after sign-up.
+ * form with a notice. The plan step stays reachable for a signed-in user: it
+ * runs after sign-up.
  */
 const Register: Component = () => {
   const [signupsEnabled] = createResource(checkSignupsEnabled);
   const [searchParams] = useSearchParams();
   const location = useLocation();
+  const session = authClient.useSession();
+  const signedInPlanStep = () => searchParams.step === 'plan' && !!session()?.data?.user;
   return (
     <Show
-      when={signupsEnabled() !== false || searchParams.step === 'plan'}
+      when={signupsEnabled() !== false || signedInPlanStep()}
       fallback={<SignupsClosed loginHref={appendSearch('/login', location.search)} />}
     >
       <RegisterForm />

@@ -103,6 +103,19 @@ describe('auth.instance', () => {
       await expect(runHook('false', false)).resolves.toBeUndefined();
     });
 
+    it('reads SIGNUPS_ENABLED when the hook runs, not when the module loads', async () => {
+      process.env['SIGNUPS_ENABLED'] = 'true';
+      loadModule();
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { Pool } = require('pg') as { Pool: jest.Mock };
+      Pool.mock.instances[0].query = jest.fn().mockResolvedValue({ rows: [{ exists: true }] });
+      process.env['SIGNUPS_ENABLED'] = 'false';
+      const config = mockBetterAuth.mock.calls[0][0];
+      await expect(config.databaseHooks.user.create.before()).rejects.toMatchObject({
+        body: { code: 'SIGNUPS_DISABLED' },
+      });
+    });
+
     it('refuses another user with SIGNUPS_DISABLED when sign-ups are closed', async () => {
       await expect(runHook('false', true)).rejects.toMatchObject({
         status: 'FORBIDDEN',

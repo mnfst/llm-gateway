@@ -151,10 +151,13 @@ const database = createDatabaseConnection();
  * own `emailAndPassword.disableSignUp` would also refuse the setup wizard's
  * `signUpEmail()` call, which creates the first admin. The OAuth callback
  * turns the thrown code into `/login?error=SIGNUPS_DISABLED`.
+ *
+ * The policy is read per call, not at import: this module loads before Nest's
+ * ConfigModule copies `.env` into `process.env`, so a `MANIFEST_MODE` or
+ * `SIGNUPS_ENABLED` set only in `.env` would otherwise be missed.
  */
-const allowSignups = signupsEnabled();
 async function guardUserCreation(): Promise<void> {
-  if (await canCreateUser(database, allowSignups)) return;
+  if (await canCreateUser(database, signupsEnabled())) return;
   throw new APIError('FORBIDDEN', { code: 'SIGNUPS_DISABLED', message: SIGNUPS_DISABLED_MESSAGE });
 }
 

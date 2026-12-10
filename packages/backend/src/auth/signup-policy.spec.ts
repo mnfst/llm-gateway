@@ -26,13 +26,21 @@ describe('signupsEnabled', () => {
   });
 
   it('reads process.env and the real mode detection by default', () => {
-    const saved = process.env['SIGNUPS_ENABLED'];
-    process.env['SIGNUPS_ENABLED'] = 'false';
+    const saved = { signups: process.env['SIGNUPS_ENABLED'], mode: process.env['MANIFEST_MODE'] };
+    delete process.env['SIGNUPS_ENABLED'];
     try {
+      process.env['MANIFEST_MODE'] = 'selfhosted';
       expect(signupsEnabled()).toBe(false);
+      process.env['MANIFEST_MODE'] = 'cloud';
+      expect(signupsEnabled()).toBe(true);
     } finally {
-      if (saved === undefined) delete process.env['SIGNUPS_ENABLED'];
-      else process.env['SIGNUPS_ENABLED'] = saved;
+      for (const [key, value] of [
+        ['SIGNUPS_ENABLED', saved.signups],
+        ['MANIFEST_MODE', saved.mode],
+      ] as const) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
     }
   });
 });
