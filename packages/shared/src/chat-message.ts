@@ -1,4 +1,4 @@
-import { resolveToolCallIndex } from './tool-call-index';
+import { createToolCallIndexResolver } from './tool-call-index';
 
 export type Role = 'system' | 'user' | 'assistant' | 'tool' | 'unknown';
 
@@ -348,7 +348,7 @@ function extractStreamResponse(rawSse: string): ChatMessage[] {
     function: { name?: string; arguments?: unknown };
   };
   const callsByKey = new Map<string, MutableToolCall>();
-  let latestChatCall: { index: number; id?: string } | undefined;
+  const resolveToolCallIndex = createToolCallIndexResolver();
 
   const callFor = (key: string): MutableToolCall => {
     const existing = callsByKey.get(key);
@@ -382,7 +382,7 @@ function extractStreamResponse(rawSse: string): ChatMessage[] {
     if (Array.isArray(delta?.tool_calls)) {
       for (const rawCall of delta.tool_calls) {
         if (!isRecord(rawCall)) continue;
-        const index = resolveToolCallIndex(rawCall, latestChatCall);
+        const index = resolveToolCallIndex(rawCall);
         const call = callFor(`chat:${index}`);
         if (typeof rawCall.id === 'string') call.id = rawCall.id;
         if (typeof rawCall.type === 'string') call.type = rawCall.type;
@@ -394,7 +394,6 @@ function extractStreamResponse(rawSse: string): ChatMessage[] {
             appendArguments(call, rawCall.function.arguments);
           }
         }
-        latestChatCall = { index, id: call.id };
       }
     }
     if (payload.type === 'response.output_text.delta' && typeof payload.delta === 'string') {
