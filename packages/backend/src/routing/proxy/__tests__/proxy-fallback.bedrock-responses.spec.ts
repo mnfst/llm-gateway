@@ -214,6 +214,7 @@ describe('ProxyFallbackService: Bedrock Runtime GPT with a tier reasoning effort
           name: 'get_weather',
           description: 'Look up the current weather',
           parameters: { type: 'object', properties: { city: { type: 'string' } } },
+          strict: false,
         },
       ]);
       expect(sent[0].body).not.toHaveProperty('messages');
