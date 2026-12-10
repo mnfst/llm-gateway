@@ -393,6 +393,34 @@ describe('recorded chat message helpers', () => {
     ]);
   });
 
+  it('keeps streamed tool calls apart when the provider repeats index 0', () => {
+    const messages = extractRecordedConversationMessages(
+      { messages: [{ role: 'user', content: 'Weather and time?' }] },
+      {
+        type: 'stream',
+        raw_sse: [
+          'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_a","type":"function","function":{"name":"get_weather","arguments":"{\\"city\\":"}}]}}]}',
+          'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\"Paris\\"}"}}]}}]}',
+          'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_b","type":"function","function":{"name":"get_time","arguments":"{\\"tz\\":\\"CET\\"}"}}]}}]}',
+          'data: [DONE]',
+        ].join('\n\n'),
+      },
+    );
+
+    expect(messages[1]!.tool_calls).toEqual([
+      {
+        id: 'call_a',
+        type: 'function',
+        function: { name: 'get_weather', arguments: '{"city":"Paris"}' },
+      },
+      {
+        id: 'call_b',
+        type: 'function',
+        function: { name: 'get_time', arguments: '{"tz":"CET"}' },
+      },
+    ]);
+  });
+
   it('keeps an index-less tool call name split over several deltas whole', () => {
     const messages = extractRecordedConversationMessages(
       { messages: [{ role: 'user', content: 'Weather?' }] },
