@@ -2,6 +2,7 @@ import type { ForwardResult, ProviderClient } from '../routing/proxy/provider-cl
 import { unwrapCodeAssistStreamPayload } from '../routing/oauth/gemini/codeassist-envelope';
 import { createGoogleStreamState, finishGoogleStream } from '../routing/proxy/google-adapter';
 import { createSsePayloadParser } from '../routing/proxy/sse-parser';
+import { StreamProtocolObserver } from '../routing/proxy/stream-protocol';
 import { parseUsageObject, type StreamUsage } from '../routing/proxy/stream-writer';
 
 export interface ConsumeStreamResult {
@@ -106,7 +107,22 @@ export async function consumeProviderStream(
   let usage: StreamUsage | null = null;
   let ttftMs: number | null = null;
   let lastDeltaAt = startedAt;
-  const parser = createSsePayloadParser({ maxBufferSize: MAX_STREAM_BUFFER });
+  // Providers can report a failure in-band after a 200. Use the proxy's error
+  // detection so a partial answer is not returned as a success.
+  const observer = new StreamProtocolObserver(
+    forward.isChatGpt ? 'openai_responses' : 'openai_chat_completions',
+  );
+  let failure: Error | null = null;
+  const parser = createSsePayloadParser({
+    maxBufferSize: MAX_STREAM_BUFFER,
+    onEvent: (event) => {
+      try {
+        observer.observe(event);
+      } catch (err) {
+        failure ??= err as Error;
+      }
+    },
+  });
 
   const applySse = (sse: string | null): void => {
     if (!sse) return;
@@ -130,6 +146,10 @@ export async function consumeProviderStream(
         const text = decoder.decode(result.value, { stream: !done });
         for (const event of parser.feed(text)) apply(event);
       }
+      if (failure) {
+        await reader.cancel().catch(() => undefined);
+        throw failure;
+      }
     }
     // Flush any bytes the decoder held back from a multi-byte char split
     // across the last chunk boundary (the final read often has no value).
@@ -137,6 +157,7 @@ export async function consumeProviderStream(
     // The final usage chunk often arrives without a trailing blank line, so it
     // sits unparsed when the stream closes — flush it.
     for (const event of parser.flush()) apply(event);
+    if (failure) throw failure;
     applySse(transform.finish?.() ?? null);
   } finally {
     reader.releaseLock();
