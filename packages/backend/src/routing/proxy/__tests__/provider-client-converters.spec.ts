@@ -867,6 +867,78 @@ describe('provider-client-converters', () => {
       expect(result).not.toHaveProperty('max_tokens');
     });
 
+    describe('nullEmptyToolCallContent', () => {
+      const toolCall = {
+        id: 'call_1',
+        type: 'function',
+        function: { name: 'get_weather', arguments: '{"city":"Lisbon"}' },
+      };
+      const sanitize = (message: Record<string, unknown>) => {
+        const sent = sanitizeOpenAiBody(
+          { messages: [{ role: 'user', content: 'Hi' }, message] },
+          'custom',
+          'global.openai.gpt-6.1-terra',
+          { nullEmptyToolCallContent: true },
+        );
+        return sent.messages as Record<string, unknown>[];
+      };
+
+      it('sends null content on an assistant tool-call turn with empty content', () => {
+        const messages = sanitize({ role: 'assistant', content: '', tool_calls: [toolCall] });
+
+        expect(messages[1].content).toBeNull();
+        expect(messages[1].tool_calls).toEqual([toolCall]);
+      });
+
+      it.each([
+        ['text next to tool calls', 'Checking.', [toolCall], 'assistant'],
+        ['a single space next to tool calls', ' ', [toolCall], 'assistant'],
+        ['null next to tool calls', null, [toolCall], 'assistant'],
+        ['empty content without tool_calls', '', undefined, 'assistant'],
+        ['empty content with an empty tool_calls array', '', [], 'assistant'],
+        ['empty content on a user message', '', undefined, 'user'],
+        ['empty content on a tool message', '', undefined, 'tool'],
+      ])('leaves %s unchanged', (_name, content, toolCalls, role) => {
+        const message: Record<string, unknown> = { role, content };
+        if (toolCalls) message.tool_calls = toolCalls;
+        if (role === 'tool') message.tool_call_id = 'call_1';
+
+        const messages = sanitize(message);
+
+        expect(messages[1].content).toBe(content);
+      });
+
+      it('leaves a missing content key next to tool calls unchanged', () => {
+        const messages = sanitize({ role: 'assistant', tool_calls: [toolCall] });
+
+        expect('content' in messages[1]).toBe(false);
+      });
+
+      it('keeps empty content on a tool-call turn without the option', () => {
+        const sent = sanitizeOpenAiBody(
+          {
+            messages: [
+              { role: 'user', content: 'Hi' },
+              { role: 'assistant', content: '', tool_calls: [toolCall] },
+            ],
+          },
+          'custom',
+          'global.openai.gpt-6.1-terra',
+          {},
+        );
+
+        expect((sent.messages as Record<string, unknown>[])[1].content).toBe('');
+      });
+
+      it("does not mutate the caller's messages", () => {
+        const assistant = { role: 'assistant', content: '', tool_calls: [toolCall] };
+
+        sanitize(assistant);
+
+        expect(assistant.content).toBe('');
+      });
+    });
+
     /* ── max_tokens → max_completion_tokens: extended edge cases ── */
 
     it('should convert max_tokens for o1 model', () => {
