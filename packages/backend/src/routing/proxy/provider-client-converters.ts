@@ -239,7 +239,11 @@ export function createReasoningContentStreamTransformer(
   };
 }
 
-function normalizeOpenAiMessages(messages: unknown, endpointKey: string): unknown {
+function normalizeOpenAiMessages(
+  messages: unknown,
+  endpointKey: string,
+  nullEmptyToolCallContent = false,
+): unknown {
   if (!Array.isArray(messages)) return messages;
 
   const isMistral = endpointKey === 'mistral';
@@ -306,6 +310,16 @@ function normalizeOpenAiMessages(messages: unknown, endpointKey: string): unknow
 
     const normalized = { ...(message as Record<string, unknown>) };
 
+    if (
+      nullEmptyToolCallContent &&
+      normalized.role === 'assistant' &&
+      normalized.content === '' &&
+      Array.isArray(normalized.tool_calls) &&
+      normalized.tool_calls.length > 0
+    ) {
+      normalized.content = null;
+    }
+
     // OpenRouter dialect fields. Every other OpenAI-compatible host rejects them
     // as unknown message inputs, so their presence is a wire-protocol fact, not a
     // model-specific correction. `reasoning_content` is deliberately NOT touched:
@@ -350,6 +364,12 @@ export interface SanitizeOpenAiBodyOptions {
    */
   forwardReasoningEffort?: boolean;
   /**
+   * The upstream can answer an empty completion after assistant tool-call turns
+   * whose content is an empty string (mnfst/llm-gateway#3213). Send `null`, the
+   * other valid value for a turn with tool calls and no text.
+   */
+  nullEmptyToolCallContent?: boolean;
+  /**
    * The provider implements `reasoning_effort` but is reached through an
    * endpoint key the allow-list cannot name (MiniMax CN uses a `custom`
    * override). Keep the caller's value; never inject one.
@@ -390,7 +410,7 @@ export function sanitizeOpenAiBody(
   const cleaned: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(body)) {
     if (key === 'messages') {
-      cleaned[key] = normalizeOpenAiMessages(value, endpointKey);
+      cleaned[key] = normalizeOpenAiMessages(value, endpointKey, options.nullEmptyToolCallContent);
       continue;
     }
     // Rewrite max_tokens → max_completion_tokens for OpenAI-backed endpoints that
