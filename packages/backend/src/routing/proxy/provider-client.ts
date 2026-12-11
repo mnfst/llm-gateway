@@ -926,9 +926,12 @@ export class ProviderClient {
       getBedrockRuntimeCapabilities(ctx.model)?.chatTokenParameter === 'max_completion_tokens';
     // GPT models on Bedrock Runtime reject `max_tokens`, and reject function
     // tools next to their default reasoning effort (mnfst/llm-gateway#3065).
+    // They also get `null` instead of an empty string on assistant tool-call
+    // turns (mnfst/llm-gateway#3213).
     const sanitized = sanitizeOpenAiBody(requestSource, endpointKey, ctx.model, {
       requireMaxCompletionTokens: isBedrockRuntimeGpt,
       forwardReasoningEffort: isBedrockRuntimeGpt,
+      nullEmptyToolCallContent: isBedrockRuntimeGpt,
       keepReasoningEffort: isMinimax,
     });
     // The translated Chat body no longer carries the native Messages output_config.
