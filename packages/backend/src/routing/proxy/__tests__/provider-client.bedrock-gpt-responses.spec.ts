@@ -215,7 +215,7 @@ describe('ProviderClient: Bedrock Runtime GPT chat with function tools and reaso
     });
 
     it.each([ERGO, 'us.amazon.ergo-1.0'])(
-      'sends %s with tools and no effort to Responses, never sending effort none',
+      'sends %s with tools and no effort to Responses without injecting effort none',
       async (model) => {
         const { url, sent } = await send(model, { tools }, { connection });
 
