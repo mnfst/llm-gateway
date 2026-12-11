@@ -307,4 +307,29 @@ describe('LOCAL_SERVER_HINTS', () => {
     expect(LOCAL_SERVER_HINTS.llamacpp.persistsBindAcrossLaunches).toBeUndefined();
     expect(LOCAL_SERVER_HINTS.ollama.persistsBindAcrossLaunches).toBeUndefined();
   });
+
+  it('points the SGLang hint at its default port and install page', () => {
+    const hint = LOCAL_SERVER_HINTS.sglang;
+    expect(hint.defaultPort).toBe(30000);
+    expect(hint.setupCommand).toContain('sglang.launch_server');
+    expect(hint.setupCommand).toContain('--port 30000');
+    expect(hint.installUrl).toBe('https://docs.sglang.io/docs/get-started/install');
+  });
+});
+
+describe('SGLang registry entry', () => {
+  it('is a first-class local provider, not a tile-only one', () => {
+    // tileOnly providers route through `custom:<uuid>` with a user-entered base
+    // URL. SGLang has a fixed default endpoint and a standard /v1/models
+    // catalog, so it takes the Ollama path instead.
+    const entry = SHARED_PROVIDER_BY_ID.get('sglang');
+    expect(entry).toBeDefined();
+    expect(entry!.localOnly).toBe(true);
+    expect(entry!.tileOnly).toBeUndefined();
+    expect(entry!.requiresApiKey).toBe(false);
+  });
+
+  it('resolves the sgl alias to the same entry', () => {
+    expect(SHARED_PROVIDER_BY_ID_OR_ALIAS.get('sgl')?.id).toBe('sglang');
+  });
 });

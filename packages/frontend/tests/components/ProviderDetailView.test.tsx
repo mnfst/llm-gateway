@@ -179,6 +179,17 @@ describe('ProviderDetailView', () => {
       expect(screen.getByText('Connect')).toBeDefined();
     });
 
+    it('shows the same one-click Connect for SGLang, with no URL or key field', () => {
+      // The local tab routes SGLang here on purpose: a base-URL form would mean
+      // the custom-provider path, which bypasses SGLANG_HOST.
+      const props = createTestProps({ provId: 'sglang', providers: [] });
+      const { container } = render(() => <ProviderDetailView {...props} />);
+
+      expect(screen.getByText('Connect')).toBeDefined();
+      expect(screen.getByText('No API key required for local models')).toBeDefined();
+      expect(container.querySelector('input[type="password"]')).toBeNull();
+    });
+
     it('calls connectProvider and callbacks on successful connect', async () => {
       const props = createTestProps({ provId: 'ollama', providers: [] });
       render(() => <ProviderDetailView {...props} />);

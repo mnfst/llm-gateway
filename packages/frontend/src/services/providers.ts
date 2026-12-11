@@ -329,6 +329,16 @@ const PROVIDER_UI: Record<string, ProviderUIOverlay> = {
     models: [],
     defaultLocalPort: 1234,
   },
+  sglang: {
+    initial: 'SG',
+    subtitle: 'High-throughput OpenAI-compatible server for Hugging Face models',
+    noKeyRequired: true,
+    models: [],
+    // No defaultLocalPort here. That gate opens LocalServerDetailView, which
+    // saves a custom-provider connection with a user-entered base URL and would
+    // bypass the fixed SGLANG_HOST endpoint. SGLang takes the one-click local
+    // connect instead.
+  },
   minimax: {
     initial: 'Mm',
     subtitle: 'MiniMax M3, M2.7, M2.5',
@@ -550,6 +560,7 @@ const PROVIDER_ORDER = [
   'opencode-zen',
   'openrouter',
   'pioneer',
+  'sglang',
   'xai',
   'xiaomi',
   'zai',
