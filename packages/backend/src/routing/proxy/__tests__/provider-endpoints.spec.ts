@@ -276,6 +276,8 @@ describe('resolveBedrockEndpointKey', () => {
     'global.openai.gpt-6-luna',
     'global.moonshotai.kimi-k3',
     'bedrock/us.moonshotai.kimi-k3',
+    'global.amazon.ergo-1.0',
+    'bedrock/us.amazon.ergo-1.0',
   ])('routes the catalogued CRIS profile %s to Runtime on the API the agent called', (model) => {
     expect(resolveBedrockEndpointKey(model)).toBe('bedrock-runtime');
     expect(resolveBedrockEndpointKey(model, 'chat_completions')).toBe('bedrock-runtime');
@@ -286,6 +288,9 @@ describe('resolveBedrockEndpointKey', () => {
   it('keeps uncatalogued CRIS profiles on their Mantle route', () => {
     expect(resolveBedrockEndpointKey('global.openai.gpt-7', 'responses')).toBe('bedrock-responses');
     expect(resolveBedrockEndpointKey('eu.mistral.pixtral-large-2502-v1:0')).toBe('bedrock');
+    // AWS lists Amazon Ergo only under the US and Global profiles.
+    expect(resolveBedrockEndpointKey('eu.amazon.ergo-1.0')).toBe('bedrock');
+    expect(resolveBedrockEndpointKey('amazon.ergo-1.0')).toBe('bedrock');
   });
 });
 

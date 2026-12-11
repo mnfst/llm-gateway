@@ -16,6 +16,7 @@ const KILL_SWITCH = 'BEDROCK_RUNTIME_CHAT_VIA_RESPONSES';
 const LUNA = 'us.openai.gpt-6-luna';
 const ASTRA = 'us.openai.gpt-6-astra';
 const KIMI = 'global.moonshotai.kimi-k3';
+const ERGO = 'global.amazon.ergo-1.0';
 
 const weatherTool = {
   type: 'function',
@@ -211,6 +212,42 @@ describe('ProviderClient: Bedrock Runtime GPT chat with function tools and reaso
       expect(sent).not.toHaveProperty('reasoning');
       expect(sent).not.toHaveProperty('reasoning_effort');
       expect(sent).not.toHaveProperty('messages');
+    });
+
+    it.each([ERGO, 'us.amazon.ergo-1.0'])(
+      'sends %s with tools and no effort to Responses, never sending effort none',
+      async (model) => {
+        const { url, sent } = await send(model, { tools }, { connection });
+
+        expect(url).toBe(RUNTIME_RESPONSES_URL);
+        expect(sent.model).toBe(model);
+        expect(sent.tools).toEqual([flatWeatherTool]);
+        expect(sent).not.toHaveProperty('reasoning');
+        expect(sent).not.toHaveProperty('reasoning_effort');
+        expect(sent).not.toHaveProperty('messages');
+      },
+    );
+
+    it('sends Amazon Ergo with tools and effort medium to Responses with the reasoning object', async () => {
+      const { url, sent } = await send(ERGO, { tools, reasoning_effort: 'medium' }, { connection });
+
+      expect(url).toBe(RUNTIME_RESPONSES_URL);
+      expect(sent.reasoning).toEqual({ effort: 'medium', summary: 'auto' });
+      expect(sent).not.toHaveProperty('reasoning_effort');
+    });
+
+    it('keeps Amazon Ergo without tools on Chat Completions with max_completion_tokens', async () => {
+      const { url, sent } = await send(
+        ERGO,
+        { reasoning_effort: 'high', max_tokens: 1024 },
+        { connection },
+      );
+
+      expect(url).toBe(RUNTIME_CHAT_URL);
+      expect(sent.max_completion_tokens).toBe(1024);
+      expect(sent).not.toHaveProperty('max_tokens');
+      expect(sent.reasoning_effort).toBe('high');
+      expect(sent).not.toHaveProperty('input');
     });
 
     it.each([
