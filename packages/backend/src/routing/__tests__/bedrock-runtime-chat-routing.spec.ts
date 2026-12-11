@@ -21,6 +21,9 @@ const NOT_ROUTED = [
   // A base model id is served by Mantle, not Runtime.
   'openai.gpt-6-luna',
   'openai.gpt-6-astra',
+  'amazon.ergo-1.0',
+  // CRIS scope outside the Ergo profiles AWS lists (US and Global).
+  'eu.amazon.ergo-1.0',
   // CRIS profile of a model outside the catalog.
   'us.openai.gpt-9-unknown',
   'us.anthropic.claude-sonnet-5',
@@ -107,24 +110,27 @@ describe('bedrockRuntimeChatNeedsResponses', () => {
     });
   });
 
-  it.each(['us.openai.gpt-6.1-sol', 'us.openai.gpt-6.2-sol', 'global.openai.gpt-6.2-astra'])(
-    'routes %s with function tools to Responses, with or without effort',
-    (model) => {
-      expect(bedrockRuntimeChatNeedsResponses(model, { tools: [functionTool] })).toBe(true);
-      expect(
-        bedrockRuntimeChatNeedsResponses(model, {
-          tools: [functionTool],
-          reasoning_effort: 'high',
-        }),
-      ).toBe(true);
-      expect(
-        bedrockRuntimeChatNeedsResponses(model, {
-          tools: [functionTool],
-          reasoning_effort: 'none',
-        }),
-      ).toBe(true);
-    },
-  );
+  it.each([
+    'us.openai.gpt-6.1-sol',
+    'us.openai.gpt-6.2-sol',
+    'global.openai.gpt-6.2-astra',
+    'us.amazon.ergo-1.0',
+    'global.amazon.ergo-1.0',
+  ])('routes %s with function tools to Responses, with or without effort', (model) => {
+    expect(bedrockRuntimeChatNeedsResponses(model, { tools: [functionTool] })).toBe(true);
+    expect(
+      bedrockRuntimeChatNeedsResponses(model, {
+        tools: [functionTool],
+        reasoning_effort: 'high',
+      }),
+    ).toBe(true);
+    expect(
+      bedrockRuntimeChatNeedsResponses(model, {
+        tools: [functionTool],
+        reasoning_effort: 'none',
+      }),
+    ).toBe(true);
+  });
 
   describe.each(NOT_ROUTED)('%s', (model) => {
     it.each([undefined, 'none', 'low', 'high', 'max'])(
