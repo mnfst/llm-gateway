@@ -13,13 +13,19 @@ export interface BedrockRuntimeCapabilities {
   inferenceProfileScopes?: readonly string[];
   /**
    * Every entry must list both APIs: Manifest keeps the agent's API on Runtime,
-   * except for the GPT chat requests `bedrockRuntimeChatNeedsResponses` sends to
+   * except for the chat requests `bedrockRuntimeChatNeedsResponses` sends to
    * Responses.
    */
   apis: readonly BedrockRuntimeApi[];
-  /** Chat Completions output cap the model accepts; GPT models reject `max_tokens`. */
+  /**
+   * Chat Completions output cap the model accepts. The GPT models reject
+   * `max_tokens`; other `max_completion_tokens` entries follow their model card.
+   */
   chatTokenParameter: 'max_tokens' | 'max_completion_tokens';
-  /** Rejects effort `none`, the only one Runtime Chat Completions takes next to function tools. */
+  /**
+   * Rejects reasoning effort `none`, so a Chat Completions request with function
+   * tools goes to Runtime Responses (`bedrockRuntimeChatNeedsResponses`).
+   */
   rejectsReasoningNone?: true;
   /** AWS model card listing the model's Runtime APIs. */
   sourceUrl: string;
@@ -107,7 +113,10 @@ export const BEDROCK_RUNTIME_CAPABILITY_CATALOG: readonly BedrockRuntimeCapabili
   },
   // Flags from the AWS model card: both APIs, the US and Global profiles only,
   // and reasoning effort `none` returns 400. ListInferenceProfiles lists both
-  // profiles ACTIVE. Not yet a 200.
+  // profiles ACTIVE. No inference call to this model has returned 200 yet (the
+  // test account gets 400 invalid model identifier). Chat requests with function
+  // tools go to Responses only because of the card's `none` line; no 400 for
+  // `none` was observed.
   {
     modelId: 'amazon.ergo-1.0',
     inferenceProfileScopes: ['us', 'global'],
@@ -185,11 +194,12 @@ export function getBedrockRuntimeCapabilities(model: string): BedrockRuntimeCapa
 }
 
 /**
- * True when a Chat Completions request for a catalogued GPT profile must go to
- * Runtime Responses: Runtime Chat Completions rejects function tools next to
- * any reasoning effort but `none` (mnfst/llm-gateway#3107). "GPT" is
- * `max_completion_tokens`, the same test the chat path uses for #3075, on
- * purpose: both fixes cover exactly the same models.
+ * True when a Chat Completions request for a catalogued `max_completion_tokens`
+ * profile must go to Runtime Responses. On the GPT profiles, Runtime Chat
+ * Completions rejects function tools next to any reasoning effort but `none`
+ * (mnfst/llm-gateway#3107), so models that reject effort `none` always go there
+ * with function tools. `max_completion_tokens` is the same test the chat path
+ * uses for #3075, on purpose: both fixes cover exactly the same models.
  */
 export function bedrockRuntimeChatNeedsResponses(
   model: string,
