@@ -105,6 +105,18 @@ export const BEDROCK_RUNTIME_CAPABILITY_CATALOG: readonly BedrockRuntimeCapabili
     sourceUrl: `${AWS_MODEL_CARDS}/model-card-openai-gpt-56-luna.html`,
     verifiedAt: VERIFIED_AT,
   },
+  // Flags from the AWS model card: both APIs, the US and Global profiles only,
+  // and reasoning effort `none` returns 400. ListInferenceProfiles lists both
+  // profiles ACTIVE. Not yet a 200.
+  {
+    modelId: 'amazon.ergo-1.0',
+    inferenceProfileScopes: ['us', 'global'],
+    apis: CHAT_AND_RESPONSES,
+    chatTokenParameter: 'max_completion_tokens',
+    rejectsReasoningNone: true,
+    sourceUrl: `${AWS_MODEL_CARDS}/model-card-amazon-ergo-1-0.html`,
+    verifiedAt: '2026-12-11',
+  },
 ];
 
 const CATALOG_BY_MODEL_ID = new Map(
