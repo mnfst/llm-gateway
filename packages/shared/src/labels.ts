@@ -23,6 +23,19 @@ export const LABELS_HEADER = 'x-manifest-labels';
  */
 export const RESERVED_LABEL_NAMES = ['constructor', 'prototype', '__proto__'] as const;
 
+/**
+ * Analytics (S4, C9). A URL carries a label filter as `label.<name>=<value>`;
+ * the API query parser gathers them into `label_filters`, and `group_by` is
+ * `key` or `label.<name>`.
+ */
+export const LABEL_FILTER_PARAM_PREFIX = 'label.';
+/** A request carries at most 20 labels (C2), so a filter never needs more pairs. */
+export const MAX_LABEL_FILTERS = MAX_LABELS_PER_KEY + MAX_LABELS_PER_HEADER;
+/** The series key of the requests that carry no value for the grouped name. */
+export const NO_LABEL_SERIES_KEY = '__none__';
+/** `group_by` of the grouped analytics endpoints: `key`, or `label.<name>`. */
+export const ANALYTICS_GROUP_BY_PATTERN = /^(key|label\.[a-z0-9][a-z0-9_-]{0,39})$/;
+
 export type Labels = Record<string, string>;
 export type AllowedLabels = Record<string, string[]>;
 
@@ -117,6 +130,30 @@ export function validateLabels(labels: unknown, max: number = MAX_LABELS_PER_KEY
     if (nameError) return nameError;
     const valueError = validateLabelValue(labels[name], name);
     if (valueError) return valueError;
+  }
+  return null;
+}
+
+/**
+ * Null when `filters` is a valid analytics label filter of at most `max` pairs,
+ * or a sentence that names the first problem. A value may hold a comma or an
+ * equals sign: the header stores them when percent-encoded (S2-D1), so a filter
+ * must be able to match them.
+ */
+export function validateLabelFilters(
+  filters: unknown,
+  max: number = MAX_LABEL_FILTERS,
+): string | null {
+  if (!isPlainObject(filters)) return 'Label filters must be an object of name: value pairs.';
+  const names = Object.keys(filters);
+  if (names.length > max) {
+    return `A filter holds at most ${max} labels, and this one holds ${names.length}.`;
+  }
+  for (const name of names) {
+    const nameError = validateLabelName(name);
+    if (nameError) return nameError;
+    const valueClause = labelValueClause(filters[name], name, true);
+    if (valueClause) return toSentence(valueClause);
   }
   return null;
 }
