@@ -11,7 +11,7 @@ describe('ui style', () => {
     localStorage.removeItem(UI_STYLE_KEY);
     expect(loadUiStyle()).toBe('classic');
     localStorage.setItem(UI_STYLE_KEY, 'focus');
-    expect(loadUiStyle()).toBe('focus');
+    expect(loadUiStyle()).toBe('classic'); // Focus is hidden for now
     localStorage.setItem(UI_STYLE_KEY, 'weird');
     expect(loadUiStyle()).toBe('classic');
   });

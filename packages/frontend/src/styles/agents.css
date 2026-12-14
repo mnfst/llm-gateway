@@ -518,16 +518,6 @@
   }
 }
 
-.theme-picker__badge {
-  margin-left: 6px;
-  padding: 1px 6px;
-  border-radius: var(--radius-sm);
-  background: hsl(var(--muted));
-  color: hsl(var(--muted-foreground));
-  font-size: var(--font-size-3xs);
-  font-weight: 600;
-}
-
 /* ── Focus harness list ─────────────────────────────── */
 .harness-search {
   height: 32px;
