@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import { Agent } from '../../entities/agent.entity';
 import { RoutingCacheService } from '../../routing/routing-core/routing-cache.service';
 import { AgentKeyAuthGuard } from '../../otlp/guards/agent-key-auth.guard';
@@ -17,6 +17,15 @@ import {
 } from 'manifest-shared';
 import { TenantLabelsService } from '../../labels/tenant-labels.service';
 import { keyLabelsError } from '../../labels/key-labels';
+
+/** What PATCH /agents/:agentName may change, all applied in one transaction. */
+export interface KeyChanges {
+  rename?: { name: string; displayName: string };
+  agent_category?: string;
+  agent_platform?: string;
+  labels?: Labels;
+  allowed_labels?: AllowedLabels;
+}
 
 @Injectable()
 export class AgentLifecycleService {
@@ -55,34 +64,79 @@ export class AgentLifecycleService {
   /**
    * Replace a key's labels and/or restriction map. A label the key carries for
    * a restricted name must be in that name's allowed list (C5), or nothing is
-   * saved. The new labels apply from the key's next request: the proxy guard
-   * reads them on every request (C15).
+   * saved. Only the fields sent are written. The new labels apply from the
+   * key's next request: the proxy guard reads them on every request (C15).
    */
   async updateLabels(
     tenantId: string | null,
     agentName: string,
     fields: { labels?: Labels; allowed_labels?: AllowedLabels },
   ): Promise<{ labels: Labels; allowed_labels: AllowedLabels }> {
-    const agent = await this.findAgentByTenant(tenantId, agentName);
-    if (!agent) throw new NotFoundException(`Agent "${agentName}" not found`);
+    return this.updateKey(tenantId, agentName, fields);
+  }
 
-    const labels = fields.labels ? trimLabelValues(fields.labels) : (agent.labels ?? {});
-    const allowed = fields.allowed_labels
-      ? trimAllowedLabelValues(fields.allowed_labels)
-      : (agent.allowed_labels ?? {});
-    const error = keyLabelsError(agent.name, labels, allowed);
-    if (error) throw new BadRequestException(error);
+  /**
+   * PATCH /agents/:agentName. Renames the key, changes its type and replaces
+   * its labels and/or restriction map in one transaction, on the key row
+   * locked FOR UPDATE. The label rules (C2, C5) are checked against the locked
+   * row before any write, so a refused label leaves the name and type as they
+   * were, and a concurrent label change of the field not sent is kept.
+   */
+  async updateKey(
+    tenantId: string | null,
+    agentName: string,
+    changes: KeyChanges,
+  ): Promise<{ labels: Labels; allowed_labels: AllowedLabels }> {
+    if (!tenantId) throw new NotFoundException(`Agent "${agentName}" not found`);
+    return this.dataSource.transaction(async (manager) => {
+      const agent = await manager
+        .getRepository(Agent)
+        .createQueryBuilder('a')
+        .setLock('pessimistic_write')
+        .where('a.tenant_id = :tenantId', { tenantId })
+        .andWhere('a.name = :agentName', { agentName })
+        .andWhere('a.deleted_at IS NULL')
+        .andWhere('a.is_playground = false')
+        .getOne();
+      if (!agent) throw new NotFoundException(`Agent "${agentName}" not found`);
 
-    await this.dataSource.transaction(async (manager) => {
-      await manager
-        .createQueryBuilder()
-        .update('agents')
-        .set({ labels, allowed_labels: allowed })
-        .where('id = :id', { id: agent.id })
-        .execute();
-      if (fields.labels) await this.tenantLabels.upsert(agent.tenant_id, labels, manager);
+      const labelsSent = changes.labels !== undefined;
+      const allowedSent = changes.allowed_labels !== undefined;
+      const labels = labelsSent ? trimLabelValues(changes.labels!) : (agent.labels ?? {});
+      const allowed = allowedSent
+        ? trimAllowedLabelValues(changes.allowed_labels!)
+        : (agent.allowed_labels ?? {});
+      if (labelsSent || allowedSent) {
+        const error = keyLabelsError(agent.name, labels, allowed);
+        if (error) throw new BadRequestException(error);
+      }
+
+      if (changes.rename) {
+        await this.renameWithin(
+          manager,
+          agent,
+          agentName,
+          changes.rename.name,
+          changes.rename.displayName,
+        );
+      }
+
+      const update: Record<string, unknown> = {};
+      if (changes.agent_category !== undefined) update['agent_category'] = changes.agent_category;
+      if (changes.agent_platform !== undefined) update['agent_platform'] = changes.agent_platform;
+      if (labelsSent) update['labels'] = labels;
+      if (allowedSent) update['allowed_labels'] = allowed;
+      if (Object.keys(update).length > 0) {
+        await manager
+          .createQueryBuilder()
+          .update('agents')
+          .set(update)
+          .where('id = :id', { id: agent.id })
+          .execute();
+      }
+      if (labelsSent) await this.tenantLabels.upsert(agent.tenant_id, labels, manager);
+      return { labels, allowed_labels: allowed };
     });
-    return { labels, allowed_labels: allowed };
   }
 
   async deleteAgent(tenantId: string | null, agentName: string): Promise<void> {
@@ -174,9 +228,41 @@ export class AgentLifecycleService {
       return;
     }
 
-    const duplicate = await this.agentRepo
+    await this.assertNameFree(this.agentRepo, agent.tenant_id, newName);
+    await this.dataSource.transaction((manager) =>
+      this.renameRows(manager, agent, currentName, newName, displayName),
+    );
+  }
+
+  /** Rename inside the caller's transaction: same rules as renameAgent. */
+  private async renameWithin(
+    manager: EntityManager,
+    agent: Agent,
+    currentName: string,
+    newName: string,
+    displayName: string,
+  ): Promise<void> {
+    if (newName === currentName) {
+      await manager
+        .createQueryBuilder()
+        .update('agents')
+        .set({ display_name: displayName })
+        .where('id = :id', { id: agent.id })
+        .execute();
+      return;
+    }
+    await this.assertNameFree(manager.getRepository(Agent), agent.tenant_id, newName);
+    await this.renameRows(manager, agent, currentName, newName, displayName);
+  }
+
+  private async assertNameFree(
+    agents: Repository<Agent>,
+    tenantId: string,
+    newName: string,
+  ): Promise<void> {
+    const duplicate = await agents
       .createQueryBuilder('a')
-      .where('a.tenant_id = :tenantId', { tenantId: agent.tenant_id })
+      .where('a.tenant_id = :tenantId', { tenantId })
       .andWhere('a.name = :newName', { newName })
       .andWhere('a.deleted_at IS NULL')
       .getOne();
@@ -184,46 +270,52 @@ export class AgentLifecycleService {
     if (duplicate) {
       throw new ConflictException(`Agent "${newName}" already exists`);
     }
+  }
 
-    await this.dataSource.transaction(async (manager) => {
-      const agentUpdate: Record<string, unknown> = { name: newName };
-      if (displayName !== undefined) agentUpdate['display_name'] = displayName;
+  private async renameRows(
+    manager: EntityManager,
+    agent: Agent,
+    currentName: string,
+    newName: string,
+    displayName?: string,
+  ): Promise<void> {
+    const agentUpdate: Record<string, unknown> = { name: newName };
+    if (displayName !== undefined) agentUpdate['display_name'] = displayName;
 
-      await manager
-        .createQueryBuilder()
-        .update('agents')
-        .set(agentUpdate)
-        .where('id = :id', { id: agent.id })
-        .execute();
+    await manager
+      .createQueryBuilder()
+      .update('agents')
+      .set(agentUpdate)
+      .where('id = :id', { id: agent.id })
+      .execute();
 
-      // Scope all denormalised agent_name columns by tenant_id so we don't
-      // rewrite rows belonging to other tenants that happen to share the slug.
-      const tenantScoped = ['agent_messages', 'requests', 'notification_rules'] as const;
-      await Promise.all(
-        tenantScoped.map((table) =>
-          manager
-            .createQueryBuilder()
-            .update(table)
-            .set({ agent_name: newName })
-            .where('tenant_id = :tenantId AND agent_name = :currentName', {
-              tenantId: agent.tenant_id,
-              currentName,
-            })
-            .execute(),
-        ),
-      );
+    // Scope all denormalised agent_name columns by tenant_id so we don't
+    // rewrite rows belonging to other tenants that happen to share the slug.
+    const tenantScoped = ['agent_messages', 'requests', 'notification_rules'] as const;
+    await Promise.all(
+      tenantScoped.map((table) =>
+        manager
+          .createQueryBuilder()
+          .update(table)
+          .set({ agent_name: newName })
+          .where('tenant_id = :tenantId AND agent_name = :currentName', {
+            tenantId: agent.tenant_id,
+            currentName,
+          })
+          .execute(),
+      ),
+    );
 
-      // notification_logs has no tenant_id; scope by rule_id of rules that
-      // belong to this tenant. notification_rules were already renamed above,
-      // so we still match the target rules via tenant_id + the NEW name.
-      await manager.query(
-        `UPDATE notification_logs SET agent_name = $1
-         WHERE rule_id IN (
-           SELECT id FROM notification_rules
-           WHERE tenant_id = $2 AND agent_name = $1
-         )`,
-        [newName, agent.tenant_id],
-      );
-    });
+    // notification_logs has no tenant_id; scope by rule_id of rules that
+    // belong to this tenant. notification_rules were already renamed above,
+    // so we still match the target rules via tenant_id + the NEW name.
+    await manager.query(
+      `UPDATE notification_logs SET agent_name = $1
+       WHERE rule_id IN (
+         SELECT id FROM notification_rules
+         WHERE tenant_id = $2 AND agent_name = $1
+       )`,
+      [newName, agent.tenant_id],
+    );
   }
 }

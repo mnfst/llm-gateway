@@ -39,7 +39,7 @@ describe('AgentsController', () => {
   let mockConfigGet: jest.Mock;
   let mockDeleteAgent: jest.Mock;
   let mockRenameAgent: jest.Mock;
-  let mockUpdateLabels: jest.Mock;
+  let mockUpdateKey: jest.Mock;
   let mockTenantResolve: jest.Mock;
   let mockDuplicate: jest.Mock;
   let mockGetCopySummary: jest.Mock;
@@ -61,7 +61,7 @@ describe('AgentsController', () => {
     mockConfigGet = jest.fn().mockReturnValue('');
     mockDeleteAgent = jest.fn().mockResolvedValue(undefined);
     mockRenameAgent = jest.fn().mockResolvedValue(undefined);
-    mockUpdateLabels = jest.fn();
+    mockUpdateKey = jest.fn().mockResolvedValue({ labels: {}, allowed_labels: {} });
     mockTenantResolve = jest.fn().mockResolvedValue('tenant-123');
     // Mirrors the real DuplicateAgentSummary shape (agent-duplication.service.ts):
     // exactly { providers, tierAssignments, specificityAssignments, modelParams } —
@@ -101,7 +101,7 @@ describe('AgentsController', () => {
             deleteAgent: mockDeleteAgent,
             renameAgent: mockRenameAgent,
             updateAgentType: jest.fn(),
-            updateLabels: mockUpdateLabels,
+            updateKey: mockUpdateKey,
             findAgentInfo: jest.fn(async (_userId: string, agentName: string) =>
               agentName === 'bot-1'
                 ? {
@@ -249,12 +249,9 @@ describe('AgentsController', () => {
     } as never);
 
     expect(result).toEqual({ renamed: true, name: 'bot-renamed', display_name: 'Bot Renamed' });
-    expect(mockRenameAgent).toHaveBeenCalledWith(
-      'tenant-123',
-      'bot-1',
-      'bot-renamed',
-      'Bot Renamed',
-    );
+    expect(mockUpdateKey).toHaveBeenCalledWith('tenant-123', 'bot-1', {
+      rename: { name: 'bot-renamed', displayName: 'Bot Renamed' },
+    });
     expect(cacheManager.del).toHaveBeenCalledWith('tenant-123:/api/v1/agents:playground=false:g0');
     // The Messages-filter variant (playground agents included) is a distinct cache
     // entry and must also be cleared so it never goes stale after a rename.
@@ -271,7 +268,7 @@ describe('AgentsController', () => {
     await expect(
       controller.updateAgent(ctx as never, 'bot-1', { name: 'Playground' } as never),
     ).rejects.toThrow(/reserved/i);
-    expect(mockRenameAgent).not.toHaveBeenCalled();
+    expect(mockUpdateKey).not.toHaveBeenCalled();
   });
 
   it('rejects createAgent with the reserved "Playground" name', async () => {
@@ -432,8 +429,8 @@ describe('AgentsController', () => {
     expect(result.agent.agent_platform).toBeNull();
   });
 
-  it('saves labels and a restriction on PATCH, after a rename, and refreshes the key list', async () => {
-    mockUpdateLabels.mockResolvedValueOnce({
+  it('saves the rename and the labels in one updateKey call, and refreshes the key list', async () => {
+    mockUpdateKey.mockResolvedValueOnce({
       labels: { team: 'growth' },
       allowed_labels: { project: ['demo'] },
     });
@@ -443,7 +440,9 @@ describe('AgentsController', () => {
       allowed_labels: { project: ['demo'] },
     } as never);
 
-    expect(mockUpdateLabels).toHaveBeenCalledWith('tenant-123', 'bot-renamed', {
+    expect(mockUpdateKey).toHaveBeenCalledTimes(1);
+    expect(mockUpdateKey).toHaveBeenCalledWith('tenant-123', 'bot-1', {
+      rename: { name: 'bot-renamed', displayName: 'Bot Renamed' },
       labels: { team: 'growth' },
       allowed_labels: { project: ['demo'] },
     });
@@ -455,17 +454,40 @@ describe('AgentsController', () => {
   });
 
   it('saves labels on the current name when the PATCH carries no rename', async () => {
-    mockUpdateLabels.mockResolvedValueOnce({ labels: { a: '1' }, allowed_labels: {} });
+    mockUpdateKey.mockResolvedValueOnce({ labels: { a: '1' }, allowed_labels: {} });
     await controller.updateAgent(ctx as never, 'bot-1', { labels: { a: '1' } } as never);
-    expect(mockUpdateLabels).toHaveBeenCalledWith('tenant-123', 'bot-1', {
+    expect(mockUpdateKey).toHaveBeenCalledWith('tenant-123', 'bot-1', {
       labels: { a: '1' },
       allowed_labels: undefined,
     });
   });
 
-  it('does not touch labels when the PATCH carries none', async () => {
-    await controller.updateAgent(ctx as never, 'bot-1', { name: 'Bot Two' } as never);
-    expect(mockUpdateLabels).not.toHaveBeenCalled();
+  it('does not send labels when the PATCH carries none', async () => {
+    const result = await controller.updateAgent(ctx as never, 'bot-1', {
+      name: 'Bot Two',
+    } as never);
+    expect(mockUpdateKey).toHaveBeenCalledWith('tenant-123', 'bot-1', {
+      rename: { name: 'bot-two', displayName: 'Bot Two' },
+    });
+    expect(result).not.toHaveProperty('labels');
+  });
+
+  it('leaves the list cache alone when updateKey refuses the change', async () => {
+    mockUpdateKey.mockRejectedValueOnce(
+      new BadRequestException('Key "bot-1" would hold 11 labels.'),
+    );
+    await expect(
+      controller.updateAgent(ctx as never, 'bot-1', {
+        name: 'Bot Renamed',
+        labels: { a: '1' },
+      } as never),
+    ).rejects.toThrow(BadRequestException);
+    expect(cacheManager.del).not.toHaveBeenCalled();
+  });
+
+  it('answers an empty PATCH without calling updateKey', async () => {
+    await expect(controller.updateAgent(ctx as never, 'bot-1', {} as never)).resolves.toEqual({});
+    expect(mockUpdateKey).not.toHaveBeenCalled();
   });
 
   it('passes labels to onboardAgent and returns the saved labels', async () => {
@@ -485,11 +507,15 @@ describe('AgentsController', () => {
     expect(result.agent.labels).toEqual({ team: 'growth' });
   });
 
-  it('passes category/platform to updateAgentType on PATCH', async () => {
+  it('passes category/platform to updateKey on PATCH', async () => {
     const result = await controller.updateAgent(ctx as never, 'bot-1', {
       agent_category: 'app',
       agent_platform: 'openai-sdk',
     } as never);
+    expect(mockUpdateKey).toHaveBeenCalledWith('tenant-123', 'bot-1', {
+      agent_category: 'app',
+      agent_platform: 'openai-sdk',
+    });
 
     expect(result).toMatchObject({
       agent_category: 'app',

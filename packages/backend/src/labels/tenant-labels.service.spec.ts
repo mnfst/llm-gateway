@@ -51,6 +51,42 @@ describe('TenantLabelsService', () => {
       expect(query).toHaveBeenCalledTimes(2);
     });
 
+    it('writes a pair once when concurrent requests carry it before the first write ends', async () => {
+      let release!: () => void;
+      query.mockImplementationOnce(
+        () => new Promise<void>((resolve) => (release = () => resolve())),
+      );
+      service.touch('t1', { project: 'web' });
+      service.touch('t1', { project: 'web' });
+      service.touch('t1', { project: 'web', user: 'bruno' });
+      expect(query).toHaveBeenCalledTimes(2);
+      expect(query.mock.calls[1]![1]).toEqual(['t1', 'user', 'bruno']);
+      release();
+      await flush();
+      service.touch('t1', { project: 'web' });
+      expect(query).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps a newer mark when an older write of the same pair fails', async () => {
+      const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+      const warn = jest
+        .spyOn((service as unknown as { logger: { warn: jest.Mock } }).logger, 'warn')
+        .mockImplementation(() => undefined);
+      let fail!: () => void;
+      query.mockImplementationOnce(
+        () => new Promise<void>((_resolve, reject) => (fail = () => reject(new Error('slow')))),
+      );
+      service.touch('t1', { project: 'web' });
+      now.mockReturnValue(1_000_000 + 10 * 60 * 1000 + 1);
+      service.touch('t1', { project: 'web' });
+      fail();
+      await flush();
+      expect(warn).toHaveBeenCalledWith('Failed to record tenant labels: slow');
+      const touched = (service as unknown as { touched: Map<string, number> }).touched;
+      expect(touched.get('t1\u0000project\u0000web')).toBe(1_000_000 + 10 * 60 * 1000 + 1);
+      now.mockRestore();
+    });
+
     it('writes a pair again once the memo expired', async () => {
       const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
       service.touch('t1', { project: 'web' });
@@ -114,30 +150,40 @@ describe('TenantLabelsService', () => {
           value: 'mobile-app',
           key_count: '0',
           last_seen_at: '2026-12-14 10:00:00',
+          value_count: '2',
         },
         {
           name: 'project',
           value: 'website',
           key_count: 2,
           last_seen_at: new Date('2026-12-14T09:00:00.000Z'),
+          value_count: 2,
         },
-        { name: 'team', value: 'growth', key_count: 1, last_seen_at: null },
+        { name: 'team', value: 'growth', key_count: 1, last_seen_at: null, value_count: 1 },
       ]);
       await expect(service.list('t1')).resolves.toEqual([
         {
           name: 'project',
+          value_count: 2,
           values: [
             { value: 'mobile-app', key_count: 0, last_seen_at: '2026-12-14 10:00:00' },
             { value: 'website', key_count: 2, last_seen_at: '2026-12-14T09:00:00.000Z' },
           ],
         },
-        { name: 'team', values: [{ value: 'growth', key_count: 1, last_seen_at: null }] },
+        {
+          name: 'team',
+          value_count: 1,
+          values: [{ value: 'growth', key_count: 1, last_seen_at: null }],
+        },
       ]);
       const [sql, params] = query.mock.calls[0]!;
       expect(sql).toContain('jsonb_each_text(a."labels")');
       expect(sql).toContain('a."is_playground" = false');
       expect(sql).toContain('FULL OUTER JOIN key_pairs');
-      expect(params).toEqual(['t1']);
+      expect(sql).toContain('ORDER BY last_seen_at DESC NULLS LAST, value');
+      expect(sql).toContain('COUNT(*) OVER (PARTITION BY name)');
+      expect(sql).toContain('WHERE rank <= $2');
+      expect(params).toEqual(['t1', 100]);
     });
   });
 });

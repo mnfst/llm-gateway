@@ -9,6 +9,7 @@ import {
   findKeyLabelOutsideAllowed,
   formatLabel,
   mergeLabels,
+  ownLabelValue,
   parseLabelsHeader,
   trimAllowedLabelValues,
   trimLabelValues,
@@ -37,6 +38,8 @@ describe('label constants', () => {
     expect(shared.parseLabelsHeader).toBe(parseLabelsHeader);
     expect(shared.formatLabel).toBe(formatLabel);
     expect(shared.MAX_LABELS_PER_KEY).toBe(10);
+    expect(shared.ownLabelValue).toBe(ownLabelValue);
+    expect(shared.MAX_LISTED_LABEL_VALUES).toBe(100);
   });
 });
 
@@ -71,6 +74,9 @@ describe('validateLabelValue', () => {
     ['a,b', 'The label value contains a comma.'],
     ['a=b', 'The label value contains an equals sign.'],
     ['a\u0007b', 'The label value contains a control character.'],
+    ['\nfoo', 'The label value contains a control character.'],
+    ['foo\t', 'The label value contains a control character.'],
+    [' foo\u007f', 'The label value contains a control character.'],
   ])('refuses %p', (value, message) => {
     expect(validateLabelValue(value)).toBe(message);
   });
@@ -189,6 +195,10 @@ describe('parseLabelsHeader', () => {
     ['a=b=c', 'the value of "a" contains an equals sign, percent-encode it as %3D'],
     ['a=%zz', 'the value of "a" is not valid percent-encoding'],
     ['a=x%0Ay', 'the value of "a" contains a control character'],
+    ['a=%0Afoo', 'the value of "a" contains a control character'],
+    ['a=foo%0A', 'the value of "a" contains a control character'],
+    ['a=%09foo%20', 'the value of "a" contains a control character'],
+    ['a=ok,b=%0D', 'the value of "b" contains a control character'],
     [`a=${'x'.repeat(101)}`, 'the value of "a" is longer than 100 characters'],
     ['a=%20', 'the value of "a" is empty'],
   ])('refuses %p', (raw, error) => {
@@ -237,7 +247,32 @@ describe('checkAllowedLabels', () => {
   });
 });
 
+describe('ownLabelValue', () => {
+  it('reads own properties only', () => {
+    expect(ownLabelValue({ project: 'demo' }, 'project')).toBe('demo');
+    expect(ownLabelValue({}, 'constructor')).toBeUndefined();
+    expect(ownLabelValue({}, 'toString')).toBeUndefined();
+    expect(ownLabelValue(undefined, 'project')).toBeUndefined();
+    expect(ownLabelValue(null, 'project')).toBeUndefined();
+  });
+});
+
+describe('checkAllowedLabels on inherited names', () => {
+  it('refuses a restricted name the request does not carry, even "constructor"', () => {
+    expect(checkAllowedLabels({ constructor: ['x'] }, {})).toEqual({
+      name: 'constructor',
+      value: null,
+      allowed: ['x'],
+    });
+    expect(checkAllowedLabels({ constructor: ['x'] }, { constructor: 'x' })).toBeNull();
+  });
+});
+
 describe('findKeyLabelOutsideAllowed', () => {
+  it('ignores an inherited property such as "constructor"', () => {
+    expect(findKeyLabelOutsideAllowed({}, { constructor: ['x'] })).toBeNull();
+  });
+
   it('passes when the key carries no value or an allowed one', () => {
     expect(findKeyLabelOutsideAllowed({}, { project: ['demo'] })).toBeNull();
     expect(findKeyLabelOutsideAllowed(undefined, undefined)).toBeNull();

@@ -18,7 +18,7 @@ import { QueryFailedError } from 'typeorm';
 import { CACHE_MANAGER, CacheTTL } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { TimeseriesQueriesService } from '../services/timeseries-queries.service';
-import { AgentLifecycleService } from '../services/agent-lifecycle.service';
+import { AgentLifecycleService, type KeyChanges } from '../services/agent-lifecycle.service';
 import { AgentDuplicationService } from '../services/agent-duplication.service';
 import { ApiKeyGeneratorService } from '../../otlp/services/api-key.service';
 import { IngestEventBusService } from '../../common/services/ingest-event-bus.service';
@@ -259,6 +259,7 @@ export class AgentsController {
     @Body() body: RenameAgentDto,
   ) {
     const result: Record<string, unknown> = {};
+    const changes: KeyChanges = {};
 
     if (body.name) {
       const slug = slugify(body.name);
@@ -267,33 +268,35 @@ export class AgentsController {
         throw new BadRequestException('"Playground" is a reserved agent name');
       }
       const displayName = body.name.trim();
-      await this.lifecycle.renameAgent(ctx.tenantId, agentName, slug, displayName);
+      changes.rename = { name: slug, displayName };
       result['renamed'] = true;
       result['name'] = slug;
       result['display_name'] = displayName;
     }
 
-    if (body.agent_category !== undefined || body.agent_platform !== undefined) {
-      await this.lifecycle.updateAgentType(
-        ctx.tenantId,
-        body.name ? slugify(body.name)! : agentName,
-        {
-          agent_category: body.agent_category,
-          agent_platform: body.agent_platform,
-        },
-      );
-      if (body.agent_category !== undefined) result['agent_category'] = body.agent_category;
-      if (body.agent_platform !== undefined) result['agent_platform'] = body.agent_platform;
+    if (body.agent_category !== undefined) {
+      changes.agent_category = body.agent_category;
+      result['agent_category'] = body.agent_category;
+    }
+    if (body.agent_platform !== undefined) {
+      changes.agent_platform = body.agent_platform;
+      result['agent_platform'] = body.agent_platform;
     }
 
-    if (body.labels !== undefined || body.allowed_labels !== undefined) {
-      const saved = await this.lifecycle.updateLabels(
-        ctx.tenantId,
-        body.name ? slugify(body.name)! : agentName,
-        { labels: body.labels, allowed_labels: body.allowed_labels },
-      );
-      result['labels'] = saved.labels;
-      result['allowed_labels'] = saved.allowed_labels;
+    const labelsSent = body.labels !== undefined || body.allowed_labels !== undefined;
+    if (labelsSent) {
+      changes.labels = body.labels;
+      changes.allowed_labels = body.allowed_labels;
+    }
+
+    // One transaction: a refused label (400) leaves the name and the type as
+    // they were, so there is nothing to undo and no stale list to refresh.
+    if (Object.keys(changes).length > 0) {
+      const saved = await this.lifecycle.updateKey(ctx.tenantId, agentName, changes);
+      if (labelsSent) {
+        result['labels'] = saved.labels;
+        result['allowed_labels'] = saved.allowed_labels;
+      }
     }
 
     await this.invalidateAgentListCache(ctx.tenantId);

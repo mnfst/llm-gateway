@@ -155,6 +155,25 @@ describe('ProxyMessageRecorder request parents', () => {
     recorder.onModuleDestroy();
   });
 
+  it("falls back to the key's labels when no effective labels were computed (M004 path)", async () => {
+    const { recorder, insert, requestValues } = setup();
+    const keyOnly = { ...ctx, keyLabels: { team: 'growth' } };
+    await recorder.recordManifestBlockedRequest(keyOnly, {
+      requestId: 'request-expired',
+      httpStatus: 401,
+      errorMessage: 'key expired',
+      errorCode: 'M004',
+      reason: 'key_expired',
+    } as never);
+    expect(requestValues).toHaveBeenCalledWith(
+      expect.objectContaining({ labels: { team: 'growth' } }),
+    );
+    for (const call of insert.mock.calls) {
+      expect(call[0]).toMatchObject({ labels: { team: 'growth' } });
+    }
+    recorder.onModuleDestroy();
+  });
+
   it('writes empty labels when the context carries none', async () => {
     const { recorder, insert, requestValues } = setup();
     await recorder.recordProviderError(ctx, 503, 'upstream down', {

@@ -114,9 +114,11 @@ describe('AgentLifecycleService', () => {
     });
   });
 
-  describe('updateLabels', () => {
-    let manager: { createQueryBuilder: jest.Mock };
+  describe('updateLabels and updateKey', () => {
+    let manager: { createQueryBuilder: jest.Mock; getRepository: jest.Mock; query: jest.Mock };
     let updateQb: Record<string, jest.Mock>;
+    let lockQb: Record<string, jest.Mock>;
+    let lockGetOne: jest.Mock;
 
     beforeEach(() => {
       mockTenantLabelsUpsert.mockClear();
@@ -126,7 +128,18 @@ describe('AgentLifecycleService', () => {
         where: jest.fn().mockReturnThis(),
         execute: jest.fn().mockResolvedValue({}),
       };
-      manager = { createQueryBuilder: jest.fn().mockReturnValue(updateQb) };
+      lockGetOne = jest.fn().mockResolvedValue(null);
+      lockQb = {
+        setLock: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getOne: lockGetOne,
+      };
+      manager = {
+        createQueryBuilder: jest.fn().mockReturnValue(updateQb),
+        getRepository: jest.fn().mockReturnValue({ createQueryBuilder: () => lockQb }),
+        query: jest.fn().mockResolvedValue(undefined),
+      };
       mockTransaction.mockImplementation(async (cb: (m: unknown) => unknown) => cb(manager));
     });
 
@@ -138,8 +151,8 @@ describe('AgentLifecycleService', () => {
       allowed_labels: { project: ['demo', 'other'] },
     };
 
-    it('replaces the labels, trims values, keeps the restriction and records the pairs', async () => {
-      mockAgentGetOne.mockResolvedValueOnce(agent);
+    it('reads the key FOR UPDATE inside the transaction and writes only the labels sent', async () => {
+      lockGetOne.mockResolvedValueOnce(agent);
       const saved = await service.updateLabels('tenant-1', 'bot-1', {
         labels: { team: ' data ', project: 'demo' },
       });
@@ -147,10 +160,9 @@ describe('AgentLifecycleService', () => {
         labels: { team: 'data', project: 'demo' },
         allowed_labels: { project: ['demo', 'other'] },
       });
-      expect(updateQb.set).toHaveBeenCalledWith({
-        labels: { team: 'data', project: 'demo' },
-        allowed_labels: { project: ['demo', 'other'] },
-      });
+      expect(lockQb.setLock).toHaveBeenCalledWith('pessimistic_write');
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
+      expect(updateQb.set).toHaveBeenCalledWith({ labels: { team: 'data', project: 'demo' } });
       expect(updateQb.where).toHaveBeenCalledWith('id = :id', { id: 'agent-id-1' });
       expect(mockTenantLabelsUpsert).toHaveBeenCalledWith(
         'tenant-1',
@@ -159,17 +171,18 @@ describe('AgentLifecycleService', () => {
       );
     });
 
-    it('saves a restriction alone without touching tenant labels', async () => {
-      mockAgentGetOne.mockResolvedValueOnce({ ...agent, labels: null, allowed_labels: null });
+    it('saves a restriction alone, writes only allowed_labels and leaves tenant labels alone', async () => {
+      lockGetOne.mockResolvedValueOnce({ ...agent, labels: null, allowed_labels: null });
       const saved = await service.updateLabels('tenant-1', 'bot-1', {
         allowed_labels: { project: [' demo '] },
       });
       expect(saved).toEqual({ labels: {}, allowed_labels: { project: ['demo'] } });
+      expect(updateQb.set).toHaveBeenCalledWith({ allowed_labels: { project: ['demo'] } });
       expect(mockTenantLabelsUpsert).not.toHaveBeenCalled();
     });
 
-    it('refuses a key label outside its allowed values (C5) and saves nothing', async () => {
-      mockAgentGetOne.mockResolvedValueOnce(agent);
+    it('refuses a key label outside its allowed values (C5) and writes nothing', async () => {
+      lockGetOne.mockResolvedValueOnce(agent);
       await expect(
         service.updateLabels('tenant-1', 'bot-1', { labels: { project: 'hack' } }),
       ).rejects.toThrow(
@@ -177,14 +190,83 @@ describe('AgentLifecycleService', () => {
           'Key "bot-1" carries project: hack, but it only allows demo, other for project.',
         ),
       );
-      expect(mockTransaction).not.toHaveBeenCalled();
+      expect(updateQb.execute).not.toHaveBeenCalled();
+      expect(mockTenantLabelsUpsert).not.toHaveBeenCalled();
     });
 
-    it('throws NotFoundException for an unknown key', async () => {
-      mockAgentGetOne.mockResolvedValueOnce(null);
+    it('throws NotFoundException for an unknown key or no tenant', async () => {
       await expect(service.updateLabels('tenant-1', 'nope', { labels: {} })).rejects.toThrow(
         NotFoundException,
       );
+      await expect(service.updateLabels(null, 'nope', { labels: {} })).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('checks the labels before the rename, so a refused label leaves the name as it was', async () => {
+      lockGetOne.mockResolvedValueOnce(agent);
+      await expect(
+        service.updateKey('tenant-1', 'bot-1', {
+          rename: { name: 'bot-2', displayName: 'Bot 2' },
+          agent_category: 'app',
+          labels: { project: 'hack' },
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(updateQb.execute).not.toHaveBeenCalled();
+      expect(manager.query).not.toHaveBeenCalled();
+    });
+
+    it('renames, changes the type and saves labels in one transaction', async () => {
+      lockGetOne.mockResolvedValueOnce(agent).mockResolvedValueOnce(null);
+      const saved = await service.updateKey('tenant-1', 'bot-1', {
+        rename: { name: 'bot-2', displayName: 'Bot 2' },
+        agent_category: 'app',
+        agent_platform: 'openai-sdk',
+        labels: { team: 'data' },
+        allowed_labels: { project: ['demo'] },
+      });
+      expect(saved).toEqual({ labels: { team: 'data' }, allowed_labels: { project: ['demo'] } });
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
+      expect(updateQb.set).toHaveBeenCalledWith({ name: 'bot-2', display_name: 'Bot 2' });
+      expect(updateQb.set).toHaveBeenCalledWith({ agent_name: 'bot-2' });
+      expect(updateQb.set).toHaveBeenCalledWith({
+        agent_category: 'app',
+        agent_platform: 'openai-sdk',
+        labels: { team: 'data' },
+        allowed_labels: { project: ['demo'] },
+      });
+      expect(manager.query).toHaveBeenCalledWith(
+        expect.stringContaining('UPDATE notification_logs'),
+        ['bot-2', 'tenant-1'],
+      );
+    });
+
+    it('refuses a rename onto a taken name inside the transaction', async () => {
+      lockGetOne.mockResolvedValueOnce(agent).mockResolvedValueOnce({ id: 'other' });
+      await expect(
+        service.updateKey('tenant-1', 'bot-1', {
+          rename: { name: 'taken', displayName: 'Taken' },
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(updateQb.execute).not.toHaveBeenCalled();
+    });
+
+    it('updates only the display name when the slug is unchanged', async () => {
+      lockGetOne.mockResolvedValueOnce(agent);
+      await service.updateKey('tenant-1', 'bot-1', {
+        rename: { name: 'bot-1', displayName: 'Bot One' },
+      });
+      expect(updateQb.set).toHaveBeenCalledTimes(1);
+      expect(updateQb.set).toHaveBeenCalledWith({ display_name: 'Bot One' });
+    });
+
+    it('writes nothing when nothing changes', async () => {
+      lockGetOne.mockResolvedValueOnce(agent);
+      await expect(service.updateKey('tenant-1', 'bot-1', {})).resolves.toEqual({
+        labels: agent.labels,
+        allowed_labels: agent.allowed_labels,
+      });
+      expect(updateQb.execute).not.toHaveBeenCalled();
     });
   });
 

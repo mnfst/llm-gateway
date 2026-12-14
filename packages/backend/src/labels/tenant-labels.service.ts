@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
-import type { Labels } from 'manifest-shared';
+import { MAX_LISTED_LABEL_VALUES, type Labels } from 'manifest-shared';
 
 /** A pair written within this window is not written again by `touch`. */
 const TOUCH_MEMO_TTL_MS = 10 * 60 * 1000;
@@ -17,6 +17,9 @@ export interface LabelValueSummary {
 
 export interface LabelSummary {
   name: string;
+  /** How many values the name has in total; `values` lists at most 100 of them. */
+  value_count: number;
+  /** The most recently seen values first. */
   values: LabelValueSummary[];
 }
 
@@ -25,6 +28,7 @@ interface LabelRow {
   value: string;
   key_count: number | string;
   last_seen_at: Date | string | null;
+  value_count: number | string;
 }
 
 function toIso(value: Date | string | null): string | null {
@@ -64,33 +68,41 @@ export class TenantLabelsService {
   }
 
   /**
-   * Fire-and-forget upsert for the proxy. Pairs this process wrote in the last
-   * ten minutes are skipped. A failure is logged and never reaches the caller.
+   * Fire-and-forget upsert for the proxy. Pairs this process wrote, or is
+   * writing, in the last ten minutes are skipped: a pair is marked before its
+   * upsert starts, so concurrent requests carrying it write it once. A failed
+   * write drops the mark, so the next request tries again. A failure is logged
+   * and never reaches the caller.
    */
   touch(tenantId: string, labels: Labels): void {
     const now = Date.now();
     const fresh: Labels = {};
+    const keys: string[] = [];
     for (const [name, value] of Object.entries(labels)) {
       const key = `${tenantId}\u0000${name}\u0000${value}`;
-      const writtenAt = this.touched.get(key);
-      if (writtenAt !== undefined && now - writtenAt < TOUCH_MEMO_TTL_MS) continue;
+      const markedAt = this.touched.get(key);
+      if (markedAt !== undefined && now - markedAt < TOUCH_MEMO_TTL_MS) continue;
       fresh[name] = value;
+      keys.push(key);
     }
-    if (Object.keys(fresh).length === 0) return;
-    this.upsert(tenantId, fresh)
-      .then(() => {
-        for (const [name, value] of Object.entries(fresh)) {
-          this.remember(`${tenantId}\u0000${name}\u0000${value}`, now);
-        }
-      })
-      .catch((err: unknown) =>
-        this.logger.warn(
-          `Failed to record tenant labels: ${err instanceof Error ? err.message : String(err)}`,
-        ),
+    if (keys.length === 0) return;
+    for (const key of keys) this.remember(key, now);
+    this.upsert(tenantId, fresh).catch((err: unknown) => {
+      for (const key of keys) {
+        if (this.touched.get(key) === now) this.touched.delete(key);
+      }
+      this.logger.warn(
+        `Failed to record tenant labels: ${err instanceof Error ? err.message : String(err)}`,
       );
+    });
   }
 
-  /** Every name the tenant used, with its values, the keys that carry each, and when it was last seen. */
+  /**
+   * Every name the tenant used, with its values, the keys that carry each, and
+   * when each was last seen. A name lists at most MAX_LISTED_LABEL_VALUES
+   * values, the most recently seen first, and `value_count` says how many it
+   * has in total (LEAD-D8). Names come in alphabetical order.
+   */
   async list(tenantId: string | null): Promise<LabelSummary[]> {
     if (!tenantId) return [];
     const rows: LabelRow[] = await this.dataSource.query(
@@ -102,27 +114,44 @@ export class TenantLabelsService {
            AND a."is_playground" = false
            AND a."labels" <> '{}'::jsonb
          GROUP BY kv.key, kv.value
+       ),
+       pairs AS (
+         SELECT COALESCE(t."name", k.name) AS name,
+                COALESCE(t."value", k.value) AS value,
+                COALESCE(k.key_count, 0) AS key_count,
+                t."last_seen_at" AS last_seen_at
+         FROM (SELECT "name", "value", "last_seen_at" FROM "tenant_labels" WHERE "tenant_id" = $1) t
+         FULL OUTER JOIN key_pairs k ON k.name = t."name" AND k.value = t."value"
+       ),
+       ranked AS (
+         SELECT name, value, key_count, last_seen_at,
+                ROW_NUMBER() OVER (
+                  PARTITION BY name ORDER BY last_seen_at DESC NULLS LAST, value
+                ) AS rank,
+                COUNT(*) OVER (PARTITION BY name)::int AS value_count
+         FROM pairs
        )
-       SELECT COALESCE(t."name", k.name) AS name,
-              COALESCE(t."value", k.value) AS value,
-              COALESCE(k.key_count, 0) AS key_count,
-              t."last_seen_at" AS last_seen_at
-       FROM (SELECT "name", "value", "last_seen_at" FROM "tenant_labels" WHERE "tenant_id" = $1) t
-       FULL OUTER JOIN key_pairs k ON k.name = t."name" AND k.value = t."value"
-       ORDER BY 1, 2`,
-      [tenantId],
+       SELECT name, value, key_count, last_seen_at, value_count
+       FROM ranked
+       WHERE rank <= $2
+       ORDER BY name, rank`,
+      [tenantId, MAX_LISTED_LABEL_VALUES],
     );
-    const byName = new Map<string, LabelValueSummary[]>();
+    const byName = new Map<string, LabelSummary>();
     for (const row of rows) {
-      const values = byName.get(row.name) ?? [];
-      values.push({
+      const summary = byName.get(row.name) ?? {
+        name: row.name,
+        value_count: Number(row.value_count),
+        values: [],
+      };
+      summary.values.push({
         value: row.value,
         key_count: Number(row.key_count),
         last_seen_at: toIso(row.last_seen_at),
       });
-      byName.set(row.name, values);
+      byName.set(row.name, summary);
     }
-    return [...byName.entries()].map(([name, values]) => ({ name, values }));
+    return [...byName.values()];
   }
 
   private remember(key: string, at: number): void {

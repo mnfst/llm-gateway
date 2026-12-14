@@ -13,6 +13,8 @@ export const LABEL_NAME_MAX_LENGTH = 40;
 export const LABEL_VALUE_MAX_LENGTH = 100;
 export const MAX_LABELS_PER_KEY = 10;
 export const MAX_LABELS_PER_HEADER = 10;
+/** GET /api/v1/labels lists at most this many values per name, most recently seen first (LEAD-D8). */
+export const MAX_LISTED_LABEL_VALUES = 100;
 export const SUGGESTED_LABEL_NAMES = ['user', 'project', 'client', 'team'] as const;
 export const LABELS_HEADER = 'x-manifest-labels';
 
@@ -62,6 +64,9 @@ function labelNameClause(name: unknown): string | null {
 function labelValueClause(value: unknown, name?: string, separatorsAllowed = false): string | null {
   const subject = name === undefined ? 'the label value' : `the value of "${name}"`;
   if (typeof value !== 'string') return `${subject} must be a string`;
+  // Checked before trimming: trim() strips a control character at either edge,
+  // so a decoded "%0Afoo" would otherwise pass and be stored with its newline.
+  if (CONTROL_CHARACTER.test(value)) return `${subject} contains a control character`;
   const trimmed = value.trim();
   if (trimmed.length === 0) return `${subject} is empty`;
   if (trimmed.length > LABEL_VALUE_MAX_LENGTH) {
@@ -69,7 +74,6 @@ function labelValueClause(value: unknown, name?: string, separatorsAllowed = fal
   }
   if (!separatorsAllowed && trimmed.includes(',')) return `${subject} contains a comma`;
   if (!separatorsAllowed && trimmed.includes('=')) return `${subject} contains an equals sign`;
-  if (CONTROL_CHARACTER.test(trimmed)) return `${subject} contains a control character`;
   return null;
 }
 
@@ -190,7 +194,7 @@ export function parseLabelsHeader(raw: string | string[] | undefined): LabelsHea
     if (value === null) return { error: `the value of "${name}" is not valid percent-encoding` };
     const valueError = labelValueClause(value, name, true);
     if (valueError) return { error: valueError };
-    if (Object.prototype.hasOwnProperty.call(labels, name)) {
+    if (Object.hasOwn(labels, name)) {
       return { error: `the name "${name}" appears twice` };
     }
     labels[name] = value;
@@ -207,6 +211,14 @@ export function mergeLabels(
 }
 
 /**
+ * The value `labels` holds for `name`, read from its own properties only, so a
+ * name such as "constructor" never reads a value inherited from Object.
+ */
+export function ownLabelValue(labels: Labels | null | undefined, name: string): string | undefined {
+  return labels && Object.hasOwn(labels, name) ? labels[name] : undefined;
+}
+
+/**
  * C5. Null when the effective labels satisfy every restriction, or the first
  * refused name: its value is missing or not in the allowed list.
  */
@@ -215,7 +227,7 @@ export function checkAllowedLabels(
   effective: Labels | null | undefined,
 ): RefusedLabel | null {
   for (const [name, values] of Object.entries(allowed ?? {})) {
-    const value = effective?.[name];
+    const value = ownLabelValue(effective, name);
     if (value === undefined || !values.includes(value)) {
       return { name, value: value ?? null, allowed: values };
     }
@@ -232,7 +244,7 @@ export function findKeyLabelOutsideAllowed(
   allowed: AllowedLabels | null | undefined,
 ): RefusedLabel | null {
   for (const [name, values] of Object.entries(allowed ?? {})) {
-    const value = labels?.[name];
+    const value = ownLabelValue(labels, name);
     if (value !== undefined && !values.includes(value)) {
       return { name, value, allowed: values };
     }

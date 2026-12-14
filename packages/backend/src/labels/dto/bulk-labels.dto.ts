@@ -7,7 +7,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import type { Labels } from 'manifest-shared';
-import { IsLabels } from '../../common/validators/labels.validator';
+import { IsLabelNames, IsLabels } from '../../common/validators/labels.validator';
 
 /** POST /api/v1/agent-labels/bulk. `set` applies first, then `unset`. */
 export class BulkLabelsDto {
@@ -22,10 +22,10 @@ export class BulkLabelsDto {
   @IsLabels()
   set?: Labels;
 
+  /** Each entry must be a valid label name (shared LABEL_NAME_PATTERN and LABEL_NAME_MAX_LENGTH). */
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(20)
-  @IsString({ each: true })
-  @MaxLength(40, { each: true })
+  @IsLabelNames()
   unset?: string[];
 }

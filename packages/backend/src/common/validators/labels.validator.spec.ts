@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { IsAllowedLabels, IsLabels } from './labels.validator';
+import { IsAllowedLabels, IsLabelNames, IsLabels } from './labels.validator';
 
 class Probe {
   @IsLabels()
@@ -12,10 +12,13 @@ class Probe {
 
   @IsAllowedLabels()
   allowed?: unknown;
+
+  @IsLabelNames()
+  names?: unknown;
 }
 
 async function errorsFor(input: Record<string, unknown>): Promise<string[]> {
-  const probe = plainToInstance(Probe, { labels: {}, small: {}, allowed: {}, ...input });
+  const probe = plainToInstance(Probe, { labels: {}, small: {}, allowed: {}, names: [], ...input });
   const errors = await validate(probe);
   return errors.flatMap((e) => Object.values(e.constraints ?? {}));
 }
@@ -48,5 +51,23 @@ describe('IsAllowedLabels', () => {
     await expect(errorsFor({ allowed: { project: [] } })).resolves.toEqual([
       'allowed: The allowed values of "project" must be a non-empty list.',
     ]);
+  });
+});
+
+describe('IsLabelNames', () => {
+  it('accepts valid names', async () => {
+    await expect(errorsFor({ names: ['project', 'team-1', 'a'.repeat(40)] })).resolves.toEqual([]);
+  });
+
+  it.each([
+    [['ok', 'My Project'], 'names: The label name "My Project" contains a space.'],
+    [['Project'], 'names: The label name "Project" has uppercase letters, use lowercase.'],
+    [['-x'], expect.stringContaining('names: The label name "-x" can only use')],
+    [['a'.repeat(41)], `names: The label name "${'a'.repeat(41)}" is longer than 40 characters.`],
+    [[''], 'names: A label name is empty.'],
+    [[7], 'names: A label name must be a string.'],
+    ['project', 'names: Label names must be a list.'],
+  ])('refuses %p', async (names, message) => {
+    await expect(errorsFor({ names })).resolves.toEqual([message]);
   });
 });

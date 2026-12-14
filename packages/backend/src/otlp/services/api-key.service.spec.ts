@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 import { ApiKeyGeneratorService } from './api-key.service';
 import { Tenant } from '../../entities/tenant.entity';
 import { Agent } from '../../entities/agent.entity';
@@ -56,6 +57,7 @@ describe('ApiKeyGeneratorService', () => {
   let mockAgentGetOne: jest.Mock;
   let mockAgentQb: Record<string, jest.Mock>;
   let mockClearCache: jest.Mock;
+  let mockTransaction: jest.Mock;
 
   beforeEach(async () => {
     mockTenantFindOne = jest.fn();
@@ -83,31 +85,43 @@ describe('ApiKeyGeneratorService', () => {
       getOne: mockAgentGetOne,
     };
 
+    const tenantRepo = {
+      findOne: mockTenantFindOne,
+      insert: mockTenantInsert,
+    };
+    const agentRepo = {
+      insert: mockAgentInsert,
+      createQueryBuilder: jest.fn().mockReturnValue(mockAgentQb),
+    };
+    const keyRepo = {
+      insert: mockKeyInsert,
+      update: mockKeyUpdate,
+      delete: mockKeyDelete,
+      createQueryBuilder: jest.fn().mockReturnValue(mockKeyQb),
+    };
+    const repos = new Map<unknown, unknown>([
+      [Tenant, tenantRepo],
+      [Agent, agentRepo],
+      [AgentApiKey, keyRepo],
+    ]);
+    mockTransaction = jest.fn(async (work: (manager: unknown) => unknown) =>
+      work({ getRepository: (entity: unknown) => repos.get(entity) }),
+    );
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ApiKeyGeneratorService,
         {
           provide: getRepositoryToken(Tenant),
-          useValue: {
-            findOne: mockTenantFindOne,
-            insert: mockTenantInsert,
-          },
+          useValue: tenantRepo,
         },
         {
           provide: getRepositoryToken(Agent),
-          useValue: {
-            insert: mockAgentInsert,
-            createQueryBuilder: jest.fn().mockReturnValue(mockAgentQb),
-          },
+          useValue: agentRepo,
         },
         {
           provide: getRepositoryToken(AgentApiKey),
-          useValue: {
-            insert: mockKeyInsert,
-            update: mockKeyUpdate,
-            delete: mockKeyDelete,
-            createQueryBuilder: jest.fn().mockReturnValue(mockKeyQb),
-          },
+          useValue: keyRepo,
         },
         {
           provide: TenantLabelsService,
@@ -117,6 +131,7 @@ describe('ApiKeyGeneratorService', () => {
           provide: AgentKeyAuthGuard,
           useValue: { clearCache: mockClearCache },
         },
+        { provide: DataSource, useValue: { transaction: mockTransaction } },
       ],
     }).compile();
 
@@ -339,8 +354,30 @@ describe('ApiKeyGeneratorService', () => {
       expect(mockAgentInsert).toHaveBeenCalledWith(
         expect.objectContaining({ labels: { team: 'growth' } }),
       );
-      expect(mockTenantLabelsUpsert).toHaveBeenCalledWith(result.tenantId, { team: 'growth' });
+      expect(mockTenantLabelsUpsert).toHaveBeenCalledWith(
+        result.tenantId,
+        { team: 'growth' },
+        expect.objectContaining({ getRepository: expect.any(Function) }),
+      );
       expect(result.labels).toEqual({ team: 'growth' });
+    });
+
+    it('writes the tenant, the agent, its labels and its API key in one transaction', async () => {
+      mockTenantFindOne.mockResolvedValue(null);
+      await service.onboardAgent({ ...defaultParams, labels: { team: 'growth' } });
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
+      expect(mockTenantInsert).toHaveBeenCalledTimes(1);
+      expect(mockAgentInsert).toHaveBeenCalledTimes(1);
+      expect(mockKeyInsert).toHaveBeenCalledTimes(1);
+    });
+
+    it('propagates a failed key insert out of the transaction, so nothing commits', async () => {
+      mockTenantFindOne.mockResolvedValue(null);
+      mockKeyInsert.mockRejectedValueOnce(new Error('key insert failed'));
+      await expect(
+        service.onboardAgent({ ...defaultParams, labels: { team: 'growth' } }),
+      ).rejects.toThrow('key insert failed');
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
     });
 
     it('creates a key with no labels by default', async () => {

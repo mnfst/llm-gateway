@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { DataSource } from 'typeorm';
 import request from 'supertest';
 import { createTestApp, TEST_API_KEY, TEST_OTLP_KEY, TEST_TENANT_ID } from './helpers';
+import { TenantLabelsService } from '../src/labels/tenant-labels.service';
 
 let app: INestApplication;
 let ds: DataSource;
@@ -29,9 +30,7 @@ afterAll(async () => {
 
 /** Sends one proxy request that Manifest refuses with M300 before any provider call. */
 function refusedRequest(labelsHeader?: string): request.Test {
-  const req = api()
-    .post('/v1/chat/completions')
-    .set('Authorization', `Bearer ${TEST_OTLP_KEY}`);
+  const req = api().post('/v1/chat/completions').set('Authorization', `Bearer ${TEST_OTLP_KEY}`);
   if (labelsHeader !== undefined) req.set('x-manifest-labels', labelsHeader);
   return req.send({});
 }
@@ -56,7 +55,9 @@ async function newestRequest(): Promise<{
 }
 
 async function setKeyLabels(name: string, labels: Record<string, string>): Promise<void> {
-  await admin(api().patch(`/api/v1/agents/${name}`)).send({ labels }).expect(200);
+  await admin(api().patch(`/api/v1/agents/${name}`))
+    .send({ labels })
+    .expect(200);
 }
 
 describe('key labels on PATCH and POST /agents', () => {
@@ -177,16 +178,25 @@ describe('labels on proxied requests', () => {
     await refusedRequest();
     expect((await newestRequest()).labels).toEqual({ team: 'data' });
 
-    await admin(api().patch('/api/v1/agents/test-agent')).send({ name: 'demo-renamed' }).expect(200);
+    await admin(api().patch('/api/v1/agents/test-agent'))
+      .send({ name: 'demo-renamed' })
+      .expect(200);
     try {
       await refusedRequest();
       expect((await newestRequest()).agent_name).toBe('demo-renamed');
     } finally {
-      await admin(api().patch('/api/v1/agents/demo-renamed')).send({ name: 'test-agent' }).expect(200);
+      await admin(api().patch('/api/v1/agents/demo-renamed'))
+        .send({ name: 'test-agent' })
+        .expect(200);
     }
 
     const [past] = await ds.query(`SELECT labels FROM requests WHERE id = $1`, [before.id]);
-    expect(past.labels).toEqual({ team: 'growth', user: 'demo', client: 'acme', project: 'before' });
+    expect(past.labels).toEqual({
+      team: 'growth',
+      user: 'demo',
+      client: 'acme',
+      project: 'before',
+    });
     await setKeyLabels('test-agent', { team: 'growth', user: 'demo', client: 'acme' });
   });
 });
@@ -244,5 +254,177 @@ describe('POST /api/v1/agent-labels/bulk (S2-UT8)', () => {
       .expect(404);
     expect(res.body.message).toBe('Key "ghost" not found');
     expect(await labelsOf('bulk-b')).toEqual({ project: 'x' });
+  });
+});
+
+describe('review fixes, round 2', () => {
+  async function agentRow(
+    name: string,
+  ): Promise<{ labels: Record<string, string>; allowed_labels: Record<string, string[]> }> {
+    const [row] = await ds.query(
+      `SELECT labels, allowed_labels FROM agents
+       WHERE tenant_id = $1 AND name = $2 AND deleted_at IS NULL`,
+      [TEST_TENANT_ID, name],
+    );
+    return row;
+  }
+
+  it('refuses a bad label before the rename, so the PATCH changes nothing (S2-X5)', async () => {
+    await admin(api().post('/api/v1/agents')).send({ name: 'fix-one' }).expect(201);
+    await admin(api().patch('/api/v1/agents/fix-one'))
+      .send({ allowed_labels: { project: ['demo'] } })
+      .expect(200);
+    const res = await admin(api().patch('/api/v1/agents/fix-one'))
+      .send({ name: 'fix-one-renamed', agent_category: 'app', labels: { project: 'hack' } })
+      .expect(400);
+    expect(res.body.message).toBe(
+      'Key "fix-one" carries project: hack, but it only allows demo for project.',
+    );
+    const kept = await admin(api().get('/api/v1/agents/fix-one')).expect(200);
+    expect(kept.body.agent).toMatchObject({ agent_name: 'fix-one', agent_category: null });
+    const renamed = await admin(api().get('/api/v1/agents/fix-one-renamed')).expect(200);
+    expect(renamed.body.agent).toBeNull();
+    const list = await admin(api().get('/api/v1/agents')).expect(200);
+    const names = (list.body.agents as Array<{ agent_name: string }>).map((a) => a.agent_name);
+    expect(names).toContain('fix-one');
+    expect(names).not.toContain('fix-one-renamed');
+  });
+
+  it('keeps a concurrent change of the field a PATCH did not send (S2-X6)', async () => {
+    await admin(api().post('/api/v1/agents')).send({ name: 'fix-two' }).expect(201);
+    for (let i = 0; i < 10; i++) {
+      await Promise.all([
+        admin(api().patch('/api/v1/agents/fix-two'))
+          .send({ allowed_labels: { round: [`r${i}`] } })
+          .expect(200),
+        admin(api().post('/api/v1/agent-labels/bulk'))
+          .send({ agents: ['fix-two'], set: { step: `s${i}` } })
+          .expect(201),
+      ]);
+      const row = await agentRow('fix-two');
+      expect(row.labels).toEqual({ step: `s${i}` });
+      expect(row.allowed_labels).toEqual({ round: [`r${i}`] });
+    }
+  });
+
+  it('reads a restricted name from own properties only (S2-X7)', async () => {
+    await admin(api().post('/api/v1/agents')).send({ name: 'fix-three' }).expect(201);
+    // Nest's ValidationPipe deletes "constructor" keys from request bodies, so
+    // the restriction goes in by SQL, as another surface or an import could.
+    await ds.query(
+      `UPDATE agents SET allowed_labels = '{"constructor":["x"]}'::jsonb
+       WHERE tenant_id = $1 AND name = 'fix-three'`,
+      [TEST_TENANT_ID],
+    );
+    // The key carries no "constructor" label, so the C5 save rule has nothing
+    // to refuse: an inherited Object.prototype.constructor must not count.
+    await admin(api().patch('/api/v1/agents/fix-three'))
+      .send({ labels: { team: 'a' } })
+      .expect(200);
+    expect(await agentRow('fix-three')).toEqual({
+      labels: { team: 'a' },
+      allowed_labels: { constructor: ['x'] },
+    });
+  });
+
+  it('refuses a bad label name in bulk unset with a sentence (S2-X8)', async () => {
+    const res = await admin(api().post('/api/v1/agent-labels/bulk'))
+      .send({ agents: ['fix-three'], unset: ['Bad Name'] })
+      .expect(400);
+    expect(res.body.message).toEqual(['unset: The label name "Bad Name" contains a space.']);
+  });
+
+  it("stores the key's labels on an expired-key M004 row (S2-X9)", async () => {
+    const created = await admin(api().post('/api/v1/agents'))
+      .send({ name: 'fix-five', labels: { team: 'expired' } })
+      .expect(201);
+    const secret = created.body.apiKey as string;
+    await ds.query(
+      `UPDATE agent_api_keys SET expires_at = NOW() - interval '1 day'
+       WHERE agent_id = (SELECT id FROM agents WHERE tenant_id = $1 AND name = 'fix-five')`,
+      [TEST_TENANT_ID],
+    );
+    await api()
+      .post('/v1/chat/completions')
+      .set('Authorization', `Bearer ${secret}`)
+      .send({ model: 'auto', messages: [{ role: 'user', content: 'hi' }] })
+      .expect(401);
+    let rows: Array<{ labels: Record<string, string> }> = [];
+    for (let i = 0; i < 50 && rows.length === 0; i++) {
+      rows = await ds.query(
+        `SELECT labels FROM requests WHERE tenant_id = $1 AND agent_name = 'fix-five'
+         AND error_code = 'M004'`,
+        [TEST_TENANT_ID],
+      );
+      if (rows.length === 0) await delay(50);
+    }
+    expect(rows).toHaveLength(1);
+    expect(rows[0].labels).toEqual({ team: 'expired' });
+  });
+
+  it('lists at most 100 values per name, newest first, with the total (S2-X10)', async () => {
+    await ds.query(
+      `INSERT INTO tenant_labels (tenant_id, name, value, first_seen_at, last_seen_at)
+       SELECT $1, 'bulkticket', 't-' || g, NOW(), NOW() - (g || ' minutes')::interval
+       FROM generate_series(1, 105) g`,
+      [TEST_TENANT_ID],
+    );
+    const res = await admin(api().get('/api/v1/labels')).expect(200);
+    const entry = res.body.find((e: { name: string }) => e.name === 'bulkticket');
+    expect(entry.value_count).toBe(105);
+    expect(entry.values).toHaveLength(100);
+    expect(entry.values[0].value).toBe('t-1');
+    expect(entry.values[99].value).toBe('t-100');
+  });
+
+  it('creates nothing when the key insert fails (S2-X11)', async () => {
+    await ds.query(`
+      CREATE OR REPLACE FUNCTION fail_key_insert() RETURNS trigger AS $$
+      BEGIN RAISE EXCEPTION 'key insert refused for the test'; END $$ LANGUAGE plpgsql`);
+    await ds.query(`
+      CREATE TRIGGER fail_key_insert BEFORE INSERT ON agent_api_keys
+      FOR EACH ROW EXECUTE FUNCTION fail_key_insert()`);
+    try {
+      await admin(api().post('/api/v1/agents'))
+        .send({ name: 'fix-seven', labels: { atomic: 'yes' } })
+        .expect(500);
+    } finally {
+      await ds.query(`DROP TRIGGER fail_key_insert ON agent_api_keys`);
+      await ds.query(`DROP FUNCTION fail_key_insert()`);
+    }
+    const agents = await ds.query(`SELECT id FROM agents WHERE tenant_id = $1 AND name = $2`, [
+      TEST_TENANT_ID,
+      'fix-seven',
+    ]);
+    expect(agents).toHaveLength(0);
+    const pairs = await ds.query(
+      `SELECT 1 FROM tenant_labels WHERE tenant_id = $1 AND name = 'atomic'`,
+      [TEST_TENANT_ID],
+    );
+    expect(pairs).toHaveLength(0);
+  });
+
+  it('refuses a control character at the edge of a value (S2-X12)', async () => {
+    const res = await refusedRequest('a=%0Afoo').expect(400);
+    expect(res.body.error.message).toContain('M301');
+    expect(res.body.error.message).toContain('the value of "a" contains a control character');
+    const patch = await admin(api().patch('/api/v1/agents/fix-three'))
+      .send({ labels: { a: 'foo\n' } })
+      .expect(400);
+    expect(JSON.stringify(patch.body.message)).toContain(
+      'The value of \\"a\\" contains a control character.',
+    );
+  });
+
+  it('writes a new pair once when concurrent requests carry it (S2-X13)', async () => {
+    const tenantLabels = app.get(TenantLabelsService);
+    const upsert = jest.spyOn(tenantLabels, 'upsert');
+    try {
+      await Promise.all(Array.from({ length: 5 }, () => refusedRequest('burst=b-1')));
+      const writes = upsert.mock.calls.filter(([, labels]) => labels.burst === 'b-1');
+      expect(writes).toHaveLength(1);
+    } finally {
+      upsert.mockRestore();
+    }
   });
 });

@@ -217,6 +217,7 @@ export {
   LABEL_VALUE_MAX_LENGTH,
   MAX_LABELS_PER_KEY,
   MAX_LABELS_PER_HEADER,
+  MAX_LISTED_LABEL_VALUES,
   SUGGESTED_LABEL_NAMES,
   LABELS_HEADER,
   validateLabelName,
@@ -229,6 +230,7 @@ export {
   mergeLabels,
   checkAllowedLabels,
   findKeyLabelOutsideAllowed,
+  ownLabelValue,
   formatLabel,
 } from './labels';
 export type { Labels, AllowedLabels, LabelsHeaderResult, RefusedLabel } from './labels';

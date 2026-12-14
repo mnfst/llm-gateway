@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { trimLabelValues, type Labels } from 'manifest-shared';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { randomBytes } from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { Tenant } from '../../entities/tenant.entity';
@@ -29,6 +29,7 @@ export class ApiKeyGeneratorService {
     private readonly keyRepo: Repository<AgentApiKey>,
     private readonly otlpAuthGuard: AgentKeyAuthGuard,
     private readonly tenantLabels: TenantLabelsService,
+    private readonly dataSource: DataSource,
   ) {}
 
   private generateKey(): string {
@@ -54,66 +55,71 @@ export class ApiKeyGeneratorService {
     /** Labels the key carries from its first request. Validated by the caller. */
     labels?: Labels;
   }): Promise<{ tenantId: string; agentId: string; apiKey: string; labels: Labels }> {
-    let tenantId: string;
-    if (params.tenantId) {
-      tenantId = params.tenantId;
-    } else if (params.ownerUserId) {
-      const existing = await this.tenantRepo.findOne({
-        where: { owner_user_id: params.ownerUserId },
-      });
-      if (existing) {
-        tenantId = existing.id;
-      } else {
-        tenantId = uuidv4();
-        await this.tenantRepo.insert({
-          id: tenantId,
-          // `name` keeps mirroring the owner id until it's repurposed as a
-          // display slug; resolution only ever reads owner_user_id.
-          name: params.ownerUserId,
-          owner_user_id: params.ownerUserId,
-          organization_name: params.organizationName ?? null,
-          email: params.email ?? null,
-          is_active: true,
-        });
-      }
-    } else {
+    if (!params.tenantId && !params.ownerUserId) {
       throw new NotFoundException('No tenant available for agent onboarding');
     }
-
-    const agentId = uuidv4();
     const labels = trimLabelValues(params.labels ?? {});
-    await this.agentRepo.insert({
-      id: agentId,
-      name: params.agentName,
-      display_name: params.displayName ?? null,
-      description: params.agentDescription ?? null,
-      agent_category: params.agentCategory ?? null,
-      agent_platform: params.agentPlatform ?? null,
-      // Only set when the caller made an explicit choice. Leaving them out lets
-      // the column default / NULL-inherit path apply (Autofix mode default,
-      // recording ON for new agents).
-      ...(params.autofixEnabled !== undefined ? { autofix_enabled: params.autofixEnabled } : {}),
-      ...(params.recordMessages !== undefined ? { record_messages: params.recordMessages } : {}),
-      labels,
-      is_active: true,
-      tenant_id: tenantId,
-    });
-    await this.tenantLabels.upsert(tenantId, labels);
-
     const rawKey = this.generateKey();
-    const keyId = uuidv4();
-    await this.keyRepo.insert({
-      id: keyId,
-      key: encrypt(rawKey, getEncryptionSecret()),
-      key_hash: hashKey(rawKey),
-      key_prefix: keyPrefix(rawKey),
-      label: `${params.agentName} ingest key`,
-      tenant_id: tenantId,
-      agent_id: agentId,
-      is_active: true,
-    });
 
-    return { tenantId, agentId, apiKey: rawKey, labels };
+    // One transaction: a failure on the tenant labels or the key insert leaves
+    // no agent without a key and no tenant created for nothing.
+    return this.dataSource.transaction(async (manager) => {
+      const tenantRepo = manager.getRepository(Tenant);
+      let tenantId: string;
+      if (params.tenantId) {
+        tenantId = params.tenantId;
+      } else {
+        const ownerUserId = params.ownerUserId as string;
+        const existing = await tenantRepo.findOne({ where: { owner_user_id: ownerUserId } });
+        if (existing) {
+          tenantId = existing.id;
+        } else {
+          tenantId = uuidv4();
+          await tenantRepo.insert({
+            id: tenantId,
+            // `name` keeps mirroring the owner id until it's repurposed as a
+            // display slug; resolution only ever reads owner_user_id.
+            name: ownerUserId,
+            owner_user_id: ownerUserId,
+            organization_name: params.organizationName ?? null,
+            email: params.email ?? null,
+            is_active: true,
+          });
+        }
+      }
+
+      const agentId = uuidv4();
+      await manager.getRepository(Agent).insert({
+        id: agentId,
+        name: params.agentName,
+        display_name: params.displayName ?? null,
+        description: params.agentDescription ?? null,
+        agent_category: params.agentCategory ?? null,
+        agent_platform: params.agentPlatform ?? null,
+        // Only set when the caller made an explicit choice. Leaving them out lets
+        // the column default / NULL-inherit path apply (Autofix mode default,
+        // recording ON for new agents).
+        ...(params.autofixEnabled !== undefined ? { autofix_enabled: params.autofixEnabled } : {}),
+        ...(params.recordMessages !== undefined ? { record_messages: params.recordMessages } : {}),
+        labels,
+        is_active: true,
+        tenant_id: tenantId,
+      });
+      await this.tenantLabels.upsert(tenantId, labels, manager);
+
+      await manager.getRepository(AgentApiKey).insert({
+        id: uuidv4(),
+        key: encrypt(rawKey, getEncryptionSecret()),
+        key_hash: hashKey(rawKey),
+        key_prefix: keyPrefix(rawKey),
+        label: `${params.agentName} ingest key`,
+        tenant_id: tenantId,
+        agent_id: agentId,
+        is_active: true,
+      });
+
+      return { tenantId, agentId, apiKey: rawKey, labels };
+    });
   }
 
   async getKeyForAgent(
