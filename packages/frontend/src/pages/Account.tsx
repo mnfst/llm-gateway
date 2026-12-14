@@ -4,7 +4,7 @@ import { Title, Meta } from '@solidjs/meta';
 import { authClient } from '../services/auth-client.js';
 import { toast } from '../services/toast-store.js';
 import { useFocusTrap } from '../services/use-focus-trap.js';
-import { setUiStyle, uiStyle } from '../services/ui-style.js';
+import { uiStyle } from '../services/ui-style.js';
 import { createOverviewPrefs, OVERVIEW_SECTIONS } from '../services/overview-prefs.js';
 import {
   loadRequestColumns,
@@ -223,26 +223,6 @@ const Account: Component = () => {
     </>
   );
 
-  const layoutButtons = () => (
-    <>
-      <button
-        class="theme-picker__option"
-        classList={{ 'theme-picker__option--active': uiStyle() === 'classic' }}
-        onClick={() => setUiStyle('classic')}
-      >
-        Classic
-      </button>
-      <button
-        class="theme-picker__option"
-        classList={{ 'theme-picker__option--active': uiStyle() === 'focus' }}
-        onClick={() => setUiStyle('focus')}
-      >
-        Focus
-        <span class="theme-picker__badge">Beta</span>
-      </button>
-    </>
-  );
-
   const passwordForm = () => (
     <form class="settings-card" onSubmit={handleChangePassword}>
       <div class="settings-card__row">
@@ -393,12 +373,6 @@ const Account: Component = () => {
             <div class="settings-card__row">
               <span class="settings-card__label-title">Theme</span>
               <div class="theme-picker">{themeButtons()}</div>
-            </div>
-            <div class="settings-card__row">
-              <span class="settings-card__label-title">Layout</span>
-              <div class="theme-picker" role="group" aria-label="Layout">
-                {layoutButtons()}
-              </div>
             </div>
           </div>
         </section>
@@ -561,13 +535,6 @@ const Account: Component = () => {
             <div class="settings-card__body">
               <p class="settings-card__desc">Choose how TierGates looks for you.</p>
               <div class="theme-picker">{themeButtons()}</div>
-              <p class="settings-card__desc" style="margin-top: 20px;">
-                Layout. Focus is a simpler dashboard: key numbers first, extra tables off until you
-                turn them on.
-              </p>
-              <div class="theme-picker" role="group" aria-label="Layout">
-                {layoutButtons()}
-              </div>
             </div>
           </div>
         </Show>

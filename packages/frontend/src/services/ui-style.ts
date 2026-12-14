@@ -8,12 +8,10 @@ export type UiStyle = 'classic' | 'focus';
 
 export const UI_STYLE_KEY = 'tiergates_ui_style';
 
+// shortcut: Focus is hidden for now, so a stored 'focus' choice is ignored too
+// (there is no switch to leave it). Read UI_STYLE_KEY again when the picker returns.
 export function loadUiStyle(): UiStyle {
-  try {
-    return localStorage.getItem(UI_STYLE_KEY) === 'focus' ? 'focus' : 'classic';
-  } catch {
-    return 'classic';
-  }
+  return 'classic';
 }
 
 // One app-wide signal, so a switch in Settings reaches every mounted page.

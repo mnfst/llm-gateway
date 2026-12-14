@@ -96,7 +96,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (319 BEM blocks, 1669 classes)
+## Blocks (319 BEM blocks, 1668 classes)
 account-back-btn (agents.css): account-back-btn
 account-focus (agents.css): account-focus account-focus__avatar account-focus__body account-focus__columns account-focus__nav account-focus__stack account-focus__subtitle account-focus__toggle account-focus__who
 account-modal (agents.css): account-modal account-modal__inner
@@ -389,7 +389,7 @@ status-icon (theme.css): status-icon status-icon--cancelled status-icon--failed 
 status-mark (theme.css): status-mark
 subscription-detail (routing-providers.css): subscription-detail__alt subscription-detail__alt-divider subscription-detail__alt-hint subscription-detail__btn subscription-detail__primary
 summary-card (cards.css, theme.css): summary-card summary-card__label summary-card__subtitle summary-card__value
-theme-picker (agents.css): theme-picker theme-picker__badge theme-picker__option theme-picker__option--active
+theme-picker (agents.css): theme-picker theme-picker__option theme-picker__option--active
 theme-toggle (layout.css, theme.css): theme-toggle theme-toggle__icon
 tier-badge (data.css, overview.css): tier-badge tier-badge--complex tier-badge--custom tier-badge--default tier-badge--direct tier-badge--fallback tier-badge--playground tier-badge--reasoning tier-badge--simple tier-badge--specificity tier-badge--standard
 tier-badge-tooltip (data.css): tier-badge-tooltip tier-badge-tooltip__bubble

@@ -215,12 +215,10 @@ describe('Account', () => {
     await waitFor(() => expect(button.disabled).toBe(false));
   });
 
-  it('switches the layout between Classic and Focus', () => {
+  it('does not offer the Focus layout', () => {
     render(() => <Account />);
-    fireEvent.click(screen.getByText('Focus'));
-    expect(uiStyle()).toBe('focus');
-    fireEvent.click(screen.getByText('Classic'));
-    expect(uiStyle()).toBe('classic');
+    expect(screen.queryByRole('group', { name: 'Layout' })).toBeNull();
+    expect(screen.queryByText('Focus')).toBeNull();
   });
 
   it('shows appearance section', () => {

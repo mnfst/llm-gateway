@@ -3914,7 +3914,6 @@
     "theme-picker": {
       "classes": [
         "theme-picker",
-        "theme-picker__badge",
         "theme-picker__option",
         "theme-picker__option--active"
       ],
@@ -5109,7 +5108,7 @@
     "tokens": 79,
     "darkOverrides": 38,
     "blocks": 319,
-    "classes": 1669,
+    "classes": 1668,
     "canonicalRules": 47,
     "ghostRules": 47
   }
