@@ -27,7 +27,11 @@ describe('labels api', () => {
 
   it('reads GET /api/v1/labels', async () => {
     const payload = [
-      { name: 'team', values: [{ value: 'growth', key_count: 1, last_seen_at: null }] },
+      {
+        name: 'team',
+        value_count: 1,
+        values: [{ value: 'growth', key_count: 1, last_seen_at: null }],
+      },
     ];
     mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(payload) });
     await expect(getLabels()).resolves.toEqual(payload);
