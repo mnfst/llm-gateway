@@ -48,6 +48,10 @@ describe('CLI label rules', () => {
     'a=b',
     'a\u0007',
     '\nfoo',
+    'a\u0085',
+    '\u0080x',
+    'a\u009f',
+    'a\u00a0b',
     'v'.repeat(101),
   ])('accepts the value %j exactly when manifest-shared does', (value) => {
     expect(labelValueError('n', value) === null).toBe(
