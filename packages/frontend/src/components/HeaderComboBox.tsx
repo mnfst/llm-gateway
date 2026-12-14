@@ -26,8 +26,9 @@ interface Props {
   normalize?: (v: string) => string;
   /**
    * Offer the typed text as a "custom entry" row when no suggestion matches.
-   * Defaults to true. Off, the menu closes once nothing matches, so it never
-   * covers the dialog's buttons for a value the user already typed.
+   * Defaults to true. Off, the menu closes once nothing is left to pick (no
+   * match, or only the exact text already typed), so it never covers the
+   * dialog's buttons for a value the user already typed.
    */
   freeForm?: boolean;
   /** Called when the input loses focus, after the menu closes. */
@@ -44,6 +45,14 @@ const HeaderComboBox: Component<Props> = (props) => {
     return props.suggestions.filter(
       (s) => s.value.toLowerCase().includes(q) || s.label.toLowerCase().includes(q),
     );
+  };
+
+  // With freeForm off, a menu that only repeats the typed text offers nothing.
+  const onlyEcho = () => {
+    if (props.freeForm !== false) return false;
+    const items = filtered();
+    const typed = props.value.trim().toLowerCase();
+    return items.length === 1 && items[0]!.value.toLowerCase() === typed;
   };
 
   const showFreeForm = () =>
@@ -111,7 +120,7 @@ const HeaderComboBox: Component<Props> = (props) => {
         }}
         onKeyDown={onKeyDown}
       />
-      <Show when={open() && (filtered().length > 0 || showFreeForm())}>
+      <Show when={open() && !onlyEcho() && (filtered().length > 0 || showFreeForm())}>
         <ul class="header-combo__menu" role="listbox">
           <For each={filtered()}>
             {(item, idx) => (

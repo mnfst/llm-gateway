@@ -141,6 +141,10 @@ describe('HeaderComboBox', () => {
     fireEvent.input(getByPlaceholderText('enter header'), { target: { value: 'nothing-matches' } });
     expect(container.querySelector('.header-combo__option--free')).toBeNull();
     expect(container.querySelector('.header-combo__menu')).toBeNull();
+    // A menu that would only repeat the exact text typed stays closed too.
+    const only = suggestions[0]!.value;
+    fireEvent.input(getByPlaceholderText('enter header'), { target: { value: only } });
+    expect(container.querySelector('.header-combo__menu')).toBeNull();
   });
 });
 

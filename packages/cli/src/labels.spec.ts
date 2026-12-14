@@ -42,6 +42,10 @@ describe('CLI label rules', () => {
 
   it('formats a label map as "name: value" pairs', () => {
     expect(formatLabels({ project: 'x', team: 'y' })).toBe('project: x, team: y');
+    // Database order puts shorter names first; the column sorts by name.
+    expect(formatLabels({ team: 'y', project: 'x', client: 'z' })).toBe(
+      'client: z, project: x, team: y',
+    );
     expect(formatLabels(undefined)).toBe('');
     expect(formatLabels(null)).toBe('');
   });

@@ -85,7 +85,7 @@ describe('Workspace labels', () => {
     await waitFor(() => expect(container.querySelectorAll('.agent-card')).toHaveLength(3));
     const cards = container.querySelectorAll('.agent-card');
     expect(chipTexts(cards[0]!)).toEqual(['team: growth', 'user: demo']);
-    expect(chipTexts(cards[1]!)).toEqual(['project: weflayr', 'client: Acme Corp']);
+    expect(chipTexts(cards[1]!)).toEqual(['client: Acme Corp', 'project: weflayr']);
     expect(cards[2]!.querySelector('.label-chips')).toBeNull();
   });
 
@@ -97,8 +97,8 @@ describe('Workspace labels', () => {
     expect(headers.slice(1, 3)).toEqual(['Key', 'Labels']);
     const rows = container.querySelectorAll('tbody tr');
     expect(chipTexts(rows[1]!.querySelectorAll('td')[2]!)).toEqual([
-      'project: weflayr',
       'client: Acme Corp',
+      'project: weflayr',
     ]);
   });
 

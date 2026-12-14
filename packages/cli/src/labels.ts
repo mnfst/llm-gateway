@@ -137,10 +137,15 @@ export function assertLabelCount(labels: Labels): void {
   }
 }
 
-/** "name: value", joined by ", ": the LABELS column of `mnfst agent list`. */
+/**
+ * "name: value", sorted by name and joined by ", ": the LABELS column of
+ * `mnfst agent list`. The API returns a key's labels in database order, which
+ * the reader cannot predict, so the names are sorted.
+ */
 export function formatLabels(labels: unknown): string {
   if (typeof labels !== 'object' || labels === null || Array.isArray(labels)) return '';
   return Object.entries(labels as Record<string, unknown>)
+    .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, value]) => `${name}: ${String(value)}`)
     .join(', ');
 }
