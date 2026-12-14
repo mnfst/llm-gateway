@@ -1,0 +1,260 @@
+import {
+  LABEL_NAME_PATTERN,
+  LABEL_VALUE_MAX_LENGTH,
+  LABELS_HEADER,
+  MAX_LABELS_PER_HEADER,
+  MAX_LABELS_PER_KEY,
+  SUGGESTED_LABEL_NAMES,
+  checkAllowedLabels,
+  findKeyLabelOutsideAllowed,
+  formatLabel,
+  mergeLabels,
+  parseLabelsHeader,
+  trimAllowedLabelValues,
+  trimLabelValues,
+  validateAllowedLabels,
+  validateLabelName,
+  validateLabelValue,
+  validateLabels,
+} from '../src/labels';
+import * as shared from '../src';
+
+function pairs(count: number): string {
+  return Array.from({ length: count }, (_, i) => `n${i}=v${i}`).join(',');
+}
+
+describe('label constants', () => {
+  it('match the plan', () => {
+    expect(LABEL_NAME_PATTERN.source).toBe('^[a-z0-9][a-z0-9_-]{0,39}$');
+    expect(LABEL_VALUE_MAX_LENGTH).toBe(100);
+    expect(MAX_LABELS_PER_KEY).toBe(10);
+    expect(MAX_LABELS_PER_HEADER).toBe(10);
+    expect(SUGGESTED_LABEL_NAMES).toEqual(['user', 'project', 'client', 'team']);
+    expect(LABELS_HEADER).toBe('x-manifest-labels');
+  });
+
+  it('are exported from the package index', () => {
+    expect(shared.parseLabelsHeader).toBe(parseLabelsHeader);
+    expect(shared.formatLabel).toBe(formatLabel);
+    expect(shared.MAX_LABELS_PER_KEY).toBe(10);
+  });
+});
+
+describe('validateLabelName', () => {
+  it.each(['project', 'a', '0', 'client_id', 'team-1', 'a'.repeat(40)])('accepts %s', (name) => {
+    expect(validateLabelName(name)).toBeNull();
+  });
+
+  it.each([
+    [42, 'A label name must be a string.'],
+    ['', 'A label name is empty.'],
+    ['my project', 'The label name "my project" contains a space.'],
+    ['Project', 'The label name "Project" has uppercase letters, use lowercase.'],
+    ['a'.repeat(41), `The label name "${'a'.repeat(41)}" is longer than 40 characters.`],
+    ['-lead', 'The label name "-lead" can only use lowercase letters'],
+    ['a.b', 'The label name "a.b" can only use lowercase letters'],
+  ])('refuses %p', (name, message) => {
+    expect(validateLabelName(name)).toContain(message);
+  });
+});
+
+describe('validateLabelValue', () => {
+  it.each(['weflayr', 'Acme Corp', 'x'.repeat(100), '  padded  '])('accepts %p', (value) => {
+    expect(validateLabelValue(value)).toBeNull();
+  });
+
+  it.each([
+    [7, 'The label value must be a string.'],
+    ['', 'The label value is empty.'],
+    ['   ', 'The label value is empty.'],
+    ['x'.repeat(101), 'The label value is longer than 100 characters.'],
+    ['a,b', 'The label value contains a comma.'],
+    ['a=b', 'The label value contains an equals sign.'],
+    ['a\u0007b', 'The label value contains a control character.'],
+  ])('refuses %p', (value, message) => {
+    expect(validateLabelValue(value)).toBe(message);
+  });
+
+  it('names the label when given one', () => {
+    expect(validateLabelValue('', 'project')).toBe('The value of "project" is empty.');
+  });
+});
+
+describe('validateLabels', () => {
+  it('accepts an empty map and a full one', () => {
+    expect(validateLabels({})).toBeNull();
+    const ten = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`n${i}`, 'v']));
+    expect(validateLabels(ten)).toBeNull();
+  });
+
+  it.each([null, [], 'project=x', 3])('refuses the non-object %p', (labels) => {
+    expect(validateLabels(labels)).toBe('Labels must be an object of name: value pairs.');
+  });
+
+  it('refuses an 11th label', () => {
+    const eleven = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`n${i}`, 'v']));
+    expect(validateLabels(eleven)).toBe(
+      'A key holds at most 10 labels, and this one would hold 11.',
+    );
+  });
+
+  it('honours a custom maximum', () => {
+    expect(validateLabels({ a: '1', b: '2' }, 1)).toContain('at most 1 labels');
+  });
+
+  it('names a bad name or a bad value', () => {
+    expect(validateLabels({ 'my project': 'x' })).toBe(
+      'The label name "my project" contains a space.',
+    );
+    expect(validateLabels({ project: '' })).toBe('The value of "project" is empty.');
+    expect(validateLabels({ project: 3 })).toBe('The value of "project" must be a string.');
+  });
+});
+
+describe('validateAllowedLabels', () => {
+  it('accepts a valid map', () => {
+    expect(validateAllowedLabels({})).toBeNull();
+    expect(validateAllowedLabels({ project: ['demo', 'other'] })).toBeNull();
+  });
+
+  it('refuses a bad shape, a bad name, an empty list or a bad value', () => {
+    expect(validateAllowedLabels([])).toContain('must be an object');
+    expect(validateAllowedLabels({ Project: ['a'] })).toContain('uppercase');
+    expect(validateAllowedLabels({ project: [] })).toBe(
+      'The allowed values of "project" must be a non-empty list.',
+    );
+    expect(validateAllowedLabels({ project: 'a' })).toContain('non-empty list');
+    expect(validateAllowedLabels({ project: ['a,b'] })).toBe(
+      'The value of "project" contains a comma.',
+    );
+  });
+});
+
+describe('trimLabelValues and trimAllowedLabelValues', () => {
+  it('trim values only', () => {
+    expect(trimLabelValues({ project: '  web  ' })).toEqual({ project: 'web' });
+    expect(trimAllowedLabelValues({ project: [' a ', 'b'] })).toEqual({ project: ['a', 'b'] });
+  });
+});
+
+describe('parseLabelsHeader', () => {
+  it('reads no labels from an absent or blank header', () => {
+    expect(parseLabelsHeader(undefined)).toEqual({ labels: {} });
+    expect(parseLabelsHeader('')).toEqual({ labels: {} });
+    expect(parseLabelsHeader('   ')).toEqual({ labels: {} });
+    expect(parseLabelsHeader([])).toEqual({ labels: {} });
+  });
+
+  it('parses pairs and trims around names and values', () => {
+    expect(parseLabelsHeader('project=weflayr, user = bruno ')).toEqual({
+      labels: { project: 'weflayr', user: 'bruno' },
+    });
+  });
+
+  it('splits on the first "=" only when the rest is percent-encoded', () => {
+    expect(parseLabelsHeader('expr=a%3Db')).toEqual({ labels: { expr: 'a=b' } });
+  });
+
+  it('percent-decodes a comma into the value', () => {
+    expect(parseLabelsHeader('a=x%2Cy')).toEqual({ labels: { a: 'x,y' } });
+    expect(parseLabelsHeader('project=a%2Cb')).toEqual({ labels: { project: 'a,b' } });
+  });
+
+  it('parses a header sent twice as one list', () => {
+    expect(parseLabelsHeader('project=a, client=b')).toEqual({
+      labels: { project: 'a', client: 'b' },
+    });
+    expect(parseLabelsHeader(['project=a', 'client=b'])).toEqual({
+      labels: { project: 'a', client: 'b' },
+    });
+  });
+
+  it('accepts exactly 10 pairs', () => {
+    expect(Object.keys(parseLabelsHeader(pairs(10)).labels ?? {})).toHaveLength(10);
+  });
+
+  it.each([
+    [',,', 'it contains an empty pair'],
+    ['a=1,', 'it contains an empty pair'],
+    ['project', '"project" has no "=" between name and value'],
+    ['a=', 'the value of "a" is empty'],
+    ['project=', 'the value of "project" is empty'],
+    ['=b', '"=b" has no name before "="'],
+    ['=x', '"=x" has no name before "="'],
+    ['A=b', 'the label name "A" has uppercase letters, use lowercase'],
+    ['Project=x', 'the label name "Project" has uppercase letters, use lowercase'],
+    ['my project=x', 'the label name "my project" contains a space'],
+    ['a=1,a=2', 'the name "a" appears twice'],
+    [pairs(11), 'it carries 11 labels and the limit is 10'],
+    ['a=b=c', 'the value of "a" contains an equals sign, percent-encode it as %3D'],
+    ['a=%zz', 'the value of "a" is not valid percent-encoding'],
+    ['a=x%0Ay', 'the value of "a" contains a control character'],
+    [`a=${'x'.repeat(101)}`, 'the value of "a" is longer than 100 characters'],
+    ['a=%20', 'the value of "a" is empty'],
+  ])('refuses %p', (raw, error) => {
+    expect(parseLabelsHeader(raw)).toEqual({ error });
+  });
+});
+
+describe('mergeLabels', () => {
+  it('lets the header override the key name by name', () => {
+    expect(
+      mergeLabels({ team: 'growth', user: 'demo' }, { user: 'bruno', project: 'weflayr' }),
+    ).toEqual({ team: 'growth', user: 'bruno', project: 'weflayr' });
+  });
+
+  it('treats missing maps as empty', () => {
+    expect(mergeLabels(undefined, null)).toEqual({});
+    expect(mergeLabels({ a: '1' }, undefined)).toEqual({ a: '1' });
+  });
+});
+
+describe('checkAllowedLabels', () => {
+  it('passes when there is no restriction or every value is allowed', () => {
+    expect(checkAllowedLabels(undefined, { project: 'x' })).toBeNull();
+    expect(checkAllowedLabels({ project: ['demo', 'other'] }, { project: 'demo' })).toBeNull();
+  });
+
+  it('refuses a value outside the list', () => {
+    expect(checkAllowedLabels({ project: ['demo'] }, { project: 'hack' })).toEqual({
+      name: 'project',
+      value: 'hack',
+      allowed: ['demo'],
+    });
+  });
+
+  it('refuses a request with no value for a restricted name', () => {
+    expect(checkAllowedLabels({ project: ['demo'] }, {})).toEqual({
+      name: 'project',
+      value: null,
+      allowed: ['demo'],
+    });
+    expect(checkAllowedLabels({ project: ['demo'] }, undefined)).toEqual({
+      name: 'project',
+      value: null,
+      allowed: ['demo'],
+    });
+  });
+});
+
+describe('findKeyLabelOutsideAllowed', () => {
+  it('passes when the key carries no value or an allowed one', () => {
+    expect(findKeyLabelOutsideAllowed({}, { project: ['demo'] })).toBeNull();
+    expect(findKeyLabelOutsideAllowed(undefined, undefined)).toBeNull();
+    expect(findKeyLabelOutsideAllowed({ project: 'demo' }, { project: ['demo'] })).toBeNull();
+  });
+
+  it('names a key label outside its allowed list', () => {
+    expect(findKeyLabelOutsideAllowed({ project: 'other' }, { project: ['demo'] })).toEqual({
+      name: 'project',
+      value: 'other',
+      allowed: ['demo'],
+    });
+  });
+});
+
+describe('formatLabel', () => {
+  it('prints name: value', () => {
+    expect(formatLabel('project', 'weflayr')).toBe('project: weflayr');
+  });
+});

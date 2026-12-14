@@ -211,3 +211,24 @@ export {
   isReservedCustomProviderAlias,
   normalizeCustomProviderAlias,
 } from './custom-provider-alias';
+export {
+  LABEL_NAME_PATTERN,
+  LABEL_NAME_MAX_LENGTH,
+  LABEL_VALUE_MAX_LENGTH,
+  MAX_LABELS_PER_KEY,
+  MAX_LABELS_PER_HEADER,
+  SUGGESTED_LABEL_NAMES,
+  LABELS_HEADER,
+  validateLabelName,
+  validateLabelValue,
+  validateLabels,
+  validateAllowedLabels,
+  trimLabelValues,
+  trimAllowedLabelValues,
+  parseLabelsHeader,
+  mergeLabels,
+  checkAllowedLabels,
+  findKeyLabelOutsideAllowed,
+  formatLabel,
+} from './labels';
+export type { Labels, AllowedLabels, LabelsHeaderResult, RefusedLabel } from './labels';
