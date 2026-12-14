@@ -108,6 +108,11 @@ describe('BulkLabelsModal', () => {
     fireEvent.input(nameInput(), { target: { value: 'team' } });
     fireEvent.keyDown(nameInput(), { key: 'Enter' });
     await waitFor(() => expect(mockBulk).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(nameInput().disabled).toBe(false));
+    // The first Escape closes the suggestion menu only; the second closes the dialog.
+    fireEvent.focus(nameInput());
+    fireEvent.keyDown(nameInput(), { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
     fireEvent.keyDown(nameInput(), { key: 'Escape' });
     fireEvent.click(screen.getByText('Cancel'));
     fireEvent.click(container.querySelector('.modal-card')!);

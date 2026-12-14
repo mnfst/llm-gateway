@@ -177,7 +177,7 @@ const LabelEditor: Component<Props> = (props) => {
                 invalid={errors()[index]?.name != null}
                 errorMessage={errors()[index]?.name ?? undefined}
                 disabled={props.disabled}
-                freeFormHint={`Use "${row().name.trim()}" as a new name`}
+                freeForm={false}
               />
             </div>
             <div class="label-editor__field">
@@ -192,7 +192,7 @@ const LabelEditor: Component<Props> = (props) => {
                 invalid={errors()[index]?.value != null}
                 errorMessage={errors()[index]?.value ?? undefined}
                 disabled={props.disabled}
-                freeFormHint={`Use "${row().value.trim()}"`}
+                freeForm={false}
               />
             </div>
             <Show when={!props.single}>

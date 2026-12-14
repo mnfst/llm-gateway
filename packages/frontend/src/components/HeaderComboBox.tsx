@@ -24,6 +24,12 @@ interface Props {
    * result in the field at once (the label editor lowercases names this way).
    */
   normalize?: (v: string) => string;
+  /**
+   * Offer the typed text as a "custom entry" row when no suggestion matches.
+   * Defaults to true. Off, the menu closes once nothing matches, so it never
+   * covers the dialog's buttons for a value the user already typed.
+   */
+  freeForm?: boolean;
   /** Called when the input loses focus, after the menu closes. */
   onBlur?: () => void;
 }
@@ -41,6 +47,7 @@ const HeaderComboBox: Component<Props> = (props) => {
   };
 
   const showFreeForm = () =>
+    props.freeForm !== false &&
     props.value.trim() !== '' &&
     !props.suggestions.some((s) => s.value.toLowerCase() === props.value.trim().toLowerCase());
 
@@ -63,6 +70,8 @@ const HeaderComboBox: Component<Props> = (props) => {
       const pick = items[hoverIdx()];
       if (pick) select(pick.value);
     } else if (e.key === 'Escape') {
+      // Escape closes the open menu only, not the dialog around the field.
+      e.stopPropagation();
       setOpen(false);
     }
   };

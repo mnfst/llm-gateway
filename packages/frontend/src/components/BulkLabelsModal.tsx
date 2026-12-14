@@ -113,7 +113,7 @@ const BulkLabelsModal: Component<Props> = (props) => {
               invalid={removeError() !== null}
               errorMessage={removeError() ?? undefined}
               disabled={saving()}
-              freeFormHint={`Use "${removeName().trim()}"`}
+              freeForm={false}
             />
           }
         >

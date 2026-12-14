@@ -108,4 +108,39 @@ describe('HeaderComboBox', () => {
     expect(container.textContent).toContain('bad header');
     expect(container.querySelector('.header-combo--invalid')).not.toBeNull();
   });
+
+  it('closes the open menu on Escape without letting the key reach the dialog', () => {
+    const onDialogKey = vi.fn();
+    const { container, getByPlaceholderText } = render(() => (
+      <div onKeyDown={(e) => onDialogKey(e.key)}>
+        <Key />
+      </div>
+    ));
+    const input = getByPlaceholderText('enter header');
+    fireEvent.focus(input);
+    expect(container.querySelector('.header-combo__menu')).not.toBeNull();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(container.querySelector('.header-combo__menu')).toBeNull();
+    expect(onDialogKey).not.toHaveBeenCalled();
+    // With the menu closed, Escape reaches the dialog.
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(onDialogKey).toHaveBeenCalledWith('Escape');
+  });
+
+  it('can leave out the custom entry row', () => {
+    const [val, setVal] = createSignal('');
+    const { container, getByPlaceholderText } = render(() => (
+      <HeaderComboBox
+        value={val()}
+        onInput={setVal}
+        suggestions={suggestions}
+        placeholder="enter header"
+        freeForm={false}
+      />
+    ));
+    fireEvent.input(getByPlaceholderText('enter header'), { target: { value: 'nothing-matches' } });
+    expect(container.querySelector('.header-combo__option--free')).toBeNull();
+    expect(container.querySelector('.header-combo__menu')).toBeNull();
+  });
 });
+
