@@ -220,6 +220,7 @@ export {
   MAX_LISTED_LABEL_VALUES,
   SUGGESTED_LABEL_NAMES,
   LABELS_HEADER,
+  RESERVED_LABEL_NAMES,
   validateLabelName,
   validateLabelValue,
   validateLabels,

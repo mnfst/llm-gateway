@@ -38,6 +38,12 @@ describe('IsLabels', () => {
     ]);
   });
 
+  it('refuses a reserved name (LEAD-D9)', async () => {
+    await expect(errorsFor({ labels: { prototype: 'x' } })).resolves.toEqual([
+      'labels: The label name "prototype" is reserved.',
+    ]);
+  });
+
   it('honours a custom maximum', async () => {
     await expect(errorsFor({ small: { a: '1', b: '2' } })).resolves.toEqual([
       'small: A key holds at most 1 labels, and this one would hold 2.',
@@ -62,6 +68,7 @@ describe('IsLabelNames', () => {
   it.each([
     [['ok', 'My Project'], 'names: The label name "My Project" contains a space.'],
     [['Project'], 'names: The label name "Project" has uppercase letters, use lowercase.'],
+    [['prototype'], 'names: The label name "prototype" is reserved.'],
     [['-x'], expect.stringContaining('names: The label name "-x" can only use')],
     [['a'.repeat(41)], `names: The label name "${'a'.repeat(41)}" is longer than 40 characters.`],
     [[''], 'names: A label name is empty.'],

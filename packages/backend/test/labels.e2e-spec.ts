@@ -427,4 +427,34 @@ describe('review fixes, round 2', () => {
       upsert.mockRestore();
     }
   });
+
+  it.each(['constructor', 'prototype', '__proto__'])(
+    'refuses the reserved name %s in the header with M301 (S2-X14)',
+    async (name) => {
+      const res = await refusedRequest(`team=a,${name}=x`).expect(400);
+      expect(res.body.error.message).toContain('M301');
+      expect(res.body.error.message).toContain(`the label name "${name}" is reserved`);
+      const row = await newestRequest();
+      expect(row.error_code).toBe('M301');
+    },
+  );
+
+  it.each(['constructor', 'prototype', '__proto__'])(
+    'refuses the reserved name %s in bulk unset (S2-X14)',
+    async (name) => {
+      const bulk = await admin(api().post('/api/v1/agent-labels/bulk'))
+        .send({ agents: ['fix-three'], unset: [name] })
+        .expect(400);
+      expect(bulk.body.message).toEqual([`unset: The label name "${name}" is reserved.`]);
+    },
+  );
+
+  it('drops a reserved key from a PATCH body before validation, the LEAD-D9 exception (S2-X14)', async () => {
+    // Nest's ValidationPipe deletes these keys from JSON objects before any
+    // validator runs; LEAD-D9 accepts this one silent case.
+    await admin(api().patch('/api/v1/agents/fix-three'))
+      .send({ labels: { team: 'b', prototype: 'x' } })
+      .expect(200);
+    expect((await agentRow('fix-three')).labels).toEqual({ team: 'b' });
+  });
 });

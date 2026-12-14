@@ -17,6 +17,11 @@ export const MAX_LABELS_PER_HEADER = 10;
 export const MAX_LISTED_LABEL_VALUES = 100;
 export const SUGGESTED_LABEL_NAMES = ['user', 'project', 'client', 'team'] as const;
 export const LABELS_HEADER = 'x-manifest-labels';
+/**
+ * Names refused whatever the surface (LEAD-D9): they collide with JavaScript
+ * object internals, and Nest's ValidationPipe strips them from JSON bodies.
+ */
+export const RESERVED_LABEL_NAMES = ['constructor', 'prototype', '__proto__'] as const;
 
 export type Labels = Record<string, string>;
 export type AllowedLabels = Record<string, string[]>;
@@ -43,6 +48,9 @@ function toSentence(clause: string): string {
 function labelNameClause(name: unknown): string | null {
   if (typeof name !== 'string') return 'a label name must be a string';
   if (name.length === 0) return 'a label name is empty';
+  if ((RESERVED_LABEL_NAMES as readonly string[]).includes(name)) {
+    return `the label name "${name}" is reserved`;
+  }
   if (/\s/.test(name)) return `the label name "${name}" contains a space`;
   if (name !== name.toLowerCase()) {
     return `the label name "${name}" has uppercase letters, use lowercase`;

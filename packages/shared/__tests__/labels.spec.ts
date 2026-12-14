@@ -2,6 +2,7 @@ import {
   LABEL_NAME_PATTERN,
   LABEL_VALUE_MAX_LENGTH,
   LABELS_HEADER,
+  RESERVED_LABEL_NAMES,
   MAX_LABELS_PER_HEADER,
   MAX_LABELS_PER_KEY,
   SUGGESTED_LABEL_NAMES,
@@ -40,6 +41,24 @@ describe('label constants', () => {
     expect(shared.MAX_LABELS_PER_KEY).toBe(10);
     expect(shared.ownLabelValue).toBe(ownLabelValue);
     expect(shared.MAX_LISTED_LABEL_VALUES).toBe(100);
+  });
+});
+
+describe('reserved label names (LEAD-D9)', () => {
+  it.each(['constructor', 'prototype', '__proto__'])('refuses %s everywhere', (name) => {
+    expect(RESERVED_LABEL_NAMES).toContain(name);
+    expect(shared.RESERVED_LABEL_NAMES).toBe(RESERVED_LABEL_NAMES);
+    expect(validateLabelName(name)).toBe(`The label name "${name}" is reserved.`);
+    expect(validateLabels({ [name]: 'x' })).toBe(`The label name "${name}" is reserved.`);
+    expect(validateAllowedLabels({ [name]: ['x'] })).toBe(`The label name "${name}" is reserved.`);
+    expect(parseLabelsHeader(`team=a,${name}=x`)).toEqual({
+      error: `the label name "${name}" is reserved`,
+    });
+  });
+
+  it('accepts names that only contain a reserved word', () => {
+    expect(validateLabelName('constructors')).toBeNull();
+    expect(validateLabelName('my-prototype')).toBeNull();
   });
 });
 
