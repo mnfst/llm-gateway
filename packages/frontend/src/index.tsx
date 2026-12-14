@@ -1,10 +1,11 @@
 /* @refresh reload */
 import { render } from 'solid-js/web';
-import { Router, Route, Navigate } from '@solidjs/router';
+import { Router, Route } from '@solidjs/router';
 import { MetaProvider, Title } from '@solidjs/meta';
 import App from './App.jsx';
 import AuthLayout from './layouts/AuthLayout.jsx';
 import Workspace from './pages/Workspace.jsx';
+import LegacyKeyRedirect from './pages/LegacyKeyRedirect.jsx';
 import RootRedirect from './components/RootRedirect.jsx';
 import AgentGuard from './components/AgentGuard.jsx';
 import AuthGuard from './components/AuthGuard.jsx';
@@ -13,7 +14,6 @@ import NotFound from './pages/NotFound.jsx';
 import ToastContainer from './components/ToastContainer.jsx';
 import { lazyReload, clearReloadFlag } from './services/lazy-reload.js';
 import { RightSidebarProvider } from './services/right-sidebar.jsx';
-import { legacyKeyPath } from './services/routing.js';
 import type { ParentComponent } from 'solid-js';
 import './styles/theme.css';
 
@@ -78,11 +78,6 @@ const WelcomeLayout: ParentComponent = (props) => (
 // before MetaProvider renders, otherwise the browser always picks the first
 // <title> in the DOM and ignores the dynamic ones.
 document.head.querySelector('title')?.remove();
-
-const LegacyKeyRedirect = () => {
-  const { pathname, search, hash } = window.location;
-  return <Navigate href={legacyKeyPath(pathname, search, hash)} />;
-};
 
 const root = document.getElementById('root');
 

@@ -171,6 +171,13 @@ const MessageLog: Component = () => {
     },
   );
   const agentList = createMemo(() => (agentListRaw() ?? []).map((a) => a.agent_name).sort());
+  // A ?agent= that names no live key (deleted or renamed since the link was
+  // made). Known only once the key list has loaded.
+  const unknownAgentFilter = createMemo(() => {
+    const name = agentFilter();
+    if (!name || params.agentName || agentListRaw.state !== 'ready') return '';
+    return agentList().includes(name) ? '' : name;
+  });
   const agentPlatformMap = createMemo(() => {
     const map = new Map<string, { platform: string | null; category: string | null }>();
     for (const a of agentListRaw() ?? []) {
@@ -183,6 +190,7 @@ const MessageLog: Component = () => {
   });
   const agentFilterOptions = createMemo(() => [
     { label: 'All keys', value: '' },
+    ...(unknownAgentFilter() ? [{ label: unknownAgentFilter(), value: unknownAgentFilter() }] : []),
     ...(agentList() ?? []).map((a) => {
       const info = agentPlatformMap().get(a);
       const iconPath = info?.platform ? platformIcon(info.platform, info.category) : null;
@@ -316,9 +324,15 @@ const MessageLog: Component = () => {
     (name) => getRoutingStatus(decodeURIComponent(name)),
   );
 
-  const tierMetadataAgentName = createMemo(
-    () => agentFilter() || (params.agentName ? decodeURIComponent(params.agentName) : ''),
-  );
+  // Routing data exists only for live keys: in the global log, wait for the
+  // key list and skip a filter that names no live key, so a link to a deleted
+  // key's requests does not request its routing config.
+  const tierMetadataAgentName = createMemo(() => {
+    if (params.agentName) return agentFilter() || decodeURIComponent(params.agentName);
+    const name = agentFilter();
+    if (!name || agentListRaw.state !== 'ready' || unknownAgentFilter()) return '';
+    return name;
+  });
 
   const [specificityAssignments] = createResource(
     () => ({ agentName: tierMetadataAgentName() }),
@@ -957,10 +971,22 @@ const MessageLog: Component = () => {
                 </span>
               </div>
               <div class="model-filter__empty">
-                <p class="model-filter__empty-title">No requests match your filters</p>
-                <p class="model-filter__empty-hint">
-                  Try adjusting your provider, status, or cost filters to see more results.
-                </p>
+                <Show
+                  when={unknownAgentFilter()}
+                  fallback={
+                    <>
+                      <p class="model-filter__empty-title">No requests match your filters</p>
+                      <p class="model-filter__empty-hint">
+                        Try adjusting your provider, status, or cost filters to see more results.
+                      </p>
+                    </>
+                  }
+                >
+                  <p class="model-filter__empty-title">No key named {unknownAgentFilter()}</p>
+                  <p class="model-filter__empty-hint">
+                    This key was renamed or deleted. Clear the filters to see every request.
+                  </p>
+                </Show>
                 <button class="btn btn--outline btn--sm" onClick={clearFilters} type="button">
                   Clear filters
                 </button>

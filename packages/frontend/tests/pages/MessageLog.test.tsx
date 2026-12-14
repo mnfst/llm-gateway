@@ -1826,6 +1826,35 @@ describe('MessageLog', () => {
       });
     });
 
+    it('does not request routing data for a ?agent= key that no longer exists', async () => {
+      mockAgentName = '';
+      mockSearchParams = { agent: 'deleted-key' };
+      mockGetMessages.mockResolvedValue({
+        items: [],
+        next_cursor: null,
+        total_count: 0,
+        providers: [],
+      });
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() => {
+        expect(container.textContent).toContain('No key named deleted-key');
+      });
+      expect(container.textContent).toContain('This key was renamed or deleted.');
+      const agentSelect = container.querySelectorAll('[data-testid="select"]')[0];
+      expect(agentSelect.textContent).toContain('deleted-key');
+      expect(mockGetSpecificityAssignments).not.toHaveBeenCalled();
+    });
+
+    it('requests routing data for a ?agent= key once the key list confirms it', async () => {
+      mockAgentName = '';
+      mockSearchParams = { agent: 'agent-beta' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+      await vi.waitFor(() => {
+        expect(mockGetSpecificityAssignments).toHaveBeenCalledWith('agent-beta');
+      });
+    });
+
     it('includes agentFilter in hasActiveFilters so filtered-empty state appears', async () => {
       mockAgentName = '';
       mockGetMessages.mockResolvedValue(messagesData);
