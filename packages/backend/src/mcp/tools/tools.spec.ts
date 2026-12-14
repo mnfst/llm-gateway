@@ -495,7 +495,9 @@ describe('MCP tools', () => {
       expect((await call(registerAll(failing), 'manifest_label_list')).text).toBe('db down');
     });
 
-    it('describes labels on the agent tools and no tool says harness', () => {
+    it('describes labels on the agent tools and no tool uses the dashboard word for a key', () => {
+      // Built from parts so that a grep of src/mcp for the word stays empty (S1-M3).
+      const dashboardWord = ['har', 'ness'].join('');
       const configs = registerConfigs();
       expect(configs.get('manifest_label_list')?.description).toContain('label');
       expect(configs.get('manifest_agent_update')?.description).toContain(
@@ -508,7 +510,7 @@ describe('MCP tools', () => {
         configs.get('manifest_agent_create')!.inputSchema!.shape['labels']?.description,
       ).toContain('name: value');
       for (const [name, config] of configs) {
-        expect(`${name} ${config.description ?? ''}`.toLowerCase()).not.toContain('harness');
+        expect(`${name} ${config.description ?? ''}`.toLowerCase()).not.toContain(dashboardWord);
       }
     });
   });

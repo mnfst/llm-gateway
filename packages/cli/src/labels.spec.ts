@@ -6,6 +6,8 @@ import {
   formatLabels,
   labelNameError,
   labelValueError,
+  parseAllowLabelFlags,
+  parseLabelFlags,
 } from './labels';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -51,6 +53,22 @@ describe('CLI label rules', () => {
     expect(labelValueError('n', value) === null).toBe(
       shared.validateLabelValue(value, 'n') === null,
     );
+  });
+
+  it('refuses the C1 control characters U+0080-U+009F', () => {
+    for (const value of ['a\u0080', 'a\u0085b', '\u009f']) {
+      expect(labelValueError('n', value)).toBe('The value of "n" contains a control character.');
+    }
+    expect(labelValueError('n', 'a\u00a0b')).toBeNull();
+  });
+
+  it('validates a flag value before trimming it, then sends it trimmed', () => {
+    expect(parseLabelFlags(['project= weflayr '])).toEqual({ project: 'weflayr' });
+    expect(() => parseLabelFlags(['project=weflayr\n'])).toThrow(
+      'The value of "project" contains a control character.',
+    );
+    expect(parseAllowLabelFlags(['project= a , b'])).toEqual({ project: ['a', 'b'] });
+    expect(() => parseAllowLabelFlags(['project=a,\tb'])).toThrow('contains a control character');
   });
 
   it('refuses the reserved names with the shared sentence (LEAD-D9)', () => {

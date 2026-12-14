@@ -31,7 +31,8 @@ export interface BulkLabelsBody {
 
 /** Labels several keys at once. One key that would break a rule refuses the whole batch. */
 export function bulkUpdateLabels(body: BulkLabelsBody) {
-  return fetchMutate<{ updated: number }>('/agent-labels/bulk', {
+  // `updated` counts the listed keys, `changed` the keys whose labels differ afterwards.
+  return fetchMutate<{ updated: number; changed: number }>('/agent-labels/bulk', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

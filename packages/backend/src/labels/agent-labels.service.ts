@@ -11,6 +11,15 @@ export interface BulkLabelsInput {
   unset?: string[];
 }
 
+/** True when both maps hold the same names with the same values, in any order. */
+function sameLabels(a: Labels, b: Labels): boolean {
+  const names = Object.keys(a);
+  return (
+    names.length === Object.keys(b).length &&
+    names.every((name) => Object.prototype.hasOwnProperty.call(b, name) && a[name] === b[name])
+  );
+}
+
 /** Labels several keys at once (POST /api/v1/agent-labels/bulk). */
 @Injectable()
 export class AgentLabelsService {
@@ -22,9 +31,14 @@ export class AgentLabelsService {
   /**
    * Applies `set`, then `unset`, to every listed key of the tenant, in one
    * transaction. One unknown key, or one key over 10 labels or breaking its
-   * restriction (C5), refuses the whole batch.
+   * restriction (C5), refuses the whole batch. `updated` counts the listed
+   * keys; `changed` counts the keys whose labels differ afterwards, so the
+   * dashboard can say "removed from 0 keys" when no key carried the name.
    */
-  async bulkUpdate(tenantId: string | null, input: BulkLabelsInput): Promise<{ updated: number }> {
+  async bulkUpdate(
+    tenantId: string | null,
+    input: BulkLabelsInput,
+  ): Promise<{ updated: number; changed: number }> {
     const set = input.set ? trimLabelValues(input.set) : undefined;
     const unset = input.unset ?? [];
     if (!set && unset.length === 0) {
@@ -55,10 +69,11 @@ export class AgentLabelsService {
       }
 
       const updates = agents.map((agent) => {
-        const labels = applyLabelChanges(agent.labels ?? {}, set, unset);
+        const before = agent.labels ?? {};
+        const labels = applyLabelChanges(before, set, unset);
         const error = keyLabelsError(agent.name, labels, agent.allowed_labels ?? {});
         if (error) throw new BadRequestException(error);
-        return { id: agent.id, labels };
+        return { id: agent.id, labels, changed: !sameLabels(before, labels) };
       });
 
       for (const { id, labels } of updates) {
@@ -70,7 +85,7 @@ export class AgentLabelsService {
           .execute();
       }
       if (set) await this.tenantLabels.upsert(tenantId, set, manager);
-      return { updated: updates.length };
+      return { updated: updates.length, changed: updates.filter((u) => u.changed).length };
     });
   }
 }

@@ -51,13 +51,23 @@ const BulkLabelsModal: Component<Props> = (props) => {
     try {
       if (props.mode === 'add') {
         const labels = addLabels();
-        await bulkUpdateLabels({ agents: props.agents, set: labels });
+        const { changed } = await bulkUpdateLabels({ agents: props.agents, set: labels });
         const [name, value] = Object.entries(labels)[0]!;
-        toast.success(`${formatLabel(name, value)} added to ${keysText(props.agents.length)}`);
+        // `changed` counts the keys that did not already carry this exact label.
+        toast.success(
+          changed === 0
+            ? `Every selected key already had ${formatLabel(name, value)}`
+            : `${formatLabel(name, value)} added to ${keysText(changed)}`,
+        );
       } else {
         const name = removeName().trim();
-        await bulkUpdateLabels({ agents: props.agents, unset: [name] });
-        toast.success(`Label "${name}" removed from ${keysText(props.agents.length)}`);
+        const { changed } = await bulkUpdateLabels({ agents: props.agents, unset: [name] });
+        // `changed` counts the keys that carried the name and lost it.
+        toast.success(
+          changed === 0
+            ? `No selected key had the label "${name}"`
+            : `Label "${name}" removed from ${keysText(changed)}`,
+        );
       }
       await props.onDone();
     } catch (err) {

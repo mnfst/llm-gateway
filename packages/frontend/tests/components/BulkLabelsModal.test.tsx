@@ -38,7 +38,7 @@ describe('BulkLabelsModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetLabels.mockResolvedValue([]);
-    mockBulk.mockResolvedValue({ updated: 2 });
+    mockBulk.mockResolvedValue({ updated: 2, changed: 2 });
   });
 
   it('adds one label to every selected key', async () => {
@@ -60,6 +60,7 @@ describe('BulkLabelsModal', () => {
   });
 
   it('removes one label name from every selected key, with singular wording', async () => {
+    mockBulk.mockResolvedValueOnce({ updated: 1, changed: 1 });
     const { onDone } = renderModal('remove', ['demo-agent']);
     expect(document.body.textContent).toContain('Remove this label from 1 key.');
     expect(submit('Remove label').disabled).toBe(true);
@@ -70,6 +71,32 @@ describe('BulkLabelsModal', () => {
     );
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(mockToastSuccess).toHaveBeenCalledWith('Label "team" removed from 1 key');
+  });
+
+  it('counts only the keys that actually changed', async () => {
+    mockBulk.mockResolvedValueOnce({ updated: 2, changed: 0 });
+    const removal = renderModal('remove');
+    fireEvent.input(nameInput(), { target: { value: 'client' } });
+    fireEvent.click(submit('Remove label'));
+    await waitFor(() => expect(removal.onDone).toHaveBeenCalled());
+    expect(mockToastSuccess).toHaveBeenLastCalledWith('No selected key had the label "client"');
+    removal.unmount();
+
+    mockBulk.mockResolvedValueOnce({ updated: 2, changed: 0 });
+    const noop = renderModal('add');
+    fireEvent.input(nameInput(), { target: { value: 'team' } });
+    fireEvent.input(valueInput(), { target: { value: 'data' } });
+    fireEvent.click(submit('Add label'));
+    await waitFor(() => expect(noop.onDone).toHaveBeenCalled());
+    expect(mockToastSuccess).toHaveBeenLastCalledWith('Every selected key already had team: data');
+    noop.unmount();
+
+    mockBulk.mockResolvedValueOnce({ updated: 2, changed: 1 });
+    const partial = renderModal('remove');
+    fireEvent.input(nameInput(), { target: { value: 'team' } });
+    fireEvent.click(submit('Remove label'));
+    await waitFor(() => expect(partial.onDone).toHaveBeenCalled());
+    expect(mockToastSuccess).toHaveBeenLastCalledWith('Label "team" removed from 1 key');
   });
 
   it('refuses an invalid name to remove', () => {

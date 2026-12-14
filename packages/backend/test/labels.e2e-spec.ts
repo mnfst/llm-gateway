@@ -248,7 +248,7 @@ describe('POST /api/v1/agent-labels/bulk (S2-UT8)', () => {
     const res = await admin(api().post('/api/v1/agent-labels/bulk'))
       .send({ agents: ['bulk-a', 'bulk-b'], set: { project: 'x' } })
       .expect(201);
-    expect(res.body).toEqual({ updated: 2 });
+    expect(res.body).toEqual({ updated: 2, changed: 2 });
     expect(await labelsOf('bulk-a')).toEqual({ project: 'x' });
     expect(await labelsOf('bulk-b')).toEqual({ project: 'x' });
   });

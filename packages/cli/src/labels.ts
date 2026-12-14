@@ -15,7 +15,8 @@ export const RESERVED_LABEL_NAMES: readonly string[] = ['constructor', 'prototyp
 export type Labels = Record<string, string>;
 export type AllowedLabels = Record<string, string[]>;
 
-const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
+// C0 controls, DEL and the C1 controls U+0080-U+009F, like manifest-shared.
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
 
 /** Null when the name is valid, or a sentence that says what is wrong. */
 export function labelNameError(name: string): string | null {
@@ -58,10 +59,12 @@ function parsePair(flag: string, raw: string): { name: string; value: string } {
   const separator = raw.indexOf('=');
   if (separator === -1) throw invalid(flag, `--${flag} ${raw} has no "=" between name and value.`);
   const name = raw.slice(0, separator).trim();
-  const value = raw.slice(separator + 1).trim();
-  const error = labelNameError(name) ?? labelValueError(name, value);
+  // Validated before trimming, like manifest-shared: an edge control character
+  // is refused rather than trimmed away. The value sent is trimmed.
+  const rawValue = raw.slice(separator + 1);
+  const error = labelNameError(name) ?? labelValueError(name, rawValue);
   if (error) throw invalid(flag, error);
-  return { name, value };
+  return { name, value: rawValue.trim() };
 }
 
 /** Repeated `--label name=value` flags as a label map. A name given twice is an error. */
@@ -106,14 +109,12 @@ export function parseAllowLabelFlags(raws: readonly string[] | undefined): Allow
       );
     }
     const name = raw.slice(0, separator).trim();
-    const values = raw
-      .slice(separator + 1)
-      .split(',')
-      .map((value) => value.trim());
+    const rawValues = raw.slice(separator + 1).split(',');
     const error =
       labelNameError(name) ??
-      values.map((value) => labelValueError(name, value)).find((e) => e !== null) ??
+      rawValues.map((value) => labelValueError(name, value)).find((e) => e !== null) ??
       null;
+    const values = rawValues.map((value) => value.trim());
     if (error) {
       throw new CliError(
         'invalid_label',

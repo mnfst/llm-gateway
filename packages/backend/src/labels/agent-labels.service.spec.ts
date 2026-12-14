@@ -53,7 +53,7 @@ describe('AgentLabelsService.bulkUpdate', () => {
     const { service, selectQb, updates, tenantLabels, manager } = setup([bulkA, bulkB]);
     await expect(
       service.bulkUpdate('t1', { agents: ['bulk-a', 'bulk-b', 'bulk-a'], set: { project: ' x ' } }),
-    ).resolves.toEqual({ updated: 2 });
+    ).resolves.toEqual({ updated: 2, changed: 2 });
     expect(selectQb.setLock).toHaveBeenCalledWith('pessimistic_write');
     expect(selectQb.orderBy).toHaveBeenCalledWith('a.id');
     expect(selectQb.andWhere).toHaveBeenCalledWith('a.name IN (:...names)', {
@@ -72,9 +72,26 @@ describe('AgentLabelsService.bulkUpdate', () => {
     const { service, updates, tenantLabels } = setup([bulkA]);
     await expect(
       service.bulkUpdate('t1', { agents: ['bulk-a'], unset: ['team'] }),
-    ).resolves.toEqual({ updated: 1 });
+    ).resolves.toEqual({ updated: 1, changed: 1 });
     expect((updates[0]!.set as { labels: unknown }).labels).toEqual({});
     expect(tenantLabels.upsert).not.toHaveBeenCalled();
+  });
+
+  it('counts only the keys whose labels changed', async () => {
+    const { service } = setup([bulkA, bulkB]);
+    // Neither key carries "client": nothing to remove.
+    await expect(
+      service.bulkUpdate('t1', { agents: ['bulk-a', 'bulk-b'], unset: ['client'] }),
+    ).resolves.toEqual({ updated: 2, changed: 0 });
+    // bulk-a already has team: x, so only bulk-b changes.
+    await expect(
+      service.bulkUpdate('t1', { agents: ['bulk-a', 'bulk-b'], set: { team: 'x' } }),
+    ).resolves.toEqual({ updated: 2, changed: 1 });
+    // Same number of names, another value: a change.
+    const { service: onlyA } = setup([bulkA]);
+    await expect(
+      onlyA.bulkUpdate('t1', { agents: ['bulk-a'], set: { team: 'y' } }),
+    ).resolves.toEqual({ updated: 1, changed: 1 });
   });
 
   it('refuses a batch with neither set nor unset', async () => {

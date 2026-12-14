@@ -3,7 +3,9 @@ import { z } from 'zod';
 import {
   AGENT_CATEGORIES,
   AGENT_PLATFORMS,
+  RESERVED_LABEL_NAMES,
   validateAllowedLabels,
+  validateLabelName,
   validateLabels,
 } from 'manifest-shared';
 import type { KeyChanges } from '../../analytics/services/agent-lifecycle.service';
@@ -13,8 +15,30 @@ import { McpOperator, MCP_WRITE_SCOPE } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { ok, result } from '../tool-result';
 
-const LABELS_SCHEMA = z.record(z.string(), z.string());
-const ALLOWED_LABELS_SCHEMA = z.record(z.string(), z.array(z.string()));
+const RESERVED_NAMES: ReadonlySet<string> = new Set(RESERVED_LABEL_NAMES);
+
+/**
+ * LEAD-D9 on the MCP surface. z.record copies the arguments into a new object,
+ * and assigning an own "__proto__" key there sets the prototype instead, so the
+ * name vanished before validateLabels ran: the call then wiped the key's
+ * labels. This step reads the own keys of the raw JSON object first and
+ * refuses a reserved name with the shared sentence, so nothing is written.
+ */
+function refuseReservedNames<T extends z.ZodType>(schema: T) {
+  return z.preprocess((raw, ctx) => {
+    if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+      for (const name of Object.keys(raw)) {
+        if (RESERVED_NAMES.has(name)) {
+          ctx.addIssue({ code: 'custom', message: validateLabelName(name) as string });
+        }
+      }
+    }
+    return raw;
+  }, schema);
+}
+
+const LABELS_SCHEMA = refuseReservedNames(z.record(z.string(), z.string()));
+const ALLOWED_LABELS_SCHEMA = refuseReservedNames(z.record(z.string(), z.array(z.string())));
 
 /** Throws the shared validator's sentence, so the client reads exactly what is wrong. */
 function assertValid(error: string | null): void {
