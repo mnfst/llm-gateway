@@ -4,6 +4,7 @@ import { McpToolDeps } from '../tool-deps';
 import { registerAgentTools } from './agents.tools';
 import { registerEnvironmentTools, registerGuideTool } from './environment.tools';
 import { registerIdentityTools } from './identity.tools';
+import { registerLabelTools } from './labels.tools';
 import { registerModelTools } from './models.tools';
 import { registerProviderTools } from './providers.tools';
 import { registerRequestTools } from './requests.tools';
@@ -58,7 +59,14 @@ function makeDeps(): McpToolDeps {
     eventBus: { emit: jest.fn() } as never,
     recording: { isRecording: jest.fn().mockResolvedValue(true) } as never,
     timeseries: {
-      getAgentList: jest.fn().mockResolvedValue([{ agent_name: 'demo', sparkline: [1, 2] }]),
+      getAgentList: jest.fn().mockResolvedValue([
+        {
+          agent_name: 'demo',
+          sparkline: [1, 2],
+          labels: { team: 'growth' },
+          allowed_labels: { project: ['demo'] },
+        },
+      ]),
     } as never,
     lifecycle: {
       findAgentInfo: jest.fn().mockResolvedValue({
@@ -66,7 +74,13 @@ function makeDeps(): McpToolDeps {
         display_name: 'Demo',
         agent_category: 'coding',
         agent_platform: 'codex',
+        labels: { team: 'growth' },
+        allowed_labels: {},
       }),
+      updateLabels: jest.fn().mockImplementation(async (_t, _a, fields) => ({
+        labels: fields.labels ?? { team: 'growth' },
+        allowed_labels: fields.allowed_labels ?? {},
+      })),
       renameAgent: jest.fn().mockResolvedValue(undefined),
       updateAgentType: jest.fn().mockResolvedValue(undefined),
       deleteAgent: jest.fn().mockResolvedValue(undefined),
@@ -74,7 +88,12 @@ function makeDeps(): McpToolDeps {
     apiKeys: {
       onboardAgent: jest
         .fn()
-        .mockResolvedValue({ tenantId: TENANT, agentId: 'agent-1', apiKey: 'k' }),
+        .mockImplementation(async (params: { labels?: Record<string, string> }) => ({
+          tenantId: TENANT,
+          agentId: 'agent-1',
+          apiKey: 'k',
+          labels: params.labels ?? {},
+        })),
       getKeyForAgent: jest.fn().mockResolvedValue({ keyPrefix: 'p', fullKey: 'full' }),
       rotateKey: jest.fn().mockResolvedValue({ apiKey: 'r' }),
     } as never,
@@ -164,6 +183,14 @@ function makeDeps(): McpToolDeps {
       delete: jest.fn().mockResolvedValue(undefined),
     } as never,
     agentRepo: { update: jest.fn().mockResolvedValue(undefined) } as never,
+    tenantLabels: {
+      list: jest.fn().mockResolvedValue([
+        {
+          name: 'project',
+          values: [{ value: 'website', key_count: 1, last_seen_at: '2026-12-14T00:00:00.000Z' }],
+        },
+      ]),
+    } as never,
   };
 }
 
@@ -189,6 +216,7 @@ function registerAll(deps: McpToolDeps, operator = OPERATOR) {
   const { server, tools } = capture();
   registerIdentityTools(server, deps, operator);
   registerAgentTools(server, deps, operator);
+  registerLabelTools(server, deps, operator);
   registerEnvironmentTools(server, deps, operator);
   registerProviderTools(server, deps, operator);
   registerRoutingTools(server, deps, operator);
@@ -196,6 +224,32 @@ function registerAll(deps: McpToolDeps, operator = OPERATOR) {
   registerRequestTools(server, deps, operator);
   registerGuideTool(server);
   return tools;
+}
+
+interface ToolConfig {
+  description?: string;
+  inputSchema?: { shape: Record<string, { description?: string }> };
+}
+
+/** Every tool's registration config (description + zod input schema), by name. */
+function registerConfigs(operator = OPERATOR): Map<string, ToolConfig> {
+  const configs = new Map<string, ToolConfig>();
+  const server = {
+    registerTool: (name: string, config: ToolConfig) => {
+      configs.set(name, config);
+    },
+  } as unknown as McpServer;
+  const deps = makeDeps();
+  registerIdentityTools(server, deps, operator);
+  registerAgentTools(server, deps, operator);
+  registerLabelTools(server, deps, operator);
+  registerEnvironmentTools(server, deps, operator);
+  registerProviderTools(server, deps, operator);
+  registerRoutingTools(server, deps, operator);
+  registerModelTools(server, deps, operator);
+  registerRequestTools(server, deps, operator);
+  registerGuideTool(server);
+  return configs;
 }
 
 async function call(tools: Map<string, Handler>, name: string, args: Record<string, unknown> = {}) {
@@ -289,6 +343,297 @@ describe('MCP tools', () => {
       const tools = registerAll(makeDeps(), { ...OPERATOR, scopes: new Set(['mcp:read']) });
       expect(tools.has('manifest_agent_list')).toBe(true);
       expect(tools.has('manifest_agent_create')).toBe(false);
+    });
+  });
+
+  describe('labels (S3)', () => {
+    it('lists and gets keys with their labels and allowed_labels', async () => {
+      const tools = registerAll(makeDeps());
+      const list = await call(tools, 'manifest_agent_list');
+      expect((list.data as { agents: Record<string, unknown>[] }).agents[0]).toMatchObject({
+        labels: { team: 'growth' },
+        allowed_labels: { project: ['demo'] },
+      });
+      const get = await call(tools, 'manifest_agent_get', { agent: 'demo' });
+      expect(get.data).toMatchObject({
+        agent: { labels: { team: 'growth' }, allowed_labels: {} },
+      });
+    });
+
+    it('creates a key with labels and returns them', async () => {
+      const deps = makeDeps();
+      const res = await call(registerAll(deps), 'manifest_agent_create', {
+        name: 'Labelled',
+        labels: { project: 'weflayr', client: 'Acme Corp' },
+      });
+      expect(res.error).toBe(false);
+      expect(res.data).toMatchObject({
+        agent: { name: 'labelled', labels: { project: 'weflayr', client: 'Acme Corp' } },
+      });
+      expect(deps.apiKeys.onboardAgent).toHaveBeenCalledWith(
+        expect.objectContaining({ labels: { project: 'weflayr', client: 'Acme Corp' } }),
+      );
+    });
+
+    it('refuses a bad label name or an 11th label on create, before any write', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const bad = await call(tools, 'manifest_agent_create', {
+        name: 'x',
+        labels: { 'my project': 'a' },
+      });
+      expect(bad.error).toBe(true);
+      expect(bad.text).toBe('The label name "my project" contains a space.');
+      const eleven = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`n${i}`, 'v']));
+      const tooMany = await call(tools, 'manifest_agent_create', { name: 'x', labels: eleven });
+      expect(tooMany.error).toBe(true);
+      expect(tooMany.text).toBe('A key holds at most 10 labels, and this one would hold 11.');
+      expect(deps.apiKeys.onboardAgent).not.toHaveBeenCalled();
+    });
+
+    it('sets labels and allowed_labels on update, on the renamed key', async () => {
+      const deps = makeDeps();
+      const res = await call(registerAll(deps), 'manifest_agent_update', {
+        agent: 'demo',
+        name: 'Demo Two',
+        labels: { env: 'prod', project: 'demo' },
+        allowed_labels: { project: ['demo', 'other'] },
+      });
+      expect(res.error).toBe(false);
+      expect(deps.lifecycle.updateLabels).toHaveBeenCalledWith(TENANT, 'demo-two', {
+        labels: { env: 'prod', project: 'demo' },
+        allowed_labels: { project: ['demo', 'other'] },
+      });
+      expect(res.data).toEqual({
+        updated: 'demo',
+        labels: { env: 'prod', project: 'demo' },
+        allowed_labels: { project: ['demo', 'other'] },
+      });
+    });
+
+    it('sets labels alone on the named key, and leaves them alone without labels', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const res = await call(tools, 'manifest_agent_update', {
+        agent: 'demo',
+        labels: { env: 'prod' },
+      });
+      expect(res.data).toMatchObject({ labels: { env: 'prod' } });
+      expect(deps.lifecycle.updateLabels).toHaveBeenCalledWith(TENANT, 'demo', {
+        labels: { env: 'prod' },
+        allowed_labels: undefined,
+      });
+      const plain = await call(tools, 'manifest_agent_update', { agent: 'demo', name: 'Other' });
+      expect(plain.data).toEqual({ updated: 'demo' });
+      expect(deps.lifecycle.updateLabels).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses invalid labels or allowed_labels on update before renaming', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const bad = await call(tools, 'manifest_agent_update', {
+        agent: 'demo',
+        name: 'New',
+        labels: { Project: 'x' },
+      });
+      expect(bad.error).toBe(true);
+      expect(bad.text).toBe('The label name "Project" has uppercase letters, use lowercase.');
+      const badAllowed = await call(tools, 'manifest_agent_update', {
+        agent: 'demo',
+        allowed_labels: { project: [] },
+      });
+      expect(badAllowed.error).toBe(true);
+      expect(badAllowed.text).toBe('The allowed values of "project" must be a non-empty list.');
+      expect(deps.lifecycle.renameAgent).not.toHaveBeenCalled();
+      expect(deps.lifecycle.updateLabels).not.toHaveBeenCalled();
+    });
+
+    it('surfaces the save rule error of the service', async () => {
+      const deps = makeDeps();
+      (deps.lifecycle.updateLabels as jest.Mock).mockRejectedValueOnce(
+        new Error('Key "demo" carries project: x, but it only allows demo for project.'),
+      );
+      const res = await call(registerAll(deps), 'manifest_agent_update', {
+        agent: 'demo',
+        allowed_labels: { project: ['demo'] },
+      });
+      expect(res.error).toBe(true);
+      expect(res.text).toContain('only allows demo');
+    });
+
+    it('lists the workspace labels for a read-only token', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps, { ...OPERATOR, scopes: new Set(['mcp:read']) });
+      const res = await call(tools, 'manifest_label_list');
+      expect(deps.tenantLabels.list).toHaveBeenCalledWith(TENANT);
+      expect(res.data).toEqual({
+        labels: [
+          {
+            name: 'project',
+            values: [{ value: 'website', key_count: 1, last_seen_at: '2026-12-14T00:00:00.000Z' }],
+          },
+        ],
+      });
+      const failing = makeDeps();
+      (failing.tenantLabels.list as jest.Mock).mockRejectedValueOnce(new Error('db down'));
+      expect((await call(registerAll(failing), 'manifest_label_list')).text).toBe('db down');
+    });
+
+    it('describes labels on the agent tools and no tool says harness', () => {
+      const configs = registerConfigs();
+      expect(configs.get('manifest_label_list')?.description).toContain('label');
+      expect(configs.get('manifest_agent_update')?.description).toContain(
+        'labels and allowed_labels',
+      );
+      const update = configs.get('manifest_agent_update')!.inputSchema!.shape;
+      expect(update['labels']?.description).toContain('Replaces the key');
+      expect(update['allowed_labels']?.description).toContain('Restrict the key');
+      expect(
+        configs.get('manifest_agent_create')!.inputSchema!.shape['labels']?.description,
+      ).toContain('name: value');
+      for (const [name, config] of configs) {
+        expect(`${name} ${config.description ?? ''}`.toLowerCase()).not.toContain('harness');
+      }
+    });
+  });
+
+  describe('connection (C16)', () => {
+    it('describes connection and leaves the former names undescribed', () => {
+      const configs = registerConfigs();
+      const formerNames: Record<string, string> = {
+        manifest_provider_connect: 'label',
+        manifest_provider_disconnect: 'label',
+        manifest_agent_provider_enable: 'label',
+        manifest_agent_provider_disable: 'label',
+        manifest_agent_configure: 'key_label',
+      };
+      for (const [tool, former] of Object.entries(formerNames)) {
+        const shape = configs.get(tool)!.inputSchema!.shape;
+        expect(shape['connection']?.description).toBe(
+          'Name of the provider connection, for example Work.',
+        );
+        expect(shape[former]).toBeDefined();
+        expect(shape[former]?.description).toBeUndefined();
+      }
+    });
+
+    it('passes connection, or the former label, to connect and disconnect', async () => {
+      for (const args of [{ connection: 'Work' }, { label: 'Work' }]) {
+        const deps = makeDeps();
+        const tools = registerAll(deps);
+        await call(tools, 'manifest_provider_connect', {
+          provider: 'openai',
+          agent: 'demo',
+          ...args,
+        });
+        expect(deps.providers.upsertProvider).toHaveBeenCalledWith(
+          'agent-1',
+          TENANT,
+          'openai',
+          undefined,
+          undefined,
+          undefined,
+          'Work',
+          'user-1',
+        );
+        await call(tools, 'manifest_provider_disconnect', {
+          provider: 'openai',
+          agent: 'demo',
+          ...args,
+        });
+        expect(deps.providers.removeProvider).toHaveBeenCalledWith(
+          'agent-1',
+          TENANT,
+          'openai',
+          undefined,
+          'Work',
+        );
+      }
+    });
+
+    it('picks the connection by name on enable and disable, with either name', async () => {
+      const work = { ...CONNECTION, id: 'conn-work', label: 'Work' };
+      for (const args of [{ connection: 'Work' }, { label: 'Work' }]) {
+        const deps = makeDeps();
+        (deps.providers.getProviders as jest.Mock).mockResolvedValue([CONNECTION, work]);
+        (deps.tiers.getTiers as jest.Mock).mockResolvedValue([
+          { tier: 'default', override_route: null, fallback_routes: [] },
+        ]);
+        const tools = registerAll(deps);
+        const qb = (deps.agentEnabledProviderRepo.createQueryBuilder as jest.Mock)();
+        const enabled = await call(tools, 'manifest_agent_provider_enable', {
+          agent: 'demo',
+          provider: 'openai',
+          ...args,
+        });
+        expect(enabled.error).toBe(false);
+        expect(qb.values).toHaveBeenCalledWith({
+          agent_id: 'agent-1',
+          tenant_provider_id: 'conn-work',
+        });
+        const disabled = await call(tools, 'manifest_agent_provider_disable', {
+          agent: 'demo',
+          provider: 'openai',
+          ...args,
+        });
+        expect(disabled.error).toBe(false);
+        expect(deps.agentEnabledProviderRepo.delete).toHaveBeenCalledWith({
+          agent_id: 'agent-1',
+          tenant_provider_id: 'conn-work',
+        });
+      }
+      const deps = makeDeps();
+      const missing = await call(registerAll(deps), 'manifest_agent_provider_enable', {
+        agent: 'demo',
+        provider: 'openai',
+        connection: 'Nope',
+      });
+      expect(missing.text).toBe('No openai connection matches the given auth type/connection');
+    });
+
+    it('routes agent configure to the named connection, with either name', async () => {
+      for (const args of [{ connection: 'Work' }, { key_label: 'Work' }]) {
+        const deps = makeDeps();
+        const tools = registerAll(deps);
+        const res = await call(tools, 'manifest_agent_configure', {
+          agent: 'demo',
+          models: ['gpt-4o'],
+          provider: 'openai',
+          ...args,
+        });
+        expect(res.error).toBe(false);
+        expect(deps.tiers.setOverride).toHaveBeenCalledWith(
+          'agent-1',
+          TENANT,
+          'default',
+          'gpt-4o',
+          'openai',
+          'api_key',
+          'Work',
+        );
+        await call(tools, 'manifest_agent_configure', {
+          agent: 'demo',
+          models: ['gpt-4o'],
+          provider: 'openai',
+          tier: 'tier',
+          ...args,
+        });
+        expect(deps.headerTiers.setOverride).toHaveBeenCalledWith(
+          'agent-1',
+          TENANT,
+          'h1',
+          'gpt-4o',
+          'openai',
+          'api_key',
+          'Work',
+        );
+      }
+      const deps = makeDeps();
+      const onlyConnection = await call(registerAll(deps), 'manifest_agent_configure', {
+        agent: 'demo',
+        connection: 'Work',
+      });
+      expect(onlyConnection.text).toBe('models and provider are required together');
     });
   });
 

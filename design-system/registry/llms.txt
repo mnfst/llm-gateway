@@ -96,7 +96,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (319 BEM blocks, 1708 classes)
+## Blocks (326 BEM blocks, 1726 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -105,10 +105,11 @@ account-security-error (agents.css): account-security-error
 account-security-footer (agents.css): account-security-footer
 action-menu (action-menu.css): action-menu action-menu--open action-menu__dropdown action-menu__item action-menu__item--danger action-menu__trigger
 active (controls.css, theme.css): active
+add-agent-labels (labels.css): add-agent-labels
 add-agent-legal (modals.css): add-agent-legal
 add-agent-toggles (modals.css): add-agent-toggles add-agent-toggles__header
 afx-kpi-line (analytics-overview.css): afx-kpi-line afx-kpi-line__primary afx-kpi-line__sep afx-kpi-line__stat
-agent-card (action-menu.css, agents.css): agent-card agent-card--skeleton agent-card__chart agent-card__menu agent-card__name agent-card__platform-icon agent-card__stat agent-card__stat-label agent-card__stat-value agent-card__stats agent-card__top
+agent-card (action-menu.css, agents.css, labels.css): agent-card agent-card--skeleton agent-card__chart agent-card__labels agent-card__menu agent-card__name agent-card__platform-icon agent-card__select agent-card__stat agent-card__stat-label agent-card__stat-value agent-card__stats agent-card__top
 agent-card-wrap (action-menu.css, agents.css): agent-card-wrap
 agent-chart-tooltip (agent-chart-tooltip.css): agent-chart-tooltip agent-chart-tooltip__columns agent-chart-tooltip__date agent-chart-tooltip__list agent-chart-tooltip__name agent-chart-tooltip__row agent-chart-tooltip__swatch agent-chart-tooltip__total agent-chart-tooltip__total-value agent-chart-tooltip__value
 agent-filter-select (filter-select.css, theme.css): agent-filter-select agent-filter-select__action-btn agent-filter-select__actions agent-filter-select__dropdown agent-filter-select__item agent-filter-select__name agent-filter-select__swatch agent-filter-select__toggle agent-filter-select__toggle--on agent-filter-select__toggle-thumb agent-filter-select__trigger
@@ -142,6 +143,7 @@ billing-stat (agents.css): billing-stat billing-stat__cancel billing-stat__label
 billing-stats (agents.css): billing-stats
 breadcrumb (layout.css, theme.css): breadcrumb
 btn (agents.css, controls.css, data.css, layout.css, limits.css, modals.css, routing-providers.css, routing.css, skeleton.css, theme.css): btn btn--danger btn--ghost btn--outline btn--primary btn--sm
+bulk-labels (labels.css): bulk-labels__error
 cards-grid (layout.css, theme.css, wizard.css): cards-grid
 chart-card (cards.css, theme.css): chart-card chart-card__body chart-card__controls chart-card__filter-btn chart-card__filter-btn--active chart-card__filters chart-card__header chart-card__label chart-card__stat chart-card__stat--active chart-card__stat--clickable chart-card__subtitle chart-card__subtitle-title chart-card__value chart-card__value-row
 chart-tooltip (charts.css, theme.css): chart-tooltip
@@ -234,6 +236,9 @@ integration-grid (wizard.css): integration-grid
 integration-panel (wizard.css): integration-panel__desc integration-panel__header integration-panel__tabs
 json-block (request-drawer.css): json-block json-block__size-notice
 json-block-wrap (request-drawer.css): json-block-wrap
+label-chip (labels.css): label-chip
+label-chips (labels.css): label-chips
+label-editor (labels.css): label-editor label-editor__actions label-editor__field label-editor__hint label-editor__limit label-editor__remove label-editor__row
 language-json (request-drawer.css): language-json
 limit-block-toggle (limits.css): limit-block-toggle limit-block-toggle__label
 limit-modal (limits.css): limit-modal__row
@@ -250,7 +255,7 @@ mobile-nav-toggle (theme.css): mobile-nav-toggle
 modal (modals.css, theme.css): modal modal__body modal__close modal__footer modal__header modal__title
 modal-back-btn (modals.css): modal-back-btn
 modal-backdrop (modals.css, theme.css): modal-backdrop
-modal-card (limits.css, modals.css, notifications.css, overview.css, routing-header-tiers.css, routing.css): modal-card modal-card__back-link modal-card__cta modal-card__desc modal-card__field-error modal-card__field-hint modal-card__field-label modal-card__field-link modal-card__footer modal-card__footer--split modal-card__input modal-card__input--error modal-card__input--lg modal-card__note modal-card__privacy modal-card__title
+modal-card (labels.css, limits.css, modals.css, notifications.css, overview.css, routing-header-tiers.css, routing.css): modal-card modal-card__back-link modal-card__cta modal-card__desc modal-card__field-error modal-card__field-hint modal-card__field-label modal-card__field-link modal-card__footer modal-card__footer--split modal-card__input modal-card__input--error modal-card__input--lg modal-card__note modal-card__privacy modal-card__title
 modal-key-box (wizard.css): modal-key-box modal-key-box__copy modal-key-box__header modal-key-box__label modal-key-box__value modal-key-box__warning
 modal-overlay (modals.css): modal-overlay
 modal-stepper (modals.css): modal-stepper modal-stepper__circle modal-stepper__label modal-stepper__line modal-stepper__step modal-stepper__step--active modal-stepper__step--done
@@ -415,7 +420,9 @@ waiting-banner (overview.css): waiting-banner waiting-banner--success
 welcome (welcome.css): welcome welcome__actions welcome__actions--split welcome__actions--sticky welcome__actions-note welcome__agent-wait welcome__agent-wait--success welcome__agent-wait-heading welcome__autofix-details welcome__autofix-examples welcome__autofix-heading welcome__autofix-how welcome__autofix-section welcome__availability-note welcome__error welcome__eyebrow welcome__first-request welcome__form-panel welcome__inline-code welcome__input-hint welcome__key-summary welcome__key-summary-icon welcome__key-summary-name welcome__key-summary-type welcome__launch-orbit welcome__launch-rocket welcome__launch-rocket--complete welcome__launch-stack welcome__launch-stack--complete welcome__launch-stack-header welcome__launch-track welcome__legal welcome__liftoff welcome__liftoff-action welcome__liftoff-beacon welcome__liftoff-copy welcome__liftoff-description welcome__liftoff-earth welcome__liftoff-exit welcome__liftoff-flash welcome__liftoff-kicker welcome__liftoff-orbit welcome__liftoff-plume welcome__liftoff-plume-inner welcome__liftoff-rocket welcome__liftoff-smoke welcome__liftoff-stars welcome__liftoff-stars--far welcome__liftoff-stars--near welcome__liftoff-status welcome__liftoff-title welcome__liftoff-title--launch welcome__liftoff-title--orbit welcome__liftoff-titles welcome__logo-dark welcome__logo-light welcome__logo-mark welcome__main welcome__model-badge welcome__nav welcome__nav-btn welcome__nav-check welcome__nav-dot welcome__nav-hint welcome__nav-item welcome__nav-item--active welcome__nav-item--done welcome__nav-label welcome__nav-mobile-rocket welcome__nav-mobile-rocket--complete welcome__output welcome__panel welcome__panel--playground welcome__panel--setup welcome__panel-desc welcome__panel-header welcome__panel-title welcome__pending welcome__plan-heading welcome__plan-section welcome__playground welcome__playground-actions welcome__playground-link welcome__progress welcome__progress-header welcome__prompt-label welcome__provider-connected welcome__provider-list welcome__request-failure welcome__response welcome__rocket-flame welcome__route-test-heading welcome__route-test-section welcome__route-test-title welcome__section-desc welcome__section-heading welcome__setup-snippets welcome__sidebar welcome__sidebar-footer welcome__sidebar-top welcome__skip-row welcome__spinner welcome__stats welcome__success-icon welcome__text-link welcome__textarea
 wingman-drawer (controls.css): wingman-drawer wingman-drawer--resizing wingman-drawer__actions wingman-drawer__frame wingman-drawer__head wingman-drawer__icon-btn wingman-drawer__resizer wingman-drawer__sub wingman-drawer__title
 wingman-fab (controls.css, version-indicator.css): wingman-fab wingman-fab__label
-workspace-table (agents.css): workspace-table__actions workspace-table__icon workspace-table__name
+workspace-select (labels.css): workspace-select
+workspace-selection (labels.css): workspace-selection workspace-selection__count
+workspace-table (agents.css, labels.css): workspace-table__actions workspace-table__icon workspace-table__labels workspace-table__name workspace-table__select
 
 ## Primitives (0)
 (none yet — phase 2 builds them in src/components/ui/)
@@ -524,12 +531,13 @@ workspace-table (agents.css): workspace-table__actions workspace-table__icon wor
 .welcome__route-test-heading { align-items: flex-start }  at welcome.css:873 loses to welcome.css:903
 .welcome__route-test-heading { gap: 14px }  at welcome.css:875 loses to welcome.css:904
 
-## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (21)
+## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (22)
 agent-chart-tooltip.css ← components/ChartHoverTooltip.tsx
 analytics-overview.css ← components/AutofixKpiCards.tsx, pages/GlobalOverview.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
 connection-detail.css ← pages/providers/ConnectionDetail.tsx
 discovery.css ← pages/Discovery.tsx
 filter-select.css ← components/FilterSelect.tsx
+labels.css ← components/LabelChip.tsx, components/LabelEditor.tsx, pages/Workspace.tsx
 model-deprecation.css ← components/ModelDeprecationTag.tsx
 model-filter.css ← components/ModelPricesFilterBar.tsx, pages/MessageLog.tsx
 notifications-bell.css ← components/NotificationBell.tsx
@@ -538,7 +546,7 @@ playground.css ← pages/Playground.tsx
 reliability-card.css ← components/ReliabilityChart.tsx
 request-drawer.css ← components/RequestDrawer.tsx
 routing-deprecation.css ← components/RoutingDeprecationNotice.tsx
-routing-header-tiers.css ← pages/RoutingHeaderTiersSection.tsx
+routing-header-tiers.css ← components/LabelEditor.tsx, pages/RoutingHeaderTiersSection.tsx
 routing-modal.css ← pages/Welcome.tsx
 routing-providers.css ← pages/Welcome.tsx
 routing-specificity.css ← pages/RoutingSpecificitySection.tsx

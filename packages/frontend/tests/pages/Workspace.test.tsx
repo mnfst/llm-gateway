@@ -25,6 +25,17 @@ const mockGetAgents = vi.fn();
 const mockCreateAgent = vi.fn();
 const mockDeleteAgent = vi.fn();
 const mockGetGlobalProviders = vi.fn();
+// The Labels field has its own tests (LabelEditor.test.tsx). Here a stub
+// reports a valid, empty state, like a new key with no label.
+vi.mock('../../src/components/LabelEditor.jsx', () => ({
+  default: (props: {
+    onChange: (s: { labels: Record<string, string>; valid: boolean }) => void;
+  }) => {
+    props.onChange({ labels: {}, valid: true });
+    return <div data-testid="label-editor" />;
+  },
+}));
+
 vi.mock('../../src/services/api.js', () => ({
   getAgents: (...args: unknown[]) => mockGetAgents(...args),
   createAgent: (...args: unknown[]) => mockCreateAgent(...args),
@@ -859,9 +870,10 @@ describe('Workspace — view toggle', () => {
     const table = container.querySelector('table.data-table');
     expect(table).not.toBeNull();
     expect(table!.querySelector('thead')?.textContent).toContain('Key');
-    // Skeleton rows mirror the loaded table: 6 cells including the actions column.
+    // Skeleton rows mirror the loaded table: 8 cells including the selection,
+    // Labels and actions columns.
     const firstRow = table!.querySelector('tbody tr')!;
-    expect(firstRow.querySelectorAll('td')).toHaveLength(6);
+    expect(firstRow.querySelectorAll('td')).toHaveLength(8);
     expect(firstRow.querySelector('.skeleton')).not.toBeNull();
     expect(container.querySelector('.agents-grid')).toBeNull();
     resolveAgents({ agents: [] });
@@ -891,9 +903,10 @@ describe('Workspace — view toggle', () => {
       container.querySelectorAll('table.data-table tbody tr td'),
       (td) => td.textContent,
     );
-    // Cost and Last active both fall back to an em dash.
-    expect(cells[3]).toBe('—');
-    expect(cells[4]).toBe('—');
+    // Cost and Last active both fall back to an em dash (after the selection
+    // and Labels columns).
+    expect(cells[5]).toBe('—');
+    expect(cells[6]).toBe('—');
   });
 
   it('drives Duplicate and Delete from the table row action menu', async () => {

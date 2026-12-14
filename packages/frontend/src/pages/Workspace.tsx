@@ -5,18 +5,22 @@ import ErrorState from '../components/ErrorState.jsx';
 import ActionMenu from '../components/ActionMenu.jsx';
 import AddAgentModal from '../components/AddAgentModal.jsx';
 import DuplicateAgentModal from '../components/DuplicateAgentModal.jsx';
+import BulkLabelsModal, { type BulkLabelsMode } from '../components/BulkLabelsModal.jsx';
+import { LabelChips } from '../components/LabelChip.jsx';
 import { getAgents, deleteAgent } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
 import { formatCost, formatNumber, formatTime } from '../services/formatters.js';
 import Sparkline from '../components/Sparkline.jsx';
 import { agentPing, analyticsPing } from '../services/sse.js';
-import { platformIcon } from 'manifest-shared';
+import { platformIcon, type Labels } from 'manifest-shared';
+import '../styles/labels.css';
 
 interface Agent {
   agent_name: string;
   display_name?: string;
   agent_category?: string | null;
   agent_platform?: string | null;
+  labels?: Labels;
   message_count: number;
   last_active: string;
   total_cost: number;
@@ -103,6 +107,34 @@ const Workspace: Component = () => {
     }
   });
   const [duplicateSource, setDuplicateSource] = createSignal<string | null>(null);
+
+  // Selected keys, by name, for the bulk label actions. A key that left the
+  // list (deleted, renamed) drops out of the selection on the next load.
+  const [selected, setSelected] = createSignal<string[]>([]);
+  const [bulkMode, setBulkMode] = createSignal<BulkLabelsMode | null>(null);
+  const agentNames = () =>
+    (data.state === 'ready' ? (data()?.agents ?? []) : []).map((a) => a.agent_name);
+  // Only a finished load prunes the selection: a reload in flight keeps it.
+  createEffect(() => {
+    if (data.state !== 'ready') return;
+    const present = new Set(agentNames());
+    setSelected((current) => {
+      const kept = current.filter((name) => present.has(name));
+      return kept.length === current.length ? current : kept;
+    });
+  });
+  const isSelected = (name: string) => selected().includes(name);
+  const toggleSelected = (name: string) =>
+    setSelected((current) =>
+      current.includes(name) ? current.filter((n) => n !== name) : [...current, name],
+    );
+  const allSelected = () => agentNames().length > 0 && selected().length === agentNames().length;
+  const toggleAll = () => setSelected(allSelected() ? [] : agentNames());
+  const finishBulk = async () => {
+    setBulkMode(null);
+    setSelected([]);
+    await refetch();
+  };
   // Shared by the grid card menu and the table row menu so both views stay in sync.
   const harnessActionItems = (agentName: string) => [
     {
@@ -228,7 +260,9 @@ const Workspace: Component = () => {
                 <table class="data-table" style="width: 100%;">
                   <thead>
                     <tr>
+                      <th class="workspace-table__select" aria-label="Select" />
                       <th>Key</th>
+                      <th>Labels</th>
                       <th>Requests</th>
                       <th>Tokens</th>
                       <th>Cost</th>
@@ -240,8 +274,12 @@ const Workspace: Component = () => {
                     <For each={[1, 2, 3, 4, 5]}>
                       {() => (
                         <tr>
+                          <td class="workspace-table__select" />
                           <td>
                             <div class="skeleton skeleton--text" style="width: 40%;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 50%;" />
                           </td>
                           <td>
                             <div class="skeleton skeleton--text" style="width: 60%;" />
@@ -290,6 +328,30 @@ const Workspace: Component = () => {
         }
       >
         <Show when={!data.error} fallback={<ErrorState error={data.error} onRetry={refetch} />}>
+          <Show when={selected().length > 0}>
+            <div class="workspace-selection" role="toolbar" aria-label="Selected keys">
+              <span class="workspace-selection__count">
+                {selected().length} {selected().length === 1 ? 'key' : 'keys'} selected
+              </span>
+              <button
+                type="button"
+                class="btn btn--outline btn--sm"
+                onClick={() => setBulkMode('add')}
+              >
+                Add label
+              </button>
+              <button
+                type="button"
+                class="btn btn--outline btn--sm"
+                onClick={() => setBulkMode('remove')}
+              >
+                Remove label
+              </button>
+              <button type="button" class="btn btn--ghost btn--sm" onClick={() => setSelected([])}>
+                Clear selection
+              </button>
+            </div>
+          </Show>
           <Show
             when={data()?.agents?.length}
             fallback={
@@ -316,7 +378,17 @@ const Workspace: Component = () => {
                   <table class="data-table" style="width: 100%;">
                     <thead>
                       <tr>
+                        <th class="workspace-table__select">
+                          <input
+                            type="checkbox"
+                            class="workspace-select"
+                            aria-label="Select all keys"
+                            checked={allSelected()}
+                            onChange={toggleAll}
+                          />
+                        </th>
                         <th>Key</th>
+                        <th>Labels</th>
                         <th>Requests</th>
                         <th>Tokens</th>
                         <th>Cost</th>
@@ -328,6 +400,15 @@ const Workspace: Component = () => {
                       <For each={data()!.agents}>
                         {(agent) => (
                           <tr>
+                            <td class="workspace-table__select">
+                              <input
+                                type="checkbox"
+                                class="workspace-select"
+                                aria-label={`Select ${agent.display_name ?? agent.agent_name}`}
+                                checked={isSelected(agent.agent_name)}
+                                onChange={() => toggleSelected(agent.agent_name)}
+                              />
+                            </td>
                             <td>
                               <A
                                 href={`/keys/${encodeURIComponent(agent.agent_name)}`}
@@ -346,6 +427,9 @@ const Workspace: Component = () => {
                                 </Show>
                                 {agent.display_name ?? agent.agent_name}
                               </A>
+                            </td>
+                            <td class="workspace-table__labels">
+                              <LabelChips labels={agent.labels} />
                             </td>
                             <td>{formatNumber(agent.message_count)}</td>
                             <td>{formatNumber(agent.total_tokens)}</td>
@@ -369,6 +453,13 @@ const Workspace: Component = () => {
                 <For each={data()!.agents}>
                   {(agent) => (
                     <div class="agent-card-wrap">
+                      <input
+                        type="checkbox"
+                        class="workspace-select agent-card__select"
+                        aria-label={`Select ${agent.display_name ?? agent.agent_name}`}
+                        checked={isSelected(agent.agent_name)}
+                        onChange={() => toggleSelected(agent.agent_name)}
+                      />
                       <A href={`/keys/${encodeURIComponent(agent.agent_name)}`} class="agent-card">
                         <div class="agent-card__top">
                           <Show when={platformIcon(agent.agent_platform, agent.agent_category)}>
@@ -384,6 +475,7 @@ const Workspace: Component = () => {
                             {agent.display_name ?? agent.agent_name}
                           </span>
                         </div>
+                        <LabelChips labels={agent.labels} class="agent-card__labels" />
                         <div class="agent-card__stats">
                           <div class="agent-card__stat">
                             <span class="agent-card__stat-label">Tokens</span>
@@ -417,6 +509,16 @@ const Workspace: Component = () => {
       </Show>
 
       <AddAgentModal open={modalOpen()} onClose={() => setModalOpen(false)} />
+      <Show when={bulkMode()}>
+        {(mode) => (
+          <BulkLabelsModal
+            mode={mode()}
+            agents={selected()}
+            onClose={() => setBulkMode(null)}
+            onDone={finishBulk}
+          />
+        )}
+      </Show>
       <DuplicateAgentModal
         open={duplicateSource() !== null}
         sourceName={duplicateSource() ?? ''}

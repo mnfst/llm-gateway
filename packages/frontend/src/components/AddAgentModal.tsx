@@ -8,6 +8,7 @@ import {
 } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import AgentTypeSelect from './AgentTypeSelect.jsx';
+import LabelEditor, { type LabelEditorState } from './LabelEditor.jsx';
 import { createAgent, getGlobalProviders } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
 import { markAgentCreated, markSetupPending } from '../services/recent-agents.js';
@@ -38,6 +39,9 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
   // self-hosted).
   const [autofixEnabled, setAutofixEnabled] = createSignal(true);
   const [recordingEnabled, setRecordingEnabled] = createSignal(true);
+  // A new key starts with no label. The editor reports its labels and whether
+  // every row is valid; an invalid row keeps Create disabled.
+  const [labelState, setLabelState] = createSignal<LabelEditorState>({ labels: {}, valid: true });
   // Where the logs live depends on the deployment: self-hosted keeps them in
   // the operator's own database, cloud in the Manifest workspace.
   const [selfHosted] = createResource(checkIsSelfHosted);
@@ -97,6 +101,7 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
         ...(platform() ? { agent_platform: platform()! } : {}),
         autofix_enabled: autofixChoice,
         record_messages: recordingEnabled(),
+        ...(Object.keys(labelState().labels).length > 0 ? { labels: labelState().labels } : {}),
       });
       // Local creates do not wait for the asynchronous server-sent event. This
       // immediately reruns the sidebar's key-list resource with fresh data.
@@ -144,7 +149,7 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
   };
 
   const handleCreate = async () => {
-    if (!name().trim()) return;
+    if (!name().trim() || !labelState().valid) return;
     // A second submit while the create is already running would issue a
     // duplicate agent-creation request.
     if (creating()) return;
@@ -159,10 +164,15 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
     setPlatform(PLATFORMS_BY_CATEGORY['personal'][0] ?? null);
     setAutofixEnabled(true);
     setRecordingEnabled(true);
+    setLabelState({ labels: {}, valid: true });
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Enter' && e.target instanceof HTMLInputElement) handleCreate();
+    // A combobox that picks a suggestion on Enter prevents the default: that
+    // Enter chooses a label, it does not submit the dialog.
+    if (e.key === 'Enter' && e.target instanceof HTMLInputElement && !e.defaultPrevented) {
+      handleCreate();
+    }
     if (e.key === 'Escape') dismiss();
   };
 
@@ -211,6 +221,14 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
                 disabled={creating()}
               />
             </div>
+          </div>
+
+          <div class="add-agent-labels">
+            <div class="modal-card__field-label">Labels</div>
+            <p class="label-editor__hint">
+              Optional. Group and filter spend by project, client, team or user.
+            </p>
+            <LabelEditor idPrefix="new-key-labels" onChange={setLabelState} disabled={creating()} />
           </div>
 
           <div class="add-agent-toggles">
@@ -298,7 +316,7 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
             <button
               class="btn btn--primary btn--sm"
               onClick={handleCreate}
-              disabled={!name().trim() || creating()}
+              disabled={!name().trim() || !labelState().valid || creating()}
             >
               {creating() ? <span class="spinner" /> : 'Create'}
             </button>

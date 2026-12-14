@@ -54,6 +54,31 @@ vi.mock('../../src/components/AgentTypeSelect.jsx', () => ({
   ),
 }));
 
+// The Labels field has its own tests (LabelEditor.test.tsx). The stub starts
+// valid and empty, like a new key, and lets a test report labels or an error.
+vi.mock('../../src/components/LabelEditor.jsx', () => ({
+  default: (props: {
+    onChange: (s: { labels: Record<string, string>; valid: boolean }) => void;
+    disabled?: boolean;
+  }) => {
+    props.onChange({ labels: {}, valid: true });
+    return (
+      <div data-testid="label-editor" data-disabled={String(!!props.disabled)}>
+        <button
+          data-testid="labels-valid"
+          onClick={() =>
+            props.onChange({ labels: { project: 'weflayr', client: 'Acme Corp' }, valid: true })
+          }
+        />
+        <button
+          data-testid="labels-invalid"
+          onClick={() => props.onChange({ labels: {}, valid: false })}
+        />
+      </div>
+    );
+  },
+}));
+
 vi.mock('manifest-shared', () => ({
   PLATFORMS_BY_CATEGORY: {
     personal: ['openclaw', 'hermes', 'other'],
@@ -159,7 +184,6 @@ describe('AddAgentModal', () => {
 
       expect(mockNavigate).not.toHaveBeenCalled();
     });
-
   });
 
   it('keeps Create disabled until a non-blank name is entered', () => {
@@ -478,5 +502,47 @@ describe('AddAgentModal', () => {
     const { container, onClose } = renderOpen();
     fireEvent.click(container.querySelector('.modal-card')!);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  describe('labels', () => {
+    it('shows a Labels field under the name and sends no labels by default', async () => {
+      const { input, createBtn } = renderOpen();
+      expect(document.body.textContent).toContain('Labels');
+      expect(screen.getByTestId('label-editor')).toBeTruthy();
+      fireEvent.input(input, { target: { value: 'plain' } });
+      fireEvent.click(createBtn);
+      await vi.waitFor(() => expect(mockCreateAgent).toHaveBeenCalled());
+      expect(mockCreateAgent.mock.calls[0]![0]).not.toHaveProperty('labels');
+    });
+
+    it('sends the labels the editor reports', async () => {
+      const { input, createBtn } = renderOpen();
+      fireEvent.input(input, { target: { value: 'labelled' } });
+      fireEvent.click(screen.getByTestId('labels-valid'));
+      fireEvent.click(createBtn);
+      await vi.waitFor(() => expect(mockCreateAgent).toHaveBeenCalled());
+      expect(mockCreateAgent).toHaveBeenCalledWith(
+        expect.objectContaining({ labels: { project: 'weflayr', client: 'Acme Corp' } }),
+      );
+    });
+
+    it('keeps Create disabled while a label row is invalid, and Enter does nothing', () => {
+      const { input, createBtn } = renderOpen();
+      fireEvent.input(input, { target: { value: 'labelled' } });
+      fireEvent.click(screen.getByTestId('labels-invalid'));
+      expect((createBtn as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(mockCreateAgent).not.toHaveBeenCalled();
+    });
+
+    it('does not create on an Enter that a combobox already used to pick a suggestion', () => {
+      const { container, input } = renderOpen();
+      fireEvent.input(input, { target: { value: 'labelled' } });
+      const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      event.preventDefault();
+      input.dispatchEvent(event);
+      expect(mockCreateAgent).not.toHaveBeenCalled();
+      expect(container.querySelector('.modal-card')).not.toBeNull();
+    });
   });
 });

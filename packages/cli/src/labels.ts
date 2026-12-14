@@ -1,0 +1,146 @@
+import { CliError } from './errors';
+
+/**
+ * Label rules (C1, C2), copied from manifest-shared/src/labels.ts: the
+ * published CLI ships without manifest-shared, and labels.spec.ts pins this
+ * copy to the shared one. The API validates again, so a drift can only make
+ * the CLI refuse earlier, never store a bad label.
+ */
+export const LABEL_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+export const LABEL_VALUE_MAX_LENGTH = 100;
+export const MAX_LABELS_PER_KEY = 10;
+
+export type Labels = Record<string, string>;
+export type AllowedLabels = Record<string, string[]>;
+
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
+
+/** Null when the name is valid, or a sentence that says what is wrong. */
+export function labelNameError(name: string): string | null {
+  if (name.length === 0) return 'A label name is empty.';
+  if (/\s/.test(name)) return `The label name "${name}" contains a space.`;
+  if (name !== name.toLowerCase()) {
+    return `The label name "${name}" has uppercase letters, use lowercase.`;
+  }
+  if (!LABEL_NAME_PATTERN.test(name)) {
+    return `The label name "${name}" can only use lowercase letters, digits, "-" and "_", start with a letter or a digit, and hold 40 characters at most.`;
+  }
+  return null;
+}
+
+/** Null when the value is valid, or a sentence that says what is wrong. */
+export function labelValueError(name: string, value: string): string | null {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return `The value of "${name}" is empty.`;
+  if (trimmed.length > LABEL_VALUE_MAX_LENGTH) {
+    return `The value of "${name}" is longer than ${LABEL_VALUE_MAX_LENGTH} characters.`;
+  }
+  if (trimmed.includes(',')) return `The value of "${name}" contains a comma.`;
+  if (trimmed.includes('=')) return `The value of "${name}" contains an equals sign.`;
+  if (CONTROL_CHARACTER.test(trimmed))
+    return `The value of "${name}" contains a control character.`;
+  return null;
+}
+
+function invalid(flag: string, message: string): CliError {
+  return new CliError(
+    'invalid_label',
+    message,
+    `--${flag} takes name=value, for example project=weflayr`,
+  );
+}
+
+/** Split "name=value" on the first "=", validating both halves. */
+function parsePair(flag: string, raw: string): { name: string; value: string } {
+  const separator = raw.indexOf('=');
+  if (separator === -1) throw invalid(flag, `--${flag} ${raw} has no "=" between name and value.`);
+  const name = raw.slice(0, separator).trim();
+  const value = raw.slice(separator + 1).trim();
+  const error = labelNameError(name) ?? labelValueError(name, value);
+  if (error) throw invalid(flag, error);
+  return { name, value };
+}
+
+/** Repeated `--label name=value` flags as a label map. A name given twice is an error. */
+export function parseLabelFlags(raws: readonly string[] | undefined): Labels {
+  const labels: Labels = {};
+  for (const raw of raws ?? []) {
+    const { name, value } = parsePair('label', raw);
+    if (Object.prototype.hasOwnProperty.call(labels, name)) {
+      throw invalid('label', `The label name "${name}" is given twice.`);
+    }
+    labels[name] = value;
+  }
+  return labels;
+}
+
+/** Repeated `--unset-label name` flags, each a valid label name. */
+export function parseUnsetLabelFlags(raws: readonly string[] | undefined): string[] {
+  return (raws ?? []).map((raw) => {
+    const name = raw.trim();
+    const error = labelNameError(name);
+    if (error) {
+      throw new CliError(
+        'invalid_label',
+        error,
+        '--unset-label takes a label name, for example team',
+      );
+    }
+    return name;
+  });
+}
+
+/** Repeated `--allow-label name=value1,value2` flags as a restriction map. */
+export function parseAllowLabelFlags(raws: readonly string[] | undefined): AllowedLabels {
+  const allowed: AllowedLabels = {};
+  for (const raw of raws ?? []) {
+    const separator = raw.indexOf('=');
+    if (separator === -1) {
+      throw new CliError(
+        'invalid_label',
+        `--allow-label ${raw} has no "=" between name and values.`,
+        '--allow-label takes name=value1,value2, for example project=demo,other',
+      );
+    }
+    const name = raw.slice(0, separator).trim();
+    const values = raw
+      .slice(separator + 1)
+      .split(',')
+      .map((value) => value.trim());
+    const error =
+      labelNameError(name) ??
+      values.map((value) => labelValueError(name, value)).find((e) => e !== null) ??
+      null;
+    if (error) {
+      throw new CliError(
+        'invalid_label',
+        error,
+        '--allow-label takes name=value1,value2, for example project=demo,other',
+      );
+    }
+    if (Object.prototype.hasOwnProperty.call(allowed, name)) {
+      throw new CliError('invalid_label', `--allow-label names "${name}" twice.`);
+    }
+    allowed[name] = values;
+  }
+  return allowed;
+}
+
+/** The count rule of C2, checked before any network call. */
+export function assertLabelCount(labels: Labels): void {
+  const count = Object.keys(labels).length;
+  if (count > MAX_LABELS_PER_KEY) {
+    throw new CliError(
+      'invalid_label',
+      `A key holds at most ${MAX_LABELS_PER_KEY} labels, and this one would hold ${count}.`,
+    );
+  }
+}
+
+/** "name: value", joined by ", ": the LABELS column of `mnfst agent list`. */
+export function formatLabels(labels: unknown): string {
+  if (typeof labels !== 'object' || labels === null || Array.isArray(labels)) return '';
+  return Object.entries(labels as Record<string, unknown>)
+    .map(([name, value]) => `${name}: ${String(value)}`)
+    .join(', ');
+}

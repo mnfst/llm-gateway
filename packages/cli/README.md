@@ -53,6 +53,25 @@ The CLI uses that gateway for later commands. You can select another gateway wit
 | Read recent requests           | `mnfst requests get --agent my-app --range 7d` |
 | See all commands and options   | `mnfst --help`                                 |
 
+## Labels
+
+A key carries labels, `name: value` pairs such as `project: weflayr`. Set them when you create a key, change them later, and list the ones your workspace uses:
+
+```bash
+mnfst agent create --name website-bot --label project=weflayr --label team=growth
+mnfst agent update website-bot --label client=acme        # add or change one label
+mnfst agent update website-bot --unset-label team         # remove one label
+mnfst agent update website-bot --allow-label project=weflayr,acme   # restrict the key
+mnfst agent list                                          # labels_display is the LABELS column
+mnfst labels list                                         # every name and its values
+```
+
+`--label`, `--unset-label` and `--allow-label` repeat, once per label. A key holds 10 labels at most, and a name uses lowercase letters, digits, `-` and `_`.
+
+## Provider connection names
+
+When a provider has several connections, `--connection <name>` picks one on `mnfst provider connect`, `disconnect` and `refresh`, on `mnfst agent provider enable` and `disable`, and on `mnfst agent configure`. The former flags `--label` and `--key-label` still work and print one line on stderr, such as `--label is now --connection.`
+
 Most commands write JSON to stdout for scripts and coding agents. `mnfst agent env` and `mnfst skill show` write text. `mnfst routing test` sends a real provider request, which may incur provider charges. Destructive commands require `--yes`.
 
 ## Credentials

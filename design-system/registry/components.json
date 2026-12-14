@@ -372,6 +372,14 @@
         "theme.css"
       ]
     },
+    "add-agent-labels": {
+      "classes": [
+        "add-agent-labels"
+      ],
+      "files": [
+        "labels.css"
+      ]
+    },
     "add-agent-legal": {
       "classes": [
         "add-agent-legal"
@@ -405,9 +413,11 @@
         "agent-card",
         "agent-card--skeleton",
         "agent-card__chart",
+        "agent-card__labels",
         "agent-card__menu",
         "agent-card__name",
         "agent-card__platform-icon",
+        "agent-card__select",
         "agent-card__stat",
         "agent-card__stat-label",
         "agent-card__stat-value",
@@ -416,7 +426,8 @@
       ],
       "files": [
         "action-menu.css",
-        "agents.css"
+        "agents.css",
+        "labels.css"
       ]
     },
     "agent-card-wrap": {
@@ -795,6 +806,14 @@
         "routing.css",
         "skeleton.css",
         "theme.css"
+      ]
+    },
+    "bulk-labels": {
+      "classes": [
+        "bulk-labels__error"
+      ],
+      "files": [
+        "labels.css"
       ]
     },
     "cards-grid": {
@@ -1870,6 +1889,36 @@
         "request-drawer.css"
       ]
     },
+    "label-chip": {
+      "classes": [
+        "label-chip"
+      ],
+      "files": [
+        "labels.css"
+      ]
+    },
+    "label-chips": {
+      "classes": [
+        "label-chips"
+      ],
+      "files": [
+        "labels.css"
+      ]
+    },
+    "label-editor": {
+      "classes": [
+        "label-editor",
+        "label-editor__actions",
+        "label-editor__field",
+        "label-editor__hint",
+        "label-editor__limit",
+        "label-editor__remove",
+        "label-editor__row"
+      ],
+      "files": [
+        "labels.css"
+      ]
+    },
     "language-json": {
       "classes": [
         "language-json"
@@ -2030,6 +2079,7 @@
         "modal-card__title"
       ],
       "files": [
+        "labels.css",
         "limits.css",
         "modals.css",
         "notifications.css",
@@ -4347,14 +4397,34 @@
         "version-indicator.css"
       ]
     },
+    "workspace-select": {
+      "classes": [
+        "workspace-select"
+      ],
+      "files": [
+        "labels.css"
+      ]
+    },
+    "workspace-selection": {
+      "classes": [
+        "workspace-selection",
+        "workspace-selection__count"
+      ],
+      "files": [
+        "labels.css"
+      ]
+    },
     "workspace-table": {
       "classes": [
         "workspace-table__actions",
         "workspace-table__icon",
-        "workspace-table__name"
+        "workspace-table__labels",
+        "workspace-table__name",
+        "workspace-table__select"
       ],
       "files": [
-        "agents.css"
+        "agents.css",
+        "labels.css"
       ]
     }
   },
@@ -5088,6 +5158,11 @@
     "filter-select.css": [
       "components/FilterSelect.tsx"
     ],
+    "labels.css": [
+      "components/LabelChip.tsx",
+      "components/LabelEditor.tsx",
+      "pages/Workspace.tsx"
+    ],
     "model-deprecation.css": [
       "components/ModelDeprecationTag.tsx"
     ],
@@ -5116,6 +5191,7 @@
       "components/RoutingDeprecationNotice.tsx"
     ],
     "routing-header-tiers.css": [
+      "components/LabelEditor.tsx",
       "pages/RoutingHeaderTiersSection.tsx"
     ],
     "routing-modal.css": [
@@ -5153,8 +5229,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 319,
-    "classes": 1708,
+    "blocks": 326,
+    "classes": 1726,
     "canonicalRules": 47,
     "ghostRules": 47
   }

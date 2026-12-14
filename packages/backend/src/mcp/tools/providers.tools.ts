@@ -22,6 +22,14 @@ import { ok, result } from '../tool-result';
 const AUTH_TYPES = ['api_key', 'subscription', 'local'] as const;
 
 /**
+ * C16: a provider connection's name is `connection` in the MCP server, because
+ * "label" now means a label on a key. The former parameter `label` stays in the
+ * schema as an undescribed alias so existing clients keep working.
+ */
+const CONNECTION_DESCRIPTION = 'Name of the provider connection, for example Work.';
+const connectionParam = () => z.string().min(1).optional().describe(CONNECTION_DESCRIPTION);
+
+/**
  * Provider connection tools. Providers are tenant-global; an agent only decides
  * which connection performs a discovery call. The catalog comes from
  * manifest-shared — the same registry the CLI and dashboard use — so "what can
@@ -147,13 +155,15 @@ export function registerProviderTools(
         api_key: z.string().min(1).optional(),
         auth_type: z.enum(AUTH_TYPES).optional(),
         region: z.string().min(1).optional(),
+        connection: z.string().max(50).optional().describe(CONNECTION_DESCRIPTION),
         label: z.string().max(50).optional(),
         agent: z.string().min(1).describe('Agent that performs discovery.'),
       }),
     },
-    async ({ provider, api_key, auth_type, region, label, agent }) =>
+    async ({ provider, api_key, auth_type, region, connection, label, agent }) =>
       result(
         (async () => {
+          const connectionName = connection ?? label;
           const resolved = await deps.resolveAgent.resolve(operator.tenantId, agent, {
             allowPlayground: true,
           });
@@ -174,7 +184,7 @@ export function registerProviderTools(
             api_key,
             auth_type,
             region,
-            label,
+            connectionName,
             operator.userId,
           );
           let modelsDiscovered = true;
@@ -207,11 +217,12 @@ export function registerProviderTools(
       inputSchema: z.object({
         provider: z.string().min(1),
         auth_type: z.enum(AUTH_TYPES).optional(),
+        connection: connectionParam(),
         label: z.string().min(1).optional(),
         agent: z.string().min(1),
       }),
     },
-    async ({ provider, auth_type, label, agent }) =>
+    async ({ provider, auth_type, connection, label, agent }) =>
       result(
         (async () => {
           const resolved = await deps.resolveAgent.resolve(operator.tenantId, agent, {});
@@ -220,7 +231,7 @@ export function registerProviderTools(
             resolved.tenant_id,
             provider,
             auth_type,
-            label,
+            connection ?? label,
           );
           return { ok: true, notifications };
         })(),
@@ -341,11 +352,22 @@ export function registerProviderTools(
         agent: z.string().min(1),
         provider: z.string().min(1),
         auth_type: z.enum(AUTH_TYPES).optional(),
+        connection: connectionParam(),
         label: z.string().min(1).optional(),
       }),
     },
-    async ({ agent, provider, auth_type, label }) =>
-      result(setAgentProviderEnabled(deps, operator, agent, provider, auth_type, label, true)),
+    async ({ agent, provider, auth_type, connection, label }) =>
+      result(
+        setAgentProviderEnabled(
+          deps,
+          operator,
+          agent,
+          provider,
+          auth_type,
+          connection ?? label,
+          true,
+        ),
+      ),
   );
 
   server.registerTool(
@@ -357,11 +379,22 @@ export function registerProviderTools(
         agent: z.string().min(1),
         provider: z.string().min(1),
         auth_type: z.enum(AUTH_TYPES).optional(),
+        connection: connectionParam(),
         label: z.string().min(1).optional(),
       }),
     },
-    async ({ agent, provider, auth_type, label }) =>
-      result(setAgentProviderEnabled(deps, operator, agent, provider, auth_type, label, false)),
+    async ({ agent, provider, auth_type, connection, label }) =>
+      result(
+        setAgentProviderEnabled(
+          deps,
+          operator,
+          agent,
+          provider,
+          auth_type,
+          connection ?? label,
+          false,
+        ),
+      ),
   );
 }
 
@@ -371,7 +404,7 @@ async function setAgentProviderEnabled(
   agentName: string,
   provider: string,
   authType: ('api_key' | 'subscription' | 'local') | undefined,
-  label: string | undefined,
+  connectionName: string | undefined,
   enabled: boolean,
 ): Promise<unknown> {
   const agent = await deps.resolveAgent.resolve(operator.tenantId, agentName);
@@ -380,10 +413,10 @@ async function setAgentProviderEnabled(
     (p) =>
       p.provider === provider &&
       (authType === undefined || p.auth_type === authType) &&
-      (label === undefined || p.label === label),
+      (connectionName === undefined || p.label === connectionName),
   );
   if (!connection) {
-    throw new Error(`No ${provider} connection matches the given auth type/label`);
+    throw new Error(`No ${provider} connection matches the given auth type/connection`);
   }
   if (enabled) {
     await deps.agentEnabledProviderRepo

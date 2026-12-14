@@ -6,6 +6,7 @@ import ErrorState from '../components/ErrorState.jsx';
 import AgentTypeGrid from '../components/AgentTypeGrid.jsx';
 import SetupStepAddProvider from '../components/SetupStepAddProvider.jsx';
 import SetupModal from '../components/SetupModal.jsx';
+import SettingsLabelsSection from './SettingsLabelsSection.jsx';
 import SettingsAutofixSection from './SettingsAutofixSection.jsx';
 import SettingsRecordingSection from './SettingsRecordingSection.jsx';
 import { agentDisplayName } from '../services/agent-display-name.js';
@@ -188,6 +189,14 @@ const Settings: Component = () => {
           </button>
         </div>
       </div>
+
+      {/* -- Labels ---------------------------------- */}
+      <SettingsLabelsSection
+        agentName={agentName}
+        labels={() => agentInfo()?.labels}
+        loaded={() => agentInfo.state === 'ready' || agentInfo.state === 'refreshing'}
+        onSaved={refetchInfo}
+      />
 
       {/* -- Key Type (read-only + change modal) --- */}
       <h2 class="settings-section__title">Tool</h2>

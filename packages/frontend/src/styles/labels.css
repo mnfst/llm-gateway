@@ -1,0 +1,146 @@
+/* ── Labels on keys: chips, editor, Keys list selection ─────────── */
+
+.label-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--gap-xs);
+  min-width: 0;
+}
+
+.label-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 220px;
+  padding: 1px 8px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-pill);
+  background: hsl(var(--muted) / 0.5);
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.label-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+}
+
+.label-editor__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap-sm);
+}
+
+.label-editor__field {
+  flex: 1;
+  min-width: 0;
+}
+
+.label-editor__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid hsl(var(--input));
+  border-radius: var(--radius);
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+}
+
+.label-editor__remove:hover {
+  color: hsl(var(--foreground));
+  background: hsl(var(--muted) / 0.6);
+}
+
+.label-editor__remove:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.label-editor__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-sm);
+}
+
+.label-editor__limit {
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+
+.label-editor__hint {
+  margin-bottom: var(--gap-sm);
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+
+/* Keys list: chips on grid cards and in the table */
+.agent-card__labels {
+  margin-bottom: var(--gap-sm);
+}
+
+.workspace-table__labels {
+  max-width: 360px;
+}
+
+.workspace-table__select {
+  width: 36px;
+}
+
+.workspace-select {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: hsl(var(--primary));
+}
+
+.agent-card__select {
+  position: absolute;
+  top: var(--gap-md);
+  right: 48px;
+  z-index: 2;
+}
+
+/* Selection action bar above the Keys list */
+.workspace-selection {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-sm);
+  margin-bottom: var(--gap-md);
+  padding: var(--gap-sm) var(--gap-md);
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+}
+
+.workspace-selection__count {
+  margin-right: auto;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: hsl(var(--foreground));
+}
+
+.bulk-labels__error {
+  margin-top: var(--gap-sm);
+  font-size: var(--font-size-sm);
+  color: hsl(var(--destructive));
+}
+
+/* New key dialog: the Labels field sits between the name and the Settings toggles */
+.add-agent-labels {
+  margin-top: var(--gap-md);
+}
+
+.add-agent-labels .modal-card__field-label {
+  margin-top: 0;
+  margin-bottom: 2px;
+}

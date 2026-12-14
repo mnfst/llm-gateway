@@ -5,6 +5,15 @@ import { keyPrefixOf, validateKeyFileDestination, writeKeyFile } from '../secret
 import { agentKeyPath, deleteAgentKey, readAgentKey, saveAgentKey } from '../keystore';
 import { slugifyAgentName } from '../slug';
 import { CATEGORY_CATALOG, PLATFORM_CATALOG, SETUP_TEMPLATES } from '../provider-catalog.gen';
+import {
+  assertLabelCount,
+  formatLabels,
+  parseAllowLabelFlags,
+  parseLabelFlags,
+  parseUnsetLabelFlags,
+  type AllowedLabels,
+  type Labels,
+} from '../labels';
 
 const URL_ONLY = { strings: ['url'] } as const;
 
@@ -15,16 +24,14 @@ const URL_ONLY = { strings: ['url'] } as const;
  */
 export const CLI_AGENT_PLATFORMS: readonly string[] = PLATFORM_CATALOG.map((p) => p.id);
 
-function requirePlatform(args: ParsedArgs): string {
+/**
+ * --platform is optional: it records the tool the key serves and picks the
+ * setup snippet. Without it the key gets generic OpenAI-compatible wiring.
+ */
+function validatePlatform(args: ParsedArgs): string | undefined {
   const list = CLI_AGENT_PLATFORMS.join(', ');
   const value = args.strings['platform'];
-  if (!value) {
-    throw new CliError(
-      'missing_platform',
-      `--platform is required (it determines the agent setup). Valid platforms: ${list}`,
-      'Run mnfst agent platforms to list them',
-    );
-  }
+  if (value === undefined) return undefined;
   if (!(CLI_AGENT_PLATFORMS as readonly string[]).includes(value)) {
     throw new CliError(
       'invalid_platform',
@@ -139,6 +146,8 @@ function stripSparklines(result: unknown): unknown {
       if (typeof agent !== 'object' || agent === null) return agent;
       const rest = { ...(agent as Record<string, unknown>) };
       delete rest['sparkline'];
+      // The LABELS column of the listing: "project: x, team: y".
+      rest['labels_display'] = formatLabels(rest['labels']);
       return rest;
     }),
   };
@@ -147,12 +156,15 @@ function stripSparklines(result: unknown): unknown {
 export async function agentCreate(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, {
     strings: ['url', 'name', 'key-file', 'category', 'platform'],
+    repeatables: ['label'],
     booleans: ['if-absent'],
     maxPositionals: 0,
   });
   const name = requireString(args, 'name');
-  const platform = requirePlatform(args);
+  const platform = validatePlatform(args);
   const category = validateCategory(args);
+  const labels = parseLabelFlags(args.lists['label']);
+  assertLabelCount(labels);
   // --key-file is an explicit override; the default home is the managed
   // keystore, so nobody has to invent a path to avoid printing a secret.
   const keyFile = args.strings['key-file']
@@ -165,8 +177,9 @@ export async function agentCreate(io: CliIo, argv: string[]): Promise<void> {
     result = (await client.request('POST', '/agents', {
       body: {
         name,
-        agent_platform: platform,
+        ...(platform ? { agent_platform: platform } : {}),
         ...(category ? { agent_category: category } : {}),
+        ...(Object.keys(labels).length > 0 ? { labels } : {}),
       },
     })) as { agent: unknown; apiKey: string };
   } catch (error) {
@@ -236,25 +249,50 @@ export async function agentGet(io: CliIo, argv: string[]): Promise<void> {
 export async function agentUpdate(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, {
     strings: ['url', 'name', 'category', 'platform'],
+    repeatables: ['label', 'unset-label', 'allow-label'],
     maxPositionals: 1,
   });
   const name = slugifyAgentName(requirePositional(args, 0, '<agent-name>'));
   const category = validateCategory(args);
-  const body: Record<string, string> = {};
+  const setLabels = parseLabelFlags(args.lists['label']);
+  const unsetLabels = parseUnsetLabelFlags(args.lists['unset-label']);
+  const allowLabels = parseAllowLabelFlags(args.lists['allow-label']);
+  const wantsLabels = Object.keys(setLabels).length > 0 || unsetLabels.length > 0;
+  const wantsAllowed = Object.keys(allowLabels).length > 0;
+  const body: Record<string, unknown> = {};
   if (args.strings['name']) body['name'] = args.strings['name'];
   if (category) body['agent_category'] = category;
   if (args.strings['platform']) body['agent_platform'] = args.strings['platform'];
-  if (Object.keys(body).length === 0) {
+  if (Object.keys(body).length === 0 && !wantsLabels && !wantsAllowed) {
     throw new CliError(
       'missing_flag',
-      'Nothing to update — pass --name, --category, or --platform',
+      'Nothing to update — pass --name, --category, --platform, --label, --unset-label, or --allow-label',
     );
   }
   const { client, target } = clientFromFlags(io, args);
+  if (wantsLabels || wantsAllowed) {
+    // --label adds or changes one label and --allow-label one restricted name,
+    // so the rest of the key's maps must be read first: PATCH replaces them.
+    const current = (await client.request('GET', `/agents/${encodeURIComponent(name)}`)) as {
+      agent: { labels?: Labels; allowed_labels?: AllowedLabels } | null;
+    };
+    if (!current.agent) {
+      throw new CliError('not_found', `Agent "${name}" not found`, 'See mnfst agent list', 404);
+    }
+    if (wantsLabels) {
+      const labels: Labels = { ...(current.agent.labels ?? {}), ...setLabels };
+      for (const unset of unsetLabels) delete labels[unset];
+      assertLabelCount(labels);
+      body['labels'] = labels;
+    }
+    if (wantsAllowed) {
+      body['allowed_labels'] = { ...(current.agent.allowed_labels ?? {}), ...allowLabels };
+    }
+  }
   const result = await client.request('PATCH', `/agents/${encodeURIComponent(name)}`, { body });
   // A rename must MOVE the cached key. Leaving it under the old name would let
   // a later agent that reuses that name inherit this agent's key from cache.
-  if (body['name'] !== undefined) {
+  if (typeof body['name'] === 'string') {
     const nextName = slugifyAgentName(body['name']);
     if (nextName !== name) {
       const cached = readAgentKey(io.env, target.origin, name);

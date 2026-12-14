@@ -223,7 +223,14 @@ const RequestDrawer: Component<RequestDrawerProps> = (props) => {
     (id) => getMessageDetails(id as string),
   );
 
+  // An unknown or foreign id answers 404: the drawer says so instead of
+  // loading forever. Reading an errored resource would throw, so check first.
+  const failed = () => data.state === 'errored';
+  const notFound = () =>
+    failed() && /\b404\b|not found/i.test(String(data.error?.message ?? data.error));
+
   const m = () => {
+    if (failed()) return null;
     const raw = data();
     if (!raw) return null;
     return (raw as any).message ?? raw;
@@ -810,7 +817,41 @@ const RequestDrawer: Component<RequestDrawerProps> = (props) => {
           )}
         </Show>
 
-        <Show when={!m() && open()}>
+        <Show when={failed() && open()}>
+          <div class="drawer__header">
+            <div class="drawer__title-row">
+              <h3 class="drawer__title">
+                {notFound() ? 'Request not found' : 'Request unavailable'}
+              </h3>
+              <button class="drawer__close" onClick={props.onClose} aria-label="Close">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div
+            class="drawer__body"
+            role="status"
+            style="display: flex; align-items: center; justify-content: center; height: 200px; padding: 0 var(--gap-lg); text-align: center; color: hsl(var(--muted-foreground));"
+          >
+            {notFound()
+              ? 'Request not found. It may have been deleted, or it belongs to another workspace.'
+              : 'This request could not be loaded. Try again in a moment.'}
+          </div>
+        </Show>
+
+        <Show when={!m() && !failed() && open()}>
           <div
             class="drawer__body"
             style="display: flex; align-items: center; justify-content: center; height: 200px; color: hsl(var(--muted-foreground));"

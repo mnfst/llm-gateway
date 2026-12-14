@@ -29,6 +29,17 @@ const mockGetAgents = vi.fn();
 const mockCreateAgent = vi.fn();
 const mockDeleteAgent = vi.fn();
 const mockGetGlobalProviders = vi.fn();
+// The Labels field has its own tests (LabelEditor.test.tsx). Here a stub
+// reports a valid, empty state, like a new key with no label.
+vi.mock('../../src/components/LabelEditor.jsx', () => ({
+  default: (props: {
+    onChange: (s: { labels: Record<string, string>; valid: boolean }) => void;
+  }) => {
+    props.onChange({ labels: {}, valid: true });
+    return <div data-testid="label-editor" />;
+  },
+}));
+
 vi.mock('../../src/services/api.js', () => ({
   getAgents: (...args: unknown[]) => mockGetAgents(...args),
   createAgent: (...args: unknown[]) => mockCreateAgent(...args),
@@ -179,10 +190,7 @@ describe('Workspace AddAgentModal - name validation', () => {
     expect(createBtn.disabled).toBe(false);
     fireEvent.click(createBtn);
     await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith(
-        '/keys/weird%2Fname/routing',
-        expect.anything(),
-      );
+      expect(mockNavigate).toHaveBeenCalledWith('/keys/weird%2Fname/routing', expect.anything());
     });
   });
 

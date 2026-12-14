@@ -1,0 +1,48 @@
+import {
+  LABEL_NAME_PATTERN,
+  LABEL_VALUE_MAX_LENGTH,
+  MAX_LABELS_PER_KEY,
+  formatLabels,
+  labelNameError,
+  labelValueError,
+} from './labels';
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const shared = require('manifest-shared');
+
+describe('CLI label rules', () => {
+  it('match manifest-shared (drift guard)', () => {
+    expect(LABEL_NAME_PATTERN.source).toBe(shared.LABEL_NAME_PATTERN.source);
+    expect(LABEL_VALUE_MAX_LENGTH).toBe(shared.LABEL_VALUE_MAX_LENGTH);
+    expect(MAX_LABELS_PER_KEY).toBe(shared.MAX_LABELS_PER_KEY);
+  });
+
+  it.each(['project', 'a', 'team_2', 'x-y', 'Project', 'my project', '', '-x', 'a'.repeat(41)])(
+    'accepts the name %j exactly when manifest-shared does',
+    (name) => {
+      expect(labelNameError(name) === null).toBe(shared.validateLabelName(name) === null);
+    },
+  );
+
+  it.each([
+    'weflayr',
+    'Acme Corp',
+    ' padded ',
+    '',
+    '   ',
+    'a,b',
+    'a=b',
+    'a\u0007',
+    'v'.repeat(101),
+  ])('accepts the value %j exactly when manifest-shared does', (value) => {
+    expect(labelValueError('n', value) === null).toBe(
+      shared.validateLabelValue(value, 'n') === null,
+    );
+  });
+
+  it('formats a label map as "name: value" pairs', () => {
+    expect(formatLabels({ project: 'x', team: 'y' })).toBe('project: x, team: y');
+    expect(formatLabels(undefined)).toBe('');
+    expect(formatLabels(null)).toBe('');
+  });
+});

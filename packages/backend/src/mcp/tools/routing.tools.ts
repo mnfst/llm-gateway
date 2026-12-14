@@ -457,6 +457,12 @@ export function registerRoutingTools(
           models: z.array(z.string().min(1)).min(1).max(6).optional(),
           provider: z.string().min(1).optional(),
           auth_type: z.enum(AUTH_TYPES).optional(),
+          connection: z
+            .string()
+            .min(1)
+            .max(50)
+            .optional()
+            .describe('Name of the provider connection, for example Work.'),
           key_label: z.string().min(1).max(50).optional(),
           tier: z
             .string()
@@ -473,6 +479,7 @@ export function registerRoutingTools(
         models,
         provider,
         auth_type,
+        connection,
         key_label,
         tier,
         autofix,
@@ -481,13 +488,16 @@ export function registerRoutingTools(
       }) =>
         result(
           (async () => {
+            // C16: `connection` names the provider connection; `key_label` is
+            // its former, undescribed alias.
+            const connectionName = connection ?? key_label;
             const agent = await deps.resolveAgent.resolve(operator.tenantId, agentName);
             const output: Record<string, unknown> = { agent: agentName };
             const wantsRoute =
               models !== undefined ||
               provider !== undefined ||
               auth_type !== undefined ||
-              key_label !== undefined;
+              connectionName !== undefined;
             if (!wantsRoute && autofix === undefined && recording === undefined) {
               throw new Error(
                 'Nothing to configure — pass models + provider, autofix, and/or recording',
@@ -555,7 +565,7 @@ export function registerRoutingTools(
                     primary,
                     provider,
                     authType,
-                    key_label ?? null,
+                    connectionName ?? null,
                   );
                   output['fallbacks'] = await setOrClear(
                     () =>
@@ -583,7 +593,7 @@ export function registerRoutingTools(
                   primary,
                   provider,
                   authType,
-                  key_label,
+                  connectionName,
                 );
                 output['fallbacks'] = await setOrClear(
                   () => deps.tiers.setFallbacks(agent.id, agent.tenant_id, 'default', fallbacks),

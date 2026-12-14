@@ -415,4 +415,37 @@ describe('RequestDrawer', () => {
     await waitFor(() => expect(container.textContent).toContain('Fell back from deepseek-chat'));
     expect(screen.queryByText('Error')).toBeNull();
   });
+
+  describe('a request that cannot be loaded (LEAD-D4)', () => {
+    it('says "Request not found" for an unknown id instead of loading forever', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      mockGetMessageDetails.mockRejectedValueOnce(
+        new Error('{"message":"Message not found","error":"Not Found","statusCode":404}'),
+      );
+      const onClose = vi.fn();
+      const { container } = render(() => (
+        <RequestDrawer messageId="00000000-0000-0000-0000-000000000000" onClose={onClose} />
+      ));
+      await waitFor(() =>
+        expect(container.querySelector('.drawer__title')?.textContent).toBe('Request not found'),
+      );
+      expect(container.textContent).toContain('It may have been deleted');
+      expect(container.textContent).not.toContain('Loading...');
+      expect(consoleError).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByLabelText('Close'));
+      expect(onClose).toHaveBeenCalled();
+      consoleError.mockRestore();
+    });
+
+    it('says the request could not be loaded on any other failure', async () => {
+      mockGetMessageDetails.mockRejectedValueOnce(
+        new Error('API error: 500 Internal Server Error'),
+      );
+      const { container } = render(() => <RequestDrawer messageId="msg-err" onClose={() => {}} />);
+      await waitFor(() =>
+        expect(container.querySelector('.drawer__title')?.textContent).toBe('Request unavailable'),
+      );
+      expect(container.textContent).toContain('This request could not be loaded.');
+    });
+  });
 });

@@ -4,6 +4,7 @@ import { McpToolDeps } from './tool-deps';
 import { registerAgentTools } from './tools/agents.tools';
 import { registerEnvironmentTools, registerGuideTool } from './tools/environment.tools';
 import { registerIdentityTools } from './tools/identity.tools';
+import { registerLabelTools } from './tools/labels.tools';
 import { registerModelTools } from './tools/models.tools';
 import { registerProviderTools } from './tools/providers.tools';
 import { registerRequestTools } from './tools/requests.tools';
@@ -40,6 +41,7 @@ export function buildMcpServer(deps: McpToolDeps, operator: McpOperator): McpSer
 
   registerIdentityTools(server, deps, operator);
   registerAgentTools(server, deps, operator);
+  registerLabelTools(server, deps, operator);
   registerEnvironmentTools(server, deps, operator);
   registerProviderTools(server, deps, operator);
   registerRoutingTools(server, deps, operator);

@@ -1,3 +1,4 @@
+import type { AllowedLabels, Labels } from 'manifest-shared';
 import { fetchJson, fetchMutate } from './core.js';
 
 export function getAgents(includePlayground = false) {
@@ -11,6 +12,8 @@ export interface AgentInfo {
   display_name: string;
   agent_category: string | null;
   agent_platform: string | null;
+  labels?: Labels;
+  allowed_labels?: AllowedLabels;
 }
 
 export function getAgentInfo(agentName: string): Promise<AgentInfo | null> {
@@ -40,6 +43,8 @@ export function updateAgent(
     name?: string;
     agent_category?: string;
     agent_platform?: string;
+    labels?: Labels;
+    allowed_labels?: AllowedLabels;
   },
 ) {
   return fetchMutate<Record<string, unknown>>(`/agents/${encodeURIComponent(currentName)}`, {
@@ -63,6 +68,7 @@ export interface CreateAgentParams {
   agent_platform?: string;
   autofix_enabled?: boolean;
   record_messages?: boolean;
+  labels?: Labels;
 }
 
 export interface DuplicateAgentPreview {
@@ -103,6 +109,7 @@ export function createAgent(params: CreateAgentParams) {
       display_name: string;
       agent_category: string | null;
       agent_platform: string | null;
+      labels?: Labels;
     };
     apiKey: string;
   }>('/agents', {

@@ -17,6 +17,15 @@ interface Props {
   errorMessage?: string;
   disabled?: boolean;
   freeFormHint?: string;
+  /** Accessible name of the input when no visible <label for> points at it. */
+  ariaLabel?: string;
+  /**
+   * Rewrites what the user types before it reaches `onInput`, and shows the
+   * result in the field at once (the label editor lowercases names this way).
+   */
+  normalize?: (v: string) => string;
+  /** Called when the input loses focus, after the menu closes. */
+  onBlur?: () => void;
 }
 
 const HeaderComboBox: Component<Props> = (props) => {
@@ -69,10 +78,25 @@ const HeaderComboBox: Component<Props> = (props) => {
         disabled={props.disabled}
         autocomplete="off"
         spellcheck={false}
+        aria-label={props.ariaLabel}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 120)}
+        onBlur={() => {
+          setTimeout(() => setOpen(false), 120);
+          props.onBlur?.();
+        }}
         onInput={(e) => {
-          props.onInput(e.currentTarget.value);
+          const input = e.currentTarget;
+          let next = input.value;
+          if (props.normalize) {
+            const normalized = props.normalize(next);
+            if (normalized !== next) {
+              const caret = input.selectionStart;
+              input.value = normalized;
+              input.setSelectionRange(caret, caret);
+              next = normalized;
+            }
+          }
+          props.onInput(next);
           setOpen(true);
           setHoverIdx(-1);
         }}

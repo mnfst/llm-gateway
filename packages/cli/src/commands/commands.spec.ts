@@ -401,8 +401,37 @@ describe('agent commands', () => {
     expect(await run(io, ['agent', 'list'])).toBe(0);
     expect(io.lastJson()).toEqual({
       agents: [
-        { id: 'a1', name: 'bot-1' },
-        { id: 'a2', name: 'bot-2' },
+        { id: 'a1', name: 'bot-1', labels_display: '' },
+        { id: 'a2', name: 'bot-2', labels_display: '' },
+      ],
+    });
+  });
+
+  it('agent list prints each key labels as a LABELS column (labels_display)', async () => {
+    const { io } = authedIo([
+      {
+        status: 200,
+        body: {
+          agents: [
+            { name: 'cli-labels', labels: { project: 'x', team: 'y' }, sparkline: [] },
+            { name: 'bare', labels: {} },
+            { name: 'odd', labels: ['not', 'a', 'map'] },
+            'not-an-object',
+          ],
+        },
+      },
+    ]);
+    expect(await run(io, ['agent', 'list'])).toBe(0);
+    expect(io.lastJson()).toEqual({
+      agents: [
+        {
+          name: 'cli-labels',
+          labels: { project: 'x', team: 'y' },
+          labels_display: 'project: x, team: y',
+        },
+        { name: 'bare', labels: {}, labels_display: '' },
+        { name: 'odd', labels: ['not', 'a', 'map'], labels_display: '' },
+        'not-an-object',
       ],
     });
   });
@@ -488,12 +517,75 @@ describe('agent commands', () => {
     expect(JSON.parse(calls[0].body!)).toEqual({ name: 'p', agent_platform: 'openclaw' });
   });
 
-  it('agent create without --platform fails with the platform list before any API call', async () => {
+  // --platform is optional since keys carry labels (S3-UT7 creates a key with
+  // labels only): no agent_platform is sent and setup falls back to generic
+  // OpenAI-compatible wiring.
+  it('agent create without --platform creates the key with generic setup', async () => {
+    const { io, calls } = authedIo([
+      { status: 201, body: { agent: { name: 'x' }, apiKey: 'mnfst_abcdefghijkl' } },
+    ]);
+    expect(await run(io, ['agent', 'create', '--name', 'x'])).toBe(0);
+    expect(JSON.parse(calls[0].body!)).toEqual({ name: 'x' });
+    const out = io.lastJson() as { setup: string };
+    expect(out.setup).toContain(`base URL: ${HOST}/v1`);
+  });
+
+  it('agent create --label sends the labels (S3-UT7)', async () => {
+    const { io, calls } = authedIo([
+      {
+        status: 201,
+        body: {
+          agent: { name: 'cli-labels', labels: { project: 'x', team: 'y' } },
+          apiKey: 'mnfst_abcdefghijkl',
+        },
+      },
+    ]);
+    expect(
+      await run(io, [
+        'agent',
+        'create',
+        '--name',
+        'cli-labels',
+        '--label',
+        'project=x',
+        '--label',
+        'team= y ',
+      ]),
+    ).toBe(0);
+    expect(JSON.parse(calls[0].body!)).toEqual({
+      name: 'cli-labels',
+      labels: { project: 'x', team: 'y' },
+    });
+    expect(io.errLines).toEqual([]);
+  });
+
+  it.each([
+    [['--label', 'project'], 'has no "="'],
+    [['--label', 'Project=x'], 'uppercase'],
+    [['--label', 'my project=x'], 'contains a space'],
+    [['--label', '=x'], 'is empty'],
+    [['--label', '-bad=x'], 'can only use'],
+    [['--label', 'project='], 'The value of "project" is empty'],
+    [['--label', `project=${'v'.repeat(101)}`], 'longer than 100'],
+    [['--label', 'project=a,b'], 'contains a comma'],
+    [['--label', 'project=a=b'], 'contains an equals sign'],
+    [['--label', 'project=a\u0001'], 'control character'],
+    [['--label', 'project=a', '--label', 'project=b'], 'given twice'],
+  ])('agent create refuses label flags %j before any API call', async (flags, message) => {
     const { io, calls } = authedIo([{ status: 201, body: {} }]);
-    expect(await run(io, ['agent', 'create', '--name', 'x', '--key-file', '/tmp/x.key'])).toBe(1);
-    expect(io.lastJson()).toMatchObject({ error: 'missing_platform' });
-    expect((io.lastJson() as { message: string }).message).toContain('openclaw');
-    expect((io.lastJson() as { message: string }).message).toContain('other');
+    expect(await run(io, ['agent', 'create', '--name', 'x', ...flags])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'invalid_label' });
+    expect((io.lastJson() as { message: string }).message).toContain(message);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('agent create refuses an 11th label before any API call', async () => {
+    const { io, calls } = authedIo([{ status: 201, body: {} }]);
+    const flags = Array.from({ length: 11 }, (_, i) => ['--label', `n${i}=v`]).flat();
+    expect(await run(io, ['agent', 'create', '--name', 'x', ...flags])).toBe(1);
+    expect((io.lastJson() as { message: string }).message).toBe(
+      'A key holds at most 10 labels, and this one would hold 11.',
+    );
     expect(calls).toHaveLength(0);
   });
 
@@ -613,6 +705,107 @@ describe('agent commands', () => {
     );
     expect(calls[0].method).toBe('PATCH');
     expect(JSON.parse(calls[0].body!)).toEqual({ name: 'b', agent_platform: 'openclaw' });
+  });
+
+  it('agent update --label adds or changes labels, --unset-label removes, in one PATCH', async () => {
+    const { io, calls } = authedIo([
+      {
+        status: 200,
+        body: { agent: { labels: { team: 'growth', user: 'demo' }, allowed_labels: {} } },
+      },
+      { status: 200, body: { labels: { team: 'data', client: 'acme' } } },
+    ]);
+    expect(
+      await run(io, [
+        'agent',
+        'update',
+        'demo-agent',
+        '--label',
+        'team=data',
+        '--label',
+        'client=acme',
+        '--unset-label',
+        'user',
+        '--name',
+        'demo-agent',
+      ]),
+    ).toBe(0);
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      `GET ${HOST}/api/v1/agents/demo-agent`,
+      `PATCH ${HOST}/api/v1/agents/demo-agent`,
+    ]);
+    expect(JSON.parse(calls[1].body!)).toEqual({
+      name: 'demo-agent',
+      labels: { team: 'data', client: 'acme' },
+    });
+    expect(io.lastJson()).toEqual({ labels: { team: 'data', client: 'acme' } });
+  });
+
+  it('agent update --unset-label alone, on a key that has no labels yet', async () => {
+    const { io, calls } = authedIo([
+      { status: 200, body: { agent: {} } },
+      { status: 200, body: { labels: {} } },
+    ]);
+    expect(await run(io, ['agent', 'update', 'a', '--unset-label', 'team'])).toBe(0);
+    expect(JSON.parse(calls[1].body!)).toEqual({ labels: {} });
+  });
+
+  it('agent update --allow-label sets one restricted name and keeps the others', async () => {
+    const { io, calls } = authedIo([
+      {
+        status: 200,
+        body: { agent: { labels: { project: 'demo' }, allowed_labels: { env: ['prod'] } } },
+      },
+      { status: 200, body: { allowed_labels: {} } },
+    ]);
+    expect(await run(io, ['agent', 'update', 'a', '--allow-label', 'project=demo, other'])).toBe(0);
+    expect(JSON.parse(calls[1].body!)).toEqual({
+      allowed_labels: { env: ['prod'], project: ['demo', 'other'] },
+    });
+
+    const { io: bare, calls: bareCalls } = authedIo([
+      { status: 200, body: { agent: {} } },
+      { status: 200, body: {} },
+    ]);
+    expect(await run(bare, ['agent', 'update', 'a', '--allow-label', 'env=prod'])).toBe(0);
+    expect(JSON.parse(bareCalls[1].body!)).toEqual({ allowed_labels: { env: ['prod'] } });
+  });
+
+  it('agent update with label flags on an unknown key answers not_found and writes nothing', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: { agent: null } }]);
+    expect(await run(io, ['agent', 'update', 'ghost', '--label', 'team=data'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'not_found', status: 404 });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('agent update refuses a result over 10 labels before the PATCH', async () => {
+    const ten = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`n${i}`, 'v']));
+    const { io, calls } = authedIo([{ status: 200, body: { agent: { labels: ten } } }]);
+    expect(await run(io, ['agent', 'update', 'a', '--label', 'extra=v'])).toBe(1);
+    expect((io.lastJson() as { message: string }).message).toContain('would hold 11');
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([
+    [['--unset-label', 'My Team'], 'contains a space'],
+    [['--allow-label', 'project'], 'has no "="'],
+    [['--allow-label', 'Project=a'], 'uppercase'],
+    [['--allow-label', 'project=a,,b'], 'is empty'],
+    [['--allow-label', 'project=a', '--allow-label', 'project=b'], 'twice'],
+  ])('agent update refuses %j before any API call', async (flags, message) => {
+    const { io, calls } = authedIo([{ status: 200, body: {} }]);
+    expect(await run(io, ['agent', 'update', 'a', ...flags])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'invalid_label' });
+    expect((io.lastJson() as { message: string }).message).toContain(message);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('agent update with nothing to do names the label flags too', async () => {
+    const io = makeIo({ env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'k' } });
+    expect(await run(io, ['agent', 'update', 'a'])).toBe(1);
+    expect((io.lastJson() as { message: string }).message).toContain(
+      '--label, --unset-label, or --allow-label',
+    );
   });
 
   it('agent delete and rotate-key demand --yes', async () => {
@@ -1386,11 +1579,12 @@ describe('provider commands', () => {
         'coding',
         '--credential-env',
         'OPENAI_KEY',
-        '--label',
+        '--connection',
         'Main',
       ]),
     ).toBe(0);
     expect(calls[0].url).toBe(`${HOST}/api/v1/routing/coding/providers`);
+    // The REST field keeps its name (C16); only the flag is "connection".
     expect(JSON.parse(calls[0].body!)).toEqual({
       provider: 'openai',
       apiKey: 'sk-secret',
@@ -1398,6 +1592,41 @@ describe('provider commands', () => {
       label: 'Main',
     });
     expect(io.lines.join('\n')).not.toContain('sk-secret');
+    expect(io.errLines).toEqual([]);
+  });
+
+  it('provider connect --label still works and says it is now --connection (S3-UT8)', async () => {
+    const { io, calls } = authedIo([{ status: 201, body: { id: 'p1', provider: 'openai' } }], {
+      OPENAI_KEY: 'sk-secret',
+    });
+    expect(
+      await run(io, [
+        'provider',
+        'connect',
+        'openai',
+        '--agent',
+        'coding',
+        '--credential-env',
+        'OPENAI_KEY',
+        '--label',
+        'Work',
+      ]),
+    ).toBe(0);
+    expect(JSON.parse(calls[0].body!)).toMatchObject({ label: 'Work' });
+    expect(io.errLines).toEqual(['--label is now --connection.']);
+  });
+
+  it('provider connect refuses --label and --connection together', async () => {
+    const { io, calls } = authedIo([{ status: 201, body: {} }]);
+    expect(
+      await run(io, ['provider', 'connect', 'openai', '--label', 'A', '--connection', 'B']),
+    ).toBe(1);
+    expect(io.lastJson()).toMatchObject({
+      error: 'invalid_flag',
+      message: '--label is the former name of --connection',
+      hint: 'Pass --connection only',
+    });
+    expect(calls).toHaveLength(0);
   });
 
   it('provider connect --auth-type local needs no credential', async () => {
@@ -1452,7 +1681,7 @@ describe('provider commands', () => {
         'a',
         '--auth-type',
         'api_key',
-        '--label',
+        '--connection',
         'Main',
         '--yes',
       ]),
@@ -1461,6 +1690,25 @@ describe('provider commands', () => {
     expect(calls[0].url).toBe(
       `${HOST}/api/v1/routing/a/providers/openai?authType=api_key&label=Main`,
     );
+    expect(ok.errLines).toEqual([]);
+  });
+
+  it('provider disconnect --label still works and says it is now --connection', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: { ok: true } }]);
+    expect(
+      await run(io, [
+        'provider',
+        'disconnect',
+        'openai',
+        '--agent',
+        'a',
+        '--label',
+        'Main',
+        '--yes',
+      ]),
+    ).toBe(0);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/routing/a/providers/openai?label=Main`);
+    expect(io.errLines).toEqual(['--label is now --connection.']);
   });
 });
 
@@ -1616,6 +1864,87 @@ describe('agent provider enable/disable', () => {
     expect(io.lastJson()).toMatchObject({ agent: 'john', enabled: true, connection: 'conn-a' });
   });
 
+  const named = {
+    providers: [
+      {
+        provider: 'openai',
+        auth_type: 'api_key',
+        connections: [
+          { id: 'conn-w', label: 'Work' },
+          { id: 'conn-p', label: 'Personal' },
+          { id: 'conn-n' },
+        ],
+      },
+    ],
+  };
+
+  it('enable --connection picks one connection by name, case-insensitively', async () => {
+    const { io, calls } = authedIo([
+      { status: 200, body: named },
+      { status: 200, body: { ok: true } },
+    ]);
+    expect(
+      await run(io, ['agent', 'provider', 'enable', 'john', 'openai', '--connection', 'work']),
+    ).toBe(0);
+    expect(calls[1].url).toBe(`${HOST}/api/v1/agents/john/enabled-providers/conn-w`);
+    expect(io.errLines).toEqual([]);
+  });
+
+  it('enable --label still works and says it is now --connection', async () => {
+    const { io, calls } = authedIo([
+      { status: 200, body: named },
+      { status: 200, body: { ok: true } },
+    ]);
+    expect(
+      await run(io, ['agent', 'provider', 'enable', 'john', 'openai', '--label', 'Personal']),
+    ).toBe(0);
+    expect(calls[1].url).toBe(`${HOST}/api/v1/agents/john/enabled-providers/conn-p`);
+    expect(io.errLines).toEqual(['--label is now --connection.']);
+  });
+
+  it('disable --label still works and says it is now --connection', async () => {
+    const { io, calls } = authedIo([
+      { status: 200, body: named },
+      { status: 200, body: { ok: true } },
+    ]);
+    expect(
+      await run(io, ['agent', 'provider', 'disable', 'john', 'openai', '--label', 'Work', '--yes']),
+    ).toBe(0);
+    expect(calls[1].method).toBe('DELETE');
+    expect(calls[1].url).toBe(`${HOST}/api/v1/agents/john/enabled-providers/conn-w`);
+    expect(io.errLines).toEqual(['--label is now --connection.']);
+  });
+
+  it('disable --connection names the connection, and an unknown one says so', async () => {
+    const { io, calls } = authedIo([
+      { status: 200, body: named },
+      { status: 200, body: { ok: true } },
+    ]);
+    expect(
+      await run(io, [
+        'agent',
+        'provider',
+        'disable',
+        'john',
+        'openai',
+        '--connection',
+        'Work',
+        '--yes',
+      ]),
+    ).toBe(0);
+    expect(calls[1].url).toBe(`${HOST}/api/v1/agents/john/enabled-providers/conn-w`);
+    expect(io.errLines).toEqual([]);
+
+    const { io: missing } = authedIo([{ status: 200, body: named }]);
+    expect(
+      await run(missing, ['agent', 'provider', 'enable', 'john', 'openai', '--connection', 'Nope']),
+    ).toBe(1);
+    expect(missing.lastJson()).toMatchObject({
+      error: 'not_found',
+      message: 'No connection matches "openai" (connection Nope)',
+    });
+  });
+
   it('enable matches custom providers by display name', async () => {
     const { io, calls } = authedIo([
       { status: 200, body: groups },
@@ -1630,7 +1959,7 @@ describe('agent provider enable/disable', () => {
     expect(await run(io, ['agent', 'provider', 'enable', 'john', 'openai'])).toBe(1);
     expect(io.lastJson()).toMatchObject({
       error: 'ambiguous',
-      hint: expect.stringContaining('--auth-type'),
+      hint: 'Disambiguate with --auth-type and/or --connection',
     });
 
     const { io: io2 } = authedIo([{ status: 200, body: groups }]);
@@ -2264,6 +2593,69 @@ describe('routing commands', () => {
     expect(calls[2].url).toBe(`${HOST}/api/v1/routing/john/tiers/default/fallbacks`);
     expect(JSON.parse(calls[2].body!)).toEqual({ models: ['m2', 'm3'] });
     expect(io.lastJson()).toMatchObject({ agent: 'john', route: { ok: true } });
+  });
+
+  it('agent configure --connection pins the route to one connection', async () => {
+    const { io, calls } = authedIo([
+      { status: 200, body: { ok: true } },
+      { status: 200, body: { ok: true } },
+    ]);
+    expect(
+      await run(io, [
+        'agent',
+        'configure',
+        'john',
+        '--models',
+        'gpt-4o',
+        '--provider',
+        'openai',
+        '--connection',
+        'Work',
+        '--force',
+      ]),
+    ).toBe(0);
+    expect(JSON.parse(calls[0].body!)).toEqual({
+      model: 'gpt-4o',
+      provider: 'openai',
+      authType: 'api_key',
+      providerKeyLabel: 'Work',
+    });
+    expect(io.errLines).toEqual([]);
+  });
+
+  it('agent configure --key-label still works and says it is now --connection', async () => {
+    const { io, calls } = authedIo([
+      { status: 200, body: { ok: true } },
+      { status: 200, body: { ok: true } },
+    ]);
+    expect(
+      await run(io, [
+        'agent',
+        'configure',
+        'john',
+        '--models',
+        'gpt-4o',
+        '--provider',
+        'openai',
+        '--key-label',
+        'Work',
+        '--force',
+      ]),
+    ).toBe(0);
+    expect(JSON.parse(calls[0].body!)).toMatchObject({ providerKeyLabel: 'Work' });
+    expect(io.errLines).toEqual(['--key-label is now --connection.']);
+  });
+
+  it('agent configure refuses --key-label and --connection together', async () => {
+    const { io, calls } = authedIo([]);
+    expect(
+      await run(io, ['agent', 'configure', 'john', '--connection', 'A', '--key-label', 'B']),
+    ).toBe(1);
+    expect(io.lastJson()).toMatchObject({
+      error: 'invalid_flag',
+      message: '--key-label is the former name of --connection',
+    });
+    expect(calls).toHaveLength(0);
   });
 
   it('agent configure with a single model clears existing fallbacks', async () => {
@@ -3009,6 +3401,26 @@ describe('routing commands', () => {
   });
 });
 
+describe('labels list', () => {
+  it('prints every label name with its values (S3-UT7)', async () => {
+    const labels = [
+      { name: 'project', values: [{ value: 'x', key_count: 1, last_seen_at: null }] },
+      { name: 'team', values: [{ value: 'y', key_count: 1, last_seen_at: null }] },
+    ];
+    const { io, calls } = authedIo([{ status: 200, body: labels }]);
+    expect(await run(io, ['labels', 'list'])).toBe(0);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/labels`);
+    expect(io.lastJson()).toEqual({ labels });
+  });
+
+  it('takes no positional argument', async () => {
+    const { io, calls } = authedIo([]);
+    expect(await run(io, ['labels', 'list', 'extra'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'unexpected_argument' });
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe('provider refresh', () => {
   const CONNECTIONS = {
     providers: [
@@ -3072,6 +3484,47 @@ describe('provider refresh', () => {
       `${HOST}/api/v1/routing/john-doe/providers/gemini/refresh-models?authType=subscription`,
     );
     expect(io.lastJson()).toMatchObject({ agent: 'john-doe', provider: 'gemini' });
+  });
+
+  it('--connection refreshes that one connection only (LEAD-D7)', async () => {
+    const { io, calls } = authedIo([
+      { status: 200, body: CONNECTIONS },
+      { status: 200, body: { ok: true } },
+      { status: 200, body: CONNECTIONS },
+    ]);
+    expect(
+      await run(io, ['provider', 'refresh', 'openai', '--agent', 'a', '--connection', 'default']),
+    ).toBe(0);
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      `GET ${HOST}/api/v1/providers`,
+      `POST ${HOST}/api/v1/providers/connections/c1/refresh-models`,
+      `GET ${HOST}/api/v1/providers`,
+    ]);
+    expect(io.lastJson()).toMatchObject({ agent: 'a', provider: 'openai', refresh: { ok: true } });
+    expect(io.errLines).toEqual([]);
+  });
+
+  it('--label on refresh still works and says it is now --connection', async () => {
+    const { io, calls } = authedIo([
+      { status: 200, body: CONNECTIONS },
+      { status: 200, body: { ok: true } },
+      { status: 200, body: CONNECTIONS },
+    ]);
+    expect(
+      await run(io, ['provider', 'refresh', 'openai', '--agent', 'a', '--label', 'Default']),
+    ).toBe(0);
+    expect(calls[1].url).toBe(`${HOST}/api/v1/providers/connections/c1/refresh-models`);
+    expect(io.errLines).toEqual(['--label is now --connection.']);
+  });
+
+  it('--connection without a provider fails before any network call', async () => {
+    const { io, calls } = authedIo([]);
+    expect(await run(io, ['provider', 'refresh', '--connection', 'Work'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({
+      error: 'missing_argument',
+      message: '--connection needs a <provider>',
+    });
+    expect(calls).toHaveLength(0);
   });
 
   it('rejects an unknown provider before any network call', async () => {

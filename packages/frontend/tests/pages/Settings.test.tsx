@@ -83,6 +83,26 @@ vi.mock("../../src/services/recent-agents.js", () => ({
   markAgentCreated: (...args: unknown[]) => mockMarkAgentCreated(...args),
 }));
 
+// The Labels section has its own tests (SettingsLabelsSection.test.tsx). The
+// stub shows what Settings hands it.
+vi.mock("../../src/pages/SettingsLabelsSection.jsx", () => ({
+  default: (props: {
+    agentName: () => string;
+    labels: () => Record<string, string> | undefined;
+    loaded: () => boolean;
+    onSaved: () => unknown;
+  }) => (
+    <div
+      data-testid="labels-section"
+      data-agent={props.agentName()}
+      data-loaded={String(props.loaded())}
+      data-labels={JSON.stringify(props.labels() ?? null)}
+    >
+      <button data-testid="labels-saved" onClick={() => props.onSaved()} />
+    </div>
+  ),
+}));
+
 vi.mock("manifest-shared", () => ({
   AGENT_CATEGORIES: ["personal", "app", "coding"],
   platformIcon: (plat: string | null, cat: string | null) => {
@@ -679,4 +699,31 @@ describe("Settings", () => {
     });
   });
 
+
+  describe("Labels section", () => {
+    it("hands the key's labels to the Labels section once the details load", async () => {
+      mockGetAgentInfo.mockResolvedValue({
+        agent_name: "test-agent",
+        agent_category: "personal",
+        agent_platform: "openclaw",
+        labels: { project: "weflayr" },
+      });
+      render(() => <Settings />);
+      const section = screen.getByTestId("labels-section");
+      expect(section.getAttribute("data-agent")).toBe("test-agent");
+      await vi.waitFor(() => expect(section.getAttribute("data-loaded")).toBe("true"));
+      expect(section.getAttribute("data-labels")).toBe(JSON.stringify({ project: "weflayr" }));
+    });
+
+    it("reloads the key's details after the labels are saved", async () => {
+      render(() => <Settings />);
+      await vi.waitFor(() =>
+        expect(screen.getByTestId("labels-section").getAttribute("data-loaded")).toBe("true"),
+      );
+      const calls = mockGetAgentInfo.mock.calls.length;
+      fireEvent.click(screen.getByTestId("labels-saved"));
+      await vi.waitFor(() => expect(mockGetAgentInfo.mock.calls.length).toBeGreaterThan(calls));
+    });
+  });
 });
+

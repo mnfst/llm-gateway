@@ -1,7 +1,13 @@
 import { ApiClient } from '../client';
 import { CliIo, clientFromFlags, printJson } from '../context';
 import { CliError } from '../errors';
-import { parseArgs, parseBooleanFlag, requirePositional, requireString } from '../args';
+import {
+  parseArgs,
+  parseBooleanFlag,
+  requirePositional,
+  requireString,
+  warnRenamedFlags,
+} from '../args';
 import { slugifyAgentName } from '../slug';
 import { assertModelsDiscovered } from './model-check';
 
@@ -31,14 +37,17 @@ export async function agentConfigure(io: CliIo, argv: string[]): Promise<void> {
       'models',
       'provider',
       'auth-type',
-      'key-label',
+      'connection',
       'tier',
       'autofix',
       'recording',
     ],
+    // C16: --key-label is the former name of --connection.
+    aliases: { 'key-label': 'connection' },
     booleans: ['force'],
     maxPositionals: 1,
   });
+  warnRenamedFlags(io, args);
   const agent = slugifyAgentName(requirePositional(args, 0, '<agent-name>'));
 
   // Validate an explicitly empty tier first, so `--tier=` reports the real
@@ -50,7 +59,7 @@ export async function agentConfigure(io: CliIo, argv: string[]): Promise<void> {
     args.strings['models'] !== undefined ||
     args.strings['provider'] !== undefined ||
     args.strings['auth-type'] !== undefined ||
-    args.strings['key-label'] !== undefined;
+    args.strings['connection'] !== undefined;
   const wantsAutofix = args.strings['autofix'] !== undefined;
   const wantsRecording = args.strings['recording'] !== undefined;
   if (!wantsRoute && !wantsAutofix && !wantsRecording) {
@@ -88,7 +97,7 @@ export async function agentConfigure(io: CliIo, argv: string[]): Promise<void> {
       model: normalized[0],
       provider,
       authType,
-      ...(args.strings['key-label'] ? { providerKeyLabel: args.strings['key-label'] } : {}),
+      ...(args.strings['connection'] ? { providerKeyLabel: args.strings['connection'] } : {}),
     };
     const fallbacks = normalized.slice(1);
 

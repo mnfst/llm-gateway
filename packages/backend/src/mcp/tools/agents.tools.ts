@@ -1,11 +1,24 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { AGENT_CATEGORIES, AGENT_PLATFORMS } from 'manifest-shared';
+import {
+  AGENT_CATEGORIES,
+  AGENT_PLATFORMS,
+  validateAllowedLabels,
+  validateLabels,
+} from 'manifest-shared';
 import { PLAYGROUND_AGENT_SLUG } from '../../common/constants/playground.constants';
 import { slugify } from '../../common/utils/slugify';
 import { McpOperator, MCP_WRITE_SCOPE } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { ok, result } from '../tool-result';
+
+const LABELS_SCHEMA = z.record(z.string(), z.string());
+const ALLOWED_LABELS_SCHEMA = z.record(z.string(), z.array(z.string()));
+
+/** Throws the shared validator's sentence, so the client reads exactly what is wrong. */
+function assertValid(error: string | null): void {
+  if (error) throw new Error(error);
+}
 
 /**
  * Agent lifecycle tools. The write path mirrors AgentsController exactly —
@@ -32,7 +45,8 @@ export function registerAgentTools(
     'manifest_agent_list',
     {
       title: 'List agents',
-      description: 'List the workspace keys (agents) with usage rollups.',
+      description:
+        'List the workspace keys (agents) with usage rollups, their labels and allowed_labels.',
       inputSchema: z.object({
         include_playground: z
           .boolean()
@@ -65,7 +79,7 @@ export function registerAgentTools(
     'manifest_agent_get',
     {
       title: 'Get an agent',
-      description: 'Fetch one key by name (slug).',
+      description: 'Fetch one key by name (slug), with its labels and allowed_labels.',
       inputSchema: z.object({ agent: z.string().min(1) }),
       annotations: { readOnlyHint: true },
     },
@@ -98,18 +112,23 @@ export function registerAgentTools(
     'manifest_agent_create',
     {
       title: 'Create an agent',
-      description: 'Create a key (agent) and return its secret once. Store the secret immediately.',
+      description:
+        'Create a key (agent), with optional labels, and return its secret once. Store the secret immediately.',
       inputSchema: z.object({
         name: z.string().min(1).max(100),
         agent_category: z.enum(AGENT_CATEGORIES).optional(),
         agent_platform: z.enum(AGENT_PLATFORMS).optional(),
         autofix_enabled: z.boolean().optional(),
         record_messages: z.boolean().optional(),
+        labels: LABELS_SCHEMA.optional().describe(
+          'Labels as name: value pairs, for example {"project":"weflayr"}. A key holds 10 labels at most.',
+        ),
       }),
     },
-    async ({ name, agent_category, agent_platform, autofix_enabled, record_messages }) =>
+    async ({ name, agent_category, agent_platform, autofix_enabled, record_messages, labels }) =>
       result(
         (async () => {
+          if (labels !== undefined) assertValid(validateLabels(labels));
           const slug = slugify(name);
           if (!slug) throw new Error('Agent name produces an empty slug');
           if (slug === PLAYGROUND_AGENT_SLUG) throw new Error('"Playground" is a reserved name');
@@ -126,6 +145,7 @@ export function registerAgentTools(
             agentPlatform: agent_platform,
             autofixEnabled: autofix_enabled,
             recordMessages: record_messages,
+            labels,
           });
           try {
             await deps.providers.enableAllProvidersForAgent(created.agentId, created.tenantId);
@@ -153,6 +173,7 @@ export function registerAgentTools(
               display_name: name.trim(),
               agent_category: agent_category ?? null,
               agent_platform: agent_platform ?? null,
+              labels: created.labels,
             },
             apiKey: created.apiKey,
           };
@@ -164,17 +185,27 @@ export function registerAgentTools(
     'manifest_agent_update',
     {
       title: 'Update an agent',
-      description: 'Rename a key or change its category/platform.',
+      description:
+        'Rename a key, change its category/platform, or set its labels and allowed_labels.',
       inputSchema: z.object({
         agent: z.string().min(1),
         name: z.string().min(1).max(100).optional(),
         agent_category: z.enum(AGENT_CATEGORIES).optional(),
         agent_platform: z.enum(AGENT_PLATFORMS).optional(),
+        labels: LABELS_SCHEMA.optional().describe(
+          'Labels as name: value pairs, for example {"project":"weflayr"}. Replaces the key\'s labels; {} removes them. A key holds 10 labels at most.',
+        ),
+        allowed_labels: ALLOWED_LABELS_SCHEMA.optional().describe(
+          'Restrict the key to some values of a label name, for example {"project":["demo","other"]}. Replaces the key\'s restrictions; {} removes them.',
+        ),
       }),
     },
-    async ({ agent, name, agent_category, agent_platform }) =>
+    async ({ agent, name, agent_category, agent_platform, labels, allowed_labels }) =>
       result(
         (async () => {
+          // Validate before any write, so a bad label never leaves a half-applied rename.
+          if (labels !== undefined) assertValid(validateLabels(labels));
+          if (allowed_labels !== undefined) assertValid(validateAllowedLabels(allowed_labels));
           if (name !== undefined) {
             const slug = slugify(name);
             if (!slug) throw new Error('Agent name produces an empty slug');
@@ -189,9 +220,19 @@ export function registerAgentTools(
               agent_platform,
             });
           }
+          const output: Record<string, unknown> = { updated: agent };
+          if (labels !== undefined || allowed_labels !== undefined) {
+            const saved = await deps.lifecycle.updateLabels(
+              operator.tenantId,
+              name ? slugify(name) : agent,
+              { labels, allowed_labels },
+            );
+            output['labels'] = saved.labels;
+            output['allowed_labels'] = saved.allowed_labels;
+          }
           await invalidate(operator.tenantId);
           deps.eventBus.emit(operator.tenantId, 'agent', operator.userId);
-          return { updated: agent };
+          return output;
         })(),
       ),
   );
