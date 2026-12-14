@@ -35,20 +35,35 @@ function refusedRequest(labelsHeader?: string): request.Test {
   return req.send({});
 }
 
-async function newestRequest(): Promise<{
+interface RequestRow {
   id: string;
   labels: Record<string, string>;
   error_code: string | null;
   agent_name: string;
-}> {
-  // The terminal write is asynchronous: wait for the row to settle.
+}
+
+/**
+ * Sends one proxy request and returns the one requests row it created. The row
+ * is the only id absent from a snapshot taken just before the call, so two rows
+ * with the same timestamp can never swap. It waits for the asynchronous
+ * terminal write, and fails if the call created no row or more than one.
+ */
+async function sendAndFindRow<T>(send: () => PromiseLike<T>): Promise<{ res: T; row: RequestRow }> {
+  const known: Array<{ id: string }> = await ds.query(
+    `SELECT id FROM requests WHERE tenant_id = $1`,
+    [TEST_TENANT_ID],
+  );
+  const before = new Set(known.map((r) => r.id));
+  const res = await send();
   for (let i = 0; i < 50; i++) {
-    const rows = await ds.query(
-      `SELECT id, labels, error_code, agent_name, status FROM requests
-       WHERE tenant_id = $1 ORDER BY timestamp DESC, id DESC LIMIT 1`,
+    const rows: Array<RequestRow & { status: string }> = await ds.query(
+      `SELECT id, labels, error_code, agent_name, status FROM requests WHERE tenant_id = $1`,
       [TEST_TENANT_ID],
     );
-    if (rows[0] && rows[0].status !== 'pending') return rows[0];
+    const created = rows.filter((r) => !before.has(r.id));
+    if (created.length > 1)
+      throw new Error(`Expected one new request row, found ${created.length}`);
+    if (created.length === 1 && created[0].status !== 'pending') return { res, row: created[0] };
     await delay(50);
   }
   throw new Error('No settled request row');
@@ -111,16 +126,18 @@ describe('labels on proxied requests', () => {
         usage: { prompt_tokens: 3, completion_tokens: 1 },
       });
     });
+    let row: RequestRow;
     try {
-      await api()
-        .post('/v1/chat/completions')
-        .set('Authorization', `Bearer ${TEST_OTLP_KEY}`)
-        .send({ model: 'openai/gpt-4o-mini', messages: [{ role: 'user', content: 'ping' }] })
-        .expect(200);
+      ({ row } = await sendAndFindRow(() =>
+        api()
+          .post('/v1/chat/completions')
+          .set('Authorization', `Bearer ${TEST_OTLP_KEY}`)
+          .send({ model: 'openai/gpt-4o-mini', messages: [{ role: 'user', content: 'ping' }] })
+          .expect(200),
+      ));
     } finally {
       fetchSpy.mockRestore();
     }
-    const row = await newestRequest();
     const expected = { team: 'growth', user: 'demo', client: 'acme' };
     expect(row.labels).toEqual(expected);
     let attempts: Array<{ labels: Record<string, string> }> = [];
@@ -135,8 +152,9 @@ describe('labels on proxied requests', () => {
   });
 
   it('lets the header override the key by name (S2-UT3)', async () => {
-    await refusedRequest('project=weflayr,user=bruno').expect(400);
-    const row = await newestRequest();
+    const { row } = await sendAndFindRow(() =>
+      refusedRequest('project=weflayr,user=bruno').expect(400),
+    );
     expect(row.error_code).toBe('M300');
     expect(row.labels).toEqual({
       team: 'growth',
@@ -155,35 +173,30 @@ describe('labels on proxied requests', () => {
     ['a=1,a=2', 'appears twice'],
     [Array.from({ length: 11 }, (_, i) => `n${i}=v`).join(','), 'the limit is 10'],
   ])('refuses %j with M301 and records it (S2-UT4)', async (header, clause) => {
-    const res = await refusedRequest(header).expect(400);
+    const { res, row } = await sendAndFindRow(() => refusedRequest(header).expect(400));
     expect(res.body.error.message).toContain('M301');
     expect(res.body.error.message).toContain(clause);
-    const row = await newestRequest();
     expect(row.error_code).toBe('M301');
     expect(row.labels).toEqual({ team: 'growth', user: 'demo', client: 'acme' });
   });
 
   it('decodes a percent-encoded comma (S2-UT5)', async () => {
-    await refusedRequest('project=a%2Cb').expect(400);
-    const row = await newestRequest();
+    const { row } = await sendAndFindRow(() => refusedRequest('project=a%2Cb').expect(400));
     expect(row.error_code).toBe('M300');
     expect(row.labels.project).toBe('a,b');
   });
 
   it('applies changed labels and a rename to the next request, never to past rows (S2-UT6)', async () => {
-    await refusedRequest('project=before');
-    const before = await newestRequest();
+    const { row: before } = await sendAndFindRow(() => refusedRequest('project=before'));
 
     await setKeyLabels('test-agent', { team: 'data' });
-    await refusedRequest();
-    expect((await newestRequest()).labels).toEqual({ team: 'data' });
+    expect((await sendAndFindRow(() => refusedRequest())).row.labels).toEqual({ team: 'data' });
 
     await admin(api().patch('/api/v1/agents/test-agent'))
       .send({ name: 'demo-renamed' })
       .expect(200);
     try {
-      await refusedRequest();
-      expect((await newestRequest()).agent_name).toBe('demo-renamed');
+      expect((await sendAndFindRow(() => refusedRequest())).row.agent_name).toBe('demo-renamed');
     } finally {
       await admin(api().patch('/api/v1/agents/demo-renamed'))
         .send({ name: 'test-agent' })
@@ -431,10 +444,11 @@ describe('review fixes, round 2', () => {
   it.each(['constructor', 'prototype', '__proto__'])(
     'refuses the reserved name %s in the header with M301 (S2-X14)',
     async (name) => {
-      const res = await refusedRequest(`team=a,${name}=x`).expect(400);
+      const { res, row } = await sendAndFindRow(() =>
+        refusedRequest(`team=a,${name}=x`).expect(400),
+      );
       expect(res.body.error.message).toContain('M301');
       expect(res.body.error.message).toContain(`the label name "${name}" is reserved`);
-      const row = await newestRequest();
       expect(row.error_code).toBe('M301');
     },
   );
