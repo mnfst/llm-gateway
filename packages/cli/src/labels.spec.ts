@@ -2,6 +2,7 @@ import {
   LABEL_NAME_PATTERN,
   LABEL_VALUE_MAX_LENGTH,
   MAX_LABELS_PER_KEY,
+  RESERVED_LABEL_NAMES,
   formatLabels,
   labelNameError,
   labelValueError,
@@ -15,14 +16,25 @@ describe('CLI label rules', () => {
     expect(LABEL_NAME_PATTERN.source).toBe(shared.LABEL_NAME_PATTERN.source);
     expect(LABEL_VALUE_MAX_LENGTH).toBe(shared.LABEL_VALUE_MAX_LENGTH);
     expect(MAX_LABELS_PER_KEY).toBe(shared.MAX_LABELS_PER_KEY);
+    expect(RESERVED_LABEL_NAMES).toEqual(shared.RESERVED_LABEL_NAMES);
   });
 
-  it.each(['project', 'a', 'team_2', 'x-y', 'Project', 'my project', '', '-x', 'a'.repeat(41)])(
-    'accepts the name %j exactly when manifest-shared does',
-    (name) => {
-      expect(labelNameError(name) === null).toBe(shared.validateLabelName(name) === null);
-    },
-  );
+  it.each([
+    'project',
+    'a',
+    'team_2',
+    'x-y',
+    'Project',
+    'my project',
+    '',
+    '-x',
+    'a'.repeat(41),
+    'constructor',
+    'prototype',
+    '__proto__',
+  ])('accepts the name %j exactly when manifest-shared does', (name) => {
+    expect(labelNameError(name) === null).toBe(shared.validateLabelName(name) === null);
+  });
 
   it.each([
     'weflayr',
@@ -33,11 +45,17 @@ describe('CLI label rules', () => {
     'a,b',
     'a=b',
     'a\u0007',
+    '\nfoo',
     'v'.repeat(101),
   ])('accepts the value %j exactly when manifest-shared does', (value) => {
     expect(labelValueError('n', value) === null).toBe(
       shared.validateLabelValue(value, 'n') === null,
     );
+  });
+
+  it('refuses the reserved names with the shared sentence (LEAD-D9)', () => {
+    expect(labelNameError('__proto__')).toBe('The label name "__proto__" is reserved.');
+    expect(labelNameError('constructor')).toBe(shared.validateLabelName('constructor'));
   });
 
   it('formats a label map as "name: value" pairs', () => {

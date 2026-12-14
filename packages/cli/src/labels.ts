@@ -9,6 +9,8 @@ import { CliError } from './errors';
 export const LABEL_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 export const LABEL_VALUE_MAX_LENGTH = 100;
 export const MAX_LABELS_PER_KEY = 10;
+/** Names refused on every surface (LEAD-D9): they collide with JavaScript object internals. */
+export const RESERVED_LABEL_NAMES: readonly string[] = ['constructor', 'prototype', '__proto__'];
 
 export type Labels = Record<string, string>;
 export type AllowedLabels = Record<string, string[]>;
@@ -18,6 +20,7 @@ const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
 /** Null when the name is valid, or a sentence that says what is wrong. */
 export function labelNameError(name: string): string | null {
   if (name.length === 0) return 'A label name is empty.';
+  if (RESERVED_LABEL_NAMES.includes(name)) return `The label name "${name}" is reserved.`;
   if (/\s/.test(name)) return `The label name "${name}" contains a space.`;
   if (name !== name.toLowerCase()) {
     return `The label name "${name}" has uppercase letters, use lowercase.`;
@@ -30,6 +33,8 @@ export function labelNameError(name: string): string | null {
 
 /** Null when the value is valid, or a sentence that says what is wrong. */
 export function labelValueError(name: string, value: string): string | null {
+  // Checked before trimming, like manifest-shared: trim() would drop an edge newline.
+  if (CONTROL_CHARACTER.test(value)) return `The value of "${name}" contains a control character.`;
   const trimmed = value.trim();
   if (trimmed.length === 0) return `The value of "${name}" is empty.`;
   if (trimmed.length > LABEL_VALUE_MAX_LENGTH) {
@@ -37,8 +42,6 @@ export function labelValueError(name: string, value: string): string | null {
   }
   if (trimmed.includes(',')) return `The value of "${name}" contains a comma.`;
   if (trimmed.includes('=')) return `The value of "${name}" contains an equals sign.`;
-  if (CONTROL_CHARACTER.test(trimmed))
-    return `The value of "${name}" contains a control character.`;
   return null;
 }
 

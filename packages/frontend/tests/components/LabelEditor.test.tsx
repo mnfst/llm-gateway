@@ -149,6 +149,20 @@ describe('LabelEditor', () => {
     expect(last().valid).toBe(false);
   });
 
+  it.each(['constructor', 'prototype', '__proto__'])(
+    'refuses the reserved name %s with the shared sentence (LEAD-D9)',
+    (reserved) => {
+      const { container, addButton, last } = renderEditor();
+      fireEvent.click(addButton());
+      fireEvent.input(nameInputs(container)[0]!, { target: { value: reserved } });
+      fireEvent.input(valueInputs(container)[0]!, { target: { value: 'x' } });
+      expect(container.textContent).toContain(`The label name "${reserved}" is reserved.`);
+      expect(last().valid).toBe(false);
+      expect(Object.keys(last().labels)).toEqual([]);
+      expect(Object.getPrototypeOf(last().labels)).toBe(Object.prototype);
+    },
+  );
+
   it('shows a missing value once the user leaves the field', () => {
     const { container, addButton } = renderEditor();
     fireEvent.click(addButton());
