@@ -62,6 +62,7 @@ import { CreateCacheInvalidations1803200000000 } from './migrations/180320000000
 import { AddInstanceAdminSettings1803400000000 } from './migrations/1803400000000-AddInstanceAdminSettings';
 import { AddInstanceTimeFormat1803500000000 } from './migrations/1803500000000-AddInstanceTimeFormat';
 import { AddInstanceProxyLimits1803600000000 } from './migrations/1803600000000-AddInstanceProxyLimits';
+import { AddProviderModelAllowlist1803700000000 } from './migrations/1803700000000-AddProviderModelAllowlist';
 import { AddKeyFailoverIndex1803300000000 } from './migrations/1803300000000-AddKeyFailoverIndex';
 import { InitialSchema1771464895790 } from './migrations/1771464895790-InitialSchema';
 import { HashApiKeys1771500000000 } from './migrations/1771500000000-HashApiKeys';
@@ -364,4 +365,5 @@ export const migrations = [
   AddInstanceAdminSettings1803400000000,
   AddInstanceTimeFormat1803500000000,
   AddInstanceProxyLimits1803600000000,
+  AddProviderModelAllowlist1803700000000,
 ];

@@ -175,6 +175,16 @@ export class RenameProviderKeyDto {
   authType?: 'api_key' | 'subscription';
 }
 
+export class SetModelAllowlistDto {
+  /** Model ids to offer from this connection. null = offer every discovered model. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5000)
+  @IsString({ each: true })
+  @MaxLength(512, { each: true })
+  allowlist!: string[] | null;
+}
+
 export class ReorderProviderKeysDto {
   @IsArray()
   @ArrayMinSize(1)

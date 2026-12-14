@@ -33,6 +33,7 @@ describe('TenantProvidersController', () => {
       updated_at: '2026-01-01T00:00:00.000Z',
       cached_models: [{ id: 'gpt-4o' }] as never,
       models_fetched_at: '2026-01-01T00:00:00.000Z',
+      model_allowlist: null,
     }) as TenantProvider;
 
   describe('refreshing one connection', () => {
@@ -86,6 +87,75 @@ describe('TenantProvidersController', () => {
         message: 'Could not refresh models for this connection',
       });
       expect(routingCache.invalidateTenant).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('model allowlist of one connection', () => {
+    const findOne = jest.fn();
+    const save = jest.fn();
+    const routingCache = { invalidateAgent: jest.fn(), invalidateTenant: jest.fn() };
+    const controller = new TenantProvidersController(
+      { findOne, save } as never,
+      {} as never,
+      {} as never,
+      { listOwnedAgentIds: jest.fn().mockResolvedValue(['agent-id']) } as never,
+      {} as never,
+      routingCache as never,
+      {} as never,
+    );
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      findOne.mockResolvedValue({
+        ...makeProvider('connection-id', 'Default'),
+        model_allowlist: ['gpt-4o'],
+      });
+    });
+
+    it('returns the full catalog with the current allowlist', async () => {
+      await expect(controller.getConnectionModels(ctx, 'connection-id')).resolves.toEqual({
+        models: [{ id: 'gpt-4o' }],
+        allowlist: ['gpt-4o'],
+        models_fetched_at: '2026-01-01T00:00:00.000Z',
+      });
+    });
+
+    it('returns an empty catalog for a connection never discovered', async () => {
+      findOne.mockResolvedValueOnce({
+        ...makeProvider('connection-id', 'Default'),
+        cached_models: null,
+        model_allowlist: null,
+      });
+      await expect(controller.getConnectionModels(ctx, 'connection-id')).resolves.toMatchObject({
+        models: [],
+        allowlist: null,
+      });
+    });
+
+    it('saves a deduplicated allowlist and invalidates routing', async () => {
+      await expect(
+        controller.setConnectionModels(ctx, 'connection-id', { allowlist: ['a', 'b', 'a'] }),
+      ).resolves.toEqual({ allowlist: ['a', 'b'] });
+      expect(save).toHaveBeenCalledWith(expect.objectContaining({ model_allowlist: ['a', 'b'] }));
+      expect(routingCache.invalidateAgent).toHaveBeenCalledWith('agent-id');
+      expect(routingCache.invalidateTenant).toHaveBeenCalledWith(ctx.tenantId);
+    });
+
+    it('clears the allowlist when null is sent', async () => {
+      await expect(
+        controller.setConnectionModels(ctx, 'connection-id', { allowlist: null }),
+      ).resolves.toEqual({ allowlist: null });
+    });
+
+    it('refuses a custom provider connection', async () => {
+      findOne.mockResolvedValueOnce({
+        ...makeProvider('connection-id', 'Default'),
+        provider: 'custom:cp-1',
+      });
+      await expect(controller.getConnectionModels(ctx, 'connection-id')).rejects.toMatchObject({
+        status: 404,
+      });
+      expect(save).not.toHaveBeenCalled();
     });
   });
 

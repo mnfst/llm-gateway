@@ -20,6 +20,8 @@ const apiMocks = vi.hoisted(() => ({
   disconnectConnection: vi.fn(),
   renameConnection: vi.fn(),
   refreshConnectionModels: vi.fn(),
+  getConnectionModels: vi.fn(),
+  setConnectionModels: vi.fn(),
   fetchMutate: vi.fn(),
   getOverview: vi.fn(),
   getModelUsage: vi.fn(),
@@ -78,6 +80,8 @@ vi.mock('../../src/services/api/routing.js', () => ({
   disconnectConnection: (...args: unknown[]) => apiMocks.disconnectConnection(...args),
   renameConnection: (...args: unknown[]) => apiMocks.renameConnection(...args),
   refreshConnectionModels: (...args: unknown[]) => apiMocks.refreshConnectionModels(...args),
+  getConnectionModels: (...args: unknown[]) => apiMocks.getConnectionModels(...args),
+  setConnectionModels: (...args: unknown[]) => apiMocks.setConnectionModels(...args),
 }));
 
 vi.mock('../../src/services/api/analytics.js', () => ({
@@ -750,6 +754,12 @@ beforeEach(() => {
   apiMocks.disconnectConnection.mockResolvedValue({ ok: true, notifications: [] });
   apiMocks.renameConnection.mockResolvedValue(undefined);
   apiMocks.refreshConnectionModels.mockResolvedValue({ ok: true });
+  apiMocks.getConnectionModels.mockResolvedValue({
+    models: [{ id: 'gpt-4o' }, { id: 'gpt-4o-mini' }],
+    allowlist: null,
+    models_fetched_at: null,
+  });
+  apiMocks.setConnectionModels.mockResolvedValue({ allowlist: ['gpt-4o'] });
   apiMocks.fetchMutate.mockResolvedValue({});
   apiMocks.getOverview.mockResolvedValue(overviewResponse);
   apiMocks.getModelUsage.mockResolvedValue(overviewResponse.cost_by_model);
@@ -1888,6 +1898,91 @@ describe('ConnectionDetail (analytics)', () => {
     expect(screen.getByRole('dialog')).toBe(dialog);
     expect(apiMocks.refreshConnectionModels).toHaveBeenCalledWith('conn-openai');
     expect(toastMock.success).toHaveBeenCalledWith('Models refreshed');
+  });
+
+  it('saves the picked models as the connection allowlist', async () => {
+    render(() => <ConnectionDetail />);
+    await openManageModal();
+
+    fireEvent.click(await screen.findByText('Manage models'));
+    expect(await screen.findByText('2 models found')).toBeDefined();
+    fireEvent.click(screen.getByText('gpt-4o-mini'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save 1 model(s)' }));
+
+    await waitFor(() =>
+      expect(apiMocks.setConnectionModels).toHaveBeenCalledWith('conn-openai', ['gpt-4o']),
+    );
+    expect(toastMock.success).toHaveBeenCalledWith('Models saved');
+    await waitFor(() => expect(screen.queryByText('2 models found')).toBeNull());
+  });
+
+  it('shows offered and not-picked counts, and closes the picker on cancel', async () => {
+    apiMocks.getConnectionModels.mockResolvedValue({
+      models: [{ id: 'gpt-4o' }, { id: 'gpt-4o-mini' }],
+      allowlist: ['gpt-4o', 'removed-model'],
+      models_fetched_at: null,
+    });
+    render(() => <ConnectionDetail />);
+    await openManageModal();
+
+    expect(await screen.findByText(/1 of 2 models offered/)).toBeDefined();
+    expect(screen.getByText(/1 not picked/)).toBeDefined();
+    fireEvent.click(screen.getByText('Manage models'));
+    expect(await screen.findByRole('button', { name: 'Save 1 model(s)' })).toBeDefined();
+    fireEvent.click(screen.getByText('Cancel'));
+    await waitFor(() => expect(screen.queryByText('2 models found')).toBeNull());
+  });
+
+  it('flags models a refresh added when an allowlist is set', async () => {
+    apiMocks.getConnectionModels
+      .mockResolvedValueOnce({
+        models: [{ id: 'gpt-4o' }],
+        allowlist: ['gpt-4o'],
+        models_fetched_at: null,
+      })
+      .mockResolvedValue({
+        models: [{ id: 'gpt-4o' }, { id: 'gpt-5' }],
+        allowlist: ['gpt-4o'],
+        models_fetched_at: null,
+      });
+    render(() => <ConnectionDetail />);
+    await openManageModal();
+    await screen.findByText(/1 of 1 models offered/);
+
+    fireEvent.click(screen.getByText('Refresh models'));
+
+    await waitFor(() =>
+      expect(toastMock.success).toHaveBeenCalledWith(
+        '1 new model available. Use Manage models to add them.',
+      ),
+    );
+    fireEvent.click(screen.getByText('Manage models'));
+    expect(await screen.findByText('New')).toBeDefined();
+  });
+
+  it('reports a failed allowlist save, unless it was already reported', async () => {
+    apiMocks.setConnectionModels
+      .mockRejectedValueOnce(new Error('save boom'))
+      .mockRejectedValueOnce(new ReportedMutationError('reported'));
+    render(() => <ConnectionDetail />);
+    await openManageModal();
+
+    fireEvent.click(await screen.findByText('Manage models'));
+    const save = await screen.findByRole('button', { name: 'Save 2 model(s)' });
+    fireEvent.click(save);
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Failed to save models'));
+    fireEvent.click(save);
+    await waitFor(() => expect(apiMocks.setConnectionModels).toHaveBeenCalledTimes(2));
+    expect(toastMock.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the page working when the model catalog cannot load', async () => {
+    apiMocks.getConnectionModels.mockRejectedValue(new Error('nope'));
+    render(() => <ConnectionDetail />);
+    await openManageModal();
+
+    const manage = (await screen.findByText('Manage models')) as HTMLButtonElement;
+    expect(manage.disabled).toBe(true);
   });
 
   it('shows an error toast when refreshing models fails', async () => {

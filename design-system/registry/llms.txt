@@ -96,7 +96,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (319 BEM blocks, 1668 classes)
+## Blocks (320 BEM blocks, 1679 classes)
 account-back-btn (agents.css): account-back-btn
 account-focus (agents.css): account-focus account-focus__avatar account-focus__body account-focus__columns account-focus__nav account-focus__stack account-focus__subtitle account-focus__toggle account-focus__who
 account-modal (agents.css): account-modal account-modal__inner
@@ -258,6 +258,7 @@ modal-terminal (agents.css, wizard.css): modal-terminal modal-terminal__body mod
 model-bar (data.css, theme.css): model-bar model-bar__fill model-bar__name model-bar__pct model-bar__track
 model-capability-badge (routing.css): model-capability-badge model-capability-badge--icon-only model-capability-badge--unknown model-capability-badge__icon
 model-capability-badges (routing.css): model-capability-badges model-capability-badges--compact model-capability-badges--empty
+model-checklist (routing-providers.css): model-checklist model-checklist__actions model-checklist__badge model-checklist__bulk model-checklist__count model-checklist__empty model-checklist__head model-checklist__hint model-checklist__list model-checklist__name model-checklist__row
 model-deprecation-tag (model-deprecation.css): model-deprecation-tag model-deprecation-tag--danger model-deprecation-tag--warning
 model-filter (model-filter.css): model-filter model-filter__clear-all model-filter__combobox model-filter__dropdown model-filter__dropdown-group model-filter__dropdown-item model-filter__dropdown-item--highlighted model-filter__dropdown-item-name model-filter__dropdown-item-type model-filter__dropdown-label model-filter__empty model-filter__empty-hint model-filter__empty-title model-filter__input-wrapper model-filter__provider-icon model-filter__provider-icon--mono model-filter__row model-filter__search model-filter__search-icon model-filter__summary model-filter__tag model-filter__tag--provider model-filter__tag-remove model-filter__tag-type model-filter__tag-value model-filter__tags
 model-modality-badges (routing-modal.css): model-modality-badges

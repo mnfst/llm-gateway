@@ -1331,3 +1331,87 @@ tr:hover .connection-label-cell__edit,
 .connections-panel__toggle[aria-expanded='true'] .connections-panel__chevron {
   transform: rotate(180deg);
 }
+
+/* ── Model checklist (pick fetched models) ───────── */
+
+.model-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--background));
+}
+
+.model-checklist__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.model-checklist__count {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.model-checklist__bulk {
+  display: flex;
+  gap: 4px;
+}
+
+.model-checklist__list {
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  overflow-y: auto;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.model-checklist__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 4px;
+  border-bottom: 1px solid hsl(var(--border));
+  font-size: var(--font-size-sm);
+  color: hsl(var(--foreground));
+  cursor: pointer;
+}
+
+.model-checklist__row:hover {
+  background: hsl(var(--muted) / 0.4);
+}
+
+.model-checklist__name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.model-checklist__badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: var(--font-size-xs);
+  background: hsl(var(--primary) / 0.12);
+  color: hsl(var(--primary));
+}
+
+.model-checklist__hint {
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+
+.model-checklist__empty {
+  padding: 12px 4px;
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+}
+
+.model-checklist__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

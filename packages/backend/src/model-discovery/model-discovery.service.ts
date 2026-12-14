@@ -611,7 +611,10 @@ export class ModelDiscoveryService {
       const providerAuthType: AuthType = p.auth_type;
       const providerId = p.provider.toLowerCase();
       const filterKey = nonChatFilterKey(providerId, providerAuthType);
-      const cached = filterNonChatModels(rawCached, filterKey);
+      const allowed = Array.isArray(p.model_allowlist) ? new Set(p.model_allowlist) : null;
+      const cached = filterNonChatModels(rawCached, filterKey).filter(
+        (m) => !allowed || allowed.has(m.id),
+      );
       for (const cachedModel of cached) {
         const m =
           providerAuthType === 'subscription'

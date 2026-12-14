@@ -9,6 +9,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -31,6 +32,7 @@ import {
   ProviderParamDto,
   RemoveProviderQueryDto,
   RenameProviderKeyDto,
+  SetModelAllowlistDto,
 } from './dto/routing.dto';
 
 /**
@@ -83,9 +85,8 @@ export class TenantProvidersController {
     return { ok: true };
   }
 
-  @Post('connections/:id/refresh-models')
-  async refreshConnectionModels(@TenantCtx() ctx: TenantContext, @Param('id') id: string) {
-    const tenantId = this.requireTenant(ctx);
+  /** An active, non-custom connection of the tenant (custom providers keep their own model list). */
+  private async requireDiscoveredConnection(tenantId: string, id: string) {
     const connection = await this.providerRepo.findOne({
       where: { id, tenant_id: tenantId, is_active: true },
     });
@@ -96,6 +97,13 @@ export class TenantProvidersController {
     ) {
       throw new NotFoundException('Refreshable connection not found');
     }
+    return connection;
+  }
+
+  @Post('connections/:id/refresh-models')
+  async refreshConnectionModels(@TenantCtx() ctx: TenantContext, @Param('id') id: string) {
+    const tenantId = this.requireTenant(ctx);
+    const connection = await this.requireDiscoveredConnection(tenantId, id);
     try {
       await this.discoveryService.discoverModels(connection, {
         forceRefresh: true,
@@ -106,6 +114,32 @@ export class TenantProvidersController {
     }
     await this.invalidateTenantRouting(tenantId);
     return { ok: true };
+  }
+
+  /** Every model the provider returned, plus the ids the user picked (null = all). */
+  @Get('connections/:id/models')
+  async getConnectionModels(@TenantCtx() ctx: TenantContext, @Param('id') id: string) {
+    const tenantId = this.requireTenant(ctx);
+    const connection = await this.requireDiscoveredConnection(tenantId, id);
+    return {
+      models: connection.cached_models ?? [],
+      allowlist: connection.model_allowlist,
+      models_fetched_at: connection.models_fetched_at,
+    };
+  }
+
+  @Put('connections/:id/models')
+  async setConnectionModels(
+    @TenantCtx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Body() body: SetModelAllowlistDto,
+  ) {
+    const tenantId = this.requireTenant(ctx);
+    const connection = await this.requireDiscoveredConnection(tenantId, id);
+    connection.model_allowlist = body.allowlist == null ? null : [...new Set(body.allowlist)];
+    await this.providerRepo.save(connection);
+    await this.invalidateTenantRouting(tenantId);
+    return { allowlist: connection.model_allowlist };
   }
 
   @Patch(':provider/keys/:label')

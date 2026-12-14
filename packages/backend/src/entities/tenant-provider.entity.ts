@@ -53,4 +53,8 @@ export class TenantProvider {
 
   @Column(timestampType(), { nullable: true, default: null })
   models_fetched_at!: string | null;
+
+  /** Model ids the user picked. NULL = every discovered model is offered. */
+  @Column('simple-json', { nullable: true, default: null })
+  model_allowlist!: string[] | null;
 }

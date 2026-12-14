@@ -46,7 +46,10 @@ import {
   renameConnection,
   disconnectConnection,
   refreshConnectionModels,
+  getConnectionModels,
+  setConnectionModels,
 } from '../../services/api/routing.js';
+import ModelChecklist from '../../components/ModelChecklist.jsx';
 import UnifiedChartCard, { type ChartTab } from '../../components/UnifiedChartCard.jsx';
 import InfoTooltip from '../../components/InfoTooltip.jsx';
 import { AGENT_COLORS } from '../../components/MultiAgentTokenChart.jsx';
@@ -185,6 +188,26 @@ const ConnectionDetail: Component = () => {
     (isCustomProvider() ? customProviderData()?.models?.length : undefined) ??
     conn()?.cached_model_count ??
     0;
+
+  // Full catalog + allowlist of a discovered (non-custom) connection.
+  const [modelCatalog, { refetch: refetchModels }] = createResource(
+    () => {
+      const c = conn();
+      return c && c.is_active && !c.provider.startsWith('custom:') ? c.id : null;
+    },
+    (id) => getConnectionModels(id).catch(() => null),
+  );
+  const catalogIds = () => (modelCatalog()?.models ?? []).map((m) => m.id);
+  const allowlist = () => modelCatalog()?.allowlist ?? null;
+  const offeredCount = () => {
+    const set = new Set(allowlist() ?? catalogIds());
+    return catalogIds().filter((id) => set.has(id)).length;
+  };
+  const notPickedCount = () => (allowlist() ? catalogIds().length - offeredCount() : 0);
+  const [managingModels, setManagingModels] = createSignal(false);
+  const [savingModels, setSavingModels] = createSignal(false);
+  // Models the last refresh added; flagged "New" in the picker.
+  const [newModelIds, setNewModelIds] = createSignal<ReadonlySet<string>>(new Set());
 
   // Deep links into the Requests log, scoped to THIS connection and the
   // card's current window, so the list matches what the card counted.
@@ -665,15 +688,45 @@ const ConnectionDetail: Component = () => {
   const handleRefreshModels = async () => {
     setRefreshingModels(true);
     try {
+      const before = new Set(catalogIds());
       await refreshConnectionModels(params.connectionId);
       toast.success('Models refreshed');
       refetchDetail();
+      const after = await refetchModels();
+      // With an allowlist, new models stay out until the user picks them.
+      if (allowlist()) {
+        const added = (after?.models ?? []).map((m) => m.id).filter((id) => !before.has(id));
+        setNewModelIds(new Set(added));
+        if (added.length > 0) {
+          toast.success(
+            `${added.length} new model${added.length === 1 ? '' : 's'} available. Use Manage models to add them.`,
+          );
+        }
+      }
     } catch (error) {
       if (!(error instanceof ReportedMutationError)) {
         toast.error('Failed to refresh models');
       }
     } finally {
       setRefreshingModels(false);
+    }
+  };
+
+  const handleSaveModels = async (ids: string[]) => {
+    setSavingModels(true);
+    try {
+      await setConnectionModels(params.connectionId, ids);
+      toast.success('Models saved');
+      setManagingModels(false);
+      setNewModelIds(new Set<string>());
+      refetchModels();
+      refetchDetail();
+    } catch (error) {
+      if (!(error instanceof ReportedMutationError)) {
+        toast.error('Failed to save models');
+      }
+    } finally {
+      setSavingModels(false);
     }
   };
 
@@ -1404,20 +1457,53 @@ const ConnectionDetail: Component = () => {
                           {/* Models */}
                           <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid hsl(var(--border));">
                             <span style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground));">
-                              {modelCount()} {modelCount() === 1 ? 'model' : 'models'}
+                              <Show
+                                when={!isCustomProvider() && allowlist()}
+                                fallback={`${modelCount()} ${modelCount() === 1 ? 'model' : 'models'}`}
+                              >
+                                {`${offeredCount()} of ${catalogIds().length} models offered`}
+                                <Show when={notPickedCount() > 0}>
+                                  {` · ${notPickedCount()} not picked`}
+                                </Show>
+                              </Show>
                             </span>
                             {/* Custom provider models are entered by hand; discovery skips them. */}
                             <Show when={!isCustomProvider()}>
-                              <button
-                                class="btn btn--outline btn--sm"
-                                disabled={refreshingModels()}
-                                onClick={handleRefreshModels}
-                                style="display: inline-flex; align-items: center; gap: 6px;"
-                              >
-                                {refreshingModels() ? 'Refreshing...' : 'Refresh models'}
-                              </button>
+                              <div style="display: flex; gap: 8px;">
+                                <button
+                                  class="btn btn--outline btn--sm"
+                                  disabled={!modelCatalog() || catalogIds().length === 0}
+                                  onClick={() => setManagingModels(true)}
+                                >
+                                  Manage models
+                                </button>
+                                <button
+                                  class="btn btn--outline btn--sm"
+                                  disabled={refreshingModels()}
+                                  onClick={handleRefreshModels}
+                                  style="display: inline-flex; align-items: center; gap: 6px;"
+                                >
+                                  {refreshingModels() ? 'Refreshing...' : 'Refresh models'}
+                                </button>
+                              </div>
                             </Show>
                           </div>
+                          <Show when={managingModels() && modelCatalog()}>
+                            {(catalog) => (
+                              <div style="padding-bottom: 12px;">
+                                <ModelChecklist
+                                  items={catalog().models.map((m) => ({ id: m.id }))}
+                                  initialSelected={catalog().allowlist ?? catalogIds()}
+                                  newIds={newModelIds()}
+                                  allowEmpty
+                                  busy={savingModels()}
+                                  confirmLabel={(n) => `Save ${n} model(s)`}
+                                  onConfirm={handleSaveModels}
+                                  onCancel={() => setManagingModels(false)}
+                                />
+                              </div>
+                            )}
+                          </Show>
 
                           {/* Connection info */}
                           <div style="padding: 12px 0; border-top: 1px solid hsl(var(--border)); font-size: var(--font-size-sm); color: hsl(var(--muted-foreground));">

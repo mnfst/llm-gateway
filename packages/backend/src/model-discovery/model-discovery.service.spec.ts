@@ -1022,6 +1022,23 @@ describe('ModelDiscoveryService', () => {
       expect(result[1]).not.toHaveProperty('providerAlias');
     });
 
+    it('offers only the models in a connection allowlist', async () => {
+      providerRepo.find.mockResolvedValue([
+        makeProvider({
+          cached_models: [
+            makeModel({ id: 'gpt-4', provider: 'openai' }),
+            makeModel({ id: 'gpt-4o', provider: 'openai' }),
+          ],
+          model_allowlist: ['gpt-4o', 'gone-model'],
+        }),
+      ]);
+      customProviderRepo.find.mockResolvedValue([]);
+
+      const result = await service.getModelsForAgent('agent-1');
+
+      expect(result.map((model) => model.id)).toEqual(['gpt-4o']);
+    });
+
     it('carries the custom provider alias so /v1/models can publish it', async () => {
       providerRepo.find.mockResolvedValue([]);
       customProviderRepo.find.mockResolvedValue([makeCustomProvider({ alias: 'my-custom' })]);

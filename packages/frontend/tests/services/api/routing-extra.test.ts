@@ -518,4 +518,21 @@ describe('routing API client (additional coverage)', () => {
     expect(url).toBe('/api/v1/providers/connections/connection-1/refresh-models');
     expect(init.method).toBe('POST');
   });
+
+  it('getConnectionModels reads the connection catalog', async () => {
+    const fetchMock = setupFetch({ models: [], allowlist: null, models_fetched_at: null });
+    await routing.getConnectionModels('connection-1');
+    expect(String(fetchMock.mock.calls[0][0])).toContain(
+      '/api/v1/providers/connections/connection-1/models',
+    );
+  });
+
+  it('setConnectionModels PUTs the allowlist', async () => {
+    const fetchMock = setupFetch({ allowlist: ['a'] });
+    await routing.setConnectionModels('connection-1', ['a']);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/v1/providers/connections/connection-1/models');
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(init.body)).toEqual({ allowlist: ['a'] });
+  });
 });

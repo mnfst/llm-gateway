@@ -2132,6 +2132,24 @@
         "routing.css"
       ]
     },
+    "model-checklist": {
+      "classes": [
+        "model-checklist",
+        "model-checklist__actions",
+        "model-checklist__badge",
+        "model-checklist__bulk",
+        "model-checklist__count",
+        "model-checklist__empty",
+        "model-checklist__head",
+        "model-checklist__hint",
+        "model-checklist__list",
+        "model-checklist__name",
+        "model-checklist__row"
+      ],
+      "files": [
+        "routing-providers.css"
+      ]
+    },
     "model-deprecation-tag": {
       "classes": [
         "model-deprecation-tag",
@@ -5107,8 +5125,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 319,
-    "classes": 1668,
+    "blocks": 320,
+    "classes": 1679,
     "canonicalRules": 47,
     "ghostRules": 47
   }

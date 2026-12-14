@@ -19,6 +19,7 @@ import type { CustomProviderPrefill } from '../services/routing-params.js';
 import { useFocusTrap } from '../services/use-focus-trap.js';
 import InfoTooltip from './InfoTooltip.jsx';
 import ProviderKeyForm, { MAX_KEYS_PER_PROVIDER } from './ProviderKeyForm.jsx';
+import ModelChecklist from './ModelChecklist.jsx';
 
 const BASE_URL_PLACEHOLDERS: Record<CustomProviderApiKind, string> = {
   openai: 'https://api.example.com/v1',
@@ -107,6 +108,8 @@ const CustomProviderForm: Component<Props> = (props) => {
   useFocusTrap(showDeleteConfirm, deleteDialog);
   const [probeBusy, setProbeBusy] = createSignal(false);
   const [probeError, setProbeError] = createSignal<string | null>(null);
+  // Models the last probe returned, shown in the picker until the user confirms or cancels.
+  const [probed, setProbed] = createSignal<CustomProviderModel[] | null>(null);
   const [isSelfHosted] = createResource(() => checkIsSelfHosted());
 
   // In edit mode an API-key provider manages its keys the way native providers
@@ -197,13 +200,38 @@ const CustomProviderForm: Component<Props> = (props) => {
         return;
       }
       setRuntimeContextUrl(url);
-      setRows(toModelRows(models));
+      setProbed(models);
     } catch (e) {
       setProbeError(e instanceof Error ? e.message : 'Probe failed');
     } finally {
       setProbeBusy(false);
     }
   };
+
+  const rowNames = () =>
+    new Set(
+      rows()
+        .map((r) => r.model_name.trim())
+        .filter(Boolean),
+    );
+
+  // Rows the user typed by hand stay; fetched models are kept only when picked.
+  const applyPicked = (ids: string[]) => {
+    const fetched = probed() ?? [];
+    const fetchedNames = new Set(fetched.map((m) => m.model_name));
+    const picked = new Set(ids);
+    const kept = rows().filter(
+      (r) => r.model_name.trim() && !fetchedNames.has(r.model_name.trim()),
+    );
+    const next = [...kept, ...toModelRows(fetched.filter((m) => picked.has(m.model_name)))];
+    setRows(next.length > 0 ? next : [emptyRow()]);
+    setProbed(null);
+  };
+
+  const priceHint = (m: CustomProviderModel) =>
+    m.input_price_per_million_tokens != null || m.output_price_per_million_tokens != null
+      ? `$${m.input_price_per_million_tokens ?? '?'} / $${m.output_price_per_million_tokens ?? '?'} per 1M`
+      : undefined;
 
   const updateRow = (
     index: number,
@@ -487,6 +515,20 @@ const CustomProviderForm: Component<Props> = (props) => {
             <div class="provider-detail__error" role="alert" style="margin-top: 4px;">
               {probeError()}
             </div>
+          </Show>
+          <Show when={probed()}>
+            {(fetched) => (
+              <div style="margin-top: 8px;">
+                <ModelChecklist
+                  items={fetched().map((m) => ({ id: m.model_name, hint: priceHint(m) }))}
+                  initialSelected={fetched()
+                    .map((m) => m.model_name)
+                    .filter((n) => rowNames().has(n))}
+                  onConfirm={applyPicked}
+                  onCancel={() => setProbed(null)}
+                />
+              </div>
+            )}
           </Show>
         </div>
 

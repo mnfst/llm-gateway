@@ -149,6 +149,30 @@ export function refreshConnectionModels(connectionId: string) {
   );
 }
 
+export interface ConnectionModels {
+  models: Array<{ id: string }>;
+  /** Model ids the user picked. null = every discovered model is offered. */
+  allowlist: string[] | null;
+  models_fetched_at: string | null;
+}
+
+export function getConnectionModels(connectionId: string) {
+  return fetchJson<ConnectionModels>(
+    `/providers/connections/${encodeURIComponent(connectionId)}/models`,
+  );
+}
+
+export function setConnectionModels(connectionId: string, allowlist: string[] | null) {
+  return fetchMutate<{ allowlist: string[] | null }>(
+    `/providers/connections/${encodeURIComponent(connectionId)}/models`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ allowlist }),
+    },
+  );
+}
+
 export function reorderProviderKeys(
   agentName: string,
   provider: string,
