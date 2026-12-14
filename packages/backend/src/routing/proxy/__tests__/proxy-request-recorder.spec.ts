@@ -126,6 +126,47 @@ describe('ProxyMessageRecorder request parents', () => {
     recorder.onModuleDestroy();
   });
 
+  it('writes the effective labels on the request and its attempt, and never updates them', async () => {
+    const { recorder, insert, requestValues, requestQb } = setup();
+    const labelled = { ...ctx, labels: { team: 'growth', project: 'weflayr' } };
+
+    await recorder.recordPendingRequest(labelled, {
+      requestId: 'request-labelled',
+      timestamp: '2026-07-16T12:00:00.000Z',
+    });
+    await recorder.recordProviderError(labelled, 503, 'upstream down', {
+      requestId: 'request-labelled',
+      provider: 'openai',
+      model: 'gpt-4o',
+    });
+
+    for (const call of requestValues.mock.calls) {
+      expect(call[0]).toMatchObject({ labels: { team: 'growth', project: 'weflayr' } });
+    }
+    expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        request_id: 'request-labelled',
+        labels: { team: 'growth', project: 'weflayr' },
+      }),
+    );
+    // Labels written at ingress are final: a terminal write never rewrites them.
+    const updatedColumns = requestQb.orUpdate.mock.calls[0][0] as string[];
+    expect(updatedColumns).not.toContain('labels');
+    recorder.onModuleDestroy();
+  });
+
+  it('writes empty labels when the context carries none', async () => {
+    const { recorder, insert, requestValues } = setup();
+    await recorder.recordProviderError(ctx, 503, 'upstream down', {
+      requestId: 'request-unlabelled',
+      provider: 'openai',
+      model: 'gpt-4o',
+    });
+    expect(requestValues).toHaveBeenCalledWith(expect.objectContaining({ labels: {} }));
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ labels: {} }));
+    recorder.onModuleDestroy();
+  });
+
   it('creates the Request as pending at ingress', async () => {
     const { recorder, insert, requestValues, execute } = setup();
 

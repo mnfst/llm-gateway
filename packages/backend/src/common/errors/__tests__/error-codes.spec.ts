@@ -44,6 +44,13 @@ describe('formatManifestError', () => {
     expect(out).not.toContain('{dashboardUrl}');
   });
 
+  it('M301 names the header problem and says how to fix it', () => {
+    const out = formatManifestError('M301', { detail: 'the name "a" appears twice' });
+    expect(out).toBe(
+      '[🦚 Manifest M301] The x-manifest-labels header is invalid: the name "a" appears twice. Send name=value pairs separated by commas, up to 10, with lowercase names. See https://manifest.build/llm-gateway/docs/errors/M301/',
+    );
+  });
+
   it('leaves placeholders untouched when a var is missing', () => {
     const out = formatManifestError('M100', { provider: 'openai' });
     expect(out).toContain('No openai API key yet');

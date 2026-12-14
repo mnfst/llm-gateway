@@ -8,6 +8,7 @@ import {
 } from 'manifest-shared';
 import { AgentMessage } from '../entities/agent-message.entity';
 import { ManifestRequest } from '../entities/request.entity';
+import type { Labels } from 'manifest-shared';
 
 interface SeedOutcome {
   status: string;
@@ -150,6 +151,31 @@ interface SeedContext {
   tenantId: string;
   agentId: string;
   agentName: string;
+  /** The seeded key's own labels, copied onto every seeded request. */
+  labels?: Labels;
+}
+
+/** demo-agent's labels. */
+export const SEED_AGENT_LABELS: Labels = { team: 'growth', user: 'demo' };
+
+/** Every label pair the seed data uses, for tenant_labels. */
+export const SEED_LABEL_PAIRS: Array<[string, string]> = [
+  ['team', 'growth'],
+  ['user', 'demo'],
+  ['project', 'website'],
+  ['project', 'mobile-app'],
+];
+
+/**
+ * A seeded request's labels: the key's, plus project: website on half the
+ * requests, project: mobile-app on 30% and no project on the other 20%, so
+ * grouping by project shows a "no label" bucket.
+ */
+export function seedRequestLabels(requestSlot: number, keyLabels: Labels = {}): Labels {
+  const bucket = requestSlot % 10;
+  if (bucket < 5) return { ...keyLabels, project: 'website' };
+  if (bucket < 8) return { ...keyLabels, project: 'mobile-app' };
+  return { ...keyLabels };
 }
 
 /** Deterministic pseudo-random for reproducible seed data */
@@ -214,6 +240,7 @@ export async function seedAgentMessages(
     tenantId: 'seed-tenant-001',
     agentId: 'seed-agent-001',
     agentName: 'demo-agent',
+    labels: SEED_AGENT_LABELS,
   },
   requestRepo?: Repository<ManifestRequest>,
 ): Promise<void> {
@@ -247,6 +274,7 @@ export async function seedAgentMessages(
           ? SEED_OUTCOME_SCENARIOS[requestSlot % SEED_OUTCOME_SCENARIOS.length]!
           : [null];
       const primaryModel = models[(idx + 1) % models.length]!.name;
+      const labels = seedRequestLabels(requestSlot, ctx.labels);
       const requestMessages: Array<Partial<AgentMessage>> = [];
 
       for (let attemptOffset = 0; attemptOffset < outcomes.length; attemptOffset++) {
@@ -271,6 +299,7 @@ export async function seedAgentMessages(
           agent_id: ctx.agentId,
           user_id: userId,
           agent_name: ctx.agentName,
+          labels,
           timestamp: ts,
           model: entry.name,
           provider,
@@ -332,6 +361,7 @@ export async function seedAgentMessages(
         agent_id: ctx.agentId,
         user_id: userId,
         agent_name: ctx.agentName,
+        labels: firstAttempt.labels ?? {},
         trace_id: traceId,
         session_key: firstAttempt.session_key ?? null,
         timestamp: firstAttempt.timestamp!,

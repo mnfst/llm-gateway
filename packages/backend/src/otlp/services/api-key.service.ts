@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { trimLabelValues, type Labels } from 'manifest-shared';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { randomBytes } from 'crypto';
@@ -15,6 +16,7 @@ import {
 } from '../../common/utils/crypto.util';
 import { API_KEY_PREFIX } from '../../common/constants/api-key.constants';
 import { AgentKeyAuthGuard } from '../guards/agent-key-auth.guard';
+import { TenantLabelsService } from '../../labels/tenant-labels.service';
 
 @Injectable()
 export class ApiKeyGeneratorService {
@@ -26,6 +28,7 @@ export class ApiKeyGeneratorService {
     @InjectRepository(AgentApiKey)
     private readonly keyRepo: Repository<AgentApiKey>,
     private readonly otlpAuthGuard: AgentKeyAuthGuard,
+    private readonly tenantLabels: TenantLabelsService,
   ) {}
 
   private generateKey(): string {
@@ -48,7 +51,9 @@ export class ApiKeyGeneratorService {
     autofixEnabled?: boolean;
     /** Explicit recording choice. Undefined → column default (true for new agents). */
     recordMessages?: boolean;
-  }): Promise<{ tenantId: string; agentId: string; apiKey: string }> {
+    /** Labels the key carries from its first request. Validated by the caller. */
+    labels?: Labels;
+  }): Promise<{ tenantId: string; agentId: string; apiKey: string; labels: Labels }> {
     let tenantId: string;
     if (params.tenantId) {
       tenantId = params.tenantId;
@@ -76,6 +81,7 @@ export class ApiKeyGeneratorService {
     }
 
     const agentId = uuidv4();
+    const labels = trimLabelValues(params.labels ?? {});
     await this.agentRepo.insert({
       id: agentId,
       name: params.agentName,
@@ -88,9 +94,11 @@ export class ApiKeyGeneratorService {
       // recording ON for new agents).
       ...(params.autofixEnabled !== undefined ? { autofix_enabled: params.autofixEnabled } : {}),
       ...(params.recordMessages !== undefined ? { record_messages: params.recordMessages } : {}),
+      labels,
       is_active: true,
       tenant_id: tenantId,
     });
+    await this.tenantLabels.upsert(tenantId, labels);
 
     const rawKey = this.generateKey();
     const keyId = uuidv4();
@@ -105,7 +113,7 @@ export class ApiKeyGeneratorService {
       is_active: true,
     });
 
-    return { tenantId, agentId, apiKey: rawKey };
+    return { tenantId, agentId, apiKey: rawKey, labels };
   }
 
   async getKeyForAgent(

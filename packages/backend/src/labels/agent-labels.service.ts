@@ -1,0 +1,73 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import { trimLabelValues, type Labels } from 'manifest-shared';
+import { Agent } from '../entities/agent.entity';
+import { TenantLabelsService } from './tenant-labels.service';
+import { applyLabelChanges, keyLabelsError } from './key-labels';
+
+export interface BulkLabelsInput {
+  agents: string[];
+  set?: Labels;
+  unset?: string[];
+}
+
+/** Labels several keys at once (POST /api/v1/agent-labels/bulk). */
+@Injectable()
+export class AgentLabelsService {
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly tenantLabels: TenantLabelsService,
+  ) {}
+
+  /**
+   * Applies `set`, then `unset`, to every listed key of the tenant, in one
+   * transaction. One unknown key, or one key over 10 labels or breaking its
+   * restriction (C5), refuses the whole batch.
+   */
+  async bulkUpdate(tenantId: string | null, input: BulkLabelsInput): Promise<{ updated: number }> {
+    const set = input.set ? trimLabelValues(input.set) : undefined;
+    const unset = input.unset ?? [];
+    if (!set && unset.length === 0) {
+      throw new BadRequestException('Send "set", "unset" or both.');
+    }
+    const names = [...new Set(input.agents)];
+    if (!tenantId) throw new NotFoundException(`Key "${names[0]}" not found`);
+
+    return this.dataSource.transaction(async (manager) => {
+      const agents = await manager
+        .getRepository(Agent)
+        .createQueryBuilder('a')
+        .setLock('pessimistic_write')
+        .where('a.tenant_id = :tenantId', { tenantId })
+        .andWhere('a.name IN (:...names)', { names })
+        .andWhere('a.deleted_at IS NULL')
+        .andWhere('a.is_playground = false')
+        .getMany();
+      const found = new Set(agents.map((agent) => agent.name));
+      const missing = names.filter((name) => !found.has(name));
+      if (missing.length > 0) {
+        throw new NotFoundException(
+          `${missing.length === 1 ? 'Key' : 'Keys'} ${missing.map((n) => `"${n}"`).join(', ')} not found`,
+        );
+      }
+
+      const updates = agents.map((agent) => {
+        const labels = applyLabelChanges(agent.labels ?? {}, set, unset);
+        const error = keyLabelsError(agent.name, labels, agent.allowed_labels ?? {});
+        if (error) throw new BadRequestException(error);
+        return { id: agent.id, labels };
+      });
+
+      for (const { id, labels } of updates) {
+        await manager
+          .createQueryBuilder()
+          .update(Agent)
+          .set({ labels, updated_at: () => 'NOW()' })
+          .where('id = :id', { id })
+          .execute();
+      }
+      if (set) await this.tenantLabels.upsert(tenantId, set, manager);
+      return { updated: updates.length };
+    });
+  }
+}

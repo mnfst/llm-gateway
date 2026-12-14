@@ -39,13 +39,21 @@ describe('AgentKeyAuthGuard', () => {
   let mockCreateQueryBuilder: jest.Mock;
   let mockExecute: jest.Mock;
   let mockFindOne: jest.Mock;
-  let mockExistsBy: jest.Mock;
+  let mockGetRawOne: jest.Mock;
   let mockConfig: ConfigService;
 
   function buildMockRepo() {
     mockGetMany = jest.fn().mockResolvedValue([]);
+    // The cache-hit recheck: one query by primary key that reads the key's
+    // activity, current name and labels.
+    mockGetRawOne = jest
+      .fn()
+      .mockResolvedValue({ agent_name: 'test-agent', labels: {}, allowed_labels: {} });
     const mockSelectQb = {
       select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      innerJoin: jest.fn().mockReturnThis(),
+      getRawOne: mockGetRawOne,
       leftJoin: jest.fn().mockReturnThis(),
       leftJoinAndSelect: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
@@ -74,11 +82,9 @@ describe('AgentKeyAuthGuard', () => {
       return alias ? mockSelectQb : mockUpdateQb;
     });
     mockFindOne = jest.fn().mockResolvedValue(null);
-    mockExistsBy = jest.fn().mockResolvedValue(true);
     return {
       createQueryBuilder: mockCreateQueryBuilder,
       findOne: mockFindOne,
-      existsBy: mockExistsBy,
     } as never;
   }
 
@@ -196,6 +202,39 @@ describe('AgentKeyAuthGuard', () => {
       agentId: 'agent-1',
       agentName: 'test-agent',
       userId: 'user-1',
+      keyLabels: {},
+      allowedLabels: {},
+    });
+  });
+
+  it('reads the key labels and restriction on a cache miss', async () => {
+    const token = 'mnfst_labelled-key';
+    mockGetMany.mockResolvedValue([
+      {
+        id: 'key-l',
+        tenant_id: 'tenant-1',
+        agent_id: 'agent-1',
+        key_hash: hashKey(token),
+        expires_at: null,
+        agent: {
+          name: 'test-agent',
+          labels: { team: 'growth' },
+          allowed_labels: { project: ['demo'] },
+        },
+        tenant: { owner_user_id: 'user-1' },
+      },
+    ]);
+
+    const { ctx, req } = makeContext({ authorization: `Bearer ${token}` });
+    await guard.canActivate(ctx);
+
+    const qb = mockCreateQueryBuilder.mock.results.find((r) => r.value.getMany)!.value;
+    expect(qb.select).toHaveBeenCalledWith(
+      expect.arrayContaining(['a.labels', 'a.allowed_labels']),
+    );
+    expect(req.ingestionContext).toMatchObject({
+      keyLabels: { team: 'growth' },
+      allowedLabels: { project: ['demo'] },
     });
   });
 
@@ -222,6 +261,8 @@ describe('AgentKeyAuthGuard', () => {
       agentId: 'agent-2',
       agentName: 'test-agent-2',
       userId: 'user-2',
+      keyLabels: {},
+      allowedLabels: {},
     });
   });
 
@@ -268,11 +309,46 @@ describe('AgentKeyAuthGuard', () => {
     mockGetMany.mockClear();
     mockCreateQueryBuilder.mockClear();
 
-    const { ctx: ctx2 } = makeContext({ authorization: `Bearer ${token}` });
+    // The key was renamed and relabelled since it was cached (C15).
+    mockGetRawOne.mockResolvedValueOnce({
+      agent_name: 'renamed-agent',
+      labels: { team: 'data' },
+      allowed_labels: { project: ['demo'] },
+    });
+    const { ctx: ctx2, req: req2 } = makeContext({ authorization: `Bearer ${token}` });
     await guard.canActivate(ctx2);
 
-    expect(mockCreateQueryBuilder).not.toHaveBeenCalled();
-    expect(mockExistsBy).toHaveBeenCalledWith({ id: 'key-4', is_active: true });
+    // One query by primary key, and no prefix lookup or hash verification.
+    expect(mockGetMany).not.toHaveBeenCalled();
+    expect(mockCreateQueryBuilder).toHaveBeenCalledTimes(1);
+    expect(mockGetRawOne).toHaveBeenCalledTimes(1);
+    const qb = mockCreateQueryBuilder.mock.results[0]!.value;
+    expect(qb.where).toHaveBeenCalledWith('k.id = :id', { id: 'key-4' });
+    expect(qb.andWhere).toHaveBeenCalledWith('k.is_active = true');
+    expect(qb.andWhere).toHaveBeenCalledWith('a.deleted_at IS NULL');
+    expect(req2.ingestionContext).toEqual({
+      tenantId: 'tenant-1',
+      agentId: 'agent-1',
+      agentName: 'renamed-agent',
+      userId: 'user-1',
+      keyLabels: { team: 'data' },
+      allowedLabels: { project: ['demo'] },
+    });
+
+    // The cached entry is never mutated: a later hit reads the row again.
+    mockGetRawOne.mockResolvedValueOnce({
+      agent_name: 'test-agent',
+      labels: null,
+      allowed_labels: null,
+    });
+    const { ctx: ctx3, req: req3 } = makeContext({ authorization: `Bearer ${token}` });
+    await guard.canActivate(ctx3);
+    expect(req3.ingestionContext).toMatchObject({
+      agentName: 'test-agent',
+      keyLabels: {},
+      allowedLabels: {},
+    });
+    expect(req2.ingestionContext).not.toBe(req3.ingestionContext);
   });
 
   it('rejects a cached key deactivated by another replica', async () => {
@@ -292,7 +368,7 @@ describe('AgentKeyAuthGuard', () => {
     const { ctx: first } = makeContext({ authorization: `Bearer ${token}` });
     await expect(guard.canActivate(first)).resolves.toBe(true);
 
-    mockExistsBy.mockResolvedValue(false);
+    mockGetRawOne.mockResolvedValue(undefined);
     const { ctx: afterRevocation } = makeContext({ authorization: `Bearer ${token}` });
     await expect(guard.canActivate(afterRevocation)).rejects.toThrow('Invalid API key');
 
@@ -317,13 +393,13 @@ describe('AgentKeyAuthGuard', () => {
     const { ctx: first } = makeContext({ authorization: `Bearer ${token}` });
     await expect(guard.canActivate(first)).resolves.toBe(true);
 
-    mockExistsBy.mockRejectedValueOnce(new Error('database unavailable'));
+    mockGetRawOne.mockRejectedValueOnce(new Error('database unavailable'));
     const { ctx: duringOutage } = makeContext({ authorization: `Bearer ${token}` });
     await expect(guard.canActivate(duringOutage)).rejects.toThrow(UnauthorizedException);
     await expect(guard.canActivate(duringOutage)).resolves.toBe(true);
 
     expect(mockGetMany).toHaveBeenCalledTimes(1);
-    expect(mockExistsBy).toHaveBeenCalledTimes(2);
+    expect(mockGetRawOne).toHaveBeenCalledTimes(2);
   });
 
   it('stops authenticating from cache once the key own expiry passes within the cache TTL', async () => {
@@ -431,6 +507,8 @@ describe('AgentKeyAuthGuard', () => {
         agentId: 'dev-agent',
         agentName: 'demo-agent',
         userId: 'dev-user',
+        keyLabels: {},
+        allowedLabels: {},
       });
       expect(mockFindOne).toHaveBeenCalledWith({
         where: { is_active: true },
@@ -454,6 +532,8 @@ describe('AgentKeyAuthGuard', () => {
         agentId: 'dev-agent',
         agentName: 'demo-agent',
         userId: 'dev-user',
+        keyLabels: {},
+        allowedLabels: {},
       });
     });
 

@@ -29,6 +29,7 @@ import { ModelsDevReasoningCatalog } from './reasoning-model-catalog';
 import { CodexSessionAffinity } from './codex-session-affinity';
 import { ProxyExceptionFilter } from './proxy-exception.filter';
 import { AttemptRecordingService } from './attempt-recording.service';
+import { LabelsModule } from '../../labels/labels.module';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { AttemptRecordingService } from './attempt-recording.service';
     HeaderTiersModule,
     BillingModule,
     AutofixModule,
+    LabelsModule,
   ],
   controllers: [ProxyController],
   providers: [

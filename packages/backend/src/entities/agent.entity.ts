@@ -2,6 +2,7 @@ import { Entity, Column, PrimaryColumn, ManyToOne, JoinColumn, OneToOne, Index }
 import { Tenant } from './tenant.entity';
 import { AgentApiKey } from './agent-api-key.entity';
 import { timestampType, timestampDefault } from '../common/utils/postgres-sql';
+import type { AllowedLabels, Labels } from 'manifest-shared';
 
 @Entity('agents')
 @Index(['tenant_id', 'name'], { unique: true, where: '"deleted_at" IS NULL' })
@@ -46,6 +47,17 @@ export class Agent {
   // from the agent list / switcher / counts and not user-creatable/renamable.
   @Column('boolean', { default: false })
   is_playground!: boolean;
+
+  /** Free `name: value` pairs copied onto every request the key sends. */
+  @Column('jsonb', { default: () => "'{}'::jsonb" })
+  labels!: Labels;
+
+  /**
+   * Restriction: a label name maps to the only values a request may carry for
+   * it. Stored from S2, enforced by the proxy from S6 (M205).
+   */
+  @Column('jsonb', { default: () => "'{}'::jsonb" })
+  allowed_labels!: AllowedLabels;
 
   @ManyToOne(() => Tenant, (t) => t.agents, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'tenant_id' })

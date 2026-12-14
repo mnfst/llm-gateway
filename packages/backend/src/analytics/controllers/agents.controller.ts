@@ -109,6 +109,7 @@ export class AgentsController {
         agentPlatform: body.agent_platform,
         autofixEnabled: body.autofix_enabled,
         recordMessages: body.record_messages,
+        labels: body.labels,
       });
     } catch (error) {
       if (error instanceof QueryFailedError && /unique|duplicate/i.test(error.message)) {
@@ -163,6 +164,7 @@ export class AgentsController {
         display_name: displayName,
         agent_category: body.agent_category ?? null,
         agent_platform: body.agent_platform ?? null,
+        labels: result.labels,
       },
       apiKey: result.apiKey,
     };
@@ -282,6 +284,16 @@ export class AgentsController {
       );
       if (body.agent_category !== undefined) result['agent_category'] = body.agent_category;
       if (body.agent_platform !== undefined) result['agent_platform'] = body.agent_platform;
+    }
+
+    if (body.labels !== undefined || body.allowed_labels !== undefined) {
+      const saved = await this.lifecycle.updateLabels(
+        ctx.tenantId,
+        body.name ? slugify(body.name)! : agentName,
+        { labels: body.labels, allowed_labels: body.allowed_labels },
+      );
+      result['labels'] = saved.labels;
+      result['allowed_labels'] = saved.allowed_labels;
     }
 
     await this.invalidateAgentListCache(ctx.tenantId);

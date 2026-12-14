@@ -44,6 +44,7 @@ import { RequestVolumeService } from './services/request-volume.service';
 import { BillingModule } from '../billing/billing.module';
 import { AutofixModule } from '../routing/autofix/autofix.module';
 import { AgentUsageDailyService } from './services/agent-usage-daily.service';
+import { LabelsModule } from '../labels/labels.module';
 
 @Module({
   imports: [
@@ -62,6 +63,7 @@ import { AgentUsageDailyService } from './services/agent-usage-daily.service';
       AgentModelParams,
     ]),
     OtlpModule,
+    LabelsModule,
     RoutingCoreModule,
     ModelPricesModule,
     BillingModule,

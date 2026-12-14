@@ -792,6 +792,8 @@ describe('TimeseriesQueriesService', () => {
             display_name: 'Bot One',
             agent_category: 'code',
             agent_platform: 'codex',
+            labels: { team: 'growth' },
+            allowed_labels: { project: ['demo'] },
             created_at: '2026-01-01',
           },
         ]),
@@ -839,6 +841,8 @@ describe('TimeseriesQueriesService', () => {
           display_name: 'Bot One',
           agent_category: 'code',
           agent_platform: 'codex',
+          labels: { team: 'growth' },
+          allowed_labels: { project: ['demo'] },
           message_count: 5,
           last_active: '2026-09-21T10:00:00.000Z',
           total_cost: 1.5,
@@ -910,6 +914,8 @@ describe('TimeseriesQueriesService', () => {
           display_name: 'Bot One',
           agent_category: null,
           agent_platform: null,
+          labels: {},
+          allowed_labels: {},
           message_count: 0,
           last_active: lastActive.toISOString(),
           total_cost: 0,
@@ -921,6 +927,8 @@ describe('TimeseriesQueriesService', () => {
           display_name: 'bot-2',
           agent_category: null,
           agent_platform: null,
+          labels: {},
+          allowed_labels: {},
           message_count: 0,
           last_active: '',
           total_cost: 0,
@@ -959,6 +967,8 @@ describe('TimeseriesQueriesService', () => {
       expect(result).toHaveLength(1);
       expect(result[0].agent_name).toBe('bot-1');
       expect(result[0].display_name).toBe('Bot One');
+      expect(result[0].labels).toEqual({});
+      expect(result[0].allowed_labels).toEqual({});
       expect(result[0].sparkline).toEqual([100, 200]);
       expect(result[0].total_cost).toBe(5.0);
       expect(result[0].total_tokens).toBe(1000);

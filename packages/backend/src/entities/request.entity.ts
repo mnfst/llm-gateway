@@ -2,7 +2,7 @@ import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
 import { timestampType } from '../common/utils/postgres-sql';
 import type { CallerAttribution } from '../routing/proxy/caller-classifier';
 import type { ProxyApiMode } from '../routing/proxy/proxy-types';
-import type { AutofixStatus } from 'manifest-shared';
+import type { AutofixStatus, Labels } from 'manifest-shared';
 
 /**
  * One request made by a caller to Manifest.
@@ -104,4 +104,12 @@ export class ManifestRequest {
 
   @Column('text', { nullable: true })
   feedback_details!: string | null;
+
+  /**
+   * The effective labels the request carried at ingress: the key's labels,
+   * overridden name by name by the x-manifest-labels header. Final once
+   * written; changing a key's labels never rewrites past requests.
+   */
+  @Column('jsonb', { default: () => "'{}'::jsonb" })
+  labels!: Labels;
 }

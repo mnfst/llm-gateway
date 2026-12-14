@@ -31,6 +31,7 @@ jest.mock('../../common/utils/crypto.util', () => {
 
 import { v4 as uuidv4 } from 'uuid';
 import { randomBytes } from 'crypto';
+import { TenantLabelsService } from '../../labels/tenant-labels.service';
 
 const mockedUuidv4 = uuidv4 as jest.Mock;
 const mockedRandomBytes = randomBytes as jest.Mock;
@@ -42,6 +43,7 @@ describe('API_KEY_PREFIX constant', () => {
 });
 
 describe('ApiKeyGeneratorService', () => {
+  const mockTenantLabelsUpsert = jest.fn().mockResolvedValue(undefined);
   let service: ApiKeyGeneratorService;
   let mockTenantFindOne: jest.Mock;
   let mockTenantInsert: jest.Mock;
@@ -106,6 +108,10 @@ describe('ApiKeyGeneratorService', () => {
             delete: mockKeyDelete,
             createQueryBuilder: jest.fn().mockReturnValue(mockKeyQb),
           },
+        },
+        {
+          provide: TenantLabelsService,
+          useValue: { upsert: mockTenantLabelsUpsert },
         },
         {
           provide: AgentKeyAuthGuard,
@@ -319,6 +325,29 @@ describe('ApiKeyGeneratorService', () => {
           display_name: null,
         }),
       );
+    });
+
+    it('stores trimmed labels on the new key and records the pairs', async () => {
+      mockTenantFindOne.mockResolvedValue(null);
+      mockTenantLabelsUpsert.mockClear();
+
+      const result = await service.onboardAgent({
+        ...defaultParams,
+        labels: { team: ' growth ' },
+      });
+
+      expect(mockAgentInsert).toHaveBeenCalledWith(
+        expect.objectContaining({ labels: { team: 'growth' } }),
+      );
+      expect(mockTenantLabelsUpsert).toHaveBeenCalledWith(result.tenantId, { team: 'growth' });
+      expect(result.labels).toEqual({ team: 'growth' });
+    });
+
+    it('creates a key with no labels by default', async () => {
+      mockTenantFindOne.mockResolvedValue(null);
+      const result = await service.onboardAgent(defaultParams);
+      expect(mockAgentInsert).toHaveBeenCalledWith(expect.objectContaining({ labels: {} }));
+      expect(result.labels).toEqual({});
     });
 
     it('should store displayName when provided', async () => {

@@ -1,9 +1,22 @@
-import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { Agent } from '../../entities/agent.entity';
 import { RoutingCacheService } from '../../routing/routing-core/routing-cache.service';
 import { AgentKeyAuthGuard } from '../../otlp/guards/agent-key-auth.guard';
+import {
+  trimAllowedLabelValues,
+  trimLabelValues,
+  type AllowedLabels,
+  type Labels,
+} from 'manifest-shared';
+import { TenantLabelsService } from '../../labels/tenant-labels.service';
+import { keyLabelsError } from '../../labels/key-labels';
 
 @Injectable()
 export class AgentLifecycleService {
@@ -13,6 +26,7 @@ export class AgentLifecycleService {
     private readonly dataSource: DataSource,
     private readonly routingCache: RoutingCacheService,
     private readonly otlpAuthGuard: AgentKeyAuthGuard,
+    private readonly tenantLabels: TenantLabelsService,
   ) {}
 
   async findAgentInfo(
@@ -23,6 +37,8 @@ export class AgentLifecycleService {
     display_name: string;
     agent_category: string | null;
     agent_platform: string | null;
+    labels: Labels;
+    allowed_labels: AllowedLabels;
   } | null> {
     const agent = await this.findAgentByTenant(tenantId, agentName);
     if (!agent) return null;
@@ -31,7 +47,42 @@ export class AgentLifecycleService {
       display_name: agent.display_name ?? agent.name,
       agent_category: agent.agent_category ?? null,
       agent_platform: agent.agent_platform ?? null,
+      labels: agent.labels ?? {},
+      allowed_labels: agent.allowed_labels ?? {},
     };
+  }
+
+  /**
+   * Replace a key's labels and/or restriction map. A label the key carries for
+   * a restricted name must be in that name's allowed list (C5), or nothing is
+   * saved. The new labels apply from the key's next request: the proxy guard
+   * reads them on every request (C15).
+   */
+  async updateLabels(
+    tenantId: string | null,
+    agentName: string,
+    fields: { labels?: Labels; allowed_labels?: AllowedLabels },
+  ): Promise<{ labels: Labels; allowed_labels: AllowedLabels }> {
+    const agent = await this.findAgentByTenant(tenantId, agentName);
+    if (!agent) throw new NotFoundException(`Agent "${agentName}" not found`);
+
+    const labels = fields.labels ? trimLabelValues(fields.labels) : (agent.labels ?? {});
+    const allowed = fields.allowed_labels
+      ? trimAllowedLabelValues(fields.allowed_labels)
+      : (agent.allowed_labels ?? {});
+    const error = keyLabelsError(agent.name, labels, allowed);
+    if (error) throw new BadRequestException(error);
+
+    await this.dataSource.transaction(async (manager) => {
+      await manager
+        .createQueryBuilder()
+        .update('agents')
+        .set({ labels, allowed_labels: allowed })
+        .where('id = :id', { id: agent.id })
+        .execute();
+      if (fields.labels) await this.tenantLabels.upsert(agent.tenant_id, labels, manager);
+    });
+    return { labels, allowed_labels: allowed };
   }
 
   async deleteAgent(tenantId: string | null, agentName: string): Promise<void> {

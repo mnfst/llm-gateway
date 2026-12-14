@@ -489,6 +489,8 @@ export class TimeseriesQueriesService {
         display_name: a.display_name ?? a.name,
         agent_category: a.agent_category ?? null,
         agent_platform: a.agent_platform ?? null,
+        labels: a.labels ?? {},
+        allowed_labels: a.allowed_labels ?? {},
         message_count: requestStats?.count ?? stats?.message_count ?? 0,
         last_active:
           [requestStats?.last_active, stats?.last_active].filter(Boolean).sort().at(-1) ||
@@ -543,6 +545,8 @@ export class TimeseriesQueriesService {
         display_name: agent.display_name ?? agent.name,
         agent_category: agent.agent_category ?? null,
         agent_platform: agent.agent_platform ?? null,
+        labels: agent.labels ?? {},
+        allowed_labels: agent.allowed_labels ?? {},
         message_count: usage?.message_count ?? 0,
         last_active: usage?.last_active || String(agent.created_at ?? ''),
         total_cost: usage?.total_cost ?? 0,

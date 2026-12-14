@@ -1,6 +1,11 @@
 import { Logger } from '@nestjs/common';
 import { classifyMessageError } from 'manifest-shared';
-import { getSeedConnections, seedAgentMessages, seedConnectionId } from './seed-messages';
+import {
+  getSeedConnections,
+  seedAgentMessages,
+  seedConnectionId,
+  seedRequestLabels,
+} from './seed-messages';
 
 function makeMockRepo() {
   return {
@@ -92,6 +97,36 @@ describe('seedAgentMessages', () => {
       expect(new Set(messages.map((message) => message.request_id))).toEqual(
         new Set(requests.map((request) => request.id)),
       );
+    });
+
+    it('labels requests and attempts: key labels, then 50% website, 30% mobile-app, 20% no project', async () => {
+      const requestRepo = makeMockRepo();
+
+      await seedAgentMessages(mockRepo as never, 'user-1', logger, undefined, requestRepo as never);
+
+      const messages = collectInsertedMessages(mockRepo);
+      const requests = collectInsertedMessages(requestRepo);
+      const byId = new Map(requests.map((request) => [request.id, request]));
+      for (const message of messages) {
+        expect(message.labels).toEqual(byId.get(message.request_id)!.labels);
+      }
+      const projects = requests.map(
+        (request) => (request.labels as Record<string, string>).project ?? null,
+      );
+      const share = (value: string | null) =>
+        projects.filter((project) => project === value).length / projects.length;
+      expect(share('website')).toBeCloseTo(0.5, 1);
+      expect(share('mobile-app')).toBeCloseTo(0.3, 1);
+      expect(share(null)).toBeCloseTo(0.2, 1);
+      for (const request of requests) {
+        expect(request.labels).toMatchObject({ team: 'growth', user: 'demo' });
+      }
+    });
+
+    it('seedRequestLabels follows the 5/3/2 split and copes without key labels', () => {
+      expect(seedRequestLabels(0)).toEqual({ project: 'website' });
+      expect(seedRequestLabels(5)).toEqual({ project: 'mobile-app' });
+      expect(seedRequestLabels(8, { team: 'x' })).toEqual({ team: 'x' });
     });
 
     it('seeds coherent ordered Attempt chains and Request outcomes', async () => {

@@ -1,13 +1,15 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { AgentLifecycleService } from './agent-lifecycle.service';
 import { Agent } from '../../entities/agent.entity';
 import { RoutingCacheService } from '../../routing/routing-core/routing-cache.service';
 import { AgentKeyAuthGuard } from '../../otlp/guards/agent-key-auth.guard';
+import { TenantLabelsService } from '../../labels/tenant-labels.service';
 
 describe('AgentLifecycleService', () => {
+  const mockTenantLabelsUpsert = jest.fn().mockResolvedValue(undefined);
   let service: AgentLifecycleService;
   let mockAgentGetOne: jest.Mock;
   let mockTransaction: jest.Mock;
@@ -54,6 +56,10 @@ describe('AgentLifecycleService', () => {
           useValue: { invalidateAgent: mockRoutingInvalidate },
         },
         {
+          provide: TenantLabelsService,
+          useValue: { upsert: mockTenantLabelsUpsert },
+        },
+        {
           provide: AgentKeyAuthGuard,
           useValue: { clearCache: mockOtlpClearCache },
         },
@@ -71,6 +77,8 @@ describe('AgentLifecycleService', () => {
         display_name: 'Bot One',
         agent_category: 'app',
         agent_platform: 'openai-sdk',
+        labels: { team: 'growth' },
+        allowed_labels: { project: ['demo'] },
       });
 
       const result = await service.findAgentInfo('user-1', 'bot-1');
@@ -79,6 +87,8 @@ describe('AgentLifecycleService', () => {
         display_name: 'Bot One',
         agent_category: 'app',
         agent_platform: 'openai-sdk',
+        labels: { team: 'growth' },
+        allowed_labels: { project: ['demo'] },
       });
     });
 
@@ -101,6 +111,80 @@ describe('AgentLifecycleService', () => {
       mockAgentGetOne.mockResolvedValueOnce(null);
       const result = await service.findAgentInfo('user-1', 'nonexistent');
       expect(result).toBeNull();
+    });
+  });
+
+  describe('updateLabels', () => {
+    let manager: { createQueryBuilder: jest.Mock };
+    let updateQb: Record<string, jest.Mock>;
+
+    beforeEach(() => {
+      mockTenantLabelsUpsert.mockClear();
+      updateQb = {
+        update: jest.fn().mockReturnThis(),
+        set: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        execute: jest.fn().mockResolvedValue({}),
+      };
+      manager = { createQueryBuilder: jest.fn().mockReturnValue(updateQb) };
+      mockTransaction.mockImplementation(async (cb: (m: unknown) => unknown) => cb(manager));
+    });
+
+    const agent = {
+      id: 'agent-id-1',
+      name: 'bot-1',
+      tenant_id: 'tenant-1',
+      labels: { team: 'growth' },
+      allowed_labels: { project: ['demo', 'other'] },
+    };
+
+    it('replaces the labels, trims values, keeps the restriction and records the pairs', async () => {
+      mockAgentGetOne.mockResolvedValueOnce(agent);
+      const saved = await service.updateLabels('tenant-1', 'bot-1', {
+        labels: { team: ' data ', project: 'demo' },
+      });
+      expect(saved).toEqual({
+        labels: { team: 'data', project: 'demo' },
+        allowed_labels: { project: ['demo', 'other'] },
+      });
+      expect(updateQb.set).toHaveBeenCalledWith({
+        labels: { team: 'data', project: 'demo' },
+        allowed_labels: { project: ['demo', 'other'] },
+      });
+      expect(updateQb.where).toHaveBeenCalledWith('id = :id', { id: 'agent-id-1' });
+      expect(mockTenantLabelsUpsert).toHaveBeenCalledWith(
+        'tenant-1',
+        { team: 'data', project: 'demo' },
+        manager,
+      );
+    });
+
+    it('saves a restriction alone without touching tenant labels', async () => {
+      mockAgentGetOne.mockResolvedValueOnce({ ...agent, labels: null, allowed_labels: null });
+      const saved = await service.updateLabels('tenant-1', 'bot-1', {
+        allowed_labels: { project: [' demo '] },
+      });
+      expect(saved).toEqual({ labels: {}, allowed_labels: { project: ['demo'] } });
+      expect(mockTenantLabelsUpsert).not.toHaveBeenCalled();
+    });
+
+    it('refuses a key label outside its allowed values (C5) and saves nothing', async () => {
+      mockAgentGetOne.mockResolvedValueOnce(agent);
+      await expect(
+        service.updateLabels('tenant-1', 'bot-1', { labels: { project: 'hack' } }),
+      ).rejects.toThrow(
+        new BadRequestException(
+          'Key "bot-1" carries project: hack, but it only allows demo, other for project.',
+        ),
+      );
+      expect(mockTransaction).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException for an unknown key', async () => {
+      mockAgentGetOne.mockResolvedValueOnce(null);
+      await expect(service.updateLabels('tenant-1', 'nope', { labels: {} })).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 
