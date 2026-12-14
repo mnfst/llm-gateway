@@ -5,6 +5,7 @@
  * for the OpenAI Responses API.
  */
 import { randomUUID } from 'crypto';
+import { resolveToolCallIndex } from 'manifest-shared';
 
 import { OpenAIMessage } from './proxy-types';
 
@@ -21,28 +22,8 @@ const DEFAULT_CUSTOM_TOOL_INPUT_SCHEMA = {
   additionalProperties: false,
 } as const;
 
-const ANTHROPIC_SERVER_TOOL_PREFIXES = [
-  'bash_',
-  'code_execution_',
-  'computer_',
-  'memory_',
-  'text_editor_',
-  'tool_search_tool_',
-  'web_fetch_',
-  'web_search_',
-] as const;
-
-const ANTHROPIC_SERVER_TOOL_TYPES = ['mcp_toolset'] as const;
-
 function isRecord(value: unknown): value is JsonRecord {
   return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
-function isAnthropicServerToolType(type: string): boolean {
-  return (
-    ANTHROPIC_SERVER_TOOL_TYPES.includes(type as (typeof ANTHROPIC_SERVER_TOOL_TYPES)[number]) ||
-    ANTHROPIC_SERVER_TOOL_PREFIXES.some((prefix) => type.startsWith(prefix))
-  );
 }
 
 function normalizeOpenAiFunctionSchema(schema: unknown): unknown {
@@ -139,7 +120,42 @@ function buildAssistantMessage(content: unknown): OpenAIMessage[] {
   return [message];
 }
 
-function buildUserMessages(content: unknown): OpenAIMessage[] {
+function splitToolResultContent(content: unknown): {
+  toolContent: string;
+  imageParts: JsonRecord[];
+} {
+  // Tool messages are text-only in chat_completions, so a nested image block
+  // would otherwise ride inside the stringified tool output as raw base64 —
+  // which downstream providers tokenize as TEXT at roughly 1.5 chars/token
+  // (a single screenshot becomes 100K+ input tokens). Pull images out for a
+  // follow-up user message and leave a short placeholder in the tool output.
+  if (!Array.isArray(content)) {
+    return { toolContent: safeJsonStringify(content), imageParts: [] };
+  }
+  const imageParts: JsonRecord[] = [];
+  const sanitized = content.map((block) => {
+    if (!isRecord(block) || block.type !== 'image') return block;
+    const part = imageBlockToImagePart(block);
+    if (!part) return block;
+    imageParts.push(part);
+    return { type: 'text', text: '[image attached below]' };
+  });
+  return { toolContent: safeJsonStringify(sanitized), imageParts };
+}
+
+function flushToolImages(messages: OpenAIMessage[], pendingToolImages: JsonRecord[]): void {
+  if (pendingToolImages.length === 0) return;
+  messages.push({
+    role: 'user',
+    content: [
+      { type: 'text', text: 'Images from the preceding tool result:' },
+      ...pendingToolImages,
+    ],
+  });
+  pendingToolImages.length = 0;
+}
+
+function buildUserMessages(content: unknown, pendingToolImages: JsonRecord[]): OpenAIMessage[] {
   // Walk Anthropic content blocks in input order and emit chat_completions
   // messages without reshuffling. Each `tool_result` becomes a standalone
   // `role: tool` message; intermediate text/image blocks accumulate into a
@@ -147,7 +163,10 @@ function buildUserMessages(content: unknown): OpenAIMessage[] {
   // the end of the turn. Preserves the relative order of tool_result blocks
   // vs. surrounding text in mixed-content user turns.
   if (typeof content === 'string') {
-    return content ? [{ role: 'user', content }] : [];
+    const messages: OpenAIMessage[] = [];
+    flushToolImages(messages, pendingToolImages);
+    if (content) messages.push({ role: 'user', content });
+    return messages;
   }
   if (!Array.isArray(content)) return [];
 
@@ -170,14 +189,18 @@ function buildUserMessages(content: unknown): OpenAIMessage[] {
     if (!isRecord(block)) continue;
     if (block.type === 'tool_result') {
       flushPendingUser();
+      const { toolContent, imageParts } = splitToolResultContent(block.content);
       messages.push({
         role: 'tool',
         tool_call_id: typeof block.tool_use_id === 'string' ? block.tool_use_id : 'unknown',
-        content: safeJsonStringify(block.content),
+        content: toolContent,
       });
+      pendingToolImages.push(...imageParts);
     } else if (block.type === 'text' && typeof block.text === 'string') {
+      flushToolImages(messages, pendingToolImages);
       pendingParts.push({ type: 'text', text: block.text });
     } else if (block.type === 'image') {
+      flushToolImages(messages, pendingToolImages);
       const part = imageBlockToImagePart(block);
       if (part) pendingParts.push(part);
     }
@@ -191,7 +214,19 @@ function buildUserMessages(content: unknown): OpenAIMessage[] {
 // and array length, nothing else. The Anthropic wire body is emitted by
 // `applyAnthropicMessagesMutations` directly from the inbound body, so this
 // translation can lose Anthropic-only tool fields (e.g. server-tool `type`
-// tags, omitted input_schema) without affecting upstream behavior.
+// tags, omitted input_schema) without affecting upstream behavior *when the
+// resolved provider is Anthropic*.
+//
+// But `chatBody.tools` is also the literal wire payload forwarded to
+// non-Anthropic providers reached via the chat-completions wire format (see
+// `ProviderClient.forward`'s `needsChatBody` path) — those providers never
+// see the native Anthropic body. Anthropic server tools (`web_search_*`,
+// `bash_*`, `computer_*`, etc.) have no `input_schema`, and some strict
+// chat-completions providers (e.g. MiniMax) reject any function tool whose
+// `parameters` field is missing entirely — even though the tool itself can't
+// run there regardless. Emitting the same safe empty-object schema used for
+// unrecognized tool types (issue #1897) keeps the request well-formed
+// without pretending the schema is meaningful (fixes #2754).
 function toChatTools(tools: unknown[]): JsonRecord[] {
   return tools.filter(isRecord).map((tool) => ({
     type: 'function',
@@ -200,9 +235,7 @@ function toChatTools(tools: unknown[]): JsonRecord[] {
       ...(typeof tool.description === 'string' && { description: tool.description }),
       ...(tool.input_schema !== undefined
         ? { parameters: normalizeOpenAiFunctionSchema(tool.input_schema) }
-        : typeof tool.type === 'string' &&
-            tool.type !== 'custom' &&
-            !isAnthropicServerToolType(tool.type)
+        : typeof tool.type === 'string' && tool.type !== 'custom'
           ? { parameters: DEFAULT_CUSTOM_TOOL_INPUT_SCHEMA }
           : {}),
     },
@@ -213,6 +246,7 @@ function toChatToolChoice(choice: unknown): unknown {
   if (!isRecord(choice)) return undefined;
   if (choice.type === 'auto') return 'auto';
   if (choice.type === 'any') return 'required';
+  if (choice.type === 'none') return 'none';
   if (choice.type === 'tool' && typeof choice.name === 'string') {
     return { type: 'function', function: { name: choice.name } };
   }
@@ -222,6 +256,7 @@ function toChatToolChoice(choice: unknown): unknown {
 /** Anthropic Messages request → chat_completions request (used for routing/forwarding). */
 export function messagesToChatCompletionsRequest(body: JsonRecord): JsonRecord {
   const messages: OpenAIMessage[] = [];
+  const pendingToolImages: JsonRecord[] = [];
 
   const systemText = systemToString(body.system);
   if (systemText) messages.push({ role: 'system', content: systemText });
@@ -230,12 +265,17 @@ export function messagesToChatCompletionsRequest(body: JsonRecord): JsonRecord {
   for (const item of inputMessages) {
     if (!isRecord(item)) continue;
     const role = item.role === 'assistant' ? 'assistant' : 'user';
-    messages.push(
-      ...(role === 'assistant'
-        ? buildAssistantMessage(item.content)
-        : buildUserMessages(item.content)),
-    );
+    if (role === 'assistant') {
+      flushToolImages(messages, pendingToolImages);
+      messages.push(...buildAssistantMessage(item.content));
+    } else {
+      messages.push(...buildUserMessages(item.content, pendingToolImages));
+    }
   }
+  // Anthropic combines consecutive user messages into one logical turn.
+  // Keep extracted images buffered across those message boundaries so all
+  // sibling tool results stay contiguous in the OpenAI-compatible request.
+  flushToolImages(messages, pendingToolImages);
 
   const chatBody: JsonRecord = { messages };
 
@@ -248,13 +288,28 @@ export function messagesToChatCompletionsRequest(body: JsonRecord): JsonRecord {
   if (body.stop_sequences !== undefined) chatBody.stop = body.stop_sequences;
   // Anthropic-native fields with no chat_completions analogue. Carried on
   // chatBody so toAnthropicRequest can forward them when the resolved
-  // provider is Anthropic; harmlessly ignored by other adapters.
+  // provider is Anthropic. Native OpenAI rejects `thinking` as an unknown
+  // parameter, so the forwarding boundary only preserves the lossless case:
+  // `thinking: {type: disabled}` becomes reasoning_effort `none` (and only on a
+  // model that reasons); every other thinking config is dropped and falls back
+  // to the provider's default reasoning (see applyAnthropicThinkingForOpenAi
+  // in provider-client).
   if (body.thinking !== undefined) chatBody.thinking = body.thinking;
   if (body.top_k !== undefined) chatBody.top_k = body.top_k;
 
   if (Array.isArray(body.tools)) chatBody.tools = toChatTools(body.tools);
   const toolChoice = toChatToolChoice(body.tool_choice);
   if (toolChoice !== undefined) chatBody.tool_choice = toolChoice;
+  // Anthropic carries the parallel switch on tool_choice; chat_completions has
+  // a top-level flag, which OpenAI rejects on a request without tools.
+  if (
+    isRecord(body.tool_choice) &&
+    body.tool_choice.disable_parallel_tool_use === true &&
+    Array.isArray(chatBody.tools) &&
+    chatBody.tools.length > 0
+  ) {
+    chatBody.parallel_tool_calls = false;
+  }
 
   return chatBody;
 }
@@ -263,9 +318,18 @@ const STOP_REASON_MAP: Record<string, string> = {
   stop: 'end_turn',
   length: 'max_tokens',
   tool_calls: 'tool_use',
+  // A provider safety filter cut the reply short; Anthropic reports its own
+  // policy stops as `refusal`, so clients don't treat it as a finished turn.
+  content_filter: 'refusal',
 };
 
-function toAnthropicStopReason(finishReason: unknown): string {
+function toAnthropicStopReason(finishReason: unknown, hasToolCalls: boolean): string {
+  // Some OpenAI-compatible providers finish a tool-calling turn with
+  // `stop` (or no reason at all); the client must still see `tool_use`
+  // or it treats the turn as finished and never runs the tools.
+  if (hasToolCalls && (finishReason === 'stop' || typeof finishReason !== 'string')) {
+    return 'tool_use';
+  }
   if (typeof finishReason !== 'string') return 'end_turn';
   return STOP_REASON_MAP[finishReason] ?? 'end_turn';
 }
@@ -312,11 +376,42 @@ function toAnthropicUsage(usage: unknown): JsonRecord {
 }
 
 function safeParseJson(value: unknown): unknown {
-  if (typeof value !== 'string') return value ?? {};
+  // Anthropic tool_use.input must be an object. A parsed array, number, or
+  // boolean is not one; null and undefined already collapse to {}.
+  if (typeof value !== 'string') return isRecord(value) ? value : {};
   try {
-    return JSON.parse(value);
+    // JSON.parse('null') and JSON.parse('[]') succeed, but Anthropic
+    // tool_use.input must be an object. A no-arg tool echoed as the string
+    // "null" would otherwise be forwarded as input: null and rejected.
+    const parsed: unknown = JSON.parse(value);
+    if (isRecord(parsed)) return parsed;
   } catch {
-    return {};
+    // Malformed arguments are an empty object, same as a missing payload.
+  }
+  return {};
+}
+
+type ToolArgsKind = 'pending' | 'object' | 'other';
+
+// Clients concatenate input_json_delta.partial_json and parse the result as
+// tool_use.input, which must be an object. After optional whitespace, only
+// '{' can grow into one. Hold every other prefix ("null", "[]", "true",
+// numbers, strings) and replace it when the block closes. The kind is decided
+// once, from the first non-whitespace character, so each delta is O(fragment).
+function classifyToolArgs(fragment: string): ToolArgsKind {
+  for (let i = 0; i < fragment.length; i++) {
+    const ch = fragment.charCodeAt(i);
+    if (ch === 0x20 || ch === 0x09 || ch === 0x0a || ch === 0x0d) continue;
+    return ch === 0x7b ? 'object' : 'other';
+  }
+  return 'pending';
+}
+
+function isJsonObjectText(text: string): boolean {
+  try {
+    return isRecord(JSON.parse(text));
+  } catch {
+    return false;
   }
 }
 
@@ -361,7 +456,10 @@ export function chatCompletionsResponseToMessages(body: JsonRecord, model: strin
     }
   }
 
-  const stopReason = toAnthropicStopReason(firstChoice.finish_reason);
+  const stopReason = toAnthropicStopReason(
+    firstChoice.finish_reason,
+    content.some((b) => b.type === 'tool_use'),
+  );
 
   return {
     id: typeof body.id === 'string' ? body.id : `msg_${randomUUID().replace(/-/g, '')}`,
@@ -387,12 +485,26 @@ interface StreamState {
   thinkingOpened: boolean;
   textIndex: number | null;
   textOpened: boolean;
-  toolCalls: Map<number, { id: string; index: number; argBuffer: string; opened: boolean }>;
+  toolCalls: Map<
+    number,
+    {
+      id: string;
+      upstreamId?: string;
+      index: number;
+      argBuffer: string;
+      argKind: ToolArgsKind;
+      opened: boolean;
+    }
+  >;
+  usedToolIds: Set<string>;
+  // Upstream index of the latest tool call delta, used to place deltas that carry no index.
+  latestToolCallIndex?: number;
   // Monotonic counter — block indices must keep increasing across the whole
   // stream, including across reopens of the same kind.
   nextBlockIndexCounter: number;
   finalUsage: JsonRecord | null;
   stopReason: string | null;
+  receivedDone: boolean;
   endedMessage: boolean;
 }
 
@@ -411,9 +523,11 @@ export function createMessagesStreamTransformer(model: string): MessagesStreamTr
     textIndex: null,
     textOpened: false,
     toolCalls: new Map(),
+    usedToolIds: new Set(),
     nextBlockIndexCounter: 0,
     finalUsage: null,
     stopReason: null,
+    receivedDone: false,
     endedMessage: false,
   };
 
@@ -430,7 +544,10 @@ function transformStreamChunk(chunk: string, state: StreamState): string | null 
   const events: string[] = [];
   for (const payload of extractDataPayloads(chunk)) {
     if (state.endedMessage) break;
-    if (payload === '[DONE]') continue;
+    if (payload === '[DONE]') {
+      state.receivedDone = true;
+      continue;
+    }
     const data = safeParse(payload);
     if (!data) continue;
 
@@ -499,7 +616,9 @@ function transformStreamChunk(chunk: string, state: StreamState): string | null 
 
     if (typeof delta.content === 'string' && delta.content.length > 0) {
       closeThinkingBlock(state, events);
-      closeOpenToolCalls(state, events);
+      const interrupted =
+        choice.finish_reason === 'length' || choice.finish_reason === 'content_filter';
+      if (closeOpenToolCalls(state, events, !interrupted)) return events.join('');
       if (!state.textOpened) {
         state.textIndex = nextBlockIndex(state);
         events.push(
@@ -525,22 +644,33 @@ function transformStreamChunk(chunk: string, state: StreamState): string | null 
       closeTextBlock(state, events);
       for (const call of delta.tool_calls) {
         if (!isRecord(call)) continue;
-        const callIndex = typeof call.index === 'number' ? call.index : 0;
+        const upstreamId = typeof call.id === 'string' && call.id !== '' ? call.id : undefined;
+        const latest =
+          state.latestToolCallIndex === undefined
+            ? undefined
+            : {
+                index: state.latestToolCallIndex,
+                id: state.toolCalls.get(state.latestToolCallIndex)?.upstreamId,
+              };
+        const callIndex = resolveToolCallIndex(call, latest);
+        state.latestToolCallIndex = callIndex;
+        const fn = isRecord(call.function) ? call.function : {};
         let entry = state.toolCalls.get(callIndex);
-        if (!entry) {
+        if (!entry?.opened) {
+          const requestedId = upstreamId ? sanitizeToolUseId(upstreamId) : undefined;
           entry = {
             id:
-              typeof call.id === 'string' && call.id !== ''
-                ? sanitizeToolUseId(call.id)
+              requestedId && !state.usedToolIds.has(requestedId)
+                ? requestedId
                 : `toolu_${randomUUID().replace(/-/g, '')}`,
+            upstreamId,
             index: nextBlockIndex(state),
             argBuffer: '',
-            opened: false,
+            argKind: 'pending',
+            opened: true,
           };
           state.toolCalls.set(callIndex, entry);
-        }
-        const fn = isRecord(call.function) ? call.function : {};
-        if (!entry.opened) {
+          state.usedToolIds.add(entry.id);
           events.push(
             formatMessagesEvent('content_block_start', {
               type: 'content_block_start',
@@ -553,23 +683,25 @@ function transformStreamChunk(chunk: string, state: StreamState): string | null 
               },
             }),
           );
-          entry.opened = true;
         }
         if (typeof fn.arguments === 'string' && fn.arguments.length > 0) {
+          if (entry.argKind === 'pending') entry.argKind = classifyToolArgs(fn.arguments);
           entry.argBuffer += fn.arguments;
-          events.push(
-            formatMessagesEvent('content_block_delta', {
-              type: 'content_block_delta',
-              index: entry.index,
-              delta: { type: 'input_json_delta', partial_json: fn.arguments },
-            }),
-          );
+          if (entry.argKind === 'object') {
+            events.push(
+              formatMessagesEvent('content_block_delta', {
+                type: 'content_block_delta',
+                index: entry.index,
+                delta: { type: 'input_json_delta', partial_json: fn.arguments },
+              }),
+            );
+          }
         }
       }
     }
 
     if (choice.finish_reason) {
-      state.stopReason = toAnthropicStopReason(choice.finish_reason);
+      state.stopReason = toAnthropicStopReason(choice.finish_reason, state.toolCalls.size > 0);
       if (isRecord(data.usage) && !state.finalUsage) {
         state.finalUsage = toAnthropicUsage(data.usage);
       }
@@ -616,9 +748,29 @@ function hasOpenToolCall(state: StreamState): boolean {
   return false;
 }
 
-function closeOpenToolCalls(state: StreamState, events: string[]): void {
+// Returns true when a finished tool call carried malformed arguments that were
+// already streamed to the client: they cannot be repaired, so the stream ends
+// with an error event instead of a block that clients cannot parse.
+function closeOpenToolCalls(state: StreamState, events: string[], validate: boolean): boolean {
   for (const entry of state.toolCalls.values()) {
     if (!entry.opened) continue;
+    if (validate && entry.argKind === 'object' && !isJsonObjectText(entry.argBuffer)) {
+      events.push(
+        buildStreamErrorEvent(state, {
+          message: 'Upstream provider sent malformed tool call arguments',
+        }),
+      );
+      return true;
+    }
+    if (entry.argKind === 'other') {
+      events.push(
+        formatMessagesEvent('content_block_delta', {
+          type: 'content_block_delta',
+          index: entry.index,
+          delta: { type: 'input_json_delta', partial_json: '{}' },
+        }),
+      );
+    }
     events.push(
       formatMessagesEvent('content_block_stop', {
         type: 'content_block_stop',
@@ -626,7 +778,9 @@ function closeOpenToolCalls(state: StreamState, events: string[]): void {
       }),
     );
     entry.opened = false;
+    entry.argBuffer = '';
   }
+  return false;
 }
 
 function buildMessageStartEvent(state: StreamState, data: JsonRecord): string {
@@ -678,13 +832,15 @@ function closeStream(state: StreamState): string[] {
 
   closeThinkingBlock(state, events);
   closeTextBlock(state, events);
-  closeOpenToolCalls(state, events);
+  const completed = state.stopReason !== null || state.receivedDone;
+  const interrupted = state.stopReason === 'max_tokens' || state.stopReason === 'refusal';
+  if (closeOpenToolCalls(state, events, completed && !interrupted)) return events;
 
   events.push(
     formatMessagesEvent('message_delta', {
       type: 'message_delta',
       delta: {
-        stop_reason: state.stopReason ?? 'end_turn',
+        stop_reason: state.stopReason ?? toAnthropicStopReason(undefined, state.toolCalls.size > 0),
         stop_sequence: null,
       },
       usage: state.finalUsage ?? toAnthropicUsage({}),

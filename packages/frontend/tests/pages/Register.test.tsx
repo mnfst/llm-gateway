@@ -2,12 +2,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@solidjs/testing-library';
 
 const mockSignUpEmail = vi.fn().mockResolvedValue({});
+const mockSignInSocial = vi.fn().mockResolvedValue({});
 const mockSendVerificationEmail = vi.fn().mockResolvedValue({});
 const mockSubscriptionUpgrade = vi.fn().mockResolvedValue({});
 const mockGetBillingStatus = vi.fn().mockResolvedValue({ enabled: false, plan: 'free' });
+const mockCheckIsSelfHosted = vi.fn().mockResolvedValue(false);
+const mockCheckSocialProviders = vi.fn().mockResolvedValue([]);
+const mockCheckSignupsEnabled = vi.fn().mockResolvedValue(true);
 const mockNavigate = vi.fn();
 const mockToastError = vi.fn();
 let mockLocationSearch = '';
+let mockSessionUser: { id: string; name: string; email: string } | null = null;
 let mockSearchParams: Record<string, string | undefined> = {};
 
 vi.mock('@solidjs/router', () => ({
@@ -29,10 +34,11 @@ vi.mock('@solidjs/meta', () => ({
 vi.mock('../../src/services/auth-client.js', () => ({
   authClient: {
     useSession: () => () => ({
-      data: { user: { id: 'u1', name: 'Test User', email: 'test@test.com' } },
+      data: mockSessionUser ? { user: mockSessionUser } : null,
       isPending: false,
     }),
     signUp: { email: (...args: unknown[]) => mockSignUpEmail(...args) },
+    signIn: { social: (...args: unknown[]) => mockSignInSocial(...args) },
     sendVerificationEmail: (...args: unknown[]) => mockSendVerificationEmail(...args),
     subscription: { upgrade: (...args: unknown[]) => mockSubscriptionUpgrade(...args) },
   },
@@ -51,7 +57,9 @@ vi.mock('../../src/services/toast-store.js', () => ({
 }));
 
 vi.mock('../../src/services/setup-status.js', () => ({
-  checkSocialProviders: vi.fn().mockResolvedValue([]),
+  checkSocialProviders: (...args: unknown[]) => mockCheckSocialProviders(...args),
+  checkIsSelfHosted: (...args: unknown[]) => mockCheckIsSelfHosted(...args),
+  checkSignupsEnabled: (...args: unknown[]) => mockCheckSignupsEnabled(...args),
 }));
 
 import Register from '../../src/pages/Register';
@@ -61,11 +69,47 @@ describe('Register', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockSignUpEmail.mockResolvedValue({});
+    mockSignInSocial.mockResolvedValue({});
     mockSubscriptionUpgrade.mockResolvedValue({});
     mockGetBillingStatus.mockResolvedValue({ enabled: false, plan: 'free' });
+    mockCheckIsSelfHosted.mockResolvedValue(false);
+    mockCheckSocialProviders.mockResolvedValue([]);
+    mockCheckSignupsEnabled.mockResolvedValue(true);
+    mockSessionUser = { id: 'u1', name: 'Test User', email: 'test@test.com' };
     mockLocationSearch = '';
     mockSearchParams = {};
     localStorage.clear();
+  });
+
+  it('replaces the form with a notice when sign-ups are closed', async () => {
+    mockCheckSignupsEnabled.mockResolvedValue(false);
+    mockLocationSearch = '?redirect=%2Fupgrade';
+    render(() => <Register />);
+    await vi.waitFor(() => {
+      expect(screen.getByText('Sign-ups are closed')).toBeDefined();
+    });
+    expect(screen.queryByText('Create account')).toBeNull();
+    expect(screen.getByText('Sign in').getAttribute('href')).toBe('/login?redirect=%2Fupgrade');
+  });
+
+  it('keeps the plan step reachable when sign-ups are closed', async () => {
+    mockCheckSignupsEnabled.mockResolvedValue(false);
+    mockSearchParams = { step: 'plan' };
+    render(() => <Register />);
+    await vi.waitFor(() => {
+      expect(screen.getByText('Choose your plan')).toBeDefined();
+    });
+    expect(screen.queryByText('Sign-ups are closed')).toBeNull();
+  });
+
+  it('shows the closed notice on the plan step to a signed-out visitor', async () => {
+    mockCheckSignupsEnabled.mockResolvedValue(false);
+    mockSearchParams = { step: 'plan' };
+    mockSessionUser = null;
+    render(() => <Register />);
+    await vi.waitFor(() => {
+      expect(screen.getByText('Sign-ups are closed')).toBeDefined();
+    });
   });
 
   it('renders create account heading', () => {
@@ -221,6 +265,76 @@ describe('Register', () => {
     locationSpy.mockRestore();
   });
 
+  it('routes self-hosted email signups through the discovery step', async () => {
+    mockCheckIsSelfHosted.mockResolvedValue(true);
+    mockSignUpEmail.mockResolvedValue({ error: null });
+    const { container } = render(() => <Register />);
+    // Let onMount resolve checkIsSelfHosted before submitting.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fireEvent.input(container.querySelector('input[type="text"]')!, { target: { value: 'Test' } });
+    fireEvent.input(container.querySelector('input[type="email"]')!, {
+      target: { value: 'test@test.com' },
+    });
+    fireEvent.input(container.querySelector('input[type="password"]')!, {
+      target: { value: 'pass123' },
+    });
+    fireEvent.submit(container.querySelector('form')!);
+    await vi.waitFor(() => {
+      expect(mockSignUpEmail).toHaveBeenCalledWith({
+        name: 'Test',
+        email: 'test@test.com',
+        password: 'pass123',
+        callbackURL: '/discovery?next=%2Fwelcome',
+      });
+    });
+  });
+
+  it('routes self-hosted social signups through the discovery step', async () => {
+    mockCheckIsSelfHosted.mockResolvedValue(true);
+    mockCheckSocialProviders.mockResolvedValue(['github']);
+    render(() => <Register />);
+
+    await fireEvent.click(await screen.findByText('Continue with GitHub'));
+
+    expect(mockSignInSocial).toHaveBeenCalledWith({
+      provider: 'github',
+      callbackURL: '/discovery?next=%2Fwelcome&signup=1',
+      errorCallbackURL: '/login?oauth=failed',
+    });
+  });
+
+  it('redirects self-hosted token signups to the discovery step', async () => {
+    const locationSpy = vi.spyOn(window, 'location', 'get').mockReturnValue({
+      ...window.location,
+      href: '',
+    });
+    const hrefSetter = vi.fn();
+    Object.defineProperty(window.location, 'href', { set: hrefSetter, configurable: true });
+
+    mockCheckIsSelfHosted.mockResolvedValue(true);
+    mockSignUpEmail.mockResolvedValue({
+      data: { token: 'tok', user: { id: 'u1' } },
+      error: null,
+    });
+    const { container } = render(() => <Register />);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fireEvent.input(container.querySelector('input[type="text"]')!, { target: { value: 'Test' } });
+    fireEvent.input(container.querySelector('input[type="email"]')!, {
+      target: { value: 'new@test.com' },
+    });
+    fireEvent.input(container.querySelector('input[type="password"]')!, {
+      target: { value: 'pass12345' },
+    });
+    fireEvent.submit(container.querySelector('form')!);
+    await vi.waitFor(() => {
+      expect(hrefSetter).toHaveBeenCalledWith('/discovery?next=%2Fwelcome');
+    });
+    // The pending marker lets the guards route Back presses to the form.
+    expect(localStorage.getItem('manifest_discovery_pending_u1')).toBe('/welcome');
+
+    locationSpy.mockRestore();
+  });
+
   it('redirects already-Pro users away from the plan step', async () => {
     mockSearchParams = { step: 'plan' };
     mockGetBillingStatus.mockResolvedValue({
@@ -254,8 +368,8 @@ describe('Register', () => {
 
     const freeCard = Array.from(
       container.querySelectorAll<HTMLButtonElement>('.plan-picker__card'),
-    ).find((card) => card.textContent?.includes('Free'));
-    if (!freeCard) throw new Error('Free plan card not found');
+    ).find((card) => card.textContent?.includes('Self-hosted'));
+    if (!freeCard) throw new Error('Self-hosted plan card not found');
     fireEvent.click(freeCard);
     fireEvent.click(container.querySelector('.plan-picker__cta')!);
 
@@ -464,7 +578,7 @@ describe('Register', () => {
     await vi.waitFor(() => {
       expect(screen.getByText('Choose your plan')).toBeDefined();
     });
-    expect(screen.getByText(/Manifest now offers Free and Pro plans/)).toBeDefined();
+    expect(screen.getByText(/Manifest Cloud is \$19\/month \+ tax\./)).toBeDefined();
   });
 
   it('shows "Create an account" title without context=login (email signup)', async () => {

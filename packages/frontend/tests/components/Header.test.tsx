@@ -185,7 +185,7 @@ describe('Header - GitHub star button', () => {
     });
     const link = container.querySelector('.header__github-star-btn') as HTMLAnchorElement;
     expect(link).toBeDefined();
-    expect(link.href).toContain('github.com/mnfst/manifest');
+    expect(link.href).toContain('github.com/mnfst/llm-gateway');
     expect(link.target).toBe('_blank');
     expect(link.rel).toBe('noopener noreferrer');
   });
@@ -345,43 +345,56 @@ describe('Header - docs link', () => {
   it('links agent routing pages to routing docs', () => {
     mockPathname = '/agents/my-agent/routing';
     const { container } = render(() => <Header />);
-    expect(docsHref(container)).toBe('https://manifest.build/docs/routing');
+    expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/llm-gateway/');
   });
 
   it('links the current Limits route to limits docs', () => {
     mockPathname = '/agents/my-agent/guardrails';
     const { container } = render(() => <Header />);
-    expect(docsHref(container)).toBe('https://manifest.build/docs/set-limits');
+    expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/observability/');
   });
 
   it('keeps the legacy Limits route mapped to limits docs', () => {
     mockPathname = '/agents/my-agent/limits';
     const { container } = render(() => <Header />);
-    expect(docsHref(container)).toBe('https://manifest.build/docs/set-limits');
+    expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/observability/');
   });
 
   it('links provider pages to matching provider docs', () => {
     mockPathname = '/providers/subscriptions';
     const subscriptions = render(() => <Header />);
     expect(docsHref(subscriptions.container)).toBe(
-      'https://manifest.build/docs/providers/subscription-based-providers',
+      'https://manifest.build/llm-gateway/docs/providers/subscription-based-providers/',
     );
 
     mockPathname = '/providers/byok';
     const byok = render(() => <Header />);
     expect(docsHref(byok.container)).toBe(
-      'https://manifest.build/docs/providers/api-key-providers',
+      'https://manifest.build/llm-gateway/docs/providers/api-key-providers/',
     );
 
     mockPathname = '/providers/local';
     const local = render(() => <Header />);
-    expect(docsHref(local.container)).toBe('https://manifest.build/docs/providers/local-models');
+    expect(docsHref(local.container)).toBe(
+      'https://manifest.build/llm-gateway/docs/providers/local-models/',
+    );
+  });
+
+  it.each([
+    ['/integrations/mcp', 'integrations/mcp'],
+    ['/integrations/mcp/', 'integrations/mcp'],
+    ['/integrations/cli', 'cli'],
+    ['/integrations/cli/', 'cli'],
+  ])('links %s to its documentation', (pathname, docsPath) => {
+    mockPathname = pathname;
+    const { container } = render(() => <Header />);
+    expect(docsHref(container)).toBe(`https://manifest.build/llm-gateway/docs/${docsPath}/`);
   });
 
   it('falls back to introduction docs for unmapped pages', () => {
     mockPathname = '/messages';
     const { container } = render(() => <Header />);
-    expect(docsHref(container)).toBe('https://manifest.build/docs/introduction');
+    expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/introduction/');
   });
 });
 
@@ -469,6 +482,13 @@ describe('Header - connection breadcrumb', () => {
 
     // label set → the secondary label text renders.
     expect(container.textContent).toContain('Default');
+
+    // The crumb reuses the agent breadcrumb classes so the phone breakpoint
+    // can hide the parent link and truncate the name instead of wrapping it.
+    expect(backLink!.classList.contains('header__breadcrumb-link')).toBe(true);
+    const current = container.querySelector('.header__breadcrumb-current');
+    expect(current?.textContent).toContain('OpenAI Default');
+    expect(current?.querySelector('.header__breadcrumb-label')?.textContent).toBe('Default');
   });
 
   it('renders the connection breadcrumb name without an icon or label when those are omitted', () => {

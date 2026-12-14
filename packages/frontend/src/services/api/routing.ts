@@ -7,6 +7,7 @@ import type {
   OutputModality,
 } from 'manifest-shared';
 import { BASE_URL, fetchJson, fetchMutate, parseErrorMessage, routingPath } from './core.js';
+import { onInvalidateAll } from './cache.js';
 
 export type { AuthType, ModelCapability, ModelModality, ModelRoute, ResponseMode, OutputModality };
 
@@ -109,6 +110,42 @@ export function renameProviderKey(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ newLabel, ...(authType && { authType }) }),
     },
+  );
+}
+
+/* -- Tenant-level connection management (no harness required) -- */
+
+export function disconnectConnection(provider: string, authType?: AuthType, label?: string) {
+  const params = new URLSearchParams();
+  if (authType) params.set('authType', authType);
+  if (label) params.set('label', label);
+  const qs = params.toString();
+  const base = `/providers/${encodeURIComponent(provider)}`;
+  return fetchMutate<{ ok: boolean; notifications: string[] }>(qs ? `${base}?${qs}` : base, {
+    method: 'DELETE',
+  });
+}
+
+export function renameConnection(
+  provider: string,
+  currentLabel: string,
+  newLabel: string,
+  authType?: AuthType,
+) {
+  return fetchMutate<{ id: string; label: string; priority: number }>(
+    `/providers/${encodeURIComponent(provider)}/keys/${encodeURIComponent(currentLabel)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newLabel, ...(authType && { authType }) }),
+    },
+  );
+}
+
+export function refreshConnectionModels(connectionId: string) {
+  return fetchMutate<{ ok: boolean }>(
+    `/providers/connections/${encodeURIComponent(connectionId)}/refresh-models`,
+    { method: 'POST' },
   );
 }
 
@@ -332,6 +369,8 @@ export interface AvailableModel {
   /** Per-request USD cost for per-request subscriptions (e.g. OpenCode Go). */
   cost_per_request?: number | null;
   context_window: number;
+  public_model_id?: string;
+  runtime_context_window?: number;
   capability_reasoning: boolean;
   capability_code: boolean;
   capabilities?: ModelCapability[];
@@ -433,12 +472,15 @@ export interface CustomProviderModel {
   input_price_per_million_tokens?: number;
   output_price_per_million_tokens?: number;
   context_window?: number;
+  runtime_context_window?: number;
   price_estimated?: boolean;
 }
 
 export interface CustomProviderData {
   id: string;
   name: string;
+  /** Public prefix of the provider's model ids (`<alias>/<model>`); null = internal id. */
+  alias: string | null;
   base_url: string;
   api_kind: CustomProviderApiKind;
   has_api_key: boolean;
@@ -453,6 +495,10 @@ export interface CustomProviderData {
 // SSE event (emitted by the backend on those mutations) does the same for other
 // already-open clients.
 const customProvidersCache = new Map<string, Promise<CustomProviderData[]>>();
+// Connecting a key or disconnecting a provider changes fields of this list
+// (`has_api_key`, …) without going through the custom-provider mutations, so
+// drop it with the shared GET cache on every mutation.
+onInvalidateAll(() => customProvidersCache.clear());
 
 export function invalidateCustomProvidersCache(agentName?: string): void {
   if (agentName === undefined) {
@@ -462,17 +508,21 @@ export function invalidateCustomProvidersCache(agentName?: string): void {
   customProvidersCache.delete(agentName);
 }
 
+function customProvidersPath(agentName: string, suffix = '') {
+  return agentName
+    ? routingPath(agentName, `custom-providers${suffix}`)
+    : `/providers/custom-providers${suffix}`;
+}
+
 export function getCustomProviders(agentName: string): Promise<CustomProviderData[]> {
   const cached = customProvidersCache.get(agentName);
   if (cached) return cached;
   // Opt out of the shared SWR cache (core.ts): this endpoint already has its own
   // module-scoped cache + invalidation (above), and double-caching would let a
   // stale SWR entry mask the invalidations this function manages.
-  const promise = fetchJson<CustomProviderData[]>(
-    routingPath(agentName, 'custom-providers'),
-    undefined,
-    { cache: false },
-  ).catch((err) => {
+  const promise = fetchJson<CustomProviderData[]>(customProvidersPath(agentName), undefined, {
+    cache: false,
+  }).catch((err) => {
     customProvidersCache.delete(agentName);
     throw err;
   });
@@ -484,6 +534,7 @@ export function createCustomProvider(
   agentName: string,
   data: {
     name: string;
+    alias?: string | null;
     base_url: string;
     api_kind?: CustomProviderApiKind;
     apiKey?: string;
@@ -491,7 +542,7 @@ export function createCustomProvider(
   },
 ) {
   invalidateCustomProvidersCache();
-  return fetchMutate<CustomProviderData>(routingPath(agentName, 'custom-providers'), {
+  return fetchMutate<CustomProviderData>(customProvidersPath(agentName), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
@@ -503,6 +554,7 @@ export function updateCustomProvider(
   id: string,
   data: {
     name?: string;
+    alias?: string | null;
     base_url?: string;
     api_kind?: CustomProviderApiKind;
     apiKey?: string;
@@ -511,7 +563,7 @@ export function updateCustomProvider(
 ) {
   invalidateCustomProvidersCache();
   return fetchMutate<CustomProviderData>(
-    routingPath(agentName, `custom-providers/${encodeURIComponent(id)}`),
+    customProvidersPath(agentName, `/${encodeURIComponent(id)}`),
     {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -526,12 +578,15 @@ export async function probeCustomProvider(
   apiKey?: string,
   api_kind?: CustomProviderApiKind,
   provider_name?: string,
+  // Edit-mode: forwarding the id lets the backend probe with the stored
+  // key (the form never has plaintext). See ProbeCustomProviderDto.
+  provider_id?: string,
 ) {
-  const res = await fetch(`${BASE_URL}${routingPath(agentName, 'custom-providers/probe')}`, {
+  const res = await fetch(`${BASE_URL}${customProvidersPath(agentName, '/probe')}`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ base_url, apiKey, api_kind, provider_name }),
+    body: JSON.stringify({ base_url, apiKey, api_kind, provider_name, provider_id }),
   });
   if (!res.ok) {
     const message = await parseErrorMessage(res);
@@ -545,7 +600,7 @@ export async function probeCustomProvider(
 export function deleteCustomProvider(agentName: string, id: string) {
   invalidateCustomProvidersCache();
   return fetchMutate<{ ok: boolean }>(
-    routingPath(agentName, `custom-providers/${encodeURIComponent(id)}`),
+    customProvidersPath(agentName, `/${encodeURIComponent(id)}`),
     { method: 'DELETE' },
   );
 }

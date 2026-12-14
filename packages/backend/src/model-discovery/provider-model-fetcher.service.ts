@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { DiscoveredModel, FetcherConfig, DEFAULT_CONTEXT_WINDOW } from './model-fetcher';
+import { parseModalities } from './model-capabilities';
 import {
   getManagedFreeLiteLlmModelsUrl,
   MANAGED_FREE_PROVIDER_CONFIGS,
@@ -14,14 +15,23 @@ import {
   COPILOT_PLUGIN_VERSION,
   buildClaudeCodeSubscriptionHeaders,
 } from '../common/constants/subscription-clients';
-import { normalizeMinimaxSubscriptionBaseUrl } from '../routing/provider-base-url';
+import {
+  normalizeMinimaxSubscriptionBaseUrl,
+  normalizeProviderBaseUrl,
+} from '../routing/provider-base-url';
 import { getQwenCompatibleBaseUrl, normalizeQwenCompatibleBaseUrl } from '../routing/qwen-region';
-import { getBedrockMantleBaseUrl, normalizeBedrockMantleBaseUrl } from '../routing/bedrock-region';
+import {
+  getBedrockControlPlaneBaseUrl,
+  getBedrockMantleBaseUrl,
+  normalizeBedrockMantleBaseUrl,
+} from '../routing/bedrock-region';
+import { getBedrockRuntimeSupportedEndpoints } from '../routing/bedrock-runtime-capabilities';
 import {
   getXiaomiTokenPlanBaseUrl,
   normalizeXiaomiTokenPlanBaseUrl,
 } from '../routing/xiaomi-region';
 import { getZaiCodingPlanBaseUrl, normalizeZaiCodingPlanBaseUrl } from '../routing/zai-region';
+import { MINIMAX_BASE_URLS } from '../routing/oauth/minimax/minimax-oauth-helpers';
 import { OpencodeGoCatalogService } from './opencode-go-catalog.service';
 import {
   buildKiroHeaders,
@@ -34,7 +44,6 @@ import {
   getSubscriptionKnownModels,
   META_MODEL_API_CONTEXT_WINDOW,
   META_MODEL_API_MODEL_BY_ID,
-  MODEL_MODALITIES,
   type ModelCapability,
   type ModelModality,
 } from 'manifest-shared';
@@ -55,6 +64,9 @@ const FIREWORKS_MODELS_URL = 'https://api.fireworks.ai/v1/accounts/fireworks/mod
 const HUGGING_FACE_MODELS_URL = 'https://router.huggingface.co/v1/models';
 const FIREWORKS_MODELS_PAGE_SIZE = 200;
 const FIREWORKS_MODELS_MAX_PAGES = 20;
+// Gemini's models.list defaults to 50 entries per page; 1000 is the maximum.
+const GEMINI_MODELS_PAGE_SIZE = 1000;
+const GEMINI_MODELS_MAX_PAGES = 20;
 const NOUS_PORTAL_MODELS_URL = 'https://inference-api.nousresearch.com/v1/models';
 const OPENCODE_GO_MODELS_URL = 'https://opencode.ai/zen/go/v1/models';
 const PIONEER_MODELS_URL = 'https://api.pioneer.ai/v1/models';
@@ -70,14 +82,21 @@ interface ModelParserConfig<T> {
   getId: (entry: T) => string;
   getDisplayName: (entry: T, id: string) => string;
   contextWindow?: number | ((entry: T) => number);
+  contextWindowSource?: (entry: T) => DiscoveredModel['contextWindowSource'];
   inputPricePerToken?: number | null;
   outputPricePerToken?: number | null;
   capabilityReasoning?: boolean;
   capabilityCode?: boolean | ((entry: T) => boolean);
-  inputModalities?: readonly ModelModality[];
-  outputModalities?: readonly ModelModality[];
+  inputModalities?: PerEntry<T, readonly ModelModality[] | undefined>;
+  outputModalities?: PerEntry<T, readonly ModelModality[] | undefined>;
   supportedEndpoints?: (entry: T) => readonly string[] | undefined;
   qualityScore?: number;
+}
+
+type PerEntry<T, V> = V | ((entry: T) => V);
+
+function resolvePerEntry<T, V>(value: PerEntry<T, V>, entry: T): V {
+  return typeof value === 'function' ? (value as (entry: T) => V)(entry) : value;
 }
 
 function createModelParser<T>(
@@ -92,12 +111,16 @@ function createModelParser<T>(
         const entry = m as T;
         const id = config.getId(entry);
         const ctxVal = config.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
+        const contextWindowSource = config.contextWindowSource?.(entry);
         const supportedEndpoints = config.supportedEndpoints?.(entry);
+        const inputModalities = resolvePerEntry(config.inputModalities, entry);
+        const outputModalities = resolvePerEntry(config.outputModalities, entry);
         return {
           id,
           displayName: config.getDisplayName(entry, id),
           provider,
           contextWindow: typeof ctxVal === 'function' ? ctxVal(entry) : ctxVal,
+          ...(contextWindowSource ? { contextWindowSource } : {}),
           inputPricePerToken: config.inputPricePerToken ?? null,
           outputPricePerToken: config.outputPricePerToken ?? null,
           capabilityReasoning: config.capabilityReasoning ?? false,
@@ -105,8 +128,8 @@ function createModelParser<T>(
             typeof config.capabilityCode === 'function'
               ? config.capabilityCode(entry)
               : (config.capabilityCode ?? false),
-          ...(config.inputModalities ? { inputModalities: config.inputModalities } : {}),
-          ...(config.outputModalities ? { outputModalities: config.outputModalities } : {}),
+          ...(inputModalities ? { inputModalities } : {}),
+          ...(outputModalities ? { outputModalities } : {}),
           ...(supportedEndpoints && supportedEndpoints.length > 0 ? { supportedEndpoints } : {}),
           qualityScore: config.qualityScore ?? 3,
         };
@@ -127,6 +150,9 @@ interface OpenAIModelEntry {
   object?: string;
   owned_by?: string;
   supported_endpoints?: unknown;
+  /** Non-standard, but sent by some OpenAI-compatible providers (e.g. Groq). */
+  input_modalities?: unknown;
+  output_modalities?: unknown;
 }
 
 interface PioneerModelEntry extends OpenAIModelEntry {
@@ -174,6 +200,29 @@ const parseOpenAI = createModelParser<OpenAIModelEntry>({
   filter: (entry) => typeof entry.id === 'string' && entry.id.length > 0,
   getId: (entry) => entry.id,
   getDisplayName: (_entry, id) => id,
+  inputModalities: (entry) => parseModalities(entry.input_modalities),
+  outputModalities: (entry) => parseModalities(entry.output_modalities),
+});
+
+interface BedrockInferenceProfileEntry {
+  inferenceProfileId: string;
+  status: string;
+}
+
+/**
+ * CRIS profiles Bedrock Runtime serves (catalogued or verified Claude): exactly
+ * those with at least one supported Manifest endpoint.
+ */
+const isBedrockRuntimeProfile = (id: string): boolean =>
+  getBedrockRuntimeSupportedEndpoints(id).length > 0;
+
+/** Active CRIS profiles from `ListInferenceProfiles` that Bedrock Runtime serves. */
+const parseBedrockCrisProfiles = createModelParser<BedrockInferenceProfileEntry>({
+  arrayKey: 'inferenceProfileSummaries',
+  filter: (entry) => entry.status === 'ACTIVE' && isBedrockRuntimeProfile(entry.inferenceProfileId),
+  getId: (entry) => entry.inferenceProfileId,
+  getDisplayName: (_entry, id) => id,
+  supportedEndpoints: (entry) => getBedrockRuntimeSupportedEndpoints(entry.inferenceProfileId),
 });
 
 /** Keep only the configured model family and prefer LiteLLM's vendor-prefixed ID. */
@@ -213,18 +262,6 @@ function perMillionToPerToken(value: number | null | undefined): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
     ? value / 1_000_000
     : null;
-}
-
-function parseModalities(value: unknown): readonly ModelModality[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const allowed = new Set<ModelModality>(['text', 'image', 'audio', 'video']);
-  const modalities: ModelModality[] = [];
-  for (const raw of value) {
-    if (typeof raw !== 'string') continue;
-    const modality = raw.toLowerCase() as ModelModality;
-    if (allowed.has(modality) && !modalities.includes(modality)) modalities.push(modality);
-  }
-  return modalities.length > 0 ? modalities : undefined;
 }
 
 function fastestLiveHuggingFaceProvider(value: unknown): HuggingFaceProviderEntry | undefined {
@@ -595,15 +632,6 @@ interface OpenRouterModelEntry {
   pricing?: { prompt?: string; completion?: string };
 }
 
-function normalizeOpenRouterModalities(
-  values: readonly string[] | undefined,
-): readonly ModelModality[] | undefined {
-  if (!values?.length) return undefined;
-  const upstreamModalities = new Set(values.map((value) => value.toLowerCase()));
-  const modalities = MODEL_MODALITIES.filter((modality) => upstreamModalities.has(modality));
-  return modalities.length > 0 ? modalities : undefined;
-}
-
 interface FireworksModelEntry {
   name: string;
   displayName?: string;
@@ -629,6 +657,10 @@ function parseOpenRouter(body: unknown, provider: string): DiscoveredModel[] {
     .filter((m: unknown) => {
       const entry = m as OpenRouterModelEntry;
       if (typeof entry.id !== 'string') return false;
+      // `:batch` variants are only served through OpenRouter's async Batch API,
+      // never through the synchronous chat completions proxy — listing them
+      // advertises models that are guaranteed to 404.
+      if (entry.id.endsWith(':batch')) return false;
       const output = entry.architecture?.output_modalities?.map((o) => o.toLowerCase());
       if (output && output.length > 0 && !output.every((o) => o === 'text')) {
         return false;
@@ -639,8 +671,8 @@ function parseOpenRouter(body: unknown, provider: string): DiscoveredModel[] {
       const entry = m as OpenRouterModelEntry;
       const prompt = entry.pricing?.prompt ? Number(entry.pricing.prompt) : null;
       const completion = entry.pricing?.completion ? Number(entry.pricing.completion) : null;
-      const inputModalities = normalizeOpenRouterModalities(entry.architecture?.input_modalities);
-      const outputModalities = normalizeOpenRouterModalities(entry.architecture?.output_modalities);
+      const inputModalities = parseModalities(entry.architecture?.input_modalities);
+      const outputModalities = parseModalities(entry.architecture?.output_modalities);
       return {
         id: entry.id,
         displayName: entry.name || entry.id,
@@ -736,6 +768,8 @@ const parseOpenaiSubscription = createModelParser<OpenAISubscriptionModelEntry>(
   getId: (entry) => entry.slug,
   getDisplayName: (entry, id) => entry.display_name || id,
   contextWindow: (entry) => entry.context_window ?? 200000,
+  contextWindowSource: (entry) =>
+    typeof entry.context_window === 'number' ? 'provider' : 'subscription_config',
   inputPricePerToken: 0,
   outputPricePerToken: 0,
   capabilityCode: true,
@@ -967,7 +1001,7 @@ export const PROVIDER_CONFIGS: Record<string, FetcherConfig> = {
     parse: parseOpenAI,
   },
   minimax: {
-    endpoint: 'https://api.minimaxi.chat/v1/models',
+    endpoint: `${MINIMAX_BASE_URLS.global}/v1/models`,
     buildHeaders: bearerHeaders,
     parse: parseOpenAI,
   },
@@ -1078,6 +1112,11 @@ const OPENCODE_GO_CONTEXT_WINDOW = 200000;
 
 export interface ProviderModelFetchOptions {
   forceRefresh?: boolean;
+  /**
+   * Bedrock only: the connection's last discovered models. Their CRIS profiles
+   * are kept when the control plane can't be reached.
+   */
+  previousModels?: readonly DiscoveredModel[];
 }
 
 @Injectable()
@@ -1141,7 +1180,15 @@ export class ProviderModelFetcherService {
     }
 
     let url = typeof config.endpoint === 'function' ? config.endpoint(apiKey) : config.endpoint;
-    if (endpointOverride && configKey === 'minimax-subscription') {
+    if (configKey === 'gemini') {
+      return this.fetchGeminiModels(url, config, apiKey, providerId);
+    }
+    if (endpointOverride && configKey === 'minimax') {
+      const minimaxBaseUrl = normalizeProviderBaseUrl(endpointOverride);
+      if (minimaxBaseUrl === MINIMAX_BASE_URLS.global || minimaxBaseUrl === MINIMAX_BASE_URLS.cn) {
+        url = `${minimaxBaseUrl}/v1/models`;
+      }
+    } else if (endpointOverride && configKey === 'minimax-subscription') {
       const minimaxBaseUrl = normalizeMinimaxSubscriptionBaseUrl(endpointOverride);
       if (minimaxBaseUrl) {
         url = `${minimaxBaseUrl}/models?limit=100`;
@@ -1180,6 +1227,33 @@ export class ProviderModelFetcherService {
 
     const headers = config.buildHeaders(apiKey, authType);
 
+    if (configKey === 'bedrock') {
+      // Mantle lists no CRIS profiles, so they come from the control plane of
+      // the same region (the Mantle host is `bedrock-mantle.<region>.api.aws`).
+      const region = new URL(url).hostname.split('.')[1];
+      const [mantleModels, crisProfiles] = await Promise.all([
+        this.fetchModelList(url, headers, config, apiKey, providerId, configKey),
+        this.fetchBedrockCrisProfiles(apiKey, region, providerId, options?.previousModels ?? []),
+      ]);
+      // Mantle stays the primary source: when it returns nothing, discovery
+      // falls back to models.dev or the cache as before, instead of keeping
+      // only CRIS profiles.
+      if (mantleModels.length === 0) return [];
+      const mantleIds = new Set(mantleModels.map((model) => model.id));
+      return [...mantleModels, ...crisProfiles.filter((profile) => !mantleIds.has(profile.id))];
+    }
+
+    return this.fetchModelList(url, headers, config, apiKey, providerId, configKey);
+  }
+
+  private async fetchModelList(
+    url: string,
+    headers: Record<string, string>,
+    config: FetcherConfig,
+    apiKey: string,
+    providerId: string,
+    configKey: string,
+  ): Promise<DiscoveredModel[]> {
     try {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
@@ -1203,6 +1277,43 @@ export class ProviderModelFetcherService {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.warn(`Failed to fetch models from ${providerId}: ${message}`);
       return [];
+    }
+  }
+
+  /**
+   * Catalogued and Claude CRIS profiles offered in the connection's region. If
+   * the control plane can't be reached, the profiles from the last discovery
+   * are kept.
+   */
+  private async fetchBedrockCrisProfiles(
+    apiKey: string,
+    region: string,
+    providerId: string,
+    previousModels: readonly DiscoveredModel[],
+  ): Promise<DiscoveredModel[]> {
+    const url =
+      `${getBedrockControlPlaneBaseUrl(region)}/inference-profiles` +
+      '?type=SYSTEM_DEFINED&maxResults=1000';
+    try {
+      const res = await fetch(url, {
+        headers: bearerHeaders(apiKey),
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = (await res.json()) as { nextToken?: string };
+      if (body.nextToken) {
+        this.logger.warn(
+          'Bedrock listed more than 1000 inference profiles; only the first 1000 were checked',
+        );
+      }
+      return parseBedrockCrisProfiles(body, providerId);
+    } catch (err) {
+      const kept = previousModels.filter((model) => isBedrockRuntimeProfile(model.id));
+      this.logger.warn(
+        `Could not list Bedrock inference profiles (${String(err)}); ` +
+          `kept ${kept.length} from the last discovery`,
+      );
+      return kept;
     }
   }
 
@@ -1260,6 +1371,69 @@ export class ProviderModelFetcherService {
       this.logger.warn(`Failed to fetch models from ${providerId}: ${message}`);
       return [];
     }
+  }
+
+  private async fetchGeminiModels(
+    baseUrl: string,
+    config: FetcherConfig,
+    apiKey: string,
+    providerId: string,
+  ): Promise<DiscoveredModel[]> {
+    const headers = config.buildHeaders(apiKey);
+    // Collect raw entries from every page and parse them once, so the
+    // alias/versioned-variant deduplication in parseGemini sees the full list.
+    const entries: unknown[] = [];
+    let pageToken: string | undefined;
+    let pageCount = 0;
+    const seenPageTokens = new Set<string>();
+
+    try {
+      do {
+        if (pageToken) {
+          if (seenPageTokens.has(pageToken)) {
+            this.logger.warn(`Stopping Gemini model pagination after repeated token`);
+            break;
+          }
+          seenPageTokens.add(pageToken);
+        }
+
+        const url = new URL(baseUrl);
+        url.searchParams.set('pageSize', String(GEMINI_MODELS_PAGE_SIZE));
+        if (pageToken) url.searchParams.set('pageToken', pageToken);
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+        let res: Response;
+        try {
+          res = await fetch(url.toString(), { headers, signal: controller.signal });
+        } finally {
+          clearTimeout(timeout);
+        }
+        pageCount += 1;
+
+        if (!res.ok) {
+          this.logger.warn(`Provider ${providerId} returned ${res.status} from Gemini models API`);
+          break;
+        }
+
+        const body = (await res.json()) as { models?: unknown; nextPageToken?: unknown };
+        if (Array.isArray(body?.models)) entries.push(...body.models);
+        const nextPageToken = body?.nextPageToken;
+        pageToken =
+          typeof nextPageToken === 'string' && nextPageToken.length > 0 ? nextPageToken : undefined;
+        if (pageToken && pageCount >= GEMINI_MODELS_MAX_PAGES) {
+          this.logger.warn(
+            `Stopping Gemini model pagination after ${GEMINI_MODELS_MAX_PAGES} pages`,
+          );
+          pageToken = undefined;
+        }
+      } while (pageToken);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`Failed to fetch models from ${providerId}: ${message}`);
+    }
+
+    if (entries.length === 0) return [];
+    return filterNonChatModels(config.parse({ models: entries }, providerId), 'gemini');
   }
 
   private buildFireworksModelsUrl(pageToken?: string): string {

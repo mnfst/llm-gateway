@@ -90,3 +90,9 @@
   color: hsl(var(--muted-foreground));
   line-height: 1.4;
 }
+
+.notif-dropdown__text {
+  font-size: var(--font-size-sm);
+  /* Model ids are long and unbroken. */
+  overflow-wrap: anywhere;
+}

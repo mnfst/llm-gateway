@@ -4,12 +4,14 @@ import OpenClawSetup from './OpenClawSetup.jsx';
 import HermesSetup from './HermesSetup.jsx';
 import NanobotSetup from './NanobotSetup.jsx';
 import CraftAgentSetup from './CraftAgentSetup.jsx';
+import N8nSetup from './N8nSetup.jsx';
 import ClaudeCodeSetup from './ClaudeCodeSetup.jsx';
 import OpenCodeSetup from './OpenCodeSetup.jsx';
+import CodexSetup from './CodexSetup.jsx';
 import type { ToolkitId } from '../services/framework-snippets.js';
 
 type SetupTab = 'toolkits' | 'agents';
-type AgentId = 'openclaw' | 'hermes' | 'nanobot' | 'craft' | 'claude-code' | 'opencode';
+type AgentId = 'openclaw' | 'hermes' | 'nanobot' | 'craft' | 'claude-code' | 'opencode' | 'codex';
 
 interface Props {
   apiKey: string | null;
@@ -17,6 +19,7 @@ interface Props {
   baseUrl: string;
   hideFullKey?: boolean;
   platform?: string | null;
+  agentName?: string;
 }
 
 const PLATFORM_TO_TOOLKIT: Record<string, ToolkitId> = {
@@ -51,11 +54,15 @@ const SetupStepAddProvider: Component<Props> = (props) => {
               ? 'Connect your Nanobot agent to Manifest'
               : props.platform === 'craft'
                 ? 'Connect your Craft agent to Manifest'
-                : props.platform === 'claude-code'
-                  ? 'Connect Claude Code to Manifest'
-                  : props.platform === 'opencode'
-                    ? 'Connect OpenCode to Manifest'
-                    : 'Connect your agent to Manifest'}
+                : props.platform === 'n8n'
+                  ? 'Connect n8n to Manifest'
+                  : props.platform === 'claude-code'
+                    ? 'Connect Claude Code to Manifest'
+                    : props.platform === 'opencode'
+                      ? 'Connect OpenCode to Manifest'
+                      : props.platform === 'codex'
+                        ? 'Connect Codex to Manifest'
+                        : 'Connect your agent to Manifest'}
       </h3>
 
       {/* Platform-filtered mode: show only relevant content */}
@@ -73,11 +80,17 @@ const SetupStepAddProvider: Component<Props> = (props) => {
           <Match when={props.platform === 'craft'}>
             <CraftAgentSetup {...snippetProps()} />
           </Match>
+          <Match when={props.platform === 'n8n'}>
+            <N8nSetup {...snippetProps()} />
+          </Match>
           <Match when={props.platform === 'claude-code'}>
             <ClaudeCodeSetup {...snippetProps()} />
           </Match>
           <Match when={props.platform === 'opencode'}>
-            <OpenCodeSetup {...snippetProps()} />
+            <OpenCodeSetup {...snippetProps()} agentName={props.agentName} />
+          </Match>
+          <Match when={props.platform === 'codex'}>
+            <CodexSetup {...snippetProps()} />
           </Match>
           <Match when={toolkitId()}>
             <FrameworkSnippets
@@ -99,8 +112,7 @@ const SetupStepAddProvider: Component<Props> = (props) => {
       {/* Default / "other": show full tabbed UI */}
       <Show when={!isFiltered()}>
         <p class="setup-step__desc">
-          Point your agent at the Manifest endpoint using the model{' '}
-          <code class="setup-model-hint__code">auto</code>
+          Point your agent at the Manifest endpoint with the configuration below.
         </p>
 
         <div class="setup-segment" role="tablist" aria-label="Setup method">
@@ -157,7 +169,7 @@ const SetupStepAddProvider: Component<Props> = (props) => {
                 <img
                   src="/icons/hermes.svg"
                   alt=""
-                  class="panel__tab-icon"
+                  class="platform-icon panel__tab-icon"
                   width="16"
                   height="16"
                 />
@@ -221,6 +233,22 @@ const SetupStepAddProvider: Component<Props> = (props) => {
                 />
                 OpenCode
               </button>
+              <button
+                class="panel__tab"
+                classList={{ 'panel__tab--active': activeAgent() === 'codex' }}
+                onClick={() => setActiveAgent('codex')}
+                role="tab"
+                aria-selected={activeAgent() === 'codex'}
+              >
+                <img
+                  src="/icons/providers/codex.svg"
+                  alt=""
+                  class="panel__tab-icon"
+                  width="16"
+                  height="16"
+                />
+                Codex
+              </button>
             </div>
           </div>
 
@@ -241,7 +269,10 @@ const SetupStepAddProvider: Component<Props> = (props) => {
               <ClaudeCodeSetup {...snippetProps()} />
             </Match>
             <Match when={activeAgent() === 'opencode'}>
-              <OpenCodeSetup {...snippetProps()} />
+              <OpenCodeSetup {...snippetProps()} agentName={props.agentName} />
+            </Match>
+            <Match when={activeAgent() === 'codex'}>
+              <CodexSetup {...snippetProps()} />
             </Match>
           </Switch>
         </Show>

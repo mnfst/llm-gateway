@@ -60,7 +60,14 @@ const AgentDetail: ParentComponent = (props) => {
 
       <div class="entity-header">
         <Show when={agentPlatformIcon()}>
-          <img src={agentPlatformIcon()!} alt="" width="28" height="28" style="flex-shrink: 0;" />
+          <img
+            src={agentPlatformIcon()!}
+            alt=""
+            width="28"
+            height="28"
+            class="platform-icon"
+            style="flex-shrink: 0;"
+          />
         </Show>
         <h1 class="page-header__title entity-header__title">{agentDisplayName() ?? agentName()}</h1>
         <div class="entity-header__chips">

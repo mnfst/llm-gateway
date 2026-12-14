@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, screen, waitFor } from '@solidjs/testing-library';
-import { createResource, Suspense } from 'solid-js';
+import { createResource, createSignal, Suspense } from 'solid-js';
 
 vi.mock('../../src/components/ProviderIcon.js', () => ({
   providerIcon: () => null,
@@ -51,14 +51,13 @@ vi.mock('../../src/services/formatters.js', async (importOriginal) => ({
   customProviderColor: () => '#000',
 }));
 
-const { mockRefreshModels, mockRefreshProviderModels, mockToastSuccess, mockToastError } = vi.hoisted(
-  () => ({
+const { mockRefreshModels, mockRefreshProviderModels, mockToastSuccess, mockToastError } =
+  vi.hoisted(() => ({
     mockRefreshModels: vi.fn(),
     mockRefreshProviderModels: vi.fn(),
     mockToastSuccess: vi.fn(),
     mockToastError: vi.fn(),
-  }),
-);
+  }));
 
 vi.mock('../../src/services/api.js', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
@@ -74,6 +73,8 @@ vi.mock('../../src/services/toast-store.js', () => ({
 }));
 
 import ModelPickerModal from '../../src/components/ModelPickerModal';
+import { resetModelDeprecationsStore } from '../../src/services/model-deprecations-store.js';
+import { deprecation } from '../services/model-deprecation-fixtures.js';
 import type {
   AvailableModel,
   CustomProviderData,
@@ -170,6 +171,27 @@ describe('ModelPickerModal', () => {
       last_fetched_at: '2026-04-12T10:00:00Z',
       error: null,
     });
+  });
+
+  it('places Flash before M3 even when display labels sort in the opposite order', () => {
+    const models = ['MiniMax-M3', 'MiniMax-M3.1-Flash'].map((id) => ({
+      ...baseModels[0],
+      provider: 'minimax',
+      model_name: id,
+      display_name: id,
+    }));
+    const { container } = render(() => (
+      <ModelPickerModal
+        tierId="default"
+        models={models}
+        tiers={[]}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />
+    ));
+    const text = container.textContent!;
+    expect(text.indexOf('MiniMax-M3.1-Flash')).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf('MiniMax-M3.1-Flash')).toBeLessThan(text.lastIndexOf('MiniMax-M3'));
   });
 
   describe('automatic daily refresh', () => {
@@ -923,6 +945,48 @@ describe('ModelPickerModal', () => {
     expect(container.textContent).toContain('Runs on your machine');
   });
 
+  it('selects a saved local model when the connection has no key or discovery cache', async () => {
+    const provider = 'custom:local-llama';
+    const name = 'inkling-2-mini-local';
+    const modelName = `${provider}/${name}`;
+    const [models, setModels] = createSignal<AvailableModel[]>([]);
+    const onSelect = vi.fn();
+    render(() => (
+      <ModelPickerModal
+        tierId="default"
+        models={models()}
+        tiers={[]}
+        connectedProviders={[
+          {
+            id: 'llama-connection',
+            provider,
+            auth_type: 'local',
+            is_active: true,
+            has_api_key: false,
+            cached_model_count: 0,
+            connected_at: '2025-01-01',
+          },
+        ]}
+        onSelect={onSelect}
+        onClose={vi.fn()}
+      />
+    ));
+    setModels([
+      {
+        ...baseModels[0]!,
+        model_name: modelName,
+        provider,
+        provider_display_name: 'llama.cpp',
+        display_name: name,
+        auth_type: 'local',
+      },
+    ]);
+
+    const model = await screen.findByRole('button', { name: new RegExp(name) });
+    fireEvent.click(model);
+    expect(onSelect).toHaveBeenCalledWith('default', modelName, provider, 'local');
+  });
+
   it('renders the included per-request quota burn rate when present', () => {
     const gatewayProviders: RoutingProvider[] = [
       {
@@ -1448,5 +1512,121 @@ describe('ModelPickerModal', () => {
     ) as HTMLButtonElement;
     fireEvent.click(localTab);
     expect(localTab.getAttribute('aria-selected')).toBe('true');
+  });
+
+  describe('large catalogs', () => {
+    const manyModels: AvailableModel[] = Array.from({ length: 200 }, (_, i) => ({
+      ...baseModels[0]!,
+      model_name: `gpt-4o-${i}`,
+      display_name: `GPT-4o ${String(i).padStart(3, '0')}`,
+    }));
+
+    it('does not mount every model row when the catalog is large', () => {
+      const { container } = render(() => (
+        <ModelPickerModal
+          tierId="simple"
+          models={manyModels}
+          tiers={tiers}
+          connectedProviders={apiKeyOnly}
+          onSelect={vi.fn()}
+          onClose={vi.fn()}
+        />
+      ));
+
+      const rows = container.querySelectorAll('.routing-modal__model');
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.length).toBeLessThan(80);
+      expect(container.textContent).not.toContain('GPT-4o 199');
+    });
+
+    it('reveals a late model after the list is scrolled', () => {
+      const { container } = render(() => (
+        <ModelPickerModal
+          tierId="simple"
+          models={manyModels}
+          tiers={tiers}
+          connectedProviders={apiKeyOnly}
+          onSelect={vi.fn()}
+          onClose={vi.fn()}
+        />
+      ));
+      const list = container.querySelector('.routing-modal__list') as HTMLElement;
+      Object.defineProperty(list, 'scrollTop', { configurable: true, writable: true, value: 7800 });
+      fireEvent.scroll(list);
+
+      expect(container.textContent).toContain('GPT-4o 199');
+      expect(container.textContent).not.toContain('GPT-4o 000');
+    });
+
+    it('search still brings a late model into the window', () => {
+      const { container } = render(() => (
+        <ModelPickerModal
+          tierId="simple"
+          models={manyModels}
+          tiers={tiers}
+          connectedProviders={apiKeyOnly}
+          onSelect={vi.fn()}
+          onClose={vi.fn()}
+        />
+      ));
+      const search = container.querySelector('.routing-modal__search') as HTMLInputElement;
+      fireEvent.input(search, { target: { value: 'GPT-4o 199' } });
+
+      expect(container.textContent).toContain('GPT-4o 199');
+      expect(container.querySelectorAll('.routing-modal__model').length).toBe(1);
+    });
+
+    it('resets to the top of the filtered list after the user had scrolled', () => {
+      const { container } = render(() => (
+        <ModelPickerModal
+          tierId="simple"
+          models={manyModels}
+          tiers={tiers}
+          connectedProviders={apiKeyOnly}
+          onSelect={vi.fn()}
+          onClose={vi.fn()}
+        />
+      ));
+      const list = container.querySelector('.routing-modal__list') as HTMLElement;
+      Object.defineProperty(list, 'scrollTop', { configurable: true, writable: true, value: 7800 });
+      fireEvent.scroll(list);
+
+      expect(container.textContent).not.toContain('GPT-4o 000');
+
+      const search = container.querySelector('.routing-modal__search') as HTMLInputElement;
+      // Matches every row, so shrink-clamp cannot explain a jump back to the top.
+      fireEvent.input(search, { target: { value: 'GPT-4o' } });
+
+      expect(container.textContent).toContain('GPT-4o 000');
+      expect(container.textContent).not.toContain('GPT-4o 199');
+    });
+  });
+});
+
+describe('ModelPickerModal model deprecation tag', () => {
+  it('tags deprecated models without nesting a link inside the row button', () => {
+    resetModelDeprecationsStore({
+      items: [deprecation({ provider: 'openai', model: 'gpt-4o', level: 'deprecated' })],
+      routed: [],
+    });
+    const { container } = render(() => (
+      <ModelPickerModal
+        tierId="default"
+        models={baseModels}
+        tiers={[]}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />
+    ));
+
+    const tags = [
+      ...container.querySelectorAll('.routing-modal__model-left > .model-deprecation-tag'),
+    ];
+    expect(tags.map((tag) => tag.textContent)).toEqual([expect.stringContaining('Deprecated')]);
+    expect(tags[0]?.tagName).toBe('SPAN');
+    // beside the label, not inside its ellipsis, so a long name cannot clip it
+    expect(tags[0]?.closest('.routing-modal__model-label')).toBeNull();
+    expect(tags[0]?.closest('button')?.textContent).toContain('GPT-4o');
+    resetModelDeprecationsStore();
   });
 });

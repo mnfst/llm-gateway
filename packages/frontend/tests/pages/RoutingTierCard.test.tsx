@@ -151,6 +151,8 @@ vi.mock('../../src/components/FallbackList.js', () => ({
 }));
 
 import RoutingTierCard from '../../src/pages/RoutingTierCard';
+import { resetModelDeprecationsStore } from '../../src/services/model-deprecations-store.js';
+import { deprecation } from '../services/model-deprecation-fixtures.js';
 import type { ProviderParamSpecCatalog } from 'manifest-shared';
 import type { TierAssignment, AvailableModel, RoutingProvider } from '../../src/services/api';
 
@@ -1475,5 +1477,29 @@ describe('providerIdForModel route-provider attribution', () => {
         { thinking: { type: 'disabled' } },
       );
     });
+  });
+});
+
+describe('RoutingTierCard model deprecation tag', () => {
+  beforeEach(() => {
+    resetModelDeprecationsStore();
+  });
+
+  it('tags a deprecated primary model next to its name', () => {
+    resetModelDeprecationsStore({
+      items: [deprecation({ provider: 'openai', model: 'gpt-4o', level: 'retired' })],
+      routed: [],
+    });
+    const { container } = render(() => <RoutingTierCard {...makeProps()} />);
+
+    const tag = container.querySelector('.routing-card__override .model-deprecation-tag');
+    expect(tag?.textContent).toBe('Retired');
+    resetModelDeprecationsStore();
+  });
+
+  it('shows no tag when the primary model is not deprecated', () => {
+    const { container } = render(() => <RoutingTierCard {...makeProps()} />);
+
+    expect(container.querySelector('.model-deprecation-tag')).toBeNull();
   });
 });

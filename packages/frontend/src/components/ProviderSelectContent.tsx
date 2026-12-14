@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onMount, Show, type Component } from 'solid-js';
+import { createEffect, createMemo, createSignal, onMount, Show, type Component } from 'solid-js';
 import { normalizeProviderName } from 'manifest-shared';
 import { PROVIDERS, type ProviderDef } from '../services/providers.js';
 import {
@@ -39,6 +39,8 @@ const ProviderSelectContent: Component<ProviderSelectContentProps> = (props) => 
 
   const deepLink = props.providerDeepLink;
   const deepLinkProv = deepLink ? PROVIDERS.find((p) => p.id === deepLink.providerId) : null;
+  const deepLinkLocalProvider =
+    deepLink?.authType === 'local' && deepLinkProv?.defaultLocalPort ? deepLinkProv : null;
   // A `custom:<id>` deep link can't resolve to a standard PROVIDERS entry; it
   // targets a custom provider whose editor we open directly (see onMount below).
   const deepLinkCustomId = deepLink?.providerId.startsWith('custom:')
@@ -68,7 +70,7 @@ const ProviderSelectContent: Component<ProviderSelectContentProps> = (props) => 
     });
   }
   const [selectedProvider, setSelectedProvider] = createSignal<string | null>(
-    deepLinkProv ? deepLinkProv.id : null,
+    deepLinkLocalProvider ? null : (deepLinkProv?.id ?? null),
   );
   const [selectedAuthType, setSelectedAuthType] = createSignal<AuthType>(
     deepLink?.authType ?? (deepLinkProv?.subscriptionOnly ? 'subscription' : 'api_key'),
@@ -78,10 +80,27 @@ const ProviderSelectContent: Component<ProviderSelectContentProps> = (props) => 
   const [editingCustomProvider, setEditingCustomProvider] = createSignal<CustomProviderData | null>(
     null,
   );
-  const [localServerProvider, setLocalServerProvider] = createSignal<ProviderDef | null>(null);
+  const [localServerProvider, setLocalServerProvider] = createSignal<ProviderDef | null>(
+    deepLinkLocalProvider,
+  );
   const [localServerEditData, setLocalServerEditData] = createSignal<
     CustomProviderData | undefined
   >(undefined);
+  const savedLocalServer = createMemo(() => {
+    const provider = localServerProvider();
+    if (!provider) return undefined;
+    return (
+      localServerEditData() ??
+      props.customProviders?.find(
+        (custom) => custom.name.toLowerCase() === provider.name.toLowerCase(),
+      )
+    );
+  });
+  const localServerDetail = () => {
+    const provider = localServerProvider();
+    if (!provider || showCustomForm() || editingCustomProvider()) return undefined;
+    return { provider, editData: savedLocalServer() };
+  };
   const [busy, setBusy] = createSignal(false);
   const [keyInput, setKeyInput] = createSignal('');
   const [editing, setEditing] = createSignal(false);
@@ -257,24 +276,25 @@ const ProviderSelectContent: Component<ProviderSelectContentProps> = (props) => 
 
   return (
     <>
-      {/* -- Local Server Detail View (LM Studio) -- */}
-      <Show when={localServerProvider() && !showCustomForm() && !editingCustomProvider()}>
-        <div class="provider-modal__view provider-modal__view--from-right">
-          <LocalServerDetailView
-            agentName={props.agentName}
-            provider={localServerProvider()!}
-            editData={localServerEditData()}
-            onConnected={() => {
-              completeToList();
-              props.onUpdate();
-            }}
-            onBack={goBack}
-            onOpenCustomForm={() => {
-              setLocalServerProvider(null);
-              openCustomForm();
-            }}
-          />
-        </div>
+      <Show keyed when={localServerDetail()}>
+        {({ provider, editData }) => (
+          <div class="provider-modal__view provider-modal__view--from-right">
+            <LocalServerDetailView
+              agentName={props.agentName}
+              provider={provider}
+              editData={editData}
+              onConnected={() => {
+                goBack();
+                props.onUpdate();
+              }}
+              onBack={goBack}
+              onOpenCustomForm={() => {
+                setLocalServerProvider(null);
+                openCustomForm();
+              }}
+            />
+          </div>
+        )}
       </Show>
 
       {/* -- Custom Provider Form View (create or edit) -- */}

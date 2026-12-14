@@ -18,19 +18,22 @@
 #   bash install.sh --dry-run        # print what would happen, do nothing
 #   bash install.sh --yes            # skip confirmation prompt (non-interactive)
 #
+# To install with anonymous usage telemetry off from the first start:
+#   MANIFEST_TELEMETRY_DISABLED=1 bash install.sh
+#
 # Re-running against an existing install directory resumes it: the compose
 # file and the generated secrets are left alone and the stack is brought
 # back up. Pass --upgrade to back up and replace only the managed Compose
 # file; `.env` and `docker-compose.override.yml` remain untouched.
 #
 # Review before running:
-#   curl -sSLO https://raw.githubusercontent.com/mnfst/manifest/main/docker/install.sh
+#   curl -sSLO https://raw.githubusercontent.com/mnfst/llm-gateway/main/docker/install.sh
 #   less install.sh
 #   bash install.sh --dry-run
 #   bash install.sh
 #
 # If you trust the source, one-shot:
-#   bash <(curl -sSL https://raw.githubusercontent.com/mnfst/manifest/main/docker/install.sh)
+#   bash <(curl -sSL https://raw.githubusercontent.com/mnfst/llm-gateway/main/docker/install.sh)
 
 set -euo pipefail
 
@@ -39,7 +42,7 @@ set -euo pipefail
 # or a local HTTP server hosting a pre-release copy (this is how the
 # Docker smoke CI exercises the script end-to-end against the branch
 # under test, not the published files on GitHub).
-REPO_RAW="${MANIFEST_INSTALLER_SOURCE:-https://raw.githubusercontent.com/mnfst/manifest/main/docker}"
+REPO_RAW="${MANIFEST_INSTALLER_SOURCE:-https://raw.githubusercontent.com/mnfst/llm-gateway/main/docker}"
 # Default to $HOME/manifest so running the one-liner from inside another
 # project (a git worktree, a dotfiles checkout, etc.) doesn't silently
 # litter that directory with `./manifest/`.
@@ -301,6 +304,9 @@ else
   if [[ "$DRY_RUN" -eq 1 ]]; then
     printf '    \033[2m$ replace "BETTER_AUTH_SECRET=" → "BETTER_AUTH_SECRET=<generated>" in %s\033[0m\n' "$ENV_PATH"
     printf '    \033[2m$ replace "# MANIFEST_ENCRYPTION_KEY=" → "MANIFEST_ENCRYPTION_KEY=<generated>" in %s\033[0m\n' "$ENV_PATH"
+    if [[ "${MANIFEST_TELEMETRY_DISABLED:-0}" == "1" ]]; then
+      printf '    \033[2m$ replace "# MANIFEST_TELEMETRY_DISABLED=1" → "MANIFEST_TELEMETRY_DISABLED=1" in %s\033[0m\n' "$ENV_PATH"
+    fi
   else
     if ! grep -qE '^BETTER_AUTH_SECRET=$' "$ENV_PATH"; then
       die "Expected empty BETTER_AUTH_SECRET= line not found in $ENV_PATH — refusing to proceed."
@@ -316,6 +322,12 @@ else
         new_content+="BETTER_AUTH_SECRET=$SECRET"$'\n'
       elif [[ "$line" == "# MANIFEST_ENCRYPTION_KEY=" ]]; then
         new_content+="MANIFEST_ENCRYPTION_KEY=$ENCRYPTION_KEY"$'\n'
+      elif [[ "$line" == "# MANIFEST_TELEMETRY_DISABLED=1" && "${MANIFEST_TELEMETRY_DISABLED:-0}" == "1" ]]; then
+        # The first telemetry report leaves about a minute after the stack
+        # starts, and this script starts it right after writing `.env`. So an
+        # opt-out exported in the shell is written here, where it also holds
+        # for later restarts.
+        new_content+="MANIFEST_TELEMETRY_DISABLED=1"$'\n'
       else
         new_content+="$line"$'\n'
       fi

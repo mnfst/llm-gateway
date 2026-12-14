@@ -1,4 +1,4 @@
-import { HttpException } from '@nestjs/common';
+import { HttpException, Logger } from '@nestjs/common';
 import { FREE_PLAN_REQUESTS_PER_MONTH } from 'manifest-shared';
 import { ManifestError } from '../../../common/errors/manifest-error';
 import { ProxyController } from '../proxy.controller';
@@ -94,7 +94,10 @@ function makeDiscoveredModel(overrides: Partial<DiscoveredModel> = {}): Discover
   };
 }
 
-function makeInterruptedSseResponse(firstChunk: string): Response {
+function makeInterruptedSseResponse(
+  firstChunk: string,
+  options?: { onFirstChunk?: () => void; error?: Error },
+): Response {
   const encoder = new TextEncoder();
   let sentFirstChunk = false;
   const stream = new ReadableStream<Uint8Array>({
@@ -102,9 +105,10 @@ function makeInterruptedSseResponse(firstChunk: string): Response {
       if (!sentFirstChunk) {
         sentFirstChunk = true;
         controller.enqueue(encoder.encode(firstChunk));
+        options?.onFirstChunk?.();
         return;
       }
-      controller.error(new Error('mid-stream failure'));
+      controller.error(options?.error ?? new Error('mid-stream failure'));
     },
   });
   return new Response(stream, {
@@ -267,6 +271,13 @@ describe('ProxyController', () => {
         provider: 'custom:provider-1',
         authType: 'api_key',
       }),
+      makeDiscoveredModel({
+        id: 'custom:provider-2/alibaba/qwen-3-14b',
+        provider: 'custom:provider-2',
+        providerName: 'Vercel AI Gateway',
+        providerAlias: 'vercel-ai-gateway',
+        authType: 'api_key',
+      }),
       makeDiscoveredModel({ id: 'gpt-4o', provider: 'openai', authType: 'api_key' }),
     ]);
 
@@ -294,6 +305,12 @@ describe('ProxyController', () => {
           created: 0,
           owned_by: 'custom:provider-1',
         },
+        {
+          id: 'vercel-ai-gateway/alibaba/qwen-3-14b',
+          object: 'model',
+          created: 0,
+          owned_by: 'Vercel AI Gateway',
+        },
       ],
     });
   });
@@ -317,6 +334,61 @@ describe('ProxyController', () => {
       data: [
         { id: 'auto', object: 'model', created: 0, owned_by: 'manifest' },
         { id: 'openai/gpt-4o', object: 'model', created: 0, owned_by: 'openai' },
+      ],
+    });
+  });
+
+  it('exposes the server-reported context on a named llama.cpp model', async () => {
+    modelDiscovery.getModelsForAgent.mockResolvedValue([
+      makeDiscoveredModel({
+        id: 'custom:provider-1/inkling-2-mini-q2',
+        provider: 'custom:provider-1',
+        providerAlias: 'llama-cpp',
+        providerName: 'llama.cpp',
+        authType: 'local',
+        contextWindow: 4096,
+        contextWindowSource: 'runtime',
+      }),
+    ]);
+
+    await expect(controller.models(mockRequest({}) as never)).resolves.toEqual({
+      object: 'list',
+      data: [
+        { id: 'auto', object: 'model', created: 0, owned_by: 'manifest' },
+        {
+          id: 'llama-cpp/inkling-2-mini-q2',
+          object: 'model',
+          created: 0,
+          owned_by: 'llama.cpp',
+          context_length: 4096,
+        },
+      ],
+    });
+  });
+
+  it('should expose provider-native route metadata when requested', async () => {
+    modelDiscovery.getModelsForAgent.mockResolvedValue([
+      makeDiscoveredModel({
+        id: 'opencode-go/glm-5.1',
+        provider: 'opencode-go',
+        authType: 'subscription',
+      }),
+    ]);
+
+    await expect(
+      controller.models(mockRequest({}) as never, undefined, undefined, 'true'),
+    ).resolves.toEqual({
+      object: 'list',
+      data: [
+        { id: 'auto', object: 'model', created: 0, owned_by: 'manifest' },
+        {
+          id: 'opencode-go/glm-5.1-subscription',
+          object: 'model',
+          created: 0,
+          owned_by: 'opencode-go',
+          provider_model_id: 'opencode-go/glm-5.1',
+          auth_type: 'subscription',
+        },
       ],
     });
   });
@@ -575,6 +647,44 @@ describe('ProxyController', () => {
     expect(headers['X-Manifest-Provider']).toBe('OpenAI');
     expect(headers['X-Manifest-Confidence']).toBe('0.9');
     expect(headers['X-Manifest-Reason']).toBe('scored');
+  });
+
+  it('routes a native Phoenix replay through the requested subscription connection', async () => {
+    const responseBody = { choices: [{ message: { content: 'hello' } }] };
+    proxyService.proxyRequest.mockResolvedValue({
+      forward: {
+        response: new Response(JSON.stringify(responseBody), { status: 200 }),
+        isGoogle: false,
+        isAnthropic: false,
+        isChatGpt: false,
+      },
+      meta: {
+        tier: 'direct',
+        model: 'gpt-5.5',
+        provider: 'openai',
+        auth_type: 'subscription',
+        confidence: 1,
+        reason: 'direct',
+      },
+    });
+    const body = { model: 'gpt-5.5', messages: [{ role: 'user', content: 'hi' }] };
+    const req = mockRequest(body, 'user-1', {
+      'x-manifest-provider': 'openai',
+      'x-manifest-auth-type': 'subscription',
+    });
+    const { res } = mockResponse();
+
+    await controller.chatCompletions(req as never, res as never);
+
+    expect(proxyService.proxyRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body,
+        routingBody: {
+          model: 'openai/gpt-5.5-subscription',
+          messages: [{ role: 'user', content: 'hi' }],
+        },
+      }),
+    );
   });
 
   it.each([
@@ -1005,7 +1115,7 @@ describe('ProxyController', () => {
       req.ingestionContext,
       expect.objectContaining({
         httpStatus: 402,
-        errorMessage: 'Free plan monthly request limit reached',
+        errorMessage: 'Manifest Cloud subscription required',
         reason: 'plan_request_limit_exceeded',
         model: 'auto',
       }),
@@ -1426,6 +1536,94 @@ describe('ProxyController', () => {
     });
   });
 
+  describe('post-routing M500 rows', () => {
+    const failAfterRouting = (meta: Record<string, unknown>) => {
+      proxyService.proxyRequest.mockResolvedValue({
+        forward: {
+          response: new Response('data: {}\n\n', {
+            status: 200,
+            headers: { 'Content-Type': 'text/event-stream' },
+          }),
+          isGoogle: false,
+          isAnthropic: false,
+          isChatGpt: true,
+        },
+        meta,
+      });
+      (providerClient as Record<string, jest.Mock>).collectChatGptSseResponse = jest
+        .fn()
+        .mockImplementation(() => {
+          throw new Error('adapter bug');
+        });
+    };
+
+    it('keeps the tier and header tier the request was routed through', async () => {
+      failAfterRouting({
+        tier: 'standard',
+        model: 'gpt-5.3-codex',
+        provider: 'openai',
+        confidence: 0.8,
+        reason: 'header-match',
+        specificity_category: 'coding',
+        header_tier_id: 'header-tier-1',
+        header_tier_name: 'Program Weeks',
+        header_tier_color: 'indigo',
+      });
+      const manifestSpy = jest.spyOn(recorder, 'recordManifestBlockedRequest');
+
+      const req = mockRequest({ messages: [{ role: 'user', content: 'test' }] });
+      const { res } = mockResponse();
+      await controller.chatCompletions(req as never, res as never);
+      await flushRecorderMicrotasks();
+
+      expect(manifestSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          errorCode: 'M500',
+          routing: {
+            tier: 'standard',
+            specificityCategory: 'coding',
+            headerTierId: 'header-tier-1',
+            headerTierName: 'Program Weeks',
+            headerTierColor: 'indigo',
+          },
+        }),
+      );
+      expect(mockMessageRepo.insert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          error_code: 'M500',
+          provider: null,
+          routing_tier: 'standard',
+          specificity_category: 'coding',
+          header_tier_id: 'header-tier-1',
+          header_tier_name: 'Program Weeks',
+          header_tier_color: 'indigo',
+        }),
+      );
+    });
+
+    it("does not stamp a friendly stub's placeholder tier", async () => {
+      failAfterRouting({
+        tier: 'simple',
+        model: 'manifest',
+        provider: 'manifest',
+        confidence: 1,
+        reason: 'manifest_internal_error',
+      });
+      const manifestSpy = jest.spyOn(recorder, 'recordManifestBlockedRequest');
+
+      const req = mockRequest({ messages: [{ role: 'user', content: 'test' }] });
+      const { res } = mockResponse();
+      await controller.chatCompletions(req as never, res as never);
+      await flushRecorderMicrotasks();
+
+      expect(manifestSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.not.objectContaining({ routing: expect.anything() }),
+      );
+    });
+  });
+
   it('should record message with zero tokens when response reports zero usage', async () => {
     const responseBody = {
       choices: [{ message: { content: 'hello' } }],
@@ -1668,7 +1866,7 @@ describe('ProxyController', () => {
     expect(res.status).toHaveBeenCalledWith(429);
     expect(res.json).toHaveBeenCalledWith({
       error: expect.objectContaining({
-        message: 'Rate limited by upstream provider',
+        message: 'rate limit',
         type: 'rate_limit_error',
         code: null,
         status: 429,
@@ -1852,6 +2050,28 @@ describe('ProxyController', () => {
         source: 'provider',
       }),
     });
+  });
+
+  it('scrubs provider credentials out of the logged Responses SSE failure', async () => {
+    // A ChatGPT-family SSE failure carries the raw upstream body, which on a
+    // 401 can contain the caller's own key.
+    const key = 'sk-ant-api03-AAAABBBBCCCCDDDDEEEEFFFF';
+    const leaky = JSON.stringify({
+      error: { message: `invalid x-api-key: ${key}`, type: 'authentication_error' },
+    });
+    proxyService.proxyRequest.mockRejectedValue(new ResponsesSseError(leaky, 401, leaky));
+    const errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+
+    const req = mockRequest({ messages: [{ role: 'user', content: 'test' }] });
+    const { res } = mockResponse();
+
+    await controller.chatCompletions(req as never, res as never);
+
+    const logged = errorSpy.mock.calls.map((call) => String(call[0])).join('\n');
+    errorSpy.mockRestore();
+    expect(logged).toContain('Proxy error:');
+    expect(logged).toContain('[REDACTED]');
+    expect(logged).not.toContain(key);
   });
 
   it('should forward HttpException as friendly chat message', async () => {
@@ -2523,7 +2743,7 @@ describe('ProxyController', () => {
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json).toHaveBeenCalledWith({
         error: expect.objectContaining({
-          message: 'Bad request to upstream provider',
+          message: 'bad request',
           type: 'invalid_request_error',
           code: null,
           status: 400,
@@ -2902,7 +3122,8 @@ describe('ProxyController', () => {
     });
 
     it('should forward provider error response and preserve content-type from provider', async () => {
-      const mockProviderResp = new Response('{"error":"bad gateway"}', {
+      // Plain text so the generic 5xx message is asserted independently of NODE_ENV.
+      const mockProviderResp = new Response('bad gateway', {
         status: 502,
         headers: { 'Content-Type': 'application/json' },
       });
@@ -2934,6 +3155,163 @@ describe('ProxyController', () => {
       });
       // Meta headers should still be set
       expect(headers['X-Manifest-Provider']).toBe('OpenAI');
+    });
+
+    it('records success when the caller closes after finish_reason but before upstream EOF', async () => {
+      let closeListener: (() => void) | undefined;
+      const successSpy = jest.spyOn(recorder, 'recordSuccessMessage');
+      const cancelledSpy = jest.spyOn(recorder, 'recordCancelledRequest');
+      proxyService.proxyRequest.mockResolvedValue({
+        forward: {
+          response: makeInterruptedSseResponse(
+            'data: {"choices":[{"delta":{"content":"hello"}}]}\n\n' +
+              'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n',
+            { onFirstChunk: () => closeListener?.(), error: new Error('aborted') },
+          ),
+          wireFormat: 'openai_chat_completions',
+          isGoogle: false,
+          isAnthropic: false,
+          isChatGpt: false,
+        },
+        meta: { tier: 'standard', model: 'gpt-4o', provider: 'OpenAI', confidence: 0.8 },
+      });
+
+      const req = mockRequest({
+        messages: [{ role: 'user', content: 'hi' }],
+        stream: true,
+      });
+      const { res, written } = mockResponse();
+      (res.once as jest.Mock).mockImplementation((event: string, cb: () => void) => {
+        if (event === 'close') closeListener = cb;
+      });
+
+      await controller.chatCompletions(req as never, res as never);
+      await flushRecorderMicrotasks();
+
+      expect(written.join('')).toContain('"finish_reason":"stop"');
+      expect(cancelledSpy).not.toHaveBeenCalled();
+      expect(successSpy).toHaveBeenCalled();
+    });
+
+    it('records cancelled when the caller closes before a terminal provider event', async () => {
+      let closeListener: (() => void) | undefined;
+      const successSpy = jest.spyOn(recorder, 'recordSuccessMessage');
+      const cancelledSpy = jest.spyOn(recorder, 'recordCancelledRequest');
+      proxyService.proxyRequest.mockResolvedValue({
+        forward: {
+          response: makeInterruptedSseResponse(
+            'data: {"choices":[{"delta":{"content":"hello"}}]}\n\n',
+            { onFirstChunk: () => closeListener?.(), error: new Error('aborted') },
+          ),
+          wireFormat: 'openai_chat_completions',
+          isGoogle: false,
+          isAnthropic: false,
+          isChatGpt: false,
+        },
+        meta: { tier: 'standard', model: 'gpt-4o', provider: 'OpenAI', confidence: 0.8 },
+      });
+
+      const req = mockRequest({
+        messages: [{ role: 'user', content: 'hi' }],
+        stream: true,
+      });
+      const { res } = mockResponse();
+      (res.once as jest.Mock).mockImplementation((event: string, cb: () => void) => {
+        if (event === 'close') closeListener = cb;
+      });
+
+      await controller.chatCompletions(req as never, res as never);
+      await flushRecorderMicrotasks();
+
+      expect(successSpy).not.toHaveBeenCalled();
+      expect(cancelledSpy).toHaveBeenCalled();
+    });
+
+    it('cancels earlier pending attempts when the caller closes mid fallback chain', async () => {
+      let closeListener: (() => void) | undefined;
+      const cancelledSpy = jest.spyOn(recorder, 'recordCancelledRequest');
+      const attemptIds: string[] = [];
+      proxyService.proxyRequest.mockImplementation(
+        async (options: { startProviderAttempt: StartProviderAttempt }) => {
+          const primary = options.startProviderAttempt({ provider: 'openai', model: 'gpt-4o' });
+          const cooldown = options.startProviderAttempt({
+            provider: 'anthropic',
+            model: 'claude-opus-5',
+            providerCallStarted: false,
+          });
+          const fallback = options.startProviderAttempt({
+            provider: 'deepseek',
+            model: 'deepseek-v4-flash',
+          });
+          attemptIds.push(primary.id, cooldown.id, fallback.id);
+          // The primary failed, the chain moved on, then the caller hung up and
+          // the fallback call rejected with the aborted signal.
+          closeListener?.();
+          throw new DOMException('This operation was aborted', 'AbortError');
+        },
+      );
+      const { res } = mockResponse();
+      (res.once as jest.Mock).mockImplementation((event: string, cb: () => void) => {
+        if (event === 'close') closeListener = cb;
+      });
+
+      await controller.chatCompletions(
+        mockRequest({ messages: [{ role: 'user', content: 'hi' }] }) as never,
+        res as never,
+      );
+      await flushRecorderMicrotasks();
+
+      const [primaryId, cooldownId, fallbackId] = attemptIds;
+      expect(cancelledSpy).toHaveBeenCalledTimes(1);
+      // recordCancelledRequest completes the last attempt; the sweep's
+      // pending-guarded update on it is then a no-op.
+      expect(mockMessageRepo.update).toHaveBeenCalledWith(
+        { id: fallbackId },
+        expect.objectContaining({ status: 'cancelled' }),
+      );
+      // The primary row must not stay pending, and only a still-pending row
+      // is touched so a terminal write that already landed wins.
+      expect(mockMessageRepo.update).toHaveBeenCalledWith(
+        { id: primaryId, status: 'pending' },
+        expect.objectContaining({ status: 'cancelled', error_message: null }),
+      );
+      // A cooldown skip never inserted a row, so there is nothing to cancel.
+      const touched = mockMessageRepo.update.mock.calls.map(
+        ([criteria]) => (criteria as { id: string }).id,
+      );
+      expect(touched).not.toContain(cooldownId);
+    });
+
+    it('cancels the last attempt when recordCancelledRequest fails to write it', async () => {
+      let closeListener: (() => void) | undefined;
+      jest.spyOn(recorder, 'recordCancelledRequest').mockRejectedValue(new Error('db down'));
+      let lastId: string | undefined;
+      proxyService.proxyRequest.mockImplementation(
+        async (options: { startProviderAttempt: StartProviderAttempt }) => {
+          options.startProviderAttempt({ provider: 'openai', model: 'gpt-4o' });
+          lastId = options.startProviderAttempt({
+            provider: 'deepseek',
+            model: 'deepseek-v4-flash',
+          }).id;
+          closeListener?.();
+          throw new DOMException('This operation was aborted', 'AbortError');
+        },
+      );
+      const { res } = mockResponse();
+      (res.once as jest.Mock).mockImplementation((event: string, cb: () => void) => {
+        if (event === 'close') closeListener = cb;
+      });
+
+      await controller.chatCompletions(
+        mockRequest({ messages: [{ role: 'user', content: 'hi' }] }) as never,
+        res as never,
+      );
+
+      expect(mockMessageRepo.update).toHaveBeenCalledWith(
+        { id: lastId, status: 'pending' },
+        expect.objectContaining({ status: 'cancelled' }),
+      );
+      expect(rateLimiter.releaseSlot).toHaveBeenCalled();
     });
 
     it('should emit a terminal SSE error when the upstream dies after the first chunk', async () => {
@@ -3957,8 +4335,8 @@ describe('ProxyController', () => {
         expect.objectContaining({
           error: expect.objectContaining({
             type: 'server_error',
-            code: 'fallback_exhausted',
-            source: 'manifest',
+            code: null,
+            source: 'provider',
           }),
         }),
       );
@@ -4009,8 +4387,8 @@ describe('ProxyController', () => {
         expect.objectContaining({
           error: expect.objectContaining({
             type: 'server_error',
-            code: 'fallback_exhausted',
-            source: 'manifest',
+            code: null,
+            source: 'provider',
             status: 502,
           }),
         }),
@@ -4230,7 +4608,7 @@ describe('ProxyController', () => {
     );
   });
 
-  it('should return primary error status with fallback_exhausted code and X-Manifest-Fallback-Exhausted header', async () => {
+  it('should return primary error status with fallback_exhausted flag and X-Manifest-Fallback-Exhausted header', async () => {
     const mockProviderResp = new Response('primary error', {
       status: 502,
       headers: { 'Content-Type': 'text/plain' },
@@ -4273,14 +4651,15 @@ describe('ProxyController', () => {
     expect(res.json).toHaveBeenCalledWith({
       error: expect.objectContaining({
         type: 'server_error',
-        code: 'fallback_exhausted',
-        source: 'manifest',
+        code: null,
+        source: 'provider',
         status: 502,
+        fallback_exhausted: true,
         primary_model: 'gpt-4o',
         primary_provider: 'OpenAI',
         attempted_fallbacks: [
-          { model: 'claude-sonnet-4', provider: 'Anthropic', status: 503 },
-          { model: 'deepseek-chat', provider: 'DeepSeek', status: 500 },
+          expect.objectContaining({ model: 'claude-sonnet-4', provider: 'Anthropic', status: 503 }),
+          expect.objectContaining({ model: 'deepseek-chat', provider: 'DeepSeek', status: 500 }),
         ],
       }),
     });

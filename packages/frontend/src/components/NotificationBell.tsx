@@ -1,5 +1,4 @@
 import {
-  createResource,
   createSignal,
   createMemo,
   createEffect,
@@ -10,11 +9,17 @@ import {
 } from 'solid-js';
 import '../styles/notifications-bell.css';
 import { A } from '@solidjs/router';
-import { getWorkspaceAutofixStatus } from '../services/api/analytics.js';
-import { getAgents } from '../services/api.js';
-import { messagePing, agentPing, routingPing } from '../services/sse.js';
+import { mutationPing } from '../services/api/core.js';
+import { agentPing, routingPing } from '../services/sse.js';
+import { buildDeprecationNotifications } from '../services/model-deprecation-notifications.js';
+import {
+  refreshModelDeprecations,
+  routedDeprecations,
+} from '../services/model-deprecations-store.js';
 
 const READ_KEY = 'manifest_notif_read';
+/** How often the bell refetches model deprecations when nothing else changed. */
+export const DEPRECATIONS_POLL_MS = 60 * 60 * 1000;
 
 function getReadSet(): Set<string> {
   try {
@@ -26,19 +31,15 @@ function getReadSet(): Set<string> {
   return new Set();
 }
 
-function markRead(agentName: string) {
+/** `key` is a deprecation notification key. */
+function markRead(key: string) {
   const s = getReadSet();
-  s.add(agentName);
+  s.add(key);
   try {
     localStorage.setItem(READ_KEY, JSON.stringify([...s]));
   } catch {
     /* ignore */
   }
-}
-
-interface AgentRow {
-  agent_name: string;
-  display_name: string;
 }
 
 const NotificationBell: Component = () => {
@@ -55,80 +56,38 @@ const NotificationBell: Component = () => {
     onCleanup(() => document.removeEventListener('mousedown', handler));
   }
 
-  // Poll every 15s to catch autofix toggle changes (no SSE for this mutation)
-  const [tick, setTick] = createSignal(0);
-  const interval = setInterval(() => setTick((n) => n + 1), 15_000);
-  onCleanup(() => clearInterval(interval));
+  // Model deprecations are refetched when a harness or its routing changes
+  // (server events, plus this tab's own saves: a tier or fallback save emits
+  // no event), and otherwise once an hour. The catalogue behind them changes
+  // about once a day, so a faster poll would only load the database. The store
+  // keeps the answer, so the model tags on the Routing page read it without
+  // fetching.
+  const [slowTick, setSlowTick] = createSignal(0);
+  const slowInterval = setInterval(() => setSlowTick((n) => n + 1), DEPRECATIONS_POLL_MS);
+  onCleanup(() => clearInterval(slowInterval));
 
-  const [status] = createResource(
-    () => ({ _a: agentPing(), _m: messagePing(), _r: routingPing(), _t: tick() }),
-    async () => {
-      try {
-        return await getWorkspaceAutofixStatus();
-      } catch {
-        return null;
-      }
-    },
-  );
-
-  const [agentList] = createResource(
-    () => ({ _a: agentPing() }),
-    async () => {
-      try {
-        const data = (await getAgents()) as { agents?: AgentRow[] } | AgentRow[];
-        return Array.isArray(data) ? data : (data?.agents ?? []);
-      } catch {
-        return [] as AgentRow[];
-      }
-    },
-  );
-
-  const disabledAgents = createMemo(() => {
-    const s = status();
-    const list = agentList() ?? [];
-    if (!s) return [];
-    const enabledSet = new Set(s.enabled_agents);
-    return list
-      .filter((a) => !enabledSet.has(a.agent_name))
-      .map((a) => ({ name: a.agent_name, display: a.display_name || a.agent_name }));
-  });
-
-  // When an agent gets enabled, remove it from the read set so the
-  // notification reappears fresh if it's later disabled again.
   createEffect(() => {
-    const s = status();
-    if (!s) return;
-    const enabled = new Set(s.enabled_agents);
-    const read = getReadSet();
-    let changed = false;
-    for (const name of read) {
-      if (enabled.has(name)) {
-        read.delete(name);
-        changed = true;
-      }
-    }
-    if (changed) {
-      try {
-        localStorage.setItem(READ_KEY, JSON.stringify([...read]));
-      } catch {
-        /* ignore */
-      }
-      setReadSet(new Set(read));
-    }
+    agentPing();
+    routingPing();
+    mutationPing();
+    slowTick();
+    void refreshModelDeprecations();
   });
+
+  const deprecationItems = createMemo(() => buildDeprecationNotifications(routedDeprecations()));
 
   const unreadCount = createMemo(
-    () => disabledAgents().filter((a) => !readSet().has(a.name)).length,
+    () => deprecationItems().filter((item) => !readSet().has(item.key)).length,
   );
 
-  const handleClick = (agentName: string) => {
-    markRead(agentName);
+  const handleClick = (key: string) => {
+    markRead(key);
     setReadSet(getReadSet());
     setOpen(false);
   };
 
   return (
-    <Show when={disabledAgents().length > 0}>
+    <Show when={deprecationItems().length > 0}>
       <div ref={rootRef} style="position: relative;">
         <button
           class="btn btn--outline btn--sm"
@@ -152,26 +111,26 @@ const NotificationBell: Component = () => {
 
         <Show when={open()}>
           <div class="notif-dropdown">
-            <div class="notif-dropdown__header">Autofix notifications</div>
+            <div class="notif-dropdown__header">Notifications</div>
             <div class="notif-dropdown__list">
-              <For each={disabledAgents()}>
-                {(agent) => {
-                  const isRead = () => readSet().has(agent.name);
+              <For each={deprecationItems()}>
+                {(item) => {
+                  const isRead = () => readSet().has(item.key);
                   return (
                     <A
-                      href={`/agents/${encodeURIComponent(agent.name)}/settings?highlight=autofix`}
+                      href={item.href}
                       class="notif-dropdown__item"
                       classList={{ 'notif-dropdown__item--read': isRead() }}
-                      onClick={() => handleClick(agent.name)}
+                      onClick={() => handleClick(item.key)}
                     >
                       <div class="notif-dropdown__dot-col">
                         <Show when={!isRead()}>
                           <span class="notif-dropdown__dot" />
                         </Show>
                       </div>
-                      <span style="font-size: 14px;">
-                        Autofix is inactive on <strong>{agent.display}</strong>. Enable it to get
-                        the full dashboard experience.
+                      <span class="notif-dropdown__text">
+                        <strong>{item.model}</strong>
+                        {item.text}
                       </span>
                     </A>
                   );

@@ -67,7 +67,71 @@ export interface TelemetryPayloadV1 {
   agents_total: number;
   agents_by_platform: Record<string, number>;
 
+  // Management surfaces (CLI + remote MCP). All derived from existing tables at
+  // send time; nothing is counted per call. Optional because older installs
+  // predate the fields.
+
+  /** PATs minted by `mnfst login` (rows of `api_keys` named `cli`). */
+  cli_keys_total?: number;
+  /** Of those, keys that authenticated at least once in the last 7 days. */
+  cli_keys_active_7d?: number;
+
+  /** OAuth clients registered against the remote MCP server (not disabled). */
+  mcp_clients_total?: number;
+  /** Consent grants users gave to those clients. */
+  mcp_consents_total?: number;
+  /**
+   * Access tokens minted in the 24h window. Tokens live 15 minutes, so an
+   * actively used MCP session mints ~4/hour — this is the activity proxy
+   * that stands in for a per-tool-call counter.
+   */
+  mcp_tokens_issued_24h?: number;
+  /** Distinct clients that minted at least one access token in the window. */
+  mcp_clients_active_24h?: number;
+  /**
+   * Registered clients keyed by their declared name, whitelisted to known MCP
+   * hosts (`claude-code`, `cursor`, …). Anything else collapses to `"other"`
+   * and a missing name to `"unknown"`, so a free-form client name never
+   * leaves the install.
+   */
+  mcp_clients_by_name?: Record<string, number>;
+
   // Runtime
   platform: string;
   arch: string;
 }
+
+/**
+ * Depth fields, sent together (all or none) so the receiver can tell a report
+ * that carries them by `deployment`. Every value is an aggregate or a bucket
+ * name from a fixed list; no identifier, name or value typed by a user.
+ */
+export interface TelemetryDepthFields {
+  /** Hosting platform detected from its markers (`DEPLOYMENTS` in deployment.ts). */
+  deployment: string;
+  /** Accounts on the install (`user` rows). */
+  users_total: number;
+  /** Accounts whose agents routed at least one request in the window. */
+  users_active_24h: number;
+  /** Median duration of the window's successful requests in ms; null with none. */
+  latency_ms_p50: number | null;
+  /** 95th percentile of the same; null with none. */
+  latency_ms_p95: number | null;
+  /**
+   * Requests by how they ended: `success`, `fallback` (a fallback hop saved
+   * it), `healed` (Auto-fix saved it), `failed`, `pending`, `cancelled`.
+   */
+  requests_by_outcome: Record<string, number>;
+  /** Failed requests by `error_origin` (shared taxonomy; NULL → `"unknown"`). */
+  errors_by_origin: Record<string, number>;
+  /**
+   * Features set up, each a count from its config table: `fallback_routes`,
+   * `header_tiers`, `specificity_routing`, `complexity_routing`, `autofix`,
+   * `request_recording`, `spend_alerts`, `spend_limits`, `custom_providers`,
+   * `provider_connections`, `subscription_connections`, `email_provider`.
+   */
+  features_in_use: Record<string, number>;
+}
+
+/** What one daily report carries: the v1 payload plus, when built, the depth fields. */
+export type TelemetryReport = TelemetryPayloadV1 & Partial<TelemetryDepthFields>;

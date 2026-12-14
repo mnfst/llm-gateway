@@ -1,4 +1,5 @@
 import type { IncomingHttpHeaders } from 'http';
+import type { RequestParamDefaults } from 'manifest-shared';
 import type { RecordingResponseBody } from './attempt-recording.types';
 import { ProviderEndpoint } from './provider-endpoints';
 import type { AttemptRecordingCapture } from './attempt-recording-capture';
@@ -46,6 +47,8 @@ export interface ProviderAttemptStart {
   model: string;
   authType?: string;
   tenantProviderId?: string | null;
+  /** The caller selected the model and Manifest routing did not override it. */
+  direct?: true;
   /** Reserve ordering for a Manifest-local route failure without a pending provider-call row. */
   providerCallStarted?: boolean;
   /**
@@ -95,6 +98,8 @@ export interface ForwardOptions {
   apiKey: string;
   model: string;
   body: Record<string, unknown>;
+  /** Saved overrides already merged into the body under their catalog names. */
+  savedRequestParams?: RequestParamDefaults;
   resolveChatBody?: ResolveChatBody;
   apiMode?: ProxyApiMode;
   /** Legacy caller session identifier. Provider cache affinity must use providerCacheKey. */
@@ -112,6 +117,15 @@ export interface ForwardOptions {
   thinkingLookup?: ThinkingBlockLookup;
   /** Route scope used to decide whether cached Anthropic thinking can be replayed. */
   thinkingRouteContext?: ThinkingBlockRouteContext;
+  /**
+   * The caller's raw `anthropic-beta` header, merged into (never replacing)
+   * Manifest's own flags when the resolved endpoint is Anthropic itself (the
+   * `anthropic` route or a custom row pointed at it, never the
+   * Anthropic-compatible third parties). Without it, beta-gated
+   * body fields the caller legitimately sent come back as
+   * `<field>: Extra inputs are not permitted`. Sanitized at the merge.
+   */
+  clientAnthropicBeta?: string | string[];
   /**
    * Provider-specific routing field carried in the OAuth token blob's `u`
    * slot. For Gemini OAuth this is the CodeAssist

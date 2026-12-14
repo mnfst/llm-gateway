@@ -200,6 +200,8 @@ vi.mock('../../src/components/HeaderTierSnippetModal.js', () => ({
 }));
 
 import HeaderTierCard from '../../src/components/HeaderTierCard';
+import { resetModelDeprecationsStore } from '../../src/services/model-deprecations-store.js';
+import { deprecation } from '../services/model-deprecation-fixtures.js';
 import type { ProviderParamSpecCatalog } from 'manifest-shared';
 import { getModelParamSpecs } from '../../src/services/api/model-params.js';
 import type { HeaderTier } from '../../src/services/api/header-tiers';
@@ -1600,5 +1602,38 @@ describe('HeaderTierCard', () => {
     // which resolves the openai prefix and renders the matching icon.
     expect(container.querySelector('.routing-card__main')?.textContent).toBe('GPT-4o');
     expect(container.querySelector('[data-testid="provider-icon-openai"]')).not.toBeNull();
+  });
+});
+
+describe('HeaderTierCard model deprecation tag', () => {
+  it('tags a deprecated model, and clicking the tag does not open the picker', () => {
+    resetModelDeprecationsStore({
+      items: [
+        deprecation({
+          provider: 'openai',
+          model: 'gpt-4o',
+          level: 'imminent',
+          days_until_shutdown: 12,
+        }),
+      ],
+      routed: [],
+    });
+    const { container } = render(() => (
+      <HeaderTierCard
+        agentName="demo"
+        tier={baseTier}
+        models={models}
+        customProviders={customProviders}
+        connectedProviders={connectedProviders}
+        onOverride={vi.fn()}
+        onFallbacksUpdate={vi.fn()}
+      />
+    ));
+
+    const tag = container.querySelector('.routing-card__override .model-deprecation-tag')!;
+    expect(tag.textContent).toBe('Retires in 12 days');
+    fireEvent.click(tag);
+    expect(container.querySelector('[data-testid="model-picker"]')).toBeNull();
+    resetModelDeprecationsStore();
   });
 });

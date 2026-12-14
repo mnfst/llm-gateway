@@ -1,6 +1,7 @@
 import { ManifestError } from '../../../common/errors/manifest-error';
 import { ConfigService } from '@nestjs/config';
 import {
+  deriveAutofixStatus,
   getProviderParamSpecs,
   type AuthType,
   type ModelRoute,
@@ -22,7 +23,8 @@ import type { ThoughtSignatureCache } from '../thought-signature-cache';
 import type { ThinkingBlockCache } from '../thinking-block-cache';
 import { AgentModelParamsService } from '../../routing-core/agent-model-params.service';
 import type { ProviderParamSpecService } from '../../routing-core/provider-param-spec.service';
-import type { AutofixService } from '../../autofix/autofix.service';
+import { AutofixService } from '../../autofix/autofix.service';
+import type { HealingClient } from '../../autofix/healing-client';
 import type { ModelDiscoveryService } from '../../../model-discovery/model-discovery.service';
 import type { DiscoveredModel } from '../../../model-discovery/model-fetcher';
 
@@ -313,6 +315,34 @@ describe('ProxyService — orchestration', () => {
       expect(fallbackService.tryForwardToProvider.mock.calls[0][0].body).toBe(body);
     });
 
+    it("hands the caller's anthropic-beta header to the forward", async () => {
+      // Manifest builds upstream headers from scratch, so without this the
+      // caller's beta flags never reach Anthropic and every beta-gated body
+      // field comes back as `Extra inputs are not permitted`.
+      resolveService.resolve.mockResolvedValue({
+        tier: 'standard',
+        route: route('anthropic', 'subscription', 'claude-sonnet-4-20250514'),
+        fallback_routes: null,
+        confidence: 0.9,
+        score: 5,
+        reason: 'scored',
+      });
+      fallbackService.tryForwardToProvider.mockResolvedValue({
+        response: okResponse(200),
+        isGoogle: false,
+        isAnthropic: true,
+        isChatGpt: false,
+      });
+
+      await svc.proxyRequest(
+        baseOpts({ headers: { 'anthropic-beta': 'structured-outputs-2025-11-13' } } as never),
+      );
+
+      expect(fallbackService.tryForwardToProvider.mock.calls[0][0].clientAnthropicBeta).toBe(
+        'structured-outputs-2025-11-13',
+      );
+    });
+
     it('replaces null content with empty string', async () => {
       resolveService.resolve.mockResolvedValue({
         tier: 'standard',
@@ -531,6 +561,117 @@ describe('ProxyService — orchestration', () => {
       const reforwardOpts = fallbackService.tryForwardToProvider.mock.calls[1][0];
       expect(reforwardOpts.model).toBe('gpt-4o-mini');
       expect(reforwardOpts.provider).toBe('openai');
+    });
+
+    it('routes a native Autofix remap through the original subscription auth type', async () => {
+      resolveService.resolve.mockResolvedValue({
+        tier: 'standard',
+        route: route('openai', 'subscription', 'gpt-5.4'),
+        fallback_routes: null,
+        confidence: 0.9,
+        score: 5,
+        reason: 'scored',
+      });
+      const healed = fwd(200, { model: 'gpt-5.5' });
+      fallbackService.tryForwardToProvider
+        .mockResolvedValueOnce(fwd(400, { model: 'gpt-5.4' }))
+        .mockResolvedValueOnce(healed);
+      modelDiscovery.getModelsForAgent.mockResolvedValue([
+        discoveredModel({ id: 'gpt-5.5', provider: 'openai', authType: 'api_key' }),
+        discoveredModel({ id: 'gpt-5.5', provider: 'openai', authType: 'subscription' }),
+      ]);
+      autofixService.maybeHeal.mockImplementation(
+        async (params: { reforward: (b: Record<string, unknown>) => Promise<unknown> }) => ({
+          forward: await params.reforward({ model: 'gpt-5.5', max_output_tokens: 5 }),
+          record: { outcome: 'healed', attempts: 1, original_http_status: 400, chain: [] },
+        }),
+      );
+
+      const result = await svc.proxyRequest(baseOpts());
+
+      expect(result.forward).toBe(healed);
+      expect(fallbackService.tryForwardToProvider).toHaveBeenCalledTimes(2);
+      expect(fallbackService.tryForwardToProvider.mock.calls[1][0]).toEqual(
+        expect.objectContaining({
+          provider: 'openai',
+          authType: 'subscription',
+          model: 'gpt-5.5',
+          body: expect.objectContaining({ model: 'gpt-5.5' }),
+        }),
+      );
+    });
+
+    it('keeps a native remap body on the original subscription transport when discovery is stale', async () => {
+      const failed = fwd(400, { model: 'gpt-5.4' });
+      const healed = fwd(200, { model: 'gpt-5.5' });
+      fallbackService.tryForwardToProvider.mockResolvedValueOnce(failed);
+      fallbackService.retryWireBody.mockResolvedValueOnce(healed);
+      modelDiscovery.getModelsForAgent.mockResolvedValue([]);
+      resolveService.resolve.mockResolvedValueOnce({
+        tier: 'standard',
+        route: route('openai', 'subscription', 'gpt-5.4'),
+        fallback_routes: null,
+        confidence: 0.9,
+        score: 5,
+        reason: 'scored',
+      });
+      autofixService.maybeHeal.mockImplementation(
+        async (params: { reforward: (b: Record<string, unknown>) => Promise<unknown> }) => ({
+          forward: await params.reforward({ model: 'gpt-5.5', max_output_tokens: 5 }),
+          record: { outcome: 'healed', attempts: 1, original_http_status: 400, chain: [] },
+        }),
+      );
+
+      const result = await svc.proxyRequest(baseOpts());
+
+      expect(result.forward).toBe(healed);
+      expect(fallbackService.tryForwardToProvider).toHaveBeenCalledTimes(1);
+      expect(fallbackService.retryWireBody).toHaveBeenCalledWith(
+        failed,
+        { model: 'gpt-5.5', max_output_tokens: 5 },
+        expect.objectContaining({
+          provider: 'openai',
+          model: 'gpt-5.5',
+          authType: 'subscription',
+        }),
+      );
+    });
+
+    it('keeps legacy suffixed Autofix remaps idempotent', async () => {
+      resolveService.resolve.mockResolvedValue({
+        tier: 'standard',
+        route: route('openai', 'subscription', 'gpt-5.4'),
+        fallback_routes: null,
+        confidence: 0.9,
+        score: 5,
+        reason: 'scored',
+      });
+      const healed = fwd(200, { model: 'gpt-5.5' });
+      fallbackService.tryForwardToProvider
+        .mockResolvedValueOnce(fwd(400, { model: 'gpt-5.4' }))
+        .mockResolvedValueOnce(healed);
+      modelDiscovery.getModelsForAgent.mockResolvedValue([
+        discoveredModel({ id: 'gpt-5.5', provider: 'openai', authType: 'subscription' }),
+      ]);
+      autofixService.maybeHeal.mockImplementation(
+        async (params: { reforward: (b: Record<string, unknown>) => Promise<unknown> }) => ({
+          forward: await params.reforward({
+            model: 'openai/gpt-5.5-subscription',
+            max_output_tokens: 5,
+          }),
+          record: { outcome: 'healed', attempts: 1, original_http_status: 400, chain: [] },
+        }),
+      );
+
+      await svc.proxyRequest(baseOpts());
+
+      expect(fallbackService.tryForwardToProvider.mock.calls[1][0]).toEqual(
+        expect.objectContaining({
+          authType: 'subscription',
+          model: 'gpt-5.5',
+          body: expect.objectContaining({ model: 'openai/gpt-5.5-subscription' }),
+        }),
+      );
     });
 
     it('re-resolves an uncatalogued healed model through connected-provider passthrough', async () => {
@@ -832,6 +973,139 @@ describe('ProxyService — orchestration', () => {
     });
   });
 
+  describe('autofix healed streaming retry', () => {
+    // The real AutofixService, so the request verdict and the Phoenix outcome
+    // report are the ones production derives from the retry.
+    let healingClient: { heal: jest.Mock; reportOutcome: jest.Mock };
+
+    beforeEach(() => {
+      // clearAllMocks keeps implementations; start each test from a clean peek.
+      mockedPeek.mockReset();
+      healingClient = {
+        heal: jest.fn().mockResolvedValue({
+          status: 'patched',
+          issueId: 'issue-1',
+          patchId: 'patch-1',
+          healAttemptId: 'heal-1',
+          healedBody: { model: 'gpt-4o', max_tokens: 5 },
+        }),
+        reportOutcome: jest.fn().mockResolvedValue({ healAttemptId: 'heal-1' }),
+      };
+      const realAutofix = new AutofixService(
+        healingClient as unknown as HealingClient,
+        { findOne: jest.fn().mockResolvedValue({ id: 'agent-1', autofix_enabled: true }) } as never,
+        { get: jest.fn().mockReturnValue(undefined) } as unknown as ConfigService,
+      );
+      (svc as unknown as { autofixService: AutofixService }).autofixService = realAutofix;
+      resolveService.resolve.mockResolvedValue({
+        tier: 'standard',
+        route: route('openai', 'api_key', 'gpt-4o'),
+        fallback_routes: [route('anthropic', 'api_key', 'claude')],
+        confidence: 0.9,
+        score: 5,
+        reason: 'scored',
+      });
+      fallbackService.tryForwardToProvider.mockImplementation(
+        async () =>
+          ({
+            response: new Response('{"error":{"message":"bad param"}}', { status: 400 }),
+            wireRequestBody: { model: 'gpt-4o', max_tokens: 7 },
+            wireApiMode: 'chat_completions',
+            retryWireBody: jest.fn(),
+            isGoogle: false,
+            isAnthropic: false,
+            isChatGpt: false,
+          }) as never,
+      );
+      fallbackService.retryWireBody.mockResolvedValue({
+        response: new Response(new ReadableStream(), {
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+        }),
+        isGoogle: false,
+        isAnthropic: false,
+        isChatGpt: false,
+      } as never);
+      fallbackService.tryFallbacks.mockResolvedValue({
+        success: {
+          forward: { response: okResponse(), isGoogle: false, isAnthropic: true, isChatGpt: false },
+          model: 'claude',
+          provider: 'anthropic',
+          fallbackIndex: 0,
+        },
+        failures: [],
+      } as never);
+    });
+
+    const streamOpts = () =>
+      baseOpts({ body: { messages: [{ role: 'user', content: 'hi' }], stream: true } });
+
+    it('does not credit Autofix when the healed stream fails warm-up and a fallback serves', async () => {
+      mockedPeek.mockResolvedValue({
+        ok: false,
+        reason: 'timeout',
+        message: 'No data within 15000ms',
+      } as never);
+
+      const result = await svc.proxyRequest(streamOpts());
+
+      expect(result.meta.fallbackFromModel).toBe('gpt-4o');
+      expect(deriveAutofixStatus(result.autofix)).toBe('retry_failed');
+      const retry = result.autofix?.chain.find((entry) => entry.origin === 'autofix');
+      expect(retry?.http_status).toBe(502);
+      expect(healingClient.reportOutcome).toHaveBeenCalledWith(
+        'heal-1',
+        expect.objectContaining({
+          retryStatusCode: 502,
+          error: expect.objectContaining({
+            message: expect.stringContaining('No data within 15000ms'),
+          }),
+        }),
+        expect.anything(),
+      );
+    });
+
+    it('still credits Autofix when the healed stream delivers data', async () => {
+      mockedPeek.mockImplementation(async () => ({ ok: true, stream: new ReadableStream() }));
+
+      const result = await svc.proxyRequest(streamOpts());
+
+      expect(result.meta.fallbackFromModel).toBeUndefined();
+      expect(result.forward.response.status).toBe(200);
+      expect(deriveAutofixStatus(result.autofix)).toBe('retry_succeeded');
+      expect(healingClient.reportOutcome).toHaveBeenCalledWith(
+        'heal-1',
+        { retryStatusCode: 200 },
+        expect.anything(),
+      );
+      expect(fallbackService.tryFallbacks).not.toHaveBeenCalled();
+    });
+
+    it('only warms up a healed retry that returned a streaming body', async () => {
+      fallbackService.retryWireBody
+        .mockResolvedValueOnce({
+          response: new Response('{"error":{"message":"still bad"}}', { status: 400 }),
+          isGoogle: false,
+          isAnthropic: false,
+          isChatGpt: false,
+        } as never)
+        .mockResolvedValueOnce({
+          response: new Response(null, { status: 200 }),
+          isGoogle: false,
+          isAnthropic: false,
+          isChatGpt: false,
+        } as never);
+
+      const failed = await svc.proxyRequest(streamOpts());
+      expect(deriveAutofixStatus(failed.autofix)).toBe('retry_failed');
+      expect(failed.meta.fallbackFromModel).toBe('gpt-4o');
+
+      const bodiless = await svc.proxyRequest(streamOpts());
+      expect(deriveAutofixStatus(bodiless.autofix)).toBe('retry_succeeded');
+      expect(mockedPeek).not.toHaveBeenCalled();
+    });
+  });
+
   describe('limit enforcement', () => {
     it('returns a friendly limit response when checkLimits flags an excess', async () => {
       limitCheck.checkLimits.mockResolvedValue({
@@ -885,6 +1159,27 @@ describe('ProxyService — orchestration', () => {
       const result = await svc.proxyRequest(baseOpts());
       const body = await result.forward.response.text();
       expect(body).toContain('M101');
+    });
+
+    it('returns M302 when a pinned override names an unavailable model', async () => {
+      resolveService.resolve.mockResolvedValue({
+        tier: 'standard',
+        route: null,
+        fallback_routes: null,
+        confidence: 0,
+        score: 0,
+        reason: 'scored',
+        override_model_unavailable: 'gpt-6-astra',
+      });
+      const result = await svc.proxyRequest(baseOpts());
+      const body = await result.forward.response.text();
+      expect(body).toContain('M302');
+      expect(body).toContain('gpt-6-astra');
+      expect(body).not.toContain('M101');
+      expect(result.meta).toMatchObject({
+        reason: 'model_not_available',
+        manifest_error_code: 'M302',
+      });
     });
   });
 
@@ -1119,9 +1414,11 @@ describe('ProxyService — orchestration', () => {
       modelDiscovery.getModelsForAgent.mockResolvedValue([
         discoveredModel({ id: 'gpt-4o-mini', provider: 'openai', authType: 'api_key' }),
       ]);
+      const startAttempt = jest.fn();
 
       const result = await svc.proxyRequest(
         baseOpts({
+          startProviderAttempt: startAttempt,
           body: {
             model: 'openai/gpt-4o-mini',
             messages: [{ role: 'user', content: 'hi' }],
@@ -1150,6 +1447,13 @@ describe('ProxyService — orchestration', () => {
       );
       expect(modelParamsService.get).not.toHaveBeenCalled();
       expect(providerParamSpecs.getSpecs).not.toHaveBeenCalled();
+      const [{ startProviderAttempt }] = fallbackService.tryForwardToProvider.mock.calls[0];
+      startProviderAttempt?.({ provider: 'openai', model: 'gpt-4o-mini' });
+      expect(startAttempt).toHaveBeenCalledWith({
+        provider: 'openai',
+        model: 'gpt-4o-mini',
+        direct: true,
+      });
       expect(result.meta).toMatchObject({
         tier: 'direct',
         reason: 'direct',
@@ -1303,10 +1607,54 @@ describe('ProxyService — orchestration', () => {
       expect(autofixService.maybeHeal).not.toHaveBeenCalled();
     });
 
-    it('returns model-not-available when two connections carry the same bare name', async () => {
+    it('prefers the subscription when one provider carries a bare name on both auths', async () => {
       modelDiscovery.getModelsForAgent.mockResolvedValue([
         discoveredModel({ id: 'gpt-4o', provider: 'openai', authType: 'api_key' }),
         discoveredModel({ id: 'gpt-4o', provider: 'openai', authType: 'subscription' }),
+      ]);
+
+      const result = await svc.proxyRequest(
+        baseOpts({ body: { model: 'gpt-4o', messages: [{ role: 'user', content: 'hi' }] } }),
+      );
+
+      expect(resolveService.resolve).not.toHaveBeenCalled();
+      expect(fallbackService.tryForwardToProvider).toHaveBeenCalledWith(
+        expect.objectContaining({ provider: 'openai', authType: 'subscription', model: 'gpt-4o' }),
+      );
+      expect(result.meta.manifest_error_code).toBeUndefined();
+    });
+
+    it('surfaces a subscription failure to the caller without falling back to the api_key', async () => {
+      modelDiscovery.getModelsForAgent.mockResolvedValue([
+        discoveredModel({ id: 'gpt-4o', provider: 'openai', authType: 'api_key' }),
+        discoveredModel({ id: 'gpt-4o', provider: 'openai', authType: 'subscription' }),
+      ]);
+      // Break the subscription credentials: the caller pinned the model, so
+      // the error is theirs to see — Manifest must not meter the key instead.
+      providerKeyService.selectProviderKey.mockResolvedValue({
+        apiKey: JSON.stringify({ t: 'access', r: 'refresh', e: 0 }),
+        id: 'up-oai',
+        region: null,
+        label: 'Default',
+        priority: 0,
+      });
+      openaiOauth.unwrapToken.mockResolvedValue(null);
+
+      const result = await svc.proxyRequest(
+        baseOpts({ body: { model: 'gpt-4o', messages: [{ role: 'user', content: 'hi' }] } }),
+      );
+      const body = await result.forward.response.text();
+
+      expect(fallbackService.tryForwardToProvider).not.toHaveBeenCalled();
+      expect(fallbackService.tryFallbacks).not.toHaveBeenCalled();
+      expect(body).toContain('M102');
+      expect(body).toContain('subscription credentials could not be refreshed');
+    });
+
+    it('returns model-not-available when two providers carry the same bare name', async () => {
+      modelDiscovery.getModelsForAgent.mockResolvedValue([
+        discoveredModel({ id: 'gpt-4o', provider: 'openai', authType: 'subscription' }),
+        discoveredModel({ id: 'gpt-4o', provider: 'azure', authType: 'api_key' }),
       ]);
 
       const result = await svc.proxyRequest(
@@ -2497,7 +2845,7 @@ describe('ProxyService — orchestration', () => {
         tier: 'standard',
         route: route('openai', 'api_key', 'gpt-4o'),
         fallback_routes: [
-          route('custom:local', 'api_key', 'local-model'),
+          route('openai', 'api_key', 'gpt-image-1'),
           route('anthropic', 'api_key', 'claude'),
         ],
         response_mode: 'stream',

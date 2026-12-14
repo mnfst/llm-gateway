@@ -10,6 +10,8 @@ interface SetupStatusResponse {
   ollamaAvailable?: boolean;
   localLlmHost?: string;
   emailConfigured?: boolean;
+  mcpEnabled?: boolean;
+  signupsEnabled?: boolean;
 }
 
 interface SetupStatusResult {
@@ -19,6 +21,8 @@ interface SetupStatusResult {
   ollamaAvailable: boolean;
   localLlmHost: string;
   emailConfigured: boolean;
+  mcpEnabled: boolean;
+  signupsEnabled: boolean;
 }
 
 let cachedPromise: Promise<SetupStatusResult> | null = null;
@@ -37,6 +41,8 @@ async function fetchSetupStatus(): Promise<SetupStatusResult> {
         ollamaAvailable: false,
         localLlmHost: 'localhost',
         emailConfigured: true,
+        mcpEnabled: true,
+        signupsEnabled: true,
       };
     const data = (await res.json()) as SetupStatusResponse;
     return {
@@ -48,6 +54,11 @@ async function fetchSetupStatus(): Promise<SetupStatusResult> {
       // Assume available unless the backend explicitly says otherwise, so a
       // transient status glitch never hides the email reset form.
       emailConfigured: data.emailConfigured !== false,
+      // Same reasoning, plus a backend older than this field always serves MCP.
+      mcpEnabled: data.mcpEnabled !== false,
+      // The backend still refuses a closed sign-up, so assuming open only
+      // risks showing a link that ends in a clear error.
+      signupsEnabled: data.signupsEnabled !== false,
     };
   } catch {
     return {
@@ -57,6 +68,8 @@ async function fetchSetupStatus(): Promise<SetupStatusResult> {
       ollamaAvailable: false,
       localLlmHost: 'localhost',
       emailConfigured: true,
+      mcpEnabled: true,
+      signupsEnabled: true,
     };
   }
 }
@@ -90,6 +103,24 @@ export async function checkLocalLlmHost(): Promise<string> {
 
 export async function checkEmailConfigured(): Promise<boolean> {
   return (await getSetupStatus()).emailConfigured;
+}
+
+/**
+ * False when the backend runs without the remote MCP server — an install whose
+ * origin cannot carry an HTTPS MCP resource, or one that set `MCP_ENABLED=false`.
+ * The MCP setup page and its nav entry are hidden then, because the endpoint
+ * they document does not exist.
+ */
+export async function checkMcpEnabled(): Promise<boolean> {
+  return (await getSetupStatus()).mcpEnabled;
+}
+
+/**
+ * False when the operator closed registration (`SIGNUPS_ENABLED=false`, the
+ * self-hosted default). The login page hides its "Sign up" link then.
+ */
+export async function checkSignupsEnabled(): Promise<boolean> {
+  return (await getSetupStatus()).signupsEnabled;
 }
 
 /** Invalidate the cached status. Call this after a successful setup. */

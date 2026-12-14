@@ -6,6 +6,8 @@ import {
   checkIsOllamaAvailable,
   checkLocalLlmHost,
   checkEmailConfigured,
+  checkMcpEnabled,
+  checkSignupsEnabled,
   resetSetupStatus,
   createFirstAdmin,
 } from '../../src/services/setup-status';
@@ -298,6 +300,79 @@ describe('setup-status service', () => {
     it('defaults to true on fetch failure', async () => {
       vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
       expect(await checkEmailConfigured()).toBe(true);
+    });
+  });
+
+  describe('checkSignupsEnabled', () => {
+    const stubStatus = (body: Record<string, unknown>) =>
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => body }));
+
+    it('returns false when backend reports signupsEnabled=false', async () => {
+      stubStatus({ needsSetup: false, signupsEnabled: false });
+      expect(await checkSignupsEnabled()).toBe(false);
+    });
+
+    it('returns true when backend reports signupsEnabled=true', async () => {
+      stubStatus({ needsSetup: false, signupsEnabled: true });
+      expect(await checkSignupsEnabled()).toBe(true);
+    });
+
+    it('defaults to true when backend omits signupsEnabled (older backend)', async () => {
+      stubStatus({ needsSetup: false });
+      expect(await checkSignupsEnabled()).toBe(true);
+    });
+
+    it('defaults to true on a non-ok response or fetch failure', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }));
+      expect(await checkSignupsEnabled()).toBe(true);
+      resetSetupStatus();
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+      expect(await checkSignupsEnabled()).toBe(true);
+    });
+  });
+
+  describe('checkMcpEnabled', () => {
+    it('returns true when backend reports mcpEnabled=true', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({ needsSetup: false, mcpEnabled: true }),
+        }),
+      );
+      expect(await checkMcpEnabled()).toBe(true);
+    });
+
+    it('returns false when backend reports mcpEnabled=false', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({ needsSetup: false, mcpEnabled: false }),
+        }),
+      );
+      expect(await checkMcpEnabled()).toBe(false);
+    });
+
+    it('defaults to true when backend omits mcpEnabled (older backend)', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({ needsSetup: false }),
+        }),
+      );
+      expect(await checkMcpEnabled()).toBe(true);
+    });
+
+    it('defaults to true on a non-ok response', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }));
+      expect(await checkMcpEnabled()).toBe(true);
+    });
+
+    it('defaults to true on fetch failure', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+      expect(await checkMcpEnabled()).toBe(true);
     });
   });
 

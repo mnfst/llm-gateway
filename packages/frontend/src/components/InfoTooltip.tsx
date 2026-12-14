@@ -56,7 +56,11 @@ const InfoTooltip: Component<Props> = (props) => {
       aria-label={`Info: ${props.text}`}
       aria-expanded={expanded()}
       onKeyDown={handleKeyDown}
-      onClick={() => (expanded() ? hide() : show())}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (expanded()) hide();
+        else show();
+      }}
       onMouseEnter={show}
       onMouseLeave={hide}
       onFocusOut={hide}

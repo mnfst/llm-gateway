@@ -7,9 +7,11 @@ import {
   recordSuccess,
 } from '../proxy-response-handler';
 import { RoutingMeta } from '../proxy.service';
+import { transformGoogleStreamChunk } from '../google-adapter';
 import { FailedFallback } from '../proxy-fallback.service';
 import { IngestionContext } from '../../../otlp/interfaces/ingestion-context.interface';
 import { StreamUsage } from '../stream-writer';
+import { Logger } from '@nestjs/common';
 import type { AutofixRecord } from '../../autofix/autofix.types';
 
 const testCtx: IngestionContext = {
@@ -346,10 +348,17 @@ describe('proxy-response-handler', () => {
         expect.objectContaining({
           error: expect.objectContaining({
             type: 'api_error',
-            code: 'fallback_exhausted',
-            source: 'manifest',
+            code: null,
+            source: 'provider',
+            fallback_exhausted: true,
             primary_model: 'gpt-4o',
-            attempted_fallbacks: [{ model: 'claude-3-haiku', provider: 'anthropic', status: 429 }],
+            attempted_fallbacks: [
+              expect.objectContaining({
+                model: 'claude-3-haiku',
+                provider: 'anthropic',
+                status: 429,
+              }),
+            ],
           }),
         }),
       );
@@ -443,12 +452,16 @@ describe('proxy-response-handler', () => {
       expect(res.json).toHaveBeenCalledWith(
         expect.objectContaining({
           error: expect.objectContaining({
-            message,
+            message: expect.stringContaining(message),
             type: 'invalid_request_error',
             code: 'context_length_exceeded',
             source: 'provider',
             attempted_fallbacks: [
-              { model: 'claude-sonnet-4-6', provider: 'anthropic', status: 400 },
+              expect.objectContaining({
+                model: 'claude-sonnet-4-6',
+                provider: 'anthropic',
+                status: 400,
+              }),
             ],
           }),
         }),
@@ -489,7 +502,7 @@ describe('proxy-response-handler', () => {
       expect(res.json).toHaveBeenCalledWith(
         expect.objectContaining({
           error: expect.objectContaining({
-            message: '`temperature` is deprecated for this model.',
+            message: expect.stringContaining('`temperature` is deprecated for this model.'),
             type: 'invalid_request_error',
             code: 'deprecated_parameter',
             source: 'provider',
@@ -531,7 +544,7 @@ describe('proxy-response-handler', () => {
       expect(res.json).toHaveBeenCalledWith(
         expect.objectContaining({
           error: expect.objectContaining({
-            code: 'fallback_exhausted',
+            code: null,
             source: 'provider',
           }),
         }),
@@ -858,6 +871,219 @@ describe('proxy-response-handler', () => {
   });
 
   /* ── recordFallbackFailures ── */
+
+  describe('fallback-exhausted wire shape', () => {
+    const codexBody = JSON.stringify({
+      detail: "The 'gpt-5.4-mini' model is not supported when using Codex with a ChatGPT account.",
+    });
+
+    async function exhausted(opts: {
+      errorStatus?: number;
+      errorBody?: string;
+      failedFallbacks?: FailedFallback[];
+      autofix?: AutofixRecord;
+      meta?: Partial<RoutingMeta>;
+    }) {
+      const { res, headers } = mockResponse();
+      const meta = makeMeta({
+        model: 'gpt-5.4-mini',
+        auth_type: 'subscription',
+        ...opts.meta,
+      });
+      await handleProviderError(
+        res as any,
+        testCtx,
+        meta,
+        buildMetaHeaders(meta),
+        opts.errorStatus ?? 400,
+        opts.errorBody ?? 'not json',
+        opts.failedFallbacks ?? [
+          { model: 'grok-4.5', provider: 'xai', fallbackIndex: 0, status: 403, errorBody: 'nope' },
+        ],
+        mockRecorder() as any,
+        undefined,
+        undefined,
+        undefined,
+        opts.autofix,
+        'request-shape',
+      );
+      const body = res.json.mock.calls[0][0] as { error: Record<string, unknown> };
+      return { error: body.error, headers };
+    }
+
+    it('attributes an exhausted chain to the provider and keeps code free of the routing outcome', async () => {
+      const { error, headers } = await exhausted({});
+
+      expect(headers['X-Manifest-Fallback-Exhausted']).toBe('true');
+      expect(error).toEqual(
+        expect.objectContaining({
+          source: 'provider',
+          code: null,
+          status: 400,
+          fallback_exhausted: true,
+          auth_type: 'subscription',
+          primary_model: 'gpt-5.4-mini',
+          primary_provider: 'openai',
+        }),
+      );
+    });
+
+    it('keeps a structured provider code in the code slot', async () => {
+      const { error } = await exhausted({
+        errorBody: JSON.stringify({
+          error: { message: 'Insufficient quota', code: 'insufficient_quota' },
+        }),
+      });
+
+      expect(error.code).toBe('insufficient_quota');
+      expect(error.fallback_exhausted).toBe(true);
+    });
+
+    it("leads with the provider's own sentence and appends the attempt summary", async () => {
+      const { error } = await exhausted({
+        errorBody: codexBody,
+        failedFallbacks: [
+          { model: 'grok-4.5', provider: 'xai', fallbackIndex: 0, status: 403, errorBody: 'x' },
+          {
+            model: 'gemini-3.1-flash-lite',
+            provider: 'gemini',
+            fallbackIndex: 1,
+            status: 403,
+            errorBody: 'x',
+          },
+        ],
+      });
+
+      expect(error.message).toBe(
+        "The 'gpt-5.4-mini' model is not supported when using Codex with a ChatGPT account. " +
+          'Every attempt failed: openai/gpt-5.4-mini 400, xai/grok-4.5 403, ' +
+          'gemini/gemini-3.1-flash-lite 403.',
+      );
+    });
+
+    it('projects each fallback hop with its sanitized message, code and auth type', async () => {
+      const { error } = await exhausted({
+        failedFallbacks: [
+          {
+            model: 'grok-4.5',
+            provider: 'xai',
+            fallbackIndex: 0,
+            status: 403,
+            authType: 'api_key',
+            errorBody: JSON.stringify({
+              error: {
+                message: 'Your API key does not have access to model grok-4.5',
+                code: 'permission_denied',
+              },
+            }),
+          },
+          {
+            model: 'deepseek-flash',
+            provider: 'opencode-go',
+            fallbackIndex: 1,
+            status: 403,
+            errorBody: 'forbidden',
+          },
+        ],
+      });
+
+      expect(error.attempted_fallbacks).toEqual([
+        {
+          model: 'grok-4.5',
+          provider: 'xai',
+          auth_type: 'api_key',
+          status: 403,
+          code: 'permission_denied',
+          message: 'Your API key does not have access to model grok-4.5',
+        },
+        {
+          model: 'deepseek-flash',
+          provider: 'opencode-go',
+          auth_type: null,
+          status: 403,
+          code: null,
+          message: 'Forbidden by upstream provider',
+        },
+      ]);
+    });
+
+    it('summarizes the primary Autofix attempt only when Phoenix was consulted', async () => {
+      const withAutofix = await exhausted({ autofix: failedAutofixRetry() });
+      expect(withAutofix.error.autofix).toEqual({
+        applied: true,
+        original_status: 400,
+        retry_status: 422,
+      });
+
+      const without = await exhausted({});
+      expect(without.error).not.toHaveProperty('autofix');
+    });
+
+    it('collapses a patched-then-failed fallback hop into one entry carrying its Autofix summary', async () => {
+      const retried = failedAutofixRetry();
+      const unfixable: AutofixRecord = {
+        groupId: 'grp-unfixable',
+        outcome: 'unfixable',
+        original_http_status: 403,
+        chain: [
+          {
+            attempt: 0,
+            origin: 'original',
+            request: {},
+            http_status: 403,
+            error: { message: 'x' },
+          },
+        ],
+      };
+      const { error } = await exhausted({
+        failedFallbacks: [
+          {
+            model: 'grok-4.5',
+            provider: 'xai',
+            fallbackIndex: 0,
+            status: 403,
+            errorBody: 'x',
+            autofix: unfixable,
+            autofixRole: 'original',
+          },
+          {
+            model: 'deepseek-flash',
+            provider: 'opencode-go',
+            fallbackIndex: 1,
+            status: 400,
+            errorBody: 'x',
+            autofix: retried,
+            autofixRole: 'original',
+          },
+          {
+            model: 'deepseek-flash',
+            provider: 'opencode-go',
+            fallbackIndex: 1,
+            status: 422,
+            errorBody: 'x',
+            autofix: retried,
+            autofixRole: 'retry',
+          },
+        ],
+      });
+
+      expect(error.attempted_fallbacks).toEqual([
+        expect.objectContaining({
+          model: 'grok-4.5',
+          status: 403,
+          autofix: { applied: false, original_status: 403, retry_status: null },
+        }),
+        expect.objectContaining({
+          model: 'deepseek-flash',
+          status: 422,
+          autofix: { applied: true, original_status: 400, retry_status: 422 },
+        }),
+      ]);
+      expect(error.message).toContain(
+        'Every attempt failed: openai/gpt-5.4-mini 400, xai/grok-4.5 403, opencode-go/deepseek-flash 422.',
+      );
+    });
+  });
 
   describe('recordFallbackFailures', () => {
     it('should return undefined when no fallbackFromModel', () => {
@@ -1228,7 +1454,7 @@ describe('proxy-response-handler', () => {
         forward.response.body,
         res,
         expect.any(Function),
-        undefined,
+        expect.any(Function),
         undefined,
         { protocol: 'google_generate_content' },
       );
@@ -1394,6 +1620,31 @@ describe('proxy-response-handler', () => {
       expect(out).toBe('data: out\n\n');
       expect(client.createChatGptStreamTransformer).toHaveBeenCalledWith('gpt-4o');
       expect(transformer).toHaveBeenCalledWith('data: in\n\n');
+    });
+
+    it('converts a native Responses upstream for a Chat Completions client', async () => {
+      // An Autofix heal that changes the model re-routes the Codex wire body in
+      // `responses` mode, so the forward carries isResponses, not isChatGpt,
+      // while the client still speaks Chat Completions.
+      const { res } = mockResponse();
+      const forward = mockForward({ isResponses: true });
+      const client = mockProviderClient();
+      const transformer = jest.fn().mockReturnValue('data: out\n\n');
+      client.createChatGptStreamTransformer.mockReturnValue(transformer);
+      const meta = makeMeta();
+
+      let captured: ((chunk: string) => string | null) | undefined;
+      pipeStreamSpy.mockImplementation(
+        async (_b: unknown, _r: unknown, transform?: (c: string) => string | null) => {
+          captured = transform;
+          return null;
+        },
+      );
+
+      await handleStreamResponse(res as any, forward as any, meta, {}, client as any);
+
+      expect(captured!('data: in\n\n')).toBe('data: out\n\n');
+      expect(client.createChatGptStreamTransformer).toHaveBeenCalledWith('gpt-4o');
     });
 
     it('should pipe without transformer for standard OpenAI responses', async () => {
@@ -1680,6 +1931,100 @@ describe('proxy-response-handler', () => {
 
       // Should not throw — just drops the signatures silently.
       expect(() => capturedTransform!('{}')).not.toThrow();
+    });
+
+    describe('Google end-of-stream usage', () => {
+      const usageEvent = (text: string, n: number, finishReason?: string) =>
+        JSON.stringify({
+          candidates: [
+            { content: { parts: [{ text }] }, ...(finishReason ? { finishReason } : {}) },
+          ],
+          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: n, totalTokenCount: 10 + n },
+        });
+
+      async function captureGoogleStream(apiMode?: 'messages') {
+        const { res } = mockResponse();
+        const client = mockProviderClient();
+        client.convertGoogleStreamChunk.mockImplementation(transformGoogleStreamChunk);
+        let transform: ((chunk: string) => string | null) | undefined;
+        let finalize: (() => string | null) | undefined;
+        pipeStreamSpy.mockImplementation(
+          async (
+            _body: unknown,
+            _res: unknown,
+            t?: (chunk: string) => string | null,
+            f?: () => string | null,
+          ) => {
+            transform = t;
+            finalize = f;
+            return null;
+          },
+        );
+        await handleStreamResponse(
+          res as any,
+          mockForward({ isGoogle: true }) as any,
+          makeMeta(),
+          {},
+          client as any,
+          undefined,
+          undefined,
+          undefined,
+          apiMode,
+        );
+        return { transform: transform!, finalize: finalize! };
+      }
+
+      it('reports the last usage when the stream ends before a finishReason', async () => {
+        const { transform, finalize } = await captureGoogleStream();
+        transform(usageEvent('a', 1));
+        transform(usageEvent('b', 2));
+
+        const tail = finalize()!;
+        expect(tail).toContain('"completion_tokens":2');
+        expect(tail).not.toContain('finish_reason');
+        expect(tail.trimEnd().endsWith('data: [DONE]')).toBe(true);
+      });
+
+      it('adds no second usage chunk to a complete stream', async () => {
+        const { transform, finalize } = await captureGoogleStream();
+        transform(usageEvent('a', 1));
+        expect(transform(usageEvent('', 2, 'STOP'))).toContain('"completion_tokens":2');
+
+        expect(finalize()).toBe('data: [DONE]\n\n');
+      });
+
+      it('hands the last usage to the inbound transformer before it finalizes', async () => {
+        const { transform, finalize } = await captureGoogleStream('messages');
+        transform(usageEvent('a', 3));
+
+        const tail = finalize()!;
+        expect(tail).toContain('event: message_stop');
+        expect(tail).toContain('"output_tokens":3');
+      });
+    });
+
+    it('passes one stream state to every Google chunk of a stream', async () => {
+      const { res } = mockResponse();
+      const forward = mockForward({ isGoogle: true });
+      const client = mockProviderClient();
+      const meta = makeMeta();
+
+      let capturedTransform: ((chunk: string) => string | null) | undefined;
+      pipeStreamSpy.mockImplementation(
+        async (_body: unknown, _res: unknown, transform?: (chunk: string) => string | null) => {
+          capturedTransform = transform;
+          return null;
+        },
+      );
+      client.convertGoogleStreamChunk.mockReturnValue({ chunk: 'data: {}\n\n', signatures: [] });
+
+      await handleStreamResponse(res as any, forward as any, meta, {}, client as any);
+      capturedTransform!('{"a":1}');
+      capturedTransform!('{"b":2}');
+
+      const [first, second] = client.convertGoogleStreamChunk.mock.calls;
+      expect(first[2]).toEqual(expect.objectContaining({ toolCallCount: 0 }));
+      expect(second[2]).toBe(first[2]);
     });
 
     it('caches reasoning_content from compatible OpenAI-compatible streams', async () => {
@@ -2060,6 +2405,27 @@ describe('proxy-response-handler', () => {
       expect(forward.response.text).toHaveBeenCalled();
     });
 
+    it('collects native Responses SSE for a non-streaming Chat Completions client', async () => {
+      // Regression: an Autofix heal that changed the model re-routed the Codex
+      // wire body in `responses` mode. The forward came back isResponses (not
+      // isChatGpt) and the handler JSON-parsed the SSE body, answering M500
+      // `Unexpected token 'e', "event: res"... is not valid JSON`.
+      const { res } = mockResponse();
+      const client = mockProviderClient();
+      const sseText = 'event: response.created\ndata: {"type":"response.created"}\n\n';
+      const forward = mockForward(sseText, {
+        isResponses: true,
+        contentType: 'text/event-stream',
+      });
+      const meta = makeMeta();
+
+      await handleNonStreamResponse(res as any, forward as any, meta, {}, client as any);
+
+      expect(forward.response.json).not.toHaveBeenCalled();
+      expect(client.collectChatGptSseResponse).toHaveBeenCalledWith(sseText, meta.model);
+      expect(res.json).toHaveBeenCalledWith({ id: 'chatgpt-collected' });
+    });
+
     it('should convert a JSON Responses object via providerClient for non-streaming ChatGPT-format upstreams (Bedrock GPT-5.x)', async () => {
       // Regression for the Bedrock non-streaming bug: bedrock-mantle
       // /openai/v1/responses returns a plain JSON Responses object (not SSE)
@@ -2253,63 +2619,6 @@ describe('proxy-response-handler', () => {
       expect(forward.response.text).toHaveBeenCalled();
       expect(forward.response.json).not.toHaveBeenCalled();
       expect(res.json).toHaveBeenCalledWith(response);
-    });
-
-    it('unwraps Anthropic synthetic structured-output tool calls for Responses clients', async () => {
-      const { res } = mockResponse();
-      const client = mockProviderClient();
-      const schema = { type: 'object', properties: { title: { type: 'string' } } };
-      client.convertAnthropicResponse.mockReturnValue({
-        model: 'claude-sonnet-4',
-        choices: [
-          {
-            message: {
-              content: null,
-              tool_calls: [
-                {
-                  id: 'toolu_1',
-                  type: 'function',
-                  function: { name: 'patient_summary', arguments: '{"title":"ok"}' },
-                },
-              ],
-            },
-          },
-        ],
-      });
-      const forward = mockForward({}, { isAnthropic: true }) as ReturnType<typeof mockForward> & {
-        structuredOutputToolName?: string;
-        responsesTextFormat?: Record<string, unknown>;
-      };
-      forward.structuredOutputToolName = 'patient_summary';
-      forward.responsesTextFormat = {
-        type: 'json_schema',
-        name: 'patient_summary',
-        schema,
-        strict: true,
-      };
-
-      await handleNonStreamResponse(
-        res as any,
-        forward as any,
-        makeMeta({ model: 'claude-sonnet-4' }),
-        {},
-        client as any,
-        undefined,
-        undefined,
-        undefined,
-        'responses',
-      );
-
-      const responseBody = res.json.mock.calls[0][0];
-      expect(responseBody.output).toEqual([
-        expect.objectContaining({
-          type: 'message',
-          content: [{ type: 'output_text', text: '{"title":"ok"}', annotations: [] }],
-        }),
-      ]);
-      expect(responseBody.text).toEqual({
-        format: { type: 'json_schema', name: 'patient_summary', schema, strict: true },
-      });
     });
 
     it('converts a chat_completions response into Anthropic Messages when apiMode=messages', async () => {
@@ -2811,6 +3120,45 @@ describe('proxy-response-handler', () => {
         'gpt-4o',
         'standard',
         expect.objectContaining({ fallbackIndex: 0 }),
+      );
+    });
+
+    it('forwards the winning fallback Autofix record to the fallback-success row', () => {
+      const recorder = mockRecorder();
+      const meta = makeMeta({ fallbackFromModel: 'gpt-4o', fallbackIndex: 1 });
+      const fallbackAutofix: AutofixRecord = {
+        groupId: 'fallback-group',
+        outcome: 'healed',
+        original_http_status: 400,
+        chain: [
+          { attempt: 0, origin: 'original', request: {}, http_status: 400 },
+          { attempt: 1, origin: 'autofix', request: {}, http_status: 200 },
+        ],
+      };
+
+      recordSuccess(
+        testCtx,
+        meta,
+        null,
+        '2025-01-01T00:00:00Z',
+        recorder as any,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        fallbackAutofix,
+      );
+
+      expect(recorder.recordFallbackSuccess).toHaveBeenCalledWith(
+        testCtx,
+        'gpt-4o',
+        'standard',
+        expect.objectContaining({ fallbackAutofix }),
       );
     });
 
@@ -3403,6 +3751,133 @@ describe('proxy-response-handler', () => {
         'Internal Server Error',
         expect.objectContaining({ specificityCategory: 'coding' }),
       );
+    });
+  });
+  /* ── Credential scrubbing in log output ── */
+
+  describe('secret scrubbing of logged upstream error bodies', () => {
+    // Anthropic 401s echo the caller's own auth header back inside the error
+    // body. Everything we log has to go through scrubSecrets first.
+    const ANTHROPIC_KEY = 'sk-ant-api03-AAAABBBBCCCCDDDDEEEEFFFF';
+    const BEARER_TOKEN = 'sk-proj-1111222233334444555566667777';
+    const LEAKY_401_BODY = JSON.stringify({
+      type: 'error',
+      error: {
+        type: 'authentication_error',
+        message: `invalid x-api-key: ${ANTHROPIC_KEY}`,
+      },
+      request_headers: {
+        'x-api-key': ANTHROPIC_KEY,
+        authorization: `Bearer ${BEARER_TOKEN}`,
+      },
+    });
+
+    let warnSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      warnSpy.mockRestore();
+    });
+
+    function loggedLines(): string {
+      return warnSpy.mock.calls.map((call) => String(call[0])).join('\n');
+    }
+
+    it('scrubs credentials from the "Upstream error" log line', async () => {
+      const { res } = mockResponse();
+      const recorder = mockRecorder();
+      const meta = makeMeta({ provider: 'anthropic', model: 'claude-sonnet-4' });
+
+      await handleProviderError(
+        res as any,
+        testCtx,
+        meta,
+        buildMetaHeaders(meta),
+        401,
+        LEAKY_401_BODY,
+        undefined,
+        recorder as any,
+        'trace-secret-1',
+      );
+
+      const logged = loggedLines();
+      expect(logged).toContain('Upstream error 401');
+      expect(logged).toContain('[REDACTED]');
+      expect(logged).not.toContain(ANTHROPIC_KEY);
+      expect(logged).not.toContain(BEARER_TOKEN);
+    });
+
+    it('scrubs credentials from the "Fallback chain exhausted" log line', async () => {
+      const { res } = mockResponse();
+      const recorder = mockRecorder();
+      const meta = makeMeta({ provider: 'anthropic', model: 'claude-sonnet-4' });
+      const failedFallbacks: FailedFallback[] = [
+        {
+          model: 'claude-3-haiku',
+          provider: 'anthropic',
+          fallbackIndex: 0,
+          status: 401,
+          errorBody: LEAKY_401_BODY,
+        },
+      ];
+
+      await handleProviderError(
+        res as any,
+        testCtx,
+        meta,
+        buildMetaHeaders(meta),
+        401,
+        LEAKY_401_BODY,
+        failedFallbacks,
+        recorder as any,
+        'trace-secret-2',
+      );
+
+      const logged = loggedLines();
+      expect(logged).toContain('Fallback chain exhausted');
+      expect(logged).toContain('[REDACTED]');
+      expect(logged).not.toContain(ANTHROPIC_KEY);
+      expect(logged).not.toContain(BEARER_TOKEN);
+    });
+
+    it('masks a key that straddles the truncation boundary', async () => {
+      const { res } = mockResponse();
+      const recorder = mockRecorder();
+      const meta = makeMeta({ provider: 'anthropic', model: 'claude-sonnet-4' });
+      // A 300-char key pushes the sentinel past the 200-char slice. Only
+      // scrub-then-slice collapses the key first and keeps the sentinel in the
+      // log; slice-then-scrub cuts inside the key and drops the sentinel.
+      const longKey = `sk-ant-api03-${'A'.repeat(300)}`;
+      const straddling = `${'x'.repeat(100)} ${longKey} TAIL_SENTINEL`;
+      const failedFallbacks: FailedFallback[] = [
+        {
+          model: 'claude-3-haiku',
+          provider: 'anthropic',
+          fallbackIndex: 0,
+          status: 401,
+          errorBody: straddling,
+        },
+      ];
+
+      await handleProviderError(
+        res as any,
+        testCtx,
+        meta,
+        buildMetaHeaders(meta),
+        401,
+        straddling,
+        failedFallbacks,
+        recorder as any,
+        'trace-secret-3',
+      );
+
+      const logged = loggedLines();
+      expect(logged).toContain('[REDACTED]');
+      expect(logged).toContain('TAIL_SENTINEL');
+      expect(logged).not.toContain('sk-ant-api03-AAAA');
     });
   });
 });

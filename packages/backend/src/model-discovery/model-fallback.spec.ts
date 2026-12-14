@@ -2,6 +2,7 @@ import {
   buildFallbackModels,
   buildModelsDevFallback,
   buildSubscriptionFallbackModels,
+  reconcileCachedSubscriptionContextWindow,
   supplementWithKnownModels,
   findOpenRouterPrefix,
   lookupWithVariants,
@@ -20,6 +21,53 @@ function makePricingSync(
 }
 
 describe('buildFallbackModels', () => {
+  it('uses native MiniMax IDs without importing gateway free pricing', () => {
+    const pricing = makePricingSync(
+      new Map([
+        ['minimax/minimax-m3.1-flash:free', { input: 0, output: 0, contextWindow: 512000 }],
+        ['minimax/minimax-m3', { input: 0.000001, output: 0.000004 }],
+        ['minimax/minimax-m2.7', { input: 0.000001, output: 0.000002 }],
+      ]),
+    );
+    const models = buildFallbackModels(pricing, 'minimax');
+    expect(models.map((model) => model.id)).toEqual([
+      'MiniMax-M3.1-Flash',
+      'MiniMax-M3',
+      'minimax-m2.7',
+    ]);
+    expect(models[0]).toMatchObject({ inputPricePerToken: null, outputPricePerToken: null });
+    expect(lookupWithVariants(pricing, 'minimax', 'minimax-m3.1-flash')).toBeNull();
+    expect(buildSubscriptionFallbackModels('minimax')[0]).toMatchObject({
+      id: 'MiniMax-M3.1-Flash',
+      contextWindow: 1000000,
+    });
+    expect(buildSubscriptionFallbackModels('minimax', 'cn').map((m) => m.id)).not.toContain(
+      'MiniMax-M3.1-Flash',
+    );
+    expect(supplementWithKnownModels([], 'minimax', 'cn').map((m) => m.id)).not.toContain(
+      'MiniMax-M3.1-Flash',
+    );
+  });
+  it('keeps direct MiniMax pricing when a :free route for the same model comes first', () => {
+    const pricing = makePricingSync(
+      new Map([
+        ['minimax/minimax-m3.1-flash:free', { input: 0, output: 0 }],
+        ['minimax/minimax-m3', { input: 0.000001, output: 0.000004 }],
+        ['minimax/minimax-m3.1-flash', { input: 0.0000002, output: 0.0000011 }],
+        ['minimax/minimax-m3:free', { input: 0, output: 0 }],
+      ]),
+    );
+    const models = buildFallbackModels(pricing, 'minimax');
+    expect(models.map((model) => model.id)).toEqual(['MiniMax-M3.1-Flash', 'MiniMax-M3']);
+    expect(models[0]).toMatchObject({
+      inputPricePerToken: 0.0000002,
+      outputPricePerToken: 0.0000011,
+    });
+    expect(models[1]).toMatchObject({
+      inputPricePerToken: 0.000001,
+      outputPricePerToken: 0.000004,
+    });
+  });
   it('should return models from OpenRouter cache for the given provider', () => {
     const cache = new Map([
       ['openai/gpt-4o', { input: 0.01, output: 0.02, displayName: 'GPT-4o' }],
@@ -31,6 +79,17 @@ describe('buildFallbackModels', () => {
 
     expect(result).toHaveLength(2);
     expect(result.map((m) => m.id)).toEqual(['gpt-4o', 'gpt-4-turbo']);
+  });
+
+  it('should filter out :batch variants (only served via the async Batch API)', () => {
+    const cache = new Map([
+      ['openai/gpt-5', { input: 0.01, output: 0.02 }],
+      ['openai/gpt-5:batch', { input: 0.005, output: 0.01 }],
+    ]);
+
+    const result = buildFallbackModels(makePricingSync(cache), 'openai');
+
+    expect(result.map((m) => m.id)).toEqual(['gpt-5']);
   });
 
   it('should return empty when pricingSync is null', () => {
@@ -303,11 +362,16 @@ describe('buildSubscriptionFallbackModels', () => {
 
     expect(result.map((model) => model.id)).toEqual([
       'claude-fable-5',
+      'claude-fable-5-1',
+      'claude-fable-5-2',
       'claude-opus-4',
       'claude-sonnet-4',
       'claude-haiku-4',
       'claude-opus-5',
+      'claude-opus-5-5',
       'claude-sonnet-5',
+      'claude-sonnet-5-5',
+      'claude-haiku-5-5',
     ]);
     expect(result.every((model) => model.provider === 'anthropic')).toBe(true);
     expect(result.every((model) => model.displayName === model.id)).toBe(true);
@@ -320,7 +384,11 @@ describe('buildSubscriptionFallbackModels', () => {
 
     expect(result.find((model) => model.id === 'claude-opus-4')?.contextWindow).toBe(200000);
     expect(result.find((model) => model.id === 'claude-opus-5')?.contextWindow).toBe(1000000);
+    expect(result.find((model) => model.id === 'claude-opus-5-5')?.contextWindow).toBe(1000000);
     expect(result.find((model) => model.id === 'claude-sonnet-5')?.contextWindow).toBe(1000000);
+    expect(result.find((model) => model.id === 'claude-sonnet-5-5')?.contextWindow).toBe(1000000);
+    expect(result.find((model) => model.id === 'claude-haiku-5-5')?.contextWindow).toBe(200000);
+    expect(result.every((model) => model.contextWindowSource === 'subscription_config')).toBe(true);
   });
 
   it('applies moonshot per-model context windows without prefix bleed', () => {
@@ -343,6 +411,7 @@ describe('buildSubscriptionFallbackModels', () => {
 
   it('preserves curated model casing', () => {
     expect(buildSubscriptionFallbackModels('minimax').map((model) => model.id)).toEqual([
+      'MiniMax-M3.1-Flash',
       'MiniMax-M3',
       'MiniMax-M2.7',
       'MiniMax-M2.7-highspeed',
@@ -377,6 +446,12 @@ describe('supplementWithKnownModels', () => {
     expect(result).toHaveLength(1);
   });
 
+  it('marks supplemented context windows as subscription configuration', () => {
+    const result = supplementWithKnownModels([], 'openai');
+
+    expect(result.every((model) => model.contextWindowSource === 'subscription_config')).toBe(true);
+  });
+
   it('should not add known models that are already covered', () => {
     const raw = [
       {
@@ -398,7 +473,7 @@ describe('supplementWithKnownModels', () => {
     expect(opusEntries).toHaveLength(1);
   });
 
-  it('keeps explicit gemini preview known models separate in exact mode', () => {
+  it('adds current gemini known models without reintroducing retired previews in exact mode', () => {
     const raw = [
       {
         id: 'gemini-3.1-flash-lite',
@@ -417,9 +492,78 @@ describe('supplementWithKnownModels', () => {
     const ids = result.map((m) => m.id);
 
     expect(ids).toContain('gemini-3.1-flash-lite');
-    expect(ids).toContain('gemini-3.1-flash-lite-preview');
+    expect(ids).toContain('gemini-3.5-flash');
+    expect(ids).not.toContain('gemini-3.1-flash-lite-preview');
     expect(ids).not.toContain('gemini-3.1-pro-preview');
     expect(ids).not.toContain('gemini-3-flash-preview');
+  });
+});
+
+describe('reconcileCachedSubscriptionContextWindow', () => {
+  const model = {
+    id: 'gpt-5.6-sol',
+    displayName: 'GPT-5.6 Sol',
+    provider: 'openai',
+    contextWindow: 272000,
+    inputPricePerToken: 0,
+    outputPricePerToken: 0,
+    capabilityReasoning: true,
+    capabilityCode: true,
+    qualityScore: 5,
+  };
+
+  it('updates a context window that came from subscription configuration', () => {
+    expect(
+      reconcileCachedSubscriptionContextWindow(
+        { ...model, contextWindowSource: 'subscription_config' },
+        'openai',
+      ),
+    ).toMatchObject({ contextWindow: 1050000, contextWindowSource: 'subscription_config' });
+  });
+
+  it('preserves a context window reported by the provider', () => {
+    const cached = { ...model, contextWindowSource: 'provider' as const };
+
+    expect(reconcileCachedSubscriptionContextWindow(cached, 'openai')).toBe(cached);
+  });
+
+  it('preserves an untagged legacy context window', () => {
+    expect(reconcileCachedSubscriptionContextWindow(model, 'openai')).toBe(model);
+  });
+
+  it('matches subscription catalogs and context overrides by prefix', () => {
+    const cached = {
+      ...model,
+      id: 'claude-opus-4-8-20260801',
+      provider: 'anthropic',
+      contextWindow: 200000,
+      contextWindowSource: 'subscription_config' as const,
+    };
+
+    expect(reconcileCachedSubscriptionContextWindow(cached, 'anthropic')).toMatchObject({
+      contextWindow: 1000000,
+    });
+  });
+
+  it('preserves tagged rows outside the current subscription catalog', () => {
+    const cached = {
+      ...model,
+      id: 'unknown-model',
+      contextWindowSource: 'subscription_config' as const,
+    };
+
+    expect(reconcileCachedSubscriptionContextWindow(cached, 'openai')).toBe(cached);
+    expect(reconcileCachedSubscriptionContextWindow(cached, 'unknown-provider')).toBe(cached);
+  });
+
+  it('returns an already-current row unchanged', () => {
+    const cached = {
+      ...model,
+      contextWindow: 1050000,
+      contextWindowSource: 'subscription_config' as const,
+    };
+
+    expect(reconcileCachedSubscriptionContextWindow(cached, 'openai')).toBe(cached);
   });
 });
 

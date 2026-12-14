@@ -14,6 +14,7 @@ import { customProviderColor, formatPerRequestCost } from '../services/formatter
 import FallbackList from '../components/FallbackList.js';
 import ModelParamsAffordance from '../components/ModelParamsAffordance.jsx';
 import RouteKeyChip from '../components/RouteKeyChip.js';
+import ModelDeprecationTag from '../components/ModelDeprecationTag.jsx';
 import { setFallbacks as setFallbacksApi } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
 import { modelParamsScopeForTier } from 'manifest-shared';
@@ -153,6 +154,9 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
   const [fallbackDragging, setFallbackDragging] = createSignal<number | null>(null);
   const [primaryDropTarget, setPrimaryDropTarget] = createSignal(false);
   const [swappingFbIndex, setSwappingFbIndex] = createSignal<number | null>(null);
+  // Set while FallbackList persists a reorder. The primary chip is a drag
+  // source into that same list, so it stays locked until the write lands.
+  const [fallbackReordering, setFallbackReordering] = createSignal(false);
 
   const handlePrimaryDragStart = (e: DragEvent) => {
     setPrimaryDragging(true);
@@ -454,7 +458,7 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
                         'routing-card__model-chip--skipped': primarySkipped(),
                       }}
                       title={primarySkipped() ? 'Skipped while Stream mode is active' : undefined}
-                      draggable={true}
+                      draggable={!fallbackReordering()}
                       onDragStart={handlePrimaryDragStart}
                       onDragEnd={handlePrimaryDragEnd}
                       onDragOver={handlePrimaryDragOver}
@@ -514,6 +518,7 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
                               })()}
                             </Show>
                             <span class="routing-card__main">{labelFor(modelName())}</span>
+                            <ModelDeprecationTag provider={provId()} model={modelName()} />
                             <Show when={!isManual()}>
                               <span class="routing-card__auto-tag">auto</span>
                             </Show>
@@ -633,6 +638,7 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
               getModelParams={props.getModelParams}
               setModelParams={props.setModelParams}
               swappingIndex={swappingFbIndex()}
+              onReorderingChange={setFallbackReordering}
               modelParamsScope={modelParamsScopeForTier(props.stage.id)}
               responseMode={props.tier()?.response_mode ?? 'buffered'}
             />

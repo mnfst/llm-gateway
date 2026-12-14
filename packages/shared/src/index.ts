@@ -7,8 +7,18 @@ export {
   PLATFORM_ICONS,
   coerceAgentPlatform,
   platformIcon,
+  API_SURFACES,
+  PLATFORM_API_SURFACES,
 } from './agent-type';
-export type { AgentCategory, AgentPlatform } from './agent-type';
+export type { AgentCategory, AgentPlatform, ApiSurface } from './agent-type';
+export {
+  getOpenClawSnippet,
+  getClaudeCodeSettingsSnippet,
+  getNanobotConfigSnippet,
+  getCodexConfigSnippet,
+  getCodexKeyExportSnippet,
+  PLATFORM_SETUP_SNIPPETS,
+} from './setup-snippets';
 export {
   TIERS,
   TIER_SLOTS,
@@ -73,7 +83,10 @@ export {
   routeToLegacy,
 } from './model-route';
 export type { ModelRoute, LegacyOverrideTriple } from './model-route';
-export { applyRequestParamDefaults } from './request-params';
+export {
+  applyRequestParamDefaults,
+  applyRequestParamDefaultsWithOverrides,
+} from './request-params';
 export type { JsonValue, RequestParamDefaults } from './request-params';
 export { snapshotRequestParams } from './request-params-snapshot';
 export type { RequestParamsSnapshotInput } from './request-params-snapshot';
@@ -115,6 +128,7 @@ export {
   modelParamsScopeForTier,
 } from './model-params-scope';
 export type { ModelParamsRoutingScopeInput } from './model-params-scope';
+export { minimaxTextModelRank, currentMinimaxModelChoices } from './minimax-model-choices';
 export { API_KEY_PREFIX } from './api-key';
 export { MAX_KEYS_PER_PROVIDER } from './provider-limits';
 export {
@@ -188,3 +202,12 @@ export {
   normalizeRole,
 } from './chat-message';
 export type { ChatMessage, ChatTool, RecordedResponseBody, Role, ToolCall } from './chat-message';
+export { resolveToolCallIndex } from './tool-call-index';
+export {
+  CUSTOM_PROVIDER_ALIAS_MAX_LENGTH,
+  CUSTOM_PROVIDER_ALIAS_MESSAGE,
+  CUSTOM_PROVIDER_ALIAS_PATTERN,
+  deriveCustomProviderAlias,
+  isReservedCustomProviderAlias,
+  normalizeCustomProviderAlias,
+} from './custom-provider-alias';

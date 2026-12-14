@@ -1,8 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Agent } from '../entities/agent.entity';
+import { ApiKey } from '../entities/api-key.entity';
 import { AgentMessage } from '../entities/agent-message.entity';
 import { ManifestRequest } from '../entities/request.entity';
+import { DepthAggregatesService } from './depth-aggregates.service';
+import type { TelemetryDepthFields } from './dto/telemetry-payload';
 import { PayloadBuilderService } from './payload-builder.service';
 
 interface ProviderRow {
@@ -31,6 +34,21 @@ interface RequestTotalsRow {
   failed: string | null;
 }
 
+interface CliKeyRow {
+  total: string;
+  active: string | null;
+}
+interface McpCountsRow {
+  clients: string;
+  consents: string;
+  tokens: string;
+  active_clients: string;
+}
+interface McpNameRow {
+  name: string | null;
+  count: string;
+}
+
 interface MockData {
   providers: ProviderRow[];
   tiers: BucketRow[];
@@ -40,6 +58,13 @@ interface MockData {
   agentsCount: number;
   requestTotals: RequestTotalsRow | undefined;
   errorClasses: BucketRow[];
+  cliKeys: CliKeyRow | undefined;
+  mcpCounts: McpCountsRow | undefined;
+  mcpNames: McpNameRow[];
+  /** When set, every raw OAuth query rejects with this error. */
+  mcpQueryError: Error | undefined;
+  /** What the depth service returns: the whole group, or `{}` when it failed. */
+  depth: TelemetryDepthFields | Record<string, never>;
 }
 
 function defaultData(): MockData {
@@ -52,6 +77,11 @@ function defaultData(): MockData {
     agentsCount: 0,
     requestTotals: { total: '0', failed: '0' },
     errorClasses: [],
+    cliKeys: { total: '0', active: '0' },
+    mcpCounts: { clients: '0', consents: '0', tokens: '0', active_clients: '0' },
+    mcpNames: [],
+    mcpQueryError: undefined,
+    depth: {},
   };
 }
 
@@ -109,6 +139,19 @@ async function makeServiceWithRepo(partial: Partial<MockData>): Promise<MakeServ
   const requestsRepo = {
     createQueryBuilder: jest.fn(() => makeQb(requestsQueue.shift()!)),
   };
+  // The OAuth tables have no entity, so the builder goes through the api_keys
+  // repository's entity manager. Two statements: the scalar counts (no GROUP BY)
+  // and the per-name rollup.
+  const apiKeysRepo = {
+    createQueryBuilder: jest.fn(() => makeQb({ row: data.cliKeys, mode: 'getRawOne' })),
+    manager: {
+      query: jest.fn((sql: string) => {
+        if (data.mcpQueryError) return Promise.reject(data.mcpQueryError);
+        if (sql.includes('GROUP BY')) return Promise.resolve(data.mcpNames);
+        return Promise.resolve(data.mcpCounts ? [data.mcpCounts] : []);
+      }),
+    },
+  };
 
   const module: TestingModule = await Test.createTestingModule({
     providers: [
@@ -116,6 +159,8 @@ async function makeServiceWithRepo(partial: Partial<MockData>): Promise<MakeServ
       { provide: getRepositoryToken(AgentMessage), useValue: messagesRepo },
       { provide: getRepositoryToken(Agent), useValue: agentsRepoMock },
       { provide: getRepositoryToken(ManifestRequest), useValue: requestsRepo },
+      { provide: getRepositoryToken(ApiKey), useValue: apiKeysRepo },
+      { provide: DepthAggregatesService, useValue: { build: async () => data.depth } },
     ],
   }).compile();
 
@@ -137,6 +182,35 @@ describe('PayloadBuilderService', () => {
     expect(payload.manifest_version).toBe('5.47.0');
     expect(payload.platform).toBe(process.platform);
     expect(payload.arch).toBe(process.arch);
+  });
+
+  it('adds the depth fields to the report when they were built', async () => {
+    const depth: TelemetryDepthFields = {
+      deployment: 'docker',
+      users_total: 3,
+      users_active_24h: 1,
+      latency_ms_p50: 1200,
+      latency_ms_p95: 8000,
+      requests_by_outcome: { success: 8, fallback: 1, failed: 1 },
+      errors_by_origin: { provider: 1 },
+      features_in_use: { fallback_routes: 2 },
+    };
+    const service = await makeService({ depth });
+
+    const payload = await service.build('inst', '1.0.0');
+
+    expect(payload).toMatchObject(depth);
+    expect(payload.messages_total).toBe(0);
+  });
+
+  it('sends the v1 report without the depth group when it could not be built', async () => {
+    const service = await makeService({ depth: {} });
+
+    const payload = await service.build('inst', '1.0.0');
+
+    expect(payload).not.toHaveProperty('deployment');
+    expect(payload).not.toHaveProperty('features_in_use');
+    expect(payload.schema_version).toBe(1);
   });
 
   it('aggregates message counts and token totals across the 24h window', async () => {
@@ -503,5 +577,101 @@ describe('PayloadBuilderService', () => {
       where: jest.Mock;
     };
     expect(platformQb.where).toHaveBeenCalledWith('a.is_playground = false');
+  });
+  describe('management-surface adoption (CLI + MCP)', () => {
+    it('reports CLI key totals and 7-day actives from the api_keys rollup', async () => {
+      const service = await makeService({ cliKeys: { total: '5', active: '2' } });
+
+      const payload = await service.build('inst', '1.0.0');
+
+      expect(payload.cli_keys_total).toBe(5);
+      expect(payload.cli_keys_active_7d).toBe(2);
+    });
+
+    it('treats a missing CLI rollup row and a NULL active sum as zero', async () => {
+      const none = await makeService({ cliKeys: undefined });
+      expect((await none.build('inst', '1.0.0')).cli_keys_total).toBe(0);
+
+      const nullActive = await makeService({ cliKeys: { total: '3', active: null } });
+      const payload = await nullActive.build('inst', '1.0.0');
+      expect(payload.cli_keys_total).toBe(3);
+      expect(payload.cli_keys_active_7d).toBe(0);
+    });
+
+    it('reports MCP client, consent, and token counts from the OAuth tables', async () => {
+      const service = await makeService({
+        mcpCounts: { clients: '3', consents: '4', tokens: '96', active_clients: '2' },
+      });
+
+      const payload = await service.build('inst', '1.0.0');
+
+      expect(payload.mcp_clients_total).toBe(3);
+      expect(payload.mcp_consents_total).toBe(4);
+      expect(payload.mcp_tokens_issued_24h).toBe(96);
+      expect(payload.mcp_clients_active_24h).toBe(2);
+    });
+
+    it('whitelists MCP client names and collapses the rest to "other" / "unknown"', async () => {
+      const service = await makeService({
+        mcpNames: [
+          { name: 'Claude Code', count: '2' },
+          { name: 'cursor', count: '1' },
+          { name: "Guillaume's laptop agent", count: '1' },
+          { name: 'https://internal.example.com/tool', count: '1' },
+          // Declared but empty: a name we decline to forward, not a missing one.
+          { name: '', count: '1' },
+          { name: null, count: '1' },
+        ],
+      });
+
+      const payload = await service.build('inst', '1.0.0');
+
+      expect(payload.mcp_clients_by_name).toEqual({
+        'claude-code': 2,
+        cursor: 1,
+        other: 3,
+        unknown: 1,
+      });
+    });
+
+    it('degrades to zeros when the OAuth tables are missing instead of failing the report', async () => {
+      const service = await makeService({
+        mcpQueryError: new Error('relation "oauthClient" does not exist'),
+        cliKeys: { total: '1', active: '1' },
+      });
+
+      const payload = await service.build('inst', '1.0.0');
+
+      expect(payload.mcp_clients_total).toBe(0);
+      expect(payload.mcp_consents_total).toBe(0);
+      expect(payload.mcp_tokens_issued_24h).toBe(0);
+      expect(payload.mcp_clients_active_24h).toBe(0);
+      expect(payload.mcp_clients_by_name).toEqual({});
+      // The rest of the payload is unaffected.
+      expect(payload.cli_keys_total).toBe(1);
+    });
+
+    it('degrades to zeros on a non-Error rejection too', async () => {
+      const service = await makeService({
+        mcpQueryError: 'connection reset' as unknown as Error,
+      });
+
+      const payload = await service.build('inst', '1.0.0');
+
+      expect(payload.mcp_clients_total).toBe(0);
+      expect(payload.mcp_clients_by_name).toEqual({});
+    });
+
+    it('degrades to zeros when the counts query returns no row', async () => {
+      const service = await makeService({
+        mcpCounts: undefined,
+        mcpNames: [{ name: 'zed', count: '1' }],
+      });
+
+      const payload = await service.build('inst', '1.0.0');
+
+      expect(payload.mcp_clients_total).toBe(0);
+      expect(payload.mcp_clients_by_name).toEqual({});
+    });
   });
 });

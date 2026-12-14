@@ -31,6 +31,7 @@ interface Props {
 interface ProbeState {
   models: string[];
   baseUrl: string;
+  runtimeContexts: Map<string, number | undefined>;
 }
 
 const LocalServerDetailView: Component<Props> = (props) => {
@@ -74,7 +75,11 @@ const LocalServerDetailView: Component<Props> = (props) => {
           for (const n of prev) if (available.has(n)) next.add(n);
           return next;
         });
-        return { models: names, baseUrl: url };
+        return {
+          models: names,
+          baseUrl: url,
+          runtimeContexts: new Map(models.map((m) => [m.model_name, m.runtime_context_window])),
+        };
       } catch (err) {
         if (wasConnected) {
           toast.error(`${props.provider.name} is no longer reachable`);
@@ -99,16 +104,19 @@ const LocalServerDetailView: Component<Props> = (props) => {
     const state = probe();
     if (!state || state.models.length === 0) return;
     const picked = Array.from(selected());
+    const models = picked.map((name) => {
+      const context = state.runtimeContexts.get(name);
+      return {
+        model_name: name,
+        input_price_per_million_tokens: 0,
+        output_price_per_million_tokens: 0,
+        ...(context !== undefined && { runtime_context_window: context }),
+      };
+    });
     setConnecting(true);
     try {
       if (props.editData) {
-        await updateCustomProvider(props.agentName, props.editData.id, {
-          models: picked.map((name) => ({
-            model_name: name,
-            input_price_per_million_tokens: 0,
-            output_price_per_million_tokens: 0,
-          })),
-        });
+        await updateCustomProvider(props.agentName, props.editData.id, { models });
         toast.success(
           `${props.provider.name} updated (${picked.length} model${picked.length === 1 ? '' : 's'})`,
         );
@@ -116,11 +124,7 @@ const LocalServerDetailView: Component<Props> = (props) => {
         await createCustomProvider(props.agentName, {
           name: props.provider.name,
           base_url: state.baseUrl,
-          models: picked.map((name) => ({
-            model_name: name,
-            input_price_per_million_tokens: 0,
-            output_price_per_million_tokens: 0,
-          })),
+          models,
         });
         toast.success(
           `${props.provider.name} connected (${picked.length} model${picked.length === 1 ? '' : 's'})`,

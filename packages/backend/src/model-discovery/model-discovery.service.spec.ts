@@ -9,13 +9,20 @@ import { supplementWithKnownModels } from './model-fallback';
 jest.mock('../common/utils/crypto.util', () => ({
   decrypt: jest.fn(),
   getEncryptionSecret: jest.fn(),
+  getDecryptionSecrets: jest.fn(() => ['test-secret-32-chars-long-enough!!']),
+  decryptWithAny: jest.fn((ciphertext: string, secrets: string[]) => {
+    const mod = jest.requireMock('../common/utils/crypto.util') as {
+      decrypt: (c: string, s: string) => string;
+    };
+    return { plaintext: mod.decrypt(ciphertext, secrets[0]), secretIndex: 0 };
+  }),
 }));
 
 jest.mock('../database/quality-score.util', () => ({
   computeQualityScore: jest.fn().mockReturnValue(3),
 }));
 
-import { decrypt, getEncryptionSecret } from '../common/utils/crypto.util';
+import { decrypt, getEncryptionSecret, getDecryptionSecrets } from '../common/utils/crypto.util';
 import { computeQualityScore } from '../database/quality-score.util';
 
 const mockDecrypt = decrypt as jest.MockedFunction<typeof decrypt>;
@@ -178,13 +185,59 @@ describe('ModelDiscoveryService', () => {
       const provider = makeProvider();
       const result = await service.discoverModels(provider);
 
-      expect(mockGetSecret).toHaveBeenCalled();
+      expect(getDecryptionSecrets).toHaveBeenCalled();
       expect(mockDecrypt).toHaveBeenCalledWith('encrypted-key', expect.any(String));
-      expect(fetcher.fetch).toHaveBeenCalledWith('openai', 'decrypted-key', 'api_key', undefined);
+      expect(fetcher.fetch).toHaveBeenCalledWith(
+        'openai',
+        'decrypted-key',
+        'api_key',
+        undefined,
+        {},
+      );
       expect(result).toHaveLength(1);
       expect(provider.cached_models).toEqual(result);
       expect(provider.models_fetched_at).toBeDefined();
       expect(providerRepo.save).toHaveBeenCalledWith(provider);
+    });
+
+    it('caches the current configured window after models.dev enrichment', async () => {
+      fetcher.fetch.mockResolvedValue([
+        makeModel({
+          id: 'gpt-5.6-sol',
+          contextWindow: 272000,
+          contextWindowSource: 'subscription_config',
+        }),
+      ]);
+      mockModelsDevSync.lookupModel.mockReturnValue({
+        name: 'GPT-5.6 Sol',
+        contextWindow: 400000,
+        inputPricePerToken: 0.000001,
+        outputPricePerToken: 0.000002,
+        reasoning: true,
+        toolCall: true,
+      });
+      mockComputeScore.mockImplementation(({ context_window }) =>
+        context_window >= 1000000 ? 5 : 4,
+      );
+      const provider = makeProvider({ auth_type: 'subscription' });
+
+      const result = await service.discoverModels(provider);
+      const sol = result.find((model) => model.id === 'gpt-5.6-sol');
+
+      expect(sol).toMatchObject({
+        contextWindow: 1050000,
+        contextWindowSource: 'subscription_config',
+        inputPricePerToken: 0.000001,
+        capabilityCode: true,
+        qualityScore: 5,
+      });
+      expect(mockComputeScore).toHaveBeenCalledWith(
+        expect.objectContaining({ context_window: 400000 }),
+      );
+      expect(mockComputeScore).toHaveBeenCalledWith(
+        expect.objectContaining({ context_window: 1050000 }),
+      );
+      expect(provider.cached_models).toEqual(result);
     });
 
     it('should return [] when decrypt fails', async () => {
@@ -204,7 +257,7 @@ describe('ModelDiscoveryService', () => {
       await service.discoverModels(provider);
 
       expect(mockDecrypt).not.toHaveBeenCalled();
-      expect(fetcher.fetch).toHaveBeenCalledWith('openai', '', 'api_key', undefined);
+      expect(fetcher.fetch).toHaveBeenCalledWith('openai', '', 'api_key', undefined, {});
     });
 
     it('should unwrap the Kiro OIDC token blob before fetching models', async () => {
@@ -223,7 +276,13 @@ describe('ModelDiscoveryService', () => {
 
       await service.discoverModels(provider);
 
-      expect(fetcher.fetch).toHaveBeenCalledWith('kiro', 'kiro-access', 'subscription', undefined);
+      expect(fetcher.fetch).toHaveBeenCalledWith(
+        'kiro',
+        'kiro-access',
+        'subscription',
+        undefined,
+        {},
+      );
     });
 
     it('should fill capability gaps from the curated known-modalities list', async () => {
@@ -255,6 +314,57 @@ describe('ModelDiscoveryService', () => {
       expect(result[0].outputModalities).toEqual(['text', 'image']);
     });
 
+    it('should prefer provider-stated modalities over models.dev on both enrichment paths', async () => {
+      const mdEntry = {
+        id: 'x',
+        name: 'X',
+        toolCall: true,
+        inputPricePerToken: 0.000001,
+        outputPricePerToken: 0.000002,
+        inputModalities: ['text'],
+        outputModalities: ['text'],
+      };
+      mockModelsDevSync.lookupModel.mockReturnValue(mdEntry);
+      mockModelsDevSync.lookupModelCapabilities.mockReturnValue(mdEntry);
+      fetcher.fetch.mockResolvedValue([
+        // Already priced: capabilities come from applyCapabilities.
+        makeModel({
+          id: 'priced-vision',
+          inputPricePerToken: 0,
+          outputPricePerToken: 0,
+          inputModalities: ['text', 'image'],
+        }),
+        // Unpriced: models.dev prices it and supplies capabilities.
+        makeModel({ id: 'unpriced-vision', inputModalities: ['text', 'image'] }),
+        // The provider says audio out only, so it is not a chat model.
+        makeModel({ id: 'speech-only', outputModalities: ['audio'] }),
+      ]);
+
+      const result = await service.discoverModels(makeProvider());
+
+      expect(result.map((m) => [m.id, m.inputModalities, m.outputModalities])).toEqual([
+        ['priced-vision', ['text', 'image'], ['text']],
+        ['unpriced-vision', ['text', 'image'], ['text']],
+      ]);
+    });
+
+    it('should prefer models.dev modalities over the curated known-modalities list', async () => {
+      mockModelsDevSync.lookupModelCapabilities.mockReturnValue({
+        id: 'gpt-5.3-codex-spark',
+        name: 'Spark',
+        toolCall: true,
+        inputModalities: ['text', 'image'],
+        outputModalities: ['text'],
+      });
+      fetcher.fetch.mockResolvedValue([
+        makeModel({ id: 'gpt-5.3-codex-spark', inputPricePerToken: 0, outputPricePerToken: 0 }),
+      ]);
+
+      const result = await service.discoverModels(makeProvider());
+
+      expect(result[0].inputModalities).toEqual(['text', 'image']);
+    });
+
     it('should enrich models with openRouter pricing when available', async () => {
       mockPricingSync.lookupPricing.mockImplementation((key: string) => {
         if (key === 'openai/gpt-4') {
@@ -278,6 +388,44 @@ describe('ModelDiscoveryService', () => {
       expect(result[0].outputPricePerToken).toBe(0.00006);
       expect(result[0].contextWindow).toBe(200000);
       expect(result[0].displayName).toBe('GPT-4 via OR');
+    });
+
+    it('passes a Bedrock connection its cached models so CRIS profiles survive a control-plane failure', async () => {
+      const cached = [makeModel({ id: 'us.openai.gpt-6-sol', provider: 'bedrock' })];
+      fetcher.fetch.mockResolvedValue([]);
+
+      await service.discoverModels(
+        makeProvider({
+          provider: 'bedrock',
+          region: 'eu-west-1',
+          cached_models: cached,
+        } as Partial<TenantProvider>),
+      );
+
+      expect(fetcher.fetch).toHaveBeenCalledWith(
+        'bedrock',
+        'decrypted-key',
+        'api_key',
+        'https://bedrock-mantle.eu-west-1.api.aws',
+        { previousModels: cached },
+      );
+    });
+
+    it('passes an empty previous list on a first Bedrock discovery', async () => {
+      fetcher.fetch.mockResolvedValue([]);
+
+      await service.discoverModels(
+        makeProvider({ provider: 'bedrock', region: 'us-east-1' } as Partial<TenantProvider>),
+        { forceRefresh: true },
+      );
+
+      expect(fetcher.fetch).toHaveBeenCalledWith(
+        'bedrock',
+        'decrypted-key',
+        'api_key',
+        'https://bedrock-mantle.us-east-1.api.aws',
+        { forceRefresh: true, previousModels: [] },
+      );
     });
 
     it('does not use underlying provider pricing for Bedrock models', async () => {
@@ -502,6 +650,31 @@ describe('ModelDiscoveryService', () => {
 
   /* ── discoverAllForAgent ── */
 
+  it('reports empty discovery during a connection refresh without overwriting cached models', async () => {
+    const cachedModels = [makeModel({ id: 'previous-model' })];
+    const provider = makeProvider({ provider: 'openai', cached_models: cachedModels });
+    fetcher.fetch.mockResolvedValue([]);
+
+    await expect(service.discoverModels(provider, { requireFreshModels: true })).rejects.toThrow(
+      'Discovery returned no usable models',
+    );
+    expect(provider.cached_models).toEqual([makeModel({ id: 'previous-model' })]);
+    expect(providerRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed Copilot token exchange during a connection refresh', async () => {
+    const provider = makeProvider({ provider: 'copilot', auth_type: 'subscription' });
+    mockCopilotTokenService.getCopilotToken.mockRejectedValueOnce(
+      new Error('Token exchange failed'),
+    );
+
+    await expect(service.discoverModels(provider, { requireFreshModels: true })).rejects.toThrow(
+      'Token exchange failed',
+    );
+    expect(fetcher.fetch).not.toHaveBeenCalled();
+    expect(providerRepo.save).not.toHaveBeenCalled();
+  });
+
   describe('discoverAllForAgent', () => {
     it('should discover models for all active non-custom providers', async () => {
       const providers = [
@@ -609,19 +782,36 @@ describe('ModelDiscoveryService', () => {
       });
     });
 
-    it('refuses custom providers and reports the cached count', async () => {
+    it('refuses custom providers and reports the models entered by hand', async () => {
+      // The connection row's discovery cache stays empty for custom providers;
+      // reporting it read as a wiped catalog (#2962).
       providerRepo.find.mockResolvedValue([
         makeProvider({
           provider: 'custom:cp-1',
-          cached_models: [makeModel({ id: 'foo' }), makeModel({ id: 'bar' })],
+          cached_models: null,
           models_fetched_at: '2026-04-12T08:00:00.000Z',
         }),
       ]);
-      const result = await service.refreshProvider('agent-1', 'custom:cp-1');
+      customProviderRepo.findOne.mockResolvedValue({
+        id: 'cp-1',
+        models: [{ model_name: 'foo' }, { model_name: 'bar' }],
+      });
+      const result = await service.refreshProvider('tenant-1', 'custom:cp-1');
+      expect(customProviderRepo.findOne).toHaveBeenCalledWith({
+        where: { id: 'cp-1', tenant_id: 'tenant-1' },
+      });
       expect(result.ok).toBe(false);
       expect(result.model_count).toBe(2);
       expect(result.last_fetched_at).toBe('2026-04-12T08:00:00.000Z');
       expect(result.error).toContain('Custom providers are managed manually');
+    });
+
+    it('reports zero models when the custom provider row is gone', async () => {
+      providerRepo.find.mockResolvedValue([makeProvider({ provider: 'custom:cp-1' })]);
+      customProviderRepo.findOne.mockResolvedValue(null);
+      const result = await service.refreshProvider('tenant-1', 'custom:cp-1');
+      expect(result.model_count).toBe(0);
+      expect(result.last_fetched_at).toBeNull();
     });
 
     it('returns ok with the discovered count on success', async () => {
@@ -793,6 +983,18 @@ describe('ModelDiscoveryService', () => {
       expect(result[1].id).toBe('custom:cp-1/custom-llm');
       expect(result[1].provider).toBe('custom:cp-1');
       expect(result[1].displayName).toBe('custom-llm');
+      expect(result[1].providerName).toBe('My Custom');
+      expect(result[1]).not.toHaveProperty('providerAlias');
+    });
+
+    it('carries the custom provider alias so /v1/models can publish it', async () => {
+      providerRepo.find.mockResolvedValue([]);
+      customProviderRepo.find.mockResolvedValue([makeCustomProvider({ alias: 'my-custom' })]);
+
+      const result = await service.getModelsForAgent('agent-1');
+
+      expect(result[0].providerAlias).toBe('my-custom');
+      expect(result[0].providerName).toBe('My Custom');
     });
 
     it('should filter stale unsupported OpenAI subscription cached models', async () => {
@@ -814,6 +1016,37 @@ describe('ModelDiscoveryService', () => {
       const result = await service.getModelsForAgent('agent-1');
 
       expect(result.map((m) => m.id)).toEqual(['gpt-5.5', 'gpt-5.3-codex-spark']);
+    });
+
+    it('updates only explicitly configured subscription context windows', async () => {
+      providerRepo.find.mockResolvedValue([
+        makeProvider({
+          provider: 'openai',
+          auth_type: 'subscription',
+          cached_models: [
+            makeModel({
+              id: 'gpt-5.6-sol',
+              contextWindow: 272000,
+              contextWindowSource: 'subscription_config',
+            }),
+            makeModel({
+              id: 'gpt-5.6-terra',
+              contextWindow: 272000,
+              contextWindowSource: 'provider',
+            }),
+            makeModel({ id: 'gpt-5.6-luna', contextWindow: 272000 }),
+          ],
+        }),
+      ]);
+      customProviderRepo.find.mockResolvedValue([]);
+
+      const result = await service.getModelsForAgent('tenant-1');
+
+      expect(result.map((model) => [model.id, model.contextWindow])).toEqual([
+        ['gpt-5.6-sol', 1050000],
+        ['gpt-5.6-terra', 272000],
+        ['gpt-5.6-luna', 272000],
+      ]);
     });
 
     it('should keep Mistral Vibe subscription cached models that API-key Mistral hides', async () => {
@@ -849,12 +1082,19 @@ describe('ModelDiscoveryService', () => {
         }),
       ];
       providerRepo.find.mockResolvedValue(providers);
-      customProviderRepo.find.mockResolvedValue([makeCustomProvider()]);
+      customProviderRepo.find.mockResolvedValue([
+        makeCustomProvider({
+          models: [
+            { model_name: 'inkling', context_window: 1048576, runtime_context_window: 4096 },
+          ],
+        }),
+      ]);
 
       const result = await service.getModelsForAgent('agent-1');
 
       expect(result).toHaveLength(1);
       expect(result[0].authType).toBe('local');
+      expect(result[0]).toMatchObject({ contextWindow: 4096, contextWindowSource: 'runtime' });
     });
 
     it('should deduplicate duplicate models for the same provider and auth type', async () => {
@@ -1042,6 +1282,19 @@ describe('ModelDiscoveryService', () => {
       await service.getModelsForAgent('tenant-1', 'agent-1');
 
       expect(providerRepo.find).toHaveBeenCalledTimes(2);
+    });
+
+    it('invalidateTenant drops every agent of that tenant and no other', async () => {
+      await service.getModelsForAgent('tenant-1', 'agent-1');
+      await service.getModelsForAgent('tenant-1', 'agent-2');
+      await service.getModelsForAgent('tenant-2', 'agent-3');
+      service.invalidateTenant('tenant-1');
+
+      await service.getModelsForAgent('tenant-1', 'agent-1'); // refetch
+      await service.getModelsForAgent('tenant-1', 'agent-2'); // refetch
+      await service.getModelsForAgent('tenant-2', 'agent-3'); // still cached
+
+      expect(providerRepo.find).toHaveBeenCalledTimes(5);
     });
 
     it('only invalidates the targeted agent', async () => {
@@ -1277,35 +1530,89 @@ describe('ModelDiscoveryService', () => {
       expect(result[0].outputPricePerToken).toBeNull();
     });
 
-    it('should filter tool-less models of capability-only providers', async () => {
-      // The tool-support filter reads the same capability catalog as
-      // enrichment, so a Kilo model models.dev marks toolCall=false is
-      // dropped while an unknown one is kept.
+    it('should keep tool-less chat models without advertising tools', async () => {
+      // Regression for #2963: Groq's allam-2-7b is a text chat model that
+      // models.dev marks toolCall=false. It must stay in the catalog, flagged
+      // as unable to call tools, rather than silently disappear.
+      const entries: Record<string, unknown> = {
+        'allam-2-7b': {
+          id: 'allam-2-7b',
+          name: 'ALLaM 2 7B',
+          toolCall: false,
+          capabilities: ['text'],
+        },
+        'openai/gpt-oss-20b': {
+          id: 'openai/gpt-oss-20b',
+          name: 'GPT OSS 20B',
+          toolCall: true,
+          capabilities: ['text', 'tools'],
+        },
+      };
       mockModelsDevSync.lookupModelCapabilities.mockImplementation(
         (providerId: string, modelId: string) =>
-          providerId === 'kilo' && modelId === 'vendor/no-tools'
-            ? { id: 'vendor/no-tools', name: 'No Tools', toolCall: false }
-            : null,
+          providerId === 'groq' ? (entries[modelId] ?? null) : null,
       );
 
       fetcher.fetch.mockResolvedValue([
-        makeModel({
-          id: 'vendor/no-tools',
-          provider: 'kilo',
-          inputPricePerToken: 0.000001,
-          outputPricePerToken: 0.000002,
-        }),
-        makeModel({
-          id: 'vendor/unknown',
-          provider: 'kilo',
-          inputPricePerToken: 0.000001,
-          outputPricePerToken: 0.000002,
-        }),
+        makeModel({ id: 'allam-2-7b', provider: 'groq' }),
+        makeModel({ id: 'openai/gpt-oss-20b', provider: 'groq' }),
       ]);
 
-      const result = await service.discoverModels(makeProvider({ provider: 'kilo' }));
+      const result = await service.discoverModels(makeProvider({ provider: 'groq' }));
 
-      expect(result.map((m) => m.id)).toEqual(['vendor/unknown']);
+      // Both stay; enrichment tells them apart on tool support.
+      expect(
+        result.map((m) => [m.id, m.capabilityCode, m.capabilities?.includes('tools')]),
+      ).toEqual([
+        ['allam-2-7b', false, false],
+        ['openai/gpt-oss-20b', true, true],
+      ]);
+    });
+
+    it('should drop models whose resolved modalities carry no text', async () => {
+      // Video generators and speech recognisers cannot answer a chat request,
+      // whether models.dev or the provider's own /models response says so. A
+      // model no source describes is kept.
+      const entries: Record<string, unknown> = {
+        'veo-3.1-generate-preview': {
+          id: 'veo-3.1-generate-preview',
+          name: 'Veo',
+          toolCall: false,
+          inputModalities: ['text', 'image'],
+          outputModalities: ['video'],
+        },
+        'qwen3-asr-flash': {
+          id: 'qwen3-asr-flash',
+          name: 'ASR',
+          toolCall: false,
+          inputModalities: ['audio'],
+          outputModalities: ['text'],
+        },
+        'chat-model': {
+          id: 'chat-model',
+          name: 'Chat',
+          toolCall: true,
+          inputModalities: ['text'],
+          outputModalities: ['text'],
+        },
+        'partial-entry': { id: 'partial-entry', name: 'Partial', toolCall: false },
+      };
+      mockModelsDevSync.lookupModelCapabilities.mockImplementation(
+        (_providerId: string, modelId: string) => entries[modelId] ?? null,
+      );
+
+      fetcher.fetch.mockResolvedValue([
+        makeModel({ id: 'veo-3.1-generate-preview' }),
+        makeModel({ id: 'qwen3-asr-flash' }),
+        makeModel({ id: 'chat-model' }),
+        makeModel({ id: 'partial-entry' }),
+        makeModel({ id: 'unknown-model' }),
+        makeModel({ id: 'native-video', inputModalities: ['text'], outputModalities: ['video'] }),
+      ]);
+
+      const result = await service.discoverModels(makeProvider());
+
+      expect(result.map((m) => m.id)).toEqual(['chat-model', 'partial-entry', 'unknown-model']);
     });
 
     it('should route capability lookups through lookupModelCapabilities', async () => {
@@ -1693,6 +2000,7 @@ describe('ModelDiscoveryService', () => {
         'access-token-123',
         'subscription',
         undefined,
+        {},
       );
     });
 
@@ -1711,7 +2019,7 @@ describe('ModelDiscoveryService', () => {
       );
 
       // No `t` field — should use the raw JSON string
-      expect(fetcher.fetch).toHaveBeenCalledWith('openai', blob, 'subscription', undefined);
+      expect(fetcher.fetch).toHaveBeenCalledWith('openai', blob, 'subscription', undefined, {});
     });
 
     it('should use raw key when OpenAI subscription value is not JSON', async () => {
@@ -1732,6 +2040,7 @@ describe('ModelDiscoveryService', () => {
         'plain-token-value',
         'subscription',
         undefined,
+        {},
       );
     });
 
@@ -1749,7 +2058,7 @@ describe('ModelDiscoveryService', () => {
         }),
       );
 
-      expect(fetcher.fetch).toHaveBeenCalledWith('qwen', blob, 'subscription', undefined);
+      expect(fetcher.fetch).toHaveBeenCalledWith('qwen', blob, 'subscription', undefined, {});
     });
 
     it('should use curated models for Anthropic subscription providers without live discovery probes', async () => {
@@ -1786,11 +2095,16 @@ describe('ModelDiscoveryService', () => {
       // environments (pricing-cache state moves ids around).
       expect(result.map((m) => m.id).sort()).toEqual([
         'claude-fable-5',
+        'claude-fable-5-1',
+        'claude-fable-5-2',
         'claude-haiku-4',
+        'claude-haiku-5-5',
         'claude-opus-4',
         'claude-opus-5',
+        'claude-opus-5-5',
         'claude-sonnet-4',
         'claude-sonnet-5',
+        'claude-sonnet-5-5',
       ]);
       expect(result.map((m) => m.id)).not.toContain('claude-sonnet-5:batch');
       expect(mockPricingSync.getAll).not.toHaveBeenCalled();
@@ -1837,6 +2151,7 @@ describe('ModelDiscoveryService', () => {
         'decrypted-key',
         'subscription',
         undefined,
+        {},
       );
       expect(mockModelsDevSync.getModelsForProvider).not.toHaveBeenCalled();
       expect(mockPricingSync.getAll).not.toHaveBeenCalled();
@@ -1867,7 +2182,32 @@ describe('ModelDiscoveryService', () => {
         'minimax-access',
         'subscription',
         'https://api.minimax.io/anthropic',
+        {},
       );
+    });
+
+    it('leaves Flash out of the curated list for a MiniMax OAuth token on the CN host', async () => {
+      mockDecrypt.mockReturnValue(
+        JSON.stringify({
+          t: 'minimax-access',
+          r: 'minimax-refresh',
+          e: Date.now() + 60000,
+          u: 'https://api.minimaxi.com/anthropic',
+        }),
+      );
+      fetcher.fetch.mockResolvedValue([]);
+
+      const result = await service.discoverModels(
+        makeProvider({
+          provider: 'minimax',
+          auth_type: 'subscription',
+          api_key_encrypted: 'encrypted-blob',
+        }),
+      );
+
+      const ids = result.map((model) => model.id);
+      expect(ids).toContain('MiniMax-M3');
+      expect(ids).not.toContain('MiniMax-M3.1-Flash');
     });
 
     it('routes pasted-token MiniMax CN subscription discovery to the CN host', async () => {
@@ -1889,6 +2229,7 @@ describe('ModelDiscoveryService', () => {
         'sk-cp-cn-token',
         'subscription',
         'https://api.minimaxi.com/anthropic/v1',
+        {},
       );
     });
 
@@ -1910,6 +2251,29 @@ describe('ModelDiscoveryService', () => {
         'sk-cp-global-token',
         'subscription',
         undefined,
+        {},
+      );
+    });
+
+    it('routes MiniMax CN API-key discovery to the CN OpenAI endpoint', async () => {
+      mockDecrypt.mockReturnValue('sk-minimax-api-key');
+      fetcher.fetch.mockResolvedValue([]);
+
+      await service.discoverModels(
+        makeProvider({
+          provider: 'minimax',
+          auth_type: 'api_key',
+          api_key_encrypted: 'encrypted',
+          region: 'cn',
+        }),
+      );
+
+      expect(fetcher.fetch).toHaveBeenCalledWith(
+        'minimax',
+        'sk-minimax-api-key',
+        'api_key',
+        'https://api.minimaxi.com/v1',
+        {},
       );
     });
 
@@ -1931,6 +2295,7 @@ describe('ModelDiscoveryService', () => {
         'zai-sub-key',
         'subscription',
         'https://open.bigmodel.cn/api/coding/paas/v4',
+        {},
       );
     });
 
@@ -1947,7 +2312,13 @@ describe('ModelDiscoveryService', () => {
         }),
       );
 
-      expect(fetcher.fetch).toHaveBeenCalledWith('zai', 'zai-sub-key', 'subscription', undefined);
+      expect(fetcher.fetch).toHaveBeenCalledWith(
+        'zai',
+        'zai-sub-key',
+        'subscription',
+        undefined,
+        {},
+      );
     });
 
     it('routes Xiaomi MiMo Token Plan subscription discovery to the selected region host', async () => {
@@ -1968,6 +2339,7 @@ describe('ModelDiscoveryService', () => {
         'tp-mimo-token',
         'subscription',
         'https://token-plan-ams.xiaomimimo.com',
+        {},
       );
     });
 
@@ -2031,6 +2403,7 @@ describe('ModelDiscoveryService', () => {
         'decrypted-key',
         'api_key',
         'https://dashscope-intl.aliyuncs.com/compatible-mode',
+        {},
       );
       expect(result).toEqual([]);
       expect(provider.cached_models).toEqual([]);
@@ -2051,6 +2424,7 @@ describe('ModelDiscoveryService', () => {
         'decrypted-key',
         'api_key',
         'https://workspace-123.eu-central-1.maas.aliyuncs.com/compatible-mode',
+        {},
       );
     });
 
@@ -2152,14 +2526,19 @@ describe('ModelDiscoveryService', () => {
       );
 
       // Subscription membership comes only from the curated knownModels list.
-      expect(result).toHaveLength(6);
+      expect(result).toHaveLength(11);
       expect(result.map((m) => m.id).sort()).toEqual([
         'claude-fable-5',
+        'claude-fable-5-1',
+        'claude-fable-5-2',
         'claude-haiku-4',
+        'claude-haiku-5-5',
         'claude-opus-4',
         'claude-opus-5',
+        'claude-opus-5-5',
         'claude-sonnet-4',
         'claude-sonnet-5',
+        'claude-sonnet-5-5',
       ]);
       // All should be stamped as subscription
       for (const m of result) {
@@ -2255,6 +2634,7 @@ describe('ModelDiscoveryService', () => {
         'sk-sp-token-plan-key',
         'subscription',
         undefined,
+        {},
       );
       expect(result).toEqual([]);
     });
@@ -2282,6 +2662,7 @@ describe('ModelDiscoveryService', () => {
         'tid=copilot-api-token',
         'subscription',
         undefined,
+        {},
       );
     });
 
@@ -2330,6 +2711,7 @@ describe('ModelDiscoveryService', () => {
         'ghu_github_token',
         'subscription',
         undefined,
+        {},
       );
     });
 
@@ -2353,14 +2735,19 @@ describe('ModelDiscoveryService', () => {
       );
 
       // Even without pricingSync, knownModels are returned directly
-      expect(result).toHaveLength(6);
+      expect(result).toHaveLength(11);
       expect(result.map((m) => m.id).sort()).toEqual([
         'claude-fable-5',
+        'claude-fable-5-1',
+        'claude-fable-5-2',
         'claude-haiku-4',
+        'claude-haiku-5-5',
         'claude-opus-4',
         'claude-opus-5',
+        'claude-opus-5-5',
         'claude-sonnet-4',
         'claude-sonnet-5',
+        'claude-sonnet-5-5',
       ]);
       for (const m of result) {
         expect(m.authType).toBe('subscription');
@@ -2442,6 +2829,7 @@ describe('ModelDiscoveryService', () => {
       expect(ids).toContain('gemini-2.5-pro');
       expect(ids).toContain('gemini-2.5-flash');
       expect(ids).toContain('gemini-3.1-flash-lite');
+      expect(ids).toContain('gemini-3.5-flash');
       // Suffixed preview NOT included (exact match mode)
       expect(ids).not.toContain('gemini-2.5-pro-preview-06-05');
       // Non-gemini models excluded
@@ -2461,6 +2849,7 @@ describe('ModelDiscoveryService', () => {
         expect.stringContaining('ya29.google-access-token'),
         'subscription',
         undefined,
+        {},
       );
     });
 
@@ -2505,7 +2894,8 @@ describe('ModelDiscoveryService', () => {
       expect(ids).toContain('gemini-2.5-pro');
       expect(ids).toContain('gemini-2.5-flash-lite');
       expect(ids).toContain('gemini-3.1-flash-lite');
-      expect(ids).toContain('gemini-3.1-flash-lite-preview');
+      expect(ids).toContain('gemini-3.5-flash');
+      expect(ids).not.toContain('gemini-3.1-flash-lite-preview');
       expect(ids).not.toContain('gemini-3.1-pro-preview');
       expect(ids).not.toContain('gemini-3-flash-preview');
       expect(fetcher.fetch).not.toHaveBeenCalled();
@@ -2618,9 +3008,13 @@ describe('ModelDiscoveryService', () => {
 
       const result = supplementWithKnownModels(raw, 'openai');
 
-      // 1 discovered + 7 ChatGPT-account supported knownModels
-      expect(result.length).toBe(8);
+      // 1 discovered + 11 ChatGPT-account supported knownModels
+      expect(result.length).toBe(12);
       expect(result[0].id).toBe('gpt-oss-120b');
+      expect(result.map((m) => m.id)).toContain('gpt-6-astra');
+      expect(result.map((m) => m.id)).toContain('gpt-6.1-sol');
+      expect(result.map((m) => m.id)).toContain('gpt-6-sol');
+      expect(result.map((m) => m.id)).toContain('gpt-6-luna');
       expect(result.map((m) => m.id)).toContain('gpt-5.6-sol');
       expect(result.map((m) => m.id)).toContain('gpt-5.6-terra');
       expect(result.map((m) => m.id)).toContain('gpt-5.6-luna');
@@ -3114,6 +3508,7 @@ describe('ModelDiscoveryService', () => {
         'decrypted-key',
         'subscription',
         undefined,
+        {},
       );
       expect(mockModelsDevSync.getModelsForProvider).not.toHaveBeenCalledWith('opencode-go');
       expect(result).toHaveLength(1);
@@ -3231,6 +3626,7 @@ describe('ModelDiscoveryService', () => {
         'decrypted-key',
         'subscription',
         undefined,
+        {},
       );
       expect(result[0].id).toBe('opencode-go/glm-5.1');
     });

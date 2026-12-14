@@ -30,7 +30,13 @@ vi.mock('../../src/services/oauth-popup.js', () => ({
 }));
 
 import ProviderSelectContent from '../../src/components/ProviderSelectContent';
-import type { CustomProviderData } from '../../src/services/api.js';
+import {
+  connectProvider,
+  createCustomProvider,
+  probeCustomProvider,
+  updateCustomProvider,
+  type CustomProviderData,
+} from '../../src/services/api.js';
 
 const customProvider: CustomProviderData = {
   id: 'cp-1',
@@ -75,6 +81,83 @@ describe('ProviderSelectContent — providerDeepLink', () => {
       />
     ));
     expect(screen.getByText('Anthropic')).toBeDefined();
+  });
+
+  it.each([
+    ['llamacpp', 'llama.cpp', 8080],
+    ['lmstudio', 'LM Studio', 1234],
+  ])(
+    'discovers and saves models from the %s local page connection',
+    async (providerId, name, port) => {
+      const onClose = vi.fn();
+      render(() => (
+        <ProviderSelectContent
+          agentName="test-agent"
+          providers={[]}
+          providerDeepLink={{ providerId, authType: 'local' }}
+          onUpdate={onUpdate}
+          onClose={onClose}
+        />
+      ));
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Connect 1 model' }));
+
+      const baseUrl = `http://localhost:${port}/v1`;
+      expect(probeCustomProvider).toHaveBeenCalledWith('test-agent', baseUrl);
+      expect(createCustomProvider).toHaveBeenCalledWith('test-agent', {
+        name,
+        base_url: baseUrl,
+        models: [
+          {
+            model_name: 'llama-3.1-8b',
+            input_price_per_million_tokens: 0,
+            output_price_per_million_tokens: 0,
+          },
+        ],
+      });
+      expect(connectProvider).not.toHaveBeenCalled();
+      await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    },
+  );
+
+  it('edits a saved llama.cpp connection from its local page tile', async () => {
+    render(() => (
+      <ProviderSelectContent
+        agentName="test-agent"
+        providers={[]}
+        customProviders={[
+          {
+            ...customProvider,
+            id: 'cp-alias',
+            name: 'llama-cpp',
+            base_url: 'http://localhost:9080/v1',
+            models: [{ model_name: 'llama-3.1-8b' }],
+          },
+          {
+            ...customProvider,
+            name: 'llama.cpp',
+            base_url: 'http://localhost:9090/v1',
+            models: [{ model_name: 'llama-3.1-8b' }],
+          },
+        ]}
+        providerDeepLink={{ providerId: 'llamacpp', authType: 'local' }}
+        onUpdate={onUpdate}
+      />
+    ));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    expect(probeCustomProvider).toHaveBeenCalledWith('test-agent', 'http://localhost:9090/v1');
+    expect(updateCustomProvider).toHaveBeenCalledWith('test-agent', 'cp-1', {
+      models: [
+        {
+          model_name: 'llama-3.1-8b',
+          input_price_per_million_tokens: 0,
+          output_price_per_million_tokens: 0,
+        },
+      ],
+    });
+    expect(createCustomProvider).not.toHaveBeenCalled();
   });
 
   it('closes the modal when back is clicked (deep-link entry has no list view to return to)', async () => {

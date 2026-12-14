@@ -27,6 +27,26 @@ describe('routing API client (additional coverage)', () => {
     routing.invalidateCustomProvidersCache();
   });
 
+  it('uses workspace endpoints to manage a custom provider without a harness', async () => {
+    const fetchMock = setupFetch([]);
+    await routing.getCustomProviders('');
+    await routing.probeCustomProvider('', 'https://provider.example', undefined, 'openai');
+    await routing.updateCustomProvider('', 'cp-1', { name: 'Renamed' });
+    await routing.deleteCustomProvider('', 'cp-1');
+
+    expect(
+      fetchMock.mock.calls.map(([url, init]) => [
+        new URL(url, window.location.origin).pathname,
+        init?.method ?? 'GET',
+      ]),
+    ).toEqual([
+      ['/api/v1/providers/custom-providers', 'GET'],
+      ['/api/v1/providers/custom-providers/probe', 'POST'],
+      ['/api/v1/providers/custom-providers/cp-1', 'PUT'],
+      ['/api/v1/providers/custom-providers/cp-1', 'DELETE'],
+    ]);
+  });
+
   it('getRoutingStatus GETs the status endpoint', async () => {
     const fetchMock = setupFetch({ enabled: true, reason: null });
     const out = await routing.getRoutingStatus('demo');
@@ -317,6 +337,15 @@ describe('routing API client (additional coverage)', () => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
+    it('is dropped by any mutation, e.g. connecting a provider key', async () => {
+      const fetchMock = setupFetch([]);
+      await routing.getCustomProviders('demo');
+      await routing.connectProvider('demo', { provider: 'openai', apiKey: 'sk-x' });
+      await routing.getCustomProviders('demo');
+      // GET, POST, GET: the second GET was not served from the module cache.
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
     it('invalidateCustomProvidersCache() with no arg clears the entire cache', async () => {
       const fetchMock = setupFetch([]);
       await routing.getCustomProviders('a');
@@ -450,5 +479,43 @@ describe('routing API client (additional coverage)', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     await expect(routing.probeCustomProvider('demo', 'http://x')).rejects.toThrow('bad URL');
+  });
+
+  it('disconnectConnection DELETEs the tenant-level provider with auth type and label', async () => {
+    const fetchMock = setupFetch({ ok: true, notifications: [] });
+    await routing.disconnectConnection('custom:a b', 'api_key', 'Work key');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('/api/v1/providers/custom%3Aa%20b?authType=api_key&label=Work+key');
+    expect(url).not.toContain('/routing/');
+    expect(init.method).toBe('DELETE');
+  });
+
+  it('disconnectConnection omits the query string when no filters are given', async () => {
+    const fetchMock = setupFetch({ ok: true, notifications: [] });
+    await routing.disconnectConnection('openai');
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/v1\/providers\/openai$/);
+  });
+
+  it('renameConnection PATCHes the tenant-level key label', async () => {
+    const fetchMock = setupFetch({ id: 'p1', label: 'New', priority: 0 });
+    await routing.renameConnection('openai', 'Old key', 'New', 'subscription');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('/api/v1/providers/openai/keys/Old%20key');
+    expect(init.method).toBe('PATCH');
+    expect(JSON.parse(init.body)).toEqual({ newLabel: 'New', authType: 'subscription' });
+  });
+
+  it('renameConnection leaves authType out of the body when not given', async () => {
+    const fetchMock = setupFetch({ id: 'p1', label: 'New', priority: 0 });
+    await routing.renameConnection('openai', 'Old', 'New');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ newLabel: 'New' });
+  });
+
+  it('refreshConnectionModels POSTs the connection refresh', async () => {
+    const fetchMock = setupFetch({ ok: true });
+    await routing.refreshConnectionModels('connection-1');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/v1/providers/connections/connection-1/refresh-models');
+    expect(init.method).toBe('POST');
   });
 });

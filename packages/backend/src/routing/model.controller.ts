@@ -9,11 +9,16 @@ import { OllamaSyncService } from '../database/ollama-sync.service';
 import { PricingSyncService } from '../database/pricing-sync.service';
 import { ModelsDevSyncService } from '../database/models-dev-sync.service';
 import { RoutingCacheService } from './routing-core/routing-cache.service';
-import { resolveProviderMetadataIdentity } from 'manifest-shared';
+import { openAiModelId } from './routing-core/public-model-id';
+import { currentMinimaxModelChoices, resolveProviderMetadataIdentity } from 'manifest-shared';
 import {
   inputModalitiesFromCapabilities,
   resolveModelCapabilityMetadata,
 } from '../model-discovery/model-capabilities';
+import {
+  dropShadowedGatewayModels,
+  publishedOpencodeGoIds,
+} from '../model-discovery/published-gateway-models';
 import {
   AgentNameParamDto,
   AgentProviderParamDto,
@@ -127,7 +132,16 @@ export class ModelController {
     const agent = await this.resolveAgentService.resolve(ctx.tenantId, params.agentName, {
       allowPlayground: true,
     });
-    const models = await this.discoveryService.getModelsForAgent(agent.tenant_id, agent.id);
+    const models = currentMinimaxModelChoices(
+      await this.discoveryService.getModelsForAgent(agent.tenant_id, agent.id),
+    );
+    // Resolved after the rows are built: whether two OpenCode Go ids are the
+    // same model is a question about the names the picker prints, not the ids.
+    const publishedGatewayIds = await publishedOpencodeGoIds(
+      models,
+      this.opencodeGoCatalog,
+      this.modelsDevSync,
+    );
 
     // Build display name map for custom providers (tenant-global)
     const customProviders = await this.customProviderService.list(agent.tenant_id);
@@ -136,7 +150,7 @@ export class ModelController {
       cpNameMap.set(CustomProviderService.providerKey(cp.id), cp.name);
     }
 
-    return Promise.all(
+    const rows = await Promise.all(
       models.map(async (m) => {
         const isCustom = CustomProviderService.isCustom(m.provider);
         const authType = m.authType ?? 'api_key';
@@ -161,6 +175,10 @@ export class ModelController {
           output_price_per_token: m.outputPricePerToken,
           ...(costPerRequest != null ? { cost_per_request: costPerRequest } : {}),
           context_window: m.contextWindow,
+          ...(m.contextWindowSource === 'runtime' && {
+            public_model_id: openAiModelId(m),
+            runtime_context_window: m.contextWindow,
+          }),
           capability_reasoning: m.capabilityReasoning,
           capability_code: m.capabilityCode,
           ...(modelCapabilities ? { capabilities: modelCapabilities } : {}),
@@ -176,5 +194,7 @@ export class ModelController {
         };
       }),
     );
+
+    return dropShadowedGatewayModels(rows, publishedGatewayIds);
   }
 }

@@ -1,4 +1,5 @@
 import { ProviderModelFetcherService, PROVIDER_CONFIGS } from './provider-model-fetcher.service';
+import { CODEX_CLI_VERSION } from '../common/constants/subscription-clients';
 
 describe('ProviderModelFetcherService', () => {
   let service: ProviderModelFetcherService;
@@ -244,6 +245,250 @@ describe('ProviderModelFetcherService', () => {
       }),
     );
     expect(result.map((m) => m.id)).toEqual(['mistral.ministral-3-8b-instruct']);
+  });
+
+  describe('AWS Bedrock CRIS profiles', () => {
+    const mantleResponse = (ids: string[]) => ({
+      ok: true,
+      json: async () => ({ data: ids.map((id) => ({ id })) }),
+    });
+    const profilesResponse = (body: Record<string, unknown>) => ({
+      ok: true,
+      json: async () => body,
+    });
+    const routeFetches = (
+      mantle: unknown,
+      controlPlane: unknown | (() => Promise<unknown>),
+    ): void => {
+      fetchSpy.mockImplementation(async (url: string) => {
+        if (!url.includes('/inference-profiles')) return mantle;
+        return typeof controlPlane === 'function' ? controlPlane() : controlPlane;
+      });
+    };
+    const warnSpy = () => jest.spyOn((service as any).logger, 'warn').mockImplementation(() => {});
+
+    it('adds the active, catalogued CRIS profiles of the connection region', async () => {
+      routeFetches(
+        mantleResponse(['openai.gpt-6-sol']),
+        profilesResponse({
+          inferenceProfileSummaries: [
+            { inferenceProfileId: 'global.moonshotai.kimi-k3', status: 'ACTIVE' },
+            { inferenceProfileId: 'global.openai.gpt-6-luna', status: 'ACTIVE' },
+            { inferenceProfileId: 'global.openai.gpt-6.1-sol', status: 'ACTIVE' },
+            { inferenceProfileId: 'eu.openai.gpt-6.1-sol', status: 'ACTIVE' },
+            { inferenceProfileId: 'global.openai.gpt-6-astra', status: 'INACTIVE' },
+            { inferenceProfileId: 'global.anthropic.claude-sonnet-4-6', status: 'ACTIVE' },
+          ],
+        }),
+      );
+
+      const result = await service.fetch(
+        'bedrock',
+        'ABSK-test',
+        'api_key',
+        'https://bedrock-mantle.eu-west-1.api.aws',
+      );
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://bedrock.eu-west-1.amazonaws.com/inference-profiles?type=SYSTEM_DEFINED&maxResults=1000',
+        expect.objectContaining({ headers: { Authorization: 'Bearer ABSK-test' } }),
+      );
+      expect(result.map((m) => m.id)).toEqual([
+        'openai.gpt-6-sol',
+        'global.moonshotai.kimi-k3',
+        'global.openai.gpt-6-luna',
+        'global.openai.gpt-6.1-sol',
+      ]);
+      expect(result[1]).toMatchObject({
+        provider: 'bedrock',
+        supportedEndpoints: ['/v1/chat/completions', '/v1/responses'],
+      });
+      expect(result[0].supportedEndpoints).toBeUndefined();
+    });
+
+    it.each(['gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.2-astra'])(
+      'adds only the US and Global Runtime profiles for %s alongside its Mantle model',
+      async (model) => {
+        const baseId = `openai.${model}`;
+        routeFetches(
+          mantleResponse([baseId]),
+          profilesResponse({
+            inferenceProfileSummaries: ['us', 'global', 'eu', 'apac'].map((scope) => ({
+              inferenceProfileId: `${scope}.${baseId}`,
+              status: 'ACTIVE',
+            })),
+          }),
+        );
+
+        const result = await service.fetch('bedrock', 'ABSK-test', 'api_key');
+
+        expect(result.map(({ id, supportedEndpoints }) => [id, supportedEndpoints])).toEqual([
+          [baseId, undefined],
+          [`us.${baseId}`, ['/v1/chat/completions', '/v1/responses']],
+          [`global.${baseId}`, ['/v1/chat/completions', '/v1/responses']],
+        ]);
+      },
+    );
+
+    it('uses the default region and warns when the profile list is truncated', async () => {
+      const warn = warnSpy();
+      routeFetches(
+        mantleResponse(['mistral.ministral-3-8b-instruct']),
+        profilesResponse({
+          inferenceProfileSummaries: [
+            { inferenceProfileId: 'us.openai.gpt-6-sol', status: 'ACTIVE' },
+          ],
+          nextToken: 'more',
+        }),
+      );
+
+      const result = await service.fetch('bedrock', 'ABSK-test', 'api_key');
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://bedrock.us-east-1.amazonaws.com/inference-profiles?type=SYSTEM_DEFINED&maxResults=1000',
+        expect.anything(),
+      );
+      expect(result.map((m) => m.id)).toEqual([
+        'mistral.ministral-3-8b-instruct',
+        'us.openai.gpt-6-sol',
+      ]);
+      expect(warn).toHaveBeenCalledWith(
+        'Bedrock listed more than 1000 inference profiles; only the first 1000 were checked',
+      );
+    });
+
+    it('returns nothing when Mantle returns nothing, so discovery keeps its usual fallbacks', async () => {
+      routeFetches(
+        { ok: false, status: 503 },
+        profilesResponse({
+          inferenceProfileSummaries: [
+            { inferenceProfileId: 'us.openai.gpt-6-sol', status: 'ACTIVE' },
+          ],
+        }),
+      );
+
+      await expect(service.fetch('bedrock', 'ABSK-test', 'api_key')).resolves.toEqual([]);
+    });
+
+    it('keeps the CRIS profiles from the last discovery when the control plane rejects the call', async () => {
+      const warn = warnSpy();
+      routeFetches(mantleResponse(['openai.gpt-6-sol']), { ok: false, status: 403 });
+      const previous = [
+        { id: 'openai.gpt-6-sol' },
+        { id: 'us.moonshotai.kimi-k3' },
+        { id: 'us.anthropic.claude-sonnet-4-6' },
+      ].map((m) => ({ ...m, provider: 'bedrock' })) as never[];
+
+      const result = await service.fetch('bedrock', 'ABSK-test', 'api_key', undefined, {
+        previousModels: previous,
+      });
+
+      expect(result.map((m) => m.id)).toEqual(['openai.gpt-6-sol', 'us.moonshotai.kimi-k3']);
+      expect(warn).toHaveBeenCalledWith(
+        'Could not list Bedrock inference profiles (Error: HTTP 403); kept 1 from the last discovery',
+      );
+    });
+
+    it('adds the active Claude CRIS profiles that Runtime Messages serves', async () => {
+      routeFetches(
+        mantleResponse(['openai.gpt-6-sol']),
+        profilesResponse({
+          inferenceProfileSummaries: [
+            { inferenceProfileId: 'us.anthropic.claude-sonnet-5-5', status: 'ACTIVE' },
+            { inferenceProfileId: 'global.anthropic.claude-opus-5-5', status: 'ACTIVE' },
+            {
+              inferenceProfileId: 'us.anthropic.claude-sonnet-4-5-20250929-v1:0',
+              status: 'ACTIVE',
+            },
+            { inferenceProfileId: 'us.anthropic.claude-fable-5', status: 'ACTIVE' },
+            { inferenceProfileId: 'global.anthropic.claude-fable-5-1', status: 'ACTIVE' },
+            { inferenceProfileId: 'global.moonshotai.kimi-k3', status: 'ACTIVE' },
+            { inferenceProfileId: 'eu.anthropic.claude-opus-5', status: 'INACTIVE' },
+          ],
+        }),
+      );
+
+      const result = await service.fetch('bedrock', 'ABSK-test', 'api_key');
+
+      expect(result.map((m) => m.id)).toEqual([
+        'openai.gpt-6-sol',
+        'us.anthropic.claude-sonnet-5-5',
+        'global.anthropic.claude-opus-5-5',
+        'us.anthropic.claude-fable-5',
+        'global.anthropic.claude-fable-5-1',
+        'global.moonshotai.kimi-k3',
+      ]);
+      expect(result[1]).toMatchObject({
+        provider: 'bedrock',
+        supportedEndpoints: ['/v1/chat/completions', '/v1/messages'],
+      });
+      expect(result[2].supportedEndpoints).toEqual(['/v1/chat/completions', '/v1/messages']);
+      expect(
+        result.find((m) => m.id === 'us.anthropic.claude-fable-5')?.supportedEndpoints,
+      ).toEqual(['/v1/chat/completions', '/v1/messages']);
+      expect(result.find((m) => m.id === 'global.moonshotai.kimi-k3')?.supportedEndpoints).toEqual([
+        '/v1/chat/completions',
+        '/v1/responses',
+      ]);
+    });
+
+    it('keeps previously discovered Claude profiles when the control plane fails, and drops unsupported ones', async () => {
+      const warn = warnSpy();
+      routeFetches(mantleResponse(['openai.gpt-6-sol']), { ok: false, status: 403 });
+      const previous = [
+        { id: 'openai.gpt-6-sol' },
+        { id: 'us.moonshotai.kimi-k3' },
+        { id: 'us.anthropic.claude-sonnet-5-5' },
+        { id: 'global.anthropic.claude-opus-5' },
+        { id: 'us.anthropic.claude-sonnet-4-5-20250929-v1:0' },
+        { id: 'us.anthropic.claude-fable-5' },
+        { id: 'us.anthropic.claude-opus-4-6-v1' },
+      ].map((m) => ({ ...m, provider: 'bedrock' })) as never[];
+
+      const result = await service.fetch('bedrock', 'ABSK-test', 'api_key', undefined, {
+        previousModels: previous,
+      });
+
+      expect(result.map((m) => m.id)).toEqual([
+        'openai.gpt-6-sol',
+        'us.moonshotai.kimi-k3',
+        'us.anthropic.claude-sonnet-5-5',
+        'global.anthropic.claude-opus-5',
+        'us.anthropic.claude-fable-5',
+      ]);
+      expect(warn).toHaveBeenCalledWith(
+        'Could not list Bedrock inference profiles (Error: HTTP 403); kept 4 from the last discovery',
+      );
+    });
+
+    it('keeps nothing extra when the control plane is unreachable on a first discovery', async () => {
+      const warn = warnSpy();
+      routeFetches(mantleResponse(['openai.gpt-6-sol']), () =>
+        Promise.reject(new Error('socket hang up')),
+      );
+
+      const result = await service.fetch('bedrock', 'ABSK-test', 'api_key');
+
+      expect(result.map((m) => m.id)).toEqual(['openai.gpt-6-sol']);
+      expect(warn).toHaveBeenCalledWith(
+        'Could not list Bedrock inference profiles (Error: socket hang up); kept 0 from the last discovery',
+      );
+    });
+
+    it('does not duplicate a profile that Mantle also lists', async () => {
+      routeFetches(
+        mantleResponse(['us.openai.gpt-6-sol']),
+        profilesResponse({
+          inferenceProfileSummaries: [
+            { inferenceProfileId: 'us.openai.gpt-6-sol', status: 'ACTIVE' },
+          ],
+        }),
+      );
+
+      const result = await service.fetch('bedrock', 'ABSK-test', 'api_key');
+
+      expect(result.map((m) => m.id)).toEqual(['us.openai.gpt-6-sol']);
+    });
   });
 
   it('should fetch Cerebras models from the OpenAI-compatible models endpoint', async () => {
@@ -1484,6 +1729,25 @@ describe('ProviderModelFetcherService', () => {
       ]);
     });
 
+    it('should read the modalities Groq publishes on each model', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          data: [
+            { id: 'allam-2-7b', input_modalities: ['text'], output_modalities: ['text'] },
+            { id: 'openai/gpt-oss-20b' },
+          ],
+        }),
+      });
+
+      const [allam, gptOss] = await service.fetch('groq', 'gsk_test');
+
+      expect(allam.inputModalities).toEqual(['text']);
+      expect(allam.outputModalities).toEqual(['text']);
+      expect(gptOss.inputModalities).toBeUndefined();
+      expect(gptOss.outputModalities).toBeUndefined();
+    });
+
     it('should hit the Groq models endpoint with bearer auth', async () => {
       fetchSpy.mockResolvedValue({
         ok: true,
@@ -1963,6 +2227,7 @@ describe('ProviderModelFetcherService', () => {
 
       const result = await service.fetch('gemini', 'key');
       expect(result).toEqual([]);
+      expect(PROVIDER_CONFIGS.gemini.parse({ models: 'wrong' }, 'gemini')).toEqual([]);
     });
 
     it('should deduplicate versioned models when alias exists', async () => {
@@ -2028,6 +2293,217 @@ describe('ProviderModelFetcherService', () => {
       );
     });
 
+    it('should follow nextPageToken and request the maximum page size', async () => {
+      fetchSpy
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            models: [
+              {
+                name: 'models/gemini-2.5-pro',
+                supportedGenerationMethods: ['generateContent'],
+              },
+              {
+                name: 'models/gemini-2.5-flash-001',
+                supportedGenerationMethods: ['generateContent'],
+              },
+            ],
+            nextPageToken: 'page-2',
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            models: [
+              {
+                name: 'models/gemini-2.5-flash',
+                supportedGenerationMethods: ['generateContent'],
+              },
+            ],
+          }),
+        });
+
+      const result = await service.fetch('gemini', 'gemini-key');
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      const firstUrl = new URL(fetchSpy.mock.calls[0][0] as string);
+      const secondUrl = new URL(fetchSpy.mock.calls[1][0] as string);
+      expect(firstUrl.searchParams.get('key')).toBe('gemini-key');
+      expect(firstUrl.searchParams.get('pageSize')).toBe('1000');
+      expect(firstUrl.searchParams.get('pageToken')).toBeNull();
+      expect(secondUrl.searchParams.get('pageToken')).toBe('page-2');
+      // Versioned variants are deduplicated against aliases from other pages.
+      expect(result.map((m) => m.id)).toEqual(['gemini-2.5-pro', 'gemini-2.5-flash']);
+    });
+
+    it('should stop paginating when Gemini repeats a page token', async () => {
+      fetchSpy.mockImplementation(async () => {
+        const page = fetchSpy.mock.calls.length;
+        return {
+          ok: true,
+          json: async () => ({
+            models: [
+              {
+                name: `models/gemini-page-${page}`,
+                supportedGenerationMethods: ['generateContent'],
+              },
+            ],
+            nextPageToken: 'same-token',
+          }),
+        };
+      });
+
+      const result = await service.fetch('gemini', 'gemini-key');
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(result.map((m) => m.id)).toEqual(['gemini-page-1', 'gemini-page-2']);
+    });
+
+    it('should cap Gemini pagination at 20 pages when unique page tokens keep arriving', async () => {
+      const warnSpy = jest
+        .spyOn((service as unknown as { logger: { warn: (msg: string) => void } }).logger, 'warn')
+        .mockImplementation(() => {});
+
+      try {
+        Array.from({ length: 25 }, (_, index) => {
+          fetchSpy.mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+              models: [
+                {
+                  name: `models/gemini-page-${index}`,
+                  supportedGenerationMethods: ['generateContent'],
+                },
+              ],
+              nextPageToken: `page-${index + 1}`,
+            }),
+          });
+        });
+
+        const result = await service.fetch('gemini', 'gemini-key');
+
+        expect(fetchSpy).toHaveBeenCalledTimes(20);
+        const lastUrl = new URL(fetchSpy.mock.calls[19][0] as string);
+        expect(lastUrl.searchParams.get('pageSize')).toBe('1000');
+        expect(lastUrl.searchParams.get('pageToken')).toBe('page-19');
+        expect(result.map((m) => m.id)).toEqual(
+          Array.from({ length: 20 }, (_, index) => `gemini-page-${index}`),
+        );
+        expect(warnSpy).toHaveBeenCalledWith('Stopping Gemini model pagination after 20 pages');
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it('should keep collected models when a later Gemini page returns a non-OK status', async () => {
+      const warnSpy = jest
+        .spyOn((service as unknown as { logger: { warn: (msg: string) => void } }).logger, 'warn')
+        .mockImplementation(() => {});
+
+      try {
+        fetchSpy
+          .mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+              models: [
+                {
+                  name: 'models/gemini-2.5-pro',
+                  supportedGenerationMethods: ['generateContent'],
+                },
+              ],
+              nextPageToken: 'page-2',
+            }),
+          })
+          .mockResolvedValueOnce({ ok: false, status: 503 });
+
+        const result = await service.fetch('gemini', 'gemini-key');
+
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+        expect(result.map((m) => m.id)).toEqual(['gemini-2.5-pro']);
+        expect(warnSpy).toHaveBeenCalledWith('Provider gemini returned 503 from Gemini models API');
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it('should clear the timeout and return [] when Gemini fetch rejects', async () => {
+      const clearTimeoutSpy = jest.spyOn(global, 'clearTimeout');
+      const warnSpy = jest
+        .spyOn((service as unknown as { logger: { warn: (msg: string) => void } }).logger, 'warn')
+        .mockImplementation(() => {});
+
+      try {
+        fetchSpy.mockRejectedValueOnce(new Error('network failure'));
+
+        const result = await service.fetch('gemini', 'gemini-key');
+
+        expect(result).toEqual([]);
+        expect(clearTimeoutSpy).toHaveBeenCalledTimes(1);
+        expect(warnSpy).toHaveBeenCalledWith('Failed to fetch models from gemini: network failure');
+      } finally {
+        clearTimeoutSpy.mockRestore();
+        warnSpy.mockRestore();
+      }
+    });
+
+    it('should keep collected models and clear the timeout when a later Gemini page rejects', async () => {
+      const clearTimeoutSpy = jest.spyOn(global, 'clearTimeout');
+      const warnSpy = jest
+        .spyOn((service as unknown as { logger: { warn: (msg: string) => void } }).logger, 'warn')
+        .mockImplementation(() => {});
+
+      try {
+        fetchSpy
+          .mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+              models: [
+                {
+                  name: 'models/gemini-2.5-pro',
+                  supportedGenerationMethods: ['generateContent'],
+                },
+              ],
+              nextPageToken: 'page-2',
+            }),
+          })
+          .mockRejectedValueOnce('timeout string');
+
+        const result = await service.fetch('gemini', 'gemini-key');
+
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+        expect(result.map((m) => m.id)).toEqual(['gemini-2.5-pro']);
+        expect(clearTimeoutSpy).toHaveBeenCalledTimes(2);
+        expect(warnSpy).toHaveBeenCalledWith('Failed to fetch models from gemini: timeout string');
+      } finally {
+        clearTimeoutSpy.mockRestore();
+        warnSpy.mockRestore();
+      }
+    });
+
+    it('should abort Gemini model discovery on timeout', async () => {
+      const warnSpy = jest
+        .spyOn((service as unknown as { logger: { warn: (msg: string) => void } }).logger, 'warn')
+        .mockImplementation(() => {});
+      fetchSpy.mockImplementation(
+        (_url: string, opts: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            opts.signal.addEventListener('abort', () => reject(new Error('aborted')));
+          }),
+      );
+
+      jest.useFakeTimers();
+      try {
+        const promise = service.fetch('gemini', 'gemini-key');
+        jest.advanceTimersByTime(6000);
+        const result = await promise;
+        expect(result).toEqual([]);
+        expect(warnSpy).toHaveBeenCalledWith('Failed to fetch models from gemini: aborted');
+      } finally {
+        jest.useRealTimers();
+        warnSpy.mockRestore();
+      }
+    });
+
     it('should return [] immediately without any HTTP call when authType is subscription', async () => {
       // CodeAssist does not expose a /models endpoint; the discovery fallback
       // chain handles Gemini subscription models via the OpenRouter cache.
@@ -2069,6 +2545,32 @@ describe('ProviderModelFetcherService', () => {
           outputPricePerToken: 0.00006,
         }),
       );
+    });
+
+    it('should filter out :batch variants (only served via the async Batch API)', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          data: [
+            {
+              id: 'openai/gpt-5',
+              name: 'GPT-5',
+              context_length: 400000,
+              architecture: { output_modalities: ['text'] },
+            },
+            {
+              id: 'openai/gpt-5:batch',
+              name: 'GPT-5 (batch)',
+              context_length: 400000,
+              architecture: { output_modalities: ['text'] },
+            },
+          ],
+        }),
+      });
+
+      const result = await service.fetch('openrouter', '');
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toBe('openai/gpt-5');
     });
 
     it('should normalize OpenRouter input and output modalities', async () => {
@@ -2464,6 +2966,7 @@ describe('ProviderModelFetcherService', () => {
           displayName: 'GPT-5.5',
           provider: 'openai',
           contextWindow: 192000,
+          contextWindowSource: 'provider',
           inputPricePerToken: 0,
           outputPricePerToken: 0,
           capabilityCode: true,
@@ -2533,6 +3036,7 @@ describe('ProviderModelFetcherService', () => {
 
       const result = await service.fetch('openai', 'token', 'subscription');
       expect(result[0].contextWindow).toBe(200000);
+      expect(result[0].contextWindowSource).toBe('subscription_config');
     });
 
     it('should return [] when models is not an array', async () => {
@@ -2581,7 +3085,7 @@ describe('ProviderModelFetcherService', () => {
       await service.fetch('openai', 'my-oauth-token', 'subscription');
 
       expect(fetchSpy).toHaveBeenCalledWith(
-        'https://chatgpt.com/backend-api/codex/models?client_version=0.128.0',
+        `https://chatgpt.com/backend-api/codex/models?client_version=${CODEX_CLI_VERSION}`,
         expect.objectContaining({
           headers: expect.objectContaining({
             Authorization: 'Bearer my-oauth-token',
@@ -3512,9 +4016,28 @@ describe('ProviderModelFetcherService', () => {
 
     await service.fetch('minimax', 'api-key', 'api_key');
 
-    expect(fetchSpy).toHaveBeenCalledWith(
-      expect.stringContaining('api.minimaxi.chat'),
-      expect.anything(),
-    );
+    expect(fetchSpy).toHaveBeenCalledWith('https://api.minimax.io/v1/models', expect.anything());
+  });
+
+  it('should use the endpoint override for MiniMax CN API-key discovery', async () => {
+    fetchSpy.mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: [] }),
+    });
+
+    await service.fetch('minimax', 'api-key', 'api_key', 'https://api.minimaxi.com/v1');
+
+    expect(fetchSpy).toHaveBeenCalledWith('https://api.minimaxi.com/v1/models', expect.anything());
+  });
+
+  it('should ignore a non-MiniMax endpoint override for MiniMax API-key discovery', async () => {
+    fetchSpy.mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: [] }),
+    });
+
+    await service.fetch('minimax', 'api-key', 'api_key', 'https://attacker.example/v1');
+
+    expect(fetchSpy).toHaveBeenCalledWith('https://api.minimax.io/v1/models', expect.anything());
   });
 });

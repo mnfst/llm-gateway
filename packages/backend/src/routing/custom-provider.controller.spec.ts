@@ -32,6 +32,7 @@ describe('CustomProviderController', () => {
       }),
       remove: jest.fn().mockResolvedValue(undefined),
       probeModels: jest.fn().mockResolvedValue([{ model_name: 'm1' }, { model_name: 'm2' }]),
+      loadStoredApiKey: jest.fn().mockResolvedValue(undefined),
     };
     mockProviderService = {
       getProviders: jest.fn().mockResolvedValue([]),
@@ -47,6 +48,83 @@ describe('CustomProviderController', () => {
       mockProviderService as unknown as ProviderService,
       mockResolveAgent as unknown as ResolveAgentService,
     );
+  });
+
+  describe('workspace routes', () => {
+    const noTenant = { tenantId: null, userId: 'user-1' };
+
+    afterEach(() => {
+      expect(mockResolveAgent.resolve).not.toHaveBeenCalled();
+    });
+
+    it('lists custom providers by the authenticated tenant', async () => {
+      mockCustomProviderService.list.mockResolvedValue([{ id: 'cp-1', name: 'Groq' }]);
+
+      await expect(controller.listForWorkspace(mockCtx)).resolves.toEqual([
+        expect.objectContaining({ id: 'cp-1', name: 'Groq', has_api_key: false }),
+      ]);
+      expect(mockCustomProviderService.list).toHaveBeenCalledWith('tenant-1');
+    });
+
+    it('returns an empty list before the tenant exists', () => {
+      expect(controller.listForWorkspace(noTenant)).toEqual([]);
+      expect(mockCustomProviderService.list).not.toHaveBeenCalled();
+    });
+
+    it('probes with the stored key for the same tenant', async () => {
+      const body = {
+        provider_id: 'cp-1',
+        base_url: 'https://api.groq.com/v1',
+        api_kind: 'openai' as const,
+      };
+      mockCustomProviderService.loadStoredApiKey.mockResolvedValue('stored-key');
+
+      await expect(controller.probeForWorkspace(mockCtx, body)).resolves.toEqual({
+        models: [{ model_name: 'm1' }, { model_name: 'm2' }],
+      });
+      expect(mockCustomProviderService.loadStoredApiKey).toHaveBeenCalledWith(
+        'tenant-1',
+        'cp-1',
+        body.base_url,
+        'openai',
+      );
+      expect(mockCustomProviderService.probeModels).toHaveBeenCalledWith(
+        body.base_url,
+        'stored-key',
+        'openai',
+        undefined,
+      );
+    });
+
+    it('updates and removes a provider within the authenticated tenant', async () => {
+      const body = { base_url: 'https://api.groq.com/v2' };
+      await expect(controller.updateForWorkspace(mockCtx, 'cp-1', body)).resolves.toMatchObject({
+        id: 'cp-1',
+        base_url: body.base_url,
+      });
+      expect(mockCustomProviderService.update).toHaveBeenCalledWith(
+        'cp-1',
+        'tenant-1',
+        body,
+        'user-1',
+      );
+
+      await expect(controller.removeForWorkspace(mockCtx, 'cp-1')).resolves.toEqual({ ok: true });
+      expect(mockCustomProviderService.remove).toHaveBeenCalledWith('tenant-1', 'cp-1', 'user-1');
+    });
+
+    it('rejects writes and probes when there is no owning tenant', () => {
+      const body = { base_url: 'https://api.groq.com/v2' };
+      expect(() => controller.probeForWorkspace(noTenant, body)).toThrow(NotFoundException);
+      expect(() => controller.updateForWorkspace(noTenant, 'cp-1', body)).toThrow(
+        NotFoundException,
+      );
+      expect(() => controller.removeForWorkspace(noTenant, 'cp-1')).toThrow(NotFoundException);
+
+      expect(mockCustomProviderService.probeModels).not.toHaveBeenCalled();
+      expect(mockCustomProviderService.update).not.toHaveBeenCalled();
+      expect(mockCustomProviderService.remove).not.toHaveBeenCalled();
+    });
   });
 
   /* ── resolveAgent ── */
@@ -77,6 +155,7 @@ describe('CustomProviderController', () => {
         {
           id: 'cp-1',
           name: 'Groq',
+          alias: 'groq',
           base_url: 'https://api.groq.com/v1',
           models: [{ model_name: 'llama' }],
           created_at: '2026-03-04',
@@ -92,6 +171,7 @@ describe('CustomProviderController', () => {
       expect(result[0]).toEqual({
         id: 'cp-1',
         name: 'Groq',
+        alias: 'groq',
         base_url: 'https://api.groq.com/v1',
         has_api_key: true,
         models: [{ model_name: 'llama' }],
@@ -284,6 +364,22 @@ describe('CustomProviderController', () => {
       expect(result).toEqual({ models: [{ model_name: 'm1' }, { model_name: 'm2' }] });
     });
 
+    it('prefers a typed key over the stored one even when provider_id is sent', async () => {
+      await controller.probe(mockCtx, 'test-agent', {
+        base_url: 'http://host.docker.internal:8000/v1',
+        apiKey: 'sk-typed',
+        provider_id: 'cp-1',
+      } as never);
+
+      expect(mockCustomProviderService.loadStoredApiKey).not.toHaveBeenCalled();
+      expect(mockCustomProviderService.probeModels).toHaveBeenCalledWith(
+        'http://host.docker.internal:8000/v1',
+        'sk-typed',
+        undefined,
+        undefined,
+      );
+    });
+
     it('forwards api_kind to the service when provided in the body', async () => {
       await controller.probe(mockCtx, 'test-agent', {
         base_url: 'https://api.anthropic.com',
@@ -312,6 +408,62 @@ describe('CustomProviderController', () => {
       );
     });
 
+    it('decrypts the stored key under the resolved tenant when provider_id is sent without apiKey', async () => {
+      // Edit-mode: the form has no plaintext key, so it forwards provider_id
+      // and the controller looks up the stored key scoped to the resolved
+      // tenant_id. The submitted base_url + api_kind go along so the service
+      // can refuse to release the key for any other endpoint.
+      mockCustomProviderService.loadStoredApiKey.mockResolvedValue('sk-stored');
+      await controller.probe(mockCtx, 'test-agent', {
+        base_url: 'http://host.docker.internal:8000/v1',
+        api_kind: 'anthropic',
+        provider_id: 'cp-edit-id',
+      } as never);
+      expect(mockCustomProviderService.loadStoredApiKey).toHaveBeenCalledWith(
+        'tenant-1',
+        'cp-edit-id',
+        'http://host.docker.internal:8000/v1',
+        'anthropic',
+      );
+      expect(mockCustomProviderService.probeModels).toHaveBeenCalledWith(
+        'http://host.docker.internal:8000/v1',
+        'sk-stored',
+        'anthropic',
+        undefined,
+      );
+    });
+
+    it('still probes (unauth) when provider_id is sent but no stored key exists', async () => {
+      // Local servers (Ollama, LM Studio) often have no key — the fallback
+      // must not force auth when there's nothing to decrypt.
+      mockCustomProviderService.loadStoredApiKey.mockResolvedValue(undefined);
+      await controller.probe(mockCtx, 'test-agent', {
+        base_url: 'http://localhost:1234/v1',
+        provider_id: 'cp-local',
+      } as never);
+      expect(mockCustomProviderService.probeModels).toHaveBeenCalledWith(
+        'http://localhost:1234/v1',
+        undefined,
+        undefined,
+        undefined,
+      );
+    });
+
+    it('skips loadStoredApiKey entirely when neither apiKey nor provider_id is sent', async () => {
+      // Create-flow with a typo-and-clear: no key, no provider_id. The
+      // controller must not call loadStoredApiKey for this path.
+      await controller.probe(mockCtx, 'test-agent', {
+        base_url: 'http://localhost:1234/v1',
+      } as never);
+      expect(mockCustomProviderService.loadStoredApiKey).not.toHaveBeenCalled();
+      expect(mockCustomProviderService.probeModels).toHaveBeenCalledWith(
+        'http://localhost:1234/v1',
+        undefined,
+        undefined,
+        undefined,
+      );
+    });
+
     it('propagates NotFoundException from resolveAgent (unauthorized agent)', async () => {
       mockResolveAgent.resolve.mockRejectedValue(new NotFoundException('Agent not found'));
       await expect(
@@ -320,6 +472,7 @@ describe('CustomProviderController', () => {
         } as never),
       ).rejects.toThrow(NotFoundException);
       expect(mockCustomProviderService.probeModels).not.toHaveBeenCalled();
+      expect(mockCustomProviderService.loadStoredApiKey).not.toHaveBeenCalled();
     });
   });
 });

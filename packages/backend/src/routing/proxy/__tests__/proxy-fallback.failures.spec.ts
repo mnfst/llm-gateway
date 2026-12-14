@@ -15,6 +15,7 @@ import { CopilotTokenService } from '../copilot-token.service';
 import { ModelPricingCacheService } from '../../../model-prices/model-pricing-cache.service';
 import { AgentModelParamsService } from '../../routing-core/agent-model-params.service';
 import { ProviderParamSpecService } from '../../routing-core/provider-param-spec.service';
+import { AutofixService } from '../../autofix/autofix.service';
 import type { StartProviderAttempt } from '../proxy-types';
 
 /**
@@ -148,6 +149,10 @@ describe('ProxyFallbackService.tryFallbacks — failure chain by status code', (
         list: jest.fn().mockResolvedValue([]),
       } as unknown as ProviderParamSpecService,
       new ReasoningContentCache(),
+      {
+        isRepairable: jest.fn().mockReturnValue(false),
+        maybeHeal: jest.fn(),
+      } as unknown as AutofixService,
     );
   });
 
@@ -195,7 +200,7 @@ describe('ProxyFallbackService.tryFallbacks — failure chain by status code', (
     expect(result.failures.map((f) => f.provider)).toEqual(['openai', 'anthropic']);
   });
 
-  it('advances after a fallback returns HTTP 200 with an empty completion', async () => {
+  it('stops at a fallback that returns HTTP 200 with an empty completion (#3128)', async () => {
     const realClient = new ProviderClient();
     const originalFetch = global.fetch;
     const fetchMock = jest.fn(async (input: string | URL | Request) => {
@@ -248,21 +253,14 @@ describe('ProxyFallbackService.tryFallbacks — failure chain by status code', (
         'chat_completions',
       );
 
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(result.success).toMatchObject({
-        fallbackIndex: 1,
-        provider: 'deepseek',
-        model: 'deepseek-chat',
-      });
-      expect(result.failures).toHaveLength(1);
-      expect(result.failures[0]).toMatchObject({
         fallbackIndex: 0,
         provider: 'openai',
-        status: 502,
+        model: 'gpt-4o-mini',
       });
-      expect(JSON.parse(result.failures[0].errorBody)).toMatchObject({
-        error: { code: 'empty_response' },
-      });
+      expect(result.success!.forward.response.status).toBe(200);
+      expect(result.failures).toHaveLength(0);
     } finally {
       global.fetch = originalFetch;
     }

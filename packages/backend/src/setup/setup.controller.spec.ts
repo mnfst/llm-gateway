@@ -15,6 +15,8 @@ describe('SetupController', () => {
   let mockIsOllamaAvailable: jest.Mock;
   let mockGetLocalLlmHost: jest.Mock;
   let mockIsEmailConfigured: jest.Mock;
+  let mockIsMcpEnabled: jest.Mock;
+  let mockIsSignupsEnabled: jest.Mock;
 
   beforeEach(async () => {
     mockNeedsSetup = jest.fn();
@@ -24,6 +26,8 @@ describe('SetupController', () => {
     mockIsOllamaAvailable = jest.fn().mockResolvedValue(false);
     mockGetLocalLlmHost = jest.fn().mockReturnValue('localhost');
     mockIsEmailConfigured = jest.fn().mockReturnValue(true);
+    mockIsMcpEnabled = jest.fn().mockReturnValue(true);
+    mockIsSignupsEnabled = jest.fn().mockReturnValue(true);
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [SetupController],
@@ -38,6 +42,8 @@ describe('SetupController', () => {
             isOllamaAvailable: mockIsOllamaAvailable,
             getLocalLlmHost: mockGetLocalLlmHost,
             isEmailConfigured: mockIsEmailConfigured,
+            isMcpEnabled: mockIsMcpEnabled,
+            isSignupsEnabled: mockIsSignupsEnabled,
           },
         },
       ],
@@ -47,6 +53,20 @@ describe('SetupController', () => {
   });
 
   describe('getStatus', () => {
+    it('reports mcpEnabled=false when the install runs without the MCP server', async () => {
+      mockNeedsSetup.mockResolvedValue(false);
+      mockIsMcpEnabled.mockReturnValue(false);
+      const result = await controller.getStatus();
+      expect(result.mcpEnabled).toBe(false);
+    });
+
+    it('reports signupsEnabled=false when registration is closed', async () => {
+      mockNeedsSetup.mockResolvedValue(false);
+      mockIsSignupsEnabled.mockReturnValue(false);
+      const result = await controller.getStatus();
+      expect(result.signupsEnabled).toBe(false);
+    });
+
     it('returns needsSetup=true with empty socialProviders in cloud mode', async () => {
       mockNeedsSetup.mockResolvedValue(true);
       const result = await controller.getStatus();
@@ -57,6 +77,8 @@ describe('SetupController', () => {
         ollamaAvailable: false,
         localLlmHost: 'localhost',
         emailConfigured: true,
+        mcpEnabled: true,
+        signupsEnabled: true,
       });
     });
 
@@ -70,6 +92,8 @@ describe('SetupController', () => {
         ollamaAvailable: false,
         localLlmHost: 'localhost',
         emailConfigured: true,
+        mcpEnabled: true,
+        signupsEnabled: true,
       });
     });
 
@@ -84,6 +108,8 @@ describe('SetupController', () => {
         ollamaAvailable: false,
         localLlmHost: 'localhost',
         emailConfigured: true,
+        mcpEnabled: true,
+        signupsEnabled: true,
       });
     });
 
@@ -99,6 +125,8 @@ describe('SetupController', () => {
         ollamaAvailable: false,
         localLlmHost: 'localhost',
         emailConfigured: true,
+        mcpEnabled: true,
+        signupsEnabled: true,
       });
     });
 
@@ -114,6 +142,8 @@ describe('SetupController', () => {
         ollamaAvailable: true,
         localLlmHost: 'localhost',
         emailConfigured: true,
+        mcpEnabled: true,
+        signupsEnabled: true,
       });
     });
 

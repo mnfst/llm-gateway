@@ -105,6 +105,9 @@ describe('PlanService', () => {
       expect(mockQuery.mock.calls[0][1]).toEqual(['t1', 'u1']);
       expect(String(mockQuery.mock.calls[0][0])).toContain('LEFT JOIN LATERAL');
       expect(String(mockQuery.mock.calls[0][0])).toContain('t."limit_overrides"');
+      expect(String(mockQuery.mock.calls[0][0])).toContain(
+        `"status" IN ('active', 'trialing', 'past_due')`,
+      );
     });
 
     it('falls back to ctx.userId when there is no tenant yet', async () => {
@@ -214,6 +217,31 @@ describe('PlanService', () => {
       const status = await service.getBillingStatus(CTX);
       expect(status.enabled).toBe(false);
       expect(status.requests.limit).toBeNull();
+    });
+
+    it('keeps a subscription from the former Stripe account on Pro until its period ends', async () => {
+      enableBilling();
+      mockQuery.mockImplementation((sql: string) =>
+        sql.includes('FROM "tenant_request_usage"')
+          ? Promise.resolve([{ n: 0, baseline_counted: true }])
+          : Promise.resolve([
+              {
+                subscriptionPlan: 'pro',
+                cancelAtPeriodEnd: false,
+                periodEnd: '2026-12-15T00:00:00.000Z',
+              },
+            ]),
+      );
+      const status = await service.getBillingStatus(CTX);
+      expect(status).toMatchObject({
+        plan: 'pro',
+        cancelAtPeriodEnd: false,
+        subscriptionPeriodEnd: '2026-12-15T00:00:00.000Z',
+      });
+      const snapshotSql = mockQuery.mock.calls
+        .map(([sql]) => sql as string)
+        .find((sql) => sql.includes('FROM "subscription"'));
+      expect(snapshotSql).toContain(`"status" = 'legacy_grace' AND "periodEnd" > NOW()`);
     });
 
     it('reports plan, usage and limits when enabled', async () => {

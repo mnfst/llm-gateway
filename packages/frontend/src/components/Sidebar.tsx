@@ -1,28 +1,13 @@
 import { A, useLocation } from '@solidjs/router';
-import { Show, For, createSignal, createResource, onCleanup, type Component } from 'solid-js';
-import { Portal } from 'solid-js/web';
-import { getAgents } from '../services/api.js';
+import { Show, For, createSignal, createResource, type Component } from 'solid-js';
 import { getBillingStatus } from '../services/api/billing.js';
-import { getWorkspaceAutofixStatus, type AutofixStatus } from '../services/api/analytics.js';
-import { updateAutofix } from '../services/api/routing.js';
-import { FREE_REQUEST_LIMIT_LABEL } from '../services/billing-display.js';
-import { checkIsSelfHosted } from '../services/setup-status.js';
-import { agentPing, routingPing } from '../services/sse.js';
-import { platformIcon } from 'manifest-shared';
-import { useFocusTrap } from '../services/use-focus-trap.js';
+import { checkIsSelfHosted, checkMcpEnabled } from '../services/setup-status.js';
+import ServicesContactModal from './ServicesContactModal.jsx';
+import { authClient } from '../services/auth-client.js';
 
 interface SidebarProps {
   mobileOpen?: boolean;
   onNavigate?: () => void;
-}
-
-const AUTOFIX_CARD_DISMISSED_KEY = 'autofix-card-dismissed';
-
-interface AgentItem {
-  agent_name: string;
-  display_name?: string;
-  agent_platform?: string | null;
-  agent_category?: string | null;
 }
 
 /**
@@ -41,10 +26,12 @@ interface NavItem {
   href: string;
   /** Local providers only exist on self-hosted installs. */
   selfHostedOnly?: boolean;
+  /** The MCP server entry only exists when the backend hosts the endpoint. */
+  mcpOnly?: boolean;
 }
 
 /**
- * The nine fixed navigation entries. Navigation only: no agent list, no pinned
+ * The fixed navigation entries. Navigation only: no agent list, no pinned
  * rows, no counts, so the sidebar is identical at five agents and at five
  * thousand. Depth lives in the header breadcrumb; search lives on each list
  * page.
@@ -73,6 +60,13 @@ export const SIDEBAR_NAV: Array<{ section?: string; items: NavItem[] }> = [
     ],
   },
   {
+    section: 'INTEGRATIONS',
+    items: [
+      { label: 'MCP server', href: '/integrations/mcp', mcpOnly: true },
+      { label: 'CLI', href: '/integrations/cli' },
+    ],
+  },
+  {
     section: 'TOOLS',
     items: [{ label: 'Playground', href: '/playground' }],
   },
@@ -81,119 +75,16 @@ export const SIDEBAR_NAV: Array<{ section?: string; items: NavItem[] }> = [
 const Sidebar: Component<SidebarProps> = (props) => {
   const location = useLocation();
   const isGlobalActive = makeIsGlobalActive(() => location.pathname);
-  // Poll every 15s to catch autofix toggle changes (no SSE for this mutation).
-  const [autofixTick, setAutofixTick] = createSignal(0);
-  const autofixInterval = setInterval(() => setAutofixTick((n) => n + 1), 15_000);
-  onCleanup(() => clearInterval(autofixInterval));
-  // Fail soft: a status-fetch blip must not take down the whole authenticated
-  // shell or surface the Autofix card without knowing which agents need it.
-  // On a failed poll tick, keep the last known status instead of blanking it —
-  // the empty fallback only applies to the very first load.
-  const [autofixStatus, { mutate: mutateAutofixStatus }] = createResource(
-    () => ({ _a: agentPing(), _r: routingPing(), _t: autofixTick() }),
-    async (_src, { value }): Promise<AutofixStatus> => {
-      try {
-        return await getWorkspaceAutofixStatus();
-      } catch {
-        return (
-          value ?? {
-            any_enabled: false,
-            enabled_agents: [],
-            disabled_agents: [],
-            needs_enable_all: false,
-            consented: false,
-          }
-        );
-      }
-    },
-  );
-  const [confirmingAutofix, setConfirmingAutofix] = createSignal(false);
-  // Dismissal only lasts the browser session: as long as some agents run
-  // without Autofix the card comes back next session.
-  const [autofixCardDismissed, setAutofixCardDismissed] = createSignal(
-    sessionStorage.getItem(AUTOFIX_CARD_DISMISSED_KEY) === '1',
-  );
-  const dismissAutofixCard = () => {
-    sessionStorage.setItem(AUTOFIX_CARD_DISMISSED_KEY, '1');
-    setAutofixCardDismissed(true);
-  };
-  const showAutofixCard = () =>
-    !autofixCardDismissed() && (autofixStatus()?.disabled_agents.length ?? 0) > 0;
-  let autofixDialogRef: HTMLDivElement | undefined;
-  useFocusTrap(confirmingAutofix, () => autofixDialogRef);
-
-  // The modal lists the agents captured when it opens (a snapshot: rows never
-  // jump away mid-interaction) with one independent toggle per agent. The
-  // agent list is fetched on open only; the sidebar no longer keeps one.
-  const [modalAgents, setModalAgents] = createSignal<
-    { name: string; display: string; icon?: string }[]
-  >([]);
-  const [agentToggles, setAgentToggles] = createSignal<
-    Record<string, { on: boolean; saving: boolean }>
-  >({});
-  const openAutofixModal = async () => {
-    let list: AgentItem[] = [];
-    try {
-      const data = (await getAgents()) as { agents?: AgentItem[] } | AgentItem[] | null;
-      list = Array.isArray(data) ? data : (data?.agents ?? []);
-    } catch {
-      list = [];
-    }
-    const known = new Map(list.map((agent) => [agent.agent_name, agent]));
-    const snapshot = (autofixStatus()?.disabled_agents ?? []).map((name) => {
-      const agent = known.get(name);
-      return {
-        name,
-        display: agent?.display_name || name,
-        icon: agent ? platformIcon(agent.agent_platform, agent.agent_category) : undefined,
-      };
-    });
-    setModalAgents(snapshot);
-    setAgentToggles(
-      Object.fromEntries(snapshot.map((agent) => [agent.name, { on: false, saving: false }])),
-    );
-    setConfirmingAutofix(true);
-  };
-
-  // Keep the card's own condition in sync after each saved toggle so it
-  // disappears the moment the last agent gets covered.
-  const applyStatusChange = (name: string, enabled: boolean) => {
-    const status = autofixStatus();
-    if (!status) return;
-    const enabledSet = new Set(status.enabled_agents);
-    const disabledSet = new Set(status.disabled_agents);
-    if (enabled) {
-      enabledSet.add(name);
-      disabledSet.delete(name);
-    } else {
-      enabledSet.delete(name);
-      disabledSet.add(name);
-    }
-    mutateAutofixStatus({
-      ...status,
-      any_enabled: enabledSet.size > 0,
-      enabled_agents: [...enabledSet],
-      disabled_agents: [...disabledSet],
-    });
-  };
-
-  // Optimistic per-agent save. Each row saves independently, so the user can
-  // flip several toggles without waiting; a failed save reverts its own row
-  // (fetchMutate already surfaced the error as a toast).
-  const toggleModalAgent = async (name: string) => {
-    const current = agentToggles()[name];
-    if (!current || current.saving) return;
-    const next = !current.on;
-    setAgentToggles((all) => ({ ...all, [name]: { on: next, saving: true } }));
-    try {
-      await updateAutofix(name, { enabled: next });
-      setAgentToggles((all) => ({ ...all, [name]: { on: next, saving: false } }));
-      applyStatusChange(name, next);
-    } catch {
-      setAgentToggles((all) => ({ ...all, [name]: { on: !next, saving: false } }));
-    }
-  };
+  const [servicesOpen, setServicesOpen] = createSignal(false);
+  const session = authClient.useSession();
+  // Local providers only exist on self-hosted installs — a cloud backend
+  // can't reach the user's localhost, so the Local entry is hidden there.
   const [selfHosted] = createResource(checkIsSelfHosted);
+  // An install served over plain HTTP cannot host the MCP OAuth resource, so
+  // the backend runs without the endpoint entirely. The entry waits for the
+  // status like the Local one does, rather than appearing and then vanishing
+  // on the installs that don't have it.
+  const [mcpEnabled] = createResource(checkMcpEnabled);
   const [billing] = createResource(async () => {
     try {
       return await getBillingStatus();
@@ -202,8 +93,10 @@ const Sidebar: Component<SidebarProps> = (props) => {
     }
   });
   const showUpgrade = () => billing()?.enabled && billing()?.plan === 'free';
-  const requestLimitLabel = () =>
-    billing()?.requests.limit?.toLocaleString('en-US') ?? FREE_REQUEST_LIMIT_LABEL;
+  // A tenant without a subscription has a limit of 0 since the Cloud Free plan
+  // ended: there is no allowance to meter, only the upgrade link stays.
+  const hasAllowance = () => (billing()?.requests.limit ?? 0) > 0;
+  const requestLimitLabel = () => (billing()?.requests.limit ?? 0).toLocaleString('en-US');
 
   const handleNav = () => {
     props.onNavigate?.();
@@ -230,7 +123,9 @@ const Sidebar: Component<SidebarProps> = (props) => {
             </Show>
             <For each={group.items}>
               {(item) => (
-                <Show when={!item.selfHostedOnly || selfHosted()}>
+                <Show
+                  when={(!item.selfHostedOnly || selfHosted()) && (!item.mcpOnly || mcpEnabled())}
+                >
                   <A
                     href={item.href}
                     class="sidebar__link"
@@ -248,100 +143,66 @@ const Sidebar: Component<SidebarProps> = (props) => {
 
       <div class="sidebar__spacer" />
 
-      {/* The Autofix card shows in every deployment mode while at least one
-          agent runs without Autofix, unless dismissed for this session. */}
-      <Show when={showAutofixCard()}>
-        <div class="sidebar-autofix">
-          <div class="sidebar-autofix__header">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="16"
-              height="16"
-              fill="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path d="M12 2C6.49 2 2 6.49 2 12s4.49 10 10 10 10-4.49 10-10S17.51 2 12 2m0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8" />
-              <path d="M12.28 8.82 12 9.1l-.28-.28c-1.09-1.1-2.81-1.1-3.91 0a2.794 2.794 0 0 0 0 3.95L11.99 17l4.18-4.23a2.794 2.794 0 0 0 0-3.95 2.73 2.73 0 0 0-3.91 0Z" />
-            </svg>
-            <span class="sidebar-autofix__title">Keep your agents reliable</span>
-            <button
-              type="button"
-              class="sidebar-autofix__dismiss"
-              title="Hide for this session"
-              aria-label="Hide the Autofix card for this session"
-              onClick={dismissAutofixCard}
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="14"
-                height="14"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path d="m16.192 6.344-4.243 4.242-4.242-4.242-1.414 1.414L10.535 12l-4.242 4.242 1.414 1.414 4.242-4.242 4.243 4.242 1.414-1.414L13.364 12l4.242-4.242z" />
-              </svg>
-            </button>
-          </div>
-          <p class="sidebar-autofix__desc">
-            At least one of your agents runs without Autofix. Enable it to repair eligible failing
-            requests before they reach the model.
-          </p>
-          <button
-            type="button"
-            class="sidebar-autofix__btn"
-            onClick={() => void openAutofixModal()}
-          >
-            Enable
-          </button>
-        </div>
-      </Show>
+      <button type="button" class="sidebar-services" onClick={() => setServicesOpen(true)}>
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="18"
+          height="18"
+          fill="currentColor"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <path d="m19.46,5.52c-2.06-2.03-5.29-2.03-7.34,0l-.08.08s-.03.02-.04.03h0s-.11-.11-.11-.11c-2.05-2.03-5.28-2.03-7.34,0-.99.99-1.54,2.29-1.53,3.65,0,1.36.55,2.65,1.54,3.63l6.06,6c.39.38.9.58,1.41.58s1.02-.19,1.41-.58l6.06-6c.99-.98,1.53-2.27,1.54-3.63,0-1.37-.54-2.67-1.53-3.65,0,0,0,0,0,0Zm-8.17,12.58l-6.06-6c-.8-.79-1.24-1.83-1.24-2.92,0-1.1.44-2.15,1.24-2.94.83-.82,1.9-1.23,2.97-1.23s2.13.41,2.96,1.23l.12.11-2.3,2.32c-.74.75-.74,1.96,0,2.71.37.37.86.56,1.36.56s.98-.19,1.36-.56l1.98-1.98,3.89,3.89-1.05,1.04-2.17-2.17c-.2-.2-.51-.2-.71,0s-.2.51,0,.71l2.17,2.17-.8.79-2.16-2.16c-.2-.2-.51-.2-.71,0s-.2.51,0,.71l2.16,2.16-.8.79-2.15-2.15c-.2-.2-.51-.2-.71,0s-.2.51,0,.71l2.15,2.15-.09.09c-.39.38-1.02.38-1.41,0Zm7.46-6l-.48.48-3.89-3.89,1.31-1.31c.2-.2.2-.51,0-.71s-.51-.2-.71,0l-4,4c-.36.36-.94.36-1.3,0s-.36-.94,0-1.29l2.63-2.65s.01,0,.02-.01l.47-.47c1.66-1.64,4.27-1.64,5.94,0,.8.8,1.24,1.84,1.24,2.94,0,1.1-.44,2.13-1.24,2.92Z" />
+        </svg>
+        Custom development
+      </button>
 
       <Show when={!selfHosted() && showUpgrade()}>
-        <div class="sidebar-usage">
-          <span class="sidebar-usage__title">
-            {new Date().toLocaleDateString('en-US', { month: 'long' })} usage
-          </span>
-          <span
-            class="sidebar-usage__count"
-            classList={{
-              'sidebar-usage__count--danger':
-                (billing()!.requests.used ?? 0) / (billing()!.requests.limit ?? 1) >= 0.8,
-            }}
-          >
-            {billing()!.requests.used != null
-              ? billing()!.requests.used!.toLocaleString('en-US')
-              : '0'}
-            {' / '}
-            {billing()!.requests.limit != null
-              ? billing()!.requests.limit!.toLocaleString('en-US')
-              : '0'}
-            {' requests'}
-          </span>
-          <div class="sidebar-usage__bar">
-            <div
-              class="sidebar-usage__fill"
+        <Show when={hasAllowance()}>
+          <div class="sidebar-usage">
+            <span class="sidebar-usage__title">
+              {new Date().toLocaleDateString('en-US', { month: 'long' })} usage
+            </span>
+            <span
+              class="sidebar-usage__count"
               classList={{
-                'sidebar-usage__fill--warning':
-                  (billing()!.requests.used ?? 0) / (billing()!.requests.limit ?? 1) >= 0.5 &&
-                  (billing()!.requests.used ?? 0) / (billing()!.requests.limit ?? 1) < 0.8,
-                'sidebar-usage__fill--danger':
+                'sidebar-usage__count--danger':
                   (billing()!.requests.used ?? 0) / (billing()!.requests.limit ?? 1) >= 0.8,
               }}
-              style={{
-                width: `${Math.min(100, ((billing()!.requests.used ?? 0) / (billing()!.requests.limit ?? 1)) * 100)}%`,
-              }}
-            />
+            >
+              {billing()!.requests.used != null
+                ? billing()!.requests.used!.toLocaleString('en-US')
+                : '0'}
+              {' / '}
+              {billing()!.requests.limit != null
+                ? billing()!.requests.limit!.toLocaleString('en-US')
+                : '0'}
+              {' requests'}
+            </span>
+            <div class="sidebar-usage__bar">
+              <div
+                class="sidebar-usage__fill"
+                classList={{
+                  'sidebar-usage__fill--warning':
+                    (billing()!.requests.used ?? 0) / (billing()!.requests.limit ?? 1) >= 0.5 &&
+                    (billing()!.requests.used ?? 0) / (billing()!.requests.limit ?? 1) < 0.8,
+                  'sidebar-usage__fill--danger':
+                    (billing()!.requests.used ?? 0) / (billing()!.requests.limit ?? 1) >= 0.8,
+                }}
+                style={{
+                  width: `${Math.min(100, ((billing()!.requests.used ?? 0) / (billing()!.requests.limit ?? 1)) * 100)}%`,
+                }}
+              />
+            </div>
+            <Show when={(billing()!.requests.used ?? 0) / (billing()!.requests.limit ?? 1) >= 0.8}>
+              <p class="sidebar-usage__alert">
+                {(billing()!.requests.used ?? 0) >= (billing()!.requests.limit ?? 1)
+                  ? "You've reached your monthly limit. Requests are being blocked."
+                  : `You're limited to ${requestLimitLabel()} requests this month. Upgrade for unlimited.`}
+              </p>
+            </Show>
           </div>
-          <Show when={(billing()!.requests.used ?? 0) / (billing()!.requests.limit ?? 1) >= 0.8}>
-            <p class="sidebar-usage__alert">
-              {(billing()!.requests.used ?? 0) >= (billing()!.requests.limit ?? 1)
-                ? "You've reached your monthly limit. Requests are being blocked."
-                : `You're limited to ${requestLimitLabel()} requests this month. Upgrade for unlimited.`}
-            </p>
-          </Show>
-        </div>
+        </Show>
         <A href="/upgrade" class="sidebar-upgrade" onClick={handleNav}>
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -358,98 +219,12 @@ const Sidebar: Component<SidebarProps> = (props) => {
         </A>
       </Show>
 
-      <Portal>
-        <Show when={confirmingAutofix()}>
-          <div
-            class="modal-overlay"
-            onClick={(event) => {
-              if (event.target === event.currentTarget) setConfirmingAutofix(false);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') setConfirmingAutofix(false);
-            }}
-          >
-            <div
-              ref={autofixDialogRef}
-              class="modal-card"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="sidebar-autofix-consent-title"
-              aria-describedby="sidebar-autofix-consent-description"
-              style="max-width: 560px;"
-            >
-              <h2 class="modal-card__title" id="sidebar-autofix-consent-title">
-                Enable Autofix
-              </h2>
-              <p class="modal-card__desc" id="sidebar-autofix-consent-description">
-                Failed requests will be sent to Manifest Autofix for diagnosis and repair. Provider
-                authorization credentials are not sent. Autofix works per agent, so turn it on for
-                each agent below.{' '}
-                <a
-                  href="https://manifest.build/docs/autofix/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  How Autofix works
-                </a>
-                .
-              </p>
-              <div class="autofix-consent__agents-label">Agents</div>
-              <div class="autofix-consent__agents">
-                <For each={modalAgents()}>
-                  {(agent) => (
-                    <div class="autofix-consent__agent-row">
-                      <Show when={agent.icon}>
-                        <img src={agent.icon} alt="" class="autofix-consent__agent-icon" />
-                      </Show>
-                      <span class="autofix-consent__agent-name">{agent.display}</span>
-                      {/* aria-disabled, not disabled: disabling the focused
-                          switch would drop focus to <body> and escape the
-                          modal's focus trap; toggleModalAgent guards re-entry. */}
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={agentToggles()[agent.name]?.on === true}
-                        aria-label={`Autofix for ${agent.display}`}
-                        class="settings-switch"
-                        classList={{
-                          'settings-switch--on': agentToggles()[agent.name]?.on === true,
-                        }}
-                        aria-disabled={agentToggles()[agent.name]?.saving === true}
-                        onClick={() => void toggleModalAgent(agent.name)}
-                      >
-                        <span class="settings-switch__track">
-                          <span class="settings-switch__thumb" />
-                        </span>
-                      </button>
-                    </div>
-                  )}
-                </For>
-              </div>
-              <p class="autofix-consent__legal">
-                By enabling Autofix, you agree to Manifest&apos;s{' '}
-                <a href="https://manifest.build/terms" target="_blank" rel="noopener noreferrer">
-                  Terms
-                </a>{' '}
-                and{' '}
-                <a href="https://manifest.build/privacy" target="_blank" rel="noopener noreferrer">
-                  Privacy Policy
-                </a>
-                .
-              </p>
-              <div class="modal-card__footer">
-                <button
-                  type="button"
-                  class="btn btn--primary btn--sm"
-                  onClick={() => setConfirmingAutofix(false)}
-                >
-                  Done
-                </button>
-              </div>
-            </div>
-          </div>
-        </Show>
-      </Portal>
+      <ServicesContactModal
+        open={servicesOpen()}
+        defaultName={session()?.data?.user?.name ?? ''}
+        defaultEmail={session()?.data?.user?.email ?? ''}
+        onClose={() => setServicesOpen(false)}
+      />
     </nav>
   );
 };

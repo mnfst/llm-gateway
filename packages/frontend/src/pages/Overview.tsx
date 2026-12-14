@@ -24,7 +24,7 @@ import { type MessageRow } from '../components/message-table-types.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
 import { agentPlatform, agentCategory } from '../services/agent-platform-store.js';
 import { PROVIDERS } from '../services/providers.js';
-import { getOverview } from '../services/api.js';
+import { getOverview, getOverviewDetails } from '../services/api.js';
 import {
   getAutofixTimeseries,
   getPerModelReliability,
@@ -74,7 +74,7 @@ interface OverviewData {
     attempt_success_rate: number;
     manifest_lift_pct: number;
     recovered: number;
-  };
+  } | null;
   token_usage: Array<{
     hour?: string;
     date?: string;
@@ -103,6 +103,11 @@ interface OverviewData {
   has_data?: boolean;
   has_providers?: boolean;
 }
+
+type OverviewDetails = Pick<
+  OverviewData,
+  'cost_by_model' | 'recent_activity' | 'request_reliability' | 'active_skills'
+>;
 
 type PivotedTimeseries = {
   agents: string[];
@@ -174,10 +179,25 @@ const Overview: Component = () => {
     () => ({ scope: overviewScope(), _ping: analyticsPing() }),
     async (p) => ({
       scope: p.scope,
-      data: (await getOverview(p.scope.range, p.scope.agentName)) as OverviewData,
+      data: (await getOverview(p.scope.range, p.scope.agentName, true)) as OverviewData,
     }),
   );
   const data = () => overviewResult()?.data;
+  const [overviewDetailsResult] = createResource(
+    () => {
+      const result = overviewResult();
+      if (!result || result.scope !== overviewScope()) return false;
+      return result.scope;
+    },
+    async (scope) => ({
+      scope,
+      data: (await getOverviewDetails(scope.range, scope.agentName)) as OverviewDetails,
+    }),
+  );
+  const overviewDetails = () => {
+    const result = overviewDetailsResult();
+    return result?.scope === overviewScope() ? result.data : undefined;
+  };
 
   // The resource re-fetches on range, agent, and every SSE `_ping`. We only want
   // the loading skeleton on a range change or agent switch — not on the frequent
@@ -267,14 +287,18 @@ const Overview: Component = () => {
   );
 
   // ── Autofix resources ─────────────────────────────────
-  const [autofixStats] = createResource(
-    () => ({
-      range: effectiveRange(),
-      agent: decodeURIComponent(params.agentName),
-      _ping: analyticsPing(),
-    }),
-    (p) => getAutofixStats(p.range, p.agent),
+  const autofixScope = createMemo(() => ({
+    range: effectiveRange(),
+    agent: decodeURIComponent(params.agentName),
+  }));
+  const [autofixStatsResult] = createResource(
+    () => ({ scope: autofixScope(), _ping: analyticsPing() }),
+    async (p) => ({ scope: p.scope, data: await getAutofixStats(p.scope.range, p.scope.agent) }),
   );
+  const currentAutofixStats = () => {
+    const result = autofixStatsResult();
+    return result?.scope === autofixScope() ? result.data : undefined;
+  };
   // Disposition timeseries: the Requests chart's ONLY view on this page (an
   // agent is the agent, and a request may touch several providers, so no
   // other grouping is meaningful) + the Healed requests tab subset.
@@ -295,20 +319,11 @@ const Overview: Component = () => {
     (p) => getPerModelReliability(p.range, p.agent),
   );
 
-  const supportingDataLoading = () =>
-    providerTokenTs.loading ||
-    providerMessageTs.loading ||
-    providerCostTs.loading ||
-    autofixStats.loading ||
-    statusTimeseries.loading ||
-    modelReliability.loading;
-
   createEffect(() => {
     if (overviewResult.loading) return;
     if (overviewResult.error === undefined) {
       const result = overviewResult();
       if (result === undefined || result.scope !== overviewScope()) return;
-      if (showDashboard() && supportingDataLoading()) return;
       setLoadedScope(result.scope);
       return;
     }
@@ -496,7 +511,7 @@ const Overview: Component = () => {
                     </div>
                   </Show>
                   <AutofixKpiCards
-                    stats={autofixStats()}
+                    stats={currentAutofixStats()}
                     agentName={decodeURIComponent(params.agentName)}
                     range={effectiveRange()}
                   />
@@ -508,11 +523,11 @@ const Overview: Component = () => {
                         requestsValue={d().summary?.messages?.value ?? 0}
                         requestsTrendPct={d().summary?.messages?.trend_pct ?? 0}
                         selfHealedValue={
-                          (autofixStats()?.autofix_saves.value ?? 0) +
-                          (autofixStats()?.fallback_saves?.value ?? 0)
+                          (currentAutofixStats()?.autofix_saves.value ?? 0) +
+                          (currentAutofixStats()?.fallback_saves?.value ?? 0)
                         }
                         selfHealedTrendPct={(() => {
-                          const s = autofixStats();
+                          const s = currentAutofixStats();
                           if (!s) return 0;
                           const cur = s.autofix_saves.value + (s.fallback_saves?.value ?? 0);
                           const prev = s.autofix_saves.previous + (s.fallback_saves?.previous ?? 0);
@@ -566,7 +581,11 @@ const Overview: Component = () => {
                       </A>
                     </div>
                     <MessageTable
-                      items={d().recent_activity?.slice(0, 5) ?? []}
+                      items={
+                        overviewDetails()?.recent_activity?.slice(0, 5) ??
+                        d().recent_activity?.slice(0, 5) ??
+                        []
+                      }
                       columns={columns()}
                       agentName={params.agentName}
                       customProviderName={() => undefined}
@@ -583,7 +602,7 @@ const Overview: Component = () => {
                   </div>
 
                   <CostByModelTable
-                    rows={d().cost_by_model ?? []}
+                    rows={overviewDetails()?.cost_by_model ?? d().cost_by_model ?? []}
                     reliability={modelReliability()}
                     doctorAvailable
                   />

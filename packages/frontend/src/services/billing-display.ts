@@ -1,7 +1,11 @@
-import { PLAN_LIMITS, type BillingPrice } from 'manifest-shared';
+import type { BillingPrice } from 'manifest-shared';
 
-export const FREE_REQUEST_LIMIT = PLAN_LIMITS.free.requestsPerMonth ?? 0;
-export const FREE_REQUEST_LIMIT_LABEL = FREE_REQUEST_LIMIT.toLocaleString('en-US');
+/**
+ * The Pro price is tax-exclusive: Stripe Tax adds VAT or sales tax at checkout
+ * from the buyer's country. Every place that shows the price says so.
+ */
+export const PRICE_TAX_SUFFIX = ' + tax';
+export const TAX_NOTE = 'Tax is added based on your country.';
 
 export function formatBillingPrice(price: BillingPrice | null | undefined): string | null {
   if (price?.amount == null || !price.currency) return null;
@@ -27,5 +31,5 @@ export function formatBillingPriceWithInterval(
   price: BillingPrice | null | undefined,
 ): string | null {
   const formatted = formatBillingPrice(price);
-  return formatted ? `${formatted}${billingIntervalSuffix(price)}` : null;
+  return formatted ? `${formatted}${billingIntervalSuffix(price)}${PRICE_TAX_SUFFIX}` : null;
 }

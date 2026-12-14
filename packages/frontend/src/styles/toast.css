@@ -12,6 +12,7 @@
 }
 
 .toast {
+  position: static;
   display: flex;
   align-items: flex-start;
   gap: var(--gap-sm);

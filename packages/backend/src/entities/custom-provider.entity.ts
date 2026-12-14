@@ -6,6 +6,8 @@ export interface CustomProviderModel {
   input_price_per_million_tokens?: number;
   output_price_per_million_tokens?: number;
   context_window?: number;
+  /** Actual context capacity reported by the running local server. */
+  runtime_context_window?: number;
   price_estimated?: boolean;
 }
 
@@ -29,6 +31,16 @@ export class CustomProvider {
 
   @Column('varchar')
   name!: string;
+
+  /**
+   * Public prefix of this provider's model ids in `/v1/models`
+   * (`<alias>/<model_name>`). Null means the models publish under the
+   * internal `custom:<uuid>/<model_name>` key. Uniqueness is a
+   * case-insensitive partial index on (tenant_id, LOWER(alias)) owned by
+   * the migration, same as `name`.
+   */
+  @Column('varchar', { nullable: true })
+  alias!: string | null;
 
   @Column('varchar')
   base_url!: string;

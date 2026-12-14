@@ -94,6 +94,12 @@ afterAll(async () => {
 });
 
 describe('request limit gate (/v1 proxy)', () => {
+  // Every case sets its own plan. A subscription row left by a killed run would
+  // otherwise turn the Free cases into Pro or fail a fixed-id INSERT.
+  beforeEach(async () => {
+    await ds.query(`DELETE FROM "subscription" WHERE "referenceId" = $1`, [TEST_USER_ID]);
+  });
+
   it('blocks a free tenant over the monthly request cap with a real 402 for tool callers', async () => {
     const tenantRows = await ds.query(`SELECT id FROM tenants WHERE owner_user_id = $1 LIMIT 1`, [
       TEST_USER_ID,
@@ -116,7 +122,7 @@ describe('request limit gate (/v1 proxy)', () => {
       .expect(402);
     expect(res.body.error.code).toBe('PLAN_LIMIT_REQUESTS');
     expect(res.body.error.type).toBe('insufficient_quota');
-    expect(res.body.error.message).toContain('Upgrade to Pro');
+    expect(res.body.error.message).toContain('needs a Pro subscription');
     expect(res.body.limit).toBe(0);
     expect(await waitForManifestBlockCount(tenantId, blocksBefore[0].n + 1)).toBe(
       blocksBefore[0].n + 1,
@@ -194,6 +200,75 @@ describe('request limit gate (/v1 proxy)', () => {
       }),
     );
     expect(billableAfter).toBe(billableBefore);
+  });
+
+  // A failed renewal leaves the subscription past_due while Stripe retries it.
+  // Showing that tenant as Free offered "Upgrade", and checkout then started a
+  // second subscription next to the one still being retried.
+  it.each([
+    ['active', 'pro'],
+    ['trialing', 'pro'],
+    ['past_due', 'pro'],
+    ['unpaid', 'free'],
+    ['canceled', 'free'],
+    ['incomplete', 'free'],
+    ['incomplete_expired', 'free'],
+  ])('resolves a %s pro subscription to the %s plan', async (status, expected) => {
+    const tenantRows = await ds.query(`SELECT id FROM tenants WHERE owner_user_id = $1 LIMIT 1`, [
+      TEST_USER_ID,
+    ]);
+    try {
+      await ds.query(
+        `INSERT INTO "subscription" ("id", "plan", "referenceId", "status") VALUES ('sub-status-e2e', 'pro', $1, $2)`,
+        [TEST_USER_ID, status],
+      );
+      const plan = await app
+        .get(PlanService)
+        .getPlan({ tenantId: tenantRows[0].id, userId: TEST_USER_ID });
+      expect(plan).toBe(expected);
+    } finally {
+      await ds.query(`DELETE FROM "subscription" WHERE "id" = 'sub-status-e2e'`);
+    }
+  });
+
+  // Subscriptions detached from the former Stripe account keep Pro only until
+  // the end of the period they paid for.
+  it.each([
+    ["NOW() + interval '1 day'", 'pro'],
+    ["NOW() - interval '1 day'", 'free'],
+    ['NULL', 'free'],
+  ])('resolves a legacy_grace subscription ending %s to the %s plan', async (end, expected) => {
+    const tenantRows = await ds.query(`SELECT id FROM tenants WHERE owner_user_id = $1 LIMIT 1`, [
+      TEST_USER_ID,
+    ]);
+    await ds.query(
+      `INSERT INTO "subscription" ("id", "plan", "referenceId", "status", "periodEnd")
+       VALUES ('sub-grace-e2e', 'pro', $1, 'legacy_grace', ${end})`,
+      [TEST_USER_ID],
+    );
+    const plan = await app
+      .get(PlanService)
+      .getPlan({ tenantId: tenantRows[0].id, userId: TEST_USER_ID });
+    expect(plan).toBe(expected);
+  });
+
+  it('prefers a new subscription over a live legacy_grace row', async () => {
+    const tenantRows = await ds.query(`SELECT id FROM tenants WHERE owner_user_id = $1 LIMIT 1`, [
+      TEST_USER_ID,
+    ]);
+    await ds.query(
+      `INSERT INTO "subscription" ("id", "plan", "referenceId", "status", "periodEnd") VALUES
+         ('sub-grace-e2e', 'pro', $1, 'legacy_grace', NOW() + interval '20 days'),
+         ('sub-new-e2e', 'pro', $1, 'active', NOW() + interval '10 days')`,
+      [TEST_USER_ID],
+    );
+    const status = await app
+      .get(PlanService)
+      .getBillingStatus({ tenantId: tenantRows[0].id, userId: TEST_USER_ID });
+    expect(status.plan).toBe('pro');
+    expect(new Date(status.subscriptionPeriodEnd!).getTime()).toBeLessThan(
+      Date.now() + 15 * 24 * 60 * 60 * 1000,
+    );
   });
 
   it('allows requests once the tenant is on an active pro subscription (unlimited)', async () => {

@@ -14,6 +14,8 @@ const apiMocks = vi.hoisted(() => ({
   getGlobalProviders: vi.fn(),
   getGlobalProviderUsage: vi.fn(),
   getOverview: vi.fn(),
+  getModelUsage: vi.fn(),
+  getRecentRequests: vi.fn(),
   getOverviewAgentUsage: vi.fn(),
   getOverviewProviderUsage: vi.fn(),
   getBillingStatus: vi.fn(),
@@ -23,6 +25,7 @@ const apiMocks = vi.hoisted(() => ({
 const sseMocks = vi.hoisted(() => ({
   bumpAgent: undefined as undefined | (() => void),
   bumpAnalytics: undefined as undefined | (() => void),
+  bumpMessage: undefined as undefined | (() => void),
   bumpRouting: undefined as undefined | (() => void),
   reset: undefined as undefined | (() => void),
 }));
@@ -57,6 +60,7 @@ vi.mock('../../src/services/api.js', async () => {
     getAgents: (...args: unknown[]) => apiMocks.getAgents(...args),
     getGlobalProviders: (...args: unknown[]) => apiMocks.getGlobalProviders(...args),
     getGlobalProviderUsage: (...args: unknown[]) => apiMocks.getGlobalProviderUsage(...args),
+    getRecentRequests: (...args: unknown[]) => apiMocks.getRecentRequests(...args),
     mergeUsage: providers.mergeUsage,
   };
 });
@@ -98,6 +102,7 @@ vi.mock('../../src/services/api/analytics.js', () => ({
       },
     ]),
   getOverview: (...args: unknown[]) => apiMocks.getOverview(...args),
+  getModelUsage: (...args: unknown[]) => apiMocks.getModelUsage(...args),
   getOverviewAgentUsage: (...args: unknown[]) => apiMocks.getOverviewAgentUsage(...args),
   getOverviewProviderUsage: (...args: unknown[]) => apiMocks.getOverviewProviderUsage(...args),
   getAttemptStats: () =>
@@ -223,16 +228,19 @@ vi.mock('../../src/services/sse.js', async () => {
   const { createSignal } = await vi.importActual<typeof import('solid-js')>('solid-js');
   const [agentPing, setAgentPing] = createSignal(0);
   const [analyticsPing, setAnalyticsPing] = createSignal(0);
+  const [messagePing, setMessagePing] = createSignal(0);
   const [routingPing, setRoutingPing] = createSignal(0);
   sseMocks.bumpAgent = () => setAgentPing((n) => n + 1);
   sseMocks.bumpAnalytics = () => setAnalyticsPing((n) => n + 1);
+  sseMocks.bumpMessage = () => setMessagePing((n) => n + 1);
   sseMocks.bumpRouting = () => setRoutingPing((n) => n + 1);
   sseMocks.reset = () => {
     setAgentPing(0);
     setAnalyticsPing(0);
+    setMessagePing(0);
     setRoutingPing(0);
   };
-  return { agentPing, analyticsPing, routingPing };
+  return { agentPing, analyticsPing, messagePing, routingPing };
 });
 
 vi.mock('../../src/services/scroll-fade.js', () => ({
@@ -346,6 +354,8 @@ beforeEach(() => {
   apiMocks.getGlobalProviders.mockResolvedValue(providersResponse);
   apiMocks.getGlobalProviderUsage.mockResolvedValue({ providers: [] });
   apiMocks.getOverview.mockResolvedValue(overviewResponse);
+  apiMocks.getModelUsage.mockResolvedValue([]);
+  apiMocks.getRecentRequests.mockResolvedValue({ items: [] });
   apiMocks.getOverviewAgentUsage.mockResolvedValue(providerUsageTimeseries);
   apiMocks.getOverviewProviderUsage.mockResolvedValue(providerUsageTimeseries);
   apiMocks.getBillingStatus.mockResolvedValue({
@@ -371,6 +381,8 @@ describe('GlobalOverview filter onUnselectAll', () => {
     expect(apiMocks.getGlobalProviders).toHaveBeenCalledTimes(1);
     expect(apiMocks.getGlobalProviderUsage).toHaveBeenCalledTimes(1);
     expect(apiMocks.getOverviewProviderUsage).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(apiMocks.getModelUsage).toHaveBeenCalledTimes(1));
+    expect(apiMocks.getRecentRequests).toHaveBeenCalledTimes(1);
 
     sseMocks.bumpAnalytics?.();
 
@@ -379,6 +391,9 @@ describe('GlobalOverview filter onUnselectAll', () => {
     expect(apiMocks.getGlobalProviders).toHaveBeenCalledTimes(1);
     expect(apiMocks.getGlobalProviderUsage).toHaveBeenCalledTimes(2);
     expect(apiMocks.getOverviewProviderUsage).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(apiMocks.getModelUsage).toHaveBeenCalledTimes(2));
+    // Recent Requests follows the faster message feed, not the analytics ping.
+    expect(apiMocks.getRecentRequests).toHaveBeenCalledTimes(1);
   });
 
   it('shows the skeleton on a range change but not on a background ping refetch', async () => {
@@ -404,7 +419,45 @@ describe('GlobalOverview filter onUnselectAll', () => {
     await waitFor(() => expect(queryByTestId('global-overview-skeleton')).not.toBeNull());
   });
 
-  it('links the agent total-requests count to the agent-scoped Requests log', async () => {
+  it('loads Recent Requests and Model usage without waiting on the overview', async () => {
+    apiMocks.getOverview.mockReturnValue(new Promise(() => {}));
+    render(() => <GlobalOverview />);
+
+    await waitFor(() => expect(apiMocks.getRecentRequests).toHaveBeenCalledWith('7d'));
+    expect(apiMocks.getModelUsage).toHaveBeenCalledWith('7d');
+  });
+
+  it('refetches Recent Requests on a message ping only', async () => {
+    render(() => <GlobalOverview />);
+    await waitFor(() => expect(apiMocks.getRecentRequests).toHaveBeenCalledTimes(1));
+    expect(apiMocks.getModelUsage).toHaveBeenCalledTimes(1);
+
+    sseMocks.bumpMessage?.();
+
+    await waitFor(() => expect(apiMocks.getRecentRequests).toHaveBeenCalledTimes(2));
+    expect(apiMocks.getModelUsage).toHaveBeenCalledTimes(1);
+    expect(apiMocks.getOverview).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a panel skeleton until each panel has its own data', async () => {
+    let resolveModels: (rows: unknown[]) => void = () => {};
+    apiMocks.getModelUsage.mockReturnValue(
+      new Promise((resolve) => {
+        resolveModels = resolve;
+      }),
+    );
+    const { container, queryAllByTestId, findByText } = render(() => <GlobalOverview />);
+
+    // Recent Requests resolves; Model usage is still loading.
+    await waitFor(() => expect(container.querySelector('.chart-card')).not.toBeNull());
+    await waitFor(() => expect(queryAllByTestId('panel-rows-skeleton')).toHaveLength(1));
+
+    resolveModels([]);
+    await findByText('No model data yet');
+    expect(queryAllByTestId('panel-rows-skeleton')).toHaveLength(0);
+  });
+
+  it('links the harness total-requests count to the agent-scoped Requests log', async () => {
     const { container } = render(() => <GlobalOverview />);
     await waitFor(() => {
       const link = [...container.querySelectorAll('a')].find(
@@ -465,20 +518,6 @@ describe('GlobalOverview filter onUnselectAll', () => {
       replaceState.mockRestore();
     }
   });
-
-  it('opens the user-discovery modal after agents load and dismisses it', async () => {
-    render(() => <GlobalOverview />);
-
-    await waitFor(() => expect(document.body.textContent).toContain('Book my slot to get $25'));
-
-    const later = [...document.querySelectorAll('button')].find(
-      (b) => b.textContent === 'Maybe later',
-    ) as HTMLButtonElement;
-    fireEvent.click(later);
-
-    expect(localStorage.getItem('manifest:user-discovery-modal-dismissed:v1')).toBe('true');
-    await waitFor(() => expect(document.body.textContent).not.toContain('Book my slot to get $25'));
-  });
 });
 
 // ── Teams: owner / project filters and group-by ──────────────────────
@@ -538,12 +577,12 @@ describe('GlobalOverview owner/project filters and grouping', () => {
     const { container, getByTestId } = render(() => <GlobalOverview />);
     await waitFor(() => expect(container.querySelector('.chart-card')).not.toBeNull());
     // Unfiltered: the summary carries no team params at all.
-    expect(apiMocks.getOverview).toHaveBeenLastCalledWith('7d', undefined, {});
+    expect(apiMocks.getOverview).toHaveBeenLastCalledWith('7d', undefined, true, {});
     expect(ownerProjectProps?.owners).toEqual([]);
 
     fireEvent.click(getByTestId('pick-owner'));
     await waitFor(() =>
-      expect(apiMocks.getOverview).toHaveBeenLastCalledWith('7d', undefined, {
+      expect(apiMocks.getOverview).toHaveBeenLastCalledWith('7d', undefined, true, {
         owners: ['u-maya', 'none'],
         projects: [],
       }),
@@ -639,7 +678,7 @@ describe('GlobalOverview team filter gate', () => {
     render(() => <GlobalOverview />);
     await waitFor(() => expect(apiMocks.getOverview).toHaveBeenCalled());
     await Promise.resolve();
-    expect(apiMocks.getOverview).toHaveBeenLastCalledWith('7d', undefined, {});
+    expect(apiMocks.getOverview).toHaveBeenLastCalledWith('7d', undefined, true, {});
     spy.mockRestore();
   });
 });

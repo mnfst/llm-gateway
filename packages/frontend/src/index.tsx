@@ -31,10 +31,14 @@ const Playground = lazyReload(() => import('./pages/Playground.jsx'));
 const Limits = lazyReload(() => import('./pages/Limits.jsx'));
 const Account = lazyReload(() => import('./pages/Account.jsx'));
 const Upgrade = lazyReload(() => import('./pages/Upgrade.jsx'));
+const CliAuth = lazyReload(() => import('./pages/CliAuth.jsx'));
+const Consent = lazyReload(() => import('./pages/Consent.jsx'));
+const OauthError = lazyReload(() => import('./pages/OauthError.jsx'));
 const Login = lazyReload(() => import('./pages/Login.jsx'));
 const Register = lazyReload(() => import('./pages/Register.jsx'));
 const ResetPassword = lazyReload(() => import('./pages/ResetPassword.jsx'));
 const Setup = lazyReload(() => import('./pages/Setup.jsx'));
+const Discovery = lazyReload(() => import('./pages/Discovery.jsx'));
 const Welcome = lazyReload(() => import('./pages/Welcome.jsx'));
 const ModelPrices = lazyReload(() => import('./pages/ModelPrices.jsx'));
 const Help = lazyReload(() => import('./pages/Help.jsx'));
@@ -56,12 +60,19 @@ const ProjectOverview = lazyReload(() => import('./pages/ProjectOverview.jsx'));
 const ProjectAgents = lazyReload(() => import('./pages/ProjectAgents.jsx'));
 const ProjectUsers = lazyReload(() => import('./pages/ProjectUsers.jsx'));
 const ProjectSettings = lazyReload(() => import('./pages/ProjectSettings.jsx'));
+const McpServer = lazyReload(() => import('./pages/integrations/McpServer.jsx'));
+const Cli = lazyReload(() => import('./pages/integrations/Cli.jsx'));
 
 const GuestLayout: ParentComponent = (props) => (
   <GuestGuard>
     <AuthLayout>{props.children}</AuthLayout>
   </GuestGuard>
 );
+
+// Post-signup discovery step (self-hosted only): authenticated, rendered as
+// its own centered two-column card outside the App shell. The page itself
+// redirects anyone who should not see it (cloud, already completed or skipped).
+const DiscoveryLayout: ParentComponent = (props) => <AuthGuard>{props.children}</AuthGuard>;
 
 // Full-page onboarding: authenticated but outside the App dashboard shell.
 // The embedded Playground step calls useRightSidebar, so the provider App
@@ -117,6 +128,8 @@ render(
           <Route path="/providers/usage-based" component={Byok} />
           <Route path="/providers/local" component={LocalProviders} />
           <Route path="/providers/connections/:connectionId" component={ConnectionDetail} />
+          <Route path="/integrations/mcp" component={McpServer} />
+          <Route path="/integrations/cli" component={Cli} />
           <Route path="/agents/:agentName" component={AgentGuard}>
             {/* Redirects: /limits → /guardrails, /messages → global /messages */}
             <Route path="/limits" component={AgentLimitsRedirect} />
@@ -163,6 +176,15 @@ render(
         <Route path="/upgrade" component={AuthGuard}>
           <Route path="/" component={Upgrade} />
         </Route>
+        <Route path="/cli/auth" component={AuthGuard}>
+          <Route path="/" component={CliAuth} />
+        </Route>
+        <Route path="/consent" component={AuthGuard}>
+          <Route path="/" component={Consent} />
+        </Route>
+        <Route path="/oauth-error" component={AuthLayout}>
+          <Route path="/" component={OauthError} />
+        </Route>
         <Route path="/" component={GuestLayout}>
           <Route path="/login" component={Login} />
           <Route path="/register" component={Register} />
@@ -170,6 +192,9 @@ render(
         </Route>
         <Route path="/setup" component={AuthLayout}>
           <Route path="/" component={Setup} />
+        </Route>
+        <Route path="/discovery" component={DiscoveryLayout}>
+          <Route path="/" component={Discovery} />
         </Route>
         <Route path="/welcome" component={WelcomeLayout}>
           <Route path="/" component={Welcome} />

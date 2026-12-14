@@ -3,6 +3,8 @@ import { useNavigate, useSearchParams } from '@solidjs/router';
 import { For, Show, createEffect, createResource, createSignal, type Component } from 'solid-js';
 import {
   type PlanId,
+  FALLBACK_PRO_PRICE,
+  SELF_HOSTING_GUIDE_URL,
   freeFeatures,
   proFeatures,
   enterpriseFeatures,
@@ -10,7 +12,7 @@ import {
 import { authClient } from '../services/auth-client.js';
 import { getBillingStatus } from '../services/api/billing.js';
 import { toast } from '../services/toast-store.js';
-import { FREE_REQUEST_LIMIT_LABEL, formatBillingPrice } from '../services/billing-display.js';
+import { formatBillingPrice, PRICE_TAX_SUFFIX, TAX_NOTE } from '../services/billing-display.js';
 import { markPlanChosen } from '../services/plan-selection.js';
 
 const Upgrade: Component = () => {
@@ -31,8 +33,10 @@ const Upgrade: Component = () => {
   const [billingBusy, setBillingBusy] = createSignal(false);
 
   const status = () => billing();
-  const isRequestLimitEntry = () => searchParams.reason === 'requests';
-  const proPrice = () => formatBillingPrice(status()?.priceMonthly);
+  // `?reason=requests` comes from links on old blocked requests and emails, so
+  // it can outlive the Free plan. Only a Free tenant has a limit to report.
+  const isRequestLimitEntry = () => searchParams.reason === 'requests' && status()?.plan === 'free';
+  const proPrice = () => formatBillingPrice(status()?.priceMonthly) ?? FALLBACK_PRO_PRICE;
 
   createEffect(() => {
     const current = status();
@@ -98,15 +102,15 @@ const Upgrade: Component = () => {
         <div class="page-header upgrade-page-header upgrade-page-header--centered">
           <div class="upgrade-page-header__copy">
             <h1>Full control over your AI routing</h1>
-            <p>Free to start. Pick the plan that fits how your team ships AI.</p>
+            <p>Self-host for free, or let us run it for $19/month{PRICE_TAX_SUFFIX}.</p>
           </div>
         </div>
 
         <Show when={isRequestLimitEntry()}>
           <p class="upgrade-limit-notice">
-            You've used all{' '}
-            {status()?.requests.limit?.toLocaleString('en-US') ?? FREE_REQUEST_LIMIT_LABEL} requests
-            this month. Upgrade for unlimited routed requests.
+            {(status()?.requests.limit ?? 0) > 0
+              ? `You've used all ${status()!.requests.limit!.toLocaleString('en-US')} requests this month. Upgrade for unlimited routed requests.`
+              : 'Manifest Cloud needs a Pro subscription to route requests.'}
           </p>
         </Show>
 
@@ -140,24 +144,24 @@ const Upgrade: Component = () => {
                 <div class="upgrade-plan-grid">
                   <section class="settings-card upgrade-plan-card">
                     <div class="upgrade-plan-card__header">
-                      <h2>Free</h2>
+                      <h2>Self-hosted</h2>
                     </div>
                     <div class="upgrade-plan-card__price">
                       <span class="upgrade-plan-card__amount">$0</span>
-                      <span class="upgrade-plan-card__period">/month</span>
+                      <span class="upgrade-plan-card__period">forever</span>
                     </div>
-                    <p class="upgrade-plan-card__desc">For prototypes and small projects.</p>
+                    <p class="upgrade-plan-card__desc">
+                      The same gateway on your own server. You install, update and run it.
+                    </p>
                     <div class="upgrade-plan-card__cta">
-                      <button
+                      <a
                         class="btn btn--outline"
-                        onClick={() => {
-                          const uid = userId();
-                          if (uid) markPlanChosen(uid);
-                          navigate('/');
-                        }}
+                        href={SELF_HOSTING_GUIDE_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
                       >
-                        Use Manifest for free
-                      </button>
+                        Read the self-hosting guide
+                      </a>
                     </div>
                     <div class="upgrade-plan-card__bottom">
                       <div class="upgrade-plan-card__divider" />
@@ -184,19 +188,16 @@ const Upgrade: Component = () => {
                   </section>
 
                   <section class="settings-card upgrade-plan-card upgrade-plan-card--pro">
-                    <span class="upgrade-plan-card__badge">Popular</span>
                     <div class="upgrade-plan-card__header">
-                      <h2>Pro</h2>
+                      <h2>Manifest Cloud</h2>
+                      <span class="upgrade-plan-card__badge">Popular</span>
                     </div>
                     <div class="upgrade-plan-card__price">
-                      <span class="upgrade-plan-card__amount">{proPrice() ?? 'Pro'}</span>
-                      <Show when={proPrice()}>
-                        <span class="upgrade-plan-card__period">/month</span>
-                      </Show>
+                      <span class="upgrade-plan-card__amount">{proPrice()}</span>
+                      <span class="upgrade-plan-card__period">/month{PRICE_TAX_SUFFIX}</span>
                     </div>
                     <p class="upgrade-plan-card__desc">
-                      For production projects. Longer data access and unlimited agents. Not suited
-                      for teams.
+                      The gateway hosted and run by us. No server to install, update or watch.
                     </p>
                     <div class="upgrade-plan-card__cta">
                       <button
@@ -204,17 +205,14 @@ const Upgrade: Component = () => {
                         disabled={billingBusy()}
                         onClick={() => handlePlanSelect('pro')}
                       >
-                        {billingBusy() ? <span class="spinner" /> : 'Upgrade to Pro'}
+                        {billingBusy() ? <span class="spinner" /> : 'Subscribe'}
                       </button>
                       <span class="upgrade-plan-card__no-commitment">
-                        No commitment, cancel anytime
+                        No commitment, cancel anytime. {TAX_NOTE}
                       </span>
                     </div>
                     <div class="upgrade-plan-card__bottom">
                       <div class="upgrade-plan-card__divider" />
-                      <p class="upgrade-plan-card__features-intro">
-                        Everything in the Free plan, plus:
-                      </p>
                       <ul class="upgrade-plan-card__features">
                         <For each={proFeatures}>
                           {(feature) => (
