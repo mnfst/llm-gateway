@@ -1915,6 +1915,60 @@ describe('MessageLog', () => {
       });
     });
 
+    it('drops ?agent= from the URL when Clear filters is clicked on a deleted key', async () => {
+      mockAgentName = '';
+      mockSearchParams = { agent: 'deleted-key' };
+      mockGetMessages.mockResolvedValue({
+        items: [],
+        next_cursor: null,
+        total_count: 0,
+        providers: ['openai'],
+      });
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() => {
+        expect(container.textContent).toContain('No key named deleted-key');
+      });
+      mockSetSearchParams.mockClear();
+      mockGetMessages.mockResolvedValue(messagesData);
+      const clearBtn = Array.from(container.querySelectorAll('button')).find(
+        (button) => button.textContent?.trim() === 'Clear filters',
+      ) as HTMLButtonElement;
+      fireEvent.click(clearBtn);
+      // toHaveBeenCalledWith treats { agent: undefined } like any all-undefined
+      // object, so look for the key itself.
+      const agentCalls = mockSetSearchParams.mock.calls.filter((c: any[]) => 'agent' in c[0]);
+      expect(agentCalls).toEqual([[{ agent: undefined }, { replace: true }]]);
+      await vi.waitFor(() => {
+        const calls = mockGetMessages.mock.calls;
+        expect(calls.some((c: any[]) => !c[0]?.agent_name)).toBe(true);
+      });
+    });
+
+    it('leaves the URL alone on Clear filters when it carries no ?agent=', async () => {
+      mockAgentName = '';
+      mockGetMessages.mockResolvedValue(messagesData);
+      const { container } = render(() => <MessageLog />);
+      const agentSelect = await vi.waitFor(() => {
+        const select = container.querySelectorAll('[data-testid="select"]')[0] as HTMLSelectElement;
+        expect(select.textContent).toContain('agent-alpha');
+        return select;
+      });
+      mockGetMessages.mockResolvedValue({
+        items: [],
+        next_cursor: null,
+        total_count: 0,
+        providers: ['openai'],
+      });
+      fireEvent.change(agentSelect, { target: { value: 'agent-alpha' } });
+      await vi.waitFor(() => {
+        expect(container.textContent).toContain('No requests match your filters');
+      });
+      mockSetSearchParams.mockClear();
+      const clearBtn = container.querySelector('.btn--outline') as HTMLButtonElement;
+      fireEvent.click(clearBtn);
+      expect(mockSetSearchParams.mock.calls.some((c: any[]) => 'agent' in c[0])).toBe(false);
+    });
+
     it('surfaces getAgents() errors to the resource error state (not silently empty)', async () => {
       mockAgentName = '';
       // The loader no longer swallows errors: when getAgents() rejects the

@@ -547,6 +547,9 @@ const MessageLog: Component = () => {
 
   const clearFilters = () => {
     setAgentFilter('');
+    // ?agent= seeds the key filter; drop it too, or the URL keeps naming a key
+    // the log no longer filters on (and a reload would bring the filter back).
+    if (searchParams.agent !== undefined) setSearchParams({ agent: undefined }, { replace: true });
     setConnectionsFilter([]);
     setTriggerFilterValue('');
     setAttemptStatusFilter('');
