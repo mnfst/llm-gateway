@@ -77,9 +77,9 @@ function makeDeps(): McpToolDeps {
         labels: { team: 'growth' },
         allowed_labels: {},
       }),
-      updateLabels: jest.fn().mockImplementation(async (_t, _a, fields) => ({
-        labels: fields.labels ?? { team: 'growth' },
-        allowed_labels: fields.allowed_labels ?? {},
+      updateKey: jest.fn().mockImplementation(async (_t, _a, changes) => ({
+        labels: changes.labels ?? { team: 'growth' },
+        allowed_labels: changes.allowed_labels ?? {},
       })),
       renameAgent: jest.fn().mockResolvedValue(undefined),
       updateAgentType: jest.fn().mockResolvedValue(undefined),
@@ -313,7 +313,8 @@ describe('MCP tools', () => {
     });
 
     it('renames / retypes and rejects the reserved slug', async () => {
-      const tools = registerAll(makeDeps());
+      const deps = makeDeps();
+      const tools = registerAll(deps);
       const ok = await call(tools, 'manifest_agent_update', {
         agent: 'demo',
         name: 'Renamed',
@@ -321,9 +322,21 @@ describe('MCP tools', () => {
         agent_platform: 'openai-sdk',
       });
       expect(ok.error).toBeFalsy();
+      expect(deps.lifecycle.updateKey).toHaveBeenCalledWith(TENANT, 'demo', {
+        rename: { name: 'renamed', displayName: 'Renamed' },
+        agent_category: 'coding',
+        agent_platform: 'openai-sdk',
+      });
       expect(
         (await call(tools, 'manifest_agent_update', { agent: 'demo', name: 'Playground' })).error,
       ).toBe(true);
+      expect(
+        (await call(tools, 'manifest_agent_update', { agent: 'demo', name: '!!!' })).error,
+      ).toBe(true);
+      // Nothing to change: no write at all.
+      const nothing = await call(tools, 'manifest_agent_update', { agent: 'demo' });
+      expect(nothing.data).toEqual({ updated: 'demo' });
+      expect(deps.lifecycle.updateKey).toHaveBeenCalledTimes(1);
     });
 
     it('deletes, rotates, and shows a key', async () => {
@@ -391,7 +404,7 @@ describe('MCP tools', () => {
       expect(deps.apiKeys.onboardAgent).not.toHaveBeenCalled();
     });
 
-    it('sets labels and allowed_labels on update, on the renamed key', async () => {
+    it('renames and sets labels and allowed_labels in one write', async () => {
       const deps = makeDeps();
       const res = await call(registerAll(deps), 'manifest_agent_update', {
         agent: 'demo',
@@ -400,7 +413,9 @@ describe('MCP tools', () => {
         allowed_labels: { project: ['demo', 'other'] },
       });
       expect(res.error).toBe(false);
-      expect(deps.lifecycle.updateLabels).toHaveBeenCalledWith(TENANT, 'demo-two', {
+      expect(deps.lifecycle.updateKey).toHaveBeenCalledTimes(1);
+      expect(deps.lifecycle.updateKey).toHaveBeenCalledWith(TENANT, 'demo', {
+        rename: { name: 'demo-two', displayName: 'Demo Two' },
         labels: { env: 'prod', project: 'demo' },
         allowed_labels: { project: ['demo', 'other'] },
       });
@@ -419,13 +434,15 @@ describe('MCP tools', () => {
         labels: { env: 'prod' },
       });
       expect(res.data).toMatchObject({ labels: { env: 'prod' } });
-      expect(deps.lifecycle.updateLabels).toHaveBeenCalledWith(TENANT, 'demo', {
+      expect(deps.lifecycle.updateKey).toHaveBeenCalledWith(TENANT, 'demo', {
         labels: { env: 'prod' },
         allowed_labels: undefined,
       });
       const plain = await call(tools, 'manifest_agent_update', { agent: 'demo', name: 'Other' });
       expect(plain.data).toEqual({ updated: 'demo' });
-      expect(deps.lifecycle.updateLabels).toHaveBeenCalledTimes(1);
+      expect(deps.lifecycle.updateKey).toHaveBeenLastCalledWith(TENANT, 'demo', {
+        rename: { name: 'other', displayName: 'Other' },
+      });
     });
 
     it('refuses invalid labels or allowed_labels on update before renaming', async () => {
@@ -444,13 +461,12 @@ describe('MCP tools', () => {
       });
       expect(badAllowed.error).toBe(true);
       expect(badAllowed.text).toBe('The allowed values of "project" must be a non-empty list.');
-      expect(deps.lifecycle.renameAgent).not.toHaveBeenCalled();
-      expect(deps.lifecycle.updateLabels).not.toHaveBeenCalled();
+      expect(deps.lifecycle.updateKey).not.toHaveBeenCalled();
     });
 
     it('surfaces the save rule error of the service', async () => {
       const deps = makeDeps();
-      (deps.lifecycle.updateLabels as jest.Mock).mockRejectedValueOnce(
+      (deps.lifecycle.updateKey as jest.Mock).mockRejectedValueOnce(
         new Error('Key "demo" carries project: x, but it only allows demo for project.'),
       );
       const res = await call(registerAll(deps), 'manifest_agent_update', {

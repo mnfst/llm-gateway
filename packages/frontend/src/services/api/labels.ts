@@ -9,10 +9,16 @@ export interface LabelValueSummary {
 
 export interface LabelSummary {
   name: string;
+  /** How many values the name has in total; `values` lists at most 100 of them (LEAD-D8). */
+  value_count: number;
+  /** The most recently seen values first. */
   values: LabelValueSummary[];
 }
 
-/** Every label name the workspace uses, with its values (GET /api/v1/labels). */
+/**
+ * Every label name the workspace uses, with up to 100 values each, the most
+ * recently seen first (GET /api/v1/labels). The value combobox suggests those.
+ */
 export function getLabels(): Promise<LabelSummary[]> {
   return fetchJson<LabelSummary[]>('/labels');
 }

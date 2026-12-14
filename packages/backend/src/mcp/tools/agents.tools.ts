@@ -6,6 +6,7 @@ import {
   validateAllowedLabels,
   validateLabels,
 } from 'manifest-shared';
+import type { KeyChanges } from '../../analytics/services/agent-lifecycle.service';
 import { PLAYGROUND_AGENT_SLUG } from '../../common/constants/playground.constants';
 import { slugify } from '../../common/utils/slugify';
 import { McpOperator, MCP_WRITE_SCOPE } from '../mcp-auth';
@@ -203,32 +204,34 @@ export function registerAgentTools(
     async ({ agent, name, agent_category, agent_platform, labels, allowed_labels }) =>
       result(
         (async () => {
-          // Validate before any write, so a bad label never leaves a half-applied rename.
+          // Validate first, so the client reads the shared rule's sentence.
           if (labels !== undefined) assertValid(validateLabels(labels));
           if (allowed_labels !== undefined) assertValid(validateAllowedLabels(allowed_labels));
+          const changes: KeyChanges = {};
           if (name !== undefined) {
             const slug = slugify(name);
             if (!slug) throw new Error('Agent name produces an empty slug');
             if (slug === PLAYGROUND_AGENT_SLUG) {
               throw new Error('"Playground" is a reserved name');
             }
-            await deps.lifecycle.renameAgent(operator.tenantId, agent, slug, name.trim());
+            changes.rename = { name: slug, displayName: name.trim() };
           }
-          if (agent_category !== undefined || agent_platform !== undefined) {
-            await deps.lifecycle.updateAgentType(operator.tenantId, name ? slugify(name) : agent, {
-              agent_category,
-              agent_platform,
-            });
+          if (agent_category !== undefined) changes.agent_category = agent_category;
+          if (agent_platform !== undefined) changes.agent_platform = agent_platform;
+          const labelsSent = labels !== undefined || allowed_labels !== undefined;
+          if (labelsSent) {
+            changes.labels = labels;
+            changes.allowed_labels = allowed_labels;
           }
           const output: Record<string, unknown> = { updated: agent };
-          if (labels !== undefined || allowed_labels !== undefined) {
-            const saved = await deps.lifecycle.updateLabels(
-              operator.tenantId,
-              name ? slugify(name) : agent,
-              { labels, allowed_labels },
-            );
-            output['labels'] = saved.labels;
-            output['allowed_labels'] = saved.allowed_labels;
+          // One transaction, like PATCH /agents/:name: a refused label leaves
+          // the name and the type as they were.
+          if (Object.keys(changes).length > 0) {
+            const saved = await deps.lifecycle.updateKey(operator.tenantId, agent, changes);
+            if (labelsSent) {
+              output['labels'] = saved.labels;
+              output['allowed_labels'] = saved.allowed_labels;
+            }
           }
           await invalidate(operator.tenantId);
           deps.eventBus.emit(operator.tenantId, 'agent', operator.userId);
