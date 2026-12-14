@@ -27,7 +27,7 @@ describe('proxy-friendly-response', () => {
       );
     });
 
-    it('returns agent Limits URL when section is "limits"', () => {
+    it('returns the key Guardrails URL when section is "guardrails"', () => {
       expect(getDashboardUrl(prodConfig, 'my-agent', 'guardrails')).toBe(
         'https://app.manifest.build/keys/my-agent/guardrails',
       );

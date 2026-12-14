@@ -104,7 +104,7 @@ An Attempt identifies the Connection it used through `agent_messages.tenant_prov
 
 ### Key
 
-The dashboard word for an agent. A Key has a name and a `mnfst_` secret that the caller sends to Manifest. In code, the database (`agents`, `agent_api_keys`) and the REST API (`/api/v1/agents/*`), a Key is still an agent. Dashboard routes live under `/keys`.
+The dashboard word for an agent. A Key has a name and a `mnfst_` secret that the caller sends to Manifest. The code, the database (`agents`, `agent_api_keys`) and the REST API (`/api/v1/agents/*`) still call a Key an agent. Dashboard routes live under `/keys`.
 
 ### Harness (former name)
 

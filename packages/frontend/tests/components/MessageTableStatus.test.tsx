@@ -55,7 +55,7 @@ describe('MessageTable status labels', () => {
     });
 
     const link = screen.getByText('Failed') as HTMLAnchorElement;
-    expect(link.getAttribute('href')).toBe('/keys/demo-agent/limits');
+    expect(link.getAttribute('href')).toBe('/keys/demo-agent/guardrails');
     expect(link.getAttribute('title')).toBe('Manifest usage limit reached - open your limits');
   });
 });

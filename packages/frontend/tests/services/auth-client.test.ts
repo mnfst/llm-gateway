@@ -32,7 +32,7 @@ describe("authClient", () => {
 
     // Pin `window.location.origin` to a deterministic value. jsdom would
     // otherwise return "http://localhost:3000", which is fine but we want
-    // tests to be insensitive to key defaults.
+    // tests to be insensitive to jsdom defaults.
     vi.stubGlobal("window", {
       ...window,
       location: {

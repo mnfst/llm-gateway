@@ -442,7 +442,7 @@ export function StatusCell(item: MessageRow, _agentName: string | undefined): JS
           href={
             planLimit
               ? '/upgrade?reason=requests'
-              : `/keys/${encodeURIComponent(pill.limitAgent)}/limits`
+              : `/keys/${encodeURIComponent(pill.limitAgent)}/guardrails`
           }
           title={
             planLimit
