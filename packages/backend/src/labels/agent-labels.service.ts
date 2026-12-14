@@ -42,6 +42,9 @@ export class AgentLabelsService {
         .andWhere('a.name IN (:...names)', { names })
         .andWhere('a.deleted_at IS NULL')
         .andWhere('a.is_playground = false')
+        // Lock the keys in one order, so two batches over the same keys queue
+        // instead of deadlocking.
+        .orderBy('a.id')
         .getMany();
       const found = new Set(agents.map((agent) => agent.name));
       const missing = names.filter((name) => !found.has(name));

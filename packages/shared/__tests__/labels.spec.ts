@@ -96,6 +96,9 @@ describe('validateLabelValue', () => {
     ['\nfoo', 'The label value contains a control character.'],
     ['foo\t', 'The label value contains a control character.'],
     [' foo\u007f', 'The label value contains a control character.'],
+    ['a\u0080b', 'The label value contains a control character.'],
+    ['a\u0085b', 'The label value contains a control character.'],
+    ['a\u009fb', 'The label value contains a control character.'],
   ])('refuses %p', (value, message) => {
     expect(validateLabelValue(value)).toBe(message);
   });
@@ -176,6 +179,19 @@ describe('parseLabelsHeader', () => {
     });
   });
 
+  it('stores the value trimmed after decoding, so " x " and "x" are one value', () => {
+    expect(parseLabelsHeader('pad=%20x%20')).toEqual({ labels: { pad: 'x' } });
+    const hundred = 'w'.repeat(100);
+    expect(parseLabelsHeader(`pad=%20${hundred}%20,ticket=t-1`)).toEqual({
+      labels: { pad: hundred, ticket: 't-1' },
+    });
+  });
+
+  it('accepts characters just past the C1 control range', () => {
+    expect(parseLabelsHeader('a=x%C2%A0y')).toEqual({ labels: { a: 'x\u00a0y' } });
+    expect(validateLabelValue('caf\u00e9')).toBeNull();
+  });
+
   it('splits on the first "=" only when the rest is percent-encoded', () => {
     expect(parseLabelsHeader('expr=a%3Db')).toEqual({ labels: { expr: 'a=b' } });
   });
@@ -218,6 +234,9 @@ describe('parseLabelsHeader', () => {
     ['a=foo%0A', 'the value of "a" contains a control character'],
     ['a=%09foo%20', 'the value of "a" contains a control character'],
     ['a=ok,b=%0D', 'the value of "b" contains a control character'],
+    ['a=x%C2%80y', 'the value of "a" contains a control character'],
+    ['a=x%C2%9Fy', 'the value of "a" contains a control character'],
+    [`pad=%20${'w'.repeat(101)}%20`, 'the value of "pad" is longer than 100 characters'],
     [`a=${'x'.repeat(101)}`, 'the value of "a" is longer than 100 characters'],
     ['a=%20', 'the value of "a" is empty'],
   ])('refuses %p', (raw, error) => {

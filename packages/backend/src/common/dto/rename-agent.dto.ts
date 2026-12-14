@@ -13,7 +13,7 @@ import {
   type AllowedLabels,
   type Labels,
 } from 'manifest-shared';
-import { IsAllowedLabels, IsLabels } from '../validators/labels.validator';
+import { IsAllowedLabels, IsLabels, IsOptionalNotNull } from '../validators/labels.validator';
 
 export class RenameAgentDto {
   @IsOptional()
@@ -37,12 +37,12 @@ export class RenameAgentDto {
   agent_platform?: string;
 
   /** Replaces the key's whole label map. */
-  @IsOptional()
+  @IsOptionalNotNull()
   @IsLabels()
   labels?: Labels;
 
   /** Replaces the key's restriction map (C5). Stored now, enforced by the proxy in S6. */
-  @IsOptional()
+  @IsOptionalNotNull()
   @IsAllowedLabels()
   allowed_labels?: AllowedLabels;
 }

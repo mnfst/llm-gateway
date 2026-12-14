@@ -1,4 +1,5 @@
 import {
+  ValidateIf,
   registerDecorator,
   type ValidationArguments,
   type ValidationOptions,
@@ -76,4 +77,13 @@ export function IsLabelNames(options?: ValidationOptions) {
       },
     });
   };
+}
+
+/**
+ * Like IsOptional, but only for an absent field: `null` still runs the
+ * validators, so `{"labels": null}` is a 400 that names the field instead of
+ * reaching the service as "sent".
+ */
+export function IsOptionalNotNull(options?: ValidationOptions): PropertyDecorator {
+  return ValidateIf((_object: object, value: unknown) => value !== undefined, options);
 }

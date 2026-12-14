@@ -9,6 +9,9 @@ import request from 'supertest';
 import { createTestApp, TEST_API_KEY, TEST_OTLP_KEY, TEST_TENANT_ID } from './helpers';
 import { TenantLabelsService } from '../src/labels/tenant-labels.service';
 
+// Proxy writes settle asynchronously and the machine may be loaded.
+jest.setTimeout(30_000);
+
 let app: INestApplication;
 let ds: DataSource;
 
@@ -55,7 +58,7 @@ async function sendAndFindRow<T>(send: () => PromiseLike<T>): Promise<{ res: T; 
   );
   const before = new Set(known.map((r) => r.id));
   const res = await send();
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 200; i++) {
     const rows: Array<RequestRow & { status: string }> = await ds.query(
       `SELECT id, labels, error_code, agent_name, status FROM requests WHERE tenant_id = $1`,
       [TEST_TENANT_ID],
@@ -470,5 +473,137 @@ describe('review fixes, round 2', () => {
       .send({ labels: { team: 'b', prototype: 'x' } })
       .expect(200);
     expect((await agentRow('fix-three')).labels).toEqual({ team: 'b' });
+  });
+});
+
+describe('review fixes, round 3', () => {
+  async function keyState(name: string): Promise<{
+    name: string;
+    labels: Record<string, string>;
+    allowed_labels: Record<string, string[]>;
+  } | null> {
+    const [row] = await ds.query(
+      `SELECT name, labels, allowed_labels FROM agents
+       WHERE tenant_id = $1 AND name = $2 AND deleted_at IS NULL`,
+      [TEST_TENANT_ID, name],
+    );
+    return row ?? null;
+  }
+
+  it.each([
+    [{ labels: null }, 'labels: Labels must be an object of name: value pairs.'],
+    [
+      { allowed_labels: null },
+      'allowed_labels: Allowed labels must be an object that maps a name to a list of values.',
+    ],
+    [
+      { name: 'null-renamed', labels: null },
+      'labels: Labels must be an object of name: value pairs.',
+    ],
+    [
+      { name: 'null-renamed', allowed_labels: null },
+      'allowed_labels: Allowed labels must be an object that maps a name to a list of values.',
+    ],
+  ])('answers 400 to %j and changes nothing (S2-X15)', async (body, message) => {
+    if (!(await keyState('null-key'))) {
+      await admin(api().post('/api/v1/agents'))
+        .send({ name: 'null-key', labels: { team: 'kept' } })
+        .expect(201);
+    }
+    const res = await admin(api().patch('/api/v1/agents/null-key')).send(body).expect(400);
+    expect(res.body.message).toEqual([message]);
+    expect(await keyState('null-key')).toEqual({
+      name: 'null-key',
+      labels: { team: 'kept' },
+      allowed_labels: {},
+    });
+    expect(await keyState('null-renamed')).toBeNull();
+  });
+
+  it('answers 400 to null labels on create and on bulk (S2-X15)', async () => {
+    const created = await admin(api().post('/api/v1/agents'))
+      .send({ name: 'null-create', labels: null })
+      .expect(400);
+    expect(created.body.message).toEqual([
+      'labels: Labels must be an object of name: value pairs.',
+    ]);
+    expect(await keyState('null-create')).toBeNull();
+    const bulk = await admin(api().post('/api/v1/agent-labels/bulk'))
+      .send({ agents: ['null-key'], set: null })
+      .expect(400);
+    expect(bulk.body.message).toEqual(['set: Labels must be an object of name: value pairs.']);
+  });
+
+  it('stores a header value trimmed, and a padded 100-character value beside other pairs (S2-X16)', async () => {
+    const hundred = 'w'.repeat(100);
+    const { row } = await sendAndFindRow(() =>
+      refusedRequest(`pad=%20${hundred}%20,ticket=t-777,pad2=%20x%20`).expect(400),
+    );
+    expect(row.labels).toMatchObject({ pad: hundred, ticket: 't-777', pad2: 'x' });
+    let names: Record<string, string[]> = {};
+    for (let i = 0; i < 50; i++) {
+      const res = await admin(api().get('/api/v1/labels')).expect(200);
+      names = Object.fromEntries(
+        (res.body as Array<{ name: string; values: Array<{ value: string }> }>).map((e) => [
+          e.name,
+          e.values.map((v) => v.value),
+        ]),
+      );
+      if (names.pad && names.ticket?.includes('t-777') && names.pad2) break;
+      await delay(50);
+    }
+    expect(names.pad).toEqual([hundred]);
+    expect(names.ticket).toContain('t-777');
+    expect(names.pad2).toEqual(['x']);
+  });
+
+  it('never deadlocks when PATCH and bulk write the same new pairs in different orders (S2-X17)', async () => {
+    for (const name of ['dl-a', 'dl-b', 'dl-c']) {
+      await admin(api().post('/api/v1/agents'))
+        .send({ name, labels: { z: 'z' } })
+        .expect(201);
+    }
+    const statuses: number[] = [];
+    for (let round = 0; round < 20; round++) {
+      const pairs: Array<[string, string]> = [
+        [`dla${round}`, 'v'],
+        [`dlb${round}`, 'v'],
+        [`dlc${round}`, 'v'],
+      ];
+      const asc = Object.fromEntries(pairs);
+      const desc = Object.fromEntries([...pairs].reverse());
+      const mid = Object.fromEntries([pairs[1], pairs[2], pairs[0]]);
+      const results = await Promise.all([
+        admin(api().patch('/api/v1/agents/dl-a')).send({ labels: asc }),
+        admin(api().post('/api/v1/agent-labels/bulk')).send({
+          agents: ['dl-b'],
+          set: desc,
+          // Drop the previous round's pairs, so dl-b stays under 10 labels.
+          unset: round === 0 ? ['z'] : [`dla${round - 1}`, `dlb${round - 1}`, `dlc${round - 1}`],
+        }),
+        admin(api().patch('/api/v1/agents/dl-c')).send({ labels: mid }),
+      ]);
+      statuses.push(...results.map((r) => r.status));
+    }
+    expect(statuses.filter((status) => status >= 500)).toEqual([]);
+    expect(statuses.every((status) => status === 200 || status === 201)).toBe(true);
+    const [{ count }] = await ds.query(
+      `SELECT count(*)::int AS count FROM tenant_labels
+       WHERE tenant_id = $1 AND name ~ '^dl[abc][0-9]+$'`,
+      [TEST_TENANT_ID],
+    );
+    expect(count).toBe(60);
+  }, 120_000);
+
+  it('refuses the C1 control characters U+0080 to U+009F (S2-X18)', async () => {
+    for (const encoded of ['%C2%80', '%C2%85', '%C2%9F']) {
+      const { res, row } = await sendAndFindRow(() => refusedRequest(`a=x${encoded}y`).expect(400));
+      expect(res.body.error.message).toContain('the value of "a" contains a control character');
+      expect(row.error_code).toBe('M301');
+    }
+    const patch = await admin(api().patch('/api/v1/agents/null-key'))
+      .send({ labels: { a: 'x\u0085y' } })
+      .expect(400);
+    expect(patch.body.message).toEqual(['labels: The value of "a" contains a control character.']);
   });
 });

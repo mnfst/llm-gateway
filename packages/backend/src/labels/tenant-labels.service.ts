@@ -31,6 +31,18 @@ interface LabelRow {
   value_count: number | string;
 }
 
+/**
+ * Sort order of label pairs for every tenant_labels write: name, then value.
+ * A label map holds each name once, so the name alone decides the order.
+ */
+function comparePairs([nameA]: [string, string], [nameB]: [string, string]): number {
+  return nameA < nameB ? -1 : 1;
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 function toIso(value: Date | string | null): string | null {
   if (value === null) return null;
   return value instanceof Date ? value.toISOString() : String(value);
@@ -48,11 +60,14 @@ export class TenantLabelsService {
   constructor(private readonly dataSource: DataSource) {}
 
   /**
-   * Upsert every pair. An existing row's last_seen_at moves only when it is
+   * Upsert every pair, sorted by name then value. An existing row's last_seen_at moves only when it is
    * more than an hour old, so a busy pair costs no write amplification.
    */
   async upsert(tenantId: string, labels: Labels, manager?: EntityManager): Promise<void> {
-    const pairs = Object.entries(labels);
+    // One global order (name, then value) for every writer: the PATCH and bulk
+    // transactions and the proxy's touch take the row locks in the same order,
+    // so two writers of the same new pairs can never deadlock.
+    const pairs = Object.entries(labels).sort(comparePairs);
     if (pairs.length === 0) return;
     const params: string[] = [tenantId];
     const rows = pairs.map(([name, value]) => {
@@ -76,23 +91,31 @@ export class TenantLabelsService {
    */
   touch(tenantId: string, labels: Labels): void {
     const now = Date.now();
-    const fresh: Labels = {};
-    const keys: string[] = [];
+    const fresh: Array<{ name: string; value: string; key: string }> = [];
     for (const [name, value] of Object.entries(labels)) {
       const key = `${tenantId}\u0000${name}\u0000${value}`;
       const markedAt = this.touched.get(key);
       if (markedAt !== undefined && now - markedAt < TOUCH_MEMO_TTL_MS) continue;
-      fresh[name] = value;
-      keys.push(key);
+      fresh.push({ name, value, key });
     }
-    if (keys.length === 0) return;
-    for (const key of keys) this.remember(key, now);
-    this.upsert(tenantId, fresh).catch((err: unknown) => {
-      for (const key of keys) {
-        if (this.touched.get(key) === now) this.touched.delete(key);
-      }
-      this.logger.warn(
-        `Failed to record tenant labels: ${err instanceof Error ? err.message : String(err)}`,
+    if (fresh.length === 0) return;
+    for (const pair of fresh) this.remember(pair.key, now);
+    const forget = (key: string): void => {
+      if (this.touched.get(key) === now) this.touched.delete(key);
+    };
+    const asLabels = Object.fromEntries(fresh.map((pair) => [pair.name, pair.value]));
+    this.upsert(tenantId, asLabels).catch(async (err: unknown) => {
+      this.logger.warn(`Failed to record tenant labels: ${errorText(err)}`);
+      if (fresh.length === 1) return forget(fresh[0].key);
+      // One bad pair must not drop the others: write them one by one, and
+      // forget only the pairs that still fail, so a later request retries them.
+      await Promise.all(
+        fresh.map((pair) =>
+          this.upsert(tenantId, { [pair.name]: pair.value }).catch((pairErr: unknown) => {
+            forget(pair.key);
+            this.logger.warn(`Failed to record tenant label "${pair.name}": ${errorText(pairErr)}`);
+          }),
+        ),
       );
     });
   }

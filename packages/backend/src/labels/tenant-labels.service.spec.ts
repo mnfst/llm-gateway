@@ -24,6 +24,13 @@ describe('TenantLabelsService', () => {
       expect(params).toEqual(['t1', 'project', 'web', 'team', 'growth']);
     });
 
+    it('writes pairs sorted by name, then value, whatever the caller order', async () => {
+      await service.upsert('t1', { team: 'growth', b: '2', a: 'z', '0': 'n' });
+      const [sql, params] = query.mock.calls[0]!;
+      expect(params).toEqual(['t1', '0', 'n', 'a', 'z', 'b', '2', 'team', 'growth']);
+      expect(sql).toContain('VALUES ($1, $2, $3), ($1, $4, $5), ($1, $6, $7), ($1, $8, $9)');
+    });
+
     it('writes nothing for an empty map', async () => {
       await service.upsert('t1', {});
       expect(query).not.toHaveBeenCalled();
@@ -124,6 +131,34 @@ describe('TenantLabelsService', () => {
       await flush();
       expect(warn).toHaveBeenCalledWith('Failed to record tenant labels: boom');
       expect(query).toHaveBeenCalledTimes(2);
+    });
+
+    it('writes pairs one by one when the batch fails, so one bad pair drops no other', async () => {
+      const warn = jest
+        .spyOn((service as unknown as { logger: { warn: jest.Mock } }).logger, 'warn')
+        .mockImplementation(() => undefined);
+      query.mockImplementation(async (_sql: string, params: string[]) => {
+        if (params.includes('bad')) throw new Error('value too long');
+        return [];
+      });
+      service.touch('t1', { ticket: 't-7', pad: 'bad', '0': 'zero' });
+      await flush();
+      await flush();
+      // One batch, then one write per pair.
+      expect(query).toHaveBeenCalledTimes(4);
+      expect(query.mock.calls.slice(1).map((call) => call[1])).toEqual(
+        expect.arrayContaining([
+          ['t1', 'ticket', 't-7'],
+          ['t1', 'pad', 'bad'],
+          ['t1', '0', 'zero'],
+        ]),
+      );
+      expect(warn).toHaveBeenCalledWith('Failed to record tenant labels: value too long');
+      expect(warn).toHaveBeenCalledWith('Failed to record tenant label "pad": value too long');
+      const touched = (service as unknown as { touched: Map<string, number> }).touched;
+      expect(touched.has('t1\u0000ticket\u0000t-7')).toBe(true);
+      expect(touched.has('t1\u00000\u0000zero')).toBe(true);
+      expect(touched.has('t1\u0000pad\u0000bad')).toBe(false);
     });
 
     it('forgets the oldest pair past its ceiling', async () => {

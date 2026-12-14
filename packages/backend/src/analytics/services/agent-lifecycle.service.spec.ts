@@ -260,6 +260,24 @@ describe('AgentLifecycleService', () => {
       expect(updateQb.set).toHaveBeenCalledWith({ display_name: 'Bot One' });
     });
 
+    it.each([
+      [{ labels: null }, 'labels: Labels must be an object of name: value pairs.'],
+      [
+        { allowed_labels: null },
+        'allowed_labels: Allowed labels must be an object that maps a name to a list of values.',
+      ],
+    ])('refuses %j with a 400 that names the field and writes nothing', async (fields, message) => {
+      lockGetOne.mockResolvedValueOnce(agent);
+      await expect(
+        service.updateKey('tenant-1', 'bot-1', {
+          rename: { name: 'bot-2', displayName: 'Bot 2' },
+          ...(fields as object),
+        }),
+      ).rejects.toThrow(new BadRequestException(message));
+      expect(updateQb.execute).not.toHaveBeenCalled();
+      expect(manager.query).not.toHaveBeenCalled();
+    });
+
     it('writes nothing when nothing changes', async () => {
       lockGetOne.mockResolvedValueOnce(agent);
       await expect(service.updateKey('tenant-1', 'bot-1', {})).resolves.toEqual({

@@ -1,13 +1,10 @@
-import {
-  ArrayMaxSize,
-  ArrayNotEmpty,
-  IsArray,
-  IsOptional,
-  IsString,
-  MaxLength,
-} from 'class-validator';
+import { ArrayMaxSize, ArrayNotEmpty, IsArray, IsString, MaxLength } from 'class-validator';
 import type { Labels } from 'manifest-shared';
-import { IsLabelNames, IsLabels } from '../../common/validators/labels.validator';
+import {
+  IsLabelNames,
+  IsLabels,
+  IsOptionalNotNull,
+} from '../../common/validators/labels.validator';
 
 /** POST /api/v1/agent-labels/bulk. `set` applies first, then `unset`. */
 export class BulkLabelsDto {
@@ -18,12 +15,12 @@ export class BulkLabelsDto {
   @MaxLength(100, { each: true })
   agents!: string[];
 
-  @IsOptional()
+  @IsOptionalNotNull()
   @IsLabels()
   set?: Labels;
 
   /** Each entry must be a valid label name (shared LABEL_NAME_PATTERN and LABEL_NAME_MAX_LENGTH). */
-  @IsOptional()
+  @IsOptionalNotNull()
   @IsArray()
   @ArrayMaxSize(20)
   @IsLabelNames()

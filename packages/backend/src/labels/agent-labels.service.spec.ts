@@ -11,6 +11,7 @@ type AgentRow = {
 function setup(agents: AgentRow[]) {
   const selectQb = {
     setLock: jest.fn().mockReturnThis(),
+    orderBy: jest.fn().mockReturnThis(),
     where: jest.fn().mockReturnThis(),
     andWhere: jest.fn().mockReturnThis(),
     getMany: jest.fn().mockResolvedValue(agents),
@@ -54,6 +55,7 @@ describe('AgentLabelsService.bulkUpdate', () => {
       service.bulkUpdate('t1', { agents: ['bulk-a', 'bulk-b', 'bulk-a'], set: { project: ' x ' } }),
     ).resolves.toEqual({ updated: 2 });
     expect(selectQb.setLock).toHaveBeenCalledWith('pessimistic_write');
+    expect(selectQb.orderBy).toHaveBeenCalledWith('a.id');
     expect(selectQb.andWhere).toHaveBeenCalledWith('a.name IN (:...names)', {
       names: ['bulk-a', 'bulk-b'],
     });

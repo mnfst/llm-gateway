@@ -9,7 +9,7 @@ import {
   IsBoolean,
 } from 'class-validator';
 import { AGENT_CATEGORIES, AGENT_PLATFORMS, type Labels } from 'manifest-shared';
-import { IsLabels } from '../validators/labels.validator';
+import { IsLabels, IsOptionalNotNull } from '../validators/labels.validator';
 
 export class CreateAgentDto {
   @IsString()
@@ -42,7 +42,7 @@ export class CreateAgentDto {
   record_messages?: boolean;
 
   /** Labels the new key carries from its first request. */
-  @IsOptional()
+  @IsOptionalNotNull()
   @IsLabels()
   labels?: Labels;
 }

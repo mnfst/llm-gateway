@@ -12,11 +12,17 @@ import { AgentKeyAuthGuard } from '../../otlp/guards/agent-key-auth.guard';
 import {
   trimAllowedLabelValues,
   trimLabelValues,
+  validateAllowedLabels,
+  validateLabels,
   type AllowedLabels,
   type Labels,
 } from 'manifest-shared';
 import { TenantLabelsService } from '../../labels/tenant-labels.service';
 import { keyLabelsError } from '../../labels/key-labels';
+
+function fieldError(field: string, error: string | null): string | null {
+  return error === null ? null : `${field}: ${error}`;
+}
 
 /** What PATCH /agents/:agentName may change, all applied in one transaction. */
 export interface KeyChanges {
@@ -102,6 +108,13 @@ export class AgentLifecycleService {
 
       const labelsSent = changes.labels !== undefined;
       const allowedSent = changes.allowed_labels !== undefined;
+      // The DTO refuses these too; this keeps every caller (CLI, MCP) on the
+      // same rule, so a null map is a 400 that names the field, never a 500.
+      const shapeError =
+        (labelsSent && fieldError('labels', validateLabels(changes.labels))) ||
+        (allowedSent &&
+          fieldError('allowed_labels', validateAllowedLabels(changes.allowed_labels)));
+      if (shapeError) throw new BadRequestException(shapeError);
       const labels = labelsSent ? trimLabelValues(changes.labels!) : (agent.labels ?? {});
       const allowed = allowedSent
         ? trimAllowedLabelValues(changes.allowed_labels!)

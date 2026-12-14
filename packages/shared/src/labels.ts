@@ -39,7 +39,8 @@ export interface RefusedLabel {
   allowed: string[];
 }
 
-const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
+/** C0 controls, DEL and the C1 controls U+0080 to U+009F (Unicode category Cc). */
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
 
 function toSentence(clause: string): string {
   return `${clause.charAt(0).toUpperCase()}${clause.slice(1)}.`;
@@ -164,7 +165,7 @@ function decodeLabelValue(raw: string): string | null {
 
 /**
  * Parse the `x-manifest-labels` header (C1 to C3). It splits on commas, then
- * on the first "=", trims, percent-decodes the value, and refuses the whole
+ * on the first "=", trims, percent-decodes the value, trims it again, and refuses the whole
  * header on the first problem: nothing is dropped or rewritten silently.
  *
  * A header sent twice arrives joined with ", " and parses as one list. An
@@ -205,7 +206,8 @@ export function parseLabelsHeader(raw: string | string[] | undefined): LabelsHea
     if (Object.hasOwn(labels, name)) {
       return { error: `the name "${name}" appears twice` };
     }
-    labels[name] = value;
+    // C1 counts 1 to 100 characters after trimming, and stores that: " x " is "x".
+    labels[name] = value.trim();
   }
   return { labels };
 }

@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { IsAllowedLabels, IsLabelNames, IsLabels } from './labels.validator';
+import { IsAllowedLabels, IsLabelNames, IsLabels, IsOptionalNotNull } from './labels.validator';
 
 class Probe {
   @IsLabels()
@@ -76,5 +76,25 @@ describe('IsLabelNames', () => {
     ['project', 'names: Label names must be a list.'],
   ])('refuses %p', async (names, message) => {
     await expect(errorsFor({ names })).resolves.toEqual([message]);
+  });
+});
+
+describe('IsOptionalNotNull', () => {
+  class OptionalProbe {
+    @IsOptionalNotNull()
+    @IsLabels()
+    labels?: unknown;
+  }
+
+  async function messages(input: Record<string, unknown>): Promise<string[]> {
+    const errors = await validate(plainToInstance(OptionalProbe, input));
+    return errors.flatMap((e) => Object.values(e.constraints ?? {}));
+  }
+
+  it('skips an absent field and validates a null one', async () => {
+    await expect(messages({})).resolves.toEqual([]);
+    await expect(messages({ labels: null })).resolves.toEqual([
+      'labels: Labels must be an object of name: value pairs.',
+    ]);
   });
 });
