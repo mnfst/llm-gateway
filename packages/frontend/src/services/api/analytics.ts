@@ -118,7 +118,7 @@ export function getConnectionAttemptBreakdown(
   }) as Promise<ConnectionAttemptBreakdown>;
 }
 
-/** Attempts per harness over time for ONE connection (By harness view). */
+/** Attempts per key over time for ONE connection (By key view). */
 export function getConnectionAttemptsByAgentTimeseries(
   authType: string,
   provider: string,
@@ -421,11 +421,10 @@ export const CONNECTION_SUCCESS_RATE_TOOLTIP_30D =
 export const CONNECTION_SUCCESS_RATE_TOOLTIP =
   'Successful attempts over all attempts for this connection, on the filtered period.';
 export const CONNECTION_HARNESS_SUCCESS_RATE_TOOLTIP =
-  'Successful attempts over all attempts for this harness on this connection.';
-export const HARNESS_SUCCESS_RATE_TOOLTIP =
-  'Successful requests over all requests for this harness.';
+  'Successful attempts over all attempts for this key on this connection.';
+export const HARNESS_SUCCESS_RATE_TOOLTIP = 'Successful requests over all requests for this key.';
 export const HARNESS_TOTAL_REQUESTS_TOOLTIP =
-  'Logical requests from this harness, one per call, whatever the number of attempts.';
+  'Logical requests from this key, one per call, whatever the number of attempts.';
 export const REQUEST_SUCCESS_RATE_TOOLTIP =
   'Successful requests over all requests. Recovered requests count as successful.';
 

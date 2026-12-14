@@ -86,11 +86,11 @@ const eyebrow = (id: StepId) =>
   `Launch sequence · Step ${STEP_ORDER.indexOf(id) + 1} of ${STEP_ORDER.length}`;
 
 const STEP_META: Record<StepId, { label: string }> = {
-  harness: { label: 'Create harness' },
+  harness: { label: 'Create key' },
   providers: { label: 'Connect providers' },
   playground: { label: 'Test models' },
   route: { label: 'Configure routing' },
-  activate: { label: 'Connect harness & go live' },
+  activate: { label: 'Connect a tool & go live' },
 };
 
 /** Replicates ProviderMark from ProviderConnectionsPage (icon or colored initial). */
@@ -150,7 +150,7 @@ const Welcome: Component = () => {
   });
   const goTo = (id: StepId) => {
     setStep(id);
-    // Provider connections can complete after this harness's models resource
+    // Provider connections can complete after this key's models resource
     // initially resolved empty. Refresh before opening routing so a newly
     // connected provider is immediately available for the default proposal.
     if (id === 'playground' || id === 'route') {
@@ -168,11 +168,11 @@ const Welcome: Component = () => {
   const [selfHosted] = createResource(checkIsSelfHosted);
 
   // The Playground agent gives provider connections an agent context before
-  // the user's own harness exists (providers are tenant-global anyway).
+  // the user's own key exists (providers are tenant-global anyway).
   const [agent] = createResource(() => getPlaygroundAgent());
   const contextAgent = () => agent()?.name;
 
-  // Providers connect against the user's harness once it exists; the reserved
+  // Providers connect against the user's key once it exists; the reserved
   // Playground agent only bridges the gap before creation. Declared before the
   // resources below because createResource evaluates its source immediately.
   const [harnessName, setHarnessName] = createSignal('');
@@ -191,7 +191,7 @@ const Welcome: Component = () => {
     await Promise.all([refetchProviders(), refetchCustom()]);
     const slug = harnessSlug();
     if (!slug) return;
-    // Force discovery once a connection finishes. The harness may have asked
+    // Force discovery once a connection finishes. The key may have asked
     // for models before the provider existed, leaving an empty server cache for
     // its two-minute TTL; a plain GET would keep returning that stale result.
     await refreshModels(slug).catch(() => undefined);
@@ -270,7 +270,7 @@ const Welcome: Component = () => {
     );
   };
 
-  // ── Step: harness ────────────────────────────────────────────────────
+  // ── Step: key ────────────────────────────────────────────────────
   const [harnessKey, setHarnessKey] = createSignal<string | null>(null);
   const [harnessKeyPrefix, setHarnessKeyPrefix] = createSignal<string | null>(null);
   const [category, setCategory] = createSignal<AgentCategory | null>('personal');
@@ -279,7 +279,7 @@ const Welcome: Component = () => {
   );
   const [creating, setCreating] = createSignal(false);
   const [harnessError, setHarnessError] = createSignal('');
-  // Both default ON, mirroring the Connect Harness modal — explicit so create
+  // Both default ON, mirroring the New key modal — explicit so create
   // always sends a choice rather than relying on the server-side inherit path
   // (which is OFF for Autofix on self-hosted). Creating with Autofix on is
   // itself the consent act (the backend records it), so the form shows the
@@ -316,7 +316,7 @@ const Welcome: Component = () => {
       markAgentCreated(slug);
       goTo('providers');
     } catch (e) {
-      setHarnessError(e instanceof Error ? e.message : 'Failed to create harness');
+      setHarnessError(e instanceof Error ? e.message : 'Failed to create key');
     } finally {
       setCreating(false);
     }
@@ -673,7 +673,7 @@ const Welcome: Component = () => {
     });
   });
 
-  // Resume the newest zero-message harness after a reload. Server state is the
+  // Resume the newest zero-message key after a reload. Server state is the
   // source of truth: providers, routes determine the next useful
   // stage, while the restored key keeps the connection instructions usable.
   const [resumeHydrated, setResumeHydrated] = createSignal(false);
@@ -756,7 +756,7 @@ const Welcome: Component = () => {
       <Title>Welcome - Manifest</Title>
       <Meta
         name="description"
-        content="Connect your AI harness and send its first reliable request through Manifest."
+        content="Connect your AI agent and send its first reliable request through Manifest."
       />
 
       {/* ── Sidebar: activation progress + steps ───── */}
@@ -844,14 +844,14 @@ const Welcome: Component = () => {
         </Show>
 
         <Show when={resumeChecked()}>
-          {/* ====== Harness ====== */}
+          {/* ====== Key ====== */}
           <Show when={step() === 'harness'}>
             <div class="welcome__panel">
               <div class="welcome__panel-header">
                 <p class="welcome__eyebrow">{eyebrow('harness')}</p>
-                <h1 class="welcome__panel-title">Create your first harness</h1>
+                <h1 class="welcome__panel-title">Create your first key</h1>
                 <p class="welcome__panel-desc">
-                  A harness represents the agent or application whose requests Manifest will route,
+                  A key represents the agent or application whose requests Manifest will route,
                   repair and observe.
                 </p>
               </div>
@@ -860,21 +860,21 @@ const Welcome: Component = () => {
                 when={!harnessCreated()}
                 fallback={
                   <div
-                    class="panel welcome__form-panel welcome__harness-summary"
+                    class="panel welcome__form-panel welcome__key-summary"
                     style="padding: 20px; margin-bottom: 0;"
                   >
                     <Show when={platform() && PLATFORM_ICONS[platform()!]}>
                       <img
                         src={PLATFORM_ICONS[platform()!]}
                         alt=""
-                        class="welcome__harness-summary-icon"
+                        class="welcome__key-summary-icon"
                         aria-hidden="true"
                       />
                     </Show>
                     <div>
-                      <p class="welcome__harness-summary-name">{harnessName()}</p>
+                      <p class="welcome__key-summary-name">{harnessName()}</p>
                       <Show when={platform()}>
-                        <p class="welcome__harness-summary-type">{PLATFORM_LABELS[platform()!]}</p>
+                        <p class="welcome__key-summary-type">{PLATFORM_LABELS[platform()!]}</p>
                       </Show>
                     </div>
                   </div>
@@ -901,14 +901,14 @@ const Welcome: Component = () => {
                     </div>
                     <div style="flex: 1;">
                       <label class="modal-card__field-label" for="welcome-harness-name">
-                        Harness name
+                        Key name
                       </label>
                       <input
                         ref={(el) => requestAnimationFrame(() => el.focus())}
                         id="welcome-harness-name"
                         class="modal-card__input modal-card__input--lg"
                         type="text"
-                        placeholder="e.g. My Cool Harness"
+                        placeholder="e.g. My App"
                         value={harnessName()}
                         onInput={(e) => setHarnessName(e.currentTarget.value)}
                         disabled={creating()}
@@ -919,7 +919,7 @@ const Welcome: Component = () => {
                   </div>
                   <div class="add-agent-toggles">
                     <div class="model-params__group">
-                      {/* Same label treatment as the Type / Harness name field
+                      {/* Same label treatment as the Type / Key name field
                           labels, not the larger Model-params group header. */}
                       <div class="modal-card__field-label add-agent-toggles__header">Settings</div>
                       <div class="model-params__group-card">
@@ -1023,7 +1023,7 @@ const Welcome: Component = () => {
                       class="btn btn--primary btn--sm"
                       disabled={!harnessName().trim() || !platform() || creating()}
                     >
-                      {creating() ? <span class="spinner" /> : 'Create harness'}
+                      {creating() ? <span class="spinner" /> : 'Create key'}
                     </button>
                   </div>
                 </form>
@@ -1038,7 +1038,7 @@ const Welcome: Component = () => {
                 <p class="welcome__eyebrow">{eyebrow('providers')}</p>
                 <h1 class="welcome__panel-title">Connect providers</h1>
                 <p class="welcome__panel-desc">
-                  {harnessName().trim() || 'Your harness'} routes requests across the providers you
+                  {harnessName().trim() || 'Your key'} routes requests across the providers you
                   connect. Start with one, then add two more independent providers for full fallback
                   coverage.
                 </p>
@@ -1300,12 +1300,12 @@ const Welcome: Component = () => {
             </div>
           </Show>
 
-          {/* ====== First request from the real harness ====== */}
+          {/* ====== First request from the real key ====== */}
           <Show when={step() === 'activate'}>
             <div class="welcome__panel welcome__panel--setup">
               <div class="welcome__panel-header">
                 <p class="welcome__eyebrow">{eyebrow('activate')}</p>
-                <h1 class="welcome__panel-title">Connect your harness and go live</h1>
+                <h1 class="welcome__panel-title">Connect your tool and go live</h1>
                 <p class="welcome__panel-desc">
                   Point {harnessName().trim() || 'your agent'} at Manifest with the instructions
                   below, then send one message. We detect the first successful request
@@ -1316,7 +1316,7 @@ const Welcome: Component = () => {
               <section
                 class="panel welcome__form-panel welcome__setup-snippets"
                 style="padding: 20px; margin-bottom: 0;"
-                aria-label="Harness setup instructions"
+                aria-label="Tool setup instructions"
               >
                 <SetupStepAddProvider
                   apiKey={harnessKey()}
@@ -1404,7 +1404,7 @@ const Welcome: Component = () => {
                       ✓
                     </span>
                     <div>
-                      <strong>Your harness is live.</strong>
+                      <strong>Your key is live.</strong>
                       <p class="welcome__section-desc">
                         Manifest successfully routed the first real request
                         <Show when={latestAgentRequest()?.model}>

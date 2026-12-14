@@ -886,7 +886,7 @@ describe('MessageTable', () => {
         />
       ));
       const headers = container.querySelectorAll('th');
-      expect(headers[0]!.textContent).toContain('Harness');
+      expect(headers[0]!.textContent).toContain('Key');
       expect(headers[1]!.textContent).toContain('Date');
     });
 

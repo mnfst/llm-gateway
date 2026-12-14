@@ -56,7 +56,7 @@ interface MessagesData {
 
 interface HeaderTierFilterOption {
   name: string;
-  /** Every custom-tier id this option covers — same name on several harnesses. */
+  /** Every custom-tier id this option covers — same name on several keys. */
   ids: string[];
 }
 
@@ -142,12 +142,12 @@ const MessageLog: Component = () => {
   const columns = () => {
     const base = DETAILED_COLUMNS;
     if (params.agentName) return base;
-    // Global Messages spans every harness, so show which harness each row belongs to.
+    // Global Messages spans every key, so show which key each row belongs to.
     const at = base.indexOf('model');
     return [...base.slice(0, at), 'agent' as const, ...base.slice(at)];
   };
   // Seed from ?agent= (set by AgentMessagesRedirect) so "View more" on a
-  // harness overview lands pre-filtered; only meaningful in global mode —
+  // key overview lands pre-filtered; only meaningful in global mode —
   // when the route itself carries an agent, that param scopes the query.
   const [agentFilter, setAgentFilter] = createSignal(
     !params.agentName && typeof searchParams.agent === 'string' ? searchParams.agent : '',
@@ -182,7 +182,7 @@ const MessageLog: Component = () => {
     return map;
   });
   const agentFilterOptions = createMemo(() => [
-    { label: 'All harnesses', value: '' },
+    { label: 'All keys', value: '' },
     ...(agentList() ?? []).map((a) => {
       const info = agentPlatformMap().get(a);
       const iconPath = info?.platform ? platformIcon(info.platform, info.category) : null;
@@ -739,7 +739,7 @@ const MessageLog: Component = () => {
         content={
           params.agentName
             ? `Browse all requests handled for ${agentDisplayName() ?? decodeURIComponent(params.agentName)}. Filter by provider, status, or cost.`
-            : 'Browse all requests across all harnesses. Filter by provider, status, or cost.'
+            : 'Browse all requests across all keys. Filter by provider, status, or cost.'
         }
       />
       <div class="page-header page-header--wrap">
@@ -806,7 +806,7 @@ const MessageLog: Component = () => {
           </Show>
           <Show when={showEmptyState() && !!params.agentName && !setupCompleted()}>
             <button class="btn btn--primary btn--sm" onClick={() => setSetupOpen(true)}>
-              Set up harness
+              Connect a tool
             </button>
           </Show>
         </div>
@@ -890,28 +890,24 @@ const MessageLog: Component = () => {
                     when={params.agentName}
                     fallback={
                       <>
-                        <p>
-                          Create a harness and send a request. Every caller request shows up here.
-                        </p>
+                        <p>Create a key and send a request. Every caller request shows up here.</p>
                         <A
-                          href="/harnesses"
+                          href="/keys"
                           class="btn btn--primary btn--sm"
                           style="margin-top: var(--gap-md);"
                         >
-                          Go to Harnesses
+                          Go to Keys
                         </A>
                       </>
                     }
                   >
-                    <p>
-                      Set up your harness and send a request. Every caller request shows up here.
-                    </p>
+                    <p>Set up your key and send a request. Every caller request shows up here.</p>
                     <button
                       class="btn btn--primary btn--sm"
                       style="margin-top: var(--gap-md);"
                       onClick={() => setSetupOpen(true)}
                     >
-                      Set up harness
+                      Connect a tool
                     </button>
                   </Show>
                   <div class="empty-state__img-wrapper">
@@ -932,7 +928,7 @@ const MessageLog: Component = () => {
                   class="btn btn--primary btn--sm"
                   style="margin-top: var(--gap-md);"
                   onClick={() =>
-                    navigate(`/harnesses/${encodeURIComponent(params.agentName)}/routing`, {
+                    navigate(`/keys/${encodeURIComponent(params.agentName)}/routing`, {
                       state: { openProviders: true },
                     })
                   }

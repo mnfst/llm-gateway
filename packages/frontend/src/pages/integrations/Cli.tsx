@@ -42,7 +42,7 @@ const Cli: Component = () => {
       <Title>CLI - Manifest</Title>
       <Meta
         name="description"
-        content="Install the mnfst CLI and manage harnesses, providers, routing and request logs from the terminal."
+        content="Install the mnfst CLI and manage keys, providers, routing and request logs from the terminal."
       />
       <div class="page-header">
         <div>
@@ -87,8 +87,7 @@ const Cli: Component = () => {
           </a>
         </div>
         <p class="integration-panel__desc">
-          Create a harness, connect a provider, set a route, and prove it works with one real
-          request.
+          Create a key, connect a provider, set a route, and prove it works with one real request.
         </p>
         <CodeBlock code={EXAMPLE} language="bash" />
         <p class="integration-panel__desc" style="margin-top: var(--gap-md); margin-bottom: 0;">

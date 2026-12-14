@@ -143,10 +143,10 @@ const Login: Component = () => {
   return (
     <>
       <Title>Sign In - Manifest</Title>
-      <Meta name="description" content="Sign in to Manifest to monitor your AI harnesses." />
+      <Meta name="description" content="Sign in to Manifest to monitor your AI agents." />
       <div class="auth-header">
         <h1 class="auth-header__title">Welcome back</h1>
-        <p class="auth-header__subtitle">Take control of your AI harness costs</p>
+        <p class="auth-header__subtitle">Take control of your AI costs</p>
       </div>
 
       <SocialButtons enabledProviders={socialProviders()} lastUsed={lastAuthMethod()} />

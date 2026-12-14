@@ -367,7 +367,7 @@ const GlobalOverview: Component = () => {
     };
   };
 
-  // Harness table usage, driven by the page range selector (the workspace
+  // Key table usage, driven by the page range selector (the workspace
   // agents endpoint is a fixed window; this table must follow the filter).
   const [harnessUsage] = createResource(
     () => ({ range: effectiveChartRange(), _ping: analyticsPing() }),
@@ -450,10 +450,10 @@ const GlobalOverview: Component = () => {
   const messageSeries = createMemo(() => remapCustomSeries(usageTimeseries()?.messageUsage));
   const costSeries = createMemo(() => remapCustomSeries(usageTimeseries()?.costUsage));
 
-  // ── Harness filter state (sessionStorage) ────────────────────────────
+  // ── Key filter state (sessionStorage) ────────────────────────────
   // Scope the persisted selection by groupBy(): the provider grouping and the
-  // harness grouping list completely different series, so a single shared set
-  // would carry harness names into provider mode (and vice versa), filtering
+  // key grouping list completely different series, so a single shared set
+  // would carry key names into provider mode (and vice versa), filtering
   // out every series and blanking the chart. A per-grouping key keeps each
   // mode's selection independent.
   const storageKey = () => `global-agent-filter:${groupBy()}`;
@@ -593,7 +593,7 @@ const GlobalOverview: Component = () => {
   const hasNoAgents = () => agents() !== undefined && agentList().length === 0;
   const hasNoProviders = () => providers() !== undefined && providerList().length === 0;
 
-  // Auto-open the Create Harness modal for first-time users (once per session)
+  // Auto-open the Create Key modal for first-time users (once per session)
   const ONBOARDING_DISMISSED_KEY = 'overview_onboarding_dismissed';
   const [addAgentOpen, setAddAgentOpen] = createSignal(false);
   const dismissAddAgent = () => {
@@ -620,7 +620,7 @@ const GlobalOverview: Component = () => {
     <div class="container--lg">
       <Title>Overview | Manifest</Title>
 
-      {/* Add Harness Modal */}
+      {/* Add Key Modal */}
       <AddAgentModal open={addAgentOpen()} onClose={dismissAddAgent} />
       <UpgradeSuccessModal open={upgradeModalOpen()} onClose={closeUpgradeModal} />
 
@@ -628,7 +628,7 @@ const GlobalOverview: Component = () => {
       <div class="page-header" style="border-bottom: none; padding-bottom: 0;">
         <div>
           <h1 class="page-header__title">Overview</h1>
-          <p class="page-header__subtitle">All your harnesses and providers</p>
+          <p class="page-header__subtitle">All your keys and providers</p>
         </div>
         <Show when={!hasNoAgents() || !hasNoProviders()}>
           <div style="display: flex; align-items: center; gap: 8px;">
@@ -656,11 +656,11 @@ const GlobalOverview: Component = () => {
             No activity yet
           </div>
           <div style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); margin-bottom: 8px;">
-            Set up your harness and connect at least one provider. Once your harness sends requests,
-            data will appear here.
+            Set up your key and connect at least one provider. Once your key sends requests, data
+            will appear here.
           </div>
           <button class="btn btn--primary btn--sm" onClick={() => setAddAgentOpen(true)}>
-            Set up harness
+            Connect a tool
           </button>
         </div>
       </Show>
@@ -683,7 +683,7 @@ const GlobalOverview: Component = () => {
             No providers connected
           </div>
           <div style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); margin-bottom: 8px;">
-            Connect a model provider to start routing your harnesses' LLM calls.
+            Connect a model provider to start routing your keys' LLM calls.
           </div>
           <A
             href="/providers/subscriptions"
@@ -718,8 +718,8 @@ const GlobalOverview: Component = () => {
         {(() => {
           const o = () => overview()!;
           // A request can touch several providers, so the Requests tab only
-          // groups by status or harness; usage tabs (tokens/cost) only group
-          // by provider or harness. One stored groupBy, coerced per tab.
+          // groups by status or key; usage tabs (tokens/cost) only group
+          // by provider or key. One stored groupBy, coerced per tab.
           const requestsGroup = () => (groupBy() === 'agent' ? 'agent' : 'status');
           const usageGroup = () => (groupBy() === 'provider' ? 'provider' : 'agent');
           return (
@@ -773,7 +773,7 @@ const GlobalOverview: Component = () => {
                       classList={{ 'chart-card__filter-btn--active': requestsGroup() === 'agent' }}
                       onClick={() => setGroupBy('agent')}
                     >
-                      By harness
+                      By key
                     </button>
                   </Show>
                   <Show when={chartView() !== 'requests'}>
@@ -791,13 +791,13 @@ const GlobalOverview: Component = () => {
                       classList={{ 'chart-card__filter-btn--active': usageGroup() === 'agent' }}
                       onClick={() => setGroupBy('agent')}
                     >
-                      By harness
+                      By key
                     </button>
                   </Show>
                   <Show when={chartView() !== 'requests' || requestsGroup() === 'agent'}>
                     <div style="min-width: 140px;">
                       <FilterSelect
-                        noun={groupBy() === 'provider' ? 'providers' : 'harnesses'}
+                        noun={groupBy() === 'provider' ? 'providers' : 'keys'}
                         items={allAgents()}
                         selected={effectiveSelected()}
                         colorMap={agentColorMap()}
@@ -816,7 +816,7 @@ const GlobalOverview: Component = () => {
         {/* "Error classes by frequency" stays unmounted until the backend has
             real error_class data (see the preservation spec in tests/components). */}
 
-        {/* Stat cards removed — info is in Provider connections + Harnesses tables below */}
+        {/* Stat cards removed — info is in Provider connections + Keys tables below */}
 
         {/* ── 4. Recent Requests (full width) ──────────────────────────── */}
         <div class="panel scroll-panel" style="margin-bottom: 24px;">
@@ -1177,14 +1177,14 @@ const GlobalOverview: Component = () => {
           </div>
         </div>
 
-        {/* ── 7. Harnesses (full width) ──────────────────────────────── */}
+        {/* ── 7. Keys (full width) ──────────────────────────────── */}
         <div class="panel scroll-panel" style="margin-bottom: 24px;">
-          <div class="panel__title">Harnesses</div>
+          <div class="panel__title">Keys</div>
           <div class="scroll-panel__body" onScroll={toggleScrollFade}>
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Harness</th>
+                  <th>Key</th>
                   <th>Usage</th>
                   <th class="rel-col">
                     Total requests
@@ -1204,9 +1204,7 @@ const GlobalOverview: Component = () => {
                     return (
                       <tr
                         style="cursor: pointer;"
-                        onClick={() =>
-                          navigate(`/harnesses/${encodeURIComponent(agent.agent_name)}`)
-                        }
+                        onClick={() => navigate(`/keys/${encodeURIComponent(agent.agent_name)}`)}
                       >
                         <td>
                           <div style="display: flex; align-items: center; gap: 8px;">
@@ -1252,7 +1250,7 @@ const GlobalOverview: Component = () => {
                               <a
                                 class="count-link"
                                 href={link}
-                                title="View this harness's requests"
+                                title="View this key's requests"
                                 onClick={(e) => {
                                   e.preventDefault();
                                   e.stopPropagation();
@@ -1279,7 +1277,7 @@ const GlobalOverview: Component = () => {
                                       <a
                                         class="count-link"
                                         href={link}
-                                        title="View this harness's recovered requests"
+                                        title="View this key's recovered requests"
                                         onClick={(e) => {
                                           e.preventDefault();
                                           e.stopPropagation();
@@ -1311,7 +1309,7 @@ const GlobalOverview: Component = () => {
                       colspan="5"
                       style="text-align: center; color: hsl(var(--muted-foreground)); padding: 24px 0;"
                     >
-                      No harnesses yet
+                      No keys yet
                     </td>
                   </tr>
                 </Show>

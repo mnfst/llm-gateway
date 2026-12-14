@@ -33,8 +33,7 @@ export const MANIFEST_ERRORS = {
   },
   M101: {
     title: 'No model to route to',
-    template:
-      'This harness has no model to route to yet. Pick a default model here: {dashboardUrl}',
+    template: 'This key has no model to route to yet. Pick a default model here: {dashboardUrl}',
   },
   M102: {
     title: 'Provider subscription credentials unusable',

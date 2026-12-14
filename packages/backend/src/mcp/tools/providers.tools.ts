@@ -336,7 +336,7 @@ export function registerProviderTools(
     'manifest_agent_provider_enable',
     {
       title: 'Enable a provider for an agent',
-      description: 'Grant one provider connection to a harness.',
+      description: 'Grant one provider connection to a key.',
       inputSchema: z.object({
         agent: z.string().min(1),
         provider: z.string().min(1),
@@ -352,7 +352,7 @@ export function registerProviderTools(
     'manifest_agent_provider_disable',
     {
       title: 'Disable a provider for an agent',
-      description: 'Revoke one provider connection from a harness.',
+      description: 'Revoke one provider connection from a key.',
       inputSchema: z.object({
         agent: z.string().min(1),
         provider: z.string().min(1),
@@ -399,7 +399,7 @@ async function setAgentProviderEnabled(
     const affected = await findAffectedRoutes(deps, agent.id, connection);
     if (affected.length > 0) {
       throw new Error(
-        "Can't disable provider while its models are assigned to this harness's routing. Update routing first.",
+        "Can't disable provider while its models are assigned to this key's routing. Update routing first.",
       );
     }
     await deps.agentEnabledProviderRepo.delete({

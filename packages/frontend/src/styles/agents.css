@@ -867,7 +867,7 @@
   filter: invert(1);
 }
 
-/* ── Harness table view (Workspace) ─────────────────── */
+/* ── Key table view (Workspace) ─────────────────── */
 .workspace-table__name {
   display: inline-flex;
   align-items: center;

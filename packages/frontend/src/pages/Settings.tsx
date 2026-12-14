@@ -102,8 +102,8 @@ const Settings: Component = () => {
     setDeleting(true);
     try {
       await deleteAgent(agentName());
-      toast.success(`Harness "${agentName()}" deleted`);
-      navigate('/harnesses', { replace: true });
+      toast.success(`Key "${agentName()}" deleted`);
+      navigate('/keys', { replace: true });
     } catch {
       setDeleting(false);
     }
@@ -118,7 +118,7 @@ const Settings: Component = () => {
       const result = await renameAgent(agentName(), name().trim());
       const slug = (result?.name as string) ?? name().trim();
       markAgentCreated(slug);
-      window.location.replace(`/harnesses/${encodeURIComponent(slug)}/settings`);
+      window.location.replace(`/keys/${encodeURIComponent(slug)}/settings`);
     } catch {
       setName(agentName());
     } finally {
@@ -132,7 +132,7 @@ const Settings: Component = () => {
       const result = await rotateAgentKey(agentName());
       setRotatedKey(result.apiKey);
       setKeyRevealed(true);
-      toast.success('API key rotated successfully');
+      toast.success('Secret rotated successfully');
       refetchKey();
     } catch {
       // error toast handled by fetchMutate
@@ -149,23 +149,23 @@ const Settings: Component = () => {
         content={`Configure settings for ${agentDisplayName() ?? agentName()}.`}
       />
       <p style="color: hsl(var(--muted-foreground)); font-size: var(--font-size-sm); margin: 0 0 var(--gap-lg);">
-        Rename your agent, manage API keys, and view setup instructions
+        Rename your key, manage its secret, and view setup instructions
       </p>
 
-      {/* -- Harness Name ------------------------------ */}
+      {/* -- Key Name ------------------------------ */}
       <div class="settings-card">
         <div class="settings-card__row">
           <div class="settings-card__label">
-            <span class="settings-card__label-title">Harness name</span>
+            <span class="settings-card__label-title">Key name</span>
             <span class="settings-card__label-desc">
-              The display name for this harness across the dashboard.
+              The display name for this key across the dashboard.
             </span>
           </div>
           <div class="settings-card__control">
             <input
               class="settings-card__input"
               type="text"
-              aria-label="Harness name"
+              aria-label="Key name"
               value={name()}
               onInput={(e) => setName(e.currentTarget.value)}
             />
@@ -189,8 +189,8 @@ const Settings: Component = () => {
         </div>
       </div>
 
-      {/* -- Harness Type (read-only + change modal) --- */}
-      <h2 class="settings-section__title">Harness type</h2>
+      {/* -- Key Type (read-only + change modal) --- */}
+      <h2 class="settings-section__title">Tool</h2>
       <div class="settings-card">
         <div class="settings-card__row">
           <div class="settings-card__label">
@@ -232,7 +232,7 @@ const Settings: Component = () => {
       {/* -- Message recording ------------------------- */}
       <SettingsRecordingSection agentName={agentName} />
 
-      {/* -- API Key ----------------------------------- */}
+      {/* -- Secret ------------------------------------ */}
       <ErrorBoundary
         fallback={(err, reset) => (
           <ErrorState
@@ -243,13 +243,13 @@ const Settings: Component = () => {
           />
         )}
       >
-        <h2 class="settings-section__title">API Key</h2>
+        <h2 class="settings-section__title">Secret</h2>
         <div class="settings-card">
           <div class="settings-card__body">
-            <span class="settings-card__label-title">Harness API key</span>
+            <span class="settings-card__label-title">Key secret</span>
             <span class="settings-card__label-desc" style="font-size: 14px;">
-              This key authenticates your harness's requests to Manifest. Rotating it generates a
-              new key and immediately invalidates the current one.
+              This secret authenticates the requests sent with this key. Rotating it generates a new
+              secret and immediately invalidates the current one.
             </span>
             <div class="settings-card__key-row">
               <code class="settings-card__key-value">{displayedKey()}</code>
@@ -303,7 +303,7 @@ const Settings: Component = () => {
                   <span class="sr-only">Rotating...</span>
                 </>
               ) : (
-                'Rotate key'
+                'Rotate secret'
               )}
             </button>
           </div>
@@ -317,7 +317,7 @@ const Settings: Component = () => {
         >
           <Show when={apiKeyData.error}>
             <div style="background: hsl(var(--chart-5) / 0.1); border: 1px solid hsl(var(--chart-5) / 0.3); border-radius: var(--radius); padding: 10px 14px; margin-bottom: var(--gap-md); font-size: var(--font-size-sm);">
-              Could not load your API key. Use <strong>Rotate key</strong> above to generate a new
+              Could not load your secret. Use <strong>Rotate secret</strong> above to generate a new
               one.
             </div>
           </Show>
@@ -339,10 +339,10 @@ const Settings: Component = () => {
       <div class="settings-card settings-card--danger">
         <div class="settings-card__row">
           <div class="settings-card__label">
-            <span class="settings-card__label-title">Delete this harness</span>
+            <span class="settings-card__label-title">Delete this key</span>
             <span class="settings-card__label-desc">
-              Permanently delete this harness, its API key, and all messages and analytics. This
-              action cannot be undone.
+              Permanently delete this key, its secret, and all messages and analytics. This action
+              cannot be undone.
             </span>
           </div>
           <div class="settings-card__control">
@@ -353,7 +353,7 @@ const Settings: Component = () => {
                 setDeleteConfirmName('');
               }}
             >
-              Delete harness
+              Delete key
             </button>
           </div>
         </div>
@@ -410,8 +410,8 @@ const Settings: Component = () => {
             </div>
             <p style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); margin-bottom: var(--gap-md);">
               This will permanently delete the{' '}
-              <strong style="color: hsl(var(--foreground));">{agentName()}</strong> harness and all
-              its data. This action cannot be undone.
+              <strong style="color: hsl(var(--foreground));">{agentName()}</strong> key and all its
+              data. This action cannot be undone.
             </p>
             <label
               for="delete-confirm-input"
@@ -441,7 +441,7 @@ const Settings: Component = () => {
                   <span class="sr-only">Deleting...</span>
                 </>
               ) : (
-                'Delete this harness'
+                'Delete this key'
               )}
             </button>
           </div>
@@ -468,9 +468,9 @@ const Settings: Component = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <h2 class="modal-card__title" id="change-type-modal-title">
-              Change harness type
+              Change tool
             </h2>
-            <p class="modal-card__desc">Select the new type and platform for this harness.</p>
+            <p class="modal-card__desc">Select the new type and platform for this key.</p>
 
             <AgentTypeGrid
               category={modalCategory()}

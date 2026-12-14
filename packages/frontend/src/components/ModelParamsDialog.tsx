@@ -70,7 +70,7 @@ const stateFromCurrent = (
   return draft;
 };
 
-// Paths the harness actually stores. Only these (and whatever the user edits)
+// Paths the key actually stores. Only these (and whatever the user edits)
 // are saved: a value equal to the provider default is still an explicit choice.
 const setPathsFromCurrent = (
   specs: readonly ProviderParamSpec[],

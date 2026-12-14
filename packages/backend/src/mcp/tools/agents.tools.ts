@@ -11,7 +11,7 @@ import { ok, result } from '../tool-result';
  * Agent lifecycle tools. The write path mirrors AgentsController exactly —
  * including the provider-enable compensation, because a brand-new agent that
  * cannot reach a provider is silently unroutable, and the cache invalidation
- * that keeps the harness list from serving a stale roster to the dashboard.
+ * that keeps the key list from serving a stale roster to the dashboard.
  */
 export function registerAgentTools(
   server: McpServer,
@@ -32,7 +32,7 @@ export function registerAgentTools(
     'manifest_agent_list',
     {
       title: 'List agents',
-      description: 'List the workspace harnesses (agents) with usage rollups.',
+      description: 'List the workspace keys (agents) with usage rollups.',
       inputSchema: z.object({
         include_playground: z
           .boolean()
@@ -65,7 +65,7 @@ export function registerAgentTools(
     'manifest_agent_get',
     {
       title: 'Get an agent',
-      description: 'Fetch one harness by name (slug).',
+      description: 'Fetch one key by name (slug).',
       inputSchema: z.object({ agent: z.string().min(1) }),
       annotations: { readOnlyHint: true },
     },
@@ -98,8 +98,7 @@ export function registerAgentTools(
     'manifest_agent_create',
     {
       title: 'Create an agent',
-      description:
-        'Create a harness (agent) and return its ingest key once. The key is a secret — store it immediately.',
+      description: 'Create a key (agent) and return its secret once. Store the secret immediately.',
       inputSchema: z.object({
         name: z.string().min(1).max(100),
         agent_category: z.enum(AGENT_CATEGORIES).optional(),
@@ -132,7 +131,7 @@ export function registerAgentTools(
             await deps.providers.enableAllProvidersForAgent(created.agentId, created.tenantId);
           } catch (error) {
             // A committed agent with zero enabled providers is unroutable — roll
-            // back rather than leave a broken harness behind. If the rollback
+            // back rather than leave a broken key behind. If the rollback
             // itself fails the agent survives, so still drop the caches that may
             // have captured it before rethrowing the original error.
             try {
@@ -165,7 +164,7 @@ export function registerAgentTools(
     'manifest_agent_update',
     {
       title: 'Update an agent',
-      description: 'Rename a harness or change its category/platform.',
+      description: 'Rename a key or change its category/platform.',
       inputSchema: z.object({
         agent: z.string().min(1),
         name: z.string().min(1).max(100).optional(),
@@ -201,7 +200,7 @@ export function registerAgentTools(
     'manifest_agent_delete',
     {
       title: 'Delete an agent',
-      description: 'Soft-delete a harness and deactivate its key.',
+      description: 'Soft-delete a key and deactivate its secret.',
       inputSchema: z.object({ agent: z.string().min(1) }),
     },
     async ({ agent }) =>
@@ -220,7 +219,7 @@ export function registerAgentTools(
     'manifest_agent_rotate_key',
     {
       title: 'Rotate an agent key',
-      description: 'Rotate the harness ingest key and return the new key once.',
+      description: 'Rotate the key secret and return the new secret once.',
       inputSchema: z.object({ agent: z.string().min(1) }),
     },
     async ({ agent }) =>
@@ -238,7 +237,7 @@ export function registerAgentTools(
     {
       title: 'Show an agent key',
       description:
-        'Return the harness ingest key. Read-only access still exposes a live secret, so this requires the mcp:write scope.',
+        'Return the key secret. Read-only access still exposes a live secret, so this requires the mcp:write scope.',
       inputSchema: z.object({ agent: z.string().min(1) }),
     },
     async ({ agent }) =>

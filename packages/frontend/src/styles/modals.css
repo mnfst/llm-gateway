@@ -839,7 +839,7 @@
   border-color: hsl(var(--foreground) / 0.3);
 }
 
-/* Create-harness toggles (Connect Harness modal + Welcome first-harness form):
+/* Create-key toggles (New key modal + Welcome first-key form):
    they reuse the Model-parameters group-card design (.model-params__* from
    routing.css); this wrapper only spaces the group from the fields above. */
 .add-agent-toggles {

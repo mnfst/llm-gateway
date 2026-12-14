@@ -6,7 +6,7 @@ const mockNavigate = vi.fn();
 vi.mock("@solidjs/router", () => ({
   useParams: () => ({ agentName: mockAgentName }),
   useNavigate: () => mockNavigate,
-  useLocation: () => ({ pathname: `/harnesses/${mockAgentName}/settings`, state: null }),
+  useLocation: () => ({ pathname: `/keys/${mockAgentName}/settings`, state: null }),
   useSearchParams: () => [{}],
 }));
 
@@ -154,16 +154,16 @@ describe("Settings", () => {
 
   it("renders agent name input with value", () => {
     render(() => <Settings />);
-    const input = screen.getByLabelText("Harness name") as HTMLInputElement;
+    const input = screen.getByLabelText("Key name") as HTMLInputElement;
     expect(input.value).toBe("test-agent");
   });
 
-  it("renders Harness type label", () => {
+  it("renders Tool label", () => {
     render(() => <Settings />);
-    expect(screen.getByText("Harness type")).toBeDefined();
+    expect(screen.getByText("Tool")).toBeDefined();
   });
 
-  it("applies the platform-icon theming class to the harness type icon", async () => {
+  it("applies the platform-icon theming class to the key type icon", async () => {
     const { container } = render(() => <Settings />);
     await vi.waitFor(() => {
       expect(container.querySelector("img.settings-type__icon")).not.toBeNull();
@@ -182,9 +182,9 @@ describe("Settings", () => {
     });
   });
 
-  it("renders API Key section", () => {
+  it("renders Secret section", () => {
     render(() => <Settings />);
-    expect(screen.getByText("Harness API key")).toBeDefined();
+    expect(screen.getByText("Key secret")).toBeDefined();
   });
 
   it("renders Setup section", () => {
@@ -197,9 +197,9 @@ describe("Settings", () => {
     expect(screen.getByText("Danger zone")).toBeDefined();
   });
 
-  it("renders Delete harness button", () => {
+  it("renders Delete key button", () => {
     render(() => <Settings />);
-    expect(screen.getByText("Delete harness")).toBeDefined();
+    expect(screen.getByText("Delete key")).toBeDefined();
   });
 
   it("shows key prefix after loading", async () => {
@@ -245,16 +245,16 @@ describe("Settings", () => {
     });
   });
 
-  it("opens delete modal on Delete harness click", () => {
+  it("opens delete modal on Delete key click", () => {
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
+    fireEvent.click(screen.getByText("Delete key"));
     expect(container.textContent).toContain("Delete test-agent");
   });
 
   it("has rotate key button", () => {
     const { container } = render(() => <Settings />);
     const rotateBtn = Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent?.includes("Rotate key"),
+      (b) => b.textContent?.includes("Rotate secret"),
     );
     expect(rotateBtn).not.toBeUndefined();
   });
@@ -270,7 +270,7 @@ describe("Settings", () => {
 
   it("save button enables when agent name changes", () => {
     render(() => <Settings />);
-    const input = screen.getByLabelText("Harness name") as HTMLInputElement;
+    const input = screen.getByLabelText("Key name") as HTMLInputElement;
     fireEvent.input(input, { target: { value: "new-name" } });
     const saveBtn = screen.getByText("Save") as HTMLButtonElement;
     expect(saveBtn.disabled).toBe(false);
@@ -281,26 +281,26 @@ describe("Settings", () => {
     const originalLocation = window.location;
     Object.defineProperty(window, "location", { value: { ...originalLocation, replace: replaceFn }, writable: true, configurable: true });
     render(() => <Settings />);
-    fireEvent.input(screen.getByLabelText("Harness name"), { target: { value: "new-name" } });
+    fireEvent.input(screen.getByLabelText("Key name"), { target: { value: "new-name" } });
     fireEvent.click(screen.getByText("Save"));
     await vi.waitFor(() => { expect(mockRenameAgent).toHaveBeenCalledWith("test-agent", "new-name"); });
-    await vi.waitFor(() => { expect(replaceFn).toHaveBeenCalledWith("/harnesses/new-name/settings"); });
+    await vi.waitFor(() => { expect(replaceFn).toHaveBeenCalledWith("/keys/new-name/settings"); });
     Object.defineProperty(window, "location", { value: originalLocation, writable: true, configurable: true });
   });
 
   it("resets name on rename error", async () => {
     mockRenameAgent.mockRejectedValueOnce(new Error("Conflict"));
     render(() => <Settings />);
-    const input = screen.getByLabelText("Harness name") as HTMLInputElement;
+    const input = screen.getByLabelText("Key name") as HTMLInputElement;
     fireEvent.input(input, { target: { value: "bad-name" } });
     fireEvent.click(screen.getByText("Save"));
     await vi.waitFor(() => { expect(input.value).toBe("test-agent"); });
   });
 
-  it("clicking Rotate key calls rotateAgentKey", async () => {
+  it("clicking Rotate secret calls rotateAgentKey", async () => {
     mockRotateAgentKey.mockResolvedValue({ apiKey: "mnfst_new_rotated_key" });
     const { container } = render(() => <Settings />);
-    const rotateBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Rotate key"))!;
+    const rotateBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Rotate secret"))!;
     fireEvent.click(rotateBtn);
     await vi.waitFor(() => { expect(mockRotateAgentKey).toHaveBeenCalledWith("test-agent"); });
   });
@@ -308,7 +308,7 @@ describe("Settings", () => {
   it("auto-reveals key after successful rotation", async () => {
     mockRotateAgentKey.mockResolvedValue({ apiKey: "mnfst_new_rotated_key" });
     const { container } = render(() => <Settings />);
-    const rotateBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Rotate key"))!;
+    const rotateBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Rotate secret"))!;
     fireEvent.click(rotateBtn);
     await vi.waitFor(() => {
       expect(container.querySelector('[aria-label="Hide API key"]')).not.toBeNull();
@@ -318,23 +318,23 @@ describe("Settings", () => {
 
   it("closes delete modal on Escape key", () => {
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
+    fireEvent.click(screen.getByText("Delete key"));
     fireEvent.keyDown(container.querySelector(".modal-overlay")!, { key: "Escape" });
     expect(container.querySelector(".modal-overlay")).toBeNull();
   });
 
   it("delete button is disabled until name matches", () => {
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
-    const deleteBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Delete this harness")) as HTMLButtonElement;
+    fireEvent.click(screen.getByText("Delete key"));
+    const deleteBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Delete this key")) as HTMLButtonElement;
     expect(deleteBtn.disabled).toBe(true);
   });
 
   it("calls deleteAgent when confirmed", async () => {
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
+    fireEvent.click(screen.getByText("Delete key"));
     fireEvent.input(container.querySelector('.modal-overlay input[type="text"]')!, { target: { value: "test-agent" } });
-    const deleteBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Delete this harness"))!;
+    const deleteBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Delete this key"))!;
     fireEvent.click(deleteBtn);
     await vi.waitFor(() => { expect(mockDeleteAgent).toHaveBeenCalledWith("test-agent"); });
   });
@@ -350,13 +350,13 @@ describe("Settings", () => {
 
   it("shows settings description without duplicating the agent heading", () => {
     const { container } = render(() => <Settings />);
-    expect(container.textContent).toContain("Rename your agent");
+    expect(container.textContent).toContain("Rename your key");
   });
 
   it("handles rotate key error gracefully", async () => {
     mockRotateAgentKey.mockRejectedValue(new Error("Rotate failed"));
     const { container } = render(() => <Settings />);
-    const rotateBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Rotate key"))!;
+    const rotateBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Rotate secret"))!;
     fireEvent.click(rotateBtn);
     await vi.waitFor(() => { expect(mockRotateAgentKey).toHaveBeenCalled(); });
   });
@@ -364,9 +364,9 @@ describe("Settings", () => {
   it("handles delete agent error gracefully", async () => {
     mockDeleteAgent.mockRejectedValue(new Error("Delete failed"));
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
+    fireEvent.click(screen.getByText("Delete key"));
     fireEvent.input(container.querySelector('.modal-overlay input[type="text"]')!, { target: { value: "test-agent" } });
-    const deleteBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Delete this harness"))!;
+    const deleteBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Delete this key"))!;
     fireEvent.click(deleteBtn);
     await vi.waitFor(() => { expect(mockDeleteAgent).toHaveBeenCalled(); });
   });
@@ -435,7 +435,7 @@ describe("Settings", () => {
     )!;
     fireEvent.click(modalSaveBtn);
     await vi.waitFor(() => {
-      expect(container.textContent).toContain("Set up harness");
+      expect(container.textContent).toContain("Connect a tool");
     });
   });
 
@@ -449,7 +449,7 @@ describe("Settings", () => {
 
   it("closes delete modal when clicking overlay", () => {
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
+    fireEvent.click(screen.getByText("Delete key"));
     const overlay = container.querySelector(".modal-overlay")!;
     // Click on the overlay itself (not the modal card inside)
     fireEvent.click(overlay);
@@ -458,7 +458,7 @@ describe("Settings", () => {
 
   it("closes delete modal when clicking close button", () => {
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
+    fireEvent.click(screen.getByText("Delete key"));
     const closeBtn = container.querySelector('[aria-label="Close"]');
     expect(closeBtn).not.toBeNull();
     fireEvent.click(closeBtn!);
@@ -534,7 +534,7 @@ describe("Settings", () => {
     mockGetAgentKey.mockRejectedValue(new Error("key fetch failed"));
     const { container } = render(() => <Settings />);
     await vi.waitFor(() => {
-      expect(container.textContent).toContain("Could not load your API key");
+      expect(container.textContent).toContain("Could not load your secret");
     });
   });
 
@@ -651,7 +651,7 @@ describe("Settings", () => {
 
   it("submits delete via Enter key on confirm input", async () => {
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
+    fireEvent.click(screen.getByText("Delete key"));
     const input = container.querySelector('.modal-overlay input[type="text"]') as HTMLInputElement;
     fireEvent.input(input, { target: { value: "test-agent" } });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -660,7 +660,7 @@ describe("Settings", () => {
 
   it("does not delete via Enter when name does not match", async () => {
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
+    fireEvent.click(screen.getByText("Delete key"));
     const input = container.querySelector('.modal-overlay input[type="text"]') as HTMLInputElement;
     fireEvent.input(input, { target: { value: "wrong-name" } });
     fireEvent.keyDown(input, { key: "Enter" });

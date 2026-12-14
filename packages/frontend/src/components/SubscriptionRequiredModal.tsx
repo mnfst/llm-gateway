@@ -97,7 +97,7 @@ const SubscriptionRequiredModal: Component = () => {
                 agents' requests are not routed until you subscribe.
               </p>
               <p class="subscription-required-modal__text">
-                Your harnesses, routing rules and provider keys are kept. You can also run the same
+                Your keys, routing rules and provider API keys are kept. You can also run the same
                 gateway for free on your own server.
               </p>
               <div class="subscription-required-modal__actions">

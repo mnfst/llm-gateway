@@ -101,7 +101,7 @@ export function registerRoutingTools(
     'manifest_routing_status',
     {
       title: 'Routing status',
-      description: 'Report whether a harness can route yet, and why not.',
+      description: 'Report whether a key can route yet, and why not.',
       inputSchema: z.object({ agent: z.string().min(1) }),
       annotations: { readOnlyHint: true },
     },
@@ -241,7 +241,7 @@ export function registerRoutingTools(
     'manifest_routing_autofix_get',
     {
       title: 'Get Autofix state',
-      description: 'Report whether Autofix is effective for a harness.',
+      description: 'Report whether Autofix is effective for a key.',
       inputSchema: z.object({ agent: z.string().min(1) }),
       annotations: { readOnlyHint: true },
     },
@@ -259,7 +259,7 @@ export function registerRoutingTools(
       'manifest_routing_autofix_set',
       {
         title: 'Set Autofix state',
-        description: 'Enable or disable Autofix for a harness.',
+        description: 'Enable or disable Autofix for a key.',
         inputSchema: z.object({ agent: z.string().min(1), enabled: z.boolean() }),
       },
       async ({ agent: agentName, enabled }) =>
@@ -278,7 +278,7 @@ export function registerRoutingTools(
     'manifest_routing_recording_get',
     {
       title: 'Get recording state',
-      description: 'Report whether request recording is on for a harness.',
+      description: 'Report whether request recording is on for a key.',
       inputSchema: z.object({ agent: z.string().min(1) }),
       annotations: { readOnlyHint: true },
     },
@@ -296,7 +296,7 @@ export function registerRoutingTools(
       'manifest_routing_recording_set',
       {
         title: 'Set recording state',
-        description: 'Turn request recording on or off for a harness.',
+        description: 'Turn request recording on or off for a key.',
         inputSchema: z.object({ agent: z.string().min(1), enabled: z.boolean() }),
       },
       async ({ agent: agentName, enabled }) =>
@@ -313,7 +313,7 @@ export function registerRoutingTools(
     'manifest_routing_custom_list',
     {
       title: 'List custom tiers',
-      description: 'List a harness’s header-triggered custom tiers.',
+      description: 'List a key’s header-triggered custom tiers.',
       inputSchema: z.object({ agent: z.string().min(1) }),
       annotations: { readOnlyHint: true },
     },
@@ -332,7 +332,7 @@ export function registerRoutingTools(
       {
         title: 'Test a route end-to-end',
         description:
-          'Send one real request through the harness route and the platform surface it uses. Spends provider tokens.',
+          'Send one real request through the key route and the platform surface it uses. Spends provider tokens.',
         inputSchema: z.object({
           agent: z.string().min(1),
           prompt: z.string().min(1).optional(),

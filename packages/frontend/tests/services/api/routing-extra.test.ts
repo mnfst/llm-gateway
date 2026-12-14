@@ -27,7 +27,7 @@ describe('routing API client (additional coverage)', () => {
     routing.invalidateCustomProvidersCache();
   });
 
-  it('uses workspace endpoints to manage a custom provider without a harness', async () => {
+  it('uses workspace endpoints to manage a custom provider without a key', async () => {
     const fetchMock = setupFetch([]);
     await routing.getCustomProviders('');
     await routing.probeCustomProvider('', 'https://provider.example', undefined, 'openai');

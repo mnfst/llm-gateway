@@ -60,7 +60,7 @@ const SetupModal: Component<{
                 />
               </Show>
               <span class="setup-modal__title-text">
-                Set up harness: <em>{props.agentName}</em>
+                Connect a tool to <em>{props.agentName}</em>
               </span>
             </div>
             <button class="modal__close" onClick={() => props.onClose()} aria-label="Close">
@@ -80,9 +80,7 @@ const SetupModal: Component<{
               </svg>
             </button>
           </div>
-          <p class="modal-card__desc">
-            Connect your harness to Manifest to start routing requests.
-          </p>
+          <p class="modal-card__desc">Connect your tool to Manifest to start routing requests.</p>
 
           <Show
             when={!apiKeyData.error || !!props.apiKey}
@@ -90,7 +88,7 @@ const SetupModal: Component<{
               <ErrorState
                 error={apiKeyData.error}
                 title="Could not load API key"
-                message="Failed to fetch your harness's API key. Please try again."
+                message="Failed to fetch this key's secret. Please try again."
                 onRetry={refetchKey}
               />
             }

@@ -15,7 +15,7 @@ export function registerModelTools(
     'manifest_models_list',
     {
       title: 'List available models',
-      description: 'List the models the harness can route to, per connected provider.',
+      description: 'List the models the key can route to, per connected provider.',
       inputSchema: z.object({ agent: z.string().min(1) }),
       annotations: { readOnlyHint: true },
     },

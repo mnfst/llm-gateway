@@ -16,7 +16,7 @@ import { refreshAgents } from '../services/sse.js';
 import { type AgentCategory, type AgentPlatform, PLATFORMS_BY_CATEGORY } from 'manifest-shared';
 
 /**
- * "Connect Harness" modal extracted from Workspace so it can be reused by other
+ * "New key" modal extracted from Workspace so it can be reused by other
  * onboarding surfaces (e.g. an empty-state CTA or a deep-link).
  *
  * Onboarding navigation: a freshly created agent inherits access to every
@@ -60,7 +60,7 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
   // Reopening invalidates whatever the previous session left in flight. The
   // success path closes the modal *before* awaiting the providers lookup, and
   // closing is not a dismissal — so a user who immediately reopens to add a
-  // second harness would otherwise be yanked to the first one the moment that
+  // second key would otherwise be yanked to the first one the moment that
   // lookup lands, mid-typing.
   createEffect(() => {
     if (props.open) attemptToken++;
@@ -99,12 +99,12 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
         record_messages: recordingEnabled(),
       });
       // Local creates do not wait for the asynchronous server-sent event. This
-      // immediately reruns the sidebar's harness-list resource with fresh data.
+      // immediately reruns the sidebar's key-list resource with fresh data.
       refreshAgents();
       // The user dismissed the modal while the request was in flight — honour
       // that dismissal and skip every success side effect + the navigation.
       if (isStale(token)) return;
-      toast.success(`Harness "${agentName}" connected`);
+      toast.success(`Key "${agentName}" created`);
       props.onClose();
       resetForm();
       const slug = result?.agent?.name ?? agentName;
@@ -130,7 +130,7 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
       if (isStale(token)) return;
 
       // Land on Routing either way; the new agent's API key is surfaced there.
-      navigate(`/harnesses/${encodeURIComponent(slug)}/routing`, {
+      navigate(`/keys/${encodeURIComponent(slug)}/routing`, {
         state: {
           newApiKey: result?.apiKey,
           ...(hasProviders ? {} : { openProviders: true }),
@@ -179,10 +179,10 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
           onKeyDown={handleKeyDown}
         >
           <h2 class="modal-card__title" id="add-agent-title">
-            Connect Harness
+            New key
           </h2>
           <p class="modal-card__desc">
-            Name your harness to start tracking its LLM usage, costs, and messages in real time.
+            Name your key to start tracking its LLM usage, costs, and messages in real time.
           </p>
 
           <div class="agent-type-select-row">
@@ -198,14 +198,14 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
             </div>
             <div style="flex: 1;">
               <label class="modal-card__field-label" for="agent-name-input">
-                Harness name
+                Key name
               </label>
               <input
                 ref={(el) => requestAnimationFrame(() => el.focus())}
                 id="agent-name-input"
                 class="modal-card__input modal-card__input--lg"
                 type="text"
-                placeholder="e.g. My Cool Harness"
+                placeholder="e.g. My App"
                 value={name()}
                 onInput={(e) => setName(e.currentTarget.value)}
                 disabled={creating()}
@@ -215,7 +215,7 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
 
           <div class="add-agent-toggles">
             <div class="model-params__group">
-              {/* Same label treatment as the Type / Harness name field labels,
+              {/* Same label treatment as the Type / Key name field labels,
                   not the larger Model-params group header. */}
               <div class="modal-card__field-label add-agent-toggles__header">Settings</div>
               <div class="model-params__group-card">

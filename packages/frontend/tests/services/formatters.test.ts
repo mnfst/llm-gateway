@@ -202,7 +202,7 @@ describe('formatTime', () => {
   });
   it('renders an em dash for an unparseable timestamp', () => {
     // The agents endpoint can fall back to Date.toString() output for
-    // never-active harnesses; formatTime must not render "Invalid Date".
+    // never-active keys; formatTime must not render "Invalid Date".
     expect(formatTime('Mon Sep 01 2026 14:03:12 GMT+0200 (Central European Summer Time)')).toBe(
       '—',
     );

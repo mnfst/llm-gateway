@@ -80,7 +80,7 @@ describe('Consent', () => {
     render(() => <Consent />);
     expect(await screen.findByText('Claude')).toBeTruthy();
     expect(await screen.findByText('https://claude.ai')).toBeTruthy();
-    expect(screen.getByText(/Read your harnesses/i)).toBeTruthy();
+    expect(screen.getByText(/Read your keys/i)).toBeTruthy();
     expect(screen.getByText(/Create, change, and delete/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: /allow access/i })).toBeTruthy();
   });

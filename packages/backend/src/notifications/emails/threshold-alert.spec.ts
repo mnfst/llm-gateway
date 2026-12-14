@@ -18,7 +18,7 @@ describe('ThresholdAlertEmail', () => {
       actualValue: 150,
       period: 'day',
       timestamp: '2026-04-23 12:00',
-      agentUrl: 'https://app.manifest.build/agents/attack',
+      agentUrl: 'https://app.manifest.build/keys/attack',
     });
 
     // The raw `<img` tag must never appear — it would render as an element.
@@ -37,7 +37,7 @@ describe('ThresholdAlertEmail', () => {
       actualValue: 2,
       period: 'month',
       timestamp: '2026-04-23 12:00',
-      agentUrl: 'https://app.manifest.build/agents/a',
+      agentUrl: 'https://app.manifest.build/keys/a',
     });
 
     // The raw unescaped quote must never appear with the agent name's
@@ -45,5 +45,33 @@ describe('ThresholdAlertEmail', () => {
     expect(html).not.toContain('evil"onmouseover');
     // React escapes both angle brackets and quotes in text content.
     expect(html).toContain('evil&quot;onmouseover=&quot;alert(1)');
+  });
+
+  it('calls the agent a key and links to its /keys page', () => {
+    const soft = renderEmail({
+      agentName: 'demo-agent',
+      metricType: 'tokens',
+      threshold: 1,
+      actualValue: 2,
+      period: 'day',
+      timestamp: '2026-04-23 12:00',
+      agentUrl: 'http://localhost:3001/keys/demo-agent',
+      alertType: 'soft',
+    });
+    const hard = renderEmail({
+      agentName: 'demo-agent',
+      metricType: 'tokens',
+      threshold: 1,
+      actualValue: 2,
+      period: 'day',
+      timestamp: '2026-04-23 12:00',
+      agentUrl: 'http://localhost:3001/keys/demo-agent',
+      alertType: 'hard',
+    });
+
+    expect(soft).toContain('Your key <strong>demo-agent</strong> has exceeded');
+    expect(hard).toContain('Your key <strong>demo-agent</strong> has reached');
+    expect(hard).toContain('Key blocked');
+    expect(soft).toContain('href="http://localhost:3001/keys/demo-agent"');
   });
 });

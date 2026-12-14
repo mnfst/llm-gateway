@@ -1084,7 +1084,7 @@ describe('MessageLog', () => {
     });
     const btn = container.querySelector('.empty-state button.btn--primary') as HTMLButtonElement;
     fireEvent.click(btn);
-    expect(mockNavigate).toHaveBeenCalledWith('/harnesses/test-agent/routing', {
+    expect(mockNavigate).toHaveBeenCalledWith('/keys/test-agent/routing', {
       state: { openProviders: true },
     });
   });
@@ -1105,7 +1105,7 @@ describe('MessageLog', () => {
     });
   });
 
-  it('shows Set up harness when no setupCompleted and no providers', async () => {
+  it('shows Connect a tool when no setupCompleted and no providers', async () => {
     mockGetMessages.mockResolvedValue({
       items: [],
       next_cursor: null,
@@ -1114,7 +1114,7 @@ describe('MessageLog', () => {
     });
     const { container } = render(() => <MessageLog />);
     await vi.waitFor(() => {
-      expect(container.textContent).toContain('Set up harness');
+      expect(container.textContent).toContain('Connect a tool');
       expect(container.textContent).not.toContain('Enable routing');
       expect(container.textContent).not.toContain('Connect provider');
     });
@@ -1190,7 +1190,7 @@ describe('MessageLog', () => {
     });
 
     it('resolves custom provider name + icon in global mode from the response', async () => {
-      // Global ("All harnesses") log has no route agent. The backend resolves
+      // Global ("All keys") log has no route agent. The backend resolves
       // the custom provider's name into each row (`custom_provider_name`), so
       // custom:<uuid> models still render with the real name and provider icon
       // — the page no longer fetches the provider list itself.
@@ -1560,7 +1560,7 @@ describe('MessageLog', () => {
       });
     });
 
-    it('lists custom tiers on the global log, where no harness is selected', async () => {
+    it('lists custom tiers on the global log, where no key is selected', async () => {
       mockAgentName = '';
       mockGetMessages.mockResolvedValue(messagesData);
       mockGetMessageFilterOptions.mockResolvedValue({
@@ -1575,7 +1575,7 @@ describe('MessageLog', () => {
         expect(tierSelect.textContent).toContain('Premium');
       });
 
-      // The regression was the options being fetched per harness: on the
+      // The regression was the options being fetched per key: on the
       // global log that resolved to nothing. Pin the request as unscoped, or
       // an agent-scoped fetch would satisfy the assertion above.
       expect(mockGetMessageFilterOptions).toHaveBeenCalled();
@@ -1610,7 +1610,7 @@ describe('MessageLog', () => {
       });
     });
 
-    it('filters on every harness defining a same-named custom tier', async () => {
+    it('filters on every key defining a same-named custom tier', async () => {
       mockAgentName = '';
       mockGetMessages.mockResolvedValue(messagesData);
       mockGetMessageFilterOptions.mockResolvedValue({
@@ -1644,7 +1644,7 @@ describe('MessageLog', () => {
         const selects = container.querySelectorAll('[data-testid="select"]');
         // agent filter is the first select in global mode
         expect(selects.length).toBeGreaterThanOrEqual(1);
-        expect(selects[0].textContent).toContain('All harnesses');
+        expect(selects[0].textContent).toContain('All keys');
       });
     });
 
@@ -1696,9 +1696,9 @@ describe('MessageLog', () => {
       const { container } = render(() => <MessageLog />);
       await vi.waitFor(() => {
         const selects = container.querySelectorAll('[data-testid="select"]');
-        // In agent mode, no harness select renders; the first Select is the
+        // In agent mode, no key select renders; the first Select is the
         // recovery filter (connections stay a multiselect, rendered apart).
-        expect(selects[0].textContent).not.toContain('All harnesses');
+        expect(selects[0].textContent).not.toContain('All keys');
         expect(selects[0].textContent).toContain('All attempts');
       });
     });
@@ -1796,7 +1796,7 @@ describe('MessageLog', () => {
       expect(agentSelect.value).toBe('agent-beta');
     });
 
-    it("omits agent_name query param when 'All harnesses' is selected", async () => {
+    it("omits agent_name query param when 'All keys' is selected", async () => {
       mockAgentName = '';
       mockGetMessages.mockResolvedValue(messagesData);
       const { container } = render(() => <MessageLog />);
@@ -1817,7 +1817,7 @@ describe('MessageLog', () => {
         expect(calls.some((c: any[]) => c[0]?.agent_name === 'agent-alpha')).toBe(true);
       });
       mockGetMessages.mockClear();
-      // Then go back to "All harnesses"
+      // Then go back to "All keys"
       fireEvent.change(agentSelect, { target: { value: '' } });
       await vi.waitFor(() => {
         const calls = mockGetMessages.mock.calls;
@@ -1902,7 +1902,7 @@ describe('MessageLog', () => {
         expect(mockGetAgents).toHaveBeenCalled();
         const selects = container.querySelectorAll('[data-testid="select"]');
         // Agent filter still renders gracefully (agentList() ?? [] = [])
-        expect(selects[0].textContent).toContain('All harnesses');
+        expect(selects[0].textContent).toContain('All keys');
         expect(selects[0].textContent).not.toContain('agent-alpha');
       });
       // Unmount and reset before the rejection can leak into the next test.
@@ -1943,9 +1943,9 @@ describe('MessageLog', () => {
       });
     });
 
-    it("renders 'Harness' column header in the message table when in global mode", async () => {
+    it("renders 'Key' column header in the message table when in global mode", async () => {
       // Fix: columns() now inserts 'agent' before 'model' when !params.agentName.
-      // This test asserts the Harness column header actually appears in the DOM,
+      // This test asserts the Key column header actually appears in the DOM,
       // not just that the component receives the columns array.
       mockAgentName = '';
       mockGetMessages.mockResolvedValue(messagesData);
@@ -1955,10 +1955,10 @@ describe('MessageLog', () => {
       });
       const headers = Array.from(container.querySelectorAll('thead th'));
       const headerTexts = headers.map((th) => th.textContent?.trim());
-      expect(headerTexts).toContain('Harness');
+      expect(headerTexts).toContain('Key');
     });
 
-    it("does NOT render 'Harness' column header in agent-scoped mode", async () => {
+    it("does NOT render 'Key' column header in agent-scoped mode", async () => {
       // mockAgentName is "test-agent" from beforeEach — agent-scoped mode.
       // columns() returns DETAILED_COLUMNS unchanged (no 'agent' key).
       mockGetMessages.mockResolvedValue(messagesData);
@@ -1968,7 +1968,7 @@ describe('MessageLog', () => {
       });
       const headers = Array.from(container.querySelectorAll('thead th'));
       const headerTexts = headers.map((th) => th.textContent?.trim());
-      expect(headerTexts).not.toContain('Harness');
+      expect(headerTexts).not.toContain('Key');
     });
 
     it('renders agent_name values in the Agent column cells in global mode', async () => {
@@ -1990,7 +1990,7 @@ describe('MessageLog', () => {
       });
     });
 
-    it('renders harness platform icons in global Harness column cells', async () => {
+    it('renders key platform icons in global Key column cells', async () => {
       mockAgentName = '';
       mockGetAgents.mockResolvedValue({
         agents: [
@@ -2054,7 +2054,7 @@ describe('MessageLog', () => {
       });
     });
 
-    it("shows 'Go to Harnesses' link (not SetupModal CTA) in the empty state in global mode", async () => {
+    it("shows 'Go to Keys' link (not SetupModal CTA) in the empty state in global mode", async () => {
       mockAgentName = '';
       mockGetMessages.mockResolvedValue({
         items: [],
@@ -2065,16 +2065,16 @@ describe('MessageLog', () => {
       const { container } = render(() => <MessageLog />);
       await vi.waitFor(() => {
         expect(container.textContent).toContain('No requests yet');
-        // Global empty state guides to /harnesses, not set-up-agent modal
-        const link = container.querySelector('a[href="/harnesses"]') as HTMLAnchorElement;
+        // Global empty state guides to /keys, not set-up-agent modal
+        const link = container.querySelector('a[href="/keys"]') as HTMLAnchorElement;
         expect(link).not.toBeNull();
-        expect(link.textContent).toContain('Go to Harnesses');
-        // No "Set up harness" button in global mode
-        expect(container.textContent).not.toContain('Set up harness');
+        expect(link.textContent).toContain('Go to Keys');
+        // No "Connect a tool" button in global mode
+        expect(container.textContent).not.toContain('Connect a tool');
       });
     });
 
-    it('does not navigate to /harnesses/undefined/routing in global mode', async () => {
+    it('does not navigate to /keys/undefined/routing in global mode', async () => {
       mockAgentName = '';
       mockGetMessages.mockResolvedValue({
         items: [],
@@ -2086,8 +2086,8 @@ describe('MessageLog', () => {
       await vi.waitFor(() => {
         expect(container.textContent).toContain('No requests yet');
       });
-      // Clicking the "Go to Harnesses" link should use the href attribute, not navigate()
-      // Verify no button triggers mockNavigate with "/harnesses/undefined/routing"
+      // Clicking the "Go to Keys" link should use the href attribute, not navigate()
+      // Verify no button triggers mockNavigate with "/keys/undefined/routing"
       expect(mockNavigate).not.toHaveBeenCalledWith(
         expect.stringContaining('undefined'),
         expect.anything(),

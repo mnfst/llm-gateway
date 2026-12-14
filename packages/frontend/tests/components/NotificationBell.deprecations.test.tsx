@@ -63,7 +63,7 @@ describe('NotificationBell model deprecations', () => {
       "gpt-4o-mini-tts retires in 12 days. It is the primary model of Alpha's Standard tier.",
     );
     expect(link.querySelector('strong')?.textContent).toBe('gpt-4o-mini-tts');
-    expect(link.getAttribute('href')).toBe('/harnesses/alpha/routing');
+    expect(link.getAttribute('href')).toBe('/keys/alpha/routing');
     expect(link.querySelector('.notif-dropdown__dot')).not.toBeNull();
 
     fireEvent.click(link);

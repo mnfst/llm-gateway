@@ -414,13 +414,13 @@ describe("AgentTypeSelect", () => {
     ));
     expect(
       blankContainer.querySelector(".agent-type-select__trigger")!.getAttribute("aria-label"),
-    ).toBe("Harness type: Select");
+    ).toBe("Tool: Select");
 
     const { container: pickedContainer } = render(() => (
       <AgentTypeSelect {...defaultProps} category="coding" platform="claude-code" />
     ));
     expect(
       pickedContainer.querySelector(".agent-type-select__trigger")!.getAttribute("aria-label"),
-    ).toBe("Harness type: Claude Code");
+    ).toBe("Tool: Claude Code");
   });
 });

@@ -300,7 +300,7 @@ const Overview: Component = () => {
     return result?.scope === autofixScope() ? result.data : undefined;
   };
   // Disposition timeseries: the Requests chart's ONLY view on this page (an
-  // agent is the harness, and a request may touch several providers, so no
+  // agent is the key, and a request may touch several providers, so no
   // other grouping is meaningful) + the Healed requests tab subset.
   const [statusTimeseries] = createResource(
     () => ({
@@ -433,7 +433,7 @@ const Overview: Component = () => {
           </Show>
           <Show when={showEmptyState() && !setupCompleted()}>
             <button class="btn btn--primary btn--sm" onClick={() => setSetupOpen(true)}>
-              Set up harness
+              Connect a tool
             </button>
           </Show>
         </div>
@@ -453,13 +453,13 @@ const Overview: Component = () => {
               fallback={
                 <div class="empty-state">
                   <div class="empty-state__title">No activity yet</div>
-                  <p>Set up your harness and send a message. Usage data shows up here.</p>
+                  <p>Set up your key and send a message. Usage data shows up here.</p>
                   <button
                     class="btn btn--primary btn--sm"
                     style="margin-top: var(--gap-md);"
                     onClick={() => setSetupOpen(true)}
                   >
-                    Set up harness
+                    Connect a tool
                   </button>
                   <div class="empty-state__img-wrapper">
                     <img
@@ -479,7 +479,7 @@ const Overview: Component = () => {
                   class="btn btn--primary btn--sm"
                   style="margin-top: var(--gap-md);"
                   onClick={() =>
-                    navigate(`/harnesses/${encodeURIComponent(params.agentName)}/routing`, {
+                    navigate(`/keys/${encodeURIComponent(params.agentName)}/routing`, {
                       state: { openProviders: true },
                     })
                   }
@@ -576,7 +576,7 @@ const Overview: Component = () => {
                       style="display: flex; justify-content: space-between; align-items: center;"
                     >
                       Recent Requests
-                      <A href={`/harnesses/${params.agentName}/messages`} class="view-more-link">
+                      <A href={`/keys/${params.agentName}/messages`} class="view-more-link">
                         View more
                       </A>
                     </div>
@@ -596,7 +596,7 @@ const Overview: Component = () => {
                       // Requests page.)
                       expandable
                       onRowSelect={(id) =>
-                        navigate(`/harnesses/${params.agentName}/messages?request=${id}`)
+                        navigate(`/keys/${params.agentName}/messages?request=${id}`)
                       }
                     />
                   </div>
@@ -630,7 +630,7 @@ const Overview: Component = () => {
           setSetupCompleted(true);
         }}
         onGoToRouting={() => {
-          navigate(`/harnesses/${encodeURIComponent(params.agentName)}/routing`, {
+          navigate(`/keys/${encodeURIComponent(params.agentName)}/routing`, {
             state: { openProviders: true },
           });
         }}

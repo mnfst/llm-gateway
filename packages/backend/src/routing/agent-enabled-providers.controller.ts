@@ -197,7 +197,7 @@ export class AgentEnabledProvidersController {
       const affected = await this.findAffectedRoutes(agent.id, provider);
       if (affected.length > 0) {
         throw new ConflictException(
-          "Can't disable provider while its models are assigned to this harness's routing. Update routing first.",
+          "Can't disable provider while its models are assigned to this key's routing. Update routing first.",
         );
       }
     }

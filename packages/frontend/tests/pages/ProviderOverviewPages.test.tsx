@@ -92,10 +92,10 @@ vi.mock('../../src/services/api/analytics.js', () => ({
   CONNECTION_SUCCESS_RATE_TOOLTIP:
     'Successful attempts over all attempts for this connection, on the filtered period.',
   CONNECTION_HARNESS_SUCCESS_RATE_TOOLTIP:
-    'Successful attempts over all attempts for this harness on this connection.',
-  HARNESS_SUCCESS_RATE_TOOLTIP: 'Successful requests over all requests for this harness.',
+    'Successful attempts over all attempts for this key on this connection.',
+  HARNESS_SUCCESS_RATE_TOOLTIP: 'Successful requests over all requests for this key.',
   HARNESS_TOTAL_REQUESTS_TOOLTIP:
-    'Logical requests from this harness, one per call, whatever the number of attempts.',
+    'Logical requests from this key, one per call, whatever the number of attempts.',
   attemptSuccessRate: (row: { attempts: number; succeeded?: number }) =>
     !row.attempts || row.succeeded == null ? null : row.succeeded / row.attempts,
   getOverview: (...args: unknown[]) => apiMocks.getOverview(...args),
@@ -802,12 +802,12 @@ afterEach(() => {
 });
 
 describe('GlobalOverview (analytics)', () => {
-  it('renders the dashboard with harness and provider data', async () => {
+  it('renders the dashboard with key and provider data', async () => {
     const { container } = render(() => <GlobalOverview />);
 
     await waitFor(() => expect(screen.getByTestId('provider-chart-card')).toBeDefined());
     expect(screen.getByText('Overview')).toBeDefined();
-    expect(screen.getByText('All your harnesses and providers')).toBeDefined();
+    expect(screen.getByText('All your keys and providers')).toBeDefined();
     expect(screen.getAllByText('Demo Agent').length).toBeGreaterThan(0);
     expect(screen.getAllByText('OpenAI').length).toBeGreaterThan(0);
     // The shared MessageTable renders a binary status: the ok row is "Success"
@@ -850,7 +850,7 @@ describe('GlobalOverview (analytics)', () => {
     expect(routerState.navigate).toHaveBeenCalledWith('/messages?request=msg-recent-1');
   });
 
-  it('navigates to harness and connection detail on row click', async () => {
+  it('navigates to key and connection detail on row click', async () => {
     render(() => <GlobalOverview />);
     await waitFor(() => expect(screen.getByTestId('provider-chart-card')).toBeDefined());
 
@@ -862,13 +862,13 @@ describe('GlobalOverview (analytics)', () => {
     fireEvent.click(providerCell!);
     expect(routerState.navigate).toHaveBeenCalledWith('/providers/connections/conn-openai');
 
-    // harness row → harness detail
+    // key row → key detail
     const harnessRow = screen
       .getAllByText('Worker Agent')
       .map((el) => el.closest('tr'))
       .find((tr) => tr);
     fireEvent.click(harnessRow!);
-    expect(routerState.navigate).toHaveBeenCalledWith('/harnesses/worker-agent');
+    expect(routerState.navigate).toHaveBeenCalledWith('/keys/worker-agent');
   });
 
   it('limits Free users to 7-day dashboard ranges and labels longer ranges as Pro-only', async () => {
@@ -930,16 +930,16 @@ describe('GlobalOverview (analytics)', () => {
     expect(screen.getByText('qwen-2.5')).toBeDefined();
   });
 
-  it('shows the empty state when there are no harnesses and no providers', async () => {
+  it('shows the empty state when there are no keys and no providers', async () => {
     apiMocks.getAgents.mockResolvedValue({ agents: [] });
     apiMocks.getGlobalProviders.mockResolvedValue({ providers: [] });
 
     render(() => <GlobalOverview />);
     await waitFor(() => expect(screen.getByText('No activity yet')).toBeDefined());
-    expect(screen.getByText('Set up harness')).toBeDefined();
+    expect(screen.getByText('Connect a tool')).toBeDefined();
 
-    // The Add Harness modal opens from the empty-state CTA.
-    fireEvent.click(screen.getByText('Set up harness'));
+    // The Add Key modal opens from the empty-state CTA.
+    fireEvent.click(screen.getByText('Connect a tool'));
     await waitFor(() => expect(screen.getByTestId('add-agent-modal')).toBeDefined());
     fireEvent.click(screen.getByText('Dismiss add agent'));
     await waitFor(() => expect(screen.queryByTestId('add-agent-modal')).toBeNull());
@@ -951,7 +951,7 @@ describe('GlobalOverview (analytics)', () => {
 
     render(() => <GlobalOverview />);
     await waitFor(() => expect(screen.getByText('No activity yet')).toBeDefined());
-    fireEvent.click(screen.getByText('Set up harness'));
+    fireEvent.click(screen.getByText('Connect a tool'));
     await waitFor(() => expect(screen.getByTestId('add-agent-modal')).toBeDefined());
 
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
@@ -962,7 +962,7 @@ describe('GlobalOverview (analytics)', () => {
     setItem.mockRestore();
   });
 
-  it('shows the no-providers state when harnesses exist without providers', async () => {
+  it('shows the no-providers state when keys exist without providers', async () => {
     apiMocks.getGlobalProviders.mockResolvedValue({ providers: [] });
 
     render(() => <GlobalOverview />);
@@ -991,11 +991,11 @@ describe('GlobalOverview (analytics)', () => {
 });
 
 describe('ConnectionDetail (analytics)', () => {
-  it('renders connection analytics, models, and harness breakdown', async () => {
+  it('renders connection analytics, models, and key breakdown', async () => {
     const { container } = render(() => <ConnectionDetail />);
 
     await waitFor(() => expect(screen.getAllByText('Default').length).toBeGreaterThan(0));
-    expect(screen.getAllByText('Harnesses').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Keys').length).toBeGreaterThan(0);
     expect(screen.getAllByText('gpt-5').length).toBeGreaterThan(0);
     expect(screen.getByTestId('requests-info-tooltip').textContent).toContain('autofixed attempts');
     // Recent messages table renders model and token data (description is no longer displayed).
@@ -1051,14 +1051,14 @@ describe('ConnectionDetail (analytics)', () => {
     fireEvent.click(screen.getByText('Requests chart'));
 
     // Grouping buttons, in order: HTTP status (default), attempt status,
-    // harness. No provider grouping and no request notion here.
+    // key. No provider grouping and no request notion here.
     await waitFor(() => expect(screen.getByText('By HTTP status')).toBeDefined());
     expect(screen.getByText('By HTTP status').className).toContain('--active');
     const buttons = screen
       .getAllByRole('button')
       .map((b) => b.textContent?.trim())
       .filter((t) => t?.startsWith('By '));
-    expect(buttons).toEqual(['By HTTP status', 'By attempt status', 'By harness']);
+    expect(buttons).toEqual(['By HTTP status', 'By attempt status', 'By key']);
 
     // Default view feeds the HTTP-status series.
     await waitFor(() => expect(screen.getByTestId('status-keys').textContent).toBe('200,429'));
@@ -1080,13 +1080,13 @@ describe('ConnectionDetail (analytics)', () => {
       'conn-openai',
     );
 
-    // Switching to By harness hands the chart the attempts-per-agent series.
-    fireEvent.click(screen.getByText('By harness'));
+    // Switching to By key hands the chart the attempts-per-agent series.
+    fireEvent.click(screen.getByText('By key'));
     await waitFor(() => expect(screen.getByTestId('status-keys').textContent).toBe(''));
     expect(screen.getByTestId('msg-agents').textContent).toBe('demo-agent');
   });
 
-  it('applies the harness selection to the attempts-by-harness series', async () => {
+  it('applies the key selection to the attempts-by-key series', async () => {
     const emptySeries = { agents: [], timeseries: [] };
     apiMocks.getPerAgentTimeseries.mockResolvedValue(emptySeries);
     apiMocks.getPerAgentMessageTimeseries.mockResolvedValue(emptySeries);
@@ -1099,10 +1099,10 @@ describe('ConnectionDetail (analytics)', () => {
     render(() => <ConnectionDetail />);
     await waitFor(() => expect(screen.getAllByText('Default').length).toBeGreaterThan(0));
     fireEvent.click(screen.getByText('Requests chart'));
-    fireEvent.click(screen.getByText('By harness'));
+    fireEvent.click(screen.getByText('By key'));
     await waitFor(() => expect(screen.getByTestId('msg-agents').textContent).toBe('alpha,beta'));
 
-    fireEvent.click(screen.getAllByText('All harnesses (2)').at(-1)!);
+    fireEvent.click(screen.getAllByText('All keys (2)').at(-1)!);
     fireEvent.click(screen.getByText('beta'));
     await waitFor(() => expect(screen.getByTestId('msg-agents').textContent).toBe('alpha'));
   });
@@ -1208,7 +1208,7 @@ describe('ConnectionDetail (analytics)', () => {
     expect(screen.getByText('Inactive')).toBeDefined();
     expect(screen.getByText('No requests yet.')).toBeDefined();
     expect(screen.getByText('No model usage data yet.')).toBeDefined();
-    expect(screen.getByText('No harnesses have used this provider yet.')).toBeDefined();
+    expect(screen.getByText('No keys have used this provider yet.')).toBeDefined();
     // Manage button is present even for inactive connections.
     expect(screen.getByText('Manage')).toBeDefined();
     // back link points to subscriptions for subscription auth type
@@ -1359,7 +1359,7 @@ describe('ConnectionDetail (analytics)', () => {
     await waitFor(() => expect(screen.getByText('Edit custom provider')).toBeDefined());
   });
 
-  it('opens the custom edit form without a harness', async () => {
+  it('opens the custom edit form without a key', async () => {
     apiMocks.getAgents.mockResolvedValue({ agents: [] });
     routerState.params = { connectionId: 'conn-custom' };
     apiMocks.getConnectionDetail.mockResolvedValue({
@@ -1522,13 +1522,13 @@ describe('ConnectionDetail (analytics)', () => {
     await waitFor(() => expect(screen.getAllByText('Custom key').length).toBeGreaterThan(0));
   });
 
-  it('falls back to no providers when the harness list cannot load', async () => {
+  it('falls back to no providers when the key list cannot load', async () => {
     apiMocks.getAgents.mockRejectedValue(new Error('agents down'));
 
     render(() => <ConnectionDetail />);
     await waitFor(() => expect(screen.getAllByText('Default').length).toBeGreaterThan(0));
 
-    // Manage still opens the inline modal even when harness list fails.
+    // Manage still opens the inline modal even when key list fails.
     fireEvent.click(screen.getByText('Manage'));
     expect(screen.getByText('Connection name')).toBeDefined();
     fireEvent.click(screen.getByText('Done'));
@@ -1550,7 +1550,7 @@ describe('ConnectionDetail (analytics)', () => {
     fireEvent.click(screen.getByText('Requests chart'));
 
     // filter persistence (toggle / select all) all throw + swallow
-    fireEvent.click(screen.getByText('All harnesses (2)'));
+    fireEvent.click(screen.getByText('All keys (2)'));
     const toggle = screen
       .getAllByText('demo-agent')
       .find((el) => el.closest('.agent-filter-select'));
@@ -1659,7 +1659,7 @@ describe('ConnectionDetail (analytics)', () => {
     expect(apiMocks.renameConnection).not.toHaveBeenCalled();
   });
 
-  it('renames a connection when the workspace has no harness', async () => {
+  it('renames a connection when the workspace has no key', async () => {
     apiMocks.getAgents.mockResolvedValue({ agents: [] });
     render(() => <ConnectionDetail />);
     const input = await openManageModal();
@@ -1738,7 +1738,7 @@ describe('ConnectionDetail (analytics)', () => {
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Failed to disconnect'));
   });
 
-  it('disconnects a connection when the workspace has no harness', async () => {
+  it('disconnects a connection when the workspace has no key', async () => {
     apiMocks.getAgents.mockResolvedValue({ agents: [] });
     render(() => <ConnectionDetail />);
     await openManageModal();
@@ -1798,7 +1798,7 @@ describe('ConnectionDetail (analytics)', () => {
     expect(toastMock.error).not.toHaveBeenCalled();
   });
 
-  it('refreshes models when the workspace has no harness', async () => {
+  it('refreshes models when the workspace has no key', async () => {
     apiMocks.getAgents.mockResolvedValue({ agents: [] });
     render(() => <ConnectionDetail />);
     await openManageModal();

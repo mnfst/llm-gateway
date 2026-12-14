@@ -840,7 +840,7 @@ h6 {
   font-weight: 500;
 }
 
-/* Nav row pairing a link with the create button (Harnesses). */
+/* Nav row pairing a link with the create button (Keys). */
 .sidebar__link-row {
   display: flex;
   align-items: center;
@@ -1259,7 +1259,7 @@ h6 {
     width: 100%;
   }
   .header__gear .header__dropdown {
-    /* Anchor to the viewport so short harness names cannot push the menu off-screen. */
+    /* Anchor to the viewport so short key names cannot push the menu off-screen. */
     position: fixed;
     top: var(--header-height);
     left: auto !important;
@@ -1295,7 +1295,7 @@ h6 {
   .header__breadcrumb-current > .header__breadcrumb-label {
     display: none;
   }
-  /* Tab bars (harness detail, routing layers, …) are inline-flex pills that
+  /* Tab bars (key detail, routing layers, …) are inline-flex pills that
      never shrink: when the tabs outgrow a phone screen the bar scrolls
      sideways inside its own box instead of widening the whole page. The
      pill is only 2.25rem tall, so the scrollbar is hidden rather than

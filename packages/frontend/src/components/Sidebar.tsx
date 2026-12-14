@@ -13,7 +13,7 @@ interface SidebarProps {
 
 /**
  * Returns true when the given route matches the current location either
- * exactly or as a path prefix (so `/harnesses` stays active on `/harnesses/:name/*`).
+ * exactly or as a path prefix (so `/keys` stays active on `/keys/:name/*`).
  */
 function makeIsGlobalActive(pathname: () => string) {
   return (route: string): boolean => {
@@ -82,22 +82,22 @@ const Sidebar: Component<SidebarProps> = (props) => {
       >
         Requests
       </A>
-      {/* Harnesses is a plain nav entry to the /harnesses page; the + keeps
+      {/* Keys is a plain nav entry to the /keys page; the + keeps
           the one-click create from the nav. */}
       <div class="sidebar__link-row">
         <A
-          href="/harnesses"
+          href="/keys"
           class="sidebar__link"
-          classList={{ active: isGlobalActive('/harnesses') }}
-          aria-current={isGlobalActive('/harnesses') ? 'page' : undefined}
+          classList={{ active: isGlobalActive('/keys') }}
+          aria-current={isGlobalActive('/keys') ? 'page' : undefined}
         >
-          Harnesses
+          Keys
         </A>
         <button
           type="button"
           class="sidebar__section-add"
-          title="Create new harness"
-          aria-label="Create new harness"
+          title="Create new key"
+          aria-label="Create new key"
           onClick={() => setAddModalOpen(true)}
         >
           <svg
@@ -248,7 +248,7 @@ const Sidebar: Component<SidebarProps> = (props) => {
         </A>
       </Show>
 
-      {/* Create-harness modal, opened by the + button next to the Harnesses nav link */}
+      {/* Create-key modal, opened by the + button next to the Keys nav link */}
       <AddAgentModal open={addModalOpen()} onClose={() => setAddModalOpen(false)} />
       <ServicesContactModal
         open={servicesOpen()}

@@ -12,7 +12,7 @@ vi.mock("@solidjs/router", () => ({
 import AgentMessagesRedirect from "../../src/pages/AgentMessagesRedirect.jsx";
 
 describe("AgentMessagesRedirect", () => {
-  it("redirects to the global log pre-scoped to the harness via ?agent=", () => {
+  it("redirects to the global log pre-scoped to the key via ?agent=", () => {
     mockAgentName = "demo-agent";
     mockSearch = "";
     const { getByTestId } = render(() => <AgentMessagesRedirect />);

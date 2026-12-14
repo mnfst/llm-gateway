@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 
 /**
- * Targeted coverage for GlobalOverview's harness/provider multi-select
+ * Targeted coverage for GlobalOverview's key/provider multi-select
  * `onUnselectAll` callback. The real `FilterSelect` only renders a "Select all"
  * button, so `onUnselectAll` is unreachable through its DOM — we stub
  * FilterSelect to expose the callback as a button and assert the page clears the
@@ -80,10 +80,10 @@ vi.mock('../../src/services/api/analytics.js', () => ({
   CONNECTION_SUCCESS_RATE_TOOLTIP:
     'Successful attempts over all attempts for this connection, on the filtered period.',
   CONNECTION_HARNESS_SUCCESS_RATE_TOOLTIP:
-    'Successful attempts over all attempts for this harness on this connection.',
-  HARNESS_SUCCESS_RATE_TOOLTIP: 'Successful requests over all requests for this harness.',
+    'Successful attempts over all attempts for this key on this connection.',
+  HARNESS_SUCCESS_RATE_TOOLTIP: 'Successful requests over all requests for this key.',
   HARNESS_TOTAL_REQUESTS_TOOLTIP:
-    'Logical requests from this harness, one per call, whatever the number of attempts.',
+    'Logical requests from this key, one per call, whatever the number of attempts.',
   attemptSuccessRate: (row: { attempts: number; succeeded?: number }) =>
     !row.attempts || row.succeeded == null ? null : row.succeeded / row.attempts,
   selfHealedCount: (row: { autofixed: number; fallback_saves?: number }) =>
@@ -457,7 +457,7 @@ describe('GlobalOverview filter onUnselectAll', () => {
     expect(queryAllByTestId('panel-rows-skeleton')).toHaveLength(0);
   });
 
-  it('links the harness total-requests count to the agent-scoped Requests log', async () => {
+  it('links the key total-requests count to the agent-scoped Requests log', async () => {
     const { container } = render(() => <GlobalOverview />);
     await waitFor(() => {
       const link = [...container.querySelectorAll('a')].find(

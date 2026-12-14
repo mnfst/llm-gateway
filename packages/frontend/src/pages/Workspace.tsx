@@ -89,12 +89,12 @@ const Workspace: Component = () => {
       /* storage unavailable */
     }
   };
-  // Deep-link support: visiting /harnesses?add=true auto-opens the connect modal so
+  // Deep-link support: visiting /keys?add=true auto-opens the connect modal so
   // onboarding surfaces can route a user straight into creating an agent. We
   // clear the param so a refresh or back-navigation doesn't re-trigger it.
   const [searchParams, setSearchParams] = useSearchParams();
   // React to the deep-link on every navigation, not just initial mount: opening
-  // /harnesses?add=true while Workspace is already mounted still opens the modal. We
+  // /keys?add=true while Workspace is already mounted still opens the modal. We
   // clear the param (replace) so a refresh or back-nav doesn't re-trigger it.
   createEffect(() => {
     if (searchParams.add === 'true') {
@@ -135,7 +135,7 @@ const Workspace: Component = () => {
     setDeleting(true);
     try {
       await deleteAgent(target);
-      toast.success(`Harness "${target}" deleted`);
+      toast.success(`Key "${target}" deleted`);
       closeDeleteModal();
       await refetch();
     } catch {
@@ -147,18 +147,18 @@ const Workspace: Component = () => {
 
   return (
     <div class="container--lg">
-      <Title>My Harnesses - Manifest</Title>
+      <Title>Keys - Manifest</Title>
       <Meta
         name="description"
-        content="View and manage all your harnesses. Monitor usage, requests, and costs."
+        content="View and manage all your keys. Monitor usage, requests, and costs."
       />
       <div class="page-header">
         <div>
-          <h1>My Harnesses</h1>
-          <span class="breadcrumb">View and manage all your connected harnesses</span>
+          <h1>Keys</h1>
+          <span class="breadcrumb">View and manage all your keys</span>
         </div>
         <div class="header-controls">
-          <div class="panel__tabs" role="group" aria-label="Harness list layout">
+          <div class="panel__tabs" role="group" aria-label="Key list layout">
             <button
               type="button"
               class="panel__tab"
@@ -213,7 +213,7 @@ const Workspace: Component = () => {
               <line x1="12" y1="5" x2="12" y2="19" />
               <line x1="5" y1="12" x2="19" y2="12" />
             </svg>
-            Connect Harness
+            New key
           </button>
         </div>
       </div>
@@ -228,7 +228,7 @@ const Workspace: Component = () => {
                 <table class="data-table" style="width: 100%;">
                   <thead>
                     <tr>
-                      <th>Harness</th>
+                      <th>Key</th>
                       <th>Requests</th>
                       <th>Tokens</th>
                       <th>Cost</th>
@@ -294,16 +294,17 @@ const Workspace: Component = () => {
             when={data()?.agents?.length}
             fallback={
               <div class="empty-state">
-                <div class="empty-state__title">No harnesses yet</div>
+                <div class="empty-state__title">No keys yet</div>
                 <p>
-                  Connect a harness or an AI app to take control of your routing and your costs.
+                  Create a key for an agent or an AI app to take control of your routing and your
+                  costs.
                 </p>
                 <button
                   class="btn btn--primary btn--sm"
                   style="margin-top: var(--gap-md);"
                   onClick={() => setModalOpen(true)}
                 >
-                  Connect your first harness
+                  Create your first key
                 </button>
               </div>
             }
@@ -315,7 +316,7 @@ const Workspace: Component = () => {
                   <table class="data-table" style="width: 100%;">
                     <thead>
                       <tr>
-                        <th>Harness</th>
+                        <th>Key</th>
                         <th>Requests</th>
                         <th>Tokens</th>
                         <th>Cost</th>
@@ -329,7 +330,7 @@ const Workspace: Component = () => {
                           <tr>
                             <td>
                               <A
-                                href={`/harnesses/${encodeURIComponent(agent.agent_name)}`}
+                                href={`/keys/${encodeURIComponent(agent.agent_name)}`}
                                 class="workspace-table__name"
                               >
                                 <Show
@@ -368,10 +369,7 @@ const Workspace: Component = () => {
                 <For each={data()!.agents}>
                   {(agent) => (
                     <div class="agent-card-wrap">
-                      <A
-                        href={`/harnesses/${encodeURIComponent(agent.agent_name)}`}
-                        class="agent-card"
-                      >
+                      <A href={`/keys/${encodeURIComponent(agent.agent_name)}`} class="agent-card">
                         <div class="agent-card__top">
                           <Show when={platformIcon(agent.agent_platform, agent.agent_category)}>
                             <img
@@ -452,8 +450,8 @@ const Workspace: Component = () => {
             </h3>
             <p style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); margin-bottom: var(--gap-md);">
               This will permanently delete the{' '}
-              <strong style="color: hsl(var(--foreground));">{deleteTarget()}</strong> harness and
-              all its data. This action cannot be undone.
+              <strong style="color: hsl(var(--foreground));">{deleteTarget()}</strong> key and all
+              its data. This action cannot be undone.
             </p>
             <label
               for="workspace-delete-confirm"
@@ -485,7 +483,7 @@ const Workspace: Component = () => {
                 onClick={handleDelete}
                 disabled={deleteConfirmName() !== deleteTarget() || deleting()}
               >
-                {deleting() ? <span class="spinner" /> : 'Delete harness'}
+                {deleting() ? <span class="spinner" /> : 'Delete key'}
               </button>
             </div>
           </div>

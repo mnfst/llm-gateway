@@ -24,7 +24,7 @@ vi.mock('@solidjs/router', () => ({
       return agentNameBox.read();
     },
   }),
-  useLocation: () => ({ pathname: `/harnesses/${mockAgentName}`, state: mockLocationState }),
+  useLocation: () => ({ pathname: `/keys/${mockAgentName}`, state: mockLocationState }),
   useNavigate: () => mockNavigate,
   A: (props: any) => (
     <a href={props.href} class={props.class}>
@@ -105,10 +105,10 @@ vi.mock('../../src/services/api/analytics.js', () => ({
   CONNECTION_SUCCESS_RATE_TOOLTIP:
     'Successful attempts over all attempts for this connection, on the filtered period.',
   CONNECTION_HARNESS_SUCCESS_RATE_TOOLTIP:
-    'Successful attempts over all attempts for this harness on this connection.',
-  HARNESS_SUCCESS_RATE_TOOLTIP: 'Successful requests over all requests for this harness.',
+    'Successful attempts over all attempts for this key on this connection.',
+  HARNESS_SUCCESS_RATE_TOOLTIP: 'Successful requests over all requests for this key.',
   HARNESS_TOTAL_REQUESTS_TOOLTIP:
-    'Logical requests from this harness, one per call, whatever the number of attempts.',
+    'Logical requests from this key, one per call, whatever the number of attempts.',
   attemptSuccessRate: (row: { attempts: number; succeeded?: number }) =>
     !row.attempts || row.succeeded == null ? null : row.succeeded / row.attempts,
   getPerProviderTimeseries: (...a: unknown[]) => mockPerProviderTokens(...a),
@@ -753,7 +753,7 @@ describe('Overview', () => {
     await vi.waitFor(() => {
       const link = container.querySelector('a.view-more-link') as HTMLAnchorElement;
       expect(link).not.toBeNull();
-      expect(link.getAttribute('href')).toBe('/harnesses/test-agent/messages');
+      expect(link.getAttribute('href')).toBe('/keys/test-agent/messages');
     });
   });
 
@@ -1012,16 +1012,16 @@ describe('Overview', () => {
     });
     const btn = container.querySelector('.empty-state button.btn--primary') as HTMLButtonElement;
     fireEvent.click(btn);
-    expect(mockNavigate).toHaveBeenCalledWith('/harnesses/test-agent/routing', {
+    expect(mockNavigate).toHaveBeenCalledWith('/keys/test-agent/routing', {
       state: { openProviders: true },
     });
   });
 
-  it('shows Set up harness button when not setupCompleted and no providers', async () => {
+  it('shows Connect a tool button when not setupCompleted and no providers', async () => {
     mockGetOverview.mockResolvedValue(emptyOverviewData);
     const { container } = render(() => <Overview />);
     await vi.waitFor(() => {
-      expect(container.textContent).toContain('Set up harness');
+      expect(container.textContent).toContain('Connect a tool');
       expect(container.textContent).not.toContain('Enable routing');
       expect(container.textContent).not.toContain('Connect provider');
     });
@@ -1057,7 +1057,7 @@ describe('Overview', () => {
         expect(screen.getByTestId('setup-go-routing')).toBeDefined();
       });
       fireEvent.click(screen.getByTestId('setup-go-routing'));
-      expect(mockNavigate).toHaveBeenCalledWith('/harnesses/test-agent/routing', {
+      expect(mockNavigate).toHaveBeenCalledWith('/keys/test-agent/routing', {
         state: { openProviders: true },
       });
     });
@@ -1363,7 +1363,7 @@ describe('Overview', () => {
     // No inline accordion: the click deep-links into the Requests page drawer.
     expect(container.querySelector('.msg-row--expanded')).toBeNull();
     expect(mockNavigate).toHaveBeenCalledWith(
-      expect.stringMatching(/^\/harnesses\/test-agent\/messages\?request=/),
+      expect.stringMatching(/^\/keys\/test-agent\/messages\?request=/),
     );
   });
 });

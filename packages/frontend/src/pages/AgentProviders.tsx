@@ -109,7 +109,7 @@ const AgentProviders: Component = () => {
 
     setBusy(connection.userProviderId);
 
-    // A provider whose models are wired into this harness's routing can't be
+    // A provider whose models are wired into this key's routing can't be
     // disabled — that would silently strip live tier assignments. Block it with
     // an error and tell the user to update routing first, rather than removing
     // the assignments for them.
@@ -126,7 +126,7 @@ const AgentProviders: Component = () => {
     if (affectedTiers.length > 0) {
       setBusy(null);
       toast.error(
-        `Can't disable ${providerName(connection.provider)}. Its models are assigned to this harness's routing. Update routing to stop using them first.`,
+        `Can't disable ${providerName(connection.provider)}. Its models are assigned to this key's routing. Update routing to stop using them first.`,
       );
       return;
     }
@@ -144,8 +144,8 @@ const AgentProviders: Component = () => {
   return (
     <div>
       <p style="color: hsl(var(--muted-foreground)); font-size: var(--font-size-sm); margin-bottom: 16px;">
-        Enable the global provider connections this harness may use. A provider can't be turned off
-        while its models are assigned to this harness's routing. Update routing first to remove it.
+        Enable the global provider connections this key may use. A provider can't be turned off
+        while its models are assigned to this key's routing. Update routing first to remove it.
       </p>
 
       <Show when={connections().length > 0} fallback={<NoConnectionsPrompt />}>

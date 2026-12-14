@@ -96,7 +96,7 @@ const McpServer: Component = () => {
         <div>
           <h1 class="page-header__title">MCP server</h1>
           <p class="page-header__subtitle">
-            Manage harnesses, providers, routing and the request log from any MCP client
+            Manage keys, providers, routing and the request log from any MCP client
           </p>
         </div>
       </div>

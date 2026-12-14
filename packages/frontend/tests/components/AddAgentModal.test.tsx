@@ -87,8 +87,8 @@ describe('AddAgentModal', () => {
 
   it('renders the dialog title and description when open', () => {
     const { container } = renderOpen();
-    expect(container.textContent).toContain('Connect Harness');
-    expect(container.textContent).toContain('Name your harness to start tracking');
+    expect(container.textContent).toContain('New key');
+    expect(container.textContent).toContain('Name your key to start tracking');
   });
 
   it('creates directly with the legal line as the consent act (no dialog)', async () => {
@@ -134,11 +134,11 @@ describe('AddAgentModal', () => {
       expect(mockCreateAgent).toHaveBeenCalledTimes(1);
     });
 
-    it('does not navigate to the created harness if the modal is reopened mid-provider-lookup', async () => {
+    it('does not navigate to the created key if the modal is reopened mid-provider-lookup', async () => {
       // Models the real parent: <AddAgentModal open={signal()} onClose={...}>,
       // where closing does not unmount. The success path closes the modal and
       // *then* awaits getGlobalProviders, so a user who reopens to add a second
-      // harness used to get redirected to the first one when that lookup landed.
+      // key used to get redirected to the first one when that lookup landed.
       let resolveProviders!: (v: { providers: unknown[] }) => void;
       mockGetGlobalProviders.mockReturnValue(
         new Promise<{ providers: unknown[] }>((r) => (resolveProviders = r)),
@@ -148,11 +148,11 @@ describe('AddAgentModal', () => {
         <AddAgentModal open={open()} onClose={() => setOpen(false)} />
       ));
       const input = container.querySelector('.modal-card__input') as HTMLInputElement;
-      fireEvent.input(input, { target: { value: 'first-harness' } });
+      fireEvent.input(input, { target: { value: 'first-key' } });
       fireEvent.click(screen.getByText('Create'));
 
       await vi.waitFor(() => expect(open()).toBe(false));
-      setOpen(true); // user reopens to add another harness
+      setOpen(true); // user reopens to add another key
       resolveProviders({ providers: [] });
       await Promise.resolve();
       await Promise.resolve();
@@ -184,7 +184,7 @@ describe('AddAgentModal', () => {
     fireEvent.input(input, { target: { value: 'agent-a' } });
     fireEvent.click(createBtn);
     await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/harnesses/new-agent/routing', {
+      expect(mockNavigate).toHaveBeenCalledWith('/keys/new-agent/routing', {
         state: { newApiKey: 'key-1' },
       });
     });
@@ -194,7 +194,7 @@ describe('AddAgentModal', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('refreshes the harness list as soon as creation succeeds', async () => {
+  it('refreshes the key list as soon as creation succeeds', async () => {
     const { input, createBtn } = renderOpen();
     fireEvent.input(input, { target: { value: 'agent-a' } });
     fireEvent.click(createBtn);
@@ -210,7 +210,7 @@ describe('AddAgentModal', () => {
     fireEvent.input(input, { target: { value: 'agent-b' } });
     fireEvent.click(createBtn);
     await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/harnesses/new-agent/routing', {
+      expect(mockNavigate).toHaveBeenCalledWith('/keys/new-agent/routing', {
         state: { newApiKey: 'key-1', openProviders: true },
       });
     });
@@ -222,7 +222,7 @@ describe('AddAgentModal', () => {
     fireEvent.input(input, { target: { value: 'agent-c' } });
     fireEvent.click(createBtn);
     await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/harnesses/new-agent/routing', {
+      expect(mockNavigate).toHaveBeenCalledWith('/keys/new-agent/routing', {
         state: { newApiKey: 'key-1', openProviders: true },
       });
     });
@@ -234,7 +234,7 @@ describe('AddAgentModal', () => {
     fireEvent.input(input, { target: { value: 'agent-d' } });
     fireEvent.click(createBtn);
     await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/harnesses/new-agent/routing', {
+      expect(mockNavigate).toHaveBeenCalledWith('/keys/new-agent/routing', {
         state: { newApiKey: 'key-1', openProviders: true },
       });
     });
@@ -249,7 +249,7 @@ describe('AddAgentModal', () => {
       expect(mockMarkAgentCreated).toHaveBeenCalledWith('Typed Name');
       expect(mockMarkSetupPending).toHaveBeenCalledWith('Typed Name');
       expect(mockNavigate).toHaveBeenCalledWith(
-        `/harnesses/${encodeURIComponent('Typed Name')}/routing`,
+        `/keys/${encodeURIComponent('Typed Name')}/routing`,
         expect.anything(),
       );
     });
@@ -422,7 +422,7 @@ describe('AddAgentModal', () => {
     fireEvent.input(input, { target: { value: 'clean' } });
     fireEvent.click(screen.getByText('Create'));
     await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/harnesses/new-agent/routing', {
+      expect(mockNavigate).toHaveBeenCalledWith('/keys/new-agent/routing', {
         state: { newApiKey: 'key-1' },
       });
     });

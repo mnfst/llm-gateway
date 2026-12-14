@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { agentPath } from "../../src/services/routing";
+import { agentPath, legacyKeyPath } from "../../src/services/routing";
 import {
   connectProvider,
   disconnectProvider,
@@ -11,13 +11,30 @@ import {
 
 describe("agentPath", () => {
   it("builds path with agent name", () => {
-    expect(agentPath("my-agent", "/overview")).toBe("/harnesses/my-agent/overview");
+    expect(agentPath("my-agent", "/overview")).toBe("/keys/my-agent/overview");
   });
   it("encodes special characters in agent name", () => {
-    expect(agentPath("my agent", "/overview")).toBe("/harnesses/my%20agent/overview");
+    expect(agentPath("my agent", "/overview")).toBe("/keys/my%20agent/overview");
   });
   it("returns root when agent is null", () => {
     expect(agentPath(null, "/overview")).toBe("/");
+  });
+});
+describe("legacyKeyPath", () => {
+  it.each([
+    ["/harnesses", "", "", "/keys"],
+    ["/harnesses", "?view=table", "", "/keys?view=table"],
+    ["/harnesses/demo-agent", "", "", "/keys/demo-agent"],
+    ["/harnesses/demo-agent/settings", "?x=1", "#y", "/keys/demo-agent/settings?x=1#y"],
+    ["/harnesses/demo-agent/limits", "", "", "/keys/demo-agent/guardrails"],
+    ["/harnesses/demo-agent/messages", "", "", "/messages?agent=demo-agent"],
+    ["/agents", "", "", "/keys"],
+    ["/agents/demo-agent/routing", "", "", "/keys/demo-agent/routing"],
+    ["/agents/demo-agent/limits/", "?a=1", "", "/keys/demo-agent/guardrails?a=1"],
+    ["/agents/my%20agent/messages", "?request=r1", "#top", "/messages?request=r1&agent=my+agent#top"],
+    ["/agents/my%20agent/", "", "", "/keys/my%20agent/"],
+  ])("maps %s%s%s to %s", (pathname, search, hash, expected) => {
+    expect(legacyKeyPath(pathname, search, hash)).toBe(expected);
   });
 });
 describe("getComplexityStatus", () => {

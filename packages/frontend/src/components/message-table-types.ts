@@ -59,7 +59,7 @@ export type MessageColumnKey =
 
 // Reading order: identity first (status, when, who, what), THEN the
 // mechanics (attempts, recovery attempts), then payload and usage. The global
-// Requests page inserts the harness column before 'model'.
+// Requests page inserts the key column before 'model'.
 export const COMPACT_COLUMNS: MessageColumnKey[] = [
   'status',
   'date',

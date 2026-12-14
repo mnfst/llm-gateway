@@ -86,7 +86,7 @@ export function ThresholdAlertEmail(props: ThresholdAlertProps) {
             {/* Alert badge */}
             <Section style={alertBadgeContainer}>
               <Text style={{ ...alertBadge, color: accentColor, backgroundColor: accentBg }}>
-                {isSoft ? 'Warning' : 'Agent blocked'}
+                {isSoft ? 'Warning' : 'Key blocked'}
               </Text>
             </Section>
 
@@ -98,13 +98,13 @@ export function ThresholdAlertEmail(props: ThresholdAlertProps) {
             <Text style={paragraph}>
               {isSoft ? (
                 <>
-                  Your agent <strong>{agentName}</strong> has exceeded the{' '}
+                  Your key <strong>{agentName}</strong> has exceeded the{' '}
                   <strong>{metricType}</strong> threshold for the current <strong>{period}</strong>{' '}
                   period.
                 </>
               ) : (
                 <>
-                  Your agent <strong>{agentName}</strong> has reached the{' '}
+                  Your key <strong>{agentName}</strong> has reached the{' '}
                   <strong>{metricType}</strong> limit of{' '}
                   <strong>{formatValue(threshold, metricType)}</strong> per{' '}
                   <strong>{period}</strong>. New requests are blocked to protect your budget.
@@ -151,7 +151,7 @@ export function ThresholdAlertEmail(props: ThresholdAlertProps) {
             {/* CTA Button */}
             <Section style={ctaContainer}>
               <Button style={ctaButton} href={agentUrl}>
-                View Agent Dashboard →
+                View Key Dashboard →
               </Button>
             </Section>
           </Section>
