@@ -43,6 +43,29 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** SQLSTATE classes of a lost or refused connection: 08 connection exception, 53 insufficient resources, 57P operator intervention. */
+const CONNECTION_SQLSTATE = /^(08|53|57P)/;
+/** What pg and its pool throw when no connection could be used. */
+const CONNECTION_MESSAGE =
+  /timeout exceeded when trying to connect|connection terminated|connection error|cannot use a pool after calling end|ECONNREFUSED|ECONNRESET|ETIMEDOUT/i;
+
+/**
+ * True when the database or its pool could not serve the query at all, rather
+ * than refusing the data. Retrying pair by pair then only asks a saturated
+ * pool or a down database for more connections.
+ */
+export function isConnectionError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const withCode = err as { code?: unknown; driverError?: { code?: unknown } };
+  const code = withCode.code ?? withCode.driverError?.code;
+  if (typeof code === 'string') {
+    // A five-character SQLSTATE says which side failed; a Node errno (ECONNREFUSED…) is always the link.
+    if (/^[0-9A-Z]{5}$/.test(code)) return CONNECTION_SQLSTATE.test(code);
+    if (code.startsWith('E')) return true;
+  }
+  return err instanceof Error && CONNECTION_MESSAGE.test(err.message);
+}
+
 function toIso(value: Date | string | null): string | null {
   if (value === null) return null;
   return value instanceof Date ? value.toISOString() : String(value);
@@ -106,17 +129,23 @@ export class TenantLabelsService {
     const asLabels = Object.fromEntries(fresh.map((pair) => [pair.name, pair.value]));
     this.upsert(tenantId, asLabels).catch(async (err: unknown) => {
       this.logger.warn(`Failed to record tenant labels: ${errorText(err)}`);
-      if (fresh.length === 1) return forget(fresh[0].key);
-      // One bad pair must not drop the others: write them one by one, and
-      // forget only the pairs that still fail, so a later request retries them.
-      await Promise.all(
-        fresh.map((pair) =>
-          this.upsert(tenantId, { [pair.name]: pair.value }).catch((pairErr: unknown) => {
-            forget(pair.key);
-            this.logger.warn(`Failed to record tenant label "${pair.name}": ${errorText(pairErr)}`);
-          }),
-        ),
-      );
+      if (fresh.length === 1 || isConnectionError(err)) {
+        // A lone pair has nothing left to split, and a connection error would only
+        // fail again on a busy pool: forget every pair, so a later request writes them.
+        for (const pair of fresh) forget(pair.key);
+        return;
+      }
+      // A data error: one bad pair must not drop the others. Write them one at a
+      // time, so the retry holds one pool connection, and forget only the pairs
+      // that still fail, so a later request retries them.
+      for (const pair of fresh) {
+        try {
+          await this.upsert(tenantId, { [pair.name]: pair.value });
+        } catch (pairErr: unknown) {
+          forget(pair.key);
+          this.logger.warn(`Failed to record tenant label "${pair.name}": ${errorText(pairErr)}`);
+        }
+      }
     });
   }
 

@@ -1,4 +1,4 @@
-import { TenantLabelsService } from './tenant-labels.service';
+import { TenantLabelsService, isConnectionError } from './tenant-labels.service';
 
 function flush(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
@@ -161,6 +161,58 @@ describe('TenantLabelsService', () => {
       expect(touched.has('t1\u0000pad\u0000bad')).toBe(false);
     });
 
+    it('retries the pairs one at a time, never two writes at once', async () => {
+      jest
+        .spyOn((service as unknown as { logger: { warn: jest.Mock } }).logger, 'warn')
+        .mockImplementation(() => undefined);
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const order: string[] = [];
+      query.mockImplementation(async (_sql: string, params: string[]) => {
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setImmediate(resolve));
+        inFlight--;
+        if (params.length > 3) throw Object.assign(new Error('value too long'), { code: '22001' });
+        order.push(params[1]!);
+        return [];
+      });
+      service.touch('t1', { a: '1', b: '2', c: '3' });
+      for (let i = 0; i < 10; i++) await flush();
+      expect(query).toHaveBeenCalledTimes(4);
+      expect(order).toEqual(['a', 'b', 'c']);
+      expect(maxInFlight).toBe(1);
+    });
+
+    it.each([
+      [
+        'a Node errno',
+        Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' }),
+      ],
+      [
+        'a connection SQLSTATE',
+        Object.assign(new Error('terminating connection'), { code: '57P01' }),
+      ],
+      ['too many clients', Object.assign(new Error('sorry, too many clients'), { code: '53300' })],
+      [
+        'a wrapped driver error',
+        Object.assign(new Error('query failed'), { driverError: { code: '08006' } }),
+      ],
+      ['a pool timeout', new Error('timeout exceeded when trying to connect')],
+    ])('skips the per-pair retry after %s and forgets every pair', async (_label, err) => {
+      const warn = jest
+        .spyOn((service as unknown as { logger: { warn: jest.Mock } }).logger, 'warn')
+        .mockImplementation(() => undefined);
+      query.mockRejectedValueOnce(err);
+      service.touch('t1', { a: '1', b: '2' });
+      for (let i = 0; i < 5; i++) await flush();
+      expect(query).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledTimes(1);
+      const touched = (service as unknown as { touched: Map<string, number> }).touched;
+      expect(touched.has('t1\u0000a\u00001')).toBe(false);
+      expect(touched.has('t1\u0000b\u00002')).toBe(false);
+    });
+
     it('forgets the oldest pair past its ceiling', async () => {
       const touched = (service as unknown as { touched: Map<string, number> }).touched;
       for (let i = 0; i < 50_000; i++) touched.set(`old-${i}`, Date.now());
@@ -220,5 +272,20 @@ describe('TenantLabelsService', () => {
       expect(sql).toContain('WHERE rank <= $2');
       expect(params).toEqual(['t1', 100]);
     });
+  });
+});
+
+describe('isConnectionError', () => {
+  it('tells a lost connection from a refused value', () => {
+    expect(isConnectionError(Object.assign(new Error('x'), { code: 'ECONNRESET' }))).toBe(true);
+    expect(isConnectionError(Object.assign(new Error('x'), { code: '08001' }))).toBe(true);
+    expect(isConnectionError(new Error('Connection terminated unexpectedly'))).toBe(true);
+    expect(isConnectionError(Object.assign(new Error('x'), { code: '22001' }))).toBe(false);
+    expect(isConnectionError(Object.assign(new Error('x'), { code: '23505' }))).toBe(false);
+    expect(isConnectionError(Object.assign(new Error('x'), { code: 'custom' }))).toBe(false);
+    expect(isConnectionError(new Error('value too long'))).toBe(false);
+    expect(isConnectionError({ message: 'timeout exceeded when trying to connect' })).toBe(false);
+    expect(isConnectionError('boom')).toBe(false);
+    expect(isConnectionError(null)).toBe(false);
   });
 });
