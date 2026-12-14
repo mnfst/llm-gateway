@@ -192,6 +192,7 @@ vi.mock('../../src/components/Select.jsx', () => ({
 vi.mock('../../src/components/FilterSelect.jsx', () => ({
   default: (props: {
     items: string[];
+    noun: string;
     onUnselectAll: () => void;
     onSelectAll: () => void;
     onToggle: (item: string) => void;
@@ -200,6 +201,7 @@ vi.mock('../../src/components/FilterSelect.jsx', () => ({
     return (
       <div data-testid="filter-select">
         <span data-testid="filter-item-count">{props.items.length}</span>
+        <span data-testid="filter-noun">{props.noun}</span>
         <button data-testid="filter-unselect-all" onClick={() => props.onUnselectAll()}>
           Unselect all
         </button>
@@ -455,6 +457,18 @@ describe('GlobalOverview filter onUnselectAll', () => {
     resolveModels([]);
     await findByText('No model data yet');
     expect(queryAllByTestId('panel-rows-skeleton')).toHaveLength(0);
+  });
+
+  it('names the series filter after keys when the Requests tab groups by key', async () => {
+    const { container, findByTestId } = render(() => <GlobalOverview />);
+    await waitFor(() => expect(container.querySelector('.chart-card')).not.toBeNull());
+
+    const byKey = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'By key',
+    ) as HTMLButtonElement;
+    fireEvent.click(byKey);
+
+    expect((await findByTestId('filter-noun')).textContent).toBe('keys');
   });
 
   it('links the key total-requests count to the agent-scoped Requests log', async () => {
