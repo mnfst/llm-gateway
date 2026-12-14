@@ -1,5 +1,6 @@
 import { fetchJson, fetchMutate, type FetchJsonOptions } from './core.js';
-import type { AutofixStatus } from 'manifest-shared';
+import type { AutofixStatus, Labels } from 'manifest-shared';
+import { labelFilterParams } from '../label-filters.js';
 
 /** A deterministic edit Phoenix applied to heal a request. */
 export interface AutofixOperation {
@@ -36,6 +37,8 @@ export interface MessageDetailResponse {
     id: string;
     timestamp: string;
     agent_name: string | null;
+    /** The labels the request carried (the key's, overridden by the header). */
+    labels?: Labels;
     model: string | null;
     status: string;
     autofix_status: AutofixStatus | null;
@@ -158,13 +161,14 @@ export function getMessages(params: MessageListParams = {}, options?: FetchJsonO
 }
 
 /** The five latest requests for the dashboard panel, without the log's count and filter facets. */
-export function getRecentRequests(range = '24h') {
+export function getRecentRequests(range = '24h', labelFilters?: Labels) {
   return fetchJson('/messages', {
     range,
     limit: '5',
     include_total: 'false',
     include_filter_options: 'false',
     exclude_playground: 'true',
+    ...labelFilterParams(labelFilters),
   });
 }
 
@@ -188,8 +192,9 @@ export function getMessageFilterOptions(
     range?: string;
     agent_name?: string;
   } = {},
+  labelFilters?: Labels,
 ) {
-  return fetchJson('/messages/filter-options', params);
+  return fetchJson('/messages/filter-options', { ...params, ...labelFilterParams(labelFilters) });
 }
 
 export function getMessageDetails(id: string) {

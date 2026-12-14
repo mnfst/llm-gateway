@@ -37,7 +37,13 @@ import { getModelDisplayName, preloadModelDisplayNames } from '../services/model
 import { PROVIDERS, SPECIFICITY_STAGES } from '../services/providers.js';
 import { providerIcon } from '../components/ProviderIcon.jsx';
 import { platformIcon } from 'manifest-shared';
-import { ALL_TIERS, TIER_LABELS_ALL } from 'manifest-shared';
+import { ALL_TIERS, TIER_LABELS_ALL, type Labels } from 'manifest-shared';
+import LabelFilter, { type LabelFilterOption } from '../components/LabelFilter.jsx';
+import {
+  labelFilterParams,
+  labelFilterSearchPatch,
+  readLabelFilters,
+} from '../services/label-filters.js';
 import { analyticsPing, messagePing } from '../services/sse.js';
 import '../styles/overview.css';
 import '../styles/routing.css';
@@ -66,6 +72,8 @@ interface MessageFilterOptionsData {
   header_tiers?: HeaderTierFilterOption[];
   /** Every model this tenant has used in range — the Model filter's options. */
   models?: string[];
+  /** Label names and values seen in range — the Labels filter's options. */
+  labels?: LabelFilterOption[];
 }
 
 interface AgentFilterOption {
@@ -139,12 +147,18 @@ const MessageLog: Component = () => {
   const navigate = useNavigate();
 
   preloadModelDisplayNames();
+  // Label filters live in the URL as label.<name>=<value>, like the other filters.
+  const labelFilters = createMemo<Labels>(() => readLabelFilters({ ...searchParams }));
+  const setLabelFilters = (next: Labels) =>
+    setSearchParams(labelFilterSearchPatch(labelFilters(), next), { replace: true });
+
   const columns = () => {
     const base = DETAILED_COLUMNS;
     if (params.agentName) return base;
-    // Global Messages spans every key, so show which key each row belongs to.
+    // Global Messages spans every key, so show which key each row belongs to,
+    // and the labels the request carried right after it.
     const at = base.indexOf('model');
-    return [...base.slice(0, at), 'agent' as const, ...base.slice(at)];
+    return [...base.slice(0, at), 'agent' as const, 'labels' as const, ...base.slice(at)];
   };
   // Seed from ?agent= (set by AgentMessagesRedirect) so "View more" on a
   // key overview lands pre-filtered; only meaningful in global mode —
@@ -392,6 +406,7 @@ const MessageLog: Component = () => {
         originFilter,
         statusFilterValue,
         rangeFilter,
+        labelFilters,
       ],
       () => pager.resetPage(),
       {
@@ -401,7 +416,7 @@ const MessageLog: Component = () => {
   );
 
   const messageFilters = () => {
-    const q: Record<string, string> = {};
+    const q: Record<string, string> = { ...labelFilterParams(labelFilters()) };
     const connections = connectionsFilter();
     if (connections.length) q.connections = connections.join(',');
     const triggerParam = triggerChoiceToParam(triggerFilter());
@@ -479,13 +494,14 @@ const MessageLog: Component = () => {
     () => ({
       agentName: agentFilter() || params.agentName,
       range: effectiveRange(),
+      labelFilters: labelFilters(),
       _ping: analyticsPing(),
     }),
     (p) => {
       const q: Record<string, string> = {};
       if (p.agentName) q.agent_name = p.agentName;
       if (p.range) q.range = p.range;
-      return getMessageFilterOptions(q) as Promise<MessageFilterOptionsData>;
+      return getMessageFilterOptions(q, p.labelFilters) as Promise<MessageFilterOptionsData>;
     },
   );
 
@@ -520,7 +536,8 @@ const MessageLog: Component = () => {
     tierFilter() !== '' ||
     originFilter() !== '' ||
     statusFilterValue() !== '' ||
-    rangeFilter() !== '';
+    rangeFilter() !== '' ||
+    Object.keys(labelFilters()).length > 0;
 
   const exactTotal = () => {
     const count = messageCount();
@@ -558,6 +575,7 @@ const MessageLog: Component = () => {
     setOriginFilter('');
     setStatusFilter('');
     setRangeFilter('');
+    setLabelFilters({});
   };
 
   const activeSpecificityCategories = createMemo(
@@ -814,6 +832,11 @@ const MessageLog: Component = () => {
               label="Origin filter"
             />
             <Select value={tierFilter()} onChange={setTierFilter} options={tierOptions()} />
+            <LabelFilter
+              options={messageFilterOptions()?.labels ?? []}
+              labelFilters={labelFilters()}
+              onChange={setLabelFilters}
+            />
             <Select
               value={rangeFilter()}
               onChange={setRangeFilter}

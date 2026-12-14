@@ -376,6 +376,10 @@ vi.mock('manifest-shared', async (importOriginal) => ({
   },
   platformIcon: () => 'robot',
   PLATFORM_LABELS: { codex: 'Codex' },
+  // The label filter and grouping of the Overview (S4).
+  LABEL_FILTER_PARAM_PREFIX: 'label.',
+  NO_LABEL_SERIES_KEY: '__none__',
+  formatLabel: (name: string, value: string) => `${name}: ${value}`,
   // routing-utils (imported by GlobalOverview for stripCustomPrefix) reads
   // these at module scope.
   SHARED_PROVIDERS: [],
@@ -879,7 +883,7 @@ describe('GlobalOverview (analytics)', () => {
 
     await waitFor(() => expect(screen.getByTestId('provider-chart-card')).toBeDefined());
     await waitFor(() => expect(localStorage.getItem('manifest_global_range')).toBe('7d'));
-    expect(apiMocks.getOverview).toHaveBeenCalledWith('7d', undefined, true);
+    expect(apiMocks.getOverview).toHaveBeenCalledWith('7d', undefined, true, {});
 
     const rangeSelect = screen.getByRole('combobox') as HTMLSelectElement;
     const lockedOptions = Array.from(rangeSelect.options).filter((option) =>

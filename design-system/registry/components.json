@@ -1919,6 +1919,18 @@
         "labels.css"
       ]
     },
+    "label-filter": {
+      "classes": [
+        "label-filter",
+        "label-filter__chip",
+        "label-filter__picker",
+        "label-filter__remove",
+        "label-filter__select"
+      ],
+      "files": [
+        "labels.css"
+      ]
+    },
     "language-json": {
       "classes": [
         "language-json"
@@ -2335,6 +2347,14 @@
       ],
       "files": [
         "data.css"
+      ]
+    },
+    "msg-labels-cell": {
+      "classes": [
+        "msg-labels-cell"
+      ],
+      "files": [
+        "labels.css"
       ]
     },
     "msg-row": {
@@ -2982,6 +3002,14 @@
       ],
       "files": [
         "theme.css"
+      ]
+    },
+    "request-drawer": {
+      "classes": [
+        "request-drawer__labels"
+      ],
+      "files": [
+        "labels.css"
       ]
     },
     "request-message": {
@@ -5161,6 +5189,7 @@
     "labels.css": [
       "components/LabelChip.tsx",
       "components/LabelEditor.tsx",
+      "components/LabelFilter.tsx",
       "pages/Workspace.tsx"
     ],
     "model-deprecation.css": [
@@ -5229,8 +5258,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 326,
-    "classes": 1726,
+    "blocks": 329,
+    "classes": 1733,
     "canonicalRules": 47,
     "ghostRules": 47
   }

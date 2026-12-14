@@ -1,5 +1,5 @@
 import { Meta, Title } from '@solidjs/meta';
-import { A, useLocation, useNavigate, useParams } from '@solidjs/router';
+import { A, useLocation, useNavigate, useParams, useSearchParams } from '@solidjs/router';
 import {
   createEffect,
   createMemo,
@@ -46,6 +46,14 @@ import '../styles/overview.css';
 import '../styles/charts.css';
 import '../styles/routing.css';
 import { getAutofixStats } from '../services/api/analytics.js';
+import type { Labels } from 'manifest-shared';
+import LabelFilter, { labelFilterOptionsFrom } from '../components/LabelFilter.jsx';
+import { getLabels } from '../services/api/labels.js';
+import {
+  labelFilterSearchPatch,
+  labelFiltersKey,
+  readLabelFilters,
+} from '../services/label-filters.js';
 
 const PRO_RANGES = new Set(['30d', '90d', '365d']);
 const AGENT_RANGE_OPTIONS = [
@@ -115,14 +123,27 @@ type PivotedTimeseries = {
 };
 
 type ProviderView = 'requests' | 'selfheal' | 'cost' | 'tokens';
-type TimeseriesKey = { range: string; agent: string; _ping: number };
+type TimeseriesKey = { range: string; agent: string; filters: string; _ping: number };
 
 const Overview: Component = () => {
   const params = useParams<{ agentName: string }>();
   const location = useLocation<{ newApiKey?: string }>();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   preloadModelDisplayNames();
   const { columns } = useOverviewColumns();
+  // Label filters live in the URL as label.<name>=<value>; every call sends them.
+  const labelFilters = createMemo<Labels>(() => readLabelFilters({ ...searchParams }));
+  const filtersKey = () => labelFiltersKey(labelFilters());
+  const setLabelFilters = (next: Labels) =>
+    setSearchParams(labelFilterSearchPatch(labelFilters(), next));
+  const [labelSummaries] = createResource(async () => {
+    try {
+      return await getLabels();
+    } catch {
+      return [];
+    }
+  });
   // Only treat the stored value as a user selection when it is actually valid.
   // An invalid stored range falls through to the smart-range cascade.
   const [userSelectedRange, setUserSelectedRange] = createSignal(
@@ -174,12 +195,18 @@ const Overview: Component = () => {
   const overviewScope = createMemo(() => ({
     range: effectiveRange(),
     agentName: params.agentName,
+    filters: filtersKey(),
   }));
   const [overviewResult, { refetch }] = createResource(
     () => ({ scope: overviewScope(), _ping: analyticsPing() }),
     async (p) => ({
       scope: p.scope,
-      data: (await getOverview(p.scope.range, p.scope.agentName, true)) as OverviewData,
+      data: (await getOverview(
+        p.scope.range,
+        p.scope.agentName,
+        true,
+        labelFilters(),
+      )) as OverviewData,
     }),
   );
   const data = () => overviewResult()?.data;
@@ -191,7 +218,11 @@ const Overview: Component = () => {
     },
     async (scope) => ({
       scope,
-      data: (await getOverviewDetails(scope.range, scope.agentName)) as OverviewDetails,
+      data: (await getOverviewDetails(
+        scope.range,
+        scope.agentName,
+        labelFilters(),
+      )) as OverviewDetails,
     }),
   );
   const overviewDetails = () => {
@@ -271,29 +302,40 @@ const Overview: Component = () => {
   const tsKey = (): TimeseriesKey => ({
     range: effectiveRange(),
     agent: params.agentName,
+    filters: filtersKey(),
     _ping: analyticsPing(),
   });
   const [providerTokenTs] = createResource(
     () => (tokenChartRequested() ? tsKey() : false),
-    (p) => getPerProviderTimeseries(p.agent, p.range) as Promise<PivotedTimeseries>,
+    (p) => getPerProviderTimeseries(p.agent, p.range, labelFilters()) as Promise<PivotedTimeseries>,
   );
   const [providerMessageTs] = createResource(
     () => tsKey(),
-    (p) => getPerProviderMessageTimeseries(p.agent, p.range) as Promise<PivotedTimeseries>,
+    (p) =>
+      getPerProviderMessageTimeseries(
+        p.agent,
+        p.range,
+        labelFilters(),
+      ) as Promise<PivotedTimeseries>,
   );
   const [providerCostTs] = createResource(
     () => (costChartRequested() ? tsKey() : false),
-    (p) => getPerProviderCostTimeseries(p.agent, p.range) as Promise<PivotedTimeseries>,
+    (p) =>
+      getPerProviderCostTimeseries(p.agent, p.range, labelFilters()) as Promise<PivotedTimeseries>,
   );
 
   // ── Autofix resources ─────────────────────────────────
   const autofixScope = createMemo(() => ({
     range: effectiveRange(),
     agent: decodeURIComponent(params.agentName),
+    filters: filtersKey(),
   }));
   const [autofixStatsResult] = createResource(
     () => ({ scope: autofixScope(), _ping: analyticsPing() }),
-    async (p) => ({ scope: p.scope, data: await getAutofixStats(p.scope.range, p.scope.agent) }),
+    async (p) => ({
+      scope: p.scope,
+      data: await getAutofixStats(p.scope.range, p.scope.agent, labelFilters()),
+    }),
   );
   const currentAutofixStats = () => {
     const result = autofixStatsResult();
@@ -306,17 +348,19 @@ const Overview: Component = () => {
     () => ({
       range: effectiveRange(),
       agent: decodeURIComponent(params.agentName),
+      filters: filtersKey(),
       _ping: analyticsPing(),
     }),
-    (p) => getAutofixTimeseries(p.range, 'disposition', p.agent),
+    (p) => getAutofixTimeseries(p.range, 'disposition', p.agent, false, labelFilters()),
   );
   const [modelReliability] = createResource(
     () => ({
       range: effectiveRange(),
       agent: decodeURIComponent(params.agentName),
+      filters: filtersKey(),
       _ping: analyticsPing(),
     }),
-    (p) => getPerModelReliability(p.range, p.agent),
+    (p) => getPerModelReliability(p.range, p.agent, labelFilters()),
   );
 
   createEffect(() => {
@@ -422,6 +466,11 @@ const Overview: Component = () => {
       >
         <div class="header-controls">
           <Show when={showDashboard()}>
+            <LabelFilter
+              options={labelFilterOptionsFrom(labelSummaries())}
+              labelFilters={labelFilters()}
+              onChange={setLabelFilters}
+            />
             <Select
               value={range()}
               onChange={(v) => {

@@ -6,6 +6,18 @@ import { createSignal } from 'solid-js';
 // refetch and assert it does NOT flash the skeleton (unlike a range change).
 const pingBox = vi.hoisted(() => ({ read: (): number => 0, set: (_: number) => {} }));
 
+// URL search params of the page (the label filters live there).
+const searchBox = vi.hoisted(() => ({
+  params: {} as Record<string, string | undefined>,
+  set: (() => {}) as (patch: Record<string, string | undefined>) => void,
+}));
+const mockGetLabels = vi.hoisted(() => ({
+  fn: (() => Promise.resolve([])) as () => Promise<unknown>,
+}));
+vi.mock('../../src/services/api/labels.js', () => ({
+  getLabels: () => mockGetLabels.fn(),
+}));
+
 let mockAgentName = 'test-agent';
 let mockLocationState: any = null;
 const mockNavigate = vi.fn();
@@ -26,6 +38,10 @@ vi.mock('@solidjs/router', () => ({
   }),
   useLocation: () => ({ pathname: `/keys/${mockAgentName}`, state: mockLocationState }),
   useNavigate: () => mockNavigate,
+  useSearchParams: () => [
+    searchBox.params,
+    (patch: Record<string, string | undefined>) => searchBox.set(patch),
+  ],
   A: (props: any) => (
     <a href={props.href} class={props.class}>
       {props.children}
@@ -279,6 +295,9 @@ describe('Overview', () => {
     pingBox.set = setPing;
     mockIsRecentlyCreated.mockReturnValue(false);
     mockIsSetupPending.mockReturnValue(false);
+    searchBox.params = {};
+    searchBox.set = () => {};
+    mockGetLabels.fn = () => Promise.resolve([]);
     mockAgentName = 'test-agent';
     mockLocationState = null;
     const [agentName, setAgentName] = createSignal(mockAgentName);
@@ -472,7 +491,7 @@ describe('Overview', () => {
 
     agentNameBox.set('other-agent');
     await vi.waitFor(() => {
-      expect(mockGetOverview).toHaveBeenCalledWith('30d', 'other-agent', true);
+      expect(mockGetOverview).toHaveBeenCalledWith('30d', 'other-agent', true, {});
     });
     agentNameBox.set('test-agent');
     await vi.waitFor(() => {
@@ -666,7 +685,7 @@ describe('Overview', () => {
     render(() => <Overview />);
 
     await vi.waitFor(() => {
-      expect(mockPerProviderMessages).toHaveBeenCalledWith('test-agent', '30d');
+      expect(mockPerProviderMessages).toHaveBeenCalledWith('test-agent', '30d', {});
     });
     expect(mockPerProviderMessages).toHaveBeenCalledTimes(1);
     expect(mockPerProviderTokens).not.toHaveBeenCalled();
@@ -688,7 +707,7 @@ describe('Overview', () => {
     const stats = container.querySelectorAll('.chart-card__stat--clickable');
     fireEvent.click(stats[2]); // cost (Requests=0, Recovered=1, Cost=2, Token usage=3)
     await vi.waitFor(() => {
-      expect(mockPerProviderCosts).toHaveBeenCalledWith('test-agent', '30d');
+      expect(mockPerProviderCosts).toHaveBeenCalledWith('test-agent', '30d', {});
     });
   });
 
@@ -709,7 +728,7 @@ describe('Overview', () => {
     await vi.waitFor(() => {
       expect(screen.getAllByText('Success rate').length).toBeGreaterThan(0);
     });
-    expect(mockGetAutofixStats).toHaveBeenCalledWith('30d', 'test-agent');
+    expect(mockGetAutofixStats).toHaveBeenCalledWith('30d', 'test-agent', {});
     // Tab + KPI cards share the label; both surfaces are present.
     expect(screen.getAllByText('Recovered requests').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('Recovered by Autofix')).toBeDefined();
@@ -1112,7 +1131,7 @@ describe('Overview', () => {
       const { container } = render(() => <Overview />);
 
       await vi.waitFor(() => {
-        expect(mockGetOverview).toHaveBeenCalledWith('7d', 'test-agent', true);
+        expect(mockGetOverview).toHaveBeenCalledWith('7d', 'test-agent', true, {});
       });
       await vi.waitFor(() => {
         expect(localStorage.getItem('manifest_chart_range')).toBe('7d');
@@ -1365,5 +1384,61 @@ describe('Overview', () => {
     expect(mockNavigate).toHaveBeenCalledWith(
       expect.stringMatching(/^\/keys\/test-agent\/messages\?request=/),
     );
+  });
+
+  describe('label filter', () => {
+    it('sends the label filters of the URL with every call of the key overview', async () => {
+      searchBox.params = { 'label.team': 'growth' };
+      mockGetOverview.mockResolvedValue(overviewData);
+      render(() => <Overview />);
+
+      const filters = { team: 'growth' };
+      await vi.waitFor(() => {
+        expect(mockGetOverview).toHaveBeenCalledWith('30d', 'test-agent', true, filters);
+      });
+      await vi.waitFor(() => {
+        expect(mockPerProviderMessages).toHaveBeenCalledWith('test-agent', '30d', filters);
+      });
+      expect(mockGetAutofixStats).toHaveBeenCalledWith('30d', 'test-agent', filters);
+      await vi.waitFor(() => expect(screen.getByText('team: growth')).toBeDefined());
+    });
+
+    it('removes a filter chip by clearing its URL parameter', async () => {
+      searchBox.params = { 'label.team': 'growth' };
+      const setSearch = vi.fn();
+      searchBox.set = setSearch;
+      mockGetOverview.mockResolvedValue(overviewData);
+      render(() => <Overview />);
+
+      const remove = await vi.waitFor(() =>
+        screen.getByLabelText('Remove the filter team: growth'),
+      );
+      fireEvent.click(remove);
+      expect(setSearch).toHaveBeenCalledWith({ 'label.team': undefined });
+    });
+
+    it('offers the names of GET /labels and survives a failed label list', async () => {
+      mockGetLabels.fn = () => Promise.reject(new Error('boom'));
+      mockGetOverview.mockResolvedValue(overviewData);
+      const { container } = render(() => <Overview />);
+
+      await vi.waitFor(() => {
+        expect(container.querySelector('[data-testid="label-filter"]')).not.toBeNull();
+      });
+      expect(container.querySelector('.label-filter__picker')).toBeNull();
+    });
+
+    it('shows the name picker when the account uses labels', async () => {
+      mockGetLabels.fn = () =>
+        Promise.resolve([
+          { name: 'team', value_count: 1, values: [{ value: 'growth', key_count: 1 }] },
+        ]);
+      mockGetOverview.mockResolvedValue(overviewData);
+      const { container } = render(() => <Overview />);
+
+      await vi.waitFor(() => {
+        expect(container.querySelector('.label-filter__picker')).not.toBeNull();
+      });
+    });
   });
 });

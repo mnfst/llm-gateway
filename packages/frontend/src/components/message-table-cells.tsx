@@ -21,6 +21,7 @@ import { providerIcon, customProviderLogo } from './ProviderIcon.jsx';
 import { authBadgeFor, authLabel } from './AuthBadge.js';
 import { platformIcon, isSuccessStatus } from 'manifest-shared';
 import { isPlanRequestLimitMessage } from '../services/message-error-taxonomy.js';
+import { LabelChips } from './LabelChip.jsx';
 
 const MONO = 'font-family: var(--font-mono);';
 const MONO_XS =
@@ -93,6 +94,7 @@ const HEADER_LABELS: Record<MessageColumnKey, string> = {
   attempts: 'Attempts',
   selfheal: 'Recovery attempts',
   agent: 'Key',
+  labels: 'Labels',
 };
 
 const TOOLTIP_TEXT: Partial<Record<MessageColumnKey, string>> = {
@@ -338,6 +340,16 @@ export function AgentCell(
   );
 }
 
+export function LabelsCell(item: MessageRow): JSX.Element {
+  return (
+    <td class="msg-labels-cell">
+      <Show when={Object.keys(item.labels ?? {}).length > 0} fallback={'\u2014'}>
+        <LabelChips labels={item.labels} />
+      </Show>
+    </td>
+  );
+}
+
 export function AttemptsCell(item: MessageRow): JSX.Element {
   return <td style={MONO_XS}>{item.attempt_count ?? 1}</td>;
 }
@@ -516,5 +528,7 @@ export function renderCell(
       return SelfHealCell(item);
     case 'agent':
       return AgentCell(item, ctx.agentPlatformLookup);
+    case 'labels':
+      return LabelsCell(item);
   }
 }

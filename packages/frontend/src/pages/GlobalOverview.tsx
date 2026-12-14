@@ -44,7 +44,17 @@ import Sparkline from '../components/Sparkline.jsx';
 import FilterSelect from '../components/FilterSelect.jsx';
 import Select from '../components/Select.jsx';
 import { authLabel, authBadgeFor } from '../components/AuthBadge.jsx';
-import { platformIcon } from 'manifest-shared';
+import { NO_LABEL_SERIES_KEY, platformIcon, type Labels } from 'manifest-shared';
+import LabelFilter, { labelFilterOptionsFrom } from '../components/LabelFilter.jsx';
+import { LabelChips } from '../components/LabelChip.jsx';
+import { getLabels } from '../services/api/labels.js';
+import {
+  NO_LABEL_COLOR,
+  labelFilterSearchPatch,
+  labelFiltersKey,
+  labelSeriesDisplayName,
+  readLabelFilters,
+} from '../services/label-filters.js';
 import GlobalOverviewSkeleton from '../components/GlobalOverviewSkeleton.jsx';
 import MessageTable from '../components/MessageTable.jsx';
 import {
@@ -125,6 +135,7 @@ interface AgentRow {
   display_name: string;
   agent_category: string | null;
   agent_platform: string | null;
+  labels?: Labels;
   message_count: number;
   total_tokens: number;
   sparkline: number[];
@@ -141,6 +152,8 @@ const PRO_DASHBOARD_RANGES = new Set(['30d', '90d', '365d']);
 
 const RANGE_STORAGE_KEY = 'manifest_global_range';
 const GROUP_STORAGE_KEY = 'manifest_global_group';
+/** A label grouping is stored as `label:<name>`. */
+const LABEL_GROUP_PREFIX = 'label:';
 
 function loadRange(): string {
   try {
@@ -169,7 +182,7 @@ const PanelRowsSkeleton = () => (
 
 const GlobalOverview: Component = () => {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const session = authClient.useSession();
   const isUpgraded = searchParams.upgraded === '1';
   if (isUpgraded) {
@@ -210,6 +223,7 @@ const GlobalOverview: Component = () => {
     try {
       const v = localStorage.getItem(GROUP_STORAGE_KEY);
       if (v === 'status' || v === 'provider' || v === 'agent') return v;
+      if (v?.startsWith(LABEL_GROUP_PREFIX) && v.length > LABEL_GROUP_PREFIX.length) return v;
     } catch {
       /* ignore */
     }
@@ -223,6 +237,38 @@ const GlobalOverview: Component = () => {
     } catch {
       /* ignore */
     }
+  };
+
+  // ── Labels: the filter in the URL, the names for the group-by ────────
+  const labelFilters = createMemo<Labels>(() => readLabelFilters({ ...searchParams }));
+  const filtersKey = () => labelFiltersKey(labelFilters());
+  const setLabelFilters = (next: Labels) =>
+    setSearchParams(labelFilterSearchPatch(labelFilters(), next));
+  const [labelSummaries] = createResource(
+    () => ({ _agentPing: agentPing(), _analyticsPing: analyticsPing() }),
+    async () => {
+      try {
+        const summaries = await getLabels();
+        return Array.isArray(summaries) ? summaries : null;
+      } catch {
+        return null;
+      }
+    },
+  );
+  const labelNames = () => (labelSummaries() ?? []).map((summary) => summary.name);
+  // A stored label grouping whose name the account no longer uses (or a label
+  // list that failed to load) falls back to "By key".
+  const effectiveGroup = () => {
+    const group = groupBy();
+    if (!group.startsWith(LABEL_GROUP_PREFIX)) return group;
+    const summaries = labelSummaries();
+    if (summaries === undefined) return labelSummaries.loading ? group : 'agent';
+    if (summaries === null) return 'agent';
+    return labelNames().includes(group.slice(LABEL_GROUP_PREFIX.length)) ? group : 'agent';
+  };
+  const groupLabelName = () => {
+    const group = effectiveGroup();
+    return group.startsWith(LABEL_GROUP_PREFIX) ? group.slice(LABEL_GROUP_PREFIX.length) : null;
   };
 
   // ── Chart view state ─────────────────────────────────────────────────
@@ -247,10 +293,10 @@ const GlobalOverview: Component = () => {
 
   // ── Data resources (5 parallel) ──────────────────────────────────────
   const [overviewResult] = createResource(
-    () => ({ range: effectiveChartRange(), _ping: analyticsPing() }),
+    () => ({ range: effectiveChartRange(), filters: filtersKey(), _ping: analyticsPing() }),
     async (p) => ({
       range: p.range,
-      data: (await getOverview(p.range, undefined, true)) as OverviewResponse,
+      data: (await getOverview(p.range, undefined, true, labelFilters())) as OverviewResponse,
     }),
   );
   const overview = () => overviewResult()?.data;
@@ -268,27 +314,28 @@ const GlobalOverview: Component = () => {
   // feed; Model usage is an aggregate and refreshes at the analytics cadence.
   // Each keeps the range it was loaded for, so a range change shows the
   // panel's skeleton instead of the previous range's rows.
+  const panelScope = () => `${effectiveChartRange()}|${filtersKey()}`;
   const [recentRequestsResult] = createResource(
-    () => ({ range: effectiveChartRange(), _ping: messagePing() }),
+    () => ({ range: effectiveChartRange(), scope: panelScope(), _ping: messagePing() }),
     async (p) => ({
-      range: p.range,
-      data: ((await getRecentRequests(p.range)) as { items: MessageRow[] }).items,
+      scope: p.scope,
+      data: ((await getRecentRequests(p.range, labelFilters())) as { items: MessageRow[] }).items,
     }),
   );
   const recentRequests = () => {
     const result = recentRequestsResult();
-    return result?.range === effectiveChartRange() ? result.data : undefined;
+    return result?.scope === panelScope() ? result.data : undefined;
   };
   const [modelUsageResult] = createResource(
-    () => ({ range: effectiveChartRange(), _ping: analyticsPing() }),
+    () => ({ range: effectiveChartRange(), scope: panelScope(), _ping: analyticsPing() }),
     async (p) => ({
-      range: p.range,
-      data: (await getModelUsage(p.range)) as CostByModelRow[],
+      scope: p.scope,
+      data: (await getModelUsage(p.range, undefined, labelFilters())) as CostByModelRow[],
     }),
   );
   const modelUsage = () => {
     const result = modelUsageResult();
-    return result?.range === effectiveChartRange() ? result.data : undefined;
+    return result?.scope === panelScope() ? result.data : undefined;
   };
   const rangeChanging = () => overviewResult.loading && loadedRange() !== effectiveChartRange();
 
@@ -335,10 +382,16 @@ const GlobalOverview: Component = () => {
   );
 
   // ── Autofix resources ─────────────────────────────────
-  const autofixScope = createMemo(() => ({ range: effectiveChartRange() }));
+  const autofixScope = createMemo(() => ({
+    range: effectiveChartRange(),
+    filters: filtersKey(),
+  }));
   const [autofixStatsResult] = createResource(
     () => ({ scope: autofixScope(), _ping: analyticsPing() }),
-    async (p) => ({ scope: p.scope, data: await getAutofixStats(p.scope.range) }),
+    async (p) => ({
+      scope: p.scope,
+      data: await getAutofixStats(p.scope.range, undefined, labelFilters()),
+    }),
   );
   const autofixStats = () => {
     const result = autofixStatsResult();
@@ -348,8 +401,8 @@ const GlobalOverview: Component = () => {
   // Disposition timeseries: feeds the "By request status" chart view AND the
   // Self-healed requests tab (recovered subset: healed + fallback series).
   const [requestStatusTs] = createResource(
-    () => ({ range: effectiveChartRange(), _ping: analyticsPing() }),
-    (p) => getAutofixTimeseries(p.range, 'disposition'),
+    () => ({ range: effectiveChartRange(), filters: filtersKey(), _ping: analyticsPing() }),
+    (p) => getAutofixTimeseries(p.range, 'disposition', undefined, false, labelFilters()),
   );
   const selfHealedTs = () => {
     const ts = requestStatusTs();
@@ -370,8 +423,8 @@ const GlobalOverview: Component = () => {
   // Key table usage, driven by the page range selector (the workspace
   // agents endpoint is a fixed window; this table must follow the filter).
   const [harnessUsage] = createResource(
-    () => ({ range: effectiveChartRange(), _ping: analyticsPing() }),
-    (p) => getOverviewAgentUsage(p.range) as Promise<UsageTSResult>,
+    () => ({ range: effectiveChartRange(), filters: filtersKey(), _ping: analyticsPing() }),
+    (p) => getOverviewAgentUsage(p.range, labelFilters()) as Promise<UsageTSResult>,
   );
   const harnessUsageFor = (agentName: string) => {
     const ts = harnessUsage()?.tokenUsage;
@@ -387,18 +440,18 @@ const GlobalOverview: Component = () => {
   };
 
   const [agentReliability] = createResource(
-    () => ({ range: effectiveChartRange(), _ping: analyticsPing() }),
-    (p) => getPerAgentReliability(p.range),
+    () => ({ range: effectiveChartRange(), filters: filtersKey(), _ping: analyticsPing() }),
+    (p) => getPerAgentReliability(p.range, labelFilters()),
   );
 
   const [providerReliability] = createResource(
-    () => ({ range: effectiveChartRange(), _ping: analyticsPing() }),
-    (p) => getPerProviderReliability(p.range),
+    () => ({ range: effectiveChartRange(), filters: filtersKey(), _ping: analyticsPing() }),
+    (p) => getPerProviderReliability(p.range, undefined, labelFilters()),
   );
 
   const [modelReliability] = createResource(
-    () => ({ range: effectiveChartRange(), _ping: analyticsPing() }),
-    (p) => getPerModelReliability(p.range),
+    () => ({ range: effectiveChartRange(), filters: filtersKey(), _ping: analyticsPing() }),
+    (p) => getPerModelReliability(p.range, undefined, labelFilters()),
   );
 
   // Shimmer the usage cells until the first usage load resolves; SSE refetches
@@ -416,12 +469,24 @@ const GlobalOverview: Component = () => {
   type TSResult = { agents: string[]; timeseries: Array<Record<string, number | string>> };
   type UsageTSResult = { tokenUsage: TSResult; messageUsage: TSResult; costUsage: TSResult };
   const usageFetcher = (range: string, group: string): Promise<UsageTSResult> => {
-    if (group === 'provider') return getOverviewProviderUsage(range) as Promise<UsageTSResult>;
-    return getOverviewAgentUsage(range) as Promise<UsageTSResult>;
+    const filters = labelFilters();
+    if (group === 'provider') {
+      return getOverviewProviderUsage(range, filters) as Promise<UsageTSResult>;
+    }
+    if (group.startsWith(LABEL_GROUP_PREFIX)) {
+      const name = group.slice(LABEL_GROUP_PREFIX.length);
+      return getOverviewAgentUsage(range, filters, `label.${name}`) as Promise<UsageTSResult>;
+    }
+    return getOverviewAgentUsage(range, filters) as Promise<UsageTSResult>;
   };
 
   const [usageTimeseries] = createResource(
-    () => ({ range: effectiveChartRange(), group: groupBy(), _ping: analyticsPing() }),
+    () => ({
+      range: effectiveChartRange(),
+      group: effectiveGroup(),
+      filters: filtersKey(),
+      _ping: analyticsPing(),
+    }),
     (p) => usageFetcher(p.range, p.group),
   );
 
@@ -430,6 +495,7 @@ const GlobalOverview: Component = () => {
   // tooltip read like every other provider. Reactive to customProviderData,
   // so names fill in once that resource resolves.
   const displaySeriesName = (key: string) => {
+    if (key === NO_LABEL_SERIES_KEY) return labelSeriesDisplayName(key);
     const name = key.startsWith('custom:')
       ? (providers()?.find((g) => g.provider === key)?.display_name ?? null)
       : null;
@@ -438,7 +504,9 @@ const GlobalOverview: Component = () => {
     return name && name !== 'hour' && name !== 'date' ? name : key;
   };
   const remapCustomSeries = (raw: TSResult | undefined): TSResult | undefined => {
-    if (!raw || !raw.agents.some((a) => a.startsWith('custom:'))) return raw;
+    if (!raw || !raw.agents.some((a) => a.startsWith('custom:') || a === NO_LABEL_SERIES_KEY)) {
+      return raw;
+    }
     return {
       agents: raw.agents.map(displaySeriesName),
       timeseries: raw.timeseries.map((row) =>
@@ -456,7 +524,7 @@ const GlobalOverview: Component = () => {
   // would carry key names into provider mode (and vice versa), filtering
   // out every series and blanking the chart. A per-grouping key keeps each
   // mode's selection independent.
-  const storageKey = () => `global-agent-filter:${groupBy()}`;
+  const storageKey = () => `global-agent-filter:${effectiveGroup()}`;
   const loadSavedAgents = (key: string): Set<string> => {
     try {
       const saved = sessionStorage.getItem(key);
@@ -473,7 +541,7 @@ const GlobalOverview: Component = () => {
   // (defaulting to "all selected" when none was saved for it).
   createEffect(
     on(
-      () => groupBy(),
+      () => effectiveGroup(),
       () => setSelectedAgents(loadSavedAgents(storageKey())),
       { defer: true },
     ),
@@ -491,6 +559,9 @@ const GlobalOverview: Component = () => {
     const list = allAgents();
     for (let i = 0; i < list.length; i++) {
       map[list[i]!] = AGENT_COLORS[i % AGENT_COLORS.length]!;
+    }
+    if (groupLabelName() !== null && list.includes(labelSeriesDisplayName(NO_LABEL_SERIES_KEY))) {
+      map[labelSeriesDisplayName(NO_LABEL_SERIES_KEY)] = NO_LABEL_COLOR;
     }
     return map;
   });
@@ -631,7 +702,12 @@ const GlobalOverview: Component = () => {
           <p class="page-header__subtitle">All your keys and providers</p>
         </div>
         <Show when={!hasNoAgents() || !hasNoProviders()}>
-          <div style="display: flex; align-items: center; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end;">
+            <LabelFilter
+              options={labelFilterOptionsFrom(labelSummaries())}
+              labelFilters={labelFilters()}
+              onChange={setLabelFilters}
+            />
             <Select value={chartRange()} onChange={setChartRange} options={rangeOptions()} />
           </div>
         </Show>
@@ -720,8 +796,30 @@ const GlobalOverview: Component = () => {
           // A request can touch several providers, so the Requests tab only
           // groups by status or key; usage tabs (tokens/cost) only group
           // by provider or key. One stored groupBy, coerced per tab.
-          const requestsGroup = () => (groupBy() === 'agent' ? 'agent' : 'status');
-          const usageGroup = () => (groupBy() === 'provider' ? 'provider' : 'agent');
+          const requestsGroup = () => {
+            const group = effectiveGroup();
+            return group === 'agent' || group.startsWith(LABEL_GROUP_PREFIX) ? group : 'status';
+          };
+          const usageGroup = () => {
+            const group = effectiveGroup();
+            return group === 'provider' || group.startsWith(LABEL_GROUP_PREFIX) ? group : 'agent';
+          };
+          const labelGroupButtons = () => (
+            <For each={labelNames()}>
+              {(name) => (
+                <button
+                  class="chart-card__filter-btn"
+                  classList={{
+                    'chart-card__filter-btn--active':
+                      effectiveGroup() === `${LABEL_GROUP_PREFIX}${name}`,
+                  }}
+                  onClick={() => setGroupBy(`${LABEL_GROUP_PREFIX}${name}`)}
+                >
+                  By {name}
+                </button>
+              )}
+            </For>
+          );
           return (
             <UnifiedChartCard
               activeTab={chartView()}
@@ -749,7 +847,7 @@ const GlobalOverview: Component = () => {
               range={effectiveChartRange()}
               requestStatusTimeseries={requestsGroup() === 'status' ? requestStatusTs() : undefined}
               agentRequestTimeseries={
-                requestsGroup() === 'agent'
+                requestsGroup() !== 'status'
                   ? (filteredAgentMessageTimeseries() ?? undefined)
                   : undefined
               }
@@ -775,6 +873,7 @@ const GlobalOverview: Component = () => {
                     >
                       By key
                     </button>
+                    {labelGroupButtons()}
                   </Show>
                   <Show when={chartView() !== 'requests'}>
                     <button
@@ -793,11 +892,18 @@ const GlobalOverview: Component = () => {
                     >
                       By key
                     </button>
+                    {labelGroupButtons()}
                   </Show>
-                  <Show when={chartView() !== 'requests' || requestsGroup() === 'agent'}>
+                  <Show when={chartView() !== 'requests' || requestsGroup() !== 'status'}>
                     <div style="min-width: 140px;">
                       <FilterSelect
-                        noun={groupBy() === 'provider' ? 'providers' : 'keys'}
+                        noun={
+                          groupLabelName() !== null
+                            ? 'values'
+                            : effectiveGroup() === 'provider'
+                              ? 'providers'
+                              : 'keys'
+                        }
                         items={allAgents()}
                         selected={effectiveSelected()}
                         colorMap={agentColorMap()}
@@ -1185,6 +1291,7 @@ const GlobalOverview: Component = () => {
               <thead>
                 <tr>
                   <th>Key</th>
+                  <th>Labels</th>
                   <th>Usage</th>
                   <th class="rel-col">
                     Total requests
@@ -1222,6 +1329,9 @@ const GlobalOverview: Component = () => {
                               {agent.display_name || agent.agent_name}
                             </span>
                           </div>
+                        </td>
+                        <td class="workspace-table__labels">
+                          <LabelChips labels={agent.labels} />
                         </td>
                         <td>
                           {(() => {
@@ -1306,7 +1416,7 @@ const GlobalOverview: Component = () => {
                 <Show when={agentList().length === 0}>
                   <tr>
                     <td
-                      colspan="5"
+                      colspan="6"
                       style="text-align: center; color: hsl(var(--muted-foreground)); padding: 24px 0;"
                     >
                       No keys yet

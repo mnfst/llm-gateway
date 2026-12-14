@@ -144,3 +144,58 @@
   margin-top: 0;
   margin-bottom: 2px;
 }
+
+/* Requests log: the Labels column */
+.msg-labels-cell {
+  max-width: 280px;
+  font-size: var(--font-size-xs);
+}
+
+/* Label filter (Overview, key Overview, Requests): pick a name, then a value */
+.label-filter {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-sm);
+}
+
+.label-filter__picker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-xs);
+}
+
+.label-filter__select {
+  min-width: 140px;
+}
+
+.label-filter__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 2px;
+}
+
+.label-filter__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+}
+
+.label-filter__remove:hover {
+  color: hsl(var(--foreground));
+  background: hsl(var(--muted) / 0.6);
+}
+
+/* Request drawer header: the request's labels under the key name */
+.request-drawer__labels {
+  margin-top: var(--gap-xs);
+}

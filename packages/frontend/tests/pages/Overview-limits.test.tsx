@@ -6,6 +6,7 @@ vi.mock('@solidjs/router', () => ({
   useParams: () => ({ agentName: mockAgentName }),
   useLocation: () => ({ pathname: `/keys/${mockAgentName}`, state: null }),
   useNavigate: () => vi.fn(),
+  useSearchParams: () => [{}, vi.fn()],
   A: (props: any) => (
     <a href={props.href} class={props.class}>
       {props.children}

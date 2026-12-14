@@ -28,6 +28,10 @@ vi.mock('@solidjs/router', () => ({
       get model() {
         return mockSearchModelAccessor ? mockSearchModelAccessor() : mockSearchParams.model;
       },
+      // The label filters (label.<name>=<value>) the URL carries.
+      ...Object.fromEntries(
+        Object.entries(mockSearchParams).filter(([key]) => key.startsWith('label.')),
+      ),
     },
     mockSetSearchParams,
   ],
@@ -1750,6 +1754,7 @@ describe('MessageLog', () => {
       await vi.waitFor(() => {
         expect(mockGetMessageFilterOptions).toHaveBeenCalledWith(
           expect.objectContaining({ agent_name: 'agent-alpha' }),
+          {},
         );
         const tierSelect = selectWithOption(container, 'All tiers');
         expect(tierSelect.textContent).toContain('Premium');
@@ -2187,6 +2192,76 @@ describe('MessageLog', () => {
         expect(drawer.getAttribute('data-message-id')).toBe('msg-deeplink-1');
       });
       mockSearchParams = {};
+    });
+  });
+
+  describe('label filter', () => {
+    it('sends the label filters of the URL to the log and its filter options', async () => {
+      mockSearchParams = { 'label.project': 'mobile-app' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+
+      await vi.waitFor(() => {
+        expect(mockGetMessages).toHaveBeenCalledWith(
+          expect.objectContaining({ 'label.project': 'mobile-app' }),
+        );
+      });
+      expect(mockGetMessageFilterOptions).toHaveBeenCalledWith(expect.any(Object), {
+        project: 'mobile-app',
+      });
+      await vi.waitFor(() => expect(screen.getByText('project: mobile-app')).toBeDefined());
+    });
+
+    it('adds a filter from the label names and values seen in range', async () => {
+      mockGetMessageFilterOptions.mockResolvedValue({
+        providers: [],
+        labels: [{ name: 'project', values: ['mobile-app', 'website'] }],
+      });
+      mockGetMessages.mockResolvedValue(messagesData);
+      const { container } = render(() => <MessageLog />);
+
+      const nameSelect = await vi.waitFor(() => {
+        const select = container.querySelector('[data-testid="label-filter"] select');
+        expect(select).not.toBeNull();
+        return select as HTMLSelectElement;
+      });
+      fireEvent.change(nameSelect, { target: { value: 'project' } });
+      const valueSelect = await vi.waitFor(() => {
+        const selects = container.querySelectorAll('[data-testid="label-filter"] select');
+        expect(selects.length).toBe(2);
+        return selects[1] as HTMLSelectElement;
+      });
+      fireEvent.change(valueSelect, { target: { value: 'website' } });
+      expect(mockSetSearchParams).toHaveBeenCalledWith(
+        { 'label.project': 'website' },
+        { replace: true },
+      );
+    });
+
+    it('clears the label filters with the other filters', async () => {
+      mockSearchParams = { 'label.project': 'mobile-app' };
+      mockGetMessages.mockResolvedValue({ ...messagesData, items: [], total_count: 0 });
+      render(() => <MessageLog />);
+
+      const clear = await vi.waitFor(() => screen.getByText('Clear filters'));
+      fireEvent.click(clear);
+      expect(mockSetSearchParams).toHaveBeenCalledWith(
+        { 'label.project': undefined },
+        { replace: true },
+      );
+    });
+
+    it('shows a Labels column after the Key column in the global view', async () => {
+      mockAgentName = '';
+      mockGetMessages.mockResolvedValue({
+        ...messagesData,
+        items: [{ ...messagesData.items[0], labels: { team: 'growth', project: 'website' } }],
+      });
+      const { container } = render(() => <MessageLog />);
+
+      await vi.waitFor(() => expect(container.textContent).toContain('project: website'));
+      const headers = [...container.querySelectorAll('th')].map((th) => th.textContent);
+      expect(headers.indexOf('Labels')).toBe(headers.indexOf('Key') + 1);
     });
   });
 });

@@ -194,6 +194,37 @@ describe('RequestDrawer', () => {
     expect(container.querySelector('.drawer-kv:nth-child(2)')?.textContent).toContain(type);
   });
 
+  it('shows the key name and its labels in the header', async () => {
+    mockGetMessageDetails.mockResolvedValue({
+      message: { ...fullMessage, agent_name: 'support-bot', labels: { team: 'growth' } },
+    });
+    render(() => <RequestDrawer messageId="request-1234567890" onClose={vi.fn()} />);
+
+    const row = await waitFor(() => screen.getByTestId('drawer-labels'));
+    expect(row.textContent).toContain('Key support-bot');
+    expect(row.querySelector('.label-chip')?.textContent).toBe('team: growth');
+  });
+
+  it('shows the labels without a key name when the request has none', async () => {
+    mockGetMessageDetails.mockResolvedValue({
+      message: { ...fullMessage, agent_name: null, labels: { team: 'growth' } },
+    });
+    render(() => <RequestDrawer messageId="request-1234567890" onClose={vi.fn()} />);
+
+    const row = await waitFor(() => screen.getByTestId('drawer-labels'));
+    expect(row.textContent).not.toContain('Key');
+  });
+
+  it('leaves the labels row out when the request has no key name and no label', async () => {
+    mockGetMessageDetails.mockResolvedValue({
+      message: { ...fullMessage, agent_name: null, labels: {} },
+    });
+    render(() => <RequestDrawer messageId="request-1234567890" onClose={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByText('Request request-1234')).toBeDefined());
+    expect(screen.queryByTestId('drawer-labels')).toBeNull();
+  });
+
   it('treats a present empty attempts array as an authoritative zero-attempt request', async () => {
     mockGetMessageDetails.mockResolvedValue({
       message: {
