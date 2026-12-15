@@ -112,3 +112,38 @@ export function platformIcon(
   if (!Object.hasOwn(PLATFORM_ICONS, platform)) return undefined;
   return PLATFORM_ICONS[platform as AgentPlatform];
 }
+
+/**
+ * The label a key gets when a tool is picked for it (C11): `tool: <platform>`.
+ * Spec 01 turns the former required "type" into this label.
+ */
+export const TOOL_LABEL_NAME = 'tool';
+
+/**
+ * A key's labels with the tool label of `platform`. Without a platform the
+ * labels are returned as they are. A label map that already names a tool keeps
+ * it unless `replace` is set: a create keeps the tool the caller typed, and a
+ * tool change on an existing key moves the label to the new tool.
+ */
+export function withToolLabel(
+  labels: Readonly<Record<string, string>>,
+  platform: string | null | undefined,
+  replace = false,
+): Record<string, string> {
+  if (!platform) return { ...labels };
+  if (!replace && Object.hasOwn(labels, TOOL_LABEL_NAME)) return { ...labels };
+  return { ...labels, [TOOL_LABEL_NAME]: platform };
+}
+
+/**
+ * The category a tool belongs to, for keys that pick a tool without a
+ * category: the first category that lists it. cURL sits in no category list
+ * and is a toolkit, so it reads as an app SDK. Unknown values return null.
+ */
+export function categoryForPlatform(platform: string | null | undefined): AgentCategory | null {
+  if (!platform || !AGENT_PLATFORM_SET.has(platform)) return null;
+  for (const category of AGENT_CATEGORIES) {
+    if ((PLATFORMS_BY_CATEGORY[category] as readonly string[]).includes(platform)) return category;
+  }
+  return 'app';
+}
