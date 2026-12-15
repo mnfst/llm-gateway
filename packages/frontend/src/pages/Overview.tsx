@@ -515,55 +515,35 @@ const Overview: Component = () => {
       </div>
 
       <Show
-        when={guard.problem() === null}
-        fallback={<LabelFilterProblem message={guard.problem()!} onClear={clearLabelFilters} />}
+        when={
+          guard.problem() !== null ||
+          ((data() !== undefined || !overviewResult.loading) && !scopeChanging())
+        }
+        fallback={<OverviewSkeleton />}
       >
         <Show
-          when={(data() !== undefined || !overviewResult.loading) && !scopeChanging()}
-          fallback={<OverviewSkeleton />}
+          when={guard.problem() === null && !overviewResult.error}
+          fallback={
+            guard.problem() !== null ? (
+              <LabelFilterProblem message={guard.problem()!} onClear={clearLabelFilters} />
+            ) : (
+              <ErrorState error={overviewResult.error} onRetry={refetch} />
+            )
+          }
         >
-          <Show
-            when={!overviewResult.error}
-            fallback={<ErrorState error={overviewResult.error} onRetry={refetch} />}
-          >
-            <Show when={showEmptyState()}>
-              <Show
-                when={setupCompleted()}
-                fallback={
-                  <div class="empty-state">
-                    <div class="empty-state__title">No activity yet</div>
-                    <p>Set up your key and send a message. Usage data shows up here.</p>
-                    <button
-                      class="btn btn--primary btn--sm"
-                      style="margin-top: var(--gap-md);"
-                      onClick={() => setSetupOpen(true)}
-                    >
-                      Connect a tool
-                    </button>
-                    <div class="empty-state__img-wrapper">
-                      <img
-                        src="/example-overview.svg"
-                        alt="Example dashboard overview showing cost and token charts"
-                        class="empty-state__img"
-                        loading="lazy"
-                      />
-                    </div>
-                  </div>
-                }
-              >
+          <Show when={showEmptyState()}>
+            <Show
+              when={setupCompleted()}
+              fallback={
                 <div class="empty-state">
                   <div class="empty-state__title">No activity yet</div>
-                  <p>Connect a provider to start routing LLM calls.</p>
+                  <p>Set up your key and send a message. Usage data shows up here.</p>
                   <button
                     class="btn btn--primary btn--sm"
                     style="margin-top: var(--gap-md);"
-                    onClick={() =>
-                      navigate(`/keys/${encodeURIComponent(params.agentName)}/routing`, {
-                        state: { openProviders: true },
-                      })
-                    }
+                    onClick={() => setSetupOpen(true)}
                   >
-                    Connect provider
+                    Connect a tool
                   </button>
                   <div class="empty-state__img-wrapper">
                     <img
@@ -574,122 +554,145 @@ const Overview: Component = () => {
                     />
                   </div>
                 </div>
-              </Show>
+              }
+            >
+              <div class="empty-state">
+                <div class="empty-state__title">No activity yet</div>
+                <p>Connect a provider to start routing LLM calls.</p>
+                <button
+                  class="btn btn--primary btn--sm"
+                  style="margin-top: var(--gap-md);"
+                  onClick={() =>
+                    navigate(`/keys/${encodeURIComponent(params.agentName)}/routing`, {
+                      state: { openProviders: true },
+                    })
+                  }
+                >
+                  Connect provider
+                </button>
+                <div class="empty-state__img-wrapper">
+                  <img
+                    src="/example-overview.svg"
+                    alt="Example dashboard overview showing cost and token charts"
+                    class="empty-state__img"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
             </Show>
-            <Show when={showDashboard()}>
-              {(_summary) => {
-                const d = () => data() as OverviewData;
-                return (
-                  <>
-                    <Show when={d().has_data === false}>
-                      <div class="waiting-banner">
-                        <i class="bxd bx-florist" />
-                        <p>
-                          No activity yet. Your dashboard updates seconds after the first LLM call.
-                        </p>
-                      </div>
-                    </Show>
-                    <AutofixKpiCards
-                      stats={currentAutofixStats()}
-                      agentName={decodeURIComponent(params.agentName)}
-                      range={effectiveRange()}
-                    />
-                    {(() => {
-                      return (
-                        <UnifiedChartCard
-                          activeTab={activeView()}
-                          onTabChange={setActiveView}
-                          requestsValue={d().summary?.messages?.value ?? 0}
-                          requestsTrendPct={d().summary?.messages?.trend_pct ?? 0}
-                          selfHealedValue={
-                            (currentAutofixStats()?.autofix_saves.value ?? 0) +
-                            (currentAutofixStats()?.fallback_saves?.value ?? 0)
-                          }
-                          selfHealedTrendPct={(() => {
-                            const s = currentAutofixStats();
-                            if (!s) return 0;
-                            const cur = s.autofix_saves.value + (s.fallback_saves?.value ?? 0);
-                            const prev =
-                              s.autofix_saves.previous + (s.fallback_saves?.previous ?? 0);
-                            if (prev === 0) return 0;
-                            return Math.max(
-                              -999,
-                              Math.min(999, Math.round(((cur - prev) / prev) * 100)),
-                            );
-                          })()}
-                          selfHealedTimeseries={selfHealedTs()}
-                          costValue={d().summary?.cost_today?.value ?? 0}
-                          costTrendPct={d().summary?.cost_today?.trend_pct ?? 0}
-                          costInfoTooltip="Actual API key costs only. Subscription usage is not included."
-                          tokensValue={d().summary?.tokens_today?.value ?? 0}
-                          tokensTrendPct={d().summary?.tokens_today?.trend_pct ?? 0}
-                          range={effectiveRange()}
-                          requestStatusTimeseries={statusTimeseries()}
-                          agentTimeseries={filteredTokenTs() ?? undefined}
-                          agentCostTimeseries={filteredCostTs() ?? undefined}
-                          colorMap={providerColorMap()}
-                          seriesFilters={
-                            <Show when={activeView() !== 'requests' && allProviders().length > 1}>
-                              <FilterSelect
-                                noun="providers"
-                                items={allProviders()}
-                                selected={effectiveSelected()}
-                                colorMap={providerColorMap()}
-                                displayName={providerDisplayName}
-                                onToggle={toggleProvider}
-                                onSelectAll={() => setAllProviders(true)}
-                                onUnselectAll={() => setAllProviders(false)}
-                              />
-                            </Show>
-                          }
-                        />
-                      );
-                    })()}
-
-                    {/* "Error classes by frequency" stays unmounted until the
-                      backend has real error_class data (preservation spec). */}
-
-                    {/* Recent Requests */}
-                    <div class="panel">
-                      <div
-                        class="panel__title"
-                        style="display: flex; justify-content: space-between; align-items: center;"
-                      >
-                        Recent Requests
-                        <A href={`/keys/${params.agentName}/messages`} class="view-more-link">
-                          View more
-                        </A>
-                      </div>
-                      <MessageTable
-                        items={
-                          overviewDetails()?.recent_activity?.slice(0, 5) ??
-                          d().recent_activity?.slice(0, 5) ??
-                          []
+          </Show>
+          <Show when={showDashboard()}>
+            {(_summary) => {
+              const d = () => data() as OverviewData;
+              return (
+                <>
+                  <Show when={d().has_data === false}>
+                    <div class="waiting-banner">
+                      <i class="bxd bx-florist" />
+                      <p>
+                        No activity yet. Your dashboard updates seconds after the first LLM call.
+                      </p>
+                    </div>
+                  </Show>
+                  <AutofixKpiCards
+                    stats={currentAutofixStats()}
+                    agentName={decodeURIComponent(params.agentName)}
+                    range={effectiveRange()}
+                  />
+                  {(() => {
+                    return (
+                      <UnifiedChartCard
+                        activeTab={activeView()}
+                        onTabChange={setActiveView}
+                        requestsValue={d().summary?.messages?.value ?? 0}
+                        requestsTrendPct={d().summary?.messages?.trend_pct ?? 0}
+                        selfHealedValue={
+                          (currentAutofixStats()?.autofix_saves.value ?? 0) +
+                          (currentAutofixStats()?.fallback_saves?.value ?? 0)
                         }
-                        columns={columns()}
-                        agentName={params.agentName}
-                        customProviderName={() => undefined}
-                        // No inline accordion here: a click lands on the Requests
-                        // page with the request opened in the side panel.
-                        // (`expandable` keeps the rows clickable; `onRowSelect`
-                        // switches them to drawer mode, which we point at the
-                        // Requests page.)
-                        expandable
-                        onRowSelect={(id) =>
-                          navigate(`/keys/${params.agentName}/messages?request=${id}`)
+                        selfHealedTrendPct={(() => {
+                          const s = currentAutofixStats();
+                          if (!s) return 0;
+                          const cur = s.autofix_saves.value + (s.fallback_saves?.value ?? 0);
+                          const prev = s.autofix_saves.previous + (s.fallback_saves?.previous ?? 0);
+                          if (prev === 0) return 0;
+                          return Math.max(
+                            -999,
+                            Math.min(999, Math.round(((cur - prev) / prev) * 100)),
+                          );
+                        })()}
+                        selfHealedTimeseries={selfHealedTs()}
+                        costValue={d().summary?.cost_today?.value ?? 0}
+                        costTrendPct={d().summary?.cost_today?.trend_pct ?? 0}
+                        costInfoTooltip="Actual API key costs only. Subscription usage is not included."
+                        tokensValue={d().summary?.tokens_today?.value ?? 0}
+                        tokensTrendPct={d().summary?.tokens_today?.trend_pct ?? 0}
+                        range={effectiveRange()}
+                        requestStatusTimeseries={statusTimeseries()}
+                        agentTimeseries={filteredTokenTs() ?? undefined}
+                        agentCostTimeseries={filteredCostTs() ?? undefined}
+                        colorMap={providerColorMap()}
+                        seriesFilters={
+                          <Show when={activeView() !== 'requests' && allProviders().length > 1}>
+                            <FilterSelect
+                              noun="providers"
+                              items={allProviders()}
+                              selected={effectiveSelected()}
+                              colorMap={providerColorMap()}
+                              displayName={providerDisplayName}
+                              onToggle={toggleProvider}
+                              onSelectAll={() => setAllProviders(true)}
+                              onUnselectAll={() => setAllProviders(false)}
+                            />
+                          </Show>
                         }
                       />
-                    </div>
+                    );
+                  })()}
 
-                    <CostByModelTable
-                      rows={overviewDetails()?.cost_by_model ?? d().cost_by_model ?? []}
-                      reliability={modelReliability()}
-                      doctorAvailable
+                  {/* "Error classes by frequency" stays unmounted until the
+                      backend has real error_class data (preservation spec). */}
+
+                  {/* Recent Requests */}
+                  <div class="panel">
+                    <div
+                      class="panel__title"
+                      style="display: flex; justify-content: space-between; align-items: center;"
+                    >
+                      Recent Requests
+                      <A href={`/keys/${params.agentName}/messages`} class="view-more-link">
+                        View more
+                      </A>
+                    </div>
+                    <MessageTable
+                      items={
+                        overviewDetails()?.recent_activity?.slice(0, 5) ??
+                        d().recent_activity?.slice(0, 5) ??
+                        []
+                      }
+                      columns={columns()}
+                      agentName={params.agentName}
+                      customProviderName={() => undefined}
+                      // No inline accordion here: a click lands on the Requests
+                      // page with the request opened in the side panel.
+                      // (`expandable` keeps the rows clickable; `onRowSelect`
+                      // switches them to drawer mode, which we point at the
+                      // Requests page.)
+                      expandable
+                      onRowSelect={(id) =>
+                        navigate(`/keys/${params.agentName}/messages?request=${id}`)
+                      }
                     />
-                  </>
-                );
-              }}
-            </Show>
+                  </div>
+
+                  <CostByModelTable
+                    rows={overviewDetails()?.cost_by_model ?? d().cost_by_model ?? []}
+                    reliability={modelReliability()}
+                    doctorAvailable
+                  />
+                </>
+              );
+            }}
           </Show>
         </Show>
       </Show>

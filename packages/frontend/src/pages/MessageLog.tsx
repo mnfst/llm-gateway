@@ -870,134 +870,115 @@ const MessageLog: Component = () => {
       </div>
 
       <Show
-        when={guard.problem() === null}
-        fallback={<LabelFilterProblem message={guard.problem()!} onClear={clearLabelFilters} />}
+        when={
+          guard.problem() !== null ||
+          ((data() !== undefined || !data.loading) && !messageQueryChanging())
+        }
+        fallback={
+          <div class="panel">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
+              <div class="skeleton skeleton--text" style="width: 80px; height: 16px;" />
+              <div class="skeleton skeleton--text" style="width: 60px; height: 14px;" />
+            </div>
+            <div class="data-table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Request</th>
+                    <th>Cost</th>
+                    <th>Total Tokens</th>
+                    <th>Input</th>
+                    <th>Output</th>
+                    <th>Model</th>
+                    <th>Cache</th>
+                    <th>Latency</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}>
+                    {() => (
+                      <tr>
+                        <td>
+                          <div class="skeleton skeleton--text" style="width: 90px;" />
+                        </td>
+                        <td>
+                          <div class="skeleton skeleton--text" style="width: 55px;" />
+                        </td>
+                        <td>
+                          <div class="skeleton skeleton--text" style="width: 40px;" />
+                        </td>
+                        <td>
+                          <div class="skeleton skeleton--text" style="width: 40px;" />
+                        </td>
+                        <td>
+                          <div class="skeleton skeleton--text" style="width: 35px;" />
+                        </td>
+                        <td>
+                          <div class="skeleton skeleton--text" style="width: 35px;" />
+                        </td>
+                        <td>
+                          <div class="skeleton skeleton--text" style="width: 110px;" />
+                        </td>
+                        <td>
+                          <div class="skeleton skeleton--text" style="width: 90px;" />
+                        </td>
+                        <td>
+                          <div class="skeleton skeleton--text" style="width: 35px;" />
+                        </td>
+                        <td>
+                          <div class="skeleton skeleton--text" style="width: 50px;" />
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
       >
         <Show
-          when={(data() !== undefined || !data.loading) && !messageQueryChanging()}
+          when={guard.problem() === null && !data.error}
           fallback={
-            <div class="panel">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
-                <div class="skeleton skeleton--text" style="width: 80px; height: 16px;" />
-                <div class="skeleton skeleton--text" style="width: 60px; height: 14px;" />
-              </div>
-              <div class="data-table-scroll">
-                <table class="data-table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Request</th>
-                      <th>Cost</th>
-                      <th>Total Tokens</th>
-                      <th>Input</th>
-                      <th>Output</th>
-                      <th>Model</th>
-                      <th>Cache</th>
-                      <th>Latency</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}>
-                      {() => (
-                        <tr>
-                          <td>
-                            <div class="skeleton skeleton--text" style="width: 90px;" />
-                          </td>
-                          <td>
-                            <div class="skeleton skeleton--text" style="width: 55px;" />
-                          </td>
-                          <td>
-                            <div class="skeleton skeleton--text" style="width: 40px;" />
-                          </td>
-                          <td>
-                            <div class="skeleton skeleton--text" style="width: 40px;" />
-                          </td>
-                          <td>
-                            <div class="skeleton skeleton--text" style="width: 35px;" />
-                          </td>
-                          <td>
-                            <div class="skeleton skeleton--text" style="width: 35px;" />
-                          </td>
-                          <td>
-                            <div class="skeleton skeleton--text" style="width: 110px;" />
-                          </td>
-                          <td>
-                            <div class="skeleton skeleton--text" style="width: 90px;" />
-                          </td>
-                          <td>
-                            <div class="skeleton skeleton--text" style="width: 35px;" />
-                          </td>
-                          <td>
-                            <div class="skeleton skeleton--text" style="width: 50px;" />
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            guard.problem() !== null ? (
+              <LabelFilterProblem message={guard.problem()!} onClear={clearLabelFilters} />
+            ) : (
+              <ErrorState error={data.error} onRetry={refetch} />
+            )
           }
         >
-          <Show when={!data.error} fallback={<ErrorState error={data.error} onRetry={refetch} />}>
-            <Show when={showEmptyState()}>
-              <Show
-                when={params.agentName && setupCompleted()}
-                fallback={
-                  <div class="empty-state">
-                    <div class="empty-state__title">No requests yet</div>
-                    <Show
-                      when={params.agentName}
-                      fallback={
-                        <>
-                          <p>
-                            Create a key and send a request. Every caller request shows up here.
-                          </p>
-                          <A
-                            href="/keys"
-                            class="btn btn--primary btn--sm"
-                            style="margin-top: var(--gap-md);"
-                          >
-                            Go to Keys
-                          </A>
-                        </>
-                      }
-                    >
-                      <p>Set up your key and send a request. Every caller request shows up here.</p>
-                      <button
-                        class="btn btn--primary btn--sm"
-                        style="margin-top: var(--gap-md);"
-                        onClick={() => setSetupOpen(true)}
-                      >
-                        Connect a tool
-                      </button>
-                    </Show>
-                    <div class="empty-state__img-wrapper">
-                      <img
-                        src="/example-messages.svg"
-                        alt="Example request log showing LLM request history"
-                        class="empty-state__img"
-                        loading="lazy"
-                      />
-                    </div>
-                  </div>
-                }
-              >
+          <Show when={showEmptyState()}>
+            <Show
+              when={params.agentName && setupCompleted()}
+              fallback={
                 <div class="empty-state">
                   <div class="empty-state__title">No requests yet</div>
-                  <p>Connect a provider to start routing LLM calls.</p>
-                  <button
-                    class="btn btn--primary btn--sm"
-                    style="margin-top: var(--gap-md);"
-                    onClick={() =>
-                      navigate(`/keys/${encodeURIComponent(params.agentName)}/routing`, {
-                        state: { openProviders: true },
-                      })
+                  <Show
+                    when={params.agentName}
+                    fallback={
+                      <>
+                        <p>Create a key and send a request. Every caller request shows up here.</p>
+                        <A
+                          href="/keys"
+                          class="btn btn--primary btn--sm"
+                          style="margin-top: var(--gap-md);"
+                        >
+                          Go to Keys
+                        </A>
+                      </>
                     }
                   >
-                    Connect provider
-                  </button>
+                    <p>Set up your key and send a request. Every caller request shows up here.</p>
+                    <button
+                      class="btn btn--primary btn--sm"
+                      style="margin-top: var(--gap-md);"
+                      onClick={() => setSetupOpen(true)}
+                    >
+                      Connect a tool
+                    </button>
+                  </Show>
                   <div class="empty-state__img-wrapper">
                     <img
                       src="/example-messages.svg"
@@ -1007,83 +988,107 @@ const MessageLog: Component = () => {
                     />
                   </div>
                 </div>
-              </Show>
-            </Show>
-            <Show when={isFilteredEmpty()}>
-              <div class="panel">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
-                  <div class="panel__title" style="margin-bottom: 0;">
-                    Requests
-                  </div>
-                  <span style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">
-                    0 results
-                  </span>
-                </div>
-                <div class="model-filter__empty">
-                  <Show
-                    when={unknownAgentFilter()}
-                    fallback={
-                      <>
-                        <p class="model-filter__empty-title">No requests match your filters</p>
-                        <p class="model-filter__empty-hint">
-                          Try adjusting your provider, status, or cost filters to see more results.
-                        </p>
-                      </>
-                    }
-                  >
-                    <p class="model-filter__empty-title">No key named {unknownAgentFilter()}</p>
-                    <p class="model-filter__empty-hint">
-                      This key was renamed or deleted. Clear the filters to see every request.
-                    </p>
-                  </Show>
-                  <button class="btn btn--outline btn--sm" onClick={clearFilters} type="button">
-                    Clear filters
-                  </button>
-                </div>
-              </div>
-            </Show>
-            <Show when={showMessages()}>
-              <Show when={hasNoData() && hasProviders()}>
-                <div class="waiting-banner">
-                  <i class="bxd bx-florist" />
-                  <p>No requests yet. They appear seconds after your first LLM call.</p>
-                </div>
-              </Show>
-              <div class="panel">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
-                  <div class="panel__title" style="margin-bottom: 0;">
-                    Requests
-                  </div>
-                  <span style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">
-                    {totalForPager()} total
-                  </span>
-                </div>
-                <div class="data-table-scroll">
-                  <MessageTable
-                    items={displayedItems()}
-                    columns={columns()}
-                    agentName={params.agentName}
-                    customProviderName={() => undefined}
-                    agentPlatformLookup={(name) => agentPlatformMap().get(name)}
-                    onOpenMessage={scrollToMessage}
-                    onRowSelect={openDrawer}
-                    selectedRowId={selectedMessageId()}
-                    rowIdPrefix="msg-"
-                    showHeaderTooltips
-                    expandable
+              }
+            >
+              <div class="empty-state">
+                <div class="empty-state__title">No requests yet</div>
+                <p>Connect a provider to start routing LLM calls.</p>
+                <button
+                  class="btn btn--primary btn--sm"
+                  style="margin-top: var(--gap-md);"
+                  onClick={() =>
+                    navigate(`/keys/${encodeURIComponent(params.agentName)}/routing`, {
+                      state: { openProviders: true },
+                    })
+                  }
+                >
+                  Connect provider
+                </button>
+                <div class="empty-state__img-wrapper">
+                  <img
+                    src="/example-messages.svg"
+                    alt="Example request log showing LLM request history"
+                    class="empty-state__img"
+                    loading="lazy"
                   />
                 </div>
-                <Pagination
-                  currentPage={pager.currentPage}
-                  totalItems={totalForPager}
-                  pageSize={pager.pageSize}
-                  hasNextPage={pager.hasNextPage}
-                  isLoading={() => data.loading}
-                  onPrevious={pager.previousPage}
-                  onNext={pager.nextPage}
-                />
               </div>
             </Show>
+          </Show>
+          <Show when={isFilteredEmpty()}>
+            <div class="panel">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
+                <div class="panel__title" style="margin-bottom: 0;">
+                  Requests
+                </div>
+                <span style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">
+                  0 results
+                </span>
+              </div>
+              <div class="model-filter__empty">
+                <Show
+                  when={unknownAgentFilter()}
+                  fallback={
+                    <>
+                      <p class="model-filter__empty-title">No requests match your filters</p>
+                      <p class="model-filter__empty-hint">
+                        Try adjusting your provider, status, or cost filters to see more results.
+                      </p>
+                    </>
+                  }
+                >
+                  <p class="model-filter__empty-title">No key named {unknownAgentFilter()}</p>
+                  <p class="model-filter__empty-hint">
+                    This key was renamed or deleted. Clear the filters to see every request.
+                  </p>
+                </Show>
+                <button class="btn btn--outline btn--sm" onClick={clearFilters} type="button">
+                  Clear filters
+                </button>
+              </div>
+            </div>
+          </Show>
+          <Show when={showMessages()}>
+            <Show when={hasNoData() && hasProviders()}>
+              <div class="waiting-banner">
+                <i class="bxd bx-florist" />
+                <p>No requests yet. They appear seconds after your first LLM call.</p>
+              </div>
+            </Show>
+            <div class="panel">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
+                <div class="panel__title" style="margin-bottom: 0;">
+                  Requests
+                </div>
+                <span style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">
+                  {totalForPager()} total
+                </span>
+              </div>
+              <div class="data-table-scroll">
+                <MessageTable
+                  items={displayedItems()}
+                  columns={columns()}
+                  agentName={params.agentName}
+                  customProviderName={() => undefined}
+                  agentPlatformLookup={(name) => agentPlatformMap().get(name)}
+                  onOpenMessage={scrollToMessage}
+                  onRowSelect={openDrawer}
+                  selectedRowId={selectedMessageId()}
+                  rowIdPrefix="msg-"
+                  showHeaderTooltips
+                  expandable
+                />
+              </div>
+              <Pagination
+                currentPage={pager.currentPage}
+                totalItems={totalForPager}
+                pageSize={pager.pageSize}
+                hasNextPage={pager.hasNextPage}
+                isLoading={() => data.loading}
+                onPrevious={pager.previousPage}
+                onNext={pager.nextPage}
+              />
+            </div>
           </Show>
         </Show>
       </Show>
