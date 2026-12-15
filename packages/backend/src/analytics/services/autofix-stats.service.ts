@@ -10,11 +10,7 @@ import { AutofixService } from '../../routing/autofix/autofix.service';
 import { InstallMetadata } from '../../entities/install-metadata.entity';
 import { isSelfHosted } from '../../common/utils/detect-self-hosted';
 import { v4 as uuid } from 'uuid';
-import {
-  rangeToInterval,
-  rangeToPreviousInterval,
-  isHourlyRange,
-} from '../../common/utils/range.util';
+import { rangeCutoff, rangePreviousCutoff, isHourlyRange } from '../../common/utils/range.util';
 import { computeCutoff, sqlHourBucket, sqlDateBucket } from '../../common/utils/postgres-sql';
 import {
   addTenantFilter,
@@ -201,8 +197,8 @@ export class AutofixStatsService {
     labelFilters?: Labels;
   }): Promise<AutofixStatsResponse> {
     const range = params.range ?? '7d';
-    const cutoff = computeCutoff(rangeToInterval(range));
-    const prevCutoff = computeCutoff(rangeToPreviousInterval(range));
+    const cutoff = rangeCutoff(range);
+    const prevCutoff = rangePreviousCutoff(range);
 
     const [windows, attention] = await Promise.all([
       this.requestVolume.getDispositionTotalsForWindows({
@@ -265,7 +261,7 @@ export class AutofixStatsService {
     }>
   > {
     const range = params.range ?? '7d';
-    const cutoff = computeCutoff(rangeToInterval(range));
+    const cutoff = rangeCutoff(range);
     const providerExpr = "CASE WHEN at.provider LIKE 'custom:%' THEN 'custom' ELSE at.provider END";
     const authExpr = "COALESCE(at.auth_type, 'api_key')";
     const labelExpr = "COALESCE(at.provider_key_label, 'Default')";
@@ -347,7 +343,7 @@ export class AutofixStatsService {
     }>
   > {
     const range = params.range ?? '7d';
-    const cutoff = computeCutoff(rangeToInterval(range));
+    const cutoff = rangeCutoff(range);
     const qb = this.messageRepo
       .createQueryBuilder('at')
       .select('at.model', 'model')
@@ -388,7 +384,7 @@ export class AutofixStatsService {
     const by = (AUTOFIX_TS_DIMENSIONS as readonly string[]).includes(params.by ?? '')
       ? (params.by as AutofixTsDimension)
       : 'disposition';
-    const cutoff = computeCutoff(rangeToInterval(range));
+    const cutoff = rangeCutoff(range);
     const hourly = isHourlyRange(range);
 
     // Disposition counts LOGICAL REQUESTS (terminal-attempt attribution,

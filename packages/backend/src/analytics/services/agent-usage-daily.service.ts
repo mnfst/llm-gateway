@@ -3,6 +3,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { DataSource } from 'typeorm';
 import { computeCutoff, toLocalSqlTimestamp } from '../../common/utils/postgres-sql';
+import { rangeStartDay } from '../../common/utils/range.util';
 import {
   agentUsageDailyReadsEnabled,
   setAgentUsageDailyAutomaticReadsReady,
@@ -46,13 +47,6 @@ function utcDateDaysAgo(days: number): string {
   date.setUTCDate(date.getUTCDate() - days);
   return date.toISOString().slice(0, 10);
 }
-
-const DAILY_RANGE_DAYS: Readonly<Record<string, number>> = {
-  '7d': 7,
-  '30d': 30,
-  '90d': 90,
-  '365d': 365,
-};
 
 @Injectable()
 export class AgentUsageDailyService implements OnModuleInit {
@@ -126,7 +120,7 @@ export class AgentUsageDailyService implements OnModuleInit {
   }
 
   supportsRange(tenantId: string | null, range: string): tenantId is string {
-    return this.readsEnabledFor(tenantId) && DAILY_RANGE_DAYS[range] !== undefined;
+    return this.readsEnabledFor(tenantId) && rangeStartDay(range) !== undefined;
   }
 
   async getRows(tenantId: string): Promise<AgentUsageDailyRow[]> {
@@ -152,10 +146,10 @@ export class AgentUsageDailyService implements OnModuleInit {
     range: string,
     options: { agentScope?: AgentScope; previous?: boolean; excludeDirect?: boolean } = {},
   ): Promise<AgentUsageDailyRow[]> {
-    const days = DAILY_RANGE_DAYS[range];
-    if (days === undefined) return [];
-    const startDay = utcDateDaysAgo((options.previous ? days * 2 : days) - 1);
-    const endDay = options.previous ? utcDateDaysAgo(days - 1) : null;
+    // The same helper gives the raw queries their lower bound (LEAD-D14).
+    const startDay = rangeStartDay(range, options.previous ? 2 : 1);
+    if (startDay === undefined) return [];
+    const endDay = options.previous ? rangeStartDay(range) : null;
     const rows = (await this.dataSource.query(
       `SELECT
          u."agent_id",

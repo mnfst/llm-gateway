@@ -117,7 +117,7 @@ export function toLocalSqlTimestamp(d: Date = new Date()): string {
  * Matches the format PostgreSQL stores for `timestamp without time zone`
  * when the pg driver serialises JS Dates in the Node process's local TZ.
  */
-function formatLocalIso(d: Date): string {
+export function formatLocalIso(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return (
     `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +

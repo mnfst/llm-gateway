@@ -3,7 +3,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { AgentMessage } from '../../entities/agent-message.entity';
-import { rangeToInterval, rangeToPreviousInterval } from '../../common/utils/range.util';
+import { rangeCutoff, rangePreviousCutoff } from '../../common/utils/range.util';
 import type { Labels } from 'manifest-shared';
 import {
   MetricWithTrend,
@@ -23,7 +23,7 @@ import {
   sqlIsFailedStatus,
   sqlIsSuccessStatus,
 } from './query-helpers';
-import { computeCutoff, sqlSanitizeCost } from '../../common/utils/postgres-sql';
+import { sqlSanitizeCost } from '../../common/utils/postgres-sql';
 import { ManifestRequest } from '../../entities/request.entity';
 import { AgentUsageDailyService } from './agent-usage-daily.service';
 
@@ -389,8 +389,8 @@ export class AggregationService {
 
   private computeWindow(range: string): RangeWindow {
     return {
-      cutoff: computeCutoff(rangeToInterval(range)),
-      prevCutoff: computeCutoff(rangeToPreviousInterval(range)),
+      cutoff: rangeCutoff(range),
+      prevCutoff: rangePreviousCutoff(range),
     };
   }
 

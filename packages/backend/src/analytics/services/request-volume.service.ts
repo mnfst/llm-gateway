@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AgentMessage } from '../../entities/agent-message.entity';
-import { rangeToInterval } from '../../common/utils/range.util';
+import { rangeCutoff } from '../../common/utils/range.util';
 import { computeCutoff, sqlDateBucket, sqlHourBucket } from '../../common/utils/postgres-sql';
 import { NO_LABEL_SERIES_KEY, type Labels } from 'manifest-shared';
 import {
@@ -181,7 +181,7 @@ export class RequestVolumeService {
   }
 
   private params(tenantId: string, range: string, agentScope?: AgentScope): unknown[] {
-    const cutoff = computeCutoff(rangeToInterval(range));
+    const cutoff = rangeCutoff(range);
     return agentScope ? [tenantId, cutoff, agentScope.agentId] : [tenantId, cutoff];
   }
 

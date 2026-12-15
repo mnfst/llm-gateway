@@ -5,7 +5,7 @@ import { DataSource, ObjectLiteral, QueryRunner, Repository, SelectQueryBuilder 
 import { AgentMessage } from '../../entities/agent-message.entity';
 import { RequestVolumeService } from './request-volume.service';
 import { Agent } from '../../entities/agent.entity';
-import { rangeToInterval } from '../../common/utils/range.util';
+import { rangeCutoff } from '../../common/utils/range.util';
 import type { Labels } from 'manifest-shared';
 import {
   addTenantFilter,
@@ -164,8 +164,7 @@ export class TimeseriesQueriesService {
       };
     }
 
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
 
@@ -276,8 +275,7 @@ export class TimeseriesQueriesService {
     excludeDirect = false,
     labelFilters?: Labels,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
 
     const qb = this.turnRepo
       .createQueryBuilder('at')
@@ -310,8 +308,7 @@ export class TimeseriesQueriesService {
     excludeDirect = false,
     labelFilters?: Labels,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
 
     const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
 
@@ -334,8 +331,7 @@ export class TimeseriesQueriesService {
     excludeDirect = false,
     labelFilters?: Labels,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
 
     const qb = this.turnRepo
       .createQueryBuilder('at')
@@ -616,8 +612,7 @@ export class TimeseriesQueriesService {
     tenantProviderId?: string,
     labelOptions: SeriesLabelOptions = {},
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
 
@@ -657,8 +652,7 @@ export class TimeseriesQueriesService {
     tenantProviderId?: string,
     labelOptions: SeriesLabelOptions = {},
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
 
@@ -757,8 +751,7 @@ export class TimeseriesQueriesService {
     tenantProviderId?: string,
     labelOptions: SeriesLabelOptions = {},
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
     const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
@@ -823,8 +816,7 @@ export class TimeseriesQueriesService {
       );
     }
 
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
     const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
@@ -874,8 +866,7 @@ export class TimeseriesQueriesService {
     agentScope?: AgentScope,
     labelFilters?: Labels,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
 
@@ -917,8 +908,7 @@ export class TimeseriesQueriesService {
     agentScope?: AgentScope,
     labelFilters?: Labels,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
 
@@ -954,8 +944,7 @@ export class TimeseriesQueriesService {
     hourly: boolean,
     agentScope?: AgentScope,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
 
@@ -988,8 +977,7 @@ export class TimeseriesQueriesService {
     hourly: boolean,
     agentScope?: AgentScope,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
 
@@ -1022,8 +1010,7 @@ export class TimeseriesQueriesService {
     agentScope?: AgentScope,
     labelFilters?: Labels,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
     const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
@@ -1058,8 +1045,7 @@ export class TimeseriesQueriesService {
     agentScope?: AgentScope,
     labelFilters?: Labels,
   ): Promise<UsageTimeseries> {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
     const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
@@ -1092,8 +1078,7 @@ export class TimeseriesQueriesService {
     hourly: boolean,
     agentScope?: AgentScope,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
     const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));

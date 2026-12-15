@@ -2,12 +2,8 @@ import type { AgentScope } from './analytics-scope.service';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
-import {
-  rangeToInterval,
-  rangeToPreviousInterval,
-  isHourlyRange,
-} from '../../common/utils/range.util';
-import { computeCutoff, sqlDateBucket, sqlHourBucket } from '../../common/utils/postgres-sql';
+import { rangeCutoff, rangePreviousCutoff, isHourlyRange } from '../../common/utils/range.util';
+import { sqlDateBucket, sqlHourBucket } from '../../common/utils/postgres-sql';
 import { AgentMessage } from '../../entities/agent-message.entity';
 import {
   addTenantFilter,
@@ -64,8 +60,8 @@ export class AttemptStatsService {
     agentScope?: AgentScope;
   }): Promise<AttemptStatsResponse> {
     const range = params.range ?? '7d';
-    const cutoff = computeCutoff(rangeToInterval(range));
-    const previousCutoff = computeCutoff(rangeToPreviousInterval(range));
+    const cutoff = rangeCutoff(range);
+    const previousCutoff = rangePreviousCutoff(range);
     const [current, previous] = await Promise.all([
       this.queryWindow(cutoff, undefined, params.tenantId, params.agentScope),
       this.queryWindow(previousCutoff, cutoff, params.tenantId, params.agentScope),
@@ -86,7 +82,7 @@ export class AttemptStatsService {
     agentScope?: AgentScope;
   }): Promise<AttemptTimeseriesResponse> {
     const range = params.range ?? '7d';
-    const cutoff = computeCutoff(rangeToInterval(range));
+    const cutoff = rangeCutoff(range);
     const bucketExpression = isHourlyRange(range)
       ? sqlHourBucket('at.timestamp')
       : sqlDateBucket('at.timestamp');
@@ -176,7 +172,7 @@ export class AttemptStatsService {
     const bucketExpression = isHourlyRange(range)
       ? sqlHourBucket('at.timestamp')
       : sqlDateBucket('at.timestamp');
-    const cutoff = computeCutoff(rangeToInterval(range));
+    const cutoff = rangeCutoff(range);
     const qb = this.attemptRepo
       .createQueryBuilder('at')
       .select(bucketExpression, 'bucket')
@@ -220,7 +216,7 @@ export class AttemptStatsService {
     const hourly = isHourlyRange(range);
     const bucketExpression = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
-    const cutoff = computeCutoff(rangeToInterval(range));
+    const cutoff = rangeCutoff(range);
     const qb = this.attemptRepo
       .createQueryBuilder('at')
       .select(bucketExpression, 'bucket')
@@ -275,7 +271,7 @@ export class AttemptStatsService {
     const codeExpr = `CASE
       WHEN ${sqlIsSuccessStatus('at.status')} THEN '200'
       ELSE COALESCE(at.error_http_status::text, 'No response') END`;
-    const cutoff = computeCutoff(rangeToInterval(range));
+    const cutoff = rangeCutoff(range);
     const qb = this.attemptRepo
       .createQueryBuilder('at')
       .select(bucketExpression, 'bucket')
@@ -351,7 +347,7 @@ export class AttemptStatsService {
     };
     if (!params.tenantId) return empty;
     const range = params.range ?? '7d';
-    const cutoff = computeCutoff(rangeToInterval(range));
+    const cutoff = rangeCutoff(range);
     const okExpr = sqlIsSuccessStatus('at.status');
     const qb = this.attemptRepo
       .createQueryBuilder('at')
