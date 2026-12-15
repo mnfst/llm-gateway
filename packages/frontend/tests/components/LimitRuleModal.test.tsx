@@ -37,30 +37,34 @@ describe("LimitRuleModal", () => {
     expect(screen.getByText("You'll receive an email alert when usage exceeds the threshold.")).toBeDefined();
   });
 
-  it("renders block toggle", () => {
+  it("renders the Alert and Block choice", () => {
     render(() => (
       <LimitRuleModal open={true} onClose={mockOnClose} onSave={mockOnSave} />
     ));
-    expect(screen.getByText("Block requests when exceeded")).toBeDefined();
-    const toggle = q('.limit-block-toggle input[type="checkbox"]') as HTMLInputElement;
-    expect(toggle).not.toBeNull();
-    expect(toggle.checked).toBe(false);
+    expect(screen.getByText("When the limit is reached")).toBeDefined();
+    expect(screen.getByText("Alert")).toBeDefined();
+    expect(screen.getByText("Block")).toBeDefined();
+    const block = q('input[name="limit-action"][value="both"]') as HTMLInputElement;
+    expect(block).not.toBeNull();
+    expect(block.checked).toBe(false);
   });
 
-  it("defaults to notify action (block toggle off)", () => {
+  it("defaults to notify action (Alert selected)", () => {
     render(() => (
       <LimitRuleModal open={true} onClose={mockOnClose} onSave={mockOnSave} />
     ));
-    const toggle = q('.limit-block-toggle input[type="checkbox"]') as HTMLInputElement;
-    expect(toggle.checked).toBe(false);
+    const alert = q('input[name="limit-action"][value="notify"]') as HTMLInputElement;
+    const block = q('input[name="limit-action"][value="both"]') as HTMLInputElement;
+    expect(alert.checked).toBe(true);
+    expect(block.checked).toBe(false);
   });
 
-  it("sets action to both when block toggle is enabled", () => {
+  it("sets action to both when Block is chosen", () => {
     render(() => (
       <LimitRuleModal open={true} onClose={mockOnClose} onSave={mockOnSave} />
     ));
 
-    const toggle = q('.limit-block-toggle input[type="checkbox"]') as HTMLInputElement;
+    const toggle = q('input[name="limit-action"][value="both"]') as HTMLInputElement;
     fireEvent.click(toggle);
     expect(toggle.checked).toBe(true);
 
@@ -281,11 +285,11 @@ describe("LimitRuleModal", () => {
     expect((selects[0] as HTMLSelectElement).value).toBe("cost");
     expect((selects[1] as HTMLSelectElement).value).toBe("week");
 
-    const toggle = q('.limit-block-toggle input[type="checkbox"]') as HTMLInputElement;
+    const toggle = q('input[name="limit-action"][value="both"]') as HTMLInputElement;
     expect(toggle.checked).toBe(true);
   });
 
-  it("pre-fills block toggle as checked when editData action is block", () => {
+  it("pre-fills Block as chosen when editData action is block", () => {
     render(() => (
       <LimitRuleModal
         open={true}
@@ -294,11 +298,11 @@ describe("LimitRuleModal", () => {
         editData={{ metric_type: "tokens", threshold: 100, period: "day", action: "block" }}
       />
     ));
-    const toggle = q('.limit-block-toggle input[type="checkbox"]') as HTMLInputElement;
+    const toggle = q('input[name="limit-action"][value="both"]') as HTMLInputElement;
     expect(toggle.checked).toBe(true);
   });
 
-  it("pre-fills block toggle as unchecked when editData action is notify", () => {
+  it("pre-fills Alert as chosen when editData action is notify", () => {
     render(() => (
       <LimitRuleModal
         open={true}
@@ -307,8 +311,42 @@ describe("LimitRuleModal", () => {
         editData={{ metric_type: "tokens", threshold: 100, period: "day", action: "notify" }}
       />
     ));
-    const toggle = q('.limit-block-toggle input[type="checkbox"]') as HTMLInputElement;
+    const toggle = q('input[name="limit-action"][value="both"]') as HTMLInputElement;
     expect(toggle.checked).toBe(false);
+    expect((q('input[name="limit-action"][value="notify"]') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("switches back to Alert after choosing Block", () => {
+    render(() => (
+      <LimitRuleModal open={true} onClose={mockOnClose} onSave={mockOnSave} />
+    ));
+    fireEvent.click(q('input[name="limit-action"][value="both"]') as HTMLInputElement);
+    fireEvent.click(q('input[name="limit-action"][value="notify"]') as HTMLInputElement);
+    fireEvent.input(q('input[type="number"]') as HTMLInputElement, { target: { value: "5" } });
+    fireEvent.click(q(".btn--primary") as HTMLButtonElement);
+    expect(mockOnSave).toHaveBeenCalledWith({
+      metric_type: "tokens",
+      threshold: 5,
+      period: "day",
+      action: "notify",
+    });
+  });
+
+  it("starts on the default period and shows the given description", () => {
+    render(() => (
+      <LimitRuleModal
+        open={true}
+        onClose={mockOnClose}
+        onSave={mockOnSave}
+        defaultPeriod="month"
+        description="This limit counts every request that carries project: website, from any key."
+      />
+    ));
+    expect((qa("select")[1] as HTMLSelectElement).value).toBe("month");
+    expect(
+      screen.getByText("This limit counts every request that carries project: website, from any key."),
+    ).toBeDefined();
+    expect((q('input[name="limit-action"][value="notify"]') as HTMLInputElement).checked).toBe(true);
   });
 
   it("shows Create rule title when editData is null", () => {

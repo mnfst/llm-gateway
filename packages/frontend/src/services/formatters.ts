@@ -124,6 +124,7 @@ const ERROR_CLASS_LABELS: Record<string, string> = {
   subscription_credentials_unusable: 'Subscription credentials',
   limit_exceeded: 'Limit exceeded',
   plan_request_limit_exceeded: 'Plan request limit',
+  label_refused: 'Label refused',
   internal: 'Internal error',
 };
 

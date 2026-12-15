@@ -1958,10 +1958,14 @@
         "request-drawer.css"
       ]
     },
-    "limit-block-toggle": {
+    "limit-action": {
       "classes": [
-        "limit-block-toggle",
-        "limit-block-toggle__label"
+        "limit-action",
+        "limit-action__hint",
+        "limit-action__option",
+        "limit-action__option--active",
+        "limit-action__options",
+        "limit-action__title"
       ],
       "files": [
         "limits.css"
@@ -5289,7 +5293,7 @@
     "tokens": 79,
     "darkOverrides": 38,
     "blocks": 332,
-    "classes": 1739,
+    "classes": 1743,
     "canonicalRules": 47,
     "ghostRules": 47
   }
