@@ -801,6 +801,36 @@ describe('ProviderController', () => {
       expect(mockProviderService.upsertProvider).not.toHaveBeenCalled();
     });
 
+    it('should accept a Google Vertex AI region under a provider alias', async () => {
+      mockProviderService.upsertProvider.mockResolvedValue({
+        provider: {
+          id: 'p1',
+          provider: 'google-vertex',
+          is_active: true,
+          auth_type: 'api_key',
+          region: 'my-project/us-central1',
+        },
+        isNew: true,
+      });
+
+      const result = await controller.upsertProvider(mockCtx, mockAgentName, {
+        provider: 'google-vertex',
+        apiKey: 'vertex-api-key-test',
+        authType: 'api_key',
+        region: 'my-project/us-central1',
+      });
+
+      expect(result.region).toBe('my-project/us-central1');
+      await expect(
+        controller.upsertProvider(mockCtx, mockAgentName, {
+          provider: 'vertex-ai',
+          apiKey: 'vertex-api-key-test',
+          authType: 'api_key',
+          region: 'us-central1',
+        }),
+      ).rejects.toThrow('Google Vertex AI region must be project/location');
+    });
+
     it('should reject region for providers without regional endpoints', async () => {
       await expect(
         controller.upsertProvider(mockCtx, mockAgentName, {

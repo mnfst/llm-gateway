@@ -1,3 +1,5 @@
+import { PROVIDER_BY_ID_OR_ALIAS } from '../common/constants/providers';
+
 /**
  * Vertex AI addressing.
  *
@@ -22,6 +24,11 @@ const LOCATION = /^(?:global|[a-z]+-[a-z]+\d+)$/;
 
 export const VERTEX_REGION_VALIDATION_MESSAGE =
   'Google Vertex AI region must be project/location, e.g. my-project/us-central1 or my-project/global';
+
+/** True for `vertex` and its registry aliases (`google-vertex`, `vertex-ai`, ...). */
+export function isVertexProvider(provider: string): boolean {
+  return PROVIDER_BY_ID_OR_ALIAS.get(provider.toLowerCase().trim())?.id === 'vertex';
+}
 
 export interface VertexDeployment {
   project: string;

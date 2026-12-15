@@ -126,10 +126,12 @@ describe('ProviderService — Qwen region resolution', () => {
 
 describe('ProviderService — Vertex region resolution', () => {
   let svc: ProviderService;
+  let providerRepo: ReturnType<typeof makeRepo>;
 
   beforeEach(() => {
+    providerRepo = makeRepo();
     svc = new ProviderService(
-      makeRepo() as unknown as Repository<TenantProvider>,
+      providerRepo as unknown as Repository<TenantProvider>,
       makeRepo() as unknown as Repository<TierAssignment>,
       makeRepo() as unknown as Repository<SpecificityAssignment>,
       makeRepo() as unknown as Repository<Agent>,
@@ -145,6 +147,7 @@ describe('ProviderService — Vertex region resolution', () => {
   const resolve = (
     region: string | undefined,
     existing: Partial<TenantProvider> | null = null,
+    provider = 'vertex',
   ): Promise<string | null> =>
     (
       svc as unknown as {
@@ -157,7 +160,7 @@ describe('ProviderService — Vertex region resolution', () => {
         ) => Promise<string | null>;
       }
     ).resolveProviderRegion(
-      'vertex',
+      provider,
       'api_key',
       region,
       'vertex-key',
@@ -184,5 +187,55 @@ describe('ProviderService — Vertex region resolution', () => {
   it('uses express mode when no valid region is requested or stored', async () => {
     expect(await resolve(undefined)).toBeNull();
     expect(await resolve(undefined, { region: 'garbage' })).toBeNull();
+  });
+
+  it('treats provider aliases such as google-vertex as Vertex', async () => {
+    expect(await resolve('my-project/us-central1', null, 'google-vertex')).toBe(
+      'my-project/us-central1',
+    );
+    expect(await resolve(undefined, { region: 'my-project/global' }, 'vertex-ai')).toBe(
+      'my-project/global',
+    );
+  });
+
+  it('keeps the region of the same-key row when that key reconnects under a new label', async () => {
+    const originalSecret = process.env.BETTER_AUTH_SECRET;
+    process.env.BETTER_AUTH_SECRET = 'a'.repeat(48);
+    try {
+      const sameKey = {
+        id: 'p-same',
+        provider: 'vertex',
+        auth_type: 'api_key',
+        label: 'Default',
+        api_key_encrypted: encrypt('vertex-key', getEncryptionSecret()),
+        region: 'my-project/europe-west4',
+        is_active: true,
+        priority: 0,
+      } as unknown as TenantProvider;
+      providerRepo.find.mockResolvedValue([sameKey]);
+      jest
+        .spyOn(
+          svc as unknown as { afterProviderChange: () => Promise<void> },
+          'afterProviderChange',
+        )
+        .mockResolvedValue(undefined);
+
+      const { provider, isNew } = await svc.upsertProvider(
+        'agent-1',
+        'tenant-1',
+        'vertex',
+        'vertex-key',
+        'api_key',
+        undefined,
+        'Key 2',
+      );
+
+      expect(isNew).toBe(false);
+      expect(provider.id).toBe('p-same');
+      expect(provider.region).toBe('my-project/europe-west4');
+    } finally {
+      if (originalSecret === undefined) delete process.env.BETTER_AUTH_SECRET;
+      else process.env.BETTER_AUTH_SECRET = originalSecret;
+    }
   });
 });
