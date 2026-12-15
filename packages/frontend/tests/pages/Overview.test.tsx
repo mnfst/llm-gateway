@@ -179,26 +179,16 @@ vi.mock('../../src/components/FeedbackModal.jsx', () => ({
   ),
 }));
 
-vi.mock('../../src/components/SetupModal.jsx', () => ({
+// The Connect a tool block has its own tests (ConnectToolBlock.test.tsx).
+vi.mock('../../src/components/ConnectToolBlock.jsx', () => ({
   default: (props: any) => (
     <div
-      data-testid="setup-modal"
-      data-open={props.open ? 'true' : 'false'}
+      data-testid="connect-tool"
       data-agent={props.agentName ?? ''}
       data-api-key={props.apiKey ?? ''}
-      data-platform={props.agentPlatform ?? ''}
-      data-category={props.agentCategory ?? ''}
-    >
-      <button data-testid="setup-close" onClick={() => props.onClose?.()}>
-        Close
-      </button>
-      <button data-testid="setup-done" onClick={() => props.onDone?.()}>
-        Done
-      </button>
-      <button data-testid="setup-go-routing" onClick={() => props.onGoToRouting?.()}>
-        Go to routing
-      </button>
-    </div>
+      data-has-api-key={String('apiKey' in props)}
+      data-platform={props.platform ?? ''}
+    />
   ),
 }));
 
@@ -221,15 +211,6 @@ vi.mock('../../src/components/Select.jsx', () => ({
       ))}
     </select>
   ),
-}));
-
-const mockIsRecentlyCreated = vi.fn(() => false);
-const mockIsSetupPending = vi.fn(() => false);
-const mockClearSetupPending = vi.fn();
-vi.mock('../../src/services/recent-agents.js', () => ({
-  isRecentlyCreated: (...args: unknown[]) => mockIsRecentlyCreated(...args),
-  isSetupPending: (...args: unknown[]) => mockIsSetupPending(...args),
-  clearSetupPending: (...args: unknown[]) => mockClearSetupPending(...args),
 }));
 
 import Overview from '../../src/pages/Overview';
@@ -295,8 +276,6 @@ describe('Overview', () => {
     const [ping, setPing] = createSignal(0);
     pingBox.read = ping;
     pingBox.set = setPing;
-    mockIsRecentlyCreated.mockReturnValue(false);
-    mockIsSetupPending.mockReturnValue(false);
     searchBox.params = {};
     searchBox.set = () => {};
     mockGetLabels.fn = () => Promise.resolve([]);
@@ -889,94 +868,6 @@ describe('Overview', () => {
     });
   });
 
-  describe('setup modal callbacks', () => {
-    it('closes setup modal and sets dismissed flag', async () => {
-      mockGetOverview.mockResolvedValue(emptyOverviewData);
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        const modal = container.querySelector('[data-testid="setup-modal"]');
-        expect(modal?.getAttribute('data-open')).toBe('true');
-      });
-
-      const closeBtn = container.querySelector('[data-testid="setup-close"]') as HTMLButtonElement;
-      fireEvent.click(closeBtn);
-
-      await vi.waitFor(() => {
-        expect(localStorage.getItem('setup_dismissed_test-agent')).toBe('1');
-        const modal = container.querySelector('[data-testid="setup-modal"]');
-        expect(modal?.getAttribute('data-open')).toBe('false');
-      });
-      expect(mockClearSetupPending).toHaveBeenCalledWith('test-agent');
-    });
-
-    it('marks setup as completed when onDone is called', async () => {
-      mockGetOverview.mockResolvedValue(emptyOverviewData);
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        const modal = container.querySelector('[data-testid="setup-modal"]');
-        expect(modal?.getAttribute('data-open')).toBe('true');
-      });
-
-      const doneBtn = container.querySelector('[data-testid="setup-done"]') as HTMLButtonElement;
-      fireEvent.click(doneBtn);
-
-      await vi.waitFor(() => {
-        expect(localStorage.getItem('setup_completed_test-agent')).toBe('1');
-      });
-      expect(mockClearSetupPending).toHaveBeenCalledWith('test-agent');
-    });
-
-    it('opens the setup modal on mount when setup is pending (survives a refresh)', async () => {
-      // has_data true → showEmptyState() is false, so the empty-state effect
-      // does NOT open the modal. The persistent pending flag is the only thing
-      // that opens it here, proving the gate survives a refresh.
-      mockIsSetupPending.mockReturnValue(true);
-      mockGetOverview.mockResolvedValue({
-        ...overviewData,
-        has_data: true,
-        has_providers: true,
-      });
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        const modal = container.querySelector('[data-testid="setup-modal"]');
-        expect(modal?.getAttribute('data-open')).toBe('true');
-      });
-      expect(mockIsSetupPending).toHaveBeenCalledWith('test-agent');
-    });
-
-    it('keeps the setup modal closed on mount when pending but already dismissed', async () => {
-      mockIsSetupPending.mockReturnValue(true);
-      localStorage.setItem('setup_dismissed_test-agent', '1');
-      mockGetOverview.mockResolvedValue({
-        ...overviewData,
-        has_data: true,
-        has_providers: true,
-      });
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        expect(container.querySelector('[data-testid="setup-modal"]')).not.toBeNull();
-      });
-      const modal = container.querySelector('[data-testid="setup-modal"]');
-      expect(modal?.getAttribute('data-open')).toBe('false');
-    });
-
-    it('keeps the setup modal closed on mount when pending but already completed', async () => {
-      mockIsSetupPending.mockReturnValue(true);
-      localStorage.setItem('setup_completed_test-agent', '1');
-      mockGetOverview.mockResolvedValue({
-        ...overviewData,
-        has_data: true,
-        has_providers: true,
-      });
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        expect(container.querySelector('[data-testid="setup-modal"]')).not.toBeNull();
-      });
-      const modal = container.querySelector('[data-testid="setup-modal"]');
-      expect(modal?.getAttribute('data-open')).toBe('false');
-    });
-  });
-
   it('shows waiting banner when has_providers is true but has_data is false', async () => {
     mockGetOverview.mockResolvedValue({ ...emptyOverviewData, has_providers: true });
     const { container } = render(() => <Overview />);
@@ -1013,8 +904,7 @@ describe('Overview', () => {
     });
   });
 
-  it('shows Connect provider button when setupCompleted but no providers and no data', async () => {
-    localStorage.setItem('setup_completed_test-agent', '1');
+  it('shows Connect provider button when there are no providers and no data', async () => {
     mockGetOverview.mockResolvedValue(emptyOverviewData);
     const { container } = render(() => <Overview />);
     await vi.waitFor(() => {
@@ -1027,7 +917,6 @@ describe('Overview', () => {
   });
 
   it('navigates to routing with openProviders state when Connect provider clicked', async () => {
-    localStorage.setItem('setup_completed_test-agent', '1');
     mockGetOverview.mockResolvedValue(emptyOverviewData);
     const { container } = render(() => <Overview />);
     await vi.waitFor(() => {
@@ -1040,49 +929,37 @@ describe('Overview', () => {
     });
   });
 
-  it('shows Connect a tool button when not setupCompleted and no providers', async () => {
-    mockGetOverview.mockResolvedValue(emptyOverviewData);
-    const { container } = render(() => <Overview />);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain('Connect a tool');
-      expect(container.textContent).not.toContain('Enable routing');
-      expect(container.textContent).not.toContain('Connect provider');
-    });
-  });
-
-  describe('SetupModal callbacks', () => {
-    it('sets localStorage and closes modal on onClose', async () => {
-      mockGetOverview.mockResolvedValue(emptyOverviewData);
+  describe('Connect a tool block', () => {
+    it('comes first while the key has sent no request', async () => {
+      mockGetOverview.mockResolvedValue({ ...emptyOverviewData, has_providers: true });
       const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        const modal = container.querySelector('[data-testid="setup-modal"]');
-        expect(modal?.getAttribute('data-open')).toBe('true');
-      });
-      fireEvent.click(screen.getByTestId('setup-close'));
-      expect(localStorage.getItem('setup_dismissed_test-agent')).toBe('1');
+      const block = await screen.findByTestId('connect-tool');
+      expect(block.getAttribute('data-agent')).toBe('test-agent');
+      // No secret in the navigation state: the block reads it itself.
+      expect(block.getAttribute('data-has-api-key')).toBe('false');
+      await vi.waitFor(() =>
+        expect(container.querySelector('.chart-card__stat--clickable')).not.toBeNull(),
+      );
+      expect(
+        block.compareDocumentPosition(container.querySelector('.chart-card__stat--clickable')!),
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
 
-    it('sets localStorage on onDone', async () => {
-      mockGetOverview.mockResolvedValue(emptyOverviewData);
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        const modal = container.querySelector('[data-testid="setup-modal"]');
-        expect(modal?.getAttribute('data-open')).toBe('true');
-      });
-      fireEvent.click(screen.getByTestId('setup-done'));
-      expect(localStorage.getItem('setup_completed_test-agent')).toBe('1');
-    });
-
-    it('navigates to routing page on onGoToRouting', async () => {
+    it('hands over the secret the New key dialog just created', async () => {
+      mockLocationState = { newApiKey: 'mnfst_fresh' };
       mockGetOverview.mockResolvedValue(emptyOverviewData);
       render(() => <Overview />);
-      await vi.waitFor(() => {
-        expect(screen.getByTestId('setup-go-routing')).toBeDefined();
-      });
-      fireEvent.click(screen.getByTestId('setup-go-routing'));
-      expect(mockNavigate).toHaveBeenCalledWith('/keys/test-agent/routing', {
-        state: { openProviders: true },
-      });
+      const block = await screen.findByTestId('connect-tool');
+      expect(block.getAttribute('data-api-key')).toBe('mnfst_fresh');
+    });
+
+    it('is gone once the key has traffic', async () => {
+      mockGetOverview.mockResolvedValue({ ...overviewData, has_data: true, has_providers: true });
+      const { container } = render(() => <Overview />);
+      await vi.waitFor(() =>
+        expect(container.querySelector('.chart-card__stat--clickable')).not.toBeNull(),
+      );
+      expect(screen.queryByTestId('connect-tool')).toBeNull();
     });
   });
 

@@ -108,10 +108,8 @@ vi.mock('../../src/components/MultiAgentTokenChart.jsx', () => ({
   AGENT_COLORS: ['#111111', '#222222'],
   default: () => <div data-testid="multi-agent-chart" />,
 }));
-vi.mock('../../src/components/SetupModal.jsx', () => ({
-  default: (props: any) => (
-    <div data-testid="setup-modal" data-open={props.open ? 'true' : 'false'} />
-  ),
+vi.mock('../../src/components/ConnectToolBlock.jsx', () => ({
+  default: () => <div data-testid="connect-tool" />,
 }));
 vi.mock('../../src/components/InfoTooltip.jsx', () => ({
   default: () => <span data-testid="info-tooltip" />,
@@ -128,12 +126,6 @@ vi.mock('../../src/components/Select.jsx', () => ({
       ))}
     </select>
   ),
-}));
-
-vi.mock('../../src/services/recent-agents.js', () => ({
-  isRecentlyCreated: () => false,
-  isSetupPending: () => false,
-  clearSetupPending: vi.fn(),
 }));
 
 import Overview from '../../src/pages/Overview';

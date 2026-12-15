@@ -132,14 +132,14 @@ vi.mock('../../src/components/AgentTypeSelect.jsx', () => ({
 const mockMarkAgentCreated = vi.fn();
 vi.mock('../../src/services/recent-agents.js', () => ({
   markAgentCreated: (...args: unknown[]) => mockMarkAgentCreated(...args),
-  markSetupPending: vi.fn(),
 }));
 
 const { MOCK_FREE_PLAN_REQUESTS_PER_MONTH } = vi.hoisted(() => ({
   MOCK_FREE_PLAN_REQUESTS_PER_MONTH: 10_000,
 }));
 
-vi.mock('manifest-shared', () => ({
+vi.mock('manifest-shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('manifest-shared')>()),
   AGENT_CATEGORIES: ['personal', 'app', 'coding'],
   FREE_PLAN_REQUESTS_PER_MONTH: MOCK_FREE_PLAN_REQUESTS_PER_MONTH,
   PLAN_LIMITS: {
@@ -456,7 +456,7 @@ describe('Workspace', () => {
     // Navigation happens after the async providers lookup, so wait for it.
     await vi.waitFor(() => {
       expect(mockNavigate).toHaveBeenCalledWith(
-        '/keys/typed-agent/routing',
+        '/keys/typed-agent',
         expect.objectContaining({ state: expect.objectContaining({ newApiKey: 'k' }) }),
       );
     });

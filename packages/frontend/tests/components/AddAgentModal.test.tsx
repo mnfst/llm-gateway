@@ -8,10 +8,8 @@ vi.mock('@solidjs/router', () => ({
 }));
 
 const mockCreateAgent = vi.fn();
-const mockGetGlobalProviders = vi.fn();
 vi.mock('../../src/services/api.js', () => ({
   createAgent: (...args: unknown[]) => mockCreateAgent(...args),
-  getGlobalProviders: (...args: unknown[]) => mockGetGlobalProviders(...args),
 }));
 
 vi.mock('../../src/services/toast-store.js', () => ({
@@ -19,10 +17,8 @@ vi.mock('../../src/services/toast-store.js', () => ({
 }));
 
 const mockMarkAgentCreated = vi.fn();
-const mockMarkSetupPending = vi.fn();
 vi.mock('../../src/services/recent-agents.js', () => ({
   markAgentCreated: (...args: unknown[]) => mockMarkAgentCreated(...args),
-  markSetupPending: (...args: unknown[]) => mockMarkSetupPending(...args),
 }));
 
 const mockRefreshAgents = vi.fn();
@@ -49,6 +45,9 @@ vi.mock('../../src/components/AgentTypeSelect.jsx', () => ({
       </button>
       <button data-testid="pick-platform" onClick={() => props.onPlatformChange('langchain')}>
         P
+      </button>
+      <button data-testid="pick-claude-code" onClick={() => props.onPlatformChange('claude-code')}>
+        C
       </button>
     </div>
   ),
@@ -79,7 +78,8 @@ vi.mock('../../src/components/LabelEditor.jsx', () => ({
   },
 }));
 
-vi.mock('manifest-shared', () => ({
+vi.mock('manifest-shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('manifest-shared')>()),
   PLATFORMS_BY_CATEGORY: {
     personal: ['openclaw', 'hermes', 'other'],
     app: ['openai-sdk', 'vercel-ai-sdk', 'langchain', 'other'],
@@ -102,7 +102,6 @@ describe('AddAgentModal', () => {
     vi.clearAllMocks();
     mockIsSelfHosted = false;
     mockCreateAgent.mockResolvedValue({ agent: { name: 'new-agent' }, apiKey: 'key-1' });
-    mockGetGlobalProviders.mockResolvedValue({ providers: [{ provider: 'openai' }] });
   });
 
   it('renders nothing when closed', () => {
@@ -159,31 +158,6 @@ describe('AddAgentModal', () => {
       expect(mockCreateAgent).toHaveBeenCalledTimes(1);
     });
 
-    it('does not navigate to the created key if the modal is reopened mid-provider-lookup', async () => {
-      // Models the real parent: <AddAgentModal open={signal()} onClose={...}>,
-      // where closing does not unmount. The success path closes the modal and
-      // *then* awaits getGlobalProviders, so a user who reopens to add a second
-      // key used to get redirected to the first one when that lookup landed.
-      let resolveProviders!: (v: { providers: unknown[] }) => void;
-      mockGetGlobalProviders.mockReturnValue(
-        new Promise<{ providers: unknown[] }>((r) => (resolveProviders = r)),
-      );
-      const [open, setOpen] = createSignal(true);
-      const { container } = render(() => (
-        <AddAgentModal open={open()} onClose={() => setOpen(false)} />
-      ));
-      const input = container.querySelector('.modal-card__input') as HTMLInputElement;
-      fireEvent.input(input, { target: { value: 'first-key' } });
-      fireEvent.click(screen.getByText('Create'));
-
-      await vi.waitFor(() => expect(open()).toBe(false));
-      setOpen(true); // user reopens to add another key
-      resolveProviders({ providers: [] });
-      await Promise.resolve();
-      await Promise.resolve();
-
-      expect(mockNavigate).not.toHaveBeenCalled();
-    });
   });
 
   it('keeps Create disabled until a non-blank name is entered', () => {
@@ -202,19 +176,16 @@ describe('AddAgentModal', () => {
     expect(mockCreateAgent).not.toHaveBeenCalled();
   });
 
-  it('navigates with newApiKey only when the tenant already has providers', async () => {
-    mockGetGlobalProviders.mockResolvedValue({ providers: [{ provider: 'openai' }] });
+  it("opens the key's page with its secret, where Connect a tool shows it", async () => {
     const { input, createBtn, onClose } = renderOpen();
     fireEvent.input(input, { target: { value: 'agent-a' } });
     fireEvent.click(createBtn);
     await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/keys/new-agent/routing', {
+      expect(mockNavigate).toHaveBeenCalledWith('/keys/new-agent', {
         state: { newApiKey: 'key-1' },
       });
     });
     expect(mockMarkAgentCreated).toHaveBeenCalledWith('new-agent');
-    // Persistent flag set so the setup modal survives a refresh on landing.
-    expect(mockMarkSetupPending).toHaveBeenCalledWith('new-agent');
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -228,42 +199,6 @@ describe('AddAgentModal', () => {
     });
   });
 
-  it('adds openProviders when the tenant has no providers yet', async () => {
-    mockGetGlobalProviders.mockResolvedValue({ providers: [] });
-    const { input, createBtn } = renderOpen();
-    fireEvent.input(input, { target: { value: 'agent-b' } });
-    fireEvent.click(createBtn);
-    await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/keys/new-agent/routing', {
-        state: { newApiKey: 'key-1', openProviders: true },
-      });
-    });
-  });
-
-  it('treats a missing providers array as no providers', async () => {
-    mockGetGlobalProviders.mockResolvedValue({});
-    const { input, createBtn } = renderOpen();
-    fireEvent.input(input, { target: { value: 'agent-c' } });
-    fireEvent.click(createBtn);
-    await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/keys/new-agent/routing', {
-        state: { newApiKey: 'key-1', openProviders: true },
-      });
-    });
-  });
-
-  it('falls back to openProviders when the providers lookup throws', async () => {
-    mockGetGlobalProviders.mockRejectedValue(new Error('network'));
-    const { input, createBtn } = renderOpen();
-    fireEvent.input(input, { target: { value: 'agent-d' } });
-    fireEvent.click(createBtn);
-    await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/keys/new-agent/routing', {
-        state: { newApiKey: 'key-1', openProviders: true },
-      });
-    });
-  });
-
   it('falls back to the typed name when the server omits the slug', async () => {
     mockCreateAgent.mockResolvedValue({ apiKey: 'k' });
     const { input, createBtn } = renderOpen();
@@ -271,9 +206,8 @@ describe('AddAgentModal', () => {
     fireEvent.click(createBtn);
     await vi.waitFor(() => {
       expect(mockMarkAgentCreated).toHaveBeenCalledWith('Typed Name');
-      expect(mockMarkSetupPending).toHaveBeenCalledWith('Typed Name');
       expect(mockNavigate).toHaveBeenCalledWith(
-        `/keys/${encodeURIComponent('Typed Name')}/routing`,
+        `/keys/${encodeURIComponent('Typed Name')}`,
         expect.anything(),
       );
     });
@@ -292,6 +226,7 @@ describe('AddAgentModal', () => {
         agent_platform: 'langchain',
         autofix_enabled: true,
         record_messages: true,
+        labels: { tool: 'langchain' },
       });
     });
   });
@@ -311,8 +246,6 @@ describe('AddAgentModal', () => {
     await vi.waitFor(() => {
       expect(mockCreateAgent).toHaveBeenCalledWith({
         name: 'typed',
-        agent_category: 'personal',
-        agent_platform: expect.any(String),
         autofix_enabled: false,
         record_messages: false,
       });
@@ -333,15 +266,6 @@ describe('AddAgentModal', () => {
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain('Logs stay in your own database.'),
     );
-  });
-
-  it('resets the category/platform to defaults when a category changes', () => {
-    const { container } = renderOpen();
-    // Switch to app (platform becomes openai-sdk, first of app list).
-    fireEvent.click(container.querySelector('[data-testid="pick-app"]')!);
-    const picker = container.querySelector('[data-testid="agent-type-picker"]')!;
-    expect(picker.getAttribute('data-category')).toBe('app');
-    expect(picker.getAttribute('data-platform')).toBe('openai-sdk');
   });
 
   it('disables the input and shows a spinner while creating', async () => {
@@ -384,8 +308,6 @@ describe('AddAgentModal', () => {
 
     expect(mockNavigate).not.toHaveBeenCalled();
     expect(mockMarkAgentCreated).not.toHaveBeenCalled();
-    expect(mockMarkSetupPending).not.toHaveBeenCalled();
-    expect(mockGetGlobalProviders).not.toHaveBeenCalled();
   });
 
   it('does not navigate after the create resolves if the modal was dismissed mid-request (Escape)', async () => {
@@ -409,32 +331,6 @@ describe('AddAgentModal', () => {
 
     expect(mockNavigate).not.toHaveBeenCalled();
     expect(mockMarkAgentCreated).not.toHaveBeenCalled();
-    expect(mockMarkSetupPending).not.toHaveBeenCalled();
-  });
-
-  it('does not navigate if dismissed during the providers lookup', async () => {
-    let resolveProviders: (v: unknown) => void;
-    mockGetGlobalProviders.mockReturnValue(
-      new Promise((r) => {
-        resolveProviders = r;
-      }),
-    );
-    const { container, input } = renderOpen();
-    fireEvent.input(input, { target: { value: 'late-dismiss' } });
-    fireEvent.click(screen.getByText('Create'));
-
-    // createAgent resolves first (it ran the success side effects), then the
-    // providers lookup is in flight when the user dismisses the modal.
-    await vi.waitFor(() => expect(mockGetGlobalProviders).toHaveBeenCalled());
-    // Default mock returns agent.name "new-agent" as the slug.
-    expect(mockMarkAgentCreated).toHaveBeenCalledWith('new-agent');
-
-    fireEvent.click(container.querySelector('.modal-overlay')!);
-    resolveProviders!({ providers: [{ provider: 'openai' }] });
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   it('still navigates on a normal (non-dismissed) successful create', async () => {
@@ -446,7 +342,7 @@ describe('AddAgentModal', () => {
     fireEvent.input(input, { target: { value: 'clean' } });
     fireEvent.click(screen.getByText('Create'));
     await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/keys/new-agent/routing', {
+      expect(mockNavigate).toHaveBeenCalledWith('/keys/new-agent', {
         state: { newApiKey: 'key-1' },
       });
     });
@@ -461,7 +357,6 @@ describe('AddAgentModal', () => {
       expect(mockCreateAgent).toHaveBeenCalled();
     });
     expect(mockMarkAgentCreated).not.toHaveBeenCalled();
-    expect(mockMarkSetupPending).not.toHaveBeenCalled();
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
@@ -543,6 +438,57 @@ describe('AddAgentModal', () => {
       input.dispatchEvent(event);
       expect(mockCreateAgent).not.toHaveBeenCalled();
       expect(container.querySelector('.modal-card')).not.toBeNull();
+    });
+  });
+
+  describe('tool (optional)', () => {
+    it('starts with no tool and creates a key with a name only', async () => {
+      const { container, input, createBtn } = renderOpen();
+      const picker = container.querySelector('[data-testid="agent-type-picker"]')!;
+      expect(picker.getAttribute('data-category')).toBe('');
+      expect(picker.getAttribute('data-platform')).toBe('');
+      expect(document.body.textContent).toContain('Tool (optional)');
+      fireEvent.input(input, { target: { value: 'no-tool' } });
+      fireEvent.click(createBtn);
+      await vi.waitFor(() => expect(mockCreateAgent).toHaveBeenCalled());
+      const payload = mockCreateAgent.mock.calls[0]![0];
+      expect(payload).not.toHaveProperty('agent_platform');
+      expect(payload).not.toHaveProperty('agent_category');
+      expect(payload).not.toHaveProperty('labels');
+    });
+
+    it('names an unnamed key after the tool, and follows a second pick', () => {
+      const { container, input } = renderOpen();
+      fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
+      expect(input.value).toBe('LangChain');
+      fireEvent.click(container.querySelector('[data-testid="pick-claude-code"]')!);
+      expect(input.value).toBe('Claude Code');
+    });
+
+    it('keeps a name the user typed when a tool is picked', () => {
+      const { container, input } = renderOpen();
+      fireEvent.input(input, { target: { value: 'my-app' } });
+      fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
+      expect(input.value).toBe('my-app');
+    });
+
+    it('says the key gets tool: <platform>, and sends it with the other labels', async () => {
+      const { container, input, createBtn } = renderOpen();
+      fireEvent.click(container.querySelector('[data-testid="pick-claude-code"]')!);
+      expect(screen.getByTestId('new-key-tool-label').textContent).toBe(
+        'The key also gets the label tool: claude-code.',
+      );
+      fireEvent.click(screen.getByTestId('labels-valid'));
+      fireEvent.input(input, { target: { value: 'coder' } });
+      fireEvent.click(createBtn);
+      await vi.waitFor(() =>
+        expect(mockCreateAgent).toHaveBeenCalledWith(
+          expect.objectContaining({
+            agent_platform: 'claude-code',
+            labels: { project: 'weflayr', client: 'Acme Corp', tool: 'claude-code' },
+          }),
+        ),
+      );
     });
   });
 });

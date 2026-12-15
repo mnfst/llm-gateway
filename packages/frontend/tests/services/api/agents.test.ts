@@ -91,6 +91,26 @@ describe('agents API client', () => {
     });
   });
 
+  it('ensureDefaultKey POSTs to ensure-default and answers the body', async () => {
+    const fetchMock = setupFetch({ agent: null });
+    await expect(agents.ensureDefaultKey()).resolves.toEqual({ agent: null });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('/api/v1/agents/ensure-default');
+    expect((init as RequestInit).method).toBe('POST');
+  });
+
+  it('sendTestRequest POSTs to the key test-request route', async () => {
+    const fetchMock = setupFetch({ agent: 'my key', ok: false, error: 'No provider' });
+    await expect(agents.sendTestRequest('my key')).resolves.toEqual({
+      agent: 'my key',
+      ok: false,
+      error: 'No provider',
+    });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('/api/v1/agents/my%20key/test-request');
+    expect((init as RequestInit).method).toBe('POST');
+  });
+
   it('renameAgent forwards to updateAgent with { name }', async () => {
     const fetchMock = setupFetch({ ok: true });
     await agents.renameAgent('old', 'new');

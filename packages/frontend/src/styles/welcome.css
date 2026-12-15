@@ -1750,3 +1750,11 @@
     transform: rotate(90deg) scale(0.55);
   }
 }
+
+.welcome__test-request {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap-sm);
+  margin-bottom: var(--gap-lg);
+}

@@ -100,14 +100,14 @@ vi.mock('../../src/components/AgentTypeSelect.jsx', () => ({
 const mockMarkAgentCreated = vi.fn();
 vi.mock('../../src/services/recent-agents.js', () => ({
   markAgentCreated: (...args: unknown[]) => mockMarkAgentCreated(...args),
-  markSetupPending: vi.fn(),
 }));
 
 const { MOCK_FREE_PLAN_REQUESTS_PER_MONTH } = vi.hoisted(() => ({
   MOCK_FREE_PLAN_REQUESTS_PER_MONTH: 10_000,
 }));
 
-vi.mock('manifest-shared', () => ({
+vi.mock('manifest-shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('manifest-shared')>()),
   AGENT_CATEGORIES: ['personal', 'app', 'coding'],
   FREE_PLAN_REQUESTS_PER_MONTH: MOCK_FREE_PLAN_REQUESTS_PER_MONTH,
   PLAN_LIMITS: {
@@ -190,7 +190,7 @@ describe('Workspace AddAgentModal - name validation', () => {
     expect(createBtn.disabled).toBe(false);
     fireEvent.click(createBtn);
     await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/keys/weird%2Fname/routing', expect.anything());
+      expect(mockNavigate).toHaveBeenCalledWith('/keys/weird%2Fname', expect.anything());
     });
   });
 
@@ -200,7 +200,7 @@ describe('Workspace AddAgentModal - name validation', () => {
     fireEvent.input(input, { target: { value: '100%cool' } });
     fireEvent.click(createBtn);
     await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/keys/100%25cool/routing', expect.anything());
+      expect(mockNavigate).toHaveBeenCalledWith('/keys/100%25cool', expect.anything());
     });
   });
 
@@ -211,7 +211,7 @@ describe('Workspace AddAgentModal - name validation', () => {
     fireEvent.click(createBtn);
     await vi.waitFor(() => {
       expect(mockNavigate).toHaveBeenCalledWith(
-        `/keys/${encodeURIComponent('bot-🚀')}/routing`,
+        `/keys/${encodeURIComponent('bot-🚀')}`,
         expect.anything(),
       );
     });
@@ -224,8 +224,6 @@ describe('Workspace AddAgentModal - name validation', () => {
     await vi.waitFor(() => {
       expect(mockCreateAgent).toHaveBeenCalledWith({
         name: 'spaced-out',
-        agent_category: 'personal',
-        agent_platform: 'openclaw',
         autofix_enabled: true,
         record_messages: true,
       });
@@ -242,8 +240,6 @@ describe('Workspace AddAgentModal - name validation', () => {
     await vi.waitFor(() => {
       expect(mockCreateAgent).toHaveBeenCalledWith({
         name: longName,
-        agent_category: 'personal',
-        agent_platform: 'openclaw',
         autofix_enabled: true,
         record_messages: true,
       });
@@ -261,15 +257,13 @@ describe('Workspace AddAgentModal - exact createAgent payload', () => {
     mockGetWorkspaceAutofixStatus.mockResolvedValue({ consented: true });
   });
 
-  it('submits the default category and platform when the user only types a name', async () => {
+  it('submits no tool when the user only types a name (the tool is optional)', async () => {
     const { input, createBtn } = openModal();
     fireEvent.input(input, { target: { value: 'Demo Agent' } });
     fireEvent.click(createBtn);
     await vi.waitFor(() => {
       expect(mockCreateAgent).toHaveBeenCalledWith({
         name: 'Demo Agent',
-        agent_category: 'personal',
-        agent_platform: 'openclaw',
         autofix_enabled: true,
         record_messages: true,
       });
@@ -277,8 +271,6 @@ describe('Workspace AddAgentModal - exact createAgent payload', () => {
     // Strict: nothing else was sneaked in (e.g. recordMessages, displayName).
     const call = mockCreateAgent.mock.calls[0][0] as Record<string, unknown>;
     expect(Object.keys(call).sort()).toEqual([
-      'agent_category',
-      'agent_platform',
       'autofix_enabled',
       'name',
       'record_messages',
@@ -298,6 +290,7 @@ describe('Workspace AddAgentModal - exact createAgent payload', () => {
         agent_platform: 'langchain',
         autofix_enabled: true,
         record_messages: true,
+        labels: { tool: 'langchain' },
       });
     });
   });
@@ -308,7 +301,7 @@ describe('Workspace AddAgentModal - exact createAgent payload', () => {
     fireEvent.input(input, { target: { value: 'Demo Agent' } });
     fireEvent.click(createBtn);
     await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/keys/demo-agent-1/routing', {
+      expect(mockNavigate).toHaveBeenCalledWith('/keys/demo-agent-1', {
         state: { newApiKey: 'key-xyz' },
       });
     });
@@ -322,7 +315,7 @@ describe('Workspace AddAgentModal - exact createAgent payload', () => {
     fireEvent.click(createBtn);
     await vi.waitFor(() => {
       expect(mockNavigate).toHaveBeenCalledWith(
-        `/keys/${encodeURIComponent('Fallback Agent')}/routing`,
+        `/keys/${encodeURIComponent('Fallback Agent')}`,
         { state: { newApiKey: 'k' } },
       );
     });

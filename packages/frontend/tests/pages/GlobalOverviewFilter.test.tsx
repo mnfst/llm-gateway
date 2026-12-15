@@ -27,6 +27,8 @@ const apiMocks = vi.hoisted(() => ({
   getPerModelReliability: vi.fn(),
   setSearchParams: vi.fn(),
   navigate: vi.fn(),
+  ensureDefaultKey: vi.fn(),
+  refreshAgents: vi.fn(),
 }));
 
 const sseMocks = vi.hoisted(() => ({
@@ -65,6 +67,7 @@ vi.mock('../../src/services/api.js', async () => {
   );
   return {
     getAgents: (...args: unknown[]) => apiMocks.getAgents(...args),
+    ensureDefaultKey: (...args: unknown[]) => apiMocks.ensureDefaultKey(...args),
     getGlobalProviders: (...args: unknown[]) => apiMocks.getGlobalProviders(...args),
     getGlobalProviderUsage: (...args: unknown[]) => apiMocks.getGlobalProviderUsage(...args),
     getRecentRequests: (...args: unknown[]) => apiMocks.getRecentRequests(...args),
@@ -265,7 +268,13 @@ vi.mock('../../src/services/sse.js', async () => {
     setMessagePing(0);
     setRoutingPing(0);
   };
-  return { agentPing, analyticsPing, messagePing, routingPing };
+  return {
+    agentPing,
+    analyticsPing,
+    messagePing,
+    routingPing,
+    refreshAgents: (...args: unknown[]) => apiMocks.refreshAgents(...args),
+  };
 });
 
 vi.mock('../../src/services/scroll-fade.js', () => ({
@@ -378,6 +387,7 @@ beforeEach(() => {
   sseMocks.reset?.();
 
   apiMocks.getAgents.mockResolvedValue(agentsResponse);
+  apiMocks.ensureDefaultKey.mockResolvedValue({ agent: null });
   apiMocks.getGlobalProviders.mockResolvedValue(providersResponse);
   apiMocks.getGlobalProviderUsage.mockResolvedValue({ providers: [] });
   apiMocks.getOverview.mockResolvedValue(overviewResponse);
@@ -799,5 +809,41 @@ describe('GlobalOverview labels', () => {
     expect(apiMocks.navigate).toHaveBeenCalledWith(
       `/keys/${encodeURIComponent(agentsResponse.agents[0]!.agent_name)}`,
     );
+  });
+});
+
+describe('GlobalOverview default key (C10)', () => {
+  it('asks for the default key once when the account has no key, then refreshes the list', async () => {
+    apiMocks.getAgents.mockResolvedValue({ agents: [] });
+    apiMocks.ensureDefaultKey.mockResolvedValue({
+      agent: { id: 'a1', name: 'default', display_name: 'default', labels: {} },
+      apiKey: 'mnfst_new',
+    });
+    render(() => <GlobalOverview />);
+    await waitFor(() => expect(apiMocks.ensureDefaultKey).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(apiMocks.refreshAgents).toHaveBeenCalledTimes(1));
+    sseMocks.bumpAgent?.();
+    await waitFor(() => expect(apiMocks.getAgents).toHaveBeenCalledTimes(2));
+    expect(apiMocks.ensureDefaultKey).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the list alone when no key was created, and survives a failed call', async () => {
+    apiMocks.getAgents.mockResolvedValue({ agents: [] });
+    render(() => <GlobalOverview />);
+    await waitFor(() => expect(apiMocks.ensureDefaultKey).toHaveBeenCalledTimes(1));
+    expect(apiMocks.refreshAgents).not.toHaveBeenCalled();
+    cleanup();
+
+    apiMocks.ensureDefaultKey.mockRejectedValue(new Error('down'));
+    render(() => <GlobalOverview />);
+    await waitFor(() => expect(apiMocks.ensureDefaultKey).toHaveBeenCalledTimes(2));
+    expect(apiMocks.refreshAgents).not.toHaveBeenCalled();
+  });
+
+  it('does not ask when the account has a key', async () => {
+    render(() => <GlobalOverview />);
+    await waitFor(() => expect(apiMocks.getOverview).toHaveBeenCalled());
+    await waitFor(() => expect(apiMocks.getAgents).toHaveBeenCalled());
+    expect(apiMocks.ensureDefaultKey).not.toHaveBeenCalled();
   });
 });

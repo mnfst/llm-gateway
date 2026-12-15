@@ -4458,6 +4458,7 @@
         "welcome__spinner",
         "welcome__stats",
         "welcome__success-icon",
+        "welcome__test-request",
         "welcome__text-link",
         "welcome__textarea"
       ],
@@ -5328,7 +5329,7 @@
     "tokens": 79,
     "darkOverrides": 38,
     "blocks": 334,
-    "classes": 1763,
+    "classes": 1764,
     "canonicalRules": 47,
     "ghostRules": 47
   }

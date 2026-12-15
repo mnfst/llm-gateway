@@ -190,22 +190,6 @@ vi.mock('../../src/services/setup-status.js', () => ({
   checkIsSelfHosted: () => mockCheckIsSelfHosted(),
 }));
 
-vi.mock('../../src/components/SetupModal.jsx', () => ({
-  default: (props: any) => (
-    <div
-      data-testid="setup-modal"
-      data-open={props.open ? 'true' : 'false'}
-      data-agent={props.agentName ?? ''}
-      data-platform={props.agentPlatform ?? ''}
-      data-category={props.agentCategory ?? ''}
-    >
-      <button data-testid="setup-close" onClick={() => props.onClose?.()}>
-        Close
-      </button>
-    </div>
-  ),
-}));
-
 vi.mock('../../src/components/FeedbackModal.jsx', () => ({
   default: (props: any) => (
     <div data-testid="feedback-modal" data-open={props.open ? 'true' : 'false'}>
@@ -1040,25 +1024,6 @@ describe('MessageLog', () => {
     });
   });
 
-  it('closes setup modal via onClose callback', async () => {
-    // To trigger setup modal, we need a new agent without setup completed
-    localStorage.removeItem('setup_completed_test-agent');
-    mockGetMessages.mockResolvedValue({
-      items: [],
-      next_cursor: null,
-      total_count: 0,
-      providers: [],
-    });
-    const { container } = render(() => <MessageLog />);
-    // The setup-close button in our mock will call onClose
-    const closeBtn = container.querySelector('[data-testid="setup-close"]');
-    if (closeBtn) {
-      fireEvent.click(closeBtn);
-    }
-    // Verify mock was rendered
-    expect(container.querySelector('[data-testid="setup-modal"]')).not.toBeNull();
-  });
-
   it('shows Connect provider button when setupCompleted but no providers', async () => {
     localStorage.setItem('setup_completed_test-agent', '1');
     mockGetMessages.mockResolvedValue({
@@ -1112,7 +1077,7 @@ describe('MessageLog', () => {
     });
   });
 
-  it('shows Connect a tool when no setupCompleted and no providers', async () => {
+  it("links Connect a tool to the key's page, where the block lives", async () => {
     mockGetMessages.mockResolvedValue({
       items: [],
       next_cursor: null,
@@ -1125,6 +1090,11 @@ describe('MessageLog', () => {
       expect(container.textContent).not.toContain('Enable routing');
       expect(container.textContent).not.toContain('Connect provider');
     });
+    const links = Array.from(container.querySelectorAll('a')).filter(
+      (a) => a.textContent === 'Connect a tool',
+    );
+    expect(links.length).toBe(2);
+    for (const link of links) expect(link.getAttribute('href')).toBe('/keys/test-agent');
   });
 
   describe('custom provider models', () => {
@@ -1359,14 +1329,6 @@ describe('MessageLog', () => {
       const badge = container.querySelector('.tier-badge');
       expect(badge).not.toBeNull();
       expect(badge!.textContent).toBe('simple');
-    });
-  });
-
-  it('renders setup modal', async () => {
-    mockGetMessages.mockResolvedValue(messagesData);
-    const { container } = render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="setup-modal"]')).not.toBeNull();
     });
   });
 

@@ -54,26 +54,22 @@ vi.mock("../../src/components/CopyButton.jsx", () => ({
   default: () => <button>Copy</button>,
 }));
 
-vi.mock("../../src/components/AgentTypeGrid.jsx", () => ({
-  default: (props: any) => (
-    <div
-      data-testid="agent-type-picker"
-      data-category={props.category ?? ""}
-      data-platform={props.platform ?? ""}
-      data-disabled={String(!!props.disabled)}
-    >
-      <button data-testid="pick-app" onClick={() => { props.onCategoryChange("app"); }}>Pick App</button>
-      <button data-testid="pick-platform" onClick={() => { props.onPlatformChange("openai-sdk"); }}>Pick Platform</button>
-    </div>
-  ),
-}));
-
+// The Connect a tool block has its own tests (ConnectToolBlock.test.tsx). The
+// stub shows what Settings hands it.
 let mockSetupThrows = false;
-vi.mock("../../src/components/SetupStepAddProvider.jsx", () => ({
+vi.mock("../../src/components/ConnectToolBlock.jsx", () => ({
   default: (props: any) => {
     if (mockSetupThrows) throw new Error("render crash");
     return (
-      <div data-testid="setup-add-provider" data-base-url={props.baseUrl ?? ""} data-key={props.apiKey ?? ""} data-platform={props.platform ?? ""} data-key-prefix={props.keyPrefix ?? ""} />
+      <div
+        data-testid="connect-tool"
+        data-agent={props.agentName}
+        data-key={props.apiKey ?? ""}
+        data-platform={props.platform ?? ""}
+        data-hide={String(!!props.hideSecret)}
+      >
+        <button data-testid="tool-saved" onClick={() => props.onToolSaved("claude-code")} />
+      </div>
     );
   },
 }));
@@ -178,38 +174,9 @@ describe("Settings", () => {
     expect(input.value).toBe("test-agent");
   });
 
-  it("renders Tool label", () => {
-    render(() => <Settings />);
-    expect(screen.getByText("Tool")).toBeDefined();
-  });
-
-  it("applies the platform-icon theming class to the key type icon", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      expect(container.querySelector("img.settings-type__icon")).not.toBeNull();
-    });
-    const icon = container.querySelector("img.settings-type__icon");
-    expect(icon?.classList.contains("platform-icon")).toBe(true);
-  });
-
-  it("renders Change button for agent type", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const changeBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Change"),
-      );
-      expect(changeBtn).not.toBeUndefined();
-    });
-  });
-
   it("renders Secret section", () => {
     render(() => <Settings />);
     expect(screen.getByText("Key secret")).toBeDefined();
-  });
-
-  it("renders Setup section", () => {
-    render(() => <Settings />);
-    expect(screen.getByText("Setup")).toBeDefined();
   });
 
   it("renders Danger zone", () => {
@@ -359,15 +326,6 @@ describe("Settings", () => {
     await vi.waitFor(() => { expect(mockDeleteAgent).toHaveBeenCalledWith("test-agent"); });
   });
 
-  it("shows setup instructions with platform from agent info", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const el = container.querySelector('[data-testid="setup-add-provider"]');
-      expect(el).not.toBeNull();
-      expect(el!.getAttribute("data-platform")).toBe("openclaw");
-    });
-  });
-
   it("shows settings description without duplicating the agent heading", () => {
     const { container } = render(() => <Settings />);
     expect(container.textContent).toContain("Rename your key");
@@ -404,69 +362,6 @@ describe("Settings", () => {
     }
   });
 
-  it("calls updateAgent when type changed via modal Save", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const changeBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Change"),
-      );
-      expect(changeBtn).not.toBeUndefined();
-    });
-    // Open the type modal
-    const changeBtn = Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent?.includes("Change"),
-    )!;
-    fireEvent.click(changeBtn);
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).not.toBeNull();
-    });
-    // Change category via mock picker
-    fireEvent.click(container.querySelector('[data-testid="pick-app"]')!);
-    fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
-    // Click the Save button inside the modal
-    const modalSaveBtn = Array.from(container.querySelectorAll(".modal-card__footer button")).find(
-      (b) => b.textContent?.includes("Save"),
-    ) as HTMLButtonElement;
-    expect(modalSaveBtn).not.toBeUndefined();
-    fireEvent.click(modalSaveBtn);
-    await vi.waitFor(() => {
-      expect(mockUpdateAgent).toHaveBeenCalledWith("test-agent", expect.objectContaining({ agent_category: "app" }));
-    });
-  });
-
-  it("opens setup modal after type changed via modal save", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const changeBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Change"),
-      );
-      expect(changeBtn).not.toBeUndefined();
-    });
-    fireEvent.click(Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent?.includes("Change"),
-    )!);
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).not.toBeNull();
-    });
-    fireEvent.click(container.querySelector('[data-testid="pick-app"]')!);
-    fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
-    const modalSaveBtn = Array.from(container.querySelectorAll(".modal-card__footer button")).find(
-      (b) => b.textContent?.includes("Save"),
-    )!;
-    fireEvent.click(modalSaveBtn);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain("Connect a tool");
-    });
-  });
-
-  it("shows current type display with platform label", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain("OpenClaw");
-      expect(container.textContent).toContain("AI agent");
-    });
-  });
-
   it("closes delete modal when clicking overlay", () => {
     const { container } = render(() => <Settings />);
     fireEvent.click(screen.getByText("Delete key"));
@@ -485,71 +380,6 @@ describe("Settings", () => {
     expect(container.querySelector(".modal-overlay")).toBeNull();
   });
 
-  it("opens type modal when Change button clicked", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const changeBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Change"),
-      );
-      expect(changeBtn).not.toBeUndefined();
-    });
-    fireEvent.click(Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent?.includes("Change"),
-    )!);
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).not.toBeNull();
-    });
-  });
-
-  it("passes keyPrefix to setup component", async () => {
-    mockGetAgentKey.mockResolvedValue({ keyPrefix: "mnfst_xyz_prefix" });
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const el = container.querySelector('[data-testid="setup-add-provider"]');
-      expect(el).not.toBeNull();
-      expect(el!.getAttribute("data-key-prefix")).toBe("mnfst_xyz_prefix");
-    });
-  });
-
-  it("disables AgentTypePicker during save in modal", async () => {
-    let resolveSave: (v: any) => void;
-    mockUpdateAgent.mockReturnValue(new Promise((r) => { resolveSave = r; }));
-    const { container } = render(() => <Settings />);
-    // Open type modal
-    await vi.waitFor(() => {
-      const changeBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Change"),
-      );
-      expect(changeBtn).not.toBeUndefined();
-    });
-    fireEvent.click(Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent?.includes("Change"),
-    )!);
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).not.toBeNull();
-    });
-    // Change type
-    fireEvent.click(container.querySelector('[data-testid="pick-app"]')!);
-    fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
-    // Click save in modal
-    const modalSaveBtn = Array.from(container.querySelectorAll(".modal-card__footer button")).find(
-      (b) => b.textContent?.includes("Save"),
-    )!;
-    fireEvent.click(modalSaveBtn);
-    // Verify save button shows spinner and picker is disabled
-    await vi.waitFor(() => {
-      const spinnerBtn = Array.from(container.querySelectorAll(".modal-card__footer button")).find(
-        (b) => b.querySelector(".spinner"),
-      );
-      expect(spinnerBtn).not.toBeUndefined();
-      expect(spinnerBtn!.hasAttribute("disabled")).toBe(true);
-      // Verify picker disabled prop is true during save
-      const picker = container.querySelector('[data-testid="agent-type-picker"]');
-      expect(picker!.getAttribute("data-disabled")).toBe("true");
-    });
-    resolveSave!({});
-  });
-
   it("shows error banner when API key fetch fails", async () => {
     mockGetAgentKey.mockRejectedValue(new Error("key fetch failed"));
     const { container } = render(() => <Settings />);
@@ -564,109 +394,6 @@ describe("Settings", () => {
     await vi.waitFor(() => {
       expect(container.textContent).toContain("mnfst_xyz...");
     });
-  });
-
-  it("handles updateAgent rejection in type modal save without crashing", async () => {
-    mockUpdateAgent.mockRejectedValueOnce(new Error("type update failed"));
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const changeBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Change"),
-      );
-      expect(changeBtn).not.toBeUndefined();
-    });
-    fireEvent.click(
-      Array.from(container.querySelectorAll("button")).find((b) =>
-        b.textContent?.includes("Change"),
-      )!,
-    );
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).not.toBeNull();
-    });
-    fireEvent.click(container.querySelector('[data-testid="pick-app"]')!);
-    fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
-    const modalSaveBtn = Array.from(
-      container.querySelectorAll(".modal-card__footer button"),
-    ).find((b) => b.textContent?.includes("Save")) as HTMLButtonElement;
-    fireEvent.click(modalSaveBtn);
-    await vi.waitFor(() => {
-      expect(mockUpdateAgent).toHaveBeenCalled();
-    });
-    // After the rejection, the modal should still be visible (not advanced to setup modal)
-    // and the Save button should be re-enabled (savingType back to false).
-    await vi.waitFor(() => {
-      const stillThere = container.querySelector(".modal-card__footer button");
-      expect(stillThere!.hasAttribute("disabled")).toBe(false);
-    });
-  });
-
-  it("closes the Change type modal when Escape is pressed", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const changeBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Change"),
-      );
-      expect(changeBtn).not.toBeUndefined();
-    });
-    fireEvent.click(
-      Array.from(container.querySelectorAll("button")).find((b) =>
-        b.textContent?.includes("Change"),
-      )!,
-    );
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).not.toBeNull();
-    });
-    // The change-type modal is the second overlay — find the one hosting the picker
-    const pickerModal = container
-      .querySelector('[data-testid="agent-type-picker"]')!
-      .closest(".modal-overlay") as HTMLElement;
-    expect(pickerModal).not.toBeNull();
-    fireEvent.keyDown(pickerModal, { key: "Escape" });
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).toBeNull();
-    });
-  });
-
-  it("closes the Change type modal when clicking the overlay backdrop", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const changeBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Change"),
-      );
-      expect(changeBtn).not.toBeUndefined();
-    });
-    fireEvent.click(
-      Array.from(container.querySelectorAll("button")).find((b) =>
-        b.textContent?.includes("Change"),
-      )!,
-    );
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).not.toBeNull();
-    });
-    const pickerModal = container
-      .querySelector('[data-testid="agent-type-picker"]')!
-      .closest(".modal-overlay") as HTMLElement;
-    fireEvent.click(pickerModal);
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).toBeNull();
-    });
-  });
-
-  it("uses app.manifest.build in setup on the gateway host", async () => {
-    const originalLocation = window.location;
-    Object.defineProperty(window, "location", {
-      value: { ...originalLocation, hostname: "app.manifest.build", origin: "https://app.manifest.build" },
-      writable: true,
-      configurable: true,
-    });
-    mockGetAgentKey.mockResolvedValue({ keyPrefix: "mnfst_abc" });
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const el = container.querySelector('[data-testid="setup-add-provider"]');
-      expect(el).not.toBeNull();
-      expect(el!.getAttribute("data-base-url")).toBe("https://app.manifest.build/v1");
-    });
-    Object.defineProperty(window, "location", { value: originalLocation, writable: true, configurable: true });
   });
 
   it("submits delete via Enter key on confirm input", async () => {
@@ -685,18 +412,6 @@ describe("Settings", () => {
     fireEvent.input(input, { target: { value: "wrong-name" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(mockDeleteAgent).not.toHaveBeenCalled();
-  });
-
-  it("shows raw platform value when platform is not in PLATFORM_LABELS", async () => {
-    mockGetAgentInfo.mockResolvedValue({
-      agent_name: "test-agent",
-      agent_category: "personal",
-      agent_platform: "custom_platform",
-    });
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain("custom_platform");
-    });
   });
 
 
@@ -722,6 +437,52 @@ describe("Settings", () => {
       );
       const calls = mockGetAgentInfo.mock.calls.length;
       fireEvent.click(screen.getByTestId("labels-saved"));
+      await vi.waitFor(() => expect(mockGetAgentInfo.mock.calls.length).toBeGreaterThan(calls));
+    });
+  });
+
+  describe("Connect a tool", () => {
+    it("shows the block below the secret with the key's tool, its secret hidden", async () => {
+      mockGetAgentKey.mockResolvedValue({ keyPrefix: "mnfst_abc", apiKey: "mnfst_full_key_123" });
+      render(() => <Settings />);
+      const block = await screen.findByTestId("connect-tool");
+      await vi.waitFor(() => expect(block.getAttribute("data-key")).toBe("mnfst_full_key_123"));
+      expect(block.getAttribute("data-agent")).toBe("test-agent");
+      expect(block.getAttribute("data-platform")).toBe("openclaw");
+      expect(block.getAttribute("data-hide")).toBe("true");
+      expect(screen.getByText("Key secret").compareDocumentPosition(block)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    });
+
+    it("hands a key with no tool and no readable secret over as such", async () => {
+      mockGetAgentInfo.mockResolvedValue({ agent_name: "test-agent", agent_platform: null });
+      render(() => <Settings />);
+      const block = await screen.findByTestId("connect-tool");
+      expect(block.getAttribute("data-platform")).toBe("");
+      expect(block.getAttribute("data-key")).toBe("");
+    });
+
+    it("hands over the rotated secret", async () => {
+      mockRotateAgentKey.mockResolvedValue({ apiKey: "mnfst_new_rotated_key" });
+      const { container } = render(() => <Settings />);
+      await screen.findByTestId("connect-tool");
+      const rotateBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("Rotate secret"),
+      )!;
+      fireEvent.click(rotateBtn);
+      await vi.waitFor(() =>
+        expect(screen.getByTestId("connect-tool").getAttribute("data-key")).toBe(
+          "mnfst_new_rotated_key",
+        ),
+      );
+    });
+
+    it("reloads the key's details once a tool is saved", async () => {
+      render(() => <Settings />);
+      await screen.findByTestId("connect-tool");
+      const calls = mockGetAgentInfo.mock.calls.length;
+      fireEvent.click(screen.getByTestId("tool-saved"));
       await vi.waitFor(() => expect(mockGetAgentInfo.mock.calls.length).toBeGreaterThan(calls));
     });
   });
