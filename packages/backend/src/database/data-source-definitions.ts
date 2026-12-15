@@ -63,6 +63,7 @@ import { CreateCacheInvalidations1803200000000 } from './migrations/180320000000
 import { DetachFormerStripeAccount1803300000000 } from './migrations/1803300000000-DetachFormerStripeAccount';
 import { AddLabels1803400000000 } from './migrations/1803400000000-AddLabels';
 import { AddLabelIndexes1803500000000 } from './migrations/1803500000000-AddLabelIndexes';
+import { AddLabelLimitTargets1803600000000 } from './migrations/1803600000000-AddLabelLimitTargets';
 import { InitialSchema1771464895790 } from './migrations/1771464895790-InitialSchema';
 import { HashApiKeys1771500000000 } from './migrations/1771500000000-HashApiKeys';
 import { ModelPricingImprovements1771600000000 } from './migrations/1771600000000-ModelPricingImprovements';
@@ -364,4 +365,5 @@ export const migrations = [
   DetachFormerStripeAccount1803300000000,
   AddLabels1803400000000,
   AddLabelIndexes1803500000000,
+  AddLabelLimitTargets1803600000000,
 ];
