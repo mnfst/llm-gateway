@@ -93,6 +93,7 @@ vi.mock('../../src/components/Select.jsx', () => ({
 }));
 
 import LabelPage, { LABEL_PAGE_RANGE_STORAGE_KEY } from '../../src/pages/LabelPage';
+import { ApiError } from '../../src/services/api/core';
 
 const DETAIL = {
   name: 'project',
@@ -248,20 +249,41 @@ describe('LabelPage', () => {
 
   it("shows the API's sentence when the pair cannot be read", async () => {
     mocks.getLabelValue.mockRejectedValue(
-      new Error('{"message":"The label name \\"Project\\" has uppercase letters, use lowercase."}'),
+      new ApiError(500, '{"message":"The label index is not reachable."}'),
     );
     render(() => <LabelPage />);
     await waitFor(() =>
-      expect(
-        screen.getByText('The label name "Project" has uppercase letters, use lowercase.'),
-      ).toBeDefined(),
+      expect(screen.getByText('The label index is not reachable.')).toBeDefined(),
     );
     fireEvent.click(screen.getByText('Try again'));
     await waitFor(() => expect(mocks.getLabelValue).toHaveBeenCalledTimes(2));
   });
 
+  it('shows the sentence of a 400 answer for the pair in place of the page (LEAD-D15)', async () => {
+    mocks.getLabelValue.mockRejectedValue(
+      new ApiError(400, '{"message":["label filters: The value is too long."]}'),
+    );
+    render(() => <LabelPage />);
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'label filters: The value is too long.',
+    );
+    expect(screen.queryByText('Try again')).toBeNull();
+    expect(mocks.getOverview).not.toHaveBeenCalled();
+  });
+
+  it('shows the sentence of a 400 answer from the analytics in place of the page', async () => {
+    mocks.getLabelValue.mockResolvedValue(DETAIL);
+    mocks.getOverview.mockRejectedValue(
+      new ApiError(400, '{"message":"label filters: The value is too long."}'),
+    );
+    render(() => <LabelPage />);
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'label filters: The value is too long.',
+    );
+  });
+
   it('shows a JSON body without a message as it is', async () => {
-    mocks.getLabelValue.mockRejectedValue(new Error('{"statusCode":500}'));
+    mocks.getLabelValue.mockRejectedValue(new ApiError(500, '{"statusCode":500}'));
     render(() => <LabelPage />);
     await waitFor(() => expect(screen.getByText('{"statusCode":500}')).toBeDefined());
   });

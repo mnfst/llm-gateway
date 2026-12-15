@@ -16,6 +16,8 @@ import {
 import { getOverview, getOverviewAgentUsage } from '../services/api/analytics.js';
 import { getRecentRequests } from '../services/api/messages.js';
 import { getLabelValue, type LabelPairDetail } from '../services/api/labels.js';
+import { ApiError } from '../services/api/core.js';
+import { createLabelFilterGuard } from '../services/label-filter-guard.js';
 import { labelRequestsHref, readLabelPagePair } from '../services/label-filters.js';
 import { toggleScrollFade } from '../services/scroll-fade.js';
 import { preloadModelDisplayNames } from '../services/model-display.js';
@@ -48,16 +50,10 @@ function loadRange(): string {
   return '7d';
 }
 
-/** The sentence of a Nest error body (`{"message": "..."}`), or the raw text. */
+/** The API's sentence for a failed call, or the error's own text. */
 function errorMessage(err: unknown): string {
-  const text = err instanceof Error ? err.message : String(err);
-  try {
-    const body = JSON.parse(text) as { message?: unknown };
-    if (typeof body.message === 'string') return body.message;
-  } catch {
-    /* not JSON */
-  }
-  return text;
+  if (err instanceof ApiError) return err.detail;
+  return err instanceof Error ? err.message : String(err);
 }
 
 interface OverviewSummary {
@@ -131,13 +127,19 @@ const LabelPage: Component = () => {
         : option,
     );
 
+  // S4's label filter guard (LEAD-D15): no call goes out while the pair is
+  // invalid, and a 400 answer shows its sentence in place of the data.
+  const guard = createLabelFilterGuard(pairProblem, () => `${title()}|${effectiveRange()}`);
+
   // The pair itself: its keys, and whether anything uses it (404 → null).
   const [detail, { refetch: refetchDetail }] = createResource(
-    () => {
-      const pair = labelPair();
-      return pair ? { ...pair, _agentPing: agentPing(), _messagePing: messagePing() } : false;
-    },
-    (pair): Promise<LabelPairDetail | null> => getLabelValue(pair.name, pair.value),
+    ...guard.args(
+      () => {
+        const pair = labelPair();
+        return pair ? { ...pair, _agentPing: agentPing(), _messagePing: messagePing() } : false;
+      },
+      (pair): Promise<LabelPairDetail | null> => getLabelValue(pair.name, pair.value),
+    ),
   );
   // A resource read while errored throws, so every read checks the error first.
   const pairDetail = () => (detail.error ? undefined : detail.latest);
@@ -153,18 +155,24 @@ const LabelPage: Component = () => {
   const scope = () =>
     exists() ? { range: effectiveRange(), pair: labelPair()!, _ping: analyticsPing() } : false;
   const [overview] = createResource(
-    scope,
-    (p) => getOverview(p.range, undefined, true, labelFilters()) as Promise<OverviewSummary>,
+    ...guard.args(
+      scope,
+      (p) => getOverview(p.range, undefined, true, labelFilters()) as Promise<OverviewSummary>,
+    ),
   );
   const [usage] = createResource(
-    scope,
-    (p) => getOverviewAgentUsage(p.range, labelFilters(), 'key') as Promise<UsageSeries>,
+    ...guard.args(
+      scope,
+      (p) => getOverviewAgentUsage(p.range, labelFilters(), 'key') as Promise<UsageSeries>,
+    ),
   );
   const [recent] = createResource(
-    () =>
-      exists() ? { range: effectiveRange(), pair: labelPair()!, _ping: messagePing() } : false,
-    async (p) =>
-      ((await getRecentRequests(p.range, labelFilters())) as { items: MessageRow[] }).items,
+    ...guard.args(
+      () =>
+        exists() ? { range: effectiveRange(), pair: labelPair()!, _ping: messagePing() } : false,
+      async (p) =>
+        ((await getRecentRequests(p.range, labelFilters())) as { items: MessageRow[] }).items,
+    ),
   );
 
   const overviewData = () => (overview.error ? undefined : overview.latest);
@@ -218,7 +226,7 @@ const LabelPage: Component = () => {
         </Show>
       </div>
 
-      <Show when={!pairProblem()} fallback={<InvalidLabel problem={pairProblem()!} />}>
+      <Show when={!guard.problem()} fallback={<InvalidLabel problem={guard.problem()!} />}>
         <Show when={!notFound()} fallback={<LabelNotFound title={title()} />}>
           <Show
             when={!detail.error}
@@ -332,12 +340,15 @@ const LabelPage: Component = () => {
   );
 };
 
-/** An invalid pair in the URL: the shared validator's sentence, and no API call. */
+/**
+ * An invalid pair: the shared validator's sentence and no API call, or the
+ * sentence of a 400 answer.
+ */
 const InvalidLabel: Component<{ problem: string }> = (props) => (
-  <div class="empty-state" data-testid="label-page-invalid">
+  <div class="empty-state label-filter-problem" role="alert" data-testid="label-page-invalid">
     <div class="empty-state__title">Invalid label</div>
-    <p>{props.problem}</p>
-    <A href="/overview" class="btn btn--outline btn--sm" style="margin-top: var(--gap-md);">
+    <p class="label-filter-problem__message">{props.problem}</p>
+    <A href="/overview" class="btn btn--outline btn--sm">
       Back to Overview
     </A>
   </div>
