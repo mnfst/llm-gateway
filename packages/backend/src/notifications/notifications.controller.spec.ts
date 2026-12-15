@@ -35,6 +35,7 @@ describe('NotificationsController', () => {
       deleteRule: jest.fn().mockResolvedValue(undefined),
       getRule: jest.fn().mockResolvedValue(mockRule),
       getOwnedRule: jest.fn().mockResolvedValue(mockRule),
+      listLabelRulesForKey: jest.fn().mockResolvedValue([]),
     };
 
     const mockEmailProviderConfigService = {
@@ -59,6 +60,7 @@ describe('NotificationsController', () => {
 
     const mockNotificationLog = {
       getLogsForAgent: jest.fn().mockResolvedValue([]),
+      getLogsForLabel: jest.fn().mockResolvedValue([]),
     };
 
     module = await Test.createTestingModule({
@@ -92,14 +94,52 @@ describe('NotificationsController', () => {
     const logService = module.get(NotificationLogService) as jest.Mocked<NotificationLogService>;
     logService.getLogsForAgent.mockResolvedValue(mockLogs);
 
-    const result = await controller.getLogs('my-agent', mockCtx);
+    const result = await controller.getLogs(mockCtx, 'my-agent');
     expect(logService.getLogsForAgent).toHaveBeenCalledWith('t-1', 'my-agent');
     expect(result).toEqual(mockLogs);
   });
 
+  it('lists the logs of a label pair', async () => {
+    const logService = module.get(NotificationLogService) as jest.Mocked<NotificationLogService>;
+    await controller.getLogs(mockCtx, undefined, 'project', 'website');
+    expect(logService.getLogsForLabel).toHaveBeenCalledWith('t-1', 'project', 'website');
+    expect(logService.getLogsForAgent).not.toHaveBeenCalled();
+  });
+
+  it('lists the rules of a label pair', async () => {
+    await controller.listRules(mockCtx, undefined, 'project', 'website');
+    expect(rulesService.listRules).toHaveBeenCalledWith('t-1', {
+      labelName: 'project',
+      labelValue: 'website',
+    });
+  });
+
+  it('lists every rule when no target is sent', async () => {
+    await controller.listRules(mockCtx);
+    expect(rulesService.listRules).toHaveBeenCalledWith('t-1', { agentName: undefined });
+  });
+
+  it('refuses a key and a label pair together, or half a pair', async () => {
+    await expect(controller.listRules(mockCtx, 'my-agent', 'project', 'website')).rejects.toThrow(
+      'Send agent_name, or label_name with label_value, not both.',
+    );
+    await expect(controller.getLogs(mockCtx, undefined, 'project')).rejects.toThrow(
+      'Send label_name with label_value.',
+    );
+    await expect(controller.listRules(mockCtx, undefined, undefined, 'website')).rejects.toThrow(
+      'Send label_name with label_value.',
+    );
+  });
+
+  it('lists the label rules that can block a key', async () => {
+    await controller.listLabelRulesForKey(mockCtx, 'my-agent');
+    expect(rulesService.listLabelRulesForKey).toHaveBeenCalledWith('t-1', 'my-agent');
+    await expect(controller.listLabelRulesForKey(mockCtx)).rejects.toThrow('Send agent_name.');
+  });
+
   it('lists rules for an agent', async () => {
-    const result = await controller.listRules('my-agent', mockCtx);
-    expect(rulesService.listRules).toHaveBeenCalledWith('t-1', 'my-agent');
+    const result = await controller.listRules(mockCtx, 'my-agent');
+    expect(rulesService.listRules).toHaveBeenCalledWith('t-1', { agentName: 'my-agent' });
     expect(result).toEqual([mockRule]);
   });
 

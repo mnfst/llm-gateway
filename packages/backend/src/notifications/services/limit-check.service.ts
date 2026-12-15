@@ -1,19 +1,19 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { formatLabel, type Labels } from 'manifest-shared';
 import { NotificationRulesService } from './notification-rules.service';
 import { NotificationEmailService } from './notification-email.service';
 import { EmailProviderConfigService } from './email-provider-config.service';
 import { NotificationLogService, formatNotificationTimestamp } from './notification-log.service';
 import { ManifestRuntimeService } from '../../common/services/manifest-runtime.service';
 import { computePeriodBoundaries, computePeriodResetDate } from '../../common/utils/period.util';
-
-interface BlockRule {
-  id: string;
-  tenant_id: string;
-  agent_name: string;
-  metric_type: 'tokens' | 'cost';
-  threshold: number;
-  period: 'hour' | 'day' | 'week' | 'month';
-}
+import {
+  consumptionOf,
+  limitTargetKey,
+  limitTargetUrl,
+  ruleLimitTarget,
+  type LimitTarget,
+} from '../limit-target';
+import type { NotificationRule } from '../../entities/notification-rule.entity';
 
 export interface LimitExceeded {
   ruleId: string;
@@ -21,6 +21,7 @@ export interface LimitExceeded {
   threshold: number;
   actual: number;
   period: string;
+  target: LimitTarget;
 }
 
 @Injectable()
@@ -35,31 +36,47 @@ export class LimitCheckService {
     private readonly notificationLog: NotificationLogService,
   ) {}
 
-  async checkLimits(tenantId: string, agentName: string): Promise<LimitExceeded | null> {
+  /**
+   * C6: checks the key's block rules and the block rules of each effective
+   * label pair, and returns the first rule found exceeded. Each consumption is
+   * computed once per (target, metric, period).
+   */
+  async checkLimits(
+    tenantId: string,
+    agentName: string | undefined,
+    labels: Labels = {},
+  ): Promise<LimitExceeded | null> {
     // Hard limits are an enforcement boundary. Read both the rules and their
     // current consumption for every provider request so changes made through a
     // different backend replica take effect on the next request.
-    const rules = await this.rulesService.getActiveBlockRules(tenantId, agentName);
+    const rules = await this.rulesService.getActiveBlockRules(tenantId, agentName, labels);
     if (rules.length === 0) return null;
 
-    const consumptionByMetricAndPeriod = new Map<string, number>();
+    const consumptionByTarget = new Map<string, number>();
     for (const rule of rules) {
+      const target = ruleLimitTarget(rule);
       const { periodStart, periodEnd } = computePeriodBoundaries(rule.period);
-      const consumptionKey = `${rule.metric_type}:${periodStart}:${periodEnd}`;
-      let actual = consumptionByMetricAndPeriod.get(consumptionKey);
+      const consumptionKey = [
+        limitTargetKey(target),
+        rule.metric_type,
+        periodStart,
+        periodEnd,
+      ].join('|');
+      let actual = consumptionByTarget.get(consumptionKey);
       if (actual === undefined) {
-        actual = await this.rulesService.getConsumption(
+        actual = await consumptionOf(
+          this.rulesService,
           tenantId,
-          agentName,
+          target,
           rule.metric_type,
           periodStart,
           periodEnd,
         );
-        consumptionByMetricAndPeriod.set(consumptionKey, actual);
+        consumptionByTarget.set(consumptionKey, actual);
       }
 
       if (actual >= rule.threshold) {
-        this.notifyLimitExceeded(rule, actual, periodStart, periodEnd).catch((err) => {
+        this.notifyLimitExceeded(rule, target, actual, periodStart, periodEnd).catch((err) => {
           this.logger.error(`Failed to send block notification for rule ${rule.id}: ${err}`);
         });
 
@@ -69,6 +86,7 @@ export class LimitCheckService {
           threshold: rule.threshold,
           actual,
           period: rule.period,
+          target,
         };
       }
     }
@@ -77,7 +95,8 @@ export class LimitCheckService {
   }
 
   private async notifyLimitExceeded(
-    rule: BlockRule,
+    rule: NotificationRule,
+    target: LimitTarget,
     actual: number,
     periodStart: string,
     periodEnd: string,
@@ -98,6 +117,8 @@ export class LimitCheckService {
       thresholdValue: rule.threshold,
       metricType: rule.metric_type,
       agentName: rule.agent_name,
+      targetLabel:
+        target.type === 'label' ? formatLabel(target.labelName, target.labelValue) : null,
       sentAt: now,
     });
 
@@ -105,13 +126,13 @@ export class LimitCheckService {
       await this.emailService.sendThresholdAlert(
         email,
         {
-          agentName: rule.agent_name,
+          target,
           metricType: rule.metric_type,
           threshold: rule.threshold,
           actualValue: actual,
           period: rule.period,
           timestamp: now,
-          agentUrl: `${this.runtime.getAuthBaseUrl()}/keys/${encodeURIComponent(rule.agent_name)}`,
+          targetUrl: limitTargetUrl(this.runtime.getAuthBaseUrl(), target),
           alertType: 'hard',
           periodResetDate: computePeriodResetDate(rule.period),
         },

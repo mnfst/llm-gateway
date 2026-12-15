@@ -1112,12 +1112,17 @@ describe('ProxyService — orchestration', () => {
         metricType: 'cost',
         actual: 500,
         threshold: 100,
-        period: 'monthly',
+        period: 'month',
+        target: { type: 'agent', agentName: 'demo-agent' },
       } as never);
       const result = await svc.proxyRequest(baseOpts());
       expect(result.forward.response.status).toBe(200);
       const body = await result.forward.response.text();
       expect(body).toContain('M200');
+      expect(body).toContain(
+        'Limit reached: $100.00 per month for key demo-agent. $500.00 used. Adjust it here: ',
+      );
+      expect(body).toContain('/keys/demo-agent/guardrails See');
     });
 
     it('formats token-based limits without a dollar sign', async () => {
@@ -1125,11 +1130,34 @@ describe('ProxyService — orchestration', () => {
         metricType: 'tokens',
         actual: 1_000,
         threshold: 500,
-        period: 'daily',
+        period: 'day',
+        target: { type: 'agent', agentName: 'demo-agent' },
       } as never);
       const result = await svc.proxyRequest(baseOpts());
       const body = await result.forward.response.text();
       expect(body).toContain('M200');
+      expect(body).toContain(
+        'Limit reached: 500 tokens per day for key demo-agent. 1,000 tokens used.',
+      );
+    });
+
+    it('names a label target and links to its label page', async () => {
+      limitCheck.checkLimits.mockResolvedValue({
+        metricType: 'cost',
+        actual: 4.95,
+        threshold: 0.01,
+        period: 'month',
+        target: { type: 'label', labelName: 'project', labelValue: 'web site' },
+      } as never);
+      const result = await svc.proxyRequest(baseOpts({ labels: { project: 'web site' } }));
+      const body = await result.forward.response.text();
+      expect(limitCheck.checkLimits).toHaveBeenCalledWith('tenant-1', 'demo-agent', {
+        project: 'web site',
+      });
+      expect(body).toContain(
+        'Limit reached: $0.01 per month for project: web site. $4.95 used. Adjust it here: ',
+      );
+      expect(body).toContain('/labels/project/web%20site See');
     });
 
     it('skips limit checks when agentName is missing', async () => {

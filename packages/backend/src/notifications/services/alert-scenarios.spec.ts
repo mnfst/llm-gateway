@@ -108,7 +108,7 @@ describe('Alert scenarios — email only (notify)', () => {
     expect(mockSendThresholdAlert).toHaveBeenCalledWith(
       EMAIL,
       expect.objectContaining({
-        agentName: AGENT,
+        target: { type: 'agent', agentName: AGENT },
         metricType: 'cost',
         threshold: 10,
         actualValue: 15.5,
@@ -147,7 +147,7 @@ describe('Alert scenarios — email only (notify)', () => {
     expect(mockSendThresholdAlert).toHaveBeenCalledWith(
       EMAIL,
       expect.objectContaining({
-        agentName: AGENT,
+        target: { type: 'agent', agentName: AGENT },
         metricType: 'tokens',
         threshold: 50000,
         actualValue: 60000,
@@ -234,7 +234,7 @@ describe('Alert scenarios — email + block (both)', () => {
     expect(mockSendThresholdAlert).toHaveBeenCalledWith(
       EMAIL,
       expect.objectContaining({
-        agentName: AGENT,
+        target: { type: 'agent', agentName: AGENT },
         metricType: 'cost',
         threshold: 10,
         actualValue: 12.5,
@@ -299,7 +299,7 @@ describe('Alert scenarios — email + block (both)', () => {
     expect(mockSendThresholdAlert).toHaveBeenCalledWith(
       EMAIL,
       expect.objectContaining({
-        agentName: AGENT,
+        target: { type: 'agent', agentName: AGENT },
         metricType: 'tokens',
         threshold: 50000,
         actualValue: 62000,

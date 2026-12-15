@@ -19,6 +19,7 @@ describe('NotificationCronService', () => {
   let service: NotificationCronService;
   let mockGetAllActiveRules: jest.Mock;
   let mockGetConsumption: jest.Mock;
+  let mockGetLabelConsumption: jest.Mock;
   let mockSendThresholdAlert: jest.Mock;
   let mockHasAlreadySent: jest.Mock;
   let mockInsertLog: jest.Mock;
@@ -29,6 +30,7 @@ describe('NotificationCronService', () => {
   beforeEach(async () => {
     mockGetAllActiveRules = jest.fn();
     mockGetConsumption = jest.fn();
+    mockGetLabelConsumption = jest.fn();
     mockSendThresholdAlert = jest.fn().mockResolvedValue(true);
     mockHasAlreadySent = jest.fn().mockResolvedValue(false);
     mockInsertLog = jest.fn().mockResolvedValue(undefined);
@@ -47,6 +49,7 @@ describe('NotificationCronService', () => {
             getAllActiveRules: mockGetAllActiveRules,
             getActiveRulesForTenant: jest.fn().mockResolvedValue([]),
             getConsumption: mockGetConsumption,
+            getLabelConsumption: mockGetLabelConsumption,
           },
         },
         {
@@ -152,10 +155,58 @@ describe('NotificationCronService', () => {
     expect(mockSendThresholdAlert).toHaveBeenCalledWith(
       'user@test.com',
       expect.objectContaining({
-        agentName: 'my-agent',
+        target: { type: 'agent', agentName: 'my-agent' },
         metricType: 'tokens',
         threshold: 100000,
         actualValue: 150000,
+        alertType: 'soft',
+      }),
+      undefined,
+    );
+  });
+
+  it('alerts on a label rule with the label consumption, target_label and the label page', async () => {
+    const labelRule = {
+      ...activeRule,
+      id: 'rule-label',
+      target_type: 'label',
+      agent_id: null,
+      agent_name: null,
+      label_name: 'project',
+      label_value: 'mobile-app',
+      metric_type: 'cost',
+      threshold: 0.01,
+      period: 'month',
+    };
+    mockGetAllActiveRules.mockResolvedValue([labelRule, { ...labelRule, id: 'rule-label-2' }]);
+    mockGetLabelConsumption.mockResolvedValue(1.5);
+    mockResolveRecipientEmail.mockResolvedValue('user@test.com');
+
+    const result = await service.checkThresholds();
+    expect(result).toBe(2);
+    // Two rules on the same (tenant, target, period): one consumption query.
+    expect(mockGetLabelConsumption).toHaveBeenCalledTimes(1);
+    expect(mockGetLabelConsumption).toHaveBeenCalledWith(
+      labelRule.tenant_id,
+      'project',
+      'mobile-app',
+      'cost',
+      expect.any(String),
+      expect.any(String),
+    );
+    expect(mockGetConsumption).not.toHaveBeenCalled();
+    expect(mockInsertLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ruleId: 'rule-label',
+        agentName: null,
+        targetLabel: 'project: mobile-app',
+      }),
+    );
+    expect(mockSendThresholdAlert).toHaveBeenCalledWith(
+      'user@test.com',
+      expect.objectContaining({
+        target: { type: 'label', labelName: 'project', labelValue: 'mobile-app' },
+        targetUrl: 'http://localhost:3001/labels/project/mobile-app',
         alertType: 'soft',
       }),
       undefined,

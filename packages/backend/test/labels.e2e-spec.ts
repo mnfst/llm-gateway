@@ -294,7 +294,7 @@ describe('review fixes, round 2', () => {
       .send({ name: 'fix-one-renamed', agent_category: 'app', labels: { project: 'hack' } })
       .expect(400);
     expect(res.body.message).toBe(
-      'Key "fix-one" carries project: hack, but it only allows demo for project.',
+      'Key "fix-one" carries project: hack, but hack is not among the allowed values of project: demo.',
     );
     const kept = await admin(api().get('/api/v1/agents/fix-one')).expect(200);
     expect(kept.body.agent).toMatchObject({ agent_name: 'fix-one', agent_category: null });

@@ -187,7 +187,7 @@ describe('AgentLifecycleService', () => {
         service.updateLabels('tenant-1', 'bot-1', { labels: { project: 'hack' } }),
       ).rejects.toThrow(
         new BadRequestException(
-          'Key "bot-1" carries project: hack, but it only allows demo, other for project.',
+          'Key "bot-1" carries project: hack, but hack is not among the allowed values of project: demo, other.',
         ),
       );
       expect(updateQb.execute).not.toHaveBeenCalled();

@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { In } from 'typeorm';
-import { NotificationRulesService } from './notification-rules.service';
+import { NotificationRulesService, resolveRuleTarget } from './notification-rules.service';
 import { NotificationRule } from '../../entities/notification-rule.entity';
 import { NotificationLog } from '../../entities/notification-log.entity';
 import { AgentMessage } from '../../entities/agent-message.entity';
@@ -12,6 +12,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 describe('NotificationRulesService', () => {
   let service: NotificationRulesService;
   let ruleRepo: {
+    createQueryBuilder: jest.Mock;
     find: jest.Mock;
     findOneBy: jest.Mock;
     insert: jest.Mock;
@@ -34,11 +35,15 @@ describe('NotificationRulesService', () => {
     qb.getRawOne = jest.fn().mockResolvedValue(rawOne);
     qb.getRawMany = jest.fn().mockResolvedValue(rawMany);
     qb.getOne = jest.fn().mockResolvedValue(rawOne);
+    qb.orderBy = jest.fn().mockReturnValue(qb);
+    qb.addOrderBy = jest.fn().mockReturnValue(qb);
+    qb.getMany = jest.fn().mockResolvedValue(rawMany);
     return qb;
   };
 
   beforeEach(async () => {
     ruleRepo = {
+      createQueryBuilder: jest.fn().mockReturnValue(makeQb()),
       find: jest.fn().mockResolvedValue([]),
       findOneBy: jest.fn().mockResolvedValue(null),
       insert: jest.fn().mockResolvedValue({}),
@@ -75,7 +80,7 @@ describe('NotificationRulesService', () => {
       const result = await service.listRules('t1', 'a1');
       expect(result).toEqual([{ ...rule, trigger_count: 5 }]);
       expect(ruleRepo.find).toHaveBeenCalledWith({
-        where: { tenant_id: 't1', agent_name: 'a1' },
+        where: { tenant_id: 't1', target_type: 'agent', agent_name: 'a1' },
         order: { created_at: 'DESC' },
       });
     });
@@ -275,20 +280,257 @@ describe('NotificationRulesService', () => {
   });
 
   describe('getActiveBlockRules', () => {
-    it('returns block+both rules for a tenant/agent', async () => {
+    it('reads the key rules and the label rules of the request in one query', async () => {
       const rules = [{ id: 'r1', action: 'block' }] as NotificationRule[];
-      ruleRepo.find.mockResolvedValueOnce(rules);
+      const qb = makeQb(null, rules);
+      ruleRepo.createQueryBuilder.mockReturnValueOnce(qb);
 
-      const result = await service.getActiveBlockRules('t1', 'a1');
+      const result = await service.getActiveBlockRules('t1', 'a1', { project: 'demo' });
       expect(result).toEqual(rules);
+      expect(qb.where).toHaveBeenCalledWith('nr.tenant_id = :tenantId', { tenantId: 't1' });
+      expect(qb.andWhere).toHaveBeenCalledWith('nr.action IN (:...actions)', {
+        actions: ['block', 'both'],
+      });
+      const [targets, params] = qb.andWhere.mock.calls[2];
+      expect(targets).toContain(`(nr.target_type = 'agent' AND nr.agent_name = :agentName)`);
+      expect(targets).toContain(
+        `CAST(:labels AS jsonb) @> jsonb_build_object(nr.label_name, nr.label_value)`,
+      );
+      expect(params).toEqual({ agentName: 'a1', labels: '{"project":"demo"}' });
+      expect(qb.orderBy).toHaveBeenCalledWith('nr.target_type', 'ASC');
+    });
+
+    it('reads only the key rules when the request carries no label', async () => {
+      const qb = makeQb(null, []);
+      ruleRepo.createQueryBuilder.mockReturnValueOnce(qb);
+
+      await service.getActiveBlockRules('t1', 'a1');
+      const [targets] = qb.andWhere.mock.calls[2];
+      expect(targets).toBe(`((nr.target_type = 'agent' AND nr.agent_name = :agentName))`);
+    });
+
+    it('reads only the label rules without a key name', async () => {
+      const qb = makeQb(null, []);
+      ruleRepo.createQueryBuilder.mockReturnValueOnce(qb);
+
+      await service.getActiveBlockRules('t1', undefined, { team: 'a' });
+      const [targets] = qb.andWhere.mock.calls[2];
+      expect(targets).not.toContain('nr.agent_name');
+      expect(targets).toContain(`nr.target_type = 'label'`);
+    });
+
+    it('runs no query with neither a key nor a label', async () => {
+      await expect(service.getActiveBlockRules('t1', undefined, {})).resolves.toEqual([]);
+      expect(ruleRepo.createQueryBuilder).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('label targets', () => {
+    it('creates a label rule without resolving an agent', async () => {
+      ruleRepo.findOneBy.mockResolvedValueOnce({ id: 'new' } as NotificationRule);
+      await service.createRule('t1', {
+        label_name: 'project',
+        label_value: ' website ',
+        metric_type: 'cost',
+        threshold: 0.01,
+        period: 'month',
+      });
+      expect(agentRepo.createQueryBuilder).not.toHaveBeenCalled();
+      expect(ruleRepo.insert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tenant_id: 't1',
+          target_type: 'label',
+          agent_id: null,
+          agent_name: null,
+          label_name: 'project',
+          label_value: 'website',
+          threshold: 0.01,
+          action: 'notify',
+        }),
+      );
+    });
+
+    it('stores target_type agent on a key rule', async () => {
+      agentRepo.createQueryBuilder.mockReturnValueOnce(makeQb({ id: 'agent-1', tenant_id: 't1' }));
+      ruleRepo.findOneBy.mockResolvedValueOnce({ id: 'new' } as NotificationRule);
+      await service.createRule('t1', {
+        agent_name: 'a1',
+        metric_type: 'tokens',
+        threshold: 1,
+        period: 'day',
+      });
+      expect(ruleRepo.insert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          target_type: 'agent',
+          agent_id: 'agent-1',
+          agent_name: 'a1',
+          label_name: null,
+          label_value: null,
+        }),
+      );
+    });
+
+    it('refuses both targets, neither, half a pair and a bad pair', async () => {
+      const base = { metric_type: 'cost' as const, threshold: 1, period: 'day' as const };
+      await expect(
+        service.createRule('t1', { ...base, agent_name: 'a1', label_name: 'p', label_value: 'v' }),
+      ).rejects.toThrow('not both and not neither');
+      await expect(service.createRule('t1', base)).rejects.toThrow('not both and not neither');
+      await expect(service.createRule('t1', { ...base, label_name: 'p' })).rejects.toThrow(
+        'A label limit needs both label_name and label_value.',
+      );
+      await expect(
+        service.createRule('t1', { ...base, label_name: 'Project', label_value: 'v' }),
+      ).rejects.toThrow('uppercase');
+      await expect(
+        service.createRule('t1', { ...base, label_name: 'p', label_value: '   ' }),
+      ).rejects.toThrow(BadRequestException);
+      expect(ruleRepo.insert).not.toHaveBeenCalled();
+    });
+
+    it('accepts a value with a comma, like a label filter', () => {
+      expect(resolveRuleTarget({ label_name: 'odd', label_value: 'a,b' })).toEqual({
+        type: 'label',
+        labelName: 'odd',
+        labelValue: 'a,b',
+      });
+    });
+
+    it('refuses a label rule without a tenant', async () => {
+      await expect(
+        service.createRule(null, {
+          label_name: 'p',
+          label_value: 'v',
+          metric_type: 'cost',
+          threshold: 1,
+          period: 'day',
+        }),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('refuses a token limit under 1 token, on create and on update', async () => {
+      await expect(
+        service.createRule('t1', {
+          label_name: 'p',
+          label_value: 'v',
+          metric_type: 'tokens',
+          threshold: 0.5,
+          period: 'day',
+        }),
+      ).rejects.toThrow('A token limit is at least 1 token.');
+
+      ruleRepo.count.mockResolvedValue(1);
+      ruleRepo.findOneBy.mockResolvedValueOnce({ id: 'r1', metric_type: 'tokens' });
+      await expect(service.updateRule('t1', 'r1', { threshold: 0.5 })).rejects.toThrow(
+        'A token limit is at least 1 token.',
+      );
+      await expect(
+        service.updateRule('t1', 'r1', { threshold: 0.5, metric_type: 'tokens' }),
+      ).rejects.toThrow('A token limit is at least 1 token.');
+      ruleRepo.findOneBy.mockResolvedValueOnce(null);
+      await expect(service.updateRule('t1', 'r1', { threshold: 0.5 })).rejects.toThrow(
+        'A token limit is at least 1 token.',
+      );
+      ruleRepo.findOneBy.mockResolvedValueOnce({ id: 'r1', metric_type: 'cost' });
+      ruleRepo.findOneBy.mockResolvedValueOnce({ id: 'r1', threshold: 0.5 });
+      await expect(service.updateRule('t1', 'r1', { threshold: 0.5 })).resolves.toEqual({
+        id: 'r1',
+        threshold: 0.5,
+      });
+    });
+
+    it('lists the rules of one label pair', async () => {
+      await service.listRules('t1', { labelName: 'project', labelValue: 'website' });
       expect(ruleRepo.find).toHaveBeenCalledWith({
         where: {
           tenant_id: 't1',
-          agent_name: 'a1',
-          is_active: true,
-          action: In(['block', 'both']),
+          target_type: 'label',
+          label_name: 'project',
+          label_value: 'website',
         },
+        order: { created_at: 'DESC' },
       });
+    });
+
+    it('lists every rule with no target', async () => {
+      await service.listRules('t1');
+      expect(ruleRepo.find).toHaveBeenCalledWith({
+        where: { tenant_id: 't1' },
+        order: { created_at: 'DESC' },
+      });
+    });
+
+    it('sums the consumption of a label pair over the period', async () => {
+      const qb = makeQb({ total: '4.95' });
+      messageRepo.createQueryBuilder.mockReturnValueOnce(qb);
+      const total = await service.getLabelConsumption(
+        't1',
+        'project',
+        'website',
+        'cost',
+        '2026-12-01 00:00:00',
+        '2027-01-01 00:00:00',
+      );
+      expect(total).toBe(4.95);
+      expect(qb.select).toHaveBeenCalledWith('COALESCE(SUM(at.cost_usd), 0)', 'total');
+      expect(qb.andWhere).toHaveBeenCalledWith('at.labels @> CAST(:labelPair AS jsonb)', {
+        labelPair: '{"project":"website"}',
+      });
+      expect(qb.andWhere).toHaveBeenCalledWith(`at.labels <> '{}'::jsonb`);
+    });
+
+    it('sums tokens of a label pair, and reads 0 when nothing matched', async () => {
+      const qb = makeQb(null);
+      messageRepo.createQueryBuilder.mockReturnValueOnce(qb);
+      const total = await service.getLabelConsumption('t1', 'p', 'v', 'tokens', 'a', 'b');
+      expect(total).toBe(0);
+      expect(qb.select).toHaveBeenCalledWith(
+        'COALESCE(SUM(at.input_tokens + at.output_tokens), 0)',
+        'total',
+      );
+    });
+  });
+
+  describe('listLabelRulesForKey', () => {
+    it('lists the label rules that can block a key, with trigger counts', async () => {
+      agentRepo.createQueryBuilder.mockReturnValueOnce(
+        makeQb({ id: 'agent-1', labels: { project: 'website' }, allowed_labels: { team: ['a'] } }),
+      );
+      const ruleQb = makeQb(null, [{ id: 'r9', target_type: 'label' }]);
+      ruleRepo.createQueryBuilder.mockReturnValueOnce(ruleQb);
+      logRepo.createQueryBuilder.mockReturnValueOnce(
+        makeQb(null, [{ rule_id: 'r9', trigger_count: '2' }]),
+      );
+
+      const result = await service.listLabelRulesForKey('t1', 'demo-agent');
+      expect(result).toEqual([{ id: 'r9', target_type: 'label', trigger_count: 2 }]);
+      const [where, params] = ruleQb.andWhere.mock.calls[1];
+      expect(where).toContain('CAST(:keyLabels AS jsonb) @>');
+      expect(where).toContain('(CAST(:allowedLabels AS jsonb) -> nr.label_name) ? nr.label_value');
+      expect(where).toContain(`r.timestamp >= NOW() - INTERVAL '30 days'`);
+      expect(params).toEqual({
+        keyLabels: '{"project":"website"}',
+        allowedLabels: '{"team":["a"]}',
+        agentId: 'agent-1',
+      });
+    });
+
+    it('reads null label maps as empty', async () => {
+      agentRepo.createQueryBuilder.mockReturnValueOnce(
+        makeQb({ id: 'agent-1', labels: null, allowed_labels: null }),
+      );
+      const ruleQb = makeQb(null, []);
+      ruleRepo.createQueryBuilder.mockReturnValueOnce(ruleQb);
+      await expect(service.listLabelRulesForKey('t1', 'demo-agent')).resolves.toEqual([]);
+      expect(ruleQb.andWhere.mock.calls[1][1]).toEqual(
+        expect.objectContaining({ keyLabels: '{}', allowedLabels: '{}' }),
+      );
+    });
+
+    it('answers empty for an unknown key or no tenant', async () => {
+      await expect(service.listLabelRulesForKey('t1', 'ghost')).resolves.toEqual([]);
+      await expect(service.listLabelRulesForKey(null, 'ghost')).resolves.toEqual([]);
+      expect(ruleRepo.createQueryBuilder).not.toHaveBeenCalled();
     });
   });
 

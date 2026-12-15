@@ -16,6 +16,7 @@ import { Request, Response as ExpressResponse } from 'express';
 import { SkipThrottle } from '@nestjs/throttler';
 import { v4 as uuid } from 'uuid';
 import {
+  checkAllowedLabels,
   currentMinimaxModelChoices,
   LABELS_HEADER,
   mergeLabels,
@@ -26,6 +27,7 @@ import { AgentKeyAuthGuard } from '../../otlp/guards/agent-key-auth.guard';
 import { IngestionContext } from '../../otlp/interfaces/ingestion-context.interface';
 import { ProxyService, type RoutingMeta } from './proxy.service';
 import { ProxyRateLimiter } from './proxy-rate-limiter';
+import { labelRefusedVars } from './label-refusal';
 import { ProviderClient } from './provider-client';
 import { ProxyMessageRecorder, type ManifestBlockedRequestReason } from './proxy-message-recorder';
 import { ThoughtSignatureCache } from './thought-signature-cache';
@@ -318,6 +320,29 @@ export class ProxyController {
       );
       return;
     }
+    // C5: a restricted key refuses a request whose effective value of a
+    // restricted name is missing or not allowed, before any routing (M205).
+    const refusedLabel = checkAllowedLabels(
+      req.ingestionContext.allowedLabels,
+      req.ingestionContext.labels,
+    );
+    if (refusedLabel) {
+      await this.handleProxyError(
+        new ManifestError('M205', HttpStatus.FORBIDDEN, labelRefusedVars(refusedLabel)),
+        req,
+        res,
+        clientAbort,
+        headersSent,
+        requestId,
+        traceId,
+        callerAttribution,
+        requestHeaders,
+        apiMode,
+        undefined,
+        startTime,
+      );
+      return;
+    }
     // Remember every pair the tenant uses, for GET /labels. Fire-and-forget:
     // the service logs its own failures and never blocks a request.
     this.tenantLabels?.touch(tenantId, req.ingestionContext.labels ?? {});
@@ -453,6 +478,7 @@ export class ProxyController {
           providerCacheKey: sessionScope.providerCacheKey,
           sessionMomentumKey: sessionScope.momentumKey,
           agentName: req.ingestionContext.agentName,
+          labels: req.ingestionContext.labels,
           signal: clientAbort.signal,
           specificityOverride,
           headers: req.headers,

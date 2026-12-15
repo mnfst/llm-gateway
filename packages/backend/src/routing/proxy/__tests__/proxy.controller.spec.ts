@@ -1192,6 +1192,73 @@ describe('ProxyController', () => {
       expect(proxyService.proxyRequest).not.toHaveBeenCalled();
       expect(tenantLabels.touch).not.toHaveBeenCalled();
     });
+
+    function restrictedRequest(headers: Record<string, string> = {}) {
+      const req = labelledRequest(headers);
+      (req.ingestionContext as Record<string, unknown>)['allowedLabels'] = {
+        project: ['demo', 'other'],
+      };
+      return req;
+    }
+
+    it('refuses a value outside the restriction with M205 and records it as blocked', async () => {
+      const blockedSpy = jest.spyOn(recorder, 'recordManifestBlockedRequest');
+      const req = restrictedRequest({ 'x-manifest-labels': 'project=acme' });
+      const { res } = mockResponse();
+
+      await controller.chatCompletions(req as never, res as never);
+      await flushRecorderMicrotasks();
+
+      const message =
+        '[🦚 Manifest M205] This key only accepts project: demo, other. The request sent project: acme.';
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(res.json).toHaveBeenCalledWith({
+        error: expect.objectContaining({ message: expect.stringContaining(message) }),
+      });
+      expect(blockedSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ labels: { team: 'growth', user: 'demo', project: 'acme' } }),
+        expect.objectContaining({
+          httpStatus: 403,
+          errorCode: 'M205',
+          reason: 'label_refused',
+          errorMessage: expect.stringContaining(message),
+        }),
+      );
+      expect(planService.assertWithinRequestLimit).not.toHaveBeenCalled();
+      expect(proxyService.proxyRequest).not.toHaveBeenCalled();
+      expect(tenantLabels.touch).not.toHaveBeenCalled();
+    });
+
+    it('refuses a request with no value for a restricted name', async () => {
+      const req = restrictedRequest();
+      const { res } = mockResponse();
+
+      await controller.chatCompletions(req as never, res as never);
+
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(res.json).toHaveBeenCalledWith({
+        error: expect.objectContaining({
+          message: expect.stringContaining(
+            'This key only accepts project: demo, other. The request sent no project. Add it with the x-manifest-labels header.',
+          ),
+        }),
+      });
+      expect(proxyService.proxyRequest).not.toHaveBeenCalled();
+    });
+
+    it('lets an allowed value through and passes the labels to the proxy', async () => {
+      proxyService.proxyRequest.mockRejectedValueOnce(new Error('stop after ingress'));
+      const req = restrictedRequest({ 'x-manifest-labels': 'project=demo' });
+      const { res } = mockResponse();
+
+      await controller.chatCompletions(req as never, res as never);
+
+      expect(proxyService.proxyRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          labels: { team: 'growth', user: 'demo', project: 'demo' },
+        }),
+      );
+    });
   });
 
   it('enforces the plan request limit before routing and records a Manifest policy row', async () => {

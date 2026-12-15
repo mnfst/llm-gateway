@@ -467,14 +467,16 @@ describe('MCP tools', () => {
     it('surfaces the save rule error of the service', async () => {
       const deps = makeDeps();
       (deps.lifecycle.updateKey as jest.Mock).mockRejectedValueOnce(
-        new Error('Key "demo" carries project: x, but it only allows demo for project.'),
+        new Error(
+          'Key "demo" carries project: x, but x is not among the allowed values of project: demo.',
+        ),
       );
       const res = await call(registerAll(deps), 'manifest_agent_update', {
         agent: 'demo',
         allowed_labels: { project: ['demo'] },
       });
       expect(res.error).toBe(true);
-      expect(res.text).toContain('only allows demo');
+      expect(res.text).toContain('x is not among the allowed values of project: demo');
     });
 
     it('lists the workspace labels for a read-only token', async () => {

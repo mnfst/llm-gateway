@@ -304,6 +304,8 @@ export class AgentLifecycleService {
 
     // Scope all denormalised agent_name columns by tenant_id so we don't
     // rewrite rows belonging to other tenants that happen to share the slug.
+    // Only key rules carry an agent_name: a label rule targets its pair and
+    // never follows a key rename (C6).
     const tenantScoped = ['agent_messages', 'requests', 'notification_rules'] as const;
     await Promise.all(
       tenantScoped.map((table) =>
@@ -311,10 +313,12 @@ export class AgentLifecycleService {
           .createQueryBuilder()
           .update(table)
           .set({ agent_name: newName })
-          .where('tenant_id = :tenantId AND agent_name = :currentName', {
-            tenantId: agent.tenant_id,
-            currentName,
-          })
+          .where(
+            table === 'notification_rules'
+              ? `tenant_id = :tenantId AND agent_name = :currentName AND target_type = 'agent'`
+              : 'tenant_id = :tenantId AND agent_name = :currentName',
+            { tenantId: agent.tenant_id, currentName },
+          )
           .execute(),
       ),
     );
@@ -326,7 +330,7 @@ export class AgentLifecycleService {
       `UPDATE notification_logs SET agent_name = $1
        WHERE rule_id IN (
          SELECT id FROM notification_rules
-         WHERE tenant_id = $2 AND agent_name = $1
+         WHERE tenant_id = $2 AND agent_name = $1 AND target_type = 'agent'
        )`,
       [newName, agent.tenant_id],
     );

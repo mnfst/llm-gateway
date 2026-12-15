@@ -12,13 +12,13 @@ function renderEmail(props: Parameters<typeof ThresholdAlertEmail>[0]): string {
 describe('ThresholdAlertEmail', () => {
   it('HTML-escapes hostile agent names so injected markup is neutralised', () => {
     const html = renderEmail({
-      agentName: '<img src=x onerror="alert(1)">',
+      target: { type: 'agent', agentName: '<img src=x onerror="alert(1)">' },
       metricType: 'tokens',
       threshold: 100,
       actualValue: 150,
       period: 'day',
       timestamp: '2026-04-23 12:00',
-      agentUrl: 'https://app.manifest.build/keys/attack',
+      targetUrl: 'https://app.manifest.build/keys/attack',
     });
 
     // The raw `<img` tag must never appear — it would render as an element.
@@ -31,13 +31,13 @@ describe('ThresholdAlertEmail', () => {
 
   it('HTML-escapes payloads targeting attribute context', () => {
     const html = renderEmail({
-      agentName: 'evil"onmouseover="alert(1)',
+      target: { type: 'agent', agentName: 'evil"onmouseover="alert(1)' },
       metricType: 'cost',
       threshold: 1,
       actualValue: 2,
       period: 'month',
       timestamp: '2026-04-23 12:00',
-      agentUrl: 'https://app.manifest.build/keys/a',
+      targetUrl: 'https://app.manifest.build/keys/a',
     });
 
     // The raw unescaped quote must never appear with the agent name's
@@ -49,23 +49,23 @@ describe('ThresholdAlertEmail', () => {
 
   it('calls the agent a key and links to its /keys page', () => {
     const soft = renderEmail({
-      agentName: 'demo-agent',
+      target: { type: 'agent', agentName: 'demo-agent' },
       metricType: 'tokens',
       threshold: 1,
       actualValue: 2,
       period: 'day',
       timestamp: '2026-04-23 12:00',
-      agentUrl: 'http://localhost:3001/keys/demo-agent',
+      targetUrl: 'http://localhost:3001/keys/demo-agent',
       alertType: 'soft',
     });
     const hard = renderEmail({
-      agentName: 'demo-agent',
+      target: { type: 'agent', agentName: 'demo-agent' },
       metricType: 'tokens',
       threshold: 1,
       actualValue: 2,
       period: 'day',
       timestamp: '2026-04-23 12:00',
-      agentUrl: 'http://localhost:3001/keys/demo-agent',
+      targetUrl: 'http://localhost:3001/keys/demo-agent',
       alertType: 'hard',
     });
 
@@ -73,5 +73,37 @@ describe('ThresholdAlertEmail', () => {
     expect(hard).toContain('Your key <strong>demo-agent</strong> has reached');
     expect(hard).toContain('Key blocked');
     expect(soft).toContain('href="http://localhost:3001/keys/demo-agent"');
+  });
+
+  it('names a label target "The label <name: value>" and links to its label page', () => {
+    const labelTarget = { type: 'label' as const, labelName: 'project', labelValue: 'website' };
+    const hard = renderEmail({
+      target: labelTarget,
+      metricType: 'cost',
+      threshold: 0.01,
+      actualValue: 4.95,
+      period: 'month',
+      timestamp: '2026-04-23 12:00',
+      targetUrl: 'http://localhost:3001/labels/project/website',
+      alertType: 'hard',
+    });
+    const soft = renderEmail({
+      target: labelTarget,
+      metricType: 'cost',
+      threshold: 0.01,
+      actualValue: 4.95,
+      period: 'month',
+      timestamp: '2026-04-23 12:00',
+      targetUrl: 'http://localhost:3001/labels/project/website',
+      alertType: 'soft',
+    });
+
+    expect(hard).toContain('The label <strong>project: website</strong> has reached');
+    expect(hard).toContain('Label blocked');
+    expect(hard).toContain('New requests that carry this label are blocked');
+    expect(hard).toContain('View Label Dashboard');
+    expect(hard).toContain('href="http://localhost:3001/labels/project/website"');
+    expect(soft).toContain('The label <strong>project: website</strong> has exceeded');
+    expect(hard).not.toContain('Your key');
   });
 });

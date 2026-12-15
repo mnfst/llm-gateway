@@ -151,6 +151,7 @@ export const ERROR_CLASSES = [
   'local_provider_unavailable',
   'limit_exceeded',
   'plan_request_limit_exceeded',
+  'label_refused',
   'internal',
 ] as const;
 export type ErrorClass = (typeof ERROR_CLASSES)[number];
@@ -195,6 +196,8 @@ const MANIFEST_REASON_TO_CLASSIFICATION: Record<
   manifest_invalid_request: { origin: 'request', errorClass: 'invalid_request' },
   model_not_available: { origin: 'request', errorClass: 'not_found' },
   invalid_labels: { origin: 'request', errorClass: 'invalid_request' },
+  // C5: the key's restriction refused the request's label (M205).
+  label_refused: { origin: 'policy', errorClass: 'label_refused' },
   manifest_internal_error: { origin: 'internal', errorClass: 'internal' },
   // Legacy alias of `manifest_internal_error`, kept for rows already written.
   friendly_error: { origin: 'internal', errorClass: 'internal' },

@@ -26,13 +26,16 @@ export class NotificationLogService {
     actualValue: number;
     thresholdValue: number;
     metricType: string;
-    agentName: string;
+    /** The key of a key rule; null for a label rule. */
+    agentName: string | null;
+    /** "name: value" of a label rule; omitted or null for a key rule. */
+    targetLabel?: string | null;
     sentAt: string;
   }): Promise<void> {
     await this.ds.query(
       `INSERT INTO notification_logs
-         (id, rule_id, period_start, period_end, actual_value, threshold_value, metric_type, agent_name, sent_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+         (id, rule_id, period_start, period_end, actual_value, threshold_value, metric_type, agent_name, sent_at, target_label)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
       [
         uuid(),
         params.ruleId,
@@ -43,6 +46,7 @@ export class NotificationLogService {
         params.metricType,
         params.agentName,
         params.sentAt,
+        params.targetLabel ?? null,
       ],
     );
   }
@@ -51,13 +55,29 @@ export class NotificationLogService {
     if (!tenantId) return [];
     return this.ds.query(
       `SELECT nl.id, nl.sent_at, nl.actual_value, nl.threshold_value,
-                nl.metric_type, nl.period_start, nl.period_end, nl.agent_name
+                nl.metric_type, nl.period_start, nl.period_end, nl.agent_name, nl.target_label
          FROM notification_logs nl
          JOIN notification_rules nr ON nr.id = nl.rule_id
          WHERE nr.tenant_id = $1 AND nl.agent_name = $2
          ORDER BY nl.sent_at DESC
          LIMIT 50`,
       [tenantId, agentName],
+    );
+  }
+
+  /** The alerts and blocks of the label rules of one pair, newest first. */
+  async getLogsForLabel(tenantId: string | null, labelName: string, labelValue: string) {
+    if (!tenantId) return [];
+    return this.ds.query(
+      `SELECT nl.id, nl.sent_at, nl.actual_value, nl.threshold_value,
+                nl.metric_type, nl.period_start, nl.period_end, nl.agent_name, nl.target_label
+         FROM notification_logs nl
+         JOIN notification_rules nr ON nr.id = nl.rule_id
+         WHERE nr.tenant_id = $1 AND nr.target_type = 'label'
+           AND nr.label_name = $2 AND nr.label_value = $3
+         ORDER BY nl.sent_at DESC
+         LIMIT 50`,
+      [tenantId, labelName, labelValue],
     );
   }
 

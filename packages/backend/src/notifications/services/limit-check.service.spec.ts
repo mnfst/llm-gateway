@@ -9,6 +9,7 @@ describe('LimitCheckService', () => {
   let service: LimitCheckService;
   let mockGetActiveBlockRules: jest.Mock;
   let mockGetConsumption: jest.Mock;
+  let mockGetLabelConsumption: jest.Mock;
   let mockSendThresholdAlert: jest.Mock;
   let mockGetFullConfig: jest.Mock;
   let mockHasAlreadySent: jest.Mock;
@@ -19,10 +20,12 @@ describe('LimitCheckService', () => {
   beforeEach(() => {
     mockGetActiveBlockRules = jest.fn().mockResolvedValue([]);
     mockGetConsumption = jest.fn().mockResolvedValue(0);
+    mockGetLabelConsumption = jest.fn().mockResolvedValue(0);
 
     const rulesService = {
       getActiveBlockRules: mockGetActiveBlockRules,
       getConsumption: mockGetConsumption,
+      getLabelConsumption: mockGetLabelConsumption,
     } as unknown as NotificationRulesService;
 
     mockSendThresholdAlert = jest.fn().mockResolvedValue(true);
@@ -238,7 +241,7 @@ describe('LimitCheckService', () => {
       expect(mockSendThresholdAlert).toHaveBeenCalledWith(
         'test@example.com',
         expect.objectContaining({
-          agentName: 'my-agent',
+          target: { type: 'agent', agentName: 'my-agent' },
           metricType: 'tokens',
           threshold: 50000,
           actualValue: 60000,
@@ -335,9 +338,101 @@ describe('LimitCheckService', () => {
       expect(mockResolveRecipientEmail).toHaveBeenCalledWith('tenant-1', 'local-user@real.com');
       expect(mockSendThresholdAlert).toHaveBeenCalledWith(
         'local-user@real.com',
-        expect.objectContaining({ agentName: 'my-agent' }),
+        expect.objectContaining({ target: { type: 'agent', agentName: 'my-agent' } }),
         providerConfig,
       );
+    });
+  });
+
+  describe('label limits (C6)', () => {
+    const labelRule = {
+      id: 'r-label',
+      tenant_id: 'tenant-1',
+      target_type: 'label',
+      agent_id: null,
+      agent_name: null,
+      label_name: 'project',
+      label_value: 'website',
+      metric_type: 'cost',
+      threshold: 0.01,
+      period: 'month',
+    };
+
+    it('passes the key and the labels to the rule lookup', async () => {
+      await service.checkLimits('tenant-1', 'my-agent', { project: 'website' });
+      expect(mockGetActiveBlockRules).toHaveBeenCalledWith('tenant-1', 'my-agent', {
+        project: 'website',
+      });
+    });
+
+    it('blocks on the label consumption, from any key, and names the label', async () => {
+      mockGetActiveBlockRules.mockResolvedValue([labelRule]);
+      mockGetLabelConsumption.mockResolvedValue(4.95);
+      mockResolveRecipientEmail.mockResolvedValue('test@example.com');
+
+      const result = await service.checkLimits('tenant-1', 'other-key', { project: 'website' });
+      expect(result).toEqual({
+        ruleId: 'r-label',
+        metricType: 'cost',
+        threshold: 0.01,
+        actual: 4.95,
+        period: 'month',
+        target: { type: 'label', labelName: 'project', labelValue: 'website' },
+      });
+      expect(mockGetConsumption).not.toHaveBeenCalled();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(mockInsertLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ruleId: 'r-label',
+          agentName: null,
+          targetLabel: 'project: website',
+        }),
+      );
+      expect(mockSendThresholdAlert).toHaveBeenCalledWith(
+        'test@example.com',
+        expect.objectContaining({
+          target: { type: 'label', labelName: 'project', labelValue: 'website' },
+          targetUrl: 'http://localhost:3001/labels/project/website',
+          alertType: 'hard',
+        }),
+        undefined,
+      );
+    });
+
+    it('writes no target_label for a key rule', async () => {
+      mockGetActiveBlockRules.mockResolvedValue([
+        {
+          id: 'r1',
+          tenant_id: 'tenant-1',
+          target_type: 'agent',
+          agent_name: 'my-agent',
+          metric_type: 'tokens',
+          threshold: 1,
+          period: 'day',
+        },
+      ]);
+      mockGetConsumption.mockResolvedValue(5);
+      await service.checkLimits('tenant-1', 'my-agent');
+      await new Promise((r) => setTimeout(r, 50));
+      expect(mockInsertLog).toHaveBeenCalledWith(
+        expect.objectContaining({ agentName: 'my-agent', targetLabel: null }),
+      );
+    });
+
+    it('computes each target consumption once and checks the next target', async () => {
+      mockGetActiveBlockRules.mockResolvedValue([
+        { ...labelRule, id: 'a', threshold: 100 },
+        { ...labelRule, id: 'b', threshold: 50 },
+        { ...labelRule, id: 'c', label_value: 'mobile-app', threshold: 1 },
+      ]);
+      mockGetLabelConsumption.mockImplementation(async (_t: string, _n: string, value: string) =>
+        value === 'website' ? 10 : 2,
+      );
+      const result = await service.checkLimits('tenant-1', 'k', {
+        project: 'website',
+      });
+      expect(result?.ruleId).toBe('c');
+      expect(mockGetLabelConsumption).toHaveBeenCalledTimes(2);
     });
   });
 });

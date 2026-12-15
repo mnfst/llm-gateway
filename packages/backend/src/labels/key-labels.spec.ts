@@ -27,7 +27,7 @@ describe('keyLabelsError', () => {
 
   it('refuses a label outside the allowed values (C5)', () => {
     expect(keyLabelsError('k', { project: 'x' }, { project: ['demo', 'other'] })).toBe(
-      'Key "k" carries project: x, but it only allows demo, other for project.',
+      'Key "k" carries project: x, but x is not among the allowed values of project: demo, other.',
     );
   });
 });

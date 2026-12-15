@@ -1,15 +1,29 @@
 import { IsString, IsIn, IsNumber, Min, IsOptional, IsBoolean } from 'class-validator';
 import { Type } from 'class-transformer';
 
+/**
+ * A rule targets exactly one key (agent_name) or one label pair (label_name
+ * with label_value), C6. NotificationRulesService.createRule refuses both or
+ * neither with a 400.
+ */
 export class CreateNotificationRuleDto {
+  @IsOptional()
   @IsString()
-  agent_name!: string;
+  agent_name?: string;
+
+  @IsOptional()
+  @IsString()
+  label_name?: string;
+
+  @IsOptional()
+  @IsString()
+  label_value?: string;
 
   @IsIn(['tokens', 'cost'])
   metric_type!: 'tokens' | 'cost';
 
   @IsNumber()
-  @Min(1)
+  @Min(0.01)
   @Type(() => Number)
   threshold!: number;
 
@@ -28,7 +42,7 @@ export class UpdateNotificationRuleDto {
 
   @IsOptional()
   @IsNumber()
-  @Min(1)
+  @Min(0.01)
   @Type(() => Number)
   threshold?: number;
 

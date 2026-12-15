@@ -1,6 +1,20 @@
-import { Controller, Get, Post, Patch, Delete, Query, Param, Body, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Query,
+  Param,
+  Body,
+  Logger,
+} from '@nestjs/common';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
-import { NotificationRulesService } from './services/notification-rules.service';
+import {
+  NotificationRulesService,
+  type RuleTargetFilter,
+} from './services/notification-rules.service';
 import { NotificationLogService } from './services/notification-log.service';
 import { EmailProviderConfigService } from './services/email-provider-config.service';
 import { NotificationCronService } from './services/notification-cron.service';
@@ -79,13 +93,44 @@ export class NotificationsController {
   }
 
   @Get('logs')
-  async getLogs(@Query('agent_name') agentName: string, @TenantCtx() ctx: TenantContext) {
-    return this.notificationLog.getLogsForAgent(ctx.tenantId, agentName);
+  async getLogs(
+    @TenantCtx() ctx: TenantContext,
+    @Query('agent_name') agentName?: string,
+    @Query('label_name') labelName?: string,
+    @Query('label_value') labelValue?: string,
+  ) {
+    const target = readTargetQuery(agentName, labelName, labelValue);
+    if (target.labelName !== undefined) {
+      return this.notificationLog.getLogsForLabel(
+        ctx.tenantId,
+        target.labelName,
+        target.labelValue!,
+      );
+    }
+    return this.notificationLog.getLogsForAgent(ctx.tenantId, agentName as string);
+  }
+
+  /** The label limits that can block a key's requests, shown read-only on its Limits tab. */
+  @Get('label-rules')
+  async listLabelRulesForKey(
+    @TenantCtx() ctx: TenantContext,
+    @Query('agent_name') agentName?: string,
+  ) {
+    if (!agentName) throw new BadRequestException('Send agent_name.');
+    return this.rulesService.listLabelRulesForKey(ctx.tenantId, agentName);
   }
 
   @Get()
-  async listRules(@Query('agent_name') agentName: string, @TenantCtx() ctx: TenantContext) {
-    return this.rulesService.listRules(ctx.tenantId, agentName);
+  async listRules(
+    @TenantCtx() ctx: TenantContext,
+    @Query('agent_name') agentName?: string,
+    @Query('label_name') labelName?: string,
+    @Query('label_value') labelValue?: string,
+  ) {
+    return this.rulesService.listRules(
+      ctx.tenantId,
+      readTargetQuery(agentName, labelName, labelValue),
+    );
   }
 
   @Post()
@@ -107,4 +152,24 @@ export class NotificationsController {
     await this.rulesService.deleteRule(ctx.tenantId, id);
     return { deleted: true };
   }
+}
+
+/**
+ * The target of a list or log query: ?agent_name=, or ?label_name= with
+ * ?label_value=. Mixing them, or half a label pair, is a 400.
+ */
+function readTargetQuery(
+  agentName: string | undefined,
+  labelName: string | undefined,
+  labelValue: string | undefined,
+): RuleTargetFilter {
+  const hasLabel = labelName !== undefined || labelValue !== undefined;
+  if (agentName !== undefined && hasLabel) {
+    throw new BadRequestException('Send agent_name, or label_name with label_value, not both.');
+  }
+  if (!hasLabel) return { agentName };
+  if (labelName === undefined || labelValue === undefined) {
+    throw new BadRequestException('Send label_name with label_value.');
+  }
+  return { labelName, labelValue };
 }

@@ -28,7 +28,7 @@ export function keyLabelsError(
   }
   const refused = findKeyLabelOutsideAllowed(labels, allowed);
   if (refused) {
-    return `Key "${keyName}" carries ${formatLabel(refused.name, refused.value ?? '')}, but it only allows ${refused.allowed.join(', ')} for ${refused.name}.`;
+    return `Key "${keyName}" carries ${formatLabel(refused.name, refused.value ?? '')}, but ${refused.value ?? ''} is not among the allowed values of ${refused.name}: ${refused.allowed.join(', ')}.`;
   }
   return null;
 }

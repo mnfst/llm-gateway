@@ -43,7 +43,7 @@ export const MANIFEST_ERRORS = {
   M200: {
     title: 'Usage limit exceeded',
     template:
-      'You hit your {metric} limit: {used} used, {threshold}/{period} allowed. Adjust it here: {dashboardUrl}',
+      'Limit reached: {threshold} per {period} for {target}. {used} used. Adjust it here: {dashboardUrl}',
   },
   M201: {
     title: 'Per-user rate limit exceeded',
@@ -61,6 +61,10 @@ export const MANIFEST_ERRORS = {
     title: 'Subscription required',
     template:
       'Manifest Cloud needs a Pro subscription to route requests. Subscribe here: {upgradeUrl}',
+  },
+  M205: {
+    title: 'Label refused',
+    template: 'This key only accepts {name}: {allowed}. {detail}',
   },
   M300: {
     title: 'Missing messages array',

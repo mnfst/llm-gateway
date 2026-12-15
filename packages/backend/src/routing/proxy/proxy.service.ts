@@ -12,10 +12,16 @@ import { XaiOauthService } from '../oauth/xai/xai-oauth.service';
 import { ForwardResult } from './provider-client';
 import { SessionMomentumService } from './session-momentum.service';
 import { LimitCheckService } from '../../notifications/services/limit-check.service';
+import {
+  describeLimitTarget,
+  formatLimitAmount,
+  limitTargetUrl,
+} from '../../notifications/limit-target';
 import { shouldTriggerFallback } from './fallback-status-codes';
 import { Tier, TIERS, ScorerMessage } from '../../scoring/types';
 import type {
   AuthType,
+  Labels,
   RequestParamDefaults,
   ResponseMode,
   OutputModality,
@@ -264,6 +270,7 @@ export class ProxyService {
       providerCacheKey,
       sessionMomentumKey,
       agentName,
+      labels,
       signal,
       specificityOverride,
       headers,
@@ -279,7 +286,7 @@ export class ProxyService {
     this.validatePayload(body, apiMode);
     if (routingSource !== body) this.validatePayload(routingSource, apiMode);
 
-    const limitMessage = await this.enforceLimits(tenantId, agentName);
+    const limitMessage = await this.enforceLimits(tenantId, agentName, labels);
     if (limitMessage) {
       return buildFriendlyResponse(limitMessage, body.stream === true, 'limit_exceeded', 'M200');
     }
@@ -1430,26 +1437,25 @@ export class ProxyService {
     this.momentum.recordCategory(sessionKey, category as SpecificityCategory);
   }
 
-  private async enforceLimits(tenantId: string, agentName?: string): Promise<string | null> {
+  /**
+   * C6: the key's block limits and the block limits of each effective label
+   * pair. The M200 message names the limit and its target.
+   */
+  private async enforceLimits(
+    tenantId: string,
+    agentName?: string,
+    labels?: Labels,
+  ): Promise<string | null> {
     if (!agentName) return null;
-    const exceeded = await this.limitCheck.checkLimits(tenantId, agentName);
+    const exceeded = await this.limitCheck.checkLimits(tenantId, agentName, labels);
     if (!exceeded) return null;
 
-    const fmt =
-      exceeded.metricType === 'cost'
-        ? `$${Number(exceeded.actual).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-        : Number(exceeded.actual).toLocaleString(undefined, { maximumFractionDigits: 0 });
-    const threshFmt =
-      exceeded.metricType === 'cost'
-        ? `$${Number(exceeded.threshold).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-        : Number(exceeded.threshold).toLocaleString(undefined, { maximumFractionDigits: 0 });
-    const dashboardUrl = getDashboardUrl(this.config, agentName, 'guardrails');
     return formatManifestError('M200', {
-      metric: exceeded.metricType,
-      used: fmt,
-      threshold: threshFmt,
+      threshold: formatLimitAmount(exceeded.metricType, exceeded.threshold),
       period: exceeded.period,
-      dashboardUrl,
+      target: describeLimitTarget(exceeded.target),
+      used: formatLimitAmount(exceeded.metricType, exceeded.actual),
+      dashboardUrl: limitTargetUrl(getDashboardUrl(this.config), exceeded.target, 'guardrails'),
     });
   }
 
