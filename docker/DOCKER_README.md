@@ -25,7 +25,7 @@ Manifest Gateway is an open-source LLM gateway for agents and apps. It sits betw
 - **Cost control**: set limits and track spending across all providers
 - **Self-hosted**: your requests, your providers, your data — complete privacy
 
-![manifest-gh](https://raw.githubusercontent.com/mnfst/llm-gateway/HEAD/.github/assets/manifest-screenshot.png)
+![Manifest LLM Gateway requests log](https://manifest.build/images/screenshots/gateway-requests.webp)
 
 ---
 
