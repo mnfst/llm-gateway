@@ -221,6 +221,26 @@ describe('S6-M2 case 2: a key restricted to two values, with a limit on each', (
   });
 });
 
+describe('M205 on every proxy route (LEAD-D20)', () => {
+  it('answers the same 403 body on /v1/messages as on /v1/chat/completions', async () => {
+    await createKey('s6-f', {}, { project: ['demo'] });
+    const res = await api()
+      .post('/v1/messages')
+      .set('Authorization', `Bearer ${secrets.get('s6-f')}`)
+      .set('x-manifest-labels', 'project=acme')
+      .send({ model: 'auto', max_tokens: 16, messages: [{ role: 'user', content: 'hi' }] })
+      .expect(403);
+    expect(res.body).toEqual({
+      error: {
+        message: expect.stringContaining(
+          '[🦚 Manifest M205] This key only accepts project: demo. The request sent project: acme.',
+        ),
+        type: 'invalid_request_error',
+      },
+    });
+  });
+});
+
 describe('S6-M2 case 3: a key limit, no restriction', () => {
   it('counts every project toward the same $20, and follows a rename', async () => {
     await createKey('s6-d');
@@ -310,7 +330,7 @@ describe('the limits API', () => {
       })
       .expect(400);
     expect(tokens.body.message).toBe('A token limit is at least 1 token.');
-    await admin(api().post('/api/v1/notifications'))
+    const cent = await admin(api().post('/api/v1/notifications'))
       .send({
         label_name: 'project',
         label_value: 'x',
@@ -319,5 +339,16 @@ describe('the limits API', () => {
         period: 'month',
       })
       .expect(201);
+
+    // S6-V1: switching that $0.01 rule to tokens alone would store a 0.01-token limit.
+    const switched = await admin(api().patch(`/api/v1/notifications/${cent.body.id}`))
+      .send({ metric_type: 'tokens' })
+      .expect(400);
+    expect(switched.body.message).toBe('A token limit is at least 1 token.');
+    const [stored] = await ds.query(
+      `SELECT metric_type, threshold FROM notification_rules WHERE id = $1`,
+      [cent.body.id],
+    );
+    expect(stored).toEqual({ metric_type: 'cost', threshold: '0.010000' });
   });
 });
