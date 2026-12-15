@@ -9,7 +9,7 @@ vi.mock('../../src/services/api.js', () => ({
   updateAgent: (...args: unknown[]) => mockUpdateAgent(...args),
 }));
 
-const mockToast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const mockToast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 vi.mock('../../src/services/toast-store.js', () => ({ toast: mockToast }));
 
 const mockSetAgentPlatform = vi.fn();
@@ -139,6 +139,19 @@ describe('ConnectToolBlock', () => {
     });
     expect(mockSetAgentPlatform).toHaveBeenCalledWith('claude-code', 'coding');
     expect(mockToast.success).toHaveBeenCalledWith("Claude Code saved as this key's tool");
+  });
+
+  it('repeats the notice of a key too full for its tool label (LEAD-D22)', async () => {
+    const notice = 'The key already holds 10 labels, so it does not get the label tool: hermes.';
+    mockUpdateAgent.mockResolvedValue({ agent_platform: 'hermes', notice });
+    const onToolSaved = vi.fn();
+    render(() => (
+      <ConnectToolBlock agentName="default" apiKey="k" platform={null} onToolSaved={onToolSaved} />
+    ));
+    pick('hermes');
+    await vi.waitFor(() => expect(onToolSaved).toHaveBeenCalledWith('hermes'));
+    expect(mockToast.success).toHaveBeenCalledWith("Hermes Agent saved as this key's tool");
+    expect(mockToast.warning).toHaveBeenCalledWith(notice);
   });
 
   it('keeps the key as it was when saving fails', async () => {

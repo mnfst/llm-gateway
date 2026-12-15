@@ -112,6 +112,8 @@ export function createAgent(params: CreateAgentParams) {
       labels?: Labels;
     };
     apiKey: string;
+    /** Set when the key was too full for its tool label (LEAD-D22). */
+    notice?: string;
   }>('/agents', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

@@ -62,12 +62,15 @@ const ConnectToolBlock: Component<Props> = (props) => {
     setSaving(true);
     try {
       const category = categoryForPlatform(platform);
-      await updateAgent(props.agentName, {
+      const saved = await updateAgent(props.agentName, {
         agent_platform: platform,
         ...(category ? { agent_category: category } : {}),
       });
       setAgentPlatform(platform, category);
       toast.success(`${PLATFORM_LABELS[platform]} saved as this key's tool`);
+      // A key that already holds 10 labels keeps the tool without the label
+      // tool: <platform> (LEAD-D22). The API's sentence says so.
+      if (typeof saved?.['notice'] === 'string') toast.warning(saved['notice']);
       props.onToolSaved?.(platform);
     } catch {
       // error toast already shown by fetchMutate

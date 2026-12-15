@@ -70,6 +70,15 @@ vi.mock('../../src/components/LabelEditor.jsx', () => ({
           }
         />
         <button
+          data-testid="labels-full"
+          onClick={() =>
+            props.onChange({
+              labels: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`n${i}`, 'v'])),
+              valid: true,
+            })
+          }
+        />
+        <button
           data-testid="labels-invalid"
           onClick={() => props.onChange({ labels: {}, valid: false })}
         />
@@ -88,6 +97,7 @@ vi.mock('manifest-shared', async (importOriginal) => ({
 }));
 
 import AddAgentModal from '../../src/components/AddAgentModal';
+import { toast } from '../../src/services/toast-store.js';
 
 const renderOpen = () => {
   const onClose = vi.fn();
@@ -157,7 +167,6 @@ describe('AddAgentModal', () => {
       await vi.waitFor(() => expect(mockCreateAgent).toHaveBeenCalled());
       expect(mockCreateAgent).toHaveBeenCalledTimes(1);
     });
-
   });
 
   it('keeps Create disabled until a non-blank name is entered', () => {
@@ -489,6 +498,23 @@ describe('AddAgentModal', () => {
           }),
         ),
       );
+    });
+
+    it('keeps the tool without the label on a key with 10 labels, and says so (LEAD-D22)', async () => {
+      const notice =
+        'The key already holds 10 labels, so it does not get the label tool: claude-code.';
+      mockCreateAgent.mockResolvedValue({ agent: { name: 'full' }, apiKey: 'k', notice });
+      const { container, input, createBtn } = renderOpen();
+      fireEvent.click(container.querySelector('[data-testid="pick-claude-code"]')!);
+      fireEvent.click(screen.getByTestId('labels-full'));
+      expect(screen.getByTestId('new-key-tool-label').textContent).toBe(notice);
+      fireEvent.input(input, { target: { value: 'full' } });
+      fireEvent.click(createBtn);
+      await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledWith(notice));
+      const payload = mockCreateAgent.mock.calls[0]![0];
+      expect(payload.agent_platform).toBe('claude-code');
+      expect(Object.keys(payload.labels)).toHaveLength(10);
+      expect(payload.labels).not.toHaveProperty('tool');
     });
   });
 });

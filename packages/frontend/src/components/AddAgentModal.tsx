@@ -17,7 +17,7 @@ import { refreshAgents } from '../services/sse.js';
 import {
   PLATFORM_LABELS,
   TOOL_LABEL_NAME,
-  withToolLabel,
+  applyToolLabel,
   type AgentCategory,
   type AgentPlatform,
 } from 'manifest-shared';
@@ -94,7 +94,10 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
     }
     setPlatform(next);
   };
-  const keyLabels = () => withToolLabel(labelState().labels, platform());
+  // A key that already holds 10 labels keeps its tool without the label
+  // tool: <platform> (LEAD-D22), and the hint says so before the create.
+  const toolLabel = () => applyToolLabel(labelState().labels, platform());
+  const keyLabels = () => toolLabel().labels;
 
   /**
    * @param token attempt id from {@link beginAttempt}, re-checked after every await.
@@ -120,6 +123,7 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
       // that dismissal and skip every success side effect + the navigation.
       if (isStale(token)) return;
       toast.success(`Key "${agentName}" created`);
+      if (result?.notice) toast.warning(result.notice);
       props.onClose();
       resetForm();
       const slug = result?.agent?.name ?? agentName;
@@ -217,7 +221,8 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
             <LabelEditor idPrefix="new-key-labels" onChange={setLabelState} disabled={creating()} />
             <Show when={platform() && !Object.hasOwn(labelState().labels, TOOL_LABEL_NAME)}>
               <p class="label-editor__hint" data-testid="new-key-tool-label">
-                The key also gets the label {TOOL_LABEL_NAME}: {platform()}.
+                {toolLabel().notice ??
+                  `The key also gets the label ${TOOL_LABEL_NAME}: ${platform()}.`}
               </p>
             </Show>
           </div>
