@@ -46,13 +46,16 @@ const ConnectToolBlock: Component<Props> = (props) => {
   const baseUrl = () => `${installOrigin()}/v1`;
   const secret = () =>
     props.apiKey !== undefined ? props.apiKey : keyData.error ? null : (keyData()?.apiKey ?? null);
-  const keyPrefix = () => (keyData.error ? null : (keyData()?.keyPrefix ?? null));
+  // The stored prefix is the secret's first 12 characters (hash.util keyPrefix),
+  // so a secret handed in by the page gives the tool steps their masked form.
+  const keyPrefix = () =>
+    (keyData.error ? null : keyData()?.keyPrefix) ?? secret()?.slice(0, 12) ?? null;
   const savedPlatform = () => (isPlatform(props.platform) ? props.platform : null);
   const tool = () => picked() ?? savedPlatform();
   const shownSecret = () => {
     const value = secret();
     if (!value) return keyPrefix() ? `${keyPrefix()}...` : '...';
-    return props.hideSecret ? `${value.slice(0, 12)}...` : value;
+    return props.hideSecret ? `${keyPrefix()}...` : value;
   };
 
   const saveTool = async (platform: AgentPlatform) => {

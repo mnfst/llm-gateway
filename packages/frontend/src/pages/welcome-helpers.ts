@@ -79,3 +79,28 @@ export function proposeChain(
     ? [preferredModel, ...independent.slice(0, MAX_FALLBACKS)]
     : independent.slice(0, 1 + MAX_FALLBACKS);
 }
+
+/**
+ * The sentence a failed request's stored error carries. Provider errors are
+ * stored as the provider's JSON body ({ "error": { "message": … } }); the
+ * waiting indicator shows its message, and any other text as it is.
+ */
+export function plainRequestError(errorMessage: string | null | undefined): string | null {
+  if (!errorMessage) return null;
+  try {
+    const parsed: unknown = JSON.parse(errorMessage);
+    if (parsed && typeof parsed === 'object') {
+      const body = parsed as { error?: unknown; message?: unknown };
+      const inner = body.error;
+      if (inner && typeof inner === 'object') {
+        const message = (inner as { message?: unknown }).message;
+        if (typeof message === 'string' && message) return message;
+      }
+      if (typeof inner === 'string' && inner) return inner;
+      if (typeof body.message === 'string' && body.message) return body.message;
+    }
+  } catch {
+    // Not JSON: the stored text is already a sentence.
+  }
+  return errorMessage;
+}

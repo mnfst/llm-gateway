@@ -24,6 +24,7 @@ import Playground from './Playground.jsx';
 import {
   findResumableAgent,
   isSuccessfulAgentMessage,
+  plainRequestError,
   type OnboardingAgentSummary,
   type OnboardingMessageSummary,
 } from './welcome-helpers.js';
@@ -1175,7 +1176,7 @@ const Welcome: Component = () => {
                         <div class="welcome__request-failure" role="alert">
                           <strong>We received the request, but it failed.</strong>
                           <p>
-                            {latestAgentRequest()?.error_message ||
+                            {plainRequestError(latestAgentRequest()?.error_message) ||
                               `Manifest recorded status “${latestAgentRequest()?.status}”. Fix the issue and send another message.`}
                           </p>
                           <Show when={errorDocCode()}>

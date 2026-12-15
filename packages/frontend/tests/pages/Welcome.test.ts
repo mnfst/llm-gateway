@@ -4,6 +4,7 @@ import {
   findResumableAgent,
   isSuccessfulAgentMessage,
   proposeChain,
+  plainRequestError,
 } from '../../src/pages/welcome-helpers.js';
 import { hasOnboardingBeenDone, markOnboardingDone } from '../../src/services/onboarding.js';
 
@@ -147,5 +148,27 @@ describe('onboarding activation helpers', () => {
 
     expect(hasOnboardingBeenDone('user-4')).toBe(false);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('plainRequestError', () => {
+  it("reads the message out of a provider's JSON error body", () => {
+    expect(
+      plainRequestError(JSON.stringify({ error: { message: 'Incorrect API key provided.' } })),
+    ).toBe('Incorrect API key provided.');
+    expect(plainRequestError(JSON.stringify({ error: 'model not found' }))).toBe(
+      'model not found',
+    );
+    expect(plainRequestError(JSON.stringify({ message: 'Overloaded' }))).toBe('Overloaded');
+  });
+
+  it('keeps any other text as it is', () => {
+    expect(plainRequestError('[🦚 Manifest M100] No openai API key yet.')).toBe(
+      '[🦚 Manifest M100] No openai API key yet.',
+    );
+    expect(plainRequestError(JSON.stringify({ error: { code: 1 } }))).toBe('{"error":{"code":1}}');
+    expect(plainRequestError('null')).toBe('null');
+    expect(plainRequestError(null)).toBeNull();
+    expect(plainRequestError('')).toBeNull();
   });
 });

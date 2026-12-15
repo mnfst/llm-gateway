@@ -49,7 +49,7 @@ describe('ConnectToolBlock', () => {
     vi.clearAllMocks();
     writeText.mockResolvedValue(undefined);
     mockUpdateAgent.mockResolvedValue({});
-    mockGetAgentKey.mockResolvedValue({ keyPrefix: 'mnfst_abc', apiKey: 'mnfst_read_secret' });
+    mockGetAgentKey.mockResolvedValue({ keyPrefix: 'mnfst_read_s', apiKey: 'mnfst_read_secret' });
   });
 
   it('shows the proxy address and the secret it was given, with the sentence', () => {
@@ -116,6 +116,7 @@ describe('ConnectToolBlock', () => {
     expect(steps.getAttribute('data-base-url')).toBe(BASE);
     expect(steps.getAttribute('data-hide')).toBe('true');
     expect(steps.getAttribute('data-agent')).toBe('coder');
+    expect(steps.getAttribute('data-prefix')).toBe('mnfst_given');
   });
 
   it('treats an unknown saved platform as no tool', () => {
