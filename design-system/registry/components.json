@@ -1891,7 +1891,8 @@
     },
     "label-chip": {
       "classes": [
-        "label-chip"
+        "label-chip",
+        "label-chip--link"
       ],
       "files": [
         "labels.css"
@@ -1934,6 +1935,16 @@
     "label-filter-problem": {
       "classes": [
         "label-filter-problem__message"
+      ],
+      "files": [
+        "labels.css"
+      ]
+    },
+    "label-page": {
+      "classes": [
+        "label-page__empty",
+        "label-page__key-link",
+        "label-page__loading"
       ],
       "files": [
         "labels.css"
@@ -3540,6 +3551,14 @@
         "controls.css",
         "modals.css",
         "notifications.css"
+      ]
+    },
+    "settings-labels": {
+      "classes": [
+        "settings-labels__pages"
+      ],
+      "files": [
+        "labels.css"
       ]
     },
     "settings-section": {
@@ -5182,6 +5201,7 @@
     "analytics-overview.css": [
       "components/AutofixKpiCards.tsx",
       "pages/GlobalOverview.tsx",
+      "pages/LabelPage.tsx",
       "pages/providers/ConnectionDetail.tsx",
       "pages/providers/ProviderConnectionsPage.tsx"
     ],
@@ -5198,6 +5218,7 @@
       "components/LabelChip.tsx",
       "components/LabelEditor.tsx",
       "components/LabelFilter.tsx",
+      "pages/LabelPage.tsx",
       "pages/Workspace.tsx"
     ],
     "model-deprecation.css": [
@@ -5212,6 +5233,7 @@
     ],
     "overview.css": [
       "pages/GlobalOverview.tsx",
+      "pages/LabelPage.tsx",
       "pages/MessageLog.tsx",
       "pages/Overview.tsx"
     ],
@@ -5266,8 +5288,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 330,
-    "classes": 1734,
+    "blocks": 332,
+    "classes": 1739,
     "canonicalRules": 47,
     "ghostRules": 47
   }

@@ -81,3 +81,35 @@ export function labelFiltersKey(labelFilters: Labels): string {
 export function labelSeriesDisplayName(key: string): string {
   return key === NO_LABEL_SERIES_KEY ? NO_LABEL_DISPLAY : key;
 }
+
+/**
+ * The label page of one value, `/labels/<name>/<value>`. Both parts are
+ * percent-encoded, so a value with a comma, a space, a slash, a "%" or any
+ * unicode character stays one path segment. A value that is exactly "." or
+ * ".." cannot be a path segment (URLs resolve it, even percent-encoded), so it
+ * opens the Requests log filtered on the pair instead (S5-D2).
+ */
+export function labelPagePath(labelName: string, labelValue: string): string {
+  if (labelValue === '.' || labelValue === '..') return labelRequestsHref(labelName, labelValue);
+  return `/labels/${encodeURIComponent(labelName)}/${encodeURIComponent(labelValue)}`;
+}
+
+/**
+ * The label pair of a label page URL, from the router's raw (still encoded)
+ * path segments. Null when a segment is not valid percent-encoding.
+ */
+export function readLabelPagePair(
+  rawName: string,
+  rawValue: string,
+): { name: string; value: string } | null {
+  try {
+    return { name: decodeURIComponent(rawName), value: decodeURIComponent(rawValue) };
+  } catch {
+    return null;
+  }
+}
+
+/** The Requests log filtered on one label pair: `/messages?label.<name>=<value>`. */
+export function labelRequestsHref(labelName: string, labelValue: string): string {
+  return `/messages?${new URLSearchParams(labelFilterParams({ [labelName]: labelValue })).toString()}`;
+}

@@ -1,5 +1,5 @@
 import { createResource, createSignal, createEffect, Show, For, type Component } from 'solid-js';
-import { A, useSearchParams } from '@solidjs/router';
+import { A, useNavigate, useSearchParams } from '@solidjs/router';
 import { Title, Meta } from '@solidjs/meta';
 import ErrorState from '../components/ErrorState.jsx';
 import ActionMenu from '../components/ActionMenu.jsx';
@@ -97,6 +97,7 @@ const Workspace: Component = () => {
   // onboarding surfaces can route a user straight into creating an agent. We
   // clear the param so a refresh or back-navigation doesn't re-trigger it.
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   // React to the deep-link on every navigation, not just initial mount: opening
   // /keys?add=true while Workspace is already mounted still opens the modal. We
   // clear the param (replace) so a refresh or back-nav doesn't re-trigger it.
@@ -475,7 +476,11 @@ const Workspace: Component = () => {
                             {agent.display_name ?? agent.agent_name}
                           </span>
                         </div>
-                        <LabelChips labels={agent.labels} class="agent-card__labels" />
+                        <LabelChips
+                          labels={agent.labels}
+                          class="agent-card__labels"
+                          onOpen={(path) => navigate(path)}
+                        />
                         <div class="agent-card__stats">
                           <div class="agent-card__stat">
                             <span class="agent-card__stat-label">Tokens</span>

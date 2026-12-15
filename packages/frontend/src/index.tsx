@@ -26,6 +26,7 @@ const AgentProviders = lazyReload(() => import('./pages/AgentProviders.jsx'));
 const AgentLimitsRedirect = lazyReload(() => import('./pages/AgentLimitsRedirect.jsx'));
 const AgentMessagesRedirect = lazyReload(() => import('./pages/AgentMessagesRedirect.jsx'));
 const MessageLog = lazyReload(() => import('./pages/MessageLog.jsx'));
+const LabelPage = lazyReload(() => import('./pages/LabelPage.jsx'));
 const Settings = lazyReload(() => import('./pages/Settings.jsx'));
 const Routing = lazyReload(() => import('./pages/Routing.jsx'));
 const Playground = lazyReload(() => import('./pages/Playground.jsx'));
@@ -95,6 +96,7 @@ render(
           <Route path="/" component={RootRedirect} />
           <Route path="/overview" component={GlobalOverview} />
           <Route path="/messages" component={MessageLog} />
+          <Route path="/labels/:labelName/:labelValue" component={LabelPage} />
           <Route path="/keys" component={Workspace} />
           <Route path="/playground" component={Playground} />
           <Route path="/providers/subscriptions" component={Subscriptions} />

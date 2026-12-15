@@ -1378,7 +1378,11 @@ const GlobalOverview: Component = () => {
                     return (
                       <tr
                         style="cursor: pointer;"
-                        onClick={() => navigate(`/keys/${encodeURIComponent(agent.agent_name)}`)}
+                        onClick={(event) => {
+                          // A label chip in the row opens its label page instead.
+                          if ((event.target as HTMLElement).closest('a')) return;
+                          navigate(`/keys/${encodeURIComponent(agent.agent_name)}`);
+                        }}
                       >
                         <td>
                           <div style="display: flex; align-items: center; gap: 8px;">

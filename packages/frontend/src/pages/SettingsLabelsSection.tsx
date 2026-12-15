@@ -1,6 +1,7 @@
 import { createEffect, createSignal, on, Show, type Component } from 'solid-js';
 import type { Labels } from 'manifest-shared';
 import LabelEditor, { type LabelEditorState } from '../components/LabelEditor.jsx';
+import { LabelChips } from '../components/LabelChip.jsx';
 import { updateAgent } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
 
@@ -59,6 +60,14 @@ const SettingsLabelsSection: Component<Props> = (props) => {
             Every request this key sends carries its labels. A change applies from the next request
             and never rewrites past ones.
           </span>
+          <Show when={props.loaded() && Object.keys(baseline()).length > 0}>
+            <div class="settings-labels__pages" data-testid="settings-label-pages">
+              <span class="settings-card__label-desc">
+                Open a label to see its spend and requests:
+              </span>
+              <LabelChips labels={baseline()} />
+            </div>
+          </Show>
           <Show
             when={props.loaded() ? props.agentName() : null}
             keyed

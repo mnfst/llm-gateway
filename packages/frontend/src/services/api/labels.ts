@@ -38,3 +38,44 @@ export function bulkUpdateLabels(body: BulkLabelsBody) {
     body: JSON.stringify(body),
   });
 }
+
+export interface LabelPairKey {
+  agent_name: string;
+  display_name: string | null;
+  labels: Labels;
+}
+
+export interface LabelPairDetail {
+  name: string;
+  value: string;
+  key_count: number;
+  /** The live keys that carry the pair, sorted by name. */
+  keys: LabelPairKey[];
+  first_seen_at: string | null;
+  last_seen_at: string | null;
+}
+
+/** fetchJson rejects with the response body; Nest's 404 body names its status code. */
+function isNotFound(err: unknown): boolean {
+  return err instanceof Error && /"statusCode"\s*:\s*404\b/.test(err.message);
+}
+
+/**
+ * One label value for its page (GET /api/v1/labels/:name/:value). Null when no
+ * request or key uses the pair yet; any other failure rejects.
+ */
+export async function getLabelValue(
+  labelName: string,
+  labelValue: string,
+): Promise<LabelPairDetail | null> {
+  try {
+    return await fetchJson<LabelPairDetail>(
+      `/labels/${encodeURIComponent(labelName)}/${encodeURIComponent(labelValue)}`,
+      undefined,
+      { cache: false },
+    );
+  } catch (err) {
+    if (isNotFound(err)) return null;
+    throw err;
+  }
+}
