@@ -64,6 +64,22 @@ describe('provider-client-converters', () => {
       expect(result).toHaveProperty('reasoning_effort', 'high');
     });
 
+    it('should preserve reasoning_effort for Ollama Cloud but not local Ollama', () => {
+      const body = {
+        messages: [{ role: 'user', content: 'Hi' }],
+        thinking: { type: 'enabled' },
+        reasoning_effort: 'low',
+      };
+
+      const cloud = sanitizeOpenAiBody(body, 'ollama-cloud', 'beam');
+      expect(cloud).toHaveProperty('reasoning_effort', 'low');
+      expect(cloud).not.toHaveProperty('thinking');
+
+      const local = sanitizeOpenAiBody(body, 'ollama', 'qwen3');
+      expect(local).not.toHaveProperty('reasoning_effort');
+      expect(local).not.toHaveProperty('thinking');
+    });
+
     it('should preserve reasoning_effort for DeepSeek', () => {
       const result = sanitizeOpenAiBody(
         {

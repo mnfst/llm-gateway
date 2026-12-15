@@ -132,7 +132,7 @@ const OPENAI_ONLY_FIELDS = new Set([
 ]);
 
 /** Non-passthrough endpoints whose Chat Completions API implements `reasoning_effort`. */
-const CHAT_REASONING_EFFORT_ENDPOINTS = new Set(['xai', 'deepseek']);
+const CHAT_REASONING_EFFORT_ENDPOINTS = new Set(['xai', 'deepseek', 'ollama-cloud']);
 
 export function acceptsChatReasoningEffort(endpointKey: string): boolean {
   return CHAT_REASONING_EFFORT_ENDPOINTS.has(endpointKey);
@@ -412,7 +412,7 @@ export function sanitizeOpenAiBody(
       cleaned[key] = value;
       continue;
     }
-    // xAI, DeepSeek and MiniMax implement `reasoning_effort`; keep it there.
+    // xAI, DeepSeek, Ollama Cloud and MiniMax implement `reasoning_effort`; keep it there.
     // Every other non-passthrough provider gets the OpenAI-only field stripped
     // below. Models that reject a level are left to Autofix.
     if (
