@@ -318,13 +318,19 @@ export async function providerConnect(io: CliIo, argv: string[]): Promise<void> 
   const agent = await resolveDiscoveryAgent(io, args);
   const authType = resolveAuthType(args, provider);
 
-  if (authType === 'subscription') {
+  // A subscription signs in through the browser, unless a credential flag
+  // hands over a token the user already has (e.g. `claude setup-token`):
+  // then it is stored like an API key, so scripts and agents can connect it.
+  const hasCredentialSource =
+    Boolean(args.booleans['credential-stdin']) || Boolean(args.strings['credential-env']);
+  if (authType === 'subscription' && !hasCredentialSource) {
     const { client } = clientFromFlags(io, args);
     await subscriptionConnect(io, client, provider, agent, args.strings['region']);
     return;
   }
 
-  // API-key providers need a credential; `local` (Ollama) does not.
+  // API-key providers and pasted subscription tokens need a credential;
+  // `local` (Ollama) does not.
   const credential =
     authType === 'local'
       ? undefined

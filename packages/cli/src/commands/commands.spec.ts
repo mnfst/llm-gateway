@@ -1302,6 +1302,60 @@ describe('provider commands', () => {
     expect(io2.lastJson()).toMatchObject({ error: 'subscription_needs_tty' });
   });
 
+  it('subscription connect takes a setup token from a credential flag without a TTY', async () => {
+    const { io, calls } = authedIo([{ status: 201, body: { id: 'p1' } }], {
+      CLAUDE_SETUP_TOKEN: ' sk-ant-oat01-setup ',
+    });
+    expect(
+      await run(io, [
+        'provider',
+        'connect',
+        'anthropic',
+        '--agent',
+        'a',
+        '--auth-type',
+        'subscription',
+        '--credential-env',
+        'CLAUDE_SETUP_TOKEN',
+        '--label',
+        'ci',
+      ]),
+    ).toBe(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/routing/a/providers`);
+    expect(JSON.parse(calls[0].body!)).toEqual({
+      provider: 'anthropic',
+      apiKey: 'sk-ant-oat01-setup',
+      authType: 'subscription',
+      label: 'ci',
+    });
+    expect(io.lastJson()).toMatchObject({ agent: 'a', id: 'p1' });
+
+    const stub = fetchStub([{ status: 201, body: { id: 'p2' } }]);
+    const io2 = makeIo({
+      env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'env-key' },
+      fetchImpl: stub.impl,
+      stdin: 'sk-ant-oat01-stdin\n',
+    });
+    expect(
+      await run(io2, [
+        'provider',
+        'connect',
+        'anthropic',
+        '--agent',
+        'a',
+        '--auth-type',
+        'subscription',
+        '--credential-stdin',
+      ]),
+    ).toBe(0);
+    expect(JSON.parse(stub.calls[0].body!)).toEqual({
+      provider: 'anthropic',
+      apiKey: 'sk-ant-oat01-stdin',
+      authType: 'subscription',
+    });
+  });
+
   it('provider connect never prompts when a credential flag signals scripting (pty-safe)', async () => {
     // Agents under a pty look interactive; an explicit --credential-env must
     // keep the run fully non-blocking.
