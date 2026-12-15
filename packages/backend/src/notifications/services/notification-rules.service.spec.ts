@@ -439,6 +439,45 @@ describe('NotificationRulesService', () => {
       });
     });
 
+    it('checks the pair the rule has after an update that sends only metric_type (S6-V1)', async () => {
+      ruleRepo.count.mockResolvedValue(1);
+      // A $0.01 cost rule switched to tokens would be a 0.01-token limit.
+      ruleRepo.findOneBy.mockResolvedValueOnce({
+        id: 'r1',
+        metric_type: 'cost',
+        threshold: '0.010000',
+      });
+      await expect(service.updateRule('t1', 'r1', { metric_type: 'tokens' })).rejects.toThrow(
+        'A token limit is at least 1 token.',
+      );
+      expect(ruleRepo.update).not.toHaveBeenCalled();
+
+      // A $5 cost rule switched to tokens is a 5-token limit: accepted.
+      ruleRepo.findOneBy.mockResolvedValueOnce({ id: 'r1', metric_type: 'cost', threshold: '5' });
+      ruleRepo.findOneBy.mockResolvedValueOnce({ id: 'r1', metric_type: 'tokens' });
+      await expect(service.updateRule('t1', 'r1', { metric_type: 'tokens' })).resolves.toEqual({
+        id: 'r1',
+        metric_type: 'tokens',
+      });
+      expect(ruleRepo.update).toHaveBeenCalledWith(
+        { id: 'r1' },
+        expect.objectContaining({ metric_type: 'tokens' }),
+      );
+    });
+
+    it('reads no stored rule when the update cannot produce a token limit under 1', async () => {
+      ruleRepo.count.mockResolvedValue(1);
+      ruleRepo.findOneBy.mockResolvedValue({ id: 'r1' });
+      await service.updateRule('t1', 'r1', { metric_type: 'cost' });
+      await service.updateRule('t1', 'r1', { threshold: 3 });
+      await service.updateRule('t1', 'r1', { metric_type: 'tokens', threshold: 2 });
+      // One read per call: the getRule that returns the updated rule.
+      expect(ruleRepo.findOneBy).toHaveBeenCalledTimes(3);
+      await expect(
+        service.updateRule('t1', 'r1', { metric_type: 'tokens', threshold: 0.2 }),
+      ).rejects.toThrow('A token limit is at least 1 token.');
+    });
+
     it('lists the rules of one label pair', async () => {
       await service.listRules('t1', { labelName: 'project', labelValue: 'website' });
       expect(ruleRepo.find).toHaveBeenCalledWith({

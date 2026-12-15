@@ -170,11 +170,7 @@ export class NotificationRulesService {
     dto: UpdateNotificationRuleDto,
   ): Promise<NotificationRule | undefined> {
     await this.verifyOwnership(tenantId, ruleId);
-    if (dto.threshold !== undefined && dto.threshold < 1) {
-      // Only a threshold under 1 can break the token rule: read the metric then.
-      const metric = dto.metric_type ?? (await this.getRule(ruleId))?.metric_type ?? 'tokens';
-      assertThresholdFitsMetric(metric, dto.threshold);
-    }
+    await this.assertUpdateFitsMetric(ruleId, dto);
 
     const patch: Partial<NotificationRule> = {};
     if (dto.metric_type !== undefined) patch.metric_type = dto.metric_type;
@@ -190,6 +186,28 @@ export class NotificationRulesService {
     patch.updated_at = toSqlTimestamp();
     await this.ruleRepo.update({ id: ruleId }, patch);
     return this.getRule(ruleId);
+  }
+
+  /**
+   * Checks the (metric, threshold) pair the rule has after the update, whichever
+   * of the two the update sends: a cost rule of $0.01 switched to tokens is a
+   * 0.01-token limit and is refused. The stored rule is read only when the update
+   * could produce a token limit under 1 and leaves one of the two unsent.
+   */
+  private async assertUpdateFitsMetric(
+    ruleId: string,
+    dto: UpdateNotificationRuleDto,
+  ): Promise<void> {
+    if (dto.metric_type === undefined && dto.threshold === undefined) return;
+    if (dto.metric_type === 'cost') return;
+    if (dto.threshold !== undefined && dto.threshold >= 1) return;
+    const current =
+      dto.metric_type === undefined || dto.threshold === undefined
+        ? await this.getRule(ruleId)
+        : undefined;
+    const metric = dto.metric_type ?? current?.metric_type ?? 'tokens';
+    const threshold = dto.threshold ?? Number(current?.threshold ?? 0);
+    assertThresholdFitsMetric(metric, threshold);
   }
 
   async deleteRule(tenantId: string | null, ruleId: string): Promise<void> {
