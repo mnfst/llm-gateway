@@ -1305,6 +1305,33 @@ describe('MCP tools', () => {
       });
       expect(res.data).toMatchObject({ next_cursor: 'c' });
     });
+
+    it('filters by labels with the REST rule (S4, plan 4.5)', async () => {
+      const deps = makeDeps();
+      const res = await call(registerAll(deps), 'manifest_requests_get', {
+        labels: { project: 'website', team: 'growth' },
+      });
+      expect(res.error).toBe(false);
+      expect(deps.messages.getMessages).toHaveBeenCalledWith(
+        expect.objectContaining({ labelFilters: { project: 'website', team: 'growth' } }),
+      );
+
+      const bad = makeDeps();
+      const refused = await call(registerAll(bad), 'manifest_requests_get', {
+        labels: { Project: 'website' },
+      });
+      expect(refused.error).toBe(true);
+      expect(refused.text).toContain('The label name "Project" has uppercase letters');
+      expect(bad.messages.getMessages).not.toHaveBeenCalled();
+    });
+
+    it('describes the labels filter', () => {
+      const config = registerConfigs().get('manifest_requests_get')!;
+      expect(config.description).toContain(
+        'labels keeps the requests that carry every given label',
+      );
+      expect(config.inputSchema!.shape).toHaveProperty('labels');
+    });
   });
 
   describe('identity tools', () => {

@@ -493,6 +493,28 @@ describe('MessageDetailsService', () => {
     ]);
   });
 
+  it('returns the labels the request carried, else the attempt labels (S4)', async () => {
+    const request = {
+      id: 'request-1',
+      tenant_id: 't1',
+      timestamp: baseMessage.timestamp,
+      agent_name: baseMessage.agent_name,
+      requested_model: baseMessage.model,
+      status: 'success',
+      labels: { project: 'website', team: 'growth' },
+    };
+    const requestAware = new MessageDetailsService(
+      { find: jest.fn().mockResolvedValue([]) } as never,
+      { findOne: jest.fn().mockResolvedValue(request) } as never,
+    );
+    const fromRequest = await requestAware.getDetails('request-1', 't1');
+    expect(fromRequest.message.labels).toEqual({ project: 'website', team: 'growth' });
+
+    msgQb.getOne.mockResolvedValue({ ...baseMessage, labels: { team: 'data' } });
+    const fromAttempt = await service.getDetails('msg-1', 't1');
+    expect(fromAttempt.message.labels).toEqual({ team: 'data' });
+  });
+
   it('returns a zero-attempt request with request-level fallbacks', async () => {
     const requestAware = new MessageDetailsService(
       { find: jest.fn().mockResolvedValue([]) } as never,

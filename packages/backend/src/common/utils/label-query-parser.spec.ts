@@ -1,4 +1,5 @@
 import { parse } from 'node:querystring';
+import express from 'express';
 import {
   LABEL_FILTERS_FIELD,
   applyLabelQueryParser,
@@ -79,6 +80,29 @@ describe('parseQueryWithLabelFilters (S4-M4)', () => {
 
   it('parses an empty query string to an empty object', () => {
     expect(parseQueryWithLabelFilters('')).toEqual({});
+  });
+});
+
+describe('S4-M4: against the parser Express uses by default', () => {
+  // The function Express 5 compiles for its default "query parser" setting.
+  const expressDefault = express().get('query parser fn') as (qs: string) => object;
+
+  it('uses the "simple" setting by default', () => {
+    expect(express().get('query parser')).toBe('simple');
+  });
+
+  it.each([
+    ['no label.* parameter', 'range=7d&agent_name=demo-agent', undefined],
+    ['label.a=1&label.b=2', 'range=7d&label.a=1&label.b=2', { a: '1', b: '2' }],
+    ['connections=a&connections=b', 'connections=a&connections=b', undefined],
+    ['label=Default', 'label=Default&auth_type=api_key', undefined],
+  ])('%s: identical except for label_filters', (_case, qs, labelFilters) => {
+    const ours: Record<string, unknown> = { ...parseQueryWithLabelFilters(qs) };
+    const theirs: Record<string, unknown> = { ...expressDefault(qs) };
+    expect(ours[LABEL_FILTERS_FIELD]).toEqual(labelFilters);
+    delete ours[LABEL_FILTERS_FIELD];
+    for (const key of Object.keys(theirs)) if (key.startsWith('label.')) delete theirs[key];
+    expect(ours).toEqual(theirs);
   });
 });
 

@@ -2327,6 +2327,40 @@ describe('routing test', () => {
 });
 
 describe('requests get', () => {
+  it('sends each --label as a label.<name> filter and echoes the filter', async () => {
+    const { io, calls } = authedIo([
+      {
+        status: 200,
+        body: {
+          items: [
+            { id: 'r1', labels: { project: 'website', team: 'growth' } },
+            { id: 'r2', labels: {} },
+          ],
+          next_cursor: null,
+        },
+      },
+    ]);
+    expect(
+      await run(io, ['requests', 'get', '--label', 'project=website', '--label', 'team=growth']),
+    ).toBe(0);
+    const url = new URL(calls[0].url);
+    expect(url.searchParams.get('label.project')).toBe('website');
+    expect(url.searchParams.get('label.team')).toBe('growth');
+    expect(io.lastJson()).toEqual({
+      labels: { project: 'website', team: 'growth' },
+      count: 2,
+      next_cursor: null,
+      requests: [{ id: 'r1', labels: { project: 'website', team: 'growth' } }, { id: 'r2' }],
+    });
+  });
+
+  it('refuses a bad --label before calling the API', async () => {
+    const { io, calls } = authedIo([]);
+    expect(await run(io, ['requests', 'get', '--label', 'Project=website'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'invalid_label' });
+    expect(calls).toHaveLength(0);
+  });
+
   it('passes filters through and surfaces the pagination envelope untouched', async () => {
     const { io, calls } = authedIo([
       {

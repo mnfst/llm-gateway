@@ -107,12 +107,13 @@ export class RequestVolumeService {
    * The shared reduction: one row per logical request carrying its terminal
    * attempt's attribution fields. `$1` tenant, `$2` cutoff, `$3` agent ID
    * (only when scoped). In-flight requests (`pending`) are excluded — they
-   * have no outcome to chart yet.
+   * have no outcome to chart yet. `labelFilter` adds the label predicate of an
+   * alias to both branches (see sqlLabelFilterFor).
    */
   private terminalCte(
-    agentScope?: AgentScope,
-    hasTo = false,
-    labelFilter: (alias: string) => string = () => '',
+    agentScope: AgentScope | undefined,
+    hasTo: boolean,
+    labelFilter: (alias: string) => string,
   ): string {
     const agentIdx = hasTo ? 4 : 3;
     const toR = hasTo ? 'AND r.timestamp < $3' : '';

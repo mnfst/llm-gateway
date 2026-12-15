@@ -251,6 +251,56 @@ describe('AutofixStatsService', () => {
     });
   });
 
+  it('applies the label filter to every Autofix panel (S4)', async () => {
+    const labelFilters = { team: 'growth' };
+    const pairClause = "(at.labels @> :lf_0::jsonb AND at.labels <> '{}'::jsonb)";
+    const pairParams = { lf_0: '{"team":"growth"}' };
+
+    const attentionQb = queryBuilder();
+    attentionQb.getRawMany.mockResolvedValue([]);
+    messageRepo.createQueryBuilder.mockReturnValueOnce(attentionQb);
+    await service.getStats({ tenantId: 'tenant', range: '7d', labelFilters });
+    expect(requestVolume.getDispositionTotalsForWindows).toHaveBeenCalledWith(
+      expect.objectContaining({ labelFilters }),
+    );
+    expect(attentionQb.andWhere).toHaveBeenCalledWith(pairClause, pairParams);
+
+    await service.getTimeseries({ tenantId: 'tenant', range: '7d', labelFilters });
+    expect(requestVolume.getDispositionTimeseries).toHaveBeenCalledWith(
+      expect.objectContaining({ labelFilters }),
+    );
+
+    const httpQb = queryBuilder();
+    httpQb.getRawMany.mockResolvedValue([]);
+    messageRepo.createQueryBuilder.mockReturnValueOnce(httpQb);
+    await service.getTimeseries({
+      tenantId: 'tenant',
+      range: '7d',
+      by: 'http_status',
+      labelFilters,
+    });
+    expect(httpQb.andWhere).toHaveBeenCalledWith(pairClause, pairParams);
+
+    const providerQb = queryBuilder();
+    providerQb.getRawMany.mockResolvedValue([]);
+    messageRepo.createQueryBuilder.mockReturnValueOnce(providerQb);
+    await service.getPerProviderStats({ tenantId: 'tenant', labelFilters });
+    expect(providerQb.andWhere).toHaveBeenCalledWith(pairClause, pairParams);
+
+    const modelQb = queryBuilder();
+    modelQb.getRawMany.mockResolvedValue([]);
+    messageRepo.createQueryBuilder.mockReturnValueOnce(modelQb);
+    await service.getPerModelStats({ tenantId: 'tenant', labelFilters });
+    expect(modelQb.andWhere).toHaveBeenCalledWith(pairClause, pairParams);
+
+    await service.getPerAgentStats({ tenantId: 'tenant', range: '7d', labelFilters });
+    expect(requestVolume.getVolumeByDimension).toHaveBeenCalledWith('agent_name', {
+      tenantId: 'tenant',
+      range: '7d',
+      labelFilters,
+    });
+  });
+
   it('maps per-provider, per-agent and per-model reliability rows', async () => {
     // Provider and model tables live in the ATTEMPT world: every provider
     // call counts by its own outcome, no retry exclusion, no healing fields.

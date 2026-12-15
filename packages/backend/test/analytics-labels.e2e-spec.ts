@@ -61,8 +61,8 @@ async function insertRequest(
   );
   await ds.query(
     `INSERT INTO agent_messages (id, request_id, tenant_id, agent_id, timestamp, status, model, provider,
-       input_tokens, output_tokens, cost_usd, agent_name, user_id, labels)
-     VALUES ($1, $2, $3, $4, $5, 'ok', 'gpt-4o', 'openai', $6, $7, $8, $9, 'test-user-001', $10::jsonb)`,
+       auth_type, input_tokens, output_tokens, cost_usd, agent_name, user_id, labels)
+     VALUES ($1, $2, $3, $4, $5, 'ok', 'gpt-4o', 'openai', 'api_key', $6, $7, $8, $9, 'test-user-001', $10::jsonb)`,
     [
       uuid(),
       requestId,
@@ -316,6 +316,18 @@ describe('query parser (C14, S4-M2)', () => {
     await get('/api/v1/overview/agents/usage?range=7d&group_by=label.Team').expect(400);
     await get('/api/v1/overview/agents/usage?range=7d&group_by=provider').expect(400);
     await get('/api/v1/overview?range=7d&group_by=key').expect(400);
+  });
+
+  it('leaves the provider analytics parameter "label" (no dot) as it was (S4-M2)', async () => {
+    const res = await get(
+      '/api/v1/provider-analytics/per-agent-message-timeseries?auth_type=api_key&provider=openai&range=7d&label=Default',
+    ).expect(200);
+    // Every seeded attempt has no connection name, which reads as Default.
+    expect(sumAll(sumBySeries(res.body))).toBe(TOTAL_REQUESTS);
+    const other = await get(
+      '/api/v1/provider-analytics/per-agent-message-timeseries?auth_type=api_key&provider=openai&range=7d&label=Work',
+    ).expect(200);
+    expect(sumAll(sumBySeries(other.body))).toBe(0);
   });
 
   it('matches a percent-encoded value', async () => {

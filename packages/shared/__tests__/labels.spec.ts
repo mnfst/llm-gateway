@@ -1,10 +1,14 @@
 import {
+  ANALYTICS_GROUP_BY_PATTERN,
+  LABEL_FILTER_PARAM_PREFIX,
   LABEL_NAME_PATTERN,
   LABEL_VALUE_MAX_LENGTH,
   LABELS_HEADER,
   RESERVED_LABEL_NAMES,
   MAX_LABELS_PER_HEADER,
   MAX_LABELS_PER_KEY,
+  MAX_LABEL_FILTERS,
+  NO_LABEL_SERIES_KEY,
   SUGGESTED_LABEL_NAMES,
   checkAllowedLabels,
   findKeyLabelOutsideAllowed,
@@ -15,6 +19,7 @@ import {
   trimAllowedLabelValues,
   trimLabelValues,
   validateAllowedLabels,
+  validateLabelFilters,
   validateLabelName,
   validateLabelValue,
   validateLabels,
@@ -329,5 +334,73 @@ describe('findKeyLabelOutsideAllowed', () => {
 describe('formatLabel', () => {
   it('prints name: value', () => {
     expect(formatLabel('project', 'weflayr')).toBe('project: weflayr');
+  });
+});
+
+describe('label analytics constants (S4)', () => {
+  it('names the filter prefix, the "no label" series and the filter size', () => {
+    expect(LABEL_FILTER_PARAM_PREFIX).toBe('label.');
+    expect(NO_LABEL_SERIES_KEY).toBe('__none__');
+    expect(MAX_LABEL_FILTERS).toBe(MAX_LABELS_PER_KEY + MAX_LABELS_PER_HEADER);
+  });
+
+  it('accepts group_by key or label.<name> only', () => {
+    expect(ANALYTICS_GROUP_BY_PATTERN.test('key')).toBe(true);
+    expect(ANALYTICS_GROUP_BY_PATTERN.test('label.team')).toBe(true);
+    expect(ANALYTICS_GROUP_BY_PATTERN.test('label.a_b-1')).toBe(true);
+    expect(ANALYTICS_GROUP_BY_PATTERN.test('label.Team')).toBe(false);
+    expect(ANALYTICS_GROUP_BY_PATTERN.test('label.')).toBe(false);
+    expect(ANALYTICS_GROUP_BY_PATTERN.test('provider')).toBe(false);
+    expect(ANALYTICS_GROUP_BY_PATTERN.test(`label.${'a'.repeat(41)}`)).toBe(false);
+  });
+
+  it('exports them from the package root', () => {
+    expect(shared.validateLabelFilters).toBe(validateLabelFilters);
+    expect(shared.NO_LABEL_SERIES_KEY).toBe(NO_LABEL_SERIES_KEY);
+  });
+});
+
+describe('validateLabelFilters', () => {
+  it('accepts an empty filter and valid pairs', () => {
+    expect(validateLabelFilters({})).toBeNull();
+    expect(validateLabelFilters({ project: 'website', team: 'growth' })).toBeNull();
+  });
+
+  it('accepts a comma or an equals sign in a value, which the header can store', () => {
+    expect(validateLabelFilters({ project: 'a,b' })).toBeNull();
+    expect(validateLabelFilters({ project: 'a=b' })).toBeNull();
+  });
+
+  it('refuses anything but an object', () => {
+    const sentence = 'Label filters must be an object of name: value pairs.';
+    expect(validateLabelFilters(null)).toBe(sentence);
+    expect(validateLabelFilters('project=website')).toBe(sentence);
+    expect(validateLabelFilters([['project', 'website']])).toBe(sentence);
+  });
+
+  it('refuses more pairs than a request can carry', () => {
+    const filters = Object.fromEntries(
+      Array.from({ length: MAX_LABEL_FILTERS + 1 }, (_, i) => [`n${i}`, 'v']),
+    );
+    expect(validateLabelFilters(filters)).toBe(
+      `A filter holds at most ${MAX_LABEL_FILTERS} labels, and this one holds ${MAX_LABEL_FILTERS + 1}.`,
+    );
+    expect(validateLabelFilters({ a: '1', b: '2' }, 1)).toBe(
+      'A filter holds at most 1 labels, and this one holds 2.',
+    );
+  });
+
+  it('names a bad name', () => {
+    expect(validateLabelFilters({ Team: 'x' })).toBe(
+      'The label name "Team" has uppercase letters, use lowercase.',
+    );
+  });
+
+  it('names a bad value', () => {
+    expect(validateLabelFilters({ team: '' })).toBe('The value of "team" is empty.');
+    expect(validateLabelFilters({ team: ['a', 'b'] })).toBe('The value of "team" must be a string.');
+    expect(validateLabelFilters({ team: 'a\nb' })).toBe(
+      'The value of "team" contains a control character.',
+    );
   });
 });

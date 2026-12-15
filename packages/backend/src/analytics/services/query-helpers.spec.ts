@@ -19,6 +19,13 @@ import {
   sqlCountMessages,
   ERROR_MESSAGE_STATUSES,
   MANIFEST_ORIGIN_PREDICATE,
+  hasLabelFilters,
+  labelPairJson,
+  addLabelFilter,
+  sqlLabelFilterFor,
+  sqlLabelFilter,
+  labelSeriesKey,
+  GROUP_LABEL_PARAMETER,
 } from './query-helpers';
 import { MANIFEST_ERROR_ORIGINS } from 'manifest-shared';
 import { SelectQueryBuilder } from 'typeorm';
@@ -561,5 +568,91 @@ describe('origin predicates', () => {
     expect(MANIFEST_ORIGIN_PREDICATE).toBe(
       "at.error_origin IN ('config', 'policy', 'internal', 'request')",
     );
+  });
+});
+
+describe('label filter helpers (S4, plan 4.2)', () => {
+  function makeMockQb() {
+    const andWhere = jest.fn();
+    const qb = { andWhere: andWhere.mockImplementation(() => qb) };
+    return { qb: qb as unknown as SelectQueryBuilder<never>, andWhere };
+  }
+
+  it('hasLabelFilters is true only for a filter with a pair', () => {
+    expect(hasLabelFilters(undefined)).toBe(false);
+    expect(hasLabelFilters({})).toBe(false);
+    expect(hasLabelFilters({ team: 'a' })).toBe(true);
+  });
+
+  it('labelPairJson builds the containment JSON of one pair', () => {
+    expect(labelPairJson('project', 'a,b')).toBe('{"project":"a,b"}');
+  });
+
+  it('addLabelFilter adds nothing without a pair', () => {
+    const { qb, andWhere } = makeMockQb();
+    expect(addLabelFilter(qb, undefined)).toBe(qb);
+    addLabelFilter(qb, {});
+    expect(andWhere).not.toHaveBeenCalled();
+  });
+
+  it('addLabelFilter pairs every containment test with the partial-index predicate', () => {
+    const { qb, andWhere } = makeMockQb();
+    addLabelFilter(qb, { project: 'website', team: 'growth' });
+    expect(andWhere).toHaveBeenNthCalledWith(
+      1,
+      "(at.labels @> :lf_0::jsonb AND at.labels <> '{}'::jsonb)",
+      { lf_0: '{"project":"website"}' },
+    );
+    expect(andWhere).toHaveBeenNthCalledWith(
+      2,
+      "(at.labels @> :lf_1::jsonb AND at.labels <> '{}'::jsonb)",
+      { lf_1: '{"team":"growth"}' },
+    );
+  });
+
+  it('addLabelFilter takes an alias and a parameter prefix', () => {
+    const { qb, andWhere } = makeMockQb();
+    addLabelFilter(qb, { team: 'growth' }, 'r', 'rlf');
+    expect(andWhere).toHaveBeenCalledWith(
+      "(r.labels @> :rlf_0::jsonb AND r.labels <> '{}'::jsonb)",
+      { rlf_0: '{"team":"growth"}' },
+    );
+  });
+
+  it('sqlLabelFilterFor appends one parameter per pair and builds the predicate for any alias', () => {
+    const params: unknown[] = ['tenant', 'cutoff'];
+    const predicate = sqlLabelFilterFor({ project: 'website', team: 'growth' }, params);
+    expect(params).toEqual(['tenant', 'cutoff', '{"project":"website"}', '{"team":"growth"}']);
+    expect(predicate('r')).toBe(
+      "AND (r.labels @> $3::jsonb AND r.labels <> '{}'::jsonb) " +
+        "AND (r.labels @> $4::jsonb AND r.labels <> '{}'::jsonb)",
+    );
+    expect(predicate('pa')).toContain('pa.labels @> $3::jsonb');
+    // Calling the builder twice binds no new parameter.
+    expect(params).toHaveLength(4);
+  });
+
+  it('sqlLabelFilterFor binds nothing and returns an empty predicate without a pair', () => {
+    const params: unknown[] = ['tenant'];
+    expect(sqlLabelFilterFor(undefined, params)('r')).toBe('');
+    expect(sqlLabelFilterFor({}, params)('r')).toBe('');
+    expect(params).toEqual(['tenant']);
+  });
+
+  it('sqlLabelFilter is the one-alias form', () => {
+    const params: unknown[] = [];
+    expect(sqlLabelFilter('r', { team: 'a' }, params)).toBe(
+      "AND (r.labels @> $1::jsonb AND r.labels <> '{}'::jsonb)",
+    );
+    expect(params).toEqual(['{"team":"a"}']);
+  });
+
+  it('labelSeriesKey reads the grouped name and falls back to __none__', () => {
+    expect(GROUP_LABEL_PARAMETER).toBe('group_label');
+    expect(labelSeriesKey('at')).toBe("COALESCE(at.labels ->> :group_label, '__none__')");
+  });
+
+  it('the message row projection carries the labels', () => {
+    expect(MESSAGE_ROW_SELECT_ALIASES).toContain('labels');
   });
 });

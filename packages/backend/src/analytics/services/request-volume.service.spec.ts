@@ -203,3 +203,71 @@ describe('RequestVolumeService (#2511 request-level volume)', () => {
     expect(messageRepo.query).not.toHaveBeenCalled();
   });
 });
+
+describe('RequestVolumeService label filters and label grouping (S4)', () => {
+  const messageRepo = { query: jest.fn() };
+  let service: RequestVolumeService;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    messageRepo.query.mockResolvedValue([]);
+    service = new RequestVolumeService(messageRepo as never);
+  });
+
+  const lastSql = (): string => messageRepo.query.mock.calls.at(-1)![0] as string;
+  const lastParams = (): unknown[] => messageRepo.query.mock.calls.at(-1)![1] as unknown[];
+  const PAIR = '{"team":"growth"}';
+
+  it('filters both branches of the disposition totals after the split parameter', async () => {
+    await service.getDispositionTotalsForWindows({
+      tenantId: 't1',
+      from: '2026-01-01 00:00:00',
+      splitAt: '2026-01-02 00:00:00',
+      to: '2026-01-03 00:00:00',
+      labelFilters: { team: 'growth' },
+    });
+    const params = lastParams();
+    expect(params.at(-1)).toBe(PAIR);
+    const index = params.length;
+    expect(lastSql()).toContain(`r.labels @> $${index}::jsonb AND r.labels <> '{}'::jsonb`);
+    expect(lastSql()).toContain(`pa.labels @> $${index}::jsonb AND pa.labels <> '{}'::jsonb`);
+  });
+
+  it('filters the disposition timeseries', async () => {
+    await service.getDispositionTimeseries({
+      tenantId: 't1',
+      range: '7d',
+      hourly: false,
+      labelFilters: { team: 'growth' },
+    });
+    expect(lastParams()).toEqual(['t1', expect.any(String), PAIR]);
+    expect(lastSql()).toContain("r.labels @> $3::jsonb AND r.labels <> '{}'::jsonb");
+  });
+
+  it('groups the volume by a label value, with __none__ for requests without one', async () => {
+    await service.getVolumeByAgentTimeseries('7d', 't1', false, { team: 'growth' }, 'user');
+    expect(lastParams()).toEqual(['t1', expect.any(String), PAIR, 'user']);
+    const sql = lastSql();
+    expect(sql).toContain("COALESCE(t.labels ->> $4, '__none__') AS agent_name");
+    expect(sql).toContain('r.labels,');
+    expect(sql).toContain('pa.labels,');
+    expect(sql).toContain("r.labels @> $3::jsonb AND r.labels <> '{}'::jsonb");
+  });
+
+  it('keeps the key series when no label is grouped', async () => {
+    await service.getVolumeByAgentTimeseries('7d', 't1', false, { team: 'growth' });
+    expect(lastParams()).toEqual(['t1', expect.any(String), PAIR]);
+    expect(lastSql()).toContain("COALESCE(t.agent_name, 'Unknown') AS agent_name");
+  });
+
+  it('filters the per-dimension volume', async () => {
+    await service.getVolumeByDimension('agent_name', {
+      tenantId: 't1',
+      range: '7d',
+      agentScope: selectedAgent('t1', 'demo-agent'),
+      labelFilters: { team: 'growth' },
+    });
+    expect(lastParams()).toEqual(['t1', expect.any(String), 'demo-agent', PAIR]);
+    expect(lastSql()).toContain("pa.labels @> $4::jsonb AND pa.labels <> '{}'::jsonb");
+  });
+});

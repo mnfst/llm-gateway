@@ -1,7 +1,13 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { IsAllowedLabels, IsLabelNames, IsLabels, IsOptionalNotNull } from './labels.validator';
+import {
+  IsAllowedLabels,
+  IsLabelFilters,
+  IsLabelNames,
+  IsLabels,
+  IsOptionalNotNull,
+} from './labels.validator';
 
 class Probe {
   @IsLabels()
@@ -95,6 +101,45 @@ describe('IsOptionalNotNull', () => {
     await expect(messages({})).resolves.toEqual([]);
     await expect(messages({ labels: null })).resolves.toEqual([
       'labels: Labels must be an object of name: value pairs.',
+    ]);
+  });
+});
+
+class FilterProbe {
+  @IsLabelFilters()
+  label_filters?: unknown;
+
+  @IsLabelFilters(1)
+  one?: unknown;
+}
+
+async function filterErrors(input: Record<string, unknown>): Promise<string[]> {
+  const probe = plainToInstance(FilterProbe, { label_filters: {}, one: {}, ...input });
+  const errors = await validate(probe);
+  return errors.flatMap((e) => Object.values(e.constraints ?? {}));
+}
+
+describe('IsLabelFilters', () => {
+  it('accepts a valid filter, with a comma or an equals sign in a value', async () => {
+    await expect(filterErrors({ label_filters: { project: 'website' } })).resolves.toEqual([]);
+    await expect(filterErrors({ label_filters: { project: 'a,b=c' } })).resolves.toEqual([]);
+  });
+
+  it('names the problem', async () => {
+    await expect(filterErrors({ label_filters: { Team: 'x' } })).resolves.toEqual([
+      'label filters: The label name "Team" has uppercase letters, use lowercase.',
+    ]);
+    await expect(filterErrors({ label_filters: { team: ['a', 'b'] } })).resolves.toEqual([
+      'label filters: The value of "team" must be a string.',
+    ]);
+    await expect(filterErrors({ label_filters: 'team=a' })).resolves.toEqual([
+      'label filters: Label filters must be an object of name: value pairs.',
+    ]);
+  });
+
+  it('honours a custom maximum', async () => {
+    await expect(filterErrors({ one: { a: '1', b: '2' } })).resolves.toEqual([
+      'label filters: A filter holds at most 1 labels, and this one holds 2.',
     ]);
   });
 });
