@@ -66,7 +66,8 @@ export function formatLimitAmount(metric: 'tokens' | 'cost', amount: number): st
   if (metric === 'cost') {
     return `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
-  return `${value.toLocaleString('en-US', { maximumFractionDigits: 0 })} tokens`;
+  const tokens = value.toLocaleString('en-US', { maximumFractionDigits: 0 });
+  return `${tokens} ${tokens === '1' ? 'token' : 'tokens'}`;
 }
 
 /** The consumption of one target over one period: its key's, or its label pair's (C7). */

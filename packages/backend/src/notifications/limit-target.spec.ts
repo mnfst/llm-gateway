@@ -58,6 +58,7 @@ describe('limit targets', () => {
     expect(formatLimitAmount('cost', 20)).toBe('$20.00');
     expect(formatLimitAmount('cost', 0.0149)).toBe('$0.01');
     expect(formatLimitAmount('tokens', 1_000_000)).toBe('1,000,000 tokens');
+    expect(formatLimitAmount('tokens', 1)).toBe('1 token');
   });
 
   it('reads the consumption of a key or of a label pair', async () => {
