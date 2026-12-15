@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
+import { Show } from 'solid-js';
 
 /**
  * Targeted coverage for GlobalOverview's key/provider multi-select
@@ -240,7 +241,11 @@ vi.mock('../../src/components/FilterSelect.jsx', () => ({
 }));
 
 vi.mock('../../src/components/AddAgentModal.jsx', () => ({
-  default: () => null,
+  default: (props: { open: boolean }) => (
+    <Show when={props.open}>
+      <div data-testid="add-agent-modal" />
+    </Show>
+  ),
 }));
 
 vi.mock('../../src/components/AuthBadge.jsx', () => ({
@@ -880,5 +885,24 @@ describe('GlobalOverview with keys and no provider', () => {
     const second = render(() => <GlobalOverview />);
     await second.findByText('No providers connected');
     expect(second.queryByTestId('only-key')).toBeNull();
+  });
+});
+
+describe('GlobalOverview with a provider and no key (LEAD-D21)', () => {
+  it('shows "You have no key yet." and opens the New key dialog from its button', async () => {
+    apiMocks.getAgents.mockResolvedValue({ agents: [] });
+    const { findByTestId, getByText, queryByTestId } = render(() => <GlobalOverview />);
+    const empty = await findByTestId('no-key-empty-state');
+    expect(empty.textContent).toContain('You have no key yet.');
+    expect(queryByTestId('add-agent-modal')).toBeNull();
+    fireEvent.click(getByText('New key'));
+    expect(queryByTestId('add-agent-modal')).not.toBeNull();
+  });
+
+  it('shows no such state once the account has a key', async () => {
+    const { findByText, queryByTestId } = render(() => <GlobalOverview />);
+    await waitFor(() => expect(apiMocks.getOverview).toHaveBeenCalled());
+    await findByText('Overview');
+    expect(queryByTestId('no-key-empty-state')).toBeNull();
   });
 });

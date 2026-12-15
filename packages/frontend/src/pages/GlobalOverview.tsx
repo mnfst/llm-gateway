@@ -805,6 +805,25 @@ const GlobalOverview: Component = () => {
         </div>
       </Show>
 
+      {/* A provider and no key: the default key was deleted, and C10 never
+          recreates it (LEAD-D21). */}
+      <Show when={hasNoAgents() && !hasNoProviders()}>
+        <div
+          data-testid="no-key-empty-state"
+          style="display: flex; flex-direction: column; align-items: center; text-align: center; padding: 48px 24px; gap: 8px; width: 100%; background: hsl(var(--muted) / 0.45); border-radius: var(--radius);"
+        >
+          <div style="font-size: var(--font-size-base); font-weight: 600; color: hsl(var(--foreground));">
+            You have no key yet.
+          </div>
+          <div style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); margin-bottom: 8px;">
+            Create a key, then point your tool at Manifest with its secret.
+          </div>
+          <button class="btn btn--primary btn--sm" onClick={() => setAddAgentOpen(true)}>
+            New key
+          </button>
+        </div>
+      </Show>
+
       <Show when={!hasNoAgents() && hasNoProviders()}>
         <div style="display: flex; flex-direction: column; align-items: center; text-align: center; padding: 48px 24px; gap: 8px; width: 100%; background: hsl(var(--muted) / 0.45); border-radius: var(--radius);">
           <svg
