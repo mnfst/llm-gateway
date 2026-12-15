@@ -1,4 +1,5 @@
 import { DiscoveredModel, DEFAULT_CONTEXT_WINDOW } from './model-fetcher';
+import type { SubscriptionCatalogModel } from '../routing/routing-core/modelparams-model-listing';
 import {
   OPENROUTER_PREFIX_TO_PROVIDER,
   PROVIDER_BY_ID_OR_ALIAS,
@@ -320,12 +321,13 @@ function subscriptionModelIds(providerId: string, region?: string | null) {
 export function buildSubscriptionFallbackModels(
   providerId: string,
   region?: string | null,
+  catalogModels: readonly SubscriptionCatalogModel[] = [],
 ): DiscoveredModel[] {
   const knownModels = subscriptionModelIds(providerId, region);
   if (!knownModels) return [];
   const capabilities = getSubscriptionCapabilities(providerId);
   const defaultCtx = capabilities?.maxContextWindow ?? 200000;
-  return knownModels.map((modelId) => ({
+  const models: DiscoveredModel[] = knownModels.map((modelId) => ({
     id: modelId,
     displayName: modelId,
     provider: providerId,
@@ -337,6 +339,58 @@ export function buildSubscriptionFallbackModels(
     capabilityCode: false,
     qualityScore: 3,
   }));
+  return appendCatalogModels(models, providerId, catalogModels);
+}
+
+/** True when `modelId` is already listed, counting dated variants in prefix mode. */
+function isListed(ids: readonly string[], modelId: string, providerId: string): boolean {
+  const matchMode = getSubscriptionKnownModelsMatch(providerId);
+  const lower = modelId.toLowerCase();
+  return ids.some((id) => {
+    const listed = id.toLowerCase();
+    if (listed === lower) return true;
+    return matchMode !== 'exact' && lower.startsWith(`${listed}-`);
+  });
+}
+
+/**
+ * Adds the subscription models modelparams.dev lists for this provider that
+ * the curated list does not have yet, so a new plan model reaches users
+ * without a gateway release. The curated entries keep priority.
+ */
+function appendCatalogModels(
+  models: DiscoveredModel[],
+  providerId: string,
+  catalogModels: readonly SubscriptionCatalogModel[],
+): DiscoveredModel[] {
+  const capabilities = getSubscriptionCapabilities(providerId);
+  const defaultCtx = capabilities?.maxContextWindow ?? 200000;
+  for (const entry of catalogModels) {
+    if (
+      isListed(
+        models.map((m) => m.id),
+        entry.id,
+        providerId,
+      )
+    )
+      continue;
+    models.push({
+      id: entry.id,
+      displayName: entry.id,
+      provider: providerId,
+      contextWindow:
+        entry.contextWindow ?? resolveSubscriptionContextWindow(entry.id, defaultCtx, capabilities),
+      contextWindowSource: entry.contextWindow ? 'provider' : 'subscription_config',
+      inputPricePerToken: 0,
+      outputPricePerToken: 0,
+      capabilityReasoning: false,
+      capabilityCode: false,
+      qualityScore: 3,
+      ...(entry.inputModalities ? { inputModalities: entry.inputModalities } : {}),
+      ...(entry.outputModalities ? { outputModalities: entry.outputModalities } : {}),
+    });
+  }
+  return models;
 }
 
 /**
@@ -380,6 +434,7 @@ export function supplementWithKnownModels(
   raw: DiscoveredModel[],
   providerId: string,
   region?: string | null,
+  catalogModels: readonly SubscriptionCatalogModel[] = [],
 ): DiscoveredModel[] {
   const knownModels = subscriptionModelIds(providerId, region);
   if (!knownModels) return raw;
@@ -412,5 +467,5 @@ export function supplementWithKnownModels(
     });
   }
 
-  return raw;
+  return appendCatalogModels(raw, providerId, catalogModels);
 }

@@ -357,6 +357,47 @@ describe('lookupWithVariants', () => {
 });
 
 describe('buildSubscriptionFallbackModels', () => {
+  it('appends catalog subscription models the curated list does not have', () => {
+    const result = buildSubscriptionFallbackModels('moonshot', null, [
+      { id: 'k3' },
+      {
+        id: 'k4',
+        contextWindow: 2097152,
+        inputModalities: ['text', 'image'],
+        outputModalities: ['text'],
+      },
+      { id: 'k4-mini' },
+    ]);
+    const ids = result.map((model) => model.id);
+
+    expect(ids.filter((id) => id === 'k3')).toHaveLength(1);
+    expect(result.find((model) => model.id === 'k4')).toMatchObject({
+      contextWindow: 2097152,
+      contextWindowSource: 'provider',
+      inputModalities: ['text', 'image'],
+      outputModalities: ['text'],
+      inputPricePerToken: 0,
+    });
+    expect(result.find((model) => model.id === 'k4-mini')).toMatchObject({
+      contextWindow: 262144,
+      contextWindowSource: 'subscription_config',
+    });
+  });
+
+  it('treats a dated variant of a prefix-mode model as already listed', () => {
+    const result = buildSubscriptionFallbackModels('anthropic', null, [
+      { id: 'claude-opus-5-20270101' },
+      { id: 'claude-nova-1' },
+    ]);
+    const ids = result.map((model) => model.id);
+    expect(ids).not.toContain('claude-opus-5-20270101');
+    expect(ids).toContain('claude-nova-1');
+  });
+
+  it('ignores catalog models for providers without a curated list', () => {
+    expect(buildSubscriptionFallbackModels('opencode-go', null, [{ id: 'glm-6' }])).toEqual([]);
+  });
+
   it('returns empty for providers without curated models', () => {
     expect(buildSubscriptionFallbackModels('unknown-provider')).toEqual([]);
     expect(buildSubscriptionFallbackModels('opencode-go')).toEqual([]);
@@ -435,6 +476,16 @@ describe('buildSubscriptionFallbackModels', () => {
 });
 
 describe('supplementWithKnownModels', () => {
+  it('adds catalog subscription models discovery did not return', () => {
+    const result = supplementWithKnownModels([], 'xai', null, [
+      { id: 'grok-5' },
+      { id: 'grok-4.7' },
+    ]);
+    const ids = result.map((model) => model.id);
+    expect(ids).toContain('grok-5');
+    expect(ids.filter((id) => id === 'grok-4.7')).toHaveLength(1);
+  });
+
   it('should return raw list unchanged for providers with no known models', () => {
     const raw = [
       {
