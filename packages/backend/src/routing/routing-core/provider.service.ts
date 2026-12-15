@@ -49,6 +49,11 @@ import {
   MINIMAX_API_KEY_REGION_VALIDATION_MESSAGE,
   isMinimaxRegion,
 } from '../oauth/minimax/minimax-oauth-helpers';
+import {
+  VERTEX_REGION_VALIDATION_MESSAGE,
+  formatVertexDeployment,
+  parseVertexDeployment,
+} from '../vertex-deployment';
 import { filterProvidersForDeployment } from '../../common/utils/provider-availability';
 import { getManagedFreeProviderConfig } from '../../common/constants/managed-free-providers';
 
@@ -662,6 +667,20 @@ export class ProviderService {
       const detectedRegion = detectBedrockRegionFromApiKey(apiKey);
       if (detectedRegion) return detectedRegion;
       return isBedrockRegion(existing?.region) ? existing.region : DEFAULT_BEDROCK_REGION;
+    }
+
+    if (lower === 'vertex' && authType === 'api_key') {
+      // A Vertex region is `project/location` (see vertex-deployment.ts); none
+      // means express mode. Keep a stored one when the request doesn't set it.
+      if (requestedRegion === undefined) {
+        const stored = parseVertexDeployment(existing?.region);
+        return stored ? formatVertexDeployment(stored) : null;
+      }
+      const deployment = parseVertexDeployment(requestedRegion);
+      if (!deployment) {
+        throw new BadRequestException(VERTEX_REGION_VALIDATION_MESSAGE);
+      }
+      return formatVertexDeployment(deployment);
     }
 
     const isQwenProvider = lower === 'qwen' || lower === 'alibaba';

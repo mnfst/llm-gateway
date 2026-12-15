@@ -20,6 +20,9 @@ const PROJECT_ID = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
  */
 const LOCATION = /^(?:global|[a-z]+-[a-z]+\d+)$/;
 
+export const VERTEX_REGION_VALIDATION_MESSAGE =
+  'Google Vertex AI region must be project/location, e.g. my-project/us-central1 or my-project/global';
+
 export interface VertexDeployment {
   project: string;
   location: string;

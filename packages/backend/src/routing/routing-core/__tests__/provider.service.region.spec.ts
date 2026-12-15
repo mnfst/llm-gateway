@@ -123,3 +123,66 @@ describe('ProviderService — Qwen region resolution', () => {
     await expect(resolve('auto', 'sk-xxx')).rejects.toThrow('Could not auto-detect');
   });
 });
+
+describe('ProviderService — Vertex region resolution', () => {
+  let svc: ProviderService;
+
+  beforeEach(() => {
+    svc = new ProviderService(
+      makeRepo() as unknown as Repository<TenantProvider>,
+      makeRepo() as unknown as Repository<TierAssignment>,
+      makeRepo() as unknown as Repository<SpecificityAssignment>,
+      makeRepo() as unknown as Repository<Agent>,
+      makeRepo() as unknown as Repository<HeaderTier>,
+      { getByModel: jest.fn() } as unknown as ModelPricingCacheService,
+      {
+        invalidateAgent: jest.fn(),
+        invalidateTenant: jest.fn(),
+      } as unknown as RoutingCacheService,
+    );
+  });
+
+  const resolve = (
+    region: string | undefined,
+    existing: Partial<TenantProvider> | null = null,
+  ): Promise<string | null> =>
+    (
+      svc as unknown as {
+        resolveProviderRegion: (
+          p: string,
+          a: string,
+          r: string | undefined,
+          k: string | undefined,
+          e: TenantProvider | null,
+        ) => Promise<string | null>;
+      }
+    ).resolveProviderRegion(
+      'vertex',
+      'api_key',
+      region,
+      'vertex-key',
+      existing as TenantProvider | null,
+    );
+
+  it('stores a requested project/location region', async () => {
+    expect(await resolve('my-project/us-central1')).toBe('my-project/us-central1');
+    expect(await resolve(' my-project/global ')).toBe('my-project/global');
+  });
+
+  it('rejects a region that is not project/location', async () => {
+    await expect(resolve('us-central1')).rejects.toThrow(
+      'Google Vertex AI region must be project/location',
+    );
+  });
+
+  it('keeps the stored region when the request does not set one', async () => {
+    expect(await resolve(undefined, { region: 'my-project/europe-west4' })).toBe(
+      'my-project/europe-west4',
+    );
+  });
+
+  it('uses express mode when no valid region is requested or stored', async () => {
+    expect(await resolve(undefined)).toBeNull();
+    expect(await resolve(undefined, { region: 'garbage' })).toBeNull();
+  });
+});

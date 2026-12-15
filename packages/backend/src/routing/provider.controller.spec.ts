@@ -757,6 +757,50 @@ describe('ProviderController', () => {
       ).rejects.toThrow('AWS Bedrock region must be a valid AWS region code');
     });
 
+    it('should accept a project/location region for Google Vertex AI', async () => {
+      mockProviderService.upsertProvider.mockResolvedValue({
+        provider: {
+          id: 'p1',
+          provider: 'vertex',
+          is_active: true,
+          auth_type: 'api_key',
+          region: 'my-project/us-central1',
+        },
+        isNew: true,
+      });
+
+      const result = await controller.upsertProvider(mockCtx, mockAgentName, {
+        provider: 'vertex',
+        apiKey: 'vertex-api-key-test',
+        authType: 'api_key',
+        region: 'my-project/us-central1',
+      });
+
+      expect(mockProviderService.upsertProvider).toHaveBeenCalledWith(
+        TEST_AGENT_ID,
+        'tenant-1',
+        'vertex',
+        'vertex-api-key-test',
+        'api_key',
+        'my-project/us-central1',
+        undefined,
+        'user-1',
+      );
+      expect(result.region).toBe('my-project/us-central1');
+    });
+
+    it('should reject a Google Vertex AI region that is not project/location', async () => {
+      await expect(
+        controller.upsertProvider(mockCtx, mockAgentName, {
+          provider: 'vertex',
+          apiKey: 'vertex-api-key-test',
+          authType: 'api_key',
+          region: 'us-central1',
+        }),
+      ).rejects.toThrow('Google Vertex AI region must be project/location');
+      expect(mockProviderService.upsertProvider).not.toHaveBeenCalled();
+    });
+
     it('should reject region for providers without regional endpoints', async () => {
       await expect(
         controller.upsertProvider(mockCtx, mockAgentName, {
@@ -766,7 +810,7 @@ describe('ProviderController', () => {
           region: 'cn',
         }),
       ).rejects.toThrow(
-        'region is only supported for Alibaba/Qwen providers, AWS Bedrock, MiniMax, Xiaomi MiMo Token Plan, and Z.ai subscriptions',
+        'region is only supported for Alibaba/Qwen providers, AWS Bedrock, Google Vertex AI, MiniMax, Xiaomi MiMo Token Plan, and Z.ai subscriptions',
       );
     });
 
