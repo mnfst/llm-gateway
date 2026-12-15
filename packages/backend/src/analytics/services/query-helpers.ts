@@ -1,6 +1,6 @@
 import { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import type { AgentScope } from './analytics-scope.service';
-import { MANIFEST_ERROR_ORIGINS } from 'manifest-shared';
+import { MANIFEST_ERROR_ORIGINS, NO_LABEL_SERIES_KEY, type Labels } from 'manifest-shared';
 import { CustomProvider } from '../../entities/custom-provider.entity';
 
 export interface MetricWithTrend {
@@ -143,6 +143,86 @@ export function addTenantFilter<T extends ObjectLiteral>(
     qb.andWhere(`${alias}.agent_id = :liveAgentId`, { liveAgentId: agentScope.agentId });
   }
   return qb;
+}
+
+/** True when a label filter holds at least one pair. */
+export function hasLabelFilters(labelFilters: Labels | undefined): labelFilters is Labels {
+  return !!labelFilters && Object.keys(labelFilters).length > 0;
+}
+
+/**
+ * The predicate of one label pair (plan 2.3). Postgres uses the partial GIN
+ * index `IDX_<table>_labels` only when the query repeats its predicate, so the
+ * containment test always travels with `labels <> '{}'::jsonb`.
+ */
+function labelPairPredicate(alias: string, parameter: string): string {
+  return `(${alias}.labels @> ${parameter}::jsonb AND ${alias}.labels <> '{}'::jsonb)`;
+}
+
+/** The JSON a label pair is matched with: `{"<name>":"<value>"}`. */
+export function labelPairJson(name: string, value: string): string {
+  return JSON.stringify({ [name]: value });
+}
+
+/**
+ * Keep the rows that carry every label pair of `labelFilters` (C9: several
+ * filters combine with AND). `prefix` keeps parameter names unique when one
+ * query filters two aliases.
+ */
+export function addLabelFilter<T extends ObjectLiteral>(
+  qb: SelectQueryBuilder<T>,
+  labelFilters: Labels | undefined,
+  alias = 'at',
+  prefix = 'lf',
+): SelectQueryBuilder<T> {
+  if (!hasLabelFilters(labelFilters)) return qb;
+  Object.entries(labelFilters).forEach(([name, value], index) => {
+    const parameter = `${prefix}_${index}`;
+    qb.andWhere(labelPairPredicate(alias, `:${parameter}`), {
+      [parameter]: labelPairJson(name, value),
+    });
+  });
+  return qb;
+}
+
+/**
+ * Raw-SQL label filter for `$n` placeholders. It appends one JSON parameter per
+ * pair to `params` once, and returns a builder of the predicate for any alias,
+ * starting with "AND", or '' when there is no filter. One query can then apply
+ * the same pairs to `requests` and to `agent_messages`.
+ */
+export function sqlLabelFilterFor(
+  labelFilters: Labels | undefined,
+  params: unknown[],
+): (alias: string) => string {
+  if (!hasLabelFilters(labelFilters)) return () => '';
+  const indexes = Object.entries(labelFilters).map(([name, value]) => {
+    params.push(labelPairJson(name, value));
+    return params.length;
+  });
+  return (alias) =>
+    indexes.map((index) => `AND ${labelPairPredicate(alias, `$${index}`)}`).join(' ');
+}
+
+/** Raw-SQL twin of addLabelFilter, for one alias. */
+export function sqlLabelFilter(
+  alias: string,
+  labelFilters: Labels | undefined,
+  params: unknown[],
+): string {
+  return sqlLabelFilterFor(labelFilters, params)(alias);
+}
+
+/** Parameter name of the grouped label in a query built with labelSeriesKey. */
+export const GROUP_LABEL_PARAMETER = 'group_label';
+
+/**
+ * Series key when a chart groups by one label name: the row's value for that
+ * name, or `__none__` ("no label") when it carries none (F12). A request counts
+ * once per name, so the series never overlap (F13). Bind `group_label`.
+ */
+export function labelSeriesKey(alias: string): string {
+  return `COALESCE(${alias}.labels ->> :${GROUP_LABEL_PARAMETER}, '${NO_LABEL_SERIES_KEY}')`;
 }
 
 /** Agent-only predicate for raw SQL whose tenant predicate is already present. */
@@ -376,6 +456,7 @@ export const MESSAGE_ROW_SELECT_ALIASES = [
   'custom_provider_name',
   'autofix_applied',
   'autofix_role',
+  'labels',
 ] as const;
 
 export function selectMessageRowColumns<T extends ObjectLiteral>(
@@ -413,5 +494,6 @@ export function selectMessageRowColumns<T extends ObjectLiteral>(
     .addSelect('at.provider_key_label', 'provider_key_label')
     .addSelect('cp.name', 'custom_provider_name')
     .addSelect('at.autofix_applied', 'autofix_applied')
-    .addSelect('at.autofix_role', 'autofix_role');
+    .addSelect('at.autofix_role', 'autofix_role')
+    .addSelect('at.labels', 'labels');
 }

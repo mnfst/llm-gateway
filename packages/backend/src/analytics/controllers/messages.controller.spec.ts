@@ -9,6 +9,7 @@ describe('MessagesController', () => {
   let controller: MessagesController;
   let mockGetMessages: jest.Mock;
   let mockGetMessageFilterOptions: jest.Mock;
+  let mockGetLabelFilterOptions: jest.Mock;
   let mockGetDetails: jest.Mock;
   let mockSetFeedback: jest.Mock;
   let mockClearFeedback: jest.Mock;
@@ -23,6 +24,9 @@ describe('MessagesController', () => {
       providers: [],
     });
     mockGetMessageFilterOptions = jest.fn().mockResolvedValue({ providers: [] });
+    mockGetLabelFilterOptions = jest
+      .fn()
+      .mockResolvedValue([{ name: 'project', values: ['website'] }]);
 
     mockGetDetails = jest.fn().mockResolvedValue({
       message: { id: 'msg-1', status: 'ok' },
@@ -41,6 +45,7 @@ describe('MessagesController', () => {
           useValue: {
             getMessages: mockGetMessages,
             getMessageFilterOptions: mockGetMessageFilterOptions,
+            getLabelFilterOptions: mockGetLabelFilterOptions,
           },
         },
         {
@@ -156,7 +161,7 @@ describe('MessagesController', () => {
   });
 
   it('delegates message filter options lookup', async () => {
-    await controller.getMessageFilterOptions(
+    const result = await controller.getMessageFilterOptions(
       { range: '30d', agent_name: 'bot-1' } as never,
       ctx as never,
     );
@@ -166,6 +171,24 @@ describe('MessagesController', () => {
       tenantId: 'tenant-1',
       agent_name: 'bot-1',
     });
+    expect(result).toEqual({
+      providers: [],
+      labels: [{ name: 'project', values: ['website'] }],
+    });
+  });
+
+  it('passes the label filters to the requests and to the filter options', async () => {
+    const labelFilters = { project: 'website', team: 'growth' };
+    await controller.getMessages({ label_filters: labelFilters } as never, ctx as never);
+    expect(mockGetMessages.mock.calls[0][0].labelFilters).toEqual(labelFilters);
+
+    await controller.getMessageFilterOptions(
+      { label_filters: labelFilters } as never,
+      ctx as never,
+    );
+    expect(mockGetLabelFilterOptions).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: 'tenant-1', labelFilters }),
+    );
   });
 
   it('caps limit at 200', async () => {

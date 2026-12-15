@@ -4,10 +4,14 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { AgentMessage } from '../../entities/agent-message.entity';
 import { rangeToInterval, rangeToPreviousInterval } from '../../common/utils/range.util';
+import type { Labels } from 'manifest-shared';
 import {
   MetricWithTrend,
   computeTrend,
   addTenantFilter,
+  addLabelFilter,
+  hasLabelFilters,
+  sqlLabelFilterFor,
   sqlAgentScope,
   excludePlaygroundAgents,
   excludeDirectAttempts,
@@ -177,9 +181,12 @@ export class AggregationService {
     agentScope?: AgentScope,
     excludePlayground = false,
     excludeDirect = false,
+    labelFilters?: Labels,
   ): Promise<{ tokens: number; cost: number; messages: number }> {
+    // The daily rollup has no label dimension: a label filter reads the rows.
     if (
       excludePlayground &&
+      !hasLabelFilters(labelFilters) &&
       this.agentUsageDaily?.supportsRange(tenantId, range) &&
       tenantId !== null
     ) {
@@ -212,6 +219,7 @@ export class AggregationService {
       undefined,
       undefined,
       excludeDirect,
+      labelFilters,
     )
       .select(sqlCountMessages(), 'msg_count')
       .addSelect('COALESCE(SUM(at.input_tokens + at.output_tokens), 0)', 'tokens')
@@ -231,6 +239,7 @@ export class AggregationService {
     agentScope?: AgentScope,
     excludePlayground = false,
     excludeDirect = false,
+    labelFilters?: Labels,
   ): Promise<{
     total: number;
     successful: number;
@@ -266,9 +275,11 @@ export class AggregationService {
     const unlinkedDirectPredicate = excludeDirect
       ? `AND pa.routing_reason IS DISTINCT FROM 'direct'`
       : '';
-    const queryParams = agentScope
+    const queryParams: unknown[] = agentScope
       ? [tenantId, prevCutoff, cutoff, agentScope.agentId]
       : [tenantId, prevCutoff, cutoff];
+    // Requests and unlinked attempts both carry the labels they were sent with.
+    const labelPredicate = sqlLabelFilterFor(labelFilters, queryParams);
     const rows = (await this.turnRepo.query(
       `WITH scoped_requests AS (
          SELECT r.id, r.timestamp, r.status
@@ -279,6 +290,7 @@ export class AggregationService {
            ${agentPredicate}
            ${playgroundPredicate}
            ${directPredicate}
+           ${labelPredicate('r')}
          UNION ALL
          SELECT 'unlinked:' || pa.id, pa.timestamp, pa.status
          FROM agent_messages pa
@@ -289,6 +301,7 @@ export class AggregationService {
            ${unlinkedAgentPredicate}
            ${unlinkedPlaygroundPredicate}
            ${unlinkedDirectPredicate}
+           ${labelPredicate('pa')}
        ), attempt_stats AS (
          SELECT pa.request_id,
                 COUNT(*) FILTER (WHERE ${sqlIsCompletedStatus('pa.status')}) AS attempts,
@@ -392,6 +405,7 @@ export class AggregationService {
     label?: string,
     tenantProviderId?: string,
     excludeDirect = false,
+    labelFilters?: Labels,
   ): SelectQueryBuilder<AgentMessage> {
     const qb = this.turnRepo
       .createQueryBuilder('at')
@@ -403,6 +417,7 @@ export class AggregationService {
     if (excludePlayground) excludePlaygroundAgents(qb);
     if (excludeDirect) excludeDirectAttempts(qb);
     scopeToConnection(qb, tenantProviderId, label);
+    addLabelFilter(qb, labelFilters);
     return qb;
   }
 }

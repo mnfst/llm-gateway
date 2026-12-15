@@ -124,6 +124,7 @@ describe('MessageDetailsService', () => {
       id: 'msg-1',
       timestamp: '2026-02-16 10:00:00',
       agent_name: 'my-agent',
+      labels: {},
       model: 'gpt-4o',
       status: 'ok',
       autofix_status: null,

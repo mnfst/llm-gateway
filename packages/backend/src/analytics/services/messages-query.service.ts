@@ -10,8 +10,13 @@ import { AgentMessage } from '../../entities/agent-message.entity';
 import { CustomProvider } from '../../entities/custom-provider.entity';
 import { TenantProvider } from '../../entities/tenant-provider.entity';
 import { rangeToInterval } from '../../common/utils/range.util';
+import { MAX_LISTED_LABEL_VALUES, type Labels } from 'manifest-shared';
 import {
   addTenantFilter,
+  addLabelFilter,
+  hasLabelFilters,
+  sqlLabelFilter,
+  sqlAgentScope,
   formatTimestamp,
   selectMessageRowColumns,
   ERROR_MESSAGE_STATUSES,
@@ -107,7 +112,18 @@ interface MessageFilterParams {
   tenantId: string | null;
   agent_name?: string;
   agentScope?: AgentScope;
+  /** Label pairs every listed request carries (C9). */
+  labelFilters?: Labels;
 }
+
+/** One label name of the Requests "Labels" filter, with the values seen in range. */
+export interface LabelFilterOption {
+  name: string;
+  values: string[];
+}
+
+/** How long the Labels filter options are reused: a new value shows within seconds. */
+const LABEL_OPTIONS_CACHE_TTL_MS = 15_000;
 
 interface MessageQueryParams extends MessageFilterParams {
   provider?: string;
@@ -209,6 +225,12 @@ function parseHeaderTierIds(value: string): string[] {
   ];
 }
 
+/** A stable cache-key part for a label filter: `name=value` pairs sorted by name. */
+function labelFiltersCacheKey(labelFilters: Labels | undefined): string {
+  if (!hasLabelFilters(labelFilters)) return '';
+  return JSON.stringify(Object.entries(labelFilters).sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
 /** Filter metadata for a caller that opted out of computing it. */
 function emptyFilterOptions(): {
   providers: string[];
@@ -232,6 +254,10 @@ export class MessagesQueryService {
   private readonly countCache = new TtlCache<string, number>({
     maxSize: MAX_CACHE_ENTRIES,
     ttlMs: COUNT_CACHE_TTL_MS,
+  });
+  private readonly labelOptionsCache = new TtlCache<string, LabelFilterOption[]>({
+    maxSize: MAX_CACHE_ENTRIES,
+    ttlMs: LABEL_OPTIONS_CACHE_TTL_MS,
   });
 
   constructor(
@@ -341,6 +367,7 @@ export class MessagesQueryService {
     if (params.exclude_direct) {
       qb.andWhere(sqlExcludeDirectRequests('r'));
     }
+    addLabelFilter(qb, params.labelFilters, 'r');
     if (params.status === 'failed' || params.status === 'errors') {
       // "Not a success" across both vocabularies: a normalized `success` row must
       // never leak into the failed filter just because it is not literally `ok`.
@@ -571,6 +598,7 @@ export class MessagesQueryService {
       .select('r.id', 'id')
       .addSelect('r.timestamp', 'timestamp')
       .addSelect('r.agent_name', 'agent_name')
+      .addSelect('r.labels', 'labels')
       .addSelect(`COALESCE(${picked('at.model')}, r.requested_model)`, 'model')
       .addSelect(picked('at.provider'), 'provider')
       .addSelect(`COALESCE(${picked('at.model')}, r.requested_model)`, 'display_name')
@@ -813,6 +841,85 @@ export class MessagesQueryService {
   }
 
   /**
+   * The Requests "Labels" filter: each label name carried by a request of the
+   * range (and of the key, when one is picked), with its values, the most
+   * recently seen first, at most MAX_LISTED_LABEL_VALUES per name (LEAD-D8).
+   *
+   * The values of one name come from the requests that match the label filters
+   * on the OTHER names (S4-D2): with project: website active, "project" still
+   * lists every project, so a second value can replace the first, while "team"
+   * lists only the teams of the website requests.
+   */
+  async getLabelFilterOptions(params: MessageFilterParams): Promise<LabelFilterOption[]> {
+    if (!this.requestRepo || params.tenantId === null) return [];
+    const agentScope =
+      params.agentScope ?? (await this.analyticsScope.resolve(params.tenantId, params.agent_name));
+    const labelFilters = params.labelFilters ?? {};
+    const cacheKey = [
+      params.tenantId,
+      agentScopeCacheKey(agentScope),
+      params.range ?? 'all',
+      labelFiltersCacheKey(labelFilters),
+    ].join(':');
+    const cached = this.labelOptionsCache.get(cacheKey);
+    if (cached) return cached;
+
+    const cutoff = computeCutoff(
+      params.range ? rangeToInterval(params.range) : DISTINCT_MODELS_DEFAULT_INTERVAL,
+    );
+    const sqlParams: unknown[] = [params.tenantId, cutoff];
+    if (agentScope) sqlParams.push(agentScope.agentId);
+    const base = `r.tenant_id = $1 AND r.timestamp >= $2 AND r.labels <> '{}'::jsonb
+      ${sqlAgentScope('r', '$3', agentScope)}`;
+    const filterNames = Object.keys(labelFilters);
+    const without = (name: string): Labels =>
+      Object.fromEntries(Object.entries(labelFilters).filter(([other]) => other !== name));
+
+    // Names without a filter: every pair of the requests that match all filters.
+    sqlParams.push(filterNames);
+    const excludedNamesIdx = sqlParams.length;
+    const branches = [
+      `SELECT pair.key AS name, pair.value AS value, MAX(r.timestamp) AS last_seen
+       FROM requests r, jsonb_each_text(r.labels) pair
+       WHERE ${base} ${sqlLabelFilter('r', labelFilters, sqlParams)}
+         AND NOT (pair.key = ANY($${excludedNamesIdx}::text[]))
+       GROUP BY 1, 2`,
+    ];
+    // Each filtered name: its values on the requests that match the others.
+    for (const name of filterNames) {
+      sqlParams.push(name);
+      const nameIdx = sqlParams.length;
+      branches.push(
+        `SELECT $${nameIdx}::text AS name, r.labels ->> $${nameIdx} AS value, MAX(r.timestamp) AS last_seen
+         FROM requests r
+         WHERE ${base} ${sqlLabelFilter('r', without(name), sqlParams)}
+           AND r.labels ? $${nameIdx}
+         GROUP BY 1, 2`,
+      );
+    }
+    const rows = (await this.requestRepo.query(
+      `SELECT name, value FROM (
+         SELECT name, value,
+           ROW_NUMBER() OVER (PARTITION BY name ORDER BY last_seen DESC, value ASC) AS position
+         FROM (${branches.join(' UNION ALL ')}) pairs
+       ) ranked
+       WHERE position <= ${MAX_LISTED_LABEL_VALUES}
+       ORDER BY name ASC, position ASC`,
+      sqlParams,
+    )) as Array<{ name: string; value: string }>;
+
+    const byName = new Map<string, string[]>();
+    for (const row of rows) {
+      const values = byName.get(row.name) ?? [];
+      values.push(row.value);
+      byName.set(row.name, values);
+    }
+    const options = [...byName].map(([name, values]) => ({ name, values }));
+    this.labelOptionsCache.set(cacheKey, options);
+    return options;
+  }
+
+  /**
    * Custom (header) tiers the Tier filter can offer. The Requests log spans the
    * whole tenant unless a harness is picked, so with no `agent_name` this lists
    * every harness's tiers — otherwise the filter would be empty exactly where
@@ -882,12 +989,14 @@ export class MessagesQueryService {
     routing_tier?: string;
     specificity_category?: string;
     header_tier_id?: string;
+    labelFilters?: Labels;
   }): Promise<SelectQueryBuilder<AgentMessage>> {
     const cutoff = params.range ? computeCutoff(rangeToInterval(params.range)) : undefined;
     const qb = this.turnRepo.createQueryBuilder('at');
     if (cutoff) qb.where('at.timestamp >= :cutoff', { cutoff });
 
     addTenantFilter(qb, params.tenantId, params.agentScope);
+    addLabelFilter(qb, params.labelFilters);
 
     if (params.models?.length)
       qb.andWhere('at.model IN (:...legacyModels)', { legacyModels: params.models });
@@ -1196,6 +1305,7 @@ export class MessagesQueryService {
     header_tier_id?: string;
     exclude_playground?: boolean;
     exclude_direct?: boolean;
+    labelFilters?: Labels;
   }): string {
     return [
       params.tenantId ?? 'no-tenant',
@@ -1217,6 +1327,7 @@ export class MessagesQueryService {
       params.header_tier_id ?? '',
       params.exclude_playground ? 'exclude-playground' : '',
       params.exclude_direct ? 'exclude-direct' : '',
+      labelFiltersCacheKey(params.labelFilters),
     ].join(':');
   }
 }
