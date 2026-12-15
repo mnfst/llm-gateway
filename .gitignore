@@ -25,6 +25,8 @@ coverage/
 .agents/
 .claude/*
 !.claude/skills/
+!.claude/settings.json
+!.claude/CLAUDE.md
 .continue/
 .cursor/
 .goose/

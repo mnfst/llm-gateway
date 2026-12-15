@@ -207,7 +207,7 @@ npx changeset
 
 Always target `manifest` — it's the canonical release version for the whole project, and it's the only package changesets will accept. `manifest-backend`, `manifest-frontend`, and `manifest-shared` are ignored regardless of what you pick. Commit the generated `.changeset/*.md` alongside your code. Changesets are optional for internal/tooling changes; skip this step if the change doesn't need a CHANGELOG entry.
 
-See [`packages/manifest/README.md`](packages/manifest/README.md) for why this package exists.
+See [`packages/manifest/README.md`](../packages/manifest/README.md) for why this package exists.
 
 5. Run the test suite to make sure everything passes:
 
@@ -264,4 +264,4 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the [MIT License](LICENSE).
+By contributing, you agree that your contributions will be licensed under the [MIT License](../LICENSE).

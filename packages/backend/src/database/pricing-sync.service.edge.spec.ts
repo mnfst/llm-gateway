@@ -2,7 +2,7 @@ import { PricingSyncService } from './pricing-sync.service';
 
 // Edge-case coverage for PricingSyncService that does not fit cleanly into the
 // main spec file (which is already long). Split out per the test-file size cap
-// in CLAUDE.md. The primary spec is `pricing-sync.service.spec.ts`.
+// in AGENTS.md. The primary spec is `pricing-sync.service.spec.ts`.
 
 let fetchSpy: jest.SpyInstance;
 

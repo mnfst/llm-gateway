@@ -752,7 +752,7 @@ export class MessagesQueryService {
    * to one repeatable-read transaction so a row cannot disappear from one
    * branch before becoming visible in the other (or appear in both).
    *
-   * A transaction works through Railway's transaction-mode PgBouncer: PgBouncer
+   * A transaction works through a transaction-mode PgBouncer: PgBouncer
    * keeps one server connection for BEGIN→COMMIT. Unlike the backfill itself,
    * this read path does not depend on session locks or temporary tables.
    */
