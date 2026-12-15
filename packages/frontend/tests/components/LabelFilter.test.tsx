@@ -115,6 +115,10 @@ describe('LabelsCell', () => {
     expect(container.querySelector('.msg-labels-cell .label-chip')?.textContent).toBe(
       'team: growth',
     );
+    // The row's click handler skips links, so the chip opens the label page.
+    expect(container.querySelector('.msg-labels-cell a.label-chip')?.getAttribute('href')).toBe(
+      '/labels/team/growth',
+    );
   });
 
   it('shows a dash when the key has no label', () => {

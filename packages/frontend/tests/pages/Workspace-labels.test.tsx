@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
 
+const navigate = vi.hoisted(() => vi.fn());
 vi.mock('@solidjs/router', () => ({
   A: (props: any) => (
     <a href={props.href} class={props.class}>
       {props.children}
     </a>
   ),
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigate,
   useSearchParams: () => [{}, vi.fn()] as const,
 }));
 
@@ -87,6 +88,29 @@ describe('Workspace labels', () => {
     expect(chipTexts(cards[0]!)).toEqual(['team: growth', 'user: demo']);
     expect(chipTexts(cards[1]!)).toEqual(['client: Acme Corp', 'project: weflayr']);
     expect(cards[2]!.querySelector('.label-chips')).toBeNull();
+  });
+
+  it('opens the label page from a grid card chip without following the card link', async () => {
+    const { container } = render(() => <Workspace />);
+    await waitFor(() => expect(container.querySelectorAll('.agent-card')).toHaveLength(3));
+    const card = container.querySelectorAll('.agent-card')[1]!;
+    // An <a> cannot sit inside the card's <a>: the chip is a span with the link role.
+    expect(card.querySelector('a.label-chip')).toBeNull();
+    const chip = card.querySelector('[role="link"][data-href="/labels/project/weflayr"]');
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    chip!.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(navigate).toHaveBeenCalledWith('/labels/project/weflayr');
+  });
+
+  it('links each table chip to its label page', async () => {
+    localStorage.setItem('manifest_harness_view', 'table');
+    const { container } = render(() => <Workspace />);
+    await waitFor(() => expect(container.querySelectorAll('tbody tr')).toHaveLength(3));
+    const hrefs = Array.from(container.querySelectorAll('tbody a.label-chip'), (a) =>
+      a.getAttribute('href'),
+    );
+    expect(hrefs).toContain('/labels/client/Acme%20Corp');
   });
 
   it('shows a Labels column after the name in the table', async () => {

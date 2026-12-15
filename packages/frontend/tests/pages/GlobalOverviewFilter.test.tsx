@@ -782,4 +782,22 @@ describe('GlobalOverview labels', () => {
     );
     expect(queryByTestId('global-overview-skeleton')).toBeNull();
   });
+
+  it('lets a label chip in the keys table open its label page, not the key', async () => {
+    apiMocks.getAgents.mockResolvedValue({
+      agents: [{ ...agentsResponse.agents[0], labels: { team: 'growth' } }],
+    });
+    const { container } = render(() => <GlobalOverview />);
+    await waitFor(() => expect(container.querySelector('a.label-chip')).not.toBeNull());
+    const chip = container.querySelector('a.label-chip') as HTMLAnchorElement;
+    expect(chip.getAttribute('href')).toBe('/labels/team/growth');
+    apiMocks.navigate.mockClear();
+    chip.addEventListener('click', (event) => event.preventDefault());
+    chip.click();
+    expect(apiMocks.navigate).not.toHaveBeenCalled();
+    (chip.closest('tr')!.querySelector('td') as HTMLElement).click();
+    expect(apiMocks.navigate).toHaveBeenCalledWith(
+      `/keys/${encodeURIComponent(agentsResponse.agents[0]!.agent_name)}`,
+    );
+  });
 });

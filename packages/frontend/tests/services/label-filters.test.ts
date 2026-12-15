@@ -5,9 +5,12 @@ import {
   labelFilterParams,
   labelFilterSearchPatch,
   labelFiltersKey,
+  labelPagePath,
+  labelRequestsHref,
   labelSeriesDisplayName,
   readLabelFilterState,
   clearLabelFiltersPatch,
+  readLabelPagePair,
 } from '../../src/services/label-filters';
 
 const pairs = (count: number) =>
@@ -72,5 +75,50 @@ describe('label-filters', () => {
     expect(labelSeriesDisplayName('__none__')).toBe(NO_LABEL_DISPLAY);
     expect(labelSeriesDisplayName('website')).toBe('website');
     expect(NO_LABEL_COLOR).toMatch(/^#/);
+  });
+
+  describe('the label page URL', () => {
+    const awkward = [
+      'website',
+      'a,b',
+      'with space',
+      'path/to/x',
+      '100%',
+      'équipe-日本',
+      'a=b',
+      'a+b',
+      '?#&',
+    ];
+
+    it('percent-encodes both parts of /labels/<name>/<value>', () => {
+      expect(labelPagePath('project', 'website')).toBe('/labels/project/website');
+      expect(labelPagePath('odd', 'a,b c/d 100%')).toBe('/labels/odd/a%2Cb%20c%2Fd%20100%25');
+    });
+
+    it.each(awkward)('round-trips %s through the path', (value) => {
+      const [, , rawName, rawValue, ...rest] = labelPagePath('odd', value).split('/');
+      expect(rest).toEqual([]);
+      expect(readLabelPagePair(rawName!, rawValue!)).toEqual({ name: 'odd', value });
+    });
+
+    it.each(awkward)('round-trips %s through the Requests filter URL', (value) => {
+      const href = labelRequestsHref('odd', value);
+      expect(href.startsWith('/messages?')).toBe(true);
+      const search = new URLSearchParams(href.slice('/messages?'.length));
+      expect(readLabelFilterState(Object.fromEntries(search))).toEqual({
+        labelFilters: { odd: value },
+        error: null,
+      });
+    });
+
+    it('sends a value of "." or ".." to the Requests log: no path can hold it', () => {
+      expect(labelPagePath('odd', '.')).toBe('/messages?label.odd=.');
+      expect(labelPagePath('odd', '..')).toBe('/messages?label.odd=..');
+      expect(labelPagePath('odd', '...')).toBe('/labels/odd/...');
+    });
+
+    it('reads no pair from a segment that is not valid percent-encoding', () => {
+      expect(readLabelPagePair('project', '%E0%A4%A')).toBeNull();
+    });
   });
 });

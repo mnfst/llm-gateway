@@ -57,6 +57,19 @@ describe('SettingsLabelsSection', () => {
     expect(valueInputs().map((i) => i.value)).toEqual(['weflayr']);
   });
 
+  it('links each saved label to its label page', () => {
+    renderSection({ project: 'weflayr', client: 'Acme Corp' });
+    const pages = screen.getByTestId('settings-label-pages');
+    expect(
+      Array.from(pages.querySelectorAll('a.label-chip'), (a) => a.getAttribute('href')),
+    ).toEqual(['/labels/client/Acme%20Corp', '/labels/project/weflayr']);
+  });
+
+  it('shows no label links for a key without labels', () => {
+    renderSection({});
+    expect(screen.queryByTestId('settings-label-pages')).toBeNull();
+  });
+
   it('keeps Save disabled while nothing changed', () => {
     renderSection({ project: 'weflayr', client: 'acme' });
     expect(saveButton().disabled).toBe(true);

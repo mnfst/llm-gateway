@@ -203,6 +203,7 @@ describe('RequestDrawer', () => {
     const row = await waitFor(() => screen.getByTestId('drawer-labels'));
     expect(row.textContent).toContain('Key support-bot');
     expect(row.querySelector('.label-chip')?.textContent).toBe('team: growth');
+    expect(row.querySelector('a.label-chip')?.getAttribute('href')).toBe('/labels/team/growth');
   });
 
   it('shows the labels without a key name when the request has none', async () => {

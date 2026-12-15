@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { bulkUpdateLabels, getLabels } from '../../../src/services/api/labels.js';
+import { bulkUpdateLabels, getLabelValue, getLabels } from '../../../src/services/api/labels.js';
 import * as api from '../../../src/services/api.js';
 
 vi.mock('../../../src/services/toast-store.js', () => ({
@@ -45,5 +45,40 @@ describe('labels api', () => {
     const [url, init] = mockFetch.mock.calls[0]!;
     expect(url).toBe('/api/v1/agent-labels/bulk');
     expect(init).toMatchObject({ method: 'POST', body: JSON.stringify(body) });
+  });
+
+  describe('getLabelValue', () => {
+    it('reads one pair, with both parts percent-encoded in the path', async () => {
+      const payload = { name: 'odd', value: 'a,b c/d 100% é', key_count: 0, keys: [] };
+      mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(payload) });
+      await expect(getLabelValue('odd', 'a,b c/d 100% é')).resolves.toEqual(payload);
+      expect(String(mockFetch.mock.calls[0]![0])).toBe(
+        'http://localhost:3000/api/v1/labels/odd/a%2Cb%20c%2Fd%20100%25%20%C3%A9',
+      );
+      expect(mockFetch.mock.calls[0]![1]).toMatchObject({ credentials: 'include' });
+    });
+
+    it('answers null when nothing uses the pair yet (404)', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        statusText: 'Not Found',
+        text: () =>
+          Promise.resolve(
+            '{"message":"No request or key uses project: x yet.","error":"Not Found","statusCode":404}',
+          ),
+      });
+      await expect(getLabelValue('project', 'x')).resolves.toBeNull();
+    });
+
+    it('rejects on any other failure', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        statusText: 'Bad Request',
+        text: () => Promise.resolve('{"message":"bad","statusCode":400}'),
+      });
+      await expect(getLabelValue('Project', 'x')).rejects.toThrow('"statusCode":400');
+    });
   });
 });

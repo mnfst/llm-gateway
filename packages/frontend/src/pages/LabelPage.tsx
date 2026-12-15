@@ -49,15 +49,15 @@ function loadRange(): string {
 }
 
 /** The sentence of a Nest error body (`{"message": "..."}`), or the raw text. */
-function errorMessage(err: unknown): string | undefined {
-  if (!(err instanceof Error)) return undefined;
+function errorMessage(err: unknown): string {
+  const text = err instanceof Error ? err.message : String(err);
   try {
-    const body = JSON.parse(err.message) as { message?: unknown };
+    const body = JSON.parse(text) as { message?: unknown };
     if (typeof body.message === 'string') return body.message;
   } catch {
     /* not JSON */
   }
-  return err.message;
+  return text;
 }
 
 interface OverviewSummary {
@@ -214,13 +214,7 @@ const LabelPage: Component = () => {
       <Show when={!notFound()} fallback={<LabelNotFound title={title()} />}>
         <Show
           when={!detail.error}
-          fallback={
-            <ErrorState
-              error={detail.error}
-              message={errorMessage(detail.error)}
-              onRetry={refetchDetail}
-            />
-          }
+          fallback={<ErrorState message={errorMessage(detail.error)} onRetry={refetchDetail} />}
         >
           <Show
             when={exists()}
@@ -228,9 +222,7 @@ const LabelPage: Component = () => {
           >
             <Show
               when={!overview.error}
-              fallback={
-                <ErrorState error={overview.error} message={errorMessage(overview.error)} />
-              }
+              fallback={<ErrorState message={errorMessage(overview.error)} />}
             >
               <UnifiedChartCard
                 activeTab={chartTab()}
