@@ -75,7 +75,9 @@ async function main(): Promise<void> {
     if (count === 0) {
       await fill();
     } else if (process.env['BENCH_REUSE'] !== '1') {
-      throw new Error(`${TENANT} already has ${count} rows. Use a fresh database or BENCH_REUSE=1.`);
+      throw new Error(
+        `${TENANT} already has ${count} rows. Use a fresh database or BENCH_REUSE=1.`,
+      );
     }
 
     const service = new NotificationRulesService(
