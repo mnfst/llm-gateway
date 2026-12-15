@@ -33,6 +33,8 @@ import { slugify } from '../../common/utils/slugify';
 import { PLAYGROUND_AGENT_SLUG } from '../../common/constants/playground.constants';
 import { ProviderService } from '../../routing/routing-core/provider.service';
 import { AutofixStatsService } from '../services/autofix-stats.service';
+import { TenantCacheService } from '../../common/services/tenant-cache.service';
+import { RouteTestService } from '../../routing/route-test/route-test.service';
 
 @Controller('api/v1')
 export class AgentsController {
@@ -47,6 +49,8 @@ export class AgentsController {
     private readonly providerService: ProviderService,
     private readonly autofixStats: AutofixStatsService,
     private readonly agentListCache: AgentListCacheService,
+    private readonly tenantCache: TenantCacheService,
+    private readonly routeTest: RouteTestService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
   ) {}
 
@@ -168,6 +172,47 @@ export class AgentsController {
       },
       apiKey: result.apiKey,
     };
+  }
+
+  /**
+   * Give a new account its "default" key (C10). Creates the tenant when the
+   * account has none yet. Answers the key with its secret when this call
+   * created it, and { agent: null } when the account already has, or had, a
+   * key besides the Playground.
+   */
+  @Post('agents/ensure-default')
+  async ensureDefaultKey(@TenantCtx() ctx: TenantContext) {
+    let tenantId = ctx.tenantId;
+    if (!tenantId) {
+      if (!ctx.userId) throw new NotFoundException('Tenant not found');
+      tenantId = await this.tenantCache.ensureForUser(ctx.userId);
+    }
+    const created = await this.lifecycle.ensureDefaultKey(tenantId, ctx.userId);
+    if (!created) return { agent: null };
+    await this.invalidateAgentListCache(tenantId);
+    this.emitAgentEvent(tenantId, ctx.userId);
+    return created;
+  }
+
+  /**
+   * Send one real request through the key, as manifest_routing_test does, and
+   * answer the outcome. A refused or failed request is an answer, not an
+   * error: { ok: false, error } in plain words, and the request is recorded
+   * under the key like any other.
+   */
+  @Post('agents/:agentName/test-request')
+  async testRequest(@TenantCtx() ctx: TenantContext, @Param('agentName') agentName: string) {
+    const info = await this.lifecycle.findAgentInfo(ctx.tenantId, agentName);
+    if (!info || !ctx.tenantId) throw new NotFoundException(`Agent "${agentName}" not found`);
+    try {
+      return await this.routeTest.run(ctx.tenantId, info, {});
+    } catch (error) {
+      return {
+        agent: info.agent_name,
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
   }
 
   @Get('agents/:agentName/duplicate-preview')
@@ -293,7 +338,8 @@ export class AgentsController {
     // they were, so there is nothing to undo and no stale list to refresh.
     if (Object.keys(changes).length > 0) {
       const saved = await this.lifecycle.updateKey(ctx.tenantId, agentName, changes);
-      if (labelsSent) {
+      // A tool change moves the tool label (C11), so the answer shows the labels.
+      if (labelsSent || body.agent_platform !== undefined) {
         result['labels'] = saved.labels;
         result['allowed_labels'] = saved.allowed_labels;
       }

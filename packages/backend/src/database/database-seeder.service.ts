@@ -19,6 +19,7 @@ import { encodeRequestRecording } from '../common/utils/request-recording-codec'
 import type { StoredAttemptRecording } from '../routing/proxy/attempt-recording.types';
 import {
   SEED_AGENT_LABELS,
+  SEED_KEY_LABELS,
   SEED_LABEL_PAIRS,
   getSeedConnections,
   seedAgentMessages,
@@ -278,7 +279,7 @@ export class DatabaseSeederService implements OnModuleInit {
       description: 'Default development agent',
       agent_category: 'personal',
       agent_platform: 'openclaw',
-      labels: SEED_AGENT_LABELS,
+      labels: SEED_KEY_LABELS,
       is_active: true,
       record_messages: true,
       tenant_id: SEED_TENANT_ID,

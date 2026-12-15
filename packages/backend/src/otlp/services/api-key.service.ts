@@ -1,7 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { trimLabelValues, type Labels } from 'manifest-shared';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { trimLabelValues, withToolLabel, type Labels } from 'manifest-shared';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import { randomBytes } from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { Tenant } from '../../entities/tenant.entity';
@@ -17,6 +17,7 @@ import {
 import { API_KEY_PREFIX } from '../../common/constants/api-key.constants';
 import { AgentKeyAuthGuard } from '../guards/agent-key-auth.guard';
 import { TenantLabelsService } from '../../labels/tenant-labels.service';
+import { keyLabelsError } from '../../labels/key-labels';
 
 @Injectable()
 export class ApiKeyGeneratorService {
@@ -36,34 +37,42 @@ export class ApiKeyGeneratorService {
     return API_KEY_PREFIX + randomBytes(32).toString('base64url');
   }
 
-  async onboardAgent(params: {
-    /** Known tenant (e.g. from an API-key context). Skips owner resolution. */
-    tenantId?: string | null;
-    /** Owner to resolve (and lazily create) the tenant for, when no tenantId is known. */
-    ownerUserId?: string | null;
-    agentName: string;
-    organizationName?: string;
-    email?: string;
-    agentDescription?: string;
-    displayName?: string;
-    agentCategory?: string;
-    agentPlatform?: string;
-    /** Explicit Autofix choice. Undefined → column default / mode inherit (NULL). */
-    autofixEnabled?: boolean;
-    /** Explicit recording choice. Undefined → column default (true for new agents). */
-    recordMessages?: boolean;
-    /** Labels the key carries from its first request. Validated by the caller. */
-    labels?: Labels;
-  }): Promise<{ tenantId: string; agentId: string; apiKey: string; labels: Labels }> {
+  async onboardAgent(
+    params: {
+      /** Known tenant (e.g. from an API-key context). Skips owner resolution. */
+      tenantId?: string | null;
+      /** Owner to resolve (and lazily create) the tenant for, when no tenantId is known. */
+      ownerUserId?: string | null;
+      agentName: string;
+      organizationName?: string;
+      email?: string;
+      agentDescription?: string;
+      displayName?: string;
+      agentCategory?: string;
+      agentPlatform?: string;
+      /** Explicit Autofix choice. Undefined → column default / mode inherit (NULL). */
+      autofixEnabled?: boolean;
+      /** Explicit recording choice. Undefined → column default (true for new agents). */
+      recordMessages?: boolean;
+      /** Labels the key carries from its first request. Validated by the caller. */
+      labels?: Labels;
+    },
+    /** Run inside the caller's transaction instead of opening one. */
+    outerManager?: EntityManager,
+  ): Promise<{ tenantId: string; agentId: string; apiKey: string; labels: Labels }> {
     if (!params.tenantId && !params.ownerUserId) {
       throw new NotFoundException('No tenant available for agent onboarding');
     }
-    const labels = trimLabelValues(params.labels ?? {});
+    // Picking a tool adds the label tool: <platform> (C11), unless the caller
+    // typed a tool label of its own.
+    const labels = withToolLabel(trimLabelValues(params.labels ?? {}), params.agentPlatform);
+    const countError = keyLabelsError(params.agentName, labels, {});
+    if (countError) throw new BadRequestException(countError);
     const rawKey = this.generateKey();
 
     // One transaction: a failure on the tenant labels or the key insert leaves
     // no agent without a key and no tenant created for nothing.
-    return this.dataSource.transaction(async (manager) => {
+    const run = async (manager: EntityManager) => {
       const tenantRepo = manager.getRepository(Tenant);
       let tenantId: string;
       if (params.tenantId) {
@@ -119,7 +128,8 @@ export class ApiKeyGeneratorService {
       });
 
       return { tenantId, agentId, apiKey: rawKey, labels };
-    });
+    };
+    return outerManager ? run(outerManager) : this.dataSource.transaction(run);
   }
 
   async getKeyForAgent(

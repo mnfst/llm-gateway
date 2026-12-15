@@ -158,12 +158,20 @@ interface SeedContext {
 /** demo-agent's labels. */
 export const SEED_AGENT_LABELS: Labels = { team: 'growth', user: 'demo' };
 
+/**
+ * demo-agent's own labels: the ones above plus tool: openclaw, the label a key
+ * gets for its tool (C11). Seeded requests predate the tool label and keep
+ * SEED_AGENT_LABELS, like the past requests of an upgraded install.
+ */
+export const SEED_KEY_LABELS: Labels = { ...SEED_AGENT_LABELS, tool: 'openclaw' };
+
 /** Every label pair the seed data uses, for tenant_labels. */
 export const SEED_LABEL_PAIRS: Array<[string, string]> = [
   ['team', 'growth'],
   ['user', 'demo'],
   ['project', 'website'],
   ['project', 'mobile-app'],
+  ['tool', 'openclaw'],
 ];
 
 /**

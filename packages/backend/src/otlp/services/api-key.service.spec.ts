@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ApiKeyGeneratorService } from './api-key.service';
 import { Tenant } from '../../entities/tenant.entity';
@@ -378,6 +378,60 @@ describe('ApiKeyGeneratorService', () => {
         service.onboardAgent({ ...defaultParams, labels: { team: 'growth' } }),
       ).rejects.toThrow('key insert failed');
       expect(mockTransaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('adds tool: <platform> when a tool is picked (C11)', async () => {
+      mockTenantFindOne.mockResolvedValue(null);
+      const result = await service.onboardAgent({
+        ...defaultParams,
+        agentPlatform: 'claude-code',
+        labels: { team: 'growth' },
+      });
+      expect(result.labels).toEqual({ team: 'growth', tool: 'claude-code' });
+      expect(mockAgentInsert).toHaveBeenCalledWith(
+        expect.objectContaining({ labels: { team: 'growth', tool: 'claude-code' } }),
+      );
+    });
+
+    it('keeps a tool label the caller typed', async () => {
+      mockTenantFindOne.mockResolvedValue(null);
+      const result = await service.onboardAgent({
+        ...defaultParams,
+        agentPlatform: 'claude-code',
+        labels: { tool: 'my-cli' },
+      });
+      expect(result.labels).toEqual({ tool: 'my-cli' });
+    });
+
+    it('refuses a tool label that would make an 11th label, before any write', async () => {
+      const labels = Object.fromEntries(
+        Array.from({ length: 10 }, (_, i) => [`name${i}`, `value${i}`]),
+      );
+      await expect(
+        service.onboardAgent({ ...defaultParams, agentPlatform: 'hermes', labels }),
+      ).rejects.toThrow(
+        new BadRequestException('Key "my-agent" would hold 11 labels. A key holds at most 10.'),
+      );
+      expect(mockTransaction).not.toHaveBeenCalled();
+    });
+
+    it("runs inside the caller's transaction when one is given", async () => {
+      const outer = {
+        getRepository: (entity: unknown) =>
+          entity === Tenant
+            ? { findOne: mockTenantFindOne, insert: mockTenantInsert }
+            : entity === Agent
+              ? { insert: mockAgentInsert }
+              : { insert: mockKeyInsert },
+      };
+      const result = await service.onboardAgent(
+        { tenantId: 'tenant-9', agentName: 'default' },
+        outer as never,
+      );
+      expect(mockTransaction).not.toHaveBeenCalled();
+      expect(result.tenantId).toBe('tenant-9');
+      expect(mockAgentInsert).toHaveBeenCalledTimes(1);
+      expect(mockKeyInsert).toHaveBeenCalledTimes(1);
     });
 
     it('creates a key with no labels by default', async () => {

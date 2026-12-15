@@ -347,7 +347,8 @@ describe('DatabaseSeederService', () => {
           tenant_id: 'seed-tenant-001',
           is_active: true,
           record_messages: true,
-          labels: { team: 'growth', user: 'demo' },
+          // The key carries tool: openclaw (S7); its seeded requests do not.
+          labels: { team: 'growth', user: 'demo', tool: 'openclaw' },
         }),
       );
       expect(mockAgentKeyRepo.insert).toHaveBeenCalled();
@@ -370,6 +371,8 @@ describe('DatabaseSeederService', () => {
           'website',
           'project',
           'mobile-app',
+          'tool',
+          'openclaw',
         ],
       );
     });

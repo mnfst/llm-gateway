@@ -7,6 +7,8 @@ import { Agent } from '../../entities/agent.entity';
 import { RoutingCacheService } from '../../routing/routing-core/routing-cache.service';
 import { AgentKeyAuthGuard } from '../../otlp/guards/agent-key-auth.guard';
 import { TenantLabelsService } from '../../labels/tenant-labels.service';
+import { ApiKeyGeneratorService } from '../../otlp/services/api-key.service';
+import { ProviderService } from '../../routing/routing-core/provider.service';
 
 describe('AgentLifecycleService', () => {
   const mockTenantLabelsUpsert = jest.fn().mockResolvedValue(undefined);
@@ -16,6 +18,8 @@ describe('AgentLifecycleService', () => {
   let mockAgentCreateQueryBuilder: jest.Mock;
   let mockRoutingInvalidate: jest.Mock;
   let mockOtlpClearCache: jest.Mock;
+  let mockOnboardAgent: jest.Mock;
+  let mockEnableAllProviders: jest.Mock;
 
   beforeEach(async () => {
     mockTransaction = jest
@@ -25,6 +29,8 @@ describe('AgentLifecycleService', () => {
     mockAgentGetOne = jest.fn().mockResolvedValue(null);
     mockRoutingInvalidate = jest.fn();
     mockOtlpClearCache = jest.fn();
+    mockOnboardAgent = jest.fn();
+    mockEnableAllProviders = jest.fn().mockResolvedValue(undefined);
 
     const mockAgentQb = {
       select: jest.fn().mockReturnThis(),
@@ -53,7 +59,7 @@ describe('AgentLifecycleService', () => {
         },
         {
           provide: RoutingCacheService,
-          useValue: { invalidateAgent: mockRoutingInvalidate },
+          useValue: { invalidateAgent: mockRoutingInvalidate, invalidateTenant: jest.fn() },
         },
         {
           provide: TenantLabelsService,
@@ -62,6 +68,11 @@ describe('AgentLifecycleService', () => {
         {
           provide: AgentKeyAuthGuard,
           useValue: { clearCache: mockOtlpClearCache },
+        },
+        { provide: ApiKeyGeneratorService, useValue: { onboardAgent: mockOnboardAgent } },
+        {
+          provide: ProviderService,
+          useValue: { enableAllProvidersForAgent: mockEnableAllProviders },
         },
       ],
     }).compile();
@@ -225,14 +236,18 @@ describe('AgentLifecycleService', () => {
         labels: { team: 'data' },
         allowed_labels: { project: ['demo'] },
       });
-      expect(saved).toEqual({ labels: { team: 'data' }, allowed_labels: { project: ['demo'] } });
+      // Picking a tool adds tool: <platform> to the labels sent (C11, S7).
+      expect(saved).toEqual({
+        labels: { team: 'data', tool: 'openai-sdk' },
+        allowed_labels: { project: ['demo'] },
+      });
       expect(mockTransaction).toHaveBeenCalledTimes(1);
       expect(updateQb.set).toHaveBeenCalledWith({ name: 'bot-2', display_name: 'Bot 2' });
       expect(updateQb.set).toHaveBeenCalledWith({ agent_name: 'bot-2' });
       expect(updateQb.set).toHaveBeenCalledWith({
         agent_category: 'app',
         agent_platform: 'openai-sdk',
-        labels: { team: 'data' },
+        labels: { team: 'data', tool: 'openai-sdk' },
         allowed_labels: { project: ['demo'] },
       });
       expect(manager.query).toHaveBeenCalledWith(
@@ -285,6 +300,135 @@ describe('AgentLifecycleService', () => {
         allowed_labels: agent.allowed_labels,
       });
       expect(updateQb.execute).not.toHaveBeenCalled();
+    });
+
+    describe('the tool label (C11)', () => {
+      const keyWithTool = {
+        ...agent,
+        agent_platform: 'openclaw',
+        labels: { team: 'growth', tool: 'openclaw' },
+        allowed_labels: {},
+      };
+
+      it('moves tool to the new platform when only the platform changes', async () => {
+        lockGetOne.mockResolvedValueOnce(keyWithTool);
+        const saved = await service.updateKey('tenant-1', 'bot-1', { agent_platform: 'hermes' });
+        expect(saved.labels).toEqual({ team: 'growth', tool: 'hermes' });
+        expect(updateQb.set).toHaveBeenCalledWith({
+          agent_platform: 'hermes',
+          labels: { team: 'growth', tool: 'hermes' },
+        });
+        expect(mockTenantLabelsUpsert).toHaveBeenCalledWith(
+          'tenant-1',
+          { team: 'growth', tool: 'hermes' },
+          manager,
+        );
+      });
+
+      it('adds tool to a key that has no label for its platform yet', async () => {
+        lockGetOne.mockResolvedValueOnce({ ...agent, agent_platform: null, allowed_labels: null });
+        const saved = await service.updateKey('tenant-1', 'bot-1', { agent_platform: 'codex' });
+        expect(saved.labels).toEqual({ team: 'growth', tool: 'codex' });
+      });
+
+      it('keeps a tool value typed by hand when the same platform is sent again', async () => {
+        lockGetOne.mockResolvedValueOnce({ ...keyWithTool, labels: { tool: 'my-claw' } });
+        const saved = await service.updateKey('tenant-1', 'bot-1', { agent_platform: 'openclaw' });
+        expect(saved.labels).toEqual({ tool: 'my-claw' });
+        expect(updateQb.set).toHaveBeenCalledWith({ agent_platform: 'openclaw' });
+        expect(mockTenantLabelsUpsert).not.toHaveBeenCalled();
+      });
+
+      it('keeps the tool named in labels sent with the platform', async () => {
+        lockGetOne.mockResolvedValueOnce(keyWithTool);
+        const saved = await service.updateKey('tenant-1', 'bot-1', {
+          agent_platform: 'hermes',
+          labels: { tool: 'custom' },
+        });
+        expect(saved.labels).toEqual({ tool: 'custom' });
+      });
+
+      it('refuses a tool the key restriction does not allow', async () => {
+        lockGetOne.mockResolvedValueOnce({
+          ...keyWithTool,
+          allowed_labels: { tool: ['openclaw'] },
+        });
+        await expect(
+          service.updateKey('tenant-1', 'bot-1', { agent_platform: 'hermes' }),
+        ).rejects.toThrow(BadRequestException);
+        expect(updateQb.execute).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('ensureDefaultKey', () => {
+    let tenantLock: { setLock: jest.Mock; where: jest.Mock; getOne: jest.Mock };
+    let agentCount: { where: jest.Mock; andWhere: jest.Mock; getCount: jest.Mock };
+    let manager: { getRepository: jest.Mock };
+
+    beforeEach(() => {
+      tenantLock = {
+        setLock: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue({ id: 'tenant-1' }),
+      };
+      agentCount = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getCount: jest.fn().mockResolvedValue(0),
+      };
+      manager = {
+        getRepository: jest
+          .fn()
+          .mockReturnValueOnce({ createQueryBuilder: () => tenantLock })
+          .mockReturnValueOnce({ createQueryBuilder: () => agentCount }),
+      };
+      mockTransaction.mockImplementation(async (cb: (m: unknown) => unknown) => cb(manager));
+      mockOnboardAgent.mockResolvedValue({
+        tenantId: 'tenant-1',
+        agentId: 'agent-default',
+        apiKey: 'mnfst_secret',
+        labels: {},
+      });
+    });
+
+    it('creates the key "default" with its secret, inside the locked transaction', async () => {
+      const created = await service.ensureDefaultKey('tenant-1', 'user-1');
+      expect(created).toEqual({
+        agent: {
+          id: 'agent-default',
+          name: 'default',
+          display_name: 'default',
+          agent_category: null,
+          agent_platform: null,
+          labels: {},
+        },
+        apiKey: 'mnfst_secret',
+      });
+      expect(tenantLock.setLock).toHaveBeenCalledWith('pessimistic_write');
+      expect(tenantLock.where).toHaveBeenCalledWith('t.id = :tenantId', { tenantId: 'tenant-1' });
+      expect(agentCount.andWhere).toHaveBeenCalledWith('a.is_playground = false');
+      expect(mockOnboardAgent).toHaveBeenCalledWith(
+        {
+          tenantId: 'tenant-1',
+          ownerUserId: 'user-1',
+          agentName: 'default',
+          displayName: 'default',
+          recordMessages: true,
+          labels: {},
+        },
+        manager,
+      );
+      expect(mockEnableAllProviders).toHaveBeenCalledWith('agent-default', 'tenant-1', manager);
+      expect(mockRoutingInvalidate).toHaveBeenCalledWith('agent-default');
+    });
+
+    it('creates nothing when the tenant has, or had, a key besides the Playground (C10)', async () => {
+      agentCount.getCount.mockResolvedValueOnce(1);
+      await expect(service.ensureDefaultKey('tenant-1', null)).resolves.toBeNull();
+      expect(mockOnboardAgent).not.toHaveBeenCalled();
+      expect(mockEnableAllProviders).not.toHaveBeenCalled();
+      expect(mockRoutingInvalidate).not.toHaveBeenCalled();
     });
   });
 

@@ -19,6 +19,7 @@ import { ModelPricesModule } from '../model-prices/model-prices.module';
 import { AggregationService } from './services/aggregation.service';
 import { AgentDuplicationService } from './services/agent-duplication.service';
 import { AgentLifecycleService } from './services/agent-lifecycle.service';
+import { RouteTestService } from '../routing/route-test/route-test.service';
 import { TimeseriesQueriesService } from './services/timeseries-queries.service';
 import { MessagesQueryService } from './services/messages-query.service';
 import { MessageDetailsService } from './services/message-details.service';
@@ -99,6 +100,7 @@ import { LabelsModule } from '../labels/labels.module';
     AutofixStatsService,
     RequestVolumeService,
     AgentUsageDailyService,
+    RouteTestService,
   ],
   exports: [
     AnalyticsScopeService,

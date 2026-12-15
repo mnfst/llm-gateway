@@ -180,9 +180,13 @@ export class ProviderService {
    * created agent must immediately inherit every usable provider the user has
    * already connected. Route assignment remains user-controlled.
    */
-  async enableAllProvidersForAgent(agentId: string, tenantId: string): Promise<void> {
+  async enableAllProvidersForAgent(
+    agentId: string,
+    tenantId: string,
+    manager?: EntityManager,
+  ): Promise<void> {
     for (const provider of await this.getProviders(tenantId)) {
-      await this.enableProviderForAgent(agentId, provider.id);
+      await this.enableProviderForAgent(agentId, provider.id, manager);
     }
     this.routingCache.invalidateAgent(agentId);
     this.routingCache.invalidateTenant(tenantId);

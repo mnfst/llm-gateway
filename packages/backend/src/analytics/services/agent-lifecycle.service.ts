@@ -14,11 +14,36 @@ import {
   trimLabelValues,
   validateAllowedLabels,
   validateLabels,
+  withToolLabel,
   type AllowedLabels,
   type Labels,
 } from 'manifest-shared';
 import { TenantLabelsService } from '../../labels/tenant-labels.service';
 import { keyLabelsError } from '../../labels/key-labels';
+import { ApiKeyGeneratorService } from '../../otlp/services/api-key.service';
+import { ProviderService } from '../../routing/routing-core/provider.service';
+import { Tenant } from '../../entities/tenant.entity';
+
+/** The name of the key every new account starts with (C10). */
+export const DEFAULT_KEY_NAME = 'default';
+
+/** A default key created by ensureDefaultKey, with its secret shown once. */
+export interface DefaultKey {
+  agent: {
+    id: string;
+    name: string;
+    display_name: string;
+    agent_category: null;
+    agent_platform: null;
+    labels: Labels;
+  };
+  apiKey: string;
+}
+
+function sameLabels(a: Labels, b: Labels): boolean {
+  const names = Object.keys(a);
+  return names.length === Object.keys(b).length && names.every((name) => b[name] === a[name]);
+}
 
 function fieldError(field: string, error: string | null): string | null {
   return error === null ? null : `${field}: ${error}`;
@@ -42,7 +67,66 @@ export class AgentLifecycleService {
     private readonly routingCache: RoutingCacheService,
     private readonly otlpAuthGuard: AgentKeyAuthGuard,
     private readonly tenantLabels: TenantLabelsService,
+    private readonly apiKeys: ApiKeyGeneratorService,
+    private readonly providers: ProviderService,
   ) {}
+
+  /**
+   * Give a new account its "default" key (C10), once. In one transaction that
+   * holds the tenant row locked, so concurrent calls for one tenant create one
+   * key: when the tenant has any key besides the Playground, live or deleted,
+   * nothing is created and null comes back, so a deleted default key is never
+   * recreated. Otherwise the key "default" is created with no tool, no label,
+   * Autofix inheriting the mode default and recording on, and every provider
+   * the tenant connected is enabled for it, as POST /agents does.
+   */
+  async ensureDefaultKey(tenantId: string, userId: string | null): Promise<DefaultKey | null> {
+    const created = await this.dataSource.transaction(async (manager) => {
+      await manager
+        .getRepository(Tenant)
+        .createQueryBuilder('t')
+        .setLock('pessimistic_write')
+        .where('t.id = :tenantId', { tenantId })
+        .getOne();
+      const existing = await manager
+        .getRepository(Agent)
+        .createQueryBuilder('a')
+        .where('a.tenant_id = :tenantId', { tenantId })
+        .andWhere('a.is_playground = false')
+        .getCount();
+      if (existing > 0) return null;
+
+      const result = await this.apiKeys.onboardAgent(
+        {
+          tenantId,
+          ownerUserId: userId,
+          agentName: DEFAULT_KEY_NAME,
+          displayName: DEFAULT_KEY_NAME,
+          recordMessages: true,
+          labels: {},
+        },
+        manager,
+      );
+      await this.providers.enableAllProvidersForAgent(result.agentId, tenantId, manager);
+      return result;
+    });
+    if (!created) return null;
+    // Provider rows were written inside the transaction; drop the routing
+    // caches again now that they are visible to every reader.
+    this.routingCache.invalidateAgent(created.agentId);
+    this.routingCache.invalidateTenant(tenantId);
+    return {
+      agent: {
+        id: created.agentId,
+        name: DEFAULT_KEY_NAME,
+        display_name: DEFAULT_KEY_NAME,
+        agent_category: null,
+        agent_platform: null,
+        labels: created.labels,
+      },
+      apiKey: created.apiKey,
+    };
+  }
 
   async findAgentInfo(
     tenantId: string | null,
@@ -115,11 +199,13 @@ export class AgentLifecycleService {
         (allowedSent &&
           fieldError('allowed_labels', validateAllowedLabels(changes.allowed_labels)));
       if (shapeError) throw new BadRequestException(shapeError);
-      const labels = labelsSent ? trimLabelValues(changes.labels!) : (agent.labels ?? {});
+      const sentLabels = labelsSent ? trimLabelValues(changes.labels!) : (agent.labels ?? {});
+      const labels = this.labelsForTool(agent, sentLabels, labelsSent, changes.agent_platform);
+      const labelsChanged = labelsSent || !sameLabels(labels, agent.labels ?? {});
       const allowed = allowedSent
         ? trimAllowedLabelValues(changes.allowed_labels!)
         : (agent.allowed_labels ?? {});
-      if (labelsSent || allowedSent) {
+      if (labelsChanged || allowedSent) {
         const error = keyLabelsError(agent.name, labels, allowed);
         if (error) throw new BadRequestException(error);
       }
@@ -137,7 +223,7 @@ export class AgentLifecycleService {
       const update: Record<string, unknown> = {};
       if (changes.agent_category !== undefined) update['agent_category'] = changes.agent_category;
       if (changes.agent_platform !== undefined) update['agent_platform'] = changes.agent_platform;
-      if (labelsSent) update['labels'] = labels;
+      if (labelsChanged) update['labels'] = labels;
       if (allowedSent) update['allowed_labels'] = allowed;
       if (Object.keys(update).length > 0) {
         await manager
@@ -147,9 +233,26 @@ export class AgentLifecycleService {
           .where('id = :id', { id: agent.id })
           .execute();
       }
-      if (labelsSent) await this.tenantLabels.upsert(agent.tenant_id, labels, manager);
+      if (labelsChanged) await this.tenantLabels.upsert(agent.tenant_id, labels, manager);
       return { labels, allowed_labels: allowed };
     });
+  }
+
+  /**
+   * Picking a tool writes the label tool: <platform> (C11). Labels sent in the
+   * same request keep the tool they name. Otherwise a new tool moves the label
+   * to it, and the same tool only adds the label when the key has none, so a
+   * tool value the user typed by hand stays.
+   */
+  private labelsForTool(
+    agent: Agent,
+    labels: Labels,
+    labelsSent: boolean,
+    platform: string | undefined,
+  ): Labels {
+    if (!platform) return labels;
+    if (labelsSent) return withToolLabel(labels, platform);
+    return withToolLabel(labels, platform, platform !== agent.agent_platform);
   }
 
   async deleteAgent(tenantId: string | null, agentName: string): Promise<void> {

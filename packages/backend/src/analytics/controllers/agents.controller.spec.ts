@@ -14,6 +14,7 @@ import { AgentListCacheService } from '../../common/services/agent-list-cache.se
 import { IngestEventBusService } from '../../common/services/ingest-event-bus.service';
 import { ProviderService } from '../../routing/routing-core/provider.service';
 import { AutofixStatsService } from '../services/autofix-stats.service';
+import { RouteTestService } from '../../routing/route-test/route-test.service';
 
 // Shared no-op ProviderService stub. createAgent now auto-enables every usable
 // provider on the new agent (symmetric global-providers auto-connect), so every
@@ -91,6 +92,7 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         {
           provide: TimeseriesQueriesService,
           useValue: { getAgentList: mockGetAgentList },
@@ -328,6 +330,7 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         { provide: TimeseriesQueriesService, useValue: { getAgentList: jest.fn() } },
         {
           provide: AgentLifecycleService,
@@ -392,6 +395,7 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         { provide: TimeseriesQueriesService, useValue: { getAgentList: jest.fn() } },
         {
           provide: AgentLifecycleService,
@@ -533,6 +537,7 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         { provide: TimeseriesQueriesService, useValue: { getAgentList: jest.fn() } },
         {
           provide: AgentLifecycleService,
@@ -587,6 +592,7 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         { provide: TimeseriesQueriesService, useValue: { getAgentList: jest.fn() } },
         {
           provide: AgentLifecycleService,
@@ -649,6 +655,7 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         { provide: TimeseriesQueriesService, useValue: { getAgentList: jest.fn() } },
         {
           provide: AgentLifecycleService,
@@ -695,6 +702,7 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         { provide: TimeseriesQueriesService, useValue: { getAgentList: jest.fn() } },
         {
           provide: AgentLifecycleService,
@@ -737,6 +745,7 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         { provide: TimeseriesQueriesService, useValue: { getAgentList: jest.fn() } },
         {
           provide: AgentLifecycleService,
@@ -860,6 +869,7 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         { provide: TimeseriesQueriesService, useValue: { getAgentList: jest.fn() } },
         {
           provide: AgentLifecycleService,
