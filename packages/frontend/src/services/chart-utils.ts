@@ -175,18 +175,13 @@ export function fillDailyGaps<T extends Record<string, unknown>>(
   const days = RANGE_DAYS[range];
   if (!days) return data;
 
-  // Use local midnight so date labels match the user's calendar
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
+  // The API's daily window (LEAD-D14): today plus the N-1 previous UTC days,
+  // so a 7d chart has exactly 7 slots, keyed like the API's UTC days.
+  const todayUtc = new Date();
+  todayUtc.setUTCHours(0, 0, 0, 0);
   const dateMap = new Map<string, T>();
-  for (let i = days; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(today.getDate() - i);
-    const y = d.getFullYear();
-    const mo = String(d.getMonth() + 1).padStart(2, '0');
-    const da = String(d.getDate()).padStart(2, '0');
-    const key = `${y}-${mo}-${da}`;
+  for (let i = days - 1; i >= 0; i--) {
+    const key = new Date(todayUtc.getTime() - i * 86_400_000).toISOString().slice(0, 10);
     dateMap.set(key, zeroEntry(key));
   }
 
