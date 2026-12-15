@@ -380,6 +380,9 @@ vi.mock('manifest-shared', async (importOriginal) => ({
   LABEL_FILTER_PARAM_PREFIX: 'label.',
   NO_LABEL_SERIES_KEY: '__none__',
   formatLabel: (name: string, value: string) => `${name}: ${value}`,
+  // The URL label filters are checked with the shared validator (LEAD-D15).
+  validateLabelFilters: (await importOriginal<typeof import('manifest-shared')>())
+    .validateLabelFilters,
   // routing-utils (imported by GlobalOverview for stripCustomPrefix) reads
   // these at module scope.
   SHARED_PROVIDERS: [],

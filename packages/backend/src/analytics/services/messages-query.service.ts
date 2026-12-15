@@ -9,7 +9,7 @@ import { Brackets, DataSource, In, QueryRunner, Repository, SelectQueryBuilder }
 import { AgentMessage } from '../../entities/agent-message.entity';
 import { CustomProvider } from '../../entities/custom-provider.entity';
 import { TenantProvider } from '../../entities/tenant-provider.entity';
-import { rangeCutoff } from '../../common/utils/range.util';
+import { rangeToInterval } from '../../common/utils/range.util';
 import { MAX_LISTED_LABEL_VALUES, type Labels } from 'manifest-shared';
 import {
   addTenantFilter,
@@ -355,7 +355,7 @@ export class MessagesQueryService {
   /** Request-first log. Attempts are aggregated into their parent row. */
   private async getRequests(params: MessageQueryParams) {
     const qb = this.requestRepo!.createQueryBuilder('r');
-    const cutoff = params.range ? rangeCutoff(params.range) : undefined;
+    const cutoff = params.range ? computeCutoff(rangeToInterval(params.range)) : undefined;
     if (cutoff) qb.where('r.timestamp >= :requestCutoff', { requestCutoff: cutoff });
     addTenantFilter(qb, params.tenantId, params.agentScope, 'r');
     // Only meaningful with a tenant: without one the query is already `1 = 0`.
@@ -864,9 +864,9 @@ export class MessagesQueryService {
     const cached = this.labelOptionsCache.get(cacheKey);
     if (cached) return cached;
 
-    const cutoff = params.range
-      ? rangeCutoff(params.range)
-      : computeCutoff(DISTINCT_MODELS_DEFAULT_INTERVAL);
+    const cutoff = computeCutoff(
+      params.range ? rangeToInterval(params.range) : DISTINCT_MODELS_DEFAULT_INTERVAL,
+    );
     const sqlParams: unknown[] = [params.tenantId, cutoff];
     if (agentScope) sqlParams.push(agentScope.agentId);
     const base = `r.tenant_id = $1 AND r.timestamp >= $2 AND r.labels <> '{}'::jsonb
@@ -991,7 +991,7 @@ export class MessagesQueryService {
     header_tier_id?: string;
     labelFilters?: Labels;
   }): Promise<SelectQueryBuilder<AgentMessage>> {
-    const cutoff = params.range ? rangeCutoff(params.range) : undefined;
+    const cutoff = params.range ? computeCutoff(rangeToInterval(params.range)) : undefined;
     const qb = this.turnRepo.createQueryBuilder('at');
     if (cutoff) qb.where('at.timestamp >= :cutoff', { cutoff });
 
@@ -1184,7 +1184,7 @@ export class MessagesQueryService {
     if (cached) return cached;
 
     const cutoff = params.range
-      ? rangeCutoff(params.range)
+      ? computeCutoff(rangeToInterval(params.range))
       : computeCutoff(DISTINCT_MODELS_DEFAULT_INTERVAL);
     const qb = this.requestRepo
       .createQueryBuilder('r')
@@ -1255,7 +1255,9 @@ export class MessagesQueryService {
     // Bound the scan: when the caller doesn't constrain the range, default to
     // the last 90 days. The DISTINCT covers the entire agent_messages table
     // otherwise, which scales poorly as ingest grows.
-    const cutoff = range ? rangeCutoff(range) : computeCutoff(DISTINCT_MODELS_DEFAULT_INTERVAL);
+    const cutoff = range
+      ? computeCutoff(rangeToInterval(range))
+      : computeCutoff(DISTINCT_MODELS_DEFAULT_INTERVAL);
     const modelsQb = this.turnRepo
       .createQueryBuilder('at')
       .select('at.model', 'model')

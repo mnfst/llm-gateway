@@ -40,6 +40,7 @@ const KEYS = [
 const inside: Totals = { requests: 0, tokens: 0, cost: 0 };
 const insideByTeam: Record<string, Totals> = {};
 let outsideCount = 0;
+let outsideTime = 0;
 
 async function insertRequest(
   agentId: string,
@@ -112,11 +113,18 @@ beforeAll(async () => {
     const sums = (insideByTeam[team] = { requests: 0, tokens: 0, cost: 0 });
     // One minute before the window: counted by a rolling 7-day window, never
     // by the whole days of the rollup.
-    await insertRequest(id, key.name, key.labels, new Date(windowStart.getTime() - 60_000), index++);
+    outsideTime = windowStart.getTime() - 60_000;
+    await insertRequest(id, key.name, key.labels, new Date(outsideTime), index++);
     outsideCount += 1;
     const insideTimes = [windowStart.getTime() + 60_000, now - 30 * 60_000, now - 5 * 60_000];
     for (const time of insideTimes) {
-      const { tokens, cost } = await insertRequest(id, key.name, key.labels, new Date(time), index++);
+      const { tokens, cost } = await insertRequest(
+        id,
+        key.name,
+        key.labels,
+        new Date(time),
+        index++,
+      );
       sums.requests += 1;
       sums.tokens += tokens;
       sums.cost += cost;
@@ -211,14 +219,18 @@ describe.each([
     }
   });
 
-  it('the per-key charts and the Requests log use the same window', async () => {
+  it('the per-key charts use the same window, and the Requests log stays rolling (S4-D6)', async () => {
     const perKey = (await get('/api/v1/overview/per-agent-message-timeseries?range=7d')).body as {
       agents: string[];
       timeseries: Array<Record<string, number | string>>;
     };
-    expect(seriesTotals({ messageUsage: perKey, tokenUsage: perKey, costUsage: perKey }).requests)
-      .toBe(inside.requests);
+    expect(
+      seriesTotals({ messageUsage: perKey, tokenUsage: perKey, costUsage: perKey }).requests,
+    ).toBe(inside.requests);
     const log = (await get('/api/v1/messages?range=7d&limit=50')).body as { total_count: number };
-    expect(log.total_count).toBe(inside.requests);
+    const rollingStart = Date.now() - 7 * 24 * 3_600_000;
+    expect(log.total_count).toBe(
+      inside.requests + (outsideTime >= rollingStart ? outsideCount : 0),
+    );
   });
 });
