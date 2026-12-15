@@ -6,7 +6,7 @@ This package ships two nodes:
 
 ## Manifest Chat Model (recommended)
 
-A language-model sub-node built on [`@n8n/ai-node-sdk`](https://github.com/n8n-io/n8n/tree/master/packages/%40n8n/ai-node-sdk). Connect it to the **AI Agent** or **Basic LLM Chain** node exactly like the OpenAI Chat Model node — Manifest sits between your agent and the providers and routes each request to the model you configured, with fallbacks.
+A language-model sub-node built on [`@n8n/ai-node-sdk`](https://github.com/n8n-io/n8n/tree/master/packages/%40n8n/ai-node-sdk). Connect it to the **AI Agent** or **Basic LLM Chain** node exactly like the OpenAI Chat Model node — Manifest sits between your agent and the providers and routes each request to the model you select, or lets Manifest choose with `auto`, with fallbacks.
 
 - Model list is loaded from your Manifest instance; the default `auto` lets Manifest route every request.
 - Supports streaming, tool calling, and (optionally) the OpenAI Responses API.
