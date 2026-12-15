@@ -1889,6 +1889,27 @@
         "request-drawer.css"
       ]
     },
+    "key-label-limits": {
+      "classes": [
+        "key-label-limits__desc"
+      ],
+      "files": [
+        "limits.css"
+      ]
+    },
+    "key-restriction": {
+      "classes": [
+        "key-restriction__actions",
+        "key-restriction__desc",
+        "key-restriction__empty",
+        "key-restriction__error",
+        "key-restriction__row",
+        "key-restriction__rows"
+      ],
+      "files": [
+        "limits.css"
+      ]
+    },
     "label-chip": {
       "classes": [
         "label-chip",
@@ -1944,7 +1965,11 @@
       "classes": [
         "label-page__empty",
         "label-page__key-link",
-        "label-page__loading"
+        "label-page__limits",
+        "label-page__limits-header",
+        "label-page__loading",
+        "label-page__section-desc",
+        "label-page__section-title"
       ],
       "files": [
         "labels.css"
@@ -5292,8 +5317,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 332,
-    "classes": 1743,
+    "blocks": 334,
+    "classes": 1754,
     "canonicalRules": 47,
     "ghostRules": 47
   }

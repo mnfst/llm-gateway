@@ -62,6 +62,13 @@ vi.mock('../../src/components/UnifiedChartCard.jsx', () => ({
     );
   },
 }));
+vi.mock('../../src/components/LabelLimitsSection.jsx', () => ({
+  default: (props: { labelName: string; labelValue: string }) => (
+    <div data-testid="label-limits-mock">
+      {props.labelName}={props.labelValue}
+    </div>
+  ),
+}));
 vi.mock('../../src/components/MultiAgentTokenChart.jsx', () => ({
   AGENT_COLORS: ['#111111', '#222222'],
 }));
@@ -158,6 +165,7 @@ describe('LabelPage', () => {
     expect(mocks.chartProps?.agentTimeseries).toBe(USAGE.tokenUsage);
     expect(mocks.chartProps?.colorMap).toEqual({ 'demo-agent': '#111111', 'web bot': '#222222' });
     expect(screen.getByText('By key')).toBeDefined();
+    expect(screen.getByTestId('label-limits-mock').textContent).toBe('project=website');
   });
 
   it('lists the keys that carry the label, each linking to its key', async () => {
@@ -205,6 +213,7 @@ describe('LabelPage', () => {
     expect(mocks.getOverview).not.toHaveBeenCalled();
     expect(mocks.getRecentRequests).not.toHaveBeenCalled();
     expect(screen.queryByTestId('range')).toBeNull();
+    expect(screen.queryByTestId('label-limits-mock')).toBeNull();
   });
 
   it('shows the 404 state for a URL segment that is not valid percent-encoding', async () => {

@@ -96,7 +96,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (332 BEM blocks, 1743 classes)
+## Blocks (334 BEM blocks, 1754 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -236,12 +236,14 @@ integration-grid (wizard.css): integration-grid
 integration-panel (wizard.css): integration-panel__desc integration-panel__header integration-panel__tabs
 json-block (request-drawer.css): json-block json-block__size-notice
 json-block-wrap (request-drawer.css): json-block-wrap
+key-label-limits (limits.css): key-label-limits__desc
+key-restriction (limits.css): key-restriction__actions key-restriction__desc key-restriction__empty key-restriction__error key-restriction__row key-restriction__rows
 label-chip (labels.css): label-chip label-chip--link
 label-chips (labels.css): label-chips
 label-editor (labels.css): label-editor label-editor__actions label-editor__field label-editor__hint label-editor__limit label-editor__remove label-editor__row
 label-filter (labels.css): label-filter label-filter__chip label-filter__picker label-filter__remove label-filter__select
 label-filter-problem (labels.css): label-filter-problem__message
-label-page (labels.css): label-page__empty label-page__key-link label-page__loading
+label-page (labels.css): label-page__empty label-page__key-link label-page__limits label-page__limits-header label-page__loading label-page__section-desc label-page__section-title
 language-json (request-drawer.css): language-json
 limit-action (limits.css): limit-action limit-action__hint limit-action__option limit-action__option--active limit-action__options limit-action__title
 limit-modal (limits.css): limit-modal__row

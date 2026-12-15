@@ -41,6 +41,49 @@ describe('notifications API client', () => {
     expect(url).toContain('agent_name=demo');
   });
 
+  it('getNotificationRules and getNotificationLogs take a label pair', async () => {
+    const fetchMock = setupFetch([]);
+    await notifications.getNotificationRules({ labelName: 'project', labelValue: 'a,b c' });
+    await notifications.getNotificationLogs({ labelName: 'project', labelValue: 'website' });
+    const rulesUrl = new URL(fetchMock.mock.calls[0][0] as string);
+    expect(rulesUrl.pathname).toBe('/api/v1/notifications');
+    expect(rulesUrl.searchParams.get('label_name')).toBe('project');
+    expect(rulesUrl.searchParams.get('label_value')).toBe('a,b c');
+    expect(rulesUrl.searchParams.has('agent_name')).toBe(false);
+    const logsUrl = new URL(fetchMock.mock.calls[1][0] as string);
+    expect(logsUrl.pathname).toBe('/api/v1/notifications/logs');
+    expect(logsUrl.searchParams.get('label_value')).toBe('website');
+  });
+
+  it('getKeyLabelRules reads the label limits of a key', async () => {
+    const fetchMock = setupFetch([]);
+    await notifications.getKeyLabelRules('demo agent');
+    const url = new URL(fetchMock.mock.calls[0][0] as string);
+    expect(url.pathname).toBe('/api/v1/notifications/label-rules');
+    expect(url.searchParams.get('agent_name')).toBe('demo agent');
+  });
+
+  it('createNotificationRule POSTs a label target', async () => {
+    const fetchMock = setupFetch({});
+    await notifications.createNotificationRule({
+      label_name: 'project',
+      label_value: 'website',
+      metric_type: 'cost',
+      threshold: 0.01,
+      period: 'month',
+      action: 'both',
+    });
+    const [, init] = fetchMock.mock.calls[0];
+    expect(JSON.parse((init as RequestInit).body as string)).toEqual({
+      label_name: 'project',
+      label_value: 'website',
+      metric_type: 'cost',
+      threshold: 0.01,
+      period: 'month',
+      action: 'both',
+    });
+  });
+
   it('createNotificationRule POSTs the rule payload', async () => {
     const fetchMock = setupFetch({});
     await notifications.createNotificationRule({

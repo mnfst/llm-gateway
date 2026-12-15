@@ -8,6 +8,7 @@ import ErrorState from '../components/ErrorState.jsx';
 import MessageTable from '../components/MessageTable.jsx';
 import Select from '../components/Select.jsx';
 import { LabelChips } from '../components/LabelChip.jsx';
+import LabelLimitsSection from '../components/LabelLimitsSection.jsx';
 import {
   COMPACT_COLUMNS,
   type MessageColumnKey,
@@ -332,6 +333,7 @@ const LabelPage: Component = () => {
                   </table>
                 </Show>
               </div>
+              <LabelLimitsSection labelName={labelPair()!.name} labelValue={labelPair()!.value} />
             </Show>
           </Show>
         </Show>

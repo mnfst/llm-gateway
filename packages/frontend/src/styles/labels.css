@@ -250,3 +250,28 @@
 .label-page__key-link:hover {
   text-decoration: underline;
 }
+
+.label-page__limits {
+  margin-bottom: var(--gap-xl);
+}
+
+.label-page__limits-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--gap-md);
+  margin-bottom: var(--gap-md);
+}
+
+.label-page__section-title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.label-page__section-desc {
+  margin: var(--gap-xs) 0 0;
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+}
