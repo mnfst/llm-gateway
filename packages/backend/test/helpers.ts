@@ -59,6 +59,7 @@ import { CrmMetricsModule } from '../src/crm-metrics/crm-metrics.module';
 import { ModelDeprecationsModule } from '../src/model-deprecations/model-deprecations.module';
 import { ProviderModelFetcherService } from '../src/model-discovery/provider-model-fetcher.service';
 import { LabelsModule } from '../src/labels/labels.module';
+import { applyLabelQueryParser } from '../src/common/utils/label-query-parser';
 
 export const TEST_USER_ID = 'test-user-001';
 export const TEST_API_KEY = 'test-api-key-001';
@@ -269,6 +270,7 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
       .compile();
 
     const app = moduleFixture.createNestApplication();
+    applyLabelQueryParser(app);
     app.useGlobalPipes(
       new ValidationPipe({
         transform: true,

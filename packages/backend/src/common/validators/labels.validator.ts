@@ -5,8 +5,10 @@ import {
   type ValidationOptions,
 } from 'class-validator';
 import {
+  MAX_LABEL_FILTERS,
   MAX_LABELS_PER_KEY,
   validateAllowedLabels,
+  validateLabelFilters,
   validateLabelName,
   validateLabels,
 } from 'manifest-shared';
@@ -27,6 +29,27 @@ export function IsLabels(max: number = MAX_LABELS_PER_KEY, options?: ValidationO
         validate: (value: unknown) => validateLabels(value, max) === null,
         defaultMessage: (args: ValidationArguments) =>
           `${args.property}: ${validateLabels(args.value, max)}`,
+      },
+    });
+  };
+}
+
+/**
+ * An analytics label filter (`label.<name>=<value>` gathered into one map by
+ * the query parser, C14). Names follow C1; a value may hold a comma or an
+ * equals sign, which the header can store percent-encoded (S4-D1).
+ */
+export function IsLabelFilters(max: number = MAX_LABEL_FILTERS, options?: ValidationOptions) {
+  return function (object: object, propertyName: string): void {
+    registerDecorator({
+      name: 'isLabelFilters',
+      target: object.constructor,
+      propertyName,
+      options,
+      validator: {
+        validate: (value: unknown) => validateLabelFilters(value, max) === null,
+        defaultMessage: (args: ValidationArguments) =>
+          `label filters: ${validateLabelFilters(args.value, max)}`,
       },
     });
   };
