@@ -154,7 +154,7 @@ Routing readouts + custom-tier lifecycle (route writes go through mnfst agent co
   mnfst routing params set <agent> [--tier <t>] [--model <m>] [--set <path>=<value> ...] [--unset <path> ...]
 
 Requests (paginated, mirrors the API: opaque cursor, one page per call)
-  mnfst requests get [--agent <name>] [--range <r>] [--status <s>] [--provider <p>] [--origin <o>] [--limit <1-200>] [--cursor <c>] [--full]
+  mnfst requests get [--agent <name>] [--range <r>] [--status <s>] [--provider <p>] [--origin <o>] [--label <name=value> ...] [--limit <1-200>] [--cursor <c>] [--full]
 
 Agent skill (this CLI ships the operating guide it wants an agent to read)
   mnfst skill show                                     (raw markdown on stdout, NOT JSON — like agent env)

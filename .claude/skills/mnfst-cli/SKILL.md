@@ -24,7 +24,7 @@ Commands emit JSON on stdout (human hints on stderr) — except `agent env`, whi
 | Route | `mnfst agent configure X --models primary,fb1,fb2 --provider p [--auth-type a]` — first model is the route, the rest are fallbacks, and the whole chain rides the one `--provider` you name (cross-provider fallbacks are dashboard-only) · add `--tier deep` to upsert a custom tier callers select per-request with header `x-manifest-tier: deep` |
 | Verify | `mnfst routing test X` — one real request through the platform's actual API surface; broken routes fail loudly. It writes real rows to the request log — count them in later audits |
 | Wire the app | deployed → `mnfst agent env X >> .env` (one .env per service — the lines always name `MANIFEST_AGENT_KEY`, so appending two agents to one file silently keeps only the loader's winner; for several agents in one process use `mnfst run --agent X --env ROLE_KEY -- <cmd>`) |
-| Observe | `mnfst requests get --agent X [--status failed]` — paginated; pass `next_cursor` back for the next page |
+| Observe | `mnfst requests get --agent X [--status failed] [--label project=website]` — paginated; pass `next_cursor` back for the next page; each `--label` keeps the requests that carry it |
 
 Namespace = scope: `provider *` acts tenant-wide, `agent *` acts on one agent, `routing *` holds readouts and custom-tier lifecycle.
 

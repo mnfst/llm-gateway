@@ -37,7 +37,7 @@ function refuseReservedNames<T extends z.ZodType>(schema: T) {
   }, schema);
 }
 
-const LABELS_SCHEMA = refuseReservedNames(z.record(z.string(), z.string()));
+export const LABELS_SCHEMA = refuseReservedNames(z.record(z.string(), z.string()));
 const ALLOWED_LABELS_SCHEMA = refuseReservedNames(z.record(z.string(), z.array(z.string())));
 
 /** Throws the shared validator's sentence, so the client reads exactly what is wrong. */
