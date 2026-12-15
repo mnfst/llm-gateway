@@ -19,7 +19,8 @@ describe('AgentLifecycleService', () => {
   let mockRoutingInvalidate: jest.Mock;
   let mockOtlpClearCache: jest.Mock;
   let mockOnboardAgent: jest.Mock;
-  let mockEnableAllProviders: jest.Mock;
+  let mockGetProviders: jest.Mock;
+  let mockEnableProviderForAgent: jest.Mock;
 
   beforeEach(async () => {
     mockTransaction = jest
@@ -30,7 +31,8 @@ describe('AgentLifecycleService', () => {
     mockRoutingInvalidate = jest.fn();
     mockOtlpClearCache = jest.fn();
     mockOnboardAgent = jest.fn();
-    mockEnableAllProviders = jest.fn().mockResolvedValue(undefined);
+    mockGetProviders = jest.fn().mockResolvedValue([{ id: 'prov-1' }, { id: 'prov-2' }]);
+    mockEnableProviderForAgent = jest.fn().mockResolvedValue(undefined);
 
     const mockAgentQb = {
       select: jest.fn().mockReturnThis(),
@@ -72,7 +74,10 @@ describe('AgentLifecycleService', () => {
         { provide: ApiKeyGeneratorService, useValue: { onboardAgent: mockOnboardAgent } },
         {
           provide: ProviderService,
-          useValue: { enableAllProvidersForAgent: mockEnableAllProviders },
+          useValue: {
+            getProviders: mockGetProviders,
+            enableProviderForAgent: mockEnableProviderForAgent,
+          },
         },
       ],
     }).compile();
@@ -419,7 +424,11 @@ describe('AgentLifecycleService', () => {
         },
         manager,
       );
-      expect(mockEnableAllProviders).toHaveBeenCalledWith('agent-default', 'tenant-1', manager);
+      expect(mockGetProviders).toHaveBeenCalledWith('tenant-1');
+      expect(mockEnableProviderForAgent.mock.calls).toEqual([
+        ['agent-default', 'prov-1', manager],
+        ['agent-default', 'prov-2', manager],
+      ]);
       expect(mockRoutingInvalidate).toHaveBeenCalledWith('agent-default');
     });
 
@@ -427,7 +436,7 @@ describe('AgentLifecycleService', () => {
       agentCount.getCount.mockResolvedValueOnce(1);
       await expect(service.ensureDefaultKey('tenant-1', null)).resolves.toBeNull();
       expect(mockOnboardAgent).not.toHaveBeenCalled();
-      expect(mockEnableAllProviders).not.toHaveBeenCalled();
+      expect(mockEnableProviderForAgent).not.toHaveBeenCalled();
       expect(mockRoutingInvalidate).not.toHaveBeenCalled();
     });
   });

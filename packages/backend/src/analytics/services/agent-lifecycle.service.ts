@@ -81,6 +81,11 @@ export class AgentLifecycleService {
    * the tenant connected is enabled for it, as POST /agents does.
    */
   async ensureDefaultKey(tenantId: string, userId: string | null): Promise<DefaultKey | null> {
+    // Read the tenant's providers before taking the lock. Inside the
+    // transaction every query goes through its manager: a pool read there
+    // would wait for a free connection while parallel callers hold the pool
+    // waiting on the lock, and none of them would ever finish (S7-M2).
+    const providerIds = (await this.providers.getProviders(tenantId)).map((p) => p.id);
     const created = await this.dataSource.transaction(async (manager) => {
       await manager
         .getRepository(Tenant)
@@ -107,7 +112,9 @@ export class AgentLifecycleService {
         },
         manager,
       );
-      await this.providers.enableAllProvidersForAgent(result.agentId, tenantId, manager);
+      for (const providerId of providerIds) {
+        await this.providers.enableProviderForAgent(result.agentId, providerId, manager);
+      }
       return result;
     });
     if (!created) return null;
