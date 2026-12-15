@@ -304,14 +304,23 @@ export function buildFallbackModels(
   return models;
 }
 
+/**
+ * Flash is confirmed for the international M Plan. Do not infer domestic
+ * Coding Plan entitlement; a native discovery response can still advertise it.
+ */
+function regionAllows(providerId: string, region: string | null | undefined, id: string) {
+  return !(
+    providerId.toLowerCase() === 'minimax' &&
+    region === 'cn' &&
+    id === 'MiniMax-M3.1-Flash'
+  );
+}
+
 /** The provider's curated subscription model IDs, narrowed by region. */
 function subscriptionModelIds(providerId: string, region?: string | null) {
-  const models = getSubscriptionKnownModels(providerId);
-  // Flash is confirmed for the international M Plan. Do not infer domestic
-  // Coding Plan entitlement; a native discovery response can still advertise it.
-  return providerId.toLowerCase() === 'minimax' && region === 'cn'
-    ? models?.filter((id) => id !== 'MiniMax-M3.1-Flash')
-    : models;
+  return getSubscriptionKnownModels(providerId)?.filter((id) =>
+    regionAllows(providerId, region, id),
+  );
 }
 
 /**
@@ -339,17 +348,22 @@ export function buildSubscriptionFallbackModels(
     capabilityCode: false,
     qualityScore: 3,
   }));
-  return appendCatalogModels(models, providerId, catalogModels);
+  return appendCatalogModels(models, providerId, region, catalogModels);
 }
 
-/** True when `modelId` is already listed, counting dated variants in prefix mode. */
+/**
+ * True when `modelId` is already listed. In prefix mode only a dated snapshot
+ * of a listed id counts (`claude-opus-5-20270101`); a point release such as
+ * `claude-sonnet-4-6` is a different model and must still be added.
+ */
 function isListed(ids: readonly string[], modelId: string, providerId: string): boolean {
   const matchMode = getSubscriptionKnownModelsMatch(providerId);
   const lower = modelId.toLowerCase();
   return ids.some((id) => {
     const listed = id.toLowerCase();
     if (listed === lower) return true;
-    return matchMode !== 'exact' && lower.startsWith(`${listed}-`);
+    if (matchMode === 'exact' || !lower.startsWith(listed)) return false;
+    return /^-\d{8}$/.test(lower.slice(listed.length));
   });
 }
 
@@ -361,19 +375,15 @@ function isListed(ids: readonly string[], modelId: string, providerId: string): 
 function appendCatalogModels(
   models: DiscoveredModel[],
   providerId: string,
+  region: string | null | undefined,
   catalogModels: readonly SubscriptionCatalogModel[],
 ): DiscoveredModel[] {
   const capabilities = getSubscriptionCapabilities(providerId);
   const defaultCtx = capabilities?.maxContextWindow ?? 200000;
   for (const entry of catalogModels) {
-    if (
-      isListed(
-        models.map((m) => m.id),
-        entry.id,
-        providerId,
-      )
-    )
-      continue;
+    if (!regionAllows(providerId, region, entry.id)) continue;
+    const listedIds = models.map((m) => m.id);
+    if (isListed(listedIds, entry.id, providerId)) continue;
     models.push({
       id: entry.id,
       displayName: entry.id,
@@ -467,5 +477,5 @@ export function supplementWithKnownModels(
     });
   }
 
-  return appendCatalogModels(raw, providerId, catalogModels);
+  return appendCatalogModels(raw, providerId, region, catalogModels);
 }

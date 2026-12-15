@@ -44,13 +44,16 @@ describe('parseModelListingFields', () => {
     expect(
       parseModelListingFields({
         wireId: 'has space',
-        status: 'sunset',
         contextWindow: 0,
         modalities: { input: ['pdf'], output: 'text' },
       }),
     ).toEqual({});
     expect(parseModelListingFields({ contextWindow: 1.5, modalities: 'text' })).toEqual({});
     expect(parseModelListingFields({ wireId: 42, contextWindow: '1000' })).toEqual({});
+  });
+
+  it('treats an unknown status as retired so the model is never offered', () => {
+    expect(parseModelListingFields({ status: 'sunset' })).toEqual({ status: 'retired' });
   });
 
   it('removes repeated modalities', () => {

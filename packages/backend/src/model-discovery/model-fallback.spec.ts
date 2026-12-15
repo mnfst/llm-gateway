@@ -387,11 +387,18 @@ describe('buildSubscriptionFallbackModels', () => {
   it('treats a dated variant of a prefix-mode model as already listed', () => {
     const result = buildSubscriptionFallbackModels('anthropic', null, [
       { id: 'claude-opus-5-20270101' },
+      { id: 'claude-sonnet-4-6' },
       { id: 'claude-nova-1' },
     ]);
     const ids = result.map((model) => model.id);
     expect(ids).not.toContain('claude-opus-5-20270101');
+    expect(ids).toContain('claude-sonnet-4-6');
     expect(ids).toContain('claude-nova-1');
+  });
+
+  it('applies the region rule to catalog models too', () => {
+    const cn = buildSubscriptionFallbackModels('minimax', 'cn', [{ id: 'MiniMax-M3.1-Flash' }]);
+    expect(cn.map((model) => model.id)).not.toContain('MiniMax-M3.1-Flash');
   });
 
   it('ignores catalog models for providers without a curated list', () => {

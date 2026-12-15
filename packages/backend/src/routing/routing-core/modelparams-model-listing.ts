@@ -22,8 +22,12 @@ const LIFECYCLE_STATUSES = new Set(['active', 'deprecated', 'retired']);
 export function parseModelListingFields(raw: Record<string, unknown>): ListingFields {
   const out: ListingFields = {};
   if (typeof raw.wireId === 'string' && /^\S+$/.test(raw.wireId)) out.wireId = raw.wireId;
-  if (typeof raw.status === 'string' && LIFECYCLE_STATUSES.has(raw.status)) {
-    out.status = raw.status as ListingFields['status'];
+  // An unknown lifecycle value fails closed: treated as retired, so the entry
+  // is never offered as a model, while its params still resolve.
+  if (raw.status !== undefined) {
+    out.status = LIFECYCLE_STATUSES.has(raw.status as string)
+      ? (raw.status as ListingFields['status'])
+      : 'retired';
   }
   if (typeof raw.contextWindow === 'number' && Number.isInteger(raw.contextWindow)) {
     if (raw.contextWindow > 0) out.contextWindow = raw.contextWindow;
