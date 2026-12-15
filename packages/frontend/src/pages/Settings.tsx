@@ -3,33 +3,20 @@ import { useLocation, useNavigate, useParams } from '@solidjs/router';
 import { createResource, createSignal, ErrorBoundary, Show, type Component } from 'solid-js';
 import CopyButton from '../components/CopyButton.jsx';
 import ErrorState from '../components/ErrorState.jsx';
-import AgentTypeGrid from '../components/AgentTypeGrid.jsx';
-import SetupStepAddProvider from '../components/SetupStepAddProvider.jsx';
-import SetupModal from '../components/SetupModal.jsx';
+import ConnectToolBlock from '../components/ConnectToolBlock.jsx';
 import SettingsLabelsSection from './SettingsLabelsSection.jsx';
 import SettingsAutofixSection from './SettingsAutofixSection.jsx';
 import SettingsRecordingSection from './SettingsRecordingSection.jsx';
 import { agentDisplayName } from '../services/agent-display-name.js';
-import { installOrigin } from '../services/install-endpoints.js';
 import {
   deleteAgent,
   getAgentInfo,
   getAgentKey,
   renameAgent,
   rotateAgentKey,
-  updateAgent,
 } from '../services/api.js';
 import { markAgentCreated } from '../services/recent-agents.js';
 import { toast } from '../services/toast-store.js';
-import { setAgentPlatform } from '../services/agent-platform-store.js';
-import {
-  type AgentCategory,
-  type AgentPlatform,
-  CATEGORY_LABELS,
-  PLATFORM_LABELS,
-  PLATFORMS_BY_CATEGORY,
-  platformIcon,
-} from 'manifest-shared';
 
 const Settings: Component = () => {
   const params = useParams<{ agentName: string }>();
@@ -46,43 +33,10 @@ const Settings: Component = () => {
   const [rotatedKey, setRotatedKey] = createSignal<string | null>(
     (location.state as { newApiKey?: string } | undefined)?.newApiKey ?? null,
   );
-  const [showTypeModal, setShowTypeModal] = createSignal(false);
-  const [showSetupModal, setShowSetupModal] = createSignal(false);
-  const [modalCategory, setModalCategory] = createSignal<AgentCategory | null>(null);
-  const [modalPlatform, setModalPlatform] = createSignal<AgentPlatform | null>(null);
-  const [savingType, setSavingType] = createSignal(false);
-
   const [agentInfo, { refetch: refetchInfo }] = createResource(() => agentName(), getAgentInfo);
   const [apiKeyData, { refetch: refetchKey }] = createResource(() => agentName(), getAgentKey);
 
-  const currentCategory = () => (agentInfo()?.agent_category as AgentCategory) ?? null;
-  const currentPlatform = () => (agentInfo()?.agent_platform as AgentPlatform) ?? null;
-
-  const openTypeModal = () => {
-    setModalCategory(currentCategory());
-    setModalPlatform(currentPlatform());
-    setShowTypeModal(true);
-  };
-
-  const handleSaveType = async () => {
-    if (!modalCategory() || !modalPlatform()) return;
-    setSavingType(true);
-    try {
-      await updateAgent(agentName(), {
-        agent_category: modalCategory()!,
-        agent_platform: modalPlatform()!,
-      });
-      setAgentPlatform(modalPlatform()!, modalCategory());
-      await refetchInfo();
-      await refetchKey();
-      setShowTypeModal(false);
-      setShowSetupModal(true);
-    } catch {
-      // error toast handled by fetchMutate
-    } finally {
-      setSavingType(false);
-    }
-  };
+  const currentPlatform = () => agentInfo()?.agent_platform ?? null;
 
   const [keyRevealed, setKeyRevealed] = createSignal(false);
   const keyData = () => (apiKeyData.error ? undefined : apiKeyData());
@@ -92,10 +46,6 @@ const Settings: Component = () => {
     const key = fullKey();
     if (!key) return `${keyData()?.keyPrefix ?? '...'}...`;
     return keyRevealed() ? key : `${keyData()?.keyPrefix ?? '...'}...`;
-  };
-
-  const baseUrl = () => {
-    return `${installOrigin()}/v1`;
   };
 
   const handleDeleteAgent = async () => {
@@ -150,7 +100,7 @@ const Settings: Component = () => {
         content={`Configure settings for ${agentDisplayName() ?? agentName()}.`}
       />
       <p style="color: hsl(var(--muted-foreground)); font-size: var(--font-size-sm); margin: 0 0 var(--gap-lg);">
-        Rename your key, manage its secret, and view setup instructions
+        Rename your key, manage its secret, and connect a tool
       </p>
 
       {/* -- Key Name ------------------------------ */}
@@ -197,43 +147,6 @@ const Settings: Component = () => {
         loaded={() => agentInfo.state === 'ready' || agentInfo.state === 'refreshing'}
         onSaved={refetchInfo}
       />
-
-      {/* -- Key Type (read-only + change modal) --- */}
-      <h2 class="settings-section__title">Tool</h2>
-      <div class="settings-card">
-        <div class="settings-card__row">
-          <div class="settings-card__label">
-            <span
-              class="settings-card__label-title"
-              style="display: flex; align-items: center; gap: 6px;"
-            >
-              <Show when={platformIcon(currentPlatform(), currentCategory())}>
-                <img
-                  src={platformIcon(currentPlatform(), currentCategory())}
-                  alt=""
-                  width="18"
-                  height="18"
-                  class="platform-icon settings-type__icon"
-                />
-              </Show>
-              {currentPlatform()
-                ? (PLATFORM_LABELS[currentPlatform()! as keyof typeof PLATFORM_LABELS] ??
-                  currentPlatform())
-                : 'Not set'}
-            </span>
-            <span class="settings-card__label-desc">
-              {currentCategory()
-                ? CATEGORY_LABELS[currentCategory()! as keyof typeof CATEGORY_LABELS]
-                : ''}
-            </span>
-          </div>
-          <div class="settings-card__control settings-card__control--end">
-            <button class="btn btn--outline btn--sm" onClick={openTypeModal}>
-              Change
-            </button>
-          </div>
-        </div>
-      </div>
 
       {/* -- Autofix ---------------------------------- */}
       <SettingsAutofixSection agentName={agentName} />
@@ -318,28 +231,21 @@ const Settings: Component = () => {
           </div>
         </div>
 
-        {/* -- Setup Instructions ---------------------- */}
-        <h2 class="settings-section__title">Setup</h2>
-        <Show
-          when={!apiKeyData.loading}
-          fallback={<div class="skeleton skeleton--rect" style="width: 100%; height: 200px;" />}
-        >
-          <Show when={apiKeyData.error}>
-            <div style="background: hsl(var(--chart-5) / 0.1); border: 1px solid hsl(var(--chart-5) / 0.3); border-radius: var(--radius); padding: 10px 14px; margin-bottom: var(--gap-md); font-size: var(--font-size-sm);">
-              Could not load your secret. Use <strong>Rotate secret</strong> above to generate a new
-              one.
-            </div>
-          </Show>
-          <div class="settings-card" style="padding: var(--gap-lg);">
-            <SetupStepAddProvider
-              apiKey={rotatedKey() ?? keyData()?.apiKey ?? null}
-              keyPrefix={keyData()?.keyPrefix ?? null}
-              baseUrl={baseUrl()}
-              hideFullKey
-              platform={currentPlatform()}
-              agentName={agentName()}
-            />
+        {/* -- Connect a tool --------------------------- */}
+        <Show when={apiKeyData.error}>
+          <div style="background: hsl(var(--chart-5) / 0.1); border: 1px solid hsl(var(--chart-5) / 0.3); border-radius: var(--radius); padding: 10px 14px; margin-bottom: var(--gap-md); font-size: var(--font-size-sm);">
+            Could not load your secret. Use <strong>Rotate secret</strong> above to generate a new
+            one.
           </div>
+        </Show>
+        <Show when={agentInfo.state === 'ready' || agentInfo.state === 'refreshing'}>
+          <ConnectToolBlock
+            agentName={agentName()}
+            apiKey={rotatedKey() ?? keyData()?.apiKey ?? null}
+            platform={currentPlatform()}
+            hideSecret
+            onToolSaved={() => void refetchInfo()}
+          />
         </Show>
       </ErrorBoundary>
 
@@ -456,63 +362,6 @@ const Settings: Component = () => {
           </div>
         </div>
       </Show>
-
-      {/* -- Change Type Modal ----------------------- */}
-      <Show when={showTypeModal()}>
-        <div
-          class="modal-overlay"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowTypeModal(false);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setShowTypeModal(false);
-          }}
-        >
-          <div
-            class="modal-card"
-            style="max-width: 540px;"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="change-type-modal-title"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 class="modal-card__title" id="change-type-modal-title">
-              Change tool
-            </h2>
-            <p class="modal-card__desc">Select the new type and platform for this key.</p>
-
-            <AgentTypeGrid
-              category={modalCategory()}
-              platform={modalPlatform()}
-              onCategoryChange={(c) => {
-                setModalCategory(c);
-                setModalPlatform(PLATFORMS_BY_CATEGORY[c][0] ?? null);
-              }}
-              onPlatformChange={setModalPlatform}
-              disabled={savingType()}
-            />
-
-            <div class="modal-card__footer">
-              <button
-                class="btn btn--primary btn--sm"
-                onClick={handleSaveType}
-                disabled={savingType() || !modalCategory() || !modalPlatform()}
-              >
-                {savingType() ? <span class="spinner" /> : 'Save'}
-              </button>
-            </div>
-          </div>
-        </div>
-      </Show>
-
-      <SetupModal
-        open={showSetupModal()}
-        agentName={agentName()}
-        agentPlatform={currentPlatform()}
-        agentCategory={currentCategory()}
-        onClose={() => setShowSetupModal(false)}
-        onDone={() => setShowSetupModal(false)}
-      />
     </div>
   );
 };

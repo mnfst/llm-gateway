@@ -18,11 +18,9 @@ import Pagination from '../components/Pagination.jsx';
 import Select from '../components/Select.jsx';
 import MultiSelect, { type MultiSelectOption } from '../components/MultiSelect.jsx';
 import { getProviders as getProviderConnections } from '../services/api/providers.js';
-import SetupModal from '../components/SetupModal.jsx';
 import { DETAILED_COLUMNS, type MessageRow } from '../components/message-table-types.js';
 import { AutofixIcon, FallbackIcon } from '../components/message-table-cells.jsx';
 import { agentDisplayName } from '../services/agent-display-name.js';
-import { agentPlatform, agentCategory } from '../services/agent-platform-store.js';
 import {
   getAgents,
   getSpecificityAssignments,
@@ -335,7 +333,6 @@ const MessageLog: Component = () => {
   const [statusFilterValue, setStatusFilterValue] = createSignal<MessageStatusFilterValue>(
     normalizeStatusFilter(searchParams.status),
   );
-  const [setupOpen, setSetupOpen] = createSignal(false);
   const [setupCompleted] = createSignal(
     !!localStorage.getItem(`setup_completed_${params.agentName}`),
   );
@@ -862,9 +859,12 @@ const MessageLog: Component = () => {
             />
           </Show>
           <Show when={showEmptyState() && !!params.agentName && !setupCompleted()}>
-            <button class="btn btn--primary btn--sm" onClick={() => setSetupOpen(true)}>
+            <A
+              href={`/keys/${encodeURIComponent(decodeURIComponent(params.agentName!))}`}
+              class="btn btn--primary btn--sm"
+            >
               Connect a tool
-            </button>
+            </A>
           </Show>
         </div>
       </div>
@@ -967,13 +967,13 @@ const MessageLog: Component = () => {
                     }
                   >
                     <p>Set up your key and send a request. Every caller request shows up here.</p>
-                    <button
+                    <A
+                      href={`/keys/${encodeURIComponent(decodeURIComponent(params.agentName!))}`}
                       class="btn btn--primary btn--sm"
                       style="margin-top: var(--gap-md);"
-                      onClick={() => setSetupOpen(true)}
                     >
                       Connect a tool
-                    </button>
+                    </A>
                   </Show>
                   <div class="empty-state__img-wrapper">
                     <img
@@ -1089,15 +1089,6 @@ const MessageLog: Component = () => {
         </Show>
       </Show>
 
-      <Show when={!!params.agentName}>
-        <SetupModal
-          open={setupOpen()}
-          agentName={decodeURIComponent(params.agentName)}
-          agentPlatform={agentPlatform()}
-          agentCategory={agentCategory()}
-          onClose={() => setSetupOpen(false)}
-        />
-      </Show>
       <RequestDrawer
         messageId={selectedMessageId()}
         onClose={closeDrawer}

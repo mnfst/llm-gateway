@@ -19,10 +19,10 @@ import ErrorState from '../components/ErrorState.jsx';
 import MessageTable from '../components/MessageTable.jsx';
 import OverviewSkeleton from '../components/OverviewSkeleton.jsx';
 import Select from '../components/Select.jsx';
-import SetupModal from '../components/SetupModal.jsx';
+import ConnectToolBlock from '../components/ConnectToolBlock.jsx';
 import { type MessageRow } from '../components/message-table-types.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
-import { agentPlatform, agentCategory } from '../services/agent-platform-store.js';
+import { agentPlatform } from '../services/agent-platform-store.js';
 import { PROVIDERS } from '../services/providers.js';
 import { getOverview, getOverviewDetails } from '../services/api.js';
 import {
@@ -33,7 +33,6 @@ import {
   getPerProviderCostTimeseries,
 } from '../services/api/analytics.js';
 import { preloadModelDisplayNames } from '../services/model-display.js';
-import { isRecentlyCreated, isSetupPending, clearSetupPending } from '../services/recent-agents.js';
 import { analyticsPing } from '../services/sse.js';
 import {
   RANGE_STORAGE_KEY,
@@ -180,19 +179,9 @@ const Overview: Component = () => {
     if (view === 'cost') setCostChartRequested(true);
     setActiveViewRaw(view);
   };
-  // Open gate keys off a persistent "setup pending" flag (localStorage) so the
-  // modal reliably reopens after a page refresh until the user dismisses or
-  // completes it; `isRecentlyCreated` is an in-session OR that need not survive
-  // reloads. The completed/dismissed flags are the backstop against re-opening.
-  const [setupOpen, setSetupOpen] = createSignal(
-    (isSetupPending(decodeURIComponent(params.agentName)) ||
-      isRecentlyCreated(decodeURIComponent(params.agentName))) &&
-      !localStorage.getItem(`setup_completed_${params.agentName}`) &&
-      !localStorage.getItem(`setup_dismissed_${params.agentName}`),
-  );
-  const [setupCompleted, setSetupCompleted] = createSignal(
-    !!localStorage.getItem(`setup_completed_${params.agentName}`),
-  );
+  // The secret POST /agents answered, when the New key dialog just created it.
+  const newApiKey = () =>
+    (location.state as { newApiKey?: string } | undefined)?.newApiKey ?? undefined;
 
   // Never waits on billing/status: the plan-hint lock resolves the range
   // synchronously, so this fetches exactly once at the right range.
@@ -259,14 +248,6 @@ const Overview: Component = () => {
   createEffect(() => {
     if (isFreePlan() && PRO_RANGES.has(range())) {
       handleRangeChange('7d');
-      return;
-    }
-    if (
-      showEmptyState() &&
-      !setupCompleted() &&
-      !localStorage.getItem(`setup_dismissed_${params.agentName}`)
-    ) {
-      setSetupOpen(true);
     }
   });
 
@@ -506,13 +487,17 @@ const Overview: Component = () => {
               options={agentRangeOptions()}
             />
           </Show>
-          <Show when={showEmptyState() && !setupCompleted()}>
-            <button class="btn btn--primary btn--sm" onClick={() => setSetupOpen(true)}>
-              Connect a tool
-            </button>
-          </Show>
         </div>
       </div>
+
+      {/* While the key has sent no request, the way to connect a tool comes first. */}
+      <Show when={data()?.has_data === false && !scopeChanging()}>
+        <ConnectToolBlock
+          agentName={decodeURIComponent(params.agentName)}
+          {...(newApiKey() ? { apiKey: newApiKey() } : {})}
+          platform={agentPlatform()}
+        />
+      </Show>
 
       <Show
         when={
@@ -533,54 +518,29 @@ const Overview: Component = () => {
           fallback={<ErrorState error={overviewResult.error} onRetry={refetch} />}
         >
           <Show when={showEmptyState()}>
-            <Show
-              when={setupCompleted()}
-              fallback={
-                <div class="empty-state">
-                  <div class="empty-state__title">No activity yet</div>
-                  <p>Set up your key and send a message. Usage data shows up here.</p>
-                  <button
-                    class="btn btn--primary btn--sm"
-                    style="margin-top: var(--gap-md);"
-                    onClick={() => setSetupOpen(true)}
-                  >
-                    Connect a tool
-                  </button>
-                  <div class="empty-state__img-wrapper">
-                    <img
-                      src="/example-overview.svg"
-                      alt="Example dashboard overview showing cost and token charts"
-                      class="empty-state__img"
-                      loading="lazy"
-                    />
-                  </div>
-                </div>
-              }
-            >
-              <div class="empty-state">
-                <div class="empty-state__title">No activity yet</div>
-                <p>Connect a provider to start routing LLM calls.</p>
-                <button
-                  class="btn btn--primary btn--sm"
-                  style="margin-top: var(--gap-md);"
-                  onClick={() =>
-                    navigate(`/keys/${encodeURIComponent(params.agentName)}/routing`, {
-                      state: { openProviders: true },
-                    })
-                  }
-                >
-                  Connect provider
-                </button>
-                <div class="empty-state__img-wrapper">
-                  <img
-                    src="/example-overview.svg"
-                    alt="Example dashboard overview showing cost and token charts"
-                    class="empty-state__img"
-                    loading="lazy"
-                  />
-                </div>
+            <div class="empty-state">
+              <div class="empty-state__title">No activity yet</div>
+              <p>Connect a provider to start routing LLM calls.</p>
+              <button
+                class="btn btn--primary btn--sm"
+                style="margin-top: var(--gap-md);"
+                onClick={() =>
+                  navigate(`/keys/${encodeURIComponent(params.agentName)}/routing`, {
+                    state: { openProviders: true },
+                  })
+                }
+              >
+                Connect provider
+              </button>
+              <div class="empty-state__img-wrapper">
+                <img
+                  src="/example-overview.svg"
+                  alt="Example dashboard overview showing cost and token charts"
+                  class="empty-state__img"
+                  loading="lazy"
+                />
               </div>
-            </Show>
+            </div>
           </Show>
           <Show when={showDashboard()}>
             {(_summary) => {
@@ -697,29 +657,6 @@ const Overview: Component = () => {
           </Show>
         </Show>
       </Show>
-
-      <SetupModal
-        open={setupOpen()}
-        agentName={decodeURIComponent(params.agentName)}
-        apiKey={(location.state as { newApiKey?: string } | undefined)?.newApiKey ?? null}
-        agentPlatform={agentPlatform()}
-        agentCategory={agentCategory()}
-        onClose={() => {
-          localStorage.setItem(`setup_dismissed_${params.agentName}`, '1');
-          clearSetupPending(decodeURIComponent(params.agentName));
-          setSetupOpen(false);
-        }}
-        onDone={() => {
-          localStorage.setItem(`setup_completed_${params.agentName}`, '1');
-          clearSetupPending(decodeURIComponent(params.agentName));
-          setSetupCompleted(true);
-        }}
-        onGoToRouting={() => {
-          navigate(`/keys/${encodeURIComponent(params.agentName)}/routing`, {
-            state: { openProviders: true },
-          });
-        }}
-      />
     </div>
   );
 };

@@ -118,3 +118,44 @@ export function createAgent(params: CreateAgentParams) {
     body: JSON.stringify(params),
   });
 }
+
+/** The key ensure-default created, with its secret shown once, or none. */
+export type EnsureDefaultKeyResult =
+  | {
+      agent: {
+        id: string;
+        name: string;
+        display_name: string;
+        agent_category: null;
+        agent_platform: null;
+        labels: Labels;
+      };
+      apiKey: string;
+    }
+  | { agent: null };
+
+/**
+ * Give a new account its "default" key, once (C10). Answers the key with its
+ * secret when this call created it, and { agent: null } otherwise.
+ */
+export function ensureDefaultKey() {
+  return fetchMutate<EnsureDefaultKeyResult>('/agents/ensure-default', { method: 'POST' });
+}
+
+/** What one test request through a key answered. */
+export type TestRequestResult =
+  | {
+      agent: string;
+      ok: true;
+      served_model: string | null;
+      duration_ms: number;
+      reply: string;
+    }
+  | { agent: string; ok: false; error: string };
+
+/** Send one real request through the key and read the answer. */
+export function sendTestRequest(agentName: string) {
+  return fetchMutate<TestRequestResult>(`/agents/${encodeURIComponent(agentName)}/test-request`, {
+    method: 'POST',
+  });
+}

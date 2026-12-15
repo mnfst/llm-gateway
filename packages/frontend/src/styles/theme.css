@@ -21,6 +21,7 @@
 @import './action-menu.css';
 @import './feedback.css';
 @import './params-card.css';
+@import './connect-tool.css';
 
 /*
  * Route-scoped stylesheets are intentionally NOT imported here. They are

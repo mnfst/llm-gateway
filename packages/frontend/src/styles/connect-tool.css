@@ -1,0 +1,74 @@
+/* ── Connect a tool (Spec 01, S7) ───────────────────── */
+.connect-tool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+  padding: var(--gap-lg);
+  margin-bottom: var(--gap-lg);
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+.connect-tool__title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.connect-tool__desc {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+}
+
+.connect-tool__values {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+}
+
+.connect-tool__value .settings-card__key-row {
+  margin-top: 4px;
+}
+
+.connect-tool__value-label {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: hsl(var(--foreground));
+}
+
+.connect-tool__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+
+.connect-tool__select {
+  min-width: 200px;
+  height: 32px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  color: hsl(var(--foreground));
+  background: hsl(var(--background));
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+}
+
+.connect-tool__switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-sm);
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+}
+
+.connect-tool__steps {
+  min-width: 0;
+}

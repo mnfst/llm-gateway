@@ -16,6 +16,7 @@ import UpgradeSuccessModal from '../components/UpgradeSuccessModal.jsx';
 import { markPlanChosen } from '../services/plan-selection.js';
 import { authClient } from '../services/auth-client.js';
 import {
+  ensureDefaultKey,
   getAgents,
   getGlobalProviders,
   getGlobalProviderUsage,
@@ -65,7 +66,13 @@ import {
   type MessageColumnKey,
   type MessageRow,
 } from '../components/message-table-types.js';
-import { agentPing, analyticsPing, messagePing, routingPing } from '../services/sse.js';
+import {
+  agentPing,
+  analyticsPing,
+  messagePing,
+  refreshAgents,
+  routingPing,
+} from '../services/sse.js';
 import '../styles/overview.css';
 import '../styles/charts.css';
 import '../styles/analytics-overview.css';
@@ -197,9 +204,6 @@ const GlobalOverview: Component = () => {
   const closeUpgradeModal = () => {
     setUpgradeModalOpen(false);
     window.history.replaceState(null, '', '/overview');
-    if (hasNoAgents() && !sessionStorage.getItem(ONBOARDING_DISMISSED_KEY)) {
-      setAddAgentOpen(true);
-    }
   };
 
   preloadModelDisplayNames();
@@ -726,26 +730,24 @@ const GlobalOverview: Component = () => {
   const hasNoAgents = () => agents() !== undefined && agentList().length === 0;
   const hasNoProviders = () => providers() !== undefined && providerList().length === 0;
 
-  // Auto-open the Create Key modal for first-time users (once per session)
-  const ONBOARDING_DISMISSED_KEY = 'overview_onboarding_dismissed';
+  // The New key dialog opens on demand only. A first-time account gets its
+  // "default" key instead (C10): self-hosted admins land here straight from
+  // Setup, without the Welcome flow. ensure-default creates nothing for an
+  // account that has, or had, a key, so a deleted default key stays deleted.
   const [addAgentOpen, setAddAgentOpen] = createSignal(false);
-  const dismissAddAgent = () => {
-    setAddAgentOpen(false);
-    try {
-      sessionStorage.setItem(ONBOARDING_DISMISSED_KEY, '1');
-    } catch {
-      /* ignore */
-    }
-  };
+  let defaultKeyRequested = false;
   createEffect(
     on(
       () => hasNoAgents(),
       (empty) => {
-        if (empty && !sessionStorage.getItem(ONBOARDING_DISMISSED_KEY) && !upgradeModalOpen()) {
-          setAddAgentOpen(true);
-        }
+        if (!empty || defaultKeyRequested) return;
+        defaultKeyRequested = true;
+        void ensureDefaultKey()
+          .then((result) => {
+            if (result?.agent) refreshAgents();
+          })
+          .catch(() => undefined);
       },
-      { defer: true },
     ),
   );
 
@@ -754,7 +756,7 @@ const GlobalOverview: Component = () => {
       <Title>Overview | Manifest</Title>
 
       {/* Add Key Modal */}
-      <AddAgentModal open={addAgentOpen()} onClose={dismissAddAgent} />
+      <AddAgentModal open={addAgentOpen()} onClose={() => setAddAgentOpen(false)} />
       <UpgradeSuccessModal open={upgradeModalOpen()} onClose={closeUpgradeModal} />
 
       {/* ── 1. Page Header ──────────────────────────────────────────── */}

@@ -9,30 +9,33 @@ import {
 import { useNavigate } from '@solidjs/router';
 import AgentTypeSelect from './AgentTypeSelect.jsx';
 import LabelEditor, { type LabelEditorState } from './LabelEditor.jsx';
-import { createAgent, getGlobalProviders } from '../services/api.js';
+import { createAgent } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
-import { markAgentCreated, markSetupPending } from '../services/recent-agents.js';
+import { markAgentCreated } from '../services/recent-agents.js';
 import { checkIsSelfHosted } from '../services/setup-status.js';
 import { refreshAgents } from '../services/sse.js';
-import { type AgentCategory, type AgentPlatform, PLATFORMS_BY_CATEGORY } from 'manifest-shared';
+import {
+  PLATFORM_LABELS,
+  TOOL_LABEL_NAME,
+  withToolLabel,
+  type AgentCategory,
+  type AgentPlatform,
+} from 'manifest-shared';
 
 /**
  * "New key" modal extracted from Workspace so it can be reused by other
  * onboarding surfaces (e.g. an empty-state CTA or a deep-link).
  *
- * Onboarding navigation: a freshly created agent inherits access to every
- * connected provider, so Routing is the most useful first stop.
- * If the tenant has *no* providers yet, we additionally pass
- * `state.openProviders` so Routing opens the provider-connect flow immediately —
- * the new user's very next action is to connect their first provider.
+ * A key needs a name; its labels and its tool are optional. Picking a tool
+ * adds the label tool: <platform> and, when the name is empty, names the key
+ * after the tool. After creation the browser opens the key's page, whose
+ * Connect a tool block shows the address and the secret.
  */
 const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props) => {
   const navigate = useNavigate();
   const [name, setName] = createSignal('');
-  const [category, setCategory] = createSignal<AgentCategory | null>('personal');
-  const [platform, setPlatform] = createSignal<AgentPlatform | null>(
-    PLATFORMS_BY_CATEGORY['personal'][0] ?? null,
-  );
+  const [category, setCategory] = createSignal<AgentCategory | null>(null);
+  const [platform, setPlatform] = createSignal<AgentPlatform | null>(null);
   const [creating, setCreating] = createSignal(false);
   // Both default ON — explicit so create always sends a choice rather than
   // relying on the server-side inherit path (which is OFF for Autofix on
@@ -81,10 +84,17 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
     resetForm();
   };
 
-  const handleCategoryChange = (c: AgentCategory) => {
-    setCategory(c);
-    setPlatform(PLATFORMS_BY_CATEGORY[c][0] ?? null);
+  // Picking a tool names an unnamed key after it, and renames a key still
+  // named after the previous pick.
+  const handlePlatformChange = (next: AgentPlatform) => {
+    const previous = platform();
+    const current = name().trim();
+    if (!current || (previous && current === PLATFORM_LABELS[previous])) {
+      setName(PLATFORM_LABELS[next]);
+    }
+    setPlatform(next);
   };
+  const keyLabels = () => withToolLabel(labelState().labels, platform());
 
   /**
    * @param token attempt id from {@link beginAttempt}, re-checked after every await.
@@ -101,7 +111,7 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
         ...(platform() ? { agent_platform: platform()! } : {}),
         autofix_enabled: autofixChoice,
         record_messages: recordingEnabled(),
-        ...(Object.keys(labelState().labels).length > 0 ? { labels: labelState().labels } : {}),
+        ...(Object.keys(keyLabels()).length > 0 ? { labels: keyLabels() } : {}),
       });
       // Local creates do not wait for the asynchronous server-sent event. This
       // immediately reruns the sidebar's key-list resource with fresh data.
@@ -114,32 +124,8 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
       resetForm();
       const slug = result?.agent?.name ?? agentName;
       markAgentCreated(slug);
-      // Persistent flag so the setup modal reopens after a page refresh until
-      // the user dismisses or completes it (the in-memory mark above is dropped
-      // on reload / cleared by AgentGuard once the agent appears in the list).
-      markSetupPending(slug);
-
-      // Decide whether to nudge the user into connecting a provider. A brand-new
-      // tenant has nothing routed yet, so we open the provider flow on landing.
-      // A failed lookup must not block the redirect — fall back to "has none".
-      let hasProviders = false;
-      try {
-        const res = await getGlobalProviders();
-        hasProviders = (res?.providers?.length ?? 0) > 0;
-      } catch {
-        // Treat a failed providers lookup as "no providers" so onboarding still
-        // surfaces the connect flow rather than silently skipping it.
-      }
-
-      // A dismissal during the providers lookup must also skip the redirect.
-      if (isStale(token)) return;
-
-      // Land on Routing either way; the new agent's API key is surfaced there.
-      navigate(`/keys/${encodeURIComponent(slug)}/routing`, {
-        state: {
-          newApiKey: result?.apiKey,
-          ...(hasProviders ? {} : { openProviders: true }),
-        },
+      navigate(`/keys/${encodeURIComponent(slug)}`, {
+        state: { newApiKey: result?.apiKey },
       });
     } catch {
       // error toast already shown by fetchMutate
@@ -160,8 +146,8 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
 
   const resetForm = () => {
     setName('');
-    setCategory('personal');
-    setPlatform(PLATFORMS_BY_CATEGORY['personal'][0] ?? null);
+    setCategory(null);
+    setPlatform(null);
     setAutofixEnabled(true);
     setRecordingEnabled(true);
     setLabelState({ labels: {}, valid: true });
@@ -197,12 +183,12 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
 
           <div class="agent-type-select-row">
             <div>
-              <label class="modal-card__field-label">Type</label>
+              <label class="modal-card__field-label">Tool (optional)</label>
               <AgentTypeSelect
                 category={category()}
                 platform={platform()}
-                onCategoryChange={handleCategoryChange}
-                onPlatformChange={setPlatform}
+                onCategoryChange={setCategory}
+                onPlatformChange={handlePlatformChange}
                 disabled={creating()}
               />
             </div>
@@ -229,6 +215,11 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
               Optional. Group and filter spend by project, client, team or user.
             </p>
             <LabelEditor idPrefix="new-key-labels" onChange={setLabelState} disabled={creating()} />
+            <Show when={platform() && !Object.hasOwn(labelState().labels, TOOL_LABEL_NAME)}>
+              <p class="label-editor__hint" data-testid="new-key-tool-label">
+                The key also gets the label {TOOL_LABEL_NAME}: {platform()}.
+              </p>
+            </Show>
           </div>
 
           <div class="add-agent-toggles">
