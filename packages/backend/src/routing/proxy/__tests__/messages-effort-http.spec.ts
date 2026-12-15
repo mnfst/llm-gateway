@@ -71,6 +71,7 @@ describe('Messages effort on Chat upstreams (HTTP boundary)', () => {
     ['xai', 'high'],
     ['deepseek', 'high'],
     ['deepseek', 'max'],
+    ['ollama-cloud', 'low'],
   ])('forwards %s effort %s as reasoning_effort', async (provider, effort) => {
     await forward(provider, {
       messages: [{ role: 'user', content: 'hello' }],
