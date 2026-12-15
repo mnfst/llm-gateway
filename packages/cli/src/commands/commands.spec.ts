@@ -1356,6 +1356,68 @@ describe('provider commands', () => {
     });
   });
 
+  it('subscription connect only takes a credential flag for token subscriptions', async () => {
+    // Browser and device sign-ins store a refreshable OAuth session, never a
+    // pasted token, so a credential flag is refused instead of saved.
+    for (const provider of ['copilot', 'openai']) {
+      const { io, calls } = authedIo([], { TOKEN: 'some-token' });
+      expect(
+        await run(io, [
+          'provider',
+          'connect',
+          provider,
+          '--agent',
+          'a',
+          '--auth-type',
+          'subscription',
+          '--credential-env',
+          'TOKEN',
+        ]),
+      ).toBe(1);
+      expect(io.lastJson()).toMatchObject({ error: 'subscription_token_unsupported' });
+      expect(calls).toHaveLength(0);
+    }
+
+    // Other token subscriptions (pasted in the dashboard too) work the same way.
+    const { io, calls } = authedIo([{ status: 201, body: { id: 'p1' } }], { TOKEN: 'zai-key' });
+    expect(
+      await run(io, [
+        'provider',
+        'connect',
+        'zai',
+        '--agent',
+        'a',
+        '--auth-type',
+        'subscription',
+        '--credential-env',
+        'TOKEN',
+      ]),
+    ).toBe(0);
+    expect(JSON.parse(calls[0].body!)).toEqual({
+      provider: 'zai',
+      apiKey: 'zai-key',
+      authType: 'subscription',
+    });
+  });
+
+  it('subscription connect with an empty --credential-env fails as a credential error', async () => {
+    const { io, calls } = authedIo([]);
+    expect(
+      await run(io, [
+        'provider',
+        'connect',
+        'anthropic',
+        '--agent',
+        'a',
+        '--auth-type',
+        'subscription',
+        '--credential-env=',
+      ]),
+    ).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'credential_source_required' });
+    expect(calls).toHaveLength(0);
+  });
+
   it('provider connect never prompts when a credential flag signals scripting (pty-safe)', async () => {
     // Agents under a pty look interactive; an explicit --credential-env must
     // keep the run fully non-blocking.

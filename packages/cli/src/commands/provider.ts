@@ -321,12 +321,24 @@ export async function providerConnect(io: CliIo, argv: string[]): Promise<void> 
   // A subscription signs in through the browser, unless a credential flag
   // hands over a token the user already has (e.g. `claude setup-token`):
   // then it is stored like an API key, so scripts and agents can connect it.
+  // Only token subscriptions take one; OAuth sign-ins store a refreshable
+  // session that a pasted token cannot stand in for.
   const hasCredentialSource =
-    Boolean(args.booleans['credential-stdin']) || Boolean(args.strings['credential-env']);
+    Boolean(args.booleans['credential-stdin']) || args.strings['credential-env'] !== undefined;
   if (authType === 'subscription' && !hasCredentialSource) {
     const { client } = clientFromFlags(io, args);
     await subscriptionConnect(io, client, provider, agent, args.strings['region']);
     return;
+  }
+  if (
+    authType === 'subscription' &&
+    !PROVIDER_CATALOG.find((p) => p.id === provider)?.subscriptionToken
+  ) {
+    throw new CliError(
+      'subscription_token_unsupported',
+      `${provider} subscriptions sign in through the browser and do not take a token`,
+      'Drop --credential-env/--credential-stdin and run in a terminal, or use the dashboard',
+    );
   }
 
   // API-key providers and pasted subscription tokens need a credential;
