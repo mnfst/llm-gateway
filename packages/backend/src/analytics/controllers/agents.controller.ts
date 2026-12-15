@@ -171,6 +171,7 @@ export class AgentsController {
         labels: result.labels,
       },
       apiKey: result.apiKey,
+      ...(result.notice ? { notice: result.notice } : {}),
     };
   }
 
@@ -343,6 +344,7 @@ export class AgentsController {
         result['labels'] = saved.labels;
         result['allowed_labels'] = saved.allowed_labels;
       }
+      if (saved.notice) result['notice'] = saved.notice;
     }
 
     await this.invalidateAgentListCache(ctx.tenantId);

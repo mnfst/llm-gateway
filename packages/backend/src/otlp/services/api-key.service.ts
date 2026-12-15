@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { trimLabelValues, withToolLabel, type Labels } from 'manifest-shared';
+import { applyToolLabel, trimLabelValues, type Labels } from 'manifest-shared';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { randomBytes } from 'crypto';
@@ -59,13 +59,24 @@ export class ApiKeyGeneratorService {
     },
     /** Run inside the caller's transaction instead of opening one. */
     outerManager?: EntityManager,
-  ): Promise<{ tenantId: string; agentId: string; apiKey: string; labels: Labels }> {
+  ): Promise<{
+    tenantId: string;
+    agentId: string;
+    apiKey: string;
+    labels: Labels;
+    /** Set when the tool label was skipped because the key is full (LEAD-D22). */
+    notice: string | null;
+  }> {
     if (!params.tenantId && !params.ownerUserId) {
       throw new NotFoundException('No tenant available for agent onboarding');
     }
     // Picking a tool adds the label tool: <platform> (C11), unless the caller
-    // typed a tool label of its own.
-    const labels = withToolLabel(trimLabelValues(params.labels ?? {}), params.agentPlatform);
+    // typed a tool label of its own or the key already holds 10 labels: then
+    // the key keeps its tool without the label (LEAD-D22).
+    const { labels, notice } = applyToolLabel(
+      trimLabelValues(params.labels ?? {}),
+      params.agentPlatform,
+    );
     const countError = keyLabelsError(params.agentName, labels, {});
     if (countError) throw new BadRequestException(countError);
     const rawKey = this.generateKey();
@@ -127,7 +138,7 @@ export class ApiKeyGeneratorService {
         is_active: true,
       });
 
-      return { tenantId, agentId, apiKey: rawKey, labels };
+      return { tenantId, agentId, apiKey: rawKey, labels, notice };
     };
     return outerManager ? run(outerManager) : this.dataSource.transaction(run);
   }

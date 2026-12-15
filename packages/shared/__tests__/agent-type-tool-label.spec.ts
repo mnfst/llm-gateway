@@ -1,6 +1,8 @@
 import {
   AGENT_PLATFORMS,
   TOOL_LABEL_NAME,
+  applyToolLabel,
+  toolLabelSkippedNotice,
   categoryForPlatform,
   validateLabelValue,
   withToolLabel,
@@ -66,5 +68,40 @@ describe('categoryForPlatform', () => {
     for (const platform of AGENT_PLATFORMS) {
       expect(categoryForPlatform(platform)).not.toBeNull();
     }
+  });
+});
+
+describe('applyToolLabel (LEAD-D22)', () => {
+  const tenLabels = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`n${i}`, 'v']));
+
+  it('adds the tool label with no notice while the key has room', () => {
+    expect(applyToolLabel({ team: 'growth' }, 'hermes')).toEqual({
+      labels: { team: 'growth', tool: 'hermes' },
+      notice: null,
+    });
+  });
+
+  it('skips the label of an 11th tool and says so', () => {
+    const result = applyToolLabel(tenLabels, 'hermes');
+    expect(result.labels).toEqual(tenLabels);
+    expect(result.labels).not.toBe(tenLabels);
+    expect(result.notice).toBe(
+      'The key already holds 10 labels, so it does not get the label tool: hermes.',
+    );
+    expect(toolLabelSkippedNotice('codex')).toBe(
+      'The key already holds 10 labels, so it does not get the label tool: codex.',
+    );
+  });
+
+  it('moves a tool label on a full key, since that adds no label', () => {
+    const full = { ...Object.fromEntries(Object.entries(tenLabels).slice(0, 9)), tool: 'openclaw' };
+    expect(applyToolLabel(full, 'hermes', true)).toEqual({
+      labels: { ...full, tool: 'hermes' },
+      notice: null,
+    });
+  });
+
+  it('gives no notice without a platform', () => {
+    expect(applyToolLabel(tenLabels, undefined)).toEqual({ labels: tenLabels, notice: null });
   });
 });

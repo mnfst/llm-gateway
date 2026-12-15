@@ -245,6 +245,7 @@ describe('AgentLifecycleService', () => {
       expect(saved).toEqual({
         labels: { team: 'data', tool: 'openai-sdk' },
         allowed_labels: { project: ['demo'] },
+        notice: null,
       });
       expect(mockTransaction).toHaveBeenCalledTimes(1);
       expect(updateQb.set).toHaveBeenCalledWith({ name: 'bot-2', display_name: 'Bot 2' });
@@ -303,6 +304,7 @@ describe('AgentLifecycleService', () => {
       await expect(service.updateKey('tenant-1', 'bot-1', {})).resolves.toEqual({
         labels: agent.labels,
         allowed_labels: agent.allowed_labels,
+        notice: null,
       });
       expect(updateQb.execute).not.toHaveBeenCalled();
     });
@@ -351,6 +353,47 @@ describe('AgentLifecycleService', () => {
           labels: { tool: 'custom' },
         });
         expect(saved.labels).toEqual({ tool: 'custom' });
+      });
+
+      describe('on a key that already holds 10 labels (LEAD-D22)', () => {
+        const tenLabels = Object.fromEntries(
+          Array.from({ length: 10 }, (_, i) => [`name${i}`, `value${i}`]),
+        );
+        const notice =
+          'The key already holds 10 labels, so it does not get the label tool: hermes.';
+
+        it('keeps the tool and skips the label when only the platform is sent', async () => {
+          lockGetOne.mockResolvedValueOnce({
+            ...agent,
+            agent_platform: null,
+            labels: tenLabels,
+            allowed_labels: {},
+          });
+          const saved = await service.updateKey('tenant-1', 'bot-1', {
+            agent_category: 'personal',
+            agent_platform: 'hermes',
+          });
+          expect(saved).toEqual({ labels: tenLabels, allowed_labels: {}, notice });
+          expect(updateQb.set).toHaveBeenCalledWith({
+            agent_category: 'personal',
+            agent_platform: 'hermes',
+          });
+          expect(mockTenantLabelsUpsert).not.toHaveBeenCalled();
+        });
+
+        it('keeps the tool and skips the label when 10 labels are sent with it', async () => {
+          lockGetOne.mockResolvedValueOnce({ ...agent, agent_platform: null, allowed_labels: {} });
+          const saved = await service.updateKey('tenant-1', 'bot-1', {
+            agent_platform: 'hermes',
+            labels: tenLabels,
+          });
+          expect(saved.labels).toEqual(tenLabels);
+          expect(saved.notice).toBe(notice);
+          expect(updateQb.set).toHaveBeenCalledWith({
+            agent_platform: 'hermes',
+            labels: tenLabels,
+          });
+        });
       });
 
       it('refuses a tool the key restriction does not allow', async () => {

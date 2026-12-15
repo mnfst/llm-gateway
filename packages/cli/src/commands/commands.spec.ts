@@ -530,6 +530,40 @@ describe('agent commands', () => {
     expect(out.setup).toContain(`base URL: ${HOST}/v1`);
   });
 
+  it('agent create and update say when a full key skips its tool label (LEAD-D22)', async () => {
+    const notice = 'The key already holds 10 labels, so it does not get the label tool: codex.';
+    const { io } = authedIo([
+      { status: 201, body: { agent: { name: 'x' }, apiKey: 'mnfst_abcdefghijkl', notice } },
+      { status: 200, body: { agent_platform: 'codex', notice } },
+    ]);
+    expect(await run(io, ['agent', 'create', '--name', 'x', '--platform', 'codex'])).toBe(0);
+    expect(io.lastJson()).toMatchObject({ notice });
+    expect(await run(io, ['agent', 'update', 'x', '--platform', 'codex'])).toBe(0);
+    expect(io.lastJson()).toEqual({ agent_platform: 'codex', notice });
+    expect(io.errLines.filter((line) => line === notice)).toHaveLength(2);
+  });
+
+  it('agent create --key-file keeps the notice of a full key', async () => {
+    const notice = 'The key already holds 10 labels, so it does not get the label tool: codex.';
+    const keyFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mnfst-notice-')), 'k.key');
+    const { io } = authedIo([
+      { status: 201, body: { agent: { name: 'x' }, apiKey: 'mnfst_abcdefghijkl', notice } },
+    ]);
+    expect(
+      await run(io, [
+        'agent',
+        'create',
+        '--name',
+        'x',
+        '--platform',
+        'codex',
+        '--key-file',
+        keyFile,
+      ]),
+    ).toBe(0);
+    expect(io.lastJson()).toMatchObject({ notice, keyFile });
+  });
+
   it('agent create --label sends the labels (S3-UT7)', async () => {
     const { io, calls } = authedIo([
       {

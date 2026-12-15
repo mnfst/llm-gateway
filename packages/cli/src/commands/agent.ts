@@ -153,6 +153,17 @@ function stripSparklines(result: unknown): unknown {
   };
 }
 
+/**
+ * A key full of labels keeps its tool without the label tool: <platform>
+ * (LEAD-D22). The API says so in `notice`: the CLI repeats it on stderr, so a
+ * person sees it, and keeps it in the JSON for scripts.
+ */
+function sayNotice(io: CliIo, notice: string | undefined): { notice?: string } {
+  if (!notice) return {};
+  io.stderr(notice);
+  return { notice };
+}
+
 export async function agentCreate(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, {
     strings: ['url', 'name', 'key-file', 'category', 'platform'],
@@ -172,7 +183,7 @@ export async function agentCreate(io: CliIo, argv: string[]): Promise<void> {
     : null;
   const { client, target } = clientFromFlags(io, args);
 
-  let result: { agent: unknown; apiKey: string };
+  let result: { agent: unknown; apiKey: string; notice?: string };
   try {
     result = (await client.request('POST', '/agents', {
       body: {
@@ -181,7 +192,7 @@ export async function agentCreate(io: CliIo, argv: string[]): Promise<void> {
         ...(category ? { agent_category: category } : {}),
         ...(Object.keys(labels).length > 0 ? { labels } : {}),
       },
-    })) as { agent: unknown; apiKey: string };
+    })) as { agent: unknown; apiKey: string; notice?: string };
   } catch (error) {
     // --if-absent makes create re-runnable: an existing agent is success,
     // resolved to the same output shape (key from keystore/server recovery).
@@ -215,13 +226,21 @@ export async function agentCreate(io: CliIo, argv: string[]): Promise<void> {
   // The keystore is the CLI's memory of the key — ALWAYS refresh it, or
   // run/key-show would keep serving a stale credential after this mutation.
   const keyPath = saveAgentKey(io.env, target.origin, slugifyAgentName(name), result.apiKey);
+  const notice = sayNotice(io, result.notice);
   if (keyFile) {
     writeKeyFile(keyFile, result.apiKey);
-    printJson(io, { agent: result.agent, keyPrefix: keyPrefixOf(result.apiKey), keyFile, keyPath });
+    printJson(io, {
+      agent: result.agent,
+      ...notice,
+      keyPrefix: keyPrefixOf(result.apiKey),
+      keyFile,
+      keyPath,
+    });
     return;
   }
   printJson(io, {
     agent: result.agent,
+    ...notice,
     keyPrefix: keyPrefixOf(result.apiKey),
     keyPath,
     setup: renderSetup(
@@ -289,7 +308,10 @@ export async function agentUpdate(io: CliIo, argv: string[]): Promise<void> {
       body['allowed_labels'] = { ...(current.agent.allowed_labels ?? {}), ...allowLabels };
     }
   }
-  const result = await client.request('PATCH', `/agents/${encodeURIComponent(name)}`, { body });
+  const result = (await client.request('PATCH', `/agents/${encodeURIComponent(name)}`, {
+    body,
+  })) as { notice?: string };
+  sayNotice(io, result.notice);
   // A rename must MOVE the cached key. Leaving it under the old name would let
   // a later agent that reuses that name inherit this agent's key from cache.
   if (typeof body['name'] === 'string') {

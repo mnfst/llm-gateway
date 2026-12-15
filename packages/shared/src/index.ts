@@ -11,6 +11,8 @@ export {
   PLATFORM_API_SURFACES,
   TOOL_LABEL_NAME,
   withToolLabel,
+  applyToolLabel,
+  toolLabelSkippedNotice,
   categoryForPlatform,
 } from './agent-type';
 export type { AgentCategory, AgentPlatform, ApiSurface } from './agent-type';

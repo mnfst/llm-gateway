@@ -388,6 +388,7 @@ describe('ApiKeyGeneratorService', () => {
         labels: { team: 'growth' },
       });
       expect(result.labels).toEqual({ team: 'growth', tool: 'claude-code' });
+      expect(result.notice).toBeNull();
       expect(mockAgentInsert).toHaveBeenCalledWith(
         expect.objectContaining({ labels: { team: 'growth', tool: 'claude-code' } }),
       );
@@ -403,9 +404,30 @@ describe('ApiKeyGeneratorService', () => {
       expect(result.labels).toEqual({ tool: 'my-cli' });
     });
 
-    it('refuses a tool label that would make an 11th label, before any write', async () => {
+    // LEAD-D22 replaces the former 400 "would hold 11 labels": the key keeps
+    // its tool and skips the label, as migration 1803700000000 does.
+    it('keeps the tool and skips its label on a key that already holds 10 labels', async () => {
+      mockTenantFindOne.mockResolvedValue(null);
       const labels = Object.fromEntries(
         Array.from({ length: 10 }, (_, i) => [`name${i}`, `value${i}`]),
+      );
+      const result = await service.onboardAgent({
+        ...defaultParams,
+        agentPlatform: 'hermes',
+        labels,
+      });
+      expect(result.labels).toEqual(labels);
+      expect(result.notice).toBe(
+        'The key already holds 10 labels, so it does not get the label tool: hermes.',
+      );
+      expect(mockAgentInsert).toHaveBeenCalledWith(
+        expect.objectContaining({ agent_platform: 'hermes', labels }),
+      );
+    });
+
+    it('still refuses 11 labels the caller sent, before any write', async () => {
+      const labels = Object.fromEntries(
+        Array.from({ length: 11 }, (_, i) => [`name${i}`, `value${i}`]),
       );
       await expect(
         service.onboardAgent({ ...defaultParams, agentPlatform: 'hermes', labels }),

@@ -201,6 +201,7 @@ export function registerAgentTools(
               labels: created.labels,
             },
             apiKey: created.apiKey,
+            ...(created.notice ? { notice: created.notice } : {}),
           };
         })(),
       ),
@@ -256,6 +257,7 @@ export function registerAgentTools(
               output['labels'] = saved.labels;
               output['allowed_labels'] = saved.allowed_labels;
             }
+            if (saved.notice) output['notice'] = saved.notice;
           }
           await invalidate(operator.tenantId);
           deps.eventBus.emit(operator.tenantId, 'agent', operator.userId);

@@ -88,9 +88,7 @@ describe('POST /api/v1/agents/ensure-default', () => {
   it('S7-M2: ten parallel calls for one new user create exactly one key', async () => {
     const userId = `s7-user-${randomUUID()}`;
     const answers = await Promise.all(
-      Array.from({ length: 10 }, () =>
-        asUser(api().post('/api/v1/agents/ensure-default'), userId),
-      ),
+      Array.from({ length: 10 }, () => asUser(api().post('/api/v1/agents/ensure-default'), userId)),
     );
     expect(answers.map((a) => a.status)).toEqual(Array(10).fill(201));
     expect(answers.filter((a) => a.body.agent !== null)).toHaveLength(1);
@@ -128,5 +126,38 @@ describe('POST /api/v1/agents/:agentName/test-request', () => {
     expect(res.body.agent).toBe('default');
     expect(typeof res.body.ok).toBe('boolean');
     await asUser(api().post('/api/v1/agents/nope/test-request'), userId).expect(404);
+  });
+});
+
+describe('a tool on a key that already holds 10 labels (LEAD-D22)', () => {
+  const tenLabels = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`n${i}`, `v${i}`]));
+  const notice = (platform: string) =>
+    `The key already holds 10 labels, so it does not get the label tool: ${platform}.`;
+
+  it('keeps the tool without the label on create and on update, and says so', async () => {
+    const userId = `s7-user-${randomUUID()}`;
+    const created = await asUser(api().post('/api/v1/agents'), userId)
+      .send({ name: 'full-key', agent_platform: 'hermes', labels: tenLabels })
+      .expect(201);
+    expect(created.body.notice).toBe(notice('hermes'));
+    expect(created.body.agent).toMatchObject({ agent_platform: 'hermes', labels: tenLabels });
+
+    const updated = await asUser(api().patch('/api/v1/agents/full-key'), userId)
+      .send({ agent_platform: 'codex', agent_category: 'coding' })
+      .expect(200);
+    expect(updated.body).toMatchObject({ agent_platform: 'codex', notice: notice('codex') });
+    expect(updated.body.labels).toEqual(tenLabels);
+
+    const [agent] = await ds.query(
+      `SELECT a.agent_platform, a.agent_category, a.labels FROM agents a
+       JOIN tenants t ON t.id = a.tenant_id WHERE t.owner_user_id = $1 AND a.name = 'full-key'`,
+      [userId],
+    );
+    expect(agent).toEqual({ agent_platform: 'codex', agent_category: 'coding', labels: tenLabels });
+
+    // 11 labels the caller sent are still refused.
+    await asUser(api().patch('/api/v1/agents/full-key'), userId)
+      .send({ labels: { ...tenLabels, n10: 'v10' } })
+      .expect(400);
   });
 });

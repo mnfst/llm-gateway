@@ -509,6 +509,29 @@ describe('AgentsController', () => {
       expect.objectContaining({ labels: { team: ' growth ' } }),
     );
     expect(result.agent.labels).toEqual({ team: 'growth' });
+    expect(result).not.toHaveProperty('notice');
+  });
+
+  it('says so when the key is too full for its tool label (LEAD-D22)', async () => {
+    const notice = 'The key already holds 10 labels, so it does not get the label tool: hermes.';
+    mockOnboardAgent.mockResolvedValueOnce({
+      tenantId: 'tenant-123',
+      agentId: 'new-agent-id',
+      apiKey: 'mnfst_new_agent_key',
+      labels: { team: 'growth' },
+      notice,
+    });
+    const created = await controller.createAgent(
+      ctx as never,
+      { name: 'Full', agent_platform: 'hermes' } as never,
+    );
+    expect(created).toMatchObject({ agent: { agent_platform: 'hermes' }, notice });
+
+    mockUpdateKey.mockResolvedValueOnce({ labels: { team: 'growth' }, allowed_labels: {}, notice });
+    const updated = await controller.updateAgent(ctx as never, 'bot-1', {
+      agent_platform: 'hermes',
+    } as never);
+    expect(updated).toMatchObject({ agent_platform: 'hermes', notice });
   });
 
   it('passes category/platform to updateKey on PATCH', async () => {

@@ -14,7 +14,7 @@ import {
   trimLabelValues,
   validateAllowedLabels,
   validateLabels,
-  withToolLabel,
+  applyToolLabel,
   type AllowedLabels,
   type Labels,
 } from 'manifest-shared';
@@ -169,7 +169,8 @@ export class AgentLifecycleService {
     agentName: string,
     fields: { labels?: Labels; allowed_labels?: AllowedLabels },
   ): Promise<{ labels: Labels; allowed_labels: AllowedLabels }> {
-    return this.updateKey(tenantId, agentName, fields);
+    const { labels, allowed_labels } = await this.updateKey(tenantId, agentName, fields);
+    return { labels, allowed_labels };
   }
 
   /**
@@ -183,7 +184,7 @@ export class AgentLifecycleService {
     tenantId: string | null,
     agentName: string,
     changes: KeyChanges,
-  ): Promise<{ labels: Labels; allowed_labels: AllowedLabels }> {
+  ): Promise<{ labels: Labels; allowed_labels: AllowedLabels; notice: string | null }> {
     if (!tenantId) throw new NotFoundException(`Agent "${agentName}" not found`);
     return this.dataSource.transaction(async (manager) => {
       const agent = await manager
@@ -207,7 +208,12 @@ export class AgentLifecycleService {
           fieldError('allowed_labels', validateAllowedLabels(changes.allowed_labels)));
       if (shapeError) throw new BadRequestException(shapeError);
       const sentLabels = labelsSent ? trimLabelValues(changes.labels!) : (agent.labels ?? {});
-      const labels = this.labelsForTool(agent, sentLabels, labelsSent, changes.agent_platform);
+      const { labels, notice } = this.labelsForTool(
+        agent,
+        sentLabels,
+        labelsSent,
+        changes.agent_platform,
+      );
       const labelsChanged = labelsSent || !sameLabels(labels, agent.labels ?? {});
       const allowed = allowedSent
         ? trimAllowedLabelValues(changes.allowed_labels!)
@@ -241,7 +247,7 @@ export class AgentLifecycleService {
           .execute();
       }
       if (labelsChanged) await this.tenantLabels.upsert(agent.tenant_id, labels, manager);
-      return { labels, allowed_labels: allowed };
+      return { labels, allowed_labels: allowed, notice };
     });
   }
 
@@ -249,17 +255,18 @@ export class AgentLifecycleService {
    * Picking a tool writes the label tool: <platform> (C11). Labels sent in the
    * same request keep the tool they name. Otherwise a new tool moves the label
    * to it, and the same tool only adds the label when the key has none, so a
-   * tool value the user typed by hand stays.
+   * tool value the user typed by hand stays. A key that already holds 10
+   * labels keeps the tool without the label, with a notice (LEAD-D22).
    */
   private labelsForTool(
     agent: Agent,
     labels: Labels,
     labelsSent: boolean,
     platform: string | undefined,
-  ): Labels {
-    if (!platform) return labels;
-    if (labelsSent) return withToolLabel(labels, platform);
-    return withToolLabel(labels, platform, platform !== agent.agent_platform);
+  ): { labels: Labels; notice: string | null } {
+    if (!platform) return { labels, notice: null };
+    if (labelsSent) return applyToolLabel(labels, platform);
+    return applyToolLabel(labels, platform, platform !== agent.agent_platform);
   }
 
   async deleteAgent(tenantId: string | null, agentName: string): Promise<void> {

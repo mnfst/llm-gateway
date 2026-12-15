@@ -286,6 +286,35 @@ describe('MCP tools', () => {
         autofix_enabled: true,
       });
       expect(data).toMatchObject({ agent: { name: 'my-agent' }, apiKey: 'k' });
+      expect(data).not.toHaveProperty('notice');
+    });
+
+    it('passes on the notice of a key too full for its tool label (LEAD-D22)', async () => {
+      const notice = 'The key already holds 10 labels, so it does not get the label tool: codex.';
+      const deps = makeDeps();
+      (deps.apiKeys.onboardAgent as jest.Mock).mockResolvedValueOnce({
+        tenantId: TENANT,
+        agentId: 'agent-1',
+        apiKey: 'k',
+        labels: { team: 'growth' },
+        notice,
+      });
+      (deps.lifecycle.updateKey as jest.Mock).mockResolvedValueOnce({
+        labels: { team: 'growth' },
+        allowed_labels: {},
+        notice,
+      });
+      const tools = registerAll(deps);
+      const created = await call(tools, 'manifest_agent_create', {
+        name: 'Full',
+        agent_platform: 'codex',
+      });
+      expect(created.data).toMatchObject({ agent: { agent_platform: 'codex' }, notice });
+      const updated = await call(tools, 'manifest_agent_update', {
+        agent: 'demo',
+        agent_platform: 'codex',
+      });
+      expect(updated.data).toEqual({ updated: 'demo', notice });
     });
 
     it('rejects a reserved name and an empty slug', async () => {

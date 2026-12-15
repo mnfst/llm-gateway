@@ -1,3 +1,5 @@
+import { MAX_LABELS_PER_KEY } from './labels';
+
 export const AGENT_CATEGORIES = ['personal', 'automation', 'app', 'coding'] as const;
 export type AgentCategory = (typeof AGENT_CATEGORIES)[number];
 
@@ -133,6 +135,29 @@ export function withToolLabel(
   if (!platform) return { ...labels };
   if (!replace && Object.hasOwn(labels, TOOL_LABEL_NAME)) return { ...labels };
   return { ...labels, [TOOL_LABEL_NAME]: platform };
+}
+
+/** The sentence a key gets when its tool label would be an 11th label (LEAD-D22). */
+export function toolLabelSkippedNotice(platform: string): string {
+  return `The key already holds ${MAX_LABELS_PER_KEY} labels, so it does not get the label tool: ${platform}.`;
+}
+
+/**
+ * {@link withToolLabel}, except that a key already full of labels keeps its
+ * tool without the label (LEAD-D22, as migration 1803700000000 does). The
+ * notice says so in one sentence, and is null when nothing was skipped.
+ */
+export function applyToolLabel(
+  labels: Readonly<Record<string, string>>,
+  platform: string | null | undefined,
+  replace = false,
+): { labels: Record<string, string>; notice: string | null } {
+  const next = withToolLabel(labels, platform, replace);
+  const added = !Object.hasOwn(labels, TOOL_LABEL_NAME) && Object.hasOwn(next, TOOL_LABEL_NAME);
+  if (added && Object.keys(labels).length >= MAX_LABELS_PER_KEY) {
+    return { labels: { ...labels }, notice: toolLabelSkippedNotice(platform as string) };
+  }
+  return { labels: next, notice: null };
 }
 
 /**
