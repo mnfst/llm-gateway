@@ -2036,14 +2036,6 @@
         "limits.css"
       ]
     },
-    "limits-routing-cta": {
-      "classes": [
-        "limits-routing-cta"
-      ],
-      "files": [
-        "limits.css"
-      ]
-    },
     "limits-warning-banner": {
       "classes": [
         "limits-warning-banner"
@@ -5317,8 +5309,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 334,
-    "classes": 1754,
+    "blocks": 333,
+    "classes": 1753,
     "canonicalRules": 47,
     "ghostRules": 47
   }

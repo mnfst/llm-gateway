@@ -164,26 +164,19 @@ describe("Limits page", () => {
     });
   });
 
-  it("shows Connect-provider CTA banner when no provider is active", async () => {
-    mockRoutingStatus = { enabled: false };
+  // S6-D13: a block limit works without a connected provider (the limit check
+  // runs before routing), and the form offers Block in every case, so the page
+  // carries no "Connect a provider to set hard limits" banner in either state.
+  it.each([false, true])("shows no provider banner when routing enabled is %s", async (enabled) => {
+    mockRoutingStatus = { enabled };
 
     const { container } = render(() => <Limits />);
 
     await vi.waitFor(() => {
-      expect(container.textContent).toContain("Connect a provider to set hard limits");
-      expect(container.textContent).not.toContain("Enable routing to set hard limits");
+      expect(container.textContent).toContain("Create rule");
     });
-  });
-
-  it("hides the CTA banner when a provider is already active", async () => {
-    mockRoutingStatus = { enabled: true };
-
-    const { container } = render(() => <Limits />);
-
-    await vi.waitFor(() => {
-      expect(container.textContent).not.toContain("Connect a provider to set hard limits");
-      expect(container.textContent).not.toContain("Enable routing to set hard limits");
-    });
+    expect(container.textContent).not.toContain("Connect a provider to set hard limits");
+    expect(container.textContent).not.toContain("only hard limits require one");
   });
 
   it("shows cloud email info", async () => {

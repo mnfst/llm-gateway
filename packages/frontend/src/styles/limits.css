@@ -171,32 +171,6 @@
   color: hsl(var(--destructive));
 }
 
-/* ── Routing CTA ─────────────────────────────────── */
-.limits-routing-cta {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-bottom: var(--gap-lg);
-  padding: 12px 16px;
-  background: hsl(var(--chart-1) / 0.06);
-  border: 1px solid hsl(var(--chart-1) / 0.18);
-  border-radius: var(--radius);
-  font-size: var(--font-size-sm);
-  color: hsl(var(--foreground));
-  line-height: 1.5;
-}
-
-.limits-routing-cta svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-  color: hsl(var(--chart-1));
-}
-
-.limits-routing-cta p {
-  margin: 4px 0 0;
-  color: hsl(var(--muted-foreground));
-}
-
 /* ── Disabled panel (no provider) ───────────────── */
 .panel--disabled {
   opacity: 0.5;

@@ -23,7 +23,6 @@ import {
   deleteNotificationRule,
   getEmailProvider,
   removeEmailProvider,
-  getRoutingStatus,
   type NotificationRule,
 } from '../services/api.js';
 
@@ -39,7 +38,6 @@ const Limits: Component = () => {
     () => agentName(),
     (name) => getNotificationLogs(name),
   );
-  const [routingStatus] = createResource(() => agentName(), getRoutingStatus);
   const [isSelfHosted] = createResource(checkIsSelfHosted);
   const [emailConfigured] = createResource(checkEmailConfigured);
   // Only fetch the provider config on self-hosted: cloud never renders it.
@@ -63,7 +61,6 @@ const Limits: Component = () => {
   const [deleteConfirmed, setDeleteConfirmed] = createSignal(false);
   const [deleting, setDeleting] = createSignal(false);
 
-  const routingEnabled = () => routingStatus()?.enabled ?? false;
   // Cloud always has a sender. Self-hosted has one when the operator saved a
   // provider in the dashboard or set the EMAIL_* environment variables.
   const hasProvider = () =>
@@ -230,33 +227,6 @@ const Limits: Component = () => {
             One or more hard limits triggered. New proxy requests for this key will be blocked until
             the usage resets in the next period.
           </span>
-        </div>
-      </Show>
-
-      <Show when={routingStatus() && !routingEnabled()}>
-        <div class="limits-routing-cta">
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <line x1="12" y1="16" x2="12" y2="12" />
-            <line x1="12" y1="8" x2="12.01" y2="8" />
-          </svg>
-          <div>
-            <strong>Connect a provider to set hard limits</strong>
-            <p>
-              Hard limits automatically block proxy requests when usage exceeds a threshold. Email
-              alerts work without a connected provider &mdash; only hard limits require one.
-            </p>
-          </div>
         </div>
       </Show>
 
