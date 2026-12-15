@@ -847,3 +847,38 @@ describe('GlobalOverview default key (C10)', () => {
     expect(apiMocks.ensureDefaultKey).not.toHaveBeenCalled();
   });
 });
+
+describe('GlobalOverview with keys and no provider', () => {
+  it('names the only key and links to it', async () => {
+    apiMocks.getAgents.mockResolvedValue({
+      agents: [{ ...agentsResponse.agents[0], agent_name: 'default', display_name: 'default' }],
+    });
+    apiMocks.getGlobalProviders.mockResolvedValue({ providers: [] });
+    const { findByTestId } = render(() => <GlobalOverview />);
+    const line = await findByTestId('only-key');
+    expect(line.textContent).toBe('Your key default is ready.');
+    expect(line.querySelector('a')!.getAttribute('href')).toBe('/keys/default');
+  });
+
+  it('falls back to the key slug and names nothing with several keys', async () => {
+    apiMocks.getAgents.mockResolvedValue({
+      agents: [{ ...agentsResponse.agents[0], agent_name: 'my key', display_name: '' }],
+    });
+    apiMocks.getGlobalProviders.mockResolvedValue({ providers: [] });
+    const first = render(() => <GlobalOverview />);
+    const line = await first.findByTestId('only-key');
+    expect(line.textContent).toBe('Your key my key is ready.');
+    expect(line.querySelector('a')!.getAttribute('href')).toBe('/keys/my%20key');
+    cleanup();
+
+    apiMocks.getAgents.mockResolvedValue({
+      agents: [
+        agentsResponse.agents[0],
+        { ...agentsResponse.agents[0], agent_name: 'other', display_name: 'Other' },
+      ],
+    });
+    const second = render(() => <GlobalOverview />);
+    await second.findByText('No providers connected');
+    expect(second.queryByTestId('only-key')).toBeNull();
+  });
+});

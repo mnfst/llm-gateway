@@ -822,6 +822,22 @@ const GlobalOverview: Component = () => {
           <div style="font-size: var(--font-size-base); font-weight: 600; color: hsl(var(--foreground));">
             No providers connected
           </div>
+          {/* A first-time account has its one default key: name it, so the
+              user sees where its secret and the Connect a tool block are. */}
+          <Show when={agentList().length === 1 ? agentList()[0] : undefined}>
+            {(onlyKey) => (
+              <div
+                style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground));"
+                data-testid="only-key"
+              >
+                Your key{' '}
+                <A href={`/keys/${encodeURIComponent(onlyKey().agent_name)}`}>
+                  {onlyKey().display_name || onlyKey().agent_name}
+                </A>{' '}
+                is ready.
+              </div>
+            )}
+          </Show>
           <div style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); margin-bottom: 8px;">
             Connect a model provider to start routing your keys' LLM calls.
           </div>
