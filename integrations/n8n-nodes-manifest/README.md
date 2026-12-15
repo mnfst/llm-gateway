@@ -1,12 +1,12 @@
 # n8n-nodes-manifest
 
-Use [Manifest](https://manifest.build) from n8n workflows. Manifest routes requests through the right AI model behind one OpenAI-compatible API.
+Use [Manifest](https://manifest.build) from n8n workflows. Manifest is an open-source LLM gateway: it connects your API keys, subscriptions and local models to one OpenAI-compatible endpoint, with routing, fallbacks and Autofix.
 
 This package ships two nodes:
 
 ## Manifest Chat Model (recommended)
 
-A language-model sub-node built on [`@n8n/ai-node-sdk`](https://github.com/n8n-io/n8n/tree/master/packages/%40n8n/ai-node-sdk). Connect it to the **AI Agent** or **Basic LLM Chain** node exactly like the OpenAI Chat Model node — Manifest sits between your agent and the providers and routes each request to the cheapest capable model.
+A language-model sub-node built on [`@n8n/ai-node-sdk`](https://github.com/n8n-io/n8n/tree/master/packages/%40n8n/ai-node-sdk). Connect it to the **AI Agent** or **Basic LLM Chain** node exactly like the OpenAI Chat Model node — Manifest sits between your agent and the providers and routes each request to the model you configured, with fallbacks.
 
 - Model list is loaded from your Manifest instance; the default `auto` lets Manifest route every request.
 - Supports streaming, tool calling, and (optionally) the OpenAI Responses API.

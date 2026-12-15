@@ -65,7 +65,7 @@ FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:675c532423b908f9e56f9d60
 WORKDIR /app
 
 LABEL org.opencontainers.image.title="Manifest" \
-      org.opencontainers.image.description="Open-source AI model router. Plug your agents into any provider and send each query to the right model." \
+      org.opencontainers.image.description="Open-source LLM gateway for AI agents and apps. Connect your providers to one OpenAI-compatible endpoint." \
       org.opencontainers.image.url="https://manifest.build" \
       org.opencontainers.image.documentation="https://manifest.build/llm-gateway/docs/introduction/" \
       org.opencontainers.image.source="https://github.com/mnfst/llm-gateway" \

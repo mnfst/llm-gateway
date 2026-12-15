@@ -1,6 +1,6 @@
 name: Manifest
 description:
-  Manifest is an open-source model router for AI agents and apps. Connect
+  Manifest is an open-source LLM gateway for AI agents and apps. Connect
   OpenAI-compatible clients to one endpoint, route requests across your own
   provider API keys, subscriptions, local models, and custom providers, and keep
   usage data in your own infrastructure.
