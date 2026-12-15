@@ -315,7 +315,8 @@ export async function providerConnect(io: CliIo, argv: string[]): Promise<void> 
     maxPositionals: 1,
   });
   const provider = providerFromArgs(args);
-  const agent = await resolveDiscoveryAgent(io, args);
+  // Validate the auth choice before resolving an agent: without --agent that
+  // lookup is a network call, and its errors would hide these.
   const authType = resolveAuthType(args, provider);
 
   // A subscription signs in through the browser, unless a credential flag
@@ -325,13 +326,9 @@ export async function providerConnect(io: CliIo, argv: string[]): Promise<void> 
   // session that a pasted token cannot stand in for.
   const hasCredentialSource =
     Boolean(args.booleans['credential-stdin']) || args.strings['credential-env'] !== undefined;
-  if (authType === 'subscription' && !hasCredentialSource) {
-    const { client } = clientFromFlags(io, args);
-    await subscriptionConnect(io, client, provider, agent, args.strings['region']);
-    return;
-  }
   if (
     authType === 'subscription' &&
+    hasCredentialSource &&
     !PROVIDER_CATALOG.find((p) => p.id === provider)?.subscriptionToken
   ) {
     throw new CliError(
@@ -339,6 +336,13 @@ export async function providerConnect(io: CliIo, argv: string[]): Promise<void> 
       `${provider} subscriptions sign in through the browser and do not take a token`,
       'Drop --credential-env/--credential-stdin and run in a terminal, or use the dashboard',
     );
+  }
+
+  const agent = await resolveDiscoveryAgent(io, args);
+  if (authType === 'subscription' && !hasCredentialSource) {
+    const { client } = clientFromFlags(io, args);
+    await subscriptionConnect(io, client, provider, agent, args.strings['region']);
+    return;
   }
 
   // API-key providers and pasted subscription tokens need a credential;

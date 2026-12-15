@@ -1418,6 +1418,41 @@ describe('provider commands', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('provider connect rejects a bad auth choice before looking up an agent', async () => {
+    // Without --agent the CLI would list agents first; a request that can
+    // never succeed must fail on its own error, not on the agent lookup.
+    const noAgents = { status: 200, body: { agents: [] } };
+    const tokenToOauth = authedIo([noAgents], { TOKEN: 'some-token' });
+    expect(
+      await run(tokenToOauth.io, [
+        'provider',
+        'connect',
+        'copilot',
+        '--auth-type',
+        'subscription',
+        '--credential-env',
+        'TOKEN',
+      ]),
+    ).toBe(1);
+    expect(tokenToOauth.io.lastJson()).toMatchObject({ error: 'subscription_token_unsupported' });
+    expect(tokenToOauth.calls).toHaveLength(0);
+
+    const badAuthType = authedIo([noAgents], { K: 'k' });
+    expect(
+      await run(badAuthType.io, [
+        'provider',
+        'connect',
+        'openrouter',
+        '--auth-type',
+        'local',
+        '--credential-env',
+        'K',
+      ]),
+    ).toBe(1);
+    expect(badAuthType.io.lastJson()).toMatchObject({ error: 'invalid_auth_type' });
+    expect(badAuthType.calls).toHaveLength(0);
+  });
+
   it('provider connect never prompts when a credential flag signals scripting (pty-safe)', async () => {
     // Agents under a pty look interactive; an explicit --credential-env must
     // keep the run fully non-blocking.
