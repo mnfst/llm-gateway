@@ -29,6 +29,7 @@ interface PricingLookup {
 
 function normalizeProviderModelId(providerId: string, modelId: string): string {
   if (providerId.toLowerCase() === 'minimax') {
+    if (/^minimax-m4(?::free)?$/i.test(modelId)) return 'MiniMax-M4';
     if (/^minimax-m3\.1-flash(?::free)?$/i.test(modelId)) return 'MiniMax-M3.1-Flash';
     if (/^minimax-m3(?::free)?$/i.test(modelId)) return 'MiniMax-M3';
   }
