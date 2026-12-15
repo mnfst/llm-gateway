@@ -34,7 +34,13 @@ describe('lookupKnownModalities', () => {
   });
 
   it('identifies Kimi Coding Plan models as accepting image (and video) input', () => {
-    for (const modelId of ['k3', 'kimi-for-coding', 'kimi-for-coding-highspeed']) {
+    for (const modelId of [
+      'k3.1-pro',
+      'k3.1-pro-highspeed',
+      'k3',
+      'kimi-for-coding',
+      'kimi-for-coding-highspeed',
+    ]) {
       expect(lookupKnownModalities('moonshot', modelId)).toEqual({
         input: ['text', 'image', 'video'],
         output: ['text'],

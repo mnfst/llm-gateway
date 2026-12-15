@@ -12,9 +12,10 @@ const MODEL_PREFIX_MAP: [RegExp, string][] = [
   [/^deepseek-/, 'deepseek'],
   [/^grok-/, 'xai'],
   [/^mistral-|^codestral|^pixtral|^open-mistral/, 'mistral'],
-  // `k3` / `k3-256k` are the bare wire ids of the Kimi Coding Plan — match
-  // exactly `k3` or `k3-<suffix>` so unrelated ids (k3pro, k30) stay unmatched.
-  [/^kimi-|^moonshot-|^k3(-|$)/, 'moonshot'],
+  // `k3` / `k3-256k` / `k3.1-pro` are the bare wire ids of the Kimi Coding
+  // Plan — match exactly `k3`, `k3.1-pro` or a `-<suffix>` of either so
+  // unrelated ids (k3pro, k30, k3.5-turbo) stay unmatched.
+  [/^kimi-|^moonshot-|^k3(\.1-pro)?(-|$)/, 'moonshot'],
   [/^minimax-/i, 'minimax'],
   [/^mimo-v/i, 'xiaomi'],
   [/^glm-/, 'zai'],

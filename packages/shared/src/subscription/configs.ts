@@ -177,11 +177,20 @@ export const SUBSCRIPTION_PROVIDER_CONFIGS: Readonly<
     subscriptionKeyPlaceholder: 'Paste your Kimi Code API key',
     // Wire-format ids expected by https://api.kimi.com/coding — see
     // https://www.kimi.com/code/docs/en/kimi-code/models
-    knownModels: Object.freeze(['k3', 'k3-256k', 'kimi-for-coding', 'kimi-for-coding-highspeed']),
+    knownModels: Object.freeze([
+      'k3.1-pro',
+      'k3.1-pro-highspeed',
+      'k3',
+      'k3-256k',
+      'kimi-for-coding',
+      'kimi-for-coding-highspeed',
+    ]),
     knownModelsMatch: 'exact' as const,
     subscriptionCapabilities: Object.freeze({
       maxContextWindow: 262144,
       modelContextWindows: Object.freeze({
+        'k3.1-pro': 1048576,
+        'k3.1-pro-highspeed': 1048576,
         k3: 1048576,
         // Explicit entry: context-window resolution prefix-matches, so without
         // this k3-256k would inherit the 1M window of its k3 sibling.

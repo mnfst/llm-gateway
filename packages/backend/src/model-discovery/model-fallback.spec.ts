@@ -395,11 +395,15 @@ describe('buildSubscriptionFallbackModels', () => {
     const result = buildSubscriptionFallbackModels('moonshot');
 
     expect(result.map((model) => model.id)).toEqual([
+      'k3.1-pro',
+      'k3.1-pro-highspeed',
       'k3',
       'k3-256k',
       'kimi-for-coding',
       'kimi-for-coding-highspeed',
     ]);
+    expect(result.find((model) => model.id === 'k3.1-pro')?.contextWindow).toBe(1048576);
+    expect(result.find((model) => model.id === 'k3.1-pro-highspeed')?.contextWindow).toBe(1048576);
     expect(result.find((model) => model.id === 'k3')?.contextWindow).toBe(1048576);
     // k3-256k must not inherit the 1M window of its k3 prefix sibling.
     expect(result.find((model) => model.id === 'k3-256k')?.contextWindow).toBe(262144);

@@ -34,7 +34,7 @@ describe('computeQualityScore', () => {
     });
 
     it('should score the Kimi Coding Plan wire ids as mid-range despite zero price and no flags', () => {
-      for (const name of ['k3', 'k3-256k']) {
+      for (const name of ['k3.1-pro', 'k3.1-pro-highspeed', 'k3', 'k3-256k']) {
         const model = makeModel({
           model_name: name,
           input_price_per_token: 0,

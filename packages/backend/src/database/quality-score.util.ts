@@ -20,11 +20,12 @@ export const QUALITY_OVERRIDES: ReadonlyMap<string, number> = new Map([
   ['gpt-4o', 3],
   ['mistral-large-latest', 3],
   ['kimi-k2', 3],
-  // Kimi Coding Plan wire id: models.dev only knows the platform alias
-  // (kimi-k3), so the formula sees a zero-price model with no capability
-  // flags and would score Moonshot's flagship as ultra-low.
+  // Kimi Coding Plan wire ids: models.dev only knows the platform aliases
+  // (kimi-k3, kimi-k3.1-pro), so the formula sees zero-price models with no
+  // capability flags and would score Moonshot's flagships as ultra-low.
+  ['k3.1-pro', 3],
+  ['k3.1-pro-highspeed', 3],
   ['k3', 3],
-  // Same zero-price/no-flag profile as k3 — the 256k sibling of the flagship.
   ['k3-256k', 3],
   // Meta-router — computed score from price data doesn't reflect frontier capability
   ['openrouter/auto', 5],

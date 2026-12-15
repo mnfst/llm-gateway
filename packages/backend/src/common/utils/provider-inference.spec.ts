@@ -56,6 +56,8 @@ describe('inferProviderFromModel', () => {
   it('returns "moonshot" for the bare Kimi Coding Plan wire ids', () => {
     expect(inferProviderFromModel('k3')).toBe('moonshot');
     expect(inferProviderFromModel('k3-256k')).toBe('moonshot');
+    expect(inferProviderFromModel('k3.1-pro')).toBe('moonshot');
+    expect(inferProviderFromModel('k3.1-pro-highspeed')).toBe('moonshot');
     expect(inferProviderFromModel('kimi-for-coding')).toBe('moonshot');
     expect(inferProviderFromModel('kimi-for-coding-highspeed')).toBe('moonshot');
   });
