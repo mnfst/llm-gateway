@@ -1,5 +1,17 @@
 # manifest
 
+## 6.33.0
+
+### Minor Changes
+
+- 1659f70: Subscription connections now also offer the plan models listed on modelparams.dev, with their context window and input types, so a new plan model no longer waits for a Manifest release. The built-in lists still apply; retired, deprecated and blocked models are left out.
+
+### Patch Changes
+
+- 76bde2c: Support Kimi K3.1 Pro (`k3.1-pro`) and K3.1 Pro Highspeed (`k3.1-pro-highspeed`) on the Kimi Coding Plan, with their 1M context window and image and video input.
+- b656a30: Ollama Cloud now receives `reasoning_effort` (set by the caller or as a routing model parameter) instead of having it stripped, so thinking models like Beam can be told to reason less.
+- ed710bc: Patch the Docker image's vulnerabilities: move the runtime to the latest distroless Node 24 build (Node 24.24.0, glibc 2.41-12+deb13u6, OpenSSL 3.5.10) and upgrade minimatch to 11.0.13.
+
 ## 6.32.0
 
 ### Minor Changes
