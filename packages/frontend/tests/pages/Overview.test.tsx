@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
+import { ApiError } from '../../src/services/api/core';
 
 // Controllable SSE ping: lets a test bump `messagePing()` to drive a background
 // refetch and assert it does NOT flash the skeleton (unlike a range change).
@@ -55,12 +56,13 @@ vi.mock('@solidjs/meta', () => ({
 }));
 
 const mockGetOverview = vi.fn();
+const mockGetOverviewDetails = vi.fn((..._args: unknown[]) => Promise.resolve({}));
 const mockGetCustomProviders = vi.fn();
 const mockSetMessageFeedback = vi.fn();
 const mockClearMessageFeedback = vi.fn();
 vi.mock('../../src/services/api.js', () => ({
   getOverview: (...args: unknown[]) => mockGetOverview(...args),
-  getOverviewDetails: () => Promise.resolve({}),
+  getOverviewDetails: (...args: unknown[]) => mockGetOverviewDetails(...args),
   getCustomProviders: (...args: unknown[]) => mockGetCustomProviders(...args),
   setMessageFeedback: (...args: unknown[]) => mockSetMessageFeedback(...args),
   clearMessageFeedback: (...args: unknown[]) => mockClearMessageFeedback(...args),
@@ -497,9 +499,11 @@ describe('Overview', () => {
     await vi.waitFor(() => {
       expect(firstAgentStatsCalls).toBe(2);
     });
-    await Promise.resolve();
-
-    expect(container.querySelectorAll('.skeleton').length).toBe(0);
+    // The returning key's Autofix stats are still pending here: the overview
+    // paints without them (the fetch wrapper of LEAD-D15 adds a microtask).
+    await vi.waitFor(() => {
+      expect(container.querySelectorAll('.skeleton').length).toBe(0);
+    });
     expect(container.textContent).toContain('$3.50');
     expect(container.textContent).not.toContain('$9.99');
     expect(container.textContent).not.toContain('777');
@@ -1136,6 +1140,9 @@ describe('Overview', () => {
       await vi.waitFor(() => {
         expect(localStorage.getItem('manifest_chart_range')).toBe('7d');
       });
+      await vi.waitFor(() => {
+        expect(container.querySelector('[data-testid="select"]')).not.toBeNull();
+      });
 
       const select = container.querySelector('[data-testid="select"]') as HTMLSelectElement;
       const lockedOptions = Array.from(select.options).filter((option) =>
@@ -1415,6 +1422,56 @@ describe('Overview', () => {
       );
       fireEvent.click(remove);
       expect(setSearch).toHaveBeenCalledWith({ 'label.team': undefined });
+    });
+
+    it.each([
+      ['an uppercase name', { 'label.Team': 'x' }, 'uppercase'],
+      ['an empty value', { 'label.team': '' }, 'team'],
+      [
+        '21 pairs',
+        Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`label.name${i}`, 'v'])),
+        'at most 20 labels, and this one holds 21',
+      ],
+    ])('makes no call on %s in the URL and says why (LEAD-D15)', async (_case, params, sentence) => {
+      searchBox.params = params;
+      const setSearch = vi.fn();
+      searchBox.set = setSearch;
+      const { container } = render(() => <Overview />);
+
+      const alert = await vi.waitFor(() => screen.getByRole('alert'));
+      expect(alert.textContent).toContain(sentence);
+      expect(container.querySelector('.skeleton')).toBeNull();
+      expect(mockGetOverview).not.toHaveBeenCalled();
+      expect(mockGetAutofixStats).not.toHaveBeenCalled();
+      expect(mockPerProviderMessages).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByText('Clear label filters'));
+      expect(setSearch).toHaveBeenCalledWith(
+        Object.fromEntries(Object.keys(params).map((key) => [key, undefined])),
+      );
+    });
+
+    it('shows the sentence of a 400 answer instead of a skeleton (LEAD-D15)', async () => {
+      searchBox.params = { 'label.team': 'growth' };
+      mockGetOverview.mockRejectedValue(
+        new ApiError(400, JSON.stringify({ message: ['label filters: Too many labels.'] })),
+      );
+      const { container } = render(() => <Overview />);
+
+      const alert = await vi.waitFor(() => screen.getByRole('alert'));
+      expect(alert.textContent).toContain('label filters: Too many labels.');
+      expect(container.querySelector('.skeleton')).toBeNull();
+    });
+
+    it('shows the sentence of a 400 answer from the details call too', async () => {
+      searchBox.params = { 'label.team': 'growth' };
+      mockGetOverview.mockResolvedValue(overviewData);
+      mockGetOverviewDetails.mockRejectedValueOnce(
+        new ApiError(400, JSON.stringify({ message: 'The details refused the filter.' })),
+      );
+      render(() => <Overview />);
+
+      const alert = await vi.waitFor(() => screen.getByRole('alert'));
+      expect(alert.textContent).toContain('The details refused the filter.');
     });
 
     it('offers the names of GET /labels and survives a failed label list', async () => {

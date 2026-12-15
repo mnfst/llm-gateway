@@ -96,7 +96,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (329 BEM blocks, 1733 classes)
+## Blocks (330 BEM blocks, 1734 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -240,6 +240,7 @@ label-chip (labels.css): label-chip
 label-chips (labels.css): label-chips
 label-editor (labels.css): label-editor label-editor__actions label-editor__field label-editor__hint label-editor__limit label-editor__remove label-editor__row
 label-filter (labels.css): label-filter label-filter__chip label-filter__picker label-filter__remove label-filter__select
+label-filter-problem (labels.css): label-filter-problem__message
 language-json (request-drawer.css): language-json
 limit-block-toggle (limits.css): limit-block-toggle limit-block-toggle__label
 limit-modal (limits.css): limit-modal__row

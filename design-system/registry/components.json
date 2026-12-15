@@ -1931,6 +1931,14 @@
         "labels.css"
       ]
     },
+    "label-filter-problem": {
+      "classes": [
+        "label-filter-problem__message"
+      ],
+      "files": [
+        "labels.css"
+      ]
+    },
     "language-json": {
       "classes": [
         "language-json"
@@ -5258,8 +5266,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 329,
-    "classes": 1733,
+    "blocks": 330,
+    "classes": 1734,
     "canonicalRules": 47,
     "ghostRules": 47
   }

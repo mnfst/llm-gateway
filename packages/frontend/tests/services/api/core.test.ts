@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
+  ApiError,
+  badRequestMessage,
   fetchJson,
   fetchMutate,
   parseErrorMessage,
@@ -153,6 +155,36 @@ describe('core api helpers', () => {
       vi.stubGlobal('fetch', fetchMock);
 
       await expect(fetchJson('/anything')).rejects.toThrow('boom');
+    });
+
+    it('throws an ApiError that keeps the status and the API sentence (LEAD-D15)', async () => {
+      const body = {
+        message: ['label filters: The label name "Team" has uppercase letters, use lowercase.'],
+        error: 'Bad Request',
+        statusCode: 400,
+      };
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(makeResponse({ ok: false, status: 400, body })),
+      );
+      const error = await fetchJson('/overview').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ApiError);
+      expect((error as ApiError).status).toBe(400);
+      expect((error as ApiError).message).toBe(JSON.stringify(body));
+      expect(badRequestMessage(error)).toBe(body.message[0]);
+    });
+
+    it('reads a string message, or falls back to the raw body', () => {
+      expect(new ApiError(400, JSON.stringify({ message: 'Bad range.' })).detail).toBe('Bad range.');
+      expect(new ApiError(400, JSON.stringify({ message: ['A.', 'B.'] })).detail).toBe('A. B.');
+      expect(new ApiError(400, JSON.stringify({ other: 1 })).detail).toBe('{"other":1}');
+      expect(new ApiError(400, 'plain text').detail).toBe('plain text');
+    });
+
+    it('gives a sentence only for a 400 ApiError', () => {
+      expect(badRequestMessage(new ApiError(500, 'boom'))).toBeNull();
+      expect(badRequestMessage(new Error('boom'))).toBeNull();
+      expect(badRequestMessage('boom')).toBeNull();
     });
 
     it('throws a generic message when body is empty', async () => {

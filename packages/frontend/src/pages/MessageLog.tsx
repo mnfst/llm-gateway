@@ -42,8 +42,11 @@ import LabelFilter, { type LabelFilterOption } from '../components/LabelFilter.j
 import {
   labelFilterParams,
   labelFilterSearchPatch,
-  readLabelFilters,
+  clearLabelFiltersPatch,
+  readLabelFilterState,
 } from '../services/label-filters.js';
+import { createLabelFilterGuard } from '../services/label-filter-guard.js';
+import LabelFilterProblem from '../components/LabelFilterProblem.jsx';
 import { analyticsPing, messagePing } from '../services/sse.js';
 import '../styles/overview.css';
 import '../styles/routing.css';
@@ -148,7 +151,11 @@ const MessageLog: Component = () => {
 
   preloadModelDisplayNames();
   // Label filters live in the URL as label.<name>=<value>, like the other filters.
-  const labelFilters = createMemo<Labels>(() => readLabelFilters({ ...searchParams }));
+  // An invalid URL filter makes no call and shows the validator's sentence (LEAD-D15).
+  const labelFilterState = createMemo(() => readLabelFilterState({ ...searchParams }));
+  const labelFilters = (): Labels => labelFilterState().labelFilters;
+  const clearLabelFilters = () =>
+    setSearchParams(clearLabelFiltersPatch({ ...searchParams }), { replace: true });
   const setLabelFilters = (next: Labels) =>
     setSearchParams(labelFilterSearchPatch(labelFilters(), next), { replace: true });
 
@@ -446,33 +453,41 @@ const MessageLog: Component = () => {
     return q;
   };
 
+  const guard = createLabelFilterGuard(
+    () => labelFilterState().error,
+    () => JSON.stringify(messageFilters()),
+  );
   const [data, { refetch }] = createResource(
-    () => ({
-      filters: messageFilters(),
-      _ping: messagePing(),
-      cursor: pager.currentCursor(),
-      limit: pager.pageSize,
-    }),
-    (p) => {
-      const q = { ...p.filters };
-      if (p.cursor) q.cursor = p.cursor;
-      q.limit = String(p.limit);
-      // Live message events refresh only the bounded page. Exact totals have
-      // their own slower resource below, so ingest cannot put COUNT(*) back on
-      // the 500ms feed path.
-      q.include_total = 'false';
-      q.include_filter_options = 'false';
-      return getMessages(q) as Promise<MessagesData>;
-    },
+    ...guard.args(
+      () => ({
+        filters: messageFilters(),
+        _ping: messagePing(),
+        cursor: pager.currentCursor(),
+        limit: pager.pageSize,
+      }),
+      (p: { filters: Record<string, string>; cursor?: string; limit: number }) => {
+        const q = { ...p.filters };
+        if (p.cursor) q.cursor = p.cursor;
+        q.limit = String(p.limit);
+        // Live message events refresh only the bounded page. Exact totals have
+        // their own slower resource below, so ingest cannot put COUNT(*) back on
+        // the 500ms feed path.
+        q.include_total = 'false';
+        q.include_filter_options = 'false';
+        return getMessages(q) as Promise<MessagesData>;
+      },
+    ),
   );
 
   const countQueryKey = () => JSON.stringify(messageFilters());
   const [messageCount] = createResource(
-    () => ({ key: countQueryKey(), _ping: analyticsPing() }),
-    async (source) => ({
-      key: source.key,
-      data: (await getMessageCount(JSON.parse(source.key))) as MessagesData,
-    }),
+    ...guard.args(
+      () => ({ key: countQueryKey(), _ping: analyticsPing() }),
+      async (source: { key: string }) => ({
+        key: source.key,
+        data: (await getMessageCount(JSON.parse(source.key))) as MessagesData,
+      }),
+    ),
   );
 
   // The resource retains its previous value during refetches. Show the table
@@ -491,18 +506,20 @@ const MessageLog: Component = () => {
   const messageQueryChanging = () => data.loading && loadedMessageQueryKey() !== messageQueryKey();
 
   const [messageFilterOptions] = createResource(
-    () => ({
-      agentName: agentFilter() || params.agentName,
-      range: effectiveRange(),
-      labelFilters: labelFilters(),
-      _ping: analyticsPing(),
-    }),
-    (p) => {
-      const q: Record<string, string> = {};
-      if (p.agentName) q.agent_name = p.agentName;
-      if (p.range) q.range = p.range;
-      return getMessageFilterOptions(q, p.labelFilters) as Promise<MessageFilterOptionsData>;
-    },
+    ...guard.args(
+      () => ({
+        agentName: agentFilter() || params.agentName,
+        range: effectiveRange(),
+        labelFilters: labelFilters(),
+        _ping: analyticsPing(),
+      }),
+      (p) => {
+        const q: Record<string, string> = {};
+        if (p.agentName) q.agent_name = p.agentName;
+        if (p.range) q.range = p.range;
+        return getMessageFilterOptions(q, p.labelFilters) as Promise<MessageFilterOptionsData>;
+      },
+    ),
   );
 
   // Models the tenant has actually used in range, labelled the way the Model
@@ -853,103 +870,134 @@ const MessageLog: Component = () => {
       </div>
 
       <Show
-        when={(data() !== undefined || !data.loading) && !messageQueryChanging()}
-        fallback={
-          <div class="panel">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
-              <div class="skeleton skeleton--text" style="width: 80px; height: 16px;" />
-              <div class="skeleton skeleton--text" style="width: 60px; height: 14px;" />
-            </div>
-            <div class="data-table-scroll">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Request</th>
-                    <th>Cost</th>
-                    <th>Total Tokens</th>
-                    <th>Input</th>
-                    <th>Output</th>
-                    <th>Model</th>
-                    <th>Cache</th>
-                    <th>Latency</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For each={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}>
-                    {() => (
-                      <tr>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 90px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 55px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 40px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 40px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 35px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 35px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 110px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 90px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 35px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 50px;" />
-                        </td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        }
+        when={guard.problem() === null}
+        fallback={<LabelFilterProblem message={guard.problem()!} onClear={clearLabelFilters} />}
       >
-        <Show when={!data.error} fallback={<ErrorState error={data.error} onRetry={refetch} />}>
-          <Show when={showEmptyState()}>
-            <Show
-              when={params.agentName && setupCompleted()}
-              fallback={
+        <Show
+          when={(data() !== undefined || !data.loading) && !messageQueryChanging()}
+          fallback={
+            <div class="panel">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
+                <div class="skeleton skeleton--text" style="width: 80px; height: 16px;" />
+                <div class="skeleton skeleton--text" style="width: 60px; height: 14px;" />
+              </div>
+              <div class="data-table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Request</th>
+                      <th>Cost</th>
+                      <th>Total Tokens</th>
+                      <th>Input</th>
+                      <th>Output</th>
+                      <th>Model</th>
+                      <th>Cache</th>
+                      <th>Latency</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <For each={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}>
+                      {() => (
+                        <tr>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 90px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 55px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 40px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 40px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 35px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 35px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 110px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 90px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 35px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 50px;" />
+                          </td>
+                        </tr>
+                      )}
+                    </For>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          }
+        >
+          <Show when={!data.error} fallback={<ErrorState error={data.error} onRetry={refetch} />}>
+            <Show when={showEmptyState()}>
+              <Show
+                when={params.agentName && setupCompleted()}
+                fallback={
+                  <div class="empty-state">
+                    <div class="empty-state__title">No requests yet</div>
+                    <Show
+                      when={params.agentName}
+                      fallback={
+                        <>
+                          <p>
+                            Create a key and send a request. Every caller request shows up here.
+                          </p>
+                          <A
+                            href="/keys"
+                            class="btn btn--primary btn--sm"
+                            style="margin-top: var(--gap-md);"
+                          >
+                            Go to Keys
+                          </A>
+                        </>
+                      }
+                    >
+                      <p>Set up your key and send a request. Every caller request shows up here.</p>
+                      <button
+                        class="btn btn--primary btn--sm"
+                        style="margin-top: var(--gap-md);"
+                        onClick={() => setSetupOpen(true)}
+                      >
+                        Connect a tool
+                      </button>
+                    </Show>
+                    <div class="empty-state__img-wrapper">
+                      <img
+                        src="/example-messages.svg"
+                        alt="Example request log showing LLM request history"
+                        class="empty-state__img"
+                        loading="lazy"
+                      />
+                    </div>
+                  </div>
+                }
+              >
                 <div class="empty-state">
                   <div class="empty-state__title">No requests yet</div>
-                  <Show
-                    when={params.agentName}
-                    fallback={
-                      <>
-                        <p>Create a key and send a request. Every caller request shows up here.</p>
-                        <A
-                          href="/keys"
-                          class="btn btn--primary btn--sm"
-                          style="margin-top: var(--gap-md);"
-                        >
-                          Go to Keys
-                        </A>
-                      </>
+                  <p>Connect a provider to start routing LLM calls.</p>
+                  <button
+                    class="btn btn--primary btn--sm"
+                    style="margin-top: var(--gap-md);"
+                    onClick={() =>
+                      navigate(`/keys/${encodeURIComponent(params.agentName)}/routing`, {
+                        state: { openProviders: true },
+                      })
                     }
                   >
-                    <p>Set up your key and send a request. Every caller request shows up here.</p>
-                    <button
-                      class="btn btn--primary btn--sm"
-                      style="margin-top: var(--gap-md);"
-                      onClick={() => setSetupOpen(true)}
-                    >
-                      Connect a tool
-                    </button>
-                  </Show>
+                    Connect provider
+                  </button>
                   <div class="empty-state__img-wrapper">
                     <img
                       src="/example-messages.svg"
@@ -959,107 +1007,83 @@ const MessageLog: Component = () => {
                     />
                   </div>
                 </div>
-              }
-            >
-              <div class="empty-state">
-                <div class="empty-state__title">No requests yet</div>
-                <p>Connect a provider to start routing LLM calls.</p>
-                <button
-                  class="btn btn--primary btn--sm"
-                  style="margin-top: var(--gap-md);"
-                  onClick={() =>
-                    navigate(`/keys/${encodeURIComponent(params.agentName)}/routing`, {
-                      state: { openProviders: true },
-                    })
-                  }
-                >
-                  Connect provider
-                </button>
-                <div class="empty-state__img-wrapper">
-                  <img
-                    src="/example-messages.svg"
-                    alt="Example request log showing LLM request history"
-                    class="empty-state__img"
-                    loading="lazy"
+              </Show>
+            </Show>
+            <Show when={isFilteredEmpty()}>
+              <div class="panel">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
+                  <div class="panel__title" style="margin-bottom: 0;">
+                    Requests
+                  </div>
+                  <span style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">
+                    0 results
+                  </span>
+                </div>
+                <div class="model-filter__empty">
+                  <Show
+                    when={unknownAgentFilter()}
+                    fallback={
+                      <>
+                        <p class="model-filter__empty-title">No requests match your filters</p>
+                        <p class="model-filter__empty-hint">
+                          Try adjusting your provider, status, or cost filters to see more results.
+                        </p>
+                      </>
+                    }
+                  >
+                    <p class="model-filter__empty-title">No key named {unknownAgentFilter()}</p>
+                    <p class="model-filter__empty-hint">
+                      This key was renamed or deleted. Clear the filters to see every request.
+                    </p>
+                  </Show>
+                  <button class="btn btn--outline btn--sm" onClick={clearFilters} type="button">
+                    Clear filters
+                  </button>
+                </div>
+              </div>
+            </Show>
+            <Show when={showMessages()}>
+              <Show when={hasNoData() && hasProviders()}>
+                <div class="waiting-banner">
+                  <i class="bxd bx-florist" />
+                  <p>No requests yet. They appear seconds after your first LLM call.</p>
+                </div>
+              </Show>
+              <div class="panel">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
+                  <div class="panel__title" style="margin-bottom: 0;">
+                    Requests
+                  </div>
+                  <span style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">
+                    {totalForPager()} total
+                  </span>
+                </div>
+                <div class="data-table-scroll">
+                  <MessageTable
+                    items={displayedItems()}
+                    columns={columns()}
+                    agentName={params.agentName}
+                    customProviderName={() => undefined}
+                    agentPlatformLookup={(name) => agentPlatformMap().get(name)}
+                    onOpenMessage={scrollToMessage}
+                    onRowSelect={openDrawer}
+                    selectedRowId={selectedMessageId()}
+                    rowIdPrefix="msg-"
+                    showHeaderTooltips
+                    expandable
                   />
                 </div>
-              </div>
-            </Show>
-          </Show>
-          <Show when={isFilteredEmpty()}>
-            <div class="panel">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
-                <div class="panel__title" style="margin-bottom: 0;">
-                  Requests
-                </div>
-                <span style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">
-                  0 results
-                </span>
-              </div>
-              <div class="model-filter__empty">
-                <Show
-                  when={unknownAgentFilter()}
-                  fallback={
-                    <>
-                      <p class="model-filter__empty-title">No requests match your filters</p>
-                      <p class="model-filter__empty-hint">
-                        Try adjusting your provider, status, or cost filters to see more results.
-                      </p>
-                    </>
-                  }
-                >
-                  <p class="model-filter__empty-title">No key named {unknownAgentFilter()}</p>
-                  <p class="model-filter__empty-hint">
-                    This key was renamed or deleted. Clear the filters to see every request.
-                  </p>
-                </Show>
-                <button class="btn btn--outline btn--sm" onClick={clearFilters} type="button">
-                  Clear filters
-                </button>
-              </div>
-            </div>
-          </Show>
-          <Show when={showMessages()}>
-            <Show when={hasNoData() && hasProviders()}>
-              <div class="waiting-banner">
-                <i class="bxd bx-florist" />
-                <p>No requests yet. They appear seconds after your first LLM call.</p>
-              </div>
-            </Show>
-            <div class="panel">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
-                <div class="panel__title" style="margin-bottom: 0;">
-                  Requests
-                </div>
-                <span style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">
-                  {totalForPager()} total
-                </span>
-              </div>
-              <div class="data-table-scroll">
-                <MessageTable
-                  items={displayedItems()}
-                  columns={columns()}
-                  agentName={params.agentName}
-                  customProviderName={() => undefined}
-                  agentPlatformLookup={(name) => agentPlatformMap().get(name)}
-                  onOpenMessage={scrollToMessage}
-                  onRowSelect={openDrawer}
-                  selectedRowId={selectedMessageId()}
-                  rowIdPrefix="msg-"
-                  showHeaderTooltips
-                  expandable
+                <Pagination
+                  currentPage={pager.currentPage}
+                  totalItems={totalForPager}
+                  pageSize={pager.pageSize}
+                  hasNextPage={pager.hasNextPage}
+                  isLoading={() => data.loading}
+                  onPrevious={pager.previousPage}
+                  onNext={pager.nextPage}
                 />
               </div>
-              <Pagination
-                currentPage={pager.currentPage}
-                totalItems={totalForPager}
-                pageSize={pager.pageSize}
-                hasNextPage={pager.hasNextPage}
-                isLoading={() => data.loading}
-                onPrevious={pager.previousPage}
-                onNext={pager.nextPage}
-              />
-            </div>
+            </Show>
           </Show>
         </Show>
       </Show>

@@ -52,8 +52,11 @@ import { getLabels } from '../services/api/labels.js';
 import {
   labelFilterSearchPatch,
   labelFiltersKey,
-  readLabelFilters,
+  clearLabelFiltersPatch,
+  readLabelFilterState,
 } from '../services/label-filters.js';
+import { createLabelFilterGuard } from '../services/label-filter-guard.js';
+import LabelFilterProblem from '../components/LabelFilterProblem.jsx';
 
 const PRO_RANGES = new Set(['30d', '90d', '365d']);
 const AGENT_RANGE_OPTIONS = [
@@ -133,7 +136,10 @@ const Overview: Component = () => {
   preloadModelDisplayNames();
   const { columns } = useOverviewColumns();
   // Label filters live in the URL as label.<name>=<value>; every call sends them.
-  const labelFilters = createMemo<Labels>(() => readLabelFilters({ ...searchParams }));
+  // An invalid URL filter makes no call and shows the validator's sentence (LEAD-D15).
+  const labelFilterState = createMemo(() => readLabelFilterState({ ...searchParams }));
+  const labelFilters = (): Labels => labelFilterState().labelFilters;
+  const clearLabelFilters = () => setSearchParams(clearLabelFiltersPatch({ ...searchParams }));
   const filtersKey = () => labelFiltersKey(labelFilters());
   const setLabelFilters = (next: Labels) =>
     setSearchParams(labelFilterSearchPatch(labelFilters(), next));
@@ -197,17 +203,20 @@ const Overview: Component = () => {
     agentName: params.agentName,
     filters: filtersKey(),
   }));
+  const guard = createLabelFilterGuard(() => labelFilterState().error, overviewScope);
   const [overviewResult, { refetch }] = createResource(
-    () => ({ scope: overviewScope(), _ping: analyticsPing() }),
-    async (p) => ({
-      scope: p.scope,
-      data: (await getOverview(
-        p.scope.range,
-        p.scope.agentName,
-        true,
-        labelFilters(),
-      )) as OverviewData,
-    }),
+    ...guard.args(
+      () => ({ scope: overviewScope(), _ping: analyticsPing() }),
+      async (p) => ({
+        scope: p.scope,
+        data: (await getOverview(
+          p.scope.range,
+          p.scope.agentName,
+          true,
+          labelFilters(),
+        )) as OverviewData,
+      }),
+    ),
   );
   const data = () => overviewResult()?.data;
   const [overviewDetailsResult] = createResource(
@@ -216,14 +225,14 @@ const Overview: Component = () => {
       if (!result || result.scope !== overviewScope()) return false;
       return result.scope;
     },
-    async (scope) => ({
+    guard.fetcher(async (scope: ReturnType<typeof overviewScope>) => ({
       scope,
       data: (await getOverviewDetails(
         scope.range,
         scope.agentName,
         labelFilters(),
       )) as OverviewDetails,
-    }),
+    })),
   );
   const overviewDetails = () => {
     const result = overviewDetailsResult();
@@ -306,22 +315,33 @@ const Overview: Component = () => {
     _ping: analyticsPing(),
   });
   const [providerTokenTs] = createResource(
-    () => (tokenChartRequested() ? tsKey() : false),
-    (p) => getPerProviderTimeseries(p.agent, p.range, labelFilters()) as Promise<PivotedTimeseries>,
+    ...guard.args(
+      () => (tokenChartRequested() ? tsKey() : false),
+      (p) =>
+        getPerProviderTimeseries(p.agent, p.range, labelFilters()) as Promise<PivotedTimeseries>,
+    ),
   );
   const [providerMessageTs] = createResource(
-    () => tsKey(),
-    (p) =>
-      getPerProviderMessageTimeseries(
-        p.agent,
-        p.range,
-        labelFilters(),
-      ) as Promise<PivotedTimeseries>,
+    ...guard.args(
+      () => tsKey(),
+      (p) =>
+        getPerProviderMessageTimeseries(
+          p.agent,
+          p.range,
+          labelFilters(),
+        ) as Promise<PivotedTimeseries>,
+    ),
   );
   const [providerCostTs] = createResource(
-    () => (costChartRequested() ? tsKey() : false),
-    (p) =>
-      getPerProviderCostTimeseries(p.agent, p.range, labelFilters()) as Promise<PivotedTimeseries>,
+    ...guard.args(
+      () => (costChartRequested() ? tsKey() : false),
+      (p) =>
+        getPerProviderCostTimeseries(
+          p.agent,
+          p.range,
+          labelFilters(),
+        ) as Promise<PivotedTimeseries>,
+    ),
   );
 
   // ── Autofix resources ─────────────────────────────────
@@ -331,11 +351,13 @@ const Overview: Component = () => {
     filters: filtersKey(),
   }));
   const [autofixStatsResult] = createResource(
-    () => ({ scope: autofixScope(), _ping: analyticsPing() }),
-    async (p) => ({
-      scope: p.scope,
-      data: await getAutofixStats(p.scope.range, p.scope.agent, labelFilters()),
-    }),
+    ...guard.args(
+      () => ({ scope: autofixScope(), _ping: analyticsPing() }),
+      async (p) => ({
+        scope: p.scope,
+        data: await getAutofixStats(p.scope.range, p.scope.agent, labelFilters()),
+      }),
+    ),
   );
   const currentAutofixStats = () => {
     const result = autofixStatsResult();
@@ -345,22 +367,26 @@ const Overview: Component = () => {
   // agent is the key, and a request may touch several providers, so no
   // other grouping is meaningful) + the Healed requests tab subset.
   const [statusTimeseries] = createResource(
-    () => ({
-      range: effectiveRange(),
-      agent: decodeURIComponent(params.agentName),
-      filters: filtersKey(),
-      _ping: analyticsPing(),
-    }),
-    (p) => getAutofixTimeseries(p.range, 'disposition', p.agent, false, labelFilters()),
+    ...guard.args(
+      () => ({
+        range: effectiveRange(),
+        agent: decodeURIComponent(params.agentName),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      (p) => getAutofixTimeseries(p.range, 'disposition', p.agent, false, labelFilters()),
+    ),
   );
   const [modelReliability] = createResource(
-    () => ({
-      range: effectiveRange(),
-      agent: decodeURIComponent(params.agentName),
-      filters: filtersKey(),
-      _ping: analyticsPing(),
-    }),
-    (p) => getPerModelReliability(p.range, p.agent, labelFilters()),
+    ...guard.args(
+      () => ({
+        range: effectiveRange(),
+        agent: decodeURIComponent(params.agentName),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      (p) => getPerModelReliability(p.range, p.agent, labelFilters()),
+    ),
   );
 
   createEffect(() => {
@@ -465,7 +491,7 @@ const Overview: Component = () => {
         style="justify-content: flex-end; border-bottom: none; padding-bottom: 0;"
       >
         <div class="header-controls">
-          <Show when={showDashboard()}>
+          <Show when={showDashboard() || guard.problem() !== null}>
             <LabelFilter
               options={labelFilterOptionsFrom(labelSummaries())}
               labelFilters={labelFilters()}
@@ -489,26 +515,55 @@ const Overview: Component = () => {
       </div>
 
       <Show
-        when={(data() !== undefined || !overviewResult.loading) && !scopeChanging()}
-        fallback={<OverviewSkeleton />}
+        when={guard.problem() === null}
+        fallback={<LabelFilterProblem message={guard.problem()!} onClear={clearLabelFilters} />}
       >
         <Show
-          when={!overviewResult.error}
-          fallback={<ErrorState error={overviewResult.error} onRetry={refetch} />}
+          when={(data() !== undefined || !overviewResult.loading) && !scopeChanging()}
+          fallback={<OverviewSkeleton />}
         >
-          <Show when={showEmptyState()}>
-            <Show
-              when={setupCompleted()}
-              fallback={
+          <Show
+            when={!overviewResult.error}
+            fallback={<ErrorState error={overviewResult.error} onRetry={refetch} />}
+          >
+            <Show when={showEmptyState()}>
+              <Show
+                when={setupCompleted()}
+                fallback={
+                  <div class="empty-state">
+                    <div class="empty-state__title">No activity yet</div>
+                    <p>Set up your key and send a message. Usage data shows up here.</p>
+                    <button
+                      class="btn btn--primary btn--sm"
+                      style="margin-top: var(--gap-md);"
+                      onClick={() => setSetupOpen(true)}
+                    >
+                      Connect a tool
+                    </button>
+                    <div class="empty-state__img-wrapper">
+                      <img
+                        src="/example-overview.svg"
+                        alt="Example dashboard overview showing cost and token charts"
+                        class="empty-state__img"
+                        loading="lazy"
+                      />
+                    </div>
+                  </div>
+                }
+              >
                 <div class="empty-state">
                   <div class="empty-state__title">No activity yet</div>
-                  <p>Set up your key and send a message. Usage data shows up here.</p>
+                  <p>Connect a provider to start routing LLM calls.</p>
                   <button
                     class="btn btn--primary btn--sm"
                     style="margin-top: var(--gap-md);"
-                    onClick={() => setSetupOpen(true)}
+                    onClick={() =>
+                      navigate(`/keys/${encodeURIComponent(params.agentName)}/routing`, {
+                        state: { openProviders: true },
+                      })
+                    }
                   >
-                    Connect a tool
+                    Connect provider
                   </button>
                   <div class="empty-state__img-wrapper">
                     <img
@@ -519,145 +574,122 @@ const Overview: Component = () => {
                     />
                   </div>
                 </div>
-              }
-            >
-              <div class="empty-state">
-                <div class="empty-state__title">No activity yet</div>
-                <p>Connect a provider to start routing LLM calls.</p>
-                <button
-                  class="btn btn--primary btn--sm"
-                  style="margin-top: var(--gap-md);"
-                  onClick={() =>
-                    navigate(`/keys/${encodeURIComponent(params.agentName)}/routing`, {
-                      state: { openProviders: true },
-                    })
-                  }
-                >
-                  Connect provider
-                </button>
-                <div class="empty-state__img-wrapper">
-                  <img
-                    src="/example-overview.svg"
-                    alt="Example dashboard overview showing cost and token charts"
-                    class="empty-state__img"
-                    loading="lazy"
-                  />
-                </div>
-              </div>
+              </Show>
             </Show>
-          </Show>
-          <Show when={showDashboard()}>
-            {(_summary) => {
-              const d = () => data() as OverviewData;
-              return (
-                <>
-                  <Show when={d().has_data === false}>
-                    <div class="waiting-banner">
-                      <i class="bxd bx-florist" />
-                      <p>
-                        No activity yet. Your dashboard updates seconds after the first LLM call.
-                      </p>
-                    </div>
-                  </Show>
-                  <AutofixKpiCards
-                    stats={currentAutofixStats()}
-                    agentName={decodeURIComponent(params.agentName)}
-                    range={effectiveRange()}
-                  />
-                  {(() => {
-                    return (
-                      <UnifiedChartCard
-                        activeTab={activeView()}
-                        onTabChange={setActiveView}
-                        requestsValue={d().summary?.messages?.value ?? 0}
-                        requestsTrendPct={d().summary?.messages?.trend_pct ?? 0}
-                        selfHealedValue={
-                          (currentAutofixStats()?.autofix_saves.value ?? 0) +
-                          (currentAutofixStats()?.fallback_saves?.value ?? 0)
-                        }
-                        selfHealedTrendPct={(() => {
-                          const s = currentAutofixStats();
-                          if (!s) return 0;
-                          const cur = s.autofix_saves.value + (s.fallback_saves?.value ?? 0);
-                          const prev = s.autofix_saves.previous + (s.fallback_saves?.previous ?? 0);
-                          if (prev === 0) return 0;
-                          return Math.max(
-                            -999,
-                            Math.min(999, Math.round(((cur - prev) / prev) * 100)),
-                          );
-                        })()}
-                        selfHealedTimeseries={selfHealedTs()}
-                        costValue={d().summary?.cost_today?.value ?? 0}
-                        costTrendPct={d().summary?.cost_today?.trend_pct ?? 0}
-                        costInfoTooltip="Actual API key costs only. Subscription usage is not included."
-                        tokensValue={d().summary?.tokens_today?.value ?? 0}
-                        tokensTrendPct={d().summary?.tokens_today?.trend_pct ?? 0}
-                        range={effectiveRange()}
-                        requestStatusTimeseries={statusTimeseries()}
-                        agentTimeseries={filteredTokenTs() ?? undefined}
-                        agentCostTimeseries={filteredCostTs() ?? undefined}
-                        colorMap={providerColorMap()}
-                        seriesFilters={
-                          <Show when={activeView() !== 'requests' && allProviders().length > 1}>
-                            <FilterSelect
-                              noun="providers"
-                              items={allProviders()}
-                              selected={effectiveSelected()}
-                              colorMap={providerColorMap()}
-                              displayName={providerDisplayName}
-                              onToggle={toggleProvider}
-                              onSelectAll={() => setAllProviders(true)}
-                              onUnselectAll={() => setAllProviders(false)}
-                            />
-                          </Show>
-                        }
-                      />
-                    );
-                  })()}
+            <Show when={showDashboard()}>
+              {(_summary) => {
+                const d = () => data() as OverviewData;
+                return (
+                  <>
+                    <Show when={d().has_data === false}>
+                      <div class="waiting-banner">
+                        <i class="bxd bx-florist" />
+                        <p>
+                          No activity yet. Your dashboard updates seconds after the first LLM call.
+                        </p>
+                      </div>
+                    </Show>
+                    <AutofixKpiCards
+                      stats={currentAutofixStats()}
+                      agentName={decodeURIComponent(params.agentName)}
+                      range={effectiveRange()}
+                    />
+                    {(() => {
+                      return (
+                        <UnifiedChartCard
+                          activeTab={activeView()}
+                          onTabChange={setActiveView}
+                          requestsValue={d().summary?.messages?.value ?? 0}
+                          requestsTrendPct={d().summary?.messages?.trend_pct ?? 0}
+                          selfHealedValue={
+                            (currentAutofixStats()?.autofix_saves.value ?? 0) +
+                            (currentAutofixStats()?.fallback_saves?.value ?? 0)
+                          }
+                          selfHealedTrendPct={(() => {
+                            const s = currentAutofixStats();
+                            if (!s) return 0;
+                            const cur = s.autofix_saves.value + (s.fallback_saves?.value ?? 0);
+                            const prev =
+                              s.autofix_saves.previous + (s.fallback_saves?.previous ?? 0);
+                            if (prev === 0) return 0;
+                            return Math.max(
+                              -999,
+                              Math.min(999, Math.round(((cur - prev) / prev) * 100)),
+                            );
+                          })()}
+                          selfHealedTimeseries={selfHealedTs()}
+                          costValue={d().summary?.cost_today?.value ?? 0}
+                          costTrendPct={d().summary?.cost_today?.trend_pct ?? 0}
+                          costInfoTooltip="Actual API key costs only. Subscription usage is not included."
+                          tokensValue={d().summary?.tokens_today?.value ?? 0}
+                          tokensTrendPct={d().summary?.tokens_today?.trend_pct ?? 0}
+                          range={effectiveRange()}
+                          requestStatusTimeseries={statusTimeseries()}
+                          agentTimeseries={filteredTokenTs() ?? undefined}
+                          agentCostTimeseries={filteredCostTs() ?? undefined}
+                          colorMap={providerColorMap()}
+                          seriesFilters={
+                            <Show when={activeView() !== 'requests' && allProviders().length > 1}>
+                              <FilterSelect
+                                noun="providers"
+                                items={allProviders()}
+                                selected={effectiveSelected()}
+                                colorMap={providerColorMap()}
+                                displayName={providerDisplayName}
+                                onToggle={toggleProvider}
+                                onSelectAll={() => setAllProviders(true)}
+                                onUnselectAll={() => setAllProviders(false)}
+                              />
+                            </Show>
+                          }
+                        />
+                      );
+                    })()}
 
-                  {/* "Error classes by frequency" stays unmounted until the
+                    {/* "Error classes by frequency" stays unmounted until the
                       backend has real error_class data (preservation spec). */}
 
-                  {/* Recent Requests */}
-                  <div class="panel">
-                    <div
-                      class="panel__title"
-                      style="display: flex; justify-content: space-between; align-items: center;"
-                    >
-                      Recent Requests
-                      <A href={`/keys/${params.agentName}/messages`} class="view-more-link">
-                        View more
-                      </A>
+                    {/* Recent Requests */}
+                    <div class="panel">
+                      <div
+                        class="panel__title"
+                        style="display: flex; justify-content: space-between; align-items: center;"
+                      >
+                        Recent Requests
+                        <A href={`/keys/${params.agentName}/messages`} class="view-more-link">
+                          View more
+                        </A>
+                      </div>
+                      <MessageTable
+                        items={
+                          overviewDetails()?.recent_activity?.slice(0, 5) ??
+                          d().recent_activity?.slice(0, 5) ??
+                          []
+                        }
+                        columns={columns()}
+                        agentName={params.agentName}
+                        customProviderName={() => undefined}
+                        // No inline accordion here: a click lands on the Requests
+                        // page with the request opened in the side panel.
+                        // (`expandable` keeps the rows clickable; `onRowSelect`
+                        // switches them to drawer mode, which we point at the
+                        // Requests page.)
+                        expandable
+                        onRowSelect={(id) =>
+                          navigate(`/keys/${params.agentName}/messages?request=${id}`)
+                        }
+                      />
                     </div>
-                    <MessageTable
-                      items={
-                        overviewDetails()?.recent_activity?.slice(0, 5) ??
-                        d().recent_activity?.slice(0, 5) ??
-                        []
-                      }
-                      columns={columns()}
-                      agentName={params.agentName}
-                      customProviderName={() => undefined}
-                      // No inline accordion here: a click lands on the Requests
-                      // page with the request opened in the side panel.
-                      // (`expandable` keeps the rows clickable; `onRowSelect`
-                      // switches them to drawer mode, which we point at the
-                      // Requests page.)
-                      expandable
-                      onRowSelect={(id) =>
-                        navigate(`/keys/${params.agentName}/messages?request=${id}`)
-                      }
-                    />
-                  </div>
 
-                  <CostByModelTable
-                    rows={overviewDetails()?.cost_by_model ?? d().cost_by_model ?? []}
-                    reliability={modelReliability()}
-                    doctorAvailable
-                  />
-                </>
-              );
-            }}
+                    <CostByModelTable
+                      rows={overviewDetails()?.cost_by_model ?? d().cost_by_model ?? []}
+                      reliability={modelReliability()}
+                      doctorAvailable
+                    />
+                  </>
+                );
+              }}
+            </Show>
           </Show>
         </Show>
       </Show>

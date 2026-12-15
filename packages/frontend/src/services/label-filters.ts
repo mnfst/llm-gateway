@@ -1,4 +1,9 @@
-import { LABEL_FILTER_PARAM_PREFIX, NO_LABEL_SERIES_KEY, type Labels } from 'manifest-shared';
+import {
+  LABEL_FILTER_PARAM_PREFIX,
+  NO_LABEL_SERIES_KEY,
+  validateLabelFilters,
+  type Labels,
+} from 'manifest-shared';
 
 /** How the chart names the series of requests that carry no value for the grouped name. */
 export const NO_LABEL_DISPLAY = 'no label';
@@ -14,22 +19,39 @@ export function labelFilterParams(labelFilters?: Labels | null): Record<string, 
   return params;
 }
 
+export interface LabelFilterState {
+  /** The filters to send; empty while `error` is set. */
+  labelFilters: Labels;
+  /** The shared validator's sentence when the URL filter is invalid (LEAD-D15). */
+  error: string | null;
+}
+
 /**
- * The label filters a page URL carries as `label.<name>=<value>`. A name sent
- * twice keeps its first value; an empty name or value is ignored.
+ * The label filters a page URL carries as `label.<name>=<value>`, checked
+ * with the shared validator before any call: a bad name, an empty value, a
+ * name sent twice or more than 20 pairs give `error` and no filters.
  */
-export function readLabelFilters(
+export function readLabelFilterState(
   searchParams: Record<string, string | string[] | undefined>,
-): Labels {
-  const labelFilters: Labels = {};
-  for (const [key, raw] of Object.entries(searchParams)) {
-    if (!key.startsWith(LABEL_FILTER_PARAM_PREFIX)) continue;
-    const name = key.slice(LABEL_FILTER_PARAM_PREFIX.length);
-    const value = Array.isArray(raw) ? raw[0] : raw;
-    if (!name || !value) continue;
-    labelFilters[name] = value;
+): LabelFilterState {
+  const raw: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(searchParams)) {
+    if (!key.startsWith(LABEL_FILTER_PARAM_PREFIX) || value === undefined) continue;
+    raw[key.slice(LABEL_FILTER_PARAM_PREFIX.length)] = value;
   }
-  return labelFilters;
+  const error = validateLabelFilters(raw);
+  return error ? { labelFilters: {}, error } : { labelFilters: raw as Labels, error: null };
+}
+
+/** The search-param patch that removes every `label.*` parameter, valid or not. */
+export function clearLabelFiltersPatch(
+  searchParams: Record<string, string | string[] | undefined>,
+): Record<string, undefined> {
+  const patch: Record<string, undefined> = {};
+  for (const key of Object.keys(searchParams)) {
+    if (key.startsWith(LABEL_FILTER_PARAM_PREFIX)) patch[key] = undefined;
+  }
+  return patch;
 }
 
 /**

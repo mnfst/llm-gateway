@@ -288,11 +288,9 @@ vi.mock('../../src/services/routing-utils.js', () => ({
   stripCustomPrefix: (m: string) => m.replace(/^custom:[^/]+\//, ''),
 }));
 
-vi.mock('manifest-shared', () => ({
+vi.mock('manifest-shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('manifest-shared')>()),
   platformIcon: () => 'robot',
-  LABEL_FILTER_PARAM_PREFIX: 'label.',
-  NO_LABEL_SERIES_KEY: '__none__',
-  formatLabel: (name: string, value: string) => `${name}: ${value}`,
 }));
 
 let mockIsSelfHosted = false;
@@ -301,6 +299,7 @@ vi.mock('../../src/services/setup-status.js', () => ({
 }));
 
 import GlobalOverview from '../../src/pages/GlobalOverview';
+import { ApiError } from '../../src/services/api/core';
 
 const overviewResponse = {
   summary: {
@@ -738,5 +737,49 @@ describe('GlobalOverview labels', () => {
     expect(headers).toContain('Labels');
     const chips = [...container.querySelectorAll('.label-chip')].map((c) => c.textContent);
     expect(chips).toEqual(['team: growth', 'user: demo']);
+  });
+
+  it.each([
+    ['an uppercase name', { 'label.Team': 'x' }, 'uppercase'],
+    ['an empty value', { 'label.team': '' }, 'team'],
+    [
+      '21 pairs',
+      Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`label.name${i}`, 'v'])),
+      'at most 20 labels, and this one holds 21',
+    ],
+  ])('makes no call on %s in the URL and says why (LEAD-D15)', async (_case, params, sentence) => {
+    mockSearchParams = { range: undefined, ...params };
+    const { findByRole, getByText, queryByTestId } = render(() => <GlobalOverview />);
+
+    expect((await findByRole('alert')).textContent).toContain(sentence);
+    expect(queryByTestId('global-overview-skeleton')).toBeNull();
+    for (const call of [
+      apiMocks.getOverview,
+      apiMocks.getRecentRequests,
+      apiMocks.getModelUsage,
+      apiMocks.getOverviewAgentUsage,
+      apiMocks.getAutofixStats,
+      apiMocks.getAutofixTimeseries,
+      apiMocks.getPerAgentReliability,
+    ]) {
+      expect(call).not.toHaveBeenCalled();
+    }
+    fireEvent.click(getByText('Clear label filters'));
+    expect(apiMocks.setSearchParams).toHaveBeenCalledWith(
+      Object.fromEntries(Object.keys(params).map((key) => [key, undefined])),
+    );
+  });
+
+  it('shows the sentence of a 400 answer instead of a skeleton (LEAD-D15)', async () => {
+    mockSearchParams = { 'label.project': 'website' };
+    apiMocks.getOverview.mockRejectedValue(
+      new ApiError(400, JSON.stringify({ message: ['label filters: The value is too long.'] })),
+    );
+    const { findByRole, queryByTestId } = render(() => <GlobalOverview />);
+
+    expect((await findByRole('alert')).textContent).toContain(
+      'label filters: The value is too long.',
+    );
+    expect(queryByTestId('global-overview-skeleton')).toBeNull();
   });
 });

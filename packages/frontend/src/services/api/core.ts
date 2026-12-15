@@ -70,9 +70,42 @@ async function doFetchJson<T>(url: string, loginRedirect = true): Promise<T> {
   }
   if (!res.ok) {
     const body = await res.text().catch(() => '');
-    throw new Error(body || `API error: ${res.status} ${res.statusText}`);
+    throw new ApiError(res.status, body || `API error: ${res.status} ${res.statusText}`);
   }
   return res.json() as Promise<T>;
+}
+
+/**
+ * A failed GET. `message` keeps the raw body, as before; `detail` is the
+ * sentence the API put in its JSON `message` (several joined), or the body.
+ */
+export class ApiError extends Error {
+  readonly detail: string;
+
+  constructor(
+    readonly status: number,
+    body: string,
+  ) {
+    super(body);
+    this.name = 'ApiError';
+    this.detail = errorDetail(body);
+  }
+}
+
+function errorDetail(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { message?: unknown };
+    if (typeof parsed.message === 'string') return parsed.message;
+    if (Array.isArray(parsed.message)) return parsed.message.join(' ');
+  } catch {
+    // not JSON: the body is the message
+  }
+  return body;
+}
+
+/** The API's sentence when `error` is a 400 answer, otherwise null. */
+export function badRequestMessage(error: unknown): string | null {
+  return error instanceof ApiError && error.status === 400 ? error.detail : null;
 }
 
 export async function parseErrorMessage(res: Response): Promise<string> {

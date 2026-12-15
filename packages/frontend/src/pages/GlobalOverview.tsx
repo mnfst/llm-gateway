@@ -53,8 +53,11 @@ import {
   labelFilterSearchPatch,
   labelFiltersKey,
   labelSeriesDisplayName,
-  readLabelFilters,
+  clearLabelFiltersPatch,
+  readLabelFilterState,
 } from '../services/label-filters.js';
+import { createLabelFilterGuard } from '../services/label-filter-guard.js';
+import LabelFilterProblem from '../components/LabelFilterProblem.jsx';
 import GlobalOverviewSkeleton from '../components/GlobalOverviewSkeleton.jsx';
 import MessageTable from '../components/MessageTable.jsx';
 import {
@@ -240,8 +243,15 @@ const GlobalOverview: Component = () => {
   };
 
   // ── Labels: the filter in the URL, the names for the group-by ────────
-  const labelFilters = createMemo<Labels>(() => readLabelFilters({ ...searchParams }));
+  // An invalid URL filter makes no call and shows the validator's sentence (LEAD-D15).
+  const labelFilterState = createMemo(() => readLabelFilterState({ ...searchParams }));
+  const labelFilters = (): Labels => labelFilterState().labelFilters;
   const filtersKey = () => labelFiltersKey(labelFilters());
+  const clearLabelFilters = () => setSearchParams(clearLabelFiltersPatch({ ...searchParams }));
+  const guard = createLabelFilterGuard(
+    () => labelFilterState().error,
+    () => `${effectiveChartRange()}|${filtersKey()}`,
+  );
   const setLabelFilters = (next: Labels) =>
     setSearchParams(labelFilterSearchPatch(labelFilters(), next));
   const [labelSummaries] = createResource(
@@ -293,11 +303,17 @@ const GlobalOverview: Component = () => {
 
   // ── Data resources (5 parallel) ──────────────────────────────────────
   const [overviewResult] = createResource(
-    () => ({ range: effectiveChartRange(), filters: filtersKey(), _ping: analyticsPing() }),
-    async (p) => ({
-      range: p.range,
-      data: (await getOverview(p.range, undefined, true, labelFilters())) as OverviewResponse,
-    }),
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      async (p) => ({
+        range: p.range,
+        data: (await getOverview(p.range, undefined, true, labelFilters())) as OverviewResponse,
+      }),
+    ),
   );
   const overview = () => overviewResult()?.data;
 
@@ -316,22 +332,34 @@ const GlobalOverview: Component = () => {
   // panel's skeleton instead of the previous range's rows.
   const panelScope = () => `${effectiveChartRange()}|${filtersKey()}`;
   const [recentRequestsResult] = createResource(
-    () => ({ range: effectiveChartRange(), scope: panelScope(), _ping: messagePing() }),
-    async (p) => ({
-      scope: p.scope,
-      data: ((await getRecentRequests(p.range, labelFilters())) as { items: MessageRow[] }).items,
-    }),
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        scope: panelScope(),
+        _ping: messagePing(),
+      }),
+      async (p) => ({
+        scope: p.scope,
+        data: ((await getRecentRequests(p.range, labelFilters())) as { items: MessageRow[] }).items,
+      }),
+    ),
   );
   const recentRequests = () => {
     const result = recentRequestsResult();
     return result?.scope === panelScope() ? result.data : undefined;
   };
   const [modelUsageResult] = createResource(
-    () => ({ range: effectiveChartRange(), scope: panelScope(), _ping: analyticsPing() }),
-    async (p) => ({
-      scope: p.scope,
-      data: (await getModelUsage(p.range, undefined, labelFilters())) as CostByModelRow[],
-    }),
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        scope: panelScope(),
+        _ping: analyticsPing(),
+      }),
+      async (p) => ({
+        scope: p.scope,
+        data: (await getModelUsage(p.range, undefined, labelFilters())) as CostByModelRow[],
+      }),
+    ),
   );
   const modelUsage = () => {
     const result = modelUsageResult();
@@ -387,11 +415,13 @@ const GlobalOverview: Component = () => {
     filters: filtersKey(),
   }));
   const [autofixStatsResult] = createResource(
-    () => ({ scope: autofixScope(), _ping: analyticsPing() }),
-    async (p) => ({
-      scope: p.scope,
-      data: await getAutofixStats(p.scope.range, undefined, labelFilters()),
-    }),
+    ...guard.args(
+      () => ({ scope: autofixScope(), _ping: analyticsPing() }),
+      async (p) => ({
+        scope: p.scope,
+        data: await getAutofixStats(p.scope.range, undefined, labelFilters()),
+      }),
+    ),
   );
   const autofixStats = () => {
     const result = autofixStatsResult();
@@ -401,8 +431,14 @@ const GlobalOverview: Component = () => {
   // Disposition timeseries: feeds the "By request status" chart view AND the
   // Self-healed requests tab (recovered subset: healed + fallback series).
   const [requestStatusTs] = createResource(
-    () => ({ range: effectiveChartRange(), filters: filtersKey(), _ping: analyticsPing() }),
-    (p) => getAutofixTimeseries(p.range, 'disposition', undefined, false, labelFilters()),
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      (p) => getAutofixTimeseries(p.range, 'disposition', undefined, false, labelFilters()),
+    ),
   );
   const selfHealedTs = () => {
     const ts = requestStatusTs();
@@ -423,8 +459,14 @@ const GlobalOverview: Component = () => {
   // Key table usage, driven by the page range selector (the workspace
   // agents endpoint is a fixed window; this table must follow the filter).
   const [harnessUsage] = createResource(
-    () => ({ range: effectiveChartRange(), filters: filtersKey(), _ping: analyticsPing() }),
-    (p) => getOverviewAgentUsage(p.range, labelFilters()) as Promise<UsageTSResult>,
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      (p) => getOverviewAgentUsage(p.range, labelFilters()) as Promise<UsageTSResult>,
+    ),
   );
   const harnessUsageFor = (agentName: string) => {
     const ts = harnessUsage()?.tokenUsage;
@@ -440,18 +482,36 @@ const GlobalOverview: Component = () => {
   };
 
   const [agentReliability] = createResource(
-    () => ({ range: effectiveChartRange(), filters: filtersKey(), _ping: analyticsPing() }),
-    (p) => getPerAgentReliability(p.range, labelFilters()),
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      (p) => getPerAgentReliability(p.range, labelFilters()),
+    ),
   );
 
   const [providerReliability] = createResource(
-    () => ({ range: effectiveChartRange(), filters: filtersKey(), _ping: analyticsPing() }),
-    (p) => getPerProviderReliability(p.range, undefined, labelFilters()),
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      (p) => getPerProviderReliability(p.range, undefined, labelFilters()),
+    ),
   );
 
   const [modelReliability] = createResource(
-    () => ({ range: effectiveChartRange(), filters: filtersKey(), _ping: analyticsPing() }),
-    (p) => getPerModelReliability(p.range, undefined, labelFilters()),
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      (p) => getPerModelReliability(p.range, undefined, labelFilters()),
+    ),
   );
 
   // Shimmer the usage cells until the first usage load resolves; SSE refetches
@@ -481,13 +541,15 @@ const GlobalOverview: Component = () => {
   };
 
   const [usageTimeseries] = createResource(
-    () => ({
-      range: effectiveChartRange(),
-      group: effectiveGroup(),
-      filters: filtersKey(),
-      _ping: analyticsPing(),
-    }),
-    (p) => usageFetcher(p.range, p.group),
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        group: effectiveGroup(),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      (p) => usageFetcher(p.range, p.group),
+    ),
   );
 
   // Provider-grouped series key custom providers as 'custom:<uuid>'. Remap
@@ -771,9 +833,14 @@ const GlobalOverview: Component = () => {
         </div>
       </Show>
 
+      <Show when={!hasNoAgents() && !hasNoProviders() && guard.problem() !== null}>
+        <LabelFilterProblem message={guard.problem()!} onClear={clearLabelFilters} />
+      </Show>
+
       {/* Dashboard content: hidden when fully empty */}
       <Show
         when={
+          guard.problem() === null &&
           !hasNoAgents() &&
           !hasNoProviders() &&
           !rangeChanging() &&
@@ -782,7 +849,7 @@ const GlobalOverview: Component = () => {
           providers() !== undefined
         }
         fallback={
-          <Show when={!hasNoAgents() && !hasNoProviders()}>
+          <Show when={!hasNoAgents() && !hasNoProviders() && guard.problem() === null}>
             <GlobalOverviewSkeleton />
           </Show>
         }

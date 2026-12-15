@@ -199,3 +199,8 @@
 .request-drawer__labels {
   margin-top: var(--gap-xs);
 }
+
+.label-filter-problem__message {
+  max-width: 420px;
+  margin: 0 auto var(--gap-md);
+}

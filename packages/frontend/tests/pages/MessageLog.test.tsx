@@ -271,6 +271,7 @@ vi.mock('../../src/components/Pagination.jsx', () => ({
   },
 }));
 
+import { ApiError } from '../../src/services/api/core';
 import MessageLog from '../../src/pages/MessageLog';
 
 const messagesData = {
@@ -626,10 +627,12 @@ describe('MessageLog', () => {
     });
     mockGetMessages.mockResolvedValue(messagesData);
     const { container } = render(() => <MessageLog />);
+    // The option must exist before the change, or the select keeps no value.
     await vi.waitFor(() => {
       expect(
-        container.querySelector('[data-testid="multiselect"][aria-label="Model filter"]'),
-      ).toBeTruthy();
+        container.querySelector('[data-testid="multiselect"][aria-label="Model filter"]')
+          ?.textContent,
+      ).toContain('gpt-4o');
     });
 
     const filter = container.querySelector(
@@ -1596,10 +1599,9 @@ describe('MessageLog', () => {
       });
 
       const { container } = render(() => <MessageLog />);
+      // The custom tier option must exist before the change.
       await vi.waitFor(() => {
-        expect(container.querySelectorAll('[data-testid="select"]').length).toBeGreaterThanOrEqual(
-          2,
-        );
+        expect(selectWithOption(container, 'All tiers').textContent).toContain('Premium');
       });
 
       const tierSelect = selectWithOption(container, 'All tiers');
@@ -2210,6 +2212,42 @@ describe('MessageLog', () => {
         project: 'mobile-app',
       });
       await vi.waitFor(() => expect(screen.getByText('project: mobile-app')).toBeDefined());
+    });
+
+    it.each([
+      ['an uppercase name', { 'label.Team': 'x' }, 'uppercase'],
+      ['an empty value', { 'label.team': '' }, 'team'],
+      [
+        '21 pairs',
+        Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`label.name${i}`, 'v'])),
+        'at most 20 labels, and this one holds 21',
+      ],
+    ])('makes no call on %s in the URL and says why (LEAD-D15)', async (_case, params, sentence) => {
+      mockSearchParams = params;
+      render(() => <MessageLog />);
+
+      const alert = await vi.waitFor(() => screen.getByRole('alert'));
+      expect(alert.textContent).toContain(sentence);
+      expect(mockGetMessages).not.toHaveBeenCalled();
+      expect(mockGetMessageCount).not.toHaveBeenCalled();
+      expect(mockGetMessageFilterOptions).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByText('Clear label filters'));
+      expect(mockSetSearchParams).toHaveBeenCalledWith(
+        Object.fromEntries(Object.keys(params).map((key) => [key, undefined])),
+        { replace: true },
+      );
+      mockSearchParams = {};
+    });
+
+    it('shows the sentence of a 400 answer instead of a skeleton (LEAD-D15)', async () => {
+      mockGetMessages.mockRejectedValue(
+        new ApiError(400, JSON.stringify({ message: ['label filters: Too many labels.'] })),
+      );
+      const { container } = render(() => <MessageLog />);
+
+      const alert = await vi.waitFor(() => screen.getByRole('alert'));
+      expect(alert.textContent).toContain('label filters: Too many labels.');
+      expect(container.querySelector('.skeleton')).toBeNull();
     });
 
     it('adds a filter from the label names and values seen in range', async () => {

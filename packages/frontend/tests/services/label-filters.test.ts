@@ -6,8 +6,12 @@ import {
   labelFilterSearchPatch,
   labelFiltersKey,
   labelSeriesDisplayName,
-  readLabelFilters,
+  readLabelFilterState,
+  clearLabelFiltersPatch,
 } from '../../src/services/label-filters';
+
+const pairs = (count: number) =>
+  Object.fromEntries(Array.from({ length: count }, (_, i) => [`label.name${i}`, `value${i}`]));
 
 describe('label-filters', () => {
   it('turns label filters into label.<name> query params', () => {
@@ -21,15 +25,33 @@ describe('label-filters', () => {
 
   it('reads the label filters of a URL and ignores every other parameter', () => {
     expect(
-      readLabelFilters({
+      readLabelFilterState({
         range: '7d',
         'label.project': 'website',
-        'label.team': ['growth', 'data'],
-        'label.': 'x',
-        'label.empty': '',
+        'label.team': 'a,b=c',
         'label.missing': undefined,
       }),
-    ).toEqual({ project: 'website', team: 'growth' });
+    ).toEqual({ labelFilters: { project: 'website', team: 'a,b=c' }, error: null });
+    expect(readLabelFilterState({ range: '7d' })).toEqual({ labelFilters: {}, error: null });
+    expect(readLabelFilterState(pairs(20)).error).toBeNull();
+  });
+
+  it.each([
+    ['an uppercase name', { 'label.Team': 'x' }, /uppercase/],
+    ['an empty name', { 'label.': 'x' }, /./],
+    ['an empty value', { 'label.team': '' }, /team/],
+    ['a name sent twice', { 'label.team': ['a', 'b'] }, /"team" must be a string/],
+    ['21 pairs', pairs(21), /at most 20 labels, and this one holds 21/],
+  ])('refuses %s with the shared validator sentence (LEAD-D15)', (_case, params, sentence) => {
+    const state = readLabelFilterState(params);
+    expect(state.labelFilters).toEqual({});
+    expect(state.error).toMatch(sentence);
+  });
+
+  it('clears every label parameter, valid or not, and nothing else', () => {
+    expect(
+      clearLabelFiltersPatch({ range: '7d', 'label.Team': 'x', 'label.': 'y', model: 'gpt' }),
+    ).toEqual({ 'label.Team': undefined, 'label.': undefined });
   });
 
   it('builds the search-param patch that replaces one filter set by another', () => {
