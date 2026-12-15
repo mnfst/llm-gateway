@@ -1,7 +1,7 @@
 import { Meta, Title } from '@solidjs/meta';
 import { A, useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createResource, createSignal, For, Show, type Component } from 'solid-js';
-import { formatLabel, type Labels } from 'manifest-shared';
+import { formatLabel, validateLabelFilters, type Labels } from 'manifest-shared';
 import UnifiedChartCard, { type ChartTab } from '../components/UnifiedChartCard.jsx';
 import { AGENT_COLORS } from '../components/MultiAgentTokenChart.jsx';
 import ErrorState from '../components/ErrorState.jsx';
@@ -88,13 +88,20 @@ const LabelPage: Component = () => {
   const navigate = useNavigate();
   preloadModelDisplayNames();
 
-  const labelPair = createMemo(() => readLabelPagePair(params.labelName, params.labelValue));
+  // The pair as the URL spells it, then checked with the shared validator before
+  // any call (LEAD-D16): an invalid pair makes no request and says why.
+  const urlPair = createMemo(() => readLabelPagePair(params.labelName, params.labelValue));
+  const pairProblem = createMemo(() => {
+    const pair = urlPair();
+    return pair ? validateLabelFilters({ [pair.name]: pair.value }, 1) : null;
+  });
+  const labelPair = createMemo(() => (pairProblem() ? null : urlPair()));
   const labelFilters = createMemo<Labels>(() => {
     const pair = labelPair();
     return pair ? { [pair.name]: pair.value } : {};
   });
   const title = () => {
-    const pair = labelPair();
+    const pair = urlPair();
     return pair ? formatLabel(pair.name, pair.value) : 'Label';
   };
 
@@ -191,7 +198,7 @@ const LabelPage: Component = () => {
   };
 
   const notFound = () =>
-    !labelPair() || (!detail.error && detail.state === 'ready' && detail() === null);
+    !urlPair() || (!detail.error && detail.state === 'ready' && detail() === null);
 
   return (
     <div class="container--lg label-page">
@@ -211,115 +218,130 @@ const LabelPage: Component = () => {
         </Show>
       </div>
 
-      <Show when={!notFound()} fallback={<LabelNotFound title={title()} />}>
-        <Show
-          when={!detail.error}
-          fallback={<ErrorState message={errorMessage(detail.error)} onRetry={refetchDetail} />}
-        >
+      <Show when={!pairProblem()} fallback={<InvalidLabel problem={pairProblem()!} />}>
+        <Show when={!notFound()} fallback={<LabelNotFound title={title()} />}>
           <Show
-            when={exists()}
-            fallback={<div class="skeleton skeleton--text label-page__loading" />}
+            when={!detail.error}
+            fallback={<ErrorState message={errorMessage(detail.error)} onRetry={refetchDetail} />}
           >
             <Show
-              when={!overview.error}
-              fallback={<ErrorState message={errorMessage(overview.error)} />}
+              when={exists()}
+              fallback={<div class="skeleton skeleton--text label-page__loading" />}
             >
-              <UnifiedChartCard
-                activeTab={chartTab()}
-                onTabChange={setChartTab}
-                requestsValue={overviewData()?.summary.messages.value ?? 0}
-                requestsTrendPct={overviewData()?.summary.messages.trend_pct ?? 0}
-                costValue={overviewData()?.summary.cost_today.value ?? 0}
-                costTrendPct={overviewData()?.summary.cost_today.trend_pct ?? 0}
-                costInfoTooltip="Actual API key costs only. Subscription usage is not included."
-                tokensValue={overviewData()?.summary.tokens_today.value ?? 0}
-                tokensTrendPct={overviewData()?.summary.tokens_today.trend_pct ?? 0}
-                range={effectiveRange()}
-                agentRequestTimeseries={usageData()?.messageUsage}
-                agentCostTimeseries={usageData()?.costUsage}
-                agentTimeseries={usageData()?.tokenUsage}
-                colorMap={colorMap()}
-                seriesFilters={
-                  <span class="chart-card__filter-btn chart-card__filter-btn--active">By key</span>
-                }
-              />
-            </Show>
-
-            <div class="panel scroll-panel" style="margin-bottom: 24px;">
-              <div
-                class="panel__title"
-                style="display: flex; justify-content: space-between; align-items: center;"
+              <Show
+                when={!overview.error}
+                fallback={<ErrorState message={errorMessage(overview.error)} />}
               >
-                Recent requests
-                <A href={requestsHref()} class="view-more-link">
-                  View all
-                </A>
-              </div>
-              <div class="scroll-panel__body" onScroll={toggleScrollFade}>
-                <Show
-                  when={recentData()}
-                  fallback={<div class="skeleton skeleton--text" style="width: 60%;" />}
+                <UnifiedChartCard
+                  activeTab={chartTab()}
+                  onTabChange={setChartTab}
+                  requestsValue={overviewData()?.summary.messages.value ?? 0}
+                  requestsTrendPct={overviewData()?.summary.messages.trend_pct ?? 0}
+                  costValue={overviewData()?.summary.cost_today.value ?? 0}
+                  costTrendPct={overviewData()?.summary.cost_today.trend_pct ?? 0}
+                  costInfoTooltip="Actual API key costs only. Subscription usage is not included."
+                  tokensValue={overviewData()?.summary.tokens_today.value ?? 0}
+                  tokensTrendPct={overviewData()?.summary.tokens_today.trend_pct ?? 0}
+                  range={effectiveRange()}
+                  agentRequestTimeseries={usageData()?.messageUsage}
+                  agentCostTimeseries={usageData()?.costUsage}
+                  agentTimeseries={usageData()?.tokenUsage}
+                  colorMap={colorMap()}
+                  seriesFilters={
+                    <span class="chart-card__filter-btn chart-card__filter-btn--active">
+                      By key
+                    </span>
+                  }
+                />
+              </Show>
+
+              <div class="panel scroll-panel" style="margin-bottom: 24px;">
+                <div
+                  class="panel__title"
+                  style="display: flex; justify-content: space-between; align-items: center;"
                 >
-                  {(items) => (
-                    <MessageTable
-                      items={items()}
-                      columns={RECENT_COLUMNS}
-                      customProviderName={() => undefined}
-                      expandable
-                      onRowSelect={(id) =>
-                        navigate(`${requestsHref()}&request=${encodeURIComponent(id)}`)
-                      }
-                    />
-                  )}
+                  Recent requests
+                  <A href={requestsHref()} class="view-more-link">
+                    View all
+                  </A>
+                </div>
+                <div class="scroll-panel__body" onScroll={toggleScrollFade}>
+                  <Show
+                    when={recentData()}
+                    fallback={<div class="skeleton skeleton--text" style="width: 60%;" />}
+                  >
+                    {(items) => (
+                      <MessageTable
+                        items={items()}
+                        columns={RECENT_COLUMNS}
+                        customProviderName={() => undefined}
+                        expandable
+                        onRowSelect={(id) =>
+                          navigate(`${requestsHref()}&request=${encodeURIComponent(id)}`)
+                        }
+                      />
+                    )}
+                  </Show>
+                </div>
+              </div>
+
+              <div class="panel" style="margin-bottom: 24px;">
+                <div class="panel__title">Keys with this label</div>
+                <Show
+                  when={(pairDetail()?.keys.length ?? 0) > 0}
+                  fallback={
+                    <p class="label-page__empty" data-testid="label-page-no-keys">
+                      No key carries {title()}. Its requests set it in the x-manifest-labels header.
+                    </p>
+                  }
+                >
+                  <table class="data-table" data-testid="label-page-keys">
+                    <thead>
+                      <tr>
+                        <th>Key</th>
+                        <th>Labels</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <For each={pairDetail()?.keys}>
+                        {(key) => (
+                          <tr>
+                            <td>
+                              <A
+                                href={`/keys/${encodeURIComponent(key.agent_name)}`}
+                                class="label-page__key-link"
+                              >
+                                {key.display_name || key.agent_name}
+                              </A>
+                            </td>
+                            <td class="workspace-table__labels">
+                              <LabelChips labels={key.labels} />
+                            </td>
+                          </tr>
+                        )}
+                      </For>
+                    </tbody>
+                  </table>
                 </Show>
               </div>
-            </div>
-
-            <div class="panel" style="margin-bottom: 24px;">
-              <div class="panel__title">Keys with this label</div>
-              <Show
-                when={(pairDetail()?.keys.length ?? 0) > 0}
-                fallback={
-                  <p class="label-page__empty" data-testid="label-page-no-keys">
-                    No key carries {title()}. Its requests set it in the x-manifest-labels header.
-                  </p>
-                }
-              >
-                <table class="data-table" data-testid="label-page-keys">
-                  <thead>
-                    <tr>
-                      <th>Key</th>
-                      <th>Labels</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={pairDetail()?.keys}>
-                      {(key) => (
-                        <tr>
-                          <td>
-                            <A
-                              href={`/keys/${encodeURIComponent(key.agent_name)}`}
-                              class="label-page__key-link"
-                            >
-                              {key.display_name || key.agent_name}
-                            </A>
-                          </td>
-                          <td class="workspace-table__labels">
-                            <LabelChips labels={key.labels} />
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </Show>
-            </div>
+            </Show>
           </Show>
         </Show>
       </Show>
     </div>
   );
 };
+
+/** An invalid pair in the URL: the shared validator's sentence, and no API call. */
+const InvalidLabel: Component<{ problem: string }> = (props) => (
+  <div class="empty-state" data-testid="label-page-invalid">
+    <div class="empty-state__title">Invalid label</div>
+    <p>{props.problem}</p>
+    <A href="/overview" class="btn btn--outline btn--sm" style="margin-top: var(--gap-md);">
+      Back to Overview
+    </A>
+  </div>
+);
 
 /** The 404 state: nothing uses the pair yet. */
 const LabelNotFound: Component<{ title: string }> = (props) => (

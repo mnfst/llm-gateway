@@ -214,6 +214,38 @@ describe('LabelPage', () => {
     expect(mocks.getLabelValue).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [
+      'Project',
+      'x',
+      'The label name "Project" has uppercase letters, use lowercase.',
+      'Project: x',
+    ],
+    ['my%20project', 'x', 'The label name "my project" contains a space.', 'my project: x'],
+    ['__proto__', 'x', 'The label name "__proto__" is reserved.', '__proto__: x'],
+    ['project', 'v'.repeat(101), 'The value of "project" is longer than 100 characters.', null],
+  ])(
+    'refuses the invalid pair %s: %s without any API call (LEAD-D16)',
+    async (labelName, labelValue, sentence, heading) => {
+      mocks.params = { labelName, labelValue };
+      const { container } = render(() => <LabelPage />);
+      expect(screen.getByTestId('label-page-invalid')).toBeDefined();
+      expect(screen.getByText(sentence)).toBeDefined();
+      expect(
+        container.querySelector('[data-testid="label-page-invalid"] a')?.getAttribute('href'),
+      ).toBe('/overview');
+      if (heading) expect(screen.getByTestId('label-page-title').textContent).toBe(heading);
+      expect(screen.queryByTestId('label-page-not-found')).toBeNull();
+      expect(screen.queryByText('Try again')).toBeNull();
+      expect(screen.queryByTestId('range')).toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(mocks.getLabelValue).not.toHaveBeenCalled();
+      expect(mocks.getOverview).not.toHaveBeenCalled();
+      expect(mocks.getOverviewAgentUsage).not.toHaveBeenCalled();
+      expect(mocks.getRecentRequests).not.toHaveBeenCalled();
+    },
+  );
+
   it("shows the API's sentence when the pair cannot be read", async () => {
     mocks.getLabelValue.mockRejectedValue(
       new Error('{"message":"The label name \\"Project\\" has uppercase letters, use lowercase."}'),
