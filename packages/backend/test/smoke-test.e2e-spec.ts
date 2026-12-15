@@ -322,8 +322,10 @@ describe('ST-08: Hard limit blocks', () => {
       .send({ messages: [{ role: 'user', content: 'blocked?' }], stream: false })
       .expect(200);
 
-    // Limit exceeded returns a friendly chat completion message
-    expect(res.body.choices[0].message.content).toContain('You hit your tokens limit');
+    // Limit exceeded returns a friendly chat completion message (M200 text of S6)
+    expect(res.body.choices[0].message.content).toContain(
+      `Limit reached: 1 token per day for key ${smokeAgentName}.`,
+    );
     // Mock server should NOT have been called — blocked before forwarding
     expect(mockCallLog.length).toBe(0);
   });
