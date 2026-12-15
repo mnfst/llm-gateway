@@ -241,7 +241,7 @@ export class CrmMetricsService {
   }
 
   /**
-   * `SET LOCAL` is transaction-scoped, which is the only form Railway's
+   * `SET LOCAL` is transaction-scoped, which is the only form a transaction-mode
    * PgBouncer accepts (see the note in database.module.ts).
    */
   private async withRunner<T>(fn: (runner: QueryRunner) => Promise<T>): Promise<T> {

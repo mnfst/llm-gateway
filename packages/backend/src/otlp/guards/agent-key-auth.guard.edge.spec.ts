@@ -4,7 +4,7 @@ import { AgentKeyAuthGuard } from './agent-key-auth.guard';
 import { hashKey } from '../../common/utils/hash.util';
 
 // Edge-case coverage for AgentKeyAuthGuard that does not fit into the main
-// spec file (which is already at the per-file size cap from CLAUDE.md). The
+// spec file (which is already long). The
 // primary spec is `agent-key-auth.guard.spec.ts`. These tests document
 // behavior at the boundary of missing relations and DB failures during the
 // dev-loopback seed-tenant lookup.

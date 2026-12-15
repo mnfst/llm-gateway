@@ -35,7 +35,7 @@ const realSleep = (ms: number): Promise<void> =>
     setTimeout(resolve, ms);
   });
 
-/** Run after the new Railway deployment is healthy and the old replica drained. */
+/** Run after the new deployment is healthy and the old replica drained. */
 export async function main(deps: MainDeps = {}): Promise<void> {
   const env = deps.env ?? process.env;
   const logger = deps.logger ?? console;
@@ -75,7 +75,7 @@ export async function main(deps: MainDeps = {}): Promise<void> {
   }
 }
 
-/* istanbul ignore next -- thin process entrypoint, exercised by the Railway worker */
+/* istanbul ignore next -- thin process entrypoint, exercised by the backfill worker */
 if (require.main === module) {
   main({ initialOnly: process.argv.slice(2).includes('--initial-only') }).catch((error) => {
     console.error(error);

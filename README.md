@@ -131,7 +131,7 @@ Provider catalogs are discovered dynamically when credentials are connected. The
 - [n8n community node](integrations/n8n-nodes-manifest) — `n8n-nodes-manifest` on npm
 - [Discord](https://discord.com/invite/FepAked3W7)
 - [Discussions](https://github.com/mnfst/llm-gateway/discussions)
-- [Contributing](CONTRIBUTING.md)
+- [Contributing](.github/CONTRIBUTING.md)
 - [GitHub](https://github.com/mnfst/llm-gateway)
 
 ## License

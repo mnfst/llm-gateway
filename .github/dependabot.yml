@@ -60,7 +60,7 @@ updates:
         patterns:
           - "*"
     ignore:
-      # Pinned to match the runtime Node version (CLAUDE.md: Node 24.x).
+      # Pinned to match the runtime Node version (AGENTS.md: Node 24.x).
       # Bump @types/node manually when we move to a new Node LTS.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]

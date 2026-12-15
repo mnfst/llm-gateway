@@ -246,7 +246,7 @@ describe('NotificationRulesService', () => {
   });
 
   // getConsumption tests live in notification-rules.service.consumption.spec.ts
-  // (split to keep this file under the 300-line limit; see CLAUDE.md "File Size Limits").
+  // (split to keep this file under 300 lines).
 
   describe('getAllActiveRules', () => {
     it('returns active notify+both rules', async () => {

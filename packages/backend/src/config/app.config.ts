@@ -42,15 +42,15 @@ export const appConfig = registerAs('app', () => ({
   dbTuneSession: process.env['DB_TUNE_SESSION'] !== 'false',
   // Run pending migrations on app boot. Default on (safe for single-instance dev
   // and self-hosted). Set RUN_MIGRATIONS_ON_BOOT=false on multi-replica deploys
-  // (Railway) where a pre-deploy step migrates once over a direct connection, so
+  // (Manifest Cloud's migrate job) where one step migrates over a direct connection, so
   // replicas never migrate concurrently over PgBouncer.
   runMigrationsOnBoot: process.env['RUN_MIGRATIONS_ON_BOOT'] !== 'false',
   // Graceful-shutdown drain window (ms). On a real termination signal in
   // production the server keeps accepting traffic for this long — while the
-  // health probe reports 503 — so the platform edge (Railway) deregisters this
+  // health probe reports 503 — so the platform edge deregisters this
   // replica before its socket closes, instead of refusing requests it is still
   // routing during the post-SIGTERM deregistration lag (the rolling-deploy 5xx
-  // spike). Must be shorter than Railway's `drainingSeconds`. 0 disables it.
+  // spike). Must be shorter than the platform's SIGTERM→SIGKILL grace. 0 disables it.
   shutdownDrainMs: Number(process.env['SHUTDOWN_DRAIN_MS'] ?? 10000),
   // When true, /api/v1/public/error-pages serves the published error pages
   // without auth. Off by default; only Manifest Cloud's marketing site uses it.

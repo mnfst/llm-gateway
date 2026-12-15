@@ -1,7 +1,7 @@
 {
   "name": "manifest",
   "private": true,
-  "description": "Open-source observability for AI agents — track costs, tokens, messages, and performance",
+  "description": "Open-source LLM gateway for AI agents and apps: one OpenAI-compatible endpoint with routing, fallbacks and Autofix",
   "homepage": "https://manifest.build",
   "repository": {
     "type": "git",
@@ -13,15 +13,13 @@
   "author": "MNFST Inc.",
   "license": "MIT",
   "keywords": [
-    "ai-observability",
-    "ai-agent",
-    "llm-monitoring",
-    "opentelemetry",
-    "otlp",
+    "llm-gateway",
+    "llm-router",
+    "ai-agents",
+    "openai-compatible",
+    "model-routing",
+    "fallbacks",
     "cost-tracking",
-    "token-tracking",
-    "observability",
-    "telemetry",
     "nestjs",
     "solidjs"
   ],
@@ -42,7 +40,6 @@
     "check:changesets": "node scripts/check-changesets.js",
     "design:registry": "node design-system/generate-registry.mjs",
     "design:registry:check": "node design-system/generate-registry.mjs --check",
-    "railway:http-logs": "node scripts/railway-http-logs.js",
     "test:scripts": "node --test scripts/*.test.js",
     "lint": "eslint packages/shared/src packages/backend/src packages/frontend/src packages/cli/src",
     "format": "prettier --write 'packages/*/src/**/*.{ts,tsx,css}'",
