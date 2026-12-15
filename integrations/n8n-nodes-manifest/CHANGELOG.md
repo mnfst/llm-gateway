@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4
+
+- Describe Manifest as the Manifest LLM Gateway in the package description, keywords (`llm-gateway` replaces `model-router`), README and the Chat Model's model field help text.
+
 ## 0.2.3
 
 - Point the package `repository` and `bugs` URLs, and the node documentation links, at `mnfst/llm-gateway` after the repository rename. npm requires the `repository` field to match the repository a package is published from with provenance, so the stale name risked failing the next provenance-signed publish.

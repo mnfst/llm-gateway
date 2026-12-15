@@ -1,10 +1,10 @@
 # Manifest Development Guidelines
 
-Last updated: 2026-09-14
+Last updated: 2026-12-15
 
 ## What Manifest Is
 
-Manifest is a smart model router for **AI agents**. It sits between an agent and its LLM providers, scores each request, and routes it to the cheapest model that can handle it. The dashboard tracks logical requests and their provider attempts, costs, and tokens across any agent that speaks OpenAI-compatible HTTP.
+Manifest is the **Manifest LLM Gateway**, an open-source LLM gateway for **AI agents** and apps. It connects API keys, subscriptions and local models to one OpenAI-compatible endpoint, with routing, fallbacks and Autofix, and works with 700+ models. Routing means **default routing** (one model + up to 5 fallbacks) and **custom header routing**; complexity and specificity (task-type) routing are being retired (see [Routing deprecation](#routing-deprecation-legacy-vs-clean-cohorts)). The dashboard tracks logical requests and their provider attempts, costs, and tokens across any agent that speaks OpenAI-compatible HTTP. The repo is [`mnfst/llm-gateway`](https://github.com/mnfst/llm-gateway) (formerly `mnfst/manifest`).
 
 **"Harness" is the dashboard word for an agent.** The UI now labels agents **Harnesses** (nav item "Harnesses", routes under `/harnesses`, categories `AI agent` / `Automation` / `App AI SDK` / `Coding Assistant` from `CATEGORY_LABELS` in `packages/shared/src/agent-type.ts`). This is a **copy-level rename only**: backend code, database tables (`agents`, `agent_messages`, …), API routes (`/api/v1/agents/*`), and entity/service names all still say _agent_. Legacy `/agents/*` dashboard URLs redirect to `/harnesses/*`. When writing UI copy say "harness"; when writing code or API docs keep "agent".
 
