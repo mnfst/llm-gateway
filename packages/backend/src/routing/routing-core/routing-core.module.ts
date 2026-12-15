@@ -23,7 +23,7 @@ import { ResolveAgentService } from './resolve-agent.service';
 import { SpecificityService } from './specificity.service';
 import { SpecificityPenaltyService } from './specificity-penalty.service';
 import { AgentModelParamsService } from './agent-model-params.service';
-import { ProviderParamSpecService } from './provider-param-spec.service';
+import { ProviderParamSpecModule } from './provider-param-spec.module';
 
 @Module({
   imports: [
@@ -40,6 +40,7 @@ import { ProviderParamSpecService } from './provider-param-spec.service';
     ]),
     ModelPricesModule,
     ModelDiscoveryModule,
+    ProviderParamSpecModule,
   ],
   providers: [
     ProviderService,
@@ -53,7 +54,6 @@ import { ProviderParamSpecService } from './provider-param-spec.service';
     SpecificityService,
     SpecificityPenaltyService,
     AgentModelParamsService,
-    ProviderParamSpecService,
   ],
   exports: [
     TypeOrmModule,
@@ -67,7 +67,7 @@ import { ProviderParamSpecService } from './provider-param-spec.service';
     SpecificityService,
     SpecificityPenaltyService,
     AgentModelParamsService,
-    ProviderParamSpecService,
+    ProviderParamSpecModule,
   ],
 })
 export class RoutingCoreModule {}

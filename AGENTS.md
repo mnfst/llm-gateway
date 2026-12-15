@@ -881,6 +881,7 @@ User connects provider (POST /routing/:agent/providers)
 
 - `ProviderModelFetcherService` — config-driven fetcher with parsers for each provider API format (OpenAI-compatible, Anthropic, Gemini, OpenRouter, Ollama)
 - `ModelDiscoveryService` — orchestrator that decrypts keys, fetches, enriches with pricing, caches results. Falls back to OpenRouter cache when native API is unavailable.
+- **Subscription plans** — the curated `knownModels` in `SUBSCRIPTION_PROVIDER_CONFIGS` are joined by the active subscription entries modelparams.dev lists for that provider (`listSubscriptionCatalogModels` in `routing/routing-core/modelparams-model-listing.ts`, read through `ProviderParamSpecService`, which lives in its own `ProviderParamSpecModule` so discovery can import it). An entry's `wireId` is the id sent upstream (`k3.1-pro` for `kimi-k3.1-pro`), and its `contextWindow` / `modalities` fill the model row. Retired and deprecated entries and `PROVIDER_BLOCKLIST` ids are skipped; the curated list keeps priority. Add new plan models to modelparams.dev, not to the configs.
 - `cached_models` — per-provider JSONB column on `tenant_providers` table
 - Discovery runs synchronously on provider connect (user sees models immediately)
 - "Refresh models" button triggers `POST /routing/:agent/refresh-models`

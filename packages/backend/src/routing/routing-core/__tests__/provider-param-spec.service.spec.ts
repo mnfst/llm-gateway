@@ -253,6 +253,41 @@ describe('ProviderParamSpecService API refresh', () => {
     expect((await service.getSpecs('openai', 'api_key', 'gpt-refreshed')).length).toBe(1);
   });
 
+  it('keeps listing fields and lists subscription models from the fetched catalog', async () => {
+    const param = JSON.parse(CATALOG_BODY).models[0].params[0];
+    fetchSpy.mockResolvedValue(
+      jsonResponse(
+        JSON.stringify({
+          models: [
+            {
+              provider: 'moonshot',
+              authType: 'subscription',
+              model: 'kimi-k3.1-pro',
+              wireId: 'k3.1-pro',
+              status: 'active',
+              contextWindow: 1048576,
+              modalities: { input: ['text', 'image'], output: ['text'] },
+              params: [param],
+            },
+          ],
+        }),
+      ),
+    );
+    const service = new ProviderParamSpecService();
+    await service.refreshCatalog();
+
+    expect(service.listSubscriptionModels('moonshot')).toEqual([
+      {
+        id: 'k3.1-pro',
+        contextWindow: 1048576,
+        inputModalities: ['text', 'image'],
+        outputModalities: ['text'],
+      },
+    ]);
+    const specs = await service.getSpecs('moonshot', 'subscription', 'k3.1-pro');
+    expect(specs.map((spec) => spec.path)).toEqual(['max_tokens']);
+  });
+
   it('honors MODELPARAMS_API_URL and sends no conditional header on the first fetch', async () => {
     process.env.MODELPARAMS_API_URL = 'https://example.test/catalog.json';
     fetchSpy.mockResolvedValue(jsonResponse(CATALOG_BODY));
