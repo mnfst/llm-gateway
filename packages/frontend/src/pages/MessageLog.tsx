@@ -871,84 +871,80 @@ const MessageLog: Component = () => {
 
       <Show
         when={
-          guard.problem() !== null ||
-          ((data() !== undefined || !data.loading) && !messageQueryChanging())
+          guard.problem() === null &&
+          (data() !== undefined || !data.loading) &&
+          !messageQueryChanging()
         }
         fallback={
-          <div class="panel">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
-              <div class="skeleton skeleton--text" style="width: 80px; height: 16px;" />
-              <div class="skeleton skeleton--text" style="width: 60px; height: 14px;" />
+          guard.problem() === null ? (
+            <div class="panel">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
+                <div class="skeleton skeleton--text" style="width: 80px; height: 16px;" />
+                <div class="skeleton skeleton--text" style="width: 60px; height: 14px;" />
+              </div>
+              <div class="data-table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Request</th>
+                      <th>Cost</th>
+                      <th>Total Tokens</th>
+                      <th>Input</th>
+                      <th>Output</th>
+                      <th>Model</th>
+                      <th>Cache</th>
+                      <th>Latency</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <For each={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}>
+                      {() => (
+                        <tr>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 90px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 55px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 40px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 40px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 35px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 35px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 110px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 90px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 35px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 50px;" />
+                          </td>
+                        </tr>
+                      )}
+                    </For>
+                  </tbody>
+                </table>
+              </div>
             </div>
-            <div class="data-table-scroll">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Request</th>
-                    <th>Cost</th>
-                    <th>Total Tokens</th>
-                    <th>Input</th>
-                    <th>Output</th>
-                    <th>Model</th>
-                    <th>Cache</th>
-                    <th>Latency</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For each={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}>
-                    {() => (
-                      <tr>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 90px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 55px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 40px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 40px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 35px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 35px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 110px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 90px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 35px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 50px;" />
-                        </td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
-            </div>
-          </div>
+          ) : (
+            <LabelFilterProblem message={guard.problem()!} onClear={clearLabelFilters} />
+          )
         }
       >
-        <Show
-          when={guard.problem() === null && !data.error}
-          fallback={
-            guard.problem() !== null ? (
-              <LabelFilterProblem message={guard.problem()!} onClear={clearLabelFilters} />
-            ) : (
-              <ErrorState error={data.error} onRetry={refetch} />
-            )
-          }
-        >
+        <Show when={!data.error} fallback={<ErrorState error={data.error} onRetry={refetch} />}>
           <Show when={showEmptyState()}>
             <Show
               when={params.agentName && setupCompleted()}

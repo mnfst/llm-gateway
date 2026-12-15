@@ -2222,22 +2222,25 @@ describe('MessageLog', () => {
         Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`label.name${i}`, 'v'])),
         'at most 20 labels, and this one holds 21',
       ],
-    ])('makes no call on %s in the URL and says why (LEAD-D15)', async (_case, params, sentence) => {
-      mockSearchParams = params;
-      render(() => <MessageLog />);
+    ])(
+      'makes no call on %s in the URL and says why (LEAD-D15)',
+      async (_case, params, sentence) => {
+        mockSearchParams = params;
+        render(() => <MessageLog />);
 
-      const alert = await vi.waitFor(() => screen.getByRole('alert'));
-      expect(alert.textContent).toContain(sentence);
-      expect(mockGetMessages).not.toHaveBeenCalled();
-      expect(mockGetMessageCount).not.toHaveBeenCalled();
-      expect(mockGetMessageFilterOptions).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByText('Clear label filters'));
-      expect(mockSetSearchParams).toHaveBeenCalledWith(
-        Object.fromEntries(Object.keys(params).map((key) => [key, undefined])),
-        { replace: true },
-      );
-      mockSearchParams = {};
-    });
+        const alert = await vi.waitFor(() => screen.getByRole('alert'));
+        expect(alert.textContent).toContain(sentence);
+        expect(mockGetMessages).not.toHaveBeenCalled();
+        expect(mockGetMessageCount).not.toHaveBeenCalled();
+        expect(mockGetMessageFilterOptions).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByText('Clear label filters'));
+        expect(mockSetSearchParams).toHaveBeenCalledWith(
+          Object.fromEntries(Object.keys(params).map((key) => [key, undefined])),
+          { replace: true },
+        );
+        mockSearchParams = {};
+      },
+    );
 
     it('shows the sentence of a 400 answer instead of a skeleton (LEAD-D15)', async () => {
       mockGetMessages.mockRejectedValue(

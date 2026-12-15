@@ -1432,23 +1432,26 @@ describe('Overview', () => {
         Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`label.name${i}`, 'v'])),
         'at most 20 labels, and this one holds 21',
       ],
-    ])('makes no call on %s in the URL and says why (LEAD-D15)', async (_case, params, sentence) => {
-      searchBox.params = params;
-      const setSearch = vi.fn();
-      searchBox.set = setSearch;
-      const { container } = render(() => <Overview />);
+    ])(
+      'makes no call on %s in the URL and says why (LEAD-D15)',
+      async (_case, params, sentence) => {
+        searchBox.params = params;
+        const setSearch = vi.fn();
+        searchBox.set = setSearch;
+        const { container } = render(() => <Overview />);
 
-      const alert = await vi.waitFor(() => screen.getByRole('alert'));
-      expect(alert.textContent).toContain(sentence);
-      expect(container.querySelector('.skeleton')).toBeNull();
-      expect(mockGetOverview).not.toHaveBeenCalled();
-      expect(mockGetAutofixStats).not.toHaveBeenCalled();
-      expect(mockPerProviderMessages).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByText('Clear label filters'));
-      expect(setSearch).toHaveBeenCalledWith(
-        Object.fromEntries(Object.keys(params).map((key) => [key, undefined])),
-      );
-    });
+        const alert = await vi.waitFor(() => screen.getByRole('alert'));
+        expect(alert.textContent).toContain(sentence);
+        expect(container.querySelector('.skeleton')).toBeNull();
+        expect(mockGetOverview).not.toHaveBeenCalled();
+        expect(mockGetAutofixStats).not.toHaveBeenCalled();
+        expect(mockPerProviderMessages).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByText('Clear label filters'));
+        expect(setSearch).toHaveBeenCalledWith(
+          Object.fromEntries(Object.keys(params).map((key) => [key, undefined])),
+        );
+      },
+    );
 
     it('shows the sentence of a 400 answer instead of a skeleton (LEAD-D15)', async () => {
       searchBox.params = { 'label.team': 'growth' };

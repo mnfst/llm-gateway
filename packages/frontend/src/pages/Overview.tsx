@@ -516,20 +516,21 @@ const Overview: Component = () => {
 
       <Show
         when={
-          guard.problem() !== null ||
-          ((data() !== undefined || !overviewResult.loading) && !scopeChanging())
+          guard.problem() === null &&
+          (data() !== undefined || !overviewResult.loading) &&
+          !scopeChanging()
         }
-        fallback={<OverviewSkeleton />}
+        fallback={
+          guard.problem() === null ? (
+            <OverviewSkeleton />
+          ) : (
+            <LabelFilterProblem message={guard.problem()!} onClear={clearLabelFilters} />
+          )
+        }
       >
         <Show
-          when={guard.problem() === null && !overviewResult.error}
-          fallback={
-            guard.problem() !== null ? (
-              <LabelFilterProblem message={guard.problem()!} onClear={clearLabelFilters} />
-            ) : (
-              <ErrorState error={overviewResult.error} onRetry={refetch} />
-            )
-          }
+          when={!overviewResult.error}
+          fallback={<ErrorState error={overviewResult.error} onRetry={refetch} />}
         >
           <Show when={showEmptyState()}>
             <Show
