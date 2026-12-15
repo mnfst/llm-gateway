@@ -17,7 +17,7 @@
 
 ## What is Manifest Gateway?
 
-Manifest Gateway is an open-source LLM gateway for agents and apps. It sits between your agents and your LLM providers (OpenAI, Anthropic, Gemini, local models, and 700+ more) and gives you complete control over routing decisions. Define custom routing rules, set fallbacks when models fail, enable self-healing with Autofix, and track everything from one dashboard.
+Manifest Gateway is an open-source LLM gateway for agents and apps. It sits between your agents and LLM providers such as OpenAI, Anthropic, Gemini, and local models, covering 700+ models overall, and gives you complete control over routing decisions. Define custom routing rules, set fallbacks when models fail, enable self-healing with Autofix, and track everything from one dashboard.
 
 - **Custom routing rules**: route by model, header, complexity, or task type
 - **Automatic fallbacks**: if a model fails, the next one picks up instantly
