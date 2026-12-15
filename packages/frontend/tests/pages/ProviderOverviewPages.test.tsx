@@ -62,6 +62,8 @@ vi.mock('../../src/services/api.js', async () => {
   );
   return {
     getAgents: (...args: unknown[]) => apiMocks.getAgents(...args),
+    // GlobalOverview asks for the default key when the account has none.
+    ensureDefaultKey: () => Promise.resolve({ agent: null }),
     getCustomProviders: (...args: unknown[]) => apiMocks.getCustomProviders(...args),
     getGlobalProviders: (...args: unknown[]) => apiMocks.getGlobalProviders(...args),
     getGlobalProviderUsage: (...args: unknown[]) => apiMocks.getGlobalProviderUsage(...args),
