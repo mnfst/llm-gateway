@@ -37,7 +37,9 @@ function percentile(sorted: number[], p: number): number {
 }
 
 async function fill(): Promise<void> {
-  // Rows i where i % 10 < 3 carry a project (30%); one in three of those also
+  // Rows i where i % 10 < 3 carry a project (30%), and (i / 10) % 50 spreads them
+  // evenly over the 50 values (i % 50 would reach only 15 of them, since it
+  // shares the factor 10 with the 30% filter). One in three labelled rows also
   // carries a team, so the pair filter must match inside larger objects.
   for (let offset = 0; offset < TOTAL_ROWS; offset += BATCH) {
     const size = Math.min(BATCH, TOTAL_ROWS - offset);
@@ -49,8 +51,8 @@ async function fill(): Promise<void> {
          (random() * 1000)::int, (random() * 500)::int, round((random() * 0.05)::numeric, 6),
          CASE
            WHEN i % 10 < 3 AND i % 3 = 0
-             THEN jsonb_build_object('project', 'p' || (i % ${PROJECTS}), 'team', 't' || (i % 7))
-           WHEN i % 10 < 3 THEN jsonb_build_object('project', 'p' || (i % ${PROJECTS}))
+             THEN jsonb_build_object('project', 'p' || ((i / 10) % ${PROJECTS}), 'team', 't' || (i % 7))
+           WHEN i % 10 < 3 THEN jsonb_build_object('project', 'p' || ((i / 10) % ${PROJECTS}))
            ELSE '{}'::jsonb
          END
        FROM generate_series($2::int, $3::int) AS i`,
@@ -110,6 +112,13 @@ async function main(): Promise<void> {
       JSON.stringify({
         rows: TOTAL_ROWS,
         labelled_rows: labelled,
+        project_values: (
+          await dataSource.query(
+            `SELECT count(DISTINCT labels->>'project')::int AS n FROM agent_messages
+             WHERE tenant_id = $1 AND labels ? 'project'`,
+            [TENANT],
+          )
+        )[0].n,
         runs: RUNS,
         p50_ms: Number(percentile(timings, 50).toFixed(2)),
         p95_ms: Number(percentile(timings, 95).toFixed(2)),
