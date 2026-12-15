@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  Post,
+} from '@nestjs/common';
+import { formatLabel, validateLabelFilters } from 'manifest-shared';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
 import { AgentListCacheService } from '../common/services/agent-list-cache.service';
 import { IngestEventBusService } from '../common/services/ingest-event-bus.service';
@@ -19,6 +28,28 @@ export class LabelsController {
   @Get('labels')
   async listLabels(@TenantCtx() ctx: TenantContext) {
     return this.tenantLabels.list(ctx.tenantId);
+  }
+
+  /**
+   * One label value, for the label page: the keys that carry it and when it
+   * was first and last seen. The value follows the analytics filter rule
+   * (S4-D1), so a value the header stored with a comma has a page too.
+   */
+  @Get('labels/:name/:value')
+  async getLabelValue(
+    @TenantCtx() ctx: TenantContext,
+    @Param('name') labelName: string,
+    @Param('value') labelValue: string,
+  ) {
+    const problem = validateLabelFilters({ [labelName]: labelValue }, 1);
+    if (problem) throw new BadRequestException(problem);
+    const detail = await this.tenantLabels.getPair(ctx.tenantId, labelName, labelValue);
+    if (!detail) {
+      throw new NotFoundException(
+        `No request or key uses ${formatLabel(labelName, labelValue)} yet.`,
+      );
+    }
+    return detail;
   }
 
   @Post('agent-labels/bulk')

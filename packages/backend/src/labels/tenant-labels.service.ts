@@ -23,6 +23,36 @@ export interface LabelSummary {
   values: LabelValueSummary[];
 }
 
+/** A live key that carries a label pair, as the label page lists it. */
+export interface LabelPairKey {
+  agent_name: string;
+  display_name: string | null;
+  labels: Labels;
+}
+
+/** One label value, as GET /api/v1/labels/:name/:value returns it. */
+export interface LabelPairDetail {
+  name: string;
+  value: string;
+  /** Live keys (Playground excluded) that carry the pair. */
+  key_count: number;
+  keys: LabelPairKey[];
+  /** First and last time a request or a key write used the pair; null when only a key carries it. */
+  first_seen_at: string | null;
+  last_seen_at: string | null;
+}
+
+interface PairKeyRow {
+  agent_name: string;
+  display_name: string | null;
+  labels: Labels | null;
+}
+
+interface SeenRow {
+  first_seen_at: Date | string | null;
+  last_seen_at: Date | string | null;
+}
+
 interface LabelRow {
   name: string;
   value: string;
@@ -204,6 +234,62 @@ export class TenantLabelsService {
       byName.set(row.name, summary);
     }
     return [...byName.values()];
+  }
+
+  /**
+   * One label value: the live keys that carry it and when it was first and last
+   * seen. Null when no key carries the pair and no request or key write ever
+   * used it. A pair missing from tenant_labels (its fire-and-forget write after
+   * a request failed or has not landed yet) still exists when a request
+   * carried it: its dates then come from those requests.
+   */
+  async getPair(
+    tenantId: string | null,
+    labelName: string,
+    labelValue: string,
+  ): Promise<LabelPairDetail | null> {
+    if (!tenantId) return null;
+    const labelPair = JSON.stringify({ [labelName]: labelValue });
+    const keyRows: PairKeyRow[] = await this.dataSource.query(
+      `SELECT a."name" AS agent_name, a."display_name" AS display_name, a."labels" AS labels
+       FROM "agents" a
+       WHERE a."tenant_id" = $1
+         AND a."deleted_at" IS NULL
+         AND a."is_playground" = false
+         AND a."labels" @> $2::jsonb
+       ORDER BY a."name"`,
+      [tenantId, labelPair],
+    );
+    const seenRows: SeenRow[] = await this.dataSource.query(
+      `SELECT "first_seen_at", "last_seen_at" FROM "tenant_labels"
+       WHERE "tenant_id" = $1 AND "name" = $2 AND "value" = $3`,
+      [tenantId, labelName, labelValue],
+    );
+    let seen: SeenRow | undefined = seenRows[0];
+    if (!seen && keyRows.length === 0) {
+      const requestRows: SeenRow[] = await this.dataSource.query(
+        `SELECT MIN(r."timestamp") AS first_seen_at, MAX(r."timestamp") AS last_seen_at
+         FROM "requests" r
+         WHERE r."tenant_id" = $1
+           AND r."labels" @> $2::jsonb
+           AND r."labels" <> '{}'::jsonb`,
+        [tenantId, labelPair],
+      );
+      seen = requestRows[0];
+      if (!seen || seen.last_seen_at === null) return null;
+    }
+    return {
+      name: labelName,
+      value: labelValue,
+      key_count: keyRows.length,
+      keys: keyRows.map((row) => ({
+        agent_name: row.agent_name,
+        display_name: row.display_name,
+        labels: row.labels ?? {},
+      })),
+      first_seen_at: toIso(seen?.first_seen_at ?? null),
+      last_seen_at: toIso(seen?.last_seen_at ?? null),
+    };
   }
 
   private remember(key: string, at: number): void {

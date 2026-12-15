@@ -273,6 +273,93 @@ describe('TenantLabelsService', () => {
       expect(params).toEqual(['t1', 100]);
     });
   });
+
+  describe('getPair', () => {
+    it('answers null without a tenant', async () => {
+      await expect(service.getPair(null, 'project', 'website')).resolves.toBeNull();
+      expect(query).not.toHaveBeenCalled();
+    });
+
+    it('lists the live keys that carry the pair, with its first and last sighting', async () => {
+      query
+        .mockResolvedValueOnce([
+          { agent_name: 'a-key', display_name: 'A key', labels: { project: 'website' } },
+          { agent_name: 'b-key', display_name: null, labels: null },
+        ])
+        .mockResolvedValueOnce([
+          {
+            first_seen_at: new Date('2026-12-01T08:00:00.000Z'),
+            last_seen_at: '2026-12-14 10:00:00',
+          },
+        ]);
+      await expect(service.getPair('t1', 'project', 'website')).resolves.toEqual({
+        name: 'project',
+        value: 'website',
+        key_count: 2,
+        keys: [
+          { agent_name: 'a-key', display_name: 'A key', labels: { project: 'website' } },
+          { agent_name: 'b-key', display_name: null, labels: {} },
+        ],
+        first_seen_at: '2026-12-01T08:00:00.000Z',
+        last_seen_at: '2026-12-14 10:00:00',
+      });
+      expect(query).toHaveBeenCalledTimes(2);
+      const [keySql, keyParams] = query.mock.calls[0]!;
+      expect(keySql).toContain('a."deleted_at" IS NULL');
+      expect(keySql).toContain('a."is_playground" = false');
+      expect(keySql).toContain('a."labels" @> $2::jsonb');
+      expect(keyParams).toEqual(['t1', '{"project":"website"}']);
+      const [seenSql, seenParams] = query.mock.calls[1]!;
+      expect(seenSql).toContain('FROM "tenant_labels"');
+      expect(seenParams).toEqual(['t1', 'project', 'website']);
+    });
+
+    it('keeps a pair only a key carries, with no dates', async () => {
+      query
+        .mockResolvedValueOnce([{ agent_name: 'a-key', display_name: null, labels: { team: 'x' } }])
+        .mockResolvedValueOnce([]);
+      await expect(service.getPair('t1', 'team', 'x')).resolves.toMatchObject({
+        key_count: 1,
+        first_seen_at: null,
+        last_seen_at: null,
+      });
+      expect(query).toHaveBeenCalledTimes(2);
+    });
+
+    it('falls back to the requests when tenant_labels has no row and no key carries the pair', async () => {
+      query
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          { first_seen_at: '2026-12-14 09:00:00', last_seen_at: '2026-12-14 09:05:00' },
+        ]);
+      await expect(service.getPair('t1', 'ticket', 't-99')).resolves.toEqual({
+        name: 'ticket',
+        value: 't-99',
+        key_count: 0,
+        keys: [],
+        first_seen_at: '2026-12-14 09:00:00',
+        last_seen_at: '2026-12-14 09:05:00',
+      });
+      const [sql, params] = query.mock.calls[2]!;
+      expect(sql).toContain('FROM "requests" r');
+      expect(sql).toContain(`r."labels" <> '{}'::jsonb`);
+      expect(params).toEqual(['t1', '{"ticket":"t-99"}']);
+    });
+
+    it('answers null for a pair nothing ever used', async () => {
+      query
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ first_seen_at: null, last_seen_at: null }]);
+      await expect(service.getPair('t1', 'project', 'nope')).resolves.toBeNull();
+    });
+
+    it('answers null when the requests query returns no row', async () => {
+      query.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+      await expect(service.getPair('t1', 'project', 'nope')).resolves.toBeNull();
+    });
+  });
 });
 
 describe('isConnectionError', () => {
