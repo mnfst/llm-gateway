@@ -16,10 +16,12 @@ import {
 import { isManifestUsableProvider } from '../../common/utils/subscription-support';
 
 /**
- * Sentinel id for the built-in Ollama tile. getProviderKeys() short-circuits
- * Ollama to a synthetic key without a DB lookup, so this id matches no
- * `tenant_providers` row — callers stamping `agent_messages.tenant_provider_id`
- * must treat it as "no persisted connection" (NULL) to avoid an FK violation.
+ * Sentinel id for unscoped built-in Ollama lookups. When getProviderKeys() is
+ * called without an agent scope (`!agentId` or no `enabledProviderRepo`), it
+ * short-circuits Ollama to a synthetic key without a DB lookup; callers
+ * stamping `agent_messages.tenant_provider_id` must treat this id as "no
+ * persisted connection" (NULL) to avoid an FK violation. Agent-scoped lookups
+ * resolve the persisted `tenant_providers` row through `agent_enabled_providers`.
  */
 export const SYNTHETIC_OLLAMA_PROVIDER_ID = 'ollama';
 
@@ -321,11 +323,15 @@ export class ProviderKeyService {
 
   private decryptOne(record: TenantProvider): CachedProviderKey[] {
     if (!record.api_key_encrypted) {
-      // Local providers (auth_type='local') legitimately have no key — surface
-      // an empty string so callers treat the provider as "available". Other
-      // keyless records (e.g. a subscription row pre-staged before OAuth
-      // completes) should not be returned as resolvable.
-      if (record.auth_type === 'local') {
+      // Local providers (auth_type='local') and built-in Ollama rows (including
+      // legacy/API rows connected without authType='local') legitimately have
+      // no key — surface an empty string so callers treat the provider as
+      // "available". Other keyless records (e.g. a subscription row pre-staged
+      // before OAuth completes) should not be returned as resolvable.
+      if (
+        record.auth_type === 'local' ||
+        (record.provider.toLowerCase() === 'ollama' && record.auth_type === 'api_key')
+      ) {
         return [
           {
             id: record.id,

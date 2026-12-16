@@ -512,6 +512,14 @@ describe('Force-disable active-route provider (?force=true) – #2964 / #3196', 
       ),
     ).expect(200);
 
+    // The persisted fallback configuration remains stored on the tier.
+    const fallbacksRes = await auth(
+      api().get(`/api/v1/routing/${FORCE_AGENT_NAME}/tiers/default/fallbacks`),
+    ).expect(200);
+    expect(fallbacksRes.body).toEqual([
+      { provider: 'anthropic', authType: 'api_key', model: 'claude-opus-4-6' },
+    ]);
+
     const resolveRes = await agentBearer(api().post('/api/v1/routing/resolve'))
       .send({ messages: [{ role: 'user', content: 'hello' }] })
       .expect(200);
