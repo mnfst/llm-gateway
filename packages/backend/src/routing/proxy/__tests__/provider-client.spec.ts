@@ -3413,6 +3413,32 @@ describe('ProviderClient', () => {
     });
   });
 
+  describe('IteraCompute provider', () => {
+    it('preserves full namespaced model IDs without stripping vendor prefix', async () => {
+      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+
+      await client.forward({
+        provider: 'iteracompute',
+        apiKey: 'ic-token',
+        model: 'anthropic/claude-sonnet-5-5',
+        body,
+        stream: false,
+        authType: 'api-key',
+      });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'https://api.iteracompute.com/v1/chat/completions',
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            Authorization: 'Bearer ic-token',
+          }),
+        }),
+      );
+      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
+      expect(sentBody.model).toBe('anthropic/claude-sonnet-5-5');
+    });
+  });
+
   describe('Kiro subscription provider', () => {
     it('routes to the Kiro AWS JSON event-stream endpoint', async () => {
       mockFetch.mockResolvedValue(

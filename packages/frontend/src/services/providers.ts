@@ -310,6 +310,11 @@ const PROVIDER_UI: Record<string, ProviderUIOverlay> = {
     subtitle: 'Open models through Hugging Face Inference Providers',
     models: [],
   },
+  iteracompute: {
+    initial: 'IC',
+    subtitle: 'Unified multi-model AI gateway (Claude, GPT, Gemini, DeepSeek, Qwen)',
+    models: [],
+  },
   kilo: {
     initial: 'K',
     subtitle: 'Kilo Gateway unified model access',
@@ -533,6 +538,7 @@ const PROVIDER_ORDER = [
   'vertex',
   'groq',
   'huggingface',
+  'iteracompute',
   'kilo',
   'kiro',
   'llamacpp',

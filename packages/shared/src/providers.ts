@@ -206,6 +206,18 @@ export const SHARED_PROVIDERS: readonly SharedProviderEntry[] = [
     keyPlaceholder: 'hf_...',
   },
   {
+    id: 'iteracompute',
+    displayName: 'IteraCompute',
+    aliases: ['itera-compute', 'itera compute'],
+    openRouterPrefixes: [],
+    requiresApiKey: true,
+    localOnly: false,
+    color: '#2898FF',
+    keyPrefix: '',
+    minKeyLength: 10,
+    keyPlaceholder: 'IteraCompute API key',
+  },
+  {
     id: 'kilo',
     displayName: 'Kilo',
     aliases: ['kilocode', 'kilo-code'],

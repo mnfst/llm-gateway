@@ -80,6 +80,7 @@ describe('resolveEndpointKey', () => {
     expect(resolveEndpointKey('nous')).toBe('nous');
     expect(resolveEndpointKey('nvidia')).toBe('nvidia');
     expect(resolveEndpointKey('ollama')).toBe('ollama');
+    expect(resolveEndpointKey('iteracompute')).toBe('iteracompute');
     expect(resolveEndpointKey('kilo')).toBe('kilo');
     expect(resolveEndpointKey('zai')).toBe('zai');
     expect(resolveEndpointKey('xiaomi')).toBe('xiaomi');
@@ -439,6 +440,17 @@ describe('PROVIDER_ENDPOINTS', () => {
     const headers = PROVIDER_ENDPOINTS['groq'].buildHeaders('gsk_test_key');
     expect(headers).toEqual({
       Authorization: 'Bearer gsk_test_key',
+      'Content-Type': 'application/json',
+    });
+  });
+
+  it('iteracompute uses the IteraCompute OpenAI-compatible endpoint', () => {
+    const ep = PROVIDER_ENDPOINTS['iteracompute'];
+    expect(ep.baseUrl).toBe('https://api.iteracompute.com');
+    expect(ep.format).toBe('openai');
+    expect(ep.buildPath('anthropic/claude-sonnet-5-5')).toBe('/v1/chat/completions');
+    expect(ep.buildHeaders('ic-token')).toEqual({
+      Authorization: 'Bearer ic-token',
       'Content-Type': 'application/json',
     });
   });
@@ -919,6 +931,7 @@ describe('PROVIDER_ENDPOINTS', () => {
       'pioneer',
       'deepseek',
       'groq',
+      'iteracompute',
       'kilo',
       'mistral',
       'xai',

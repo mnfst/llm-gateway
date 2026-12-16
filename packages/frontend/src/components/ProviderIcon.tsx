@@ -294,6 +294,19 @@ export function providerIcon(id: string, size: number = 20): JSX.Element | null 
         />
       );
 
+    /* ── IteraCompute ─────────────────────────────── */
+    case 'iteracompute':
+      return (
+        <img
+          src="/icons/iteracompute.svg"
+          alt=""
+          width={size}
+          height={size}
+          style={{ ...s, display: 'block', 'object-fit': 'contain', 'border-radius': '4px' }}
+          aria-hidden="true"
+        />
+      );
+
     /* ── Kilo ─────────────────────────────────────── */
     case 'kilo':
       return (
@@ -737,6 +750,8 @@ const CUSTOM_PROVIDER_LOGOS: Record<string, string> = {
   fireworksai: '/icons/fireworks.svg',
   'hugging face': '/icons/huggingface.svg',
   huggingface: '/icons/huggingface.svg',
+  iteracompute: '/icons/iteracompute.svg',
+  'itera compute': '/icons/iteracompute.svg',
   'kilo code': '/icons/kilocode.svg',
   kilocode: '/icons/kilocode.svg',
   mistral: '/icons/providers/mistral.svg',
@@ -770,6 +785,7 @@ const BASE_URL_TO_PROVIDER: [RegExp, string][] = [
   [/api\.groq\.com/i, 'groq'],
   [/api\.fireworks\.ai/i, 'fireworks'],
   [/huggingface\.co/i, 'hugging face'],
+  [/api\.iteracompute\.com|iteracompute\.com/i, 'iteracompute'],
   [/kilo\.ai/i, 'kilo code'],
   [/integrate\.api\.nvidia\.com/i, 'nvidia nim'],
   [/api\.ollama\.com/i, 'ollama cloud'],

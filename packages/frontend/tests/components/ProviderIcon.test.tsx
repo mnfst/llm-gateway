@@ -64,6 +64,15 @@ describe('providerIcon', () => {
     expect(svg).not.toBeNull();
   });
 
+  it('returns the IteraCompute logo image for "iteracompute"', () => {
+    const { container } = render(() => <div>{providerIcon('iteracompute', 24)}</div>);
+    const img = container.querySelector('img');
+    expect(img).not.toBeNull();
+    expect(img!.getAttribute('src')).toBe('/icons/iteracompute.svg');
+    expect(img!.getAttribute('width')).toBe('24');
+    expect(img!.getAttribute('height')).toBe('24');
+  });
+
   it('returns the Kilo logo image for "kilo"', () => {
     const { container } = render(() => <div>{providerIcon('kilo', 24)}</div>);
     const img = container.querySelector('img');
@@ -334,6 +343,15 @@ describe('customProviderLogo', () => {
     const img = container.querySelector('img');
     expect(img).not.toBeNull();
     expect(img!.getAttribute('src')).toBe('/icons/kilocode.svg');
+  });
+
+  it('resolves IteraCompute logo by base URL', () => {
+    const { container } = render(() => (
+      <div>{customProviderLogo('custom', 16, 'https://api.iteracompute.com/v1')}</div>
+    ));
+    const img = container.querySelector('img');
+    expect(img).not.toBeNull();
+    expect(img!.getAttribute('src')).toBe('/icons/iteracompute.svg');
   });
 
   it('resolves kilo code logo by base URL', () => {

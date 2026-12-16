@@ -73,6 +73,12 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     authTypes: ['api_key'],
   },
   {
+    id: 'iteracompute',
+    displayName: 'IteraCompute',
+    aliases: ['itera-compute', 'itera compute'],
+    authTypes: ['api_key'],
+  },
+  {
     id: 'kilo',
     displayName: 'Kilo',
     aliases: ['kilocode', 'kilo-code'],
