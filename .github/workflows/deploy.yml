@@ -6,13 +6,12 @@ name: Deploy
 # connection, advisory lock in migrate.js), then roll out. The service keeps its own config
 # (env, secrets, scaling, ingress); this workflow swaps the image and pins the three Stripe
 # variables (see the Deploy step).
+# Manual only: run it from Actions → Deploy → Run workflow.
 permissions:
   contents: read
   id-token: write
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
