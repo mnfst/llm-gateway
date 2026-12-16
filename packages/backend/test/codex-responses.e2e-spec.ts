@@ -55,6 +55,12 @@ describe('Codex Responses (e2e)', () => {
         for await (const part of req) raw += part;
         const body = JSON.parse(raw);
         if (req.url === '/v1/responses') {
+          if (req.headers.authorization === 'Bearer fixture-provider-key') {
+            received.push(body);
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(JSON.stringify(makeReply(body)));
+            return;
+          }
           expect(req.headers.authorization).toBe('Bearer sk-responses-fixture-key');
           expect(body).toMatchObject({ model: 'gpt-4o', input: 'Hello', stream: true });
           writeNativeResponse(res);
@@ -275,6 +281,36 @@ describe('Codex Responses (e2e)', () => {
       expect(rows.every((row) => row.status === 'success')).toBe(true);
     },
   );
+
+  it('keeps hosted search and citations on a custom Responses provider', async () => {
+    const search = { type: 'web_search', search_context_size: 'low' };
+    const output = [
+      { type: 'web_search_call', id: 'ws_1', status: 'completed' },
+      {
+        type: 'message',
+        role: 'assistant',
+        content: [
+          {
+            type: 'output_text',
+            text: 'Paris',
+            annotations: [{ type: 'url_citation', url: 'https://example.org/paris' }],
+          },
+        ],
+      },
+    ];
+    makeReply = () => ({ id: 'resp_1', object: 'response', status: 'completed', output });
+    const res = await request(app.getHttpServer())
+      .post('/v1/responses')
+      .set('Authorization', `Bearer ${apiKey}`)
+      .send({ model: 'auto', input: 'Look up Paris.', tools: [search] })
+      .expect(200);
+    expect(received).toEqual([
+      expect.objectContaining({ model: 'codex-fixture', input: 'Look up Paris.', tools: [search] }),
+    ]);
+    expect(res.body.output).toEqual(output);
+    expect(upstreamErrors).toEqual([]);
+  });
+
   describe('native Responses streams', () => {
     let redirectProviderFetch: jest.SpyInstance;
 
