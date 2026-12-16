@@ -16,6 +16,7 @@ import * as configure from './commands/configure';
 import * as requests from './commands/requests';
 import * as doctorCommand from './commands/doctor';
 import * as modelPrices from './commands/model-prices';
+import * as catalog from './commands/catalog';
 import * as skill from './commands/skill';
 import { CATEGORY_CATALOG } from './provider-catalog.gen';
 
@@ -76,6 +77,8 @@ export const COMMANDS: Record<string, Handler> = {
 
   models: models.modelsList,
   'model prices': modelPrices.modelPrices,
+  'catalog status': catalog.catalogStatus,
+  'catalog refresh': catalog.catalogRefresh,
 
   doctor: doctorCommand.doctor,
 
@@ -129,6 +132,8 @@ Providers
 Models
   mnfst models <agent> [--provider <p>] [--cost] [--capabilities]   (like /v1/models: bare ids; flags opt into metadata)
   mnfst model prices [--provider <p>]                  (install-wide price list — no agent needed)
+  mnfst catalog status                                 (the model catalog version this install holds and when it last checked)
+  mnfst catalog refresh                                (self-hosted: check for a new catalog version now instead of within 15 min)
 
 Routing readouts + custom-tier lifecycle (route writes go through mnfst agent configure; params set writes model params)
   mnfst routing status <agent>

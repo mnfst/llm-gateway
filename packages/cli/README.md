@@ -51,6 +51,7 @@ The CLI uses that gateway for later commands. You can select another gateway wit
 | Review an agent's routing      | `mnfst routing status my-app`                  |
 | Read or set model params       | `mnfst routing params get my-app`              |
 | Read recent requests           | `mnfst requests get --agent my-app --range 7d` |
+| Get new models now (self-hosted) | `mnfst catalog refresh`                      |
 | See all commands and options   | `mnfst --help`                                 |
 
 Most commands write JSON to stdout for scripts and coding agents. `mnfst agent env` and `mnfst skill show` write text. `mnfst routing test` sends a real provider request, which may incur provider charges. Destructive commands require `--yes`.
