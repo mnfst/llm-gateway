@@ -147,15 +147,38 @@ const PROVIDER_TIMEOUT_MS =
 const QWEN_TOKEN_PLAN_RESPONSES_RE = /^qwen3\.7-max$/i;
 const COPILOT_CHAT_COMPLETIONS_ENDPOINT = '/chat/completions';
 const COPILOT_RESPONSES_ENDPOINTS = new Set(['/responses', 'ws:/responses']);
+const HOSTED_TOOL_WARN_INTERVAL_MS = 60_000;
 const HOSTED_RESPONSES_TOOLS = new Set([
   'web_search',
+  'web_search_2025_08_26',
   'web_search_preview',
+  'web_search_preview_2025_03_11',
   'file_search',
   'code_interpreter',
   'image_generation',
   'computer_use_preview',
   'mcp',
 ]);
+
+function isHostedTool(type: unknown): boolean {
+  return typeof type === 'string' && HOSTED_RESPONSES_TOOLS.has(type);
+}
+
+function hostedToolRoute({
+  tools,
+  tool_choice: choice,
+}: Record<string, unknown>): 'chat' | 'mixed' | 'responses' {
+  if (!Array.isArray(tools) || choice === 'none') return 'chat';
+  const types = tools.filter(isRecord).map((tool) => tool.type);
+  if (!types.some(isHostedTool)) return 'chat';
+  if (isRecord(choice)) {
+    if (choice.type === 'function') return 'chat';
+    // Let the provider validate the choice, including dated search variants.
+    if (choice.type === 'allowed_tools' || isHostedTool(choice.type)) return 'responses';
+  }
+  // Codex advertises optional search alongside functions even on Chat-only providers.
+  return types.includes('function') || types.includes('namespace') ? 'mixed' : 'responses';
+}
 
 /**
  * Narrower than `isAnthropicHost` on purpose, and the two are meant to
@@ -357,6 +380,7 @@ function stripModelPrefix(model: string, endpointKey: string): string {
 @Injectable()
 export class ProviderClient {
   private readonly logger = new Logger(ProviderClient.name);
+  private nextHostedToolWarningAt = 0;
   private readonly codexAffinity: CodexSessionAffinity;
 
   constructor(
@@ -547,26 +571,13 @@ export class ProviderClient {
     return retryWireBody(requestBody);
   }
 
-  private needsHostedTools({ tools, tool_choice: choice }: Record<string, unknown>): boolean {
-    if (!Array.isArray(tools) || choice === 'none') return false;
-    const types = tools.filter(isRecord).map((tool) => tool.type);
-    const hosted = types.filter(
-      (type) => typeof type === 'string' && HOSTED_RESPONSES_TOOLS.has(type),
+  private warnSkippedHostedTools(): void {
+    const now = Date.now();
+    if (now < this.nextHostedToolWarningAt) return;
+    this.nextHostedToolWarningAt = now + HOSTED_TOOL_WARN_INTERVAL_MS;
+    this.logger.warn(
+      'Skipping optional hosted tools on custom Chat Completions requests with function tools (logged at most once per minute).',
     );
-    if (!hosted.length) return false;
-    if (isRecord(choice)) {
-      if (choice.type === 'function') return false;
-      if (choice.type === 'allowed_tools' || hosted.includes(choice.type)) return true;
-    }
-    // Codex also advertises optional search alongside local functions. Keep
-    // those loops working on Chat-only providers, but make the loss visible.
-    if (types.includes('function') || types.includes('namespace')) {
-      this.logger.warn(
-        'Using Chat Completions for a custom provider with function tools. Skipping optional hosted tools.',
-      );
-      return false;
-    }
-    return true;
   }
 
   private async resolveEndpoint(
@@ -589,13 +600,16 @@ export class ProviderClient {
       if (
         apiMode === 'responses' &&
         provider.startsWith('custom:') &&
-        customEndpoint.format === 'openai' &&
-        this.needsHostedTools(body)
+        customEndpoint.format === 'openai'
       ) {
-        return {
-          endpoint: buildEndpointOverride(customEndpoint.baseUrl, 'openai-responses'),
-          endpointKey: 'custom',
-        };
+        const route = hostedToolRoute(body);
+        if (route === 'responses') {
+          return {
+            endpoint: buildEndpointOverride(customEndpoint.baseUrl, 'openai-responses'),
+            endpointKey: 'custom',
+          };
+        }
+        if (route === 'mixed') this.warnSkippedHostedTools();
       }
       // A stored-region connection arrives as the Runtime chat override.
       return {
