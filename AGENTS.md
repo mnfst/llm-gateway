@@ -2,7 +2,7 @@
 
 This is the agent guide for every coding agent. Claude Code loads it through `.claude/CLAUDE.md`, which imports this file; edit this file, not the stub.
 
-Last updated: 2026-12-15
+Last updated: 2026-12-16
 
 ## What Manifest Is
 
@@ -20,9 +20,9 @@ Wingman — the gateway tester for sending requests against a Manifest backend w
 
 **Three management surfaces share one REST API.** The dashboard, the `mnfst` CLI (`packages/cli/`), and the remote MCP server (`packages/backend/src/mcp/`) all drive the same `/api/v1/*` services with the same tenant scoping. Add a capability to the service layer once, then expose it on whichever surfaces need it; never fork logic per surface. See [CLI login](#cli-login-mnfst-login) and [Remote MCP server](#remote-mcp-server) below.
 
-## IMPORTANT: Cloud Mode Always
+## IMPORTANT: Self-Hosted First
 
-When starting the app for development or testing (e.g. `/serve`), **always use `MANIFEST_MODE=cloud`** (the default). Every dev session must use a **fresh PostgreSQL database** via Docker — multiple concurrent dev instances sharing one DB cause cross-run data pollution and intermittent test failures:
+Self-hosted is the primary target. When starting the app for development or testing (e.g. `/serve`), **set `MANIFEST_MODE=selfhosted`** in `packages/backend/.env` (the code still defaults to `cloud` outside a container, so set it explicitly). Use `MANIFEST_MODE=cloud` only when working on cloud-only behavior. Every dev session must use a **fresh PostgreSQL database** via Docker — multiple concurrent dev instances sharing one DB cause cross-run data pollution and intermittent test failures:
 
 ```bash
 # 1. Ensure the postgres_db container is running
@@ -36,7 +36,7 @@ docker exec postgres_db psql -U myuser -d postgres -c "CREATE DATABASE $DB_NAME;
 # 3. Update DATABASE_URL in packages/backend/.env to use the new database
 # DATABASE_URL=postgresql://myuser:mypassword@localhost:5432/$DB_NAME
 
-# 4. Ensure SEED_DATA=true in .env so the database is populated on startup
+# 4. Ensure MANIFEST_MODE=selfhosted and SEED_DATA=true in .env so the database is populated on startup
 ```
 
 This guarantees each session starts with a clean, isolated database and avoids all cross-instance conflicts.
@@ -46,7 +46,7 @@ This guarantees each session starts with a clean, isolated database and avoids a
 To test routing from an OpenClaw agent against a local Manifest dev server, point OpenClaw at the dev server's OpenAI-compatible proxy directly — there is no plugin anymore:
 
 ```bash
-# 1. Build and start the backend in cloud mode
+# 1. Build and start the backend in self-hosted mode
 npm run build
 PORT=38238 BIND_ADDRESS=127.0.0.1 \
   node -r dotenv/config packages/backend/dist/main.js
@@ -274,6 +274,7 @@ NODE_ENV=development
 BETTER_AUTH_SECRET=<random-hex-64-chars>
 DATABASE_URL=postgresql://myuser:mypassword@localhost:5432/mydatabase
 API_KEY=dev-api-key-12345
+MANIFEST_MODE=selfhosted
 SEED_DATA=true
 ```
 
