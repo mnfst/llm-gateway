@@ -6,9 +6,9 @@ import { authOriginFromEnv } from '../../auth/mcp-availability';
 const ROUTE_TEST_TIMEOUT_MS = 120_000;
 
 /**
- * The route test's own "no": the request was refused, failed or timed out, and
- * the message is the text the caller reads. Anything else run() throws (a
- * database or network fault) is a server error, not an answer.
+ * The route test's own "no": the request was refused, failed, timed out or
+ * could not reach the gateway, and the message is the text the caller reads.
+ * Anything else run() throws (a database fault) is a server error, not an answer.
  */
 export class RouteTestRefusal extends Error {}
 
@@ -163,10 +163,13 @@ export class RouteTestService {
         signal: controller.signal,
       });
       raw = await response.text();
-    } catch (error) {
-      if (!controller.signal.aborted) throw error;
+    } catch {
+      // The request never got an answer: an outcome of the test, said in plain
+      // words, without the network error's own detail.
       throw new RouteTestRefusal(
-        `The test request got no answer within ${ROUTE_TEST_TIMEOUT_MS / 1000} seconds`,
+        controller.signal.aborted
+          ? `The test request got no answer within ${ROUTE_TEST_TIMEOUT_MS / 1000} seconds`
+          : `The test request could not reach the gateway at ${endpoint}`,
       );
     } finally {
       clearTimeout(timer);

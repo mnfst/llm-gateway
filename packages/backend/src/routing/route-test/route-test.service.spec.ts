@@ -117,10 +117,19 @@ describe('RouteTestService', () => {
     }
   });
 
-  it('lets a network fault through as it is', async () => {
-    global.fetch = jest.fn().mockRejectedValue(new Error('fetch failed'));
+  it('answers a gateway it cannot reach as a refusal, without the network detail', async () => {
+    global.fetch = jest.fn().mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.5:3001'));
+    await expect(service.run('tenant-1', key, {}, 'http://gw')).rejects.toThrow(
+      new RouteTestRefusal(
+        'The test request could not reach the gateway at http://gw/v1/chat/completions',
+      ),
+    );
+  });
+
+  it('lets a database fault reading the key through as it is', async () => {
+    getKeyForAgent.mockRejectedValueOnce(new Error('connection terminated'));
     const outcome = service.run('tenant-1', key, {}, 'http://gw');
-    await expect(outcome).rejects.toThrow('fetch failed');
+    await expect(outcome).rejects.toThrow('connection terminated');
     await expect(outcome).rejects.not.toBeInstanceOf(RouteTestRefusal);
   });
 });
