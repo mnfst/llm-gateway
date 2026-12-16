@@ -185,6 +185,22 @@ describe("LimitRuleModal", () => {
     });
   });
 
+  it("keeps the form as typed when the save fails", async () => {
+    const failingSave = vi.fn().mockResolvedValue(false);
+    render(() => (
+      <LimitRuleModal open={true} onClose={mockOnClose} onSave={failingSave} />
+    ));
+
+    const input = q('input[type="number"]') as HTMLInputElement;
+    fireEvent.input(input, { target: { value: "50000" } });
+    fireEvent.click(q(".btn--primary") as HTMLButtonElement);
+
+    await vi.waitFor(() => expect(failingSave).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(input.value).toBe("50000");
+    expect(mockOnClose).not.toHaveBeenCalled();
+  });
+
   it("calls onClose and resets form when overlay is clicked", () => {
     render(() => (
       <LimitRuleModal open={true} onClose={mockOnClose} onSave={mockOnSave} />

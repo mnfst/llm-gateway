@@ -5,6 +5,7 @@ import { authOrigin } from '../../auth/auth.instance';
 import { McpOperator, MCP_WRITE_SCOPE } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { result } from '../tool-result';
+import { connectionNameOf } from './connection-name';
 import { RouteTestService } from '../../routing/route-test/route-test.service';
 import {
   describeUnresolvedModel,
@@ -341,7 +342,7 @@ export function registerRoutingTools(
           (async () => {
             // C16: `connection` names the provider connection; `key_label` is
             // its former, undescribed alias.
-            const connectionName = connection ?? key_label;
+            const connectionName = connectionNameOf(connection, key_label);
             const agent = await deps.resolveAgent.resolve(operator.tenantId, agentName);
             const output: Record<string, unknown> = { agent: agentName };
             const wantsRoute =

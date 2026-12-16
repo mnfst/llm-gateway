@@ -11,7 +11,8 @@ export interface LimitRuleData {
 interface Props {
   open: boolean;
   onClose: () => void;
-  onSave: (data: LimitRuleData) => Promise<void> | void;
+  /** Answers false when the save failed: the form then keeps what the user typed. */
+  onSave: (data: LimitRuleData) => Promise<boolean | void> | boolean | void;
   editData?: LimitRuleData | null;
   hasProvider?: boolean;
   /** Period a new rule starts with: "day" for a key, "month" for a tag. */
@@ -56,13 +57,13 @@ const LimitRuleModal: Component<Props> = (props) => {
     if (isNaN(val) || val <= 0) return;
     setSaving(true);
     try {
-      await props.onSave({
+      const saved = await props.onSave({
         metric_type: metricType(),
         threshold: val,
         period: period(),
         action: actionValue(),
       });
-      reset();
+      if (saved !== false) reset();
     } finally {
       setSaving(false);
     }

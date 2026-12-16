@@ -1123,7 +1123,7 @@
         "custom-select.css",
         "discovery.css",
         "routing-providers.css",
-        "tags.css",
+        "tag-filter.css",
         "wizard.css"
       ]
     },
@@ -3947,6 +3947,7 @@
     },
     "tag-filter": {
       "classes": [
+        "tag-filter__capped",
         "tag-filter__check",
         "tag-filter__check--on",
         "tag-filter__clear",
@@ -3965,7 +3966,7 @@
         "tag-filter__values"
       ],
       "files": [
-        "tags.css"
+        "tag-filter.css"
       ]
     },
     "tag-filter-problem": {
@@ -3973,7 +3974,7 @@
         "tag-filter-problem__message"
       ],
       "files": [
-        "tags.css"
+        "tag-filter.css"
       ]
     },
     "tag-page": {
@@ -5308,10 +5309,14 @@
     "syntax-highlight.css": [
       "services/syntax-highlight.ts"
     ],
+    "tag-filter.css": [
+      "components/TagFilter.tsx",
+      "components/TagFilterProblem.tsx",
+      "components/TagPageParts.tsx"
+    ],
     "tags.css": [
       "components/TagChip.tsx",
       "components/TagEditor.tsx",
-      "components/TagFilter.tsx",
       "pages/TagPage.tsx",
       "pages/Workspace.tsx"
     ],
@@ -5325,7 +5330,7 @@
     "tokens": 79,
     "darkOverrides": 38,
     "blocks": 332,
-    "classes": 1770,
+    "classes": 1771,
     "canonicalRules": 47,
     "ghostRules": 47
   }

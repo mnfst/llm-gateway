@@ -18,6 +18,7 @@ import {
 import { McpOperator, MCP_WRITE_SCOPE } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { ok, result } from '../tool-result';
+import { connectionNameOf, isConnectionNamed } from './connection-name';
 
 const AUTH_TYPES = ['api_key', 'subscription', 'local'] as const;
 
@@ -163,7 +164,7 @@ export function registerProviderTools(
     async ({ provider, api_key, auth_type, region, connection, label, agent }) =>
       result(
         (async () => {
-          const connectionName = connection ?? label;
+          const connectionName = connectionNameOf(connection, label);
           const resolved = await deps.resolveAgent.resolve(operator.tenantId, agent, {
             allowPlayground: true,
           });
@@ -231,7 +232,7 @@ export function registerProviderTools(
             resolved.tenant_id,
             provider,
             auth_type,
-            connection ?? label,
+            connectionNameOf(connection, label),
           );
           return { ok: true, notifications };
         })(),
@@ -364,7 +365,7 @@ export function registerProviderTools(
           agent,
           provider,
           auth_type,
-          connection ?? label,
+          { connection, alias: label },
           true,
         ),
       ),
@@ -391,7 +392,7 @@ export function registerProviderTools(
           agent,
           provider,
           auth_type,
-          connection ?? label,
+          { connection, alias: label },
           false,
         ),
       ),
@@ -404,16 +405,17 @@ async function setAgentProviderEnabled(
   agentName: string,
   provider: string,
   authType: ('api_key' | 'subscription' | 'local') | undefined,
-  connectionName: string | undefined,
+  named: { connection?: string; alias?: string },
   enabled: boolean,
 ): Promise<unknown> {
+  const connectionName = connectionNameOf(named.connection, named.alias);
   const agent = await deps.resolveAgent.resolve(operator.tenantId, agentName);
   const connections = await deps.providers.getProviders(agent.tenant_id);
   const connection = connections.find(
     (p) =>
       p.provider === provider &&
       (authType === undefined || p.auth_type === authType) &&
-      (connectionName === undefined || p.label === connectionName),
+      (connectionName === undefined || isConnectionNamed(p.label, connectionName)),
   );
   if (!connection) {
     throw new Error(`No ${provider} connection matches the given auth type/connection`);

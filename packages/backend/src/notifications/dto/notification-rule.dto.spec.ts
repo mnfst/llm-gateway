@@ -102,6 +102,31 @@ describe('CreateNotificationRuleDto', () => {
     expect(periodError).toBeDefined();
     expect(periodError?.constraints).toHaveProperty('isIn');
   });
+
+  it.each(['agent_name', 'tag_name', 'tag_value'])('rejects %s sent as null', async (field) => {
+    const dto = plainToInstance(CreateNotificationRuleDto, {
+      tag_name: 'team',
+      tag_value: 'growth',
+      metric_type: 'cost',
+      threshold: 5,
+      period: 'day',
+      [field]: null,
+    });
+    const errors = await validate(dto);
+    const fieldError = errors.find((e) => e.property === field);
+    expect(fieldError?.constraints).toHaveProperty('isString');
+  });
+
+  it('accepts a tag target with agent_name left out', async () => {
+    const dto = plainToInstance(CreateNotificationRuleDto, {
+      tag_name: 'team',
+      tag_value: 'growth',
+      metric_type: 'cost',
+      threshold: 5,
+      period: 'day',
+    });
+    expect(await validate(dto)).toHaveLength(0);
+  });
 });
 
 describe('UpdateNotificationRuleDto', () => {

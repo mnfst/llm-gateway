@@ -3,6 +3,8 @@ import { formatTag } from 'manifest-shared';
 import LimitRuleModal, { type LimitRuleData } from './LimitRuleModal.js';
 import LimitRuleTable from './LimitRuleTable.js';
 import LimitHistoryTable from './LimitHistoryTable.js';
+import ErrorState from './ErrorState.jsx';
+import { errorMessage } from './TagPageParts.jsx';
 import { KebabMenu, DeleteRuleModal } from './LimitModals.js';
 import { toast } from '../services/toast-store.js';
 import { checkEmailConfigured, checkIsSelfHosted } from '../services/setup-status.js';
@@ -42,6 +44,7 @@ const TagLimitsSection: Component<Props> = (props) => {
     (!emailProvider.error && !!emailProvider()) ||
     emailConfigured() === true;
   const ruleList = () => (rules.error ? [] : rules());
+  const rulesError = () => !!rules.error;
   const logList = () => (logs.error ? [] : (logs() ?? []));
 
   const [showModal, setShowModal] = createSignal(false);
@@ -82,12 +85,15 @@ const TagLimitsSection: Component<Props> = (props) => {
         });
         toast.success('Limit created');
       }
-      await refetchRules();
-      setShowModal(false);
-      setEditRule(null);
     } catch {
-      // error toast from fetchMutate
+      // error toast from fetchMutate; the dialog stays open with the form as typed
+      return false;
     }
+    setShowModal(false);
+    setEditRule(null);
+    // A failed reload shows in the table; the rule itself was saved.
+    await Promise.resolve(refetchRules()).catch(() => undefined);
+    return true;
   };
 
   const handleDelete = async () => {
@@ -142,12 +148,26 @@ const TagLimitsSection: Component<Props> = (props) => {
         </button>
       </div>
 
-      <LimitRuleTable
-        rules={ruleList()}
-        loading={rules.loading}
-        hasProvider={hasProvider()}
-        onToggleMenu={toggleMenu}
-      />
+      <Show
+        when={!rulesError()}
+        fallback={
+          <div class="panel">
+            <div class="panel__title">Rules</div>
+            <ErrorState
+              title="Could not load the limits"
+              message={errorMessage(rules.error)}
+              onRetry={() => void refetchRules()}
+            />
+          </div>
+        }
+      >
+        <LimitRuleTable
+          rules={ruleList()}
+          loading={rules.loading}
+          hasProvider={hasProvider()}
+          onToggleMenu={toggleMenu}
+        />
+      </Show>
 
       <Show when={logList().length > 0}>
         <div style="margin-top: var(--gap-lg);">

@@ -20,6 +20,8 @@ const READ_LAG_GRACE_MINUTES = 2;
 export interface AgentUsageDailyRow {
   agent_id: string;
   agent_name?: string;
+  /** The key's current platform, so a platform view can read the rollup. */
+  agent_platform?: string | null;
   day: string;
   request_count: string;
   successful_request_count?: string;
@@ -154,6 +156,7 @@ export class AgentUsageDailyService implements OnModuleInit {
       `SELECT
          u."agent_id",
          a."name" AS "agent_name",
+         a."agent_platform" AS "agent_platform",
          u."day"::text AS "day",
          u."request_count"::text AS "request_count",
          u."successful_request_count"::text AS "successful_request_count",

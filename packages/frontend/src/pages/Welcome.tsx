@@ -18,12 +18,13 @@ import {
 } from 'solid-js';
 import ProviderSelectModal from '../components/ProviderSelectModal.jsx';
 import ConnectPlatformBlock from '../components/ConnectPlatformBlock.jsx';
+import ErrorState from '../components/ErrorState.jsx';
 import RoutingModals from '../components/RoutingModals.js';
 import RoutingDefaultTierSection from './RoutingDefaultTierSection.js';
 import Playground from './Playground.jsx';
 import {
-  findResumableAgent,
   isSuccessfulAgentMessage,
+  loadOnboardingStart,
   plainRequestError,
   type OnboardingAgentSummary,
   type OnboardingMessageSummary,
@@ -49,7 +50,6 @@ import {
   setModelParams as setModelParamsApi,
   type AgentModelParamsRow,
   type AuthType,
-  type AvailableModel,
 } from '../services/api.js';
 import type { RequestParamDefaults } from 'manifest-shared';
 import { getMessages } from '../services/api/messages.js';
@@ -178,12 +178,21 @@ const Welcome: Component = () => {
   );
   // A new account gets its "default" key here (C10), so the first screen only
   // asks for a provider. ensure-default creates nothing for an account that
-  // has, or had, a key; the newest key without traffic is then resumed.
-  const [existingAgents] = createResource(async () => {
-    const ensured = await ensureDefaultKey().catch(() => ({ agent: null }) as const);
-    const list = (await getAgents()) as { agents?: OnboardingAgentSummary[] };
-    return { ensured, agents: list.agents ?? [] };
-  });
+  // has, or had, a key; the newest key without a successful request is then
+  // resumed. A failed call is an error with a retry, never "no key to set up".
+  const [onboardingStart, { refetch: retryOnboardingStart }] = createResource(() =>
+    loadOnboardingStart({
+      ensureDefaultKey,
+      listAgents: () => getAgents() as Promise<{ agents?: OnboardingAgentSummary[] }>,
+      hasSuccessfulRequest: async (agentName) => {
+        const result = (await getMessages(
+          { agent_name: agentName, status: 'success', limit: '1', include_total: 'false' },
+          { cache: false },
+        )) as { items?: unknown[] };
+        return (result.items?.length ?? 0) > 0;
+      },
+    }),
+  );
   const handleProvidersUpdate = async () => {
     await Promise.all([refetchProviders(), refetchCustom()]);
     const slug = harnessSlug();
@@ -623,7 +632,7 @@ const Welcome: Component = () => {
   });
 
   // "Send a test request" sends one real request through the key, then
-  // checks for it the same way as a request from the user's own tool.
+  // checks for it the same way as a request from the user's own platform.
   const [sendingTest, setSendingTest] = createSignal(false);
   const [testError, setTestError] = createSignal<string | null>(null);
   const runTestRequest = async () => {
@@ -648,9 +657,9 @@ const Welcome: Component = () => {
   let resumeStarted = false;
   let resumeStageResolved = false;
   createEffect(() => {
-    if (existingAgents.loading || resumeStarted) return;
+    if (onboardingStart.loading || onboardingStart.error || resumeStarted) return;
     resumeStarted = true;
-    const loaded = existingAgents();
+    const loaded = onboardingStart();
     const ensured = loaded?.ensured;
     if (ensured?.agent) {
       setHarnessName(ensured.agent.display_name);
@@ -662,10 +671,10 @@ const Welcome: Component = () => {
       setResumeChecked(true);
       return;
     }
-    const candidate = findResumableAgent(loaded?.agents ?? []);
+    const candidate = loaded?.candidate;
     if (!candidate) {
-      // Every key already has traffic, or the account deleted its keys: there
-      // is nothing to set up here.
+      // Every key already served a successful request, or the account deleted
+      // its keys: there is nothing to set up here.
       const uid = userId();
       if (uid) markOnboardingDone(uid);
       navigate('/', { replace: true });
@@ -815,7 +824,16 @@ const Welcome: Component = () => {
 
       {/* ── Content ────────────────────────────────── */}
       <main class="welcome__main">
-        <Show when={!resumeChecked()}>
+        <Show when={!resumeChecked() && onboardingStart.error}>
+          <div class="welcome__panel">
+            <ErrorState
+              title="Could not restore your setup"
+              message="Manifest did not answer. Your keys are safe: try again in a moment."
+              onRetry={() => void retryOnboardingStart()}
+            />
+          </div>
+        </Show>
+        <Show when={!resumeChecked() && !onboardingStart.error}>
           <div class="welcome__panel welcome__pending" role="status">
             <span class="welcome__spinner" />
             <span>Restoring your setup…</span>
@@ -1099,8 +1117,8 @@ const Welcome: Component = () => {
                 <p class="welcome__eyebrow">{eyebrow('activate')}</p>
                 <h1 class="welcome__panel-title">Connect a platform and go live</h1>
                 <p class="welcome__panel-desc">
-                  Give these two values to your tool, then send one message. Picking a tool is
-                  optional. No tool at hand? Send a test request from here.
+                  Give these two values to your platform, then send one message. Picking a platform
+                  is optional. No platform at hand? Send a test request from here.
                 </p>
               </div>
 

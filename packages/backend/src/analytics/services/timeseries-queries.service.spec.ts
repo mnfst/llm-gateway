@@ -1310,6 +1310,124 @@ describe('TimeseriesQueriesService', () => {
       expect(result.costUsage.timeseries).toEqual([{ date: '2026-09-20', alpha: 1.5 }]);
     });
 
+    describe('platform views on the daily rollup', () => {
+      const rollupRows = [
+        {
+          agent_name: 'alpha',
+          agent_platform: 'openclaw',
+          day: '2026-09-20',
+          request_count: '2',
+          input_tokens: '10',
+          output_tokens: '5',
+          cost_usd: '1.5',
+        },
+        {
+          agent_name: 'beta',
+          agent_platform: 'openclaw',
+          day: '2026-09-20',
+          request_count: '3',
+          input_tokens: '1',
+          output_tokens: '1',
+          cost_usd: '0.5',
+        },
+        {
+          agent_name: 'gamma',
+          agent_platform: null,
+          day: '2026-09-20',
+          request_count: '1',
+          input_tokens: '4',
+          output_tokens: '0',
+          cost_usd: '0',
+        },
+        {
+          agent_name: 'delta',
+          agent_platform: 'hermes',
+          day: '2026-09-21',
+          request_count: '7',
+          input_tokens: '7',
+          output_tokens: '0',
+          cost_usd: '2',
+        },
+      ];
+      const make = () => {
+        const daily = {
+          supportsRange: jest.fn().mockReturnValue(true),
+          getRangeRows: jest.fn().mockResolvedValue(rollupRows),
+        };
+        const service = new TimeseriesQueriesService(
+          { createQueryBuilder: jest.fn() } as never,
+          {} as never,
+          undefined,
+          undefined,
+          undefined,
+          daily as never,
+        );
+        const usage = (tagOptions: object) =>
+          service.getAgentUsageTimeseries(
+            '365d',
+            'tenant-1',
+            false,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            tagOptions,
+          );
+        return { daily, usage };
+      };
+
+      it('groups by platform from the rollup, adding up the keys of one platform', async () => {
+        const { daily, usage } = make();
+        const result = await usage({ groupTag: '@platform' });
+        expect(daily.getRangeRows).toHaveBeenCalledWith('tenant-1', '365d');
+        expect(result.messageUsage.agents).toEqual(['__none__', 'v:hermes', 'v:openclaw']);
+        expect(result.messageUsage.timeseries).toEqual([
+          { date: '2026-09-20', __none__: 1, 'v:hermes': 0, 'v:openclaw': 5 },
+          { date: '2026-09-21', __none__: 0, 'v:hermes': 7, 'v:openclaw': 0 },
+        ]);
+        expect(result.tokenUsage.timeseries[0]).toMatchObject({ 'v:openclaw': 17, __none__: 4 });
+        expect(result.costUsage.timeseries[0]).toMatchObject({ 'v:openclaw': 2 });
+      });
+
+      it('keeps only the keys of the platform filter, by key or by platform', async () => {
+        const { usage } = make();
+        const byKey = await usage({ tagFilters: { '@platform': 'openclaw' } });
+        expect(byKey.messageUsage.agents).toEqual(['alpha', 'beta']);
+        const byPlatform = await usage({
+          tagFilters: { '@platform': ['hermes', 'openclaw'] },
+          groupTag: '@platform',
+        });
+        expect(byPlatform.messageUsage.agents).toEqual(['v:hermes', 'v:openclaw']);
+      });
+
+      it('reads the raw rows as soon as a tag name is filtered next to the platform', async () => {
+        const daily = { supportsRange: jest.fn().mockReturnValue(true), getRangeRows: jest.fn() };
+        const qb = { ...mockTurnQb, getRawMany: jest.fn().mockResolvedValue([]) };
+        const service = new TimeseriesQueriesService(
+          { createQueryBuilder: jest.fn(() => qb) } as never,
+          {} as never,
+          undefined,
+          undefined,
+          undefined,
+          daily as never,
+        );
+        await service.getAgentUsageTimeseries(
+          '365d',
+          'tenant-1',
+          false,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          {
+            tagFilters: { '@platform': 'openclaw', team: 'growth' },
+            groupTag: '@platform',
+          },
+        );
+        expect(daily.getRangeRows).not.toHaveBeenCalled();
+      });
+    });
+
     const labelClause = "LOWER(COALESCE(at.provider_key_label, 'Default')) = LOWER(:keyLabel)";
 
     it('scopes each per-agent timeseries to a connection label when provided', async () => {

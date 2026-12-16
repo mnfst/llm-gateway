@@ -518,8 +518,7 @@ export class PlaygroundService {
           tenant_id: agent.tenant_id,
           agent_id: agent.id,
           agent_name: agent.name,
-          // The Playground key's own tags only: a Playground run never reads
-          // x-manifest-tags (the request-header sanitizer strips x-manifest-*).
+          // The Playground key's own tags, as every request copies its key's.
           tags: agent.tags ?? {},
           // Informational attribution only — never used for scoping.
           user_id: createdByUserId,

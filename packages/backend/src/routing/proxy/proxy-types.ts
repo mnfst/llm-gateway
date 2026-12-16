@@ -159,7 +159,7 @@ export interface ProxyRequestOptions {
   /** Scoped routing-momentum key; absent when the caller omitted x-session-key. */
   sessionMomentumKey?: string;
   agentName?: string;
-  /** Effective tags of the request (C4): the limits of each pair apply to it (C6). */
+  /** Tags of the request, copied from its key: the limits of each pair apply to it (C6). */
   tags?: Tags;
   signal?: AbortSignal;
   specificityOverride?: string;

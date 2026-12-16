@@ -3,6 +3,7 @@ import type { AvailableModel } from '../../src/services/api.js';
 import {
   findResumableAgent,
   isSuccessfulAgentMessage,
+  loadOnboardingStart,
   proposeChain,
   plainRequestError,
 } from '../../src/pages/welcome-helpers.js';
@@ -73,27 +74,55 @@ describe('proposeChain', () => {
 });
 
 describe('onboarding activation helpers', () => {
-  it('resumes the newest zero-attempt key when backend omits has_successful_message', () => {
-    // The backend does not return has_successful_message; it only returns message_count.
-    // An agent with message_count > 0 is treated as active regardless of success status.
+  it('asks whether a key with traffic ever succeeded before calling it activated', async () => {
+    // message_count counts failed requests too: a failed test request is not activation.
+    const succeeded = new Set(['activated']);
+    const hasSuccessfulRequest = vi.fn(async (name: string) => succeeded.has(name));
     expect(
-      findResumableAgent([
-        { agent_name: 'activated', message_count: 3 },
-        { agent_name: 'zero-attempts', message_count: 0 },
-        { agent_name: 'also-zero', message_count: 0 },
-      ])?.agent_name,
-    ).toBe('zero-attempts');
+      (
+        await findResumableAgent(
+          [
+            { agent_name: 'activated', message_count: 3 },
+            { agent_name: 'failed-test', message_count: 1 },
+            { agent_name: 'zero-attempts', message_count: 0 },
+          ],
+          hasSuccessfulRequest,
+        )
+      )?.agent_name,
+    ).toBe('failed-test');
+    expect(hasSuccessfulRequest.mock.calls.map(([name]) => name)).toEqual([
+      'activated',
+      'failed-test',
+    ]);
   });
 
-  it('uses has_successful_message when the backend provides it', () => {
-    // Forward-compat: if the backend ever adds the field, it takes priority over message_count.
+  it('resumes a key without traffic without asking, and finds none when every key succeeded', async () => {
+    const hasSuccessfulRequest = vi.fn(async () => true);
     expect(
-      findResumableAgent([
-        { agent_name: 'activated', message_count: 3, has_successful_message: true },
-        { agent_name: 'failed-attempts', message_count: 1, has_successful_message: false },
-        { agent_name: 'no-attempts', message_count: 0, has_successful_message: false },
-      ])?.agent_name,
+      (await findResumableAgent([{ agent_name: 'fresh', message_count: 0 }], hasSuccessfulRequest))
+        ?.agent_name,
+    ).toBe('fresh');
+    expect(hasSuccessfulRequest).not.toHaveBeenCalled();
+    expect(
+      await findResumableAgent([{ agent_name: 'done', message_count: 2 }], hasSuccessfulRequest),
+    ).toBeNull();
+  });
+
+  it('uses has_successful_message when the backend provides it', async () => {
+    const hasSuccessfulRequest = vi.fn(async () => true);
+    expect(
+      (
+        await findResumableAgent(
+          [
+            { agent_name: 'activated', message_count: 3, has_successful_message: true },
+            { agent_name: 'failed-attempts', message_count: 1, has_successful_message: false },
+            { agent_name: 'no-attempts', message_count: 0, has_successful_message: false },
+          ],
+          hasSuccessfulRequest,
+        )
+      )?.agent_name,
     ).toBe('failed-attempts');
+    expect(hasSuccessfulRequest).not.toHaveBeenCalled();
   });
 
   it('does not treat a failed request as activation', () => {
@@ -151,14 +180,67 @@ describe('onboarding activation helpers', () => {
   });
 });
 
+describe('loadOnboardingStart', () => {
+  const created = {
+    agent: {
+      id: 'a1',
+      name: 'default',
+      display_name: 'default',
+      agent_category: null,
+      agent_platform: null,
+      tags: {},
+    },
+    apiKey: 'mnfst_secret',
+  } as const;
+
+  it('starts from the key ensure-default created, without listing keys', async () => {
+    const listAgents = vi.fn();
+    const start = await loadOnboardingStart({
+      ensureDefaultKey: async () => created,
+      listAgents,
+      hasSuccessfulRequest: async () => false,
+    });
+    expect(start).toEqual({ ensured: created, candidate: null });
+    expect(listAgents).not.toHaveBeenCalled();
+  });
+
+  it('resumes the newest key without a successful request', async () => {
+    const start = await loadOnboardingStart({
+      ensureDefaultKey: async () => ({ agent: null }),
+      listAgents: async () => ({ agents: [{ agent_name: 'failed-test', message_count: 1 }] }),
+      hasSuccessfulRequest: async () => false,
+    });
+    expect(start.candidate?.agent_name).toBe('failed-test');
+  });
+
+  it('finds nothing to resume when the list carries no keys', async () => {
+    const start = await loadOnboardingStart({
+      ensureDefaultKey: async () => ({ agent: null }),
+      listAgents: async () => ({}),
+      hasSuccessfulRequest: async () => false,
+    });
+    expect(start.candidate).toBeNull();
+  });
+
+  it('rejects when ensure-default fails, rather than reading the error as "no key"', async () => {
+    const listAgents = vi.fn();
+    await expect(
+      loadOnboardingStart({
+        ensureDefaultKey: () => Promise.reject(new Error('Internal server error')),
+        listAgents,
+        hasSuccessfulRequest: async () => false,
+      }),
+    ).rejects.toThrow('Internal server error');
+    expect(listAgents).not.toHaveBeenCalled();
+  });
+});
+
 describe('plainRequestError', () => {
   it("reads the message out of a provider's JSON error body", () => {
     expect(
       plainRequestError(JSON.stringify({ error: { message: 'Incorrect API key provided.' } })),
     ).toBe('Incorrect API key provided.');
-    expect(plainRequestError(JSON.stringify({ error: 'model not found' }))).toBe(
-      'model not found',
-    );
+    expect(plainRequestError(JSON.stringify({ error: 'model not found' }))).toBe('model not found');
     expect(plainRequestError(JSON.stringify({ message: 'Overloaded' }))).toBe('Overloaded');
   });
 

@@ -84,8 +84,18 @@ export function parseTagFlags(raws: readonly string[] | undefined): Tags {
   return tags;
 }
 
-/** Repeated `--unset-tag name` flags, each a valid tag name. */
+/** The most `--unset-tag` flags one call takes: the bulk endpoint's own cap on `unset`. */
+export const MAX_UNSET_TAGS = 20;
+
+/** Repeated `--unset-tag name` flags, each a valid tag name, at most MAX_UNSET_TAGS. */
 export function parseUnsetTagFlags(raws: readonly string[] | undefined): string[] {
+  if ((raws ?? []).length > MAX_UNSET_TAGS) {
+    throw new CliError(
+      'invalid_tag',
+      `--unset-tag removes at most ${MAX_UNSET_TAGS} tags per call, and ${raws!.length} were given.`,
+      'Split the removal over several mnfst agent update calls',
+    );
+  }
   return (raws ?? []).map((raw) => {
     const name = raw.trim();
     const error = tagNameError(name);

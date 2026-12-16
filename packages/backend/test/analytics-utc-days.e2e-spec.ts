@@ -111,10 +111,12 @@ beforeAll(async () => {
   } finally {
     await runner.release();
   }
-  // The UTC midnight that opens yesterday: both sides stay inside 7d.
+  // The UTC midnight that opens the day before yesterday: both sides stay
+  // inside 7d, and the request of the last two hours (today, or yesterday
+  // before 01:30 UTC) never lands on either of their days, whatever the time.
   const midnight = new Date();
   midnight.setUTCHours(0, 0, 0, 0);
-  midnight.setUTCDate(midnight.getUTCDate() - 1);
+  midnight.setUTCDate(midnight.getUTCDate() - 2);
   const before = new Date(midnight.getTime() - 30 * 60_000);
   const after = new Date(midnight.getTime() + 30 * 60_000);
   beforeMidnightDay = utcDay(before);

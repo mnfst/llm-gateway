@@ -1,3 +1,4 @@
+import { ApiClient } from '../client';
 import { CliIo, clientFromFlags, printJson } from '../context';
 import { CliError } from '../errors';
 import { ParsedArgs, parseArgs, requirePositional, requireString, requireYes } from '../args';
@@ -5,7 +6,7 @@ import { keyPrefixOf, validateKeyFileDestination, writeKeyFile } from '../secret
 import { agentKeyPath, deleteAgentKey, readAgentKey, saveAgentKey } from '../keystore';
 import { slugifyAgentName } from '../slug';
 import { CATEGORY_CATALOG, PLATFORM_CATALOG, SETUP_TEMPLATES } from '../provider-catalog.gen';
-import { assertTagCount, formatTags, parseTagFlags, parseUnsetTagFlags } from '../tags';
+import { assertTagCount, formatTags, parseTagFlags, parseUnsetTagFlags, type Tags } from '../tags';
 
 const URL_ONLY = { strings: ['url'] } as const;
 
@@ -243,6 +244,64 @@ export async function agentGet(io: CliIo, argv: string[]): Promise<void> {
   printJson(io, result);
 }
 
+/** The key's tags after `--tag` (set first) and `--unset-tag`, as the bulk endpoint applies them. */
+function applyTagFlags(current: Tags, setTags: Tags, unsetTags: string[]): Tags {
+  const next: Tags = { ...current, ...setTags };
+  for (const name of unsetTags) delete next[name];
+  return next;
+}
+
+function sameTags(a: Tags, b: Tags): boolean {
+  const names = Object.keys(a);
+  return names.length === Object.keys(b).length && names.every((name) => b[name] === a[name]);
+}
+
+/** Tag flags alone: the bulk endpoint applies them on the server, on the locked key. */
+async function updateTagsOnly(
+  client: ApiClient,
+  name: string,
+  setTags: Tags,
+  unsetTags: string[],
+): Promise<Record<string, unknown>> {
+  // Applied inside one transaction on the locked key, so a tag another surface
+  // changes at the same moment is kept instead of overwritten by a stale read.
+  const tagged = (await client.request('POST', '/agent-tags/bulk', {
+    body: {
+      agents: [name],
+      ...(Object.keys(setTags).length > 0 ? { set: setTags } : {}),
+      ...(unsetTags.length > 0 ? { unset: unsetTags } : {}),
+    },
+  })) as { changed?: number };
+  return { tags_changed: (tagged.changed ?? 0) > 0 };
+}
+
+/**
+ * Tag flags with --name, --category or --platform: one PATCH carries the
+ * whole new tag map with the other fields, so a refused rename (409) leaves
+ * the tags as they were too. The map is built from the key's current tags.
+ */
+async function updateKeyWithTags(
+  client: ApiClient,
+  name: string,
+  body: Record<string, unknown>,
+  setTags: Tags,
+  unsetTags: string[],
+): Promise<Record<string, unknown>> {
+  const found = (await client.request('GET', `/agents/${encodeURIComponent(name)}`)) as {
+    agent: { tags?: Tags | null } | null;
+  };
+  if (!found.agent) {
+    throw new CliError('not_found', `Agent "${name}" not found`, 'See mnfst agent list', 404);
+  }
+  const current = found.agent.tags ?? {};
+  const tags = applyTagFlags(current, setTags, unsetTags);
+  assertTagCount(tags);
+  const result = (await client.request('PATCH', `/agents/${encodeURIComponent(name)}`, {
+    body: { ...body, tags },
+  })) as Record<string, unknown>;
+  return { tags_changed: !sameTags(current, tags), ...result };
+}
+
 export async function agentUpdate(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, {
     strings: ['url', 'name', 'category', 'platform'],
@@ -258,32 +317,20 @@ export async function agentUpdate(io: CliIo, argv: string[]): Promise<void> {
   if (args.strings['name']) body['name'] = args.strings['name'];
   if (category) body['agent_category'] = category;
   if (args.strings['platform']) body['agent_platform'] = args.strings['platform'];
-  if (Object.keys(body).length === 0 && !wantsTags) {
+  const wantsFields = Object.keys(body).length > 0;
+  if (!wantsFields && !wantsTags) {
     throw new CliError(
       'missing_flag',
       'Nothing to update — pass --name, --category, --platform, --tag, or --unset-tag',
     );
   }
   const { client, target } = clientFromFlags(io, args);
-  const result: Record<string, unknown> = {};
-  if (wantsTags) {
-    // The bulk endpoint applies --tag and --unset-tag on the server, inside one
-    // transaction on the locked key, so a tag another surface changes at the
-    // same moment is kept instead of overwritten by a stale read.
-    const tagged = (await client.request('POST', '/agent-tags/bulk', {
-      body: {
-        agents: [name],
-        ...(Object.keys(setTags).length > 0 ? { set: setTags } : {}),
-        ...(unsetTags.length > 0 ? { unset: unsetTags } : {}),
-      },
-    })) as { changed?: number };
-    result['tags_changed'] = (tagged.changed ?? 0) > 0;
-  }
-  if (Object.keys(body).length > 0) {
-    Object.assign(
-      result,
-      (await client.request('PATCH', `/agents/${encodeURIComponent(name)}`, { body })) as object,
-    );
+  let result: Record<string, unknown>;
+  if (!wantsFields) result = await updateTagsOnly(client, name, setTags, unsetTags);
+  else if (wantsTags) result = await updateKeyWithTags(client, name, body, setTags, unsetTags);
+  else {
+    const path = `/agents/${encodeURIComponent(name)}`;
+    result = (await client.request('PATCH', path, { body })) as Record<string, unknown>;
   }
   // A rename must MOVE the cached key. Leaving it under the old name would let
   // a later agent that reuses that name inherit this agent's key from cache.

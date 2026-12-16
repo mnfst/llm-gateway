@@ -1,4 +1,5 @@
 import {
+  MAX_LISTED_TAG_VALUES,
   MAX_TAG_FILTERS,
   MAX_TAG_FILTER_VALUES,
   PLATFORM_FILTER_KEY,
@@ -13,6 +14,11 @@ import {
 export interface TagFilterOption {
   name: string;
   values: string[];
+  /**
+   * True when the name has more values than listed. GET /tags says so with
+   * `value_count`; a list without it is capped when it holds the maximum.
+   */
+  capped?: boolean;
 }
 
 /** What the Tags filter offers: tag names and their values, and the keys' platforms. */
@@ -74,6 +80,17 @@ export function filterValues(
   return [...listed, ...extra];
 }
 
+/**
+ * True when the values listed for `name` are only the most recent ones: the
+ * APIs list at most MAX_LISTED_TAG_VALUES values per name. Platform is never capped.
+ */
+export function valuesCapped(choices: TagFilterChoices, name: string): boolean {
+  if (name === PLATFORM_FILTER_KEY) return false;
+  const option = choices.options.find((candidate) => candidate.name === name);
+  if (!option) return false;
+  return option.capped ?? option.values.length >= MAX_LISTED_TAG_VALUES;
+}
+
 /** The filter with `name` set to `next`: one value stays a string, none removes the name. */
 export function withValues(filters: TagFilters, name: string, next: string[]): TagFilters {
   const out = { ...filters };
@@ -114,12 +131,18 @@ export function triggerLabel(filters: TagFilters): string {
 
 /** Filter options from GET /tags: every name with its listed values. */
 export function tagFilterOptionsFrom(
-  summaries: Array<{ name: string; values: Array<{ value: string }> }> | null | undefined,
+  summaries:
+    | Array<{ name: string; value_count?: number; values: Array<{ value: string }> }>
+    | null
+    | undefined,
 ): TagFilterOption[] {
   if (!Array.isArray(summaries)) return [];
   return summaries.map((summary) => ({
     name: summary.name,
     values: summary.values.map((entry) => entry.value),
+    ...(typeof summary.value_count === 'number'
+      ? { capped: summary.value_count > summary.values.length }
+      : {}),
   }));
 }
 

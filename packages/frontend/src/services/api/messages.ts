@@ -37,7 +37,7 @@ export interface MessageDetailResponse {
     id: string;
     timestamp: string;
     agent_name: string | null;
-    /** The tags the request carried (the key's, overridden by the header). */
+    /** The tags the request carried: its key's tags at send time. */
     tags?: Tags;
     model: string | null;
     status: string;

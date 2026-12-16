@@ -400,6 +400,15 @@ describe('NotificationRulesService', () => {
       );
     });
 
+    it('answers a null target field with a 400, not a TypeError', () => {
+      const missing = new BadRequestException('A tag limit needs both tag_name and tag_value.');
+      expect(() => resolveRuleTarget({ tag_name: 'team', tag_value: null })).toThrow(missing);
+      expect(() => resolveRuleTarget({ tag_name: null, tag_value: 'growth' })).toThrow(missing);
+      expect(() => resolveRuleTarget({ agent_name: null })).toThrow(
+        new BadRequestException('agent_name must be a string.'),
+      );
+    });
+
     it('trims the value', () => {
       expect(resolveRuleTarget({ tag_name: 'team', tag_value: ' growth ' })).toEqual({
         type: 'tag',

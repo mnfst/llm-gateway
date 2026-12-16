@@ -67,7 +67,7 @@ mnfst tags list                                         # every name and its val
 mnfst requests get --tag project=weflayr --tag project=acme   # either project
 ```
 
-`--tag` and `--unset-tag` repeat, once per tag; a name uses lowercase letters, digits, `-` and `_`. Every request of a key carries the key's tags, so the key alone decides which tag budgets its traffic counts against. On `requests get`, a name given twice matches either value and different names must all match.
+`--tag` and `--unset-tag` repeat, once per tag; a name uses lowercase letters, digits, `-` and `_`. One call removes at most 20 tags with `--unset-tag`. When `agent update` also changes `--name`, `--category` or `--platform`, the tags and the other fields apply in one write: a refused rename leaves the tags as they were. Every request of a key carries the key's tags, so the key alone decides which tag budgets its traffic counts against. On `requests get`, a name given twice matches either value and different names must all match.
 
 ## Provider connection names
 

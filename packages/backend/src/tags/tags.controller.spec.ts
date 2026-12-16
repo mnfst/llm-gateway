@@ -55,6 +55,15 @@ describe('TagsController', () => {
       expect(tenantTags.getPair).toHaveBeenCalledWith('t1', 'project', 'Acme Corp');
     });
 
+    it('looks the value up trimmed, as it was validated and as keys store it', async () => {
+      const { controller, tenantTags } = setup();
+      await expect(controller.getTagValue(ctx, 'project', '  acme ')).rejects.toMatchObject({
+        status: 404,
+        message: 'No request or key uses project: acme yet.',
+      });
+      expect(tenantTags.getPair).toHaveBeenCalledWith('t1', 'project', 'acme');
+    });
+
     it('answers 404 with the page sentence for a pair never seen', async () => {
       const { controller } = setup();
       await expect(controller.getTagValue(ctx, 'project', 'nope')).rejects.toMatchObject({

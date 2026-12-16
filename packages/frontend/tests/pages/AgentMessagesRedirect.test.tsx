@@ -36,4 +36,11 @@ describe("AgentMessagesRedirect", () => {
       "/keys/demo-agent/requests?request=msg-1",
     );
   });
+
+  it("keeps a name with a malformed % instead of throwing", () => {
+    mockAgentName = "100%";
+    mockSearch = "";
+    const { getByTestId } = render(() => <AgentMessagesRedirect />);
+    expect(getByTestId("navigate").getAttribute("data-href")).toBe("/keys/100%25/requests");
+  });
 });

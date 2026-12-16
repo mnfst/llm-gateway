@@ -129,8 +129,10 @@ const Limits: Component = () => {
       await refetchRules();
       setShowModal(false);
       setEditRule(null);
+      return true;
     } catch {
-      // error toast from fetchMutate
+      // error toast from fetchMutate; the dialog stays open with the form as typed
+      return false;
     }
   };
 

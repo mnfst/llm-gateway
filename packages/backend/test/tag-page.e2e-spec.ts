@@ -102,6 +102,11 @@ describe('GET /api/v1/tags/:name/:value', () => {
     expect(res.body).toMatchObject({ key_count: 0, keys: [] });
   });
 
+  it('reads a value sent with edge spaces as the trimmed value keys store', async () => {
+    const res = await getPage('project', '  weflayr ').expect(200);
+    expect(res.body).toMatchObject({ name: 'project', value: 'weflayr', key_count: 2 });
+  });
+
   it('answers 404 with the page sentence for a pair never used', async () => {
     const res = await getPage('project', 'does-not-exist').expect(404);
     expect(res.body.message).toBe('No request or key uses project: does-not-exist yet.');

@@ -58,14 +58,17 @@ export interface TagFilterState {
 export function readTagFilterState(
   searchParams: Record<string, string | string[] | undefined>,
 ): TagFilterState {
-  const raw: Record<string, unknown> = {};
+  // No prototype: `tag.__proto__=x` becomes an own "__proto__" name the
+  // validator refuses with its sentence, instead of setting the prototype.
+  const raw: Record<string, unknown> = Object.create(null);
   for (const [key, value] of Object.entries(searchParams)) {
     const name = filterNameOf(key);
     if (name === null || value === undefined) continue;
     raw[name] = value;
   }
   const error = validateTagFilters(raw);
-  return error ? { tagFilters: {}, error } : { tagFilters: raw as TagFilters, error: null };
+  // A valid map holds no reserved name, so it copies safely into a plain object.
+  return error ? { tagFilters: {}, error } : { tagFilters: { ...raw } as TagFilters, error: null };
 }
 
 /** The search-param patch that removes every `tag.*` and `platform` parameter, valid or not. */

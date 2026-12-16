@@ -6,7 +6,13 @@ import { AgentMessage } from '../../entities/agent-message.entity';
 import { RequestVolumeService } from './request-volume.service';
 import { Agent } from '../../entities/agent.entity';
 import { rangeCutoff } from '../../common/utils/range.util';
-import { PLATFORM_FILTER_KEY, type TagFilters } from 'manifest-shared';
+import {
+  NO_TAG_SERIES_KEY,
+  PLATFORM_FILTER_KEY,
+  TAG_SERIES_VALUE_PREFIX,
+  tagFilterValues,
+  type TagFilters,
+} from 'manifest-shared';
 import {
   addTenantFilter,
   addTagFilter,
@@ -790,12 +796,13 @@ export class TimeseriesQueriesService {
     tenantProviderId?: string,
     tagOptions: SeriesTagOptions = {},
   ): Promise<UsageTimeseries> {
-    // The daily rollup is keyed by agent and has no tag dimension.
-    const byTag = hasTagFilters(tagOptions.tagFilters) || tagOptions.groupTag !== undefined;
+    // The daily rollup is keyed by agent and has no tag dimension, but a
+    // platform is a property of the agent: a platform filter or a "By
+    // platform" group can still read it, as long as no tag name is involved.
     const useDailyRows =
       !hourly &&
       !!tenantId &&
-      !byTag &&
+      rollupServesSeries(tagOptions) &&
       !authType &&
       !provider &&
       !label &&
@@ -803,17 +810,7 @@ export class TimeseriesQueriesService {
       this.agentUsageDaily?.supportsRange(tenantId, range);
     if (useDailyRows) {
       const rows = await this.agentUsageDaily!.getRangeRows(tenantId, range);
-      return pivotUsageRows(
-        rows.map((row) => ({
-          date: row.day,
-          agent_name: row.agent_name,
-          tokens: Number(row.input_tokens) + Number(row.output_tokens),
-          messages: Number(row.request_count),
-          cost: Number(row.cost_usd),
-        })),
-        'date',
-        'agent_name',
-      );
+      return pivotUsageRows(dailySeriesRows(rows, tagOptions), 'date', 'agent_name');
     }
 
     const cutoff = rangeCutoff(range);
@@ -1186,6 +1183,58 @@ function pivotByKey(
   });
 
   return { agents: keys, timeseries };
+}
+
+/** True when the agent_usage_daily rollup can answer a series query: no tag name filtered or grouped. */
+function rollupServesSeries(tagOptions: SeriesTagOptions): boolean {
+  const tagNames = Object.keys(tagOptions.tagFilters ?? {}).filter(
+    (name) => name !== PLATFORM_FILTER_KEY,
+  );
+  return (
+    tagNames.length === 0 &&
+    (tagOptions.groupTag === undefined || tagOptions.groupTag === PLATFORM_FILTER_KEY)
+  );
+}
+
+/**
+ * The rollup rows of a series query, keyed like the raw query: by key name,
+ * or by platform (`v:<platform>`, `__none__` for none) when grouped by it,
+ * keeping only the keys of the platform filter. Rows of one day and series add up.
+ */
+function dailySeriesRows(
+  rows: AgentUsageDailyRow[],
+  tagOptions: SeriesTagOptions,
+): Array<Record<string, unknown>> {
+  const platforms = tagOptions.tagFilters?.[PLATFORM_FILTER_KEY];
+  const kept =
+    platforms === undefined
+      ? rows
+      : rows.filter((row) => tagFilterValues(platforms).includes(row.agent_platform ?? ''));
+  const byPlatform = tagOptions.groupTag === PLATFORM_FILTER_KEY;
+  const cells = new Map<
+    string,
+    { date: string; agent_name: string; tokens: number; messages: number; cost: number }
+  >();
+  for (const row of kept) {
+    const key = byPlatform
+      ? row.agent_platform
+        ? `${TAG_SERIES_VALUE_PREFIX}${row.agent_platform}`
+        : NO_TAG_SERIES_KEY
+      : String(row.agent_name);
+    const id = `${row.day}\u0000${key}`;
+    const cell = cells.get(id) ?? {
+      date: row.day,
+      agent_name: key,
+      tokens: 0,
+      messages: 0,
+      cost: 0,
+    };
+    cell.tokens += Number(row.input_tokens) + Number(row.output_tokens);
+    cell.messages += Number(row.request_count);
+    cell.cost += Number(row.cost_usd);
+    cells.set(id, cell);
+  }
+  return [...cells.values()];
 }
 
 function pivotUsageRows(

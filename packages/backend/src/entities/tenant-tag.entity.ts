@@ -3,7 +3,7 @@ import { Tenant } from './tenant.entity';
 import { timestampDefault, timestampType } from '../common/utils/postgres-sql';
 
 /**
- * Every tag pair a tenant has used, on a key or in a request header. It feeds
+ * Every tag pair a tenant has ever put on a key. It feeds
  * GET /api/v1/tags and the name suggestions; requests themselves keep their
  * own copy in `requests.tags`. TenantTagsService upserts it.
  */

@@ -228,14 +228,6 @@ export function trimTagFilters(filters: TagFilters): TagFilters {
   );
 }
 
-/**
- * The value `tags` holds for `name`, read from its own properties only, so a
- * name such as "constructor" never reads a value inherited from Object.
- */
-export function ownTagValue(tags: Tags | null | undefined, name: string): string | undefined {
-  return tags && Object.hasOwn(tags, name) ? tags[name] : undefined;
-}
-
 /** "name: value", the one way screens, error messages and emails print a tag. */
 export function formatTag(name: string, value: string): string {
   return `${name}: ${value}`;

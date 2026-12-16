@@ -112,7 +112,8 @@ Agents
   mnfst agent provider disable <name> <provider> [--auth-type <a>] [--connection <c>] --yes
   mnfst agent key path <name> | mnfst agent key show <name> [--raw]
   mnfst agent get <name> | mnfst agent update <name> [--name|--category|--platform] [--tag <name=value> ...] [--unset-tag <name> ...]
-    (--tag adds or changes one tag, --unset-tag removes one; every request of the key carries its tags)
+    (--tag adds or changes one tag, --unset-tag removes one, 20 at most per call; with --name, --category
+     or --platform everything applies in one write, or nothing does; every request of the key carries its tags)
   mnfst agent delete <name> --yes
   mnfst agent rotate-key <name> --yes [--key-file <path>]
 

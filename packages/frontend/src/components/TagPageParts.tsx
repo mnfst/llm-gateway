@@ -6,6 +6,7 @@ import { keyIcon } from '../services/key-icon.js';
 import type { TagPairDetail } from '../services/api/tags.js';
 import { ApiError } from '../services/api/core.js';
 import { toggleScrollFade } from '../services/scroll-fade.js';
+import '../styles/tag-filter.css';
 
 /** The Overview's range key: the tag page opens in the range the user last chose there. */
 export const TAG_PAGE_RANGE_STORAGE_KEY = 'manifest_global_range';

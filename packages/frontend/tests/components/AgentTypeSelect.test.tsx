@@ -273,6 +273,38 @@ describe('AgentTypeSelect', () => {
     expect(container.querySelector('.agent-type-select__dropdown')).toBeNull();
   });
 
+  it('tells its holder when the menu opens and closes, once per change', () => {
+    const onOpenChange = vi.fn();
+    const { container } = render(() => (
+      <AgentTypeSelect {...defaultProps} onOpenChange={onOpenChange} />
+    ));
+    fireEvent.click(container.querySelector('.agent-type-select__trigger')!);
+    expect(onOpenChange).toHaveBeenLastCalledWith(true);
+    fireEvent.click(document.body);
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    fireEvent.click(document.body);
+    expect(onOpenChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('claims an Escape that closes the menu, and ignores one while it is closed', () => {
+    const { container } = render(() => <AgentTypeSelect {...defaultProps} />);
+    const idle = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    document.dispatchEvent(idle);
+    expect(idle.defaultPrevented).toBe(false);
+    fireEvent.click(container.querySelector('.agent-type-select__trigger')!);
+    const closing = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    document.dispatchEvent(closing);
+    expect(closing.defaultPrevented).toBe(true);
+    expect(container.querySelector('.agent-type-select__dropdown')).toBeNull();
+  });
+
+  it('puts the given id on its trigger, so a label can name it', () => {
+    const { container } = render(() => <AgentTypeSelect {...defaultProps} id="picker" />);
+    expect(container.querySelector('#picker')).toBe(
+      container.querySelector('.agent-type-select__trigger'),
+    );
+  });
+
   it('closes dropdown on click outside', () => {
     const { container } = render(() => <AgentTypeSelect {...defaultProps} />);
     fireEvent.click(container.querySelector('.agent-type-select__trigger')!);

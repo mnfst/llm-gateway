@@ -7,6 +7,7 @@ import {
   tagNameError,
   tagValueError,
   assertTagCount,
+  MAX_UNSET_TAGS,
   parseTagFilterFlags,
   parseTagFlags,
   parseUnsetTagFlags,
@@ -94,6 +95,14 @@ describe('CLI tag rules', () => {
     expect(parseUnsetTagFlags([' team ', 'project'])).toEqual(['team', 'project']);
     expect(parseUnsetTagFlags(undefined)).toEqual([]);
     expect(() => parseUnsetTagFlags(['Team'])).toThrow('has uppercase letters');
+  });
+
+  it('takes at most 20 --unset-tag names, the cap of the bulk endpoint', () => {
+    const names = Array.from({ length: MAX_UNSET_TAGS }, (_, i) => `n${i}`);
+    expect(parseUnsetTagFlags(names)).toHaveLength(20);
+    expect(() => parseUnsetTagFlags([...names, 'extra'])).toThrow(
+      '--unset-tag removes at most 20 tags per call, and 21 were given.',
+    );
   });
 
   it('gathers repeated filter flags: a name keeps every value, an exact repeat is refused', () => {

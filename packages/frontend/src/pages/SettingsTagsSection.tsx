@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on, Show, type Component } from 'solid-js';
+import { createEffect, createSignal, Show, untrack, type Component } from 'solid-js';
 import type { Tags } from 'manifest-shared';
 import TagEditor, { type TagEditorState } from '../components/TagEditor.jsx';
 import { TagChips } from '../components/TagChip.jsx';
@@ -23,20 +23,37 @@ interface Props {
   onSaved: () => unknown;
 }
 
-/** The Tags section of a key's settings: edit the rows, then Save replaces the key's tags. */
+/**
+ * The Tags section of a key's settings: edit the rows, then Save replaces the
+ * key's tags. When the saved tags change elsewhere (another tab, the CLI, MCP)
+ * the editor starts again from them, unless it holds unsaved edits.
+ */
 const SettingsTagsSection: Component<Props> = (props) => {
   const [state, setState] = createSignal<TagEditorState>({ tags: {}, valid: true });
-  const [saved, setSaved] = createSignal<Tags | null>(null);
+  // The key's saved tags the editor was last seeded with, or saved itself.
+  const [baseline, setBaseline] = createSignal<Tags>({});
+  // Which key the editor shows; a new object remounts it from the baseline.
+  const [editor, setEditor] = createSignal<{ agentName: string } | null>(null);
   const [saving, setSaving] = createSignal(false);
 
-  // Another key's settings start from that key's saved tags.
-  createEffect(on(props.agentName, () => setSaved(null), { defer: true }));
+  createEffect(() => {
+    const agentName = props.agentName();
+    if (!props.loaded()) return;
+    const server = props.tags() ?? {};
+    untrack(() => {
+      const sameKey = editor()?.agentName === agentName;
+      if (sameKey && sameTags(server, baseline())) return;
+      const unsaved = sameKey && !sameTags(state().tags, baseline());
+      setBaseline(server);
+      if (!unsaved) setEditor({ agentName });
+    });
+  });
 
-  const baseline = (): Tags => saved() ?? props.tags() ?? {};
   const changed = () => !sameTags(state().tags, baseline());
+  const canSave = () => props.loaded() && changed() && state().valid && !saving();
 
   const handleSave = async () => {
-    if (!changed() || !state().valid || saving()) return;
+    if (!canSave()) return;
     const agentName = props.agentName();
     setSaving(true);
     try {
@@ -45,7 +62,7 @@ const SettingsTagsSection: Component<Props> = (props) => {
       // A late answer for a key the user already left must not become the
       // baseline of the key now on screen.
       if (props.agentName() === agentName) {
-        setSaved((result?.['tags'] as Tags | undefined) ?? sent);
+        setBaseline((result?.['tags'] as Tags | undefined) ?? sent);
       }
       toast.success('Tags saved');
       props.onSaved();
@@ -74,13 +91,13 @@ const SettingsTagsSection: Component<Props> = (props) => {
             </div>
           </Show>
           <Show
-            when={props.loaded() ? props.agentName() : null}
+            when={props.loaded() && editor()?.agentName === props.agentName() ? editor() : null}
             keyed
             fallback={<div class="skeleton skeleton--text" style="width: 60%;" />}
           >
             <TagEditor
               idPrefix="key-tags"
-              initial={props.tags()}
+              initial={untrack(baseline)}
               onChange={setState}
               disabled={saving()}
             />
@@ -90,7 +107,7 @@ const SettingsTagsSection: Component<Props> = (props) => {
           <button
             class="btn btn--primary btn--sm"
             onClick={() => void handleSave()}
-            disabled={saving() || !changed() || !state().valid}
+            disabled={!canSave()}
           >
             {saving() ? (
               <>

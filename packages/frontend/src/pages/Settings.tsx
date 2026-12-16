@@ -1,5 +1,5 @@
 import { Meta, Title } from '@solidjs/meta';
-import { useLocation, useNavigate, useParams } from '@solidjs/router';
+import { useLocation, useParams } from '@solidjs/router';
 import {
   createEffect,
   createResource,
@@ -15,59 +15,65 @@ import ConnectPlatformBlock from '../components/ConnectPlatformBlock.jsx';
 import SettingsTagsSection from './SettingsTagsSection.jsx';
 import SettingsAutofixSection from './SettingsAutofixSection.jsx';
 import SettingsRecordingSection from './SettingsRecordingSection.jsx';
+import SettingsDangerZone from './SettingsDangerZone.jsx';
 import { agentDisplayName } from '../services/agent-display-name.js';
-import {
-  deleteAgent,
-  getAgentInfo,
-  getAgentKey,
-  renameAgent,
-  rotateAgentKey,
-} from '../services/api.js';
+import { getAgentInfo, getAgentKey, renameAgent, rotateAgentKey } from '../services/api.js';
 import { markAgentCreated } from '../services/recent-agents.js';
+import { agentPing } from '../services/sse.js';
 import { toast } from '../services/toast-store.js';
 
 const Settings: Component = () => {
   const params = useParams<{ agentName: string }>();
-  const navigate = useNavigate();
   const location = useLocation<{ newApiKey?: string }>();
   const agentName = () => decodeURIComponent(params.agentName);
 
   const [name, setName] = createSignal(agentName());
-  // The router reuses this page when another key's settings open in-app.
-  createEffect(on(agentName, (next) => setName(next), { defer: true }));
   const [saving, setSaving] = createSignal(false);
-  const [showDeleteModal, setShowDeleteModal] = createSignal(false);
-  const [deleteConfirmName, setDeleteConfirmName] = createSignal('');
-  const [deleting, setDeleting] = createSignal(false);
   const [rotating, setRotating] = createSignal(false);
   const [rotatedKey, setRotatedKey] = createSignal<string | null>(
     (location.state as { newApiKey?: string } | undefined)?.newApiKey ?? null,
   );
-  const [agentInfo, { refetch: refetchInfo }] = createResource(() => agentName(), getAgentInfo);
-  const [apiKeyData, { refetch: refetchKey }] = createResource(() => agentName(), getAgentKey);
-
-  const currentPlatform = () => agentInfo()?.agent_platform ?? null;
+  // agentPing refetches the details when the key changes elsewhere (another
+  // tab, the CLI, MCP), so the Tags section never saves over newer tags.
+  const [agentInfo, { refetch: refetchInfo }] = createResource(
+    () => ({ name: agentName(), ping: agentPing() }),
+    ({ name: key }) => getAgentInfo(key),
+  );
+  // Tagged with its key: the previous key's secret never shows while the next one loads.
+  const [apiKeyData, { refetch: refetchKey }] = createResource(
+    () => agentName(),
+    async (key) => ({ ...(await getAgentKey(key)), key }),
+  );
+  const infoLoaded = () =>
+    (agentInfo.state === 'ready' || agentInfo.state === 'refreshing') &&
+    agentInfo()?.agent_name === agentName();
+  const currentPlatform = () => (infoLoaded() ? (agentInfo()?.agent_platform ?? null) : null);
 
   const [keyRevealed, setKeyRevealed] = createSignal(false);
-  const keyData = () => (apiKeyData.error ? undefined : apiKeyData());
+  const keyData = () => {
+    const data = apiKeyData.error ? undefined : apiKeyData();
+    return data?.key === agentName() ? data : undefined;
+  };
+
+  // The router reuses this page when another key's settings open in-app:
+  // nothing of the previous key (name, rotated secret, reveal) stays.
+  createEffect(
+    on(
+      agentName,
+      (next) => {
+        setName(next);
+        setRotatedKey(null);
+        setKeyRevealed(false);
+      },
+      { defer: true },
+    ),
+  );
   const fullKey = () => rotatedKey() ?? keyData()?.apiKey ?? null;
 
   const displayedKey = () => {
     const key = fullKey();
     if (!key) return `${keyData()?.keyPrefix ?? '...'}...`;
     return keyRevealed() ? key : `${keyData()?.keyPrefix ?? '...'}...`;
-  };
-
-  const handleDeleteAgent = async () => {
-    if (deleteConfirmName() !== agentName() || deleting()) return;
-    setDeleting(true);
-    try {
-      await deleteAgent(agentName());
-      toast.success(`Key "${agentName()}" deleted`);
-      navigate('/keys', { replace: true });
-    } catch {
-      setDeleting(false);
-    }
   };
 
   const nameChanged = () => name().trim() !== agentName() && name().trim() !== '';
@@ -88,9 +94,12 @@ const Settings: Component = () => {
   };
 
   const handleRotate = async () => {
+    const key = agentName();
     setRotating(true);
     try {
-      const result = await rotateAgentKey(agentName());
+      const result = await rotateAgentKey(key);
+      // A late answer for a key the user already left is not this key's secret.
+      if (agentName() !== key) return;
       setRotatedKey(result.apiKey);
       setKeyRevealed(true);
       toast.success('Secret rotated successfully');
@@ -154,10 +163,7 @@ const Settings: Component = () => {
       <SettingsTagsSection
         agentName={agentName}
         tags={() => agentInfo()?.tags}
-        loaded={() =>
-          (agentInfo.state === 'ready' || agentInfo.state === 'refreshing') &&
-          agentInfo()?.agent_name === agentName()
-        }
+        loaded={infoLoaded}
         onSaved={refetchInfo}
       />
 
@@ -251,7 +257,7 @@ const Settings: Component = () => {
             one.
           </div>
         </Show>
-        <Show when={agentInfo.state === 'ready' || agentInfo.state === 'refreshing'}>
+        <Show when={infoLoaded()}>
           <ConnectPlatformBlock
             agentName={agentName()}
             apiKey={rotatedKey() ?? keyData()?.apiKey ?? null}
@@ -265,118 +271,7 @@ const Settings: Component = () => {
       </ErrorBoundary>
 
       {/* -- Danger Zone -------------------------------- */}
-      <h2 class="settings-section__title settings-section__title--danger">Danger zone</h2>
-      <div class="settings-card settings-card--danger">
-        <div class="settings-card__row">
-          <div class="settings-card__label">
-            <span class="settings-card__label-title">Delete this key</span>
-            <span class="settings-card__label-desc">
-              Permanently delete this key, its secret, and all messages and analytics. This action
-              cannot be undone.
-            </span>
-          </div>
-          <div class="settings-card__control">
-            <button
-              class="btn btn--danger btn--sm"
-              onClick={() => {
-                setShowDeleteModal(true);
-                setDeleteConfirmName('');
-              }}
-            >
-              Delete key
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* -- Delete Modal ------------------------------ */}
-      <Show when={showDeleteModal()}>
-        <div
-          class="modal-overlay"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowDeleteModal(false);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setShowDeleteModal(false);
-          }}
-        >
-          <div
-            class="modal-card"
-            style="max-width: 440px;"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-agent-modal-title"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
-                e.preventDefault();
-                handleDeleteAgent();
-              }
-            }}
-          >
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
-              <h3 id="delete-agent-modal-title" style="margin: 0; font-size: var(--font-size-lg);">
-                Delete {agentName()}
-              </h3>
-              <button
-                style="background: none; border: none; cursor: pointer; color: hsl(var(--muted-foreground)); padding: 4px;"
-                onClick={() => setShowDeleteModal(false)}
-                aria-label="Close"
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M18 6 6 18" />
-                  <path d="m6 6 12 12" />
-                </svg>
-              </button>
-            </div>
-            <p style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); margin-bottom: var(--gap-md);">
-              This will permanently delete the{' '}
-              <strong style="color: hsl(var(--foreground));">{agentName()}</strong> key and all its
-              data. This action cannot be undone.
-            </p>
-            <label
-              for="delete-confirm-input"
-              style="display: block; font-size: var(--font-size-sm); color: hsl(var(--foreground)); margin-bottom: var(--gap-sm);"
-            >
-              To confirm, type <strong>"{agentName()}"</strong> in the box below
-            </label>
-            <input
-              ref={(el) => setTimeout(() => el.focus(), 200)}
-              id="delete-confirm-input"
-              class="auth-form__input"
-              type="text"
-              value={deleteConfirmName()}
-              onInput={(e) => setDeleteConfirmName(e.currentTarget.value)}
-              placeholder={agentName()}
-              style="width: 100%; margin-bottom: var(--gap-lg);"
-            />
-            <button
-              class="btn btn--danger btn--sm"
-              style="width: 100%;"
-              disabled={deleteConfirmName() !== agentName() || deleting()}
-              onClick={handleDeleteAgent}
-            >
-              {deleting() ? (
-                <>
-                  <span class="spinner" />
-                  <span class="sr-only">Deleting...</span>
-                </>
-              ) : (
-                'Delete this key'
-              )}
-            </button>
-          </div>
-        </div>
-      </Show>
+      <SettingsDangerZone agentName={agentName} />
     </div>
   );
 };

@@ -21,7 +21,7 @@ export interface RouteTestOptions {
   prompt?: string;
   tier?: string;
   model?: string;
-  /** Force a platform surface (e.g. claude-code) instead of the key's tool. */
+  /** Force a platform surface (e.g. claude-code) instead of the key's platform. */
   platform?: string;
 }
 

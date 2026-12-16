@@ -237,7 +237,6 @@ export {
   validateTags,
   trimTagValues,
   trimTagFilters,
-  ownTagValue,
   formatTag,
 } from './tags';
 export type { Tags, TagFilters } from './tags';

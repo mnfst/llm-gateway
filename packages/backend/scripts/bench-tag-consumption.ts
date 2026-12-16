@@ -65,6 +65,14 @@ async function fill(): Promise<void> {
 
 async function main(): Promise<void> {
   if (!process.env['DATABASE_URL']) throw new Error('Set DATABASE_URL to a fresh database.');
+  // The datasource prefers MIGRATION_DATABASE_URL and DATABASE_UNPOOLED_URL
+  // over DATABASE_URL: refuse unless the URL it connects to is DATABASE_URL.
+  const usedUrl = (dataSource.options as { url?: string }).url;
+  if (usedUrl !== process.env['DATABASE_URL']) {
+    throw new Error(
+      'Unset MIGRATION_DATABASE_URL and DATABASE_UNPOOLED_URL: the bench would write to them instead of DATABASE_URL.',
+    );
+  }
   await dataSource.initialize();
   try {
     await runMigrationsWithAdvisoryLock(dataSource);

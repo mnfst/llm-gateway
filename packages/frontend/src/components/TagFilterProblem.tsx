@@ -1,4 +1,5 @@
 import type { Component } from 'solid-js';
+import '../styles/tag-filter.css';
 
 interface TagFilterProblemProps {
   /** The validator's or the API's sentence. */

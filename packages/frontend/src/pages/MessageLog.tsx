@@ -7,7 +7,6 @@ import {
   createSignal,
   For,
   on,
-  onCleanup,
   Show,
   type Component,
 } from 'solid-js';
@@ -420,6 +419,8 @@ const MessageLog: Component = () => {
         statusFilterValue,
         rangeFilter,
         tagFilters,
+        // The router reuses this page for another key's Requests tab.
+        () => params.agentName,
       ],
       () => pager.resetPage(),
       {

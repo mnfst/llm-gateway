@@ -17,13 +17,8 @@ import { refreshAgents } from '../services/sse.js';
 import { PLATFORM_LABELS, type AgentCategory, type AgentPlatform } from 'manifest-shared';
 
 /**
- * "New key" modal extracted from Workspace so it can be reused by other
- * onboarding surfaces (e.g. an empty-state CTA or a deep-link).
- *
- * A key needs a name; its platform and its tags are optional. Picking a
- * platform names an unnamed key after it. After creation the browser opens
- * the key's page, whose Connect a platform block shows the address and the
- * secret.
+ * The "New key" dialog. A key needs a name; its platform and tags are optional.
+ * After creation the browser opens the key's page (Connect a platform block).
  */
 const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props) => {
   const navigate = useNavigate();
@@ -31,9 +26,8 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
   const [category, setCategory] = createSignal<AgentCategory | null>(null);
   const [platform, setPlatform] = createSignal<AgentPlatform | null>(null);
   const [creating, setCreating] = createSignal(false);
-  // Both default ON — explicit so create always sends a choice rather than
-  // relying on the server-side inherit path (which is OFF for Autofix on
-  // self-hosted).
+  const [pickerOpen, setPickerOpen] = createSignal(false);
+  // Both default ON, sent explicitly: the server default is OFF for Autofix on self-hosted.
   const [autofixEnabled, setAutofixEnabled] = createSignal(true);
   const [recordingEnabled, setRecordingEnabled] = createSignal(true);
   // A new key starts with no tag. The editor reports its tags and whether
@@ -43,26 +37,18 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
   // the operator's own database, cloud in the Manifest workspace.
   const [selfHosted] = createResource(checkIsSelfHosted);
 
-  // Tracks whether the user dismissed the modal (overlay click / Escape) while a
-  // create request was still in flight. A dismissed create must NOT run its
-  // post-success side effects (toast, markAgentCreated) or navigate afterwards —
-  // otherwise closing the modal mid-request still yanks the user to Routing once
-  // the request resolves.
+  // The user dismissed the modal (overlay click / Escape) while a create was in
+  // flight: that create must not toast, mark the key, or navigate afterwards.
   let cancelled = false;
-  // Monotonic id of the current create attempt. Each async hop re-checks the
-  // token it started with, so a dismissed or superseded attempt drops its
-  // result instead of acting on it.
+  // Id of the current create attempt: a dismissed or superseded attempt drops its result.
   let attemptToken = 0;
   const beginAttempt = (): number => {
     cancelled = false;
     return ++attemptToken;
   };
   const isStale = (token: number): boolean => cancelled || token !== attemptToken;
-  // Reopening invalidates whatever the previous session left in flight. The
-  // success path closes the modal *before* awaiting the providers lookup, and
-  // closing is not a dismissal — so a user who immediately reopens to add a
-  // second key would otherwise be yanked to the first one the moment that
-  // lookup lands, mid-typing.
+  // Reopening invalidates whatever the previous session left in flight, so a
+  // user adding a second key is never yanked to the first one mid-typing.
   createEffect(() => {
     if (props.open) attemptToken++;
   });
@@ -107,8 +93,7 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
         record_messages: recordingEnabled(),
         ...(Object.keys(keyTags()).length > 0 ? { tags: keyTags() } : {}),
       });
-      // Local creates do not wait for the asynchronous server-sent event. This
-      // immediately reruns the sidebar's key-list resource with fresh data.
+      // Refresh the sidebar's key list now rather than waiting for the SSE event.
       refreshAgents();
       // The user dismissed the modal while the request was in flight — honour
       // that dismissal and skip every success side effect + the navigation.
@@ -153,7 +138,8 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
     if (e.key === 'Enter' && e.target instanceof HTMLInputElement && !e.defaultPrevented) {
       handleCreate();
     }
-    if (e.key === 'Escape') dismiss();
+    // Escape with the platform menu open closes only the menu (AgentTypeSelect).
+    if (e.key === 'Escape' && !pickerOpen() && !e.defaultPrevented) dismiss();
   };
 
   return (
@@ -172,13 +158,17 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
             New key
           </h2>
           <p class="modal-card__desc">
-            Name your key to start tracking its LLM usage, costs, and messages in real time.
+            Name your key to start tracking its LLM usage, costs, and requests in real time.
           </p>
 
           <div class="agent-type-select-row">
             <div title="Optional: the platform this key connects">
-              <label class="modal-card__field-label">Platform</label>
+              <label class="modal-card__field-label" for="new-key-platform">
+                Platform
+              </label>
               <AgentTypeSelect
+                id="new-key-platform"
+                onOpenChange={setPickerOpen}
                 category={category()}
                 platform={platform()}
                 onCategoryChange={setCategory}
@@ -213,8 +203,6 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
 
           <div class="add-agent-toggles">
             <div class="model-params__group">
-              {/* Same tag treatment as the Type / Key name field tags,
-                  not the larger Model-params group header. */}
               <div class="modal-card__field-label add-agent-toggles__header">Settings</div>
               <div class="model-params__group-card">
                 <div class="model-params__row">

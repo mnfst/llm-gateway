@@ -161,6 +161,14 @@ vi.mock("manifest-shared", () => ({
   },
 }));
 
+// agentPing is the SSE signal of a key changed elsewhere; a test can bump it.
+vi.mock("../../src/services/sse.js", async () => {
+  const { createSignal } = await import("solid-js");
+  const [agentPing, setAgentPing] = createSignal(0);
+  (globalThis as any).__pingAgents = () => setAgentPing((n) => n + 1);
+  return { agentPing };
+});
+
 vi.mock("../../src/services/agent-platform-store.js", () => ({
   setAgentPlatform: vi.fn(),
 }));
@@ -534,5 +542,67 @@ describe("Settings", () => {
       await vi.waitFor(() => expect(mockGetAgentInfo.mock.calls.length).toBeGreaterThan(calls));
     });
   });
-});
 
+  describe("another key, or the same key changed elsewhere", () => {
+    const rotateButton = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("Rotate secret"),
+      )!;
+
+    it("reloads the key's details when the key changes elsewhere", async () => {
+      render(() => <Settings />);
+      await vi.waitFor(() =>
+        expect(screen.getByTestId("tags-section").getAttribute("data-loaded")).toBe("true"),
+      );
+      const calls = mockGetAgentInfo.mock.calls.length;
+      (globalThis as any).__pingAgents();
+      await vi.waitFor(() => expect(mockGetAgentInfo.mock.calls.length).toBeGreaterThan(calls));
+      expect(mockGetAgentInfo).toHaveBeenLastCalledWith("test-agent");
+    });
+
+    it("shows nothing of the previous key's secret while the next key loads", async () => {
+      mockGetAgentKey.mockResolvedValue({ keyPrefix: "mnfst_aaa", apiKey: "mnfst_secret_a" });
+      const { container } = render(() => <Settings />);
+      fireEvent.click(rotateButton(container));
+      await vi.waitFor(() => expect(container.textContent).toContain("new-key"));
+      expect(container.querySelector('[aria-label="Hide API key"]')).not.toBeNull();
+
+      mockGetAgentKey.mockReturnValue(new Promise(() => {}));
+      mockGetAgentInfo.mockReturnValue(new Promise(() => {}));
+      (globalThis as any).__switchKey("other-key");
+      await vi.waitFor(() => expect(container.textContent).not.toContain("new-key"));
+      expect(container.textContent).not.toContain("mnfst_aaa");
+      expect(container.textContent).not.toContain("mnfst_secret_a");
+      expect(container.querySelector('[aria-label="Reveal API key"]')).toBeNull();
+      expect(container.querySelector('[aria-label="Hide API key"]')).toBeNull();
+      expect(screen.queryByTestId("connect-platform")).toBeNull();
+      (globalThis as any).__switchKey("test-agent");
+    });
+
+    it("ignores a rotation answer for a key the user already left", async () => {
+      let answer: (value: unknown) => void = () => {};
+      mockRotateAgentKey.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      const { container } = render(() => <Settings />);
+      fireEvent.click(rotateButton(container));
+      await vi.waitFor(() => expect(mockRotateAgentKey).toHaveBeenCalledWith("test-agent"));
+      (globalThis as any).__switchKey("other-key");
+      answer({ apiKey: "mnfst_rotated_for_test_agent" });
+      await vi.waitFor(() => expect(container.querySelector(".spinner")).toBeNull());
+      expect(container.textContent).not.toContain("mnfst_rotated_for_test_agent");
+      (globalThis as any).__switchKey("test-agent");
+    });
+
+    it("closes the delete dialog when another key opens", async () => {
+      const { container } = render(() => <Settings />);
+      fireEvent.click(screen.getByText("Delete key"));
+      fireEvent.input(container.querySelector("#delete-confirm-input")!, {
+        target: { value: "test-agent" },
+      });
+      (globalThis as any).__switchKey("other-key");
+      await vi.waitFor(() => expect(container.querySelector(".modal-overlay")).toBeNull());
+      fireEvent.click(screen.getByText("Delete key"));
+      expect((container.querySelector("#delete-confirm-input") as HTMLInputElement).value).toBe("");
+      (globalThis as any).__switchKey("test-agent");
+    });
+  });
+});

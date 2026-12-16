@@ -368,5 +368,17 @@ describe('api SWR cache', () => {
       expect(a).toHaveBeenCalledTimes(1);
       expect(b).toHaveBeenCalledTimes(1);
     });
+
+    it('agent group invalidates the tag list and tag pages', async () => {
+      await cachedFetch('/api/v1/tags', () => Promise.resolve(1));
+      await cachedFetch('/api/v1/tags/project/website', () => Promise.resolve(2));
+      invalidateGroup('agent');
+      const list = vi.fn().mockResolvedValue(10);
+      const page = vi.fn().mockResolvedValue(20);
+      await cachedFetch('/api/v1/tags', list);
+      await cachedFetch('/api/v1/tags/project/website', page);
+      expect(list).toHaveBeenCalledTimes(1);
+      expect(page).toHaveBeenCalledTimes(1);
+    });
   });
 });

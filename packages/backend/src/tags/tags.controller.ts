@@ -45,9 +45,11 @@ export class TagsController {
   ) {
     const problem = validateTagName(tagName) ?? validateTagFilters({ [tagName]: tagValue }, 1);
     if (problem) throw new BadRequestException(problem);
-    const detail = await this.tenantTags.getPair(ctx.tenantId, tagName, tagValue);
+    // The check above reads the value trimmed, and keys store it trimmed.
+    const value = tagValue.trim();
+    const detail = await this.tenantTags.getPair(ctx.tenantId, tagName, value);
     if (!detail) {
-      throw new NotFoundException(`No request or key uses ${formatTag(tagName, tagValue)} yet.`);
+      throw new NotFoundException(`No request or key uses ${formatTag(tagName, value)} yet.`);
     }
     return detail;
   }

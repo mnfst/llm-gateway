@@ -1,5 +1,5 @@
 import { createSignal, For, Show, onCleanup, type Component } from 'solid-js';
-import type { TagFilters } from 'manifest-shared';
+import { MAX_LISTED_TAG_VALUES, type TagFilters } from 'manifest-shared';
 import {
   filterNameLabel,
   filterNames,
@@ -10,10 +10,11 @@ import {
   totalPicked,
   triggerLabel,
   valueDisabled,
+  valuesCapped,
   withValues,
   type TagFilterChoices,
 } from '../services/tag-filter-model.js';
-import '../styles/tags.css';
+import '../styles/tag-filter.css';
 
 export { tagFilterOptionsFrom, type TagFilterOption } from '../services/tag-filter-model.js';
 
@@ -228,6 +229,12 @@ const TagFilter: Component<TagFilterProps> = (props) => {
                     <p class="tag-filter__empty">No value matches.</p>
                   </Show>
                 </div>
+                {/* The search only looks through the listed values. */}
+                <Show when={valuesCapped(props, currentName())}>
+                  <p class="tag-filter__capped">
+                    Showing the {MAX_LISTED_TAG_VALUES} most recent values
+                  </p>
+                </Show>
               </div>
             </div>
             <div class="tag-filter__footer">

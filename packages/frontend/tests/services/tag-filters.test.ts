@@ -36,6 +36,17 @@ describe('tag-filters', () => {
     expect(tagFilterParams(null)).toEqual({});
   });
 
+  it('refuses a reserved name like __proto__ with the validator sentence', () => {
+    for (const name of ['__proto__', 'constructor', 'prototype']) {
+      const state = readTagFilterState({ [`tag.${name}`]: 'x' });
+      expect(state.error).toBe(`The tag name "${name}" is reserved.`);
+      expect(state.tagFilters).toEqual({});
+    }
+    // A valid map comes back as a plain object.
+    const valid = readTagFilterState({ 'tag.project': 'website' }).tagFilters;
+    expect(Object.getPrototypeOf(valid)).toBe(Object.prototype);
+  });
+
   it('reads the tag filters of a URL and ignores every other parameter', () => {
     expect(
       readTagFilterState({

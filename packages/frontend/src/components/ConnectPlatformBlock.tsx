@@ -1,4 +1,4 @@
-import { createResource, createSignal, Show, type Component } from 'solid-js';
+import { createEffect, createResource, createSignal, on, Show, type Component } from 'solid-js';
 import {
   AGENT_PLATFORMS,
   PLATFORM_LABELS,
@@ -45,23 +45,31 @@ const isPlatform = (value: string | null | undefined): value is AgentPlatform =>
  * offers to switch.
  */
 const ConnectPlatformBlock: Component<Props> = (props) => {
-  const [keyData] = createResource(
+  // Tagged with its key: another key never shows the previous key's secret.
+  const [keyResource] = createResource(
     () => (props.apiKey === undefined ? props.agentName : false),
-    (name) => getAgentKey(name),
+    async (name) => ({ ...(await getAgentKey(name)), name }),
   );
+  const keyData = () => {
+    const data = keyResource.error ? undefined : keyResource();
+    return data?.name === props.agentName ? data : undefined;
+  };
   const [picked, setPicked] = createSignal<AgentPlatform | null>(null);
   const [saving, setSaving] = createSignal(false);
+  // A platform picked for one key is not picked for the next one the page shows.
+  createEffect(
+    on(
+      () => props.agentName,
+      () => setPicked(null),
+      { defer: true },
+    ),
+  );
 
   const baseUrl = () => `${installOrigin()}/v1`;
-  const secret = () =>
-    props.apiKey !== undefined ? props.apiKey : keyData.error ? null : (keyData()?.apiKey ?? null);
+  const secret = () => (props.apiKey !== undefined ? props.apiKey : (keyData()?.apiKey ?? null));
   // The stored prefix is the secret's first 12 characters (hash.util keyPrefix),
   // so a secret handed in by the page gives the platform steps their masked form.
-  const keyPrefix = () =>
-    props.keyPrefix ??
-    (keyData.error ? null : keyData()?.keyPrefix) ??
-    secret()?.slice(0, 12) ??
-    null;
+  const keyPrefix = () => props.keyPrefix ?? keyData()?.keyPrefix ?? secret()?.slice(0, 12) ?? null;
   const savedPlatform = () => (isPlatform(props.platform) ? props.platform : null);
   const shownPlatform = () => picked() ?? savedPlatform();
   const shownSecret = () => {

@@ -18,7 +18,7 @@ export function registerTagTools(
     {
       title: 'List tags',
       description:
-        'List every tag name of the workspace with its values, the number of keys that carry each value and when a request last carried it.',
+        'List every tag name of the workspace with its values, the number of keys that carry each value and when a key was last given it (last_seen_at moves at most once an hour).',
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },

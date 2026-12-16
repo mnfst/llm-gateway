@@ -33,7 +33,7 @@ import {
   getPerProviderCostTimeseries,
 } from '../services/api/analytics.js';
 import { preloadModelDisplayNames } from '../services/model-display.js';
-import { analyticsPing } from '../services/sse.js';
+import { agentPing, analyticsPing } from '../services/sse.js';
 import {
   RANGE_STORAGE_KEY,
   VALID_RANGES,
@@ -143,13 +143,17 @@ const Overview: Component = () => {
   const filtersKey = () => tagFiltersKey(tagFilters());
   const setTagFilters = (next: TagFilters) =>
     setSearchParams(tagFilterSearchPatch(tagFilters(), next));
-  const [tagSummaries] = createResource(async () => {
-    try {
-      return await getTags();
-    } catch {
-      return [];
-    }
-  });
+  // agentPing: a tag put on a key elsewhere (CLI, MCP) shows in the filter.
+  const [tagSummaries] = createResource(
+    () => ({ _agentPing: agentPing() }),
+    async () => {
+      try {
+        return await getTags();
+      } catch {
+        return [];
+      }
+    },
+  );
   // Only treat the stored value as a user selection when it is actually valid.
   // An invalid stored range falls through to the smart-range cascade.
   const [userSelectedRange, setUserSelectedRange] = createSignal(
@@ -448,7 +452,6 @@ const Overview: Component = () => {
     };
   };
   const filteredTokenTs = createMemo(() => filterTs(providerTokenTs()));
-  const filteredMessageTs = createMemo(() => filterTs(providerMessageTs()));
   const filteredCostTs = createMemo(() => filterTs(providerCostTs()));
 
   const providerDisplayName = (provId: string): string =>

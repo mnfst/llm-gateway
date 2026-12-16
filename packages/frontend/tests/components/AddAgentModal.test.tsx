@@ -49,6 +49,18 @@ vi.mock('../../src/components/AgentTypeSelect.jsx', () => ({
       <button data-testid="pick-claude-code" onClick={() => props.onPlatformChange('claude-code')}>
         C
       </button>
+      <button id={props.id} data-testid="picker-trigger" onClick={() => props.onOpenChange(true)}>
+        Platform menu
+      </button>
+      <button data-testid="picker-close" onClick={() => props.onOpenChange(false)}>
+        close menu
+      </button>
+      <input
+        data-testid="picker-escape-owner"
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') e.preventDefault();
+        }}
+      />
     </div>
   ),
 }));
@@ -383,6 +395,29 @@ describe('AddAgentModal', () => {
     fireEvent.input(input, { target: { value: 'abc' } });
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('names the platform picker with its Platform label', () => {
+    const { container } = renderOpen();
+    const label = container.querySelector('label[for="new-key-platform"]')!;
+    expect(label.textContent?.trim()).toBe('Platform');
+    expect(screen.getByLabelText('Platform')).toBe(screen.getByTestId('picker-trigger'));
+  });
+
+  it('leaves Escape to the platform menu while it is open', () => {
+    const { input, onClose } = renderOpen();
+    fireEvent.click(screen.getByTestId('picker-trigger'));
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('picker-close'));
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the dialog open when the picker already handled the Escape', () => {
+    const { onClose } = renderOpen();
+    fireEvent.keyDown(screen.getByTestId('picker-escape-owner'), { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('closes and resets the form on overlay click', () => {

@@ -13,7 +13,8 @@ const Start = () => (
     <A href="/harnesses/demo-agent/settings?x=1#y">to settings</A>
     <A href="/agents/demo-agent/routing">to routing</A>
     <A href="/harnesses/demo-agent/limits">to limits</A>
-    <A href="/agents/demo-agent/messages">to messages</A>
+    <A href="/agents/demo-agent/messages?request=r1">to messages</A>
+    <A href="/harnesses/demo-agent/messages">to harness messages</A>
     <A href="/harnesses">to list</A>
   </>
 );
@@ -41,7 +42,8 @@ describe("LegacyKeyRedirect", () => {
     ["to settings", "/keys/demo-agent/settings?x=1#y"],
     ["to routing", "/keys/demo-agent/routing"],
     ["to limits", "/keys/demo-agent/guardrails"],
-    ["to messages", "/messages?agent=demo-agent"],
+    ["to messages", "/keys/demo-agent/requests?request=r1"],
+    ["to harness messages", "/keys/demo-agent/requests"],
     ["to list", "/keys"],
   ])("sends an in-app link %s to %s", async (link, expected) => {
     mount("/overview");

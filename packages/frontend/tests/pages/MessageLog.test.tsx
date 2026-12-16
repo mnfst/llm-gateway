@@ -11,8 +11,15 @@ let mockSearchTick: (() => number) | null = null;
 const mockSetSearchParams = vi.fn();
 const mockNavigate = vi.fn();
 const pingBox = vi.hoisted(() => ({ read: (): number => 0, set: (_value: number) => {} }));
+// Read by useParams, so bumping it switches keys in place like the router does.
+let mockAgentTick: (() => number) | null = null;
 vi.mock('@solidjs/router', () => ({
-  useParams: () => ({ agentName: mockAgentName }),
+  useParams: () => ({
+    get agentName() {
+      mockAgentTick?.();
+      return mockAgentName;
+    },
+  }),
   useSearchParams: () => [
     {
       get agent() {
@@ -2082,6 +2089,35 @@ describe('MessageLog', () => {
         const lastQ = calls[calls.length - 1]?.[0] ?? {};
         expect(lastQ.cursor).toBeUndefined();
       });
+    });
+
+    it('starts from the first page when another key opens in place', async () => {
+      const [tick, setTick] = createSignal(0);
+      mockAgentTick = tick;
+      const bigData = { ...messagesData, total_count: 120, next_cursor: 'cursor-2' };
+      mockGetMessages.mockResolvedValue(bigData);
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() => {
+        expect(container.querySelector('[data-testid="pagination-next"]')).not.toBeNull();
+      });
+      mockGetMessages.mockResolvedValue({ ...bigData, next_cursor: null });
+      (container.querySelector('[data-testid="pagination-next"]') as HTMLButtonElement).click();
+      await vi.waitFor(() => {
+        expect(mockGetMessages).toHaveBeenCalledWith(
+          expect.objectContaining({ cursor: 'cursor-2' }),
+        );
+      });
+      mockGetMessages.mockClear();
+      mockGetMessages.mockResolvedValue(messagesData);
+      mockAgentName = 'other-agent';
+      setTick(1);
+      await vi.waitFor(() => {
+        const calls = mockGetMessages.mock.calls;
+        const lastQ = calls[calls.length - 1]?.[0] ?? {};
+        expect(lastQ.agent_name).toBe('other-agent');
+        expect(lastQ.cursor).toBeUndefined();
+      });
+      mockAgentTick = null;
     });
 
     it("renders 'Key' column header in the message table when in global mode", async () => {

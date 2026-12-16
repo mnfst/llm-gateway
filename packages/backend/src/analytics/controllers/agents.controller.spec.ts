@@ -39,7 +39,6 @@ describe('AgentsController', () => {
   let mockRotateKey: jest.Mock;
   let mockConfigGet: jest.Mock;
   let mockDeleteAgent: jest.Mock;
-  let mockRenameAgent: jest.Mock;
   let mockUpdateKey: jest.Mock;
   let mockTenantResolve: jest.Mock;
   let mockDuplicate: jest.Mock;
@@ -61,7 +60,6 @@ describe('AgentsController', () => {
     mockRotateKey = jest.fn().mockResolvedValue({ apiKey: 'mnfst_new_key_123' });
     mockConfigGet = jest.fn().mockReturnValue('');
     mockDeleteAgent = jest.fn().mockResolvedValue(undefined);
-    mockRenameAgent = jest.fn().mockResolvedValue(undefined);
     mockUpdateKey = jest.fn().mockResolvedValue({ tags: {} });
     mockTenantResolve = jest.fn().mockResolvedValue('tenant-123');
     // Mirrors the real DuplicateAgentSummary shape (agent-duplication.service.ts):
@@ -101,8 +99,6 @@ describe('AgentsController', () => {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: mockDeleteAgent,
-            renameAgent: mockRenameAgent,
-            updateAgentType: jest.fn(),
             updateKey: mockUpdateKey,
             findAgentInfo: jest.fn(async (_userId: string, agentName: string) =>
               agentName === 'bot-1'
@@ -336,8 +332,6 @@ describe('AgentsController', () => {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: jest.fn(),
-            renameAgent: jest.fn(),
-            updateAgentType: jest.fn(),
             findAgentInfo: jest.fn().mockResolvedValue(null),
           },
         },
@@ -401,8 +395,6 @@ describe('AgentsController', () => {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: jest.fn(),
-            renameAgent: jest.fn(),
-            updateAgentType: jest.fn(),
             findAgentInfo: jest.fn().mockResolvedValue(null),
           },
         },
@@ -535,8 +527,6 @@ describe('AgentsController', () => {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: jest.fn(),
-            renameAgent: jest.fn(),
-            updateAgentType: jest.fn(),
             findAgentInfo: jest.fn().mockResolvedValue(null),
           },
         },
@@ -590,8 +580,6 @@ describe('AgentsController', () => {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: mockDelete,
-            renameAgent: jest.fn(),
-            updateAgentType: jest.fn(),
             findAgentInfo: jest.fn().mockResolvedValue(null),
           },
         },
@@ -653,8 +641,6 @@ describe('AgentsController', () => {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: jest.fn().mockRejectedValue(new Error('cleanup boom')),
-            renameAgent: jest.fn(),
-            updateAgentType: jest.fn(),
             findAgentInfo: jest.fn().mockResolvedValue(null),
           },
         },
@@ -700,8 +686,6 @@ describe('AgentsController', () => {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: jest.fn(),
-            renameAgent: jest.fn(),
-            updateAgentType: jest.fn(),
             findAgentInfo: jest.fn().mockResolvedValue(null),
           },
         },
@@ -743,8 +727,6 @@ describe('AgentsController', () => {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: jest.fn(),
-            renameAgent: jest.fn(),
-            updateAgentType: jest.fn(),
             findAgentInfo: jest.fn().mockResolvedValue(null),
           },
         },
@@ -867,8 +849,6 @@ describe('AgentsController', () => {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: jest.fn(),
-            renameAgent: jest.fn(),
-            updateAgentType: jest.fn(),
             findAgentInfo: jest.fn().mockResolvedValue(null),
           },
         },

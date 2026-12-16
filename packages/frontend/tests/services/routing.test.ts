@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { agentPath, legacyKeyPath } from "../../src/services/routing";
+import { agentPath, legacyKeyPath, safeDecodeURIComponent } from "../../src/services/routing";
 import {
   connectProvider,
   disconnectProvider,
@@ -27,14 +27,25 @@ describe("legacyKeyPath", () => {
     ["/harnesses/demo-agent", "", "", "/keys/demo-agent"],
     ["/harnesses/demo-agent/settings", "?x=1", "#y", "/keys/demo-agent/settings?x=1#y"],
     ["/harnesses/demo-agent/limits", "", "", "/keys/demo-agent/guardrails"],
-    ["/harnesses/demo-agent/messages", "", "", "/messages?agent=demo-agent"],
+    ["/harnesses/demo-agent/messages", "", "", "/keys/demo-agent/requests"],
+    ["/harnesses/demo-agent/messages/", "?range=7d", "", "/keys/demo-agent/requests?range=7d"],
     ["/agents", "", "", "/keys"],
     ["/agents/demo-agent/routing", "", "", "/keys/demo-agent/routing"],
     ["/agents/demo-agent/limits/", "?a=1", "", "/keys/demo-agent/guardrails?a=1"],
-    ["/agents/my%20agent/messages", "?request=r1", "#top", "/messages?request=r1&agent=my+agent#top"],
+    ["/agents/my%20agent/messages", "?request=r1", "#top", "/keys/my%20agent/requests?request=r1#top"],
+    ["/agents/100%/messages", "", "", "/keys/100%/requests"],
     ["/agents/my%20agent/", "", "", "/keys/my%20agent/"],
   ])("maps %s%s%s to %s", (pathname, search, hash, expected) => {
     expect(legacyKeyPath(pathname, search, hash)).toBe(expected);
+  });
+});
+describe("safeDecodeURIComponent", () => {
+  it("decodes a well-formed name", () => {
+    expect(safeDecodeURIComponent("my%20agent")).toBe("my agent");
+  });
+  it("answers a malformed name as it is instead of throwing", () => {
+    expect(safeDecodeURIComponent("100%")).toBe("100%");
+    expect(safeDecodeURIComponent("%E0%A4%A")).toBe("%E0%A4%A");
   });
 });
 describe("getComplexityStatus", () => {

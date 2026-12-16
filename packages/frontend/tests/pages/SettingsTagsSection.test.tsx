@@ -38,16 +38,12 @@ describe('SettingsTagsSection', () => {
   const renderSection = (initial: Record<string, string> | undefined, loaded = true) => {
     const [agentName, setAgentName] = createSignal('tagged');
     const [isLoaded, setLoaded] = createSignal(loaded);
+    const [tags, setTags] = createSignal(initial);
     const onSaved = vi.fn();
     const result = render(() => (
-      <SettingsTagsSection
-        agentName={agentName}
-        tags={() => initial}
-        loaded={isLoaded}
-        onSaved={onSaved}
-      />
+      <SettingsTagsSection agentName={agentName} tags={tags} loaded={isLoaded} onSaved={onSaved} />
     ));
-    return { ...result, onSaved, setAgentName, setLoaded };
+    return { ...result, onSaved, setAgentName, setLoaded, setTags };
   };
 
   it('shows a placeholder until the key is loaded, then the key tags', () => {
@@ -60,9 +56,9 @@ describe('SettingsTagsSection', () => {
   it('links each saved tag to its tag page', () => {
     renderSection({ project: 'weflayr', client: 'Acme Corp' });
     const pages = screen.getByTestId('settings-tag-pages');
-    expect(
-      Array.from(pages.querySelectorAll('a.tag-chip'), (a) => a.getAttribute('href')),
-    ).toEqual(['/tags/client/Acme%20Corp', '/tags/project/weflayr']);
+    expect(Array.from(pages.querySelectorAll('a.tag-chip'), (a) => a.getAttribute('href'))).toEqual(
+      ['/tags/client/Acme%20Corp', '/tags/project/weflayr'],
+    );
   });
 
   it('shows no tag links for a key without tags', () => {
@@ -129,9 +125,7 @@ describe('SettingsTagsSection', () => {
     const { setAgentName } = renderSection({ project: 'weflayr' });
     fireEvent.input(valueInputs()[0]!, { target: { value: 'x' } });
     fireEvent.click(saveButton());
-    await waitFor(() =>
-      expect(mockUpdateAgent).toHaveBeenCalledWith('tagged', expect.anything()),
-    );
+    await waitFor(() => expect(mockUpdateAgent).toHaveBeenCalledWith('tagged', expect.anything()));
     setAgentName('other-key');
     answer({ tags: { project: 'x' } });
     await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledWith('Tags saved'));
@@ -150,5 +144,32 @@ describe('SettingsTagsSection', () => {
     // The editor remounts on the other key from its own tags.
     expect(valueInputs().map((i) => i.value)).toEqual(['weflayr']);
     expect(saveButton().disabled).toBe(true);
+  });
+
+  it('starts again from tags changed elsewhere when nothing is unsaved', () => {
+    const { setTags } = renderSection({ project: 'weflayr' });
+    setTags({ project: 'manifest', team: 'data' });
+    expect(valueInputs().map((i) => i.value)).toEqual(['manifest', 'data']);
+    expect(saveButton().disabled).toBe(true);
+    expect(screen.getByTestId('settings-tag-pages').textContent).toContain('manifest');
+  });
+
+  it('keeps unsaved edits when the tags change elsewhere', () => {
+    const { setTags } = renderSection({ project: 'weflayr' });
+    fireEvent.input(valueInputs()[0]!, { target: { value: 'mine' } });
+    setTags({ project: 'theirs' });
+    expect(valueInputs().map((i) => i.value)).toEqual(['mine']);
+    // The links show what the key carries now; Save would replace it with the edits.
+    expect(screen.getByTestId('settings-tag-pages').textContent).toContain('theirs');
+    expect(saveButton().disabled).toBe(false);
+  });
+
+  it('keeps Save disabled while another key loads', () => {
+    const { setLoaded } = renderSection({ project: 'weflayr' });
+    fireEvent.input(valueInputs()[0]!, { target: { value: 'edit' } });
+    setLoaded(false);
+    expect(saveButton().disabled).toBe(true);
+    fireEvent.click(saveButton());
+    expect(mockUpdateAgent).not.toHaveBeenCalled();
   });
 });

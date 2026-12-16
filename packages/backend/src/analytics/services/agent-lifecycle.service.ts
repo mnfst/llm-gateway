@@ -239,59 +239,11 @@ export class AgentLifecycleService {
       .getOne();
   }
 
-  async updateAgentType(
-    tenantId: string | null,
-    agentName: string,
-    fields: { agent_category?: string; agent_platform?: string },
-  ): Promise<void> {
-    const agent = await this.findAgentByTenant(tenantId, agentName);
-    if (!agent) throw new NotFoundException(`Agent "${agentName}" not found`);
-
-    const update: Record<string, unknown> = {};
-    if (fields.agent_category !== undefined) update['agent_category'] = fields.agent_category;
-    if (fields.agent_platform !== undefined) update['agent_platform'] = fields.agent_platform;
-    if (Object.keys(update).length === 0) return;
-
-    await this.agentRepo
-      .createQueryBuilder()
-      .update('agents')
-      .set(update)
-      .where('id = :id', { id: agent.id })
-      .execute();
-  }
-
-  async renameAgent(
-    tenantId: string | null,
-    currentName: string,
-    newName: string,
-    displayName?: string,
-  ): Promise<void> {
-    const agent = await this.findAgentByTenant(tenantId, currentName);
-
-    if (!agent) {
-      throw new NotFoundException(`Agent "${currentName}" not found`);
-    }
-
-    // If only display_name changes (same slug), short-circuit
-    if (newName === currentName) {
-      if (displayName !== undefined) {
-        await this.agentRepo
-          .createQueryBuilder()
-          .update('agents')
-          .set({ display_name: displayName })
-          .where('id = :id', { id: agent.id })
-          .execute();
-      }
-      return;
-    }
-
-    await this.assertNameFree(this.agentRepo, agent.tenant_id, newName);
-    await this.dataSource.transaction((manager) =>
-      this.renameRows(manager, agent, currentName, newName, displayName),
-    );
-  }
-
-  /** Rename inside the caller's transaction: same rules as renameAgent. */
+  /**
+   * Rename inside the caller's transaction. An unchanged slug only updates
+   * the display name; a new one must be free, then every denormalised copy
+   * of the name follows it.
+   */
   private async renameWithin(
     manager: EntityManager,
     agent: Agent,
@@ -334,15 +286,12 @@ export class AgentLifecycleService {
     agent: Agent,
     currentName: string,
     newName: string,
-    displayName?: string,
+    displayName: string,
   ): Promise<void> {
-    const agentUpdate: Record<string, unknown> = { name: newName };
-    if (displayName !== undefined) agentUpdate['display_name'] = displayName;
-
     await manager
       .createQueryBuilder()
       .update('agents')
-      .set(agentUpdate)
+      .set({ name: newName, display_name: displayName })
       .where('id = :id', { id: agent.id })
       .execute();
 

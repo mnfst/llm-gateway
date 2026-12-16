@@ -299,6 +299,19 @@ describe('the limits API', () => {
     await admin(api().post('/api/v1/notifications'))
       .send({ metric_type: 'cost', threshold: 1, period: 'day' })
       .expect(400);
+    // A target field sent as null is a 400, never a TypeError (500).
+    for (const nulled of [{ tag_value: null }, { tag_name: null }]) {
+      await admin(api().post('/api/v1/notifications'))
+        .send({
+          tag_name: 'project',
+          tag_value: 'x',
+          metric_type: 'cost',
+          threshold: 1,
+          period: 'day',
+          ...nulled,
+        })
+        .expect(400);
+    }
     const tokens = await admin(api().post('/api/v1/notifications'))
       .send({
         tag_name: 'project',

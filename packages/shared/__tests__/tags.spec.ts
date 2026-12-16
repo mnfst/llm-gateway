@@ -16,7 +16,6 @@ import {
   PLATFORM_FILTER_PARAM,
   PLATFORM_GROUP_BY,
   formatTag,
-  ownTagValue,
   trimTagFilters,
   trimTagValues,
   validateTagFilters,
@@ -38,7 +37,6 @@ describe('tag constants', () => {
     expect(shared.trimTagFilters).toBe(trimTagFilters);
     expect(shared.formatTag).toBe(formatTag);
     expect(shared.MAX_TAGS_PER_KEY).toBe(100);
-    expect(shared.ownTagValue).toBe(ownTagValue);
     expect(shared.MAX_LISTED_TAG_VALUES).toBe(100);
   });
 });
@@ -148,16 +146,6 @@ describe('trimTagValues and trimTagFilters', () => {
       project: 'web',
       team: ['a', 'b'],
     });
-  });
-});
-
-describe('ownTagValue', () => {
-  it('reads own properties only', () => {
-    expect(ownTagValue({ project: 'demo' }, 'project')).toBe('demo');
-    expect(ownTagValue({}, 'constructor')).toBeUndefined();
-    expect(ownTagValue({}, 'toString')).toBeUndefined();
-    expect(ownTagValue(undefined, 'project')).toBeUndefined();
-    expect(ownTagValue(null, 'project')).toBeUndefined();
   });
 });
 

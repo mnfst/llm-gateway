@@ -78,8 +78,6 @@ function makeDeps(): McpToolDeps {
       updateKey: jest.fn().mockImplementation(async (_t, _a, changes) => ({
         tags: changes.tags ?? { team: 'growth' },
       })),
-      renameAgent: jest.fn().mockResolvedValue(undefined),
-      updateAgentType: jest.fn().mockResolvedValue(undefined),
       deleteAgent: jest.fn().mockResolvedValue(undefined),
     } as never,
     apiKeys: {
@@ -666,6 +664,80 @@ describe('MCP tools', () => {
         connection: 'Work',
       });
       expect(onlyConnection.text).toBe('models and provider are required together');
+    });
+
+    it('trims connection names and matches them case-insensitively, as REST does', async () => {
+      const work = { ...CONNECTION, id: 'conn-work', label: 'Work' };
+      const deps = makeDeps();
+      (deps.providers.getProviders as jest.Mock).mockResolvedValue([CONNECTION, work]);
+      const tools = registerAll(deps);
+      const qb = (deps.agentEnabledProviderRepo.createQueryBuilder as jest.Mock)();
+      const enabled = await call(tools, 'manifest_agent_provider_enable', {
+        agent: 'demo',
+        provider: 'openai',
+        connection: '  work ',
+      });
+      expect(enabled.error).toBe(false);
+      expect(qb.values).toHaveBeenCalledWith({
+        agent_id: 'agent-1',
+        tenant_provider_id: 'conn-work',
+      });
+      await call(tools, 'manifest_provider_connect', {
+        provider: 'openai',
+        agent: 'demo',
+        connection: ' Work ',
+      });
+      expect(deps.providers.upsertProvider).toHaveBeenCalledWith(
+        'agent-1',
+        TENANT,
+        'openai',
+        undefined,
+        undefined,
+        undefined,
+        'Work',
+        'user-1',
+      );
+      await call(tools, 'manifest_agent_configure', {
+        agent: 'demo',
+        models: ['gpt-4o'],
+        provider: 'openai',
+        key_label: ' Work ',
+      });
+      expect(deps.tiers.setOverride).toHaveBeenCalledWith(
+        'agent-1',
+        TENANT,
+        'default',
+        'gpt-4o',
+        'openai',
+        'api_key',
+        'Work',
+      );
+    });
+
+    it('refuses an empty connection instead of falling back to the former name', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const message = 'connection must not be empty: name a provider connection, or leave it out.';
+      const calls: Array<[string, Record<string, unknown>]> = [
+        ['manifest_provider_connect', { provider: 'openai', agent: 'demo', label: 'Work' }],
+        ['manifest_provider_disconnect', { provider: 'openai', agent: 'demo', label: 'Work' }],
+        ['manifest_agent_provider_enable', { agent: 'demo', provider: 'openai', label: 'Work' }],
+        ['manifest_agent_provider_disable', { agent: 'demo', provider: 'openai', label: 'Work' }],
+        [
+          'manifest_agent_configure',
+          { agent: 'demo', models: ['gpt-4o'], provider: 'openai', key_label: 'Work' },
+        ],
+      ];
+      for (const [name, args] of calls) {
+        for (const connection of ['', '   ']) {
+          const res = await call(tools, name, { ...args, connection });
+          expect(res.error).toBe(true);
+          expect(res.text).toBe(message);
+        }
+      }
+      expect(deps.providers.upsertProvider).not.toHaveBeenCalled();
+      expect(deps.providers.removeProvider).not.toHaveBeenCalled();
+      expect(deps.tiers.setOverride).not.toHaveBeenCalled();
     });
   });
 

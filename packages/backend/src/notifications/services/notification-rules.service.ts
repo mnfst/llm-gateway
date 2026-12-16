@@ -31,12 +31,13 @@ export type RuleTarget =
 /**
  * Reads the target of a create body: agent_name, or tag_name with
  * tag_value. Both or neither is a 400, and the pair follows the tag rules
- * (a value may hold a comma, like a tag filter, since the header stores one).
+ * of a key (a value holds no comma). A target field sent as null or as a
+ * non-string is a 400 too, never a TypeError.
  */
 export function resolveRuleTarget(dto: {
-  agent_name?: string;
-  tag_name?: string;
-  tag_value?: string;
+  agent_name?: string | null;
+  tag_name?: string | null;
+  tag_value?: string | null;
 }): RuleTarget {
   const hasAgent = dto.agent_name !== undefined;
   const hasTag = dto.tag_name !== undefined || dto.tag_value !== undefined;
@@ -45,8 +46,13 @@ export function resolveRuleTarget(dto: {
       'A limit targets one key (agent_name) or one tag (tag_name and tag_value), not both and not neither.',
     );
   }
-  if (hasAgent) return { type: 'agent', agentName: dto.agent_name! };
-  if (dto.tag_name === undefined || dto.tag_value === undefined) {
+  if (hasAgent) {
+    if (typeof dto.agent_name !== 'string') {
+      throw new BadRequestException('agent_name must be a string.');
+    }
+    return { type: 'agent', agentName: dto.agent_name };
+  }
+  if (typeof dto.tag_name !== 'string' || typeof dto.tag_value !== 'string') {
     throw new BadRequestException('A tag limit needs both tag_name and tag_value.');
   }
   const tagValue = dto.tag_value.trim();
@@ -305,7 +311,7 @@ export class NotificationRulesService {
   /**
    * Every active block rule that targets a request (C6), in one query: the
    * key's own rules, and the tag rules whose pair is among the request's
-   * effective tags. Key rules come first, then tag rules, oldest first.
+   * tags (its key's). Key rules come first, then tag rules, oldest first.
    * Key rules match by key name, as they always have, so a rule follows its
    * key through a delete and re-create under the same name.
    */

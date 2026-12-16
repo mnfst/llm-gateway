@@ -1,21 +1,27 @@
-import { IsString, IsIn, IsNumber, Min, IsOptional, IsBoolean } from 'class-validator';
+import { IsString, IsIn, IsNumber, Min, IsOptional, IsBoolean, ValidateIf } from 'class-validator';
 import { Type } from 'class-transformer';
+
+/** Validates a field whenever the body carries it, null included. */
+const sent = (_dto: object, value: unknown): boolean => value !== undefined;
 
 /**
  * A rule targets exactly one key (agent_name) or one tag pair (tag_name
  * with tag_value), C6. NotificationRulesService.createRule refuses both or
  * neither with a 400.
+ *
+ * The three target fields may be left out but not sent as null: a null
+ * would read as a target to resolveRuleTarget, so it is refused here.
  */
 export class CreateNotificationRuleDto {
-  @IsOptional()
+  @ValidateIf(sent)
   @IsString()
   agent_name?: string;
 
-  @IsOptional()
+  @ValidateIf(sent)
   @IsString()
   tag_name?: string;
 
-  @IsOptional()
+  @ValidateIf(sent)
   @IsString()
   tag_value?: string;
 
