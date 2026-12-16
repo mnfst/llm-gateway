@@ -17,6 +17,20 @@ export class AddTags1803400000000 implements MigrationInterface {
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await this.withBoundedLockWait(queryRunner, async () => {
+      // First, so the lock it takes on tenants (for the foreign key) is never
+      // awaited while the hot tables below are already locked.
+      await queryRunner.query(`
+        CREATE TABLE IF NOT EXISTS "tenant_tags" (
+          "tenant_id" character varying NOT NULL,
+          "name" character varying(40) NOT NULL,
+          "value" character varying(100) NOT NULL,
+          "first_seen_at" TIMESTAMP NOT NULL DEFAULT now(),
+          "last_seen_at" TIMESTAMP NOT NULL DEFAULT now(),
+          CONSTRAINT "PK_tenant_tags" PRIMARY KEY ("tenant_id", "name", "value"),
+          CONSTRAINT "FK_tenant_tags_tenant"
+            FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE CASCADE
+        )
+      `);
       await queryRunner.query(
         `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "tags" jsonb NOT NULL DEFAULT '{}'::jsonb`,
       );
@@ -27,18 +41,6 @@ export class AddTags1803400000000 implements MigrationInterface {
         `ALTER TABLE "agent_messages" ADD COLUMN IF NOT EXISTS "tags" jsonb NOT NULL DEFAULT '{}'::jsonb`,
       );
     });
-    await queryRunner.query(`
-      CREATE TABLE IF NOT EXISTS "tenant_tags" (
-        "tenant_id" character varying NOT NULL,
-        "name" character varying(40) NOT NULL,
-        "value" character varying(100) NOT NULL,
-        "first_seen_at" TIMESTAMP NOT NULL DEFAULT now(),
-        "last_seen_at" TIMESTAMP NOT NULL DEFAULT now(),
-        CONSTRAINT "PK_tenant_tags" PRIMARY KEY ("tenant_id", "name", "value"),
-        CONSTRAINT "FK_tenant_tags_tenant"
-          FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE CASCADE
-      )
-    `);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {

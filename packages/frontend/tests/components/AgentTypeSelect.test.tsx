@@ -286,6 +286,26 @@ describe('AgentTypeSelect', () => {
     expect(onOpenChange).toHaveBeenCalledTimes(2);
   });
 
+  it('reports the menu closed when it unmounts open, so the dialog gets Escape back', () => {
+    const onOpenChange = vi.fn();
+    const { container, unmount } = render(() => (
+      <AgentTypeSelect {...defaultProps} onOpenChange={onOpenChange} />
+    ));
+    fireEvent.click(container.querySelector('.agent-type-select__trigger')!);
+    expect(onOpenChange).toHaveBeenLastCalledWith(true);
+    unmount();
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('reports nothing when it unmounts closed', () => {
+    const onOpenChange = vi.fn();
+    const { unmount } = render(() => (
+      <AgentTypeSelect {...defaultProps} onOpenChange={onOpenChange} />
+    ));
+    unmount();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
   it('claims an Escape that closes the menu, and ignores one while it is closed', () => {
     const { container } = render(() => <AgentTypeSelect {...defaultProps} />);
     const idle = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });

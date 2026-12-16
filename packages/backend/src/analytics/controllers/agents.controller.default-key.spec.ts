@@ -11,7 +11,8 @@ import { AgentListCacheService } from '../../common/services/agent-list-cache.se
 import { IngestEventBusService } from '../../common/services/ingest-event-bus.service';
 import { ProviderService } from '../../routing/routing-core/provider.service';
 import { AutofixStatsService } from '../services/autofix-stats.service';
-import { RouteTestService } from '../../routing/route-test/route-test.service';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { RouteTestRefusal, RouteTestService } from '../../routing/route-test/route-test.service';
 
 describe('AgentsController: default key and test request (S7)', () => {
   let controller: AgentsController;
@@ -21,6 +22,7 @@ describe('AgentsController: default key and test request (S7)', () => {
   let run: jest.Mock;
   let emit: jest.Mock;
   let invalidate: jest.Mock;
+  let cacheDel: jest.SpyInstance;
 
   beforeEach(async () => {
     ensureDefaultKey = jest.fn();
@@ -46,6 +48,7 @@ describe('AgentsController: default key and test request (S7)', () => {
       ],
     }).compile();
     controller = module.get(AgentsController);
+    cacheDel = jest.spyOn(module.get(CACHE_MANAGER), 'del');
   });
 
   describe('POST /agents/ensure-default', () => {
@@ -68,6 +71,8 @@ describe('AgentsController: default key and test request (S7)', () => {
       expect(ensureDefaultKey).toHaveBeenCalledWith('tenant-new', 'u1');
       expect(result).toEqual(created);
       expect(invalidate).toHaveBeenCalledWith('tenant-new');
+      // The new key counts in the Autofix status, so its cached answer goes too.
+      expect(cacheDel).toHaveBeenCalledWith('tenant-new:/api/v1/autofix/status');
       expect(emit).toHaveBeenCalledWith('tenant-new', 'agent', 'u1');
     });
 
@@ -100,7 +105,9 @@ describe('AgentsController: default key and test request (S7)', () => {
 
     it('answers a refused request as ok: false with its text', async () => {
       findAgentInfo.mockResolvedValueOnce(info);
-      run.mockRejectedValueOnce(new Error('[🦚 Manifest M101] No provider is connected yet.'));
+      run.mockRejectedValueOnce(
+        new RouteTestRefusal('[🦚 Manifest M101] No provider is connected yet.'),
+      );
       const result = await controller.testRequest({ tenantId: 't1', userId: 'u1' }, 'default');
       expect(result).toEqual({
         agent: 'default',
@@ -109,11 +116,12 @@ describe('AgentsController: default key and test request (S7)', () => {
       });
     });
 
-    it('turns a non-Error rejection into its text', async () => {
+    it('lets a server fault through as an error, not an answer', async () => {
       findAgentInfo.mockResolvedValueOnce(info);
-      run.mockRejectedValueOnce('timeout');
-      const result = await controller.testRequest({ tenantId: 't1', userId: 'u1' }, 'default');
-      expect(result).toEqual({ agent: 'default', ok: false, error: 'timeout' });
+      run.mockRejectedValueOnce(new Error('connection terminated'));
+      await expect(
+        controller.testRequest({ tenantId: 't1', userId: 'u1' }, 'default'),
+      ).rejects.toThrow('connection terminated');
     });
 
     it('answers 404 for an unknown key or no tenant', async () => {

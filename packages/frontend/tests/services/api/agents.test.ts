@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as agents from '../../../src/services/api/agents';
+import { toast } from '../../../src/services/toast-store.js';
 
 vi.mock('../../../src/services/toast-store.js', () => ({
   toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
@@ -97,6 +98,13 @@ describe('agents API client', () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toContain('/api/v1/agents/ensure-default');
     expect((init as RequestInit).method).toBe('POST');
+  });
+
+  it('ensureDefaultKey fails without a toast: the user did not start it', async () => {
+    vi.mocked(toast.error).mockClear();
+    setupFetch({ message: 'Internal server error' }, 500);
+    await expect(agents.ensureDefaultKey()).rejects.toThrow('Internal server error');
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('sendTestRequest POSTs to the key test-request route', async () => {

@@ -331,6 +331,14 @@ export async function providerConnect(io: CliIo, argv: string[]): Promise<void> 
   const authType = resolveAuthType(args, provider);
 
   if (authType === 'subscription') {
+    // The browser sign-in names the connection itself: a requested name would be lost.
+    if (args.strings['connection']) {
+      throw new CliError(
+        'invalid_flag',
+        '--connection cannot name a subscription connection: the browser sign-in names it',
+        'Drop --connection, or rename the connection from the dashboard afterwards',
+      );
+    }
     const { client } = clientFromFlags(io, args);
     await subscriptionConnect(io, client, provider, agent, args.strings['region']);
     return;

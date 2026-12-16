@@ -180,6 +180,9 @@ export async function agentCreate(io: CliIo, argv: string[]): Promise<void> {
     // resolved to the same output shape (key from keystore/server recovery).
     if (args.booleans['if-absent'] && error instanceof CliError && error.status === 409) {
       const slug = slugifyAgentName(name);
+      // The existing key gets the requested tags too, or its spend would land untagged.
+      const tagged =
+        Object.keys(tags).length > 0 ? await updateTagsOnly(client, slug, tags, []) : null;
       const existing = (await client.request('GET', `/agents/${encodeURIComponent(slug)}`)) as {
         agent: { agent_platform?: string | null } | null;
       };
@@ -188,6 +191,7 @@ export async function agentCreate(io: CliIo, argv: string[]): Promise<void> {
       printJson(io, {
         agent: existing.agent,
         existed: true,
+        ...(tagged ?? {}),
         keyPrefix: keyPrefixOf(resolved.key),
         ...(keyFile ? { keyFile } : {}),
         keyPath: resolved.path,

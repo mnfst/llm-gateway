@@ -136,11 +136,11 @@ describe('BulkTagsModal', () => {
     fireEvent.keyDown(nameInput(), { key: 'Enter' });
     await waitFor(() => expect(mockBulk).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(nameInput().disabled).toBe(false));
-    // The first Escape closes the suggestion menu only; the second closes the dialog.
+    // No suggestion menu shows for the name already typed, so Escape closes the dialog.
     fireEvent.focus(nameInput());
+    expect(container.querySelector('.header-combo__menu')).toBeNull();
     fireEvent.keyDown(nameInput(), { key: 'Escape' });
-    expect(onClose).not.toHaveBeenCalled();
-    fireEvent.keyDown(nameInput(), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByText('Cancel'));
     fireEvent.click(container.querySelector('.modal-card')!);
     expect(onClose).toHaveBeenCalledTimes(2);

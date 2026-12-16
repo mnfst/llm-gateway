@@ -146,5 +146,24 @@ describe('HeaderComboBox', () => {
     fireEvent.input(getByPlaceholderText('enter header'), { target: { value: only } });
     expect(container.querySelector('.header-combo__menu')).toBeNull();
   });
-});
 
+  it('lets Escape reach the dialog when no menu shows, even right after focus', () => {
+    const onDialogKey = vi.fn();
+    const { container, getByPlaceholderText } = render(() => (
+      <div onKeyDown={(e) => onDialogKey(e.key)}>
+        <HeaderComboBox
+          value="nothing-matches"
+          onInput={() => undefined}
+          suggestions={suggestions}
+          placeholder="enter header"
+          freeForm={false}
+        />
+      </div>
+    ));
+    const input = getByPlaceholderText('enter header');
+    fireEvent.focus(input);
+    expect(container.querySelector('.header-combo__menu')).toBeNull();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(onDialogKey).toHaveBeenCalledWith('Escape');
+  });
+});

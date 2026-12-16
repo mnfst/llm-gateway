@@ -1,4 +1,4 @@
-import { RouteTestService } from './route-test.service';
+import { RouteTestRefusal, RouteTestService } from './route-test.service';
 import type { ApiKeyGeneratorService } from '../../otlp/services/api-key.service';
 
 describe('RouteTestService', () => {
@@ -86,5 +86,41 @@ describe('RouteTestService', () => {
     await expect(service.run('tenant-1', key, {}, 'http://gw')).rejects.toThrow(
       'No active key for this agent',
     );
+  });
+
+  it('answers a refusal as a RouteTestRefusal', async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValue(completion('[🦚 Manifest M101] No provider is connected yet.'));
+    await expect(service.run('tenant-1', key, {}, 'http://gw')).rejects.toBeInstanceOf(
+      RouteTestRefusal,
+    );
+  });
+
+  it('turns a request that outlives the timeout into a refusal', async () => {
+    jest.useFakeTimers();
+    try {
+      global.fetch = jest.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init.signal!.addEventListener('abort', () => reject(new Error('aborted')));
+          }),
+      ) as unknown as typeof fetch;
+      const outcome = service.run('tenant-1', key, {}, 'http://gw');
+      const settled = expect(outcome).rejects.toThrow(
+        new RouteTestRefusal('The test request got no answer within 120 seconds'),
+      );
+      await jest.advanceTimersByTimeAsync(120_000);
+      await settled;
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('lets a network fault through as it is', async () => {
+    global.fetch = jest.fn().mockRejectedValue(new Error('fetch failed'));
+    const outcome = service.run('tenant-1', key, {}, 'http://gw');
+    await expect(outcome).rejects.toThrow('fetch failed');
+    await expect(outcome).rejects.not.toBeInstanceOf(RouteTestRefusal);
   });
 });

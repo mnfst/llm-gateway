@@ -7,6 +7,7 @@ describe('ProxyMessageRecorder request parents', () => {
     agentId: 'agent-1',
     agentName: 'agent',
     userId: 'user-1',
+    tags: {},
   };
 
   function setup() {

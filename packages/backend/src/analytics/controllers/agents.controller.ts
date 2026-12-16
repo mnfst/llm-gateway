@@ -34,7 +34,7 @@ import { PLAYGROUND_AGENT_SLUG } from '../../common/constants/playground.constan
 import { ProviderService } from '../../routing/routing-core/provider.service';
 import { AutofixStatsService } from '../services/autofix-stats.service';
 import { TenantCacheService } from '../../common/services/tenant-cache.service';
-import { RouteTestService } from '../../routing/route-test/route-test.service';
+import { RouteTestRefusal, RouteTestService } from '../../routing/route-test/route-test.service';
 import { ReservedTagNamesInterceptor } from '../../tags/reserved-tag-names.interceptor';
 
 @Controller('api/v1')
@@ -191,16 +191,20 @@ export class AgentsController {
     }
     const created = await this.lifecycle.ensureDefaultKey(tenantId, ctx.userId);
     if (!created) return { agent: null };
-    await this.invalidateAgentListCache(tenantId);
+    // The new key counts in the Autofix status too, like a key made by createAgent.
+    await Promise.all([
+      this.invalidateAgentListCache(tenantId),
+      this.invalidateAutofixStatusCache(tenantId),
+    ]);
     this.emitAgentEvent(tenantId, ctx.userId);
     return created;
   }
 
   /**
    * Send one real request through the key, as manifest_routing_test does, and
-   * answer the outcome. A refused or failed request is an answer, not an
-   * error: { ok: false, error } in plain words, and the request is recorded
-   * under the key like any other.
+   * answer the outcome. A refused, failed or timed-out request is an answer,
+   * not an error: { ok: false, error } in plain words, and the request is
+   * recorded under the key like any other.
    */
   @Post('agents/:agentName/test-request')
   async testRequest(@TenantCtx() ctx: TenantContext, @Param('agentName') agentName: string) {
@@ -209,11 +213,9 @@ export class AgentsController {
     try {
       return await this.routeTest.run(ctx.tenantId, info, {});
     } catch (error) {
-      return {
-        agent: info.agent_name,
-        ok: false,
-        error: error instanceof Error ? error.message : String(error),
-      };
+      // A server fault (database, network) stays a 5xx, its detail unexposed.
+      if (!(error instanceof RouteTestRefusal)) throw error;
+      return { agent: info.agent_name, ok: false, error: error.message };
     }
   }
 

@@ -43,7 +43,8 @@ export function registerRequestTools(
     async ({ agent, range, status, provider, origin, limit, cursor, tags }) =>
       result(
         (async () => {
-          // Same rule as the REST filter: a bad name or value says what is wrong.
+          // Same rule as the REST filter: a bad name or value says what is wrong,
+          // checked before trimming, so an edge control character is refused.
           const tagError = tags ? validateTagFilters(tags) : null;
           if (tagError) throw new Error(tagError);
           const tagFilters = tags ? trimTagFilters(tags) : undefined;

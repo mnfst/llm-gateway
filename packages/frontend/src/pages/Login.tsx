@@ -147,6 +147,7 @@ const Login: Component = () => {
         {DevSignIn && (
           <DevSignIn
             disabled={loading()}
+            destination={getAuthDestination(searchParams, location.search)}
             onStart={() => {
               setError('');
               setLoading(true);

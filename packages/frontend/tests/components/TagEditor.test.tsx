@@ -14,9 +14,9 @@ import TagEditor, {
 } from '../../src/components/TagEditor';
 
 const nameInputs = (container: HTMLElement) =>
-  Array.from(container.querySelectorAll('input[aria-label="Tag name"]')) as HTMLInputElement[];
+  Array.from(container.querySelectorAll('input[aria-label^="Tag name"]')) as HTMLInputElement[];
 const valueInputs = (container: HTMLElement) =>
-  Array.from(container.querySelectorAll('input[aria-label="Tag value"]')) as HTMLInputElement[];
+  Array.from(container.querySelectorAll('input[aria-label^="Tag value"]')) as HTMLInputElement[];
 const optionTags = (container: HTMLElement) =>
   Array.from(container.querySelectorAll('.header-combo__option-label')).map((el) => el.textContent);
 
@@ -91,6 +91,18 @@ describe('TagEditor', () => {
     expect(nameInputs(container).map((i) => i.value)).toEqual(['project', 'team']);
     expect(valueInputs(container).map((i) => i.value)).toEqual(['weflayr', 'growth']);
     expect(last()).toEqual({ tags: { project: 'weflayr', team: 'growth' }, valid: true });
+  });
+
+  it('names each field by its row, so a screen reader tells the rows apart', () => {
+    const { container } = renderEditor({ initial: { project: 'weflayr', team: 'growth' } });
+    expect(nameInputs(container).map((i) => i.getAttribute('aria-label'))).toEqual([
+      'Tag name 1',
+      'Tag name 2',
+    ]);
+    expect(valueInputs(container).map((i) => i.getAttribute('aria-label'))).toEqual([
+      'Tag value 1',
+      'Tag value 2',
+    ]);
   });
 
   it('turns the name lowercase as the user types, and keeps the value as typed', () => {
@@ -228,5 +240,8 @@ describe('TagEditor', () => {
   it('single mode keeps given tags as they are', () => {
     const { container } = renderEditor({ single: true, initial: { team: 'a' } });
     expect(nameInputs(container).map((i) => i.value)).toEqual(['team']);
+    // One row needs no number.
+    expect(nameInputs(container)[0]!.getAttribute('aria-label')).toBe('Tag name');
+    expect(valueInputs(container)[0]!.getAttribute('aria-label')).toBe('Tag value');
   });
 });

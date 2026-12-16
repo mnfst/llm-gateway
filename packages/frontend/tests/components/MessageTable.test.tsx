@@ -475,7 +475,7 @@ describe('MessageTable', () => {
       ));
       expect(container.querySelector('.tier-badge--simple')).not.toBeNull();
       expect(container.querySelector('.tier-badge-tooltip__bubble')?.textContent).toBe(
-        'Routed by complexity routing, which is retired. Old requests keep their tier.',
+        'Routed by complexity routing, which is being retired. Keys that still use it keep these tiers.',
       );
     });
 

@@ -8,8 +8,10 @@ vi.mock('@solidjs/router', () => ({
 }));
 
 const mockCreateAgent = vi.fn();
+const mockGetAgents = vi.fn();
 vi.mock('../../src/services/api.js', () => ({
   createAgent: (...args: unknown[]) => mockCreateAgent(...args),
+  getAgents: (...args: unknown[]) => mockGetAgents(...args),
 }));
 
 vi.mock('../../src/services/toast-store.js', () => ({
@@ -114,6 +116,7 @@ describe('AddAgentModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockIsSelfHosted = false;
+    mockGetAgents.mockResolvedValue({ agents: [] });
     mockCreateAgent.mockResolvedValue({ agent: { name: 'new-agent' }, apiKey: 'key-1' });
   });
 
@@ -499,6 +502,28 @@ describe('AddAgentModal', () => {
       const { container, input } = renderOpen();
       fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
       expect(input.value).toBe('LangChain');
+      fireEvent.click(container.querySelector('[data-testid="pick-claude-code"]')!);
+      expect(input.value).toBe('Claude Code');
+    });
+
+    it('suggests a name no key holds yet when a key already has the platform name', async () => {
+      mockGetAgents.mockResolvedValue({
+        agents: [{ agent_name: 'claude-code' }, { agent_name: 'claude-code-2' }],
+      });
+      const { container, input } = renderOpen();
+      await vi.waitFor(() => expect(mockGetAgents).toHaveBeenCalled());
+      await Promise.resolve();
+      fireEvent.click(container.querySelector('[data-testid="pick-claude-code"]')!);
+      expect(input.value).toBe('Claude Code 3');
+      // A second pick still renames the key it named.
+      fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
+      expect(input.value).toBe('LangChain');
+    });
+
+    it('keeps suggesting the plain platform name when the key list cannot be read', async () => {
+      mockGetAgents.mockRejectedValue(new Error('down'));
+      const { container, input } = renderOpen();
+      await vi.waitFor(() => expect(mockGetAgents).toHaveBeenCalled());
       fireEvent.click(container.querySelector('[data-testid="pick-claude-code"]')!);
       expect(input.value).toBe('Claude Code');
     });

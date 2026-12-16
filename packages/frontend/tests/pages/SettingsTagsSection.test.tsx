@@ -17,7 +17,7 @@ vi.mock('../../src/services/toast-store.js', () => ({
 import SettingsTagsSection, { sameTags } from '../../src/pages/SettingsTagsSection';
 
 const valueInputs = () =>
-  Array.from(document.querySelectorAll('input[aria-label="Tag value"]')) as HTMLInputElement[];
+  Array.from(document.querySelectorAll('input[aria-label^="Tag value"]')) as HTMLInputElement[];
 const saveButton = () => screen.getByText('Save tags').closest('button') as HTMLButtonElement;
 
 describe('sameTags', () => {
@@ -91,7 +91,7 @@ describe('SettingsTagsSection', () => {
     mockUpdateAgent.mockResolvedValue(undefined);
     renderSection(undefined);
     fireEvent.click(screen.getByText('Add tag'));
-    const name = document.querySelector('input[aria-label="Tag name"]') as HTMLInputElement;
+    const name = document.querySelector('input[aria-label^="Tag name"]') as HTMLInputElement;
     fireEvent.input(name, { target: { value: 'team' } });
     fireEvent.input(valueInputs()[0]!, { target: { value: 'data' } });
     fireEvent.click(saveButton());

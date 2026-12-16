@@ -5,6 +5,7 @@ import { DataSource } from 'typeorm';
 import { AgentDuplicationService } from './agent-duplication.service';
 import { Agent } from '../../entities/agent.entity';
 import { RoutingCacheService } from '../../routing/routing-core/routing-cache.service';
+import { TenantTagsService } from '../../tags/tenant-tags.service';
 
 process.env['BETTER_AUTH_SECRET'] = 'a'.repeat(64);
 
@@ -19,6 +20,7 @@ describe('AgentDuplicationService', () => {
   let repoRows: Record<string, unknown[]>;
   let countMock: jest.Mock;
   let insertedRows: Record<string, unknown[]>;
+  let mockUpsertTags: jest.Mock;
 
   const makeRepoMock = (entityName: string) => ({
     find: jest.fn(async () => repoRows[entityName] ?? []),
@@ -48,6 +50,7 @@ describe('AgentDuplicationService', () => {
     };
 
     mockInvalidateAgent = jest.fn();
+    mockUpsertTags = jest.fn().mockResolvedValue(undefined);
 
     mockTransaction = jest.fn(async (cb: (manager: unknown) => unknown) => {
       const agentRepo = makeRepoMock('Agent');
@@ -119,6 +122,7 @@ describe('AgentDuplicationService', () => {
           provide: RoutingCacheService,
           useValue: { invalidateAgent: mockInvalidateAgent },
         },
+        { provide: TenantTagsService, useValue: { upsert: mockUpsertTags } },
       ],
     }).compile();
 
@@ -127,7 +131,11 @@ describe('AgentDuplicationService', () => {
 
   describe('getCopySummary', () => {
     it('returns enabled-provider count and counts of other copyable rows for the source agent', async () => {
-      mockAgentGetOne.mockResolvedValueOnce({ id: 'src-1', tenant_id: 't1' });
+      mockAgentGetOne.mockResolvedValueOnce({
+        id: 'src-1',
+        tenant_id: 't1',
+        tags: { team: 'growth', project: 'web' },
+      });
       repoCounts = {
         AgentEnabledProvider: 3,
         TierAssignment: 4,
@@ -141,7 +149,14 @@ describe('AgentDuplicationService', () => {
         tierAssignments: 4,
         specificityAssignments: 2,
         modelParams: 5,
+        tags: 2,
       });
+    });
+
+    it('counts no tag for a key without tags', async () => {
+      mockAgentGetOne.mockResolvedValueOnce({ id: 'src-1', tenant_id: 't1', tags: null });
+      const result = await service.getCopySummary('tenant-1', 'source-agent');
+      expect(result.tags).toBe(0);
     });
 
     it('throws NotFoundException when source agent is missing', async () => {
@@ -169,6 +184,7 @@ describe('AgentDuplicationService', () => {
         'modelParams',
         'providers',
         'specificityAssignments',
+        'tags',
         'tierAssignments',
       ]);
     });
@@ -307,6 +323,7 @@ describe('AgentDuplicationService', () => {
         tierAssignments: 1,
         specificityAssignments: 1,
         modelParams: 2,
+        tags: 1,
       });
 
       expect(insertedRows['Agent']).toHaveLength(1);
@@ -316,6 +333,8 @@ describe('AgentDuplicationService', () => {
       expect(agentRow['agent_category']).toBe('personal');
       expect(agentRow['complexity_routing_enabled']).toBe(true);
       expect(agentRow['tags']).toEqual({ team: 'growth' });
+      // The copy's pairs are remembered like a new key's, in the same transaction.
+      expect(mockUpsertTags).toHaveBeenCalledWith('t1', { team: 'growth' }, expect.anything());
 
       expect(insertedRows['AgentApiKey']).toHaveLength(1);
       const [apiKeyRow] = insertedRows['AgentApiKey'] as Array<Record<string, unknown>>;
@@ -370,6 +389,7 @@ describe('AgentDuplicationService', () => {
         tierAssignments: 0,
         specificityAssignments: 0,
         modelParams: 0,
+        tags: 0,
       });
       expect(insertedRows['TierAssignment']).toBeUndefined();
       expect(insertedRows['SpecificityAssignment']).toBeUndefined();

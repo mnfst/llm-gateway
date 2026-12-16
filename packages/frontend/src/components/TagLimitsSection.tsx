@@ -101,8 +101,9 @@ const TagLimitsSection: Component<Props> = (props) => {
     setDeleting(true);
     try {
       await deleteNotificationRule(target.id);
-      await refetchRules();
       toast.success('Limit deleted');
+      // A failed reload shows in the table; the rule itself was deleted.
+      await Promise.resolve(refetchRules()).catch(() => undefined);
     } catch {
       // error toast from fetchMutate
     } finally {

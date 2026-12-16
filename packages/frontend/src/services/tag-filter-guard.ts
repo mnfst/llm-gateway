@@ -31,12 +31,14 @@ export function createTagFilterGuard(
   const fetcher =
     <S, T>(fetch: (source: S) => Promise<T>) =>
     async (source: S): Promise<T | undefined> => {
+      const requested = scope();
       try {
         return await fetch(source);
       } catch (error) {
         const message = badRequestMessage(error);
         if (message === null) throw error;
-        setBadRequest(message);
+        // A 400 for a range or filter the page has since left is not its problem.
+        if (scope() === requested) setBadRequest(message);
         return undefined;
       }
     };

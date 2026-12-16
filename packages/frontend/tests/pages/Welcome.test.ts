@@ -90,22 +90,43 @@ describe('onboarding activation helpers', () => {
         )
       )?.agent_name,
     ).toBe('failed-test');
+    // Every key is asked at once, in parallel, not one round trip after another.
     expect(hasSuccessfulRequest.mock.calls.map(([name]) => name)).toEqual([
       'activated',
       'failed-test',
+      'zero-attempts',
     ]);
   });
 
-  it('resumes a key without traffic without asking, and finds none when every key succeeded', async () => {
+  it('asks a key without traffic in the window too: an older success still activated it', async () => {
+    // message_count covers the last 30 days; a key that succeeded before is not resumed.
     const hasSuccessfulRequest = vi.fn(async () => true);
     expect(
-      (await findResumableAgent([{ agent_name: 'fresh', message_count: 0 }], hasSuccessfulRequest))
+      await findResumableAgent([{ agent_name: 'older', message_count: 0 }], hasSuccessfulRequest),
+    ).toBeNull();
+    expect(hasSuccessfulRequest).toHaveBeenCalledWith('older');
+    const neverSucceeded = vi.fn(async () => false);
+    expect(
+      (await findResumableAgent([{ agent_name: 'fresh', message_count: 0 }], neverSucceeded))
         ?.agent_name,
     ).toBe('fresh');
-    expect(hasSuccessfulRequest).not.toHaveBeenCalled();
-    expect(
-      await findResumableAgent([{ agent_name: 'done', message_count: 2 }], hasSuccessfulRequest),
-    ).toBeNull();
+  });
+
+  it('runs the checks in parallel', async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const hasSuccessfulRequest = vi.fn(async () => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await Promise.resolve();
+      inFlight -= 1;
+      return true;
+    });
+    await findResumableAgent(
+      [{ agent_name: 'a' }, { agent_name: 'b' }, { agent_name: 'c' }],
+      hasSuccessfulRequest,
+    );
+    expect(peak).toBe(3);
   });
 
   it('uses has_successful_message when the backend provides it', async () => {

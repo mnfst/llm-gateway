@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { MAX_LISTED_TAG_VALUES, type Tags } from 'manifest-shared';
+import { sqlNow } from '../common/utils/postgres-sql';
 
 export interface TagValueSummary {
   value: string;
@@ -97,15 +98,18 @@ export class TenantTagsService {
     // same new pairs can never deadlock.
     const pairs = [...unsorted].sort(comparePairs);
     if (pairs.length === 0) return;
-    const params: string[] = [tenantId];
+    // Stamped with the Node clock, like every stored timestamp (sqlNow), not the
+    // database session's now(): the pg driver reads them back in Node's timezone.
+    const params: string[] = [tenantId, sqlNow()];
     const rows = pairs.map(([name, value]) => {
       params.push(name, value);
-      return `($1, $${params.length - 1}, $${params.length})`;
+      return `($1, $${params.length - 1}, $${params.length}, $2::timestamp, $2::timestamp)`;
     });
     await (manager ?? this.dataSource).query(
-      `INSERT INTO "tenant_tags" ("tenant_id", "name", "value") VALUES ${rows.join(', ')}
-       ON CONFLICT ("tenant_id", "name", "value") DO UPDATE SET "last_seen_at" = now()
-       WHERE "tenant_tags"."last_seen_at" < now() - interval '1 hour'`,
+      `INSERT INTO "tenant_tags" ("tenant_id", "name", "value", "first_seen_at", "last_seen_at")
+       VALUES ${rows.join(', ')}
+       ON CONFLICT ("tenant_id", "name", "value") DO UPDATE SET "last_seen_at" = $2::timestamp
+       WHERE "tenant_tags"."last_seen_at" < $2::timestamp - interval '1 hour'`,
       params,
     );
   }

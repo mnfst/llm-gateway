@@ -31,6 +31,10 @@ const AgentTypeSelect: Component<Props> = (props) => {
     setOpenSignal(next);
     props.onOpenChange?.(next);
   };
+  // Unmounted with its menu open (the dialog dismissed): the holder hears it closed.
+  onCleanup(() => {
+    if (open()) props.onOpenChange?.(false);
+  });
   let ref: HTMLDivElement | undefined;
 
   const selectedIcon = () => {

@@ -1,5 +1,7 @@
 import { TenantTagsService } from './tenant-tags.service';
 
+jest.mock('../common/utils/postgres-sql', () => ({ sqlNow: () => '2026-12-16T10:00:00.000' }));
+
 describe('TenantTagsService', () => {
   let query: jest.Mock;
   let service: TenantTagsService;
@@ -14,17 +16,34 @@ describe('TenantTagsService', () => {
       await service.upsert('t1', { project: 'web', team: 'growth' });
       expect(query).toHaveBeenCalledTimes(1);
       const [sql, params] = query.mock.calls[0]!;
-      expect(sql).toContain('VALUES ($1, $2, $3), ($1, $4, $5)');
+      expect(sql).toContain(
+        'VALUES ($1, $3, $4, $2::timestamp, $2::timestamp), ($1, $5, $6, $2::timestamp, $2::timestamp)',
+      );
       expect(sql).toContain('ON CONFLICT ("tenant_id", "name", "value") DO UPDATE');
-      expect(sql).toContain(`"tenant_tags"."last_seen_at" < now() - interval '1 hour'`);
-      expect(params).toEqual(['t1', 'project', 'web', 'team', 'growth']);
+      expect(sql).toContain(`"tenant_tags"."last_seen_at" < $2::timestamp - interval '1 hour'`);
+      // The Node clock (sqlNow), not the database session's now().
+      expect(sql).not.toContain('now()');
+      expect(params).toEqual(['t1', '2026-12-16T10:00:00.000', 'project', 'web', 'team', 'growth']);
     });
 
     it('writes pairs sorted by name, whatever the caller order', async () => {
       await service.upsert('t1', { team: 'growth', b: '2', a: 'z', '0': 'n' });
       const [sql, params] = query.mock.calls[0]!;
-      expect(params).toEqual(['t1', '0', 'n', 'a', 'z', 'b', '2', 'team', 'growth']);
-      expect(sql).toContain('VALUES ($1, $2, $3), ($1, $4, $5), ($1, $6, $7), ($1, $8, $9)');
+      expect(params).toEqual([
+        't1',
+        '2026-12-16T10:00:00.000',
+        '0',
+        'n',
+        'a',
+        'z',
+        'b',
+        '2',
+        'team',
+        'growth',
+      ]);
+      expect(sql).toMatch(
+        /\(\$1, \$3, \$4, .*\(\$1, \$5, \$6, .*\(\$1, \$7, \$8, .*\(\$1, \$9, \$10, /s,
+      );
     });
 
     it('writes nothing for an empty map', async () => {

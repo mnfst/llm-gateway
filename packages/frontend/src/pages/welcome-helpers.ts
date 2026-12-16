@@ -30,24 +30,23 @@ export interface OnboardingMessageSummary {
 /**
  * The newest key whose setup is unfinished: agents are returned newest first.
  *
- * Only a successful request activates a key. `message_count` counts failed
- * requests too (a failed test request is one), so a key with traffic is asked
- * `hasSuccessfulRequest` before it counts as activated. `has_successful_message`
- * answers directly when the backend sends it.
+ * Only a successful request activates a key. `message_count` covers the last
+ * 30 days and counts failed requests too (a failed test request is one), so it
+ * answers neither way: every key is asked `hasSuccessfulRequest`, all at once,
+ * unless the backend sends `has_successful_message`.
  */
 export async function findResumableAgent(
   agents: OnboardingAgentSummary[],
   hasSuccessfulRequest: (agentName: string) => Promise<boolean>,
 ): Promise<OnboardingAgentSummary | null> {
-  for (const agent of agents) {
-    if (typeof agent.has_successful_message === 'boolean') {
-      if (!agent.has_successful_message) return agent;
-      continue;
-    }
-    if (!agent.message_count) return agent;
-    if (!(await hasSuccessfulRequest(agent.agent_name))) return agent;
-  }
-  return null;
+  const activated = await Promise.all(
+    agents.map((agent) =>
+      typeof agent.has_successful_message === 'boolean'
+        ? agent.has_successful_message
+        : hasSuccessfulRequest(agent.agent_name),
+    ),
+  );
+  return agents.find((_, index) => !activated[index]) ?? null;
 }
 
 /** What the onboarding starts from: the key ensure-default just created, or a key to resume. */

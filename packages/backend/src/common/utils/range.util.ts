@@ -95,10 +95,12 @@ function windowStart(range: string, windowsBack: number, now: Date): string {
 }
 
 /**
- * The lower bound every analytics query uses for a range (LEAD-D14), as a
+ * The lower bound the Overview analytics use for a range (LEAD-D14), as a
  * local timestamp like computeCutoff(). A daily range starts at UTC
  * midnight of {@link rangeStartDay}, so the raw queries count the same whole
  * days as the agent_usage_daily rollup. An hourly range stays a rolling window.
+ * The Requests log (messages-query.service.ts) keeps a rolling window for
+ * every range on purpose (S4-D6, pinned by test/analytics-window.e2e-spec.ts).
  */
 export function rangeCutoff(range: string, now: Date = new Date()): string {
   return windowStart(range, 1, now);

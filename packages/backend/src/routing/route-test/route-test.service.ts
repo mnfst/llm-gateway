@@ -5,6 +5,13 @@ import { authOriginFromEnv } from '../../auth/mcp-availability';
 
 const ROUTE_TEST_TIMEOUT_MS = 120_000;
 
+/**
+ * The route test's own "no": the request was refused, failed or timed out, and
+ * the message is the text the caller reads. Anything else run() throws (a
+ * database or network fault) is a server error, not an answer.
+ */
+export class RouteTestRefusal extends Error {}
+
 interface SurfaceResult {
   reply: string;
   servedModel: string | null;
@@ -95,9 +102,9 @@ function hasSurfacePayload(surface: string, parsed: Record<string, unknown>): bo
 /**
  * Sends one real request through a key's route, on the proxy surface its tool
  * speaks, and reads the answer. The service behind manifest_routing_test and
- * POST /api/v1/agents/:agentName/test-request. A refused or failed request
- * throws an Error whose message is the text the caller would read; the
- * request is recorded under the key like any other.
+ * POST /api/v1/agents/:agentName/test-request. A refused, failed or timed-out
+ * request throws a RouteTestRefusal whose message is the text the caller
+ * would read; the request is recorded under the key like any other.
  */
 @Injectable()
 export class RouteTestService {
@@ -114,14 +121,14 @@ export class RouteTestService {
       platformOverride !== undefined &&
       !Object.prototype.hasOwnProperty.call(PLATFORM_API_SURFACES, platformOverride)
     ) {
-      throw new Error(`Unknown platform: ${platformOverride}`);
+      throw new RouteTestRefusal(`Unknown platform: ${platformOverride}`);
     }
     const platform = platformOverride ?? key.agent_platform ?? undefined;
     const surface =
       (platform ? (PLATFORM_API_SURFACES as Record<string, string>)[platform] : undefined) ??
       'chat_completions';
     const secret = await this.apiKeys.getKeyForAgent(tenantId, key.agent_name);
-    if (!secret.fullKey) throw new Error('No active key for this agent');
+    if (!secret.fullKey) throw new RouteTestRefusal('No active key for this agent');
 
     const endpoint =
       surface === 'messages'
@@ -156,6 +163,11 @@ export class RouteTestService {
         signal: controller.signal,
       });
       raw = await response.text();
+    } catch (error) {
+      if (!controller.signal.aborted) throw error;
+      throw new RouteTestRefusal(
+        `The test request got no answer within ${ROUTE_TEST_TIMEOUT_MS / 1000} seconds`,
+      );
     } finally {
       clearTimeout(timer);
     }
@@ -174,10 +186,12 @@ export class RouteTestService {
     }
     if (!response.ok) {
       const message = (parsed['error'] as { message?: string } | undefined)?.message;
-      throw new Error(message ?? `Route test failed with HTTP ${response.status}`);
+      throw new RouteTestRefusal(message ?? `Route test failed with HTTP ${response.status}`);
     }
     if (!parsedOk || !hasSurfacePayload(surface, parsed)) {
-      throw new Error(`Route test got HTTP ${response.status} but no ${surface} payload`);
+      throw new RouteTestRefusal(
+        `Route test got HTTP ${response.status} but no ${surface} payload`,
+      );
     }
     const surfaceResult =
       surface === 'messages'
@@ -186,7 +200,7 @@ export class RouteTestService {
           ? parseResponsesSurface(parsed)
           : parseCompletionSurface(parsed);
     if (/^\[🦚 Manifest M\d+\]/.test(surfaceResult.reply)) {
-      throw new Error(surfaceResult.reply);
+      throw new RouteTestRefusal(surfaceResult.reply);
     }
     return {
       agent: key.agent_name,

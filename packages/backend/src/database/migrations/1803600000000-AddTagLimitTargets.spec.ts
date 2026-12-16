@@ -82,4 +82,46 @@ describe('AddTagLimitTargets1803600000000', () => {
     await expect(new AddTagLimitTargets1803600000000().up(runner)).rejects.toThrow('lock timeout');
     expect(queries.at(-1)).toBe('RESET lock_timeout');
   });
+
+  describe('down outside a transaction (migration:revert --transaction none)', () => {
+    function revertRunner(failOn?: string) {
+      const calls: string[] = [];
+      const runner = {
+        isTransactionActive: false,
+        startTransaction: jest.fn(async () => {
+          calls.push('START');
+          runner.isTransactionActive = true;
+        }),
+        commitTransaction: jest.fn(async () => {
+          calls.push('COMMIT');
+        }),
+        rollbackTransaction: jest.fn(async () => {
+          calls.push('ROLLBACK');
+        }),
+        query: async (sql: string) => {
+          calls.push(sql);
+          if (failOn && sql.includes(failOn)) throw new Error('lock timeout');
+        },
+      };
+      return { runner: runner as unknown as QueryRunner, calls };
+    }
+
+    it('runs in its own transaction, so the deletes commit with the DDL', async () => {
+      const { runner, calls } = revertRunner();
+      await new AddTagLimitTargets1803600000000().down(runner);
+      expect(calls[0]).toBe('START');
+      expect(calls[1]).toBe(`SET LOCAL lock_timeout = '5s'`);
+      expect(calls.at(-1)).toBe('COMMIT');
+    });
+
+    it('rolls the deletes back when a later statement fails', async () => {
+      const { runner, calls } = revertRunner('DROP COLUMN "target_type"');
+      await expect(new AddTagLimitTargets1803600000000().down(runner)).rejects.toThrow(
+        'lock timeout',
+      );
+      expect(calls.some((sql) => sql.startsWith('DELETE FROM "notification_rules"'))).toBe(true);
+      expect(calls.at(-1)).toBe('ROLLBACK');
+      expect(calls).not.toContain('COMMIT');
+    });
+  });
 });

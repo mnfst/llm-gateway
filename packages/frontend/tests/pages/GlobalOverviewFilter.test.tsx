@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import { Show } from 'solid-js';
+import { createMutable } from 'solid-js/store';
 
 /**
  * Targeted coverage for GlobalOverview's key/provider multi-select
@@ -541,6 +542,17 @@ describe('GlobalOverview filter onUnselectAll', () => {
     ) as HTMLSelectElement;
     rangeSelect.value = '24h';
     fireEvent.change(rangeSelect);
+    await waitFor(() => expect(queryByTestId('global-overview-skeleton')).not.toBeNull());
+  });
+
+  it('shows the skeleton on a tag-filter change, not the unfiltered numbers', async () => {
+    mockSearchParams = createMutable<Record<string, string | undefined>>({});
+    const { container, queryByTestId } = render(() => <GlobalOverview />);
+    await waitFor(() => expect(container.querySelector('.chart-card')).not.toBeNull());
+    expect(queryByTestId('global-overview-skeleton')).toBeNull();
+
+    apiMocks.getOverview.mockReturnValue(new Promise(() => {}));
+    mockSearchParams['tag.project'] = 'website';
     await waitFor(() => expect(queryByTestId('global-overview-skeleton')).not.toBeNull());
   });
 

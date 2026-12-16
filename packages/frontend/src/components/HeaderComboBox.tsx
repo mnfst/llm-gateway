@@ -60,6 +60,8 @@ const HeaderComboBox: Component<Props> = (props) => {
     props.value.trim() !== '' &&
     !props.suggestions.some((s) => s.value.toLowerCase() === props.value.trim().toLowerCase());
 
+  const menuVisible = () => open() && !onlyEcho() && (filtered().length > 0 || showFreeForm());
+
   const select = (val: string): void => {
     props.onInput(val);
     setOpen(false);
@@ -79,8 +81,9 @@ const HeaderComboBox: Component<Props> = (props) => {
       const pick = items[hoverIdx()];
       if (pick) select(pick.value);
     } else if (e.key === 'Escape') {
-      // Escape closes the open menu only, not the dialog around the field.
-      e.stopPropagation();
+      // Escape closes a visible menu only, not the dialog around the field;
+      // with no menu on screen it reaches the dialog.
+      if (menuVisible()) e.stopPropagation();
       setOpen(false);
     }
   };
@@ -120,7 +123,7 @@ const HeaderComboBox: Component<Props> = (props) => {
         }}
         onKeyDown={onKeyDown}
       />
-      <Show when={open() && !onlyEcho() && (filtered().length > 0 || showFreeForm())}>
+      <Show when={menuVisible()}>
         <ul class="header-combo__menu" role="listbox">
           <For each={filtered()}>
             {(item, idx) => (

@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import { MAX_LISTED_TAG_VALUES } from 'manifest-shared';
 import { McpOperator } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { result } from '../tool-result';
@@ -18,7 +19,8 @@ export function registerTagTools(
     {
       title: 'List tags',
       description:
-        'List every tag name of the workspace with its values, the number of keys that carry each value and when a key was last given it (last_seen_at moves at most once an hour).',
+        'List every tag name of the workspace with its values, the number of keys that carry each value and when a key was last given it (last_seen_at moves at most once an hour). ' +
+        `A name lists at most ${MAX_LISTED_TAG_VALUES} values, the most recently seen first; value_count is how many it has in total.`,
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },

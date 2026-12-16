@@ -27,6 +27,20 @@ interface TagFilterProps extends TagFilterChoices {
 /** A value list that is long enough to deserve a search box. */
 const SEARCH_THRESHOLD = 8;
 
+/** The panel's width (tag-filter.css) and the margin it keeps from the viewport edges. */
+const PANEL_WIDTH = 440;
+const VIEWPORT_MARGIN = 16;
+
+/**
+ * The panel hangs from the trigger's right edge. A trigger near the left of a
+ * narrow page would push it off-screen, so it shifts right by what is missing
+ * (a negative `right`), never past the viewport's right margin.
+ */
+export function panelRightOffset(triggerRight: number, viewportWidth: number): number {
+  const width = Math.min(PANEL_WIDTH, viewportWidth - 2 * VIEWPORT_MARGIN);
+  return Math.min(0, triggerRight - width - VIEWPORT_MARGIN);
+}
+
 /** Moves the focus to the previous or next enabled option of a list, wrapping around. */
 function moveFocus(list: HTMLElement, step: 1 | -1): void {
   const options = [...list.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)')];
@@ -47,6 +61,7 @@ const TagFilter: Component<TagFilterProps> = (props) => {
   const [open, setOpen] = createSignal(false);
   const [activeName, setActiveName] = createSignal('');
   const [query, setQuery] = createSignal('');
+  const [panelRight, setPanelRight] = createSignal(0);
   let ref: HTMLDivElement | undefined;
   let trigger: HTMLButtonElement | undefined;
   let namesList: HTMLDivElement | undefined;
@@ -63,7 +78,9 @@ const TagFilter: Component<TagFilterProps> = (props) => {
   const currentLabel = () => filterNameLabel(currentName());
   const values = () => filterValues(props, props.tagFilters, currentName());
   const visibleValues = () => {
-    const needle = query().trim().toLowerCase();
+    // The query applies only while its search box shows: a list that shrank
+    // under the threshold hides the box, and its stale query with it.
+    const needle = values().length > SEARCH_THRESHOLD ? query().trim().toLowerCase() : '';
     if (!needle) return values();
     return values().filter((value) =>
       filterValueLabel(currentName(), value).toLowerCase().includes(needle),
@@ -129,7 +146,12 @@ const TagFilter: Component<TagFilterProps> = (props) => {
             'custom-select__trigger--open': open(),
             'tag-filter__trigger--active': total() > 0,
           }}
-          onClick={() => setOpen(!open())}
+          onClick={() => {
+            if (!open() && ref) {
+              setPanelRight(panelRightOffset(ref.getBoundingClientRect().right, window.innerWidth));
+            }
+            setOpen(!open());
+          }}
           type="button"
           aria-haspopup="dialog"
           aria-expanded={open()}
@@ -139,7 +161,12 @@ const TagFilter: Component<TagFilterProps> = (props) => {
           <span class="custom-select__chevron" aria-hidden="true" />
         </button>
         <Show when={open()}>
-          <div class="custom-select__dropdown tag-filter__panel" role="dialog" aria-label="Tags">
+          <div
+            class="custom-select__dropdown tag-filter__panel"
+            style={{ right: `${panelRight()}px` }}
+            role="dialog"
+            aria-label="Tags"
+          >
             <div class="tag-filter__columns">
               <div
                 ref={namesList}

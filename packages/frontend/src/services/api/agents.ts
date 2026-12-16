@@ -75,6 +75,7 @@ export interface DuplicateAgentPreview {
     tierAssignments: number;
     specificityAssignments: number;
     modelParams: number;
+    tags: number;
   };
   suggested_name: string;
 }
@@ -134,10 +135,16 @@ export type EnsureDefaultKeyResult =
 
 /**
  * Give a new account its "default" key, once (C10). Answers the key with its
- * secret when this call created it, and { agent: null } otherwise.
+ * secret when this call created it, and { agent: null } otherwise. Silent: it
+ * runs in the background, so a failure is no toast the user never asked for;
+ * the Welcome page shows its own error with a retry.
  */
 export function ensureDefaultKey() {
-  return fetchMutate<EnsureDefaultKeyResult>('/agents/ensure-default', { method: 'POST' });
+  return fetchMutate<EnsureDefaultKeyResult>(
+    '/agents/ensure-default',
+    { method: 'POST' },
+    { silent: true },
+  );
 }
 
 /** What one test request through a key answered. */

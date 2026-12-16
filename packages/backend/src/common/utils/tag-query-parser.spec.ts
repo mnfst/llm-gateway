@@ -1,5 +1,6 @@
 import { parse } from 'node:querystring';
 import express from 'express';
+import { validateTagFilters } from 'manifest-shared';
 import {
   TAG_FILTERS_FIELD,
   applyTagQueryParser,
@@ -78,6 +79,14 @@ describe('parseQueryWithTagFilters (S4-M4)', () => {
       'tag.project=%20website%20&tag.team=a%20&tag.team=%20b',
     );
     expect(parsed[TAG_FILTERS_FIELD]).toEqual({ project: 'website', team: ['a', 'b'] });
+  });
+
+  it('keeps a value with an edge control character as sent, so the validator refuses it', () => {
+    const parsed = parseQueryWithTagFilters('tag.project=%09website&tag.team=a&tag.team=b%0A');
+    expect(parsed[TAG_FILTERS_FIELD]).toEqual({ project: '\twebsite', team: ['a', 'b\n'] });
+    expect(validateTagFilters(parsed[TAG_FILTERS_FIELD])).toBe(
+      'The value of "project" contains a control character.',
+    );
   });
 
   it('moves platform=<id>, repeated or not, under the platform filter key', () => {

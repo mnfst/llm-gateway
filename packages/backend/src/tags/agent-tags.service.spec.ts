@@ -76,6 +76,23 @@ describe('AgentTagsService.bulkUpdate', () => {
     expect(tenantTags.upsert).not.toHaveBeenCalled();
   });
 
+  it('writes no row for a key whose tags stay the same', async () => {
+    const { service, updates } = setup([bulkA, bulkB]);
+    // bulk-a already has team: x; only bulk-b is written, so bulk-a keeps its updated_at.
+    await service.bulkUpdate('t1', { agents: ['bulk-a', 'bulk-b'], set: { team: 'x' } });
+    expect(updates.map((u) => u.where)).toEqual([{ id: 'b' }]);
+  });
+
+  it('records only the set pairs that no unset name removes', async () => {
+    const { service, tenantTags, manager } = setup([bulkB]);
+    await service.bulkUpdate('t1', {
+      agents: ['bulk-b'],
+      set: { project: 'x', team: 'y' },
+      unset: ['team'],
+    });
+    expect(tenantTags.upsert).toHaveBeenCalledWith('t1', { project: 'x' }, manager);
+  });
+
   it('counts only the keys whose tags changed', async () => {
     const { service } = setup([bulkA, bulkB]);
     // Neither key carries "client": nothing to remove.

@@ -134,10 +134,20 @@ export { mutationPing };
 // HTTP errors already displayed to the user by fetchMutate.
 export class ReportedMutationError extends Error {}
 
-export async function fetchMutate<T = void>(path: string, options: RequestInit): Promise<T> {
+/**
+ * A mutation. A failure shows its message as an error toast, unless `silent`
+ * is set for a call the user did not start (a background call): it then
+ * rejects with the message only, for the caller to show where it fits.
+ */
+export async function fetchMutate<T = void>(
+  path: string,
+  options: RequestInit,
+  { silent = false }: { silent?: boolean } = {},
+): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, { credentials: 'include', ...options });
   if (!res.ok) {
     const message = await parseErrorMessage(res);
+    if (silent) throw new Error(message);
     toast.error(message);
     throw new ReportedMutationError(message);
   }

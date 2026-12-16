@@ -6,21 +6,24 @@ export interface TierFilterOption {
   description?: string;
 }
 
-/** Shown under the complexity tiers, which only old requests still carry. */
-export const RETIRED_TIER_DESCRIPTION = 'Retired complexity routing';
+/**
+ * Shown under the complexity tiers. Complexity routing is being retired: keys
+ * that still use it keep writing these tiers, the others only have old ones.
+ */
+export const RETIRED_TIER_DESCRIPTION = 'Complexity routing, being retired';
 
 /** Tiers routing still writes today, in the order the filter lists them. */
 const CURRENT_TIERS = ['default', 'direct', 'playground'] as const;
 const RETIRED_TIERS: readonly string[] = TIERS;
 
-/** True for a complexity tier (simple…reasoning), which only old requests carry. */
+/** True for a complexity tier (simple…reasoning), from complexity routing, which is being retired. */
 export function isRetiredTier(tier: string | null | undefined): boolean {
   return !!tier && RETIRED_TIERS.includes(tier);
 }
 
-/** The badge bubble of an old request's complexity tier. */
+/** The badge bubble of a request's complexity tier. */
 export const RETIRED_TIER_BUBBLE =
-  'Routed by complexity routing, which is retired. Old requests keep their tier.';
+  'Routed by complexity routing, which is being retired. Keys that still use it keep these tiers.';
 
 function tierLabel(tier: string): string {
   const known = (TIER_LABELS_ALL as Readonly<Record<string, string>>)[tier];
@@ -37,8 +40,8 @@ function option(tier: string): TierFilterOption {
  * The built-in tiers of the Requests "Tier" filter, in two groups: only the tiers the
  * requests in range actually carry, so a new account no longer sees the four
  * complexity tiers it can never match. `current` holds the tiers routing still
- * writes; `retired` holds the complexity tiers (simple…reasoning), marked as
- * retired, which stay filterable for as long as old requests carry them. The
+ * writes for every key; `retired` holds the complexity tiers (simple…reasoning),
+ * marked as being retired, which only keys still on complexity routing write. The
  * page lists `retired` last, after its custom and task-specific tiers.
  *
  * `present` is undefined while the options load, or from a server that does

@@ -102,6 +102,17 @@ describe('postgres-sql', () => {
       }
     });
 
+    it('storageTimeZone reads an empty TZ (Etc/Unknown) as UTC, a zone Postgres accepts', () => {
+      const spy = jest
+        .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+        .mockReturnValue({ timeZone: 'Etc/Unknown' } as Intl.ResolvedDateTimeFormatOptions);
+      try {
+        expect(storageTimeZone()).toBe('UTC');
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
     it('sqlUtcTimestamp quotes the zone name', () => {
       const spy = jest
         .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')

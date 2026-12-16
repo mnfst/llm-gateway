@@ -60,9 +60,12 @@ export function sqlHourBucket(col: string): string {
  * The timezone the stored `timestamp without time zone` values are written
  * in: the Node process's, because the pg driver serialises JS Dates in local
  * time. The agent_usage_daily rollup reads stored values with the same zone.
+ * An empty `TZ` makes Node report `Etc/Unknown`, a name Postgres refuses, so
+ * it reads as UTC, like a missing zone.
  */
 export function storageTimeZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return zone && zone !== 'Etc/Unknown' ? zone : 'UTC';
 }
 
 /**

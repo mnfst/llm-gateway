@@ -56,7 +56,7 @@ const DuplicateAgentModal: Component<Props> = (props) => {
   const totalCopied = () => {
     const c = preview()?.copied;
     if (!c) return 0;
-    return c.providers + c.tierAssignments + c.specificityAssignments + c.modelParams;
+    return c.providers + c.tierAssignments + c.specificityAssignments + c.modelParams + c.tags;
   };
 
   const handleNameInput = (value: string) => {
@@ -167,6 +167,11 @@ const DuplicateAgentModal: Component<Props> = (props) => {
                 <li>
                   <strong>{preview()!.copied.specificityAssignments}</strong> specificity override
                   {preview()!.copied.specificityAssignments === 1 ? '' : 's'}
+                </li>
+                <li data-testid="duplicate-copied-tags">
+                  <strong>{preview()!.copied.tags}</strong> tag
+                  {preview()!.copied.tags === 1 ? '' : 's'} (the copy's requests count against the
+                  same tag limits)
                 </li>
               </ul>
             </Show>

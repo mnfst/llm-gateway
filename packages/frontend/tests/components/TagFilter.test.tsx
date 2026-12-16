@@ -7,7 +7,7 @@ import {
   MAX_TAG_FILTER_VALUES,
   type TagFilters,
 } from 'manifest-shared';
-import TagFilter from '../../src/components/TagFilter';
+import TagFilter, { panelRightOffset } from '../../src/components/TagFilter';
 
 const options = [
   { name: 'team', values: ['growth', 'data'] },
@@ -115,6 +115,39 @@ describe('TagFilter', () => {
     expect(valueNames(container)).toEqual(['Any run', 'v3']);
     fireEvent.input(getByLabelText('Search run values'), { target: { value: 'zzz' } });
     expect(container.querySelector('.tag-filter__empty')?.textContent).toBe('No value matches.');
+  });
+
+  it('drops a stale search once the value list no longer needs a search box', () => {
+    const [opts, setOpts] = createSignal([
+      { name: 'run', values: Array.from({ length: 10 }, (_, i) => `v${i}`) },
+    ]);
+    const { getByRole, getByLabelText, queryByLabelText, container } = render(() => (
+      <TagFilter options={opts()} tagFilters={{}} onChange={vi.fn()} />
+    ));
+    open(getByRole);
+    fireEvent.input(getByLabelText('Search run values'), { target: { value: 'v3' } });
+    expect(valueNames(container)).toEqual(['Any run', 'v3']);
+    // A refresh shrinks the list under the threshold: the box hides, its query no longer filters.
+    setOpts([{ name: 'run', values: ['v1', 'v2'] }]);
+    expect(queryByLabelText('Search run values')).toBeNull();
+    expect(valueNames(container)).toEqual(['Any run', 'v1', 'v2']);
+  });
+
+  it('keeps the panel on screen when the trigger sits near the left edge', () => {
+    // Room on the left: the panel hangs from the trigger's right edge.
+    expect(panelRightOffset(900, 1200)).toBe(0);
+    // A trigger 200px from the left of a 1200px page: shift right by what is missing.
+    expect(panelRightOffset(200, 1200)).toBe(200 - 440 - 16);
+    // A narrow phone: the panel shrinks to the viewport and keeps its margin.
+    expect(panelRightOffset(120, 360)).toBe(120 - (360 - 32) - 16);
+    const { getByRole, container } = render(() => (
+      <TagFilter options={options} tagFilters={{}} onChange={vi.fn()} />
+    ));
+    const root = container.querySelector('[data-testid="tag-filter"]') as HTMLElement;
+    root.getBoundingClientRect = () => ({ right: 200 }) as DOMRect;
+    open(getByRole);
+    const panel = container.querySelector('.tag-filter__panel') as HTMLElement;
+    expect(panel.style.right).toBe(`${200 - Math.min(440, window.innerWidth - 32) - 16}px`);
   });
 
   it('disables new values past the per-name cap and new names past the filter cap', () => {

@@ -2,7 +2,11 @@ import type { AgentScope } from './analytics-scope.service';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { DataSource } from 'typeorm';
-import { computeCutoff, toLocalSqlTimestamp } from '../../common/utils/postgres-sql';
+import {
+  computeCutoff,
+  storageTimeZone as readStorageTimeZone,
+  toLocalSqlTimestamp,
+} from '../../common/utils/postgres-sql';
 import { rangeStartDay } from '../../common/utils/range.util';
 import {
   agentUsageDailyReadsEnabled,
@@ -178,7 +182,7 @@ export class AgentUsageDailyService implements OnModuleInit {
 
     if (!options.excludeDirect || !options.agentScope || rows.length === 0) return rows;
 
-    const storageTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const storageTimeZone = readStorageTimeZone();
 
     const directRows = (await this.dataSource.query(
       `WITH direct_attempts AS (
@@ -330,7 +334,7 @@ export class AgentUsageDailyService implements OnModuleInit {
   }
 
   async processBatch(batchSize = DEFAULT_BATCH_SIZE): Promise<AgentUsageBatchResult> {
-    const storageTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const storageTimeZone = readStorageTimeZone();
     return this.dataSource.transaction(async (manager) => {
       await manager.query(`SET LOCAL lock_timeout = '250ms'`);
       await manager.query(`SET LOCAL statement_timeout = '5s'`);

@@ -51,7 +51,24 @@ export class AddTagLimitTargets1803600000000 implements MigrationInterface {
     });
   }
 
+  /**
+   * All or nothing: `migration:revert` runs with `--transaction none`, and the
+   * deletes below must not commit when a later statement fails (a lock
+   * timeout), or the migration stays applied with its tag limits gone.
+   */
   public async down(queryRunner: QueryRunner): Promise<void> {
+    const ownTransaction = !queryRunner.isTransactionActive;
+    if (ownTransaction) await queryRunner.startTransaction();
+    try {
+      await this.revert(queryRunner);
+      if (ownTransaction) await queryRunner.commitTransaction();
+    } catch (error) {
+      if (ownTransaction) await queryRunner.rollbackTransaction();
+      throw error;
+    }
+  }
+
+  private async revert(queryRunner: QueryRunner): Promise<void> {
     await this.withBoundedLockWait(queryRunner, async () => {
       await queryRunner.query(
         `DELETE FROM "notification_logs" WHERE "rule_id" IN (SELECT "id" FROM "notification_rules" WHERE "target_type" = 'tag')`,

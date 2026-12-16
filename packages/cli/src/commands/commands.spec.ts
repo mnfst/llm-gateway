@@ -935,6 +935,28 @@ describe('agent commands', () => {
     );
   });
 
+  it('agent create --if-absent puts the requested tags on the existing agent', async () => {
+    const { io, calls } = authedIo([
+      { status: 409, body: { message: 'exists', error: 'Conflict' } },
+      { status: 200, body: { updated: 1, changed: 1 } },
+      { status: 200, body: { agent: { agent_name: 'kept', tags: { project: 'web' } } } },
+      { status: 200, body: { keyPrefix: 'mnfst_serv', apiKey: 'mnfst_recovered_key' } },
+    ]);
+    expect(
+      await run(io, ['agent', 'create', '--name', 'kept', '--tag', 'project=web', '--if-absent']),
+    ).toBe(0);
+    expect(calls[1].url).toBe(`${HOST}/api/v1/agent-tags/bulk`);
+    expect(JSON.parse(calls[1].body!)).toEqual({
+      agents: ['kept'],
+      set: { project: 'web' },
+    });
+    expect(io.lastJson()).toMatchObject({
+      existed: true,
+      tags_changed: true,
+      agent: { tags: { project: 'web' } },
+    });
+  });
+
   it('agent create without --if-absent still fails on conflict', async () => {
     const { io } = authedIo([
       { status: 409, body: { message: 'Agent "kept" already exists', error: 'Conflict' } },
@@ -1457,6 +1479,31 @@ describe('provider commands', () => {
     expect(stub.calls[1].url).toBe(`${HOST}/api/v1/oauth/xai/authorize?agentName=a`);
     expect(opened[0]).toContain('accounts.x.ai');
     expect(io.lastJson()).toEqual({ connected: 'xai', auth_type: 'subscription', agent: 'a' });
+  });
+
+  it('subscription connect refuses --connection, which the browser sign-in would drop', async () => {
+    const stub = fetchStub([]);
+    const io = makeIo({
+      env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'env-key' },
+      fetchImpl: stub.impl,
+      isTTY: true,
+      openBrowser: () => true,
+    });
+    expect(
+      await run(io, [
+        'provider',
+        'connect',
+        'xai',
+        '--agent',
+        'a',
+        '--auth-type',
+        'subscription',
+        '--connection',
+        'work',
+      ]),
+    ).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'invalid_flag' });
+    expect(stub.calls).toHaveLength(0);
   });
 
   it('subscription connect (redirect flow) times out with a helpful error', async () => {

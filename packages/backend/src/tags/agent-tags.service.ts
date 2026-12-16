@@ -76,7 +76,8 @@ export class AgentTagsService {
         return { id: agent.id, tags, changed: !sameTags(before, tags) };
       });
 
-      for (const { id, tags } of updates) {
+      // A key whose tags come out the same keeps its row, and its updated_at, as it was.
+      for (const { id, tags } of updates.filter((update) => update.changed)) {
         await manager
           .createQueryBuilder()
           .update(Agent)
@@ -84,7 +85,13 @@ export class AgentTagsService {
           .where('id = :id', { id })
           .execute();
       }
-      if (set) await this.tenantTags.upsert(tenantId, set, manager);
+      if (set) {
+        // A name both set and unset ends up on no key: only the pairs that stay are remembered.
+        const kept = Object.fromEntries(
+          Object.entries(set).filter(([name]) => !unset.includes(name)),
+        );
+        await this.tenantTags.upsert(tenantId, kept, manager);
+      }
       return { updated: updates.length, changed: updates.filter((u) => u.changed).length };
     });
   }

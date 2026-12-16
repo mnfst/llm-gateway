@@ -14,7 +14,7 @@ export interface IngestionContext {
    * carries exactly these: the recorder writes them on the request and its
    * attempts, and tag limits are matched against them.
    */
-  tags?: Tags;
+  tags: Tags;
 }
 
 /**

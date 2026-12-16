@@ -85,6 +85,21 @@ describe('Login', () => {
     expect(getLastAuthMethod()).toBe('email');
   });
 
+  it('dev-only button goes where the email form would, keeping the redirect target', async () => {
+    const locationSpy = vi.spyOn(window, 'location', 'get').mockReturnValue({
+      ...window.location,
+      href: '',
+    });
+    const hrefSetter = vi.fn();
+    Object.defineProperty(window.location, 'href', { set: hrefSetter, configurable: true });
+    mockSearchParams = { redirect: '/keys/demo-agent' };
+    mockSignInEmail.mockResolvedValue({ error: null });
+    render(() => <Login />);
+    fireEvent.click(await screen.findByRole('button', { name: /sign in as dev/i }));
+    await vi.waitFor(() => expect(hrefSetter).toHaveBeenCalledWith('/keys/demo-agent'));
+    locationSpy.mockRestore();
+  });
+
   it('dev-only button falls back to a generic sentence', async () => {
     mockSignInEmail.mockResolvedValue({ error: { message: 'Invalid password' } });
     const { container } = render(() => <Login />);

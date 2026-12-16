@@ -90,7 +90,9 @@ const ConnectPlatformBlock: Component<Props> = (props) => {
       toast.success(`${PLATFORM_LABELS[platform]} saved as this key's platform`);
       props.onPlatformSaved?.(platform);
     } catch {
-      // error toast already shown by fetchMutate
+      // error toast already shown by fetchMutate. The pick was not saved, so the
+      // picker falls back to the key's saved platform.
+      if (picked() === platform) setPicked(null);
     } finally {
       setSaving(false);
     }

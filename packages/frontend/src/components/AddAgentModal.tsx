@@ -14,6 +14,7 @@ import { toast } from '../services/toast-store.js';
 import { markAgentCreated } from '../services/recent-agents.js';
 import { checkIsSelfHosted } from '../services/setup-status.js';
 import { refreshAgents } from '../services/sse.js';
+import { createTakenKeyNames, uniqueKeyName } from '../services/key-name.js';
 import { PLATFORM_LABELS, type AgentCategory, type AgentPlatform } from 'manifest-shared';
 
 /**
@@ -52,8 +53,7 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
   createEffect(() => {
     if (props.open) attemptToken++;
   });
-  // If the component unmounts mid-request, treat it like a dismissal so we never
-  // navigate from a disposed modal.
+  // Unmounted mid-request: a dismissal, so a disposed modal never navigates.
   onCleanup(() => {
     cancelled = true;
   });
@@ -64,13 +64,15 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
     resetForm();
   };
 
-  // Picking a platform names an unnamed key after it, and renames a key still
-  // named after the previous pick.
+  // Picking a platform names an unnamed key after it ("Claude Code 2" when "Claude Code"
+  // is taken), and renames a key still named by the previous pick.
+  const takenNames = createTakenKeyNames(() => props.open);
+  const [autoName, setAutoName] = createSignal('');
   const handlePlatformChange = (next: AgentPlatform) => {
-    const previous = platform();
     const current = name().trim();
-    if (!current || (previous && current === PLATFORM_LABELS[previous])) {
-      setName(PLATFORM_LABELS[next]);
+    if (!current || current === autoName()) {
+      setAutoName(uniqueKeyName(PLATFORM_LABELS[next], takenNames()));
+      setName(autoName());
     }
     setPlatform(next);
   };

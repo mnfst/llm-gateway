@@ -130,6 +130,15 @@ describe('CreateNotificationRuleDto', () => {
 });
 
 describe('UpdateNotificationRuleDto', () => {
+  it.each(['metric_type', 'threshold', 'period', 'is_active', 'action'])(
+    'refuses %s sent as null, a NOT NULL column',
+    async (field) => {
+      const dto = plainToInstance(UpdateNotificationRuleDto, { [field]: null });
+      const errors = await validate(dto);
+      expect(errors.map((error) => error.property)).toEqual([field]);
+    },
+  );
+
   it('validates with only partial fields', async () => {
     const dto = plainToInstance(UpdateNotificationRuleDto, {
       threshold: 500,

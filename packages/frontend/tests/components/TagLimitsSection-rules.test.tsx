@@ -137,6 +137,18 @@ describe('TagLimitsSection: rules', () => {
     await waitFor(() => expect(screen.getByText('No rules yet')).toBeDefined());
   });
 
+  it('confirms a delete even when reloading the rules fails', async () => {
+    mocks.rules = [RULE];
+    renderSection();
+    await openRuleMenu();
+    fireEvent.click(screen.getByText('Delete'));
+    mocks.rulesFail = true;
+    confirmDelete();
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('Limit deleted'));
+    await waitFor(() => expect(screen.queryByText('Delete rule', { selector: 'h2' })).toBeNull());
+    await waitFor(() => expect(screen.getByText('Could not load the limits')).toBeDefined());
+  });
+
   it('closes the delete modal when the delete fails', async () => {
     mocks.rules = [RULE];
     mocks.deleteFail = true;

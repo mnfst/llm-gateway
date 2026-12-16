@@ -4,12 +4,23 @@ import {
   PLATFORM_FILTER_PARAM,
   TAG_FILTER_PARAM_PREFIX,
   RESERVED_TAG_NAMES,
+  validateTagValue,
 } from 'manifest-shared';
 
 /** The one DTO field every `tag.<name>=<value>` parameter lands in (C14). */
 export const TAG_FILTERS_FIELD = 'tag_filters';
 
 type ParsedQuery = Record<string, string | string[] | Record<string, string | string[]>>;
+
+/**
+ * Stored tag values are trimmed, so a filter value is too: "website " finds
+ * "website". A value the tag rules refuse stays as sent, so the validator
+ * refuses it as the MCP filter and a key's tags do: trimming "\tweb" would
+ * hide its control character.
+ */
+function trimFilterValue(value: string): string {
+  return validateTagValue(value) === null ? value.trim() : value;
+}
 
 /**
  * Express "query parser" (C14). It parses the query string with
@@ -45,8 +56,8 @@ export function parseQueryWithTagFilters(queryString: string): ParsedQuery {
       result[key] = value;
       continue;
     }
-    // Stored tag values are trimmed, so a filter value is too: "website " finds "website".
-    tagFilters[name] = typeof value === 'string' ? value.trim() : value.map((one) => one.trim());
+    tagFilters[name] =
+      typeof value === 'string' ? trimFilterValue(value) : value.map(trimFilterValue);
     moved = true;
   }
   if (moved) result[TAG_FILTERS_FIELD] = tagFilters;

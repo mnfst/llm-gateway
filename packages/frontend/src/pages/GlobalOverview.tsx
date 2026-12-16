@@ -323,20 +323,21 @@ const GlobalOverview: Component = () => {
         _ping: analyticsPing(),
       }),
       async (p) => ({
-        range: p.range,
+        scope: `${p.range}|${p.filters}`,
         data: (await getOverview(p.range, undefined, true, tagFilters())) as OverviewResponse,
       }),
     ),
   );
   const overview = () => overviewResult()?.data;
 
-  // Show the skeleton on a range change, but not on the frequent background SSE
-  // `_ping` refetches (those update in place). Track the range the visible
-  // overview belongs to; while a newer range is loading, treat it as changing.
-  const [loadedRange, setLoadedRange] = createSignal<string>();
+  // Show the skeleton on a range or tag-filter change, but not on the frequent
+  // background SSE `_ping` refetches (those update in place). Track the scope
+  // the visible overview belongs to; while a newer scope is loading, the old
+  // numbers (another range, or unfiltered) are hidden.
+  const [loadedScope, setLoadedScope] = createSignal<string>();
   createEffect(() => {
     const result = overviewResult();
-    if (!overviewResult.loading && result !== undefined) setLoadedRange(result.range);
+    if (!overviewResult.loading && result !== undefined) setLoadedScope(result.scope);
   });
   // Recent Requests and Model usage load on their own, in parallel with the
   // overview, so neither waits on it. Recent Requests follows the live message
@@ -378,7 +379,7 @@ const GlobalOverview: Component = () => {
     const result = modelUsageResult();
     return result?.scope === panelScope() ? result.data : undefined;
   };
-  const rangeChanging = () => overviewResult.loading && loadedRange() !== effectiveChartRange();
+  const scopeChanging = () => overviewResult.loading && loadedScope() !== panelScope();
 
   const [agents] = createResource(
     () => ({ _agentPing: agentPing(), _analyticsPing: analyticsPing() }),
@@ -914,7 +915,7 @@ const GlobalOverview: Component = () => {
           guard.problem() === null &&
           !hasNoAgents() &&
           !hasNoProviders() &&
-          !rangeChanging() &&
+          !scopeChanging() &&
           overview() !== undefined &&
           agents() !== undefined &&
           providers() !== undefined

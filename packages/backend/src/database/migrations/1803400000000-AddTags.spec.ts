@@ -19,11 +19,13 @@ const ADD_COLUMNS = [
 ];
 
 describe('AddTags1803400000000', () => {
-  it('up adds the three tags columns under a lock timeout, then the tenant_tags table', async () => {
+  it('up creates the tenant_tags table, then adds the three tags columns, under a lock timeout', async () => {
     const { runner, queries } = fakeRunner(true);
     await new AddTags1803400000000().up(runner);
-    expect(queries.slice(0, 4)).toEqual([`SET LOCAL lock_timeout = '5s'`, ...ADD_COLUMNS]);
-    const table = queries[4]!;
+    expect(queries[0]).toBe(`SET LOCAL lock_timeout = '5s'`);
+    // The table (and its lock on tenants) comes before any hot-table lock.
+    expect(queries.slice(2)).toEqual(ADD_COLUMNS);
+    const table = queries[1]!;
     expect(table).toContain('CREATE TABLE IF NOT EXISTS "tenant_tags"');
     expect(table).toContain('"name" character varying(40) NOT NULL');
     expect(table).toContain('"value" character varying(100) NOT NULL');
@@ -38,11 +40,9 @@ describe('AddTags1803400000000', () => {
   it('sets and resets the session lock timeout outside a transaction', async () => {
     const { runner, queries } = fakeRunner(false);
     await new AddTags1803400000000().up(runner);
-    expect(queries.slice(0, 5)).toEqual([
-      `SET lock_timeout = '5s'`,
-      ...ADD_COLUMNS,
-      'RESET lock_timeout',
-    ]);
+    expect(queries[0]).toBe(`SET lock_timeout = '5s'`);
+    expect(queries[1]).toContain('CREATE TABLE IF NOT EXISTS "tenant_tags"');
+    expect(queries.slice(2)).toEqual([...ADD_COLUMNS, 'RESET lock_timeout']);
   });
 
   it('resets the lock timeout even when a change fails', async () => {

@@ -168,6 +168,9 @@ const TagEditor: Component<Props> = (props) => {
     if (atLimit()) return;
     setRows((current) => [...current, { name: '', value: '' }]);
   };
+  // Each row's fields carry its number, so a screen reader tells the rows apart.
+  const rowLabel = (label: string, index: number) =>
+    props.single ? label : `${label} ${index + 1}`;
   const removeRow = (index: number) => setRows((current) => current.filter((_, i) => i !== index));
 
   return (
@@ -178,7 +181,7 @@ const TagEditor: Component<Props> = (props) => {
             <div class="tag-editor__field">
               <HeaderComboBox
                 id={`${prefix()}-name-${index}`}
-                ariaLabel="Tag name"
+                ariaLabel={rowLabel('Tag name', index)}
                 value={row().name}
                 normalize={toTagName}
                 onInput={(name) => updateRow(index, { name })}
@@ -194,7 +197,7 @@ const TagEditor: Component<Props> = (props) => {
             <div class="tag-editor__field">
               <HeaderComboBox
                 id={`${prefix()}-value-${index}`}
-                ariaLabel="Tag value"
+                ariaLabel={rowLabel('Tag value', index)}
                 value={row().value}
                 onInput={(value) => updateRow(index, { value })}
                 onBlur={() => updateRow(index, { valueTouched: true })}

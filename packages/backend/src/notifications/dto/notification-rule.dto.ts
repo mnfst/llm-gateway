@@ -41,27 +41,31 @@ export class CreateNotificationRuleDto {
   action?: 'notify' | 'block' | 'both';
 }
 
+/**
+ * Every field may be left out but not sent as null: the columns are NOT NULL,
+ * so a null is refused here with a 400 instead of failing in the database.
+ */
 export class UpdateNotificationRuleDto {
-  @IsOptional()
+  @ValidateIf(sent)
   @IsIn(['tokens', 'cost'])
   metric_type?: 'tokens' | 'cost';
 
-  @IsOptional()
+  @ValidateIf(sent)
   @IsNumber()
   @Min(0.01)
   @Type(() => Number)
   threshold?: number;
 
-  @IsOptional()
+  @ValidateIf(sent)
   @IsIn(['hour', 'day', 'week', 'month'])
   period?: 'hour' | 'day' | 'week' | 'month';
 
-  @IsOptional()
+  @ValidateIf(sent)
   @IsBoolean()
   @Type(() => Boolean)
   is_active?: boolean;
 
-  @IsOptional()
+  @ValidateIf(sent)
   @IsIn(['notify', 'block', 'both'])
   action?: 'notify' | 'block' | 'both';
 }

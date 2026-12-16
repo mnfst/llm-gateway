@@ -44,6 +44,33 @@ describe('createTagFilterGuard (LEAD-D15)', () => {
     dispose();
   });
 
+  it('ignores a 400 that answers a scope the page has since left', async () => {
+    let dispose!: () => void;
+    let setScope!: (value: string) => void;
+    let guard!: ReturnType<typeof createTagFilterGuard>;
+    createRoot((d) => {
+      dispose = d;
+      const [scope, set] = createSignal('a');
+      setScope = set;
+      guard = createTagFilterGuard(() => null, scope);
+    });
+    let reject!: (error: unknown) => void;
+    const [, fetcher] = guard.args(
+      () => 'source',
+      () =>
+        new Promise<number>((_resolve, fail) => {
+          reject = fail;
+        }),
+    );
+    const pending = fetcher('source');
+    setScope('b');
+    await flush();
+    reject(new ApiError(400, JSON.stringify({ message: ['The value of "team" is empty.'] })));
+    await expect(pending).resolves.toBeUndefined();
+    expect(guard.problem()).toBeNull();
+    dispose();
+  });
+
   it('passes answers through and rethrows every other error', async () => {
     const guard = createRoot(() => createTagFilterGuard(() => null, () => 'scope'));
     await expect(guard.fetcher(async (n: number) => n + 1)(1)).resolves.toBe(2);

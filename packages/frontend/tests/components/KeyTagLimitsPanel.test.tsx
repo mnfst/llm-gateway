@@ -72,16 +72,23 @@ describe('KeyTagLimitsPanel', () => {
     expect(screen.queryByLabelText('Rule options')).toBeNull();
   });
 
-  it('renders nothing when no tag limit applies, or when the read fails', async () => {
+  it('renders nothing when no tag limit applies, and says so when the read fails', async () => {
     mocks.getKeyTagRules.mockResolvedValue([]);
     const first = render(() => <KeyTagLimitsPanel agentName="demo-agent" />);
     await waitFor(() => expect(mocks.getKeyTagRules).toHaveBeenCalled());
     expect(screen.queryByTestId('key-tag-limits')).toBeNull();
+    expect(screen.queryByTestId('key-tag-limits-error')).toBeNull();
     first.unmount();
     mocks.getKeyTagRules.mockRejectedValue(new Error('down'));
     render(() => <KeyTagLimitsPanel agentName="demo-agent" />);
     await waitFor(() => expect(mocks.getKeyTagRules).toHaveBeenCalledTimes(2));
     expect(screen.queryByTestId('key-tag-limits')).toBeNull();
+    // A failed read must not look like "no tag limit": one may still block the key.
+    await waitFor(() =>
+      expect(screen.getByTestId('key-tag-limits-error').textContent).toContain(
+        'Could not load the tag limits',
+      ),
+    );
   });
 
   it('names the action of a rule', () => {

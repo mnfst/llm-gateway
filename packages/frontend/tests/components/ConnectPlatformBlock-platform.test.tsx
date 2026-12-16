@@ -128,6 +128,8 @@ describe('ConnectPlatformBlock: the platform', () => {
     await vi.waitFor(() => expect(select().disabled).toBe(false));
     expect(onPlatformSaved).not.toHaveBeenCalled();
     expect(mockSetAgentPlatform).not.toHaveBeenCalled();
+    // The unsaved pick is dropped: the picker shows the saved platform (none) again.
+    expect(select().value).toBe('');
   });
 
   it('saves without a category when none matches, and saves nothing for "Pick a platform"', async () => {

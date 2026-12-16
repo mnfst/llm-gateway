@@ -11,6 +11,11 @@ const DEV_PASSWORD = 'manifest';
 
 interface DevSignInProps {
   disabled: boolean;
+  /**
+   * Where the page goes once signed in: the same destination as the email form
+   * (a `redirect` target or a pending signed OAuth/MCP authorization).
+   */
+  destination: string;
   /** The sign-in started: the page clears its error and shows it is busy. */
   onStart: () => void;
   /** The sign-in failed, with the sentence to show. */
@@ -27,7 +32,7 @@ const DevSignIn: Component<DevSignInProps> = (props) => {
       return;
     }
     setLastAuthMethod('email');
-    window.location.href = '/';
+    window.location.href = props.destination;
   };
   return (
     <button
