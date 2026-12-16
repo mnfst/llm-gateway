@@ -133,10 +133,12 @@ const Workspace: Component = () => {
   /**
    * While some keys are selected, a plain click on a card toggles it instead of
    * opening the key, so picking many keys never lands on a detail page. A
-   * Ctrl/Cmd/Shift click or a middle click still opens it as a link.
+   * Ctrl/Cmd/Shift click, a middle click or Enter on the focused card (a click
+   * with no pointer, `detail === 0`) still opens it as a link; keyboard users
+   * toggle with Space on the checkbox.
    */
   const selectInsteadOfOpen = (e: MouseEvent, name: string) => {
-    if (selected().length === 0 || e.button !== 0) return;
+    if (selected().length === 0 || e.button !== 0 || e.detail === 0) return;
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     toggleSelected(name);

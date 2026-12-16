@@ -196,25 +196,28 @@ describe('Workspace tags', () => {
     fireEvent.click(screen.getByLabelText('Select tagged'));
     const cards = [...container.querySelectorAll('.agent-card')];
     const bare = cards.find((c) => c.textContent?.includes('bare'))!;
-    expect(fireEvent.click(bare)).toBe(false);
+    // A pointer click carries detail >= 1.
+    expect(fireEvent.click(bare, { detail: 1 })).toBe(false);
     expect(screen.getByText('2 keys selected')).toBeTruthy();
     expect(bare.classList.contains('agent-card--selected')).toBe(true);
     expect((screen.getByLabelText('Select bare') as HTMLInputElement).checked).toBe(true);
-    expect(fireEvent.click(bare)).toBe(false);
+    expect(fireEvent.click(bare, { detail: 1 })).toBe(false);
     expect(screen.getByText('1 key selected')).toBeTruthy();
     expect(bare.classList.contains('agent-card--selected')).toBe(false);
   });
 
-  it('still opens a card in a new tab with a modifier or a middle click', async () => {
+  it('still opens a card with a modifier, a middle click or the keyboard', async () => {
     const { container } = render(() => <Workspace />);
     await waitFor(() => expect(container.querySelectorAll('.agent-card')).toHaveLength(3));
     fireEvent.click(screen.getByLabelText('Select tagged'));
     const bare = [...container.querySelectorAll('.agent-card')].find((c) =>
       c.textContent?.includes('bare'),
     )!;
-    expect(fireEvent.click(bare, { ctrlKey: true })).toBe(true);
-    expect(fireEvent.click(bare, { metaKey: true })).toBe(true);
-    expect(fireEvent.click(bare, { button: 1 })).toBe(true);
+    expect(fireEvent.click(bare, { detail: 1, ctrlKey: true })).toBe(true);
+    expect(fireEvent.click(bare, { detail: 1, metaKey: true })).toBe(true);
+    expect(fireEvent.click(bare, { detail: 1, button: 1 })).toBe(true);
+    // Enter on the focused card link: a click with no pointer (detail 0) opens it.
+    expect(fireEvent.click(bare, { detail: 0 })).toBe(true);
     expect(screen.getByText('1 key selected')).toBeTruthy();
   });
 
