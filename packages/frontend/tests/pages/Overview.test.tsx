@@ -169,6 +169,12 @@ vi.mock('../../src/components/MultiAgentTokenChart.jsx', () => ({
   ),
 }));
 
+// UnifiedChartCard loads the reliability chart lazily; the real one pulls in
+// uPlot, which calls matchMedia (absent in jsdom) when it loads.
+vi.mock('../../src/components/ReliabilityChart.jsx', () => ({
+  default: (props: any) => <div data-testid="reliability-chart" data-range={props.range} />,
+}));
+
 vi.mock('../../src/components/FeedbackModal.jsx', () => ({
   default: (props: any) => (
     <div data-testid="feedback-modal" data-open={props.open ? 'true' : 'false'}>

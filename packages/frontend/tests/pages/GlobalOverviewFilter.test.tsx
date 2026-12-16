@@ -186,6 +186,12 @@ vi.mock('../../src/components/ProviderIcon.jsx', () => ({
   customProviderLogo: () => null,
 }));
 
+// UnifiedChartCard loads the reliability chart lazily; the real one pulls in
+// uPlot, which calls matchMedia (absent in jsdom) when it loads.
+vi.mock('../../src/components/ReliabilityChart.jsx', () => ({
+  default: () => <div data-testid="reliability-chart" />,
+}));
+
 vi.mock('../../src/components/MultiAgentTokenChart.jsx', () => ({
   AGENT_COLORS: ['#111111', '#222222', '#333333'],
   default: () => <div data-testid="multi-agent-token-chart" />,
