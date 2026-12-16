@@ -197,9 +197,12 @@ const LabelPage: Component = () => {
   const subtitle = () => {
     if (!exists()) return 'Label';
     const keyCount = pairDetail()!.key_count;
-    if (keyCount === 0) return 'Label sent in request headers';
+    // LEAD-D23: a header source is claimed only when no key ever carried the pair.
+    if (keyCount === 0)
+      return headerOnly() ? 'Label sent in request headers' : 'Label found on requests';
     return `Label on ${keyCount} ${keyCount === 1 ? 'key' : 'keys'}`;
   };
+  const headerOnly = () => pairDetail()?.header_only === true;
 
   const requestsHref = () => {
     const pair = labelPair();
@@ -300,7 +303,10 @@ const LabelPage: Component = () => {
                   when={(pairDetail()?.keys.length ?? 0) > 0}
                   fallback={
                     <p class="label-page__empty" data-testid="label-page-no-keys">
-                      No key carries {title()}. Its requests set it in the x-manifest-labels header.
+                      <Show when={headerOnly()} fallback={<>No key carries {title()} now.</>}>
+                        No key carries {title()}. Its requests set it in the x-manifest-labels
+                        header.
+                      </Show>
                     </p>
                   }
                 >

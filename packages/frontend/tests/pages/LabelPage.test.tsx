@@ -313,13 +313,14 @@ describe('LabelPage', () => {
     expect(screen.queryByTestId('recent-table')).toBeNull();
   });
 
-  it('says when no key carries the label', async () => {
+  it('says a header set the label when no key ever carried it (LEAD-D23)', async () => {
     mocks.getLabelValue.mockResolvedValue({
       ...DETAIL,
       name: 'ticket',
       value: 't-99',
       key_count: 0,
       keys: [],
+      header_only: true,
     });
     mocks.params = { labelName: 'ticket', labelValue: 't-99' };
     render(() => <LabelPage />);
@@ -328,6 +329,28 @@ describe('LabelPage', () => {
       'No key carries ticket: t-99. Its requests set it in the x-manifest-labels header.',
     );
     expect(screen.getByText('Label sent in request headers')).toBeDefined();
+  });
+
+  it.each([
+    ['a key carried it before', false],
+    ['the API does not say', undefined],
+  ])('makes no claim about the source when %s (LEAD-D23)', async (_name, headerOnly) => {
+    mocks.getLabelValue.mockResolvedValue({
+      ...DETAIL,
+      name: 'ticket',
+      value: 't-99',
+      key_count: 0,
+      keys: [],
+      header_only: headerOnly,
+    });
+    mocks.params = { labelName: 'ticket', labelValue: 't-99' };
+    render(() => <LabelPage />);
+    await waitFor(() => expect(screen.getByTestId('label-page-no-keys')).toBeDefined());
+    expect(screen.getByTestId('label-page-no-keys').textContent).toBe(
+      'No key carries ticket: t-99 now.',
+    );
+    expect(screen.getByText('Label found on requests')).toBeDefined();
+    expect(screen.queryByText('Label sent in request headers')).toBeNull();
   });
 
   it('says "1 key" for a label one key carries', async () => {

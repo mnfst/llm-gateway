@@ -18,17 +18,19 @@ describe('TenantLabelsService', () => {
       await service.upsert('t1', { project: 'web', team: 'growth' });
       expect(query).toHaveBeenCalledTimes(1);
       const [sql, params] = query.mock.calls[0]!;
-      expect(sql).toContain('VALUES ($1, $2, $3), ($1, $4, $5)');
+      expect(sql).toContain('VALUES ($1, $3, $4, $2::boolean), ($1, $5, $6, $2::boolean)');
       expect(sql).toContain('ON CONFLICT ("tenant_id", "name", "value") DO UPDATE');
       expect(sql).toContain(`"tenant_labels"."last_seen_at" < now() - interval '1 hour'`);
-      expect(params).toEqual(['t1', 'project', 'web', 'team', 'growth']);
+      expect(params).toEqual(['t1', true, 'project', 'web', 'team', 'growth']);
     });
 
     it('writes pairs sorted by name, then value, whatever the caller order', async () => {
       await service.upsert('t1', { team: 'growth', b: '2', a: 'z', '0': 'n' });
       const [sql, params] = query.mock.calls[0]!;
-      expect(params).toEqual(['t1', '0', 'n', 'a', 'z', 'b', '2', 'team', 'growth']);
-      expect(sql).toContain('VALUES ($1, $2, $3), ($1, $4, $5), ($1, $6, $7), ($1, $8, $9)');
+      expect(params).toEqual(['t1', true, '0', 'n', 'a', 'z', 'b', '2', 'team', 'growth']);
+      expect(sql).toContain(
+        'VALUES ($1, $3, $4, $2::boolean), ($1, $5, $6, $2::boolean), ($1, $7, $8, $2::boolean), ($1, $9, $10, $2::boolean)',
+      );
     });
 
     it('writes nothing for an empty map', async () => {
@@ -51,7 +53,7 @@ describe('TenantLabelsService', () => {
       service.touch('t1', { project: 'web', user: 'bruno' });
       await flush();
       expect(query).toHaveBeenCalledTimes(2);
-      expect(query.mock.calls[1]![1]).toEqual(['t1', 'user', 'bruno']);
+      expect(query.mock.calls[1]![1]).toEqual(['t1', false, 'user', 'bruno']);
 
       service.touch('t1', { project: 'web', user: 'bruno' });
       await flush();
@@ -67,7 +69,7 @@ describe('TenantLabelsService', () => {
       service.touch('t1', { project: 'web' });
       service.touch('t1', { project: 'web', user: 'bruno' });
       expect(query).toHaveBeenCalledTimes(2);
-      expect(query.mock.calls[1]![1]).toEqual(['t1', 'user', 'bruno']);
+      expect(query.mock.calls[1]![1]).toEqual(['t1', false, 'user', 'bruno']);
       release();
       await flush();
       service.touch('t1', { project: 'web' });
@@ -137,7 +139,7 @@ describe('TenantLabelsService', () => {
       const warn = jest
         .spyOn((service as unknown as { logger: { warn: jest.Mock } }).logger, 'warn')
         .mockImplementation(() => undefined);
-      query.mockImplementation(async (_sql: string, params: string[]) => {
+      query.mockImplementation(async (_sql: string, params: Array<string | boolean>) => {
         if (params.includes('bad')) throw new Error('value too long');
         return [];
       });
@@ -148,9 +150,9 @@ describe('TenantLabelsService', () => {
       expect(query).toHaveBeenCalledTimes(4);
       expect(query.mock.calls.slice(1).map((call) => call[1])).toEqual(
         expect.arrayContaining([
-          ['t1', 'ticket', 't-7'],
-          ['t1', 'pad', 'bad'],
-          ['t1', '0', 'zero'],
+          ['t1', false, 'ticket', 't-7'],
+          ['t1', false, 'pad', 'bad'],
+          ['t1', false, '0', 'zero'],
         ]),
       );
       expect(warn).toHaveBeenCalledWith('Failed to record tenant labels: value too long');
@@ -168,13 +170,13 @@ describe('TenantLabelsService', () => {
       let inFlight = 0;
       let maxInFlight = 0;
       const order: string[] = [];
-      query.mockImplementation(async (_sql: string, params: string[]) => {
+      query.mockImplementation(async (_sql: string, params: Array<string | boolean>) => {
         inFlight++;
         maxInFlight = Math.max(maxInFlight, inFlight);
         await new Promise((resolve) => setImmediate(resolve));
         inFlight--;
-        if (params.length > 3) throw Object.assign(new Error('value too long'), { code: '22001' });
-        order.push(params[1]!);
+        if (params.length > 4) throw Object.assign(new Error('value too long'), { code: '22001' });
+        order.push(String(params[2]));
         return [];
       });
       service.touch('t1', { a: '1', b: '2', c: '3' });
@@ -302,6 +304,7 @@ describe('TenantLabelsService', () => {
         ],
         first_seen_at: '2026-12-01T08:00:00.000Z',
         last_seen_at: '2026-12-14 10:00:00',
+        header_only: false,
       });
       expect(query).toHaveBeenCalledTimes(2);
       const [keySql, keyParams] = query.mock.calls[0]!;
@@ -340,11 +343,98 @@ describe('TenantLabelsService', () => {
         keys: [],
         first_seen_at: '2026-12-14 09:00:00',
         last_seen_at: '2026-12-14 09:05:00',
+        header_only: false,
       });
       const [sql, params] = query.mock.calls[2]!;
       expect(sql).toContain('FROM "requests" r');
       expect(sql).toContain(`r."labels" <> '{}'::jsonb`);
       expect(params).toEqual(['t1', '{"ticket":"t-99"}']);
+    });
+
+    it('upsert records a key write as key_carried and never turns it back (LEAD-D23)', async () => {
+      await service.upsert('t1', { project: 'web' });
+      const [sql, params] = query.mock.calls[0]!;
+      expect(params[1]).toBe(true);
+      expect(sql).toContain(
+        `"key_carried" = "tenant_labels"."key_carried" OR EXCLUDED."key_carried"`,
+      );
+      expect(sql).toContain(
+        `OR (EXCLUDED."key_carried" AND "tenant_labels"."key_carried" IS NOT TRUE)`,
+      );
+      service.touch('t1', { ticket: 't-1' });
+      await flush();
+      expect(query.mock.calls[1]![1]).toEqual(['t1', false, 'ticket', 't-1']);
+    });
+
+    it('claims a header source when no key carries the pair or was recorded with it', async () => {
+      query
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          {
+            first_seen_at: '2026-12-14 09:00:00',
+            last_seen_at: '2026-12-14 09:05:00',
+            key_carried: false,
+          },
+        ])
+        .mockResolvedValueOnce([{ found: false }]);
+      await expect(service.getPair('t1', 'ticket', 't-99')).resolves.toMatchObject({
+        key_count: 0,
+        header_only: true,
+      });
+      const [sql, params] = query.mock.calls[2]!;
+      expect(sql).toContain('a."labels" @> $2::jsonb');
+      expect(sql).not.toContain('deleted_at');
+      expect(sql).not.toContain('is_playground');
+      expect(params).toEqual(['t1', '{"ticket":"t-99"}']);
+    });
+
+    it('makes no header claim when a deleted key carries the pair', async () => {
+      query
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          {
+            first_seen_at: '2026-12-14 09:00:00',
+            last_seen_at: '2026-12-14 09:05:00',
+            key_carried: false,
+          },
+        ])
+        .mockResolvedValueOnce([{ found: true }]);
+      await expect(service.getPair('t1', 'ticket', 't-99')).resolves.toMatchObject({
+        header_only: false,
+      });
+    });
+
+    it.each([
+      ['a key carried it', true],
+      ['that is unknown', null],
+    ])('makes no header claim when %s', async (_name, keyCarried) => {
+      query.mockResolvedValueOnce([]).mockResolvedValueOnce([
+        {
+          first_seen_at: '2026-12-14 09:00:00',
+          last_seen_at: '2026-12-14 09:05:00',
+          key_carried: keyCarried,
+        },
+      ]);
+      await expect(service.getPair('t1', 'ticket', 't-99')).resolves.toMatchObject({
+        header_only: false,
+      });
+      expect(query).toHaveBeenCalledTimes(2);
+    });
+
+    it('makes no header claim when the key query answers no row', async () => {
+      query
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          {
+            first_seen_at: '2026-12-14 09:00:00',
+            last_seen_at: '2026-12-14 09:05:00',
+            key_carried: false,
+          },
+        ])
+        .mockResolvedValueOnce([]);
+      await expect(service.getPair('t1', 'ticket', 't-99')).resolves.toMatchObject({
+        header_only: false,
+      });
     });
 
     it('answers null for a pair nothing ever used', async () => {

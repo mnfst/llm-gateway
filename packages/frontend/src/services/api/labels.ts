@@ -53,6 +53,11 @@ export interface LabelPairDetail {
   keys: LabelPairKey[];
   first_seen_at: string | null;
   last_seen_at: string | null;
+  /**
+   * True only when request headers alone ever carried the pair: no key, live or
+   * deleted, carries it or was recorded with it (LEAD-D23).
+   */
+  header_only?: boolean;
 }
 
 /**

@@ -24,6 +24,13 @@ export class TenantLabel {
   @Column(timestampType(), { default: timestampDefault() })
   last_seen_at!: string;
 
+  /**
+   * True once a key carried the pair, false when only request headers did,
+   * null when that is unknown (pairs recorded before the column). LEAD-D23.
+   */
+  @Column('boolean', { nullable: true })
+  key_carried!: boolean | null;
+
   @ManyToOne(() => Tenant, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'tenant_id' })
   tenant?: Tenant;

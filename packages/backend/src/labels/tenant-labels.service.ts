@@ -40,6 +40,12 @@ export interface LabelPairDetail {
   /** First and last time a request or a key write used the pair; null when only a key carries it. */
   first_seen_at: string | null;
   last_seen_at: string | null;
+  /**
+   * True only when request headers alone ever carried the pair: no key, live,
+   * deleted or Playground, carries it now and none was recorded with it
+   * (LEAD-D23). False when a key carries it, did, or that is unknown.
+   */
+  header_only: boolean;
 }
 
 interface PairKeyRow {
@@ -51,6 +57,7 @@ interface PairKeyRow {
 interface SeenRow {
   first_seen_at: Date | string | null;
   last_seen_at: Date | string | null;
+  key_carried?: boolean | null;
 }
 
 interface LabelRow {
@@ -114,23 +121,32 @@ export class TenantLabelsService {
 
   /**
    * Upsert every pair, sorted by name then value. An existing row's last_seen_at moves only when it is
-   * more than an hour old, so a busy pair costs no write amplification.
+   * more than an hour old, so a busy pair costs no write amplification. `keyCarried` says whether a
+   * key write (true) or a request (false) used the pairs: once a key carried a pair, the row stays
+   * key_carried, and a key write marks it at once whatever its age (LEAD-D23).
    */
-  async upsert(tenantId: string, labels: Labels, manager?: EntityManager): Promise<void> {
+  async upsert(
+    tenantId: string,
+    labels: Labels,
+    manager?: EntityManager,
+    keyCarried = true,
+  ): Promise<void> {
     // One global order (name, then value) for every writer: the PATCH and bulk
     // transactions and the proxy's touch take the row locks in the same order,
     // so two writers of the same new pairs can never deadlock.
     const pairs = Object.entries(labels).sort(comparePairs);
     if (pairs.length === 0) return;
-    const params: string[] = [tenantId];
+    const params: Array<string | boolean> = [tenantId, keyCarried];
     const rows = pairs.map(([name, value]) => {
       params.push(name, value);
-      return `($1, $${params.length - 1}, $${params.length})`;
+      return `($1, $${params.length - 1}, $${params.length}, $2::boolean)`;
     });
     await (manager ?? this.dataSource).query(
-      `INSERT INTO "tenant_labels" ("tenant_id", "name", "value") VALUES ${rows.join(', ')}
-       ON CONFLICT ("tenant_id", "name", "value") DO UPDATE SET "last_seen_at" = now()
-       WHERE "tenant_labels"."last_seen_at" < now() - interval '1 hour'`,
+      `INSERT INTO "tenant_labels" ("tenant_id", "name", "value", "key_carried") VALUES ${rows.join(', ')}
+       ON CONFLICT ("tenant_id", "name", "value") DO UPDATE SET "last_seen_at" = now(),
+         "key_carried" = "tenant_labels"."key_carried" OR EXCLUDED."key_carried"
+       WHERE "tenant_labels"."last_seen_at" < now() - interval '1 hour'
+          OR (EXCLUDED."key_carried" AND "tenant_labels"."key_carried" IS NOT TRUE)`,
       params,
     );
   }
@@ -157,7 +173,7 @@ export class TenantLabelsService {
       if (this.touched.get(key) === now) this.touched.delete(key);
     };
     const asLabels = Object.fromEntries(fresh.map((pair) => [pair.name, pair.value]));
-    this.upsert(tenantId, asLabels).catch(async (err: unknown) => {
+    this.upsert(tenantId, asLabels, undefined, false).catch(async (err: unknown) => {
       this.logger.warn(`Failed to record tenant labels: ${errorText(err)}`);
       if (fresh.length === 1 || isConnectionError(err)) {
         // A lone pair has nothing left to split, and a connection error would only
@@ -170,7 +186,7 @@ export class TenantLabelsService {
       // that still fail, so a later request retries them.
       for (const pair of fresh) {
         try {
-          await this.upsert(tenantId, { [pair.name]: pair.value });
+          await this.upsert(tenantId, { [pair.name]: pair.value }, undefined, false);
         } catch (pairErr: unknown) {
           forget(pair.key);
           this.logger.warn(`Failed to record tenant label "${pair.name}": ${errorText(pairErr)}`);
@@ -261,11 +277,24 @@ export class TenantLabelsService {
       [tenantId, labelPair],
     );
     const seenRows: SeenRow[] = await this.dataSource.query(
-      `SELECT "first_seen_at", "last_seen_at" FROM "tenant_labels"
+      `SELECT "first_seen_at", "last_seen_at", "key_carried" FROM "tenant_labels"
        WHERE "tenant_id" = $1 AND "name" = $2 AND "value" = $3`,
       [tenantId, labelName, labelValue],
     );
     let seen: SeenRow | undefined = seenRows[0];
+    // A header source is claimed only when it is known (LEAD-D23): the row says
+    // no key was ever recorded with the pair, and no key holds it now, whether
+    // live, deleted or Playground.
+    let headerOnly = false;
+    if (keyRows.length === 0 && seen?.key_carried === false) {
+      const anyKeyRows: Array<{ found: boolean }> = await this.dataSource.query(
+        `SELECT EXISTS (
+           SELECT 1 FROM "agents" a WHERE a."tenant_id" = $1 AND a."labels" @> $2::jsonb
+         ) AS found`,
+        [tenantId, labelPair],
+      );
+      headerOnly = anyKeyRows[0]?.found === false;
+    }
     if (!seen && keyRows.length === 0) {
       const requestRows: SeenRow[] = await this.dataSource.query(
         `SELECT MIN(r."timestamp") AS first_seen_at, MAX(r."timestamp") AS last_seen_at
@@ -289,6 +318,7 @@ export class TenantLabelsService {
       })),
       first_seen_at: toIso(seen?.first_seen_at ?? null),
       last_seen_at: toIso(seen?.last_seen_at ?? null),
+      header_only: headerOnly,
     };
   }
 

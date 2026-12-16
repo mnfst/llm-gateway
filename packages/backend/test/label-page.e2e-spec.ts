@@ -9,6 +9,7 @@ import { DataSource } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 import request from 'supertest';
 import { createTestApp, TEST_API_KEY, TEST_OTLP_KEY, TEST_TENANT_ID } from './helpers';
+import { TenantLabelsService } from '../src/labels/tenant-labels.service';
 
 jest.setTimeout(30_000);
 
@@ -98,7 +99,7 @@ describe('GET /api/v1/labels/:name/:value', () => {
     await getPage('project', 'doomed').expect(200);
     await api().delete('/api/v1/agents/page-doomed').set('x-api-key', TEST_API_KEY).expect(200);
     const res = await getPage('project', 'doomed').expect(200);
-    expect(res.body).toMatchObject({ key_count: 0, keys: [] });
+    expect(res.body).toMatchObject({ key_count: 0, keys: [], header_only: false });
   });
 
   it('answers 404 with the page sentence for a pair never used', async () => {
@@ -129,13 +130,69 @@ describe('GET /api/v1/labels/:name/:value', () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     expect(res!.status).toBe(200);
-    expect(res!.body).toMatchObject({ name: 'ticket', value: 't-99', key_count: 0, keys: [] });
+    expect(res!.body).toMatchObject({
+      name: 'ticket',
+      value: 't-99',
+      key_count: 0,
+      keys: [],
+      header_only: true,
+    });
+  });
+
+  describe('claims a header source only when no key ever carried the pair (LEAD-D23)', () => {
+    async function headerPairRecorded(labelName: string, labelValue: string): Promise<void> {
+      const tenantLabels = app.get(TenantLabelsService);
+      tenantLabels.touch(TEST_TENANT_ID, { [labelName]: labelValue });
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const rows = (await ds.query(
+          `SELECT 1 FROM tenant_labels WHERE tenant_id = $1 AND name = $2 AND value = $3`,
+          [TEST_TENANT_ID, labelName, labelValue],
+        )) as unknown[];
+        if (rows.length > 0) return;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw new Error('the header pair was never recorded');
+    }
+
+    it('a value only a deleted key carried, whose requests carry it', async () => {
+      const id = await createKey('page-gone', { ticket: 't-gone' });
+      await insertRequest(TEST_TENANT_ID, id, 'page-gone', { ticket: 't-gone' });
+      await api().delete('/api/v1/agents/page-gone').set('x-api-key', TEST_API_KEY).expect(200);
+      // A later request header with the same pair changes nothing.
+      await headerPairRecorded('ticket', 't-gone');
+      const res = await getPage('ticket', 't-gone').expect(200);
+      expect(res.body).toMatchObject({ key_count: 0, keys: [], header_only: false });
+    });
+
+    it('a header pair a key later carried, then lost', async () => {
+      await headerPairRecorded('ticket', 't-edit');
+      expect((await getPage('ticket', 't-edit').expect(200)).body.header_only).toBe(true);
+      // Within the hour of the header write, the key write still marks the pair.
+      await createKey('page-edited', { ticket: 't-edit' });
+      await api()
+        .patch('/api/v1/agents/page-edited')
+        .set('x-api-key', TEST_API_KEY)
+        .send({ labels: {} })
+        .expect(200);
+      const res = await getPage('ticket', 't-edit').expect(200);
+      expect(res.body).toMatchObject({ key_count: 0, keys: [], header_only: false });
+    });
+
+    it('a pair recorded before key_carried existed', async () => {
+      await ds.query(
+        `INSERT INTO tenant_labels (tenant_id, name, value, key_carried) VALUES ($1, 'ticket', 't-old', NULL)`,
+        [TEST_TENANT_ID],
+      );
+      await headerPairRecorded('ticket', 't-old');
+      const res = await getPage('ticket', 't-old').expect(200);
+      expect(res.body.header_only).toBe(false);
+    });
   });
 
   it('finds a pair only requests carry when tenant_labels has no row for it', async () => {
     await insertRequest(TEST_TENANT_ID, pageKeyId, 'page-alpha', { orphan: 'only-in-requests' });
     const res = await getPage('orphan', 'only-in-requests').expect(200);
-    expect(res.body).toMatchObject({ key_count: 0, keys: [] });
+    expect(res.body).toMatchObject({ key_count: 0, keys: [], header_only: false });
     expect(res.body.first_seen_at).not.toBeNull();
   });
 
