@@ -6,6 +6,8 @@ import {
   sqlHourBucket,
   sqlNow,
   sqlSanitizeCost,
+  sqlUtcTimestamp,
+  storageTimeZone,
   timestampDefault,
   timestampType,
   toSqlTimestamp,
@@ -81,8 +83,34 @@ describe('postgres-sql', () => {
       );
     });
 
-    it('sqlDateBucket casts the column to date and formats it', () => {
-      expect(sqlDateBucket('created_at')).toBe(`to_char(created_at::date, 'YYYY-MM-DD')`);
+    it('sqlDateBucket reads the column in the process timezone and formats its UTC day', () => {
+      const zone = storageTimeZone();
+      expect(sqlDateBucket('created_at')).toBe(
+        `to_char(((created_at AT TIME ZONE '${zone}') AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')`,
+      );
+    });
+
+    it('storageTimeZone is the process timezone, UTC when Intl has none', () => {
+      expect(storageTimeZone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+      const spy = jest
+        .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+        .mockReturnValue({ timeZone: '' } as Intl.ResolvedDateTimeFormatOptions);
+      try {
+        expect(storageTimeZone()).toBe('UTC');
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('sqlUtcTimestamp quotes the zone name', () => {
+      const spy = jest
+        .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+        .mockReturnValue({ timeZone: "Odd/Zo'ne" } as Intl.ResolvedDateTimeFormatOptions);
+      try {
+        expect(sqlUtcTimestamp('ts')).toBe(`((ts AT TIME ZONE 'Odd/Zo''ne') AT TIME ZONE 'UTC')`);
+      } finally {
+        spy.mockRestore();
+      }
     });
 
     it('sqlCastFloat appends ::float', () => {

@@ -50,12 +50,38 @@ export function sqlNow(): string {
 export function sqlHourBucket(col: string): string {
   // Stored values are already in the Node process's local timezone (the pg
   // driver serialises JS Dates using local time into `timestamp without time
-  // zone` columns). Truncate directly — no AT TIME ZONE conversion needed.
+  // zone` columns), and the frontend keys hourly slots by local hour.
+  // date_trunc on a `timestamp without time zone` ignores the session
+  // timezone, so every path buckets an hour the same way.
   return `to_char(date_trunc('hour', ${col}), 'YYYY-MM-DD"T"HH24:MI:SS')`;
 }
 
+/**
+ * The timezone the stored `timestamp without time zone` values are written
+ * in: the Node process's, because the pg driver serialises JS Dates in local
+ * time. The agent_usage_daily rollup reads stored values with the same zone.
+ */
+export function storageTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+}
+
+/**
+ * A stored local timestamp column as UTC wall-clock time, like the
+ * agent_usage_daily rollup: read it in {@link storageTimeZone}, then convert
+ * to UTC. The result does not depend on the Postgres session timezone.
+ */
+export function sqlUtcTimestamp(col: string): string {
+  const zone = storageTimeZone().replace(/'/g, "''");
+  return `((${col} AT TIME ZONE '${zone}') AT TIME ZONE 'UTC')`;
+}
+
+/**
+ * The UTC day (YYYY-MM-DD) of a stored local timestamp column (LEAD-D24).
+ * Every analytics day bucket is a UTC day, like the rollup and the frontend's
+ * fillDailyGaps, whatever timezone the Node process and the session use.
+ */
 export function sqlDateBucket(col: string): string {
-  return `to_char(${col}::date, 'YYYY-MM-DD')`;
+  return `to_char(${sqlUtcTimestamp(col)}::date, 'YYYY-MM-DD')`;
 }
 
 export function sqlCastFloat(col: string): string {

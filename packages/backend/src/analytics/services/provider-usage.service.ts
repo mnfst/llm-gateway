@@ -8,6 +8,7 @@ import {
   sqlIsCompletedStatus,
   sqlIsSuccessStatus,
 } from './query-helpers';
+import { sqlDateBucket } from '../../common/utils/postgres-sql';
 
 /**
  * Per (provider, auth_type) usage summary surfaced to the dashboard provider
@@ -60,11 +61,10 @@ interface DailyBucketRow {
  * daily-bucketed aggregation. Kept out of the providers/routing config path so
  * a provider-config read never scans the (large) `agent_messages` table.
  *
- * All time bucketing is pinned to UTC via `AT TIME ZONE 'UTC'` so the day
- * labels line up exactly with the frontend, which builds its 7 sparkline slots
- * from `new Date(...).toISOString().slice(0, 10)` (UTC dates). Truncating with a
- * bare `date_trunc` would inherit the session timezone and silently misalign
- * the buckets on a non-UTC host.
+ * Every day bucket is a UTC day (sqlDateBucket, LEAD-D24) so the day labels
+ * line up exactly with the frontend, which builds its 7 sparkline slots from
+ * `new Date(...).toISOString().slice(0, 10)` (UTC dates), on any host
+ * timezone and any session timezone.
  */
 @Injectable()
 export class ProviderUsageService {
@@ -96,16 +96,16 @@ export class ProviderUsageService {
     // sparkline, and last_used (max bucket day's max timestamp) in JS so the DB
     // only scans agent_messages once.
     //
-    // `m.timestamp AT TIME ZONE 'UTC'` reads the stored `timestamp without time
-    // zone` as UTC (→ timestamptz); truncating to day then converting back with
-    // a second `AT TIME ZONE 'UTC'` yields a session-tz-independent UTC label.
-    const dayExpr = "date_trunc('day', at.timestamp AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'";
+    // The stored `timestamp without time zone` is the Node process's local
+    // time: sqlDateBucket reads it in that zone and converts it to a UTC day,
+    // like the agent_usage_daily rollup, whatever the session timezone.
+    const dayExpr = sqlDateBucket('at.timestamp');
     const qb = this.messageRepo
       .createQueryBuilder('at')
       .select('at.provider', 'provider')
       .addSelect('at.auth_type', 'auth_type')
       .addSelect("COALESCE(at.provider_key_label, 'Default')", 'key_label')
-      .addSelect(`to_char(${dayExpr}, 'YYYY-MM-DD')`, 'day')
+      .addSelect(dayExpr, 'day')
       .addSelect('SUM(COALESCE(at.input_tokens, 0) + COALESCE(at.output_tokens, 0))', 'tokens')
       // Sum the RAW numeric cost (not a pre-rounded per-row value) so totals stay
       // precise; rounding for display happens client-side.
