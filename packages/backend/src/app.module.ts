@@ -29,6 +29,7 @@ import { GithubModule } from './github/github.module';
 import { ServicesContactModule } from './services-contact/services-contact.module';
 import { VersionModule } from './version/version.module';
 import { ModelDeprecationsModule } from './model-deprecations/model-deprecations.module';
+import { ModelCatalogModule } from './model-catalog/model-catalog.module';
 import { SetupModule } from './setup/setup.module';
 import { FreeModelsModule } from './free-models/free-models.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
@@ -117,6 +118,7 @@ const mcpImports = mcpAvailability().enabled ? [McpModule] : [];
     ServicesContactModule,
     VersionModule,
     ModelDeprecationsModule,
+    ModelCatalogModule,
     SetupModule,
     FreeModelsModule,
     TelemetryModule,

@@ -62,6 +62,8 @@ import '../../styles/connection-detail.css';
 import { getModelDisplayName } from '../../services/model-display.js';
 import CustomProviderForm from '../../components/CustomProviderForm.jsx';
 import '../../styles/routing.css';
+import { loadProviderCatalog, modelsFromCatalog } from '../../services/provider-catalog-store.js';
+import type { AuthType } from 'manifest-shared';
 
 const AUTH_TYPE_LABELS: Record<string, string> = {
   subscription: 'Subscriptions',
@@ -163,6 +165,12 @@ const ConnectionDetail: Component = () => {
 
   const conn = () => (detail.error ? null : (detail()?.connection ?? null));
   const isCustomProvider = () => conn()?.provider?.startsWith('custom:') ?? false;
+  // Manifest's catalog keeps this list current: no refresh to offer.
+  void loadProviderCatalog();
+  const listFromCatalog = () => {
+    const c = conn();
+    return !!c && modelsFromCatalog(c.provider, c.auth_type as AuthType);
+  };
 
   // Fetch custom provider name for custom: providers
   const [customProviderData] = createResource(
@@ -1359,7 +1367,7 @@ const ConnectionDetail: Component = () => {
                               {modelCount()} {modelCount() === 1 ? 'model' : 'models'}
                             </span>
                             {/* Custom provider models are entered by hand; discovery skips them. */}
-                            <Show when={!isCustomProvider()}>
+                            <Show when={!isCustomProvider() && !listFromCatalog()}>
                               <button
                                 class="btn btn--outline btn--sm"
                                 disabled={refreshingModels()}

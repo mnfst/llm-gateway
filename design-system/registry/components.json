@@ -2546,6 +2546,7 @@
       "classes": [
         "page-header",
         "page-header--wrap",
+        "page-header__actions",
         "page-header__intro",
         "page-header__subtitle",
         "page-header__title"
@@ -5136,7 +5137,7 @@
       "prop": "width",
       "value": "2rem",
       "file": "layout.css",
-      "line": 141,
+      "line": 148,
       "losesTo": "theme.css:902"
     },
     {
@@ -5144,7 +5145,7 @@
       "prop": "padding",
       "value": "0",
       "file": "layout.css",
-      "line": 149,
+      "line": 156,
       "losesTo": "theme.css:893"
     },
     {
@@ -5388,7 +5389,7 @@
     "tokens": 79,
     "darkOverrides": 38,
     "blocks": 337,
-    "classes": 1786,
+    "classes": 1787,
     "canonicalRules": 47,
     "ghostRules": 47
   }

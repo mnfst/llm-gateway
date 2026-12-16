@@ -17,6 +17,8 @@ import { DiscoveredModel, DEFAULT_CONTEXT_WINDOW } from './model-fetcher';
 import { decryptWithAny, getDecryptionSecrets } from '../common/utils/crypto.util';
 import { computeQualityScore } from '../database/quality-score.util';
 import { PricingSyncService } from '../database/pricing-sync.service';
+import { ModelCatalogService } from '../model-catalog/model-catalog.service';
+import { catalogAdditions } from '../model-catalog/catalog-model-additions';
 import {
   ModelsDevSyncService,
   type ModelsDevModelEntry,
@@ -93,6 +95,8 @@ interface ModelsCacheEntry {
   tenantId: string;
   data: DiscoveredModel[];
   expiresAt: number;
+  /** The model catalog version the list was assembled with; a newer one makes it stale. */
+  catalogVersion: number | null;
 }
 
 interface DiscoverModelsOptions {
@@ -139,6 +143,9 @@ export class ModelDiscoveryService {
     @Optional()
     @Inject(ProviderParamSpecService)
     private readonly paramSpecs: ProviderParamSpecService | null = null,
+    @Optional()
+    @Inject(ModelCatalogService)
+    private readonly modelCatalog: ModelCatalogService | null = null,
   ) {}
 
   /**
@@ -563,7 +570,8 @@ export class ModelDiscoveryService {
     if (!agentId) return this.fetchModelsForAgent(tenantId);
 
     const cached = this.modelsCache.get(agentId);
-    if (cached && cached.expiresAt > Date.now()) {
+    const catalogVersion = this.modelCatalog?.version() ?? null;
+    if (cached && cached.expiresAt > Date.now() && cached.catalogVersion === catalogVersion) {
       return cached.data;
     }
     if (cached) this.modelsCache.delete(agentId);
@@ -579,6 +587,7 @@ export class ModelDiscoveryService {
       tenantId,
       data: models,
       expiresAt: now + MODELS_CACHE_TTL_MS,
+      catalogVersion,
     });
     return models;
   }
@@ -630,8 +639,7 @@ export class ModelDiscoveryService {
 
     for (const p of providers) {
       if (p.provider.startsWith('custom:')) continue;
-      const rawCached = p.cached_models;
-      if (!Array.isArray(rawCached)) continue;
+      const rawCached = Array.isArray(p.cached_models) ? p.cached_models : [];
       const providerAuthType: AuthType = p.auth_type;
       const providerId = p.provider.toLowerCase();
       const filterKey = nonChatFilterKey(providerId, providerAuthType);
@@ -650,6 +658,12 @@ export class ModelDiscoveryService {
           seen.set(dedupeKey, models.length);
           models.push({ ...m, provider: p.provider, authType: effectiveAuthType });
         }
+      }
+      for (const extra of filterNonChatModels(this.catalogAdditionsFor(p, cached), filterKey)) {
+        const dedupeKey = `${providerId}::${providerAuthType}::${extra.id}`;
+        if (seen.has(dedupeKey)) continue;
+        seen.set(dedupeKey, models.length);
+        models.push(extra);
       }
     }
 
@@ -702,6 +716,25 @@ export class ModelDiscoveryService {
     }
 
     return models;
+  }
+
+  /**
+   * Models Manifest's catalog lists for this connection that its stored list
+   * lacks (see catalogAdditions). Read-time only: nothing is written back, so
+   * a catalog correction reaches every tenant on the next read.
+   */
+  private catalogAdditionsFor(
+    p: TenantProvider,
+    cached: readonly DiscoveredModel[],
+  ): DiscoveredModel[] {
+    if (!this.modelCatalog) return [];
+    const lower = p.provider.toLowerCase();
+    return catalogAdditions(this.modelCatalog.modelsFor(p.provider, p.auth_type), {
+      provider: p.provider,
+      authType: p.auth_type,
+      listedIds: cached.map((m) => m.id),
+      blocked: PROVIDER_BLOCKLIST[p.auth_type === 'subscription' ? `${lower}-subscription` : lower],
+    });
   }
 
   private async filterProvidersForAgent(

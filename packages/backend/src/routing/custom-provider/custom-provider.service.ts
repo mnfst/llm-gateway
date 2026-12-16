@@ -285,6 +285,7 @@ export class CustomProviderService {
     tenantId: string,
     dto: CreateCustomProviderDto,
     createdByUserId?: string | null,
+    options: { catalogProviderId?: string } = {},
   ): Promise<CustomProvider> {
     // Use case-insensitive comparison to match the DB unique index on
     // (tenant_id, LOWER(name)) — an exact findOne would miss "My Provider"
@@ -323,6 +324,7 @@ export class CustomProviderService {
       base_url: dto.base_url,
       api_kind: dto.api_kind ?? 'openai',
       models: this.enrichCustomProviderModels(dto.name, dto.models),
+      catalog_provider_id: options.catalogProviderId ?? null,
       created_at: new Date().toISOString(),
     });
     // A custom provider is two rows that must exist together: the

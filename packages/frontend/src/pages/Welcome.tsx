@@ -32,7 +32,9 @@ import {
 } from './welcome-helpers.js';
 import { createRoutingActions } from './RoutingActions.js';
 import { providerIcon } from '../components/ProviderIcon.jsx';
-import { PROVIDERS, subscriptionCatalog } from '../services/providers.js';
+import type { ProviderDef } from '../services/providers.js';
+import { loadProviderCatalog, offeredProviderDefs } from '../services/provider-catalog-store.js';
+import CatalogProviderConnect from '../components/CatalogProviderConnect.jsx';
 import { authClient } from '../services/auth-client.js';
 import {
   deleteModelParams,
@@ -252,11 +254,14 @@ const Welcome: Component = () => {
     'copilot',
   ];
 
+  // Manifest's catalog decides which providers are offered (provider-catalog-store).
+  void loadProviderCatalog();
+  const [compatibleTarget, setCompatibleTarget] = createSignal<ProviderDef | null>(null);
   const allTabProviders = () => {
     if (tab() === 'subscription')
-      return subscriptionCatalog(PROVIDERS, (id) => isConnected(id, 'subscription'));
-    if (tab() === 'local') return PROVIDERS.filter((p) => p.localOnly);
-    return PROVIDERS.filter((p) => !p.subscriptionOnly && !p.localOnly);
+      return offeredProviderDefs('subscriptions', (id) => isConnected(id, 'subscription'));
+    if (tab() === 'local') return offeredProviderDefs('local', (id) => isConnected(id, 'local'));
+    return offeredProviderDefs('byok', (id) => isConnected(id, 'api_key'));
   };
 
   // Popular providers first, then the rest in catalog order.
@@ -963,7 +968,9 @@ const Welcome: Component = () => {
                         <button
                           type="button"
                           class="provider-toggle"
-                          onClick={() => setConnectTarget(p.id)}
+                          onClick={() =>
+                            p.catalogCompatible ? setCompatibleTarget(p) : setConnectTarget(p.id)
+                          }
                         >
                           <span class="provider-toggle__icon">
                             <ProviderMark providerId={p.id} name={p.name} size={22} />
@@ -1467,6 +1474,35 @@ const Welcome: Component = () => {
           onUpdate={handleProvidersUpdate}
           onPollProviders={handleProvidersUpdate}
         />
+      </Show>
+
+      <Show when={step() === 'providers' && compatibleTarget()}>
+        {(provider) => (
+          <div
+            class="modal-overlay"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setCompatibleTarget(null);
+            }}
+          >
+            <div
+              class="modal-card routing-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Connect ${provider().name}`}
+              style="max-width: 520px;"
+            >
+              <CatalogProviderConnect
+                provider={provider()}
+                authType={tab() === 'subscription' ? 'subscription' : 'api_key'}
+                onConnected={() => {
+                  setCompatibleTarget(null);
+                  void handleProvidersUpdate();
+                }}
+                onClose={() => setCompatibleTarget(null)}
+              />
+            </div>
+          </div>
+        )}
       </Show>
 
       {/* Model / fallback picker modals for the routing card — same as Routing.tsx */}

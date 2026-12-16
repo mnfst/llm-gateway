@@ -55,6 +55,7 @@ import { CommonModule } from '../src/common/common.module';
 import { SetupModule } from '../src/setup/setup.module';
 import { CrmMetricsModule } from '../src/crm-metrics/crm-metrics.module';
 import { ModelDeprecationsModule } from '../src/model-deprecations/model-deprecations.module';
+import { ModelCatalogModule } from '../src/model-catalog/model-catalog.module';
 import { ProviderModelFetcherService } from '../src/model-discovery/provider-model-fetcher.service';
 import { TagsModule } from '../src/tags/tags.module';
 import { applyTagQueryParser } from '../src/common/utils/tag-query-parser';
@@ -235,6 +236,8 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
   // No e2e run should download the public model deprecation catalogue. A spec
   // that needs one clears this and loads a fixture through the service.
   process.env['MODEL_DEPRECATIONS_DISABLED'] = process.env['MODEL_DEPRECATIONS_DISABLED'] || 'true';
+  // Nor Manifest's model catalog: model lists stay the built-in ones.
+  process.env['MODEL_CATALOG_DISABLED'] = process.env['MODEL_CATALOG_DISABLED'] || 'true';
   const restoreFetch = stubOpenRouterPricingFetch();
 
   try {
@@ -258,6 +261,7 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
         SetupModule,
         CrmMetricsModule,
         ModelDeprecationsModule,
+        ModelCatalogModule,
       ],
       providers: [{ provide: APP_GUARD, useClass: MockSessionGuard }],
     })

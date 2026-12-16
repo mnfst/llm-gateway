@@ -309,11 +309,16 @@ export function buildFallbackModels(
  * Coding Plan entitlement; a native discovery response can still advertise it.
  */
 function regionAllows(providerId: string, region: string | null | undefined, id: string) {
-  return !(
-    providerId.toLowerCase() === 'minimax' &&
-    region === 'cn' &&
-    id === 'MiniMax-M3.1-Flash'
-  );
+  return !(region === 'cn' && isRegionRestricted(providerId, id));
+}
+
+/**
+ * True when some region of the provider's plan does not grant `id`. Callers
+ * that cannot tell the connection's region (a MiniMax OAuth token carries its
+ * host in the encrypted blob) must not add such a model on their own.
+ */
+export function isRegionRestricted(providerId: string, id: string): boolean {
+  return providerId.toLowerCase() === 'minimax' && id === 'MiniMax-M3.1-Flash';
 }
 
 /** The provider's curated subscription model IDs, narrowed by region. */
@@ -356,7 +361,11 @@ export function buildSubscriptionFallbackModels(
  * of a listed id counts (`claude-opus-5-20270101`); a point release such as
  * `claude-sonnet-4-6` is a different model and must still be added.
  */
-function isListed(ids: readonly string[], modelId: string, providerId: string): boolean {
+export function isListedSubscriptionModel(
+  ids: readonly string[],
+  modelId: string,
+  providerId: string,
+): boolean {
   const matchMode = getSubscriptionKnownModelsMatch(providerId);
   const lower = modelId.toLowerCase();
   return ids.some((id) => {
@@ -383,7 +392,7 @@ function appendCatalogModels(
   for (const entry of catalogModels) {
     if (!regionAllows(providerId, region, entry.id)) continue;
     const listedIds = models.map((m) => m.id);
-    if (isListed(listedIds, entry.id, providerId)) continue;
+    if (isListedSubscriptionModel(listedIds, entry.id, providerId)) continue;
     models.push({
       id: entry.id,
       displayName: entry.id,
