@@ -16,6 +16,7 @@ import {
   readOverrideRoute,
 } from '../routing-core/route-helpers';
 import { effectiveRoutesForResponseMode } from '../routing-core/response-mode-guard';
+import { modelSupportsStreaming } from '../../model-discovery/model-capabilities';
 import { scoreRequest, ScorerInput, MomentumInput, scanMessages } from '../../scoring';
 import { ResolveResponse } from '../dto/resolve-response';
 import { inferProviderFromModelName } from '../../common/utils/provider-aliases';
@@ -399,14 +400,17 @@ export class ResolveService {
     const overrideRoute = readOverrideRoute(assignment);
     if (!overrideRoute) return null;
 
+    const outputModality = outputModalityFor(assignment);
+    const responseMode = responseModeFor(assignment);
     const configuredFallbacks = readFallbackRoutes(assignment);
     let route: ModelRoute | null = overrideRoute;
     let remainingFallbacks: ModelRoute[] | null = configuredFallbacks;
     // Validate the override still points to an available model. When the
     // primary is unavailable (e.g. force-disabled or orphaned), promote the
-    // first available specificity fallback before falling through to tier
-    // routing (#1603, #2964). Route-aware so a pinned (provider, authType,
-    // keyLabel) survives duplicate model ids (#2210).
+    // first available, credentialed, response-mode-compatible specificity
+    // fallback before falling through to tier routing (#1603, #2964).
+    // Route-aware so a pinned (provider, authType, keyLabel) survives
+    // duplicate model ids (#2210).
     if (!(await this.providerKeyService.isRouteAvailable(tenantId, overrideRoute, agentId))) {
       this.logger.warn(
         `Specificity override ${overrideRoute.model} is unavailable ` +
@@ -415,8 +419,18 @@ export class ResolveService {
       route = null;
       const candidates = configuredFallbacks ?? [];
       for (let i = 0; i < candidates.length; i++) {
-        if (await this.providerKeyService.isRouteAvailable(tenantId, candidates[i], agentId)) {
-          route = candidates[i];
+        const candidate = candidates[i];
+        if (
+          responseMode === 'stream' &&
+          !modelSupportsStreaming(candidate.provider, candidate.model)
+        ) {
+          continue;
+        }
+        if (
+          (await this.providerKeyService.hasRouteCredentials(tenantId, candidate, agentId)) &&
+          (await this.providerKeyService.isRouteAvailable(tenantId, candidate, agentId))
+        ) {
+          route = candidate;
           const rest = candidates.slice(i + 1);
           remainingFallbacks = rest.length > 0 ? rest : null;
           break;
@@ -431,23 +445,28 @@ export class ResolveService {
       }
     }
 
-    const outputModality = outputModalityFor(assignment);
-    const responseMode = responseModeFor(assignment);
     const fallbackRoutes = await this.filterAvailableFallbacks(
       tenantId,
       remainingFallbacks,
       agentId,
     );
-    const enrichedRoute = await this.enrichRouteKeyLabel(agentId, tenantId, route);
-    const effectiveRoutes = effectiveRoutesForResponseMode(
-      responseMode,
-      enrichedRoute,
-      fallbackRoutes,
+    const effectiveRoutes = effectiveRoutesForResponseMode(responseMode, route, fallbackRoutes);
+    if (!effectiveRoutes.primaryRoute) {
+      this.logger.warn(
+        `Specificity category "${detected.category}" has no route compatible with ` +
+          `response_mode=${responseMode} for agent=${agentId}; falling through to tier routing`,
+      );
+      return null;
+    }
+    const enrichedRoute = await this.enrichRouteKeyLabel(
+      agentId,
+      tenantId,
+      effectiveRoutes.primaryRoute,
     );
 
     return {
       tier: 'standard',
-      route: effectiveRoutes.primaryRoute,
+      route: enrichedRoute,
       fallback_routes: effectiveRoutes.fallbackRoutes,
       output_modality: outputModality,
       response_mode: responseMode,
