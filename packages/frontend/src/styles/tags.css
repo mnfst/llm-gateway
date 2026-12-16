@@ -130,11 +130,35 @@
   accent-color: hsl(var(--primary));
 }
 
+/* The checkbox's hit area: a 36px square around the 16px box, so a click
+   that misses the box by a few pixels still selects instead of opening the key. */
+.workspace-select-hit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: -10px;
+  border-radius: calc(var(--radius) - 2px);
+  cursor: pointer;
+}
+
+.workspace-select-hit:hover {
+  background: hsl(var(--muted) / 0.6);
+}
+
 .agent-card__select {
   position: absolute;
-  top: var(--gap-md);
-  right: 48px;
+  top: calc(var(--gap-md) - 10px);
+  right: 38px;
+  margin: 0;
   z-index: 2;
+}
+
+.agent-card.agent-card--selected,
+.agent-card.agent-card--selected:hover {
+  border-color: hsl(var(--primary));
+  box-shadow: 0 0 0 1px hsl(var(--primary));
 }
 
 /* Selection action bar above the Keys list */

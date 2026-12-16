@@ -411,6 +411,7 @@
     "agent-card": {
       "classes": [
         "agent-card",
+        "agent-card--selected",
         "agent-card--skeleton",
         "agent-card__chart",
         "agent-card__menu",
@@ -4496,6 +4497,14 @@
         "tags.css"
       ]
     },
+    "workspace-select-hit": {
+      "classes": [
+        "workspace-select-hit"
+      ],
+      "files": [
+        "tags.css"
+      ]
+    },
     "workspace-selection": {
       "classes": [
         "workspace-selection",
@@ -5329,8 +5338,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 332,
-    "classes": 1771,
+    "blocks": 333,
+    "classes": 1773,
     "canonicalRules": 47,
     "ghostRules": 47
   }

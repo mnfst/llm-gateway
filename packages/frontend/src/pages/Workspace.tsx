@@ -130,6 +130,17 @@ const Workspace: Component = () => {
     setSelected((current) =>
       current.includes(name) ? current.filter((n) => n !== name) : [...current, name],
     );
+  /**
+   * While some keys are selected, a plain click on a card toggles it instead of
+   * opening the key, so picking many keys never lands on a detail page. A
+   * Ctrl/Cmd/Shift click or a middle click still opens it as a link.
+   */
+  const selectInsteadOfOpen = (e: MouseEvent, name: string) => {
+    if (selected().length === 0 || e.button !== 0) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    toggleSelected(name);
+  };
   const allSelected = () => agentNames().length > 0 && selected().length === agentNames().length;
   const toggleAll = () => setSelected(allSelected() ? [] : agentNames());
   const finishBulk = async () => {
@@ -403,13 +414,15 @@ const Workspace: Component = () => {
                         {(agent) => (
                           <tr>
                             <td class="workspace-table__select">
-                              <input
-                                type="checkbox"
-                                class="workspace-select"
-                                aria-label={`Select ${agent.display_name ?? agent.agent_name}`}
-                                checked={isSelected(agent.agent_name)}
-                                onChange={() => toggleSelected(agent.agent_name)}
-                              />
+                              <label class="workspace-select-hit">
+                                <input
+                                  type="checkbox"
+                                  class="workspace-select"
+                                  aria-label={`Select ${agent.display_name ?? agent.agent_name}`}
+                                  checked={isSelected(agent.agent_name)}
+                                  onChange={() => toggleSelected(agent.agent_name)}
+                                />
+                              </label>
                             </td>
                             <td>
                               <A
@@ -453,14 +466,21 @@ const Workspace: Component = () => {
                 <For each={data()!.agents}>
                   {(agent) => (
                     <div class="agent-card-wrap">
-                      <input
-                        type="checkbox"
-                        class="workspace-select agent-card__select"
-                        aria-label={`Select ${agent.display_name ?? agent.agent_name}`}
-                        checked={isSelected(agent.agent_name)}
-                        onChange={() => toggleSelected(agent.agent_name)}
-                      />
-                      <A href={`/keys/${encodeURIComponent(agent.agent_name)}`} class="agent-card">
+                      <label class="workspace-select-hit agent-card__select">
+                        <input
+                          type="checkbox"
+                          class="workspace-select"
+                          aria-label={`Select ${agent.display_name ?? agent.agent_name}`}
+                          checked={isSelected(agent.agent_name)}
+                          onChange={() => toggleSelected(agent.agent_name)}
+                        />
+                      </label>
+                      <A
+                        href={`/keys/${encodeURIComponent(agent.agent_name)}`}
+                        class="agent-card"
+                        classList={{ 'agent-card--selected': isSelected(agent.agent_name) }}
+                        onClick={(e) => selectInsteadOfOpen(e, agent.agent_name)}
+                      >
                         <div class="agent-card__top">
                           <Show when={keyIcon(agent.agent_platform, agent.agent_category)}>
                             <img

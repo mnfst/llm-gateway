@@ -4,7 +4,7 @@ import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock('@solidjs/router', () => ({
   A: (props: any) => (
-    <a href={props.href} class={props.class}>
+    <a href={props.href} class={props.class} classList={props.classList} onClick={props.onClick}>
       {props.children}
     </a>
   ),
@@ -179,6 +179,43 @@ describe('Workspace tags', () => {
     fireEvent.click(screen.getByLabelText('Select tagged'));
     expect(screen.getByText('1 key selected')).toBeTruthy();
     expect((screen.getByLabelText('Select tagged') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('opens a key from its card while nothing is selected', async () => {
+    const { container } = render(() => <Workspace />);
+    await waitFor(() => expect(container.querySelectorAll('.agent-card')).toHaveLength(3));
+    const card = container.querySelectorAll('.agent-card')[0]!;
+    // fireEvent returns false when the click's default (following the link) was prevented.
+    expect(fireEvent.click(card)).toBe(true);
+    expect(screen.queryByText(/selected$/)).toBeNull();
+  });
+
+  it('toggles a card instead of opening it once a key is selected', async () => {
+    const { container } = render(() => <Workspace />);
+    await waitFor(() => expect(container.querySelectorAll('.agent-card')).toHaveLength(3));
+    fireEvent.click(screen.getByLabelText('Select tagged'));
+    const cards = [...container.querySelectorAll('.agent-card')];
+    const bare = cards.find((c) => c.textContent?.includes('bare'))!;
+    expect(fireEvent.click(bare)).toBe(false);
+    expect(screen.getByText('2 keys selected')).toBeTruthy();
+    expect(bare.classList.contains('agent-card--selected')).toBe(true);
+    expect((screen.getByLabelText('Select bare') as HTMLInputElement).checked).toBe(true);
+    expect(fireEvent.click(bare)).toBe(false);
+    expect(screen.getByText('1 key selected')).toBeTruthy();
+    expect(bare.classList.contains('agent-card--selected')).toBe(false);
+  });
+
+  it('still opens a card in a new tab with a modifier or a middle click', async () => {
+    const { container } = render(() => <Workspace />);
+    await waitFor(() => expect(container.querySelectorAll('.agent-card')).toHaveLength(3));
+    fireEvent.click(screen.getByLabelText('Select tagged'));
+    const bare = [...container.querySelectorAll('.agent-card')].find((c) =>
+      c.textContent?.includes('bare'),
+    )!;
+    expect(fireEvent.click(bare, { ctrlKey: true })).toBe(true);
+    expect(fireEvent.click(bare, { metaKey: true })).toBe(true);
+    expect(fireEvent.click(bare, { button: 1 })).toBe(true);
+    expect(screen.getByText('1 key selected')).toBeTruthy();
   });
 
   it('drops a key that left the list from the selection', async () => {
