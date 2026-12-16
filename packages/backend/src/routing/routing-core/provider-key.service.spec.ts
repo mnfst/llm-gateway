@@ -423,6 +423,26 @@ describe('ProviderKeyService — filterProvidersForAgent (per-agent visibility)'
     ]);
   });
 
+  it('returns a keyless persisted Ollama row even when stored with auth_type=api_key', async () => {
+    const { svc } = buildService({
+      tenantProviders: [
+        tenantProvider({
+          id: 'tp-ollama-legacy',
+          provider: 'ollama',
+          auth_type: 'api_key',
+          api_key_encrypted: null,
+        }),
+      ],
+      enabledRows: [enabledRow('tp-ollama-legacy')],
+    });
+
+    const keys = await svc.getProviderKeys('tenant-1', 'ollama', undefined, 'agent-1');
+
+    expect(keys).toEqual([
+      { id: 'tp-ollama-legacy', label: 'Default', priority: 0, apiKey: '', region: null },
+    ]);
+  });
+
   it('returns the synthetic Ollama key when no agentId is passed', async () => {
     const { svc, enabledFind } = buildService({
       tenantProviders: [],

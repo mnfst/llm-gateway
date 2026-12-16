@@ -397,30 +397,45 @@ export class ResolveService {
     if (!assignment) return null;
 
     const overrideRoute = readOverrideRoute(assignment);
-    let route: ModelRoute | null;
-    if (overrideRoute) {
-      // Validate the override still points to an available model. An orphaned
-      // override (e.g. a deleted custom provider) returns null so resolve()
-      // falls through to tier-based routing instead of pinning every matching
-      // request to a dead provider (#1603). Route-aware so a pinned
-      // (provider, authType) survives duplicate model ids (#2210).
-      if (!(await this.providerKeyService.isRouteAvailable(tenantId, overrideRoute, agentId))) {
+    if (!overrideRoute) return null;
+
+    const configuredFallbacks = readFallbackRoutes(assignment);
+    let route: ModelRoute | null = overrideRoute;
+    let remainingFallbacks: ModelRoute[] | null = configuredFallbacks;
+    // Validate the override still points to an available model. When the
+    // primary is unavailable (e.g. force-disabled or orphaned), promote the
+    // first available specificity fallback before falling through to tier
+    // routing (#1603, #2964). Route-aware so a pinned (provider, authType,
+    // keyLabel) survives duplicate model ids (#2210).
+    if (!(await this.providerKeyService.isRouteAvailable(tenantId, overrideRoute, agentId))) {
+      this.logger.warn(
+        `Specificity override ${overrideRoute.model} is unavailable ` +
+          `for agent=${agentId} — trying configured fallbacks`,
+      );
+      route = null;
+      const candidates = configuredFallbacks ?? [];
+      for (let i = 0; i < candidates.length; i++) {
+        if (await this.providerKeyService.isRouteAvailable(tenantId, candidates[i], agentId)) {
+          route = candidates[i];
+          const rest = candidates.slice(i + 1);
+          remainingFallbacks = rest.length > 0 ? rest : null;
+          break;
+        }
+      }
+      if (!route) {
         this.logger.warn(
-          `Specificity override ${overrideRoute.model} is unavailable ` +
+          `Specificity category "${detected.category}" has no available route ` +
             `for agent=${agentId}; falling through to tier routing`,
         );
         return null;
       }
-      route = overrideRoute;
-    } else {
-      return null;
     }
 
     const outputModality = outputModalityFor(assignment);
     const responseMode = responseModeFor(assignment);
     const fallbackRoutes = await this.filterAvailableFallbacks(
       tenantId,
-      readFallbackRoutes(assignment),
+      remainingFallbacks,
       agentId,
     );
     const enrichedRoute = await this.enrichRouteKeyLabel(agentId, tenantId, route);
@@ -550,7 +565,16 @@ export class ResolveService {
   ): Promise<ModelRoute> {
     if (route.keyLabel) return route;
     const pinned = await this.defaultTierKeyLabel(agentId, route);
-    if (pinned) return { ...route, keyLabel: pinned };
+    if (
+      pinned &&
+      (await this.providerKeyService.hasRouteCredentials(
+        tenantId,
+        { ...route, keyLabel: pinned },
+        agentId,
+      ))
+    ) {
+      return { ...route, keyLabel: pinned };
+    }
     return this.enrichRouteKeyLabel(agentId, tenantId, route);
   }
 
