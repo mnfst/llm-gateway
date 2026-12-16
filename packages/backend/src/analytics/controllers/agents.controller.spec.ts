@@ -325,6 +325,8 @@ describe('AgentsController', () => {
       tenantId: 't1',
       agentId: 'a1',
       apiKey: 'mnfst_key',
+      agentPlatform: 'openclaw',
+      agentCategory: 'personal',
     });
     const module: TestingModule = await Test.createTestingModule({
       imports: [CacheModule.register()],
@@ -390,6 +392,8 @@ describe('AgentsController', () => {
       tenantId: 't1',
       agentId: 'a1',
       apiKey: 'mnfst_key',
+      agentPlatform: null,
+      agentCategory: null,
     });
     const module: TestingModule = await Test.createTestingModule({
       imports: [CacheModule.register()],
@@ -519,6 +523,8 @@ describe('AgentsController', () => {
       agentId: 'new-agent-id',
       apiKey: 'mnfst_new_agent_key',
       labels: { team: 'growth' },
+      agentPlatform: 'hermes',
+      agentCategory: 'personal',
       notice,
     });
     const created = await controller.createAgent(
@@ -532,6 +538,41 @@ describe('AgentsController', () => {
       agent_platform: 'hermes',
     } as never);
     expect(updated).toMatchObject({ agent_platform: 'hermes', notice });
+  });
+
+  it('reports the tool a tool label gave the key (S9-D6)', async () => {
+    mockOnboardAgent.mockResolvedValueOnce({
+      tenantId: 'tenant-123',
+      agentId: 'new-agent-id',
+      apiKey: 'mnfst_new_agent_key',
+      labels: { tool: 'claude-code' },
+      agentPlatform: 'claude-code',
+      agentCategory: 'coding',
+      notice: null,
+    });
+    const created = await controller.createAgent(
+      ctx as never,
+      { name: 'Coder', labels: { tool: 'claude-code' } } as never,
+    );
+    expect(created.agent).toMatchObject({
+      agent_platform: 'claude-code',
+      agent_category: 'coding',
+    });
+
+    mockUpdateKey.mockResolvedValueOnce({
+      labels: { tool: 'codex' },
+      allowed_labels: {},
+      notice: null,
+      derived: { agent_platform: 'codex', agent_category: 'coding' },
+    });
+    const updated = await controller.updateAgent(ctx as never, 'coder', {
+      labels: { tool: 'codex' },
+    } as never);
+    expect(updated).toMatchObject({
+      labels: { tool: 'codex' },
+      agent_platform: 'codex',
+      agent_category: 'coding',
+    });
   });
 
   it('passes category/platform to updateKey on PATCH', async () => {

@@ -246,6 +246,7 @@ describe('AgentLifecycleService', () => {
         labels: { team: 'data', tool: 'openai-sdk' },
         allowed_labels: { project: ['demo'] },
         notice: null,
+        derived: null,
       });
       expect(mockTransaction).toHaveBeenCalledTimes(1);
       expect(updateQb.set).toHaveBeenCalledWith({ name: 'bot-2', display_name: 'Bot 2' });
@@ -305,8 +306,77 @@ describe('AgentLifecycleService', () => {
         labels: agent.labels,
         allowed_labels: agent.allowed_labels,
         notice: null,
+        derived: null,
       });
       expect(updateQb.execute).not.toHaveBeenCalled();
+    });
+
+    describe('the tool a tool label names (S9-D6)', () => {
+      const plainKey = { ...agent, agent_platform: null, agent_category: null, allowed_labels: {} };
+
+      it('moves the key to a known tool and its category', async () => {
+        lockGetOne.mockResolvedValueOnce(plainKey);
+        const saved = await service.updateKey('tenant-1', 'bot-1', {
+          labels: { tool: 'claude-code' },
+        });
+        expect(saved.derived).toEqual({ agent_platform: 'claude-code', agent_category: 'coding' });
+        expect(saved.labels).toEqual({ tool: 'claude-code' });
+        expect(updateQb.set).toHaveBeenCalledWith({
+          agent_platform: 'claude-code',
+          agent_category: 'coding',
+          labels: { tool: 'claude-code' },
+        });
+      });
+
+      it('keeps a category the request sets', async () => {
+        lockGetOne.mockResolvedValueOnce(plainKey);
+        const saved = await service.updateKey('tenant-1', 'bot-1', {
+          agent_category: 'personal',
+          labels: { tool: 'other' },
+        });
+        expect(saved.derived).toEqual({ agent_platform: 'other', agent_category: 'personal' });
+        expect(updateQb.set).toHaveBeenCalledWith({
+          agent_category: 'personal',
+          agent_platform: 'other',
+          labels: { tool: 'other' },
+        });
+      });
+
+      it('leaves the tool alone for an unknown value, which is only a label', async () => {
+        lockGetOne.mockResolvedValueOnce(plainKey);
+        const saved = await service.updateKey('tenant-1', 'bot-1', { labels: { tool: 'cursor' } });
+        expect(saved.derived).toBeNull();
+        expect(updateQb.set).toHaveBeenCalledWith({ labels: { tool: 'cursor' } });
+      });
+
+      it('leaves the tool alone when the label is removed or already matches', async () => {
+        lockGetOne.mockResolvedValueOnce({ ...plainKey, agent_platform: 'codex' });
+        const removed = await service.updateKey('tenant-1', 'bot-1', { labels: { team: 'a' } });
+        expect(removed.derived).toBeNull();
+        lockGetOne.mockResolvedValueOnce({ ...plainKey, agent_platform: 'codex' });
+        const same = await service.updateKey('tenant-1', 'bot-1', { labels: { tool: 'codex' } });
+        expect(same.derived).toBeNull();
+      });
+
+      it('lets an explicit agent_platform win over the tool label sent with it', async () => {
+        lockGetOne.mockResolvedValueOnce(plainKey);
+        const saved = await service.updateKey('tenant-1', 'bot-1', {
+          agent_platform: 'hermes',
+          labels: { tool: 'codex' },
+        });
+        expect(saved.derived).toBeNull();
+        expect(saved.labels).toEqual({ tool: 'codex' });
+        expect(updateQb.set).toHaveBeenCalledWith({
+          agent_platform: 'hermes',
+          labels: { tool: 'codex' },
+        });
+      });
+
+      it('derives nothing when only the restriction map is sent', async () => {
+        lockGetOne.mockResolvedValueOnce({ ...plainKey, labels: { tool: 'codex' } });
+        const saved = await service.updateKey('tenant-1', 'bot-1', { allowed_labels: {} });
+        expect(saved.derived).toBeNull();
+      });
     });
 
     describe('the tool label (C11)', () => {
@@ -373,7 +443,7 @@ describe('AgentLifecycleService', () => {
             agent_category: 'personal',
             agent_platform: 'hermes',
           });
-          expect(saved).toEqual({ labels: tenLabels, allowed_labels: {}, notice });
+          expect(saved).toEqual({ labels: tenLabels, allowed_labels: {}, notice, derived: null });
           expect(updateQb.set).toHaveBeenCalledWith({
             agent_category: 'personal',
             agent_platform: 'hermes',

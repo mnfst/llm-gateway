@@ -166,8 +166,8 @@ export class AgentsController {
         id: result.agentId,
         name: slug,
         display_name: displayName,
-        agent_category: body.agent_category ?? null,
-        agent_platform: body.agent_platform ?? null,
+        agent_category: result.agentCategory,
+        agent_platform: result.agentPlatform,
         labels: result.labels,
       },
       apiKey: result.apiKey,
@@ -345,6 +345,8 @@ export class AgentsController {
         result['allowed_labels'] = saved.allowed_labels;
       }
       if (saved.notice) result['notice'] = saved.notice;
+      // A tool label naming a known tool moved the key's tool (S9-D6).
+      if (saved.derived) Object.assign(result, saved.derived);
     }
 
     await this.invalidateAgentListCache(ctx.tenantId);

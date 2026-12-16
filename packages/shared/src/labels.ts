@@ -15,7 +15,8 @@ export const MAX_LABELS_PER_KEY = 10;
 export const MAX_LABELS_PER_HEADER = 10;
 /** GET /api/v1/labels lists at most this many values per name, most recently seen first (LEAD-D8). */
 export const MAX_LISTED_LABEL_VALUES = 100;
-export const SUGGESTED_LABEL_NAMES = ['user', 'project', 'client', 'team'] as const;
+/** Offered first by every label name field. `tool` is the key's tool (S9-D6). */
+export const SUGGESTED_LABEL_NAMES = ['tool', 'user', 'project', 'client', 'team'] as const;
 export const LABELS_HEADER = 'x-manifest-labels';
 /**
  * Names refused whatever the surface (LEAD-D9): they collide with JavaScript

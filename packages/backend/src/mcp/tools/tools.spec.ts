@@ -297,12 +297,15 @@ describe('MCP tools', () => {
         agentId: 'agent-1',
         apiKey: 'k',
         labels: { team: 'growth' },
+        agentPlatform: 'codex',
+        agentCategory: 'coding',
         notice,
       });
       (deps.lifecycle.updateKey as jest.Mock).mockResolvedValueOnce({
         labels: { team: 'growth' },
         allowed_labels: {},
         notice,
+        derived: null,
       });
       const tools = registerAll(deps);
       const created = await call(tools, 'manifest_agent_create', {
@@ -315,6 +318,44 @@ describe('MCP tools', () => {
         agent_platform: 'codex',
       });
       expect(updated.data).toEqual({ updated: 'demo', notice });
+    });
+
+    it('reports the tool a tool label gave the key (S9-D6)', async () => {
+      const deps = makeDeps();
+      (deps.apiKeys.onboardAgent as jest.Mock).mockResolvedValueOnce({
+        tenantId: TENANT,
+        agentId: 'agent-1',
+        apiKey: 'k',
+        labels: { tool: 'claude-code' },
+        agentPlatform: 'claude-code',
+        agentCategory: 'coding',
+        notice: null,
+      });
+      (deps.lifecycle.updateKey as jest.Mock).mockResolvedValueOnce({
+        labels: { tool: 'codex' },
+        allowed_labels: {},
+        notice: null,
+        derived: { agent_platform: 'codex', agent_category: 'coding' },
+      });
+      const tools = registerAll(deps);
+      const created = await call(tools, 'manifest_agent_create', {
+        name: 'Coder',
+        labels: { tool: 'claude-code' },
+      });
+      expect(created.data).toMatchObject({
+        agent: { agent_platform: 'claude-code', agent_category: 'coding' },
+      });
+      const updated = await call(tools, 'manifest_agent_update', {
+        agent: 'coder',
+        labels: { tool: 'codex' },
+      });
+      expect(updated.data).toEqual({
+        updated: 'coder',
+        labels: { tool: 'codex' },
+        allowed_labels: {},
+        agent_platform: 'codex',
+        agent_category: 'coding',
+      });
     });
 
     it('rejects a reserved name and an empty slug', async () => {

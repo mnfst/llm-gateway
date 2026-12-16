@@ -404,6 +404,53 @@ describe('ApiKeyGeneratorService', () => {
       expect(result.labels).toEqual({ tool: 'my-cli' });
     });
 
+    describe('the tool a tool label names (S9-D6)', () => {
+      it('gives the key a known tool and its category', async () => {
+        mockTenantFindOne.mockResolvedValue(null);
+        const result = await service.onboardAgent({
+          ...defaultParams,
+          labels: { tool: 'claude-code' },
+        });
+        expect(result).toMatchObject({ agentPlatform: 'claude-code', agentCategory: 'coding' });
+        expect(mockAgentInsert).toHaveBeenCalledWith(
+          expect.objectContaining({
+            agent_platform: 'claude-code',
+            agent_category: 'coding',
+            labels: { tool: 'claude-code' },
+          }),
+        );
+      });
+
+      it('keeps a category the caller sent', async () => {
+        mockTenantFindOne.mockResolvedValue(null);
+        const result = await service.onboardAgent({
+          ...defaultParams,
+          agentCategory: 'personal',
+          labels: { tool: 'other' },
+        });
+        expect(result).toMatchObject({ agentPlatform: 'other', agentCategory: 'personal' });
+      });
+
+      it('leaves an unknown value as a label only', async () => {
+        mockTenantFindOne.mockResolvedValue(null);
+        const result = await service.onboardAgent({ ...defaultParams, labels: { tool: 'cursor' } });
+        expect(result).toMatchObject({ agentPlatform: null, agentCategory: null });
+        expect(mockAgentInsert).toHaveBeenCalledWith(
+          expect.objectContaining({ agent_platform: null, agent_category: null }),
+        );
+      });
+
+      it('lets an explicit agent_platform win over the tool label', async () => {
+        mockTenantFindOne.mockResolvedValue(null);
+        const result = await service.onboardAgent({
+          ...defaultParams,
+          agentPlatform: 'hermes',
+          labels: { tool: 'codex' },
+        });
+        expect(result).toMatchObject({ agentPlatform: 'hermes', labels: { tool: 'codex' } });
+      });
+    });
+
     // LEAD-D22 replaces the former 400 "would hold 11 labels": the key keeps
     // its tool and skips the label, as migration 1803700000000 does.
     it('keeps the tool and skips its label on a key that already holds 10 labels', async () => {

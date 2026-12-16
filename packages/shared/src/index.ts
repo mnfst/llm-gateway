@@ -14,6 +14,7 @@ export {
   applyToolLabel,
   toolLabelSkippedNotice,
   categoryForPlatform,
+  platformFromToolLabel,
 } from './agent-type';
 export type { AgentCategory, AgentPlatform, ApiSurface } from './agent-type';
 export {

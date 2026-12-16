@@ -196,8 +196,8 @@ export function registerAgentTools(
               id: created.agentId,
               name: slug,
               display_name: name.trim(),
-              agent_category: agent_category ?? null,
-              agent_platform: agent_platform ?? null,
+              agent_category: created.agentCategory,
+              agent_platform: created.agentPlatform,
               labels: created.labels,
             },
             apiKey: created.apiKey,
@@ -258,6 +258,7 @@ export function registerAgentTools(
               output['allowed_labels'] = saved.allowed_labels;
             }
             if (saved.notice) output['notice'] = saved.notice;
+            if (saved.derived) Object.assign(output, saved.derived);
           }
           await invalidate(operator.tenantId);
           deps.eventBus.emit(operator.tenantId, 'agent', operator.userId);

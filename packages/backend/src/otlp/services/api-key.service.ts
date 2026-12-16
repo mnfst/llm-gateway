@@ -1,5 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { applyToolLabel, trimLabelValues, type Labels } from 'manifest-shared';
+import {
+  applyToolLabel,
+  categoryForPlatform,
+  platformFromToolLabel,
+  trimLabelValues,
+  type Labels,
+} from 'manifest-shared';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { randomBytes } from 'crypto';
@@ -64,6 +70,9 @@ export class ApiKeyGeneratorService {
     agentId: string;
     apiKey: string;
     labels: Labels;
+    /** The key's tool: the one sent, or the one its tool label names (S9-D6). */
+    agentPlatform: string | null;
+    agentCategory: string | null;
     /** Set when the tool label was skipped because the key is full (LEAD-D22). */
     notice: string | null;
   }> {
@@ -77,6 +86,12 @@ export class ApiKeyGeneratorService {
       trimLabelValues(params.labels ?? {}),
       params.agentPlatform,
     );
+    // The other direction (S9-D6): a key created with tool: <known platform>
+    // and no tool of its own gets that tool. A request that sends its tool
+    // wrote the label above and derives nothing, so the two never fight.
+    const derived = params.agentPlatform ? null : platformFromToolLabel(labels);
+    const agentPlatform = params.agentPlatform ?? derived;
+    const agentCategory = params.agentCategory ?? (derived ? categoryForPlatform(derived) : null);
     const countError = keyLabelsError(params.agentName, labels, {});
     if (countError) throw new BadRequestException(countError);
     const rawKey = this.generateKey();
@@ -114,8 +129,8 @@ export class ApiKeyGeneratorService {
         name: params.agentName,
         display_name: params.displayName ?? null,
         description: params.agentDescription ?? null,
-        agent_category: params.agentCategory ?? null,
-        agent_platform: params.agentPlatform ?? null,
+        agent_category: agentCategory,
+        agent_platform: agentPlatform,
         // Only set when the caller made an explicit choice. Leaving them out lets
         // the column default / NULL-inherit path apply (Autofix mode default,
         // recording ON for new agents).
@@ -138,7 +153,7 @@ export class ApiKeyGeneratorService {
         is_active: true,
       });
 
-      return { tenantId, agentId, apiKey: rawKey, labels, notice };
+      return { tenantId, agentId, apiKey: rawKey, labels, agentPlatform, agentCategory, notice };
     };
     return outerManager ? run(outerManager) : this.dataSource.transaction(run);
   }

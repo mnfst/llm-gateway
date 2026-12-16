@@ -161,6 +161,18 @@ export function applyToolLabel(
 }
 
 /**
+ * The tool a key's labels name (S9-D6): the value of tool: when it is a known
+ * platform id, else null. An unknown value is only a label.
+ */
+export function platformFromToolLabel(
+  labels: Readonly<Record<string, string>> | null | undefined,
+): AgentPlatform | null {
+  if (!labels || !Object.hasOwn(labels, TOOL_LABEL_NAME)) return null;
+  const value = labels[TOOL_LABEL_NAME];
+  return value && AGENT_PLATFORM_SET.has(value) ? (value as AgentPlatform) : null;
+}
+
+/**
  * The category a tool belongs to, for keys that pick a tool without a
  * category: the first category that lists it. cURL sits in no category list
  * and is a toolkit, so it reads as an app SDK. Unknown values return null.

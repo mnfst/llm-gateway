@@ -36,7 +36,7 @@ describe('label constants', () => {
     expect(LABEL_VALUE_MAX_LENGTH).toBe(100);
     expect(MAX_LABELS_PER_KEY).toBe(10);
     expect(MAX_LABELS_PER_HEADER).toBe(10);
-    expect(SUGGESTED_LABEL_NAMES).toEqual(['user', 'project', 'client', 'team']);
+    expect(SUGGESTED_LABEL_NAMES).toEqual(['tool', 'user', 'project', 'client', 'team']);
     expect(LABELS_HEADER).toBe('x-manifest-labels');
   });
 
@@ -398,7 +398,9 @@ describe('validateLabelFilters', () => {
 
   it('names a bad value', () => {
     expect(validateLabelFilters({ team: '' })).toBe('The value of "team" is empty.');
-    expect(validateLabelFilters({ team: ['a', 'b'] })).toBe('The value of "team" must be a string.');
+    expect(validateLabelFilters({ team: ['a', 'b'] })).toBe(
+      'The value of "team" must be a string.',
+    );
     expect(validateLabelFilters({ team: 'a\nb' })).toBe(
       'The value of "team" contains a control character.',
     );

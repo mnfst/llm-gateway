@@ -4,6 +4,7 @@ import LabelEditor, { type LabelEditorState } from '../components/LabelEditor.js
 import { LabelChips } from '../components/LabelChip.jsx';
 import { updateAgent } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
+import { setAgentPlatform } from '../services/agent-platform-store.js';
 
 /** Same pairs, whatever their order. */
 export function sameLabels(a: Labels, b: Labels): boolean {
@@ -42,6 +43,10 @@ const SettingsLabelsSection: Component<Props> = (props) => {
     try {
       const result = await updateAgent(agentName, { labels: state().labels });
       setSaved((result?.['labels'] as Labels | undefined) ?? state().labels);
+      // A tool label naming a known tool moved the key's tool (S9-D6).
+      if (typeof result?.['agent_platform'] === 'string') {
+        setAgentPlatform(result['agent_platform'], result['agent_category'] as string | null);
+      }
       toast.success('Labels saved');
       props.onSaved();
     } catch {

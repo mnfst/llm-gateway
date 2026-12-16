@@ -2,41 +2,33 @@ import {
   createEffect,
   createResource,
   createSignal,
+  on,
   onCleanup,
   Show,
   type Component,
 } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
-import AgentTypeSelect from './AgentTypeSelect.jsx';
 import LabelEditor, { type LabelEditorState } from './LabelEditor.jsx';
 import { createAgent } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
 import { markAgentCreated } from '../services/recent-agents.js';
 import { checkIsSelfHosted } from '../services/setup-status.js';
 import { refreshAgents } from '../services/sse.js';
-import {
-  PLATFORM_LABELS,
-  TOOL_LABEL_NAME,
-  applyToolLabel,
-  type AgentCategory,
-  type AgentPlatform,
-} from 'manifest-shared';
+import { PLATFORM_LABELS, platformFromToolLabel } from 'manifest-shared';
 
 /**
  * "New key" modal extracted from Workspace so it can be reused by other
  * onboarding surfaces (e.g. an empty-state CTA or a deep-link).
  *
- * A key needs a name; its labels and its tool are optional and sit under a
- * closed "More options" disclosure, so a name and Enter create it. Picking a tool
- * adds the label tool: <platform> and, when the name is empty, names the key
- * after the tool. After creation the browser opens the key's page, whose
- * Connect a tool block shows the address and the secret.
+ * A key needs a name, so a name and Enter create it. Its labels are optional,
+ * and its tool is one of them (S9-D6): the label tool: <platform> gives the key
+ * that tool on the server, and names an unnamed key after the tool. After
+ * creation the browser opens the key's page, whose Connect a tool block shows
+ * the address and the secret.
  */
 const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props) => {
   const navigate = useNavigate();
   const [name, setName] = createSignal('');
-  const [category, setCategory] = createSignal<AgentCategory | null>(null);
-  const [platform, setPlatform] = createSignal<AgentPlatform | null>(null);
   const [creating, setCreating] = createSignal(false);
   // Both default ON — explicit so create always sends a choice rather than
   // relying on the server-side inherit path (which is OFF for Autofix on
@@ -46,11 +38,6 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
   // A new key starts with no label. The editor reports its labels and whether
   // every row is valid; an invalid row keeps Create disabled.
   const [labelState, setLabelState] = createSignal<LabelEditorState>({ labels: {}, valid: true });
-  // The tool and the labels sit in a "More options" panel, closed by default:
-  // a name alone creates the key. An invalid label row keeps the panel open,
-  // because it is what keeps Create disabled.
-  const [moreOpen, setMoreOpen] = createSignal(false);
-  const moreVisible = () => moreOpen() || !labelState().valid;
   // Where the logs live depends on the deployment: self-hosted keeps them in
   // the operator's own database, cloud in the Manifest workspace.
   const [selfHosted] = createResource(checkIsSelfHosted);
@@ -90,20 +77,23 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
     resetForm();
   };
 
-  // Picking a tool names an unnamed key after it, and renames a key still
-  // named after the previous pick.
-  const handlePlatformChange = (next: AgentPlatform) => {
-    const previous = platform();
-    const current = name().trim();
-    if (!current || (previous && current === PLATFORM_LABELS[previous])) {
-      setName(PLATFORM_LABELS[next]);
-    }
-    setPlatform(next);
-  };
-  // A key that already holds 10 labels keeps its tool without the label
-  // tool: <platform> (LEAD-D22), and the hint says so before the create.
-  const toolLabel = () => applyToolLabel(labelState().labels, platform());
-  const keyLabels = () => toolLabel().labels;
+  // A tool label naming a known tool names an unnamed key after the tool, and
+  // renames a key still named after the previous tool. It tracks the tool
+  // only, so clearing the name by hand does not fill it again.
+  let namedAfterTool: string | null = null;
+  createEffect(
+    on(
+      () => platformFromToolLabel(labelState().labels),
+      (tool) => {
+        if (!tool) return;
+        const current = name().trim();
+        if (current && current !== namedAfterTool) return;
+        namedAfterTool = PLATFORM_LABELS[tool];
+        setName(namedAfterTool);
+      },
+      { defer: true },
+    ),
+  );
 
   /**
    * @param token attempt id from {@link beginAttempt}, re-checked after every await.
@@ -114,13 +104,13 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
     if (!agentName) return;
     setCreating(true);
     try {
+      // The server gives the key the tool its tool label names (S9-D6).
+      const labels = labelState().labels;
       const result = await createAgent({
         name: agentName,
-        ...(category() ? { agent_category: category()! } : {}),
-        ...(platform() ? { agent_platform: platform()! } : {}),
         autofix_enabled: autofixChoice,
         record_messages: recordingEnabled(),
-        ...(Object.keys(keyLabels()).length > 0 ? { labels: keyLabels() } : {}),
+        ...(Object.keys(labels).length > 0 ? { labels } : {}),
       });
       // Local creates do not wait for the asynchronous server-sent event. This
       // immediately reruns the sidebar's key-list resource with fresh data.
@@ -156,12 +146,10 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
 
   const resetForm = () => {
     setName('');
-    setCategory(null);
-    setPlatform(null);
+    namedAfterTool = null;
     setAutofixEnabled(true);
     setRecordingEnabled(true);
     setLabelState({ labels: {}, valid: true });
-    setMoreOpen(false);
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
@@ -206,61 +194,12 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
             disabled={creating()}
           />
 
-          <div class="add-agent-more">
-            <button
-              type="button"
-              class="add-agent-more__toggle"
-              aria-expanded={moreVisible()}
-              aria-controls="add-agent-more-panel"
-              onClick={() => setMoreOpen(!moreVisible())}
-            >
-              <svg
-                class="add-agent-more__chevron"
-                classList={{ 'add-agent-more__chevron--open': moreVisible() }}
-                xmlns="http://www.w3.org/2000/svg"
-                width="10"
-                height="10"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path d="m18.57 11.18-10-7c-.3-.21-.7-.24-1.04-.07-.33.17-.54.51-.54.89v14c0 .37.21.71.54.89.15.08.3.11.46.11.2 0 .4-.06.57-.18l10-7a.997.997 0 0 0 0-1.64Z" />
-              </svg>
-              More options
-            </button>
-            {/* The panel stays mounted while closed, so a tool or labels picked
-                before closing it are still sent. */}
-            <div id="add-agent-more-panel" class="add-agent-more__panel" hidden={!moreVisible()}>
-              <div class="modal-card__field-label">Tool (optional)</div>
-              <p class="label-editor__hint">You can also pick it later on the key&apos;s page.</p>
-              <div class="agent-type-select-row">
-                <AgentTypeSelect
-                  category={category()}
-                  platform={platform()}
-                  onCategoryChange={setCategory}
-                  onPlatformChange={handlePlatformChange}
-                  disabled={creating()}
-                />
-              </div>
-
-              <div class="add-agent-labels">
-                <div class="modal-card__field-label">Labels</div>
-                <p class="label-editor__hint">
-                  Optional. Group and filter spend by project, client, team or user.
-                </p>
-                <LabelEditor
-                  idPrefix="new-key-labels"
-                  onChange={setLabelState}
-                  disabled={creating()}
-                />
-                <Show when={platform() && !Object.hasOwn(labelState().labels, TOOL_LABEL_NAME)}>
-                  <p class="label-editor__hint" data-testid="new-key-tool-label">
-                    {toolLabel().notice ??
-                      `The key also gets the label ${TOOL_LABEL_NAME}: ${platform()}.`}
-                  </p>
-                </Show>
-              </div>
-            </div>
+          <div class="add-agent-labels">
+            <div class="modal-card__field-label">Labels</div>
+            <p class="label-editor__hint">
+              Optional. Group and filter spend by tool, project, client, team or user.
+            </p>
+            <LabelEditor idPrefix="new-key-labels" onChange={setLabelState} disabled={creating()} />
           </div>
 
           <div class="add-agent-toggles">

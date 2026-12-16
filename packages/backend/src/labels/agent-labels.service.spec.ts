@@ -6,6 +6,7 @@ type AgentRow = {
   name: string;
   labels: Record<string, string> | null;
   allowed_labels: Record<string, string[]> | null;
+  agent_platform?: string | null;
 };
 
 function setup(agents: AgentRow[]) {
@@ -66,6 +67,25 @@ describe('AgentLabelsService.bulkUpdate', () => {
     ]);
     expect((updates[0]!.set as { updated_at: () => string }).updated_at()).toBe('NOW()');
     expect(tenantLabels.upsert).toHaveBeenCalledWith('t1', { project: 'x' }, manager);
+  });
+
+  it('moves each key to a known tool the batch sets, unless it already has it (S9-D6)', async () => {
+    const { service, updates } = setup([bulkA, { ...bulkB, agent_platform: 'codex' }]);
+    await service.bulkUpdate('t1', { agents: ['bulk-a', 'bulk-b'], set: { tool: 'codex' } });
+    expect(updates[0]!.set).toMatchObject({
+      labels: { team: 'x', tool: 'codex' },
+      agent_platform: 'codex',
+      agent_category: 'coding',
+    });
+    expect(updates[1]!.set).not.toHaveProperty('agent_platform');
+  });
+
+  it('leaves the tool alone for an unknown value or a removed tool label', async () => {
+    const { service, updates } = setup([{ ...bulkA, labels: { tool: 'codex' } }]);
+    await service.bulkUpdate('t1', { agents: ['bulk-a'], set: { tool: 'cursor' } });
+    await service.bulkUpdate('t1', { agents: ['bulk-a'], unset: ['tool'] });
+    await service.bulkUpdate('t1', { agents: ['bulk-a'], set: { team: 'y' } });
+    for (const update of updates) expect(update.set).not.toHaveProperty('agent_platform');
   });
 
   it('unsets names without recording anything', async () => {

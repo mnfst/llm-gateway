@@ -103,15 +103,51 @@ describe('LabelEditor', () => {
     expect(last()).toEqual({ labels: { project: 'Acme Corp' }, valid: true });
   });
 
-  it('suggests user, project, client and team first, then the names in use, once each', async () => {
+  it('suggests tool, user, project, client and team first, then the names in use, once each', async () => {
     const { container, addButton } = renderEditor();
     fireEvent.click(addButton());
     await waitFor(() => expect(mockGetLabels).toHaveBeenCalled());
     const name = nameInputs(container)[0]!;
     fireEvent.focus(name);
     await waitFor(() =>
-      expect(optionLabels(container)).toEqual(['user', 'project', 'client', 'team', 'env']),
+      expect(optionLabels(container)).toEqual(['tool', 'user', 'project', 'client', 'team', 'env']),
     );
+  });
+
+  it('turns the value of a tool row into the tool list, and stores the platform id', async () => {
+    const { container, addButton, last } = renderEditor();
+    fireEvent.click(addButton());
+    fireEvent.input(nameInputs(container)[0]!, { target: { value: 'tool' } });
+    const value = valueInputs(container)[0]!;
+    expect(value.getAttribute('role')).toBe('combobox');
+    fireEvent.click(value);
+    const claude = Array.from(container.querySelectorAll('[role="option"]')).find(
+      (el) => el.textContent === 'Claude Code',
+    )!;
+    fireEvent.mouseDown(claude);
+    expect(value.value).toBe('Claude Code');
+    expect(last()).toEqual({ labels: { tool: 'claude-code' }, valid: true });
+    fireEvent.blur(value);
+    expect(last()).toEqual({ labels: { tool: 'claude-code' }, valid: true });
+  });
+
+  it('shows the error of a tool value under its field', () => {
+    const { container, last } = renderEditor({ initial: { tool: 'codex' } });
+    const value = valueInputs(container)[0]!;
+    fireEvent.input(value, { target: { value: 'a,b' } });
+    fireEvent.blur(value);
+    expect(container.querySelector('.tool-combo [role="alert"]')!.textContent).toBe(
+      'The value of "tool" contains a comma.',
+    );
+    expect(last().valid).toBe(false);
+  });
+
+  it('starts a tool row from its stored id, and goes back to plain values for other names', () => {
+    const { container } = renderEditor({ initial: { tool: 'codex' } });
+    expect(valueInputs(container)[0]!.value).toBe('Codex');
+    fireEvent.input(nameInputs(container)[0]!, { target: { value: 'team' } });
+    expect(valueInputs(container)[0]!.getAttribute('role')).toBeNull();
+    expect(valueInputs(container)[0]!.value).toBe('codex');
   });
 
   it('suggests the values already used for the name', async () => {
@@ -130,7 +166,7 @@ describe('LabelEditor', () => {
     const name = nameInputs(container)[0]!;
     fireEvent.focus(name);
     await waitFor(() =>
-      expect(optionLabels(container)).toEqual(['user', 'project', 'client', 'team']),
+      expect(optionLabels(container)).toEqual(['tool', 'user', 'project', 'client', 'team']),
     );
   });
 

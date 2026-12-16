@@ -111,24 +111,6 @@ vi.mock('../../src/services/sse.js', () => ({
   refreshAgents: vi.fn(),
 }));
 
-vi.mock('../../src/components/AgentTypeSelect.jsx', () => ({
-  default: (props: any) => (
-    <div
-      data-testid="agent-type-picker"
-      data-category={props.category ?? ''}
-      data-platform={props.platform ?? ''}
-      data-disabled={String(!!props.disabled)}
-    >
-      <button data-testid="pick-category" onClick={() => props.onCategoryChange('personal')}>
-        Pick Category
-      </button>
-      <button data-testid="pick-platform" onClick={() => props.onPlatformChange('openclaw')}>
-        Pick Platform
-      </button>
-    </div>
-  ),
-}));
-
 const mockMarkAgentCreated = vi.fn();
 vi.mock('../../src/services/recent-agents.js', () => ({
   markAgentCreated: (...args: unknown[]) => mockMarkAgentCreated(...args),
@@ -417,40 +399,26 @@ describe('Workspace', () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
-  it('shows AgentTypePicker in create modal', () => {
+  it('shows the Labels field, not a tool picker, in the create modal', () => {
     const { container } = render(() => <Workspace />);
     fireEvent.click(screen.getAllByText('New key')[0]);
-    expect(container.querySelector('[data-testid="agent-type-picker"]')).not.toBeNull();
+    expect(container.querySelector('.add-agent-labels')).not.toBeNull();
+    expect(container.querySelector('.agent-type-select__trigger')).toBeNull();
   });
 
-  it('sets first platform when category changes in create modal', () => {
-    const { container } = render(() => <Workspace />);
-    fireEvent.click(screen.getAllByText('New key')[0]);
-    // First pick a platform
-    fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
-    // Then change category which should set platform to first of new category
-    fireEvent.click(container.querySelector('[data-testid="pick-category"]')!);
-    const picker = container.querySelector('[data-testid="agent-type-picker"]');
-    expect(picker!.getAttribute('data-platform')).toBe('openclaw');
-  });
-
-  it('sends category and platform with createAgent', async () => {
+  it('creates a key from its name, with no tool field', async () => {
     mockCreateAgent.mockResolvedValue({ agent: { name: 'typed-agent' }, apiKey: 'k' });
     const { container } = render(() => <Workspace />);
     fireEvent.click(screen.getAllByText('New key')[0]);
     const input = container.querySelector('.modal-card__input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'typed-agent' } });
-    fireEvent.click(container.querySelector('[data-testid="pick-category"]')!);
-    fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
     fireEvent.click(screen.getByText('Create'));
     await vi.waitFor(() => {
-      expect(mockCreateAgent).toHaveBeenCalledWith(
-        expect.objectContaining({
-          name: 'typed-agent',
-          agent_category: 'personal',
-          agent_platform: 'openclaw',
-        }),
-      );
+      expect(mockCreateAgent).toHaveBeenCalledWith({
+        name: 'typed-agent',
+        autofix_enabled: true,
+        record_messages: true,
+      });
     });
     // New agents land on the Routing tab (they inherit all providers + routes).
     // Navigation happens after the async providers lookup, so wait for it.
@@ -557,7 +525,7 @@ describe('Workspace', () => {
     });
   });
 
-  it('disables picker during creation', async () => {
+  it('disables the name field during creation', async () => {
     let resolveCreate: (v: any) => void;
     mockCreateAgent.mockReturnValue(
       new Promise((r) => {
@@ -569,10 +537,7 @@ describe('Workspace', () => {
     const input = container.querySelector('.modal-card__input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'test' } });
     fireEvent.click(screen.getByText('Create'));
-    await vi.waitFor(() => {
-      const picker = container.querySelector('[data-testid="agent-type-picker"]');
-      expect(picker!.getAttribute('data-disabled')).toBe('true');
-    });
+    await vi.waitFor(() => expect(input.disabled).toBe(true));
     resolveCreate!({ agent: { name: 'test' }, apiKey: 'k' });
   });
 

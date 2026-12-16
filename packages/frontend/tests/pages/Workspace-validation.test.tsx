@@ -79,24 +79,6 @@ vi.mock('../../src/services/sse.js', () => ({
   refreshAgents: vi.fn(),
 }));
 
-vi.mock('../../src/components/AgentTypeSelect.jsx', () => ({
-  default: (props: any) => (
-    <div
-      data-testid="agent-type-picker"
-      data-category={props.category ?? ''}
-      data-platform={props.platform ?? ''}
-      data-disabled={String(!!props.disabled)}
-    >
-      <button data-testid="pick-app" onClick={() => props.onCategoryChange('app')}>
-        App
-      </button>
-      <button data-testid="pick-langchain" onClick={() => props.onPlatformChange('langchain')}>
-        LC
-      </button>
-    </div>
-  ),
-}));
-
 const mockMarkAgentCreated = vi.fn();
 vi.mock('../../src/services/recent-agents.js', () => ({
   markAgentCreated: (...args: unknown[]) => mockMarkAgentCreated(...args),
@@ -270,29 +252,7 @@ describe('Workspace AddAgentModal - exact createAgent payload', () => {
     });
     // Strict: nothing else was sneaked in (e.g. recordMessages, displayName).
     const call = mockCreateAgent.mock.calls[0][0] as Record<string, unknown>;
-    expect(Object.keys(call).sort()).toEqual([
-      'autofix_enabled',
-      'name',
-      'record_messages',
-    ]);
-  });
-
-  it('includes the user-selected category and platform in the payload', async () => {
-    const { container, input, createBtn } = openModal();
-    fireEvent.click(container.querySelector('[data-testid="pick-app"]')!);
-    fireEvent.click(container.querySelector('[data-testid="pick-langchain"]')!);
-    fireEvent.input(input, { target: { value: 'my-langchain-agent' } });
-    fireEvent.click(createBtn);
-    await vi.waitFor(() => {
-      expect(mockCreateAgent).toHaveBeenCalledWith({
-        name: 'my-langchain-agent',
-        agent_category: 'app',
-        agent_platform: 'langchain',
-        autofix_enabled: true,
-        record_messages: true,
-        labels: { tool: 'langchain' },
-      });
-    });
+    expect(Object.keys(call).sort()).toEqual(['autofix_enabled', 'name', 'record_messages']);
   });
 
   it('navigates to the slug returned by the server, not the typed name', async () => {
@@ -314,10 +274,9 @@ describe('Workspace AddAgentModal - exact createAgent payload', () => {
     fireEvent.input(input, { target: { value: 'Fallback Agent' } });
     fireEvent.click(createBtn);
     await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith(
-        `/keys/${encodeURIComponent('Fallback Agent')}`,
-        { state: { newApiKey: 'k' } },
-      );
+      expect(mockNavigate).toHaveBeenCalledWith(`/keys/${encodeURIComponent('Fallback Agent')}`, {
+        state: { newApiKey: 'k' },
+      });
     });
     expect(mockMarkAgentCreated).toHaveBeenCalledWith('Fallback Agent');
   });

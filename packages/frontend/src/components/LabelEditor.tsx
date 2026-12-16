@@ -10,11 +10,13 @@ import {
 import {
   MAX_LABELS_PER_KEY,
   SUGGESTED_LABEL_NAMES,
+  TOOL_LABEL_NAME,
   validateLabelName,
   validateLabelValue,
   type Labels,
 } from 'manifest-shared';
 import HeaderComboBox, { type HeaderSuggestion } from './HeaderComboBox.jsx';
+import ToolComboBox from './ToolComboBox.jsx';
 import { getLabels, type LabelSummary } from '../services/api.js';
 import '../styles/routing-header-tiers.css';
 import '../styles/labels.css';
@@ -135,8 +137,9 @@ interface Props {
 
 /**
  * Name and value rows for a key's labels. The name turns lowercase as the user
- * types and suggests user, project, client and team, then the names already in
- * use; the value suggests the values already used for that name.
+ * types and suggests tool, user, project, client and team, then the names
+ * already in use. The value of a tool row lists the known tools (S9-D6); any
+ * other value suggests the values already used for that name.
  */
 const LabelEditor: Component<Props> = (props) => {
   const startRows = (): LabelRow[] => {
@@ -181,19 +184,36 @@ const LabelEditor: Component<Props> = (props) => {
               />
             </div>
             <div class="label-editor__field">
-              <HeaderComboBox
-                id={`${prefix()}-value-${index}`}
-                ariaLabel="Label value"
-                value={row().value}
-                onInput={(value) => updateRow(index, { value })}
-                onBlur={() => updateRow(index, { valueTouched: true })}
-                suggestions={suggestions.values(row().name)}
-                placeholder="value"
-                invalid={errors()[index]?.value != null}
-                errorMessage={errors()[index]?.value ?? undefined}
-                disabled={props.disabled}
-                freeForm={false}
-              />
+              <Show
+                when={row().name.trim() === TOOL_LABEL_NAME}
+                fallback={
+                  <HeaderComboBox
+                    id={`${prefix()}-value-${index}`}
+                    ariaLabel="Label value"
+                    value={row().value}
+                    onInput={(value) => updateRow(index, { value })}
+                    onBlur={() => updateRow(index, { valueTouched: true })}
+                    suggestions={suggestions.values(row().name)}
+                    placeholder="value"
+                    invalid={errors()[index]?.value != null}
+                    errorMessage={errors()[index]?.value ?? undefined}
+                    disabled={props.disabled}
+                    freeForm={false}
+                  />
+                }
+              >
+                <ToolComboBox
+                  id={`${prefix()}-value-${index}`}
+                  ariaLabel="Label value"
+                  value={row().value}
+                  onInput={(value) => updateRow(index, { value })}
+                  onBlur={() => updateRow(index, { valueTouched: true })}
+                  placeholder="Pick a tool"
+                  invalid={errors()[index]?.value != null}
+                  errorMessage={errors()[index]?.value ?? undefined}
+                  disabled={props.disabled}
+                />
+              </Show>
             </div>
             <Show when={!props.single}>
               <button

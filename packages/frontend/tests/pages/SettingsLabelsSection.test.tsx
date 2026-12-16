@@ -15,6 +15,11 @@ vi.mock('../../src/services/toast-store.js', () => ({
 }));
 
 import SettingsLabelsSection, { sameLabels } from '../../src/pages/SettingsLabelsSection';
+import {
+  agentPlatform,
+  agentCategory,
+  setAgentPlatform,
+} from '../../src/services/agent-platform-store';
 
 const valueInputs = () =>
   Array.from(document.querySelectorAll('input[aria-label="Label value"]')) as HTMLInputElement[];
@@ -103,6 +108,22 @@ describe('SettingsLabelsSection', () => {
       expect(mockUpdateAgent).toHaveBeenCalledWith('labelled', { labels: { team: 'data' } }),
     );
     await waitFor(() => expect(saveButton().disabled).toBe(true));
+  });
+
+  it("moves the page's tool when a tool label gave the key one (S9-D6)", async () => {
+    setAgentPlatform(null, null);
+    mockUpdateAgent.mockResolvedValue({
+      labels: { tool: 'codex' },
+      agent_platform: 'codex',
+      agent_category: 'coding',
+    });
+    renderSection({ tool: 'openclaw' });
+    const value = valueInputs()[0]!;
+    fireEvent.input(value, { target: { value: 'codex' } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(agentPlatform()).toBe('codex'));
+    expect(agentCategory()).toBe('coding');
+    expect(mockUpdateAgent).toHaveBeenCalledWith('labelled', { labels: { tool: 'codex' } });
   });
 
   it('keeps the form when the save fails', async () => {

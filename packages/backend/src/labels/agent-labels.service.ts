@@ -1,6 +1,12 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { trimLabelValues, type Labels } from 'manifest-shared';
+import {
+  TOOL_LABEL_NAME,
+  categoryForPlatform,
+  platformFromToolLabel,
+  trimLabelValues,
+  type Labels,
+} from 'manifest-shared';
 import { Agent } from '../entities/agent.entity';
 import { TenantLabelsService } from './tenant-labels.service';
 import { applyLabelChanges, keyLabelsError } from './key-labels';
@@ -68,19 +74,27 @@ export class AgentLabelsService {
         );
       }
 
+      const setsTool = !!set && Object.hasOwn(set, TOOL_LABEL_NAME);
       const updates = agents.map((agent) => {
         const before = agent.labels ?? {};
         const labels = applyLabelChanges(before, set, unset);
         const error = keyLabelsError(agent.name, labels, agent.allowed_labels ?? {});
         if (error) throw new BadRequestException(error);
-        return { id: agent.id, labels, changed: !sameLabels(before, labels) };
+        // A batch that sets tool: <known platform> moves each key's tool to
+        // it, as a label write on one key does (S9-D6).
+        const platform = setsTool ? platformFromToolLabel(labels) : null;
+        const tool =
+          platform && platform !== agent.agent_platform
+            ? { agent_platform: platform, agent_category: categoryForPlatform(platform) }
+            : {};
+        return { id: agent.id, labels, tool, changed: !sameLabels(before, labels) };
       });
 
-      for (const { id, labels } of updates) {
+      for (const { id, labels, tool } of updates) {
         await manager
           .createQueryBuilder()
           .update(Agent)
-          .set({ labels, updated_at: () => 'NOW()' })
+          .set({ labels, ...tool, updated_at: () => 'NOW()' })
           .where('id = :id', { id })
           .execute();
       }

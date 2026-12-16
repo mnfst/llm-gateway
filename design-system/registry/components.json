@@ -388,18 +388,6 @@
         "modals.css"
       ]
     },
-    "add-agent-more": {
-      "classes": [
-        "add-agent-more",
-        "add-agent-more__chevron",
-        "add-agent-more__chevron--open",
-        "add-agent-more__panel",
-        "add-agent-more__toggle"
-      ],
-      "files": [
-        "modals.css"
-      ]
-    },
     "add-agent-toggles": {
       "classes": [
         "add-agent-toggles",
@@ -489,29 +477,12 @@
     },
     "agent-type-select": {
       "classes": [
-        "agent-type-select",
-        "agent-type-select__caret",
-        "agent-type-select__column",
         "agent-type-select__dropdown",
-        "agent-type-select__dropdown--inline",
         "agent-type-select__group-label",
-        "agent-type-select__groups",
         "agent-type-select__option",
+        "agent-type-select__option--active",
         "agent-type-select__option--selected",
-        "agent-type-select__option-icon",
-        "agent-type-select__trigger",
-        "agent-type-select__trigger--open",
-        "agent-type-select__trigger-icon",
-        "agent-type-select__trigger-label"
-      ],
-      "files": [
-        "agent-type-select.css",
-        "modals.css"
-      ]
-    },
-    "agent-type-select-row": {
-      "classes": [
-        "agent-type-select-row"
+        "agent-type-select__option-icon"
       ],
       "files": [
         "agent-type-select.css"
@@ -4121,6 +4092,20 @@
         "data.css"
       ]
     },
+    "tool-combo": {
+      "classes": [
+        "tool-combo",
+        "tool-combo__chevron",
+        "tool-combo__free",
+        "tool-combo__icon",
+        "tool-combo__input",
+        "tool-combo__input--icon",
+        "tool-combo__menu"
+      ],
+      "files": [
+        "agent-type-select.css"
+      ]
+    },
     "toolkit-api-toggle": {
       "classes": [
         "toolkit-api-toggle",
@@ -5341,8 +5326,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 335,
-    "classes": 1769,
+    "blocks": 334,
+    "classes": 1762,
     "canonicalRules": 47,
     "ghostRules": 47
   }

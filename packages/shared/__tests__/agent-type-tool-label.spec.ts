@@ -4,6 +4,7 @@ import {
   applyToolLabel,
   toolLabelSkippedNotice,
   categoryForPlatform,
+  platformFromToolLabel,
   validateLabelValue,
   withToolLabel,
 } from '../src';
@@ -103,5 +104,27 @@ describe('applyToolLabel (LEAD-D22)', () => {
 
   it('gives no notice without a platform', () => {
     expect(applyToolLabel(tenLabels, undefined)).toEqual({ labels: tenLabels, notice: null });
+  });
+});
+
+describe('platformFromToolLabel', () => {
+  it('answers the platform a known tool label names', () => {
+    expect(platformFromToolLabel({ team: 'growth', tool: 'claude-code' })).toBe('claude-code');
+  });
+
+  it('answers null for an unknown tool value, which is only a label', () => {
+    expect(platformFromToolLabel({ tool: 'cursor' })).toBeNull();
+    expect(platformFromToolLabel({ tool: 'Claude Code' })).toBeNull();
+  });
+
+  it('answers null without a tool label or labels', () => {
+    expect(platformFromToolLabel({ team: 'growth' })).toBeNull();
+    expect(platformFromToolLabel({})).toBeNull();
+    expect(platformFromToolLabel(null)).toBeNull();
+    expect(platformFromToolLabel(undefined)).toBeNull();
+  });
+
+  it('ignores a tool read from the object prototype', () => {
+    expect(platformFromToolLabel(Object.create({ tool: 'codex' }))).toBeNull();
   });
 });

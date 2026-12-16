@@ -15,6 +15,8 @@ import {
   validateAllowedLabels,
   validateLabels,
   applyToolLabel,
+  categoryForPlatform,
+  platformFromToolLabel,
   type AllowedLabels,
   type Labels,
 } from 'manifest-shared';
@@ -184,7 +186,13 @@ export class AgentLifecycleService {
     tenantId: string | null,
     agentName: string,
     changes: KeyChanges,
-  ): Promise<{ labels: Labels; allowed_labels: AllowedLabels; notice: string | null }> {
+  ): Promise<{
+    labels: Labels;
+    allowed_labels: AllowedLabels;
+    notice: string | null;
+    /** Set when the labels sent moved the key's tool (S9-D6). */
+    derived: { agent_platform: string; agent_category: string | null } | null;
+  }> {
     if (!tenantId) throw new NotFoundException(`Agent "${agentName}" not found`);
     return this.dataSource.transaction(async (manager) => {
       const agent = await manager
@@ -233,9 +241,16 @@ export class AgentLifecycleService {
         );
       }
 
+      const derived = this.toolFromLabels(agent, labels, labelsSent, changes);
       const update: Record<string, unknown> = {};
       if (changes.agent_category !== undefined) update['agent_category'] = changes.agent_category;
       if (changes.agent_platform !== undefined) update['agent_platform'] = changes.agent_platform;
+      if (derived) {
+        update['agent_platform'] = derived.agent_platform;
+        if (changes.agent_category === undefined) {
+          update['agent_category'] = derived.agent_category;
+        }
+      }
       if (labelsChanged) update['labels'] = labels;
       if (allowedSent) update['allowed_labels'] = allowed;
       if (Object.keys(update).length > 0) {
@@ -247,8 +262,30 @@ export class AgentLifecycleService {
           .execute();
       }
       if (labelsChanged) await this.tenantLabels.upsert(agent.tenant_id, labels, manager);
-      return { labels, allowed_labels: allowed, notice };
+      return { labels, allowed_labels: allowed, notice, derived };
     });
+  }
+
+  /**
+   * The other direction of {@link labelsForTool} (S9-D6): labels sent with
+   * tool: <known platform> move the key's tool to it, unless the request
+   * sets the tool itself (that request writes the label instead, so the two
+   * never fight). An unknown value is only a label, and removing the label
+   * leaves the tool as it is. The category follows unless the request sets it.
+   */
+  private toolFromLabels(
+    agent: Agent,
+    labels: Labels,
+    labelsSent: boolean,
+    changes: KeyChanges,
+  ): { agent_platform: string; agent_category: string | null } | null {
+    if (!labelsSent || changes.agent_platform !== undefined) return null;
+    const platform = platformFromToolLabel(labels);
+    if (!platform || platform === agent.agent_platform) return null;
+    return {
+      agent_platform: platform,
+      agent_category: changes.agent_category ?? categoryForPlatform(platform),
+    };
   }
 
   /**

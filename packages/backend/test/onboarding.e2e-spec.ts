@@ -161,3 +161,82 @@ describe('a tool on a key that already holds 10 labels (LEAD-D22)', () => {
       .expect(400);
   });
 });
+
+describe('the tool label gives a key its tool (S9-D6)', () => {
+  const toolOf = async (userId: string, name: string) => {
+    const [agent] = await ds.query(
+      `SELECT a.agent_platform, a.agent_category, a.labels FROM agents a
+       JOIN tenants t ON t.id = a.tenant_id WHERE t.owner_user_id = $1 AND a.name = $2`,
+      [userId, name],
+    );
+    return agent;
+  };
+
+  it('follows a known tool label on create, PATCH and bulk, never an unknown one', async () => {
+    const userId = `s9-user-${randomUUID()}`;
+    const created = await asUser(api().post('/api/v1/agents'), userId)
+      .send({ name: 'coder', labels: { tool: 'claude-code' } })
+      .expect(201);
+    expect(created.body.agent).toMatchObject({
+      agent_platform: 'claude-code',
+      agent_category: 'coding',
+      labels: { tool: 'claude-code' },
+    });
+    expect(await toolOf(userId, 'coder')).toEqual({
+      agent_platform: 'claude-code',
+      agent_category: 'coding',
+      labels: { tool: 'claude-code' },
+    });
+
+    // An unknown value is only a label.
+    await asUser(api().post('/api/v1/agents'), userId)
+      .send({ name: 'free', labels: { tool: 'cursor' } })
+      .expect(201);
+    expect(await toolOf(userId, 'free')).toMatchObject({
+      agent_platform: null,
+      agent_category: null,
+    });
+
+    const patched = await asUser(api().patch('/api/v1/agents/coder'), userId)
+      .send({ labels: { tool: 'n8n', team: 'ops' } })
+      .expect(200);
+    expect(patched.body).toMatchObject({ agent_platform: 'n8n', agent_category: 'automation' });
+
+    // Removing the tool label leaves the tool as it is.
+    const removed = await asUser(api().patch('/api/v1/agents/coder'), userId)
+      .send({ labels: { team: 'ops' } })
+      .expect(200);
+    expect(removed.body).not.toHaveProperty('agent_platform');
+    expect(await toolOf(userId, 'coder')).toMatchObject({ agent_platform: 'n8n' });
+
+    await asUser(api().post('/api/v1/agent-labels/bulk'), userId)
+      .send({ agents: ['coder', 'free'], set: { tool: 'codex' } })
+      .expect(201);
+    expect(await toolOf(userId, 'free')).toMatchObject({
+      agent_platform: 'codex',
+      agent_category: 'coding',
+    });
+  });
+
+  it('lets an explicit agent_platform win, which writes the label instead (S7-D1)', async () => {
+    const userId = `s9-user-${randomUUID()}`;
+    const created = await asUser(api().post('/api/v1/agents'), userId)
+      .send({ name: 'both', agent_platform: 'hermes', labels: { tool: 'codex' } })
+      .expect(201);
+    expect(created.body.agent).toMatchObject({
+      agent_platform: 'hermes',
+      labels: { tool: 'codex' },
+    });
+    const updated = await asUser(api().patch('/api/v1/agents/both'), userId)
+      .send({ agent_platform: 'openclaw' })
+      .expect(200);
+    expect(updated.body).toMatchObject({
+      agent_platform: 'openclaw',
+      labels: { tool: 'openclaw' },
+    });
+    expect(await toolOf(userId, 'both')).toMatchObject({
+      agent_platform: 'openclaw',
+      labels: { tool: 'openclaw' },
+    });
+  });
+});
