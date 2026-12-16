@@ -839,6 +839,59 @@
   border-color: hsl(var(--foreground) / 0.3);
 }
 
+/* New key dialog: the optional tool and labels sit under a "More options"
+   disclosure below the name, closed by default. */
+.add-agent-more {
+  margin-top: var(--gap-md);
+}
+
+.add-agent-more__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius);
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+
+.add-agent-more__toggle:hover {
+  color: hsl(var(--foreground));
+}
+
+.add-agent-more__toggle:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+.add-agent-more__chevron {
+  flex-shrink: 0;
+  transition: transform var(--transition-fast);
+}
+
+.add-agent-more__chevron--open {
+  transform: rotate(90deg);
+}
+
+.add-agent-more__panel {
+  margin-top: var(--gap-sm);
+}
+
+.add-agent-more__panel .modal-card__field-label {
+  margin-bottom: 2px;
+}
+
+/* Alone on its row, the tool trigger shows the tool's name next to its icon. */
+.add-agent-more__panel .agent-type-select__trigger-label {
+  display: inline;
+}
+
 /* Create-key toggles (New key modal + Welcome first-key form):
    they reuse the Model-parameters group-card design (.model-params__* from
    routing.css); this wrapper only spaces the group from the fields above. */

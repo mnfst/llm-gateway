@@ -388,6 +388,18 @@
         "modals.css"
       ]
     },
+    "add-agent-more": {
+      "classes": [
+        "add-agent-more",
+        "add-agent-more__chevron",
+        "add-agent-more__chevron--open",
+        "add-agent-more__panel",
+        "add-agent-more__toggle"
+      ],
+      "files": [
+        "modals.css"
+      ]
+    },
     "add-agent-toggles": {
       "classes": [
         "add-agent-toggles",
@@ -493,7 +505,8 @@
         "agent-type-select__trigger-label"
       ],
       "files": [
-        "agent-type-select.css"
+        "agent-type-select.css",
+        "modals.css"
       ]
     },
     "agent-type-select-row": {
@@ -5328,8 +5341,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 334,
-    "classes": 1764,
+    "blocks": 335,
+    "classes": 1769,
     "canonicalRules": 47,
     "ghostRules": 47
   }
