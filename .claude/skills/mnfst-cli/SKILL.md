@@ -37,6 +37,7 @@ Namespace = scope: `provider *` acts tenant-wide, `agent *` acts on one agent, `
 | "Which requests used a fallback or Auto-fix?" | Those fields are trimmed from default output — `requests get --full` |
 | 401s missing from the request log | Rejected-auth attempts are never recorded (no tenant to attribute them to); a leaked key's blast radius cannot be proven from the log |
 | `MANIFEST_AGENT_URL` | Already ends in `/v1` — append `/chat/completions` directly |
+| A model or provider published today is missing (self-hosted) | The install checks Manifest's model catalog every 15 minutes; `mnfst catalog refresh` checks now (`catalog status` shows the version held). Cloud answers 404: it picks the update up on its own |
 | Model prices needed before any agent exists | `mnfst model prices [--provider <p>]` — install-wide, no agent needed (`models <agent>` is the per-agent routable set) |
 | Auditing escalation traffic by `routing_tier` | Custom-tier requests log `routing_tier: "standard"` — the tier identity lives in `header_tier_name` |
 | Route resolves but requests fail on one connection | A connection can be `is_active: false` while a sibling auth-type works — pass `--auth-type` explicitly when a provider has several connections |

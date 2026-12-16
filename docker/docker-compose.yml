@@ -179,6 +179,12 @@ services:
       # MODEL_DEPRECATIONS_URL at your own mirror of the file.
       - MODEL_DEPRECATIONS_DISABLED=${MODEL_DEPRECATIONS_DISABLED:-}
       - MODEL_DEPRECATIONS_URL=${MODEL_DEPRECATIONS_URL:-}
+      # Model catalog (opt-out). Every 15 minutes the gateway revalidates
+      # Manifest's model catalog so new provider models appear without an
+      # upgrade. Set MODEL_CATALOG_DISABLED=true on air-gapped installs: the
+      # gateway then uses its built-in model lists.
+      - MODEL_CATALOG_DISABLED=${MODEL_CATALOG_DISABLED:-}
+      - MODEL_CATALOG_URL=${MODEL_CATALOG_URL:-}
     depends_on:
       postgres:
         condition: service_healthy

@@ -100,6 +100,13 @@ body {
   border-bottom: 1px solid hsl(var(--border));
 }
 
+.page-header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  flex-shrink: 0;
+}
+
 .page-header .btn {
   white-space: nowrap;
   flex-shrink: 0;

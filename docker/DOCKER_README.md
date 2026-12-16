@@ -400,6 +400,9 @@ sets this automatically).
 | `TELEMETRY_ENDPOINT` | No | `https://telemetry.manifest.build/v1/report` | Send the usage report to your own collector instead |
 | `MODEL_DEPRECATIONS_DISABLED` | No | unset | Set `true` to never download the model deprecation catalogue. The dashboard then shows no deprecation tag or notification |
 | `MODEL_DEPRECATIONS_URL` | No | `https://manifest.build/models/catalog.json` | Read the model deprecation catalogue from your own mirror instead |
+| `MODEL_CATALOG_DISABLED` | No | unset | Set `true` to never download the model catalog; the gateway then uses its built-in model lists |
+| `MODEL_CATALOG_URL` | No | `https://catalog.manifest.build/v1/catalog` | Read the model catalog from your own mirror instead |
+| `MODEL_CATALOG_PUBLIC_KEYS` | No | unset | Extra keys a catalog may be signed with (raw Ed25519, base64), for your own mirror |
 | `AUTOFIX_GLOBAL_ENABLED` | No | `true` | Deployment-wide Autofix kill switch. Set `false` to make no calls to the Autofix service at all, boot health check included |
 
 `NODE_ENV` and `SEED_DATA` are deliberately fixed by the compose file and are
@@ -412,8 +415,9 @@ Full env var reference:
 
 ## Privacy and outbound calls
 
-Besides your provider traffic, Manifest makes three outbound calls, each with an off switch:
+Besides your provider traffic, Manifest makes four outbound calls, each with an off switch:
 
+- **Model catalog**: every 15 minutes, a conditional `GET` of `https://catalog.manifest.build/v1/catalog` (a 304 when nothing changed) so new provider models appear without an upgrade. It sends the Manifest version and, while telemetry is on, the anonymous install id. Set `MODEL_CATALOG_DISABLED=true` to turn it off.
 - **Model deprecation catalogue**: a daily `GET` of `https://manifest.build/models/catalog.json`, with no identifiers. Set `MODEL_DEPRECATIONS_DISABLED=true` to turn it off, or `MODEL_DEPRECATIONS_URL` to read your own mirror.
 - **Anonymous usage report**: every 24h, aggregates only. Set `MANIFEST_TELEMETRY_DISABLED=1` to turn it off.
 - **Autofix**: off by default for every agent. When on, failed requests, with secrets scrubbed, go to `https://autofix.manifest.build`. Set `AUTOFIX_GLOBAL_ENABLED=false` to make no Autofix calls at all.
