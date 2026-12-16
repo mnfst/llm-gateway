@@ -383,6 +383,153 @@ describe('Disable impact preview – mirrors what the disable handler will strip
   });
 });
 
+describe('Force-disable active-route provider (?force=true) – #2964 / #3196', () => {
+  const FORCE_AGENT_NAME = 'force-disable-agent';
+  let forceAgentId: string;
+  let forceAgentKey: string;
+  let anthropicProviderId: string;
+  let personalOpenAiProviderId: string;
+
+  const agentBearer = (r: request.Test) => r.set('Authorization', `Bearer ${forceAgentKey}`);
+
+  beforeAll(async () => {
+    const agentRes = await auth(api().post('/api/v1/agents'))
+      .send({ name: FORCE_AGENT_NAME })
+      .expect(201);
+    forceAgentId = agentRes.body.agent.id as string;
+    forceAgentKey = agentRes.body.apiKey as string;
+
+    // Connect a second provider (anthropic) so the harness has a live fallback.
+    const anthRes = await auth(api().post(`/api/v1/routing/${FORCE_AGENT_NAME}/providers`))
+      .send({ provider: 'anthropic', apiKey: 'sk-ant-test-key' })
+      .expect(201);
+    anthropicProviderId = anthRes.body.id as string;
+
+    // Connect a second OpenAI key with a distinct label to verify multi-key pin isolation.
+    const personalRes = await auth(api().post(`/api/v1/routing/${FORCE_AGENT_NAME}/providers`))
+      .send({ provider: 'openai', apiKey: 'sk-test-openai-personal-key', label: 'Personal' })
+      .expect(201);
+    personalOpenAiProviderId = personalRes.body.id as string;
+
+    // Pin default tier primary to the Default OpenAI key, with Anthropic as fallback.
+    await auth(api().put(`/api/v1/routing/${FORCE_AGENT_NAME}/tiers/default`))
+      .send({
+        model: 'gpt-4o-mini',
+        provider: 'openai',
+        authType: 'api_key',
+        providerKeyLabel: 'Default',
+      })
+      .expect(200);
+    await auth(api().put(`/api/v1/routing/${FORCE_AGENT_NAME}/tiers/default/fallbacks`))
+      .send({
+        models: ['claude-opus-4-6'],
+        routes: [{ provider: 'anthropic', authType: 'api_key', model: 'claude-opus-4-6' }],
+      })
+      .expect(200);
+  });
+
+  it('rejects disabling an active-route provider without force=true (and with force=false)', async () => {
+    await auth(
+      api().delete(`/api/v1/agents/${FORCE_AGENT_NAME}/enabled-providers/${providerId}`),
+    ).expect(409);
+    await auth(
+      api().delete(`/api/v1/agents/${FORCE_AGENT_NAME}/enabled-providers/${providerId}?force=false`),
+    ).expect(409);
+
+    const enabledRes = await auth(
+      api().get(`/api/v1/agents/${FORCE_AGENT_NAME}/enabled-providers`),
+    ).expect(200);
+    expect((enabledRes.body.enabled ?? []) as string[]).toContain(providerId);
+  });
+
+  it('force-disables the pinned primary key, preserves route config, and promotes Anthropic instead of spilling onto sibling Personal key', async () => {
+    await auth(
+      api().delete(`/api/v1/agents/${FORCE_AGENT_NAME}/enabled-providers/${providerId}?force=true`),
+    ).expect(200);
+
+    // Default OpenAI connection is disabled; Personal OpenAI and Anthropic remain enabled.
+    const enabledRes = await auth(
+      api().get(`/api/v1/agents/${FORCE_AGENT_NAME}/enabled-providers`),
+    ).expect(200);
+    const enabled = (enabledRes.body.enabled ?? []) as string[];
+    expect(enabled).not.toContain(providerId);
+    expect(enabled).toContain(personalOpenAiProviderId);
+    expect(enabled).toContain(anthropicProviderId);
+
+    // Persisted tier configuration remains intact.
+    const tierRows: Array<{
+      override_route: { provider: string; model: string; keyLabel?: string } | null;
+      fallback_routes: Array<{ provider: string; model: string }> | null;
+    }> = await ds.query(
+      `SELECT override_route, fallback_routes FROM tier_assignments WHERE agent_id = $1 AND tier = 'default'`,
+      [forceAgentId],
+    );
+    expect(tierRows).toHaveLength(1);
+    expect(tierRows[0].override_route).toMatchObject({
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      keyLabel: 'Default',
+    });
+    expect(tierRows[0].fallback_routes).toEqual([
+      { provider: 'anthropic', authType: 'api_key', model: 'claude-opus-4-6' },
+    ]);
+
+    // Resolution promotes Anthropic rather than silently billing the sibling Personal OpenAI key.
+    const resolveRes = await agentBearer(api().post('/api/v1/routing/resolve'))
+      .send({ messages: [{ role: 'user', content: 'hello' }] })
+      .expect(200);
+    expect(resolveRes.body.route).toMatchObject({
+      provider: 'anthropic',
+      authType: 'api_key',
+      model: 'claude-opus-4-6',
+    });
+    expect(resolveRes.body.fallback_routes).toBeNull();
+  });
+
+  it('restores the primary route immediately after re-enabling the provider via PUT', async () => {
+    await auth(
+      api().put(`/api/v1/agents/${FORCE_AGENT_NAME}/enabled-providers/${providerId}`),
+    ).expect(200);
+
+    const resolveRes = await agentBearer(api().post('/api/v1/routing/resolve'))
+      .send({ messages: [{ role: 'user', content: 'hello' }] })
+      .expect(200);
+    expect(resolveRes.body.route).toMatchObject({
+      provider: 'openai',
+      authType: 'api_key',
+      model: 'gpt-4o-mini',
+      keyLabel: 'Default',
+    });
+    expect(resolveRes.body.fallback_routes).toEqual([
+      { provider: 'anthropic', authType: 'api_key', model: 'claude-opus-4-6' },
+    ]);
+  });
+
+  it('filters a force-disabled fallback provider out of resolved fallback_routes while keeping it persisted', async () => {
+    await auth(
+      api().delete(
+        `/api/v1/agents/${FORCE_AGENT_NAME}/enabled-providers/${anthropicProviderId}?force=true`,
+      ),
+    ).expect(200);
+
+    const resolveRes = await agentBearer(api().post('/api/v1/routing/resolve'))
+      .send({ messages: [{ role: 'user', content: 'hello' }] })
+      .expect(200);
+    expect(resolveRes.body.route).toMatchObject({
+      provider: 'openai',
+      authType: 'api_key',
+      model: 'gpt-4o-mini',
+      keyLabel: 'Default',
+    });
+    expect(resolveRes.body.fallback_routes).toBeNull();
+
+    // Re-enable Anthropic so subsequent tests see clean state.
+    await auth(
+      api().put(`/api/v1/agents/${FORCE_AGENT_NAME}/enabled-providers/${anthropicProviderId}`),
+    ).expect(200);
+  });
+});
+
 describe('Structural invariant – the global key row survives enable/disable churn', () => {
   it('global tenant_providers row is not deleted by any enable/disable change', async () => {
     const row = await ds.getRepository(TenantProvider).findOne({ where: { id: providerId } });

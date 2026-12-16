@@ -337,7 +337,12 @@ export class ResolveService {
 
     const outputModality = outputModalityFor(match);
     const responseMode = responseModeFor(match);
-    const effectiveRoutes = effectiveRoutesForResponseMode(responseMode, route, remainingFallbacks);
+    const filteredFallbacks = await this.filterAvailableFallbacks(
+      tenantId,
+      remainingFallbacks,
+      agentId,
+    );
+    const effectiveRoutes = effectiveRoutesForResponseMode(responseMode, route, filteredFallbacks);
 
     return {
       tier: 'standard',
@@ -413,7 +418,11 @@ export class ResolveService {
 
     const outputModality = outputModalityFor(assignment);
     const responseMode = responseModeFor(assignment);
-    const fallbackRoutes = readFallbackRoutes(assignment);
+    const fallbackRoutes = await this.filterAvailableFallbacks(
+      tenantId,
+      readFallbackRoutes(assignment),
+      agentId,
+    );
     const enrichedRoute = await this.enrichRouteKeyLabel(agentId, tenantId, route);
     const effectiveRoutes = effectiveRoutesForResponseMode(
       responseMode,
@@ -458,7 +467,7 @@ export class ResolveService {
     if (override && (await this.providerKeyService.isRouteAvailable(tenantId, override, agentId))) {
       return {
         primaryRoute: await this.enrichRouteKeyLabel(agentId, tenantId, override),
-        fallbackRoutes,
+        fallbackRoutes: await this.filterAvailableFallbacks(tenantId, fallbackRoutes, agentId),
         unavailableOverrideModel: null,
       };
     }
@@ -487,15 +496,40 @@ export class ResolveService {
       : [...(autoAssigned ? [autoAssigned] : []), ...(fallbackRoutes ?? [])];
     for (let i = 0; i < candidates.length; i++) {
       if (await this.providerKeyService.hasRouteCredentials(tenantId, candidates[i], agentId)) {
-        const rest = candidates.slice(i + 1);
+        const rest = await this.filterAvailableFallbacks(
+          tenantId,
+          candidates.slice(i + 1),
+          agentId,
+        );
         return {
           primaryRoute: await this.enrichRouteKeyLabel(agentId, tenantId, candidates[i]),
-          fallbackRoutes: rest.length > 0 ? rest : null,
+          fallbackRoutes: rest,
           unavailableOverrideModel: null,
         };
       }
     }
     return { primaryRoute: null, fallbackRoutes: null, unavailableOverrideModel };
+  }
+
+  /**
+   * Drop fallback hops whose provider/connection has no usable credentials on
+   * this agent (for example, after force-disabling a provider). Without this,
+   * the proxy tries the disabled hop after a primary failure and records a
+   * misleading M100 ("no API key yet") attempt.
+   */
+  private async filterAvailableFallbacks(
+    tenantId: string,
+    routes: ModelRoute[] | null,
+    agentId: string,
+  ): Promise<ModelRoute[] | null> {
+    if (!routes || routes.length === 0) return null;
+    const available: ModelRoute[] = [];
+    for (const candidate of routes) {
+      if (await this.providerKeyService.hasRouteCredentials(tenantId, candidate, agentId)) {
+        available.push(candidate);
+      }
+    }
+    return available.length > 0 ? available : null;
   }
 
   /**

@@ -814,45 +814,15 @@ describe('AgentEnabledProvidersController', () => {
         auto_assigned_route: null,
         fallback_routes: fallbackRoutes,
       };
-      const { controller, tenantProviderRepo, tierRepo, enabledProviderRepo, providerService } =
-        makeController({
-          tenantProviderRepo: {
-            findOne: jest.fn().mockResolvedValue({
-              id: PROVIDER_ID,
-              tenant_id: TENANT_ID,
-              provider: 'openai',
-              auth_type: 'api_key',
-              label: 'Default',
-              cached_models: [{ id: 'gpt-4o' }],
-            } as Partial<TenantProvider>),
-          },
-          tierRepo: {
-            find: jest.fn().mockResolvedValue([tier]),
-          },
-        });
-
-      const result = await controller.disable(ctx, 'my-agent', PROVIDER_ID, 'true');
-
-      expect(result).toEqual({ ok: true });
-      expect(tenantProviderRepo.findOne).not.toHaveBeenCalled();
-      expect(tierRepo.find).not.toHaveBeenCalled();
-      expect(enabledProviderRepo.delete).toHaveBeenCalledWith({
-        agent_id: AGENT_ID,
-        tenant_provider_id: PROVIDER_ID,
-      });
-      expect(providerService.recalculateTiers).toHaveBeenCalledWith(AGENT_ID, TENANT_ID);
-      expect(tier.override_route).toEqual(overrideRoute);
-      expect(tier.fallback_routes).toEqual(fallbackRoutes);
-    });
-
-    it.each(['false', '1', ''])('still throws conflict when force=%j', async (forceValue) => {
-      const tier: Partial<TierAssignment> = {
-        tier: 'standard',
-        override_route: { provider: 'openai', authType: 'api_key', model: 'gpt-4o' },
-        auto_assigned_route: null,
-        fallback_routes: null,
-      };
-      const { controller, enabledProviderRepo, providerService } = makeController({
+      const {
+        controller,
+        tenantProviderRepo,
+        tierRepo,
+        specificityRepo,
+        headerTierRepo,
+        enabledProviderRepo,
+        providerService,
+      } = makeController({
         tenantProviderRepo: {
           findOne: jest.fn().mockResolvedValue({
             id: PROVIDER_ID,
@@ -868,13 +838,98 @@ describe('AgentEnabledProvidersController', () => {
         },
       });
 
-      await expect(controller.disable(ctx, 'my-agent', PROVIDER_ID, forceValue)).rejects.toThrow(
-        /assigned to this key/,
-      );
+      const result = await controller.disable(ctx, 'my-agent', PROVIDER_ID, 'true');
 
-      expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
-      expect(providerService.recalculateTiers).not.toHaveBeenCalled();
+      expect(result).toEqual({ ok: true });
+      expect(tenantProviderRepo.findOne).not.toHaveBeenCalled();
+      expect(tierRepo.find).not.toHaveBeenCalled();
+      expect(specificityRepo.find).not.toHaveBeenCalled();
+      expect(headerTierRepo.find).not.toHaveBeenCalled();
+      expect(tierRepo.save).not.toHaveBeenCalled();
+      expect(specificityRepo.save).not.toHaveBeenCalled();
+      expect(headerTierRepo.save).not.toHaveBeenCalled();
+      expect(enabledProviderRepo.delete).toHaveBeenCalledWith({
+        agent_id: AGENT_ID,
+        tenant_provider_id: PROVIDER_ID,
+      });
+      expect(providerService.recalculateTiers).toHaveBeenCalledWith(AGENT_ID, TENANT_ID);
     });
+
+    it('bypasses conflict check when force=true with active specificity and header-tier routes', async () => {
+      const match = { provider: 'openai', authType: 'api_key' as const, model: 'gpt-4o' };
+      const {
+        controller,
+        tenantProviderRepo,
+        specificityRepo,
+        headerTierRepo,
+        enabledProviderRepo,
+        providerService,
+      } = makeController({
+        tenantProviderRepo: {
+          findOne: jest.fn().mockResolvedValue({
+            id: PROVIDER_ID,
+            tenant_id: TENANT_ID,
+            provider: 'openai',
+            auth_type: 'api_key',
+            label: 'Default',
+            priority: 0,
+            cached_models: [{ id: 'gpt-4o' }],
+          } as Partial<TenantProvider>),
+        },
+        specificityRepo: {
+          find: jest.fn().mockResolvedValue([{ category: 'coding', override_route: match }]),
+        },
+        headerTierRepo: {
+          find: jest.fn().mockResolvedValue([{ name: 'vip', override_route: match }]),
+        },
+      });
+
+      const result = await controller.disable(ctx, 'my-agent', PROVIDER_ID, 'true');
+
+      expect(result).toEqual({ ok: true });
+      expect(tenantProviderRepo.findOne).not.toHaveBeenCalled();
+      expect(specificityRepo.find).not.toHaveBeenCalled();
+      expect(headerTierRepo.find).not.toHaveBeenCalled();
+      expect(enabledProviderRepo.delete).toHaveBeenCalledWith({
+        agent_id: AGENT_ID,
+        tenant_provider_id: PROVIDER_ID,
+      });
+      expect(providerService.recalculateTiers).toHaveBeenCalledWith(AGENT_ID, TENANT_ID);
+    });
+
+    it.each(['false', '1', '', 'TRUE', ['true', 'true'] as unknown as string])(
+      'still throws conflict when force=%j',
+      async (forceValue) => {
+        const tier: Partial<TierAssignment> = {
+          tier: 'standard',
+          override_route: { provider: 'openai', authType: 'api_key', model: 'gpt-4o' },
+          auto_assigned_route: null,
+          fallback_routes: null,
+        };
+        const { controller, enabledProviderRepo, providerService } = makeController({
+          tenantProviderRepo: {
+            findOne: jest.fn().mockResolvedValue({
+              id: PROVIDER_ID,
+              tenant_id: TENANT_ID,
+              provider: 'openai',
+              auth_type: 'api_key',
+              label: 'Default',
+              cached_models: [{ id: 'gpt-4o' }],
+            } as Partial<TenantProvider>),
+          },
+          tierRepo: {
+            find: jest.fn().mockResolvedValue([tier]),
+          },
+        });
+
+        await expect(controller.disable(ctx, 'my-agent', PROVIDER_ID, forceValue)).rejects.toThrow(
+          /assigned to this key/,
+        );
+
+        expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
+        expect(providerService.recalculateTiers).not.toHaveBeenCalled();
+      },
+    );
 
     it('still throws 404 when agent not found even if force=true', async () => {
       const { controller, enabledProviderRepo } = makeController({

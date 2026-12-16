@@ -361,6 +361,43 @@ describe('ResolveService', () => {
       expect(result.fallback_routes).toEqual([lastFallback]);
     });
 
+    it('filters disabled fallback hops from a matched header tier', async () => {
+      const primary = route('openai', 'api_key', 'gpt-4o');
+      const disabledFb = route('anthropic', 'api_key', 'claude-opus-4-6');
+      const liveFb = route('gemini', 'api_key', 'gemini-2.5-pro');
+      const tier = {
+        id: 'h1',
+        name: 'Premium',
+        header_key: 'x-tier',
+        header_value: 'gold',
+        enabled: true,
+        badge_color: 'red',
+        override_route: primary,
+        fallback_routes: [disabledFb, liveFb],
+      } as unknown as HeaderTier;
+      headerTierService.list.mockResolvedValue([tier]);
+      providerKeyService.hasRouteCredentials.mockImplementation(
+        async (_tenant, r: ModelRoute) => r !== disabledFb,
+      );
+
+      const result = await svc.resolve(
+        'agent-1',
+        'user-1',
+        messages,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { 'x-tier': 'gold' },
+      );
+
+      expect(result.reason).toBe('header-match');
+      expect(result.route).toEqual(primary);
+      expect(result.fallback_routes).toEqual([liveFb]);
+    });
+
     it('matches when the header value is provided as an array', async () => {
       const tier = {
         id: 'h1',
@@ -717,6 +754,72 @@ describe('ResolveService', () => {
       expect(result.route).toEqual(route('openai', 'api_key', 'gpt-4o-mini'));
       expect(result.fallback_routes).toBeNull();
     });
+
+    it('filters disabled fallback hops while keeping an enabled primary override', async () => {
+      agentRepo.findOne.mockResolvedValue({ id: 'agent-1', complexity_routing_enabled: false });
+      const disabledFb = route('anthropic', 'api_key', 'claude-opus-4-6');
+      const liveFb = route('gemini', 'api_key', 'gemini-2.5-flash');
+      tierService.getTiers.mockResolvedValue([
+        {
+          tier: 'default',
+          override_route: route('openai', 'api_key', 'gpt-4o-mini'),
+          auto_assigned_route: null,
+          fallback_routes: [disabledFb, liveFb],
+        } as unknown as TierAssignment,
+      ]);
+      providerKeyService.hasRouteCredentials.mockImplementation(
+        async (_tenant, r: ModelRoute) => r !== disabledFb,
+      );
+
+      const result = await svc.resolve('agent-1', 'user-1', messages);
+
+      expect(result.route).toEqual(route('openai', 'api_key', 'gpt-4o-mini'));
+      expect(result.fallback_routes).toEqual([liveFb]);
+    });
+
+    it('returns null fallback_routes when every configured fallback is disabled', async () => {
+      agentRepo.findOne.mockResolvedValue({ id: 'agent-1', complexity_routing_enabled: false });
+      const disabledFb = route('anthropic', 'api_key', 'claude-opus-4-6');
+      tierService.getTiers.mockResolvedValue([
+        {
+          tier: 'default',
+          override_route: route('openai', 'api_key', 'gpt-4o-mini'),
+          auto_assigned_route: null,
+          fallback_routes: [disabledFb],
+        } as unknown as TierAssignment,
+      ]);
+      providerKeyService.hasRouteCredentials.mockResolvedValue(false);
+
+      const result = await svc.resolve('agent-1', 'user-1', messages);
+
+      expect(result.route).toEqual(route('openai', 'api_key', 'gpt-4o-mini'));
+      expect(result.fallback_routes).toBeNull();
+    });
+
+    it('filters disabled remaining fallbacks when promoting a fallback after a disabled primary', async () => {
+      agentRepo.findOne.mockResolvedValue({ id: 'agent-1', complexity_routing_enabled: false });
+      const disabledPrimary = route('openai', 'api_key', 'gpt-4o-mini');
+      const promoted = route('anthropic', 'api_key', 'claude-opus-4-6');
+      const disabledSecondFb = route('xai', 'api_key', 'grok-4.3');
+      const liveThirdFb = route('gemini', 'api_key', 'gemini-2.5-flash');
+      tierService.getTiers.mockResolvedValue([
+        {
+          tier: 'default',
+          override_route: disabledPrimary,
+          auto_assigned_route: null,
+          fallback_routes: [promoted, disabledSecondFb, liveThirdFb],
+        } as unknown as TierAssignment,
+      ]);
+      providerKeyService.isRouteAvailable.mockResolvedValue(false);
+      providerKeyService.hasRouteCredentials.mockImplementation(
+        async (_tenant, r: ModelRoute) => r === promoted || r === liveThirdFb,
+      );
+
+      const result = await svc.resolve('agent-1', 'user-1', messages);
+
+      expect(result.route).toEqual(promoted);
+      expect(result.fallback_routes).toEqual([liveThirdFb]);
+    });
   });
 
   describe('resolve — specificity routing', () => {
@@ -737,6 +840,29 @@ describe('ResolveService', () => {
       expect(result.specificity_category).toBe('coding');
       expect(result.route).toEqual(route('openai', 'api_key', 'gpt-4o'));
       expect(result.fallback_routes).toEqual([route('anthropic', 'api_key', 'claude')]);
+    });
+
+    it('filters disabled fallback hops from a matched specificity route', async () => {
+      const disabledFb = route('anthropic', 'api_key', 'claude');
+      const liveFb = route('gemini', 'api_key', 'gemini-2.5-pro');
+      specificityService.getActiveAssignments.mockResolvedValue([
+        {
+          category: 'coding',
+          is_active: true,
+          override_route: route('openai', 'api_key', 'gpt-4o'),
+          auto_assigned_route: null,
+          fallback_routes: [disabledFb, liveFb],
+        } as unknown as SpecificityAssignment,
+      ]);
+      mockedScan.mockReturnValue({ category: 'coding', confidence: 0.9 } as never);
+      providerKeyService.hasRouteCredentials.mockImplementation(
+        async (_tenant, r: ModelRoute) => r !== disabledFb,
+      );
+
+      const result = await svc.resolve('agent-1', 'user-1', messages);
+      expect(result.reason).toBe('specificity');
+      expect(result.route).toEqual(route('openai', 'api_key', 'gpt-4o'));
+      expect(result.fallback_routes).toEqual([liveFb]);
     });
 
     it('falls through when the override model is unavailable', async () => {
