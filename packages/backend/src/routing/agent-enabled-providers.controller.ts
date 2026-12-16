@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Param,
   Put,
+  Query,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
@@ -186,19 +187,23 @@ export class AgentEnabledProvidersController {
     @TenantCtx() ctx: TenantContext,
     @Param('agentName') agentName: string,
     @Param('tenantProviderId') tenantProviderId: string,
+    @Query('force') force?: string,
   ) {
     const agent = await this.resolveAgent(agentName, ctx.tenantId);
     if (!agent) throw new HttpException('Agent not found', HttpStatus.NOT_FOUND);
 
-    const provider = await this.tenantProviderRepo.findOne({
-      where: { id: tenantProviderId, tenant_id: agent.tenant_id },
-    });
-    if (provider) {
-      const affected = await this.findAffectedRoutes(agent.id, provider);
-      if (affected.length > 0) {
-        throw new ConflictException(
-          "Can't disable provider while its models are assigned to this harness's routing. Update routing first.",
-        );
+    const isForced = force === 'true';
+    if (!isForced) {
+      const provider = await this.tenantProviderRepo.findOne({
+        where: { id: tenantProviderId, tenant_id: agent.tenant_id },
+      });
+      if (provider) {
+        const affected = await this.findAffectedRoutes(agent.id, provider);
+        if (affected.length > 0) {
+          throw new ConflictException(
+            "Can't disable provider while its models are assigned to this harness's routing. Update routing first.",
+          );
+        }
       }
     }
 

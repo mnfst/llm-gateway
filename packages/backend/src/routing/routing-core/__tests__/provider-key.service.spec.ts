@@ -667,9 +667,68 @@ describe('ProviderKeyService', () => {
         undefined,
       );
     });
+
+    it('returns false when a pinned keyLabel is disabled even if a sibling connection exposes the model', async () => {
+      discoveryService.getModelsForAgent.mockResolvedValue([
+        discovered('openai', 'gpt-4o', 'api_key'),
+      ]);
+      jest.spyOn(svc, 'getProviderKeys').mockResolvedValue([
+        {
+          id: 'tp-personal',
+          label: 'Personal',
+          priority: 1,
+          apiKey: 'sk-personal',
+          region: null,
+        },
+      ]);
+
+      expect(
+        await svc.isRouteAvailable(
+          'tenant-1',
+          { provider: 'openai', authType: 'api_key', model: 'gpt-4o', keyLabel: 'Work' },
+          'agent-1',
+        ),
+      ).toBe(false);
+      expect(discoveryService.getModelsForAgent).not.toHaveBeenCalled();
+    });
+
+    it('returns true when a pinned keyLabel is enabled and discovery exposes the model', async () => {
+      discoveryService.getModelsForAgent.mockResolvedValue([
+        discovered('openai', 'gpt-4o', 'api_key'),
+      ]);
+      jest.spyOn(svc, 'getProviderKeys').mockResolvedValue([
+        {
+          id: 'tp-work',
+          label: 'Work',
+          priority: 0,
+          apiKey: 'sk-work',
+          region: null,
+        },
+      ]);
+
+      expect(
+        await svc.isRouteAvailable(
+          'tenant-1',
+          { provider: 'openai', authType: 'api_key', model: 'gpt-4o', keyLabel: 'work' },
+          'agent-1',
+        ),
+      ).toBe(true);
+    });
   });
 
   describe('hasRouteCredentials', () => {
+    it('returns false when route has no provider', async () => {
+      const getProviderKeys = jest.spyOn(svc, 'getProviderKeys');
+      await expect(
+        svc.hasRouteCredentials(
+          'tenant-1',
+          { provider: '', authType: 'api_key', model: 'gpt-4o' },
+          'agent-1',
+        ),
+      ).resolves.toBe(false);
+      expect(getProviderKeys).not.toHaveBeenCalled();
+    });
+
     it('reuses the provider-key lookup for a pinned route', async () => {
       const getProviderKeys = jest.spyOn(svc, 'getProviderKeys').mockResolvedValue([
         {
@@ -688,6 +747,33 @@ describe('ProviderKeyService', () => {
 
       await expect(svc.hasRouteCredentials('tenant-1', pinned, 'agent-1')).resolves.toBe(true);
       expect(getProviderKeys).toHaveBeenCalledWith('tenant-1', 'openai', 'api_key', 'agent-1');
+    });
+
+    it('checks keyLabel case-insensitively when pinned on the route', async () => {
+      jest.spyOn(svc, 'getProviderKeys').mockResolvedValue([
+        {
+          id: 'provider-key-1',
+          label: 'Personal',
+          priority: 1,
+          apiKey: 'decrypted',
+          region: null,
+        },
+      ]);
+
+      await expect(
+        svc.hasRouteCredentials(
+          'tenant-1',
+          { provider: 'openai', authType: 'api_key', model: 'gpt-4o', keyLabel: 'Work' },
+          'agent-1',
+        ),
+      ).resolves.toBe(false);
+      await expect(
+        svc.hasRouteCredentials(
+          'tenant-1',
+          { provider: 'openai', authType: 'api_key', model: 'gpt-4o', keyLabel: 'personal' },
+          'agent-1',
+        ),
+      ).resolves.toBe(true);
     });
 
     it('rejects routes whose provider-key chain is empty', async () => {
