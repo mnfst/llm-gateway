@@ -373,12 +373,21 @@ describe("ProviderSelectContent", () => {
       }));
     });
 
+    // The fresh testing-library copy registers no auto-cleanup of its own.
+    let freshCleanup: (() => void) | undefined;
+
     afterEach(() => {
+      freshCleanup?.();
+      freshCleanup = undefined;
       vi.doUnmock("../../src/components/CustomProviderForm.js");
     });
 
     it("dismisses the form and calls onUpdate when the form fires onCreated", async () => {
       vi.resetModules();
+      // Take render from the same fresh module graph as the component, so
+      // both share one Solid instance and the form view reacts to signals.
+      const { render, cleanup } = await import("@solidjs/testing-library");
+      freshCleanup = cleanup;
       const { default: Fresh } = await import("../../src/components/ProviderSelectContent");
       const onUpdateLocal = vi.fn();
       const { container } = render(() => (
@@ -405,6 +414,10 @@ describe("ProviderSelectContent", () => {
 
     it("opens the form in edit mode (initialData set, prefill suppressed) for a non-local custom provider", async () => {
       vi.resetModules();
+      // Take render from the same fresh module graph as the component, so
+      // both share one Solid instance and the form view reacts to signals.
+      const { render, cleanup } = await import("@solidjs/testing-library");
+      freshCleanup = cleanup;
       const { default: Fresh } = await import("../../src/components/ProviderSelectContent");
       const customRow = {
         id: 'cp-my-groq',
@@ -439,6 +452,10 @@ describe("ProviderSelectContent", () => {
 
     it("dismisses the form and calls onUpdate when the form fires onDeleted", async () => {
       vi.resetModules();
+      // Take render from the same fresh module graph as the component, so
+      // both share one Solid instance and the form view reacts to signals.
+      const { render, cleanup } = await import("@solidjs/testing-library");
+      freshCleanup = cleanup;
       const { default: Fresh } = await import("../../src/components/ProviderSelectContent");
       const onUpdateLocal = vi.fn();
       const { container } = render(() => (
