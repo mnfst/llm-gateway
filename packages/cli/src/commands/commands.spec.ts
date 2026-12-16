@@ -1302,6 +1302,157 @@ describe('provider commands', () => {
     expect(io2.lastJson()).toMatchObject({ error: 'subscription_needs_tty' });
   });
 
+  it('subscription connect takes a setup token from a credential flag without a TTY', async () => {
+    const { io, calls } = authedIo([{ status: 201, body: { id: 'p1' } }], {
+      CLAUDE_SETUP_TOKEN: ' sk-ant-oat01-setup ',
+    });
+    expect(
+      await run(io, [
+        'provider',
+        'connect',
+        'anthropic',
+        '--agent',
+        'a',
+        '--auth-type',
+        'subscription',
+        '--credential-env',
+        'CLAUDE_SETUP_TOKEN',
+        '--label',
+        'ci',
+      ]),
+    ).toBe(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/routing/a/providers`);
+    expect(JSON.parse(calls[0].body!)).toEqual({
+      provider: 'anthropic',
+      apiKey: 'sk-ant-oat01-setup',
+      authType: 'subscription',
+      label: 'ci',
+    });
+    expect(io.lastJson()).toMatchObject({ agent: 'a', id: 'p1' });
+
+    const stub = fetchStub([{ status: 201, body: { id: 'p2' } }]);
+    const io2 = makeIo({
+      env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'env-key' },
+      fetchImpl: stub.impl,
+      stdin: 'sk-ant-oat01-stdin\n',
+    });
+    expect(
+      await run(io2, [
+        'provider',
+        'connect',
+        'anthropic',
+        '--agent',
+        'a',
+        '--auth-type',
+        'subscription',
+        '--credential-stdin',
+      ]),
+    ).toBe(0);
+    expect(JSON.parse(stub.calls[0].body!)).toEqual({
+      provider: 'anthropic',
+      apiKey: 'sk-ant-oat01-stdin',
+      authType: 'subscription',
+    });
+  });
+
+  it('subscription connect only takes a credential flag for token subscriptions', async () => {
+    // Browser and device sign-ins store a refreshable OAuth session, never a
+    // pasted token, so a credential flag is refused instead of saved.
+    for (const provider of ['copilot', 'openai']) {
+      const { io, calls } = authedIo([], { TOKEN: 'some-token' });
+      expect(
+        await run(io, [
+          'provider',
+          'connect',
+          provider,
+          '--agent',
+          'a',
+          '--auth-type',
+          'subscription',
+          '--credential-env',
+          'TOKEN',
+        ]),
+      ).toBe(1);
+      expect(io.lastJson()).toMatchObject({ error: 'subscription_token_unsupported' });
+      expect(calls).toHaveLength(0);
+    }
+
+    // Other token subscriptions (pasted in the dashboard too) work the same way.
+    const { io, calls } = authedIo([{ status: 201, body: { id: 'p1' } }], { TOKEN: 'zai-key' });
+    expect(
+      await run(io, [
+        'provider',
+        'connect',
+        'zai',
+        '--agent',
+        'a',
+        '--auth-type',
+        'subscription',
+        '--credential-env',
+        'TOKEN',
+      ]),
+    ).toBe(0);
+    expect(JSON.parse(calls[0].body!)).toEqual({
+      provider: 'zai',
+      apiKey: 'zai-key',
+      authType: 'subscription',
+    });
+  });
+
+  it('subscription connect with an empty --credential-env fails as a credential error', async () => {
+    const { io, calls } = authedIo([]);
+    expect(
+      await run(io, [
+        'provider',
+        'connect',
+        'anthropic',
+        '--agent',
+        'a',
+        '--auth-type',
+        'subscription',
+        '--credential-env=',
+      ]),
+    ).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'credential_source_required' });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('provider connect rejects a bad auth choice before looking up an agent', async () => {
+    // Without --agent the CLI would list agents first; a request that can
+    // never succeed must fail on its own error, not on the agent lookup.
+    const noAgents = { status: 200, body: { agents: [] } };
+    const tokenToOauth = authedIo([noAgents], { TOKEN: 'some-token' });
+    expect(
+      await run(tokenToOauth.io, [
+        'provider',
+        'connect',
+        'copilot',
+        '--auth-type',
+        'subscription',
+        '--credential-env',
+        'TOKEN',
+      ]),
+    ).toBe(1);
+    expect(tokenToOauth.io.lastJson()).toMatchObject({ error: 'subscription_token_unsupported' });
+    expect(tokenToOauth.calls).toHaveLength(0);
+
+    const badAuthType = authedIo([noAgents], { K: 'k' });
+    expect(
+      await run(badAuthType.io, [
+        'provider',
+        'connect',
+        'openrouter',
+        '--auth-type',
+        'local',
+        '--credential-env',
+        'K',
+      ]),
+    ).toBe(1);
+    expect(badAuthType.io.lastJson()).toMatchObject({ error: 'invalid_auth_type' });
+    expect(badAuthType.calls).toHaveLength(0);
+  });
+
   it('provider connect never prompts when a credential flag signals scripting (pty-safe)', async () => {
     // Agents under a pty look interactive; an explicit --credential-env must
     // keep the run fully non-blocking.
