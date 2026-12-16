@@ -6,13 +6,14 @@ import { AgentMessage } from '../../entities/agent-message.entity';
 import { RequestVolumeService } from './request-volume.service';
 import { Agent } from '../../entities/agent.entity';
 import { rangeCutoff } from '../../common/utils/range.util';
-import type { Labels } from 'manifest-shared';
+import { PLATFORM_FILTER_KEY, type TagFilters } from 'manifest-shared';
 import {
   addTenantFilter,
-  addLabelFilter,
-  hasLabelFilters,
-  labelSeriesKey,
-  GROUP_LABEL_PARAMETER,
+  addTagFilter,
+  hasTagFilters,
+  tagSeriesKey,
+  platformSeriesKey,
+  GROUP_TAG_PARAMETER,
   selectMessageRowColumns,
   excludePlaygroundAgents,
   excludeDirectAttempts,
@@ -55,36 +56,38 @@ export interface UsageTimeseries {
 }
 
 /**
- * Label options of the per-key charts (C9). `labelFilters` keeps the rows that
- * carry every pair; `groupLabel` makes the series that label's values instead
- * of key names, with `__none__` for the rows that carry none.
+ * Tag options of the per-key charts (C9). `tagFilters` keeps the rows that
+ * carry every pair; `groupTag` makes the series that tag's values instead
+ * of key names, with `__none__` for the rows that carry none, or the keys'
+ * platforms when it is PLATFORM_FILTER_KEY.
  */
-export interface SeriesLabelOptions {
-  labelFilters?: Labels;
-  groupLabel?: string;
+export interface SeriesTagOptions {
+  tagFilters?: TagFilters;
+  groupTag?: string;
 }
 
-/** Output alias of a label-value series, distinct from the agent_name column. */
-const LABEL_SERIES_ALIAS = 'series_key';
+/** Output alias of a tag-value series, distinct from the agent_name column. */
+const TAG_SERIES_ALIAS = 'series_key';
 
 /**
  * Select the series column of a per-key chart on `qb`: the key name, or the
- * value of `groupLabel`. Returns the alias to group and pivot by.
+ * value of `groupTag`. Returns the alias to group and pivot by.
  */
 function selectSeries<T extends ObjectLiteral>(
   qb: SelectQueryBuilder<T>,
   alias: string,
-  groupLabel: string | undefined,
+  groupTag: string | undefined,
 ): { groupBy: string; keyField: string } {
-  if (groupLabel === undefined) {
+  if (groupTag === undefined) {
     qb.addSelect(`${alias}.agent_name`, 'agent_name');
     return { groupBy: `${alias}.agent_name`, keyField: 'agent_name' };
   }
-  qb.addSelect(labelSeriesKey(alias), LABEL_SERIES_ALIAS).setParameter(
-    GROUP_LABEL_PARAMETER,
-    groupLabel,
-  );
-  return { groupBy: LABEL_SERIES_ALIAS, keyField: LABEL_SERIES_ALIAS };
+  if (groupTag === PLATFORM_FILTER_KEY) {
+    qb.addSelect(platformSeriesKey(alias), TAG_SERIES_ALIAS);
+  } else {
+    qb.addSelect(tagSeriesKey(alias), TAG_SERIES_ALIAS).setParameter(GROUP_TAG_PARAMETER, groupTag);
+  }
+  return { groupBy: TAG_SERIES_ALIAS, keyField: TAG_SERIES_ALIAS };
 }
 
 @Injectable()
@@ -117,14 +120,14 @@ export class TimeseriesQueriesService {
     label?: string,
     tenantProviderId?: string,
     excludeDirect = false,
-    labelFilters?: Labels,
+    tagFilters?: TagFilters,
   ) {
-    // The daily rollup has no label dimension, like it has no provider one.
+    // The daily rollup has no tag dimension, like it has no provider one.
     const useDailyRows =
       !hourly &&
       !!tenantId &&
       excludePlayground &&
-      !hasLabelFilters(labelFilters) &&
+      !hasTagFilters(tagFilters) &&
       !authType &&
       !provider &&
       !label &&
@@ -184,7 +187,7 @@ export class TimeseriesQueriesService {
     // Scope to this connection: pin to the tenant_providers id when present,
     // else the provider+auth_type+label tuple (see scopeToConnection).
     scopeToConnection(qb, tenantProviderId, label);
-    addLabelFilter(qb, labelFilters);
+    addTagFilter(qb, tagFilters);
     const attemptsQb = qb.groupBy(bucketAlias).orderBy(bucketAlias, 'ASC');
     const useRequestCounts =
       this.requestRepo && !authType && !provider && !label && !tenantProviderId;
@@ -200,7 +203,7 @@ export class TimeseriesQueriesService {
       if (excludePlayground) {
         requestQb.andWhere(sqlExcludePlayground('r'));
       }
-      addLabelFilter(requestQb, labelFilters, 'r');
+      addTagFilter(requestQb, tagFilters, 'r');
       requestRowsQb = requestQb.groupBy(bucketAlias).orderBy(bucketAlias, 'ASC');
 
       const unlinkedQb = this.turnRepo
@@ -212,7 +215,7 @@ export class TimeseriesQueriesService {
         .andWhere(sqlIsCompletedStatus('at.status'));
       addTenantFilter(unlinkedQb, tenantId, agentScope);
       if (excludePlayground) excludePlaygroundAgents(unlinkedQb);
-      addLabelFilter(unlinkedQb, labelFilters);
+      addTagFilter(unlinkedQb, tagFilters);
       unlinkedRowsQb = unlinkedQb.groupBy(bucketAlias).orderBy(bucketAlias, 'ASC');
     }
     const readCompatibilityRows = async (runner?: QueryRunner) => {
@@ -273,7 +276,7 @@ export class TimeseriesQueriesService {
     agentScope?: AgentScope,
     excludePlayground = false,
     excludeDirect = false,
-    labelFilters?: Labels,
+    tagFilters?: TagFilters,
   ) {
     const cutoff = rangeCutoff(range);
 
@@ -288,7 +291,7 @@ export class TimeseriesQueriesService {
     addTenantFilter(qb, tenantId, agentScope);
     if (excludePlayground) excludePlaygroundAgents(qb);
     if (excludeDirect) excludeDirectAttempts(qb);
-    addLabelFilter(qb, labelFilters);
+    addTagFilter(qb, tagFilters);
     const rows = await qb.groupBy('at.skill_name').orderBy('run_count', 'DESC').getRawMany();
     return rows.map((r: Record<string, unknown>) => ({
       name: String(r['name']),
@@ -306,7 +309,7 @@ export class TimeseriesQueriesService {
     agentScope?: AgentScope,
     excludePlayground = false,
     excludeDirect = false,
-    labelFilters?: Labels,
+    tagFilters?: TagFilters,
   ) {
     const cutoff = rangeCutoff(range);
 
@@ -319,7 +322,7 @@ export class TimeseriesQueriesService {
     addTenantFilter(qb, tenantId, agentScope);
     if (excludePlayground) excludePlaygroundAgents(qb);
     if (excludeDirect) excludeDirectAttempts(qb);
-    addLabelFilter(qb, labelFilters);
+    addTagFilter(qb, tagFilters);
     return qb.orderBy('at.timestamp', 'DESC').limit(limit).getRawMany();
   }
 
@@ -329,7 +332,7 @@ export class TimeseriesQueriesService {
     agentScope?: AgentScope,
     excludePlayground = false,
     excludeDirect = false,
-    labelFilters?: Labels,
+    tagFilters?: TagFilters,
   ) {
     const cutoff = rangeCutoff(range);
 
@@ -349,7 +352,7 @@ export class TimeseriesQueriesService {
     addTenantFilter(qb, tenantId, agentScope);
     if (excludePlayground) excludePlaygroundAgents(qb);
     if (excludeDirect) excludeDirectAttempts(qb);
-    addLabelFilter(qb, labelFilters);
+    addTagFilter(qb, tagFilters);
     const rows = await qb
       .groupBy('at.model')
       .addGroupBy('at.auth_type')
@@ -535,8 +538,7 @@ export class TimeseriesQueriesService {
         display_name: a.display_name ?? a.name,
         agent_category: a.agent_category ?? null,
         agent_platform: a.agent_platform ?? null,
-        labels: a.labels ?? {},
-        allowed_labels: a.allowed_labels ?? {},
+        tags: a.tags ?? {},
         message_count: requestStats?.count ?? stats?.message_count ?? 0,
         last_active:
           [requestStats?.last_active, stats?.last_active].filter(Boolean).sort().at(-1) ||
@@ -591,8 +593,7 @@ export class TimeseriesQueriesService {
         display_name: agent.display_name ?? agent.name,
         agent_category: agent.agent_category ?? null,
         agent_platform: agent.agent_platform ?? null,
-        labels: agent.labels ?? {},
-        allowed_labels: agent.allowed_labels ?? {},
+        tags: agent.tags ?? {},
         message_count: usage?.message_count ?? 0,
         last_active: usage?.last_active || String(agent.created_at ?? ''),
         total_cost: usage?.total_cost ?? 0,
@@ -610,14 +611,14 @@ export class TimeseriesQueriesService {
     provider?: string,
     label?: string,
     tenantProviderId?: string,
-    labelOptions: SeriesLabelOptions = {},
+    tagOptions: SeriesTagOptions = {},
   ) {
     const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
 
     const qb = this.turnRepo.createQueryBuilder('at').select(bucketExpr, bucketAlias);
-    const series = selectSeries(qb, 'at', labelOptions.groupLabel);
+    const series = selectSeries(qb, 'at', tagOptions.groupTag);
     qb.addSelect('COALESCE(SUM(at.input_tokens + at.output_tokens), 0)', 'tokens')
       .where('at.timestamp >= :cutoff', { cutoff })
       .andWhere('at.agent_name IS NOT NULL');
@@ -631,7 +632,7 @@ export class TimeseriesQueriesService {
     // Scope to this connection: pin to the tenant_providers id when present,
     // else the provider+auth_type+label tuple (see scopeToConnection).
     scopeToConnection(qb, tenantProviderId, label);
-    addLabelFilter(qb, labelOptions.labelFilters);
+    addTagFilter(qb, tagOptions.tagFilters);
 
     const rows = await qb
       .groupBy(bucketAlias)
@@ -650,7 +651,7 @@ export class TimeseriesQueriesService {
     provider?: string,
     label?: string,
     tenantProviderId?: string,
-    labelOptions: SeriesLabelOptions = {},
+    tagOptions: SeriesTagOptions = {},
   ) {
     const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
@@ -666,7 +667,7 @@ export class TimeseriesQueriesService {
         requestBucketExpr,
         bucketAlias,
       );
-      const requestSeries = selectSeries(requestQb, 'r', labelOptions.groupLabel);
+      const requestSeries = selectSeries(requestQb, 'r', tagOptions.groupTag);
       requestQb
         .addSelect('COUNT(*)', 'messages')
         .where('r.timestamp >= :requestCutoff', { requestCutoff: cutoff })
@@ -676,10 +677,10 @@ export class TimeseriesQueriesService {
       if (tenantId)
         requestQb.andWhere('r.tenant_id = :requestTenantId', { requestTenantId: tenantId });
       else requestQb.andWhere('1 = 0');
-      addLabelFilter(requestQb, labelOptions.labelFilters, 'r');
+      addTagFilter(requestQb, tagOptions.tagFilters, 'r');
 
       const unlinkedQb = this.turnRepo.createQueryBuilder('at').select(bucketExpr, bucketAlias);
-      const unlinkedSeries = selectSeries(unlinkedQb, 'at', labelOptions.groupLabel);
+      const unlinkedSeries = selectSeries(unlinkedQb, 'at', tagOptions.groupTag);
       unlinkedQb
         .addSelect('COUNT(*)', 'messages')
         .where('at.request_id IS NULL')
@@ -688,7 +689,7 @@ export class TimeseriesQueriesService {
         .andWhere('at.agent_name IS NOT NULL');
       addTenantFilter(unlinkedQb, tenantId);
       excludePlaygroundAgents(unlinkedQb);
-      addLabelFilter(unlinkedQb, labelOptions.labelFilters);
+      addTagFilter(unlinkedQb, tagOptions.tagFilters);
 
       requestQb.groupBy(bucketAlias).addGroupBy(requestSeries.groupBy).orderBy(bucketAlias, 'ASC');
       unlinkedQb
@@ -719,7 +720,7 @@ export class TimeseriesQueriesService {
     }
 
     const qb = this.turnRepo.createQueryBuilder('at').select(bucketExpr, bucketAlias);
-    const series = selectSeries(qb, 'at', labelOptions.groupLabel);
+    const series = selectSeries(qb, 'at', tagOptions.groupTag);
     qb.addSelect(sqlCountMessages(), 'messages')
       .where('at.timestamp >= :cutoff', { cutoff })
       .andWhere('at.agent_name IS NOT NULL');
@@ -730,7 +731,7 @@ export class TimeseriesQueriesService {
     if (provider) qb.andWhere('at.provider = :provider', { provider });
     // Connection scope (see getPerAgentTimeseries): id when present, else tuple.
     scopeToConnection(qb, tenantProviderId, label);
-    addLabelFilter(qb, labelOptions.labelFilters);
+    addTagFilter(qb, tagOptions.tagFilters);
 
     const rows = await qb
       .groupBy(bucketAlias)
@@ -749,7 +750,7 @@ export class TimeseriesQueriesService {
     provider?: string,
     label?: string,
     tenantProviderId?: string,
-    labelOptions: SeriesLabelOptions = {},
+    tagOptions: SeriesTagOptions = {},
   ) {
     const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
@@ -757,7 +758,7 @@ export class TimeseriesQueriesService {
     const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
 
     const qb = this.turnRepo.createQueryBuilder('at').select(bucketExpr, bucketAlias);
-    const series = selectSeries(qb, 'at', labelOptions.groupLabel);
+    const series = selectSeries(qb, 'at', tagOptions.groupTag);
     qb.addSelect(`COALESCE(SUM(${costExpr}), 0)`, 'cost')
       .where('at.timestamp >= :cutoff', { cutoff })
       .andWhere('at.agent_name IS NOT NULL');
@@ -768,7 +769,7 @@ export class TimeseriesQueriesService {
     if (provider) qb.andWhere('at.provider = :provider', { provider });
     // Connection scope (see getPerAgentTimeseries): id when present, else tuple.
     scopeToConnection(qb, tenantProviderId, label);
-    addLabelFilter(qb, labelOptions.labelFilters);
+    addTagFilter(qb, tagOptions.tagFilters);
 
     const rows = await qb
       .groupBy(bucketAlias)
@@ -787,15 +788,14 @@ export class TimeseriesQueriesService {
     provider?: string,
     label?: string,
     tenantProviderId?: string,
-    labelOptions: SeriesLabelOptions = {},
+    tagOptions: SeriesTagOptions = {},
   ): Promise<UsageTimeseries> {
-    // The daily rollup is keyed by agent and has no label dimension.
-    const byLabel =
-      hasLabelFilters(labelOptions.labelFilters) || labelOptions.groupLabel !== undefined;
+    // The daily rollup is keyed by agent and has no tag dimension.
+    const byTag = hasTagFilters(tagOptions.tagFilters) || tagOptions.groupTag !== undefined;
     const useDailyRows =
       !hourly &&
       !!tenantId &&
-      !byLabel &&
+      !byTag &&
       !authType &&
       !provider &&
       !label &&
@@ -822,7 +822,7 @@ export class TimeseriesQueriesService {
     const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
 
     const qb = this.turnRepo.createQueryBuilder('at').select(bucketExpr, bucketAlias);
-    const series = selectSeries(qb, 'at', labelOptions.groupLabel);
+    const series = selectSeries(qb, 'at', tagOptions.groupTag);
     qb.addSelect('COALESCE(SUM(at.input_tokens + at.output_tokens), 0)', 'tokens')
       .addSelect(sqlCountMessages(), 'messages')
       .addSelect(`COALESCE(SUM(${costExpr}), 0)`, 'cost')
@@ -833,7 +833,7 @@ export class TimeseriesQueriesService {
     if (authType) qb.andWhere('at.auth_type = :authType', { authType });
     if (provider) qb.andWhere('at.provider = :provider', { provider });
     scopeToConnection(qb, tenantProviderId, label);
-    addLabelFilter(qb, labelOptions.labelFilters);
+    addTagFilter(qb, tagOptions.tagFilters);
 
     const rows = await qb
       .groupBy(bucketAlias)
@@ -851,8 +851,8 @@ export class TimeseriesQueriesService {
         range,
         tenantId,
         hourly,
-        labelOptions.labelFilters,
-        labelOptions.groupLabel,
+        tagOptions.tagFilters,
+        tagOptions.groupTag,
       );
       usage.messageUsage = pivotByKey(volumeRows, bucketAlias, 'agent_name', 'messages');
     }
@@ -864,7 +864,7 @@ export class TimeseriesQueriesService {
     tenantId: string | null,
     hourly: boolean,
     agentScope?: AgentScope,
-    labelFilters?: Labels,
+    tagFilters?: TagFilters,
   ) {
     const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
@@ -884,7 +884,7 @@ export class TimeseriesQueriesService {
     // addTenantFilter also scopes to the LIVE agent owning the slug (id-based),
     // so a soft-deleted agent sharing the name doesn't leak its old rows.
     addTenantFilter(qb, tenantId, agentScope);
-    addLabelFilter(qb, labelFilters);
+    addTagFilter(qb, tagFilters);
     // Scoped to one harness => that harness's routing only; a client-pinned
     // model bypassed it (see excludeDirectAttempts). These per-provider series
     // feed the KPI card sparklines on the harness Overview, so they must drop
@@ -906,7 +906,7 @@ export class TimeseriesQueriesService {
     tenantId: string | null,
     hourly: boolean,
     agentScope?: AgentScope,
-    labelFilters?: Labels,
+    tagFilters?: TagFilters,
   ) {
     const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
@@ -925,7 +925,7 @@ export class TimeseriesQueriesService {
     // addTenantFilter also scopes to the LIVE agent owning the slug (id-based),
     // so a soft-deleted agent sharing the name doesn't leak its old rows.
     addTenantFilter(qb, tenantId, agentScope);
-    addLabelFilter(qb, labelFilters);
+    addTagFilter(qb, tagFilters);
     // Agent-scoped => this harness's routing only (see getPerProviderTimeseries).
     if (agentScope) excludeDirectAttempts(qb);
 
@@ -1008,7 +1008,7 @@ export class TimeseriesQueriesService {
     tenantId: string | null,
     hourly: boolean,
     agentScope?: AgentScope,
-    labelFilters?: Labels,
+    tagFilters?: TagFilters,
   ) {
     const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
@@ -1027,7 +1027,7 @@ export class TimeseriesQueriesService {
     // addTenantFilter also scopes to the LIVE agent owning the slug (id-based),
     // so a soft-deleted agent sharing the name doesn't leak its old rows.
     addTenantFilter(qb, tenantId, agentScope);
-    addLabelFilter(qb, labelFilters);
+    addTagFilter(qb, tagFilters);
     // Agent-scoped => this harness's routing only (see getPerProviderTimeseries).
     if (agentScope) excludeDirectAttempts(qb);
     const rows = await qb
@@ -1043,7 +1043,7 @@ export class TimeseriesQueriesService {
     tenantId: string | null,
     hourly: boolean,
     agentScope?: AgentScope,
-    labelFilters?: Labels,
+    tagFilters?: TagFilters,
   ): Promise<UsageTimeseries> {
     const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
@@ -1061,7 +1061,7 @@ export class TimeseriesQueriesService {
       .andWhere('at.provider IS NOT NULL');
     excludePlaygroundAgents(qb);
     addTenantFilter(qb, tenantId, agentScope);
-    addLabelFilter(qb, labelFilters);
+    addTagFilter(qb, tagFilters);
     const rows = await qb
       .groupBy(bucketAlias)
       .addGroupBy(PROVIDER_SERIES_KEY_EXPR)

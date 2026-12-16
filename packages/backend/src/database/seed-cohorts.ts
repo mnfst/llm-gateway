@@ -124,15 +124,9 @@ async function seedLegacyCohort(deps: CohortSeedDeps): Promise<void> {
     description: 'Legacy agent — complexity + task-specific routing still visible',
     agent_category: 'personal',
     agent_platform: 'openclaw',
-    labels: { tool: 'openclaw' },
     is_active: true,
     tenant_id: OLD_TENANT_ID,
   });
-
-  await deps.dataSource.query(
-    `INSERT INTO "tenant_labels" ("tenant_id", "name", "value") VALUES ($1, 'tool', 'openclaw') ON CONFLICT DO NOTHING`,
-    [OLD_TENANT_ID],
-  );
 
   await deps.agentKeyRepo.insert({
     id: OLD_OTLP_KEY_ID,

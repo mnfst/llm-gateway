@@ -347,20 +347,21 @@ describe('DatabaseSeederService', () => {
           tenant_id: 'seed-tenant-001',
           is_active: true,
           record_messages: true,
-          // The key carries tool: openclaw (S7); its seeded requests do not.
-          labels: { team: 'growth', user: 'demo', tool: 'openclaw' },
+          agent_platform: 'openclaw',
+          // The key carries the tags of its seeded requests; its platform is no tag.
+          tags: { team: 'growth', user: 'demo' },
         }),
       );
       expect(mockAgentKeyRepo.insert).toHaveBeenCalled();
     });
 
-    it('seeds the label pairs of the seed data into tenant_labels', async () => {
+    it('seeds the tag pairs of the seed data into tenant_tags', async () => {
       mockTenantRepo.count.mockResolvedValue(1);
 
       await service.onModuleInit();
 
       expect(mockDataSource.query).toHaveBeenCalledWith(
-        expect.stringContaining('INSERT INTO "tenant_labels"'),
+        expect.stringContaining('INSERT INTO "tenant_tags"'),
         [
           'seed-tenant-001',
           'team',
@@ -371,20 +372,18 @@ describe('DatabaseSeederService', () => {
           'website',
           'project',
           'mobile-app',
-          'tool',
-          'openclaw',
         ],
       );
     });
 
-    it('skips tenant_labels when the seed tenant does not exist', async () => {
+    it('skips tenant_tags when the seed tenant does not exist', async () => {
       mockTenantRepo.count.mockResolvedValue(0);
       mockDataSource.query.mockResolvedValue([]);
 
       await service.onModuleInit();
 
       expect(mockDataSource.query).not.toHaveBeenCalledWith(
-        expect.stringContaining('tenant_labels'),
+        expect.stringContaining('tenant_tags'),
         expect.anything(),
       );
     });

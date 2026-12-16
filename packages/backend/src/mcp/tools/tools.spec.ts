@@ -1,10 +1,10 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { McpOperator } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
-import { registerAgentTools } from './agents.tools';
+import { TAG_FILTERS_SCHEMA, registerAgentTools } from './agents.tools';
 import { registerEnvironmentTools, registerGuideTool } from './environment.tools';
 import { registerIdentityTools } from './identity.tools';
-import { registerLabelTools } from './labels.tools';
+import { registerTagTools } from './tags.tools';
 import { registerModelTools } from './models.tools';
 import { registerProviderTools } from './providers.tools';
 import { registerRequestTools } from './requests.tools';
@@ -63,8 +63,7 @@ function makeDeps(): McpToolDeps {
         {
           agent_name: 'demo',
           sparkline: [1, 2],
-          labels: { team: 'growth' },
-          allowed_labels: { project: ['demo'] },
+          tags: { team: 'growth' },
         },
       ]),
     } as never,
@@ -74,12 +73,10 @@ function makeDeps(): McpToolDeps {
         display_name: 'Demo',
         agent_category: 'coding',
         agent_platform: 'codex',
-        labels: { team: 'growth' },
-        allowed_labels: {},
+        tags: { team: 'growth' },
       }),
       updateKey: jest.fn().mockImplementation(async (_t, _a, changes) => ({
-        labels: changes.labels ?? { team: 'growth' },
-        allowed_labels: changes.allowed_labels ?? {},
+        tags: changes.tags ?? { team: 'growth' },
       })),
       renameAgent: jest.fn().mockResolvedValue(undefined),
       updateAgentType: jest.fn().mockResolvedValue(undefined),
@@ -88,11 +85,11 @@ function makeDeps(): McpToolDeps {
     apiKeys: {
       onboardAgent: jest
         .fn()
-        .mockImplementation(async (params: { labels?: Record<string, string> }) => ({
+        .mockImplementation(async (params: { tags?: Record<string, string> }) => ({
           tenantId: TENANT,
           agentId: 'agent-1',
           apiKey: 'k',
-          labels: params.labels ?? {},
+          tags: params.tags ?? {},
         })),
       getKeyForAgent: jest.fn().mockResolvedValue({ keyPrefix: 'p', fullKey: 'full' }),
       rotateKey: jest.fn().mockResolvedValue({ apiKey: 'r' }),
@@ -183,7 +180,7 @@ function makeDeps(): McpToolDeps {
       delete: jest.fn().mockResolvedValue(undefined),
     } as never,
     agentRepo: { update: jest.fn().mockResolvedValue(undefined) } as never,
-    tenantLabels: {
+    tenantTags: {
       list: jest.fn().mockResolvedValue([
         {
           name: 'project',
@@ -216,7 +213,7 @@ function registerAll(deps: McpToolDeps, operator = OPERATOR) {
   const { server, tools } = capture();
   registerIdentityTools(server, deps, operator);
   registerAgentTools(server, deps, operator);
-  registerLabelTools(server, deps, operator);
+  registerTagTools(server, deps, operator);
   registerEnvironmentTools(server, deps, operator);
   registerProviderTools(server, deps, operator);
   registerRoutingTools(server, deps, operator);
@@ -242,7 +239,7 @@ function registerConfigs(operator = OPERATOR): Map<string, ToolConfig> {
   const deps = makeDeps();
   registerIdentityTools(server, deps, operator);
   registerAgentTools(server, deps, operator);
-  registerLabelTools(server, deps, operator);
+  registerTagTools(server, deps, operator);
   registerEnvironmentTools(server, deps, operator);
   registerProviderTools(server, deps, operator);
   registerRoutingTools(server, deps, operator);
@@ -289,73 +286,20 @@ describe('MCP tools', () => {
       expect(data).not.toHaveProperty('notice');
     });
 
-    it('passes on the notice of a key too full for its tool label (LEAD-D22)', async () => {
-      const notice = 'The key already holds 10 labels, so it does not get the label tool: codex.';
+    it('returns the platform it was sent and writes no tag for it', async () => {
       const deps = makeDeps();
-      (deps.apiKeys.onboardAgent as jest.Mock).mockResolvedValueOnce({
-        tenantId: TENANT,
-        agentId: 'agent-1',
-        apiKey: 'k',
-        labels: { team: 'growth' },
-        agentPlatform: 'codex',
-        agentCategory: 'coding',
-        notice,
-      });
-      (deps.lifecycle.updateKey as jest.Mock).mockResolvedValueOnce({
-        labels: { team: 'growth' },
-        allowed_labels: {},
-        notice,
-        derived: null,
-      });
-      const tools = registerAll(deps);
-      const created = await call(tools, 'manifest_agent_create', {
-        name: 'Full',
+      const { data } = await call(registerAll(deps), 'manifest_agent_create', {
+        name: 'Plain',
         agent_platform: 'codex',
       });
-      expect(created.data).toMatchObject({ agent: { agent_platform: 'codex' }, notice });
-      const updated = await call(tools, 'manifest_agent_update', {
-        agent: 'demo',
-        agent_platform: 'codex',
+      expect(data).toMatchObject({
+        agent: { agent_platform: 'codex', agent_category: null },
       });
-      expect(updated.data).toEqual({ updated: 'demo', notice });
-    });
-
-    it('reports the tool a tool label gave the key (S9-D6)', async () => {
-      const deps = makeDeps();
-      (deps.apiKeys.onboardAgent as jest.Mock).mockResolvedValueOnce({
-        tenantId: TENANT,
-        agentId: 'agent-1',
-        apiKey: 'k',
-        labels: { tool: 'claude-code' },
-        agentPlatform: 'claude-code',
-        agentCategory: 'coding',
-        notice: null,
-      });
-      (deps.lifecycle.updateKey as jest.Mock).mockResolvedValueOnce({
-        labels: { tool: 'codex' },
-        allowed_labels: {},
-        notice: null,
-        derived: { agent_platform: 'codex', agent_category: 'coding' },
-      });
-      const tools = registerAll(deps);
-      const created = await call(tools, 'manifest_agent_create', {
-        name: 'Coder',
-        labels: { tool: 'claude-code' },
-      });
-      expect(created.data).toMatchObject({
-        agent: { agent_platform: 'claude-code', agent_category: 'coding' },
-      });
-      const updated = await call(tools, 'manifest_agent_update', {
-        agent: 'coder',
-        labels: { tool: 'codex' },
-      });
-      expect(updated.data).toEqual({
-        updated: 'coder',
-        labels: { tool: 'codex' },
-        allowed_labels: {},
-        agent_platform: 'codex',
-        agent_category: 'coding',
-      });
+      expect(deps.apiKeys.onboardAgent).toHaveBeenCalledWith(
+        expect.objectContaining({ agentPlatform: 'codex', tags: undefined }),
+      );
+      const bare = await call(registerAll(makeDeps()), 'manifest_agent_create', { name: 'Bare' });
+      expect(bare.data).toMatchObject({ agent: { agent_platform: null } });
     });
 
     it('rejects a reserved name and an empty slug', async () => {
@@ -429,84 +373,86 @@ describe('MCP tools', () => {
     });
   });
 
-  describe('labels (S3)', () => {
-    it('lists and gets keys with their labels and allowed_labels', async () => {
+  describe('tags (S3)', () => {
+    it('lists and gets keys with their tags', async () => {
       const tools = registerAll(makeDeps());
       const list = await call(tools, 'manifest_agent_list');
-      expect((list.data as { agents: Record<string, unknown>[] }).agents[0]).toMatchObject({
-        labels: { team: 'growth' },
-        allowed_labels: { project: ['demo'] },
-      });
+      const listed = (list.data as { agents: Record<string, unknown>[] }).agents[0];
+      expect(listed).toMatchObject({ tags: { team: 'growth' } });
+      expect(listed).not.toHaveProperty('allowed_tags');
       const get = await call(tools, 'manifest_agent_get', { agent: 'demo' });
-      expect(get.data).toMatchObject({
-        agent: { labels: { team: 'growth' }, allowed_labels: {} },
-      });
+      expect(get.data).toMatchObject({ agent: { tags: { team: 'growth' } } });
     });
 
-    it('creates a key with labels and returns them', async () => {
+    it('creates a key with tags and returns them', async () => {
       const deps = makeDeps();
       const res = await call(registerAll(deps), 'manifest_agent_create', {
-        name: 'Labelled',
-        labels: { project: 'weflayr', client: 'Acme Corp' },
+        name: 'Tagged',
+        tags: { project: 'weflayr', client: 'Acme Corp' },
       });
       expect(res.error).toBe(false);
       expect(res.data).toMatchObject({
-        agent: { name: 'labelled', labels: { project: 'weflayr', client: 'Acme Corp' } },
+        agent: { name: 'tagged', tags: { project: 'weflayr', client: 'Acme Corp' } },
       });
       expect(deps.apiKeys.onboardAgent).toHaveBeenCalledWith(
-        expect.objectContaining({ labels: { project: 'weflayr', client: 'Acme Corp' } }),
+        expect.objectContaining({ tags: { project: 'weflayr', client: 'Acme Corp' } }),
       );
     });
 
-    it('refuses a bad label name or an 11th label on create, before any write', async () => {
+    it('refuses a bad tag name or a tag past the ceiling on create, before any write', async () => {
       const deps = makeDeps();
       const tools = registerAll(deps);
       const bad = await call(tools, 'manifest_agent_create', {
         name: 'x',
-        labels: { 'my project': 'a' },
+        tags: { 'my project': 'a' },
       });
       expect(bad.error).toBe(true);
-      expect(bad.text).toBe('The label name "my project" contains a space.');
-      const eleven = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`n${i}`, 'v']));
-      const tooMany = await call(tools, 'manifest_agent_create', { name: 'x', labels: eleven });
+      expect(bad.text).toBe('The tag name "my project" contains a space.');
+      const over = Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`n${i}`, 'v']));
+      const tooMany = await call(tools, 'manifest_agent_create', { name: 'x', tags: over });
       expect(tooMany.error).toBe(true);
-      expect(tooMany.text).toBe('A key holds at most 10 labels, and this one would hold 11.');
+      expect(tooMany.text).toBe('A key holds at most 100 tags, and this one would hold 101.');
       expect(deps.apiKeys.onboardAgent).not.toHaveBeenCalled();
     });
 
-    it('renames and sets labels and allowed_labels in one write', async () => {
+    it('renames and sets tags in one write', async () => {
       const deps = makeDeps();
       const res = await call(registerAll(deps), 'manifest_agent_update', {
         agent: 'demo',
         name: 'Demo Two',
-        labels: { env: 'prod', project: 'demo' },
-        allowed_labels: { project: ['demo', 'other'] },
+        tags: { env: 'prod', project: 'demo' },
       });
       expect(res.error).toBe(false);
       expect(deps.lifecycle.updateKey).toHaveBeenCalledTimes(1);
       expect(deps.lifecycle.updateKey).toHaveBeenCalledWith(TENANT, 'demo', {
         rename: { name: 'demo-two', displayName: 'Demo Two' },
-        labels: { env: 'prod', project: 'demo' },
-        allowed_labels: { project: ['demo', 'other'] },
+        tags: { env: 'prod', project: 'demo' },
       });
-      expect(res.data).toEqual({
-        updated: 'demo',
-        labels: { env: 'prod', project: 'demo' },
-        allowed_labels: { project: ['demo', 'other'] },
-      });
+      expect(res.data).toEqual({ updated: 'demo', tags: { env: 'prod', project: 'demo' } });
     });
 
-    it('sets labels alone on the named key, and leaves them alone without labels', async () => {
+    it('changes the platform alone and answers no tags', async () => {
+      const deps = makeDeps();
+      const res = await call(registerAll(deps), 'manifest_agent_update', {
+        agent: 'demo',
+        agent_platform: 'codex',
+      });
+      expect(deps.lifecycle.updateKey).toHaveBeenCalledWith(TENANT, 'demo', {
+        agent_platform: 'codex',
+      });
+      expect(res.data).toEqual({ updated: 'demo' });
+    });
+
+    it('sets tags alone on the named key, and leaves them alone without tags', async () => {
       const deps = makeDeps();
       const tools = registerAll(deps);
       const res = await call(tools, 'manifest_agent_update', {
         agent: 'demo',
-        labels: { env: 'prod' },
+        tags: { env: 'prod' },
       });
-      expect(res.data).toMatchObject({ labels: { env: 'prod' } });
+      expect(res.data).toMatchObject({ tags: { env: 'prod' } });
       expect(deps.lifecycle.updateKey).toHaveBeenCalledWith(TENANT, 'demo', {
-        labels: { env: 'prod' },
-        allowed_labels: undefined,
+        tags: { env: 'prod' },
       });
       const plain = await call(tools, 'manifest_agent_update', { agent: 'demo', name: 'Other' });
       expect(plain.data).toEqual({ updated: 'demo' });
@@ -515,47 +461,45 @@ describe('MCP tools', () => {
       });
     });
 
-    it('refuses invalid labels or allowed_labels on update before renaming', async () => {
+    it('refuses invalid tags on update before renaming', async () => {
       const deps = makeDeps();
       const tools = registerAll(deps);
       const bad = await call(tools, 'manifest_agent_update', {
         agent: 'demo',
         name: 'New',
-        labels: { Project: 'x' },
+        tags: { Project: 'x' },
       });
       expect(bad.error).toBe(true);
-      expect(bad.text).toBe('The label name "Project" has uppercase letters, use lowercase.');
-      const badAllowed = await call(tools, 'manifest_agent_update', {
+      expect(bad.text).toBe('The tag name "Project" has uppercase letters, use lowercase.');
+      const comma = await call(tools, 'manifest_agent_update', {
         agent: 'demo',
-        allowed_labels: { project: [] },
+        tags: { project: 'a,b' },
       });
-      expect(badAllowed.error).toBe(true);
-      expect(badAllowed.text).toBe('The allowed values of "project" must be a non-empty list.');
+      expect(comma.error).toBe(true);
+      expect(comma.text).toBe('The value of "project" contains a comma.');
       expect(deps.lifecycle.updateKey).not.toHaveBeenCalled();
     });
 
     it('surfaces the save rule error of the service', async () => {
       const deps = makeDeps();
       (deps.lifecycle.updateKey as jest.Mock).mockRejectedValueOnce(
-        new Error(
-          'Key "demo" carries project: x, but x is not among the allowed values of project: demo.',
-        ),
+        new Error('Agent "demo" not found'),
       );
       const res = await call(registerAll(deps), 'manifest_agent_update', {
         agent: 'demo',
-        allowed_labels: { project: ['demo'] },
+        tags: { project: 'demo' },
       });
       expect(res.error).toBe(true);
-      expect(res.text).toContain('x is not among the allowed values of project: demo');
+      expect(res.text).toBe('Agent "demo" not found');
     });
 
-    it('lists the workspace labels for a read-only token', async () => {
+    it('lists the workspace tags for a read-only token', async () => {
       const deps = makeDeps();
       const tools = registerAll(deps, { ...OPERATOR, scopes: new Set(['mcp:read']) });
-      const res = await call(tools, 'manifest_label_list');
-      expect(deps.tenantLabels.list).toHaveBeenCalledWith(TENANT);
+      const res = await call(tools, 'manifest_tag_list');
+      expect(deps.tenantTags.list).toHaveBeenCalledWith(TENANT);
       expect(res.data).toEqual({
-        labels: [
+        tags: [
           {
             name: 'project',
             values: [{ value: 'website', key_count: 1, last_seen_at: '2026-12-14T00:00:00.000Z' }],
@@ -563,23 +507,21 @@ describe('MCP tools', () => {
         ],
       });
       const failing = makeDeps();
-      (failing.tenantLabels.list as jest.Mock).mockRejectedValueOnce(new Error('db down'));
-      expect((await call(registerAll(failing), 'manifest_label_list')).text).toBe('db down');
+      (failing.tenantTags.list as jest.Mock).mockRejectedValueOnce(new Error('db down'));
+      expect((await call(registerAll(failing), 'manifest_tag_list')).text).toBe('db down');
     });
 
-    it('describes labels on the agent tools and no tool uses the dashboard word for a key', () => {
+    it('describes tags on the agent tools and no tool uses the dashboard word for a key', () => {
       // Built from parts so that a grep of src/mcp for the word stays empty (S1-M3).
       const dashboardWord = ['har', 'ness'].join('');
       const configs = registerConfigs();
-      expect(configs.get('manifest_label_list')?.description).toContain('label');
-      expect(configs.get('manifest_agent_update')?.description).toContain(
-        'labels and allowed_labels',
-      );
+      expect(configs.get('manifest_tag_list')?.description).toContain('tag');
+      expect(configs.get('manifest_agent_update')?.description).toContain('set its tags');
       const update = configs.get('manifest_agent_update')!.inputSchema!.shape;
-      expect(update['labels']?.description).toContain('Replaces the key');
-      expect(update['allowed_labels']?.description).toContain('Restrict the key');
+      expect(update['tags']?.description).toContain('Replaces the key');
+      expect(update).not.toHaveProperty('allowed_tags');
       expect(
-        configs.get('manifest_agent_create')!.inputSchema!.shape['labels']?.description,
+        configs.get('manifest_agent_create')!.inputSchema!.shape['tags']?.description,
       ).toContain('name: value');
       for (const [name, config] of configs) {
         expect(`${name} ${config.description ?? ''}`.toLowerCase()).not.toContain(dashboardWord);
@@ -607,7 +549,7 @@ describe('MCP tools', () => {
       }
     });
 
-    it('passes connection, or the former label, to connect and disconnect', async () => {
+    it('passes connection, or the former tag, to connect and disconnect', async () => {
       for (const args of [{ connection: 'Work' }, { label: 'Work' }]) {
         const deps = makeDeps();
         const tools = registerAll(deps);
@@ -1378,31 +1320,53 @@ describe('MCP tools', () => {
       expect(res.data).toMatchObject({ next_cursor: 'c' });
     });
 
-    it('filters by labels with the REST rule (S4, plan 4.5)', async () => {
+    it('filters by tags with the REST rule (S4, plan 4.5)', async () => {
       const deps = makeDeps();
       const res = await call(registerAll(deps), 'manifest_requests_get', {
-        labels: { project: 'website', team: 'growth' },
+        tags: { project: 'website', team: 'growth' },
       });
       expect(res.error).toBe(false);
       expect(deps.messages.getMessages).toHaveBeenCalledWith(
-        expect.objectContaining({ labelFilters: { project: 'website', team: 'growth' } }),
+        expect.objectContaining({ tagFilters: { project: 'website', team: 'growth' } }),
       );
 
       const bad = makeDeps();
       const refused = await call(registerAll(bad), 'manifest_requests_get', {
-        labels: { Project: 'website' },
+        tags: { Project: 'website' },
       });
       expect(refused.error).toBe(true);
-      expect(refused.text).toContain('The label name "Project" has uppercase letters');
+      expect(refused.text).toContain('The tag name "Project" has uppercase letters');
       expect(bad.messages.getMessages).not.toHaveBeenCalled();
     });
 
-    it('describes the labels filter', () => {
-      const config = registerConfigs().get('manifest_requests_get')!;
-      expect(config.description).toContain(
-        'labels keeps the requests that carry every given label',
+    it('takes several values of one name, trims them, and passes the platform filter', async () => {
+      const deps = makeDeps();
+      const res = await call(registerAll(deps), 'manifest_requests_get', {
+        tags: { project: [' website', 'docs '], team: ' growth ', '@platform': 'codex' },
+      });
+      expect(res.error).toBe(false);
+      expect(deps.messages.getMessages).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tagFilters: { project: ['website', 'docs'], team: 'growth', '@platform': 'codex' },
+        }),
       );
-      expect(config.inputSchema!.shape).toHaveProperty('labels');
+      const repeated = await call(registerAll(makeDeps()), 'manifest_requests_get', {
+        tags: { project: ['a', 'a '] },
+      });
+      expect(repeated.text).toBe('The filter on "project" lists the same value twice.');
+    });
+
+    it('accepts a string or a list of strings in the tags schema, and no reserved name', () => {
+      const schema = TAG_FILTERS_SCHEMA;
+      expect(schema.safeParse({ project: 'a', team: ['b', 'c'] }).success).toBe(true);
+      expect(schema.safeParse({ project: 3 }).success).toBe(false);
+      expect(schema.safeParse(JSON.parse('{"__proto__":["x"]}')).success).toBe(false);
+    });
+
+    it('describes the tags filter', () => {
+      const config = registerConfigs().get('manifest_requests_get')!;
+      expect(config.description).toContain('tags keeps the requests that carry every given tag');
+      expect(config.inputSchema!.shape).toHaveProperty('tags');
     });
   });
 

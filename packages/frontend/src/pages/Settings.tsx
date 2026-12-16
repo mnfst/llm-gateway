@@ -1,10 +1,18 @@
 import { Meta, Title } from '@solidjs/meta';
 import { useLocation, useNavigate, useParams } from '@solidjs/router';
-import { createResource, createSignal, ErrorBoundary, Show, type Component } from 'solid-js';
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  ErrorBoundary,
+  on,
+  Show,
+  type Component,
+} from 'solid-js';
 import CopyButton from '../components/CopyButton.jsx';
 import ErrorState from '../components/ErrorState.jsx';
-import ConnectToolBlock from '../components/ConnectToolBlock.jsx';
-import SettingsLabelsSection from './SettingsLabelsSection.jsx';
+import ConnectPlatformBlock from '../components/ConnectPlatformBlock.jsx';
+import SettingsTagsSection from './SettingsTagsSection.jsx';
 import SettingsAutofixSection from './SettingsAutofixSection.jsx';
 import SettingsRecordingSection from './SettingsRecordingSection.jsx';
 import { agentDisplayName } from '../services/agent-display-name.js';
@@ -25,6 +33,8 @@ const Settings: Component = () => {
   const agentName = () => decodeURIComponent(params.agentName);
 
   const [name, setName] = createSignal(agentName());
+  // The router reuses this page when another key's settings open in-app.
+  createEffect(on(agentName, (next) => setName(next), { defer: true }));
   const [saving, setSaving] = createSignal(false);
   const [showDeleteModal, setShowDeleteModal] = createSignal(false);
   const [deleteConfirmName, setDeleteConfirmName] = createSignal('');
@@ -100,7 +110,7 @@ const Settings: Component = () => {
         content={`Configure settings for ${agentDisplayName() ?? agentName()}.`}
       />
       <p style="color: hsl(var(--muted-foreground)); font-size: var(--font-size-sm); margin: 0 0 var(--gap-lg);">
-        Rename your key, manage its secret, and connect a tool
+        Rename your key, manage its secret, and connect a platform
       </p>
 
       {/* -- Key Name ------------------------------ */}
@@ -140,11 +150,14 @@ const Settings: Component = () => {
         </div>
       </div>
 
-      {/* -- Labels ---------------------------------- */}
-      <SettingsLabelsSection
+      {/* -- Tags ---------------------------------- */}
+      <SettingsTagsSection
         agentName={agentName}
-        labels={() => agentInfo()?.labels}
-        loaded={() => agentInfo.state === 'ready' || agentInfo.state === 'refreshing'}
+        tags={() => agentInfo()?.tags}
+        loaded={() =>
+          (agentInfo.state === 'ready' || agentInfo.state === 'refreshing') &&
+          agentInfo()?.agent_name === agentName()
+        }
         onSaved={refetchInfo}
       />
 
@@ -231,7 +244,7 @@ const Settings: Component = () => {
           </div>
         </div>
 
-        {/* -- Connect a tool --------------------------- */}
+        {/* -- Connect a platform --------------------------- */}
         <Show when={apiKeyData.error}>
           <div style="background: hsl(var(--chart-5) / 0.1); border: 1px solid hsl(var(--chart-5) / 0.3); border-radius: var(--radius); padding: 10px 14px; margin-bottom: var(--gap-md); font-size: var(--font-size-sm);">
             Could not load your secret. Use <strong>Rotate secret</strong> above to generate a new
@@ -239,12 +252,14 @@ const Settings: Component = () => {
           </div>
         </Show>
         <Show when={agentInfo.state === 'ready' || agentInfo.state === 'refreshing'}>
-          <ConnectToolBlock
+          <ConnectPlatformBlock
             agentName={agentName()}
             apiKey={rotatedKey() ?? keyData()?.apiKey ?? null}
             platform={currentPlatform()}
             hideSecret
-            onToolSaved={() => void refetchInfo()}
+            keyPrefix={keyData()?.keyPrefix ?? null}
+            variant="settings"
+            onPlatformSaved={() => void refetchInfo()}
           />
         </Show>
       </ErrorBoundary>

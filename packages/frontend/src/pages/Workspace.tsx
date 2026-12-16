@@ -5,22 +5,23 @@ import ErrorState from '../components/ErrorState.jsx';
 import ActionMenu from '../components/ActionMenu.jsx';
 import AddAgentModal from '../components/AddAgentModal.jsx';
 import DuplicateAgentModal from '../components/DuplicateAgentModal.jsx';
-import BulkLabelsModal, { type BulkLabelsMode } from '../components/BulkLabelsModal.jsx';
-import { LabelChips } from '../components/LabelChip.jsx';
+import BulkTagsModal, { type BulkTagsMode } from '../components/BulkTagsModal.jsx';
+import { TagChips } from '../components/TagChip.jsx';
 import { getAgents, deleteAgent } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
 import { formatCost, formatNumber, formatTime } from '../services/formatters.js';
 import Sparkline from '../components/Sparkline.jsx';
 import { agentPing, analyticsPing } from '../services/sse.js';
-import { platformIcon, type Labels } from 'manifest-shared';
-import '../styles/labels.css';
+import { type Tags } from 'manifest-shared';
+import { keyIcon } from '../services/key-icon.js';
+import '../styles/tags.css';
 
 interface Agent {
   agent_name: string;
   display_name?: string;
   agent_category?: string | null;
   agent_platform?: string | null;
-  labels?: Labels;
+  tags?: Tags;
   message_count: number;
   last_active: string;
   total_cost: number;
@@ -109,10 +110,10 @@ const Workspace: Component = () => {
   });
   const [duplicateSource, setDuplicateSource] = createSignal<string | null>(null);
 
-  // Selected keys, by name, for the bulk label actions. A key that left the
+  // Selected keys, by name, for the bulk tag actions. A key that left the
   // list (deleted, renamed) drops out of the selection on the next load.
   const [selected, setSelected] = createSignal<string[]>([]);
-  const [bulkMode, setBulkMode] = createSignal<BulkLabelsMode | null>(null);
+  const [bulkMode, setBulkMode] = createSignal<BulkTagsMode | null>(null);
   const agentNames = () =>
     (data.state === 'ready' ? (data()?.agents ?? []) : []).map((a) => a.agent_name);
   // Only a finished load prunes the selection: a reload in flight keeps it.
@@ -263,7 +264,7 @@ const Workspace: Component = () => {
                     <tr>
                       <th class="workspace-table__select" aria-label="Select" />
                       <th>Key</th>
-                      <th>Labels</th>
+                      <th>Tags</th>
                       <th>Requests</th>
                       <th>Tokens</th>
                       <th>Cost</th>
@@ -339,14 +340,14 @@ const Workspace: Component = () => {
                 class="btn btn--outline btn--sm"
                 onClick={() => setBulkMode('add')}
               >
-                Add label
+                Add tag
               </button>
               <button
                 type="button"
                 class="btn btn--outline btn--sm"
                 onClick={() => setBulkMode('remove')}
               >
-                Remove label
+                Remove tag
               </button>
               <button type="button" class="btn btn--ghost btn--sm" onClick={() => setSelected([])}>
                 Clear selection
@@ -389,7 +390,7 @@ const Workspace: Component = () => {
                           />
                         </th>
                         <th>Key</th>
-                        <th>Labels</th>
+                        <th>Tags</th>
                         <th>Requests</th>
                         <th>Tokens</th>
                         <th>Cost</th>
@@ -415,11 +416,9 @@ const Workspace: Component = () => {
                                 href={`/keys/${encodeURIComponent(agent.agent_name)}`}
                                 class="workspace-table__name"
                               >
-                                <Show
-                                  when={platformIcon(agent.agent_platform, agent.agent_category)}
-                                >
+                                <Show when={keyIcon(agent.agent_platform, agent.agent_category)}>
                                   <img
-                                    src={platformIcon(agent.agent_platform, agent.agent_category)}
+                                    src={keyIcon(agent.agent_platform, agent.agent_category)}
                                     alt=""
                                     width="16"
                                     height="16"
@@ -429,8 +428,8 @@ const Workspace: Component = () => {
                                 {agent.display_name ?? agent.agent_name}
                               </A>
                             </td>
-                            <td class="workspace-table__labels">
-                              <LabelChips labels={agent.labels} />
+                            <td class="workspace-table__tags">
+                              <TagChips tags={agent.tags} />
                             </td>
                             <td>{formatNumber(agent.message_count)}</td>
                             <td>{formatNumber(agent.total_tokens)}</td>
@@ -463,9 +462,9 @@ const Workspace: Component = () => {
                       />
                       <A href={`/keys/${encodeURIComponent(agent.agent_name)}`} class="agent-card">
                         <div class="agent-card__top">
-                          <Show when={platformIcon(agent.agent_platform, agent.agent_category)}>
+                          <Show when={keyIcon(agent.agent_platform, agent.agent_category)}>
                             <img
-                              src={platformIcon(agent.agent_platform, agent.agent_category)}
+                              src={keyIcon(agent.agent_platform, agent.agent_category)}
                               alt=""
                               width="18"
                               height="18"
@@ -476,9 +475,9 @@ const Workspace: Component = () => {
                             {agent.display_name ?? agent.agent_name}
                           </span>
                         </div>
-                        <LabelChips
-                          labels={agent.labels}
-                          class="agent-card__labels"
+                        <TagChips
+                          tags={agent.tags}
+                          class="agent-card__tags"
                           onOpen={(path) => navigate(path)}
                         />
                         <div class="agent-card__stats">
@@ -516,7 +515,7 @@ const Workspace: Component = () => {
       <AddAgentModal open={modalOpen()} onClose={() => setModalOpen(false)} />
       <Show when={bulkMode()}>
         {(mode) => (
-          <BulkLabelsModal
+          <BulkTagsModal
             mode={mode()}
             agents={selected()}
             onClose={() => setBulkMode(null)}

@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 import type { Response as ExpressResponse } from 'express';
-import type { AuthType, Labels, PlaygroundStreamEvent } from 'manifest-shared';
+import type { AuthType, Tags, PlaygroundStreamEvent } from 'manifest-shared';
 import { AgentMessage } from '../entities/agent-message.entity';
 import { CustomProvider } from '../entities/custom-provider.entity';
 import { ProviderClient } from '../routing/proxy/provider-client';
@@ -41,7 +41,7 @@ import type { RunPlaygroundDto } from './dto/run-playground.dto';
 import { ManifestRequest } from '../entities/request.entity';
 
 /** The Playground agent fields a run records under. */
-type PlaygroundAgentRef = { id: string; tenant_id: string; name: string; labels?: Labels };
+type PlaygroundAgentRef = { id: string; tenant_id: string; name: string; tags?: Tags };
 
 @Injectable()
 export class PlaygroundService {
@@ -518,9 +518,9 @@ export class PlaygroundService {
           tenant_id: agent.tenant_id,
           agent_id: agent.id,
           agent_name: agent.name,
-          // The Playground key's own labels only: a Playground run never reads
-          // x-manifest-labels (the request-header sanitizer strips x-manifest-*).
-          labels: agent.labels ?? {},
+          // The Playground key's own tags only: a Playground run never reads
+          // x-manifest-tags (the request-header sanitizer strips x-manifest-*).
+          tags: agent.tags ?? {},
           // Informational attribution only — never used for scoping.
           user_id: createdByUserId,
           timestamp,
@@ -543,7 +543,7 @@ export class PlaygroundService {
           agent_id: agent.id,
           user_id: createdByUserId,
           agent_name: agent.name,
-          labels: agent.labels ?? {},
+          tags: agent.tags ?? {},
           trace_id: null,
           session_key: null,
           session_id: null,
@@ -600,7 +600,7 @@ export class PlaygroundService {
           tenant_id: agent.tenant_id,
           agent_id: agent.id,
           agent_name: agent.name,
-          labels: agent.labels ?? {},
+          tags: agent.tags ?? {},
           // Informational attribution only — never used for scoping.
           user_id: createdByUserId,
           timestamp,
@@ -623,7 +623,7 @@ export class PlaygroundService {
           agent_id: agent.id,
           user_id: createdByUserId,
           agent_name: agent.name,
-          labels: agent.labels ?? {},
+          tags: agent.tags ?? {},
           trace_id: null,
           session_key: null,
           session_id: null,
@@ -674,7 +674,7 @@ export class PlaygroundService {
         agent_id: agent.id,
         user_id: createdByUserId,
         agent_name: agent.name,
-        labels: agent.labels ?? {},
+        tags: agent.tags ?? {},
         trace_id: null,
         session_key: null,
         session_id: null,

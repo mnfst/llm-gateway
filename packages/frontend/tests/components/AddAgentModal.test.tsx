@@ -32,49 +32,58 @@ vi.mock('../../src/services/setup-status.js', () => ({
   checkIsSelfHosted: () => Promise.resolve(mockIsSelfHosted),
 }));
 
-// The Labels field has its own tests (LabelEditor.test.tsx). The stub starts
-// valid and empty, like a new key, and lets a test report labels or an error.
-vi.mock('../../src/components/LabelEditor.jsx', () => ({
+vi.mock('../../src/components/AgentTypeSelect.jsx', () => ({
+  default: (props: any) => (
+    <div
+      data-testid="agent-type-picker"
+      data-category={props.category ?? ''}
+      data-platform={props.platform ?? ''}
+      data-disabled={String(!!props.disabled)}
+    >
+      <button data-testid="pick-app" onClick={() => props.onCategoryChange('app')}>
+        App
+      </button>
+      <button data-testid="pick-platform" onClick={() => props.onPlatformChange('langchain')}>
+        P
+      </button>
+      <button data-testid="pick-claude-code" onClick={() => props.onPlatformChange('claude-code')}>
+        C
+      </button>
+    </div>
+  ),
+}));
+
+// The Tags field has its own tests (TagEditor.test.tsx). The stub starts
+// valid and empty, like a new key, and lets a test report tags or an error.
+vi.mock('../../src/components/TagEditor.jsx', () => ({
   default: (props: {
-    onChange: (s: { labels: Record<string, string>; valid: boolean }) => void;
+    onChange: (s: { tags: Record<string, string>; valid: boolean }) => void;
     disabled?: boolean;
   }) => {
-    props.onChange({ labels: {}, valid: true });
+    props.onChange({ tags: {}, valid: true });
     return (
-      <div data-testid="label-editor" data-disabled={String(!!props.disabled)}>
+      <div data-testid="tag-editor" data-disabled={String(!!props.disabled)}>
         <button
-          data-testid="labels-valid"
+          data-testid="tags-valid"
           onClick={() =>
-            props.onChange({ labels: { project: 'weflayr', client: 'Acme Corp' }, valid: true })
+            props.onChange({ tags: { project: 'weflayr', client: 'Acme Corp' }, valid: true })
           }
         />
         <button
-          data-testid="labels-full"
-          onClick={() =>
-            props.onChange({
-              labels: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`n${i}`, 'v'])),
-              valid: true,
-            })
-          }
-        />
-        <button
-          data-testid="labels-tool-claude-code"
-          onClick={() => props.onChange({ labels: { tool: 'claude-code' }, valid: true })}
-        />
-        <button
-          data-testid="labels-tool-codex"
-          onClick={() => props.onChange({ labels: { tool: 'codex' }, valid: true })}
-        />
-        <button
-          data-testid="labels-tool-unknown"
-          onClick={() => props.onChange({ labels: { tool: 'cursor' }, valid: true })}
-        />
-        <button
-          data-testid="labels-invalid"
-          onClick={() => props.onChange({ labels: {}, valid: false })}
+          data-testid="tags-invalid"
+          onClick={() => props.onChange({ tags: {}, valid: false })}
         />
       </div>
     );
+  },
+}));
+
+vi.mock('manifest-shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('manifest-shared')>()),
+  PLATFORMS_BY_CATEGORY: {
+    personal: ['openclaw', 'hermes', 'other'],
+    app: ['openai-sdk', 'vercel-ai-sdk', 'langchain', 'other'],
+    coding: ['claude-code', 'other'],
   },
 }));
 
@@ -105,42 +114,6 @@ describe('AddAgentModal', () => {
     const { container } = renderOpen();
     expect(container.textContent).toContain('New key');
     expect(container.textContent).toContain('Name your key to start tracking');
-  });
-
-  it('puts the key name first, then the labels, and focuses the name', async () => {
-    const { input } = renderOpen();
-    expect(input.id).toBe('agent-name-input');
-    expect(
-      input.compareDocumentPosition(screen.getByTestId('label-editor')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    await vi.waitFor(() => expect(document.activeElement).toBe(input));
-  });
-
-  it('shows the labels directly, with no More options disclosure and no Tool field', () => {
-    const { container } = renderOpen();
-    expect(screen.queryByRole('button', { name: 'More options' })).toBeNull();
-    expect(container.textContent).not.toContain('Tool (optional)');
-    expect(container.querySelector('.add-agent-labels')!.textContent).toContain(
-      'Optional. Group and filter spend by tool, project, client, team or user.',
-    );
-  });
-
-  it('creates a key from a name alone and Enter, with no tool and no label', async () => {
-    const { input } = renderOpen();
-    fireEvent.input(input, { target: { value: 'quick' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
-    await vi.waitFor(() =>
-      expect(mockNavigate).toHaveBeenCalledWith('/keys/new-agent', {
-        state: { newApiKey: 'key-1' },
-      }),
-    );
-    expect(mockCreateAgent).toHaveBeenCalledTimes(1);
-    expect(mockCreateAgent).toHaveBeenCalledWith({
-      name: 'quick',
-      autofix_enabled: true,
-      record_messages: true,
-    });
   });
 
   it('creates directly with the legal line as the consent act (no dialog)', async () => {
@@ -203,7 +176,7 @@ describe('AddAgentModal', () => {
     expect(mockCreateAgent).not.toHaveBeenCalled();
   });
 
-  it("opens the key's page with its secret, where Connect a tool shows it", async () => {
+  it("opens the key's page with its secret, where Connect a platform shows it", async () => {
     const { input, createBtn, onClose } = renderOpen();
     fireEvent.input(input, { target: { value: 'agent-a' } });
     fireEvent.click(createBtn);
@@ -237,6 +210,23 @@ describe('AddAgentModal', () => {
         `/keys/${encodeURIComponent('Typed Name')}`,
         expect.anything(),
       );
+    });
+  });
+
+  it('sends the selected category and platform in the createAgent payload', async () => {
+    const { container, input, createBtn } = renderOpen();
+    fireEvent.click(container.querySelector('[data-testid="pick-app"]')!);
+    fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
+    fireEvent.input(input, { target: { value: 'typed' } });
+    fireEvent.click(createBtn);
+    await vi.waitFor(() => {
+      expect(mockCreateAgent).toHaveBeenCalledWith({
+        name: 'typed',
+        agent_category: 'app',
+        agent_platform: 'langchain',
+        autofix_enabled: true,
+        record_messages: true,
+      });
     });
   });
 
@@ -408,32 +398,32 @@ describe('AddAgentModal', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  describe('labels', () => {
-    it('shows a Labels field and sends no labels by default', async () => {
-      const { container, input, createBtn } = renderOpen();
-      expect(container.querySelector('.add-agent-labels')!.textContent).toContain('Labels');
-      expect(screen.getByTestId('label-editor')).toBeTruthy();
+  describe('tags', () => {
+    it('shows a Tags field under the name and sends no tags by default', async () => {
+      const { input, createBtn } = renderOpen();
+      expect(document.body.textContent).toContain('Tags');
+      expect(screen.getByTestId('tag-editor')).toBeTruthy();
       fireEvent.input(input, { target: { value: 'plain' } });
       fireEvent.click(createBtn);
       await vi.waitFor(() => expect(mockCreateAgent).toHaveBeenCalled());
-      expect(mockCreateAgent.mock.calls[0]![0]).not.toHaveProperty('labels');
+      expect(mockCreateAgent.mock.calls[0]![0]).not.toHaveProperty('tags');
     });
 
-    it('sends the labels the editor reports', async () => {
+    it('sends the tags the editor reports', async () => {
       const { input, createBtn } = renderOpen();
-      fireEvent.input(input, { target: { value: 'labelled' } });
-      fireEvent.click(screen.getByTestId('labels-valid'));
+      fireEvent.input(input, { target: { value: 'tagged' } });
+      fireEvent.click(screen.getByTestId('tags-valid'));
       fireEvent.click(createBtn);
       await vi.waitFor(() => expect(mockCreateAgent).toHaveBeenCalled());
       expect(mockCreateAgent).toHaveBeenCalledWith(
-        expect.objectContaining({ labels: { project: 'weflayr', client: 'Acme Corp' } }),
+        expect.objectContaining({ tags: { project: 'weflayr', client: 'Acme Corp' } }),
       );
     });
 
-    it('keeps Create disabled while a label row is invalid, and Enter does nothing', () => {
+    it('keeps Create disabled while a tag row is invalid, and Enter does nothing', () => {
       const { input, createBtn } = renderOpen();
-      fireEvent.input(input, { target: { value: 'labelled' } });
-      fireEvent.click(screen.getByTestId('labels-invalid'));
+      fireEvent.input(input, { target: { value: 'tagged' } });
+      fireEvent.click(screen.getByTestId('tags-invalid'));
       expect((createBtn as HTMLButtonElement).disabled).toBe(true);
       fireEvent.keyDown(input, { key: 'Enter' });
       expect(mockCreateAgent).not.toHaveBeenCalled();
@@ -441,7 +431,7 @@ describe('AddAgentModal', () => {
 
     it('does not create on an Enter that a combobox already used to pick a suggestion', () => {
       const { container, input } = renderOpen();
-      fireEvent.input(input, { target: { value: 'labelled' } });
+      fireEvent.input(input, { target: { value: 'tagged' } });
       const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
       event.preventDefault();
       input.dispatchEvent(event);
@@ -450,66 +440,61 @@ describe('AddAgentModal', () => {
     });
   });
 
-  describe('the tool label (S9-D6)', () => {
-    it('sends the tool label with no tool field: the server gives the key its tool', async () => {
-      const { input, createBtn } = renderOpen();
-      fireEvent.click(screen.getByTestId('labels-tool-claude-code'));
+  describe('platform (optional)', () => {
+    it('starts with no platform and creates a key with a name only', async () => {
+      const { container, input, createBtn } = renderOpen();
+      const picker = container.querySelector('[data-testid="agent-type-picker"]')!;
+      expect(picker.getAttribute('data-category')).toBe('');
+      expect(picker.getAttribute('data-platform')).toBe('');
+      // A short field name stays above its icon picker; "optional" rides in the tooltip.
+      expect(document.body.textContent).toContain('Platform');
+      expect(picker.closest('[title]')?.getAttribute('title')).toBe(
+        'Optional: the platform this key connects',
+      );
+      fireEvent.input(input, { target: { value: 'no-platform' } });
+      fireEvent.click(createBtn);
+      await vi.waitFor(() => expect(mockCreateAgent).toHaveBeenCalled());
+      const payload = mockCreateAgent.mock.calls[0]![0];
+      expect(payload).not.toHaveProperty('agent_platform');
+      expect(payload).not.toHaveProperty('agent_category');
+      expect(payload).not.toHaveProperty('tags');
+    });
+
+    it('names an unnamed key after the platform, and follows a second pick', () => {
+      const { container, input } = renderOpen();
+      fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
+      expect(input.value).toBe('LangChain');
+      fireEvent.click(container.querySelector('[data-testid="pick-claude-code"]')!);
+      expect(input.value).toBe('Claude Code');
+    });
+
+    it('keeps a name the user typed when a platform is picked', () => {
+      const { container, input } = renderOpen();
+      fireEvent.input(input, { target: { value: 'my-app' } });
+      fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
+      expect(input.value).toBe('my-app');
+      fireEvent.click(container.querySelector('[data-testid="pick-claude-code"]')!);
+      expect(input.value).toBe('my-app');
+    });
+
+    it('sends the platform as its own field, never as a tag, and shows no notice', async () => {
+      mockCreateAgent.mockResolvedValue({ agent: { name: 'coder' }, apiKey: 'k' });
+      const { container, input, createBtn } = renderOpen();
+      fireEvent.click(container.querySelector('[data-testid="pick-claude-code"]')!);
+      expect(screen.queryByTestId('new-key-tool-tag')).toBeNull();
+      fireEvent.click(screen.getByTestId('tags-valid'));
       fireEvent.input(input, { target: { value: 'coder' } });
       fireEvent.click(createBtn);
       await vi.waitFor(() =>
-        expect(mockCreateAgent).toHaveBeenCalledWith({
-          name: 'coder',
-          autofix_enabled: true,
-          record_messages: true,
-          labels: { tool: 'claude-code' },
-        }),
+        expect(mockCreateAgent).toHaveBeenCalledWith(
+          expect.objectContaining({
+            agent_platform: 'claude-code',
+            tags: { project: 'weflayr', client: 'Acme Corp' },
+          }),
+        ),
       );
-    });
-
-    it('names an unnamed key after a known tool, and follows a second tool', () => {
-      const { input } = renderOpen();
-      fireEvent.click(screen.getByTestId('labels-tool-claude-code'));
-      expect(input.value).toBe('Claude Code');
-      fireEvent.click(screen.getByTestId('labels-tool-codex'));
-      expect(input.value).toBe('Codex');
-    });
-
-    it('keeps a name the user typed, and does not refill a name cleared by hand', () => {
-      const { input } = renderOpen();
-      fireEvent.input(input, { target: { value: 'my-app' } });
-      fireEvent.click(screen.getByTestId('labels-tool-claude-code'));
-      expect(input.value).toBe('my-app');
-      fireEvent.input(input, { target: { value: '' } });
-      fireEvent.click(screen.getByTestId('labels-valid'));
-      expect(input.value).toBe('');
-    });
-
-    it('leaves the name alone for a tool value that names no known tool', () => {
-      const { input } = renderOpen();
-      fireEvent.click(screen.getByTestId('labels-tool-unknown'));
-      expect(input.value).toBe('');
-    });
-
-    it('names the key again after a reopen', () => {
-      const onClose = vi.fn();
-      const [open, setOpen] = createSignal(true);
-      const { container } = render(() => <AddAgentModal open={open()} onClose={onClose} />);
-      fireEvent.click(screen.getByTestId('labels-tool-claude-code'));
-      const input = () => container.querySelector('#agent-name-input') as HTMLInputElement;
-      fireEvent.keyDown(input(), { key: 'Escape' });
-      setOpen(false);
-      setOpen(true);
-      fireEvent.click(screen.getByTestId('labels-tool-codex'));
-      expect(input().value).toBe('Codex');
-    });
-
-    it('warns with the notice the server sends', async () => {
-      const notice = 'Something the server says.';
-      mockCreateAgent.mockResolvedValue({ agent: { name: 'full' }, apiKey: 'k', notice });
-      const { input, createBtn } = renderOpen();
-      fireEvent.input(input, { target: { value: 'full' } });
-      fireEvent.click(createBtn);
-      await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledWith(notice));
+      await vi.waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+      expect(toast.warning).not.toHaveBeenCalled();
     });
   });
 });

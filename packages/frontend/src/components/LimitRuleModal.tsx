@@ -14,7 +14,7 @@ interface Props {
   onSave: (data: LimitRuleData) => Promise<void> | void;
   editData?: LimitRuleData | null;
   hasProvider?: boolean;
-  /** Period a new rule starts with: "day" for a key, "month" for a label. */
+  /** Period a new rule starts with: "day" for a key, "month" for a tag. */
   defaultPeriod?: string;
   /** Sentence under the title that says what the limit counts. */
   description?: string;

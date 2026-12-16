@@ -3,7 +3,7 @@
  * spans the start of the 7d window: one request one minute before UTC midnight
  * of the window's first day (inside a rolling 7-day window, outside the whole
  * days the agent_usage_daily rollup reads) and one a minute after it. The
- * cards, "By key", "By team" and every label filter must count the same rows,
+ * cards, "By key", "By team" and every tag filter must count the same rows,
  * with the rollup read on and off.
  */
 import { INestApplication } from '@nestjs/common';
@@ -32,9 +32,9 @@ interface Totals {
 }
 
 const KEYS = [
-  { name: 'window-alpha', labels: { team: 'alpha' } },
-  { name: 'window-beta', labels: { team: 'beta' } },
-  { name: 'window-plain', labels: {} },
+  { name: 'window-alpha', tags: { team: 'alpha' } },
+  { name: 'window-beta', tags: { team: 'beta' } },
+  { name: 'window-plain', tags: {} },
 ] as const;
 
 const inside: Totals = { requests: 0, tokens: 0, cost: 0 };
@@ -45,7 +45,7 @@ let outsideTime = 0;
 async function insertRequest(
   agentId: string,
   agentName: string,
-  labels: Record<string, string>,
+  tags: Record<string, string>,
   when: Date,
   index: number,
 ): Promise<{ tokens: number; cost: number }> {
@@ -55,13 +55,13 @@ async function insertRequest(
   const output = 50 + index * 3;
   const cost = Number((0.00113 * (index + 1)).toFixed(6));
   await ds.query(
-    `INSERT INTO requests (id, tenant_id, agent_id, timestamp, status, requested_model, agent_name, user_id, labels)
+    `INSERT INTO requests (id, tenant_id, agent_id, timestamp, status, requested_model, agent_name, user_id, tags)
      VALUES ($1, $2, $3, $4, 'ok', 'gpt-4o', $5, 'test-user-001', $6::jsonb)`,
-    [requestId, TEST_TENANT_ID, agentId, timestamp, agentName, JSON.stringify(labels)],
+    [requestId, TEST_TENANT_ID, agentId, timestamp, agentName, JSON.stringify(tags)],
   );
   await ds.query(
     `INSERT INTO agent_messages (id, request_id, tenant_id, agent_id, timestamp, status, model, provider,
-       auth_type, input_tokens, output_tokens, cost_usd, agent_name, user_id, labels)
+       auth_type, input_tokens, output_tokens, cost_usd, agent_name, user_id, tags)
      VALUES ($1, $2, $3, $4, $5, 'ok', 'gpt-4o', 'openai', 'api_key', $6, $7, $8, $9, 'test-user-001', $10::jsonb)`,
     [
       uuid(),
@@ -73,7 +73,7 @@ async function insertRequest(
       output,
       cost,
       agentName,
-      JSON.stringify(labels),
+      JSON.stringify(tags),
     ],
   );
   return { tokens: input + output, cost };
@@ -103,25 +103,25 @@ beforeAll(async () => {
     await request(app.getHttpServer())
       .post('/api/v1/agents')
       .set('x-api-key', TEST_API_KEY)
-      .send({ name: key.name, labels: key.labels })
+      .send({ name: key.name, tags: key.tags })
       .expect(201);
     const [{ id }] = (await ds.query(
       `SELECT id FROM agents WHERE tenant_id = $1 AND name = $2 AND deleted_at IS NULL`,
       [TEST_TENANT_ID, key.name],
     )) as Array<{ id: string }>;
-    const team = 'team' in key.labels ? key.labels.team : '__none__';
+    const team = 'team' in key.tags ? key.tags.team : '__none__';
     const sums = (insideByTeam[team] = { requests: 0, tokens: 0, cost: 0 });
     // One minute before the window: counted by a rolling 7-day window, never
     // by the whole days of the rollup.
     outsideTime = windowStart.getTime() - 60_000;
-    await insertRequest(id, key.name, key.labels, new Date(outsideTime), index++);
+    await insertRequest(id, key.name, key.tags, new Date(outsideTime), index++);
     outsideCount += 1;
     const insideTimes = [windowStart.getTime() + 60_000, now - 30 * 60_000, now - 5 * 60_000];
     for (const time of insideTimes) {
       const { tokens, cost } = await insertRequest(
         id,
         key.name,
-        key.labels,
+        key.tags,
         new Date(time),
         index++,
       );
@@ -200,20 +200,20 @@ describe.each([
 
   it('"By key" and "By team" add up to the cards', async () => {
     expectTotals(seriesTotals((await get('/api/v1/overview/agents/usage?range=7d')).body), inside);
-    const byTeam = (await get('/api/v1/overview/agents/usage?range=7d&group_by=label.team'))
+    const byTeam = (await get('/api/v1/overview/agents/usage?range=7d&group_by=tag.team'))
       .body as Usage;
     expectTotals(seriesTotals(byTeam), inside);
-    expect([...byTeam.messageUsage.agents].sort()).toEqual(['__none__', 'alpha', 'beta']);
+    expect([...byTeam.messageUsage.agents].sort()).toEqual(['__none__', 'v:alpha', 'v:beta']);
   });
 
-  it('each label filter counts its own requests, and never more than no filter', async () => {
+  it('each tag filter counts its own requests, and never more than no filter', async () => {
     for (const team of ['alpha', 'beta']) {
       const filtered = cardTotals(
-        (await get(`/api/v1/overview?range=7d&fast=true&label.team=${team}`)).body,
+        (await get(`/api/v1/overview?range=7d&fast=true&tag.team=${team}`)).body,
       );
       expectTotals(filtered, insideByTeam[team]);
       expect(filtered.requests).toBeLessThanOrEqual(inside.requests);
-      const usage = (await get(`/api/v1/overview/agents/usage?range=7d&label.team=${team}`))
+      const usage = (await get(`/api/v1/overview/agents/usage?range=7d&tag.team=${team}`))
         .body as Usage;
       expectTotals(seriesTotals(usage), insideByTeam[team]);
     }

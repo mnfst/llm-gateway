@@ -21,7 +21,7 @@ interface Props {
   ariaLabel?: string;
   /**
    * Rewrites what the user types before it reaches `onInput`, and shows the
-   * result in the field at once (the label editor lowercases names this way).
+   * result in the field at once (the tag editor lowercases names this way).
    */
   normalize?: (v: string) => string;
   /**

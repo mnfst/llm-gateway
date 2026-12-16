@@ -19,13 +19,14 @@ import {
   sqlCountMessages,
   ERROR_MESSAGE_STATUSES,
   MANIFEST_ORIGIN_PREDICATE,
-  hasLabelFilters,
-  labelPairJson,
-  addLabelFilter,
-  sqlLabelFilterFor,
-  sqlLabelFilter,
-  labelSeriesKey,
-  GROUP_LABEL_PARAMETER,
+  hasTagFilters,
+  tagPairJson,
+  addTagFilter,
+  sqlTagFilterFor,
+  sqlTagFilter,
+  platformSeriesKey,
+  tagSeriesKey,
+  GROUP_TAG_PARAMETER,
 } from './query-helpers';
 import { MANIFEST_ERROR_ORIGINS } from 'manifest-shared';
 import { SelectQueryBuilder } from 'typeorm';
@@ -571,88 +572,154 @@ describe('origin predicates', () => {
   });
 });
 
-describe('label filter helpers (S4, plan 4.2)', () => {
+describe('tag filter helpers (S4, plan 4.2)', () => {
   function makeMockQb() {
     const andWhere = jest.fn();
     const qb = { andWhere: andWhere.mockImplementation(() => qb) };
     return { qb: qb as unknown as SelectQueryBuilder<never>, andWhere };
   }
 
-  it('hasLabelFilters is true only for a filter with a pair', () => {
-    expect(hasLabelFilters(undefined)).toBe(false);
-    expect(hasLabelFilters({})).toBe(false);
-    expect(hasLabelFilters({ team: 'a' })).toBe(true);
+  it('hasTagFilters is true only for a filter with a pair', () => {
+    expect(hasTagFilters(undefined)).toBe(false);
+    expect(hasTagFilters({})).toBe(false);
+    expect(hasTagFilters({ team: 'a' })).toBe(true);
   });
 
-  it('labelPairJson builds the containment JSON of one pair', () => {
-    expect(labelPairJson('project', 'a,b')).toBe('{"project":"a,b"}');
+  it('tagPairJson builds the containment JSON of one pair', () => {
+    expect(tagPairJson('project', 'a,b')).toBe('{"project":"a,b"}');
   });
 
-  it('addLabelFilter adds nothing without a pair', () => {
+  it('addTagFilter adds nothing without a pair', () => {
     const { qb, andWhere } = makeMockQb();
-    expect(addLabelFilter(qb, undefined)).toBe(qb);
-    addLabelFilter(qb, {});
+    expect(addTagFilter(qb, undefined)).toBe(qb);
+    addTagFilter(qb, {});
     expect(andWhere).not.toHaveBeenCalled();
   });
 
-  it('addLabelFilter pairs every containment test with the partial-index predicate', () => {
+  it('addTagFilter pairs every containment test with the partial-index predicate', () => {
     const { qb, andWhere } = makeMockQb();
-    addLabelFilter(qb, { project: 'website', team: 'growth' });
+    addTagFilter(qb, { project: 'website', team: 'growth' });
     expect(andWhere).toHaveBeenNthCalledWith(
       1,
-      "(at.labels @> :lf_0::jsonb AND at.labels <> '{}'::jsonb)",
+      "(at.tags @> :lf_0::jsonb AND at.tags <> '{}'::jsonb)",
       { lf_0: '{"project":"website"}' },
     );
     expect(andWhere).toHaveBeenNthCalledWith(
       2,
-      "(at.labels @> :lf_1::jsonb AND at.labels <> '{}'::jsonb)",
+      "(at.tags @> :lf_1::jsonb AND at.tags <> '{}'::jsonb)",
       { lf_1: '{"team":"growth"}' },
     );
   });
 
-  it('addLabelFilter takes an alias and a parameter prefix', () => {
+  it('addTagFilter takes an alias and a parameter prefix', () => {
     const { qb, andWhere } = makeMockQb();
-    addLabelFilter(qb, { team: 'growth' }, 'r', 'rlf');
-    expect(andWhere).toHaveBeenCalledWith(
-      "(r.labels @> :rlf_0::jsonb AND r.labels <> '{}'::jsonb)",
-      { rlf_0: '{"team":"growth"}' },
-    );
+    addTagFilter(qb, { team: 'growth' }, 'r', 'rlf');
+    expect(andWhere).toHaveBeenCalledWith("(r.tags @> :rlf_0::jsonb AND r.tags <> '{}'::jsonb)", {
+      rlf_0: '{"team":"growth"}',
+    });
   });
 
-  it('sqlLabelFilterFor appends one parameter per pair and builds the predicate for any alias', () => {
+  it('sqlTagFilterFor appends one parameter per pair and builds the predicate for any alias', () => {
     const params: unknown[] = ['tenant', 'cutoff'];
-    const predicate = sqlLabelFilterFor({ project: 'website', team: 'growth' }, params);
+    const predicate = sqlTagFilterFor({ project: 'website', team: 'growth' }, params);
     expect(params).toEqual(['tenant', 'cutoff', '{"project":"website"}', '{"team":"growth"}']);
     expect(predicate('r')).toBe(
-      "AND (r.labels @> $3::jsonb AND r.labels <> '{}'::jsonb) " +
-        "AND (r.labels @> $4::jsonb AND r.labels <> '{}'::jsonb)",
+      "AND (r.tags @> $3::jsonb AND r.tags <> '{}'::jsonb) " +
+        "AND (r.tags @> $4::jsonb AND r.tags <> '{}'::jsonb)",
     );
-    expect(predicate('pa')).toContain('pa.labels @> $3::jsonb');
+    expect(predicate('pa')).toContain('pa.tags @> $3::jsonb');
     // Calling the builder twice binds no new parameter.
     expect(params).toHaveLength(4);
   });
 
-  it('sqlLabelFilterFor binds nothing and returns an empty predicate without a pair', () => {
+  it('addTagFilter ORs the values of one name and ANDs the names', () => {
+    const { qb, andWhere } = makeMockQb();
+    addTagFilter(qb, { project: ['website', 'mobile-app'], team: 'growth' });
+    expect(andWhere).toHaveBeenNthCalledWith(
+      1,
+      "((at.tags @> :lf_0_0::jsonb AND at.tags <> '{}'::jsonb) OR " +
+        "(at.tags @> :lf_0_1::jsonb AND at.tags <> '{}'::jsonb))",
+      { lf_0_0: '{"project":"website"}', lf_0_1: '{"project":"mobile-app"}' },
+    );
+    expect(andWhere).toHaveBeenNthCalledWith(
+      2,
+      "(at.tags @> :lf_1::jsonb AND at.tags <> '{}'::jsonb)",
+      { lf_1: '{"team":"growth"}' },
+    );
+  });
+
+  it('sqlTagFilterFor ORs the values of one name, one parameter per value', () => {
     const params: unknown[] = ['tenant'];
-    expect(sqlLabelFilterFor(undefined, params)('r')).toBe('');
-    expect(sqlLabelFilterFor({}, params)('r')).toBe('');
+    const predicate = sqlTagFilterFor({ project: ['website', 'docs'], team: 'growth' }, params);
+    expect(params).toEqual([
+      'tenant',
+      '{"project":"website"}',
+      '{"project":"docs"}',
+      '{"team":"growth"}',
+    ]);
+    expect(predicate('r')).toBe(
+      "AND ((r.tags @> $2::jsonb AND r.tags <> '{}'::jsonb) OR " +
+        "(r.tags @> $3::jsonb AND r.tags <> '{}'::jsonb)) " +
+        "AND (r.tags @> $4::jsonb AND r.tags <> '{}'::jsonb)",
+    );
+  });
+
+  it('sqlTagFilterFor binds nothing and returns an empty predicate without a pair', () => {
+    const params: unknown[] = ['tenant'];
+    expect(sqlTagFilterFor(undefined, params)('r')).toBe('');
+    expect(sqlTagFilterFor({}, params)('r')).toBe('');
     expect(params).toEqual(['tenant']);
   });
 
-  it('sqlLabelFilter is the one-alias form', () => {
+  it('sqlTagFilter is the one-alias form', () => {
     const params: unknown[] = [];
-    expect(sqlLabelFilter('r', { team: 'a' }, params)).toBe(
-      "AND (r.labels @> $1::jsonb AND r.labels <> '{}'::jsonb)",
+    expect(sqlTagFilter('r', { team: 'a' }, params)).toBe(
+      "AND (r.tags @> $1::jsonb AND r.tags <> '{}'::jsonb)",
     );
     expect(params).toEqual(['{"team":"a"}']);
   });
 
-  it('labelSeriesKey reads the grouped name and falls back to __none__', () => {
-    expect(GROUP_LABEL_PARAMETER).toBe('group_label');
-    expect(labelSeriesKey('at')).toBe("COALESCE(at.labels ->> :group_label, '__none__')");
+  it('tagSeriesKey reads the grouped name and falls back to __none__', () => {
+    expect(GROUP_TAG_PARAMETER).toBe('group_tag');
+    expect(tagSeriesKey('at')).toBe("COALESCE('v:' || (at.tags ->> :group_tag), '__none__')");
   });
 
-  it('the message row projection carries the labels', () => {
-    expect(MESSAGE_ROW_SELECT_ALIASES).toContain('labels');
+  const platformClause = (alias: string, parameter: string) =>
+    `${alias}.agent_id IN (SELECT pf.id FROM agents pf WHERE pf.agent_platform = ANY(${parameter}::text[]))`;
+
+  it('addTagFilter keeps the rows whose key has one of the platforms, the array as one parameter', () => {
+    const { qb, andWhere } = makeMockQb();
+    addTagFilter(qb, { '@platform': 'openclaw', team: 'growth' }, 'r', 'rlf');
+    expect(andWhere).toHaveBeenNthCalledWith(1, platformClause('r', ':rlf_0'), {
+      rlf_0: ['openclaw'],
+    });
+    expect(andWhere).toHaveBeenNthCalledWith(
+      2,
+      "(r.tags @> :rlf_1::jsonb AND r.tags <> '{}'::jsonb)",
+      { rlf_1: '{"team":"growth"}' },
+    );
+  });
+
+  it('sqlTagFilterFor pushes the platforms as one array parameter', () => {
+    const params: unknown[] = ['tenant'];
+    const predicate = sqlTagFilterFor(
+      { team: 'growth', '@platform': ['openclaw', 'hermes'] },
+      params,
+    );
+    expect(params).toEqual(['tenant', '{"team":"growth"}', ['openclaw', 'hermes']]);
+    expect(predicate('pa')).toBe(
+      "AND (pa.tags @> $2::jsonb AND pa.tags <> '{}'::jsonb) " +
+        `AND ${platformClause('pa', '$3')}`,
+    );
+  });
+
+  it('platformSeriesKey reads the platform of the row key and falls back to __none__', () => {
+    expect(platformSeriesKey('t')).toBe(
+      "COALESCE('v:' || (SELECT ps.agent_platform FROM agents ps WHERE ps.id = t.agent_id), '__none__')",
+    );
+  });
+
+  it('the message row projection carries the tags', () => {
+    expect(MESSAGE_ROW_SELECT_ALIASES).toContain('tags');
   });
 });

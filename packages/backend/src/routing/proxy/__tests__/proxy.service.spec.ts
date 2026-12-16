@@ -1141,15 +1141,15 @@ describe('ProxyService — orchestration', () => {
       );
     });
 
-    it('names a label target and links to its label page', async () => {
+    it('names a tag target and links to its tag page', async () => {
       limitCheck.checkLimits.mockResolvedValue({
         metricType: 'cost',
         actual: 4.95,
         threshold: 0.01,
         period: 'month',
-        target: { type: 'label', labelName: 'project', labelValue: 'web site' },
+        target: { type: 'tag', tagName: 'project', tagValue: 'web site' },
       } as never);
-      const result = await svc.proxyRequest(baseOpts({ labels: { project: 'web site' } }));
+      const result = await svc.proxyRequest(baseOpts({ tags: { project: 'web site' } }));
       const body = await result.forward.response.text();
       expect(limitCheck.checkLimits).toHaveBeenCalledWith('tenant-1', 'demo-agent', {
         project: 'web site',
@@ -1157,7 +1157,7 @@ describe('ProxyService — orchestration', () => {
       expect(body).toContain(
         'Limit reached: $0.01 per month for project: web site. $4.95 used. Adjust it here: ',
       );
-      expect(body).toContain('/labels/project/web%20site See');
+      expect(body).toContain('/tags/project/web%20site See');
     });
 
     it('skips limit checks when agentName is missing', async () => {

@@ -7,7 +7,7 @@ import type { PhoenixExplanation, PhoenixOperation } from '../../routing/autofix
 import {
   isSuccessStatus,
   type AutofixStatus,
-  type Labels,
+  type Tags,
   type RequestParamDefaults,
 } from 'manifest-shared';
 import { ManifestRequest } from '../../entities/request.entity';
@@ -20,8 +20,8 @@ export interface MessageDetailResponse {
     id: string;
     timestamp: string;
     agent_name: string | null;
-    /** The labels the request carried: the key's, overridden by the header (C4). */
-    labels: Labels;
+    /** The tags the request carried: the key's, overridden by the header (C4). */
+    tags: Tags;
     model: string | null;
     status: string;
     autofix_status: AutofixStatus | null;
@@ -195,7 +195,7 @@ export class MessageDetailsService {
         id: request?.id ?? message!.id,
         timestamp: request?.timestamp ?? message!.timestamp,
         agent_name: request?.agent_name ?? message?.agent_name ?? null,
-        labels: request?.labels ?? message?.labels ?? {},
+        tags: request?.tags ?? message?.tags ?? {},
         model: message?.model ?? request?.requested_model ?? null,
         status: request?.status ?? message!.status,
         autofix_status: request?.autofix_status ?? null,

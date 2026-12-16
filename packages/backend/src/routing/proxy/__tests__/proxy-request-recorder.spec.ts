@@ -126,38 +126,38 @@ describe('ProxyMessageRecorder request parents', () => {
     recorder.onModuleDestroy();
   });
 
-  it('writes the effective labels on the request and its attempt, and never updates them', async () => {
+  it("writes the key's tags on the request and its attempt, and never updates them", async () => {
     const { recorder, insert, requestValues, requestQb } = setup();
-    const labelled = { ...ctx, labels: { team: 'growth', project: 'weflayr' } };
+    const tagged = { ...ctx, tags: { team: 'growth', project: 'weflayr' } };
 
-    await recorder.recordPendingRequest(labelled, {
-      requestId: 'request-labelled',
+    await recorder.recordPendingRequest(tagged, {
+      requestId: 'request-tagged',
       timestamp: '2026-07-16T12:00:00.000Z',
     });
-    await recorder.recordProviderError(labelled, 503, 'upstream down', {
-      requestId: 'request-labelled',
+    await recorder.recordProviderError(tagged, 503, 'upstream down', {
+      requestId: 'request-tagged',
       provider: 'openai',
       model: 'gpt-4o',
     });
 
     for (const call of requestValues.mock.calls) {
-      expect(call[0]).toMatchObject({ labels: { team: 'growth', project: 'weflayr' } });
+      expect(call[0]).toMatchObject({ tags: { team: 'growth', project: 'weflayr' } });
     }
     expect(insert).toHaveBeenCalledWith(
       expect.objectContaining({
-        request_id: 'request-labelled',
-        labels: { team: 'growth', project: 'weflayr' },
+        request_id: 'request-tagged',
+        tags: { team: 'growth', project: 'weflayr' },
       }),
     );
-    // Labels written at ingress are final: a terminal write never rewrites them.
+    // Tags written at ingress are final: a terminal write never rewrites them.
     const updatedColumns = requestQb.orUpdate.mock.calls[0][0] as string[];
-    expect(updatedColumns).not.toContain('labels');
+    expect(updatedColumns).not.toContain('tags');
     recorder.onModuleDestroy();
   });
 
-  it("falls back to the key's labels when no effective labels were computed (M004 path)", async () => {
+  it("writes the key's tags on a Manifest-blocked request (M004 path)", async () => {
     const { recorder, insert, requestValues } = setup();
-    const keyOnly = { ...ctx, keyLabels: { team: 'growth' } };
+    const keyOnly = { ...ctx, tags: { team: 'growth' } };
     await recorder.recordManifestBlockedRequest(keyOnly, {
       requestId: 'request-expired',
       httpStatus: 401,
@@ -166,23 +166,23 @@ describe('ProxyMessageRecorder request parents', () => {
       reason: 'key_expired',
     } as never);
     expect(requestValues).toHaveBeenCalledWith(
-      expect.objectContaining({ labels: { team: 'growth' } }),
+      expect.objectContaining({ tags: { team: 'growth' } }),
     );
     for (const call of insert.mock.calls) {
-      expect(call[0]).toMatchObject({ labels: { team: 'growth' } });
+      expect(call[0]).toMatchObject({ tags: { team: 'growth' } });
     }
     recorder.onModuleDestroy();
   });
 
-  it('writes empty labels when the context carries none', async () => {
+  it('writes empty tags when the context carries none', async () => {
     const { recorder, insert, requestValues } = setup();
     await recorder.recordProviderError(ctx, 503, 'upstream down', {
-      requestId: 'request-unlabelled',
+      requestId: 'request-untagged',
       provider: 'openai',
       model: 'gpt-4o',
     });
-    expect(requestValues).toHaveBeenCalledWith(expect.objectContaining({ labels: {} }));
-    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ labels: {} }));
+    expect(requestValues).toHaveBeenCalledWith(expect.objectContaining({ tags: {} }));
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ tags: {} }));
     recorder.onModuleDestroy();
   });
 

@@ -2,42 +2,43 @@ import {
   createEffect,
   createResource,
   createSignal,
-  on,
   onCleanup,
   Show,
   type Component,
 } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
-import LabelEditor, { type LabelEditorState } from './LabelEditor.jsx';
+import AgentTypeSelect from './AgentTypeSelect.jsx';
+import TagEditor, { type TagEditorState } from './TagEditor.jsx';
 import { createAgent } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
 import { markAgentCreated } from '../services/recent-agents.js';
 import { checkIsSelfHosted } from '../services/setup-status.js';
 import { refreshAgents } from '../services/sse.js';
-import { PLATFORM_LABELS, platformFromToolLabel } from 'manifest-shared';
+import { PLATFORM_LABELS, type AgentCategory, type AgentPlatform } from 'manifest-shared';
 
 /**
  * "New key" modal extracted from Workspace so it can be reused by other
  * onboarding surfaces (e.g. an empty-state CTA or a deep-link).
  *
- * A key needs a name, so a name and Enter create it. Its labels are optional,
- * and its tool is one of them (S9-D6): the label tool: <platform> gives the key
- * that tool on the server, and names an unnamed key after the tool. After
- * creation the browser opens the key's page, whose Connect a tool block shows
- * the address and the secret.
+ * A key needs a name; its platform and its tags are optional. Picking a
+ * platform names an unnamed key after it. After creation the browser opens
+ * the key's page, whose Connect a platform block shows the address and the
+ * secret.
  */
 const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props) => {
   const navigate = useNavigate();
   const [name, setName] = createSignal('');
+  const [category, setCategory] = createSignal<AgentCategory | null>(null);
+  const [platform, setPlatform] = createSignal<AgentPlatform | null>(null);
   const [creating, setCreating] = createSignal(false);
   // Both default ON — explicit so create always sends a choice rather than
   // relying on the server-side inherit path (which is OFF for Autofix on
   // self-hosted).
   const [autofixEnabled, setAutofixEnabled] = createSignal(true);
   const [recordingEnabled, setRecordingEnabled] = createSignal(true);
-  // A new key starts with no label. The editor reports its labels and whether
+  // A new key starts with no tag. The editor reports its tags and whether
   // every row is valid; an invalid row keeps Create disabled.
-  const [labelState, setLabelState] = createSignal<LabelEditorState>({ labels: {}, valid: true });
+  const [tagState, setTagState] = createSignal<TagEditorState>({ tags: {}, valid: true });
   // Where the logs live depends on the deployment: self-hosted keeps them in
   // the operator's own database, cloud in the Manifest workspace.
   const [selfHosted] = createResource(checkIsSelfHosted);
@@ -77,23 +78,17 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
     resetForm();
   };
 
-  // A tool label naming a known tool names an unnamed key after the tool, and
-  // renames a key still named after the previous tool. It tracks the tool
-  // only, so clearing the name by hand does not fill it again.
-  let namedAfterTool: string | null = null;
-  createEffect(
-    on(
-      () => platformFromToolLabel(labelState().labels),
-      (tool) => {
-        if (!tool) return;
-        const current = name().trim();
-        if (current && current !== namedAfterTool) return;
-        namedAfterTool = PLATFORM_LABELS[tool];
-        setName(namedAfterTool);
-      },
-      { defer: true },
-    ),
-  );
+  // Picking a platform names an unnamed key after it, and renames a key still
+  // named after the previous pick.
+  const handlePlatformChange = (next: AgentPlatform) => {
+    const previous = platform();
+    const current = name().trim();
+    if (!current || (previous && current === PLATFORM_LABELS[previous])) {
+      setName(PLATFORM_LABELS[next]);
+    }
+    setPlatform(next);
+  };
+  const keyTags = () => tagState().tags;
 
   /**
    * @param token attempt id from {@link beginAttempt}, re-checked after every await.
@@ -104,13 +99,13 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
     if (!agentName) return;
     setCreating(true);
     try {
-      // The server gives the key the tool its tool label names (S9-D6).
-      const labels = labelState().labels;
       const result = await createAgent({
         name: agentName,
+        ...(category() ? { agent_category: category()! } : {}),
+        ...(platform() ? { agent_platform: platform()! } : {}),
         autofix_enabled: autofixChoice,
         record_messages: recordingEnabled(),
-        ...(Object.keys(labels).length > 0 ? { labels } : {}),
+        ...(Object.keys(keyTags()).length > 0 ? { tags: keyTags() } : {}),
       });
       // Local creates do not wait for the asynchronous server-sent event. This
       // immediately reruns the sidebar's key-list resource with fresh data.
@@ -119,7 +114,6 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
       // that dismissal and skip every success side effect + the navigation.
       if (isStale(token)) return;
       toast.success(`Key "${agentName}" created`);
-      if (result?.notice) toast.warning(result.notice);
       props.onClose();
       resetForm();
       const slug = result?.agent?.name ?? agentName;
@@ -135,7 +129,7 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
   };
 
   const handleCreate = async () => {
-    if (!name().trim() || !labelState().valid) return;
+    if (!name().trim() || !tagState().valid) return;
     // A second submit while the create is already running would issue a
     // duplicate agent-creation request.
     if (creating()) return;
@@ -146,15 +140,16 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
 
   const resetForm = () => {
     setName('');
-    namedAfterTool = null;
+    setCategory(null);
+    setPlatform(null);
     setAutofixEnabled(true);
     setRecordingEnabled(true);
-    setLabelState({ labels: {}, valid: true });
+    setTagState({ tags: {}, valid: true });
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
     // A combobox that picks a suggestion on Enter prevents the default: that
-    // Enter chooses a label, it does not submit the dialog.
+    // Enter chooses a tag, it does not submit the dialog.
     if (e.key === 'Enter' && e.target instanceof HTMLInputElement && !e.defaultPrevented) {
       handleCreate();
     }
@@ -180,31 +175,45 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
             Name your key to start tracking its LLM usage, costs, and messages in real time.
           </p>
 
-          <label class="modal-card__field-label" for="agent-name-input">
-            Key name
-          </label>
-          <input
-            ref={(el) => requestAnimationFrame(() => el.focus())}
-            id="agent-name-input"
-            class="modal-card__input modal-card__input--lg"
-            type="text"
-            placeholder="e.g. My App"
-            value={name()}
-            onInput={(e) => setName(e.currentTarget.value)}
-            disabled={creating()}
-          />
+          <div class="agent-type-select-row">
+            <div title="Optional: the platform this key connects">
+              <label class="modal-card__field-label">Platform</label>
+              <AgentTypeSelect
+                category={category()}
+                platform={platform()}
+                onCategoryChange={setCategory}
+                onPlatformChange={handlePlatformChange}
+                disabled={creating()}
+              />
+            </div>
+            <div style="flex: 1;">
+              <label class="modal-card__field-label" for="agent-name-input">
+                Key name
+              </label>
+              <input
+                ref={(el) => requestAnimationFrame(() => el.focus())}
+                id="agent-name-input"
+                class="modal-card__input modal-card__input--lg"
+                type="text"
+                placeholder="e.g. My App"
+                value={name()}
+                onInput={(e) => setName(e.currentTarget.value)}
+                disabled={creating()}
+              />
+            </div>
+          </div>
 
-          <div class="add-agent-labels">
-            <div class="modal-card__field-label">Labels</div>
-            <p class="label-editor__hint">
-              Optional. Group and filter spend by tool, project, client, team or user.
+          <div class="add-agent-tags">
+            <div class="modal-card__field-label">Tags</div>
+            <p class="tag-editor__hint">
+              Optional. Group and filter spend by project, client, team or user.
             </p>
-            <LabelEditor idPrefix="new-key-labels" onChange={setLabelState} disabled={creating()} />
+            <TagEditor idPrefix="new-key-tags" onChange={setTagState} disabled={creating()} />
           </div>
 
           <div class="add-agent-toggles">
             <div class="model-params__group">
-              {/* Same label treatment as the Type / Key name field labels,
+              {/* Same tag treatment as the Type / Key name field tags,
                   not the larger Model-params group header. */}
               <div class="modal-card__field-label add-agent-toggles__header">Settings</div>
               <div class="model-params__group-card">
@@ -287,7 +296,7 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
             <button
               class="btn btn--primary btn--sm"
               onClick={handleCreate}
-              disabled={!name().trim() || !labelState().valid || creating()}
+              disabled={!name().trim() || !tagState().valid || creating()}
             >
               {creating() ? <span class="spinner" /> : 'Create'}
             </button>

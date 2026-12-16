@@ -1,0 +1,154 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
+
+const mockUpdateAgent = vi.fn();
+const mockGetTags = vi.fn();
+vi.mock('../../src/services/api.js', () => ({
+  updateAgent: (...args: unknown[]) => mockUpdateAgent(...args),
+  getTags: (...args: unknown[]) => mockGetTags(...args),
+}));
+
+const mockToastSuccess = vi.fn();
+vi.mock('../../src/services/toast-store.js', () => ({
+  toast: { success: (...args: unknown[]) => mockToastSuccess(...args), error: vi.fn() },
+}));
+
+import SettingsTagsSection, { sameTags } from '../../src/pages/SettingsTagsSection';
+
+const valueInputs = () =>
+  Array.from(document.querySelectorAll('input[aria-label="Tag value"]')) as HTMLInputElement[];
+const saveButton = () => screen.getByText('Save tags').closest('button') as HTMLButtonElement;
+
+describe('sameTags', () => {
+  it('compares pairs whatever their order', () => {
+    expect(sameTags({ a: '1', b: '2' }, { b: '2', a: '1' })).toBe(true);
+    expect(sameTags({ a: '1' }, { a: '2' })).toBe(false);
+    expect(sameTags({ a: '1' }, { a: '1', b: '2' })).toBe(false);
+    expect(sameTags({ a: '1' }, { b: '1' })).toBe(false);
+  });
+});
+
+describe('SettingsTagsSection', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetTags.mockResolvedValue([]);
+  });
+
+  const renderSection = (initial: Record<string, string> | undefined, loaded = true) => {
+    const [agentName, setAgentName] = createSignal('tagged');
+    const [isLoaded, setLoaded] = createSignal(loaded);
+    const onSaved = vi.fn();
+    const result = render(() => (
+      <SettingsTagsSection
+        agentName={agentName}
+        tags={() => initial}
+        loaded={isLoaded}
+        onSaved={onSaved}
+      />
+    ));
+    return { ...result, onSaved, setAgentName, setLoaded };
+  };
+
+  it('shows a placeholder until the key is loaded, then the key tags', () => {
+    const { container, setLoaded } = renderSection({ project: 'weflayr' }, false);
+    expect(container.querySelector('.skeleton')).not.toBeNull();
+    setLoaded(true);
+    expect(valueInputs().map((i) => i.value)).toEqual(['weflayr']);
+  });
+
+  it('links each saved tag to its tag page', () => {
+    renderSection({ project: 'weflayr', client: 'Acme Corp' });
+    const pages = screen.getByTestId('settings-tag-pages');
+    expect(
+      Array.from(pages.querySelectorAll('a.tag-chip'), (a) => a.getAttribute('href')),
+    ).toEqual(['/tags/client/Acme%20Corp', '/tags/project/weflayr']);
+  });
+
+  it('shows no tag links for a key without tags', () => {
+    renderSection({});
+    expect(screen.queryByTestId('settings-tag-pages')).toBeNull();
+  });
+
+  it('keeps Save disabled while nothing changed', () => {
+    renderSection({ project: 'weflayr', client: 'acme' });
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it('saves the edited tags and reloads the key', async () => {
+    mockUpdateAgent.mockResolvedValue({ tags: { project: 'manifest' } });
+    const { onSaved } = renderSection({ project: 'weflayr', client: 'acme' });
+    fireEvent.click(screen.getByLabelText('Remove tag client'));
+    fireEvent.input(valueInputs()[0]!, { target: { value: 'manifest' } });
+    expect(saveButton().disabled).toBe(false);
+    fireEvent.click(saveButton());
+    await waitFor(() =>
+      expect(mockUpdateAgent).toHaveBeenCalledWith('tagged', { tags: { project: 'manifest' } }),
+    );
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(mockToastSuccess).toHaveBeenCalledWith('Tags saved');
+    // The saved tags are the new baseline: nothing left to save.
+    await waitFor(() => expect(saveButton().disabled).toBe(true));
+  });
+
+  it('falls back to the sent tags when the answer carries none', async () => {
+    mockUpdateAgent.mockResolvedValue(undefined);
+    renderSection(undefined);
+    fireEvent.click(screen.getByText('Add tag'));
+    const name = document.querySelector('input[aria-label="Tag name"]') as HTMLInputElement;
+    fireEvent.input(name, { target: { value: 'team' } });
+    fireEvent.input(valueInputs()[0]!, { target: { value: 'data' } });
+    fireEvent.click(saveButton());
+    await waitFor(() =>
+      expect(mockUpdateAgent).toHaveBeenCalledWith('tagged', { tags: { team: 'data' } }),
+    );
+    await waitFor(() => expect(saveButton().disabled).toBe(true));
+  });
+
+  it('keeps the form when the save fails', async () => {
+    mockUpdateAgent.mockRejectedValue(new Error('nope'));
+    const { onSaved } = renderSection({ project: 'weflayr' });
+    fireEvent.input(valueInputs()[0]!, { target: { value: 'other' } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(mockUpdateAgent).toHaveBeenCalled());
+    await waitFor(() => expect(saveButton().disabled).toBe(false));
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('keeps Save disabled while a row is invalid', () => {
+    renderSection({ project: 'weflayr' });
+    fireEvent.input(valueInputs()[0]!, { target: { value: 'a,b' } });
+    expect(saveButton().disabled).toBe(true);
+    fireEvent.click(saveButton());
+    expect(mockUpdateAgent).not.toHaveBeenCalled();
+  });
+
+  it('ignores a late save answer once another key is on screen', async () => {
+    let answer: (value: unknown) => void = () => {};
+    mockUpdateAgent.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const { setAgentName } = renderSection({ project: 'weflayr' });
+    fireEvent.input(valueInputs()[0]!, { target: { value: 'x' } });
+    fireEvent.click(saveButton());
+    await waitFor(() =>
+      expect(mockUpdateAgent).toHaveBeenCalledWith('tagged', expect.anything()),
+    );
+    setAgentName('other-key');
+    answer({ tags: { project: 'x' } });
+    await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledWith('Tags saved'));
+    // The other key's baseline stays its own tags, so its form is unchanged.
+    expect(valueInputs().map((i) => i.value)).toEqual(['weflayr']);
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it('starts over from the saved tags of another key', async () => {
+    mockUpdateAgent.mockResolvedValue({ tags: { project: 'x' } });
+    const { setAgentName } = renderSection({ project: 'weflayr' });
+    fireEvent.input(valueInputs()[0]!, { target: { value: 'x' } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(mockUpdateAgent).toHaveBeenCalled());
+    setAgentName('other-key');
+    // The editor remounts on the other key from its own tags.
+    expect(valueInputs().map((i) => i.value)).toEqual(['weflayr']);
+    expect(saveButton().disabled).toBe(true);
+  });
+});

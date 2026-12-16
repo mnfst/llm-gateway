@@ -62,7 +62,7 @@ const SetupStepAddProvider: Component<Props> = (props) => {
                       ? 'Connect OpenCode to Manifest'
                       : props.platform === 'codex'
                         ? 'Connect Codex to Manifest'
-                        : 'Connect your tool to Manifest'}
+                        : 'Connect your platform to Manifest'}
       </h3>
 
       {/* Platform-filtered mode: show only relevant content */}
@@ -112,7 +112,7 @@ const SetupStepAddProvider: Component<Props> = (props) => {
       {/* Default / "other": show full tabbed UI */}
       <Show when={!isFiltered()}>
         <p class="setup-step__desc">
-          Point your tool at the Manifest endpoint with the configuration below.
+          Point your platform at the Manifest endpoint with the configuration below.
         </p>
 
         <div class="setup-segment" role="tablist" aria-label="Setup method">

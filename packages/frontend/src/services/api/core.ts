@@ -25,13 +25,18 @@ export interface FetchJsonOptions {
 
 export async function fetchJson<T>(
   path: string,
-  params?: Record<string, string | undefined>,
+  params?: Record<string, string | readonly string[] | undefined>,
   options?: FetchJsonOptions,
 ): Promise<T> {
   const url = new URL(`${BASE_URL}${path}`, window.location.origin);
   if (params) {
     for (const [key, value] of Object.entries(params)) {
-      if (value) url.searchParams.set(key, value);
+      if (typeof value === 'string') {
+        if (value) url.searchParams.set(key, value);
+      } else if (value) {
+        // A list repeats the key: `tag.project=a&tag.project=b`.
+        for (const item of value) url.searchParams.append(key, item);
+      }
     }
   }
   const key = url.toString();

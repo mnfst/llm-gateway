@@ -62,19 +62,19 @@ describe("AgentDetail", () => {
     expect(container.querySelector("h1")?.textContent?.trim()).toBe("my-agent");
   });
 
-  it("renders a tablist with exactly 5 tabs", () => {
+  it("renders a tablist with exactly 6 tabs", () => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tablist = container.querySelector('[role="tablist"]');
     expect(tablist).not.toBeNull();
     const tabs = tablist!.querySelectorAll('[role="tab"]');
-    expect(tabs.length).toBe(5);
+    expect(tabs.length).toBe(6);
   });
 
-  it("renders tabs labeled Overview, Routing, Providers, Limits, Settings in order", () => {
+  it("renders tabs labeled Overview, Requests, Routing, Providers, Limits, Settings in order", () => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]');
     const labels = Array.from(tabs).map((t) => t.textContent);
-    expect(labels).toEqual(["Overview", "Routing", "Providers", "Limits", "Settings"]);
+    expect(labels).toEqual(["Overview", "Requests", "Routing", "Providers", "Limits", "Settings"]);
   });
 
   it("Overview tab links to the agent root path", () => {
@@ -83,28 +83,37 @@ describe("AgentDetail", () => {
     expect(tabs[0].getAttribute("href")).toBe("/keys/my-agent");
   });
 
+  it("Requests tab links to /keys/:name/requests and is active there", () => {
+    mockPathname = "/keys/my-agent/requests";
+    const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
+    const tabs = container.querySelectorAll('[role="tab"]');
+    expect(tabs[1].getAttribute("href")).toBe("/keys/my-agent/requests");
+    expect(tabs[1].getAttribute("aria-selected")).toBe("true");
+    expect(tabs[0].getAttribute("aria-selected")).toBe("false");
+  });
+
   it("Routing tab links to /keys/:name/routing", () => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]') as NodeListOf<HTMLAnchorElement>;
-    expect(tabs[1].getAttribute("href")).toBe("/keys/my-agent/routing");
+    expect(tabs[2].getAttribute("href")).toBe("/keys/my-agent/routing");
   });
 
   it("Providers tab links to /keys/:name/providers", () => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]') as NodeListOf<HTMLAnchorElement>;
-    expect(tabs[2].getAttribute("href")).toBe("/keys/my-agent/providers");
+    expect(tabs[3].getAttribute("href")).toBe("/keys/my-agent/providers");
   });
 
   it("Limits tab links to /keys/:name/guardrails", () => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]') as NodeListOf<HTMLAnchorElement>;
-    expect(tabs[3].getAttribute("href")).toBe("/keys/my-agent/guardrails");
+    expect(tabs[4].getAttribute("href")).toBe("/keys/my-agent/guardrails");
   });
 
   it("Settings tab links to /keys/:name/settings", () => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]') as NodeListOf<HTMLAnchorElement>;
-    expect(tabs[4].getAttribute("href")).toBe("/keys/my-agent/settings");
+    expect(tabs[5].getAttribute("href")).toBe("/keys/my-agent/settings");
   });
 
   it("marks Overview tab active when pathname is the agent root", () => {
@@ -112,10 +121,10 @@ describe("AgentDetail", () => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]') as NodeListOf<HTMLAnchorElement>;
     expect(tabs[0].getAttribute("aria-selected")).toBe("true");
-    expect(tabs[1].getAttribute("aria-selected")).toBe("false");
     expect(tabs[2].getAttribute("aria-selected")).toBe("false");
     expect(tabs[3].getAttribute("aria-selected")).toBe("false");
     expect(tabs[4].getAttribute("aria-selected")).toBe("false");
+    expect(tabs[5].getAttribute("aria-selected")).toBe("false");
   });
 
   it("marks Overview tab active when pathname is /overview", () => {
@@ -130,28 +139,28 @@ describe("AgentDetail", () => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]');
     expect(tabs[0].getAttribute("aria-selected")).toBe("false");
-    expect(tabs[1].getAttribute("aria-selected")).toBe("true");
+    expect(tabs[2].getAttribute("aria-selected")).toBe("true");
   });
 
   it("marks Limits tab active when pathname is /guardrails", () => {
     mockPathname = "/keys/my-agent/guardrails";
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]');
-    expect(tabs[3].getAttribute("aria-selected")).toBe("true");
+    expect(tabs[4].getAttribute("aria-selected")).toBe("true");
   });
 
   it("marks Providers tab active when pathname is /providers", () => {
     mockPathname = "/keys/my-agent/providers";
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]');
-    expect(tabs[2].getAttribute("aria-selected")).toBe("true");
+    expect(tabs[3].getAttribute("aria-selected")).toBe("true");
   });
 
   it("marks Settings tab active when pathname starts with /settings", () => {
     mockPathname = "/keys/my-agent/settings/advanced";
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]');
-    expect(tabs[4].getAttribute("aria-selected")).toBe("true");
+    expect(tabs[5].getAttribute("aria-selected")).toBe("true");
   });
 
   it("renders children inside the shell", () => {
@@ -180,7 +189,7 @@ describe("AgentDetail", () => {
     mockPathname = "/keys/my-agent/routing";
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]');
-    expect(tabs[1].className).toContain("panel__tab--active");
+    expect(tabs[2].className).toContain("panel__tab--active");
     expect(tabs[0].className).not.toContain("panel__tab--active");
   });
 

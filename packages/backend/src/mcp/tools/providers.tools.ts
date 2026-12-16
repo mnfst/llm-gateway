@@ -22,9 +22,9 @@ import { ok, result } from '../tool-result';
 const AUTH_TYPES = ['api_key', 'subscription', 'local'] as const;
 
 /**
- * C16: a provider connection's name is `connection` in the MCP server, because
- * "label" now means a label on a key. The former parameter `label` stays in the
- * schema as an undescribed alias so existing clients keep working.
+ * C16: a provider connection's name is `connection` in the MCP server, so it
+ * cannot be read as one of a key's tags. The former parameter `label` stays in
+ * the schema as an undescribed alias so existing clients keep working.
  */
 const CONNECTION_DESCRIPTION = 'Name of the provider connection, for example Work.';
 const connectionParam = () => z.string().min(1).optional().describe(CONNECTION_DESCRIPTION);

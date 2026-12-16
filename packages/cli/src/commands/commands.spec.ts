@@ -401,21 +401,21 @@ describe('agent commands', () => {
     expect(await run(io, ['agent', 'list'])).toBe(0);
     expect(io.lastJson()).toEqual({
       agents: [
-        { id: 'a1', name: 'bot-1', labels_display: '' },
-        { id: 'a2', name: 'bot-2', labels_display: '' },
+        { id: 'a1', name: 'bot-1', tags_display: '' },
+        { id: 'a2', name: 'bot-2', tags_display: '' },
       ],
     });
   });
 
-  it('agent list prints each key labels as a LABELS column (labels_display)', async () => {
+  it('agent list prints each key tags as a TAGS column (tags_display)', async () => {
     const { io } = authedIo([
       {
         status: 200,
         body: {
           agents: [
-            { name: 'cli-labels', labels: { project: 'x', team: 'y' }, sparkline: [] },
-            { name: 'bare', labels: {} },
-            { name: 'odd', labels: ['not', 'a', 'map'] },
+            { name: 'cli-tags', tags: { project: 'x', team: 'y' }, sparkline: [] },
+            { name: 'bare', tags: {} },
+            { name: 'odd', tags: ['not', 'a', 'map'] },
             'not-an-object',
           ],
         },
@@ -425,12 +425,12 @@ describe('agent commands', () => {
     expect(io.lastJson()).toEqual({
       agents: [
         {
-          name: 'cli-labels',
-          labels: { project: 'x', team: 'y' },
-          labels_display: 'project: x, team: y',
+          name: 'cli-tags',
+          tags: { project: 'x', team: 'y' },
+          tags_display: 'project: x, team: y',
         },
-        { name: 'bare', labels: {}, labels_display: '' },
-        { name: 'odd', labels: ['not', 'a', 'map'], labels_display: '' },
+        { name: 'bare', tags: {}, tags_display: '' },
+        { name: 'odd', tags: ['not', 'a', 'map'], tags_display: '' },
         'not-an-object',
       ],
     });
@@ -517,8 +517,8 @@ describe('agent commands', () => {
     expect(JSON.parse(calls[0].body!)).toEqual({ name: 'p', agent_platform: 'openclaw' });
   });
 
-  // --platform is optional since keys carry labels (S3-UT7 creates a key with
-  // labels only): no agent_platform is sent and setup falls back to generic
+  // --platform is optional since keys carry tags (S3-UT7 creates a key with
+  // tags only): no agent_platform is sent and setup falls back to generic
   // OpenAI-compatible wiring.
   it('agent create without --platform creates the key with generic setup', async () => {
     const { io, calls } = authedIo([
@@ -530,46 +530,22 @@ describe('agent commands', () => {
     expect(out.setup).toContain(`base URL: ${HOST}/v1`);
   });
 
-  it('agent create and update say when a full key skips its tool label (LEAD-D22)', async () => {
-    const notice = 'The key already holds 10 labels, so it does not get the label tool: codex.';
-    const { io } = authedIo([
-      { status: 201, body: { agent: { name: 'x' }, apiKey: 'mnfst_abcdefghijkl', notice } },
-      { status: 200, body: { agent_platform: 'codex', notice } },
+  it('agent create sends the platform and adds no tag for it', async () => {
+    const { io, calls } = authedIo([
+      { status: 201, body: { agent: { name: 'x', tags: {} }, apiKey: 'mnfst_abcdefghijkl' } },
     ]);
     expect(await run(io, ['agent', 'create', '--name', 'x', '--platform', 'codex'])).toBe(0);
-    expect(io.lastJson()).toMatchObject({ notice });
-    expect(await run(io, ['agent', 'update', 'x', '--platform', 'codex'])).toBe(0);
-    expect(io.lastJson()).toEqual({ agent_platform: 'codex', notice });
-    expect(io.errLines.filter((line) => line === notice)).toHaveLength(2);
+    expect(JSON.parse(calls[0].body!)).toEqual({ name: 'x', agent_platform: 'codex' });
+    expect(io.lastJson()).not.toHaveProperty('notice');
+    expect(io.errLines).toEqual([]);
   });
 
-  it('agent create --key-file keeps the notice of a full key', async () => {
-    const notice = 'The key already holds 10 labels, so it does not get the label tool: codex.';
-    const keyFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mnfst-notice-')), 'k.key');
-    const { io } = authedIo([
-      { status: 201, body: { agent: { name: 'x' }, apiKey: 'mnfst_abcdefghijkl', notice } },
-    ]);
-    expect(
-      await run(io, [
-        'agent',
-        'create',
-        '--name',
-        'x',
-        '--platform',
-        'codex',
-        '--key-file',
-        keyFile,
-      ]),
-    ).toBe(0);
-    expect(io.lastJson()).toMatchObject({ notice, keyFile });
-  });
-
-  it('agent create --label sends the labels (S3-UT7)', async () => {
+  it('agent create --tag sends the tags (S3-UT7)', async () => {
     const { io, calls } = authedIo([
       {
         status: 201,
         body: {
-          agent: { name: 'cli-labels', labels: { project: 'x', team: 'y' } },
+          agent: { name: 'cli-tags', tags: { project: 'x', team: 'y' } },
           apiKey: 'mnfst_abcdefghijkl',
         },
       },
@@ -579,46 +555,46 @@ describe('agent commands', () => {
         'agent',
         'create',
         '--name',
-        'cli-labels',
-        '--label',
+        'cli-tags',
+        '--tag',
         'project=x',
-        '--label',
+        '--tag',
         'team= y ',
       ]),
     ).toBe(0);
     expect(JSON.parse(calls[0].body!)).toEqual({
-      name: 'cli-labels',
-      labels: { project: 'x', team: 'y' },
+      name: 'cli-tags',
+      tags: { project: 'x', team: 'y' },
     });
     expect(io.errLines).toEqual([]);
   });
 
   it.each([
-    [['--label', 'project'], 'has no "="'],
-    [['--label', 'Project=x'], 'uppercase'],
-    [['--label', 'my project=x'], 'contains a space'],
-    [['--label', '=x'], 'is empty'],
-    [['--label', '-bad=x'], 'can only use'],
-    [['--label', 'project='], 'The value of "project" is empty'],
-    [['--label', `project=${'v'.repeat(101)}`], 'longer than 100'],
-    [['--label', 'project=a,b'], 'contains a comma'],
-    [['--label', 'project=a=b'], 'contains an equals sign'],
-    [['--label', 'project=a\u0001'], 'control character'],
-    [['--label', 'project=a', '--label', 'project=b'], 'given twice'],
-  ])('agent create refuses label flags %j before any API call', async (flags, message) => {
+    [['--tag', 'project'], 'has no "="'],
+    [['--tag', 'Project=x'], 'uppercase'],
+    [['--tag', 'my project=x'], 'contains a space'],
+    [['--tag', '=x'], 'is empty'],
+    [['--tag', '-bad=x'], 'can only use'],
+    [['--tag', 'project='], 'The value of "project" is empty'],
+    [['--tag', `project=${'v'.repeat(101)}`], 'longer than 100'],
+    [['--tag', 'project=a,b'], 'contains a comma'],
+    [['--tag', 'project=a=b'], 'contains an equals sign'],
+    [['--tag', 'project=a\u0001'], 'control character'],
+    [['--tag', 'project=a', '--tag', 'project=b'], 'given twice'],
+  ])('agent create refuses tag flags %j before any API call', async (flags, message) => {
     const { io, calls } = authedIo([{ status: 201, body: {} }]);
     expect(await run(io, ['agent', 'create', '--name', 'x', ...flags])).toBe(1);
-    expect(io.lastJson()).toMatchObject({ error: 'invalid_label' });
+    expect(io.lastJson()).toMatchObject({ error: 'invalid_tag' });
     expect((io.lastJson() as { message: string }).message).toContain(message);
     expect(calls).toHaveLength(0);
   });
 
-  it('agent create refuses an 11th label before any API call', async () => {
+  it('agent create refuses a tag past the 100-tag ceiling before any API call', async () => {
     const { io, calls } = authedIo([{ status: 201, body: {} }]);
-    const flags = Array.from({ length: 11 }, (_, i) => ['--label', `n${i}=v`]).flat();
+    const flags = Array.from({ length: 101 }, (_, i) => ['--tag', `n${i}=v`]).flat();
     expect(await run(io, ['agent', 'create', '--name', 'x', ...flags])).toBe(1);
     expect((io.lastJson() as { message: string }).message).toBe(
-      'A key holds at most 10 labels, and this one would hold 11.',
+      'A key holds at most 100 tags, and this one would hold 101.',
     );
     expect(calls).toHaveLength(0);
   });
@@ -741,105 +717,90 @@ describe('agent commands', () => {
     expect(JSON.parse(calls[0].body!)).toEqual({ name: 'b', agent_platform: 'openclaw' });
   });
 
-  it('agent update --label adds or changes labels, --unset-label removes, in one PATCH', async () => {
+  it('agent update --tag and --unset-tag go through the bulk endpoint, then the PATCH', async () => {
     const { io, calls } = authedIo([
-      {
-        status: 200,
-        body: { agent: { labels: { team: 'growth', user: 'demo' }, allowed_labels: {} } },
-      },
-      { status: 200, body: { labels: { team: 'data', client: 'acme' } } },
+      { status: 200, body: { updated: 1, changed: 1 } },
+      { status: 200, body: { renamed: true, name: 'demo-two' } },
     ]);
     expect(
       await run(io, [
         'agent',
         'update',
         'demo-agent',
-        '--label',
+        '--tag',
         'team=data',
-        '--label',
-        'client=acme',
-        '--unset-label',
+        '--tag',
+        'client= acme ',
+        '--unset-tag',
         'user',
         '--name',
-        'demo-agent',
+        'Demo Two',
       ]),
     ).toBe(0);
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
-      `GET ${HOST}/api/v1/agents/demo-agent`,
+      `POST ${HOST}/api/v1/agent-tags/bulk`,
       `PATCH ${HOST}/api/v1/agents/demo-agent`,
     ]);
-    expect(JSON.parse(calls[1].body!)).toEqual({
-      name: 'demo-agent',
-      labels: { team: 'data', client: 'acme' },
+    expect(JSON.parse(calls[0].body!)).toEqual({
+      agents: ['demo-agent'],
+      set: { team: 'data', client: 'acme' },
+      unset: ['user'],
     });
-    expect(io.lastJson()).toEqual({ labels: { team: 'data', client: 'acme' } });
+    // The PATCH carries the name, category and platform only.
+    expect(JSON.parse(calls[1].body!)).toEqual({ name: 'Demo Two' });
+    expect(io.lastJson()).toEqual({ tags_changed: true, renamed: true, name: 'demo-two' });
   });
 
-  it('agent update --unset-label alone, on a key that has no labels yet', async () => {
-    const { io, calls } = authedIo([
-      { status: 200, body: { agent: {} } },
-      { status: 200, body: { labels: {} } },
-    ]);
-    expect(await run(io, ['agent', 'update', 'a', '--unset-label', 'team'])).toBe(0);
-    expect(JSON.parse(calls[1].body!)).toEqual({ labels: {} });
-  });
-
-  it('agent update --allow-label sets one restricted name and keeps the others', async () => {
-    const { io, calls } = authedIo([
-      {
-        status: 200,
-        body: { agent: { labels: { project: 'demo' }, allowed_labels: { env: ['prod'] } } },
-      },
-      { status: 200, body: { allowed_labels: {} } },
-    ]);
-    expect(await run(io, ['agent', 'update', 'a', '--allow-label', 'project=demo, other'])).toBe(0);
-    expect(JSON.parse(calls[1].body!)).toEqual({
-      allowed_labels: { env: ['prod'], project: ['demo', 'other'] },
-    });
-
-    const { io: bare, calls: bareCalls } = authedIo([
-      { status: 200, body: { agent: {} } },
-      { status: 200, body: {} },
-    ]);
-    expect(await run(bare, ['agent', 'update', 'a', '--allow-label', 'env=prod'])).toBe(0);
-    expect(JSON.parse(bareCalls[1].body!)).toEqual({ allowed_labels: { env: ['prod'] } });
-  });
-
-  it('agent update with label flags on an unknown key answers not_found and writes nothing', async () => {
-    const { io, calls } = authedIo([{ status: 200, body: { agent: null } }]);
-    expect(await run(io, ['agent', 'update', 'ghost', '--label', 'team=data'])).toBe(1);
-    expect(io.lastJson()).toMatchObject({ error: 'not_found', status: 404 });
+  it('agent update --unset-tag alone sends no set and no PATCH', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: { updated: 1, changed: 0 } }]);
+    expect(await run(io, ['agent', 'update', 'a', '--unset-tag', 'team'])).toBe(0);
     expect(calls).toHaveLength(1);
+    expect(JSON.parse(calls[0].body!)).toEqual({ agents: ['a'], unset: ['team'] });
+    expect(io.lastJson()).toEqual({ tags_changed: false });
   });
 
-  it('agent update refuses a result over 10 labels before the PATCH', async () => {
-    const ten = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`n${i}`, 'v']));
-    const { io, calls } = authedIo([{ status: 200, body: { agent: { labels: ten } } }]);
-    expect(await run(io, ['agent', 'update', 'a', '--label', 'extra=v'])).toBe(1);
-    expect((io.lastJson() as { message: string }).message).toContain('would hold 11');
+  it('agent update --tag alone sends no unset, and reads a missing count as no change', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: {} }]);
+    expect(await run(io, ['agent', 'update', 'a', '--tag', 'team=data'])).toBe(0);
+    expect(JSON.parse(calls[0].body!)).toEqual({ agents: ['a'], set: { team: 'data' } });
+    expect(io.lastJson()).toEqual({ tags_changed: false });
+  });
+
+  it('agent update with tag flags on an unknown key answers not_found and sends no PATCH', async () => {
+    const { io, calls } = authedIo([
+      { status: 404, body: { message: 'Key "ghost" not found', error: 'Not Found' } },
+    ]);
+    expect(
+      await run(io, ['agent', 'update', 'ghost', '--tag', 'team=data', '--name', 'Other']),
+    ).toBe(1);
+    expect(io.lastJson()).toMatchObject({ status: 404 });
     expect(calls).toHaveLength(1);
   });
 
   it.each([
-    [['--unset-label', 'My Team'], 'contains a space'],
-    [['--allow-label', 'project'], 'has no "="'],
-    [['--allow-label', 'Project=a'], 'uppercase'],
-    [['--allow-label', 'project=a,,b'], 'is empty'],
-    [['--allow-label', 'project=a', '--allow-label', 'project=b'], 'twice'],
+    [['--unset-tag', 'My Team'], 'contains a space'],
+    [['--tag', 'project'], 'has no "="'],
+    [['--tag', 'Project=a'], 'uppercase'],
+    [['--tag', 'project=a,b'], 'contains a comma'],
+    [['--tag', 'project=a', '--tag', 'project=b'], 'twice'],
   ])('agent update refuses %j before any API call', async (flags, message) => {
     const { io, calls } = authedIo([{ status: 200, body: {} }]);
     expect(await run(io, ['agent', 'update', 'a', ...flags])).toBe(1);
-    expect(io.lastJson()).toMatchObject({ error: 'invalid_label' });
+    expect(io.lastJson()).toMatchObject({ error: 'invalid_tag' });
     expect((io.lastJson() as { message: string }).message).toContain(message);
     expect(calls).toHaveLength(0);
   });
 
-  it('agent update with nothing to do names the label flags too', async () => {
+  it('agent update refuses the former --allow-tag flag', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: {} }]);
+    expect(await run(io, ['agent', 'update', 'a', '--allow-tag', 'project=a'])).toBe(1);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('agent update with nothing to do names the tag flags too', async () => {
     const io = makeIo({ env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'k' } });
     expect(await run(io, ['agent', 'update', 'a'])).toBe(1);
-    expect((io.lastJson() as { message: string }).message).toContain(
-      '--label, --unset-label, or --allow-label',
-    );
+    expect((io.lastJson() as { message: string }).message).toContain('--tag, or --unset-tag');
   });
 
   it('agent delete and rotate-key demand --yes', async () => {
@@ -2361,37 +2322,55 @@ describe('routing test', () => {
 });
 
 describe('requests get', () => {
-  it('sends each --label as a label.<name> filter and echoes the filter', async () => {
+  it('sends each --tag as a tag.<name> filter and echoes the filter', async () => {
     const { io, calls } = authedIo([
       {
         status: 200,
         body: {
           items: [
-            { id: 'r1', labels: { project: 'website', team: 'growth' } },
-            { id: 'r2', labels: {} },
+            { id: 'r1', tags: { project: 'website', team: 'growth' } },
+            { id: 'r2', tags: {} },
           ],
           next_cursor: null,
         },
       },
     ]);
     expect(
-      await run(io, ['requests', 'get', '--label', 'project=website', '--label', 'team=growth']),
+      await run(io, ['requests', 'get', '--tag', 'project=website', '--tag', 'team=growth']),
     ).toBe(0);
     const url = new URL(calls[0].url);
-    expect(url.searchParams.get('label.project')).toBe('website');
-    expect(url.searchParams.get('label.team')).toBe('growth');
+    expect(url.searchParams.getAll('tag.project')).toEqual(['website']);
+    expect(url.searchParams.getAll('tag.team')).toEqual(['growth']);
     expect(io.lastJson()).toEqual({
-      labels: { project: 'website', team: 'growth' },
+      tags: { project: ['website'], team: ['growth'] },
       count: 2,
       next_cursor: null,
-      requests: [{ id: 'r1', labels: { project: 'website', team: 'growth' } }, { id: 'r2' }],
+      requests: [{ id: 'r1', tags: { project: 'website', team: 'growth' } }, { id: 'r2' }],
     });
   });
 
-  it('refuses a bad --label before calling the API', async () => {
+  it('repeats a name given twice: either value matches', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: { items: [], next_cursor: null } }]);
+    expect(
+      await run(io, ['requests', 'get', '--tag', 'project=website', '--tag', 'project=docs']),
+    ).toBe(0);
+    expect(new URL(calls[0].url).searchParams.getAll('tag.project')).toEqual(['website', 'docs']);
+    expect(io.lastJson()).toMatchObject({ tags: { project: ['website', 'docs'] } });
+  });
+
+  it('refuses the same filter twice before calling the API', async () => {
     const { io, calls } = authedIo([]);
-    expect(await run(io, ['requests', 'get', '--label', 'Project=website'])).toBe(1);
-    expect(io.lastJson()).toMatchObject({ error: 'invalid_label' });
+    expect(
+      await run(io, ['requests', 'get', '--tag', 'project=website', '--tag', 'project=website']),
+    ).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'invalid_tag' });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('refuses a bad --tag before calling the API', async () => {
+    const { io, calls } = authedIo([]);
+    expect(await run(io, ['requests', 'get', '--tag', 'Project=website'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'invalid_tag' });
     expect(calls).toHaveLength(0);
   });
 
@@ -3469,21 +3448,21 @@ describe('routing commands', () => {
   });
 });
 
-describe('labels list', () => {
-  it('prints every label name with its values (S3-UT7)', async () => {
-    const labels = [
+describe('tags list', () => {
+  it('prints every tag name with its values (S3-UT7)', async () => {
+    const tags = [
       { name: 'project', values: [{ value: 'x', key_count: 1, last_seen_at: null }] },
       { name: 'team', values: [{ value: 'y', key_count: 1, last_seen_at: null }] },
     ];
-    const { io, calls } = authedIo([{ status: 200, body: labels }]);
-    expect(await run(io, ['labels', 'list'])).toBe(0);
-    expect(calls[0].url).toBe(`${HOST}/api/v1/labels`);
-    expect(io.lastJson()).toEqual({ labels });
+    const { io, calls } = authedIo([{ status: 200, body: tags }]);
+    expect(await run(io, ['tags', 'list'])).toBe(0);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/tags`);
+    expect(io.lastJson()).toEqual({ tags });
   });
 
   it('takes no positional argument', async () => {
     const { io, calls } = authedIo([]);
-    expect(await run(io, ['labels', 'list', 'extra'])).toBe(1);
+    expect(await run(io, ['tags', 'list', 'extra'])).toBe(1);
     expect(io.lastJson()).toMatchObject({ error: 'unexpected_argument' });
     expect(calls).toHaveLength(0);
   });

@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { formatLabel, type Labels } from 'manifest-shared';
+import { formatTag, type Tags } from 'manifest-shared';
 import { NotificationRulesService } from './notification-rules.service';
 import { NotificationEmailService } from './notification-email.service';
 import { EmailProviderConfigService } from './email-provider-config.service';
@@ -38,18 +38,18 @@ export class LimitCheckService {
 
   /**
    * C6: checks the key's block rules and the block rules of each effective
-   * label pair, and returns the first rule found exceeded. Each consumption is
+   * tag pair, and returns the first rule found exceeded. Each consumption is
    * computed once per (target, metric, period).
    */
   async checkLimits(
     tenantId: string,
     agentName: string | undefined,
-    labels: Labels = {},
+    tags: Tags = {},
   ): Promise<LimitExceeded | null> {
     // Hard limits are an enforcement boundary. Read both the rules and their
     // current consumption for every provider request so changes made through a
     // different backend replica take effect on the next request.
-    const rules = await this.rulesService.getActiveBlockRules(tenantId, agentName, labels);
+    const rules = await this.rulesService.getActiveBlockRules(tenantId, agentName, tags);
     if (rules.length === 0) return null;
 
     const consumptionByTarget = new Map<string, number>();
@@ -117,8 +117,7 @@ export class LimitCheckService {
       thresholdValue: rule.threshold,
       metricType: rule.metric_type,
       agentName: rule.agent_name,
-      targetLabel:
-        target.type === 'label' ? formatLabel(target.labelName, target.labelValue) : null,
+      targetTag: target.type === 'tag' ? formatTag(target.tagName, target.tagValue) : null,
       sentAt: now,
     });
 

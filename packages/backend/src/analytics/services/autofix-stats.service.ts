@@ -1,5 +1,5 @@
 import type { AgentScope } from './analytics-scope.service';
-import type { Labels } from 'manifest-shared';
+import type { TagFilters } from 'manifest-shared';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
@@ -14,7 +14,7 @@ import { rangeCutoff, rangePreviousCutoff, isHourlyRange } from '../../common/ut
 import { computeCutoff, sqlHourBucket, sqlDateBucket } from '../../common/utils/postgres-sql';
 import {
   addTenantFilter,
-  addLabelFilter,
+  addTagFilter,
   excludePlaygroundAgents,
   sqlIsCompletedStatus,
   sqlIsFailedStatus,
@@ -194,7 +194,7 @@ export class AutofixStatsService {
     tenantId: string | null;
     range?: string;
     agentScope?: AgentScope;
-    labelFilters?: Labels;
+    tagFilters?: TagFilters;
   }): Promise<AutofixStatsResponse> {
     const range = params.range ?? '7d';
     const cutoff = rangeCutoff(range);
@@ -207,9 +207,9 @@ export class AutofixStatsService {
         splitAt: cutoff,
         to: computeCutoff('0 hours'),
         agentScope: params.agentScope,
-        labelFilters: params.labelFilters,
+        tagFilters: params.tagFilters,
       }),
-      this.queryNeedsAttention(cutoff, params.tenantId, params.agentScope, params.labelFilters),
+      this.queryNeedsAttention(cutoff, params.tenantId, params.agentScope, params.tagFilters),
     ]);
     const current = this.windowCounts(windows.current);
     const previous = this.windowCounts(windows.previous);
@@ -249,7 +249,7 @@ export class AutofixStatsService {
     tenantId: string | null;
     range?: string;
     agentScope?: AgentScope;
-    labelFilters?: Labels;
+    tagFilters?: TagFilters;
   }): Promise<
     Array<{
       provider: string;
@@ -280,7 +280,7 @@ export class AutofixStatsService {
       .addGroupBy(labelExpr);
     addTenantFilter(qb, params.tenantId, params.agentScope);
     excludePlaygroundAgents(qb);
-    addLabelFilter(qb, params.labelFilters);
+    addTagFilter(qb, params.tagFilters);
 
     const rows = await qb.getRawMany<{
       provider: string;
@@ -303,7 +303,7 @@ export class AutofixStatsService {
   async getPerAgentStats(params: {
     tenantId: string | null;
     range?: string;
-    labelFilters?: Labels;
+    tagFilters?: TagFilters;
   }): Promise<
     Array<{
       agent_name: string;
@@ -333,7 +333,7 @@ export class AutofixStatsService {
     tenantId: string | null;
     range?: string;
     agentScope?: AgentScope;
-    labelFilters?: Labels;
+    tagFilters?: TagFilters;
   }): Promise<
     Array<{
       model: string;
@@ -356,7 +356,7 @@ export class AutofixStatsService {
       .groupBy('at.model');
     addTenantFilter(qb, params.tenantId, params.agentScope);
     excludePlaygroundAgents(qb);
-    addLabelFilter(qb, params.labelFilters);
+    addTagFilter(qb, params.tagFilters);
 
     const rows = await qb.getRawMany<{
       model: string;
@@ -378,7 +378,7 @@ export class AutofixStatsService {
     by?: string;
     agentScope?: AgentScope;
     failedOnly?: boolean;
-    labelFilters?: Labels;
+    tagFilters?: TagFilters;
   }): Promise<AutofixTimeseriesResponse> {
     const range = params.range ?? '7d';
     const by = (AUTOFIX_TS_DIMENSIONS as readonly string[]).includes(params.by ?? '')
@@ -398,7 +398,7 @@ export class AutofixStatsService {
         hourly,
         agentScope: params.agentScope,
         failedOnly: params.failedOnly,
-        labelFilters: params.labelFilters,
+        tagFilters: params.tagFilters,
       });
       return this.pivotTimeseries(range, by, rows);
     }
@@ -422,7 +422,7 @@ export class AutofixStatsService {
     qb.groupBy(bucketExpr).addGroupBy(dimExpr).orderBy(bucketExpr, 'ASC');
     addTenantFilter(qb, params.tenantId, params.agentScope);
     excludePlaygroundAgents(qb);
-    addLabelFilter(qb, params.labelFilters);
+    addTagFilter(qb, params.tagFilters);
 
     const rows = await qb.getRawMany<{ bucket: string; dim: string | null; count: string }>();
     return this.pivotTimeseries(range, by, rows);
@@ -511,7 +511,7 @@ export class AutofixStatsService {
     cutoff: string,
     tenantId: string | null,
     agentScope?: AgentScope,
-    labelFilters?: Labels,
+    tagFilters?: TagFilters,
   ): Promise<AutofixStatsResponse['needs_attention']> {
     const qb = this.messageRepo
       .createQueryBuilder('at')
@@ -542,7 +542,7 @@ export class AutofixStatsService {
       .limit(5);
     addTenantFilter(qb, tenantId, agentScope);
     excludePlaygroundAgents(qb);
-    addLabelFilter(qb, labelFilters);
+    addTagFilter(qb, tagFilters);
 
     const rows = await qb.getRawMany<{
       error_message: string | null;

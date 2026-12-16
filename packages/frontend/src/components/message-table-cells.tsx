@@ -19,9 +19,11 @@ import { PROVIDERS } from '../services/providers.js';
 import { getModelDisplayName } from '../services/model-display.js';
 import { providerIcon, customProviderLogo } from './ProviderIcon.jsx';
 import { authBadgeFor, authLabel } from './AuthBadge.js';
-import { platformIcon, isSuccessStatus } from 'manifest-shared';
+import { isSuccessStatus } from 'manifest-shared';
+import { RETIRED_TIER_BUBBLE, isRetiredTier } from '../services/tier-filter-options.js';
+import { keyIcon } from '../services/key-icon.js';
 import { isPlanRequestLimitMessage } from '../services/message-error-taxonomy.js';
-import { LabelChips } from './LabelChip.jsx';
+import { TagChips } from './TagChip.jsx';
 
 const MONO = 'font-family: var(--font-mono);';
 const MONO_XS =
@@ -94,7 +96,7 @@ const HEADER_LABELS: Record<MessageColumnKey, string> = {
   attempts: 'Attempts',
   selfheal: 'Recovery attempts',
   agent: 'Key',
-  labels: 'Labels',
+  tags: 'Tags',
 };
 
 const TOOLTIP_TEXT: Partial<Record<MessageColumnKey, string>> = {
@@ -273,6 +275,9 @@ export function ModelCell(item: MessageRow): JSX.Element {
                   : 'Routed through the default tier.'}
               </span>
             )}
+            {isRetiredTier(item.routing_tier) && (
+              <span class="tier-badge-tooltip__bubble">{RETIRED_TIER_BUBBLE}</span>
+            )}
           </span>
         ) : null}
       </span>
@@ -316,8 +321,11 @@ export function AgentCell(
   ) => { platform: string | null; category: string | null } | undefined,
 ): JSX.Element {
   const icon = () => {
-    const info = item.agent_name && platformLookup ? platformLookup(item.agent_name) : undefined;
-    return info?.platform ? platformIcon(info.platform, info.category) : undefined;
+    // A table that knows the keys shows an icon for every key; one without a
+    // platform gets the generic key icon so the names line up.
+    if (!item.agent_name || !platformLookup) return undefined;
+    const info = platformLookup(item.agent_name);
+    return keyIcon(info?.platform, info?.category);
   };
   return (
     <td style="white-space: nowrap; font-weight: 500; font-size: var(--font-size-xs);">
@@ -340,11 +348,11 @@ export function AgentCell(
   );
 }
 
-export function LabelsCell(item: MessageRow): JSX.Element {
+export function TagsCell(item: MessageRow): JSX.Element {
   return (
-    <td class="msg-labels-cell">
-      <Show when={Object.keys(item.labels ?? {}).length > 0} fallback={'\u2014'}>
-        <LabelChips labels={item.labels} />
+    <td class="msg-tags-cell">
+      <Show when={Object.keys(item.tags ?? {}).length > 0} fallback={'\u2014'}>
+        <TagChips tags={item.tags} />
       </Show>
     </td>
   );
@@ -528,7 +536,7 @@ export function renderCell(
       return SelfHealCell(item);
     case 'agent':
       return AgentCell(item, ctx.agentPlatformLookup);
-    case 'labels':
-      return LabelsCell(item);
+    case 'tags':
+      return TagsCell(item);
   }
 }

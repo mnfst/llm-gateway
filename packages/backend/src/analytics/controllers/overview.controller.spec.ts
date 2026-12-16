@@ -59,8 +59,8 @@ function mockTimeseries(): Record<string, jest.Mock> {
   };
 }
 
-/** The label options of a per-key chart call that sends no label parameter. */
-const NO_LABELS = { labelFilters: undefined, groupLabel: undefined };
+/** The tag options of a per-key chart call that sends no tag parameter. */
+const NO_TAGS = { tagFilters: undefined, groupTag: undefined };
 
 describe('OverviewController', () => {
   let controller: OverviewController;
@@ -345,7 +345,7 @@ describe('OverviewController', () => {
       undefined,
       undefined,
       undefined,
-      NO_LABELS,
+      NO_TAGS,
     );
   });
 
@@ -587,7 +587,7 @@ describe('OverviewController', () => {
         undefined,
         undefined,
         undefined,
-        NO_LABELS,
+        NO_TAGS,
       );
     });
 
@@ -601,7 +601,7 @@ describe('OverviewController', () => {
         undefined,
         undefined,
         undefined,
-        NO_LABELS,
+        NO_TAGS,
       );
     });
 
@@ -615,7 +615,7 @@ describe('OverviewController', () => {
         undefined,
         undefined,
         undefined,
-        NO_LABELS,
+        NO_TAGS,
       );
     });
 
@@ -700,7 +700,7 @@ describe('OverviewController', () => {
         undefined,
         undefined,
         undefined,
-        NO_LABELS,
+        NO_TAGS,
       );
     });
   });

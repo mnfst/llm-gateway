@@ -5,15 +5,7 @@ import { keyPrefixOf, validateKeyFileDestination, writeKeyFile } from '../secret
 import { agentKeyPath, deleteAgentKey, readAgentKey, saveAgentKey } from '../keystore';
 import { slugifyAgentName } from '../slug';
 import { CATEGORY_CATALOG, PLATFORM_CATALOG, SETUP_TEMPLATES } from '../provider-catalog.gen';
-import {
-  assertLabelCount,
-  formatLabels,
-  parseAllowLabelFlags,
-  parseLabelFlags,
-  parseUnsetLabelFlags,
-  type AllowedLabels,
-  type Labels,
-} from '../labels';
+import { assertTagCount, formatTags, parseTagFlags, parseUnsetTagFlags } from '../tags';
 
 const URL_ONLY = { strings: ['url'] } as const;
 
@@ -25,7 +17,7 @@ const URL_ONLY = { strings: ['url'] } as const;
 export const CLI_AGENT_PLATFORMS: readonly string[] = PLATFORM_CATALOG.map((p) => p.id);
 
 /**
- * --platform is optional: it records the tool the key serves and picks the
+ * --platform is optional: it records the platform the key serves and picks the
  * setup snippet. Without it the key gets generic OpenAI-compatible wiring.
  */
 function validatePlatform(args: ParsedArgs): string | undefined {
@@ -146,36 +138,25 @@ function stripSparklines(result: unknown): unknown {
       if (typeof agent !== 'object' || agent === null) return agent;
       const rest = { ...(agent as Record<string, unknown>) };
       delete rest['sparkline'];
-      // The LABELS column of the listing: "project: x, team: y".
-      rest['labels_display'] = formatLabels(rest['labels']);
+      // The TAGS column of the listing: "project: x, team: y".
+      rest['tags_display'] = formatTags(rest['tags']);
       return rest;
     }),
   };
 }
 
-/**
- * A key full of labels keeps its tool without the label tool: <platform>
- * (LEAD-D22). The API says so in `notice`: the CLI repeats it on stderr, so a
- * person sees it, and keeps it in the JSON for scripts.
- */
-function sayNotice(io: CliIo, notice: string | undefined): { notice?: string } {
-  if (!notice) return {};
-  io.stderr(notice);
-  return { notice };
-}
-
 export async function agentCreate(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, {
     strings: ['url', 'name', 'key-file', 'category', 'platform'],
-    repeatables: ['label'],
+    repeatables: ['tag'],
     booleans: ['if-absent'],
     maxPositionals: 0,
   });
   const name = requireString(args, 'name');
   const platform = validatePlatform(args);
   const category = validateCategory(args);
-  const labels = parseLabelFlags(args.lists['label']);
-  assertLabelCount(labels);
+  const tags = parseTagFlags(args.lists['tag']);
+  assertTagCount(tags);
   // --key-file is an explicit override; the default home is the managed
   // keystore, so nobody has to invent a path to avoid printing a secret.
   const keyFile = args.strings['key-file']
@@ -183,16 +164,16 @@ export async function agentCreate(io: CliIo, argv: string[]): Promise<void> {
     : null;
   const { client, target } = clientFromFlags(io, args);
 
-  let result: { agent: unknown; apiKey: string; notice?: string };
+  let result: { agent: unknown; apiKey: string };
   try {
     result = (await client.request('POST', '/agents', {
       body: {
         name,
         ...(platform ? { agent_platform: platform } : {}),
         ...(category ? { agent_category: category } : {}),
-        ...(Object.keys(labels).length > 0 ? { labels } : {}),
+        ...(Object.keys(tags).length > 0 ? { tags } : {}),
       },
-    })) as { agent: unknown; apiKey: string; notice?: string };
+    })) as { agent: unknown; apiKey: string };
   } catch (error) {
     // --if-absent makes create re-runnable: an existing agent is success,
     // resolved to the same output shape (key from keystore/server recovery).
@@ -226,12 +207,10 @@ export async function agentCreate(io: CliIo, argv: string[]): Promise<void> {
   // The keystore is the CLI's memory of the key — ALWAYS refresh it, or
   // run/key-show would keep serving a stale credential after this mutation.
   const keyPath = saveAgentKey(io.env, target.origin, slugifyAgentName(name), result.apiKey);
-  const notice = sayNotice(io, result.notice);
   if (keyFile) {
     writeKeyFile(keyFile, result.apiKey);
     printJson(io, {
       agent: result.agent,
-      ...notice,
       keyPrefix: keyPrefixOf(result.apiKey),
       keyFile,
       keyPath,
@@ -240,7 +219,6 @@ export async function agentCreate(io: CliIo, argv: string[]): Promise<void> {
   }
   printJson(io, {
     agent: result.agent,
-    ...notice,
     keyPrefix: keyPrefixOf(result.apiKey),
     keyPath,
     setup: renderSetup(
@@ -268,50 +246,45 @@ export async function agentGet(io: CliIo, argv: string[]): Promise<void> {
 export async function agentUpdate(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, {
     strings: ['url', 'name', 'category', 'platform'],
-    repeatables: ['label', 'unset-label', 'allow-label'],
+    repeatables: ['tag', 'unset-tag'],
     maxPositionals: 1,
   });
   const name = slugifyAgentName(requirePositional(args, 0, '<agent-name>'));
   const category = validateCategory(args);
-  const setLabels = parseLabelFlags(args.lists['label']);
-  const unsetLabels = parseUnsetLabelFlags(args.lists['unset-label']);
-  const allowLabels = parseAllowLabelFlags(args.lists['allow-label']);
-  const wantsLabels = Object.keys(setLabels).length > 0 || unsetLabels.length > 0;
-  const wantsAllowed = Object.keys(allowLabels).length > 0;
+  const setTags = parseTagFlags(args.lists['tag']);
+  const unsetTags = parseUnsetTagFlags(args.lists['unset-tag']);
+  const wantsTags = Object.keys(setTags).length > 0 || unsetTags.length > 0;
   const body: Record<string, unknown> = {};
   if (args.strings['name']) body['name'] = args.strings['name'];
   if (category) body['agent_category'] = category;
   if (args.strings['platform']) body['agent_platform'] = args.strings['platform'];
-  if (Object.keys(body).length === 0 && !wantsLabels && !wantsAllowed) {
+  if (Object.keys(body).length === 0 && !wantsTags) {
     throw new CliError(
       'missing_flag',
-      'Nothing to update — pass --name, --category, --platform, --label, --unset-label, or --allow-label',
+      'Nothing to update — pass --name, --category, --platform, --tag, or --unset-tag',
     );
   }
   const { client, target } = clientFromFlags(io, args);
-  if (wantsLabels || wantsAllowed) {
-    // --label adds or changes one label and --allow-label one restricted name,
-    // so the rest of the key's maps must be read first: PATCH replaces them.
-    const current = (await client.request('GET', `/agents/${encodeURIComponent(name)}`)) as {
-      agent: { labels?: Labels; allowed_labels?: AllowedLabels } | null;
-    };
-    if (!current.agent) {
-      throw new CliError('not_found', `Agent "${name}" not found`, 'See mnfst agent list', 404);
-    }
-    if (wantsLabels) {
-      const labels: Labels = { ...(current.agent.labels ?? {}), ...setLabels };
-      for (const unset of unsetLabels) delete labels[unset];
-      assertLabelCount(labels);
-      body['labels'] = labels;
-    }
-    if (wantsAllowed) {
-      body['allowed_labels'] = { ...(current.agent.allowed_labels ?? {}), ...allowLabels };
-    }
+  const result: Record<string, unknown> = {};
+  if (wantsTags) {
+    // The bulk endpoint applies --tag and --unset-tag on the server, inside one
+    // transaction on the locked key, so a tag another surface changes at the
+    // same moment is kept instead of overwritten by a stale read.
+    const tagged = (await client.request('POST', '/agent-tags/bulk', {
+      body: {
+        agents: [name],
+        ...(Object.keys(setTags).length > 0 ? { set: setTags } : {}),
+        ...(unsetTags.length > 0 ? { unset: unsetTags } : {}),
+      },
+    })) as { changed?: number };
+    result['tags_changed'] = (tagged.changed ?? 0) > 0;
   }
-  const result = (await client.request('PATCH', `/agents/${encodeURIComponent(name)}`, {
-    body,
-  })) as { notice?: string };
-  sayNotice(io, result.notice);
+  if (Object.keys(body).length > 0) {
+    Object.assign(
+      result,
+      (await client.request('PATCH', `/agents/${encodeURIComponent(name)}`, { body })) as object,
+    );
+  }
   // A rename must MOVE the cached key. Leaving it under the old name would let
   // a later agent that reuses that name inherit this agent's key from cache.
   if (typeof body['name'] === 'string') {

@@ -20,7 +20,7 @@ const apiMocks = vi.hoisted(() => ({
   getOverviewAgentUsage: vi.fn(),
   getOverviewProviderUsage: vi.fn(),
   getBillingStatus: vi.fn(),
-  getLabels: vi.fn(),
+  getTags: vi.fn(),
   getAutofixStats: vi.fn(),
   getAutofixTimeseries: vi.fn(),
   getPerAgentReliability: vi.fn(),
@@ -126,14 +126,17 @@ vi.mock('../../src/services/api/analytics.js', () => ({
   getAttemptTimeseries: () => Promise.resolve({ range: '7d', by: 'metric', keys: [], buckets: [] }),
   getWorkspaceAutofixStatus: () =>
     Promise.resolve({ any_enabled: false, enabled_agents: [], consented: true }),
-  getAutofixStats: (...args: unknown[]) => {
-    apiMocks.getAutofixStats(...args);
-    return Promise.resolve(null);
-  },
-  getAutofixTimeseries: (...args: unknown[]) => {
-    apiMocks.getAutofixTimeseries(...args);
-    return Promise.resolve({ range: '7d', by: 'disposition', keys: [], buckets: [] });
-  },
+  getAutofixStats: (...args: unknown[]) =>
+    Promise.resolve(apiMocks.getAutofixStats(...args) ?? null),
+  getAutofixTimeseries: (...args: unknown[]) =>
+    Promise.resolve(
+      apiMocks.getAutofixTimeseries(...args) ?? {
+        range: '7d',
+        by: 'disposition',
+        keys: [],
+        buckets: [],
+      },
+    ),
   getPerProviderReliability: (...args: unknown[]) => {
     apiMocks.getPerProviderReliability(...args);
     return Promise.resolve([
@@ -153,8 +156,8 @@ vi.mock('../../src/services/api/analytics.js', () => ({
   getErrorBreakdown: () => Promise.resolve({ by_class: {}, by_origin: {}, auto_fixed: 0 }),
 }));
 
-vi.mock('../../src/services/api/labels.js', () => ({
-  getLabels: (...args: unknown[]) => apiMocks.getLabels(...args),
+vi.mock('../../src/services/api/tags.js', () => ({
+  getTags: (...args: unknown[]) => apiMocks.getTags(...args),
 }));
 
 vi.mock('../../src/services/api/billing.js', () => ({
@@ -223,12 +226,19 @@ vi.mock('../../src/components/FilterSelect.jsx', () => ({
     onUnselectAll: () => void;
     onSelectAll: () => void;
     onToggle: (item: string) => void;
+    selected: Set<string>;
+    colorMap: Record<string, string>;
   }) => {
     filterSelectProps = props;
     return (
       <div data-testid="filter-select">
         <span data-testid="filter-item-count">{props.items.length}</span>
         <span data-testid="filter-noun">{props.noun}</span>
+        <span data-testid="filter-selected">{[...props.selected].join(',')}</span>
+        <span data-testid="filter-colors">{Object.keys(props.colorMap).length}</span>
+        <button data-testid="filter-toggle-first" onClick={() => props.onToggle(props.items[0]!)}>
+          Toggle first
+        </button>
         <button data-testid="filter-unselect-all" onClick={() => props.onUnselectAll()}>
           Unselect all
         </button>
@@ -400,7 +410,7 @@ beforeEach(() => {
   apiMocks.getRecentRequests.mockResolvedValue({ items: [] });
   apiMocks.getOverviewAgentUsage.mockResolvedValue(providerUsageTimeseries);
   apiMocks.getOverviewProviderUsage.mockResolvedValue(providerUsageTimeseries);
-  apiMocks.getLabels.mockResolvedValue([]);
+  apiMocks.getTags.mockResolvedValue([]);
   apiMocks.getBillingStatus.mockResolvedValue({
     enabled: false,
     plan: 'free',
@@ -437,6 +447,72 @@ describe('GlobalOverview filter onUnselectAll', () => {
     await waitFor(() => expect(apiMocks.getModelUsage).toHaveBeenCalledTimes(2));
     // Recent Requests follows the faster message feed, not the analytics ping.
     expect(apiMocks.getRecentRequests).toHaveBeenCalledTimes(1);
+  });
+
+  it('toggles, unselects and selects every series, persisting the choice', async () => {
+    const { container, getByTestId } = render(() => <GlobalOverview />);
+    // The stored grouping is "provider", so the Requests tab shows status and the
+    // usage tabs the providers; open the Tokens tab.
+    await waitFor(() => expect(container.querySelector('.chart-card')).not.toBeNull());
+    const stats = container.querySelectorAll('.chart-card__stat--clickable');
+    fireEvent.click(stats[stats.length - 1]!);
+    await waitFor(() =>
+      expect(getByTestId('filter-selected').textContent).toBe('anthropic,openai'),
+    );
+    expect(getByTestId('filter-colors').textContent).toBe('2');
+    const stored = () =>
+      JSON.parse(
+        sessionStorage.getItem(sessionStorage.key(sessionStorage.length - 1)!) ?? 'null',
+      ) as string[] | null;
+
+    fireEvent.click(getByTestId('filter-toggle-first'));
+    await waitFor(() => expect(getByTestId('filter-selected').textContent).toBe('openai'));
+    expect(stored()).toEqual(['openai']);
+    fireEvent.click(getByTestId('filter-toggle-first'));
+    await waitFor(() =>
+      expect(getByTestId('filter-selected').textContent).toBe('anthropic,openai'),
+    );
+    expect(stored()).toEqual(['openai', 'anthropic']);
+    fireEvent.click(getByTestId('filter-unselect-all'));
+    expect(stored()).toEqual([]);
+    // An empty selection falls back to every series, so the chart never goes blank.
+    await waitFor(() =>
+      expect(getByTestId('filter-selected').textContent).toBe('anthropic,openai'),
+    );
+    fireEvent.click(getByTestId('filter-select-all'));
+    expect(stored()).toEqual(['anthropic', 'openai']);
+  });
+
+  it('charts only the healed and fallback series on the Recovered requests tab', async () => {
+    apiMocks.getAutofixTimeseries.mockReturnValue({
+      range: '7d',
+      by: 'disposition',
+      keys: ['success', 'healed', 'failed', 'fallback'],
+      buckets: [
+        { bucket: '2026-06-04T10:00:00Z', counts: [5, 2, 1, 3] },
+        { bucket: '2026-06-04T11:00:00Z', counts: [4, 1] },
+      ],
+    });
+    const { container } = render(() => <GlobalOverview />);
+    await waitFor(() => expect(container.querySelector('.chart-card')).not.toBeNull());
+    fireEvent.click(container.querySelectorAll('.chart-card__stat--clickable')[1]!);
+    await waitFor(() =>
+      expect(container.querySelector('.chart-card__stat--active')?.textContent).toContain(
+        'Recovered requests',
+      ),
+    );
+  });
+
+  it('groups the Requests tab by request status when nothing is stored', async () => {
+    localStorage.removeItem('manifest_global_group');
+    const { container } = render(() => <GlobalOverview />);
+    await waitFor(() =>
+      expect(
+        [...container.querySelectorAll('button')].find(
+          (b) => b.textContent?.trim() === 'By request status',
+        )?.className,
+      ).toContain('chart-card__filter-btn--active'),
+    );
   });
 
   it('shows the skeleton on a range change but not on a background ping refetch', async () => {
@@ -575,7 +651,7 @@ describe('GlobalOverview filter onUnselectAll', () => {
   });
 });
 
-const labelSummaries = [
+const tagSummaries = [
   {
     name: 'project',
     value_count: 2,
@@ -591,9 +667,13 @@ const labelSummaries = [
   },
 ];
 
+// Tag-value series arrive prefixed with "v:", so a value named like the
+// bucket column ("hour") or like the no-tag key ("__none__") keeps its own series.
 const teamTimeseries = {
-  agents: ['__none__', 'growth'],
-  timeseries: [{ hour: '2026-06-04 10:00:00', __none__: 4, growth: 14 }],
+  agents: ['__none__', 'v:__none__', 'v:growth', 'v:hour'],
+  timeseries: [
+    { hour: '2026-06-04 10:00:00', __none__: 4, 'v:growth': 14, 'v:hour': 2, 'v:__none__': 1 },
+  ],
 };
 const teamUsageTimeseries = {
   tokenUsage: teamTimeseries,
@@ -605,9 +685,9 @@ const buttonByText = (container: HTMLElement, text: string) =>
   [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as
     HTMLButtonElement | undefined;
 
-describe('GlobalOverview labels', () => {
-  it('sends the label filters of the URL with every request-data call', async () => {
-    mockSearchParams = { 'label.project': 'website', range: undefined };
+describe('GlobalOverview tags', () => {
+  it('sends the tag filters of the URL with every request-data call', async () => {
+    mockSearchParams = { 'tag.project': 'website', range: undefined };
     const filters = { project: 'website' };
     const { container } = render(() => <GlobalOverview />);
 
@@ -634,40 +714,34 @@ describe('GlobalOverview labels', () => {
     await waitFor(() => expect(container.textContent).toContain('project: website'));
   });
 
-  it('removes a filter chip by clearing its URL parameter', async () => {
-    mockSearchParams = { 'label.project': 'website' };
-    const { findByLabelText } = render(() => <GlobalOverview />);
+  it('clears the tag filters from the tags panel', async () => {
+    mockSearchParams = { 'tag.project': 'website' };
+    const { findByRole, getByRole } = render(() => <GlobalOverview />);
 
-    fireEvent.click(await findByLabelText('Remove the filter project: website'));
-    expect(apiMocks.setSearchParams).toHaveBeenCalledWith({ 'label.project': undefined });
+    fireEvent.click(await findByRole('button', { name: /Filter by tags/ }));
+    fireEvent.click(getByRole('button', { name: 'Clear all' }));
+    expect(apiMocks.setSearchParams).toHaveBeenCalledWith({ 'tag.project': undefined });
   });
 
-  it('adds a filter by picking a name, then a value', async () => {
-    apiMocks.getLabels.mockResolvedValue(labelSummaries);
-    const { container } = render(() => <GlobalOverview />);
+  it('picks several values of one name and writes them as a repeated param', async () => {
+    apiMocks.getTags.mockResolvedValue(tagSummaries);
+    mockSearchParams = { 'tag.project': 'website' };
+    const { findByRole, getByRole } = render(() => <GlobalOverview />);
 
-    const nameSelect = await waitFor(() => {
-      const select = [...container.querySelectorAll('[data-testid="label-filter"] select')][0];
-      expect(select).toBeDefined();
-      return select as HTMLSelectElement;
+    fireEvent.click(await findByRole('button', { name: /Filter by tags/ }));
+    fireEvent.click(await findByRole('option', { name: 'mobile-app' }));
+    expect(apiMocks.setSearchParams).toHaveBeenCalledWith({
+      'tag.project': ['website', 'mobile-app'],
     });
-    fireEvent.change(nameSelect, { target: { value: 'project' } });
-    const valueSelect = await waitFor(() => {
-      const selects = container.querySelectorAll('[data-testid="label-filter"] select');
-      expect(selects.length).toBe(2);
-      return selects[1] as HTMLSelectElement;
-    });
-    expect([...valueSelect.options].map((o) => o.value)).toEqual(['website', 'mobile-app']);
-    fireEvent.change(valueSelect, { target: { value: 'mobile-app' } });
-    expect(apiMocks.setSearchParams).toHaveBeenCalledWith({ 'label.project': 'mobile-app' });
+    expect(getByRole('option', { name: 'Any project' })).toBeTruthy();
   });
 
-  it('offers a group-by per label name and fetches the usage grouped by that name', async () => {
+  it('offers a group-by per tag name and fetches the usage grouped by that name', async () => {
     localStorage.setItem('manifest_global_group', 'status');
-    apiMocks.getLabels.mockResolvedValue(labelSummaries);
+    apiMocks.getTags.mockResolvedValue(tagSummaries);
     apiMocks.getOverviewAgentUsage.mockImplementation(
       (_range: string, _f: unknown, group?: string) =>
-        Promise.resolve(group === 'label.team' ? teamUsageTimeseries : providerUsageTimeseries),
+        Promise.resolve(group === 'tag.team' ? teamUsageTimeseries : providerUsageTimeseries),
     );
     const { container, findByTestId } = render(() => <GlobalOverview />);
 
@@ -677,20 +751,22 @@ describe('GlobalOverview labels', () => {
     expect(buttonByText(container, 'By project')).toBeDefined();
 
     fireEvent.click(buttonByText(container, 'By team')!);
-    expect(localStorage.getItem('manifest_global_group')).toBe('label:team');
+    expect(localStorage.getItem('manifest_global_group')).toBe('tag:team');
     await waitFor(() =>
-      expect(apiMocks.getOverviewAgentUsage).toHaveBeenCalledWith('7d', {}, 'label.team'),
+      expect(apiMocks.getOverviewAgentUsage).toHaveBeenCalledWith('7d', {}, 'tag.team'),
     );
     expect((await findByTestId('filter-noun')).textContent).toBe('values');
-    await waitFor(() => expect(filterSelectProps?.items).toEqual(['growth', 'no label']));
+    await waitFor(() =>
+      expect(filterSelectProps?.items).toEqual(['"hour"', '__none__', 'growth', 'no tag']),
+    );
     expect(buttonByText(container, 'By team')!.className).toContain(
       'chart-card__filter-btn--active',
     );
   });
 
-  it('offers the label group-by on the Tokens and Cost tabs next to provider and key', async () => {
-    localStorage.setItem('manifest_global_group', 'label:team');
-    apiMocks.getLabels.mockResolvedValue(labelSummaries);
+  it('offers the tag group-by on the Tokens and Cost tabs next to provider and key', async () => {
+    localStorage.setItem('manifest_global_group', 'tag:team');
+    apiMocks.getTags.mockResolvedValue(tagSummaries);
     const { container } = render(() => <GlobalOverview />);
 
     await waitFor(() => expect(container.querySelector('.chart-card')).not.toBeNull());
@@ -700,12 +776,12 @@ describe('GlobalOverview labels', () => {
     expect(buttonByText(container, 'By team')!.className).toContain(
       'chart-card__filter-btn--active',
     );
-    expect(apiMocks.getOverviewAgentUsage).toHaveBeenCalledWith('7d', {}, 'label.team');
+    expect(apiMocks.getOverviewAgentUsage).toHaveBeenCalledWith('7d', {}, 'tag.team');
   });
 
-  it('falls back to By key when the stored label name is no longer used', async () => {
-    localStorage.setItem('manifest_global_group', 'label:gone');
-    apiMocks.getLabels.mockResolvedValue(labelSummaries);
+  it('falls back to By key when the stored tag name is no longer used', async () => {
+    localStorage.setItem('manifest_global_group', 'tag:gone');
+    apiMocks.getTags.mockResolvedValue(tagSummaries);
     const { container } = render(() => <GlobalOverview />);
 
     await waitFor(() =>
@@ -716,9 +792,9 @@ describe('GlobalOverview labels', () => {
     await waitFor(() => expect(apiMocks.getOverviewAgentUsage).toHaveBeenLastCalledWith('7d', {}));
   });
 
-  it('falls back to By key when the label list fails to load', async () => {
-    localStorage.setItem('manifest_global_group', 'label:team');
-    apiMocks.getLabels.mockRejectedValue(new Error('boom'));
+  it('falls back to By key when the tag list fails to load', async () => {
+    localStorage.setItem('manifest_global_group', 'tag:team');
+    apiMocks.getTags.mockRejectedValue(new Error('boom'));
     const { container } = render(() => <GlobalOverview />);
 
     await waitFor(() =>
@@ -729,9 +805,9 @@ describe('GlobalOverview labels', () => {
     expect(buttonByText(container, 'By team')).toBeUndefined();
   });
 
-  it('treats a label list that is not an array as no labels', async () => {
-    localStorage.setItem('manifest_global_group', 'label:team');
-    apiMocks.getLabels.mockResolvedValue({ unexpected: true });
+  it('treats a tag list that is not an array as no tags', async () => {
+    localStorage.setItem('manifest_global_group', 'tag:team');
+    apiMocks.getTags.mockResolvedValue({ unexpected: true });
     const { container } = render(() => <GlobalOverview />);
 
     await waitFor(() =>
@@ -741,26 +817,26 @@ describe('GlobalOverview labels', () => {
     );
   });
 
-  it('shows each key labels in the keys table', async () => {
+  it('shows each key tags in the keys table', async () => {
     apiMocks.getAgents.mockResolvedValue({
-      agents: [{ ...agentsResponse.agents[0], labels: { user: 'demo', team: 'growth' } }],
+      agents: [{ ...agentsResponse.agents[0], tags: { user: 'demo', team: 'growth' } }],
     });
     const { container } = render(() => <GlobalOverview />);
 
     await waitFor(() => expect(container.textContent).toContain('team: growth'));
     const headers = [...container.querySelectorAll('th')].map((th) => th.textContent);
-    expect(headers).toContain('Labels');
-    const chips = [...container.querySelectorAll('.label-chip')].map((c) => c.textContent);
+    expect(headers).toContain('Tags');
+    const chips = [...container.querySelectorAll('.tag-chip')].map((c) => c.textContent);
     expect(chips).toEqual(['team: growth', 'user: demo']);
   });
 
   it.each([
-    ['an uppercase name', { 'label.Team': 'x' }, 'uppercase'],
-    ['an empty value', { 'label.team': '' }, 'team'],
+    ['an uppercase name', { 'tag.Team': 'x' }, 'uppercase'],
+    ['an empty value', { 'tag.team': '' }, 'team'],
     [
       '21 pairs',
-      Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`label.name${i}`, 'v'])),
-      'at most 20 labels, and this one holds 21',
+      Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`tag.name${i}`, 'v'])),
+      'at most 20 tags, and this one holds 21',
     ],
   ])('makes no call on %s in the URL and says why (LEAD-D15)', async (_case, params, sentence) => {
     mockSearchParams = { range: undefined, ...params };
@@ -779,33 +855,33 @@ describe('GlobalOverview labels', () => {
     ]) {
       expect(call).not.toHaveBeenCalled();
     }
-    fireEvent.click(getByText('Clear label filters'));
+    fireEvent.click(getByText('Clear tag filters'));
     expect(apiMocks.setSearchParams).toHaveBeenCalledWith(
       Object.fromEntries(Object.keys(params).map((key) => [key, undefined])),
     );
   });
 
   it('shows the sentence of a 400 answer instead of a skeleton (LEAD-D15)', async () => {
-    mockSearchParams = { 'label.project': 'website' };
+    mockSearchParams = { 'tag.project': 'website' };
     apiMocks.getOverview.mockRejectedValue(
-      new ApiError(400, JSON.stringify({ message: ['label filters: The value is too long.'] })),
+      new ApiError(400, JSON.stringify({ message: ['tag filters: The value is too long.'] })),
     );
     const { findByRole, queryByTestId } = render(() => <GlobalOverview />);
 
     expect((await findByRole('alert')).textContent).toContain(
-      'label filters: The value is too long.',
+      'tag filters: The value is too long.',
     );
     expect(queryByTestId('global-overview-skeleton')).toBeNull();
   });
 
-  it('lets a label chip in the keys table open its label page, not the key', async () => {
+  it('lets a tag chip in the keys table open its tag page, not the key', async () => {
     apiMocks.getAgents.mockResolvedValue({
-      agents: [{ ...agentsResponse.agents[0], labels: { team: 'growth' } }],
+      agents: [{ ...agentsResponse.agents[0], tags: { team: 'growth' } }],
     });
     const { container } = render(() => <GlobalOverview />);
-    await waitFor(() => expect(container.querySelector('a.label-chip')).not.toBeNull());
-    const chip = container.querySelector('a.label-chip') as HTMLAnchorElement;
-    expect(chip.getAttribute('href')).toBe('/labels/team/growth');
+    await waitFor(() => expect(container.querySelector('a.tag-chip')).not.toBeNull());
+    const chip = container.querySelector('a.tag-chip') as HTMLAnchorElement;
+    expect(chip.getAttribute('href')).toBe('/tags/team/growth');
     apiMocks.navigate.mockClear();
     chip.addEventListener('click', (event) => event.preventDefault());
     chip.click();
@@ -821,7 +897,7 @@ describe('GlobalOverview default key (C10)', () => {
   it('asks for the default key once when the account has no key, then refreshes the list', async () => {
     apiMocks.getAgents.mockResolvedValue({ agents: [] });
     apiMocks.ensureDefaultKey.mockResolvedValue({
-      agent: { id: 'a1', name: 'default', display_name: 'default', labels: {} },
+      agent: { id: 'a1', name: 'default', display_name: 'default', tags: {} },
       apiKey: 'mnfst_new',
     });
     render(() => <GlobalOverview />);
@@ -904,5 +980,124 @@ describe('GlobalOverview with a provider and no key (LEAD-D21)', () => {
     await waitFor(() => expect(apiMocks.getOverview).toHaveBeenCalled());
     await findByText('Overview');
     expect(queryByTestId('no-key-empty-state')).toBeNull();
+  });
+});
+
+// Platform series arrive like tag-value series: "v:<platform>", and "__none__"
+// for the keys that have no platform.
+const platformTimeseries = {
+  agents: ['__none__', 'v:codex', 'v:retired-platform'],
+  timeseries: [
+    { hour: '2026-06-04 10:00:00', __none__: 3, 'v:codex': 12, 'v:retired-platform': 1 },
+  ],
+};
+const platformUsageTimeseries = {
+  tokenUsage: platformTimeseries,
+  messageUsage: platformTimeseries,
+  costUsage: platformTimeseries,
+};
+
+describe('GlobalOverview platform', () => {
+  it('offers By platform before the tag groupings and names the series by platform', async () => {
+    localStorage.setItem('manifest_global_group', 'status');
+    apiMocks.getTags.mockResolvedValue(tagSummaries);
+    apiMocks.getOverviewAgentUsage.mockImplementation(
+      (_range: string, _f: unknown, group?: string) =>
+        Promise.resolve(group === 'platform' ? platformUsageTimeseries : providerUsageTimeseries),
+    );
+    const { container, findByTestId } = render(() => <GlobalOverview />);
+
+    await waitFor(() => expect(buttonByText(container, 'By project')).toBeDefined());
+    const labels = [...container.querySelectorAll('.chart-card__filter-btn')].map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(labels.indexOf('By platform')).toBeLessThan(labels.indexOf('By project'));
+
+    fireEvent.click(buttonByText(container, 'By platform')!);
+    expect(localStorage.getItem('manifest_global_group')).toBe('platform');
+    await waitFor(() =>
+      expect(apiMocks.getOverviewAgentUsage).toHaveBeenCalledWith('7d', {}, 'platform'),
+    );
+    expect((await findByTestId('filter-noun')).textContent).toBe('platforms');
+    await waitFor(() =>
+      expect(filterSelectProps?.items).toEqual(['Codex', 'no platform', 'retired-platform']),
+    );
+    expect(buttonByText(container, 'By platform')!.className).toContain(
+      'chart-card__filter-btn--active',
+    );
+  });
+
+  it('keeps the stored platform grouping on the Tokens tab', async () => {
+    localStorage.setItem('manifest_global_group', 'platform');
+    apiMocks.getOverviewAgentUsage.mockResolvedValue(platformUsageTimeseries);
+    const { container } = render(() => <GlobalOverview />);
+
+    await waitFor(() => expect(container.querySelector('.chart-card')).not.toBeNull());
+    const stats = container.querySelectorAll('.chart-card__stat--clickable');
+    fireEvent.click(stats[stats.length - 1]!);
+    await waitFor(() => expect(buttonByText(container, 'By provider')).toBeDefined());
+    expect(buttonByText(container, 'By platform')!.className).toContain(
+      'chart-card__filter-btn--active',
+    );
+    expect(apiMocks.getOverviewAgentUsage).toHaveBeenCalledWith('7d', {}, 'platform');
+  });
+
+  it("offers the keys' platforms in the tag filter and writes a platform param", async () => {
+    const { findByRole } = render(() => <GlobalOverview />);
+
+    fireEvent.click(await findByRole('button', { name: /Filter by tags/ }));
+    fireEvent.click(await findByRole('option', { name: 'Codex' }));
+    expect(apiMocks.setSearchParams).toHaveBeenCalledWith({ platform: 'codex' });
+  });
+
+  it('sends the platform filter and keeps every filter on the drill-down links', async () => {
+    mockSearchParams = { 'tag.project': 'website', platform: 'codex' };
+    const filters = { project: 'website', '@platform': 'codex' };
+    const suffix = '&tag.project=website&platform=codex';
+    const { container } = render(() => <GlobalOverview />);
+
+    await waitFor(() =>
+      expect(apiMocks.getOverview).toHaveBeenCalledWith('7d', undefined, true, filters),
+    );
+    const hrefs = () => [...container.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    await waitFor(() => expect(hrefs()).toContain(`/messages?range=7d${suffix}`));
+    await waitFor(() => expect(hrefs()).toContain(`/messages?agent=demo-agent&range=7d${suffix}`));
+    expect(hrefs()).toContain(
+      `/messages?agent=demo-agent&range=7d&status=ok&trigger=autofix,fallback${suffix}`,
+    );
+    const failed = `/messages?connections=conn-openai&range=7d&attempts=has_failed${suffix}`;
+    await waitFor(() => expect(hrefs()).toContain(failed));
+    fireEvent.click(
+      [...container.querySelectorAll('a')].find((a) => a.getAttribute('href') === failed)!,
+    );
+    expect(apiMocks.navigate).toHaveBeenCalledWith(failed);
+    const keyLink = `/messages?agent=demo-agent&range=7d${suffix}`;
+    fireEvent.click(
+      [...container.querySelectorAll('a')].find((a) => a.getAttribute('href') === keyLink)!,
+    );
+    expect(apiMocks.navigate).toHaveBeenCalledWith(keyLink);
+  });
+
+  it('carries the filters on the recovered-requests KPI card', async () => {
+    mockSearchParams = { platform: 'codex' };
+    apiMocks.getAutofixStats.mockReturnValue({
+      success_rate: { value: 0.9, previous: 0.8 },
+      errors_remaining: { value: 1, previous: 1 },
+      autofix_saves: { value: 2, previous: 1 },
+      fallback_saves: { value: 1, previous: 1 },
+      total_requests: { value: 20, previous: 10 },
+      coverage: { rate: 0.5, previous_rate: 0.5 },
+      dispositions: { healed: 2, no_fix_found: 0, resolving: 0, ineffective: 0 },
+      needs_attention: [],
+    });
+    const { findAllByText } = render(() => <GlobalOverview />);
+
+    const card = (await findAllByText('Recovered requests'))
+      .map((node) => node.closest('.overview-stat-card'))
+      .find(Boolean)!;
+    fireEvent.click(card);
+    expect(apiMocks.navigate).toHaveBeenCalledWith(
+      '/messages?range=7d&status=ok&trigger=autofix,fallback&platform=codex',
+    );
   });
 });

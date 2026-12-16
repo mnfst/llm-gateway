@@ -12,11 +12,11 @@ vi.mock("@solidjs/router", () => ({
 import AgentMessagesRedirect from "../../src/pages/AgentMessagesRedirect.jsx";
 
 describe("AgentMessagesRedirect", () => {
-  it("redirects to the global log pre-scoped to the key via ?agent=", () => {
+  it("redirects the former messages URL to the key's Requests tab", () => {
     mockAgentName = "demo-agent";
     mockSearch = "";
     const { getByTestId } = render(() => <AgentMessagesRedirect />);
-    expect(getByTestId("navigate").getAttribute("data-href")).toBe("/messages?agent=demo-agent");
+    expect(getByTestId("navigate").getAttribute("data-href")).toBe("/keys/demo-agent/requests");
   });
 
   it("URL-encodes the agent name", () => {
@@ -24,7 +24,7 @@ describe("AgentMessagesRedirect", () => {
     mockSearch = "";
     const { getByTestId } = render(() => <AgentMessagesRedirect />);
     expect(getByTestId("navigate").getAttribute("data-href")).toBe(
-      "/messages?agent=my+agent%2Fv2",
+      "/keys/my%20agent%2Fv2/requests",
     );
   });
 
@@ -33,7 +33,7 @@ describe("AgentMessagesRedirect", () => {
     mockSearch = "?request=msg-1";
     const { getByTestId } = render(() => <AgentMessagesRedirect />);
     expect(getByTestId("navigate").getAttribute("data-href")).toBe(
-      "/messages?request=msg-1&agent=demo-agent",
+      "/keys/demo-agent/requests?request=msg-1",
     );
   });
 });

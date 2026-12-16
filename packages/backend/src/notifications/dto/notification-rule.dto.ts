@@ -2,8 +2,8 @@ import { IsString, IsIn, IsNumber, Min, IsOptional, IsBoolean } from 'class-vali
 import { Type } from 'class-transformer';
 
 /**
- * A rule targets exactly one key (agent_name) or one label pair (label_name
- * with label_value), C6. NotificationRulesService.createRule refuses both or
+ * A rule targets exactly one key (agent_name) or one tag pair (tag_name
+ * with tag_value), C6. NotificationRulesService.createRule refuses both or
  * neither with a 400.
  */
 export class CreateNotificationRuleDto {
@@ -13,11 +13,11 @@ export class CreateNotificationRuleDto {
 
   @IsOptional()
   @IsString()
-  label_name?: string;
+  tag_name?: string;
 
   @IsOptional()
   @IsString()
-  label_value?: string;
+  tag_value?: string;
 
   @IsIn(['tokens', 'cost'])
   metric_type!: 'tokens' | 'cost';

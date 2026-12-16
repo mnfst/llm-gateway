@@ -39,6 +39,8 @@ export interface AutofixKpiCardsProps {
   range?: string;
   /** Hide the deep links entirely (no Requests log to point at). */
   noLinks?: boolean;
+  /** The page's tag and platform filters as `&tag.x=y…`, carried on the deep links. */
+  filterQuery?: string;
 }
 
 const viewMore = (): JSX.Element => <span class="view-more-link">View more</span>;
@@ -53,13 +55,17 @@ const AutofixKpiCards: Component<AutofixKpiCardsProps> = (props) => {
   const requestsLink = (extra: string) => {
     if (props.noLinks) return null;
     const params = [
-      props.agentName ? `agent=${encodeURIComponent(props.agentName)}` : '',
       props.range ? `range=${props.range}` : '',
       extra.replace(/^&/, ''),
+      (props.filterQuery ?? '').replace(/^&/, ''),
     ]
       .filter(Boolean)
       .join('&');
-    return params ? `/messages?${params}` : '/messages';
+    // On a key's page the cards open that key's Requests tab, not the global log.
+    const base = props.agentName
+      ? `/keys/${encodeURIComponent(props.agentName)}/requests`
+      : '/messages';
+    return params ? `${base}?${params}` : base;
   };
   const linkProps = (link: string | null, title: string) =>
     link

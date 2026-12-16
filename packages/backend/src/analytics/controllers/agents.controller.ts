@@ -35,6 +35,7 @@ import { ProviderService } from '../../routing/routing-core/provider.service';
 import { AutofixStatsService } from '../services/autofix-stats.service';
 import { TenantCacheService } from '../../common/services/tenant-cache.service';
 import { RouteTestService } from '../../routing/route-test/route-test.service';
+import { ReservedTagNamesInterceptor } from '../../tags/reserved-tag-names.interceptor';
 
 @Controller('api/v1')
 export class AgentsController {
@@ -86,6 +87,7 @@ export class AgentsController {
   }
 
   @Post('agents')
+  @UseInterceptors(ReservedTagNamesInterceptor)
   async createAgent(@TenantCtx() ctx: TenantContext, @Body() body: CreateAgentDto) {
     const slug = slugify(body.name);
     if (!slug) {
@@ -113,7 +115,7 @@ export class AgentsController {
         agentPlatform: body.agent_platform,
         autofixEnabled: body.autofix_enabled,
         recordMessages: body.record_messages,
-        labels: body.labels,
+        tags: body.tags,
       });
     } catch (error) {
       if (error instanceof QueryFailedError && /unique|duplicate/i.test(error.message)) {
@@ -166,12 +168,11 @@ export class AgentsController {
         id: result.agentId,
         name: slug,
         display_name: displayName,
-        agent_category: result.agentCategory,
-        agent_platform: result.agentPlatform,
-        labels: result.labels,
+        agent_category: body.agent_category ?? null,
+        agent_platform: body.agent_platform ?? null,
+        tags: result.tags,
       },
       apiKey: result.apiKey,
-      ...(result.notice ? { notice: result.notice } : {}),
     };
   }
 
@@ -299,6 +300,7 @@ export class AgentsController {
   }
 
   @Patch('agents/:agentName')
+  @UseInterceptors(ReservedTagNamesInterceptor)
   async updateAgent(
     @TenantCtx() ctx: TenantContext,
     @Param('agentName') agentName: string,
@@ -329,24 +331,13 @@ export class AgentsController {
       result['agent_platform'] = body.agent_platform;
     }
 
-    const labelsSent = body.labels !== undefined || body.allowed_labels !== undefined;
-    if (labelsSent) {
-      changes.labels = body.labels;
-      changes.allowed_labels = body.allowed_labels;
-    }
+    if (body.tags !== undefined) changes.tags = body.tags;
 
-    // One transaction: a refused label (400) leaves the name and the type as
+    // One transaction: refused tags (400) leave the name and the platform as
     // they were, so there is nothing to undo and no stale list to refresh.
     if (Object.keys(changes).length > 0) {
       const saved = await this.lifecycle.updateKey(ctx.tenantId, agentName, changes);
-      // A tool change moves the tool label (C11), so the answer shows the labels.
-      if (labelsSent || body.agent_platform !== undefined) {
-        result['labels'] = saved.labels;
-        result['allowed_labels'] = saved.allowed_labels;
-      }
-      if (saved.notice) result['notice'] = saved.notice;
-      // A tool label naming a known tool moved the key's tool (S9-D6).
-      if (saved.derived) Object.assign(result, saved.derived);
+      if (body.tags !== undefined) result['tags'] = saved.tags;
     }
 
     await this.invalidateAgentListCache(ctx.tenantId);

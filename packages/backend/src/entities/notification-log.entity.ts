@@ -25,13 +25,13 @@ export class NotificationLog {
   @Column('varchar')
   metric_type!: string;
 
-  /** The key of a key rule; null for a label rule. */
+  /** The key of a key rule; null for a tag rule. */
   @Column('varchar', { nullable: true })
   agent_name!: string | null;
 
-  /** "name: value" of a label rule; null for a key rule. */
+  /** "name: value" of a tag rule; null for a key rule. */
   @Column('varchar', { length: 150, nullable: true })
-  target_label!: string | null;
+  target_tag!: string | null;
 
   @Column(timestampType(), { default: timestampDefault() })
   sent_at!: string;

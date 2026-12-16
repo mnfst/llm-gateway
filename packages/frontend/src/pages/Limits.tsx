@@ -9,8 +9,7 @@ import LimitRuleModal from '../components/LimitRuleModal.js';
 import type { LimitRuleData } from '../components/LimitRuleModal.js';
 import LimitRuleTable from '../components/LimitRuleTable.js';
 import LimitHistoryTable from '../components/LimitHistoryTable.js';
-import KeyLabelLimitsPanel from '../components/KeyLabelLimitsPanel.js';
-import KeyRestrictionSection from '../components/KeyRestrictionSection.js';
+import KeyTagLimitsPanel from '../components/KeyTagLimitsPanel.js';
 import { KebabMenu, DeleteRuleModal, RemoveProviderModal } from '../components/LimitModals.js';
 import { toast } from '../services/toast-store.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
@@ -258,9 +257,7 @@ const Limits: Component = () => {
         onToggleMenu={toggleMenu}
       />
 
-      <KeyLabelLimitsPanel agentName={agentName()} />
-
-      <KeyRestrictionSection agentName={agentName()} />
+      <KeyTagLimitsPanel agentName={agentName()} />
 
       <Show when={!logs.loading && (logs() ?? []).length > 0}>
         <div style="margin-top: var(--gap-lg);">

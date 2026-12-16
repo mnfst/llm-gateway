@@ -96,7 +96,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (334 BEM blocks, 1762 classes)
+## Blocks (332 BEM blocks, 1770 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -105,15 +105,16 @@ account-security-error (agents.css): account-security-error
 account-security-footer (agents.css): account-security-footer
 action-menu (action-menu.css): action-menu action-menu--open action-menu__dropdown action-menu__item action-menu__item--danger action-menu__trigger
 active (controls.css, theme.css): active
-add-agent-labels (labels.css): add-agent-labels
 add-agent-legal (modals.css): add-agent-legal
+add-agent-tags (tags.css): add-agent-tags
 add-agent-toggles (modals.css): add-agent-toggles add-agent-toggles__header
 afx-kpi-line (analytics-overview.css): afx-kpi-line afx-kpi-line__primary afx-kpi-line__sep afx-kpi-line__stat
-agent-card (action-menu.css, agents.css, labels.css): agent-card agent-card--skeleton agent-card__chart agent-card__labels agent-card__menu agent-card__name agent-card__platform-icon agent-card__select agent-card__stat agent-card__stat-label agent-card__stat-value agent-card__stats agent-card__top
+agent-card (action-menu.css, agents.css, tags.css): agent-card agent-card--skeleton agent-card__chart agent-card__menu agent-card__name agent-card__platform-icon agent-card__select agent-card__stat agent-card__stat-label agent-card__stat-value agent-card__stats agent-card__tags agent-card__top
 agent-card-wrap (action-menu.css, agents.css): agent-card-wrap
 agent-chart-tooltip (agent-chart-tooltip.css): agent-chart-tooltip agent-chart-tooltip__columns agent-chart-tooltip__date agent-chart-tooltip__list agent-chart-tooltip__name agent-chart-tooltip__row agent-chart-tooltip__swatch agent-chart-tooltip__total agent-chart-tooltip__total-value agent-chart-tooltip__value
 agent-filter-select (filter-select.css, theme.css): agent-filter-select agent-filter-select__action-btn agent-filter-select__actions agent-filter-select__dropdown agent-filter-select__item agent-filter-select__name agent-filter-select__swatch agent-filter-select__toggle agent-filter-select__toggle--on agent-filter-select__toggle-thumb agent-filter-select__trigger
-agent-type-select (agent-type-select.css): agent-type-select__dropdown agent-type-select__group-label agent-type-select__option agent-type-select__option--active agent-type-select__option--selected agent-type-select__option-icon
+agent-type-select (agent-type-select.css): agent-type-select agent-type-select__caret agent-type-select__column agent-type-select__dropdown agent-type-select__dropdown--inline agent-type-select__group-label agent-type-select__groups agent-type-select__option agent-type-select__option--selected agent-type-select__option-icon agent-type-select__trigger agent-type-select__trigger--open agent-type-select__trigger-icon agent-type-select__trigger-label
+agent-type-select-row (agent-type-select.css): agent-type-select-row
 agents-grid (agents.css): agents-grid
 anthropic-detail (routing-providers.css): anthropic-detail__alt anthropic-detail__alt-divider anthropic-detail__alt-hint anthropic-detail__btn anthropic-detail__primary
 api-key-display (wizard.css): api-key-display__code api-key-display__prefix api-key-display__value api-key-display__warning
@@ -142,7 +143,7 @@ billing-stat (agents.css): billing-stat billing-stat__cancel billing-stat__label
 billing-stats (agents.css): billing-stats
 breadcrumb (layout.css, theme.css): breadcrumb
 btn (agents.css, controls.css, data.css, layout.css, limits.css, modals.css, routing-providers.css, routing.css, skeleton.css, theme.css): btn btn--danger btn--ghost btn--outline btn--primary btn--sm
-bulk-labels (labels.css): bulk-labels__error
+bulk-tags (tags.css): bulk-tags__error
 cards-grid (layout.css, theme.css, wizard.css): cards-grid
 chart-card (cards.css, theme.css): chart-card chart-card__body chart-card__controls chart-card__filter-btn chart-card__filter-btn--active chart-card__filters chart-card__header chart-card__label chart-card__stat chart-card__stat--active chart-card__stat--clickable chart-card__subtitle chart-card__subtitle-title chart-card__value chart-card__value-row
 chart-tooltip (charts.css, theme.css): chart-tooltip
@@ -150,7 +151,7 @@ class_ (syntax-highlight.css): class_
 cloud-email-info (notifications.css): cloud-email-info cloud-email-info__desc cloud-email-info__icon cloud-email-info__title
 complexity-empty (routing.css): complexity-empty complexity-empty__desc complexity-empty__title
 confirm-modal (limits.css): confirm-modal__confirm-row confirm-modal__footer confirm-modal__warning
-connect-tool (connect-tool.css): connect-tool connect-tool__actions connect-tool__desc connect-tool__select connect-tool__steps connect-tool__switch connect-tool__title connect-tool__value connect-tool__value-label connect-tool__values
+connect-platform (connect-platform.css): connect-platform connect-platform--settings connect-platform__actions connect-platform__desc connect-platform__select connect-platform__steps connect-platform__switch connect-platform__title connect-platform__value connect-platform__value-tag connect-platform__values
 connection-delete-confirmation (routing-providers.css): connection-delete-confirmation connection-delete-confirmation__copy connection-delete-confirmation__footer connection-delete-confirmation__label connection-delete-confirmation__title connection-delete-confirmation__warning
 connection-detail (connection-detail.css): connection-detail__badge connection-detail__badges connection-detail__controls connection-detail__header connection-detail__identity connection-detail__meta connection-detail__title connection-detail__title-row
 connection-label-cell (routing-providers.css): connection-label-cell connection-label-cell__edit
@@ -166,7 +167,7 @@ count-link (theme.css): count-link
 custom-provider-item (routing-providers.css): custom-provider-item custom-provider-item__delete custom-provider-item__icon custom-provider-item__info custom-provider-item__meta custom-provider-item__name
 custom-provider-model-row (routing-providers.css): custom-provider-model-row custom-provider-model-row__name custom-provider-model-row__price custom-provider-model-row__remove
 custom-provider-models (routing-providers.css): custom-provider-models custom-provider-models__column custom-provider-models__column--name custom-provider-models__column--price custom-provider-models__column-spacer custom-provider-models__columns custom-provider-models__label
-custom-select (connection-detail.css, custom-select.css, discovery.css, routing-providers.css, wizard.css): custom-select custom-select__chevron custom-select__dropdown custom-select__dropdown--portal custom-select__dropdown--wide custom-select__option custom-select__option--disabled custom-select__option--selected custom-select__option--top custom-select__option-desc custom-select__option-text custom-select__option-text--inline custom-select__trigger custom-select__trigger--open custom-select__value
+custom-select (connect-platform.css, connection-detail.css, custom-select.css, discovery.css, routing-providers.css, tags.css, wizard.css): custom-select custom-select__chevron custom-select__dropdown custom-select__dropdown--portal custom-select__dropdown--wide custom-select__option custom-select__option--disabled custom-select__option--selected custom-select__option--top custom-select__option-desc custom-select__option-text custom-select__option-text--inline custom-select__trigger custom-select__trigger--open custom-select__value
 dark (agent-type-select.css, agents.css, analytics-overview.css, auth.css, controls.css, data.css, modals.css, model-filter.css, overview.css, platform-icons.css, request-drawer.css, routing-deprecation.css, routing-providers.css, routing.css, syntax-highlight.css, tokens.css, welcome.css, wizard.css): dark
 data-table (data.css, feedback.css, theme.css): data-table data-table__sortable
 data-table-scroll (data.css): data-table-scroll
@@ -202,7 +203,7 @@ free-models-logo-light (data.css): free-models-logo-light
 free-tag (theme.css): free-tag
 function_ (syntax-highlight.css): function_
 header (controls.css, theme.css): header header__avatar header__avatar-btn header__breadcrumb-current header__breadcrumb-icon header__breadcrumb-label header__breadcrumb-link header__breadcrumb-provider-icon header__docs-link header__dropdown header__dropdown-divider header__dropdown-email header__dropdown-header header__dropdown-item header__dropdown-item--danger header__dropdown-name header__gear header__gear-btn header__github-icon header__github-star header__github-star-action header__github-star-btn header__github-star-close header__github-star-count header__github-star-label header__left header__logo header__logo-img header__logo-img--dark header__logo-img--light header__mode-badge header__mode-badge--dev header__pro-badge header__right header__separator header__star-separator
-header-combo (routing-header-tiers.css): header-combo header-combo--invalid header-combo__error header-combo__input header-combo__menu header-combo__option header-combo__option--free header-combo__option--hover header-combo__option-group header-combo__option-label header-combo__option-row header-combo__option-sublabel
+header-combo (routing-header-tiers.css, tags.css): header-combo header-combo--invalid header-combo__error header-combo__input header-combo__menu header-combo__option header-combo__option--free header-combo__option--hover header-combo__option-group header-combo__option-label header-combo__option-row header-combo__option-sublabel
 header-controls (layout.css, theme.css): header-controls
 header-tier-card (routing-header-tiers.css): header-tier-card__actions header-tier-card__icon-btn header-tier-card__kebab header-tier-card__kebab-btn header-tier-card__menu header-tier-card__menu-item header-tier-card__menu-item--danger header-tier-card__name header-tier-card__ordinal header-tier-card__rule header-tier-card__title
 header-tier-manage (routing-header-tiers.css): header-tier-manage__create-btn header-tier-manage__footer
@@ -236,14 +237,8 @@ integration-grid (wizard.css): integration-grid
 integration-panel (wizard.css): integration-panel__desc integration-panel__header integration-panel__tabs
 json-block (request-drawer.css): json-block json-block__size-notice
 json-block-wrap (request-drawer.css): json-block-wrap
-key-label-limits (limits.css): key-label-limits__desc
 key-restriction (limits.css): key-restriction__actions key-restriction__desc key-restriction__empty key-restriction__error key-restriction__row key-restriction__rows
-label-chip (labels.css): label-chip label-chip--link
-label-chips (labels.css): label-chips
-label-editor (labels.css): label-editor label-editor__actions label-editor__field label-editor__hint label-editor__limit label-editor__remove label-editor__row
-label-filter (labels.css): label-filter label-filter__chip label-filter__picker label-filter__remove label-filter__select
-label-filter-problem (labels.css): label-filter-problem__message
-label-page (labels.css): label-page__empty label-page__key-link label-page__limits label-page__limits-header label-page__loading label-page__section-desc label-page__section-title
+key-tag-limits (limits.css): key-tag-limits__desc
 language-json (request-drawer.css): language-json
 limit-action (limits.css): limit-action limit-action__hint limit-action__option limit-action__option--active limit-action__options limit-action__title
 limit-modal (limits.css): limit-modal__row
@@ -259,7 +254,7 @@ mobile-nav-toggle (theme.css): mobile-nav-toggle
 modal (modals.css, theme.css): modal modal__body modal__close modal__footer modal__header modal__title
 modal-back-btn (modals.css): modal-back-btn
 modal-backdrop (modals.css, theme.css): modal-backdrop
-modal-card (labels.css, limits.css, modals.css, notifications.css, overview.css, routing-header-tiers.css, routing.css): modal-card modal-card__back-link modal-card__cta modal-card__desc modal-card__field-error modal-card__field-hint modal-card__field-label modal-card__field-link modal-card__footer modal-card__footer--split modal-card__input modal-card__input--error modal-card__input--lg modal-card__note modal-card__privacy modal-card__title
+modal-card (limits.css, modals.css, notifications.css, overview.css, routing-header-tiers.css, routing.css, tags.css): modal-card modal-card__back-link modal-card__cta modal-card__desc modal-card__field-error modal-card__field-hint modal-card__field-label modal-card__field-link modal-card__footer modal-card__footer--split modal-card__input modal-card__input--error modal-card__input--lg modal-card__note modal-card__privacy modal-card__title
 modal-key-box (wizard.css): modal-key-box modal-key-box__copy modal-key-box__header modal-key-box__label modal-key-box__value modal-key-box__warning
 modal-overlay (modals.css): modal-overlay
 modal-stepper (modals.css): modal-stepper modal-stepper__circle modal-stepper__label modal-stepper__line modal-stepper__step modal-stepper__step--active modal-stepper__step--done
@@ -274,8 +269,8 @@ model-params (params-card.css, routing.css): model-params__body model-params__de
 model-params-modal (routing.css): model-params-modal model-params-modal--empty
 msg-detail (data.css): msg-detail msg-detail__cell msg-detail__chevron msg-detail__chevron--open msg-detail__chevron-btn msg-detail__chevron-btn--open msg-detail__chevron-cell msg-detail__chevron-th msg-detail__count msg-detail__count-badge msg-detail__error msg-detail__error-box msg-detail__error-code msg-detail__error-inline msg-detail__eye-btn msg-detail__fallback-banner msg-detail__loader msg-detail__log-body msg-detail__meta msg-detail__meta-item msg-detail__meta-label msg-detail__miscat-btn msg-detail__mono msg-detail__mono-xs msg-detail__param-value msg-detail__row msg-detail__section msg-detail__section-row msg-detail__section-title msg-detail__section-title--inline msg-detail__section-title--toggle msg-detail__severity-dot msg-detail__spinner msg-detail__summary msg-detail__summary-item msg-detail__table
 msg-highlight (data.css): msg-highlight
-msg-labels-cell (labels.css): msg-labels-cell
 msg-row (data.css): msg-row--clickable msg-row--expanded msg-row--selected
+msg-tags-cell (tags.css): msg-tags-cell
 no-connections-prompt (routing.css): no-connections-prompt no-connections-prompt__card no-connections-prompt__card-desc no-connections-prompt__card-icon no-connections-prompt__card-title no-connections-prompt__cards no-connections-prompt__desc no-connections-prompt__header no-connections-prompt__title
 not-found (layout.css): not-found not-found__code not-found__link not-found__text not-found__title
 notif-dropdown (notifications-bell.css): notif-dropdown notif-dropdown__desc notif-dropdown__dot notif-dropdown__dot-col notif-dropdown__header notif-dropdown__item notif-dropdown__item--read notif-dropdown__list notif-dropdown__text notif-dropdown__title
@@ -319,7 +314,7 @@ provider-toggle (routing-providers.css, routing.css, welcome.css): provider-togg
 recovery-opt-icon (data.css): recovery-opt-icon recovery-opt-icon__none recovery-opt-icon__plus
 rel-chart (reliability-card.css): rel-chart__legend rel-chart__legend-dot rel-chart__legend-item
 rel-col (theme.css): rel-col
-request-drawer (labels.css): request-drawer__labels
+request-drawer (tags.css): request-drawer__tags
 request-message (request-drawer.css): request-message request-message--active request-message__body request-message__body--capped request-message__chevron request-message__chevron--open request-message__content request-message__footer request-message__header request-message__index request-message__meta-code request-message__preview request-message__role request-message__role--assistant request-message__role--system request-message__role--tool request-message__role--unknown request-message__role--user request-message__uncap
 request-messages (request-drawer.css): request-messages request-messages__empty request-messages__empty--sm request-messages__empty-icon request-messages__format request-messages__raw request-messages__scroll-area request-messages__tool-call request-messages__tool-call-head request-messages__tool-calls request-messages__tool-icon request-messages__tool-id request-messages__tool-name request-messages__toolbar request-messages__tools request-messages__tools-page request-messages__view--active request-messages__views
 request-tool (request-drawer.css): request-tool request-tool--available request-tool__description request-tool__head request-tool__type
@@ -353,11 +348,10 @@ rule-menu (limits.css): rule-menu__btn rule-menu__dropdown rule-menu__item rule-
 scroll-panel (analytics-overview.css, routing-providers.css): scroll-panel scroll-panel--at-bottom scroll-panel__body
 security-event (data.css, theme.css): security-event security-event__badge security-event__desc security-event__dot security-event__dot--critical security-event__dot--info security-event__dot--warning security-event__time
 select (controls.css, theme.css): select
-services-modal (modals.css): services-modal services-modal__contact services-modal__list services-modal__offer services-modal__sent services-modal__textarea
-settings-card (agents.css, cards.css, connect-tool.css, controls.css, modals.css, notifications.css): settings-card settings-card--danger settings-card--disabled settings-card--flush settings-card--highlight settings-card--info settings-card__body settings-card__control settings-card__control--end settings-card__copy-btn settings-card__desc settings-card__footer settings-card__id-row settings-card__id-value settings-card__input settings-card__key-actions settings-card__key-row settings-card__key-value settings-card__label settings-card__label-desc settings-card__label-desc--meta settings-card__label-title settings-card__legal settings-card__row
-settings-labels (labels.css): settings-labels__pages
+settings-card (agents.css, cards.css, connect-platform.css, controls.css, modals.css, notifications.css): settings-card settings-card--danger settings-card--disabled settings-card--flush settings-card--highlight settings-card--info settings-card__body settings-card__control settings-card__control--end settings-card__copy-btn settings-card__desc settings-card__footer settings-card__id-row settings-card__id-value settings-card__input settings-card__key-actions settings-card__key-row settings-card__key-value settings-card__label settings-card__label-desc settings-card__label-desc--meta settings-card__label-title settings-card__legal settings-card__row
 settings-section (agents.css, controls.css): settings-section__title settings-section__title--danger
 settings-switch (agents.css, modals.css, welcome.css): settings-switch settings-switch--on settings-switch__thumb settings-switch__track
+settings-tags (tags.css): settings-tags__pages
 setup-agents-card (wizard.css): setup-agents-card setup-agents-card__title
 setup-agents-coming-soon (wizard.css): setup-agents-coming-soon setup-agents-coming-soon__text
 setup-change-type-link (wizard.css): setup-change-type-link
@@ -374,7 +368,6 @@ setup-step (wizard.css): setup-step__desc setup-step__heading
 setup-step-providers (overview.css): setup-step-providers
 setup-steps (controls.css): setup-steps setup-steps__content setup-steps__divider setup-steps__number setup-steps__step
 sidebar (controls.css, theme.css): sidebar sidebar--mobile-open sidebar__feedback sidebar__feedback-hint sidebar__feedback-title sidebar__footer sidebar__link sidebar__link--disabled sidebar__link-row sidebar__logo sidebar__logo-dot sidebar__section-add sidebar__section-label sidebar__spacer
-sidebar-services (modals.css): sidebar-services
 sidebar-upgrade (modals.css): sidebar-upgrade
 sidebar-usage (modals.css): sidebar-usage sidebar-usage__alert sidebar-usage__bar sidebar-usage__count sidebar-usage__count--danger sidebar-usage__fill sidebar-usage__fill--danger sidebar-usage__fill--warning sidebar-usage__header sidebar-usage__month sidebar-usage__title
 skeleton (skeleton.css): skeleton skeleton--rect skeleton--text
@@ -392,6 +385,12 @@ status-badge-tooltip (data.css): status-badge-tooltip status-badge-tooltip__bubb
 subscription-detail (routing-providers.css): subscription-detail__alt subscription-detail__alt-divider subscription-detail__alt-hint subscription-detail__btn subscription-detail__primary
 subscription-required-modal (modals.css): subscription-required-modal subscription-required-modal__actions subscription-required-modal__body subscription-required-modal__later subscription-required-modal__text subscription-required-modal__title
 summary-card (cards.css, theme.css): summary-card summary-card__label summary-card__subtitle summary-card__value
+tag-chip (tags.css): tag-chip tag-chip--link
+tag-chips (tags.css): tag-chips
+tag-editor (tags.css): tag-editor tag-editor__actions tag-editor__field tag-editor__hint tag-editor__limit tag-editor__remove tag-editor__row
+tag-filter (tags.css): tag-filter__check tag-filter__check--on tag-filter__clear tag-filter__columns tag-filter__count tag-filter__empty tag-filter__footer tag-filter__hint tag-filter__name tag-filter__name-text tag-filter__names tag-filter__panel tag-filter__search tag-filter__trigger--active tag-filter__value-text tag-filter__values
+tag-filter-problem (tags.css): tag-filter-problem__message
+tag-page (tags.css): tag-page__empty tag-page__empty--panel tag-page__key-link tag-page__limits tag-page__limits-header tag-page__loading tag-page__section-desc tag-page__section-title
 theme-picker (agents.css): theme-picker theme-picker__option theme-picker__option--active
 theme-toggle (layout.css, theme.css): theme-toggle theme-toggle__icon
 tier-badge (data.css, overview.css): tier-badge tier-badge--complex tier-badge--custom tier-badge--default tier-badge--direct tier-badge--fallback tier-badge--playground tier-badge--reasoning tier-badge--simple tier-badge--specificity tier-badge--standard
@@ -400,7 +399,6 @@ tier-color (data.css): tier-color--amber tier-color--blue tier-color--brown tier
 toast (controls.css, toast.css): toast toast--error toast--success toast--warning toast__dismiss toast__icon toast__message
 toast-container (toast.css): toast-container
 toggle-panel (data.css): toggle-panel toggle-panel--open toggle-panel__header
-tool-combo (agent-type-select.css): tool-combo tool-combo__chevron tool-combo__free tool-combo__icon tool-combo__input tool-combo__input--icon tool-combo__menu
 toolkit-api-toggle (wizard.css): toolkit-api-toggle toolkit-api-toggle__btn toolkit-api-toggle__btn--active
 toolkit-lang-toggle (wizard.css): toolkit-lang-toggle toolkit-lang-toggle__btn toolkit-lang-toggle__btn--active
 trend (analytics-overview.css, cards.css, theme.css): trend trend--down trend--down-good trend--neutral trend--up trend--up-bad
@@ -428,9 +426,9 @@ waiting-banner (overview.css): waiting-banner waiting-banner--success
 welcome (welcome.css): welcome welcome__actions welcome__actions--split welcome__actions--sticky welcome__actions-note welcome__agent-wait welcome__agent-wait--success welcome__agent-wait-heading welcome__autofix-details welcome__autofix-examples welcome__autofix-heading welcome__autofix-how welcome__autofix-section welcome__availability-note welcome__error welcome__eyebrow welcome__first-request welcome__form-panel welcome__inline-code welcome__input-hint welcome__key-summary welcome__key-summary-icon welcome__key-summary-name welcome__key-summary-type welcome__launch-orbit welcome__launch-rocket welcome__launch-rocket--complete welcome__launch-stack welcome__launch-stack--complete welcome__launch-stack-header welcome__launch-track welcome__legal welcome__liftoff welcome__liftoff-action welcome__liftoff-beacon welcome__liftoff-copy welcome__liftoff-description welcome__liftoff-earth welcome__liftoff-exit welcome__liftoff-flash welcome__liftoff-kicker welcome__liftoff-orbit welcome__liftoff-plume welcome__liftoff-plume-inner welcome__liftoff-rocket welcome__liftoff-smoke welcome__liftoff-stars welcome__liftoff-stars--far welcome__liftoff-stars--near welcome__liftoff-status welcome__liftoff-title welcome__liftoff-title--launch welcome__liftoff-title--orbit welcome__liftoff-titles welcome__logo-dark welcome__logo-light welcome__logo-mark welcome__main welcome__model-badge welcome__nav welcome__nav-btn welcome__nav-check welcome__nav-dot welcome__nav-hint welcome__nav-item welcome__nav-item--active welcome__nav-item--done welcome__nav-label welcome__nav-mobile-rocket welcome__nav-mobile-rocket--complete welcome__output welcome__panel welcome__panel--playground welcome__panel--setup welcome__panel-desc welcome__panel-header welcome__panel-title welcome__pending welcome__plan-heading welcome__plan-section welcome__playground welcome__playground-actions welcome__playground-link welcome__progress welcome__progress-header welcome__prompt-label welcome__provider-connected welcome__provider-list welcome__request-failure welcome__response welcome__rocket-flame welcome__route-test-heading welcome__route-test-section welcome__route-test-title welcome__section-desc welcome__section-heading welcome__setup-snippets welcome__sidebar welcome__sidebar-footer welcome__sidebar-top welcome__skip-row welcome__spinner welcome__stats welcome__success-icon welcome__test-request welcome__text-link welcome__textarea
 wingman-drawer (controls.css): wingman-drawer wingman-drawer--resizing wingman-drawer__actions wingman-drawer__frame wingman-drawer__head wingman-drawer__icon-btn wingman-drawer__resizer wingman-drawer__sub wingman-drawer__title
 wingman-fab (controls.css, version-indicator.css): wingman-fab wingman-fab__label
-workspace-select (labels.css): workspace-select
-workspace-selection (labels.css): workspace-selection workspace-selection__count
-workspace-table (agents.css, labels.css): workspace-table__actions workspace-table__icon workspace-table__labels workspace-table__name workspace-table__select
+workspace-select (tags.css): workspace-select
+workspace-selection (tags.css): workspace-selection workspace-selection__count
+workspace-table (agents.css, tags.css): workspace-table__actions workspace-table__icon workspace-table__name workspace-table__select workspace-table__tags
 
 ## Primitives (0)
 (none yet — phase 2 builds them in src/components/ui/)
@@ -541,24 +539,24 @@ workspace-table (agents.css, labels.css): workspace-table__actions workspace-tab
 
 ## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (22)
 agent-chart-tooltip.css ← components/ChartHoverTooltip.tsx
-analytics-overview.css ← components/AutofixKpiCards.tsx, pages/GlobalOverview.tsx, pages/LabelPage.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
+analytics-overview.css ← components/AutofixKpiCards.tsx, pages/GlobalOverview.tsx, pages/TagPage.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
 connection-detail.css ← pages/providers/ConnectionDetail.tsx
 discovery.css ← pages/Discovery.tsx
 filter-select.css ← components/FilterSelect.tsx
-labels.css ← components/LabelChip.tsx, components/LabelEditor.tsx, components/LabelFilter.tsx, pages/LabelPage.tsx, pages/Workspace.tsx
 model-deprecation.css ← components/ModelDeprecationTag.tsx
 model-filter.css ← components/ModelPricesFilterBar.tsx, pages/MessageLog.tsx
 notifications-bell.css ← components/NotificationBell.tsx
-overview.css ← pages/GlobalOverview.tsx, pages/LabelPage.tsx, pages/MessageLog.tsx, pages/Overview.tsx
+overview.css ← pages/GlobalOverview.tsx, pages/MessageLog.tsx, pages/Overview.tsx, pages/TagPage.tsx
 playground.css ← pages/Playground.tsx
 reliability-card.css ← components/ReliabilityChart.tsx
 request-drawer.css ← components/RequestDrawer.tsx
 routing-deprecation.css ← components/RoutingDeprecationNotice.tsx
-routing-header-tiers.css ← components/LabelEditor.tsx, pages/RoutingHeaderTiersSection.tsx
+routing-header-tiers.css ← components/TagEditor.tsx, pages/RoutingHeaderTiersSection.tsx
 routing-modal.css ← pages/Welcome.tsx
 routing-providers.css ← pages/Welcome.tsx
 routing-specificity.css ← pages/RoutingSpecificitySection.tsx
 routing-tabs.css ← (via @import)
-routing.css ← pages/AgentProviders.tsx, pages/GlobalOverview.tsx, pages/MessageLog.tsx, pages/Overview.tsx, pages/Playground.tsx, pages/Routing.tsx, pages/Welcome.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
+routing.css ← pages/AgentProviders.tsx, pages/GlobalOverview.tsx, pages/MessageLog.tsx, pages/Overview.tsx, pages/Playground.tsx, pages/Routing.tsx, pages/TagPage.tsx, pages/Welcome.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
 syntax-highlight.css ← services/syntax-highlight.ts
+tags.css ← components/TagChip.tsx, components/TagEditor.tsx, components/TagFilter.tsx, pages/TagPage.tsx, pages/Workspace.tsx
 welcome.css ← pages/Welcome.tsx

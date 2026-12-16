@@ -16,14 +16,14 @@ import {
 } from '@react-email/components';
 
 export interface ThresholdAlertProps {
-  /** The key or the label pair the rule targets. */
+  /** The key or the tag pair the rule targets. */
   target: LimitTarget;
   metricType: 'tokens' | 'cost';
   threshold: number;
   actualValue: number;
   period: string;
   timestamp: string;
-  /** The key's page or the label page. */
+  /** The key's page or the tag page. */
   targetUrl: string;
   logoUrl?: string;
   alertType?: 'soft' | 'hard';
@@ -65,12 +65,12 @@ export function ThresholdAlertEmail(props: ThresholdAlertProps) {
   } = props;
 
   const isSoft = alertType === 'soft';
-  const isLabel = target.type === 'label';
+  const isTag = target.type === 'tag';
   const targetName = alertTargetName(target);
-  // "Your key demo-agent" or "The label project: website".
+  // "Your key demo-agent" or "The tag project: website".
   const subject = (
     <>
-      {isLabel ? 'The label' : 'Your key'} <strong>{targetName}</strong>
+      {isTag ? 'The tag' : 'Your key'} <strong>{targetName}</strong>
     </>
   );
   const accentColor = isSoft ? '#ea580c' : '#dc2626';
@@ -97,7 +97,7 @@ export function ThresholdAlertEmail(props: ThresholdAlertProps) {
             {/* Alert badge */}
             <Section style={alertBadgeContainer}>
               <Text style={{ ...alertBadge, color: accentColor, backgroundColor: accentBg }}>
-                {isSoft ? 'Warning' : isLabel ? 'Label blocked' : 'Key blocked'}
+                {isSoft ? 'Warning' : isTag ? 'Tag blocked' : 'Key blocked'}
               </Text>
             </Section>
 
@@ -117,8 +117,8 @@ export function ThresholdAlertEmail(props: ThresholdAlertProps) {
                   {subject} has reached the <strong>{metricType}</strong> limit of{' '}
                   <strong>{formatValue(threshold, metricType)}</strong> per{' '}
                   <strong>{period}</strong>.{' '}
-                  {isLabel
-                    ? 'New requests that carry this label are blocked to protect your budget.'
+                  {isTag
+                    ? 'New requests that carry this tag are blocked to protect your budget.'
                     : 'New requests are blocked to protect your budget.'}
                 </>
               )}
@@ -163,7 +163,7 @@ export function ThresholdAlertEmail(props: ThresholdAlertProps) {
             {/* CTA Button */}
             <Section style={ctaContainer}>
               <Button style={ctaButton} href={targetUrl}>
-                {isLabel ? 'View Label Dashboard →' : 'View Key Dashboard →'}
+                {isTag ? 'View Tag Dashboard →' : 'View Key Dashboard →'}
               </Button>
             </Section>
           </Section>

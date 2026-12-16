@@ -34,17 +34,19 @@ import { usePlanRangeLock } from '../services/plan-range-lock.js';
 import { getModelDisplayName, preloadModelDisplayNames } from '../services/model-display.js';
 import { PROVIDERS, SPECIFICITY_STAGES } from '../services/providers.js';
 import { providerIcon } from '../components/ProviderIcon.jsx';
-import { platformIcon } from 'manifest-shared';
-import { ALL_TIERS, TIER_LABELS_ALL, type Labels } from 'manifest-shared';
-import LabelFilter, { type LabelFilterOption } from '../components/LabelFilter.jsx';
+import { keyIcon } from '../services/key-icon.js';
+import { type TagFilters } from 'manifest-shared';
+import { builtInTierOptions } from '../services/tier-filter-options.js';
+import TagFilter, { type TagFilterOption } from '../components/TagFilter.jsx';
+import { platformsOfKeys } from '../services/tag-filter-model.js';
 import {
-  labelFilterParams,
-  labelFilterSearchPatch,
-  clearLabelFiltersPatch,
-  readLabelFilterState,
-} from '../services/label-filters.js';
-import { createLabelFilterGuard } from '../services/label-filter-guard.js';
-import LabelFilterProblem from '../components/LabelFilterProblem.jsx';
+  tagFilterParams,
+  tagFilterSearchPatch,
+  clearTagFiltersPatch,
+  readTagFilterState,
+} from '../services/tag-filters.js';
+import { createTagFilterGuard } from '../services/tag-filter-guard.js';
+import TagFilterProblem from '../components/TagFilterProblem.jsx';
 import { analyticsPing, messagePing } from '../services/sse.js';
 import '../styles/overview.css';
 import '../styles/routing.css';
@@ -73,8 +75,10 @@ interface MessageFilterOptionsData {
   header_tiers?: HeaderTierFilterOption[];
   /** Every model this tenant has used in range — the Model filter's options. */
   models?: string[];
-  /** Label names and values seen in range — the Labels filter's options. */
-  labels?: LabelFilterOption[];
+  /** Tag names and values seen in range — the Tags filter's options. */
+  tags?: TagFilterOption[];
+  /** Routing tiers the requests in range carry — the Tier filter's built-in options. */
+  tiers?: string[];
 }
 
 interface AgentFilterOption {
@@ -148,22 +152,25 @@ const MessageLog: Component = () => {
   const navigate = useNavigate();
 
   preloadModelDisplayNames();
-  // Label filters live in the URL as label.<name>=<value>, like the other filters.
+  // Tag filters live in the URL as tag.<name>=<value> (repeated for several
+  // values of one name), like the other filters.
   // An invalid URL filter makes no call and shows the validator's sentence (LEAD-D15).
-  const labelFilterState = createMemo(() => readLabelFilterState({ ...searchParams }));
-  const labelFilters = (): Labels => labelFilterState().labelFilters;
-  const clearLabelFilters = () =>
-    setSearchParams(clearLabelFiltersPatch({ ...searchParams }), { replace: true });
-  const setLabelFilters = (next: Labels) =>
-    setSearchParams(labelFilterSearchPatch(labelFilters(), next), { replace: true });
+  const tagFilterState = createMemo(() => readTagFilterState({ ...searchParams }));
+  const tagFilters = (): TagFilters => tagFilterState().tagFilters;
+  const clearTagFilters = () =>
+    setSearchParams(clearTagFiltersPatch({ ...searchParams }), { replace: true });
+  const setTagFilters = (next: TagFilters) =>
+    setSearchParams(tagFilterSearchPatch(tagFilters(), next), { replace: true });
 
   const columns = () => {
     const base = DETAILED_COLUMNS;
-    if (params.agentName) return base;
-    // Global Messages spans every key, so show which key each row belongs to,
-    // and the labels the request carried right after it.
     const at = base.indexOf('model');
-    return [...base.slice(0, at), 'agent' as const, 'labels' as const, ...base.slice(at)];
+    // A key's Requests tab shows one key, so no Key column; the tags stay, since
+    // a request keeps the tags its key carried when it was sent.
+    if (params.agentName) return [...base.slice(0, at), 'tags' as const, ...base.slice(at)];
+    // Global Messages spans every key, so show which key each row belongs to,
+    // and the tags the request carried right after it.
+    return [...base.slice(0, at), 'agent' as const, 'tags' as const, ...base.slice(at)];
   };
   // Seed from ?agent= (set by AgentMessagesRedirect) so "View more" on a
   // key overview lands pre-filtered; only meaningful in global mode —
@@ -174,7 +181,9 @@ const MessageLog: Component = () => {
   createEffect(
     on(
       () => searchParams.agent,
-      (agent) => setAgentFilter(typeof agent === 'string' ? agent : ''),
+      // A key's Requests tab is that key's, whatever ?agent= says (e.g. after
+      // browser Back onto a URL that still carries one).
+      (agent) => setAgentFilter(!params.agentName && typeof agent === 'string' ? agent : ''),
       { defer: true },
     ),
   );
@@ -212,7 +221,7 @@ const MessageLog: Component = () => {
     ...(unknownAgentFilter() ? [{ label: unknownAgentFilter(), value: unknownAgentFilter() }] : []),
     ...(agentList() ?? []).map((a) => {
       const info = agentPlatformMap().get(a);
-      const iconPath = info?.platform ? platformIcon(info.platform, info.category) : null;
+      const iconPath = keyIcon(info?.platform, info?.category);
       return {
         label: a,
         value: a,
@@ -346,7 +355,7 @@ const MessageLog: Component = () => {
   // key list and skip a filter that names no live key, so a link to a deleted
   // key's requests does not request its routing config.
   const tierMetadataAgentName = createMemo(() => {
-    if (params.agentName) return agentFilter() || decodeURIComponent(params.agentName);
+    if (params.agentName) return decodeURIComponent(params.agentName);
     const name = agentFilter();
     if (!name || agentListRaw.state !== 'ready' || unknownAgentFilter()) return '';
     return name;
@@ -410,7 +419,7 @@ const MessageLog: Component = () => {
         originFilter,
         statusFilterValue,
         rangeFilter,
-        labelFilters,
+        tagFilters,
       ],
       () => pager.resetPage(),
       {
@@ -420,7 +429,7 @@ const MessageLog: Component = () => {
   );
 
   const messageFilters = () => {
-    const q: Record<string, string> = { ...labelFilterParams(labelFilters()) };
+    const q: Record<string, string | string[]> = { ...tagFilterParams(tagFilters()) };
     const connections = connectionsFilter();
     if (connections.length) q.connections = connections.join(',');
     const triggerParam = triggerChoiceToParam(triggerFilter());
@@ -445,13 +454,13 @@ const MessageLog: Component = () => {
     if (range) q.range = range;
     const origin = originFilter();
     if (origin) q.origin = origin;
-    const agentName = agentFilter() || params.agentName;
+    const agentName = params.agentName || agentFilter();
     if (agentName) q.agent_name = agentName;
     return q;
   };
 
-  const guard = createLabelFilterGuard(
-    () => labelFilterState().error,
+  const guard = createTagFilterGuard(
+    () => tagFilterState().error,
     () => JSON.stringify(messageFilters()),
   );
   const [data, { refetch }] = createResource(
@@ -462,7 +471,7 @@ const MessageLog: Component = () => {
         cursor: pager.currentCursor(),
         limit: pager.pageSize,
       }),
-      (p: { filters: Record<string, string>; cursor?: string; limit: number }) => {
+      (p: { filters: Record<string, string | string[]>; cursor?: string; limit: number }) => {
         const q = { ...p.filters };
         if (p.cursor) q.cursor = p.cursor;
         q.limit = String(p.limit);
@@ -505,16 +514,16 @@ const MessageLog: Component = () => {
   const [messageFilterOptions] = createResource(
     ...guard.args(
       () => ({
-        agentName: agentFilter() || params.agentName,
+        agentName: params.agentName || agentFilter(),
         range: effectiveRange(),
-        labelFilters: labelFilters(),
+        tagFilters: tagFilters(),
         _ping: analyticsPing(),
       }),
       (p) => {
         const q: Record<string, string> = {};
         if (p.agentName) q.agent_name = p.agentName;
         if (p.range) q.range = p.range;
-        return getMessageFilterOptions(q, p.labelFilters) as Promise<MessageFilterOptionsData>;
+        return getMessageFilterOptions(q, p.tagFilters) as Promise<MessageFilterOptionsData>;
       },
     ),
   );
@@ -551,7 +560,7 @@ const MessageLog: Component = () => {
     originFilter() !== '' ||
     statusFilterValue() !== '' ||
     rangeFilter() !== '' ||
-    Object.keys(labelFilters()).length > 0;
+    Object.keys(tagFilters()).length > 0;
 
   const exactTotal = () => {
     const count = messageCount();
@@ -589,7 +598,7 @@ const MessageLog: Component = () => {
     setOriginFilter('');
     setStatusFilter('');
     setRangeFilter('');
-    setLabelFilters({});
+    setTagFilters({});
   };
 
   const activeSpecificityCategories = createMemo(
@@ -601,20 +610,24 @@ const MessageLog: Component = () => {
       ),
   );
 
-  const tierOptions = createMemo(() => [
-    { label: 'All tiers', value: '' },
-    ...ALL_TIERS.map((t) => ({ label: TIER_LABELS_ALL[t], value: t })),
-    ...SPECIFICITY_STAGES.filter((stage) => activeSpecificityCategories().has(stage.id)).map(
-      (stage) => ({
-        label: stage.label,
-        value: `${SPECIFICITY_FILTER_PREFIX}${stage.id}`,
-      }),
-    ),
-    ...(messageFilterOptions()?.header_tiers ?? []).map((tier) => ({
-      label: tier.name,
-      value: `${HEADER_TIER_FILTER_PREFIX}${tier.ids.join(',')}`,
-    })),
-  ]);
+  const tierOptions = createMemo(() => {
+    const builtIn = builtInTierOptions(messageFilterOptions()?.tiers, tierFilter());
+    return [
+      { label: 'All tiers', value: '' },
+      ...builtIn.current,
+      ...SPECIFICITY_STAGES.filter((stage) => activeSpecificityCategories().has(stage.id)).map(
+        (stage) => ({
+          label: stage.label,
+          value: `${SPECIFICITY_FILTER_PREFIX}${stage.id}`,
+        }),
+      ),
+      ...(messageFilterOptions()?.header_tiers ?? []).map((tier) => ({
+        label: tier.name,
+        value: `${HEADER_TIER_FILTER_PREFIX}${tier.ids.join(',')}`,
+      })),
+      ...builtIn.retired,
+    ];
+  });
 
   /** Resolve provider ID to display name */
   const providerDisplayName = (id: string): string => {
@@ -793,7 +806,10 @@ const MessageLog: Component = () => {
       />
       <div class="page-header page-header--wrap">
         <div class="page-header__intro">
-          <h1>Requests</h1>
+          {/* On a key's Requests tab the tab already names the page */}
+          <Show when={!params.agentName}>
+            <h1>Requests</h1>
+          </Show>
           <span class="breadcrumb">
             Full log of requests from your app. Provider calls appear as attempts.
           </span>
@@ -846,10 +862,11 @@ const MessageLog: Component = () => {
               label="Origin filter"
             />
             <Select value={tierFilter()} onChange={setTierFilter} options={tierOptions()} />
-            <LabelFilter
-              options={messageFilterOptions()?.labels ?? []}
-              labelFilters={labelFilters()}
-              onChange={setLabelFilters}
+            <TagFilter
+              options={messageFilterOptions()?.tags ?? []}
+              platforms={platformsOfKeys(agentListRaw())}
+              tagFilters={tagFilters()}
+              onChange={setTagFilters}
             />
             <Select
               value={rangeFilter()}
@@ -863,7 +880,7 @@ const MessageLog: Component = () => {
               href={`/keys/${encodeURIComponent(decodeURIComponent(params.agentName!))}`}
               class="btn btn--primary btn--sm"
             >
-              Connect a tool
+              Connect a platform
             </A>
           </Show>
         </div>
@@ -940,7 +957,7 @@ const MessageLog: Component = () => {
               </div>
             </div>
           ) : (
-            <LabelFilterProblem message={guard.problem()!} onClear={clearLabelFilters} />
+            <TagFilterProblem message={guard.problem()!} onClear={clearTagFilters} />
           )
         }
       >
@@ -972,7 +989,7 @@ const MessageLog: Component = () => {
                       class="btn btn--primary btn--sm"
                       style="margin-top: var(--gap-md);"
                     >
-                      Connect a tool
+                      Connect a platform
                     </A>
                   </Show>
                   <div class="empty-state__img-wrapper">

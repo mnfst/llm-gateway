@@ -47,6 +47,7 @@ Manifest LLM Gateway is an open-source LLM gateway for AI agents and apps. Conne
 - 🔀 Custom Routing: API keys, Subscriptions, Local models, Custom providers
 - 💾 Full Body Logs for Success and Error Messages
 - 📊 Track every single dollar, setup notifications and limits
+- 🏷️ Tag your keys (`user`, `project`, `client`…) to split spend and cap budgets per tag
 - 🚑 Fallback on different models when queries fail, Self-heals your bad requests
 
 ## Quick start

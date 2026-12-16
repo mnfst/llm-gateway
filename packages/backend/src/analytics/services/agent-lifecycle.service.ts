@@ -9,19 +9,8 @@ import { DataSource, EntityManager, Repository } from 'typeorm';
 import { Agent } from '../../entities/agent.entity';
 import { RoutingCacheService } from '../../routing/routing-core/routing-cache.service';
 import { AgentKeyAuthGuard } from '../../otlp/guards/agent-key-auth.guard';
-import {
-  trimAllowedLabelValues,
-  trimLabelValues,
-  validateAllowedLabels,
-  validateLabels,
-  applyToolLabel,
-  categoryForPlatform,
-  platformFromToolLabel,
-  type AllowedLabels,
-  type Labels,
-} from 'manifest-shared';
-import { TenantLabelsService } from '../../labels/tenant-labels.service';
-import { keyLabelsError } from '../../labels/key-labels';
+import { trimTagValues, validateTags, type Tags } from 'manifest-shared';
+import { TenantTagsService } from '../../tags/tenant-tags.service';
 import { ApiKeyGeneratorService } from '../../otlp/services/api-key.service';
 import { ProviderService } from '../../routing/routing-core/provider.service';
 import { Tenant } from '../../entities/tenant.entity';
@@ -37,18 +26,9 @@ export interface DefaultKey {
     display_name: string;
     agent_category: null;
     agent_platform: null;
-    labels: Labels;
+    tags: Tags;
   };
   apiKey: string;
-}
-
-function sameLabels(a: Labels, b: Labels): boolean {
-  const names = Object.keys(a);
-  return names.length === Object.keys(b).length && names.every((name) => b[name] === a[name]);
-}
-
-function fieldError(field: string, error: string | null): string | null {
-  return error === null ? null : `${field}: ${error}`;
 }
 
 /** What PATCH /agents/:agentName may change, all applied in one transaction. */
@@ -56,8 +36,7 @@ export interface KeyChanges {
   rename?: { name: string; displayName: string };
   agent_category?: string;
   agent_platform?: string;
-  labels?: Labels;
-  allowed_labels?: AllowedLabels;
+  tags?: Tags;
 }
 
 @Injectable()
@@ -68,7 +47,7 @@ export class AgentLifecycleService {
     private readonly dataSource: DataSource,
     private readonly routingCache: RoutingCacheService,
     private readonly otlpAuthGuard: AgentKeyAuthGuard,
-    private readonly tenantLabels: TenantLabelsService,
+    private readonly tenantTags: TenantTagsService,
     private readonly apiKeys: ApiKeyGeneratorService,
     private readonly providers: ProviderService,
   ) {}
@@ -78,7 +57,7 @@ export class AgentLifecycleService {
    * holds the tenant row locked, so concurrent calls for one tenant create one
    * key: when the tenant has any key besides the Playground, live or deleted,
    * nothing is created and null comes back, so a deleted default key is never
-   * recreated. Otherwise the key "default" is created with no tool, no label,
+   * recreated. Otherwise the key "default" is created with no platform, no tag,
    * Autofix inheriting the mode default and recording on, and every provider
    * the tenant connected is enabled for it, as POST /agents does.
    */
@@ -110,7 +89,7 @@ export class AgentLifecycleService {
           agentName: DEFAULT_KEY_NAME,
           displayName: DEFAULT_KEY_NAME,
           recordMessages: true,
-          labels: {},
+          tags: {},
         },
         manager,
       );
@@ -131,7 +110,7 @@ export class AgentLifecycleService {
         display_name: DEFAULT_KEY_NAME,
         agent_category: null,
         agent_platform: null,
-        labels: created.labels,
+        tags: created.tags,
       },
       apiKey: created.apiKey,
     };
@@ -145,8 +124,7 @@ export class AgentLifecycleService {
     display_name: string;
     agent_category: string | null;
     agent_platform: string | null;
-    labels: Labels;
-    allowed_labels: AllowedLabels;
+    tags: Tags;
   } | null> {
     const agent = await this.findAgentByTenant(tenantId, agentName);
     if (!agent) return null;
@@ -155,44 +133,22 @@ export class AgentLifecycleService {
       display_name: agent.display_name ?? agent.name,
       agent_category: agent.agent_category ?? null,
       agent_platform: agent.agent_platform ?? null,
-      labels: agent.labels ?? {},
-      allowed_labels: agent.allowed_labels ?? {},
+      tags: agent.tags ?? {},
     };
   }
 
   /**
-   * Replace a key's labels and/or restriction map. A label the key carries for
-   * a restricted name must be in that name's allowed list (C5), or nothing is
-   * saved. Only the fields sent are written. The new labels apply from the
-   * key's next request: the proxy guard reads them on every request (C15).
-   */
-  async updateLabels(
-    tenantId: string | null,
-    agentName: string,
-    fields: { labels?: Labels; allowed_labels?: AllowedLabels },
-  ): Promise<{ labels: Labels; allowed_labels: AllowedLabels }> {
-    const { labels, allowed_labels } = await this.updateKey(tenantId, agentName, fields);
-    return { labels, allowed_labels };
-  }
-
-  /**
-   * PATCH /agents/:agentName. Renames the key, changes its type and replaces
-   * its labels and/or restriction map in one transaction, on the key row
-   * locked FOR UPDATE. The label rules (C2, C5) are checked against the locked
-   * row before any write, so a refused label leaves the name and type as they
-   * were, and a concurrent label change of the field not sent is kept.
+   * PATCH /agents/:agentName. Renames the key, changes its platform and
+   * replaces its tags in one transaction, on the key row locked FOR UPDATE.
+   * The tags are checked before any write, so refused tags leave the name and
+   * platform as they were. The new tags apply from the key's next request:
+   * the proxy guard reads them on every request (C15).
    */
   async updateKey(
     tenantId: string | null,
     agentName: string,
     changes: KeyChanges,
-  ): Promise<{
-    labels: Labels;
-    allowed_labels: AllowedLabels;
-    notice: string | null;
-    /** Set when the labels sent moved the key's tool (S9-D6). */
-    derived: { agent_platform: string; agent_category: string | null } | null;
-  }> {
+  ): Promise<{ tags: Tags }> {
     if (!tenantId) throw new NotFoundException(`Agent "${agentName}" not found`);
     return this.dataSource.transaction(async (manager) => {
       const agent = await manager
@@ -206,30 +162,12 @@ export class AgentLifecycleService {
         .getOne();
       if (!agent) throw new NotFoundException(`Agent "${agentName}" not found`);
 
-      const labelsSent = changes.labels !== undefined;
-      const allowedSent = changes.allowed_labels !== undefined;
+      const tagsSent = changes.tags !== undefined;
       // The DTO refuses these too; this keeps every caller (CLI, MCP) on the
       // same rule, so a null map is a 400 that names the field, never a 500.
-      const shapeError =
-        (labelsSent && fieldError('labels', validateLabels(changes.labels))) ||
-        (allowedSent &&
-          fieldError('allowed_labels', validateAllowedLabels(changes.allowed_labels)));
-      if (shapeError) throw new BadRequestException(shapeError);
-      const sentLabels = labelsSent ? trimLabelValues(changes.labels!) : (agent.labels ?? {});
-      const { labels, notice } = this.labelsForTool(
-        agent,
-        sentLabels,
-        labelsSent,
-        changes.agent_platform,
-      );
-      const labelsChanged = labelsSent || !sameLabels(labels, agent.labels ?? {});
-      const allowed = allowedSent
-        ? trimAllowedLabelValues(changes.allowed_labels!)
-        : (agent.allowed_labels ?? {});
-      if (labelsChanged || allowedSent) {
-        const error = keyLabelsError(agent.name, labels, allowed);
-        if (error) throw new BadRequestException(error);
-      }
+      const shapeError = tagsSent ? validateTags(changes.tags) : null;
+      if (shapeError) throw new BadRequestException(`tags: ${shapeError}`);
+      const tags = tagsSent ? trimTagValues(changes.tags!) : (agent.tags ?? {});
 
       if (changes.rename) {
         await this.renameWithin(
@@ -241,18 +179,10 @@ export class AgentLifecycleService {
         );
       }
 
-      const derived = this.toolFromLabels(agent, labels, labelsSent, changes);
       const update: Record<string, unknown> = {};
       if (changes.agent_category !== undefined) update['agent_category'] = changes.agent_category;
       if (changes.agent_platform !== undefined) update['agent_platform'] = changes.agent_platform;
-      if (derived) {
-        update['agent_platform'] = derived.agent_platform;
-        if (changes.agent_category === undefined) {
-          update['agent_category'] = derived.agent_category;
-        }
-      }
-      if (labelsChanged) update['labels'] = labels;
-      if (allowedSent) update['allowed_labels'] = allowed;
+      if (tagsSent) update['tags'] = tags;
       if (Object.keys(update).length > 0) {
         await manager
           .createQueryBuilder()
@@ -261,49 +191,9 @@ export class AgentLifecycleService {
           .where('id = :id', { id: agent.id })
           .execute();
       }
-      if (labelsChanged) await this.tenantLabels.upsert(agent.tenant_id, labels, manager);
-      return { labels, allowed_labels: allowed, notice, derived };
+      if (tagsSent) await this.tenantTags.upsert(agent.tenant_id, tags, manager);
+      return { tags };
     });
-  }
-
-  /**
-   * The other direction of {@link labelsForTool} (S9-D6): labels sent with
-   * tool: <known platform> move the key's tool to it, unless the request
-   * sets the tool itself (that request writes the label instead, so the two
-   * never fight). An unknown value is only a label, and removing the label
-   * leaves the tool as it is. The category follows unless the request sets it.
-   */
-  private toolFromLabels(
-    agent: Agent,
-    labels: Labels,
-    labelsSent: boolean,
-    changes: KeyChanges,
-  ): { agent_platform: string; agent_category: string | null } | null {
-    if (!labelsSent || changes.agent_platform !== undefined) return null;
-    const platform = platformFromToolLabel(labels);
-    if (!platform || platform === agent.agent_platform) return null;
-    return {
-      agent_platform: platform,
-      agent_category: changes.agent_category ?? categoryForPlatform(platform),
-    };
-  }
-
-  /**
-   * Picking a tool writes the label tool: <platform> (C11). Labels sent in the
-   * same request keep the tool they name. Otherwise a new tool moves the label
-   * to it, and the same tool only adds the label when the key has none, so a
-   * tool value the user typed by hand stays. A key that already holds 10
-   * labels keeps the tool without the label, with a notice (LEAD-D22).
-   */
-  private labelsForTool(
-    agent: Agent,
-    labels: Labels,
-    labelsSent: boolean,
-    platform: string | undefined,
-  ): { labels: Labels; notice: string | null } {
-    if (!platform) return { labels, notice: null };
-    if (labelsSent) return applyToolLabel(labels, platform);
-    return applyToolLabel(labels, platform, platform !== agent.agent_platform);
   }
 
   async deleteAgent(tenantId: string | null, agentName: string): Promise<void> {
@@ -458,7 +348,7 @@ export class AgentLifecycleService {
 
     // Scope all denormalised agent_name columns by tenant_id so we don't
     // rewrite rows belonging to other tenants that happen to share the slug.
-    // Only key rules carry an agent_name: a label rule targets its pair and
+    // Only key rules carry an agent_name: a tag rule targets its pair and
     // never follows a key rename (C6).
     const tenantScoped = ['agent_messages', 'requests', 'notification_rules'] as const;
     await Promise.all(

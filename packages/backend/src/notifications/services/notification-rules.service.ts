@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, In, Repository } from 'typeorm';
-import { validateLabelFilters, type Labels } from 'manifest-shared';
+import { validateTagFilters, validateTagName, type Tags } from 'manifest-shared';
 import { v4 as uuid } from 'uuid';
 import { NotificationRule } from '../../entities/notification-rule.entity';
 import { NotificationLog } from '../../entities/notification-log.entity';
@@ -17,42 +17,45 @@ export interface NotificationRuleWithTriggerCount extends NotificationRule {
 const NOTIFY_ACTIONS = ['notify', 'both'] as const;
 const BLOCK_ACTIONS = ['block', 'both'] as const;
 
-/** Which rules a list or log query reads: one key's, one label pair's, or (neither) all. */
+/** Which rules a list or log query reads: one key's, one tag pair's, or (neither) all. */
 export interface RuleTargetFilter {
   agentName?: string;
-  labelName?: string;
-  labelValue?: string;
+  tagName?: string;
+  tagValue?: string;
 }
 
 /** The one target of a new rule (C6), from the create body. */
 export type RuleTarget =
-  { type: 'agent'; agentName: string } | { type: 'label'; labelName: string; labelValue: string };
+  { type: 'agent'; agentName: string } | { type: 'tag'; tagName: string; tagValue: string };
 
 /**
- * Reads the target of a create body: agent_name, or label_name with
- * label_value. Both or neither is a 400, and the pair follows the label rules
- * (a value may hold a comma, like a label filter, since the header stores one).
+ * Reads the target of a create body: agent_name, or tag_name with
+ * tag_value. Both or neither is a 400, and the pair follows the tag rules
+ * (a value may hold a comma, like a tag filter, since the header stores one).
  */
 export function resolveRuleTarget(dto: {
   agent_name?: string;
-  label_name?: string;
-  label_value?: string;
+  tag_name?: string;
+  tag_value?: string;
 }): RuleTarget {
   const hasAgent = dto.agent_name !== undefined;
-  const hasLabel = dto.label_name !== undefined || dto.label_value !== undefined;
-  if (hasAgent === hasLabel) {
+  const hasTag = dto.tag_name !== undefined || dto.tag_value !== undefined;
+  if (hasAgent === hasTag) {
     throw new BadRequestException(
-      'A limit targets one key (agent_name) or one label (label_name and label_value), not both and not neither.',
+      'A limit targets one key (agent_name) or one tag (tag_name and tag_value), not both and not neither.',
     );
   }
   if (hasAgent) return { type: 'agent', agentName: dto.agent_name! };
-  if (dto.label_name === undefined || dto.label_value === undefined) {
-    throw new BadRequestException('A label limit needs both label_name and label_value.');
+  if (dto.tag_name === undefined || dto.tag_value === undefined) {
+    throw new BadRequestException('A tag limit needs both tag_name and tag_value.');
   }
-  const labelValue = dto.label_value.trim();
-  const problem = validateLabelFilters({ [dto.label_name]: labelValue }, 1);
+  const tagValue = dto.tag_value.trim();
+  // The name check comes first: the platform filter key passes a tag filter
+  // but is no tag name, so it can carry no limit.
+  const problem =
+    validateTagName(dto.tag_name) ?? validateTagFilters({ [dto.tag_name]: tagValue }, 1);
   if (problem) throw new BadRequestException(problem);
-  return { type: 'label', labelName: dto.label_name, labelValue };
+  return { type: 'tag', tagName: dto.tag_name, tagValue };
 }
 
 /** A token limit counts whole tokens; a cost limit may be as low as $0.01. */
@@ -108,13 +111,13 @@ export class NotificationRulesService {
     return rules.map((rule) => ({ ...rule, trigger_count: countMap.get(rule.id) ?? 0 }));
   }
 
-  /** The WHERE of a list: one key's rules, one label pair's rules, or every rule. */
+  /** The WHERE of a list: one key's rules, one tag pair's rules, or every rule. */
   private targetWhere(target: RuleTargetFilter): FindOptionsWhere<NotificationRule> {
     if (target.agentName !== undefined) {
       return { target_type: 'agent', agent_name: target.agentName };
     }
-    if (target.labelName !== undefined && target.labelValue !== undefined) {
-      return { target_type: 'label', label_name: target.labelName, label_value: target.labelValue };
+    if (target.tagName !== undefined && target.tagValue !== undefined) {
+      return { target_type: 'tag', tag_name: target.tagName, tag_value: target.tagValue };
     }
     return {};
   }
@@ -141,22 +144,22 @@ export class NotificationRulesService {
       updated_at: now,
     };
     if (target.type === 'agent') {
-      // Only a key rule resolves an agent; a label rule exists on its own.
+      // Only a key rule resolves an agent; a tag rule exists on its own.
       const agent = await this.resolveAgent(tenantId, target.agentName);
       Object.assign(rule, {
         target_type: 'agent',
         agent_id: agent.id,
         agent_name: target.agentName,
-        label_name: null,
-        label_value: null,
+        tag_name: null,
+        tag_value: null,
       });
     } else {
       Object.assign(rule, {
-        target_type: 'label',
+        target_type: 'tag',
         agent_id: null,
         agent_name: null,
-        label_name: target.labelName,
-        label_value: target.labelValue,
+        tag_name: target.tagName,
+        tag_value: target.tagValue,
       });
     }
 
@@ -255,14 +258,14 @@ export class NotificationRulesService {
   }
 
   /**
-   * The spend of one label pair (C7): the same SUM as getConsumption over every
-   * Provider Attempt that carried the pair, from any key. `labels <> '{}'`
-   * matches the partial GIN index IDX_agent_messages_labels.
+   * The spend of one tag pair (C7): the same SUM as getConsumption over every
+   * Provider Attempt that carried the pair, from any key. `tags <> '{}'`
+   * matches the partial GIN index IDX_agent_messages_tags.
    */
-  async getLabelConsumption(
+  async getTagConsumption(
     tenantId: string,
-    labelName: string,
-    labelValue: string,
+    tagName: string,
+    tagValue: string,
     metric: 'tokens' | 'cost',
     periodStart: string,
     periodEnd: string,
@@ -276,10 +279,10 @@ export class NotificationRulesService {
       .createQueryBuilder('at')
       .select(expr, 'total')
       .where('at.tenant_id = :tenantId', { tenantId })
-      .andWhere('at.labels @> CAST(:labelPair AS jsonb)', {
-        labelPair: JSON.stringify({ [labelName]: labelValue }),
+      .andWhere('at.tags @> CAST(:tagPair AS jsonb)', {
+        tagPair: JSON.stringify({ [tagName]: tagValue }),
       })
-      .andWhere(`at.labels <> '{}'::jsonb`)
+      .andWhere(`at.tags <> '{}'::jsonb`)
       .andWhere('at.timestamp >= :periodStart', { periodStart })
       .andWhere('at.timestamp < :periodEnd', { periodEnd })
       .getRawOne<{ total: string | number | null }>();
@@ -301,23 +304,23 @@ export class NotificationRulesService {
 
   /**
    * Every active block rule that targets a request (C6), in one query: the
-   * key's own rules, and the label rules whose pair is among the request's
-   * effective labels. Key rules come first, then label rules, oldest first.
+   * key's own rules, and the tag rules whose pair is among the request's
+   * effective tags. Key rules come first, then tag rules, oldest first.
    * Key rules match by key name, as they always have, so a rule follows its
    * key through a delete and re-create under the same name.
    */
   getActiveBlockRules(
     tenantId: string,
     agentName: string | undefined,
-    labels: Labels = {},
+    tags: Tags = {},
   ): Promise<NotificationRule[]> {
-    const hasLabels = Object.keys(labels).length > 0;
-    if (!agentName && !hasLabels) return Promise.resolve([]);
+    const hasTags = Object.keys(tags).length > 0;
+    if (!agentName && !hasTags) return Promise.resolve([]);
     const targets: string[] = [];
     if (agentName) targets.push(`(nr.target_type = 'agent' AND nr.agent_name = :agentName)`);
-    if (hasLabels) {
+    if (hasTags) {
       targets.push(
-        `(nr.target_type = 'label' AND CAST(:labels AS jsonb) @> jsonb_build_object(nr.label_name, nr.label_value))`,
+        `(nr.target_type = 'tag' AND CAST(:tags AS jsonb) @> jsonb_build_object(nr.tag_name, nr.tag_value))`,
       );
     }
     return this.ruleRepo
@@ -327,7 +330,7 @@ export class NotificationRulesService {
       .andWhere('nr.action IN (:...actions)', { actions: [...BLOCK_ACTIONS] })
       .andWhere(`(${targets.join(' OR ')})`, {
         agentName,
-        labels: JSON.stringify(labels),
+        tags: JSON.stringify(tags),
       })
       .orderBy('nr.target_type', 'ASC')
       .addOrderBy('nr.created_at', 'ASC')
@@ -336,18 +339,17 @@ export class NotificationRulesService {
   }
 
   /**
-   * The label rules that can block a key's requests, for the key's Limits tab:
-   * the rule's pair is on the key, its value is allowed by the key's
-   * restriction, or one of the key's requests carried it in the last 30 days.
+   * The tag rules that can block a key's requests, for the key's Limits tab:
+   * the rules whose pair the key carries.
    */
-  async listLabelRulesForKey(
+  async listTagRulesForKey(
     tenantId: string | null,
     agentName: string,
   ): Promise<NotificationRuleWithTriggerCount[]> {
     if (!tenantId) return [];
     const agent = await this.agentRepo
       .createQueryBuilder('a')
-      .select(['a.id', 'a.labels', 'a.allowed_labels'])
+      .select(['a.id', 'a.tags'])
       .where('a.tenant_id = :tenantId', { tenantId })
       .andWhere('a.name = :agentName', { agentName })
       .andWhere('a.deleted_at IS NULL')
@@ -356,28 +358,12 @@ export class NotificationRulesService {
     const rules = await this.ruleRepo
       .createQueryBuilder('nr')
       .where('nr.tenant_id = :tenantId', { tenantId })
-      .andWhere(`nr.target_type = 'label'`)
-      .andWhere(
-        `(
-          CAST(:keyLabels AS jsonb) @> jsonb_build_object(nr.label_name, nr.label_value)
-          OR ((CAST(:allowedLabels AS jsonb) -> nr.label_name) ? nr.label_value)
-          OR EXISTS (
-            SELECT 1 FROM requests r
-            WHERE r.tenant_id = nr.tenant_id
-              AND r.agent_id = :agentId
-              AND r.timestamp >= NOW() - INTERVAL '30 days'
-              AND r.labels <> '{}'::jsonb
-              AND r.labels @> jsonb_build_object(nr.label_name, nr.label_value)
-          )
-        )`,
-        {
-          keyLabels: JSON.stringify(agent.labels ?? {}),
-          allowedLabels: JSON.stringify(agent.allowed_labels ?? {}),
-          agentId: agent.id,
-        },
-      )
-      .orderBy('nr.label_name', 'ASC')
-      .addOrderBy('nr.label_value', 'ASC')
+      .andWhere(`nr.target_type = 'tag'`)
+      .andWhere('CAST(:keyTags AS jsonb) @> jsonb_build_object(nr.tag_name, nr.tag_value)', {
+        keyTags: JSON.stringify(agent.tags ?? {}),
+      })
+      .orderBy('nr.tag_name', 'ASC')
+      .addOrderBy('nr.tag_value', 'ASC')
       .addOrderBy('nr.created_at', 'DESC')
       .getMany();
     return this.withTriggerCounts(rules);

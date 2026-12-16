@@ -45,20 +45,25 @@ import Sparkline from '../components/Sparkline.jsx';
 import FilterSelect from '../components/FilterSelect.jsx';
 import Select from '../components/Select.jsx';
 import { authLabel, authBadgeFor } from '../components/AuthBadge.jsx';
-import { NO_LABEL_SERIES_KEY, platformIcon, type Labels } from 'manifest-shared';
-import LabelFilter, { labelFilterOptionsFrom } from '../components/LabelFilter.jsx';
-import { LabelChips } from '../components/LabelChip.jsx';
-import { getLabels } from '../services/api/labels.js';
+import { NO_TAG_SERIES_KEY, PLATFORM_GROUP_BY, type TagFilters, type Tags } from 'manifest-shared';
+import { keyIcon } from '../services/key-icon.js';
+import TagFilter, { tagFilterOptionsFrom } from '../components/TagFilter.jsx';
+import { platformsOfKeys } from '../services/tag-filter-model.js';
+import { TagChips } from '../components/TagChip.jsx';
+import { getTags } from '../services/api/tags.js';
 import {
-  NO_LABEL_COLOR,
-  labelFilterSearchPatch,
-  labelFiltersKey,
-  labelSeriesDisplayName,
-  clearLabelFiltersPatch,
-  readLabelFilterState,
-} from '../services/label-filters.js';
-import { createLabelFilterGuard } from '../services/label-filter-guard.js';
-import LabelFilterProblem from '../components/LabelFilterProblem.jsx';
+  NO_TAG_COLOR,
+  tagFilterSearchPatch,
+  tagFiltersKey,
+  tagFilterQuery,
+  isTagSeriesKey,
+  platformSeriesDisplayName,
+  tagSeriesDisplayName,
+  clearTagFiltersPatch,
+  readTagFilterState,
+} from '../services/tag-filters.js';
+import { createTagFilterGuard } from '../services/tag-filter-guard.js';
+import TagFilterProblem from '../components/TagFilterProblem.jsx';
 import GlobalOverviewSkeleton from '../components/GlobalOverviewSkeleton.jsx';
 import MessageTable from '../components/MessageTable.jsx';
 import {
@@ -145,7 +150,7 @@ interface AgentRow {
   display_name: string;
   agent_category: string | null;
   agent_platform: string | null;
-  labels?: Labels;
+  tags?: Tags;
   message_count: number;
   total_tokens: number;
   sparkline: number[];
@@ -162,8 +167,10 @@ const PRO_DASHBOARD_RANGES = new Set(['30d', '90d', '365d']);
 
 const RANGE_STORAGE_KEY = 'manifest_global_range';
 const GROUP_STORAGE_KEY = 'manifest_global_group';
-/** A label grouping is stored as `label:<name>`. */
-const LABEL_GROUP_PREFIX = 'label:';
+/** A tag grouping is stored as `tag:<name>`. */
+const TAG_GROUP_PREFIX = 'tag:';
+/** The "By platform" grouping; its API `group_by` has the same name. */
+const PLATFORM_GROUP = PLATFORM_GROUP_BY;
 
 function loadRange(): string {
   try {
@@ -229,8 +236,8 @@ const GlobalOverview: Component = () => {
   const loadGroup = (): string => {
     try {
       const v = localStorage.getItem(GROUP_STORAGE_KEY);
-      if (v === 'status' || v === 'provider' || v === 'agent') return v;
-      if (v?.startsWith(LABEL_GROUP_PREFIX) && v.length > LABEL_GROUP_PREFIX.length) return v;
+      if (v === 'status' || v === 'provider' || v === 'agent' || v === PLATFORM_GROUP) return v;
+      if (v?.startsWith(TAG_GROUP_PREFIX) && v.length > TAG_GROUP_PREFIX.length) return v;
     } catch {
       /* ignore */
     }
@@ -246,44 +253,46 @@ const GlobalOverview: Component = () => {
     }
   };
 
-  // ── Labels: the filter in the URL, the names for the group-by ────────
+  // ── Tags: the filter in the URL, the names for the group-by ────────
   // An invalid URL filter makes no call and shows the validator's sentence (LEAD-D15).
-  const labelFilterState = createMemo(() => readLabelFilterState({ ...searchParams }));
-  const labelFilters = (): Labels => labelFilterState().labelFilters;
-  const filtersKey = () => labelFiltersKey(labelFilters());
-  const clearLabelFilters = () => setSearchParams(clearLabelFiltersPatch({ ...searchParams }));
-  const guard = createLabelFilterGuard(
-    () => labelFilterState().error,
+  const tagFilterState = createMemo(() => readTagFilterState({ ...searchParams }));
+  const tagFilters = (): TagFilters => tagFilterState().tagFilters;
+  const filtersKey = () => tagFiltersKey(tagFilters());
+  const clearTagFilters = () => setSearchParams(clearTagFiltersPatch({ ...searchParams }));
+  const guard = createTagFilterGuard(
+    () => tagFilterState().error,
     () => `${effectiveChartRange()}|${filtersKey()}`,
   );
-  const setLabelFilters = (next: Labels) =>
-    setSearchParams(labelFilterSearchPatch(labelFilters(), next));
-  const [labelSummaries] = createResource(
+  const setTagFilters = (next: TagFilters) =>
+    setSearchParams(tagFilterSearchPatch(tagFilters(), next));
+  const [tagSummaries] = createResource(
     () => ({ _agentPing: agentPing(), _analyticsPing: analyticsPing() }),
     async () => {
       try {
-        const summaries = await getLabels();
+        const summaries = await getTags();
         return Array.isArray(summaries) ? summaries : null;
       } catch {
         return null;
       }
     },
   );
-  const labelNames = () => (labelSummaries() ?? []).map((summary) => summary.name);
-  // A stored label grouping whose name the account no longer uses (or a label
+  const tagNames = () => (tagSummaries() ?? []).map((summary) => summary.name);
+  // A stored tag grouping whose name the account no longer uses (or a tag
   // list that failed to load) falls back to "By key".
   const effectiveGroup = () => {
     const group = groupBy();
-    if (!group.startsWith(LABEL_GROUP_PREFIX)) return group;
-    const summaries = labelSummaries();
-    if (summaries === undefined) return labelSummaries.loading ? group : 'agent';
+    if (!group.startsWith(TAG_GROUP_PREFIX)) return group;
+    const summaries = tagSummaries();
+    if (summaries === undefined) return tagSummaries.loading ? group : 'agent';
     if (summaries === null) return 'agent';
-    return labelNames().includes(group.slice(LABEL_GROUP_PREFIX.length)) ? group : 'agent';
+    return tagNames().includes(group.slice(TAG_GROUP_PREFIX.length)) ? group : 'agent';
   };
-  const groupLabelName = () => {
+  const groupTagName = () => {
     const group = effectiveGroup();
-    return group.startsWith(LABEL_GROUP_PREFIX) ? group.slice(LABEL_GROUP_PREFIX.length) : null;
+    return group.startsWith(TAG_GROUP_PREFIX) ? group.slice(TAG_GROUP_PREFIX.length) : null;
   };
+  /** True when the series are values (`v:` keys): a tag's or the keys' platforms. */
+  const groupsByValue = () => groupTagName() !== null || effectiveGroup() === PLATFORM_GROUP;
 
   // ── Chart view state ─────────────────────────────────────────────────
   const [chartView, setChartView] = createSignal<'requests' | 'selfheal' | 'tokens' | 'cost'>(
@@ -315,7 +324,7 @@ const GlobalOverview: Component = () => {
       }),
       async (p) => ({
         range: p.range,
-        data: (await getOverview(p.range, undefined, true, labelFilters())) as OverviewResponse,
+        data: (await getOverview(p.range, undefined, true, tagFilters())) as OverviewResponse,
       }),
     ),
   );
@@ -344,7 +353,7 @@ const GlobalOverview: Component = () => {
       }),
       async (p) => ({
         scope: p.scope,
-        data: ((await getRecentRequests(p.range, labelFilters())) as { items: MessageRow[] }).items,
+        data: ((await getRecentRequests(p.range, tagFilters())) as { items: MessageRow[] }).items,
       }),
     ),
   );
@@ -361,7 +370,7 @@ const GlobalOverview: Component = () => {
       }),
       async (p) => ({
         scope: p.scope,
-        data: (await getModelUsage(p.range, undefined, labelFilters())) as CostByModelRow[],
+        data: (await getModelUsage(p.range, undefined, tagFilters())) as CostByModelRow[],
       }),
     ),
   );
@@ -423,7 +432,7 @@ const GlobalOverview: Component = () => {
       () => ({ scope: autofixScope(), _ping: analyticsPing() }),
       async (p) => ({
         scope: p.scope,
-        data: await getAutofixStats(p.scope.range, undefined, labelFilters()),
+        data: await getAutofixStats(p.scope.range, undefined, tagFilters()),
       }),
     ),
   );
@@ -441,7 +450,7 @@ const GlobalOverview: Component = () => {
         filters: filtersKey(),
         _ping: analyticsPing(),
       }),
-      (p) => getAutofixTimeseries(p.range, 'disposition', undefined, false, labelFilters()),
+      (p) => getAutofixTimeseries(p.range, 'disposition', undefined, false, tagFilters()),
     ),
   );
   const selfHealedTs = () => {
@@ -469,7 +478,7 @@ const GlobalOverview: Component = () => {
         filters: filtersKey(),
         _ping: analyticsPing(),
       }),
-      (p) => getOverviewAgentUsage(p.range, labelFilters()) as Promise<UsageTSResult>,
+      (p) => getOverviewAgentUsage(p.range, tagFilters()) as Promise<UsageTSResult>,
     ),
   );
   const harnessUsageFor = (agentName: string) => {
@@ -492,7 +501,7 @@ const GlobalOverview: Component = () => {
         filters: filtersKey(),
         _ping: analyticsPing(),
       }),
-      (p) => getPerAgentReliability(p.range, labelFilters()),
+      (p) => getPerAgentReliability(p.range, tagFilters()),
     ),
   );
 
@@ -503,7 +512,7 @@ const GlobalOverview: Component = () => {
         filters: filtersKey(),
         _ping: analyticsPing(),
       }),
-      (p) => getPerProviderReliability(p.range, undefined, labelFilters()),
+      (p) => getPerProviderReliability(p.range, undefined, tagFilters()),
     ),
   );
 
@@ -514,7 +523,7 @@ const GlobalOverview: Component = () => {
         filters: filtersKey(),
         _ping: analyticsPing(),
       }),
-      (p) => getPerModelReliability(p.range, undefined, labelFilters()),
+      (p) => getPerModelReliability(p.range, undefined, tagFilters()),
     ),
   );
 
@@ -533,13 +542,16 @@ const GlobalOverview: Component = () => {
   type TSResult = { agents: string[]; timeseries: Array<Record<string, number | string>> };
   type UsageTSResult = { tokenUsage: TSResult; messageUsage: TSResult; costUsage: TSResult };
   const usageFetcher = (range: string, group: string): Promise<UsageTSResult> => {
-    const filters = labelFilters();
+    const filters = tagFilters();
     if (group === 'provider') {
       return getOverviewProviderUsage(range, filters) as Promise<UsageTSResult>;
     }
-    if (group.startsWith(LABEL_GROUP_PREFIX)) {
-      const name = group.slice(LABEL_GROUP_PREFIX.length);
-      return getOverviewAgentUsage(range, filters, `label.${name}`) as Promise<UsageTSResult>;
+    if (group.startsWith(TAG_GROUP_PREFIX)) {
+      const name = group.slice(TAG_GROUP_PREFIX.length);
+      return getOverviewAgentUsage(range, filters, `tag.${name}`) as Promise<UsageTSResult>;
+    }
+    if (group === PLATFORM_GROUP) {
+      return getOverviewAgentUsage(range, filters, PLATFORM_GROUP) as Promise<UsageTSResult>;
     }
     return getOverviewAgentUsage(range, filters) as Promise<UsageTSResult>;
   };
@@ -561,7 +573,10 @@ const GlobalOverview: Component = () => {
   // tooltip read like every other provider. Reactive to customProviderData,
   // so names fill in once that resource resolves.
   const displaySeriesName = (key: string) => {
-    if (key === NO_LABEL_SERIES_KEY) return labelSeriesDisplayName(key);
+    if (effectiveGroup() === PLATFORM_GROUP && isTagSeriesKey(key)) {
+      return platformSeriesDisplayName(key);
+    }
+    if (groupTagName() !== null && isTagSeriesKey(key)) return tagSeriesDisplayName(key);
     const name = key.startsWith('custom:')
       ? (providers()?.find((g) => g.provider === key)?.display_name ?? null)
       : null;
@@ -570,7 +585,7 @@ const GlobalOverview: Component = () => {
     return name && name !== 'hour' && name !== 'date' ? name : key;
   };
   const remapCustomSeries = (raw: TSResult | undefined): TSResult | undefined => {
-    if (!raw || !raw.agents.some((a) => a.startsWith('custom:') || a === NO_LABEL_SERIES_KEY)) {
+    if (!raw || !raw.agents.some((a) => a.startsWith('custom:') || isTagSeriesKey(a))) {
       return raw;
     }
     return {
@@ -626,9 +641,11 @@ const GlobalOverview: Component = () => {
     for (let i = 0; i < list.length; i++) {
       map[list[i]!] = AGENT_COLORS[i % AGENT_COLORS.length]!;
     }
-    if (groupLabelName() !== null && list.includes(labelSeriesDisplayName(NO_LABEL_SERIES_KEY))) {
-      map[labelSeriesDisplayName(NO_LABEL_SERIES_KEY)] = NO_LABEL_COLOR;
-    }
+    const noneName =
+      effectiveGroup() === PLATFORM_GROUP
+        ? platformSeriesDisplayName(NO_TAG_SERIES_KEY)
+        : tagSeriesDisplayName(NO_TAG_SERIES_KEY);
+    if (groupsByValue() && list.includes(noneName)) map[noneName] = NO_TAG_COLOR;
     return map;
   });
 
@@ -722,6 +739,18 @@ const GlobalOverview: Component = () => {
   const agentList = () => (agents() ?? []) as AgentRow[];
   const providerList = () => (providers() ?? []) as ProviderGroup[];
 
+  // The key column of Recent Requests shows the same icon as the Keys table.
+  const keyPlatforms = createMemo(
+    () =>
+      new Map(
+        agentList().map((a) => [
+          a.agent_name,
+          { platform: a.agent_platform ?? null, category: a.agent_category ?? null },
+        ]),
+      ),
+  );
+  const keyPlatformLookup = (name: string) => keyPlatforms().get(name);
+
   const sortedAgents = createMemo(() => {
     return [...agentList()].sort((a, b) => (b.total_tokens ?? 0) - (a.total_tokens ?? 0));
   });
@@ -767,10 +796,11 @@ const GlobalOverview: Component = () => {
         </div>
         <Show when={!hasNoAgents() || !hasNoProviders()}>
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end;">
-            <LabelFilter
-              options={labelFilterOptionsFrom(labelSummaries())}
-              labelFilters={labelFilters()}
-              onChange={setLabelFilters}
+            <TagFilter
+              options={tagFilterOptionsFrom(tagSummaries())}
+              platforms={platformsOfKeys(agents())}
+              tagFilters={tagFilters()}
+              onChange={setTagFilters}
             />
             <Select value={chartRange()} onChange={setChartRange} options={rangeOptions()} />
           </div>
@@ -800,7 +830,7 @@ const GlobalOverview: Component = () => {
             will appear here.
           </div>
           <button class="btn btn--primary btn--sm" onClick={() => setAddAgentOpen(true)}>
-            Connect a tool
+            Connect a platform
           </button>
         </div>
       </Show>
@@ -816,7 +846,7 @@ const GlobalOverview: Component = () => {
             You have no key yet.
           </div>
           <div style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); margin-bottom: 8px;">
-            Create a key, then point your tool at Manifest with its secret.
+            Create a key, then point your platform at Manifest with its secret.
           </div>
           <button class="btn btn--primary btn--sm" onClick={() => setAddAgentOpen(true)}>
             New key
@@ -842,7 +872,7 @@ const GlobalOverview: Component = () => {
             No providers connected
           </div>
           {/* A first-time account has its one default key: name it, so the
-              user sees where its secret and the Connect a tool block are. */}
+              user sees where its secret and the Connect a platform block are. */}
           <Show when={agentList().length === 1 ? agentList()[0] : undefined}>
             {(onlyKey) => (
               <div
@@ -850,7 +880,11 @@ const GlobalOverview: Component = () => {
                 data-testid="only-key"
               >
                 Your key{' '}
-                <A href={`/keys/${encodeURIComponent(onlyKey().agent_name)}`}>
+                {/* Same treatment as the dashboard's other inline links (Terms, Privacy Policy) */}
+                <A
+                  href={`/keys/${encodeURIComponent(onlyKey().agent_name)}`}
+                  style="color: hsl(var(--foreground)); font-weight: 600; text-decoration: underline;"
+                >
                   {onlyKey().display_name || onlyKey().agent_name}
                 </A>{' '}
                 is ready.
@@ -871,7 +905,7 @@ const GlobalOverview: Component = () => {
       </Show>
 
       <Show when={!hasNoAgents() && !hasNoProviders() && guard.problem() !== null}>
-        <LabelFilterProblem message={guard.problem()!} onClear={clearLabelFilters} />
+        <TagFilterProblem message={guard.problem()!} onClear={clearTagFilters} />
       </Show>
 
       {/* Dashboard content: hidden when fully empty */}
@@ -892,7 +926,11 @@ const GlobalOverview: Component = () => {
         }
       >
         {/* ── Autofix KPI cards ── */}
-        <AutofixKpiCards stats={autofixStats()} range={effectiveChartRange()} />
+        <AutofixKpiCards
+          stats={autofixStats()}
+          range={effectiveChartRange()}
+          filterQuery={tagFilterQuery(tagFilters())}
+        />
 
         {/* ── 2. Unified Chart Card ─────────────────────────────────── */}
         {(() => {
@@ -902,27 +940,46 @@ const GlobalOverview: Component = () => {
           // by provider or key. One stored groupBy, coerced per tab.
           const requestsGroup = () => {
             const group = effectiveGroup();
-            return group === 'agent' || group.startsWith(LABEL_GROUP_PREFIX) ? group : 'status';
+            return group === 'agent' ||
+              group === PLATFORM_GROUP ||
+              group.startsWith(TAG_GROUP_PREFIX)
+              ? group
+              : 'status';
           };
           const usageGroup = () => {
             const group = effectiveGroup();
-            return group === 'provider' || group.startsWith(LABEL_GROUP_PREFIX) ? group : 'agent';
+            return group === 'provider' ||
+              group === PLATFORM_GROUP ||
+              group.startsWith(TAG_GROUP_PREFIX)
+              ? group
+              : 'agent';
           };
-          const labelGroupButtons = () => (
-            <For each={labelNames()}>
-              {(name) => (
-                <button
-                  class="chart-card__filter-btn"
-                  classList={{
-                    'chart-card__filter-btn--active':
-                      effectiveGroup() === `${LABEL_GROUP_PREFIX}${name}`,
-                  }}
-                  onClick={() => setGroupBy(`${LABEL_GROUP_PREFIX}${name}`)}
-                >
-                  By {name}
-                </button>
-              )}
-            </For>
+          const tagGroupButtons = () => (
+            <>
+              <button
+                class="chart-card__filter-btn"
+                classList={{
+                  'chart-card__filter-btn--active': effectiveGroup() === PLATFORM_GROUP,
+                }}
+                onClick={() => setGroupBy(PLATFORM_GROUP)}
+              >
+                By platform
+              </button>
+              <For each={tagNames()}>
+                {(name) => (
+                  <button
+                    class="chart-card__filter-btn"
+                    classList={{
+                      'chart-card__filter-btn--active':
+                        effectiveGroup() === `${TAG_GROUP_PREFIX}${name}`,
+                    }}
+                    onClick={() => setGroupBy(`${TAG_GROUP_PREFIX}${name}`)}
+                  >
+                    By {name}
+                  </button>
+                )}
+              </For>
+            </>
           );
           return (
             <UnifiedChartCard
@@ -977,7 +1034,7 @@ const GlobalOverview: Component = () => {
                     >
                       By key
                     </button>
-                    {labelGroupButtons()}
+                    {tagGroupButtons()}
                   </Show>
                   <Show when={chartView() !== 'requests'}>
                     <button
@@ -996,17 +1053,19 @@ const GlobalOverview: Component = () => {
                     >
                       By key
                     </button>
-                    {labelGroupButtons()}
+                    {tagGroupButtons()}
                   </Show>
                   <Show when={chartView() !== 'requests' || requestsGroup() !== 'status'}>
                     <div style="min-width: 140px;">
                       <FilterSelect
                         noun={
-                          groupLabelName() !== null
-                            ? 'values'
-                            : effectiveGroup() === 'provider'
-                              ? 'providers'
-                              : 'keys'
+                          effectiveGroup() === PLATFORM_GROUP
+                            ? 'platforms'
+                            : groupTagName() !== null
+                              ? 'values'
+                              : effectiveGroup() === 'provider'
+                                ? 'providers'
+                                : 'keys'
                         }
                         items={allAgents()}
                         selected={effectiveSelected()}
@@ -1035,7 +1094,10 @@ const GlobalOverview: Component = () => {
             style="display: flex; justify-content: space-between; align-items: center;"
           >
             Recent Requests
-            <A href="/messages" class="view-more-link">
+            <A
+              href={`/messages?range=${effectiveChartRange()}${tagFilterQuery(tagFilters())}`}
+              class="view-more-link"
+            >
               View more
             </A>
           </div>
@@ -1056,6 +1118,7 @@ const GlobalOverview: Component = () => {
                       items={items()}
                       columns={cols()}
                       customProviderName={() => undefined}
+                      agentPlatformLookup={keyPlatformLookup}
                       expandable
                       onRowSelect={(id) => navigate(`/messages?request=${id}`)}
                     />
@@ -1342,7 +1405,7 @@ const GlobalOverview: Component = () => {
                                   return (
                                     <a
                                       class="count-link"
-                                      href={`/messages?connections=${encodeURIComponent(connection.id)}&range=${effectiveChartRange()}&attempts=has_failed`}
+                                      href={`/messages?connections=${encodeURIComponent(connection.id)}&range=${effectiveChartRange()}&attempts=has_failed${tagFilterQuery(tagFilters())}`}
                                       title="View the requests holding these failed attempts"
                                       onClick={(e) => {
                                         // The row navigates to the connection; this cell
@@ -1350,7 +1413,7 @@ const GlobalOverview: Component = () => {
                                         e.preventDefault();
                                         e.stopPropagation();
                                         navigate(
-                                          `/messages?connections=${encodeURIComponent(connection.id)}&range=${effectiveChartRange()}&attempts=has_failed`,
+                                          `/messages?connections=${encodeURIComponent(connection.id)}&range=${effectiveChartRange()}&attempts=has_failed${tagFilterQuery(tagFilters())}`,
                                         );
                                       }}
                                     >
@@ -1395,7 +1458,7 @@ const GlobalOverview: Component = () => {
               <thead>
                 <tr>
                   <th>Key</th>
-                  <th>Labels</th>
+                  <th>Tags</th>
                   <th>Usage</th>
                   <th class="rel-col">
                     Total requests
@@ -1411,12 +1474,12 @@ const GlobalOverview: Component = () => {
               <tbody>
                 <For each={sortedAgents()}>
                   {(agent) => {
-                    const icon = platformIcon(agent.agent_platform, agent.agent_category);
+                    const icon = keyIcon(agent.agent_platform, agent.agent_category);
                     return (
                       <tr
                         style="cursor: pointer;"
                         onClick={(event) => {
-                          // A label chip in the row opens its label page instead.
+                          // A tag chip in the row opens its tag page instead.
                           if ((event.target as HTMLElement).closest('a')) return;
                           navigate(`/keys/${encodeURIComponent(agent.agent_name)}`);
                         }}
@@ -1438,19 +1501,20 @@ const GlobalOverview: Component = () => {
                             </span>
                           </div>
                         </td>
-                        <td class="workspace-table__labels">
-                          <LabelChips labels={agent.labels} />
+                        <td class="workspace-table__tags">
+                          <TagChips tags={agent.tags} />
                         </td>
                         <td>
                           {(() => {
                             const usage = () => harnessUsageFor(agent.agent_name);
                             return (
                               <div style="display: flex; align-items: center; gap: 8px;">
-                                <Show when={(usage()?.spark ?? []).length > 0}>
-                                  <span style="flex-shrink: 0;">
+                                {/* A fixed slot, so "0 tokens" lines up with the keys that have a sparkline */}
+                                <span style="flex-shrink: 0; width: 60px; height: 24px;">
+                                  <Show when={(usage()?.spark ?? []).length > 0}>
                                     <Sparkline data={usage()!.spark} width={60} height={24} />
-                                  </span>
-                                </Show>
+                                  </Show>
+                                </span>
                                 <span style="font-variant-numeric: tabular-nums;">
                                   {formatNumber(usage()?.total ?? 0)} tokens
                                 </span>
@@ -1463,7 +1527,9 @@ const GlobalOverview: Component = () => {
                             const rel = agentReliability()?.find(
                               (r) => r.agent_name === agent.agent_name,
                             );
-                            const link = `/messages?agent=${encodeURIComponent(agent.agent_name)}&range=${effectiveChartRange()}`;
+                            const link = `/messages?agent=${encodeURIComponent(agent.agent_name)}&range=${effectiveChartRange()}${tagFilterQuery(tagFilters())}`;
+                            // No request: a plain dash like the other columns, not a link to an empty list.
+                            if (!rel?.requests) return '—';
                             return (
                               <a
                                 class="count-link"
@@ -1490,7 +1556,7 @@ const GlobalOverview: Component = () => {
                                   {(() => {
                                     // Recovered = successful requests holding a
                                     // recovery attempt (autofix or fallback).
-                                    const link = `/messages?agent=${encodeURIComponent(agent.agent_name)}&range=${effectiveChartRange()}&status=ok&trigger=autofix,fallback`;
+                                    const link = `/messages?agent=${encodeURIComponent(agent.agent_name)}&range=${effectiveChartRange()}&status=ok&trigger=autofix,fallback${tagFilterQuery(tagFilters())}`;
                                     return (
                                       <a
                                         class="count-link"

@@ -92,6 +92,16 @@ describe('core api helpers', () => {
       expect(url).not.toContain('cursor=');
     });
 
+    it('repeats the key for each value of a list param', async () => {
+      const fetchMock = vi.fn().mockResolvedValue(makeResponse({ body: {} }));
+      vi.stubGlobal('fetch', fetchMock);
+
+      await fetchJson('/messages', { 'tag.team': ['growth', 'data'], range: '' });
+      const url = fetchMock.mock.calls[0][0] as string;
+      expect(url).toContain('tag.team=growth&tag.team=data');
+      expect(url).not.toContain('range=');
+    });
+
     it('redirects to /login on a session-expiry 401 (empty body)', async () => {
       const fetchMock = vi
         .fn()
@@ -159,7 +169,7 @@ describe('core api helpers', () => {
 
     it('throws an ApiError that keeps the status and the API sentence (LEAD-D15)', async () => {
       const body = {
-        message: ['label filters: The label name "Team" has uppercase letters, use lowercase.'],
+        message: ['tag filters: The tag name "Team" has uppercase letters, use lowercase.'],
         error: 'Bad Request',
         statusCode: 400,
       };
@@ -175,7 +185,9 @@ describe('core api helpers', () => {
     });
 
     it('reads a string message, or falls back to the raw body', () => {
-      expect(new ApiError(400, JSON.stringify({ message: 'Bad range.' })).detail).toBe('Bad range.');
+      expect(new ApiError(400, JSON.stringify({ message: 'Bad range.' })).detail).toBe(
+        'Bad range.',
+      );
       expect(new ApiError(400, JSON.stringify({ message: ['A.', 'B.'] })).detail).toBe('A. B.');
       expect(new ApiError(400, JSON.stringify({ other: 1 })).detail).toBe('{"other":1}');
       expect(new ApiError(400, 'plain text').detail).toBe('plain text');

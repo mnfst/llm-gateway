@@ -6,6 +6,8 @@ let mockAgentName = 'test-agent';
 let mockSearchParams: Record<string, string | undefined> = {};
 let mockSearchAgentAccessor: (() => string | undefined) | null = null;
 let mockSearchModelAccessor: (() => string | undefined) | null = null;
+// Read by the other search getters, so bumping it re-runs the page's URL effects.
+let mockSearchTick: (() => number) | null = null;
 const mockSetSearchParams = vi.fn();
 const mockNavigate = vi.fn();
 const pingBox = vi.hoisted(() => ({ read: (): number => 0, set: (_value: number) => {} }));
@@ -17,20 +19,33 @@ vi.mock('@solidjs/router', () => ({
         return mockSearchAgentAccessor ? mockSearchAgentAccessor() : mockSearchParams.agent;
       },
       get status() {
+        mockSearchTick?.();
         return mockSearchParams.status;
+      },
+      get trigger() {
+        return mockSearchParams.trigger;
+      },
+      get provider() {
+        return mockSearchParams.provider;
+      },
+      get connections() {
+        return mockSearchParams.connections;
       },
       get request() {
         return mockSearchParams.request;
       },
       get range() {
+        mockSearchTick?.();
         return mockSearchParams.range;
       },
       get model() {
         return mockSearchModelAccessor ? mockSearchModelAccessor() : mockSearchParams.model;
       },
-      // The label filters (label.<name>=<value>) the URL carries.
+      // The tag and platform filters (tag.<name>=<value>, platform=<id>) the URL carries.
       ...Object.fromEntries(
-        Object.entries(mockSearchParams).filter(([key]) => key.startsWith('label.')),
+        Object.entries(mockSearchParams).filter(
+          ([key]) => key.startsWith('tag.') || key === 'platform',
+        ),
       ),
     },
     mockSetSearchParams,
@@ -208,8 +223,15 @@ vi.mock('../../src/components/InfoTooltip.jsx', () => ({
 }));
 
 vi.mock('../../src/components/RequestDrawer.jsx', () => ({
-  default: (props: { messageId: string | null }) => (
-    <div data-testid="request-drawer" data-message-id={props.messageId ?? ''} />
+  default: (props: {
+    messageId: string | null;
+    onClose: () => void;
+    onOpenMessage: (id: string) => void;
+  }) => (
+    <div class="drawer" data-testid="request-drawer" data-message-id={props.messageId ?? ''}>
+      <button data-testid="drawer-close" onClick={() => props.onClose()} />
+      <button data-testid="drawer-open-sibling" onClick={() => props.onOpenMessage('sibling-1')} />
+    </div>
   ),
 }));
 
@@ -235,7 +257,7 @@ vi.mock('../../src/components/Pagination.jsx', () => ({
   default: (props: any) => {
     const total = props.totalItems();
     return total > props.pageSize ? (
-      <div data-testid="pagination">
+      <div data-testid="pagination" data-loading={String(props.isLoading())}>
         <button
           data-testid="pagination-prev"
           onClick={props.onPrevious}
@@ -315,6 +337,7 @@ describe('MessageLog', () => {
     mockSearchParams = {};
     mockSearchAgentAccessor = null;
     mockSearchModelAccessor = null;
+    mockSearchTick = null;
     mockGetAgents.mockResolvedValue({
       agents: [{ agent_name: 'agent-alpha' }, { agent_name: 'agent-beta' }],
     });
@@ -329,10 +352,30 @@ describe('MessageLog', () => {
     resetPlanStore({ enabled: false, plan: 'free' });
   });
 
-  it('renders Requests heading', () => {
+  it("leaves the heading to the key's Requests tab when scoped to a key", () => {
     mockGetMessages.mockResolvedValue(messagesData);
     render(() => <MessageLog />);
-    expect(screen.getByText('Requests')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Requests' })).toBeNull();
+    expect(screen.getByText(/Full log of requests from your app/)).toBeDefined();
+  });
+
+  it("shows the Tags column but no Key column on a key's Requests tab", async () => {
+    mockGetMessages.mockResolvedValue(messagesData);
+    const { container } = render(() => <MessageLog />);
+    const headers = () =>
+      Array.from(container.querySelectorAll('th')).map((th) => th.textContent?.trim());
+    // The loading skeleton has its own header row; wait for the real table.
+    await vi.waitFor(() => expect(headers()).toContain('Tags'));
+    expect(headers()).not.toContain('Key');
+  });
+
+  it('shows the Requests heading on the global log', () => {
+    const previous = mockAgentName;
+    mockAgentName = '';
+    mockGetMessages.mockResolvedValue(messagesData);
+    render(() => <MessageLog />);
+    expect(screen.getByRole('heading', { name: 'Requests' })).toBeDefined();
+    mockAgentName = previous;
   });
 
   it('renders breadcrumb subtitle', () => {
@@ -1077,7 +1120,7 @@ describe('MessageLog', () => {
     });
   });
 
-  it("links Connect a tool to the key's page, where the block lives", async () => {
+  it("links Connect a platform to the key's page, where the block lives", async () => {
     mockGetMessages.mockResolvedValue({
       items: [],
       next_cursor: null,
@@ -1086,12 +1129,12 @@ describe('MessageLog', () => {
     });
     const { container } = render(() => <MessageLog />);
     await vi.waitFor(() => {
-      expect(container.textContent).toContain('Connect a tool');
+      expect(container.textContent).toContain('Connect a platform');
       expect(container.textContent).not.toContain('Enable routing');
       expect(container.textContent).not.toContain('Connect provider');
     });
     const links = Array.from(container.querySelectorAll('a')).filter(
-      (a) => a.textContent === 'Connect a tool',
+      (a) => a.textContent === 'Connect a platform',
     );
     expect(links.length).toBe(2);
     for (const link of links) expect(link.getAttribute('href')).toBe('/keys/test-agent');
@@ -1314,7 +1357,7 @@ describe('MessageLog', () => {
     mockGetMessages.mockResolvedValue(messagesData);
     render(() => <MessageLog />);
     // Meta is mocked as null, just ensure it renders without error
-    expect(screen.getByText('Requests')).toBeDefined();
+    expect(screen.getByText(/Full log of requests from your app/)).toBeDefined();
   });
 
   it('renders routing tier badge when present', async () => {
@@ -1458,6 +1501,28 @@ describe('MessageLog', () => {
       expect(tierSelect.textContent).toContain('All tiers');
       expect(tierSelect.textContent).toContain('Playground');
       expect(tierSelect.textContent).toContain('Simple');
+    });
+
+    it('lists only the tiers the requests carry, retired complexity tiers last', async () => {
+      mockGetMessages.mockResolvedValue(messagesData);
+      mockGetMessageFilterOptions.mockResolvedValue({
+        providers: ['anthropic'],
+        tiers: ['default', 'simple'],
+        header_tiers: [{ name: 'Premium', ids: ['ht-premium'] }],
+      });
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() => {
+        expect(selectWithOption(container, 'All tiers').textContent).toContain('Premium');
+      });
+      const options = Array.from(
+        selectWithOption(container, 'All tiers').querySelectorAll('option'),
+      ).map((o) => o.textContent);
+      // A new account no longer sees complexity tiers it can never match.
+      expect(options).not.toContain('Reasoning');
+      expect(options).not.toContain('Playground');
+      // Old requests keep their tier, listed after the custom tiers.
+      expect(options.indexOf('Default')).toBeLessThan(options.indexOf('Premium'));
+      expect(options.indexOf('Premium')).toBeLessThan(options.indexOf('Simple'));
     });
 
     it('adds active task-specific categories and defined custom tiers to the tier options', async () => {
@@ -1656,6 +1721,30 @@ describe('MessageLog', () => {
         const lastCall = mockGetMessages.mock.calls.at(-1)![0] as Record<string, string>;
         expect(lastCall.agent_name).toBe('test-agent');
       });
+    });
+
+    it('keeps the route key when ?agent= changes on a key tab (browser Back)', async () => {
+      // mockAgentName is "test-agent" from beforeEach
+      const [searchAgent, setSearchAgent] = createSignal<string | undefined>();
+      mockSearchAgentAccessor = searchAgent;
+      mockGetMessages.mockResolvedValue({
+        items: [],
+        next_cursor: null,
+        total_count: 0,
+        providers: [],
+      });
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() => expect(container.textContent).toContain('No requests yet'));
+
+      setSearchAgent('agent-beta');
+      await Promise.resolve();
+      // The stray ?agent= is no filter here: still the empty state of the key,
+      // and every call stays on the route key.
+      expect(container.textContent).toContain('No requests yet');
+      expect(container.textContent).not.toContain('No requests match your filters');
+      for (const call of mockGetMessages.mock.calls) {
+        expect((call[0] as Record<string, string>).agent_name).toBe('test-agent');
+      }
     });
 
     it('does NOT render agent filter dropdown in agent-scoped mode', async () => {
@@ -2121,8 +2210,8 @@ describe('MessageLog', () => {
         const link = container.querySelector('a[href="/keys"]') as HTMLAnchorElement;
         expect(link).not.toBeNull();
         expect(link.textContent).toContain('Go to Keys');
-        // No "Connect a tool" button in global mode
-        expect(container.textContent).not.toContain('Connect a tool');
+        // No "Connect a platform" button in global mode
+        expect(container.textContent).not.toContain('Connect a platform');
       });
     });
 
@@ -2159,15 +2248,166 @@ describe('MessageLog', () => {
     });
   });
 
-  describe('label filter', () => {
-    it('sends the label filters of the URL to the log and its filter options', async () => {
-      mockSearchParams = { 'label.project': 'mobile-app' };
+  describe('URL parameters and the request drawer', () => {
+    it('names a connection of a custom provider by the label the filter options ship', async () => {
+      mockAgentName = '';
+      mockGetProviderConnections.mockResolvedValueOnce({
+        providers: [
+          {
+            provider: 'custom:xyz',
+            auth_type: 'api_key',
+            display_name: null,
+            connection_count: 1,
+            total_models: 0,
+            connections: [{ id: 'conn-xyz', label: 'Default', is_active: true }],
+          },
+          {
+            provider: 'custom:unlabelled',
+            auth_type: 'api_key',
+            display_name: null,
+            connection_count: 1,
+            total_models: 0,
+            connections: [{ id: 'conn-unlabelled', label: 'Main', is_active: true }],
+          },
+        ],
+      });
+      mockGetMessageFilterOptions.mockResolvedValue({
+        providers: ['custom:xyz'],
+        provider_labels: { 'custom:xyz': 'Groq Mirror' },
+      });
+      mockGetMessages.mockResolvedValue(messagesData);
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(connectionMultiselect(container)?.textContent).toContain('Groq Mirror · Default'),
+      );
+      expect(connectionMultiselect(container)?.textContent).toContain('custom:unlabelled · Main');
+    });
+
+    it('still lists requests when the connection list fails to load', async () => {
+      mockGetProviderConnections.mockRejectedValueOnce(new Error('down'));
+      mockSearchParams = { provider: 'openai' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+      await vi.waitFor(() => expect(mockGetMessages).toHaveBeenCalled());
+      // No connection list: the legacy ?provider= link waits, nothing is rewritten.
+      expect(mockSetSearchParams).not.toHaveBeenCalledWith(
+        expect.objectContaining({ provider: undefined }),
+        expect.anything(),
+      );
+    });
+
+    it('keeps only the known recovery kinds of ?trigger=', async () => {
+      mockSearchParams = { trigger: 'autofix,bogus' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(mockGetMessages).toHaveBeenCalledWith(
+          expect.objectContaining({ trigger: 'autofix' }),
+        ),
+      );
+    });
+
+    it('turns a legacy ?provider= link into the connections of that provider', async () => {
+      mockSearchParams = { provider: 'openai' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(mockSetSearchParams).toHaveBeenCalledWith(
+          { provider: undefined, connections: 'conn-openai-1' },
+          { replace: true },
+        ),
+      );
+    });
+
+    it('drops a legacy ?provider= link that matches no connection', async () => {
+      mockSearchParams = { provider: 'mistral' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(mockSetSearchParams).toHaveBeenCalledWith(
+          { provider: undefined, connections: undefined },
+          { replace: true },
+        ),
+      );
+    });
+
+    it('follows a later change of ?range= and ?status=', async () => {
+      const [tick, setTick] = createSignal(0);
+      mockSearchTick = tick;
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+      await vi.waitFor(() => expect(mockGetMessages).toHaveBeenCalled());
+
+      mockSearchParams = { range: '24h', status: 'failed' };
+      setTick(1);
+      await vi.waitFor(() =>
+        expect(mockGetMessages).toHaveBeenCalledWith(
+          expect.objectContaining({ range: '24h', status: 'failed' }),
+        ),
+      );
+    });
+
+    it('opens ?request= in the drawer, closes it and clears the parameter', async () => {
+      mockSearchParams = { request: 'req-1' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+      const drawer = screen.getByTestId('request-drawer');
+      expect(drawer.getAttribute('data-message-id')).toBe('req-1');
+      fireEvent.click(screen.getByTestId('drawer-close'));
+      expect(drawer.getAttribute('data-message-id')).toBe('');
+      expect(mockSetSearchParams).toHaveBeenCalledWith({ request: undefined });
+    });
+
+    it('opens a sibling request in the drawer after closing the current one', async () => {
+      vi.useFakeTimers();
+      try {
+        mockSearchParams = { request: 'req-1' };
+        mockGetMessages.mockResolvedValue(messagesData);
+        render(() => <MessageLog />);
+        const drawer = screen.getByTestId('request-drawer');
+        fireEvent.click(screen.getByTestId('drawer-open-sibling'));
+        expect(drawer.getAttribute('data-message-id')).toBe('');
+        vi.advanceTimersByTime(100);
+        expect(drawer.getAttribute('data-message-id')).toBe('sibling-1');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('closes the drawer on a page click outside it and outside the rows', async () => {
+      mockSearchParams = { request: 'req-1' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      const { container } = render(() => <MessageLog />);
+      const drawer = screen.getByTestId('request-drawer');
+      // Inside the drawer: stays open.
+      fireEvent.click(drawer);
+      expect(drawer.getAttribute('data-message-id')).toBe('req-1');
+      // On a request row: the row decides.
+      await vi.waitFor(() => expect(container.querySelector('.msg-row--clickable')).not.toBeNull());
+      const row = container.querySelector('.msg-row--clickable')!;
+      const cell = row.querySelector('td') ?? row;
+      const before = mockSetSearchParams.mock.calls.length;
+      cell.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(mockSetSearchParams.mock.calls.slice(before)).not.toContainEqual([
+        { request: undefined },
+      ]);
+      // Anywhere else on the page: closes.
+      fireEvent.click(container.firstElementChild!);
+      expect(drawer.getAttribute('data-message-id')).toBe('');
+      // A second click with no drawer open does nothing.
+      fireEvent.click(container.firstElementChild!);
+    });
+  });
+
+  describe('tag filter', () => {
+    it('sends the tag filters of the URL to the log and its filter options', async () => {
+      mockSearchParams = { 'tag.project': 'mobile-app' };
       mockGetMessages.mockResolvedValue(messagesData);
       render(() => <MessageLog />);
 
       await vi.waitFor(() => {
         expect(mockGetMessages).toHaveBeenCalledWith(
-          expect.objectContaining({ 'label.project': 'mobile-app' }),
+          expect.objectContaining({ 'tag.project': 'mobile-app' }),
         );
       });
       expect(mockGetMessageFilterOptions).toHaveBeenCalledWith(expect.any(Object), {
@@ -2176,13 +2416,52 @@ describe('MessageLog', () => {
       await vi.waitFor(() => expect(screen.getByText('project: mobile-app')).toBeDefined());
     });
 
+    it("offers the keys' platforms in the tag filter and sends a platform filter", async () => {
+      mockAgentName = '';
+      mockGetAgents.mockResolvedValue({
+        agents: [
+          { agent_name: 'agent-alpha', agent_platform: 'hermes' },
+          { agent_name: 'agent-beta', agent_platform: 'openclaw' },
+          { agent_name: 'agent-gamma' },
+        ],
+      });
+      mockSearchParams = { platform: 'openclaw' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+
+      await vi.waitFor(() =>
+        expect(mockGetMessages).toHaveBeenCalledWith(
+          expect.objectContaining({ platform: 'openclaw' }),
+        ),
+      );
+      fireEvent.click(
+        await vi.waitFor(() => screen.getByRole('button', { name: /Filter by tags/ })),
+      );
+      await vi.waitFor(() =>
+        expect(screen.getByRole('option', { name: 'Hermes Agent' })).toBeDefined(),
+      );
+      const values = screen
+        .getByRole('listbox', { name: 'Platform values' })
+        .querySelectorAll('.tag-filter__value-text');
+      expect([...values].map((v) => v.textContent)).toEqual([
+        'Any Platform',
+        'OpenClaw',
+        'Hermes Agent',
+      ]);
+      fireEvent.click(screen.getByRole('option', { name: 'Hermes Agent' }));
+      expect(mockSetSearchParams).toHaveBeenCalledWith(
+        { platform: ['openclaw', 'hermes'] },
+        { replace: true },
+      );
+    });
+
     it.each([
-      ['an uppercase name', { 'label.Team': 'x' }, 'uppercase'],
-      ['an empty value', { 'label.team': '' }, 'team'],
+      ['an uppercase name', { 'tag.Team': 'x' }, 'uppercase'],
+      ['an empty value', { 'tag.team': '' }, 'team'],
       [
         '21 pairs',
-        Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`label.name${i}`, 'v'])),
-        'at most 20 labels, and this one holds 21',
+        Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`tag.name${i}`, 'v'])),
+        'at most 20 tags, and this one holds 21',
       ],
     ])(
       'makes no call on %s in the URL and says why (LEAD-D15)',
@@ -2195,7 +2474,7 @@ describe('MessageLog', () => {
         expect(mockGetMessages).not.toHaveBeenCalled();
         expect(mockGetMessageCount).not.toHaveBeenCalled();
         expect(mockGetMessageFilterOptions).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByText('Clear label filters'));
+        fireEvent.click(screen.getByText('Clear tag filters'));
         expect(mockSetSearchParams).toHaveBeenCalledWith(
           Object.fromEntries(Object.keys(params).map((key) => [key, undefined])),
           { replace: true },
@@ -2206,65 +2485,55 @@ describe('MessageLog', () => {
 
     it('shows the sentence of a 400 answer instead of a skeleton (LEAD-D15)', async () => {
       mockGetMessages.mockRejectedValue(
-        new ApiError(400, JSON.stringify({ message: ['label filters: Too many labels.'] })),
+        new ApiError(400, JSON.stringify({ message: ['tag filters: Too many tags.'] })),
       );
       const { container } = render(() => <MessageLog />);
 
       const alert = await vi.waitFor(() => screen.getByRole('alert'));
-      expect(alert.textContent).toContain('label filters: Too many labels.');
+      expect(alert.textContent).toContain('tag filters: Too many tags.');
       expect(container.querySelector('.skeleton')).toBeNull();
     });
 
-    it('adds a filter from the label names and values seen in range', async () => {
+    it('adds a filter from the tag names and values seen in range', async () => {
       mockGetMessageFilterOptions.mockResolvedValue({
         providers: [],
-        labels: [{ name: 'project', values: ['mobile-app', 'website'] }],
+        tags: [{ name: 'project', values: ['mobile-app', 'website'] }],
       });
       mockGetMessages.mockResolvedValue(messagesData);
-      const { container } = render(() => <MessageLog />);
+      render(() => <MessageLog />);
 
-      const nameSelect = await vi.waitFor(() => {
-        const select = container.querySelector('[data-testid="label-filter"] select');
-        expect(select).not.toBeNull();
-        return select as HTMLSelectElement;
-      });
-      fireEvent.change(nameSelect, { target: { value: 'project' } });
-      const valueSelect = await vi.waitFor(() => {
-        const selects = container.querySelectorAll('[data-testid="label-filter"] select');
-        expect(selects.length).toBe(2);
-        return selects[1] as HTMLSelectElement;
-      });
-      fireEvent.change(valueSelect, { target: { value: 'website' } });
+      fireEvent.click(await screen.findByRole('button', { name: /Filter by tags/ }));
+      fireEvent.click(await screen.findByRole('option', { name: 'website' }));
       expect(mockSetSearchParams).toHaveBeenCalledWith(
-        { 'label.project': 'website' },
+        { 'tag.project': 'website' },
         { replace: true },
       );
     });
 
-    it('clears the label filters with the other filters', async () => {
-      mockSearchParams = { 'label.project': 'mobile-app' };
+    it('clears the tag filters with the other filters', async () => {
+      mockSearchParams = { 'tag.project': 'mobile-app' };
       mockGetMessages.mockResolvedValue({ ...messagesData, items: [], total_count: 0 });
       render(() => <MessageLog />);
 
       const clear = await vi.waitFor(() => screen.getByText('Clear filters'));
       fireEvent.click(clear);
       expect(mockSetSearchParams).toHaveBeenCalledWith(
-        { 'label.project': undefined },
+        { 'tag.project': undefined },
         { replace: true },
       );
     });
 
-    it('shows a Labels column after the Key column in the global view', async () => {
+    it('shows a Tags column after the Key column in the global view', async () => {
       mockAgentName = '';
       mockGetMessages.mockResolvedValue({
         ...messagesData,
-        items: [{ ...messagesData.items[0], labels: { team: 'growth', project: 'website' } }],
+        items: [{ ...messagesData.items[0], tags: { team: 'growth', project: 'website' } }],
       });
       const { container } = render(() => <MessageLog />);
 
       await vi.waitFor(() => expect(container.textContent).toContain('project: website'));
       const headers = [...container.querySelectorAll('th')].map((th) => th.textContent);
-      expect(headers.indexOf('Labels')).toBe(headers.indexOf('Key') + 1);
+      expect(headers.indexOf('Tags')).toBe(headers.indexOf('Key') + 1);
     });
   });
 });

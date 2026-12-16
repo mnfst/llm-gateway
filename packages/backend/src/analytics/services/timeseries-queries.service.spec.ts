@@ -792,8 +792,7 @@ describe('TimeseriesQueriesService', () => {
             display_name: 'Bot One',
             agent_category: 'code',
             agent_platform: 'codex',
-            labels: { team: 'growth' },
-            allowed_labels: { project: ['demo'] },
+            tags: { team: 'growth' },
             created_at: '2026-01-01',
           },
         ]),
@@ -841,8 +840,7 @@ describe('TimeseriesQueriesService', () => {
           display_name: 'Bot One',
           agent_category: 'code',
           agent_platform: 'codex',
-          labels: { team: 'growth' },
-          allowed_labels: { project: ['demo'] },
+          tags: { team: 'growth' },
           message_count: 5,
           last_active: '2026-09-21T10:00:00.000Z',
           total_cost: 1.5,
@@ -914,8 +912,7 @@ describe('TimeseriesQueriesService', () => {
           display_name: 'Bot One',
           agent_category: null,
           agent_platform: null,
-          labels: {},
-          allowed_labels: {},
+          tags: {},
           message_count: 0,
           last_active: lastActive.toISOString(),
           total_cost: 0,
@@ -927,8 +924,7 @@ describe('TimeseriesQueriesService', () => {
           display_name: 'bot-2',
           agent_category: null,
           agent_platform: null,
-          labels: {},
-          allowed_labels: {},
+          tags: {},
           message_count: 0,
           last_active: '',
           total_cost: 0,
@@ -967,8 +963,7 @@ describe('TimeseriesQueriesService', () => {
       expect(result).toHaveLength(1);
       expect(result[0].agent_name).toBe('bot-1');
       expect(result[0].display_name).toBe('Bot One');
-      expect(result[0].labels).toEqual({});
-      expect(result[0].allowed_labels).toEqual({});
+      expect(result[0].tags).toEqual({});
       expect(result[0].sparkline).toEqual([100, 200]);
       expect(result[0].total_cost).toBe(5.0);
       expect(result[0].total_tokens).toBe(1000);
@@ -1340,15 +1335,15 @@ describe('TimeseriesQueriesService', () => {
       expect(mockTurnQb.andWhere.mock.calls.some((c) => c[0] === labelClause)).toBe(false);
     });
 
-    const labelPairClause = "(at.labels @> :lf_0::jsonb AND at.labels <> '{}'::jsonb)";
-    const seriesExpr = "COALESCE(at.labels ->> :group_label, '__none__')";
+    const tagPairClause = "(at.tags @> :lf_0::jsonb AND at.tags <> '{}'::jsonb)";
+    const seriesExpr = "COALESCE('v:' || (at.tags ->> :group_tag), '__none__')";
 
-    it('groups each per-key chart by a label value, with __none__ for the rest (S4)', async () => {
+    it('groups each per-key chart by a tag value, with __none__ for the rest (S4)', async () => {
       mockGetRawMany.mockResolvedValue([
         { hour: '01', series_key: 'growth', tokens: 4, messages: 2, cost: 0.5 },
         { hour: '01', series_key: '__none__', tokens: 1, messages: 1, cost: 0.25 },
       ]);
-      const options = { labelFilters: { project: 'website' }, groupLabel: 'team' };
+      const options = { tagFilters: { project: 'website' }, groupTag: 'team' };
       const tokens = await service.getPerAgentTimeseries(
         '24h',
         't1',
@@ -1384,15 +1379,41 @@ describe('TimeseriesQueriesService', () => {
       expect(messages.timeseries).toEqual([{ hour: '01', growth: 2, __none__: 1 }]);
       expect(cost.timeseries).toEqual([{ hour: '01', growth: 0.5, __none__: 0.25 }]);
       expect(mockTurnQb.addSelect).toHaveBeenCalledWith(seriesExpr, 'series_key');
-      expect(mockTurnQb.setParameter).toHaveBeenCalledWith('group_label', 'team');
+      expect(mockTurnQb.setParameter).toHaveBeenCalledWith('group_tag', 'team');
       expect(mockTurnQb.addGroupBy).toHaveBeenCalledWith('series_key');
       expect(mockTurnQb.addGroupBy).not.toHaveBeenCalledWith('at.agent_name');
-      const pairCalls = mockTurnQb.andWhere.mock.calls.filter((c) => c[0] === labelPairClause);
+      const pairCalls = mockTurnQb.andWhere.mock.calls.filter((c) => c[0] === tagPairClause);
       expect(pairCalls).toHaveLength(3);
       for (const call of pairCalls) expect(call[1]).toEqual({ lf_0: '{"project":"website"}' });
     });
 
-    it('groups the request-level key series by a label and filters both sources', async () => {
+    it('groups a per-key chart by the keys platform and filters on a platform', async () => {
+      mockGetRawMany.mockResolvedValue([
+        { hour: '01', series_key: 'v:openclaw', tokens: 4, messages: 2, cost: 0.5 },
+      ]);
+      const tokens = await service.getPerAgentTimeseries(
+        '24h',
+        't1',
+        true,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { tagFilters: { '@platform': ['openclaw', 'hermes'] }, groupTag: '@platform' },
+      );
+      expect(tokens.timeseries).toEqual([{ hour: '01', 'v:openclaw': 4 }]);
+      expect(mockTurnQb.addSelect).toHaveBeenCalledWith(
+        "COALESCE('v:' || (SELECT ps.agent_platform FROM agents ps WHERE ps.id = at.agent_id), '__none__')",
+        'series_key',
+      );
+      expect(mockTurnQb.setParameter).not.toHaveBeenCalledWith('group_tag', expect.anything());
+      expect(mockTurnQb.andWhere).toHaveBeenCalledWith(
+        'at.agent_id IN (SELECT pf.id FROM agents pf WHERE pf.agent_platform = ANY(:lf_0::text[]))',
+        { lf_0: ['openclaw', 'hermes'] },
+      );
+    });
+
+    it('groups the request-level key series by a tag and filters both sources', async () => {
       const makeQb = (rows: unknown[]) => {
         const qb = {
           select: jest.fn().mockReturnThis(),
@@ -1426,25 +1447,25 @@ describe('TimeseriesQueriesService', () => {
         undefined,
         undefined,
         undefined,
-        { labelFilters: { project: 'website' }, groupLabel: 'team' },
+        { tagFilters: { project: 'website' }, groupTag: 'team' },
       );
 
       expect(out.timeseries).toEqual([{ hour: '01', growth: 3, __none__: 1 }]);
       expect(requestQb.addSelect).toHaveBeenCalledWith(
-        "COALESCE(r.labels ->> :group_label, '__none__')",
+        "COALESCE('v:' || (r.tags ->> :group_tag), '__none__')",
         'series_key',
       );
       expect(requestQb.andWhere).toHaveBeenCalledWith(
-        "(r.labels @> :lf_0::jsonb AND r.labels <> '{}'::jsonb)",
+        "(r.tags @> :lf_0::jsonb AND r.tags <> '{}'::jsonb)",
         { lf_0: '{"project":"website"}' },
       );
-      expect(unlinkedQb.andWhere).toHaveBeenCalledWith(labelPairClause, {
+      expect(unlinkedQb.andWhere).toHaveBeenCalledWith(tagPairClause, {
         lf_0: '{"project":"website"}',
       });
       expect(requestQb.addGroupBy).toHaveBeenCalledWith('series_key');
     });
 
-    it('skips the daily rollup when the usage chart is filtered or grouped by label', async () => {
+    it('skips the daily rollup when the usage chart is filtered or grouped by tag', async () => {
       const daily = { supportsRange: jest.fn().mockReturnValue(true), getRangeRows: jest.fn() };
       const volume = { getVolumeByAgentTimeseries: jest.fn().mockResolvedValue([]) };
       const qb = { ...mockTurnQb, getRawMany: jest.fn().mockResolvedValue([]) };
@@ -1465,7 +1486,7 @@ describe('TimeseriesQueriesService', () => {
         undefined,
         undefined,
         undefined,
-        { groupLabel: 'team' },
+        { groupTag: 'team' },
       );
       await rollupAware.getAgentUsageTimeseries(
         '365d',
@@ -1475,7 +1496,7 @@ describe('TimeseriesQueriesService', () => {
         undefined,
         undefined,
         undefined,
-        { labelFilters: { team: 'growth' } },
+        { tagFilters: { team: 'growth' } },
       );
 
       expect(daily.getRangeRows).not.toHaveBeenCalled();

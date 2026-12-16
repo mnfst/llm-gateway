@@ -235,16 +235,16 @@ describe('NotificationEmailService', () => {
     );
   });
 
-  it('names a label target "name: value" in the subject', async () => {
+  it('names a tag target "name: value" in the subject', async () => {
     (sendEmail as jest.Mock).mockResolvedValue(true);
     await service.sendThresholdAlert('user@test.com', {
-      target: { type: 'label', labelName: 'project', labelValue: 'website' },
+      target: { type: 'tag', tagName: 'project', tagValue: 'website' },
       metricType: 'cost',
       threshold: 0.01,
       actualValue: 4.95,
       period: 'month',
       timestamp: '2026-02-16 10:00:00',
-      targetUrl: 'http://localhost:3001/labels/project/website',
+      targetUrl: 'http://localhost:3001/tags/project/website',
       alertType: 'hard',
     });
     expect(sendEmail).toHaveBeenCalledWith(
@@ -252,10 +252,10 @@ describe('NotificationEmailService', () => {
     );
   });
 
-  it('builds the soft subject of a label target', () => {
+  it('builds the soft subject of a tag target', () => {
     expect(
       thresholdAlertSubject({
-        target: { type: 'label', labelName: 'project', labelValue: 'mobile-app' },
+        target: { type: 'tag', tagName: 'project', tagValue: 'mobile-app' },
         metricType: 'cost',
         alertType: 'soft',
       }),

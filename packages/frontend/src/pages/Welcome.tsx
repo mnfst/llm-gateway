@@ -17,7 +17,7 @@ import {
   type JSX,
 } from 'solid-js';
 import ProviderSelectModal from '../components/ProviderSelectModal.jsx';
-import ConnectToolBlock from '../components/ConnectToolBlock.jsx';
+import ConnectPlatformBlock from '../components/ConnectPlatformBlock.jsx';
 import RoutingModals from '../components/RoutingModals.js';
 import RoutingDefaultTierSection from './RoutingDefaultTierSection.js';
 import Playground from './Playground.jsx';
@@ -82,7 +82,7 @@ const STEP_META: Record<StepId, { label: string }> = {
   providers: { label: 'Connect providers' },
   playground: { label: 'Test models' },
   route: { label: 'Configure routing' },
-  activate: { label: 'Connect a tool & go live' },
+  activate: { label: 'Connect a platform & go live' },
 };
 
 /** Replicates ProviderMark from ProviderConnectionsPage (icon or colored initial). */
@@ -1097,18 +1097,18 @@ const Welcome: Component = () => {
             <div class="welcome__panel welcome__panel--setup">
               <div class="welcome__panel-header">
                 <p class="welcome__eyebrow">{eyebrow('activate')}</p>
-                <h1 class="welcome__panel-title">Connect a tool and go live</h1>
+                <h1 class="welcome__panel-title">Connect a platform and go live</h1>
                 <p class="welcome__panel-desc">
                   Give these two values to your tool, then send one message. Picking a tool is
                   optional. No tool at hand? Send a test request from here.
                 </p>
               </div>
 
-              <ConnectToolBlock
+              <ConnectPlatformBlock
                 agentName={harnessSlug()}
                 apiKey={harnessKey()}
                 platform={platform()}
-                onToolSaved={(saved) => setPlatform(saved)}
+                onPlatformSaved={(saved) => setPlatform(saved)}
               />
 
               <div class="welcome__test-request">

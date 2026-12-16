@@ -501,12 +501,12 @@ describe('PlaygroundService.runStream', () => {
     expect((done.metrics as Record<string, unknown>).tokensPerSec).toBeNull();
   });
 
-  it("stores the Playground key's labels only, whatever headers the run sends", async () => {
+  it("stores the Playground key's tags only, whatever headers the run sends", async () => {
     const requestInsert = jest.fn().mockResolvedValue(undefined);
     const messageInsert = jest.fn().mockResolvedValue(undefined);
     const { service, mocks } = buildService({
       playgroundAgent: {
-        resolve: jest.fn().mockResolvedValue({ ...AGENT, labels: { team: 'playground' } }),
+        resolve: jest.fn().mockResolvedValue({ ...AGENT, tags: { team: 'playground' } }),
       },
       messageRepo: {
         insert: messageInsert,
@@ -523,19 +523,19 @@ describe('PlaygroundService.runStream', () => {
 
     await service.runStream(
       CTX,
-      makeDto({ requestHeaders: { 'x-manifest-labels': 'project=hack' } }),
+      makeDto({ requestHeaders: { 'x-manifest-tags': 'project=hack' } }),
       asRes(mockRes()),
     );
 
     expect(requestInsert).toHaveBeenCalledWith(
-      expect.objectContaining({ labels: { team: 'playground' } }),
+      expect.objectContaining({ tags: { team: 'playground' } }),
     );
     expect(messageInsert).toHaveBeenCalledWith(
-      expect.objectContaining({ labels: { team: 'playground' } }),
+      expect.objectContaining({ tags: { team: 'playground' } }),
     );
   });
 
-  it('records empty labels when the Playground key carries none', async () => {
+  it('records empty tags when the Playground key carries none', async () => {
     const requestInsert = jest.fn().mockResolvedValue(undefined);
     const { service } = buildService({
       providerKeyService: {
@@ -550,7 +550,7 @@ describe('PlaygroundService.runStream', () => {
       },
     });
     await service.runStream(CTX, makeDto(), asRes(mockRes()));
-    expect(requestInsert).toHaveBeenCalledWith(expect.objectContaining({ labels: {} }));
+    expect(requestInsert).toHaveBeenCalledWith(expect.objectContaining({ tags: {} }));
   });
 
   it('sends a 404 JSON error (no stream) when the provider is not connected', async () => {

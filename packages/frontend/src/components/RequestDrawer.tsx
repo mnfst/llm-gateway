@@ -24,7 +24,7 @@ import { providerIcon } from './ProviderIcon.jsx';
 import { AutofixIcon, FallbackIcon } from './message-table-cells.jsx';
 import { authBadgeFor } from './AuthBadge.js';
 import RequestMessages, { type RecordingView } from './RequestMessages.jsx';
-import { LabelChips } from './LabelChip.jsx';
+import { TagChips } from './TagChip.jsx';
 import '../styles/request-drawer.css';
 
 export interface RequestDrawerProps {
@@ -365,12 +365,12 @@ const RequestDrawer: Component<RequestDrawerProps> = (props) => {
                     <span class="drawer__meta-text">{fmtDate(msg().timestamp)}</span>
                   </Show>
                 </div>
-                <Show when={msg().agent_name || Object.keys(msg().labels ?? {}).length > 0}>
-                  <div class="drawer__meta-row request-drawer__labels" data-testid="drawer-labels">
+                <Show when={msg().agent_name || Object.keys(msg().tags ?? {}).length > 0}>
+                  <div class="drawer__meta-row request-drawer__tags" data-testid="drawer-tags">
                     <Show when={msg().agent_name}>
                       <span class="drawer__meta-text">Key {msg().agent_name}</span>
                     </Show>
-                    <LabelChips labels={msg().labels} />
+                    <TagChips tags={msg().tags} />
                   </div>
                 </Show>
               </div>

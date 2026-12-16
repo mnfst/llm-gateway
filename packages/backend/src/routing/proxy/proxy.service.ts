@@ -21,7 +21,7 @@ import { shouldTriggerFallback } from './fallback-status-codes';
 import { Tier, TIERS, ScorerMessage } from '../../scoring/types';
 import type {
   AuthType,
-  Labels,
+  Tags,
   RequestParamDefaults,
   ResponseMode,
   OutputModality,
@@ -270,7 +270,7 @@ export class ProxyService {
       providerCacheKey,
       sessionMomentumKey,
       agentName,
-      labels,
+      tags,
       signal,
       specificityOverride,
       headers,
@@ -286,7 +286,7 @@ export class ProxyService {
     this.validatePayload(body, apiMode);
     if (routingSource !== body) this.validatePayload(routingSource, apiMode);
 
-    const limitMessage = await this.enforceLimits(tenantId, agentName, labels);
+    const limitMessage = await this.enforceLimits(tenantId, agentName, tags);
     if (limitMessage) {
       return buildFriendlyResponse(limitMessage, body.stream === true, 'limit_exceeded', 'M200');
     }
@@ -1438,16 +1438,16 @@ export class ProxyService {
   }
 
   /**
-   * C6: the key's block limits and the block limits of each effective label
+   * C6: the key's block limits and the block limits of each of its tag
    * pair. The M200 message names the limit and its target.
    */
   private async enforceLimits(
     tenantId: string,
     agentName?: string,
-    labels?: Labels,
+    tags?: Tags,
   ): Promise<string | null> {
     if (!agentName) return null;
-    const exceeded = await this.limitCheck.checkLimits(tenantId, agentName, labels);
+    const exceeded = await this.limitCheck.checkLimits(tenantId, agentName, tags);
     if (!exceeded) return null;
 
     return formatManifestError('M200', {

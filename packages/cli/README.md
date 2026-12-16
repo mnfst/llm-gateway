@@ -51,23 +51,23 @@ The CLI uses that gateway for later commands. You can select another gateway wit
 | Review an agent's routing      | `mnfst routing status my-app`                           |
 | Read or set model params       | `mnfst routing params get my-app`                       |
 | Read recent requests           | `mnfst requests get --agent my-app --range 7d`          |
-| Read the requests of one label | `mnfst requests get --label project=website --range 7d` |
+| Read the requests of one tag | `mnfst requests get --tag project=website --range 7d` |
 | See all commands and options   | `mnfst --help`                                          |
 
-## Labels
+## Tags
 
-A key carries labels, `name: value` pairs such as `project: weflayr`. Set them when you create a key, change them later, and list the ones your workspace uses:
+A key carries tags, `name: value` pairs such as `project: weflayr`. Set them when you create a key, change them later, and list the ones your workspace uses:
 
 ```bash
-mnfst agent create --name website-bot --label project=weflayr --label team=growth
-mnfst agent update website-bot --label client=acme        # add or change one label
-mnfst agent update website-bot --unset-label team         # remove one label
-mnfst agent update website-bot --allow-label project=weflayr,acme   # restrict the key
-mnfst agent list                                          # labels_display is the LABELS column
-mnfst labels list                                         # every name and its values
+mnfst agent create --name website-bot --tag project=weflayr --tag team=growth
+mnfst agent update website-bot --tag client=acme        # add or change one tag
+mnfst agent update website-bot --unset-tag team         # remove one tag
+mnfst agent list                                          # tags_display is the TAGS column
+mnfst tags list                                         # every name and its values
+mnfst requests get --tag project=weflayr --tag project=acme   # either project
 ```
 
-`--label`, `--unset-label` and `--allow-label` repeat, once per label. A key holds 10 labels at most, and a name uses lowercase letters, digits, `-` and `_`.
+`--tag` and `--unset-tag` repeat, once per tag; a name uses lowercase letters, digits, `-` and `_`. Every request of a key carries the key's tags, so the key alone decides which tag budgets its traffic counts against. On `requests get`, a name given twice matches either value and different names must all match.
 
 ## Provider connection names
 

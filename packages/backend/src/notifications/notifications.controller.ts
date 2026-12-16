@@ -96,41 +96,34 @@ export class NotificationsController {
   async getLogs(
     @TenantCtx() ctx: TenantContext,
     @Query('agent_name') agentName?: string,
-    @Query('label_name') labelName?: string,
-    @Query('label_value') labelValue?: string,
+    @Query('tag_name') tagName?: string,
+    @Query('tag_value') tagValue?: string,
   ) {
-    const target = readTargetQuery(agentName, labelName, labelValue);
-    if (target.labelName !== undefined) {
-      return this.notificationLog.getLogsForLabel(
-        ctx.tenantId,
-        target.labelName,
-        target.labelValue!,
-      );
+    const target = readTargetQuery(agentName, tagName, tagValue);
+    if (target.tagName !== undefined) {
+      return this.notificationLog.getLogsForTag(ctx.tenantId, target.tagName, target.tagValue!);
     }
-    return this.notificationLog.getLogsForAgent(ctx.tenantId, agentName as string);
+    return this.notificationLog.getLogsForAgent(ctx.tenantId, target.agentName as string);
   }
 
-  /** The label limits that can block a key's requests, shown read-only on its Limits tab. */
-  @Get('label-rules')
-  async listLabelRulesForKey(
+  /** The tag limits that can block a key's requests, shown read-only on its Limits tab. */
+  @Get('tag-rules')
+  async listTagRulesForKey(
     @TenantCtx() ctx: TenantContext,
     @Query('agent_name') agentName?: string,
   ) {
     if (!agentName) throw new BadRequestException('Send agent_name.');
-    return this.rulesService.listLabelRulesForKey(ctx.tenantId, agentName);
+    return this.rulesService.listTagRulesForKey(ctx.tenantId, agentName);
   }
 
   @Get()
   async listRules(
     @TenantCtx() ctx: TenantContext,
     @Query('agent_name') agentName?: string,
-    @Query('label_name') labelName?: string,
-    @Query('label_value') labelValue?: string,
+    @Query('tag_name') tagName?: string,
+    @Query('tag_value') tagValue?: string,
   ) {
-    return this.rulesService.listRules(
-      ctx.tenantId,
-      readTargetQuery(agentName, labelName, labelValue),
-    );
+    return this.rulesService.listRules(ctx.tenantId, readTargetQuery(agentName, tagName, tagValue));
   }
 
   @Post()
@@ -154,22 +147,33 @@ export class NotificationsController {
   }
 }
 
+/** One query parameter: a repeated one arrives as an array, which no target takes. */
+function singleParam(name: string, value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') throw new BadRequestException(`Send ${name} once.`);
+  return value;
+}
+
 /**
- * The target of a list or log query: ?agent_name=, or ?label_name= with
- * ?label_value=. Mixing them, or half a label pair, is a 400.
+ * The target of a list or log query: ?agent_name=, or ?tag_name= with
+ * ?tag_value=. Mixing them, or half a tag pair, is a 400.
  */
 function readTargetQuery(
-  agentName: string | undefined,
-  labelName: string | undefined,
-  labelValue: string | undefined,
+  rawAgentName: unknown,
+  rawTagName: unknown,
+  rawTagValue: unknown,
 ): RuleTargetFilter {
-  const hasLabel = labelName !== undefined || labelValue !== undefined;
-  if (agentName !== undefined && hasLabel) {
-    throw new BadRequestException('Send agent_name, or label_name with label_value, not both.');
+  const agentName = singleParam('agent_name', rawAgentName);
+  const tagName = singleParam('tag_name', rawTagName);
+  // Stored tag values are trimmed (createRule trims before it saves).
+  const tagValue = singleParam('tag_value', rawTagValue)?.trim();
+  const hasTag = tagName !== undefined || tagValue !== undefined;
+  if (agentName !== undefined && hasTag) {
+    throw new BadRequestException('Send agent_name, or tag_name with tag_value, not both.');
   }
-  if (!hasLabel) return { agentName };
-  if (labelName === undefined || labelValue === undefined) {
-    throw new BadRequestException('Send label_name with label_value.');
+  if (!hasTag) return { agentName };
+  if (tagName === undefined || tagValue === undefined) {
+    throw new BadRequestException('Send tag_name with tag_value.');
   }
-  return { labelName, labelValue };
+  return { tagName, tagValue };
 }

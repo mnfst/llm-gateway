@@ -465,6 +465,20 @@ describe('MessageTable', () => {
       expect(badge!.textContent).toBe('DIRECT');
     });
 
+    it("explains an old request's complexity tier as retired, and adds nothing on current tiers", () => {
+      const { container } = render(() => (
+        <MessageTable
+          items={[makeRow({ routing_tier: 'simple' })]}
+          columns={['model']}
+          agentName="agent-1"
+        />
+      ));
+      expect(container.querySelector('.tier-badge--simple')).not.toBeNull();
+      expect(container.querySelector('.tier-badge-tooltip__bubble')?.textContent).toBe(
+        'Routed by complexity routing, which is retired. Old requests keep their tier.',
+      );
+    });
+
     it('renders specificity category badge (with underscores replaced) over tier badge', () => {
       const { container } = render(() => (
         <MessageTable

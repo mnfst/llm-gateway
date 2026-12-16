@@ -69,7 +69,7 @@ const RoutingInstructionModal: Component<Props> = (props) => {
                 </Show>
               </Show>
               <Show when={isEnable()} fallback={<>Deactivate routing</>}>
-                Connect a tool to <em>{props.agentName}</em>
+                Connect a platform to <em>{props.agentName}</em>
               </Show>
             </div>
             <button class="modal__close" onClick={() => props.onClose()} aria-label="Close">
@@ -90,7 +90,9 @@ const RoutingInstructionModal: Component<Props> = (props) => {
             </button>
           </div>
           <Show when={isEnable()}>
-            <p class="modal-card__desc">Connect your tool to Manifest to start routing requests.</p>
+            <p class="modal-card__desc">
+              Connect your platform to Manifest to start routing requests.
+            </p>
           </Show>
 
           <Show
@@ -103,13 +105,13 @@ const RoutingInstructionModal: Component<Props> = (props) => {
                 </p>
 
                 <p style="margin: 0 0 8px; font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); line-height: 1.5;">
-                  1. Pick the model your tool should use directly:
+                  1. Pick the model your platform should use directly:
                 </p>
 
                 <ModelSelectDropdown selectedValue={selectedModel()} onSelect={handleModelSelect} />
 
                 <p style="margin: 14px 0; font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); line-height: 1.5;">
-                  2. Run these commands in your tool's terminal to restore direct model access:
+                  2. Run these commands in your platform's terminal to restore direct model access:
                 </p>
 
                 <div class="modal-terminal">

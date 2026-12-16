@@ -56,7 +56,7 @@ describe('AgentsController: default key and test request (S7)', () => {
         display_name: 'default',
         agent_category: null,
         agent_platform: null,
-        labels: {},
+        tags: {},
       },
       apiKey: 'mnfst_secret',
     };

@@ -8,7 +8,7 @@ import {
 } from 'manifest-shared';
 import { AgentMessage } from '../entities/agent-message.entity';
 import { ManifestRequest } from '../entities/request.entity';
-import type { Labels } from 'manifest-shared';
+import type { Tags } from 'manifest-shared';
 
 interface SeedOutcome {
   status: string;
@@ -151,39 +151,32 @@ interface SeedContext {
   tenantId: string;
   agentId: string;
   agentName: string;
-  /** The seeded key's own labels, copied onto every seeded request. */
-  labels?: Labels;
+  /** The seeded key's own tags, copied onto every seeded request. */
+  tags?: Tags;
 }
 
-/** demo-agent's labels. */
-export const SEED_AGENT_LABELS: Labels = { team: 'growth', user: 'demo' };
+/** demo-agent's tags. */
+export const SEED_AGENT_TAGS: Tags = { team: 'growth', user: 'demo' };
 
-/**
- * demo-agent's own labels: the ones above plus tool: openclaw, the label a key
- * gets for its tool (C11). Seeded requests predate the tool label and keep
- * SEED_AGENT_LABELS, like the past requests of an upgraded install.
- */
-export const SEED_KEY_LABELS: Labels = { ...SEED_AGENT_LABELS, tool: 'openclaw' };
-
-/** Every label pair the seed data uses, for tenant_labels. */
-export const SEED_LABEL_PAIRS: Array<[string, string]> = [
+/** Every tag pair the seed data uses, for tenant_tags. */
+export const SEED_TAG_PAIRS: Array<[string, string]> = [
   ['team', 'growth'],
   ['user', 'demo'],
   ['project', 'website'],
   ['project', 'mobile-app'],
-  ['tool', 'openclaw'],
 ];
 
 /**
- * A seeded request's labels: the key's, plus project: website on half the
- * requests, project: mobile-app on 30% and no project on the other 20%, so
- * grouping by project shows a "no label" bucket.
+ * A seeded request's tags: the tags its key carried when it was sent. The
+ * history has demo-agent moved between projects (website on half the
+ * requests, mobile-app on 30%, none on the other 20%): a tag change never
+ * rewrites past requests, so grouping by project shows a "no tag" bucket.
  */
-export function seedRequestLabels(requestSlot: number, keyLabels: Labels = {}): Labels {
+export function seedRequestTags(requestSlot: number, keyTags: Tags = {}): Tags {
   const bucket = requestSlot % 10;
-  if (bucket < 5) return { ...keyLabels, project: 'website' };
-  if (bucket < 8) return { ...keyLabels, project: 'mobile-app' };
-  return { ...keyLabels };
+  if (bucket < 5) return { ...keyTags, project: 'website' };
+  if (bucket < 8) return { ...keyTags, project: 'mobile-app' };
+  return { ...keyTags };
 }
 
 /** Deterministic pseudo-random for reproducible seed data */
@@ -248,7 +241,7 @@ export async function seedAgentMessages(
     tenantId: 'seed-tenant-001',
     agentId: 'seed-agent-001',
     agentName: 'demo-agent',
-    labels: SEED_AGENT_LABELS,
+    tags: SEED_AGENT_TAGS,
   },
   requestRepo?: Repository<ManifestRequest>,
 ): Promise<void> {
@@ -282,7 +275,7 @@ export async function seedAgentMessages(
           ? SEED_OUTCOME_SCENARIOS[requestSlot % SEED_OUTCOME_SCENARIOS.length]!
           : [null];
       const primaryModel = models[(idx + 1) % models.length]!.name;
-      const labels = seedRequestLabels(requestSlot, ctx.labels);
+      const tags = seedRequestTags(requestSlot, ctx.tags);
       const requestMessages: Array<Partial<AgentMessage>> = [];
 
       for (let attemptOffset = 0; attemptOffset < outcomes.length; attemptOffset++) {
@@ -307,7 +300,7 @@ export async function seedAgentMessages(
           agent_id: ctx.agentId,
           user_id: userId,
           agent_name: ctx.agentName,
-          labels,
+          tags,
           timestamp: ts,
           model: entry.name,
           provider,
@@ -369,7 +362,7 @@ export async function seedAgentMessages(
         agent_id: ctx.agentId,
         user_id: userId,
         agent_name: ctx.agentName,
-        labels: firstAttempt.labels ?? {},
+        tags: firstAttempt.tags ?? {},
         trace_id: traceId,
         session_key: firstAttempt.session_key ?? null,
         timestamp: firstAttempt.timestamp!,

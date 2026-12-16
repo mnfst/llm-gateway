@@ -1,6 +1,6 @@
 import { fetchJson, fetchMutate, type FetchJsonOptions } from './core.js';
-import type { AutofixStatus, Labels } from 'manifest-shared';
-import { labelFilterParams } from '../label-filters.js';
+import type { AutofixStatus, TagFilters, Tags } from 'manifest-shared';
+import { tagFilterParams } from '../tag-filters.js';
 
 /** A deterministic edit Phoenix applied to heal a request. */
 export interface AutofixOperation {
@@ -37,8 +37,8 @@ export interface MessageDetailResponse {
     id: string;
     timestamp: string;
     agent_name: string | null;
-    /** The labels the request carried (the key's, overridden by the header). */
-    labels?: Labels;
+    /** The tags the request carried (the key's, overridden by the header). */
+    tags?: Tags;
     model: string | null;
     status: string;
     autofix_status: AutofixStatus | null;
@@ -130,7 +130,7 @@ export interface MessageDetailResponse {
   };
 }
 
-export interface MessageListParams extends Record<string, string | undefined> {
+export interface MessageListParams extends Record<string, string | string[] | undefined> {
   range?: string;
   provider?: string;
   /** Comma-separated tenant_providers ids (connection filter). */
@@ -161,14 +161,14 @@ export function getMessages(params: MessageListParams = {}, options?: FetchJsonO
 }
 
 /** The five latest requests for the dashboard panel, without the log's count and filter facets. */
-export function getRecentRequests(range = '24h', labelFilters?: Labels) {
+export function getRecentRequests(range = '24h', tagFilters?: TagFilters) {
   return fetchJson('/messages', {
     range,
     limit: '5',
     include_total: 'false',
     include_filter_options: 'false',
     exclude_playground: 'true',
-    ...labelFilterParams(labelFilters),
+    ...tagFilterParams(tagFilters),
   });
 }
 
@@ -192,9 +192,9 @@ export function getMessageFilterOptions(
     range?: string;
     agent_name?: string;
   } = {},
-  labelFilters?: Labels,
+  tagFilters?: TagFilters,
 ) {
-  return fetchJson('/messages/filter-options', { ...params, ...labelFilterParams(labelFilters) });
+  return fetchJson('/messages/filter-options', { ...params, ...tagFilterParams(tagFilters) });
 }
 
 export function getMessageDetails(id: string) {

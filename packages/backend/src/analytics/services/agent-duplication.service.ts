@@ -126,8 +126,7 @@ export class AgentDuplicationService {
         agent_category: source.agent_category,
         agent_platform: source.agent_platform,
         complexity_routing_enabled: source.complexity_routing_enabled,
-        labels: source.labels ?? {},
-        allowed_labels: source.allowed_labels ?? {},
+        tags: source.tags ?? {},
         is_active: true,
         tenant_id: source.tenant_id,
       });

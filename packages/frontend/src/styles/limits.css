@@ -248,8 +248,8 @@
   line-height: 1.4;
 }
 
-/* ── Label limits and restriction (key Limits tab) ── */
-.key-label-limits__desc,
+/* ── Tag limits and restriction (key Limits tab) ── */
+.key-tag-limits__desc,
 .key-restriction__desc,
 .key-restriction__empty {
   margin: 0 0 var(--gap-md);

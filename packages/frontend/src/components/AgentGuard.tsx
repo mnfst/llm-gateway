@@ -11,7 +11,7 @@ import ErrorState from './ErrorState.jsx';
 import NotFound from '../pages/NotFound.jsx';
 import { getAgents } from '../services/api.js';
 import { setAgentDisplayName } from '../services/agent-display-name.js';
-import { setAgentPlatform } from '../services/agent-platform-store.js';
+import { setAgentPlatform, setAgentResolved } from '../services/agent-platform-store.js';
 import { isRecentlyCreated, clearRecentAgent } from '../services/recent-agents.js';
 
 interface Agent {
@@ -66,15 +66,18 @@ const AgentGuard: ParentComponent = (props) => {
       clearRecentAgent(agent.agent_name);
       setAgentDisplayName(agent.display_name ?? agent.agent_name);
       setAgentPlatform(agent.agent_platform ?? null, agent.agent_category ?? null);
+      setAgentResolved(true);
     } else {
       setAgentDisplayName(null);
       setAgentPlatform(null, null);
+      setAgentResolved(false);
     }
   });
 
   onCleanup(() => {
     setAgentDisplayName(null);
     setAgentPlatform(null, null);
+    setAgentResolved(false);
   });
 
   return (

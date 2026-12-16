@@ -45,10 +45,8 @@ describe('AgentKeyAuthGuard', () => {
   function buildMockRepo() {
     mockGetMany = jest.fn().mockResolvedValue([]);
     // The cache-hit recheck: one query by primary key that reads the key's
-    // activity, current name and labels.
-    mockGetRawOne = jest
-      .fn()
-      .mockResolvedValue({ agent_name: 'test-agent', labels: {}, allowed_labels: {} });
+    // activity, current name and tags.
+    mockGetRawOne = jest.fn().mockResolvedValue({ agent_name: 'test-agent', tags: {} });
     const mockSelectQb = {
       select: jest.fn().mockReturnThis(),
       addSelect: jest.fn().mockReturnThis(),
@@ -202,13 +200,12 @@ describe('AgentKeyAuthGuard', () => {
       agentId: 'agent-1',
       agentName: 'test-agent',
       userId: 'user-1',
-      keyLabels: {},
-      allowedLabels: {},
+      tags: {},
     });
   });
 
-  it('reads the key labels and restriction on a cache miss', async () => {
-    const token = 'mnfst_labelled-key';
+  it('reads the key tags on a cache miss', async () => {
+    const token = 'mnfst_tagged-key';
     mockGetMany.mockResolvedValue([
       {
         id: 'key-l',
@@ -218,8 +215,7 @@ describe('AgentKeyAuthGuard', () => {
         expires_at: null,
         agent: {
           name: 'test-agent',
-          labels: { team: 'growth' },
-          allowed_labels: { project: ['demo'] },
+          tags: { team: 'growth' },
         },
         tenant: { owner_user_id: 'user-1' },
       },
@@ -229,12 +225,10 @@ describe('AgentKeyAuthGuard', () => {
     await guard.canActivate(ctx);
 
     const qb = mockCreateQueryBuilder.mock.results.find((r) => r.value.getMany)!.value;
-    expect(qb.select).toHaveBeenCalledWith(
-      expect.arrayContaining(['a.labels', 'a.allowed_labels']),
-    );
+    expect(qb.select).toHaveBeenCalledWith(expect.arrayContaining(['a.tags']));
+    expect(qb.select).not.toHaveBeenCalledWith(expect.arrayContaining(['a.allowed_tags']));
     expect(req.ingestionContext).toMatchObject({
-      keyLabels: { team: 'growth' },
-      allowedLabels: { project: ['demo'] },
+      tags: { team: 'growth' },
     });
   });
 
@@ -261,8 +255,7 @@ describe('AgentKeyAuthGuard', () => {
       agentId: 'agent-2',
       agentName: 'test-agent-2',
       userId: 'user-2',
-      keyLabels: {},
-      allowedLabels: {},
+      tags: {},
     });
   });
 
@@ -309,11 +302,10 @@ describe('AgentKeyAuthGuard', () => {
     mockGetMany.mockClear();
     mockCreateQueryBuilder.mockClear();
 
-    // The key was renamed and relabelled since it was cached (C15).
+    // The key was renamed and retagged since it was cached (C15).
     mockGetRawOne.mockResolvedValueOnce({
       agent_name: 'renamed-agent',
-      labels: { team: 'data' },
-      allowed_labels: { project: ['demo'] },
+      tags: { team: 'data' },
     });
     const { ctx: ctx2, req: req2 } = makeContext({ authorization: `Bearer ${token}` });
     await guard.canActivate(ctx2);
@@ -331,22 +323,19 @@ describe('AgentKeyAuthGuard', () => {
       agentId: 'agent-1',
       agentName: 'renamed-agent',
       userId: 'user-1',
-      keyLabels: { team: 'data' },
-      allowedLabels: { project: ['demo'] },
+      tags: { team: 'data' },
     });
 
     // The cached entry is never mutated: a later hit reads the row again.
     mockGetRawOne.mockResolvedValueOnce({
       agent_name: 'test-agent',
-      labels: null,
-      allowed_labels: null,
+      tags: null,
     });
     const { ctx: ctx3, req: req3 } = makeContext({ authorization: `Bearer ${token}` });
     await guard.canActivate(ctx3);
     expect(req3.ingestionContext).toMatchObject({
       agentName: 'test-agent',
-      keyLabels: {},
-      allowedLabels: {},
+      tags: {},
     });
     expect(req2.ingestionContext).not.toBe(req3.ingestionContext);
   });
@@ -507,8 +496,7 @@ describe('AgentKeyAuthGuard', () => {
         agentId: 'dev-agent',
         agentName: 'demo-agent',
         userId: 'dev-user',
-        keyLabels: {},
-        allowedLabels: {},
+        tags: {},
       });
       expect(mockFindOne).toHaveBeenCalledWith({
         where: { is_active: true },
@@ -532,8 +520,7 @@ describe('AgentKeyAuthGuard', () => {
         agentId: 'dev-agent',
         agentName: 'demo-agent',
         userId: 'dev-user',
-        keyLabels: {},
-        allowedLabels: {},
+        tags: {},
       });
     });
 

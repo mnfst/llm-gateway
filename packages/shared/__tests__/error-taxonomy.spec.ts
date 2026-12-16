@@ -96,7 +96,6 @@ describe('classifyMessageError', () => {
     ['provider_cooldown', 'policy', 'rate_limit'],
     ['manifest_invalid_request', 'request', 'invalid_request'],
     ['model_not_available', 'request', 'not_found'],
-    ['invalid_labels', 'request', 'invalid_request'],
     ['manifest_internal_error', 'internal', 'internal'],
     // Legacy alias, kept so rows written before the rename keep classifying.
     ['friendly_error', 'internal', 'internal'],

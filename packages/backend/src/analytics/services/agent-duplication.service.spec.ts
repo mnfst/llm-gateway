@@ -240,8 +240,7 @@ describe('AgentDuplicationService', () => {
           agent_category: 'personal',
           agent_platform: 'openclaw',
           complexity_routing_enabled: true,
-          labels: { team: 'growth' },
-          allowed_labels: { project: ['demo'] },
+          tags: { team: 'growth' },
         })
         .mockResolvedValueOnce(null);
 
@@ -316,8 +315,7 @@ describe('AgentDuplicationService', () => {
       expect(agentRow['tenant_id']).toBe('t1');
       expect(agentRow['agent_category']).toBe('personal');
       expect(agentRow['complexity_routing_enabled']).toBe(true);
-      expect(agentRow['labels']).toEqual({ team: 'growth' });
-      expect(agentRow['allowed_labels']).toEqual({ project: ['demo'] });
+      expect(agentRow['tags']).toEqual({ team: 'growth' });
 
       expect(insertedRows['AgentApiKey']).toHaveLength(1);
       const [apiKeyRow] = insertedRows['AgentApiKey'] as Array<Record<string, unknown>>;

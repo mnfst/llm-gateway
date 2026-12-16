@@ -1085,178 +1085,46 @@ describe('ProxyController', () => {
     expect(res.status).toHaveBeenCalledWith(200);
   });
 
-  describe('labels (x-manifest-labels)', () => {
-    let tenantLabels: { touch: jest.Mock };
-
-    beforeEach(() => {
-      tenantLabels = { touch: jest.fn() };
-      controller = new ProxyController(
-        proxyService as never,
-        rateLimiter as never,
-        providerClient as never,
-        recorder,
-        new ThoughtSignatureCache(),
-        new ThinkingBlockCache(),
-        new ReasoningContentCache(),
-        modelDiscovery as never,
-        planService as never,
-        observationReporter as never,
-        providerParamSpecs as never,
-        modelsDevSync as never,
-        recordingConfig as never,
-        attemptRecording as never,
-        tenantLabels as never,
-      );
-    });
-
-    function labelledRequest(headers: Record<string, string> = {}) {
+  describe("tags (the key's own)", () => {
+    function taggedRequest(headers: Record<string, string> = {}) {
       const req = mockRequest(
         { model: 'auto', messages: [{ role: 'user', content: 'hi' }] },
         'user-1',
         headers,
       );
-      (req.ingestionContext as Record<string, unknown>)['keyLabels'] = {
+      (req.ingestionContext as Record<string, unknown>)['tags'] = {
         team: 'growth',
         user: 'demo',
       };
       return req;
     }
 
-    it('copies the key labels onto a request without the header', async () => {
+    it("records the key's tags and passes them to the proxy", async () => {
       proxyService.proxyRequest.mockRejectedValueOnce(new Error('stop after ingress'));
       const pendingSpy = jest.spyOn(recorder, 'recordPendingRequest');
-      const req = labelledRequest();
+      const req = taggedRequest();
       const { res } = mockResponse();
 
       await controller.chatCompletions(req as never, res as never);
 
-      expect(pendingSpy.mock.calls[0]![0].labels).toEqual({ team: 'growth', user: 'demo' });
-      expect(tenantLabels.touch).toHaveBeenCalledWith('tenant-1', { team: 'growth', user: 'demo' });
-    });
-
-    it('lets the header override the key name by name', async () => {
-      proxyService.proxyRequest.mockRejectedValueOnce(new Error('stop after ingress'));
-      const pendingSpy = jest.spyOn(recorder, 'recordPendingRequest');
-      const req = labelledRequest({ 'x-manifest-labels': 'project=weflayr,user=bruno' });
-      const { res } = mockResponse();
-
-      await controller.chatCompletions(req as never, res as never);
-
-      const expected = { team: 'growth', user: 'bruno', project: 'weflayr' };
-      expect(pendingSpy.mock.calls[0]![0].labels).toEqual(expected);
-      expect(proxyService.proxyRequest).toHaveBeenCalled();
-      expect(tenantLabels.touch).toHaveBeenCalledWith('tenant-1', expected);
-    });
-
-    it('treats a context without key labels as empty', async () => {
-      proxyService.proxyRequest.mockRejectedValueOnce(new Error('stop after ingress'));
-      const pendingSpy = jest.spyOn(recorder, 'recordPendingRequest');
-      const req = mockRequest({ messages: [] }, 'user-1', { 'x-manifest-labels': 'a=1' });
-      const { res } = mockResponse();
-
-      await controller.chatCompletions(req as never, res as never);
-
-      expect(pendingSpy.mock.calls[0]![0].labels).toEqual({ a: '1' });
-    });
-
-    it('refuses a malformed header with M301 and records it as a blocked request', async () => {
-      const pendingSpy = jest.spyOn(recorder, 'recordPendingRequest');
-      const blockedSpy = jest.spyOn(recorder, 'recordManifestBlockedRequest');
-      const req = labelledRequest({ 'x-manifest-labels': 'Project=x' });
-      const { res } = mockResponse();
-
-      await controller.chatCompletions(req as never, res as never);
-      await flushRecorderMicrotasks();
-
-      const message =
-        '[🦚 Manifest M301] The x-manifest-labels header is invalid: the label name "Project" has uppercase letters, use lowercase. Send name=value pairs separated by commas, up to 10, with lowercase names.';
-      expect(res.status).toHaveBeenCalledWith(400);
-      expect(res.json).toHaveBeenCalledWith({
-        error: {
-          message: expect.stringContaining(message),
-          type: 'invalid_request_error',
-        },
-      });
-      // The pending row keeps the key's labels; the header never applied.
-      expect(pendingSpy.mock.calls[0]![0].labels).toEqual({ team: 'growth', user: 'demo' });
-      expect(blockedSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ labels: { team: 'growth', user: 'demo' } }),
-        expect.objectContaining({
-          httpStatus: 400,
-          errorCode: 'M301',
-          reason: 'invalid_labels',
-          errorMessage: expect.stringContaining(message),
-        }),
-      );
-      expect(planService.assertWithinRequestLimit).not.toHaveBeenCalled();
-      expect(proxyService.proxyRequest).not.toHaveBeenCalled();
-      expect(tenantLabels.touch).not.toHaveBeenCalled();
-    });
-
-    function restrictedRequest(headers: Record<string, string> = {}) {
-      const req = labelledRequest(headers);
-      (req.ingestionContext as Record<string, unknown>)['allowedLabels'] = {
-        project: ['demo', 'other'],
-      };
-      return req;
-    }
-
-    it('refuses a value outside the restriction with M205 and records it as blocked', async () => {
-      const blockedSpy = jest.spyOn(recorder, 'recordManifestBlockedRequest');
-      const req = restrictedRequest({ 'x-manifest-labels': 'project=acme' });
-      const { res } = mockResponse();
-
-      await controller.chatCompletions(req as never, res as never);
-      await flushRecorderMicrotasks();
-
-      const message =
-        '[🦚 Manifest M205] This key only accepts project: demo, other. The request sent project: acme.';
-      expect(res.status).toHaveBeenCalledWith(403);
-      expect(res.json).toHaveBeenCalledWith({
-        error: expect.objectContaining({ message: expect.stringContaining(message) }),
-      });
-      expect(blockedSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ labels: { team: 'growth', user: 'demo', project: 'acme' } }),
-        expect.objectContaining({
-          httpStatus: 403,
-          errorCode: 'M205',
-          reason: 'label_refused',
-          errorMessage: expect.stringContaining(message),
-        }),
-      );
-      expect(planService.assertWithinRequestLimit).not.toHaveBeenCalled();
-      expect(proxyService.proxyRequest).not.toHaveBeenCalled();
-      expect(tenantLabels.touch).not.toHaveBeenCalled();
-    });
-
-    it('refuses a request with no value for a restricted name', async () => {
-      const req = restrictedRequest();
-      const { res } = mockResponse();
-
-      await controller.chatCompletions(req as never, res as never);
-
-      expect(res.status).toHaveBeenCalledWith(403);
-      expect(res.json).toHaveBeenCalledWith({
-        error: expect.objectContaining({
-          message: expect.stringContaining(
-            'This key only accepts project: demo, other. The request sent no project. Add it with the x-manifest-labels header.',
-          ),
-        }),
-      });
-      expect(proxyService.proxyRequest).not.toHaveBeenCalled();
-    });
-
-    it('lets an allowed value through and passes the labels to the proxy', async () => {
-      proxyService.proxyRequest.mockRejectedValueOnce(new Error('stop after ingress'));
-      const req = restrictedRequest({ 'x-manifest-labels': 'project=demo' });
-      const { res } = mockResponse();
-
-      await controller.chatCompletions(req as never, res as never);
-
+      expect(pendingSpy.mock.calls[0]![0].tags).toEqual({ team: 'growth', user: 'demo' });
       expect(proxyService.proxyRequest).toHaveBeenCalledWith(
-        expect.objectContaining({
-          labels: { team: 'growth', user: 'demo', project: 'demo' },
-        }),
+        expect.objectContaining({ tags: { team: 'growth', user: 'demo' } }),
+      );
+    });
+
+    it('ignores a former x-manifest-tags header: a request cannot add or change tags', async () => {
+      proxyService.proxyRequest.mockRejectedValueOnce(new Error('stop after ingress'));
+      const pendingSpy = jest.spyOn(recorder, 'recordPendingRequest');
+      const req = taggedRequest({ 'x-manifest-tags': 'Project=x,user=bruno' });
+      const { res } = mockResponse();
+
+      await controller.chatCompletions(req as never, res as never);
+
+      expect(res.status).not.toHaveBeenCalledWith(400);
+      expect(pendingSpy.mock.calls[0]![0].tags).toEqual({ team: 'growth', user: 'demo' });
+      expect(proxyService.proxyRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ tags: { team: 'growth', user: 'demo' } }),
       );
     });
   });

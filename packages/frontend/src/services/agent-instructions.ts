@@ -1,11 +1,11 @@
 import { PLATFORM_LABELS, PLATFORM_SETUP_SNIPPETS, type AgentPlatform } from 'manifest-shared';
 
-/** The sentence every Connect a tool block shows above the two values. */
-export const ANY_TOOL_SENTENCE = 'Any OpenAI-compatible tool works with these two values.';
+/** The sentence every Connect a platform block shows above the two values. */
+export const ANY_PLATFORM_SENTENCE = 'Any OpenAI-compatible platform works with these two values.';
 
 /**
  * The text "Copy instructions for my agent" puts on the clipboard: the proxy
- * address and the secret, then the tool's own setup snippet when Manifest has
+ * address and the secret, then the platform's own setup snippet when Manifest has
  * one for it (PLATFORM_SETUP_SNIPPETS), filled in with the same two values.
  */
 export function agentInstructions(

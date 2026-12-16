@@ -26,7 +26,7 @@ const AgentProviders = lazyReload(() => import('./pages/AgentProviders.jsx'));
 const AgentLimitsRedirect = lazyReload(() => import('./pages/AgentLimitsRedirect.jsx'));
 const AgentMessagesRedirect = lazyReload(() => import('./pages/AgentMessagesRedirect.jsx'));
 const MessageLog = lazyReload(() => import('./pages/MessageLog.jsx'));
-const LabelPage = lazyReload(() => import('./pages/LabelPage.jsx'));
+const TagPage = lazyReload(() => import('./pages/TagPage.jsx'));
 const Settings = lazyReload(() => import('./pages/Settings.jsx'));
 const Routing = lazyReload(() => import('./pages/Routing.jsx'));
 const Playground = lazyReload(() => import('./pages/Playground.jsx'));
@@ -96,7 +96,7 @@ render(
           <Route path="/" component={RootRedirect} />
           <Route path="/overview" component={GlobalOverview} />
           <Route path="/messages" component={MessageLog} />
-          <Route path="/labels/:labelName/:labelValue" component={LabelPage} />
+          <Route path="/tags/:tagName/:tagValue" component={TagPage} />
           <Route path="/keys" component={Workspace} />
           <Route path="/playground" component={Playground} />
           <Route path="/providers/subscriptions" component={Subscriptions} />
@@ -114,6 +114,8 @@ render(
             <Route path="/" component={AgentDetail}>
               <Route path="/" component={AgentOverview} />
               <Route path="/overview" component={AgentOverview} />
+              {/* The Requests log, scoped to this key (MessageLog's per-key mode) */}
+              <Route path="/requests" component={MessageLog} />
               <Route path="/routing" component={Routing} />
               <Route path="/providers" component={AgentProviders} />
               <Route path="/guardrails" component={Limits} />

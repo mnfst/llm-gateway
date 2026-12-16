@@ -1,11 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import {
-  applyToolLabel,
-  categoryForPlatform,
-  platformFromToolLabel,
-  trimLabelValues,
-  type Labels,
-} from 'manifest-shared';
+import { trimTagValues, type Tags } from 'manifest-shared';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { randomBytes } from 'crypto';
@@ -22,8 +16,8 @@ import {
 } from '../../common/utils/crypto.util';
 import { API_KEY_PREFIX } from '../../common/constants/api-key.constants';
 import { AgentKeyAuthGuard } from '../guards/agent-key-auth.guard';
-import { TenantLabelsService } from '../../labels/tenant-labels.service';
-import { keyLabelsError } from '../../labels/key-labels';
+import { TenantTagsService } from '../../tags/tenant-tags.service';
+import { keyTagsError } from '../../tags/key-tags';
 
 @Injectable()
 export class ApiKeyGeneratorService {
@@ -35,7 +29,7 @@ export class ApiKeyGeneratorService {
     @InjectRepository(AgentApiKey)
     private readonly keyRepo: Repository<AgentApiKey>,
     private readonly otlpAuthGuard: AgentKeyAuthGuard,
-    private readonly tenantLabels: TenantLabelsService,
+    private readonly tenantTags: TenantTagsService,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -60,8 +54,8 @@ export class ApiKeyGeneratorService {
       autofixEnabled?: boolean;
       /** Explicit recording choice. Undefined → column default (true for new agents). */
       recordMessages?: boolean;
-      /** Labels the key carries from its first request. Validated by the caller. */
-      labels?: Labels;
+      /** Tags the key carries from its first request. Validated by the caller. */
+      tags?: Tags;
     },
     /** Run inside the caller's transaction instead of opening one. */
     outerManager?: EntityManager,
@@ -69,34 +63,17 @@ export class ApiKeyGeneratorService {
     tenantId: string;
     agentId: string;
     apiKey: string;
-    labels: Labels;
-    /** The key's tool: the one sent, or the one its tool label names (S9-D6). */
-    agentPlatform: string | null;
-    agentCategory: string | null;
-    /** Set when the tool label was skipped because the key is full (LEAD-D22). */
-    notice: string | null;
+    tags: Tags;
   }> {
     if (!params.tenantId && !params.ownerUserId) {
       throw new NotFoundException('No tenant available for agent onboarding');
     }
-    // Picking a tool adds the label tool: <platform> (C11), unless the caller
-    // typed a tool label of its own or the key already holds 10 labels: then
-    // the key keeps its tool without the label (LEAD-D22).
-    const { labels, notice } = applyToolLabel(
-      trimLabelValues(params.labels ?? {}),
-      params.agentPlatform,
-    );
-    // The other direction (S9-D6): a key created with tool: <known platform>
-    // and no tool of its own gets that tool. A request that sends its tool
-    // wrote the label above and derives nothing, so the two never fight.
-    const derived = params.agentPlatform ? null : platformFromToolLabel(labels);
-    const agentPlatform = params.agentPlatform ?? derived;
-    const agentCategory = params.agentCategory ?? (derived ? categoryForPlatform(derived) : null);
-    const countError = keyLabelsError(params.agentName, labels, {});
+    const tags = trimTagValues(params.tags ?? {});
+    const countError = keyTagsError(params.agentName, tags);
     if (countError) throw new BadRequestException(countError);
     const rawKey = this.generateKey();
 
-    // One transaction: a failure on the tenant labels or the key insert leaves
+    // One transaction: a failure on the tenant tags or the key insert leaves
     // no agent without a key and no tenant created for nothing.
     const run = async (manager: EntityManager) => {
       const tenantRepo = manager.getRepository(Tenant);
@@ -129,18 +106,18 @@ export class ApiKeyGeneratorService {
         name: params.agentName,
         display_name: params.displayName ?? null,
         description: params.agentDescription ?? null,
-        agent_category: agentCategory,
-        agent_platform: agentPlatform,
+        agent_category: params.agentCategory ?? null,
+        agent_platform: params.agentPlatform ?? null,
         // Only set when the caller made an explicit choice. Leaving them out lets
         // the column default / NULL-inherit path apply (Autofix mode default,
         // recording ON for new agents).
         ...(params.autofixEnabled !== undefined ? { autofix_enabled: params.autofixEnabled } : {}),
         ...(params.recordMessages !== undefined ? { record_messages: params.recordMessages } : {}),
-        labels,
+        tags,
         is_active: true,
         tenant_id: tenantId,
       });
-      await this.tenantLabels.upsert(tenantId, labels, manager);
+      await this.tenantTags.upsert(tenantId, tags, manager);
 
       await manager.getRepository(AgentApiKey).insert({
         id: uuidv4(),
@@ -153,7 +130,7 @@ export class ApiKeyGeneratorService {
         is_active: true,
       });
 
-      return { tenantId, agentId, apiKey: rawKey, labels, agentPlatform, agentCategory, notice };
+      return { tenantId, agentId, apiKey: rawKey, tags };
     };
     return outerManager ? run(outerManager) : this.dataSource.transaction(run);
   }

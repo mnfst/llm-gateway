@@ -1,5 +1,3 @@
-import { MAX_LABELS_PER_KEY } from './labels';
-
 export const AGENT_CATEGORIES = ['personal', 'automation', 'app', 'coding'] as const;
 export type AgentCategory = (typeof AGENT_CATEGORIES)[number];
 
@@ -116,64 +114,7 @@ export function platformIcon(
 }
 
 /**
- * The label a key gets when a tool is picked for it (C11): `tool: <platform>`.
- * Spec 01 turns the former required "type" into this label.
- */
-export const TOOL_LABEL_NAME = 'tool';
-
-/**
- * A key's labels with the tool label of `platform`. Without a platform the
- * labels are returned as they are. A label map that already names a tool keeps
- * it unless `replace` is set: a create keeps the tool the caller typed, and a
- * tool change on an existing key moves the label to the new tool.
- */
-export function withToolLabel(
-  labels: Readonly<Record<string, string>>,
-  platform: string | null | undefined,
-  replace = false,
-): Record<string, string> {
-  if (!platform) return { ...labels };
-  if (!replace && Object.hasOwn(labels, TOOL_LABEL_NAME)) return { ...labels };
-  return { ...labels, [TOOL_LABEL_NAME]: platform };
-}
-
-/** The sentence a key gets when its tool label would be an 11th label (LEAD-D22). */
-export function toolLabelSkippedNotice(platform: string): string {
-  return `The key already holds ${MAX_LABELS_PER_KEY} labels, so it does not get the label tool: ${platform}.`;
-}
-
-/**
- * {@link withToolLabel}, except that a key already full of labels keeps its
- * tool without the label (LEAD-D22, as migration 1803700000000 does). The
- * notice says so in one sentence, and is null when nothing was skipped.
- */
-export function applyToolLabel(
-  labels: Readonly<Record<string, string>>,
-  platform: string | null | undefined,
-  replace = false,
-): { labels: Record<string, string>; notice: string | null } {
-  const next = withToolLabel(labels, platform, replace);
-  const added = !Object.hasOwn(labels, TOOL_LABEL_NAME) && Object.hasOwn(next, TOOL_LABEL_NAME);
-  if (added && Object.keys(labels).length >= MAX_LABELS_PER_KEY) {
-    return { labels: { ...labels }, notice: toolLabelSkippedNotice(platform as string) };
-  }
-  return { labels: next, notice: null };
-}
-
-/**
- * The tool a key's labels name (S9-D6): the value of tool: when it is a known
- * platform id, else null. An unknown value is only a label.
- */
-export function platformFromToolLabel(
-  labels: Readonly<Record<string, string>> | null | undefined,
-): AgentPlatform | null {
-  if (!labels || !Object.hasOwn(labels, TOOL_LABEL_NAME)) return null;
-  const value = labels[TOOL_LABEL_NAME];
-  return value && AGENT_PLATFORM_SET.has(value) ? (value as AgentPlatform) : null;
-}
-
-/**
- * The category a tool belongs to, for keys that pick a tool without a
+ * The category a platform belongs to, for keys that pick a platform without a
  * category: the first category that lists it. cURL sits in no category list
  * and is a toolkit, so it reads as an app SDK. Unknown values return null.
  */

@@ -25,14 +25,14 @@ const mockGetAgents = vi.fn();
 const mockCreateAgent = vi.fn();
 const mockDeleteAgent = vi.fn();
 const mockGetGlobalProviders = vi.fn();
-// The Labels field has its own tests (LabelEditor.test.tsx). Here a stub
-// reports a valid, empty state, like a new key with no label.
-vi.mock('../../src/components/LabelEditor.jsx', () => ({
+// The Tags field has its own tests (TagEditor.test.tsx). Here a stub
+// reports a valid, empty state, like a new key with no tag.
+vi.mock('../../src/components/TagEditor.jsx', () => ({
   default: (props: {
-    onChange: (s: { labels: Record<string, string>; valid: boolean }) => void;
+    onChange: (s: { tags: Record<string, string>; valid: boolean }) => void;
   }) => {
-    props.onChange({ labels: {}, valid: true });
-    return <div data-testid="label-editor" />;
+    props.onChange({ tags: {}, valid: true });
+    return <div data-testid="tag-editor" />;
   },
 }));
 
@@ -109,6 +109,24 @@ vi.mock('../../src/services/sse.js', () => ({
   agentPing: () => 0,
   routingPing: () => 0,
   refreshAgents: vi.fn(),
+}));
+
+vi.mock('../../src/components/AgentTypeSelect.jsx', () => ({
+  default: (props: any) => (
+    <div
+      data-testid="agent-type-picker"
+      data-category={props.category ?? ''}
+      data-platform={props.platform ?? ''}
+      data-disabled={String(!!props.disabled)}
+    >
+      <button data-testid="pick-category" onClick={() => props.onCategoryChange('personal')}>
+        Pick Category
+      </button>
+      <button data-testid="pick-platform" onClick={() => props.onPlatformChange('openclaw')}>
+        Pick Platform
+      </button>
+    </div>
+  ),
 }));
 
 const mockMarkAgentCreated = vi.fn();
@@ -399,26 +417,40 @@ describe('Workspace', () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
-  it('shows the Labels field, not a tool picker, in the create modal', () => {
+  it('shows AgentTypePicker in create modal', () => {
     const { container } = render(() => <Workspace />);
     fireEvent.click(screen.getAllByText('New key')[0]);
-    expect(container.querySelector('.add-agent-labels')).not.toBeNull();
-    expect(container.querySelector('.agent-type-select__trigger')).toBeNull();
+    expect(container.querySelector('[data-testid="agent-type-picker"]')).not.toBeNull();
   });
 
-  it('creates a key from its name, with no tool field', async () => {
+  it('sets first platform when category changes in create modal', () => {
+    const { container } = render(() => <Workspace />);
+    fireEvent.click(screen.getAllByText('New key')[0]);
+    // First pick a platform
+    fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
+    // Then change category which should set platform to first of new category
+    fireEvent.click(container.querySelector('[data-testid="pick-category"]')!);
+    const picker = container.querySelector('[data-testid="agent-type-picker"]');
+    expect(picker!.getAttribute('data-platform')).toBe('openclaw');
+  });
+
+  it('sends category and platform with createAgent', async () => {
     mockCreateAgent.mockResolvedValue({ agent: { name: 'typed-agent' }, apiKey: 'k' });
     const { container } = render(() => <Workspace />);
     fireEvent.click(screen.getAllByText('New key')[0]);
     const input = container.querySelector('.modal-card__input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'typed-agent' } });
+    fireEvent.click(container.querySelector('[data-testid="pick-category"]')!);
+    fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
     fireEvent.click(screen.getByText('Create'));
     await vi.waitFor(() => {
-      expect(mockCreateAgent).toHaveBeenCalledWith({
-        name: 'typed-agent',
-        autofix_enabled: true,
-        record_messages: true,
-      });
+      expect(mockCreateAgent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'typed-agent',
+          agent_category: 'personal',
+          agent_platform: 'openclaw',
+        }),
+      );
     });
     // New agents land on the Routing tab (they inherit all providers + routes).
     // Navigation happens after the async providers lookup, so wait for it.
@@ -525,7 +557,7 @@ describe('Workspace', () => {
     });
   });
 
-  it('disables the name field during creation', async () => {
+  it('disables picker during creation', async () => {
     let resolveCreate: (v: any) => void;
     mockCreateAgent.mockReturnValue(
       new Promise((r) => {
@@ -537,7 +569,10 @@ describe('Workspace', () => {
     const input = container.querySelector('.modal-card__input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'test' } });
     fireEvent.click(screen.getByText('Create'));
-    await vi.waitFor(() => expect(input.disabled).toBe(true));
+    await vi.waitFor(() => {
+      const picker = container.querySelector('[data-testid="agent-type-picker"]');
+      expect(picker!.getAttribute('data-disabled')).toBe('true');
+    });
     resolveCreate!({ agent: { name: 'test' }, apiKey: 'k' });
   });
 
@@ -836,7 +871,7 @@ describe('Workspace — view toggle', () => {
     expect(table).not.toBeNull();
     expect(table!.querySelector('thead')?.textContent).toContain('Key');
     // Skeleton rows mirror the loaded table: 8 cells including the selection,
-    // Labels and actions columns.
+    // Tags and actions columns.
     const firstRow = table!.querySelector('tbody tr')!;
     expect(firstRow.querySelectorAll('td')).toHaveLength(8);
     expect(firstRow.querySelector('.skeleton')).not.toBeNull();
@@ -869,7 +904,7 @@ describe('Workspace — view toggle', () => {
       (td) => td.textContent,
     );
     // Cost and Last active both fall back to an em dash (after the selection
-    // and Labels columns).
+    // and Tags columns).
     expect(cells[5]).toBe('—');
     expect(cells[6]).toBe('—');
   });

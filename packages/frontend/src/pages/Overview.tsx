@@ -19,7 +19,7 @@ import ErrorState from '../components/ErrorState.jsx';
 import MessageTable from '../components/MessageTable.jsx';
 import OverviewSkeleton from '../components/OverviewSkeleton.jsx';
 import Select from '../components/Select.jsx';
-import ConnectToolBlock from '../components/ConnectToolBlock.jsx';
+import ConnectPlatformBlock from '../components/ConnectPlatformBlock.jsx';
 import { type MessageRow } from '../components/message-table-types.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
 import { agentPlatform } from '../services/agent-platform-store.js';
@@ -45,17 +45,18 @@ import '../styles/overview.css';
 import '../styles/charts.css';
 import '../styles/routing.css';
 import { getAutofixStats } from '../services/api/analytics.js';
-import type { Labels } from 'manifest-shared';
-import LabelFilter, { labelFilterOptionsFrom } from '../components/LabelFilter.jsx';
-import { getLabels } from '../services/api/labels.js';
+import type { TagFilters } from 'manifest-shared';
+import TagFilter, { tagFilterOptionsFrom } from '../components/TagFilter.jsx';
+import { getTags } from '../services/api/tags.js';
 import {
-  labelFilterSearchPatch,
-  labelFiltersKey,
-  clearLabelFiltersPatch,
-  readLabelFilterState,
-} from '../services/label-filters.js';
-import { createLabelFilterGuard } from '../services/label-filter-guard.js';
-import LabelFilterProblem from '../components/LabelFilterProblem.jsx';
+  tagFilterSearchPatch,
+  tagFiltersKey,
+  tagFilterQuery,
+  clearTagFiltersPatch,
+  readTagFilterState,
+} from '../services/tag-filters.js';
+import { createTagFilterGuard } from '../services/tag-filter-guard.js';
+import TagFilterProblem from '../components/TagFilterProblem.jsx';
 
 const PRO_RANGES = new Set(['30d', '90d', '365d']);
 const AGENT_RANGE_OPTIONS = [
@@ -134,17 +135,17 @@ const Overview: Component = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   preloadModelDisplayNames();
   const { columns } = useOverviewColumns();
-  // Label filters live in the URL as label.<name>=<value>; every call sends them.
+  // Tag filters live in the URL as tag.<name>=<value>; every call sends them.
   // An invalid URL filter makes no call and shows the validator's sentence (LEAD-D15).
-  const labelFilterState = createMemo(() => readLabelFilterState({ ...searchParams }));
-  const labelFilters = (): Labels => labelFilterState().labelFilters;
-  const clearLabelFilters = () => setSearchParams(clearLabelFiltersPatch({ ...searchParams }));
-  const filtersKey = () => labelFiltersKey(labelFilters());
-  const setLabelFilters = (next: Labels) =>
-    setSearchParams(labelFilterSearchPatch(labelFilters(), next));
-  const [labelSummaries] = createResource(async () => {
+  const tagFilterState = createMemo(() => readTagFilterState({ ...searchParams }));
+  const tagFilters = (): TagFilters => tagFilterState().tagFilters;
+  const clearTagFilters = () => setSearchParams(clearTagFiltersPatch({ ...searchParams }));
+  const filtersKey = () => tagFiltersKey(tagFilters());
+  const setTagFilters = (next: TagFilters) =>
+    setSearchParams(tagFilterSearchPatch(tagFilters(), next));
+  const [tagSummaries] = createResource(async () => {
     try {
-      return await getLabels();
+      return await getTags();
     } catch {
       return [];
     }
@@ -192,7 +193,7 @@ const Overview: Component = () => {
     agentName: params.agentName,
     filters: filtersKey(),
   }));
-  const guard = createLabelFilterGuard(() => labelFilterState().error, overviewScope);
+  const guard = createTagFilterGuard(() => tagFilterState().error, overviewScope);
   const [overviewResult, { refetch }] = createResource(
     ...guard.args(
       () => ({ scope: overviewScope(), _ping: analyticsPing() }),
@@ -202,7 +203,7 @@ const Overview: Component = () => {
           p.scope.range,
           p.scope.agentName,
           true,
-          labelFilters(),
+          tagFilters(),
         )) as OverviewData,
       }),
     ),
@@ -219,7 +220,7 @@ const Overview: Component = () => {
       data: (await getOverviewDetails(
         scope.range,
         scope.agentName,
-        labelFilters(),
+        tagFilters(),
       )) as OverviewDetails,
     })),
   );
@@ -298,8 +299,7 @@ const Overview: Component = () => {
   const [providerTokenTs] = createResource(
     ...guard.args(
       () => (tokenChartRequested() ? tsKey() : false),
-      (p) =>
-        getPerProviderTimeseries(p.agent, p.range, labelFilters()) as Promise<PivotedTimeseries>,
+      (p) => getPerProviderTimeseries(p.agent, p.range, tagFilters()) as Promise<PivotedTimeseries>,
     ),
   );
   const [providerMessageTs] = createResource(
@@ -309,7 +309,7 @@ const Overview: Component = () => {
         getPerProviderMessageTimeseries(
           p.agent,
           p.range,
-          labelFilters(),
+          tagFilters(),
         ) as Promise<PivotedTimeseries>,
     ),
   );
@@ -317,11 +317,7 @@ const Overview: Component = () => {
     ...guard.args(
       () => (costChartRequested() ? tsKey() : false),
       (p) =>
-        getPerProviderCostTimeseries(
-          p.agent,
-          p.range,
-          labelFilters(),
-        ) as Promise<PivotedTimeseries>,
+        getPerProviderCostTimeseries(p.agent, p.range, tagFilters()) as Promise<PivotedTimeseries>,
     ),
   );
 
@@ -336,7 +332,7 @@ const Overview: Component = () => {
       () => ({ scope: autofixScope(), _ping: analyticsPing() }),
       async (p) => ({
         scope: p.scope,
-        data: await getAutofixStats(p.scope.range, p.scope.agent, labelFilters()),
+        data: await getAutofixStats(p.scope.range, p.scope.agent, tagFilters()),
       }),
     ),
   );
@@ -355,7 +351,7 @@ const Overview: Component = () => {
         filters: filtersKey(),
         _ping: analyticsPing(),
       }),
-      (p) => getAutofixTimeseries(p.range, 'disposition', p.agent, false, labelFilters()),
+      (p) => getAutofixTimeseries(p.range, 'disposition', p.agent, false, tagFilters()),
     ),
   );
   const [modelReliability] = createResource(
@@ -366,7 +362,7 @@ const Overview: Component = () => {
         filters: filtersKey(),
         _ping: analyticsPing(),
       }),
-      (p) => getPerModelReliability(p.range, p.agent, labelFilters()),
+      (p) => getPerModelReliability(p.range, p.agent, tagFilters()),
     ),
   );
 
@@ -473,10 +469,10 @@ const Overview: Component = () => {
       >
         <div class="header-controls">
           <Show when={showDashboard() || guard.problem() !== null}>
-            <LabelFilter
-              options={labelFilterOptionsFrom(labelSummaries())}
-              labelFilters={labelFilters()}
-              onChange={setLabelFilters}
+            <TagFilter
+              options={tagFilterOptionsFrom(tagSummaries())}
+              tagFilters={tagFilters()}
+              onChange={setTagFilters}
             />
             <Select
               value={range()}
@@ -490,9 +486,9 @@ const Overview: Component = () => {
         </div>
       </div>
 
-      {/* While the key has sent no request, the way to connect a tool comes first. */}
+      {/* While the key has sent no request, the way to connect a platform comes first. */}
       <Show when={data()?.has_data === false && !scopeChanging()}>
-        <ConnectToolBlock
+        <ConnectPlatformBlock
           agentName={decodeURIComponent(params.agentName)}
           {...(newApiKey() ? { apiKey: newApiKey() } : {})}
           platform={agentPlatform()}
@@ -509,7 +505,7 @@ const Overview: Component = () => {
           guard.problem() === null ? (
             <OverviewSkeleton />
           ) : (
-            <LabelFilterProblem message={guard.problem()!} onClear={clearLabelFilters} />
+            <TagFilterProblem message={guard.problem()!} onClear={clearTagFilters} />
           )
         }
       >
@@ -559,6 +555,7 @@ const Overview: Component = () => {
                     stats={currentAutofixStats()}
                     agentName={decodeURIComponent(params.agentName)}
                     range={effectiveRange()}
+                    filterQuery={tagFilterQuery(tagFilters())}
                   />
                   {(() => {
                     return (
@@ -621,7 +618,10 @@ const Overview: Component = () => {
                       style="display: flex; justify-content: space-between; align-items: center;"
                     >
                       Recent Requests
-                      <A href={`/keys/${params.agentName}/messages`} class="view-more-link">
+                      <A
+                        href={`/keys/${params.agentName}/requests?range=${effectiveRange()}${tagFilterQuery(tagFilters())}`}
+                        class="view-more-link"
+                      >
                         View more
                       </A>
                     </div>
@@ -641,7 +641,7 @@ const Overview: Component = () => {
                       // Requests page.)
                       expandable
                       onRowSelect={(id) =>
-                        navigate(`/keys/${params.agentName}/messages?request=${id}`)
+                        navigate(`/keys/${params.agentName}/requests?request=${id}`)
                       }
                     />
                   </div>

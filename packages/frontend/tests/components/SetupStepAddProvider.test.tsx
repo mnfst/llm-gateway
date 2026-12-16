@@ -20,12 +20,12 @@ describe("SetupStepAddProvider", () => {
 
   it("renders heading", () => {
     render(() => <SetupStepAddProvider {...defaultProps} />);
-    expect(screen.getByText("Connect your tool to Manifest")).toBeDefined();
+    expect(screen.getByText("Connect your platform to Manifest")).toBeDefined();
   });
 
   it("shows where to find the key configuration", () => {
     const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
-    expect(container.textContent).toContain("Point your tool at the Manifest endpoint");
+    expect(container.textContent).toContain("Point your platform at the Manifest endpoint");
   });
 
   it("renders Agents and Toolkits segmented tabs", () => {
@@ -513,7 +513,7 @@ describe("SetupStepAddProvider", () => {
       const { container } = render(() => (
         <SetupStepAddProvider {...defaultProps} platform="openclaw" />
       ));
-      expect(container.textContent).not.toContain("Point your tool at the Manifest endpoint");
+      expect(container.textContent).not.toContain("Point your platform at the Manifest endpoint");
     });
   });
 });

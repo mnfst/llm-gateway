@@ -62,18 +62,9 @@ export const MANIFEST_ERRORS = {
     template:
       'Manifest Cloud needs a Pro subscription to route requests. Subscribe here: {upgradeUrl}',
   },
-  M205: {
-    title: 'Label refused',
-    template: 'This key only accepts {name}: {allowed}. {detail}',
-  },
   M300: {
     title: 'Missing messages array',
     template: '`messages` array is required.',
-  },
-  M301: {
-    title: 'Invalid labels header',
-    template:
-      'The x-manifest-labels header is invalid: {detail}. Send name=value pairs separated by commas, up to 10, with lowercase names.',
   },
   M302: {
     title: 'Model not available',

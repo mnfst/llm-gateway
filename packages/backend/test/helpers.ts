@@ -43,7 +43,7 @@ import { WaitlistClaim } from '../src/entities/waitlist-claim.entity';
 import { TenantRequestUsage } from '../src/entities/tenant-request-usage.entity';
 import { CliAuthCode } from '../src/entities/cli-auth-code.entity';
 import { CacheInvalidation } from '../src/entities/cache-invalidation.entity';
-import { TenantLabel } from '../src/entities/tenant-label.entity';
+import { TenantTag } from '../src/entities/tenant-tag.entity';
 import { AuthModule } from '../src/auth/auth.module';
 import { HealthModule } from '../src/health/health.module';
 import { AnalyticsModule } from '../src/analytics/analytics.module';
@@ -58,8 +58,8 @@ import { SetupModule } from '../src/setup/setup.module';
 import { CrmMetricsModule } from '../src/crm-metrics/crm-metrics.module';
 import { ModelDeprecationsModule } from '../src/model-deprecations/model-deprecations.module';
 import { ProviderModelFetcherService } from '../src/model-discovery/provider-model-fetcher.service';
-import { LabelsModule } from '../src/labels/labels.module';
-import { applyLabelQueryParser } from '../src/common/utils/label-query-parser';
+import { TagsModule } from '../src/tags/tags.module';
+import { applyTagQueryParser } from '../src/common/utils/tag-query-parser';
 
 export const TEST_USER_ID = 'test-user-001';
 export const TEST_API_KEY = 'test-api-key-001';
@@ -94,7 +94,7 @@ const entities = [
   TenantRequestUsage,
   CliAuthCode,
   CacheInvalidation,
-  TenantLabel,
+  TenantTag,
 ];
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 const OPENROUTER_MODELS_FIXTURE = {
@@ -251,7 +251,7 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
         AuthModule,
         HealthModule,
         AnalyticsModule,
-        LabelsModule,
+        TagsModule,
         OtlpModule,
         NotificationsModule,
         ModelPricesModule,
@@ -270,7 +270,7 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
       .compile();
 
     const app = moduleFixture.createNestApplication();
-    applyLabelQueryParser(app);
+    applyTagQueryParser(app);
     app.useGlobalPipes(
       new ValidationPipe({
         transform: true,

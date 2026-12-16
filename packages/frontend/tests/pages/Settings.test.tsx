@@ -3,12 +3,27 @@ import { render, screen, fireEvent } from "@solidjs/testing-library";
 
 let mockAgentName = "test-agent";
 const mockNavigate = vi.fn();
-vi.mock("@solidjs/router", () => ({
-  useParams: () => ({ agentName: mockAgentName }),
+vi.mock("@solidjs/router", async () => {
+  // A route tick makes the param reactive, so a test can switch keys in place
+  // like the router does when another key's settings open in-app.
+  const { createSignal } = await import("solid-js");
+  const [routeTick, setRouteTick] = createSignal(0);
+  (globalThis as any).__switchKey = (name: string) => {
+    mockAgentName = name;
+    setRouteTick((n) => n + 1);
+  };
+  return {
+  useParams: () => ({
+    get agentName() {
+      routeTick();
+      return mockAgentName;
+    },
+  }),
   useNavigate: () => mockNavigate,
   useLocation: () => ({ pathname: `/keys/${mockAgentName}/settings`, state: null }),
   useSearchParams: () => [{}],
-}));
+  };
+});
 
 vi.mock("@solidjs/meta", () => ({
   Title: (props: any) => <title>{props.children}</title>,
@@ -54,21 +69,23 @@ vi.mock("../../src/components/CopyButton.jsx", () => ({
   default: () => <button>Copy</button>,
 }));
 
-// The Connect a tool block has its own tests (ConnectToolBlock.test.tsx). The
+// The Connect a platform block has its own tests (ConnectPlatformBlock.test.tsx). The
 // stub shows what Settings hands it.
 let mockSetupThrows = false;
-vi.mock("../../src/components/ConnectToolBlock.jsx", () => ({
+vi.mock("../../src/components/ConnectPlatformBlock.jsx", () => ({
   default: (props: any) => {
     if (mockSetupThrows) throw new Error("render crash");
     return (
       <div
-        data-testid="connect-tool"
+        data-testid="connect-platform"
         data-agent={props.agentName}
         data-key={props.apiKey ?? ""}
         data-platform={props.platform ?? ""}
         data-hide={String(!!props.hideSecret)}
+        data-prefix={props.keyPrefix ?? ""}
+        data-variant={props.variant ?? ""}
       >
-        <button data-testid="tool-saved" onClick={() => props.onToolSaved("claude-code")} />
+        <button data-testid="tool-saved" onClick={() => props.onPlatformSaved("claude-code")} />
       </div>
     );
   },
@@ -79,22 +96,22 @@ vi.mock("../../src/services/recent-agents.js", () => ({
   markAgentCreated: (...args: unknown[]) => mockMarkAgentCreated(...args),
 }));
 
-// The Labels section has its own tests (SettingsLabelsSection.test.tsx). The
+// The Tags section has its own tests (SettingsTagsSection.test.tsx). The
 // stub shows what Settings hands it.
-vi.mock("../../src/pages/SettingsLabelsSection.jsx", () => ({
+vi.mock("../../src/pages/SettingsTagsSection.jsx", () => ({
   default: (props: {
     agentName: () => string;
-    labels: () => Record<string, string> | undefined;
+    tags: () => Record<string, string> | undefined;
     loaded: () => boolean;
     onSaved: () => unknown;
   }) => (
     <div
-      data-testid="labels-section"
+      data-testid="tags-section"
       data-agent={props.agentName()}
       data-loaded={String(props.loaded())}
-      data-labels={JSON.stringify(props.labels() ?? null)}
+      data-tags={JSON.stringify(props.tags() ?? null)}
     >
-      <button data-testid="labels-saved" onClick={() => props.onSaved()} />
+      <button data-testid="tags-saved" onClick={() => props.onSaved()} />
     </div>
   ),
 }));
@@ -415,37 +432,68 @@ describe("Settings", () => {
   });
 
 
-  describe("Labels section", () => {
-    it("hands the key's labels to the Labels section once the details load", async () => {
+  describe("Tags section", () => {
+    it("hands the key's tags to the Tags section once the details load", async () => {
       mockGetAgentInfo.mockResolvedValue({
         agent_name: "test-agent",
         agent_category: "personal",
         agent_platform: "openclaw",
-        labels: { project: "weflayr" },
+        tags: { project: "weflayr" },
       });
       render(() => <Settings />);
-      const section = screen.getByTestId("labels-section");
+      const section = screen.getByTestId("tags-section");
       expect(section.getAttribute("data-agent")).toBe("test-agent");
       await vi.waitFor(() => expect(section.getAttribute("data-loaded")).toBe("true"));
-      expect(section.getAttribute("data-labels")).toBe(JSON.stringify({ project: "weflayr" }));
+      expect(section.getAttribute("data-tags")).toBe(JSON.stringify({ project: "weflayr" }));
     });
 
-    it("reloads the key's details after the labels are saved", async () => {
+    it("keeps the Tags section loading while the details belong to another key", async () => {
+      // In-app navigation between two keys' settings: the resource still holds
+      // the previous key until the new one answers.
+      mockGetAgentInfo.mockResolvedValue({
+        agent_name: "previous-key",
+        agent_category: "personal",
+        agent_platform: "openclaw",
+        tags: { team: "other" },
+      });
+      render(() => <Settings />);
+      await vi.waitFor(() => expect(mockGetAgentInfo).toHaveBeenCalled());
+      await Promise.resolve();
+      expect(screen.getByTestId("tags-section").getAttribute("data-loaded")).toBe("false");
+    });
+
+    it("resets the key name field when another key's settings open in-app", async () => {
+      render(() => <Settings />);
+      const input = (await screen.findByDisplayValue("test-agent")) as HTMLInputElement;
+      (globalThis as any).__switchKey("other-key");
+      await vi.waitFor(() => expect(input.value).toBe("other-key"));
+      (globalThis as any).__switchKey("test-agent");
+    });
+
+    it("hands Connect a platform the secret prefix and the settings layout", async () => {
+      mockGetAgentKey.mockResolvedValue({ keyPrefix: "mnfst_abc123" });
+      render(() => <Settings />);
+      const block = await screen.findByTestId("connect-platform");
+      await vi.waitFor(() => expect(block.getAttribute("data-prefix")).toBe("mnfst_abc123"));
+      expect(block.getAttribute("data-variant")).toBe("settings");
+    });
+
+    it("reloads the key's details after the tags are saved", async () => {
       render(() => <Settings />);
       await vi.waitFor(() =>
-        expect(screen.getByTestId("labels-section").getAttribute("data-loaded")).toBe("true"),
+        expect(screen.getByTestId("tags-section").getAttribute("data-loaded")).toBe("true"),
       );
       const calls = mockGetAgentInfo.mock.calls.length;
-      fireEvent.click(screen.getByTestId("labels-saved"));
+      fireEvent.click(screen.getByTestId("tags-saved"));
       await vi.waitFor(() => expect(mockGetAgentInfo.mock.calls.length).toBeGreaterThan(calls));
     });
   });
 
-  describe("Connect a tool", () => {
+  describe("Connect a platform", () => {
     it("shows the block below the secret with the key's tool, its secret hidden", async () => {
       mockGetAgentKey.mockResolvedValue({ keyPrefix: "mnfst_abc", apiKey: "mnfst_full_key_123" });
       render(() => <Settings />);
-      const block = await screen.findByTestId("connect-tool");
+      const block = await screen.findByTestId("connect-platform");
       await vi.waitFor(() => expect(block.getAttribute("data-key")).toBe("mnfst_full_key_123"));
       expect(block.getAttribute("data-agent")).toBe("test-agent");
       expect(block.getAttribute("data-platform")).toBe("openclaw");
@@ -458,7 +506,7 @@ describe("Settings", () => {
     it("hands a key with no tool and no readable secret over as such", async () => {
       mockGetAgentInfo.mockResolvedValue({ agent_name: "test-agent", agent_platform: null });
       render(() => <Settings />);
-      const block = await screen.findByTestId("connect-tool");
+      const block = await screen.findByTestId("connect-platform");
       expect(block.getAttribute("data-platform")).toBe("");
       expect(block.getAttribute("data-key")).toBe("");
     });
@@ -466,13 +514,13 @@ describe("Settings", () => {
     it("hands over the rotated secret", async () => {
       mockRotateAgentKey.mockResolvedValue({ apiKey: "mnfst_new_rotated_key" });
       const { container } = render(() => <Settings />);
-      await screen.findByTestId("connect-tool");
+      await screen.findByTestId("connect-platform");
       const rotateBtn = Array.from(container.querySelectorAll("button")).find((b) =>
         b.textContent?.includes("Rotate secret"),
       )!;
       fireEvent.click(rotateBtn);
       await vi.waitFor(() =>
-        expect(screen.getByTestId("connect-tool").getAttribute("data-key")).toBe(
+        expect(screen.getByTestId("connect-platform").getAttribute("data-key")).toBe(
           "mnfst_new_rotated_key",
         ),
       );
@@ -480,7 +528,7 @@ describe("Settings", () => {
 
     it("reloads the key's details once a tool is saved", async () => {
       render(() => <Settings />);
-      await screen.findByTestId("connect-tool");
+      await screen.findByTestId("connect-platform");
       const calls = mockGetAgentInfo.mock.calls.length;
       fireEvent.click(screen.getByTestId("tool-saved"));
       await vi.waitFor(() => expect(mockGetAgentInfo.mock.calls.length).toBeGreaterThan(calls));

@@ -29,13 +29,13 @@ jest.mock('../../common/utils/crypto.util', () => {
 
 import { v4 as uuidv4 } from 'uuid';
 import { randomBytes } from 'crypto';
-import { TenantLabelsService } from '../../labels/tenant-labels.service';
+import { TenantTagsService } from '../../tags/tenant-tags.service';
 
 const mockedUuidv4 = uuidv4 as jest.Mock;
 const mockedRandomBytes = randomBytes as jest.Mock;
 
 describe('ApiKeyGeneratorService — edge cases', () => {
-  const mockTenantLabelsUpsert = jest.fn().mockResolvedValue(undefined);
+  const mockTenantTagsUpsert = jest.fn().mockResolvedValue(undefined);
   let service: ApiKeyGeneratorService;
   let mockTenantFindOne: jest.Mock;
   let mockTenantInsert: jest.Mock;
@@ -108,8 +108,8 @@ describe('ApiKeyGeneratorService — edge cases', () => {
           useValue: keyRepo,
         },
         {
-          provide: TenantLabelsService,
-          useValue: { upsert: mockTenantLabelsUpsert },
+          provide: TenantTagsService,
+          useValue: { upsert: mockTenantTagsUpsert },
         },
         {
           provide: AgentKeyAuthGuard,

@@ -7,7 +7,7 @@ import { defaultOpenBrowser } from './oauth-login';
 import * as auth from './commands/auth';
 import * as agent from './commands/agent';
 import * as provider from './commands/provider';
-import * as labels from './commands/labels';
+import * as tags from './commands/tags';
 import * as customProvider from './commands/custom-provider';
 import * as routing from './commands/routing';
 import * as runCommand from './commands/run';
@@ -48,7 +48,7 @@ export const COMMANDS: Record<string, Handler> = {
   'agent delete': agent.agentDelete,
   'agent rotate-key': agent.agentRotateKey,
 
-  'labels list': labels.labelsList,
+  'tags list': tags.tagsList,
 
   'provider list': provider.providerList,
   'provider catalog': provider.providerCatalog,
@@ -99,9 +99,9 @@ Diagnostics
   mnfst doctor [--url <base>]                          (config, host, credential, connections, agents — run this first when something is wrong)
 
 Agents
-  mnfst agent list [--include-playground]              (labels_display is the LABELS column: "project: x, team: y")
+  mnfst agent list [--include-playground]              (tags_display is the TAGS column: "project: x, team: y")
   mnfst agent platforms
-  mnfst agent create --name <name> [--platform <p>] [--category <${CATEGORY_CATALOG.join('|')}>] [--label <name=value> ...] [--key-file <path>] [--if-absent]
+  mnfst agent create --name <name> [--platform <p>] [--category <${CATEGORY_CATALOG.join('|')}>] [--tag <name=value> ...] [--key-file <path>] [--if-absent]
   mnfst agent configure <name> --models <primary,fb1,fb2> --provider <p> [--auth-type <a>] [--connection <c>] [--tier <custom>] [--autofix true|false] [--recording true|false] [--force]
     (--models is the full chain: first = route, rest = fallbacks, one entry clears fallbacks;
      default route unless --tier names a custom tier, upserted on "x-manifest-tier: <name>";
@@ -111,14 +111,13 @@ Agents
   mnfst agent provider enable <name> <provider> [--auth-type <a>] [--connection <c>]
   mnfst agent provider disable <name> <provider> [--auth-type <a>] [--connection <c>] --yes
   mnfst agent key path <name> | mnfst agent key show <name> [--raw]
-  mnfst agent get <name> | mnfst agent update <name> [--name|--category|--platform] [--label <name=value> ...] [--unset-label <name> ...] [--allow-label <name=v1,v2> ...]
-    (--label adds or changes one label, --unset-label removes one, --allow-label restricts the key to
-     those values of a name; a key holds 10 labels at most)
+  mnfst agent get <name> | mnfst agent update <name> [--name|--category|--platform] [--tag <name=value> ...] [--unset-tag <name> ...]
+    (--tag adds or changes one tag, --unset-tag removes one; every request of the key carries its tags)
   mnfst agent delete <name> --yes
   mnfst agent rotate-key <name> --yes [--key-file <path>]
 
-Labels
-  mnfst labels list                                    (every label name of the workspace, its values and the keys that carry each)
+Tags
+  mnfst tags list                                    (every tag name of the workspace, its values and the keys that carry each)
 
 Providers
   mnfst provider list [--agent <name>]                 (connections; --agent annotates enabled per agent)
@@ -154,7 +153,8 @@ Routing readouts + custom-tier lifecycle (route writes go through mnfst agent co
   mnfst routing params set <agent> [--tier <t>] [--model <m>] [--set <path>=<value> ...] [--unset <path> ...]
 
 Requests (paginated, mirrors the API: opaque cursor, one page per call)
-  mnfst requests get [--agent <name>] [--range <r>] [--status <s>] [--provider <p>] [--origin <o>] [--label <name=value> ...] [--limit <1-200>] [--cursor <c>] [--full]
+  mnfst requests get [--agent <name>] [--range <r>] [--status <s>] [--provider <p>] [--origin <o>] [--tag <name=value> ...] [--limit <1-200>] [--cursor <c>] [--full]
+    (--tag twice on one name matches either value; different names must all match)
 
 Agent skill (this CLI ships the operating guide it wants an agent to read)
   mnfst skill show                                     (raw markdown on stdout, NOT JSON — like agent env)

@@ -47,7 +47,7 @@ describe('POST /api/v1/agents/ensure-default', () => {
       display_name: 'default',
       agent_category: null,
       agent_platform: null,
-      labels: {},
+      tags: {},
     });
     const secret = first.body.apiKey as string;
     expect(secret).toMatch(/^mnfst_/);
@@ -109,11 +109,12 @@ describe('POST /api/v1/agents/ensure-default', () => {
     const res = await asUser(api().post('/api/v1/agents/ensure-default'), userId).expect(201);
     expect(res.body).toEqual({ agent: null });
     const [agent] = await ds.query(
-      `SELECT a.labels FROM agents a JOIN tenants t ON t.id = a.tenant_id
+      `SELECT a.tags, a.agent_platform FROM agents a JOIN tenants t ON t.id = a.tenant_id
        WHERE t.owner_user_id = $1 AND a.name = 'my-app'`,
       [userId],
     );
-    expect(agent.labels).toEqual({ tool: 'claude-code' });
+    // The platform is a column of its own: it adds no tag.
+    expect(agent).toEqual({ tags: {}, agent_platform: 'claude-code' });
   });
 });
 
@@ -129,114 +130,34 @@ describe('POST /api/v1/agents/:agentName/test-request', () => {
   });
 });
 
-describe('a tool on a key that already holds 10 labels (LEAD-D22)', () => {
-  const tenLabels = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`n${i}`, `v${i}`]));
-  const notice = (platform: string) =>
-    `The key already holds 10 labels, so it does not get the label tool: ${platform}.`;
+describe('a platform on a key full of tags', () => {
+  const fullTags = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`n${i}`, `v${i}`]));
 
-  it('keeps the tool without the label on create and on update, and says so', async () => {
+  it('sets the platform on create and on update and leaves the tags as sent', async () => {
     const userId = `s7-user-${randomUUID()}`;
     const created = await asUser(api().post('/api/v1/agents'), userId)
-      .send({ name: 'full-key', agent_platform: 'hermes', labels: tenLabels })
+      .send({ name: 'full-key', agent_platform: 'hermes', tags: fullTags })
       .expect(201);
-    expect(created.body.notice).toBe(notice('hermes'));
-    expect(created.body.agent).toMatchObject({ agent_platform: 'hermes', labels: tenLabels });
+    expect(created.body).not.toHaveProperty('notice');
+    expect(created.body.agent).toMatchObject({ agent_platform: 'hermes', tags: fullTags });
 
     const updated = await asUser(api().patch('/api/v1/agents/full-key'), userId)
       .send({ agent_platform: 'codex', agent_category: 'coding' })
       .expect(200);
-    expect(updated.body).toMatchObject({ agent_platform: 'codex', notice: notice('codex') });
-    expect(updated.body.labels).toEqual(tenLabels);
+    expect(updated.body).toMatchObject({ agent_platform: 'codex' });
+    expect(updated.body).not.toHaveProperty('notice');
+    expect(updated.body).not.toHaveProperty('tags');
 
     const [agent] = await ds.query(
-      `SELECT a.agent_platform, a.agent_category, a.labels FROM agents a
+      `SELECT a.agent_platform, a.agent_category, a.tags FROM agents a
        JOIN tenants t ON t.id = a.tenant_id WHERE t.owner_user_id = $1 AND a.name = 'full-key'`,
       [userId],
     );
-    expect(agent).toEqual({ agent_platform: 'codex', agent_category: 'coding', labels: tenLabels });
+    expect(agent).toEqual({ agent_platform: 'codex', agent_category: 'coding', tags: fullTags });
 
-    // 11 labels the caller sent are still refused.
+    // A 101st tag is refused.
     await asUser(api().patch('/api/v1/agents/full-key'), userId)
-      .send({ labels: { ...tenLabels, n10: 'v10' } })
+      .send({ tags: { ...fullTags, n100: 'v100' } })
       .expect(400);
-  });
-});
-
-describe('the tool label gives a key its tool (S9-D6)', () => {
-  const toolOf = async (userId: string, name: string) => {
-    const [agent] = await ds.query(
-      `SELECT a.agent_platform, a.agent_category, a.labels FROM agents a
-       JOIN tenants t ON t.id = a.tenant_id WHERE t.owner_user_id = $1 AND a.name = $2`,
-      [userId, name],
-    );
-    return agent;
-  };
-
-  it('follows a known tool label on create, PATCH and bulk, never an unknown one', async () => {
-    const userId = `s9-user-${randomUUID()}`;
-    const created = await asUser(api().post('/api/v1/agents'), userId)
-      .send({ name: 'coder', labels: { tool: 'claude-code' } })
-      .expect(201);
-    expect(created.body.agent).toMatchObject({
-      agent_platform: 'claude-code',
-      agent_category: 'coding',
-      labels: { tool: 'claude-code' },
-    });
-    expect(await toolOf(userId, 'coder')).toEqual({
-      agent_platform: 'claude-code',
-      agent_category: 'coding',
-      labels: { tool: 'claude-code' },
-    });
-
-    // An unknown value is only a label.
-    await asUser(api().post('/api/v1/agents'), userId)
-      .send({ name: 'free', labels: { tool: 'cursor' } })
-      .expect(201);
-    expect(await toolOf(userId, 'free')).toMatchObject({
-      agent_platform: null,
-      agent_category: null,
-    });
-
-    const patched = await asUser(api().patch('/api/v1/agents/coder'), userId)
-      .send({ labels: { tool: 'n8n', team: 'ops' } })
-      .expect(200);
-    expect(patched.body).toMatchObject({ agent_platform: 'n8n', agent_category: 'automation' });
-
-    // Removing the tool label leaves the tool as it is.
-    const removed = await asUser(api().patch('/api/v1/agents/coder'), userId)
-      .send({ labels: { team: 'ops' } })
-      .expect(200);
-    expect(removed.body).not.toHaveProperty('agent_platform');
-    expect(await toolOf(userId, 'coder')).toMatchObject({ agent_platform: 'n8n' });
-
-    await asUser(api().post('/api/v1/agent-labels/bulk'), userId)
-      .send({ agents: ['coder', 'free'], set: { tool: 'codex' } })
-      .expect(201);
-    expect(await toolOf(userId, 'free')).toMatchObject({
-      agent_platform: 'codex',
-      agent_category: 'coding',
-    });
-  });
-
-  it('lets an explicit agent_platform win, which writes the label instead (S7-D1)', async () => {
-    const userId = `s9-user-${randomUUID()}`;
-    const created = await asUser(api().post('/api/v1/agents'), userId)
-      .send({ name: 'both', agent_platform: 'hermes', labels: { tool: 'codex' } })
-      .expect(201);
-    expect(created.body.agent).toMatchObject({
-      agent_platform: 'hermes',
-      labels: { tool: 'codex' },
-    });
-    const updated = await asUser(api().patch('/api/v1/agents/both'), userId)
-      .send({ agent_platform: 'openclaw' })
-      .expect(200);
-    expect(updated.body).toMatchObject({
-      agent_platform: 'openclaw',
-      labels: { tool: 'openclaw' },
-    });
-    expect(await toolOf(userId, 'both')).toMatchObject({
-      agent_platform: 'openclaw',
-      labels: { tool: 'openclaw' },
-    });
   });
 });

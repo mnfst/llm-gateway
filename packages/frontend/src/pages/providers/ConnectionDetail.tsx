@@ -27,7 +27,8 @@ import {
   CONNECTION_SUCCESS_RATE_TOOLTIP,
   CONNECTION_HARNESS_SUCCESS_RATE_TOOLTIP,
 } from '../../services/api/analytics.js';
-import { normalizeProviderName, platformIcon } from 'manifest-shared';
+import { normalizeProviderName } from 'manifest-shared';
+import { keyIcon } from '../../services/key-icon.js';
 import { PROVIDERS } from '../../services/providers.js';
 import { providerIcon } from '../../components/ProviderIcon.jsx';
 import FilterSelect from '../../components/FilterSelect.jsx';
@@ -1211,9 +1212,9 @@ const ConnectionDetail: Component = () => {
                                   href={`/keys/${encodeURIComponent(agent.agent_name)}`}
                                   style="text-decoration: none; color: hsl(var(--foreground)); font-weight: 500; display: flex; align-items: center; gap: 8px;"
                                 >
-                                  <Show when={platformIcon(agent.agent_platform, null)}>
+                                  <Show when={keyIcon(agent.agent_platform, null)}>
                                     <img
-                                      src={platformIcon(agent.agent_platform, null)!}
+                                      src={keyIcon(agent.agent_platform, null)!}
                                       alt=""
                                       width="16"
                                       height="16"

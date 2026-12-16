@@ -323,7 +323,7 @@ function buildMessageRow(
     agent_name: ctx.agentName,
     // Informational attribution only — never filtered on (see IngestionContext).
     user_id: ctx.userId,
-    labels: ctx.labels ?? ctx.keyLabels ?? {},
+    tags: ctx.tags ?? {},
     trace_id: null,
     input_tokens: 0,
     output_tokens: 0,
@@ -392,7 +392,7 @@ function buildRequestRow(
     user_id: ctx.userId,
     agent_name: ctx.agentName,
     // Written at ingress and final: persistRequest never lists it in orUpdate.
-    labels: ctx.labels ?? ctx.keyLabels ?? {},
+    tags: ctx.tags ?? {},
     trace_id: attempt.trace_id ?? null,
     session_key: attempt.session_key ?? null,
     session_id: attempt.session_id ?? null,

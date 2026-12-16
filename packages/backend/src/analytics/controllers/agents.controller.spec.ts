@@ -62,7 +62,7 @@ describe('AgentsController', () => {
     mockConfigGet = jest.fn().mockReturnValue('');
     mockDeleteAgent = jest.fn().mockResolvedValue(undefined);
     mockRenameAgent = jest.fn().mockResolvedValue(undefined);
-    mockUpdateKey = jest.fn().mockResolvedValue({ labels: {}, allowed_labels: {} });
+    mockUpdateKey = jest.fn().mockResolvedValue({ tags: {} });
     mockTenantResolve = jest.fn().mockResolvedValue('tenant-123');
     // Mirrors the real DuplicateAgentSummary shape (agent-duplication.service.ts):
     // exactly { providers, tierAssignments, specificityAssignments, modelParams } —
@@ -325,8 +325,6 @@ describe('AgentsController', () => {
       tenantId: 't1',
       agentId: 'a1',
       apiKey: 'mnfst_key',
-      agentPlatform: 'openclaw',
-      agentCategory: 'personal',
     });
     const module: TestingModule = await Test.createTestingModule({
       imports: [CacheModule.register()],
@@ -392,8 +390,6 @@ describe('AgentsController', () => {
       tenantId: 't1',
       agentId: 'a1',
       apiKey: 'mnfst_key',
-      agentPlatform: null,
-      agentCategory: null,
     });
     const module: TestingModule = await Test.createTestingModule({
       imports: [CacheModule.register()],
@@ -437,57 +433,48 @@ describe('AgentsController', () => {
     expect(result.agent.agent_platform).toBeNull();
   });
 
-  it('saves the rename and the labels in one updateKey call, and refreshes the key list', async () => {
-    mockUpdateKey.mockResolvedValueOnce({
-      labels: { team: 'growth' },
-      allowed_labels: { project: ['demo'] },
-    });
+  it('saves the rename and the tags in one updateKey call, and refreshes the key list', async () => {
+    mockUpdateKey.mockResolvedValueOnce({ tags: { team: 'growth' } });
     const result = await controller.updateAgent(ctx as never, 'bot-1', {
       name: 'Bot Renamed',
-      labels: { team: 'growth' },
-      allowed_labels: { project: ['demo'] },
+      tags: { team: 'growth' },
     } as never);
 
     expect(mockUpdateKey).toHaveBeenCalledTimes(1);
     expect(mockUpdateKey).toHaveBeenCalledWith('tenant-123', 'bot-1', {
       rename: { name: 'bot-renamed', displayName: 'Bot Renamed' },
-      labels: { team: 'growth' },
-      allowed_labels: { project: ['demo'] },
+      tags: { team: 'growth' },
     });
-    expect(result).toMatchObject({
-      labels: { team: 'growth' },
-      allowed_labels: { project: ['demo'] },
-    });
+    expect(result).toMatchObject({ tags: { team: 'growth' } });
+    expect(result).not.toHaveProperty('allowed_tags');
+    expect(result).not.toHaveProperty('notice');
     expect(cacheManager.del).toHaveBeenCalledWith('tenant-123:/api/v1/agents:playground=false:g0');
   });
 
-  it('saves labels on the current name when the PATCH carries no rename', async () => {
-    mockUpdateKey.mockResolvedValueOnce({ labels: { a: '1' }, allowed_labels: {} });
-    await controller.updateAgent(ctx as never, 'bot-1', { labels: { a: '1' } } as never);
-    expect(mockUpdateKey).toHaveBeenCalledWith('tenant-123', 'bot-1', {
-      labels: { a: '1' },
-      allowed_labels: undefined,
-    });
+  it('saves tags on the current name when the PATCH carries no rename', async () => {
+    mockUpdateKey.mockResolvedValueOnce({ tags: { a: '1' } });
+    await controller.updateAgent(ctx as never, 'bot-1', { tags: { a: '1' } } as never);
+    expect(mockUpdateKey).toHaveBeenCalledWith('tenant-123', 'bot-1', { tags: { a: '1' } });
   });
 
-  it('does not send labels when the PATCH carries none', async () => {
+  it('does not send tags when the PATCH carries none', async () => {
     const result = await controller.updateAgent(ctx as never, 'bot-1', {
       name: 'Bot Two',
     } as never);
     expect(mockUpdateKey).toHaveBeenCalledWith('tenant-123', 'bot-1', {
       rename: { name: 'bot-two', displayName: 'Bot Two' },
     });
-    expect(result).not.toHaveProperty('labels');
+    expect(result).not.toHaveProperty('tags');
   });
 
   it('leaves the list cache alone when updateKey refuses the change', async () => {
     mockUpdateKey.mockRejectedValueOnce(
-      new BadRequestException('Key "bot-1" would hold 11 labels.'),
+      new BadRequestException('Key "bot-1" would hold 101 tags.'),
     );
     await expect(
       controller.updateAgent(ctx as never, 'bot-1', {
         name: 'Bot Renamed',
-        labels: { a: '1' },
+        tags: { a: '1' },
       } as never),
     ).rejects.toThrow(BadRequestException);
     expect(cacheManager.del).not.toHaveBeenCalled();
@@ -498,81 +485,22 @@ describe('AgentsController', () => {
     expect(mockUpdateKey).not.toHaveBeenCalled();
   });
 
-  it('passes labels to onboardAgent and returns the saved labels', async () => {
+  it('passes tags to onboardAgent and returns the saved tags', async () => {
     mockOnboardAgent.mockResolvedValueOnce({
       tenantId: 'tenant-123',
       agentId: 'new-agent-id',
       apiKey: 'mnfst_new_agent_key',
-      labels: { team: 'growth' },
+      tags: { team: 'growth' },
     });
     const result = await controller.createAgent(
       ctx as never,
-      { name: 'Labelled', labels: { team: ' growth ' } } as never,
+      { name: 'Tagged', tags: { team: ' growth ' } } as never,
     );
     expect(mockOnboardAgent).toHaveBeenCalledWith(
-      expect.objectContaining({ labels: { team: ' growth ' } }),
+      expect.objectContaining({ tags: { team: ' growth ' } }),
     );
-    expect(result.agent.labels).toEqual({ team: 'growth' });
+    expect(result.agent.tags).toEqual({ team: 'growth' });
     expect(result).not.toHaveProperty('notice');
-  });
-
-  it('says so when the key is too full for its tool label (LEAD-D22)', async () => {
-    const notice = 'The key already holds 10 labels, so it does not get the label tool: hermes.';
-    mockOnboardAgent.mockResolvedValueOnce({
-      tenantId: 'tenant-123',
-      agentId: 'new-agent-id',
-      apiKey: 'mnfst_new_agent_key',
-      labels: { team: 'growth' },
-      agentPlatform: 'hermes',
-      agentCategory: 'personal',
-      notice,
-    });
-    const created = await controller.createAgent(
-      ctx as never,
-      { name: 'Full', agent_platform: 'hermes' } as never,
-    );
-    expect(created).toMatchObject({ agent: { agent_platform: 'hermes' }, notice });
-
-    mockUpdateKey.mockResolvedValueOnce({ labels: { team: 'growth' }, allowed_labels: {}, notice });
-    const updated = await controller.updateAgent(ctx as never, 'bot-1', {
-      agent_platform: 'hermes',
-    } as never);
-    expect(updated).toMatchObject({ agent_platform: 'hermes', notice });
-  });
-
-  it('reports the tool a tool label gave the key (S9-D6)', async () => {
-    mockOnboardAgent.mockResolvedValueOnce({
-      tenantId: 'tenant-123',
-      agentId: 'new-agent-id',
-      apiKey: 'mnfst_new_agent_key',
-      labels: { tool: 'claude-code' },
-      agentPlatform: 'claude-code',
-      agentCategory: 'coding',
-      notice: null,
-    });
-    const created = await controller.createAgent(
-      ctx as never,
-      { name: 'Coder', labels: { tool: 'claude-code' } } as never,
-    );
-    expect(created.agent).toMatchObject({
-      agent_platform: 'claude-code',
-      agent_category: 'coding',
-    });
-
-    mockUpdateKey.mockResolvedValueOnce({
-      labels: { tool: 'codex' },
-      allowed_labels: {},
-      notice: null,
-      derived: { agent_platform: 'codex', agent_category: 'coding' },
-    });
-    const updated = await controller.updateAgent(ctx as never, 'coder', {
-      labels: { tool: 'codex' },
-    } as never);
-    expect(updated).toMatchObject({
-      labels: { tool: 'codex' },
-      agent_platform: 'codex',
-      agent_category: 'coding',
-    });
   });
 
   it('passes category/platform to updateKey on PATCH', async () => {

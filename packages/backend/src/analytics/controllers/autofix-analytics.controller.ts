@@ -11,14 +11,14 @@ import {
 import { CACHE_MANAGER, CacheTTL } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { IsIn, IsOptional, IsString } from 'class-validator';
-import { LabelRangeQueryDto } from '../dto/label-query.dto';
+import { TagRangeQueryDto } from '../dto/tag-query.dto';
 import { AUTOFIX_TS_DIMENSIONS } from '../services/autofix-stats.service';
 import { AutofixStatsService } from '../services/autofix-stats.service';
 import { TenantCtx, TenantContext } from '../../common/decorators/tenant-context.decorator';
 import { UserCacheInterceptor } from '../../common/interceptors/user-cache.interceptor';
 import { DASHBOARD_CACHE_TTL_MS } from '../../common/constants/cache.constants';
 
-class AutofixTimeseriesQueryDto extends LabelRangeQueryDto {
+class AutofixTimeseriesQueryDto extends TagRangeQueryDto {
   @IsOptional()
   @IsString()
   @IsIn([...AUTOFIX_TS_DIMENSIONS])
@@ -59,12 +59,12 @@ export class AutofixAnalyticsController {
   }
 
   @Get('overview/autofix-stats')
-  async getStats(@Query() query: LabelRangeQueryDto, @TenantCtx() ctx: TenantContext) {
+  async getStats(@Query() query: TagRangeQueryDto, @TenantCtx() ctx: TenantContext) {
     return this.autofixStats.getStats({
       tenantId: ctx.tenantId,
       range: query.range,
       agentScope: await this.analyticsScope.resolve(ctx.tenantId, query.agent_name),
-      labelFilters: query.label_filters,
+      tagFilters: query.tag_filters,
     });
   }
 
@@ -76,36 +76,36 @@ export class AutofixAnalyticsController {
       by: query.by,
       agentScope: await this.analyticsScope.resolve(ctx.tenantId, query.agent_name),
       failedOnly: query.failed_only === 'true',
-      labelFilters: query.label_filters,
+      tagFilters: query.tag_filters,
     });
   }
 
   @Get('overview/autofix-per-agent')
-  async getPerAgent(@Query() query: LabelRangeQueryDto, @TenantCtx() ctx: TenantContext) {
+  async getPerAgent(@Query() query: TagRangeQueryDto, @TenantCtx() ctx: TenantContext) {
     return this.autofixStats.getPerAgentStats({
       tenantId: ctx.tenantId,
       range: query.range,
-      labelFilters: query.label_filters,
+      tagFilters: query.tag_filters,
     });
   }
 
   @Get('overview/autofix-per-provider')
-  async getPerProvider(@Query() query: LabelRangeQueryDto, @TenantCtx() ctx: TenantContext) {
+  async getPerProvider(@Query() query: TagRangeQueryDto, @TenantCtx() ctx: TenantContext) {
     return this.autofixStats.getPerProviderStats({
       tenantId: ctx.tenantId,
       range: query.range,
       agentScope: await this.analyticsScope.resolve(ctx.tenantId, query.agent_name),
-      labelFilters: query.label_filters,
+      tagFilters: query.tag_filters,
     });
   }
 
   @Get('overview/autofix-per-model')
-  async getPerModel(@Query() query: LabelRangeQueryDto, @TenantCtx() ctx: TenantContext) {
+  async getPerModel(@Query() query: TagRangeQueryDto, @TenantCtx() ctx: TenantContext) {
     return this.autofixStats.getPerModelStats({
       tenantId: ctx.tenantId,
       range: query.range,
       agentScope: await this.analyticsScope.resolve(ctx.tenantId, query.agent_name),
-      labelFilters: query.label_filters,
+      tagFilters: query.tag_filters,
     });
   }
 }

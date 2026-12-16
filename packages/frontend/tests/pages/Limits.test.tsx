@@ -63,13 +63,10 @@ vi.mock("../../src/components/EmailProviderModal.js", () => ({
   ),
 }));
 
-vi.mock("../../src/components/KeyLabelLimitsPanel.js", () => ({
-  default: (props: any) => <div data-testid="key-label-limits-mock" data-agent={props.agentName} />,
+vi.mock("../../src/components/KeyTagLimitsPanel.js", () => ({
+  default: (props: any) => <div data-testid="key-tag-limits-mock" data-agent={props.agentName} />,
 }));
 
-vi.mock("../../src/components/KeyRestrictionSection.js", () => ({
-  default: (props: any) => <div data-testid="key-restriction-mock" data-agent={props.agentName} />,
-}));
 
 vi.mock("../../src/services/toast-store.js", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -123,10 +120,10 @@ describe("Limits page", () => {
     expect(container.textContent).toContain("Get notified or block requests when token or cost thresholds are exceeded");
   });
 
-  it("renders the label limits and the restriction of the key", () => {
+  it("renders the tag limits of the key, and no restriction section", () => {
     render(() => <Limits />);
-    expect(screen.getByTestId("key-label-limits-mock").getAttribute("data-agent")).toBe("test-agent");
-    expect(screen.getByTestId("key-restriction-mock").getAttribute("data-agent")).toBe("test-agent");
+    expect(screen.getByTestId("key-tag-limits-mock").getAttribute("data-agent")).toBe("test-agent");
+    expect(screen.queryByTestId("key-restriction-mock")).toBeNull();
   });
 
   it("renders Create rule button", () => {

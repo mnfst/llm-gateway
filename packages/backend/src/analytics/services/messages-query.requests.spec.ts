@@ -664,6 +664,10 @@ describe('MessagesQueryService request-first queries', () => {
         attemptStatus: ['has_failed'],
       });
 
+      // The Requests log keeps a rolling window (S4-D6).
+      expect(requestQb.where).toHaveBeenCalledWith('r.timestamp >= :requestCutoff', {
+        requestCutoff: expect.any(String),
+      });
       const clauses = requestQb.andWhere.mock.calls.map((call) => String(call[0]));
       const withAttempts = clauses.filter((clause) => attemptAliases(clause).length > 0);
       // provider, model (EXISTS + NOT EXISTS), triggers, attempt status.

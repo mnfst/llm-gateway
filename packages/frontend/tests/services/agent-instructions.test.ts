@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentInstructions, ANY_TOOL_SENTENCE } from '../../src/services/agent-instructions';
+import { agentInstructions, ANY_PLATFORM_SENTENCE } from '../../src/services/agent-instructions';
 
 const BASE = 'https://gw.example/v1';
 const KEY = 'mnfst_secret';
@@ -27,6 +27,6 @@ describe('agentInstructions', () => {
   });
 
   it('exports the sentence of the block', () => {
-    expect(ANY_TOOL_SENTENCE).toBe('Any OpenAI-compatible tool works with these two values.');
+    expect(ANY_PLATFORM_SENTENCE).toBe('Any OpenAI-compatible platform works with these two values.');
   });
 });

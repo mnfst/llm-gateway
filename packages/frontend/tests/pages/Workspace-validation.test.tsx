@@ -29,14 +29,12 @@ const mockGetAgents = vi.fn();
 const mockCreateAgent = vi.fn();
 const mockDeleteAgent = vi.fn();
 const mockGetGlobalProviders = vi.fn();
-// The Labels field has its own tests (LabelEditor.test.tsx). Here a stub
-// reports a valid, empty state, like a new key with no label.
-vi.mock('../../src/components/LabelEditor.jsx', () => ({
-  default: (props: {
-    onChange: (s: { labels: Record<string, string>; valid: boolean }) => void;
-  }) => {
-    props.onChange({ labels: {}, valid: true });
-    return <div data-testid="label-editor" />;
+// The Tags field has its own tests (TagEditor.test.tsx). Here a stub
+// reports a valid, empty state, like a new key with no tag.
+vi.mock('../../src/components/TagEditor.jsx', () => ({
+  default: (props: { onChange: (s: { tags: Record<string, string>; valid: boolean }) => void }) => {
+    props.onChange({ tags: {}, valid: true });
+    return <div data-testid="tag-editor" />;
   },
 }));
 
@@ -77,6 +75,24 @@ vi.mock('../../src/services/sse.js', () => ({
   agentPing: () => 0,
   routingPing: () => 0,
   refreshAgents: vi.fn(),
+}));
+
+vi.mock('../../src/components/AgentTypeSelect.jsx', () => ({
+  default: (props: any) => (
+    <div
+      data-testid="agent-type-picker"
+      data-category={props.category ?? ''}
+      data-platform={props.platform ?? ''}
+      data-disabled={String(!!props.disabled)}
+    >
+      <button data-testid="pick-app" onClick={() => props.onCategoryChange('app')}>
+        App
+      </button>
+      <button data-testid="pick-langchain" onClick={() => props.onPlatformChange('langchain')}>
+        LC
+      </button>
+    </div>
+  ),
 }));
 
 const mockMarkAgentCreated = vi.fn();
@@ -239,7 +255,7 @@ describe('Workspace AddAgentModal - exact createAgent payload', () => {
     mockGetWorkspaceAutofixStatus.mockResolvedValue({ consented: true });
   });
 
-  it('submits no tool when the user only types a name (the tool is optional)', async () => {
+  it('submits no platform when the user only types a name (the platform is optional)', async () => {
     const { input, createBtn } = openModal();
     fireEvent.input(input, { target: { value: 'Demo Agent' } });
     fireEvent.click(createBtn);
@@ -253,6 +269,23 @@ describe('Workspace AddAgentModal - exact createAgent payload', () => {
     // Strict: nothing else was sneaked in (e.g. recordMessages, displayName).
     const call = mockCreateAgent.mock.calls[0][0] as Record<string, unknown>;
     expect(Object.keys(call).sort()).toEqual(['autofix_enabled', 'name', 'record_messages']);
+  });
+
+  it('includes the user-selected category and platform in the payload', async () => {
+    const { container, input, createBtn } = openModal();
+    fireEvent.click(container.querySelector('[data-testid="pick-app"]')!);
+    fireEvent.click(container.querySelector('[data-testid="pick-langchain"]')!);
+    fireEvent.input(input, { target: { value: 'my-langchain-agent' } });
+    fireEvent.click(createBtn);
+    await vi.waitFor(() => {
+      expect(mockCreateAgent).toHaveBeenCalledWith({
+        name: 'my-langchain-agent',
+        agent_category: 'app',
+        agent_platform: 'langchain',
+        autofix_enabled: true,
+        record_messages: true,
+      });
+    });
   });
 
   it('navigates to the slug returned by the server, not the typed name', async () => {

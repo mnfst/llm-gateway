@@ -1,4 +1,4 @@
-import type { AllowedLabels, Labels } from 'manifest-shared';
+import type { Tags } from 'manifest-shared';
 import { fetchJson, fetchMutate } from './core.js';
 
 export function getAgents(includePlayground = false) {
@@ -12,8 +12,7 @@ export interface AgentInfo {
   display_name: string;
   agent_category: string | null;
   agent_platform: string | null;
-  labels?: Labels;
-  allowed_labels?: AllowedLabels;
+  tags?: Tags;
 }
 
 export function getAgentInfo(agentName: string): Promise<AgentInfo | null> {
@@ -43,8 +42,7 @@ export function updateAgent(
     name?: string;
     agent_category?: string;
     agent_platform?: string;
-    labels?: Labels;
-    allowed_labels?: AllowedLabels;
+    tags?: Tags;
   },
 ) {
   return fetchMutate<Record<string, unknown>>(`/agents/${encodeURIComponent(currentName)}`, {
@@ -68,7 +66,7 @@ export interface CreateAgentParams {
   agent_platform?: string;
   autofix_enabled?: boolean;
   record_messages?: boolean;
-  labels?: Labels;
+  tags?: Tags;
 }
 
 export interface DuplicateAgentPreview {
@@ -109,11 +107,9 @@ export function createAgent(params: CreateAgentParams) {
       display_name: string;
       agent_category: string | null;
       agent_platform: string | null;
-      labels?: Labels;
+      tags?: Tags;
     };
     apiKey: string;
-    /** Set when the key was too full for its tool label (LEAD-D22). */
-    notice?: string;
   }>('/agents', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -130,7 +126,7 @@ export type EnsureDefaultKeyResult =
         display_name: string;
         agent_category: null;
         agent_platform: null;
-        labels: Labels;
+        tags: Tags;
       };
       apiKey: string;
     }

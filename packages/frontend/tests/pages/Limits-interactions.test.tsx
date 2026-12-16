@@ -30,13 +30,10 @@ vi.mock("../../src/services/setup-status.js", () => ({
   checkEmailConfigured: vi.fn(() => Promise.resolve(true)),
 }));
 
-vi.mock("../../src/components/KeyLabelLimitsPanel.js", () => ({
-  default: (props: any) => <div data-testid="key-label-limits-mock" data-agent={props.agentName} />,
+vi.mock("../../src/components/KeyTagLimitsPanel.js", () => ({
+  default: (props: any) => <div data-testid="key-tag-limits-mock" data-agent={props.agentName} />,
 }));
 
-vi.mock("../../src/components/KeyRestrictionSection.js", () => ({
-  default: (props: any) => <div data-testid="key-restriction-mock" data-agent={props.agentName} />,
-}));
 
 vi.mock("../../src/services/toast-store.js", () => ({
   toast: { success: vi.fn(), error: vi.fn() },

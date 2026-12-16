@@ -50,7 +50,7 @@ describe('NotificationLogService', () => {
       expect(params[9]).toBeNull();
     });
 
-    it('writes target_label for a label rule', async () => {
+    it('writes target_tag for a tag rule', async () => {
       await service.insertLog({
         ruleId: 'r2',
         periodStart: '2026-01-01',
@@ -59,28 +59,28 @@ describe('NotificationLogService', () => {
         thresholdValue: 1,
         metricType: 'cost',
         agentName: null,
-        targetLabel: 'project: mobile-app',
+        targetTag: 'project: mobile-app',
         sentAt: '2026-01-01 12:00:00',
       });
       const [sql, params] = mockQuery.mock.calls[0];
-      expect(sql).toContain('target_label');
+      expect(sql).toContain('target_tag');
       expect(params[7]).toBeNull();
       expect(params[9]).toBe('project: mobile-app');
     });
   });
 
-  describe('getLogsForLabel', () => {
-    it('reads the logs of the label rules of one pair', async () => {
+  describe('getLogsForTag', () => {
+    it('reads the logs of the tag rules of one pair', async () => {
       mockQuery.mockResolvedValue([]);
-      await service.getLogsForLabel('tenant-1', 'project', 'website');
+      await service.getLogsForTag('tenant-1', 'project', 'website');
       const [sql, params] = mockQuery.mock.calls[0];
-      expect(sql).toContain(`nr.target_type = 'label'`);
-      expect(sql).toContain('nr.label_name = $2 AND nr.label_value = $3');
+      expect(sql).toContain(`nr.target_type = 'tag'`);
+      expect(sql).toContain('nr.tag_name = $2 AND nr.tag_value = $3');
       expect(params).toEqual(['tenant-1', 'project', 'website']);
     });
 
     it('returns empty array without querying when tenantId is null', async () => {
-      await expect(service.getLogsForLabel(null, 'project', 'website')).resolves.toEqual([]);
+      await expect(service.getLogsForTag(null, 'project', 'website')).resolves.toEqual([]);
       expect(mockQuery).not.toHaveBeenCalled();
     });
   });

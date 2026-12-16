@@ -90,9 +90,6 @@ const Cli: Component = () => {
           Create a key, connect a provider, set a route, and prove it works with one real request.
         </p>
         <CodeBlock code={EXAMPLE} language="bash" />
-        <p class="integration-panel__desc" style="margin-top: var(--gap-md); margin-bottom: 0;">
-          To use Manifest tools in Vibe Code, follow the <a href="/integrations/mcp">MCP setup</a>.
-        </p>
       </div>
     </div>
   );

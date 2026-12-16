@@ -23,7 +23,7 @@ import { RouteModelParamsService } from '../routing/model-params/route-model-par
 import { ModelDiscoveryService } from '../model-discovery/model-discovery.service';
 import { PricingSyncService } from '../database/pricing-sync.service';
 import { ModelPricesService } from '../model-prices/model-prices.service';
-import { TenantLabelsService } from '../labels/tenant-labels.service';
+import { TenantTagsService } from '../tags/tenant-tags.service';
 
 /**
  * The Manifest services the MCP tools call. Injected once and closed over by the
@@ -53,7 +53,7 @@ export interface McpToolDeps {
   modelDiscovery: ModelDiscoveryService;
   pricingSync: PricingSyncService;
   modelPrices: ModelPricesService;
-  tenantLabels: TenantLabelsService;
+  tenantTags: TenantTagsService;
   tenantProviderRepo: Repository<TenantProvider>;
   agentEnabledProviderRepo: Repository<AgentEnabledProvider>;
   agentRepo: Repository<Agent>;

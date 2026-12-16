@@ -379,7 +379,7 @@ describe('AggregationService', () => {
       });
     });
 
-    it('reads the rows, not the daily rollup, when a label filter is set (S4)', async () => {
+    it('reads the rows, not the daily rollup, when a tag filter is set (S4)', async () => {
       const daily = { supportsRange: jest.fn().mockReturnValue(true), getRangeRows: jest.fn() };
       const rollupAware = new AggregationService(
         { createQueryBuilder: jest.fn().mockReturnValue(mockQb) } as never,
@@ -395,7 +395,7 @@ describe('AggregationService', () => {
       ).resolves.toEqual({ tokens: 20, cost: 0.2, messages: 2 });
       expect(daily.getRangeRows).not.toHaveBeenCalled();
       expect(mockQb.andWhere).toHaveBeenCalledWith(
-        "(at.labels @> :lf_0::jsonb AND at.labels <> '{}'::jsonb)",
+        "(at.tags @> :lf_0::jsonb AND at.tags <> '{}'::jsonb)",
         { lf_0: '{"team":"growth"}' },
       );
     });
@@ -480,7 +480,7 @@ describe('AggregationService', () => {
   });
 
   describe('getRequestReliability', () => {
-    it('filters requests and unlinked attempts by label (S4)', async () => {
+    it('filters requests and unlinked attempts by tag (S4)', async () => {
       const query = jest.fn().mockResolvedValue([]);
       const requestAware = new AggregationService({ query } as never, {} as never);
 
@@ -495,8 +495,8 @@ describe('AggregationService', () => {
         expect.any(String),
         '{"team":"growth"}',
       ]);
-      expect(sql).toContain("AND (r.labels @> $4::jsonb AND r.labels <> '{}'::jsonb)");
-      expect(sql).toContain("AND (pa.labels @> $4::jsonb AND pa.labels <> '{}'::jsonb)");
+      expect(sql).toContain("AND (r.tags @> $4::jsonb AND r.tags <> '{}'::jsonb)");
+      expect(sql).toContain("AND (pa.tags @> $4::jsonb AND pa.tags <> '{}'::jsonb)");
     });
 
     it('returns zero metrics without a tenant', async () => {

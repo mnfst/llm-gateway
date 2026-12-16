@@ -75,35 +75,35 @@ describe('ThresholdAlertEmail', () => {
     expect(soft).toContain('href="http://localhost:3001/keys/demo-agent"');
   });
 
-  it('names a label target "The label <name: value>" and links to its label page', () => {
-    const labelTarget = { type: 'label' as const, labelName: 'project', labelValue: 'website' };
+  it('names a tag target "The tag <name: value>" and links to its tag page', () => {
+    const tagTarget = { type: 'tag' as const, tagName: 'project', tagValue: 'website' };
     const hard = renderEmail({
-      target: labelTarget,
+      target: tagTarget,
       metricType: 'cost',
       threshold: 0.01,
       actualValue: 4.95,
       period: 'month',
       timestamp: '2026-04-23 12:00',
-      targetUrl: 'http://localhost:3001/labels/project/website',
+      targetUrl: 'http://localhost:3001/tags/project/website',
       alertType: 'hard',
     });
     const soft = renderEmail({
-      target: labelTarget,
+      target: tagTarget,
       metricType: 'cost',
       threshold: 0.01,
       actualValue: 4.95,
       period: 'month',
       timestamp: '2026-04-23 12:00',
-      targetUrl: 'http://localhost:3001/labels/project/website',
+      targetUrl: 'http://localhost:3001/tags/project/website',
       alertType: 'soft',
     });
 
-    expect(hard).toContain('The label <strong>project: website</strong> has reached');
-    expect(hard).toContain('Label blocked');
-    expect(hard).toContain('New requests that carry this label are blocked');
-    expect(hard).toContain('View Label Dashboard');
-    expect(hard).toContain('href="http://localhost:3001/labels/project/website"');
-    expect(soft).toContain('The label <strong>project: website</strong> has exceeded');
+    expect(hard).toContain('The tag <strong>project: website</strong> has reached');
+    expect(hard).toContain('Tag blocked');
+    expect(hard).toContain('New requests that carry this tag are blocked');
+    expect(hard).toContain('View Tag Dashboard');
+    expect(hard).toContain('href="http://localhost:3001/tags/project/website"');
+    expect(soft).toContain('The tag <strong>project: website</strong> has exceeded');
     expect(hard).not.toContain('Your key');
   });
 });

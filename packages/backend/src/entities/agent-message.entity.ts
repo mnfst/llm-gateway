@@ -1,7 +1,7 @@
 import { Entity, Column, PrimaryColumn, Index } from 'typeorm';
 import { timestampType } from '../common/utils/postgres-sql';
 import type { CallerAttribution } from '../routing/proxy/caller-classifier';
-import type { Labels } from 'manifest-shared';
+import type { Tags } from 'manifest-shared';
 
 @Entity('agent_messages')
 @Index(['tenant_id', 'agent_id', 'timestamp'])
@@ -250,7 +250,7 @@ export class AgentMessage {
   @Column('jsonb', { name: 'autofix_phoenix', nullable: true })
   autofix_decision!: object | null;
 
-  /** The labels of the Manifest Request this attempt belongs to (see ManifestRequest.labels). */
+  /** The tags of the Manifest Request this attempt belongs to (see ManifestRequest.tags). */
   @Column('jsonb', { default: () => "'{}'::jsonb" })
-  labels!: Labels;
+  tags!: Tags;
 }

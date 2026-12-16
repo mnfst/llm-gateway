@@ -369,6 +369,8 @@ const { MOCK_FREE_PLAN_REQUESTS_PER_MONTH } = vi.hoisted(() => ({
 }));
 
 vi.mock('manifest-shared', async (importOriginal) => ({
+  // Every other export (the tag and platform filter constants…) stays real.
+  ...(await importOriginal<typeof import('manifest-shared')>()),
   normalizeProviderName: (await importOriginal<typeof import('manifest-shared')>())
     .normalizeProviderName,
   FREE_PLAN_REQUESTS_PER_MONTH: MOCK_FREE_PLAN_REQUESTS_PER_MONTH,
@@ -378,13 +380,13 @@ vi.mock('manifest-shared', async (importOriginal) => ({
   },
   platformIcon: () => 'robot',
   PLATFORM_LABELS: { codex: 'Codex' },
-  // The label filter and grouping of the Overview (S4).
-  LABEL_FILTER_PARAM_PREFIX: 'label.',
-  NO_LABEL_SERIES_KEY: '__none__',
-  formatLabel: (name: string, value: string) => `${name}: ${value}`,
-  // The URL label filters are checked with the shared validator (LEAD-D15).
-  validateLabelFilters: (await importOriginal<typeof import('manifest-shared')>())
-    .validateLabelFilters,
+  // The tag filter and grouping of the Overview (S4).
+  TAG_FILTER_PARAM_PREFIX: 'tag.',
+  NO_TAG_SERIES_KEY: '__none__',
+  tagSeriesValue: (key: string) => (key.startsWith('v:') ? key.slice(2) : null),
+  formatTag: (name: string, value: string) => `${name}: ${value}`,
+  // The URL tag filters are checked with the shared validator (LEAD-D15).
+  validateTagFilters: (await importOriginal<typeof import('manifest-shared')>()).validateTagFilters,
   // routing-utils (imported by GlobalOverview for stripCustomPrefix) reads
   // these at module scope.
   SHARED_PROVIDERS: [],
@@ -392,6 +394,10 @@ vi.mock('manifest-shared', async (importOriginal) => ({
     m.startsWith('opencode-go/') ? m.slice('opencode-go/'.length) : null,
   inferProviderFromModel: (m: string) => (m.startsWith('custom:') ? 'custom' : null),
   isSuccessStatus: (s: string | null | undefined) => s == null || s === 'ok' || s === 'success',
+  // The tier badges read the tier lists (retired complexity tiers).
+  TIERS: (await importOriginal<typeof import('manifest-shared')>()).TIERS,
+  ALL_TIERS: (await importOriginal<typeof import('manifest-shared')>()).ALL_TIERS,
+  TIER_LABELS_ALL: (await importOriginal<typeof import('manifest-shared')>()).TIER_LABELS_ALL,
 }));
 
 // Local providers only exist on self-hosted installs.
@@ -945,10 +951,10 @@ describe('GlobalOverview (analytics)', () => {
 
     render(() => <GlobalOverview />);
     await waitFor(() => expect(screen.getByText('No activity yet')).toBeDefined());
-    expect(screen.getByText('Connect a tool')).toBeDefined();
+    expect(screen.getByText('Connect a platform')).toBeDefined();
 
     // The Add Key modal opens from the empty-state CTA.
-    fireEvent.click(screen.getByText('Connect a tool'));
+    fireEvent.click(screen.getByText('Connect a platform'));
     await waitFor(() => expect(screen.getByTestId('add-agent-modal')).toBeDefined());
     fireEvent.click(screen.getByText('Dismiss add agent'));
     await waitFor(() => expect(screen.queryByTestId('add-agent-modal')).toBeNull());
@@ -960,7 +966,7 @@ describe('GlobalOverview (analytics)', () => {
 
     render(() => <GlobalOverview />);
     await waitFor(() => expect(screen.getByText('No activity yet')).toBeDefined());
-    fireEvent.click(screen.getByText('Connect a tool'));
+    fireEvent.click(screen.getByText('Connect a platform'));
     await waitFor(() => expect(screen.getByTestId('add-agent-modal')).toBeDefined());
 
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {

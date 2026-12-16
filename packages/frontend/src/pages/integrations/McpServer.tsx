@@ -53,7 +53,7 @@ export function clientSetups(endpoint: string): [ClientSetup, ...ClientSetup[]] 
     },
     {
       id: 'vibe',
-      label: 'Vibe Code',
+      label: 'Vibe',
       icon: '/icons/providers/mistral.svg',
       language: 'bash',
       code: `vibe mcp add manifest --url ${endpoint}`,

@@ -204,7 +204,7 @@ describe('RequestVolumeService (#2511 request-level volume)', () => {
   });
 });
 
-describe('RequestVolumeService label filters and label grouping (S4)', () => {
+describe('RequestVolumeService tag filters and tag grouping (S4)', () => {
   const messageRepo = { query: jest.fn() };
   let service: RequestVolumeService;
 
@@ -224,13 +224,13 @@ describe('RequestVolumeService label filters and label grouping (S4)', () => {
       from: '2026-01-01 00:00:00',
       splitAt: '2026-01-02 00:00:00',
       to: '2026-01-03 00:00:00',
-      labelFilters: { team: 'growth' },
+      tagFilters: { team: 'growth' },
     });
     const params = lastParams();
     expect(params.at(-1)).toBe(PAIR);
     const index = params.length;
-    expect(lastSql()).toContain(`r.labels @> $${index}::jsonb AND r.labels <> '{}'::jsonb`);
-    expect(lastSql()).toContain(`pa.labels @> $${index}::jsonb AND pa.labels <> '{}'::jsonb`);
+    expect(lastSql()).toContain(`r.tags @> $${index}::jsonb AND r.tags <> '{}'::jsonb`);
+    expect(lastSql()).toContain(`pa.tags @> $${index}::jsonb AND pa.tags <> '{}'::jsonb`);
   });
 
   it('filters the disposition timeseries', async () => {
@@ -238,23 +238,42 @@ describe('RequestVolumeService label filters and label grouping (S4)', () => {
       tenantId: 't1',
       range: '7d',
       hourly: false,
-      labelFilters: { team: 'growth' },
+      tagFilters: { team: 'growth' },
     });
     expect(lastParams()).toEqual(['t1', expect.any(String), PAIR]);
-    expect(lastSql()).toContain("r.labels @> $3::jsonb AND r.labels <> '{}'::jsonb");
+    expect(lastSql()).toContain("r.tags @> $3::jsonb AND r.tags <> '{}'::jsonb");
   });
 
-  it('groups the volume by a label value, with __none__ for requests without one', async () => {
+  it('groups the volume by a tag value, with __none__ for requests without one', async () => {
     await service.getVolumeByAgentTimeseries('7d', 't1', false, { team: 'growth' }, 'user');
     expect(lastParams()).toEqual(['t1', expect.any(String), PAIR, 'user']);
     const sql = lastSql();
-    expect(sql).toContain("COALESCE(t.labels ->> $4, '__none__') AS agent_name");
-    expect(sql).toContain('r.labels,');
-    expect(sql).toContain('pa.labels,');
-    expect(sql).toContain("r.labels @> $3::jsonb AND r.labels <> '{}'::jsonb");
+    expect(sql).toContain("COALESCE('v:' || (t.tags ->> $4), '__none__') AS agent_name");
+    expect(sql).toContain('r.tags,');
+    expect(sql).toContain('pa.tags,');
+    expect(sql).toContain("r.tags @> $3::jsonb AND r.tags <> '{}'::jsonb");
   });
 
-  it('keeps the key series when no label is grouped', async () => {
+  it('groups the volume by the platform of each request key', async () => {
+    await service.getVolumeByAgentTimeseries(
+      '7d',
+      't1',
+      false,
+      { '@platform': ['openclaw'] },
+      '@platform',
+    );
+    expect(lastParams()).toEqual(['t1', expect.any(String), ['openclaw']]);
+    const sql = lastSql();
+    expect(sql).toContain(
+      "COALESCE('v:' || (SELECT ps.agent_platform FROM agents ps WHERE ps.id = t.agent_id), '__none__') AS agent_name",
+    );
+    // The terminal CTE carries agent_id so the series can read the key's platform.
+    expect(sql).toContain('r.agent_id,');
+    expect(sql).toContain('pa.agent_id,');
+    expect(sql).toContain('r.agent_id IN (SELECT pf.id FROM agents pf');
+  });
+
+  it('keeps the key series when no tag is grouped', async () => {
     await service.getVolumeByAgentTimeseries('7d', 't1', false, { team: 'growth' });
     expect(lastParams()).toEqual(['t1', expect.any(String), PAIR]);
     expect(lastSql()).toContain("COALESCE(t.agent_name, 'Unknown') AS agent_name");
@@ -265,9 +284,9 @@ describe('RequestVolumeService label filters and label grouping (S4)', () => {
       tenantId: 't1',
       range: '7d',
       agentScope: selectedAgent('t1', 'demo-agent'),
-      labelFilters: { team: 'growth' },
+      tagFilters: { team: 'growth' },
     });
     expect(lastParams()).toEqual(['t1', expect.any(String), 'demo-agent', PAIR]);
-    expect(lastSql()).toContain("pa.labels @> $4::jsonb AND pa.labels <> '{}'::jsonb");
+    expect(lastSql()).toContain("pa.tags @> $4::jsonb AND pa.tags <> '{}'::jsonb");
   });
 });

@@ -6,12 +6,12 @@ import { AgentLifecycleService } from './agent-lifecycle.service';
 import { Agent } from '../../entities/agent.entity';
 import { RoutingCacheService } from '../../routing/routing-core/routing-cache.service';
 import { AgentKeyAuthGuard } from '../../otlp/guards/agent-key-auth.guard';
-import { TenantLabelsService } from '../../labels/tenant-labels.service';
+import { TenantTagsService } from '../../tags/tenant-tags.service';
 import { ApiKeyGeneratorService } from '../../otlp/services/api-key.service';
 import { ProviderService } from '../../routing/routing-core/provider.service';
 
 describe('AgentLifecycleService', () => {
-  const mockTenantLabelsUpsert = jest.fn().mockResolvedValue(undefined);
+  const mockTenantTagsUpsert = jest.fn().mockResolvedValue(undefined);
   let service: AgentLifecycleService;
   let mockAgentGetOne: jest.Mock;
   let mockTransaction: jest.Mock;
@@ -64,8 +64,8 @@ describe('AgentLifecycleService', () => {
           useValue: { invalidateAgent: mockRoutingInvalidate, invalidateTenant: jest.fn() },
         },
         {
-          provide: TenantLabelsService,
-          useValue: { upsert: mockTenantLabelsUpsert },
+          provide: TenantTagsService,
+          useValue: { upsert: mockTenantTagsUpsert },
         },
         {
           provide: AgentKeyAuthGuard,
@@ -93,8 +93,7 @@ describe('AgentLifecycleService', () => {
         display_name: 'Bot One',
         agent_category: 'app',
         agent_platform: 'openai-sdk',
-        labels: { team: 'growth' },
-        allowed_labels: { project: ['demo'] },
+        tags: { team: 'growth' },
       });
 
       const result = await service.findAgentInfo('user-1', 'bot-1');
@@ -103,8 +102,7 @@ describe('AgentLifecycleService', () => {
         display_name: 'Bot One',
         agent_category: 'app',
         agent_platform: 'openai-sdk',
-        labels: { team: 'growth' },
-        allowed_labels: { project: ['demo'] },
+        tags: { team: 'growth' },
       });
     });
 
@@ -121,6 +119,7 @@ describe('AgentLifecycleService', () => {
       expect(result?.display_name).toBe('bot-1');
       expect(result?.agent_category).toBeNull();
       expect(result?.agent_platform).toBeNull();
+      expect(result?.tags).toEqual({});
     });
 
     it('returns null when agent not found', async () => {
@@ -130,14 +129,14 @@ describe('AgentLifecycleService', () => {
     });
   });
 
-  describe('updateLabels and updateKey', () => {
+  describe('updateKey', () => {
     let manager: { createQueryBuilder: jest.Mock; getRepository: jest.Mock; query: jest.Mock };
     let updateQb: Record<string, jest.Mock>;
     let lockQb: Record<string, jest.Mock>;
     let lockGetOne: jest.Mock;
 
     beforeEach(() => {
-      mockTenantLabelsUpsert.mockClear();
+      mockTenantTagsUpsert.mockClear();
       updateQb = {
         update: jest.fn().mockReturnThis(),
         set: jest.fn().mockReturnThis(),
@@ -163,104 +162,66 @@ describe('AgentLifecycleService', () => {
       id: 'agent-id-1',
       name: 'bot-1',
       tenant_id: 'tenant-1',
-      labels: { team: 'growth' },
-      allowed_labels: { project: ['demo', 'other'] },
+      agent_platform: 'openclaw',
+      tags: { team: 'growth' },
     };
 
-    it('reads the key FOR UPDATE inside the transaction and writes only the labels sent', async () => {
+    it('reads the key FOR UPDATE inside the transaction and writes the tags sent, trimmed', async () => {
       lockGetOne.mockResolvedValueOnce(agent);
-      const saved = await service.updateLabels('tenant-1', 'bot-1', {
-        labels: { team: ' data ', project: 'demo' },
+      const saved = await service.updateKey('tenant-1', 'bot-1', {
+        tags: { team: ' data ', project: 'demo' },
       });
-      expect(saved).toEqual({
-        labels: { team: 'data', project: 'demo' },
-        allowed_labels: { project: ['demo', 'other'] },
-      });
+      expect(saved).toEqual({ tags: { team: 'data', project: 'demo' } });
       expect(lockQb.setLock).toHaveBeenCalledWith('pessimistic_write');
       expect(mockTransaction).toHaveBeenCalledTimes(1);
-      expect(updateQb.set).toHaveBeenCalledWith({ labels: { team: 'data', project: 'demo' } });
+      expect(updateQb.set).toHaveBeenCalledWith({ tags: { team: 'data', project: 'demo' } });
       expect(updateQb.where).toHaveBeenCalledWith('id = :id', { id: 'agent-id-1' });
-      expect(mockTenantLabelsUpsert).toHaveBeenCalledWith(
+      expect(mockTenantTagsUpsert).toHaveBeenCalledWith(
         'tenant-1',
         { team: 'data', project: 'demo' },
         manager,
       );
     });
 
-    it('saves a restriction alone, writes only allowed_labels and leaves tenant labels alone', async () => {
-      lockGetOne.mockResolvedValueOnce({ ...agent, labels: null, allowed_labels: null });
-      const saved = await service.updateLabels('tenant-1', 'bot-1', {
-        allowed_labels: { project: [' demo '] },
-      });
-      expect(saved).toEqual({ labels: {}, allowed_labels: { project: ['demo'] } });
-      expect(updateQb.set).toHaveBeenCalledWith({ allowed_labels: { project: ['demo'] } });
-      expect(mockTenantLabelsUpsert).not.toHaveBeenCalled();
-    });
-
-    it('refuses a key label outside its allowed values (C5) and writes nothing', async () => {
-      lockGetOne.mockResolvedValueOnce(agent);
-      await expect(
-        service.updateLabels('tenant-1', 'bot-1', { labels: { project: 'hack' } }),
-      ).rejects.toThrow(
-        new BadRequestException(
-          'Key "bot-1" carries project: hack, but hack is not among the allowed values of project: demo, other.',
-        ),
-      );
-      expect(updateQb.execute).not.toHaveBeenCalled();
-      expect(mockTenantLabelsUpsert).not.toHaveBeenCalled();
-    });
-
     it('throws NotFoundException for an unknown key or no tenant', async () => {
-      await expect(service.updateLabels('tenant-1', 'nope', { labels: {} })).rejects.toThrow(
+      await expect(service.updateKey('tenant-1', 'nope', { tags: {} })).rejects.toThrow(
         NotFoundException,
       );
-      await expect(service.updateLabels(null, 'nope', { labels: {} })).rejects.toThrow(
+      await expect(service.updateKey(null, 'nope', { tags: {} })).rejects.toThrow(
         NotFoundException,
       );
     });
 
-    it('checks the labels before the rename, so a refused label leaves the name as it was', async () => {
-      lockGetOne.mockResolvedValueOnce(agent);
-      await expect(
-        service.updateKey('tenant-1', 'bot-1', {
-          rename: { name: 'bot-2', displayName: 'Bot 2' },
-          agent_category: 'app',
-          labels: { project: 'hack' },
-        }),
-      ).rejects.toThrow(BadRequestException);
-      expect(updateQb.execute).not.toHaveBeenCalled();
-      expect(manager.query).not.toHaveBeenCalled();
-    });
-
-    it('renames, changes the type and saves labels in one transaction', async () => {
+    it('renames, changes the platform and saves tags in one transaction', async () => {
       lockGetOne.mockResolvedValueOnce(agent).mockResolvedValueOnce(null);
       const saved = await service.updateKey('tenant-1', 'bot-1', {
         rename: { name: 'bot-2', displayName: 'Bot 2' },
         agent_category: 'app',
         agent_platform: 'openai-sdk',
-        labels: { team: 'data' },
-        allowed_labels: { project: ['demo'] },
+        tags: { team: 'data' },
       });
-      // Picking a tool adds tool: <platform> to the labels sent (C11, S7).
-      expect(saved).toEqual({
-        labels: { team: 'data', tool: 'openai-sdk' },
-        allowed_labels: { project: ['demo'] },
-        notice: null,
-        derived: null,
-      });
+      // The platform is a column of its own: it never writes a tag.
+      expect(saved).toEqual({ tags: { team: 'data' } });
       expect(mockTransaction).toHaveBeenCalledTimes(1);
       expect(updateQb.set).toHaveBeenCalledWith({ name: 'bot-2', display_name: 'Bot 2' });
       expect(updateQb.set).toHaveBeenCalledWith({ agent_name: 'bot-2' });
       expect(updateQb.set).toHaveBeenCalledWith({
         agent_category: 'app',
         agent_platform: 'openai-sdk',
-        labels: { team: 'data', tool: 'openai-sdk' },
-        allowed_labels: { project: ['demo'] },
+        tags: { team: 'data' },
       });
       expect(manager.query).toHaveBeenCalledWith(
         expect.stringContaining('UPDATE notification_logs'),
         ['bot-2', 'tenant-1'],
       );
+    });
+
+    it('changes the platform alone without touching the tags', async () => {
+      lockGetOne.mockResolvedValueOnce(agent);
+      const saved = await service.updateKey('tenant-1', 'bot-1', { agent_platform: 'hermes' });
+      expect(saved).toEqual({ tags: { team: 'growth' } });
+      expect(updateQb.set).toHaveBeenCalledWith({ agent_platform: 'hermes' });
+      expect(mockTenantTagsUpsert).not.toHaveBeenCalled();
     });
 
     it('refuses a rename onto a taken name inside the transaction', async () => {
@@ -283,199 +244,34 @@ describe('AgentLifecycleService', () => {
     });
 
     it.each([
-      [{ labels: null }, 'labels: Labels must be an object of name: value pairs.'],
+      [{ tags: null }, 'tags: Tags must be an object of name: value pairs.'],
       [
-        { allowed_labels: null },
-        'allowed_labels: Allowed labels must be an object that maps a name to a list of values.',
+        { tags: Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`n${i}`, 'v'])) },
+        'tags: A key holds at most 100 tags, and this one would hold 101.',
       ],
-    ])('refuses %j with a 400 that names the field and writes nothing', async (fields, message) => {
-      lockGetOne.mockResolvedValueOnce(agent);
-      await expect(
-        service.updateKey('tenant-1', 'bot-1', {
-          rename: { name: 'bot-2', displayName: 'Bot 2' },
-          ...(fields as object),
-        }),
-      ).rejects.toThrow(new BadRequestException(message));
-      expect(updateQb.execute).not.toHaveBeenCalled();
-      expect(manager.query).not.toHaveBeenCalled();
-    });
+    ])(
+      'refuses bad tags with a 400 before the rename and writes nothing',
+      async (fields, message) => {
+        lockGetOne.mockResolvedValueOnce(agent);
+        await expect(
+          service.updateKey('tenant-1', 'bot-1', {
+            rename: { name: 'bot-2', displayName: 'Bot 2' },
+            ...(fields as object),
+          }),
+        ).rejects.toThrow(new BadRequestException(message));
+        expect(updateQb.execute).not.toHaveBeenCalled();
+        expect(manager.query).not.toHaveBeenCalled();
+      },
+    );
 
-    it('writes nothing when nothing changes', async () => {
+    it('writes nothing when nothing changes, and answers an empty map for a key without tags', async () => {
       lockGetOne.mockResolvedValueOnce(agent);
       await expect(service.updateKey('tenant-1', 'bot-1', {})).resolves.toEqual({
-        labels: agent.labels,
-        allowed_labels: agent.allowed_labels,
-        notice: null,
-        derived: null,
+        tags: agent.tags,
       });
+      lockGetOne.mockResolvedValueOnce({ ...agent, tags: null });
+      await expect(service.updateKey('tenant-1', 'bot-1', {})).resolves.toEqual({ tags: {} });
       expect(updateQb.execute).not.toHaveBeenCalled();
-    });
-
-    describe('the tool a tool label names (S9-D6)', () => {
-      const plainKey = { ...agent, agent_platform: null, agent_category: null, allowed_labels: {} };
-
-      it('moves the key to a known tool and its category', async () => {
-        lockGetOne.mockResolvedValueOnce(plainKey);
-        const saved = await service.updateKey('tenant-1', 'bot-1', {
-          labels: { tool: 'claude-code' },
-        });
-        expect(saved.derived).toEqual({ agent_platform: 'claude-code', agent_category: 'coding' });
-        expect(saved.labels).toEqual({ tool: 'claude-code' });
-        expect(updateQb.set).toHaveBeenCalledWith({
-          agent_platform: 'claude-code',
-          agent_category: 'coding',
-          labels: { tool: 'claude-code' },
-        });
-      });
-
-      it('keeps a category the request sets', async () => {
-        lockGetOne.mockResolvedValueOnce(plainKey);
-        const saved = await service.updateKey('tenant-1', 'bot-1', {
-          agent_category: 'personal',
-          labels: { tool: 'other' },
-        });
-        expect(saved.derived).toEqual({ agent_platform: 'other', agent_category: 'personal' });
-        expect(updateQb.set).toHaveBeenCalledWith({
-          agent_category: 'personal',
-          agent_platform: 'other',
-          labels: { tool: 'other' },
-        });
-      });
-
-      it('leaves the tool alone for an unknown value, which is only a label', async () => {
-        lockGetOne.mockResolvedValueOnce(plainKey);
-        const saved = await service.updateKey('tenant-1', 'bot-1', { labels: { tool: 'cursor' } });
-        expect(saved.derived).toBeNull();
-        expect(updateQb.set).toHaveBeenCalledWith({ labels: { tool: 'cursor' } });
-      });
-
-      it('leaves the tool alone when the label is removed or already matches', async () => {
-        lockGetOne.mockResolvedValueOnce({ ...plainKey, agent_platform: 'codex' });
-        const removed = await service.updateKey('tenant-1', 'bot-1', { labels: { team: 'a' } });
-        expect(removed.derived).toBeNull();
-        lockGetOne.mockResolvedValueOnce({ ...plainKey, agent_platform: 'codex' });
-        const same = await service.updateKey('tenant-1', 'bot-1', { labels: { tool: 'codex' } });
-        expect(same.derived).toBeNull();
-      });
-
-      it('lets an explicit agent_platform win over the tool label sent with it', async () => {
-        lockGetOne.mockResolvedValueOnce(plainKey);
-        const saved = await service.updateKey('tenant-1', 'bot-1', {
-          agent_platform: 'hermes',
-          labels: { tool: 'codex' },
-        });
-        expect(saved.derived).toBeNull();
-        expect(saved.labels).toEqual({ tool: 'codex' });
-        expect(updateQb.set).toHaveBeenCalledWith({
-          agent_platform: 'hermes',
-          labels: { tool: 'codex' },
-        });
-      });
-
-      it('derives nothing when only the restriction map is sent', async () => {
-        lockGetOne.mockResolvedValueOnce({ ...plainKey, labels: { tool: 'codex' } });
-        const saved = await service.updateKey('tenant-1', 'bot-1', { allowed_labels: {} });
-        expect(saved.derived).toBeNull();
-      });
-    });
-
-    describe('the tool label (C11)', () => {
-      const keyWithTool = {
-        ...agent,
-        agent_platform: 'openclaw',
-        labels: { team: 'growth', tool: 'openclaw' },
-        allowed_labels: {},
-      };
-
-      it('moves tool to the new platform when only the platform changes', async () => {
-        lockGetOne.mockResolvedValueOnce(keyWithTool);
-        const saved = await service.updateKey('tenant-1', 'bot-1', { agent_platform: 'hermes' });
-        expect(saved.labels).toEqual({ team: 'growth', tool: 'hermes' });
-        expect(updateQb.set).toHaveBeenCalledWith({
-          agent_platform: 'hermes',
-          labels: { team: 'growth', tool: 'hermes' },
-        });
-        expect(mockTenantLabelsUpsert).toHaveBeenCalledWith(
-          'tenant-1',
-          { team: 'growth', tool: 'hermes' },
-          manager,
-        );
-      });
-
-      it('adds tool to a key that has no label for its platform yet', async () => {
-        lockGetOne.mockResolvedValueOnce({ ...agent, agent_platform: null, allowed_labels: null });
-        const saved = await service.updateKey('tenant-1', 'bot-1', { agent_platform: 'codex' });
-        expect(saved.labels).toEqual({ team: 'growth', tool: 'codex' });
-      });
-
-      it('keeps a tool value typed by hand when the same platform is sent again', async () => {
-        lockGetOne.mockResolvedValueOnce({ ...keyWithTool, labels: { tool: 'my-claw' } });
-        const saved = await service.updateKey('tenant-1', 'bot-1', { agent_platform: 'openclaw' });
-        expect(saved.labels).toEqual({ tool: 'my-claw' });
-        expect(updateQb.set).toHaveBeenCalledWith({ agent_platform: 'openclaw' });
-        expect(mockTenantLabelsUpsert).not.toHaveBeenCalled();
-      });
-
-      it('keeps the tool named in labels sent with the platform', async () => {
-        lockGetOne.mockResolvedValueOnce(keyWithTool);
-        const saved = await service.updateKey('tenant-1', 'bot-1', {
-          agent_platform: 'hermes',
-          labels: { tool: 'custom' },
-        });
-        expect(saved.labels).toEqual({ tool: 'custom' });
-      });
-
-      describe('on a key that already holds 10 labels (LEAD-D22)', () => {
-        const tenLabels = Object.fromEntries(
-          Array.from({ length: 10 }, (_, i) => [`name${i}`, `value${i}`]),
-        );
-        const notice =
-          'The key already holds 10 labels, so it does not get the label tool: hermes.';
-
-        it('keeps the tool and skips the label when only the platform is sent', async () => {
-          lockGetOne.mockResolvedValueOnce({
-            ...agent,
-            agent_platform: null,
-            labels: tenLabels,
-            allowed_labels: {},
-          });
-          const saved = await service.updateKey('tenant-1', 'bot-1', {
-            agent_category: 'personal',
-            agent_platform: 'hermes',
-          });
-          expect(saved).toEqual({ labels: tenLabels, allowed_labels: {}, notice, derived: null });
-          expect(updateQb.set).toHaveBeenCalledWith({
-            agent_category: 'personal',
-            agent_platform: 'hermes',
-          });
-          expect(mockTenantLabelsUpsert).not.toHaveBeenCalled();
-        });
-
-        it('keeps the tool and skips the label when 10 labels are sent with it', async () => {
-          lockGetOne.mockResolvedValueOnce({ ...agent, agent_platform: null, allowed_labels: {} });
-          const saved = await service.updateKey('tenant-1', 'bot-1', {
-            agent_platform: 'hermes',
-            labels: tenLabels,
-          });
-          expect(saved.labels).toEqual(tenLabels);
-          expect(saved.notice).toBe(notice);
-          expect(updateQb.set).toHaveBeenCalledWith({
-            agent_platform: 'hermes',
-            labels: tenLabels,
-          });
-        });
-      });
-
-      it('refuses a tool the key restriction does not allow', async () => {
-        lockGetOne.mockResolvedValueOnce({
-          ...keyWithTool,
-          allowed_labels: { tool: ['openclaw'] },
-        });
-        await expect(
-          service.updateKey('tenant-1', 'bot-1', { agent_platform: 'hermes' }),
-        ).rejects.toThrow(BadRequestException);
-        expect(updateQb.execute).not.toHaveBeenCalled();
-      });
     });
   });
 
@@ -506,7 +302,7 @@ describe('AgentLifecycleService', () => {
         tenantId: 'tenant-1',
         agentId: 'agent-default',
         apiKey: 'mnfst_secret',
-        labels: {},
+        tags: {},
       });
     });
 
@@ -519,7 +315,7 @@ describe('AgentLifecycleService', () => {
           display_name: 'default',
           agent_category: null,
           agent_platform: null,
-          labels: {},
+          tags: {},
         },
         apiKey: 'mnfst_secret',
       });
@@ -533,7 +329,7 @@ describe('AgentLifecycleService', () => {
           agentName: 'default',
           displayName: 'default',
           recordMessages: true,
-          labels: {},
+          tags: {},
         },
         manager,
       );

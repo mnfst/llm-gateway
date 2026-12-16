@@ -15,8 +15,8 @@ import { AgentEnabledProvider } from '../../entities/agent-enabled-provider.enti
 import { computeTrend } from '../services/query-helpers';
 import { MessagesQueryService } from '../services/messages-query.service';
 import { OverviewQueryDto } from '../dto/overview-query.dto';
-import { GroupedRangeQueryDto, LabelRangeQueryDto, groupByLabelName } from '../dto/label-query.dto';
-import type { Labels } from 'manifest-shared';
+import { GroupedRangeQueryDto, TagRangeQueryDto, groupByTagName } from '../dto/tag-query.dto';
+import type { TagFilters } from 'manifest-shared';
 
 /** Sum the timeseries buckets into current-window totals for the summary cards. */
 function sumTimeseries(tsData: {
@@ -57,7 +57,7 @@ export class OverviewController {
     const fast = query.fast === 'true';
     const hourly = isHourlyRange(range);
     const tenantId = ctx.tenantId;
-    const labelFilters = query.label_filters;
+    const tagFilters = query.tag_filters;
     // Scoped to one harness => show only what that harness's routing did. A
     // `direct` row is a model the caller pinned in the request body, which
     // bypassed routing entirely, so it is not this harness's traffic. The
@@ -96,7 +96,7 @@ export class OverviewController {
         agentScope,
         true,
         excludeDirect,
-        labelFilters,
+        tagFilters,
       ),
       fast
         ? Promise.resolve(null)
@@ -106,7 +106,7 @@ export class OverviewController {
             agentScope,
             true,
             excludeDirect,
-            labelFilters,
+            tagFilters,
           ),
       this.timeseries.getTimeseries(
         range,
@@ -119,7 +119,7 @@ export class OverviewController {
         undefined,
         undefined,
         excludeDirect,
-        labelFilters,
+        tagFilters,
       ),
       fast
         ? Promise.resolve([])
@@ -129,11 +129,11 @@ export class OverviewController {
             agentScope,
             true,
             excludeDirect,
-            labelFilters,
+            tagFilters,
           ),
       fast
         ? Promise.resolve([])
-        : this.getRecentActivity(range, tenantId, agentScope, excludeDirect, labelFilters),
+        : this.getRecentActivity(range, tenantId, agentScope, excludeDirect, tagFilters),
       fast
         ? Promise.resolve([])
         : this.timeseries.getActiveSkills(
@@ -142,10 +142,10 @@ export class OverviewController {
             agentScope,
             true,
             excludeDirect,
-            labelFilters,
+            tagFilters,
           ),
       // has_data says whether the key or account has any traffic at all, so a
-      // label filter that matches nothing shows empty charts, not onboarding.
+      // tag filter that matches nothing shows empty charts, not onboarding.
       this.aggregation.hasAnyData(tenantId, agentScope, true, excludeDirect),
       this.hasActiveProviders(tenantId, agentScope),
     ]);
@@ -177,11 +177,11 @@ export class OverviewController {
   }
 
   @Get('overview/details')
-  async getOverviewDetails(@Query() query: LabelRangeQueryDto, @TenantCtx() ctx: TenantContext) {
+  async getOverviewDetails(@Query() query: TagRangeQueryDto, @TenantCtx() ctx: TenantContext) {
     const range = query.range ?? '24h';
     const agentScope = await this.analyticsScope.resolve(ctx.tenantId, query.agent_name);
     const excludeDirect = !!agentScope;
-    const labelFilters = query.label_filters;
+    const tagFilters = query.tag_filters;
     const [costByModel, recentActivity, requestReliability, activeSkills] = await Promise.all([
       this.timeseries.getCostByModel(
         range,
@@ -189,16 +189,16 @@ export class OverviewController {
         agentScope,
         true,
         excludeDirect,
-        labelFilters,
+        tagFilters,
       ),
-      this.getRecentActivity(range, ctx.tenantId, agentScope, excludeDirect, labelFilters),
+      this.getRecentActivity(range, ctx.tenantId, agentScope, excludeDirect, tagFilters),
       this.aggregation.getRequestReliability(
         range,
         ctx.tenantId,
         agentScope,
         true,
         excludeDirect,
-        labelFilters,
+        tagFilters,
       ),
       this.timeseries.getActiveSkills(
         range,
@@ -206,7 +206,7 @@ export class OverviewController {
         agentScope,
         true,
         excludeDirect,
-        labelFilters,
+        tagFilters,
       ),
     ]);
     return {
@@ -219,7 +219,7 @@ export class OverviewController {
 
   /** Model usage panel on its own, so it neither waits on nor blocks the other panels. */
   @Get('overview/model-usage')
-  async getModelUsage(@Query() query: LabelRangeQueryDto, @TenantCtx() ctx: TenantContext) {
+  async getModelUsage(@Query() query: TagRangeQueryDto, @TenantCtx() ctx: TenantContext) {
     const range = query.range ?? '24h';
     const agentScope = await this.analyticsScope.resolve(ctx.tenantId, query.agent_name);
     return this.timeseries.getCostByModel(
@@ -228,7 +228,7 @@ export class OverviewController {
       agentScope,
       true,
       !!agentScope,
-      query.label_filters,
+      query.tag_filters,
     );
   }
 
@@ -246,7 +246,7 @@ export class OverviewController {
       undefined,
       undefined,
       undefined,
-      this.seriesLabelOptions(query),
+      this.seriesTagOptions(query),
     );
   }
 
@@ -264,7 +264,7 @@ export class OverviewController {
       undefined,
       undefined,
       undefined,
-      this.seriesLabelOptions(query),
+      this.seriesTagOptions(query),
     );
   }
 
@@ -282,7 +282,7 @@ export class OverviewController {
       undefined,
       undefined,
       undefined,
-      this.seriesLabelOptions(query),
+      this.seriesTagOptions(query),
     );
   }
 
@@ -300,13 +300,13 @@ export class OverviewController {
       undefined,
       undefined,
       undefined,
-      this.seriesLabelOptions(query),
+      this.seriesTagOptions(query),
     );
   }
 
   @Get('overview/per-provider-timeseries')
   async getPerProviderTimeseries(
-    @Query() query: LabelRangeQueryDto,
+    @Query() query: TagRangeQueryDto,
     @TenantCtx() ctx: TenantContext,
   ) {
     const { range, hourly, agentScope } = await this.deriveScopedTimeseriesArgs(
@@ -318,13 +318,13 @@ export class OverviewController {
       ctx.tenantId,
       hourly,
       agentScope,
-      query.label_filters,
+      query.tag_filters,
     );
   }
 
   @Get('overview/per-provider-message-timeseries')
   async getPerProviderMessageTimeseries(
-    @Query() query: LabelRangeQueryDto,
+    @Query() query: TagRangeQueryDto,
     @TenantCtx() ctx: TenantContext,
   ) {
     const { range, hourly, agentScope } = await this.deriveScopedTimeseriesArgs(
@@ -336,13 +336,13 @@ export class OverviewController {
       ctx.tenantId,
       hourly,
       agentScope,
-      query.label_filters,
+      query.tag_filters,
     );
   }
 
   @Get('overview/per-provider-cost-timeseries')
   async getPerProviderCostTimeseries(
-    @Query() query: LabelRangeQueryDto,
+    @Query() query: TagRangeQueryDto,
     @TenantCtx() ctx: TenantContext,
   ) {
     const { range, hourly, agentScope } = await this.deriveScopedTimeseriesArgs(
@@ -354,13 +354,13 @@ export class OverviewController {
       ctx.tenantId,
       hourly,
       agentScope,
-      query.label_filters,
+      query.tag_filters,
     );
   }
 
   @Get('overview/providers/usage')
   async getOverviewProvidersUsage(
-    @Query() query: LabelRangeQueryDto,
+    @Query() query: TagRangeQueryDto,
     @TenantCtx() ctx: TenantContext,
   ) {
     const { range, hourly, agentScope } = await this.deriveScopedTimeseriesArgs(
@@ -372,7 +372,7 @@ export class OverviewController {
       ctx.tenantId,
       hourly,
       agentScope,
-      query.label_filters,
+      query.tag_filters,
     );
   }
 
@@ -406,11 +406,11 @@ export class OverviewController {
     return this.timeseries.getPerModelMessageTimeseries(range, ctx.tenantId, hourly, agentScope);
   }
 
-  /** The label filter and label group of a per-key chart query. */
-  private seriesLabelOptions(query: GroupedRangeQueryDto) {
+  /** The tag filter and tag group of a per-key chart query. */
+  private seriesTagOptions(query: GroupedRangeQueryDto) {
     return {
-      labelFilters: query.label_filters,
-      groupLabel: groupByLabelName(query.group_by),
+      tagFilters: query.tag_filters,
+      groupTag: groupByTagName(query.group_by),
     };
   }
 
@@ -452,7 +452,7 @@ export class OverviewController {
     tenantId: string | null,
     agentScope: AgentScope | undefined,
     excludeDirect: boolean,
-    labelFilters?: Labels,
+    tagFilters?: TagFilters,
   ) {
     return this.messagesQuery
       ? this.messagesQuery
@@ -466,7 +466,7 @@ export class OverviewController {
             include_filter_options: false,
             exclude_playground: true,
             exclude_direct: excludeDirect,
-            labelFilters,
+            tagFilters,
           })
           .then((result) => result.items)
       : this.timeseries.getRecentActivity(
@@ -476,7 +476,7 @@ export class OverviewController {
           agentScope,
           true,
           excludeDirect,
-          labelFilters,
+          tagFilters,
         );
   }
 }

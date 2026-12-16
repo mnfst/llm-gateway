@@ -35,8 +35,8 @@ export interface MessageRow {
   autofix_applied?: boolean;
   autofix_role?: string | null;
   attempt_count?: number;
-  /** The labels the request carried. */
-  labels?: Record<string, string>;
+  /** The tags the request carried. */
+  tags?: Record<string, string>;
 }
 
 export function routingTierLabel(tier: string | null | undefined): string | undefined {
@@ -58,7 +58,7 @@ export type MessageColumnKey =
   | 'attempts'
   | 'selfheal'
   | 'agent'
-  | 'labels';
+  | 'tags';
 
 // Reading order: identity first (status, when, who, what), THEN the
 // mechanics (attempts, recovery attempts), then payload and usage. The global

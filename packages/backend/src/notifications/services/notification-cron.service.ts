@@ -6,7 +6,7 @@ import { EmailProviderConfigService } from './email-provider-config.service';
 import { NotificationLogService, formatNotificationTimestamp } from './notification-log.service';
 import { ManifestRuntimeService } from '../../common/services/manifest-runtime.service';
 import { computePeriodBoundaries } from '../../common/utils/period.util';
-import { formatLabel } from 'manifest-shared';
+import { formatTag } from 'manifest-shared';
 import { NotificationRule } from '../../entities/notification-rule.entity';
 import { consumptionOf, limitTargetKey, limitTargetUrl, ruleLimitTarget } from '../limit-target';
 
@@ -16,8 +16,8 @@ type ActiveRule = Pick<
   | 'tenant_id'
   | 'target_type'
   | 'agent_name'
-  | 'label_name'
-  | 'label_value'
+  | 'tag_name'
+  | 'tag_value'
   | 'metric_type'
   | 'threshold'
   | 'period'
@@ -56,7 +56,7 @@ export class NotificationCronService implements OnModuleInit {
     this.logger.log(`Checking ${rules.length} notification rules...`);
 
     // Group rules by (tenant_id, target, period) to deduplicate consumption
-    // queries. The target is "agent:<name>" or "label:<name>=<value>".
+    // queries. The target is "agent:<name>" or "tag:<name>=<value>".
     const groups = new Map<string, { rules: ActiveRule[]; consumption: Map<string, number> }>();
     for (const rule of rules) {
       const key = `${rule.tenant_id}|${limitTargetKey(ruleLimitTarget(rule))}|${rule.period}`;
@@ -130,8 +130,7 @@ export class NotificationCronService implements OnModuleInit {
       thresholdValue: rule.threshold,
       metricType: rule.metric_type,
       agentName: rule.agent_name,
-      targetLabel:
-        target.type === 'label' ? formatLabel(target.labelName, target.labelValue) : null,
+      targetTag: target.type === 'tag' ? formatTag(target.tagName, target.tagValue) : null,
       sentAt: now,
     });
 

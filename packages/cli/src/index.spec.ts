@@ -111,9 +111,11 @@ describe('run', () => {
     expect(USAGE).not.toMatch(/\[--label <l>\]/);
     expect(USAGE).not.toMatch(/\[--key-label <l>\]/);
     expect(USAGE).toMatch(/provider refresh[^\n]*--connection <c>/);
-    expect(USAGE).toMatch(/agent create[^\n]*--label <name=value>/);
-    expect(USAGE).toMatch(/agent update[^\n]*--unset-label <name>[^\n]*--allow-label/);
-    expect(USAGE).toContain('mnfst labels list');
+    expect(USAGE).toMatch(/agent create[^\n]*--tag <name=value>/);
+    expect(USAGE).toMatch(/agent update[^\n]*--tag <name=value>[^\n]*--unset-tag <name>/);
+    expect(USAGE).not.toContain('--allow-tag');
+    expect(USAGE).toMatch(/requests get[^\n]*--tag <name=value>/);
+    expect(USAGE).toContain('mnfst tags list');
     expect(USAGE).toMatch(/provider custom add[^\n]*--agent <name>/);
     expect(USAGE).toMatch(/provider custom list \[--agent <name>\]/);
     expect(USAGE).toMatch(/provider custom remove[^\n]*--agent <name>/);

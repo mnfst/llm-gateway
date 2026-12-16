@@ -1,6 +1,60 @@
-/* ── Tool list (grouped tools with their icons) ──
-   The value field of a tool: label (ToolComboBox) lists every known tool,
-   grouped by category. */
+/* ── Agent type select (icon-button + grouped dropdown) ── */
+.agent-type-select-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  position: relative;
+}
+
+.agent-type-select {
+  position: static;
+  flex-shrink: 0;
+}
+
+.agent-type-select__trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 10px 0 12px;
+  height: 2.75rem;
+  border: 1px solid hsl(var(--input));
+  border-radius: var(--radius);
+  background: hsl(var(--background));
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.agent-type-select__trigger:hover:not(:disabled) {
+  border-color: hsl(var(--foreground) / 0.3);
+}
+
+.agent-type-select__trigger--open {
+  border-color: hsl(var(--ring));
+  box-shadow: 0 0 0 2px hsl(var(--ring) / 0.2);
+}
+
+.agent-type-select__trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.agent-type-select__trigger-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.agent-type-select__trigger-label {
+  display: none;
+}
+
+.agent-type-select__caret {
+  color: hsl(var(--muted-foreground));
+  flex-shrink: 0;
+}
+
 .agent-type-select__dropdown {
   position: absolute;
   top: calc(100% + 4px);
@@ -19,6 +73,33 @@
   padding: 8px;
   z-index: 50;
   animation: fadeInUp 100ms ease-out;
+}
+
+.agent-type-select__dropdown--inline {
+  position: static;
+  box-shadow: none;
+  animation: none;
+  z-index: auto;
+  border: none;
+  padding: 0;
+  max-height: min(55dvh, 480px);
+}
+
+.agent-type-select__groups {
+  /* Keep each category intact while stacking shorter groups in the same column. */
+  column-count: 2;
+  column-gap: 16px;
+}
+
+.agent-type-select__dropdown--inline .agent-type-select__group-label {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.agent-type-select__column {
+  break-inside: avoid;
+  min-width: 0;
+  padding-bottom: 8px;
 }
 
 .agent-type-select__group-label {
@@ -53,8 +134,7 @@
   white-space: normal;
 }
 
-.agent-type-select__option:hover,
-.agent-type-select__option--active {
+.agent-type-select__option:hover {
   background: hsl(var(--accent));
 }
 
@@ -75,6 +155,13 @@
 }
 
 /* Dark-mode icon inversion for light-only logos */
+.dark .agent-type-select__trigger-icon[src*='openai'],
+.dark .agent-type-select__trigger-icon[src*='anthropic'],
+.dark .agent-type-select__trigger-icon[src*='vercel'],
+.dark .agent-type-select__trigger-icon[src*='opencode'],
+.dark .agent-type-select__trigger-icon[src*='hermes'],
+.dark .agent-type-select__trigger-icon[src*='codex'],
+.dark .agent-type-select__trigger-icon[src*='other'],
 .dark .agent-type-select__option-icon[src*='openai'],
 .dark .agent-type-select__option-icon[src*='anthropic'],
 .dark .agent-type-select__option-icon[src*='vercel'],
@@ -85,72 +172,57 @@
   filter: invert(1);
 }
 
-/* ── Tool combobox: the value field of a tool: label ── */
-.tool-combo {
-  position: relative;
-}
-
-.tool-combo__input {
-  padding-right: 2rem;
-}
-
-.tool-combo__input--icon {
-  padding-left: 2.25rem;
-}
-
-.tool-combo__icon {
-  position: absolute;
-  top: calc(2.25rem / 2 - 9px);
-  left: 10px;
-  pointer-events: none;
-}
-
-.tool-combo__chevron {
-  position: absolute;
-  top: 0;
-  right: 2px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.75rem;
-  height: 2.25rem;
-  padding: 0;
-  border: none;
-  background: none;
-  color: hsl(var(--muted-foreground));
-  cursor: pointer;
-}
-
-.tool-combo__chevron:hover:not(:disabled) {
-  color: hsl(var(--foreground));
-}
-
-.tool-combo__chevron:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* Wider than a narrow value field, aligned on its right edge. */
-.tool-combo .tool-combo__menu {
-  top: calc(2.25rem + 4px);
-  left: auto;
-  right: 0;
-  width: max(100%, 240px);
-}
-
-.tool-combo__free {
-  border-top: 1px solid hsl(var(--border));
-  border-radius: 0;
-  color: hsl(var(--muted-foreground));
-  font-style: italic;
-}
-
 @media (max-width: 768px) {
+  .agent-type-select-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--gap-sm);
+  }
+
+  .agent-type-select-row > div {
+    width: 100%;
+  }
+
+  .agent-type-select {
+    width: 100%;
+  }
+
+  .agent-type-select__trigger {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .agent-type-select__trigger-label {
+    display: inline;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .agent-type-select__dropdown {
+    right: 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+  }
+
   .agent-type-select__group-label {
     padding: 8px 10px 4px;
+    white-space: normal;
   }
 
   .agent-type-select__option {
     min-height: 40px;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 480px) {
+  .agent-type-select__groups {
+    column-count: 1;
   }
 }

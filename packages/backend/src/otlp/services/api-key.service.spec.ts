@@ -32,7 +32,7 @@ jest.mock('../../common/utils/crypto.util', () => {
 
 import { v4 as uuidv4 } from 'uuid';
 import { randomBytes } from 'crypto';
-import { TenantLabelsService } from '../../labels/tenant-labels.service';
+import { TenantTagsService } from '../../tags/tenant-tags.service';
 
 const mockedUuidv4 = uuidv4 as jest.Mock;
 const mockedRandomBytes = randomBytes as jest.Mock;
@@ -44,7 +44,7 @@ describe('API_KEY_PREFIX constant', () => {
 });
 
 describe('ApiKeyGeneratorService', () => {
-  const mockTenantLabelsUpsert = jest.fn().mockResolvedValue(undefined);
+  const mockTenantTagsUpsert = jest.fn().mockResolvedValue(undefined);
   let service: ApiKeyGeneratorService;
   let mockTenantFindOne: jest.Mock;
   let mockTenantInsert: jest.Mock;
@@ -124,8 +124,8 @@ describe('ApiKeyGeneratorService', () => {
           useValue: keyRepo,
         },
         {
-          provide: TenantLabelsService,
-          useValue: { upsert: mockTenantLabelsUpsert },
+          provide: TenantTagsService,
+          useValue: { upsert: mockTenantTagsUpsert },
         },
         {
           provide: AgentKeyAuthGuard,
@@ -342,29 +342,29 @@ describe('ApiKeyGeneratorService', () => {
       );
     });
 
-    it('stores trimmed labels on the new key and records the pairs', async () => {
+    it('stores trimmed tags on the new key and records the pairs', async () => {
       mockTenantFindOne.mockResolvedValue(null);
-      mockTenantLabelsUpsert.mockClear();
+      mockTenantTagsUpsert.mockClear();
 
       const result = await service.onboardAgent({
         ...defaultParams,
-        labels: { team: ' growth ' },
+        tags: { team: ' growth ' },
       });
 
       expect(mockAgentInsert).toHaveBeenCalledWith(
-        expect.objectContaining({ labels: { team: 'growth' } }),
+        expect.objectContaining({ tags: { team: 'growth' } }),
       );
-      expect(mockTenantLabelsUpsert).toHaveBeenCalledWith(
+      expect(mockTenantTagsUpsert).toHaveBeenCalledWith(
         result.tenantId,
         { team: 'growth' },
         expect.objectContaining({ getRepository: expect.any(Function) }),
       );
-      expect(result.labels).toEqual({ team: 'growth' });
+      expect(result.tags).toEqual({ team: 'growth' });
     });
 
-    it('writes the tenant, the agent, its labels and its API key in one transaction', async () => {
+    it('writes the tenant, the agent, its tags and its API key in one transaction', async () => {
       mockTenantFindOne.mockResolvedValue(null);
-      await service.onboardAgent({ ...defaultParams, labels: { team: 'growth' } });
+      await service.onboardAgent({ ...defaultParams, tags: { team: 'growth' } });
       expect(mockTransaction).toHaveBeenCalledTimes(1);
       expect(mockTenantInsert).toHaveBeenCalledTimes(1);
       expect(mockAgentInsert).toHaveBeenCalledTimes(1);
@@ -375,111 +375,51 @@ describe('ApiKeyGeneratorService', () => {
       mockTenantFindOne.mockResolvedValue(null);
       mockKeyInsert.mockRejectedValueOnce(new Error('key insert failed'));
       await expect(
-        service.onboardAgent({ ...defaultParams, labels: { team: 'growth' } }),
+        service.onboardAgent({ ...defaultParams, tags: { team: 'growth' } }),
       ).rejects.toThrow('key insert failed');
       expect(mockTransaction).toHaveBeenCalledTimes(1);
     });
 
-    it('adds tool: <platform> when a tool is picked (C11)', async () => {
+    it('stores the platform on its own column and adds no tag for it', async () => {
       mockTenantFindOne.mockResolvedValue(null);
       const result = await service.onboardAgent({
         ...defaultParams,
+        agentCategory: 'coding',
         agentPlatform: 'claude-code',
-        labels: { team: 'growth' },
+        tags: { team: 'growth' },
       });
-      expect(result.labels).toEqual({ team: 'growth', tool: 'claude-code' });
-      expect(result.notice).toBeNull();
+      expect(result).toEqual({
+        tenantId: expect.any(String),
+        agentId: expect.any(String),
+        apiKey: expect.any(String),
+        tags: { team: 'growth' },
+      });
       expect(mockAgentInsert).toHaveBeenCalledWith(
-        expect.objectContaining({ labels: { team: 'growth', tool: 'claude-code' } }),
+        expect.objectContaining({
+          agent_category: 'coding',
+          agent_platform: 'claude-code',
+          tags: { team: 'growth' },
+        }),
       );
     });
 
-    it('keeps a tool label the caller typed', async () => {
+    it('accepts a key at the 100-tag ceiling', async () => {
       mockTenantFindOne.mockResolvedValue(null);
-      const result = await service.onboardAgent({
-        ...defaultParams,
-        agentPlatform: 'claude-code',
-        labels: { tool: 'my-cli' },
-      });
-      expect(result.labels).toEqual({ tool: 'my-cli' });
+      const tags = Object.fromEntries(
+        Array.from({ length: 100 }, (_, i) => [`name${i}`, `value${i}`]),
+      );
+      const result = await service.onboardAgent({ ...defaultParams, tags });
+      expect(result.tags).toEqual(tags);
     });
 
-    describe('the tool a tool label names (S9-D6)', () => {
-      it('gives the key a known tool and its category', async () => {
-        mockTenantFindOne.mockResolvedValue(null);
-        const result = await service.onboardAgent({
-          ...defaultParams,
-          labels: { tool: 'claude-code' },
-        });
-        expect(result).toMatchObject({ agentPlatform: 'claude-code', agentCategory: 'coding' });
-        expect(mockAgentInsert).toHaveBeenCalledWith(
-          expect.objectContaining({
-            agent_platform: 'claude-code',
-            agent_category: 'coding',
-            labels: { tool: 'claude-code' },
-          }),
-        );
-      });
-
-      it('keeps a category the caller sent', async () => {
-        mockTenantFindOne.mockResolvedValue(null);
-        const result = await service.onboardAgent({
-          ...defaultParams,
-          agentCategory: 'personal',
-          labels: { tool: 'other' },
-        });
-        expect(result).toMatchObject({ agentPlatform: 'other', agentCategory: 'personal' });
-      });
-
-      it('leaves an unknown value as a label only', async () => {
-        mockTenantFindOne.mockResolvedValue(null);
-        const result = await service.onboardAgent({ ...defaultParams, labels: { tool: 'cursor' } });
-        expect(result).toMatchObject({ agentPlatform: null, agentCategory: null });
-        expect(mockAgentInsert).toHaveBeenCalledWith(
-          expect.objectContaining({ agent_platform: null, agent_category: null }),
-        );
-      });
-
-      it('lets an explicit agent_platform win over the tool label', async () => {
-        mockTenantFindOne.mockResolvedValue(null);
-        const result = await service.onboardAgent({
-          ...defaultParams,
-          agentPlatform: 'hermes',
-          labels: { tool: 'codex' },
-        });
-        expect(result).toMatchObject({ agentPlatform: 'hermes', labels: { tool: 'codex' } });
-      });
-    });
-
-    // LEAD-D22 replaces the former 400 "would hold 11 labels": the key keeps
-    // its tool and skips the label, as migration 1803700000000 does.
-    it('keeps the tool and skips its label on a key that already holds 10 labels', async () => {
-      mockTenantFindOne.mockResolvedValue(null);
-      const labels = Object.fromEntries(
-        Array.from({ length: 10 }, (_, i) => [`name${i}`, `value${i}`]),
-      );
-      const result = await service.onboardAgent({
-        ...defaultParams,
-        agentPlatform: 'hermes',
-        labels,
-      });
-      expect(result.labels).toEqual(labels);
-      expect(result.notice).toBe(
-        'The key already holds 10 labels, so it does not get the label tool: hermes.',
-      );
-      expect(mockAgentInsert).toHaveBeenCalledWith(
-        expect.objectContaining({ agent_platform: 'hermes', labels }),
-      );
-    });
-
-    it('still refuses 11 labels the caller sent, before any write', async () => {
-      const labels = Object.fromEntries(
-        Array.from({ length: 11 }, (_, i) => [`name${i}`, `value${i}`]),
+    it('refuses tags past the ceiling, before any write', async () => {
+      const tags = Object.fromEntries(
+        Array.from({ length: 101 }, (_, i) => [`name${i}`, `value${i}`]),
       );
       await expect(
-        service.onboardAgent({ ...defaultParams, agentPlatform: 'hermes', labels }),
+        service.onboardAgent({ ...defaultParams, agentPlatform: 'hermes', tags }),
       ).rejects.toThrow(
-        new BadRequestException('Key "my-agent" would hold 11 labels. A key holds at most 10.'),
+        new BadRequestException('Key "my-agent" would hold 101 tags. A key holds at most 100.'),
       );
       expect(mockTransaction).not.toHaveBeenCalled();
     });
@@ -503,11 +443,11 @@ describe('ApiKeyGeneratorService', () => {
       expect(mockKeyInsert).toHaveBeenCalledTimes(1);
     });
 
-    it('creates a key with no labels by default', async () => {
+    it('creates a key with no tags by default', async () => {
       mockTenantFindOne.mockResolvedValue(null);
       const result = await service.onboardAgent(defaultParams);
-      expect(mockAgentInsert).toHaveBeenCalledWith(expect.objectContaining({ labels: {} }));
-      expect(result.labels).toEqual({});
+      expect(mockAgentInsert).toHaveBeenCalledWith(expect.objectContaining({ tags: {} }));
+      expect(result.tags).toEqual({});
     });
 
     it('should store displayName when provided', async () => {
