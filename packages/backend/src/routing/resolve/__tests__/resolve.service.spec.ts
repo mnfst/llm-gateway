@@ -947,6 +947,125 @@ describe('ResolveService', () => {
       expect(result.route).toEqual(route('gemini', 'api_key', 'gemini-2.5-pro'));
     });
 
+    it('skips a keyless specificity fallback that passes isRouteAvailable and promotes the next credentialed fallback', async () => {
+      const disabledPrimary = route('openai', 'api_key', 'gpt-4o');
+      const keylessFb = route('anthropic', 'subscription', 'claude-opus-4-6');
+      const credentialedFb = route('gemini', 'api_key', 'gemini-2.5-pro');
+      specificityService.getActiveAssignments.mockResolvedValue([
+        {
+          category: 'coding',
+          is_active: true,
+          override_route: disabledPrimary,
+          auto_assigned_route: null,
+          fallback_routes: [keylessFb, credentialedFb],
+        } as unknown as SpecificityAssignment,
+      ]);
+      mockedScan.mockReturnValue({ category: 'coding', confidence: 0.9 } as never);
+      providerKeyService.isRouteAvailable.mockImplementation(
+        async (_tenant, r: ModelRoute) => r !== disabledPrimary,
+      );
+      providerKeyService.hasRouteCredentials.mockImplementation(
+        async (_tenant, r: ModelRoute) => r === credentialedFb,
+      );
+
+      const result = await svc.resolve('agent-1', 'user-1', messages);
+
+      expect(result.reason).toBe('specificity');
+      expect(result.route).toEqual(credentialedFb);
+      expect(result.fallback_routes).toBeNull();
+    });
+
+    it('skips non-streamable fallbacks when promoting on a stream specificity assignment', async () => {
+      const disabledPrimary = route('openai', 'api_key', 'gpt-4o');
+      const nonStreamFb = route('openai', 'api_key', 'gpt-image-1');
+      const streamFb = route('anthropic', 'api_key', 'claude-opus-4-6');
+      specificityService.getActiveAssignments.mockResolvedValue([
+        {
+          category: 'coding',
+          is_active: true,
+          override_route: disabledPrimary,
+          auto_assigned_route: null,
+          fallback_routes: [nonStreamFb, streamFb],
+          response_mode: 'stream',
+        } as unknown as SpecificityAssignment,
+      ]);
+      mockedScan.mockReturnValue({ category: 'coding', confidence: 0.9 } as never);
+      providerKeyService.isRouteAvailable.mockImplementation(
+        async (_tenant, r: ModelRoute) => r !== disabledPrimary,
+      );
+      providerKeyService.getDefaultKeyLabel.mockResolvedValue('Default');
+
+      const result = await svc.resolve('agent-1', 'user-1', messages);
+
+      expect(result.reason).toBe('specificity');
+      expect(result.route).toEqual({ ...streamFb, keyLabel: 'Default' });
+      expect(result.fallback_routes).toBeNull();
+    });
+
+    it('falls through to tier routing when a stream specificity assignment only has non-streamable fallbacks after primary is disabled', async () => {
+      const disabledPrimary = route('openai', 'api_key', 'gpt-4o');
+      const nonStreamFb = route('openai', 'api_key', 'gpt-image-1');
+      specificityService.getActiveAssignments.mockResolvedValue([
+        {
+          category: 'coding',
+          is_active: true,
+          override_route: disabledPrimary,
+          auto_assigned_route: null,
+          fallback_routes: [nonStreamFb],
+          response_mode: 'stream',
+        } as unknown as SpecificityAssignment,
+      ]);
+      mockedScan.mockReturnValue({ category: 'coding', confidence: 0.9 } as never);
+      providerKeyService.isRouteAvailable.mockImplementation(
+        async (_tenant, r: ModelRoute) => r !== disabledPrimary,
+      );
+      tierService.getTiers.mockResolvedValue([
+        {
+          tier: 'standard',
+          override_route: null,
+          auto_assigned_route: route('gemini', 'api_key', 'gemini-2.5-pro'),
+          fallback_routes: null,
+        } as TierAssignment,
+      ]);
+
+      const result = await svc.resolve('agent-1', 'user-1', messages);
+
+      expect(result.reason).toBe('scored');
+      expect(result.route).toEqual(route('gemini', 'api_key', 'gemini-2.5-pro'));
+    });
+
+    it('falls through to tier routing when a stream specificity assignment loses its only streamable fallback while a non-streamable primary stays enabled', async () => {
+      const nonStreamPrimary = route('openai', 'api_key', 'gpt-image-1');
+      const disabledStreamFb = route('anthropic', 'api_key', 'claude-opus-4-6');
+      specificityService.getActiveAssignments.mockResolvedValue([
+        {
+          category: 'coding',
+          is_active: true,
+          override_route: nonStreamPrimary,
+          auto_assigned_route: null,
+          fallback_routes: [disabledStreamFb],
+          response_mode: 'stream',
+        } as unknown as SpecificityAssignment,
+      ]);
+      mockedScan.mockReturnValue({ category: 'coding', confidence: 0.9 } as never);
+      providerKeyService.hasRouteCredentials.mockImplementation(
+        async (_tenant, r: ModelRoute) => r !== disabledStreamFb,
+      );
+      tierService.getTiers.mockResolvedValue([
+        {
+          tier: 'standard',
+          override_route: null,
+          auto_assigned_route: route('gemini', 'api_key', 'gemini-2.5-pro'),
+          fallback_routes: null,
+        } as TierAssignment,
+      ]);
+
+      const result = await svc.resolve('agent-1', 'user-1', messages);
+
+      expect(result.reason).toBe('scored');
+      expect(result.route).toEqual(route('gemini', 'api_key', 'gemini-2.5-pro'));
+    });
+
     it('falls through when the override model is unavailable', async () => {
       specificityService.getActiveAssignments.mockResolvedValue([
         {
