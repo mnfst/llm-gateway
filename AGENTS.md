@@ -48,11 +48,11 @@ To test routing from an OpenClaw agent against a local Manifest dev server, poin
 ```bash
 # 1. Build and start the backend in self-hosted mode
 npm run build
-PORT=38238 BIND_ADDRESS=127.0.0.1 \
+MANIFEST_MODE=selfhosted PORT=38238 BIND_ADDRESS=127.0.0.1 \
   node -r dotenv/config packages/backend/dist/main.js
 
 # 2. Configure OpenClaw to use the dev server as a generic OpenAI-compatible provider
-openclaw config set models.providers.manifest '{"baseUrl":"http://localhost:38238/v1","api":"openai-completions","apiKey":"mnfst_YOUR_KEY","models":[{"id":"auto","name":"Manifest Auto"}]}'
+openclaw config set models.providers.manifest '{"baseUrl":"http://localhost:38238/v1","api":"openai-completions","apiKey":"local-dev-key","models":[{"id":"auto","name":"Manifest Auto"}]}'
 openclaw config set agents.defaults.model.primary manifest/auto
 
 # 3. Restart the gateway
