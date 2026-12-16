@@ -74,7 +74,7 @@ export class ProviderKeyService {
     authType?: AuthType,
     agentId?: string,
   ): Promise<CachedProviderKey[]> {
-    if (provider.toLowerCase() === 'ollama') {
+    if (provider.toLowerCase() === 'ollama' && (!agentId || !this.enabledProviderRepo)) {
       return [
         {
           id: SYNTHETIC_OLLAMA_PROVIDER_ID,
@@ -168,6 +168,10 @@ export class ProviderKeyService {
   ): Promise<boolean> {
     if (!route.provider) return false;
     const keys = await this.getProviderKeys(tenantId, route.provider, route.authType, agentId);
+    if (route.keyLabel) {
+      const target = route.keyLabel.toLowerCase();
+      return keys.some((k) => k.label.toLowerCase() === target);
+    }
     return keys.length > 0;
   }
 
@@ -417,6 +421,13 @@ export class ProviderKeyService {
   async isRouteAvailable(tenantId: string, route: ModelRoute, agentId?: string): Promise<boolean> {
     if (!route.provider) {
       return this.isModelAvailable(tenantId, route.model, agentId);
+    }
+    // When a route pins a specific connection label, require that connection
+    // itself to be enabled for this agent. Otherwise a force-disabled pinned
+    // key would still pass availability via a sibling connection of the same
+    // (provider, authType) and silently spill over to that sibling key.
+    if (route.keyLabel && !(await this.hasRouteCredentials(tenantId, route, agentId))) {
+      return false;
     }
     const providerNames = expandProviderNames([route.provider]);
     const discovered = await this.discoveryService.getModelsForAgent(tenantId, agentId);

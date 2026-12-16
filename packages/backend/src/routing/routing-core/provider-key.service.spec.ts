@@ -383,4 +383,99 @@ describe('ProviderKeyService — filterProvidersForAgent (per-agent visibility)'
 
     expect(keys.map((k) => k.id).sort()).toEqual(['tp-a', 'tp-b']);
   });
+
+  it('excludes Ollama when agentId and enabledProviderRepo are present and Ollama is disabled', async () => {
+    const { svc, enabledFind } = buildService({
+      tenantProviders: [
+        tenantProvider({
+          id: 'tp-ollama',
+          provider: 'ollama',
+          auth_type: 'local',
+          api_key_encrypted: null,
+        }),
+      ],
+      enabledRows: [],
+    });
+
+    const keys = await svc.getProviderKeys('tenant-1', 'ollama', 'local', 'agent-1');
+
+    expect(keys).toEqual([]);
+    expect(enabledFind).toHaveBeenCalledWith({ where: { agent_id: 'agent-1' } });
+  });
+
+  it('returns the persisted Ollama row when enabled for the agent', async () => {
+    const { svc } = buildService({
+      tenantProviders: [
+        tenantProvider({
+          id: 'tp-ollama',
+          provider: 'ollama',
+          auth_type: 'local',
+          api_key_encrypted: null,
+        }),
+      ],
+      enabledRows: [enabledRow('tp-ollama')],
+    });
+
+    const keys = await svc.getProviderKeys('tenant-1', 'ollama', 'local', 'agent-1');
+
+    expect(keys).toEqual([
+      { id: 'tp-ollama', label: 'Default', priority: 0, apiKey: '', region: null },
+    ]);
+  });
+
+  it('returns the synthetic Ollama key when no agentId is passed', async () => {
+    const { svc, enabledFind } = buildService({
+      tenantProviders: [],
+      enabledRows: [],
+    });
+
+    const keys = await svc.getProviderKeys('tenant-1', 'ollama', 'local');
+
+    expect(keys).toEqual([
+      {
+        id: SYNTHETIC_OLLAMA_PROVIDER_ID,
+        label: 'Default',
+        priority: 0,
+        apiKey: '',
+        region: null,
+      },
+    ]);
+    expect(enabledFind).not.toHaveBeenCalled();
+  });
+
+  it('reports hasRouteCredentials false for a force-disabled pinned keyLabel even when a sibling key is enabled', async () => {
+    const { svc } = buildService({
+      tenantProviders: [
+        tenantProvider({
+          id: 'tp-work',
+          label: 'Work',
+          priority: 0,
+          api_key_encrypted: encrypt('sk-work', SECRET),
+        }),
+        tenantProvider({
+          id: 'tp-personal',
+          label: 'Personal',
+          priority: 1,
+          api_key_encrypted: encrypt('sk-personal', SECRET),
+        }),
+      ],
+      // Only Personal remains enabled — Work was force-disabled.
+      enabledRows: [enabledRow('tp-personal')],
+    });
+
+    await expect(
+      svc.hasRouteCredentials(
+        'tenant-1',
+        { provider: 'openai', authType: 'api_key', model: 'gpt-4o', keyLabel: 'Work' },
+        'agent-1',
+      ),
+    ).resolves.toBe(false);
+    await expect(
+      svc.hasRouteCredentials(
+        'tenant-1',
+        { provider: 'openai', authType: 'api_key', model: 'gpt-4o', keyLabel: 'personal' },
+        'agent-1',
+      ),
+    ).resolves.toBe(true);
+  });
 });
