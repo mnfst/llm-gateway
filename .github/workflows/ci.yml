@@ -10,6 +10,27 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Decides which suites a pull request needs. A push to main, a manual run, or
+  # a change to anything every package depends on (root manifests, the shared
+  # package, this workflow) runs everything.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      cli: ${{ steps.filter.outputs.cli }}
+      migrations: ${{ steps.filter.outputs.migrations }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node .github/scripts/ci-changes.cjs
+
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -29,8 +50,47 @@ jobs:
       - name: DB diagram renderer smoke test
         run: node .github/scripts/db-diagram/smoke-test.cjs
 
-  backend-postgres:
-    name: Backend (PostgreSQL)
+  backend-unit:
+    name: Backend unit
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    env:
+      BETTER_AUTH_SECRET: ci-test-secret-at-least-32-characters-long!!
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build --workspace=packages/shared
+      # Jest transpiles without type-checking, so the type check runs here, once,
+      # over the sources, the unit specs and the e2e specs.
+      - run: npx tsc -p tsconfig.e2e.json
+        working-directory: packages/backend
+      - run: npm test --workspace=packages/backend -- --coverage --coverageReporters=lcov
+      - name: Upload backend coverage to Codecov
+        if: always()
+        uses: codecov/codecov-action@5a1091511ad55cbe89839c7260b706298ca349f7 # v5.5.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          flags: backend
+          # Unit-only lcov. Codecov's server-side merge of a second (e2e) report
+          # under the same flag is lossy — it under-counted the union (96% vs the
+          # real 99.5%), failing the gate. A single native Jest report is read
+          # correctly, matching main. e2e still runs as a functional gate.
+          files: packages/backend/coverage/lcov.info
+          disable_search: true
+          fail_ci_if_error: false
+
+  backend-e2e:
+    name: Backend e2e
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
 
     services:
@@ -63,28 +123,43 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build --workspace=packages/shared
-      - run: npx tsc --noEmit
-        working-directory: packages/backend
       - run: npm run build --workspace=packages/backend
       - name: Test migrations
         run: npm run migration:run --workspace=packages/backend
-      - run: npm test --workspace=packages/backend -- --coverage --coverageReporters=lcov
-      - run: npm run test:e2e --workspace=packages/backend
-      - name: Upload backend coverage to Codecov
-        if: always()
-        uses: codecov/codecov-action@5a1091511ad55cbe89839c7260b706298ca349f7 # v5.5.1
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          flags: backend
-          # Unit-only lcov. Codecov's server-side merge of a second (e2e) report
-          # under the same flag is lossy — it under-counted the union (96% vs the
-          # real 99.5%), failing the gate. A single native Jest report is read
-          # correctly, matching main. e2e still runs above as a functional gate.
-          files: packages/backend/coverage/lcov.info
-          disable_search: true
-          fail_ci_if_error: false
+      # The replay specs of old migrations only exercise frozen migration code,
+      # so a pull request runs them when that code (or the specs) changes.
+      # Pushes to main always run them.
+      - name: Run e2e
+        env:
+          RUN_MIGRATION_REPLAYS: ${{ needs.changes.outputs.migrations }}
+        run: |
+          if [ "$RUN_MIGRATION_REPLAYS" = "true" ]; then
+            npm run test:e2e
+          else
+            npm run test:e2e -- \
+              --testPathIgnorePatterns '/node_modules/' "$(node ../../.github/scripts/ci-changes.cjs --replay-pattern)"
+          fi
+        working-directory: packages/backend
+
+  # Required status check: keeps the name branch protection expects and passes
+  # only when both backend jobs passed or were skipped for a non-backend change.
+  backend-postgres:
+    name: Backend (PostgreSQL)
+    needs: [changes, backend-unit, backend-e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ needs.changes.result }} ${{ needs.backend-unit.result }} ${{ needs.backend-e2e.result }}
+        run: |
+          echo "changes / unit / e2e: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) exit 1 ;; esac
+          done
 
   frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -112,6 +187,8 @@ jobs:
           directory: packages/frontend/coverage
           fail_ci_if_error: false
 
+  # Always runs, even when nothing else does: it is the one coverage upload
+  # every pull request has, which Codecov needs to post its required statuses.
   shared:
     runs-on: ubuntu-latest
     steps:
@@ -135,6 +212,8 @@ jobs:
           fail_ci_if_error: false
 
   cli:
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2

@@ -2,7 +2,7 @@
 
 This is the agent guide for every coding agent. Claude Code loads it through `.claude/CLAUDE.md`, which imports this file; edit this file, not the stub.
 
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 
 ## What Manifest Is
 
@@ -301,6 +301,32 @@ npm test --workspace=packages/frontend         # Vitest tests
 npm test --workspace=packages/shared           # Jest unit tests
 npm test --workspace=packages/cli              # Jest unit tests (mnfst CLI)
 ```
+
+### Testing: run what you touched, CI runs everything
+
+Do **not** run the full suites locally before a PR. Several agents share one small machine, so a full local run takes 10–15 min per suite and blocks the others. CI runs every suite the PR needs and is the gate; `/commit-push-pr` waits for it. Locally, run the tests related to your change:
+
+```bash
+# Backend unit: specs that import the changed files (follows the import graph)
+cd packages/backend && npx jest --findRelatedTests src/path/changed.ts src/path/other.ts
+# Coverage for the files you changed only
+cd packages/backend && npx jest --findRelatedTests src/x.ts --coverage --collectCoverageFrom=src/x.ts
+# Frontend: tests that import the changed files
+cd packages/frontend && npx vitest related src/path/Changed.tsx --run
+# Backend e2e: only the specs of the area you changed (each file boots the whole backend)
+cd packages/backend && npx jest --config ./test/jest-e2e.json test/tags
+# Type check (Jest transpiles without type-checking): sources + unit + e2e specs
+cd packages/backend && npx tsc -p tsconfig.e2e.json
+```
+
+Run a full suite locally only when you changed the test infrastructure itself (Jest config, `test/helpers.ts`, a shared fixture) or when CI fails in a way you cannot reproduce with a targeted run.
+
+How the suites are set up, and why:
+
+- **Jest transpiles without type-checking** (`ts-jest` with `tsconfig.spec.json`, `isolatedModules`). Type errors are caught by `tsc -p tsconfig.e2e.json`, which CI runs once over `src/` and `test/`. This made the unit suite about 3× faster.
+- **e2e runs in parallel, one database per worker.** `test/global-setup.ts` creates `<db>_e2e_<run>_w<n>` from `DATABASE_URL` (default `mydatabase`, never read from `.env`), each worker points at its own, and `test/global-teardown.ts` drops them. Do not reintroduce `--runInBand`. Never hardcode a database name in a spec: read `process.env.DATABASE_URL`.
+- **CI only runs the suites a PR touches** (`.github/scripts/ci-changes.cjs`): a frontend-only PR skips the backend jobs and the reverse; root manifests, `packages/shared/` and `ci.yml` run everything; a push to `main` runs everything. The required `Backend (PostgreSQL)` check is a gate over the `Backend unit` and `Backend e2e` jobs, which run in parallel. Codecov flags use `carryforward`, so a skipped suite keeps its last coverage.
+- **Migration replay e2e specs run only when they can break**: the 8 specs listed in `MIGRATION_REPLAY_SPECS` (`ci-changes.cjs`) replay frozen migrations, so a PR runs them when `src/database/`, `src/entities/`, the e2e harness or those specs change. A new spec that only replays migrations belongs in that list; one that imports live services does not.
 
 ### Database Migrations
 
@@ -984,10 +1010,7 @@ Codecov runs on every PR via the `codecov/patch` and `codecov/project` checks. C
 - All new source files must have corresponding tests with 100% line coverage
 - All modified functions must have tests covering every line, including error paths
 - **Patch coverage must be 100%** — no new uncovered lines allowed
-- Run coverage locally before creating a PR:
-  - `cd packages/backend && npx jest --coverage`
-  - `cd packages/frontend && npx vitest run --coverage`
-  - `cd packages/shared && npx jest --coverage`
+- Check coverage of the files you changed locally (`--findRelatedTests … --coverage --collectCoverageFrom=<file>`, see [Testing](#testing-run-what-you-touched-ci-runs-everything)); CI computes the full coverage
 
 This applies to:
 
