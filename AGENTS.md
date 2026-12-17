@@ -315,7 +315,7 @@ cd packages/backend && npx jest --findRelatedTests src/x.ts --coverage --collect
 cd packages/frontend && npx vitest related src/path/Changed.tsx --run
 # Backend e2e: only the specs of the area you changed (each file boots the whole backend)
 cd packages/backend && npx jest --config ./test/jest-e2e.json test/tags
-# Type check (Jest transpiles without type-checking): sources + unit + e2e specs
+# Type check (e2e Jest transpiles without type-checking): sources + unit + e2e specs
 cd packages/backend && npx tsc -p tsconfig.e2e.json
 ```
 
@@ -323,7 +323,7 @@ Run a full suite locally only when you changed the test infrastructure itself (J
 
 How the suites are set up, and why:
 
-- **Jest transpiles without type-checking** (`ts-jest` with `tsconfig.spec.json`, `isolatedModules`). Type errors are caught by `tsc -p tsconfig.e2e.json`, which CI runs once over `src/` and `test/`. This made the unit suite about 3× faster.
+- **e2e transpiles without type-checking** (`ts-jest` with `tsconfig.spec.json`, `isolatedModules`): each file boots the whole backend, and type-checking that graph in every worker was most of its cost. `tsc -p tsconfig.e2e.json` type-checks `src/` and `test/` once in CI instead. The unit suite keeps type-checking `ts-jest`: transpile-only emits `typeof X === "function" ? X : Object` decorator metadata, which Codecov counts as ~650 partial lines (project coverage −1.5%).
 - **e2e runs in parallel, one database per worker.** `test/global-setup.ts` creates `<db>_e2e_<run>_w<n>` from `DATABASE_URL` (default `mydatabase`, never read from `.env`), each worker points at its own, and `test/global-teardown.ts` drops them. Do not reintroduce `--runInBand`. Never hardcode a database name in a spec: read `process.env.DATABASE_URL`.
 - **CI only runs the suites a PR touches** (`.github/scripts/ci-changes.cjs`): a frontend-only PR skips the backend jobs and the reverse; root manifests, `packages/shared/` and `ci.yml` run everything; a push to `main` runs everything. The required `Backend (PostgreSQL)` check is a gate over the `Backend unit` and `Backend e2e` jobs, which run in parallel. Codecov flags use `carryforward`, so a skipped suite keeps its last coverage.
 - **Migration replay e2e specs run only when they can break**: the 8 specs listed in `MIGRATION_REPLAY_SPECS` (`ci-changes.cjs`) replay frozen migrations, so a PR runs them when `src/database/`, `src/entities/`, the e2e harness or those specs change. A new spec that only replays migrations belongs in that list; one that imports live services does not.

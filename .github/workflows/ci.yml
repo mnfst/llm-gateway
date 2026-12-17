@@ -68,8 +68,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build --workspace=packages/shared
-      # Jest transpiles without type-checking, so the type check runs here, once,
-      # over the sources, the unit specs and the e2e specs.
+      # The e2e suite transpiles without type-checking, so the type check runs
+      # here, once, over the sources, the unit specs and the e2e specs.
       - run: npx tsc -p tsconfig.e2e.json
         working-directory: packages/backend
       - run: npm test --workspace=packages/backend -- --coverage --coverageReporters=lcov
