@@ -26,6 +26,7 @@ import { TenantCtx, TenantContext } from '../../common/decorators/tenant-context
 import { CreateAgentDto } from '../../common/dto/create-agent.dto';
 import { DuplicateAgentDto } from '../../common/dto/duplicate-agent.dto';
 import { RenameAgentDto } from '../../common/dto/rename-agent.dto';
+import { AgentListQueryDto } from '../../common/dto/agent-list-query.dto';
 import { AgentListCacheInterceptor } from '../../common/interceptors/agent-list-cache.interceptor';
 import { AGENT_LIST_CACHE_TTL_MS } from '../../common/constants/cache.constants';
 import { AgentListCacheService } from '../../common/services/agent-list-cache.service';
@@ -78,11 +79,9 @@ export class AgentsController {
   @Get('agents')
   @UseInterceptors(AgentListCacheInterceptor)
   @CacheTTL(AGENT_LIST_CACHE_TTL_MS)
-  async getAgents(
-    @TenantCtx() ctx: TenantContext,
-    @Query('includePlayground') includePlayground?: string,
-  ) {
-    const agents = await this.timeseries.getAgentList(ctx.tenantId, includePlayground === 'true');
+  async getAgents(@TenantCtx() ctx: TenantContext, @Query() query: AgentListQueryDto) {
+    const includePlayground = query.includePlayground === 'true';
+    const agents = await this.timeseries.getAgentList(ctx.tenantId, includePlayground);
     return { agents };
   }
 

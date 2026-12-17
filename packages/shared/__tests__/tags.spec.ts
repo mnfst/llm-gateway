@@ -9,6 +9,8 @@ import {
   MAX_TAGS_PER_KEY,
   MAX_TAG_FILTERS,
   NO_TAG_SERIES_KEY,
+  MAX_TAG_SERIES,
+  OTHER_TAG_SERIES_KEY,
   TAG_SERIES_VALUE_PREFIX,
   tagSeriesValue,
   SUGGESTED_TAG_NAMES,
@@ -19,6 +21,7 @@ import {
   trimTagFilters,
   trimTagValues,
   validateTagFilters,
+  tagFilterNameCount,
   validateTagName,
   validateTagValue,
   validateTags,
@@ -162,6 +165,14 @@ describe('tag analytics constants (S4)', () => {
     expect(MAX_TAG_FILTERS).toBe(20);
   });
 
+  it('caps a tag group-by at 20 value series and names the rest "__other__"', () => {
+    expect(MAX_TAG_SERIES).toBe(20);
+    expect(OTHER_TAG_SERIES_KEY).toBe('__other__');
+    expect(shared.OTHER_TAG_SERIES_KEY).toBe(OTHER_TAG_SERIES_KEY);
+    // A value series is prefixed, so no tag value can take the key.
+    expect(tagSeriesValue(OTHER_TAG_SERIES_KEY)).toBeNull();
+  });
+
   it('names the platform filter and group-by', () => {
     expect(PLATFORM_FILTER_KEY).toBe('@platform');
     expect(PLATFORM_FILTER_PARAM).toBe('platform');
@@ -297,6 +308,19 @@ describe('validateTagFilters on the platform key', () => {
     );
     expect(validateTagFilters({ [PLATFORM_FILTER_KEY]: ['hermes', 'hermes'] })).toBe(
       'The platform filter lists the same platform twice.',
+    );
+  });
+
+  it('does not count the platform toward the tag names cap', () => {
+    const names = Object.fromEntries(
+      Array.from({ length: MAX_TAG_FILTERS }, (_, i) => [`n${i}`, 'v']),
+    );
+    expect(tagFilterNameCount({ ...names, [PLATFORM_FILTER_KEY]: 'openclaw' })).toBe(
+      MAX_TAG_FILTERS,
+    );
+    expect(validateTagFilters({ ...names, [PLATFORM_FILTER_KEY]: 'openclaw' })).toBeNull();
+    expect(validateTagFilters({ ...names, extra: 'v', [PLATFORM_FILTER_KEY]: 'openclaw' })).toBe(
+      `A filter holds at most ${MAX_TAG_FILTERS} tags, and this one holds ${MAX_TAG_FILTERS + 1}.`,
     );
   });
 

@@ -264,19 +264,19 @@ describe('RequestVolumeService tag filters and tag grouping (S4)', () => {
     );
     expect(lastParams()).toEqual(['t1', expect.any(String), ['openclaw']]);
     const sql = lastSql();
-    expect(sql).toContain(
-      "COALESCE('v:' || (SELECT ps.agent_platform FROM agents ps WHERE ps.id = t.agent_id), '__none__') AS agent_name",
-    );
+    expect(sql).toContain("COALESCE('v:' || ps.agent_platform, '__none__') AS agent_name");
+    expect(sql).toContain('FROM terminal t LEFT JOIN agents ps ON ps.id = t.agent_id');
     // The terminal CTE carries agent_id so the series can read the key's platform.
     expect(sql).toContain('r.agent_id,');
     expect(sql).toContain('pa.agent_id,');
-    expect(sql).toContain('r.agent_id IN (SELECT pf.id FROM agents pf');
+    expect(sql).toContain('EXISTS (SELECT 1 FROM agents pf WHERE pf.id = r.agent_id');
   });
 
   it('keeps the key series when no tag is grouped', async () => {
     await service.getVolumeByAgentTimeseries('7d', 't1', false, { team: 'growth' });
     expect(lastParams()).toEqual(['t1', expect.any(String), PAIR]);
     expect(lastSql()).toContain("COALESCE(t.agent_name, 'Unknown') AS agent_name");
+    expect(lastSql()).not.toContain('LEFT JOIN agents ps');
   });
 
   it('filters the per-dimension volume', async () => {

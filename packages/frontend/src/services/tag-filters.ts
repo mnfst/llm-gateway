@@ -4,6 +4,7 @@ import {
   PLATFORM_LABELS,
   TAG_FILTER_PARAM_PREFIX,
   NO_TAG_SERIES_KEY,
+  OTHER_TAG_SERIES_KEY,
   tagSeriesValue,
   tagFilterValues,
   validateTagFilters,
@@ -15,6 +16,10 @@ import {
 export const NO_TAG_DISPLAY = 'no tag';
 /** Neutral grey of the "no tag" series (a canvas color, so no CSS variable). */
 export const NO_TAG_COLOR = '#9CA3AF';
+/** How the chart names the values beyond the 20 largest of a tag group-by, summed. */
+export const OTHER_TAG_DISPLAY = 'Other';
+/** Neutral grey of the "Other" series, darker than "no tag" so the two stay apart. */
+export const OTHER_TAG_COLOR = '#6B7280';
 
 /** The URL / API parameter of one filter name: `tag.<name>`, or `platform`. */
 function filterParamName(name: string): string {
@@ -125,15 +130,17 @@ export function tagFiltersKey(tagFilters: TagFilters): string {
 }
 
 /** Names a tag value cannot show as bare: the chart row's bucket columns and "no tag". */
-const RESERVED_SERIES_DISPLAY = new Set(['hour', 'date', NO_TAG_DISPLAY]);
+const RESERVED_SERIES_DISPLAY = new Set(['hour', 'date', NO_TAG_DISPLAY, OTHER_TAG_DISPLAY]);
 
 /**
- * The display name of a tag-group series. "__none__" reads "no tag", and
- * "v:<value>" reads the value; a value that would collide with a bucket column
- * or with "no tag" is shown in quotes, so every series keeps its own column.
+ * The display name of a tag-group series. "__none__" reads "no tag",
+ * "__other__" reads "Other", and "v:<value>" reads the value; a value that
+ * would collide with a bucket column, "no tag" or "Other" is shown in quotes,
+ * so every series keeps its own column.
  */
 export function tagSeriesDisplayName(key: string): string {
   if (key === NO_TAG_SERIES_KEY) return NO_TAG_DISPLAY;
+  if (key === OTHER_TAG_SERIES_KEY) return OTHER_TAG_DISPLAY;
   const value = tagSeriesValue(key);
   if (value === null) return key;
   return RESERVED_SERIES_DISPLAY.has(value) ? `"${value}"` : value;
@@ -153,9 +160,20 @@ export function platformSeriesDisplayName(key: string): string {
   return Object.hasOwn(PLATFORM_LABELS, value) ? PLATFORM_LABELS[value as AgentPlatform] : value;
 }
 
-/** True for a series key of a tag group-by (a value or "no tag"). */
+/** True for a series key of a tag group-by (a value, "no tag" or "Other"). */
 export function isTagSeriesKey(key: string): boolean {
-  return key === NO_TAG_SERIES_KEY || tagSeriesValue(key) !== null;
+  return key === NO_TAG_SERIES_KEY || key === OTHER_TAG_SERIES_KEY || tagSeriesValue(key) !== null;
+}
+
+/**
+ * The neutral colours of a value group-by, by display name: "no tag" (or "no
+ * platform"), and for a tag group-by "Other". Neither is a tag value, so
+ * neither has a tag page. A platform group has no "Other" series ("Other" is a
+ * platform there).
+ */
+export function neutralSeriesColors(byPlatform: boolean): Record<string, string> {
+  if (byPlatform) return { [NO_PLATFORM_DISPLAY]: NO_TAG_COLOR };
+  return { [NO_TAG_DISPLAY]: NO_TAG_COLOR, [OTHER_TAG_DISPLAY]: OTHER_TAG_COLOR };
 }
 
 /**

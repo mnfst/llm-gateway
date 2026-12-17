@@ -1520,13 +1520,14 @@ describe('TimeseriesQueriesService', () => {
         { tagFilters: { '@platform': ['openclaw', 'hermes'] }, groupTag: '@platform' },
       );
       expect(tokens.timeseries).toEqual([{ hour: '01', 'v:openclaw': 4 }]);
+      expect(mockTurnQb.leftJoin).toHaveBeenCalledWith(Agent, 'ps', 'ps.id = at.agent_id');
       expect(mockTurnQb.addSelect).toHaveBeenCalledWith(
-        "COALESCE('v:' || (SELECT ps.agent_platform FROM agents ps WHERE ps.id = at.agent_id), '__none__')",
+        "COALESCE('v:' || ps.agent_platform, '__none__')",
         'series_key',
       );
       expect(mockTurnQb.setParameter).not.toHaveBeenCalledWith('group_tag', expect.anything());
       expect(mockTurnQb.andWhere).toHaveBeenCalledWith(
-        'at.agent_id IN (SELECT pf.id FROM agents pf WHERE pf.agent_platform = ANY(:lf_0::text[]))',
+        'EXISTS (SELECT 1 FROM agents pf WHERE pf.id = at.agent_id AND pf.tenant_id = at.tenant_id AND pf.agent_platform = ANY(:lf_0::text[]))',
         { lf_0: ['openclaw', 'hermes'] },
       );
     });

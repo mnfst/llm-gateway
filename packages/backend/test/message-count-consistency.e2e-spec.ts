@@ -86,10 +86,7 @@ describe('message-count consistency (F1)', () => {
         .get('/api/v1/overview?range=24h')
         .set('x-api-key', TEST_API_KEY)
         .expect(200),
-      request(app.getHttpServer())
-        .get('/api/v1/agents?range=24h')
-        .set('x-api-key', TEST_API_KEY)
-        .expect(200),
+      request(app.getHttpServer()).get('/api/v1/agents').set('x-api-key', TEST_API_KEY).expect(200),
     ]);
     const agent = agents.body.agents.find(
       (a: { agent_name: string }) => a.agent_name === 'test-agent',

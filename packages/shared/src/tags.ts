@@ -59,6 +59,13 @@ export function tagFilterValues(value: string | readonly string[] | undefined): 
 /** The series key of the requests that carry no value for the grouped name. */
 export const NO_TAG_SERIES_KEY = '__none__';
 /**
+ * A tag group-by returns at most this many value series (the largest over the
+ * range), plus `__none__`; the other values add up in {@link OTHER_TAG_SERIES_KEY}.
+ */
+export const MAX_TAG_SERIES = 20;
+/** The series key of the values beyond {@link MAX_TAG_SERIES}, summed. */
+export const OTHER_TAG_SERIES_KEY = '__other__';
+/**
  * Prefix of every tag-value series key of a tag group-by. A value is free
  * text, so used bare it could be "hour" or "date" (a chart row's bucket
  * column), "__proto__" (dropped by a plain object) or "__none__" itself (merged
@@ -171,8 +178,9 @@ export function validateTags(tags: unknown, max: number = MAX_TAGS_PER_KEY): str
 export function validateTagFilters(filters: unknown, max: number = MAX_TAG_FILTERS): string | null {
   if (!isPlainObject(filters)) return 'Tag filters must be an object of name: value pairs.';
   const names = Object.keys(filters);
-  if (names.length > max) {
-    return `A filter holds at most ${max} tags, and this one holds ${names.length}.`;
+  const tagCount = tagFilterNameCount(filters);
+  if (tagCount > max) {
+    return `A filter holds at most ${max} tags, and this one holds ${tagCount}.`;
   }
   for (const name of names) {
     const raw = filters[name];
@@ -198,6 +206,11 @@ export function validateTagFilters(filters: unknown, max: number = MAX_TAG_FILTE
     }
   }
   return null;
+}
+
+/** How many tag names a filter holds: the platform is not a tag and does not count. */
+export function tagFilterNameCount(filters: object): number {
+  return Object.keys(filters).filter((name) => name !== PLATFORM_FILTER_KEY).length;
 }
 
 function platformFilterError(raw: unknown): string | null {

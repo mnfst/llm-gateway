@@ -101,7 +101,7 @@ describe('MessagesQueryService.getTagFilterOptions', () => {
       ['openclaw'],
     ]);
     expect(sql).toContain('NOT (pair.key = ANY($3::text[]))');
-    expect(sql).toContain('r.agent_id IN (SELECT pf.id FROM agents pf');
+    expect(sql).toContain('EXISTS (SELECT 1 FROM agents pf WHERE pf.id = r.agent_id');
     expect(sql).toContain('ANY($4::text[])');
     // "team": only the platform filter applies.
     expect(sql).toContain('SELECT $6::text AS name, r.tags ->> $6 AS value');

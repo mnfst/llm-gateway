@@ -10,7 +10,6 @@ import {
   computeTrend,
   addTenantFilter,
   addTagFilter,
-  hasTagFilters,
   sqlTagFilterFor,
   sqlAgentScope,
   excludePlaygroundAgents,
@@ -26,6 +25,7 @@ import {
 import { sqlSanitizeCost } from '../../common/utils/postgres-sql';
 import { ManifestRequest } from '../../entities/request.entity';
 import { AgentUsageDailyService } from './agent-usage-daily.service';
+import { keepRollupPlatforms, rollupServesFilters } from './rollup-filters';
 
 export { MetricWithTrend };
 
@@ -183,10 +183,10 @@ export class AggregationService {
     excludeDirect = false,
     tagFilters?: TagFilters,
   ): Promise<{ tokens: number; cost: number; messages: number }> {
-    // The daily rollup has no tag dimension: a tag filter reads the rows.
+    // No tag dimension in the rollup, but its rows carry the key's platform.
     if (
       excludePlayground &&
-      !hasTagFilters(tagFilters) &&
+      rollupServesFilters(tagFilters) &&
       this.agentUsageDaily?.supportsRange(tenantId, range) &&
       tenantId !== null
     ) {
@@ -195,7 +195,7 @@ export class AggregationService {
         previous: true,
         excludeDirect,
       });
-      return rows.reduce(
+      return keepRollupPlatforms(rows, tagFilters).reduce(
         (totals, row) => {
           totals.tokens += Number(row.input_tokens) + Number(row.output_tokens);
           totals.cost += Number(row.cost_usd);
