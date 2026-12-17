@@ -109,7 +109,9 @@ describe('PATCH /agents/:name with set_tags / unset_tags (WP1.1)', () => {
     const name = `delta-bad-${randomUUID().slice(0, 8)}`;
     await createKey(name, { a: 'kept' });
     const res = await patchKey(name, body).expect(400);
-    expect(JSON.stringify(res.body.message)).toContain(message.replace(/"/g, '\\"'));
+    // Compare JSON to JSON: stringify the expected text too, so its quotes are
+    // escaped exactly as in the body.
+    expect(JSON.stringify(res.body.message)).toContain(JSON.stringify(message).slice(1, -1));
     expect(await keyTags(name)).toEqual({ a: 'kept' });
   });
 
