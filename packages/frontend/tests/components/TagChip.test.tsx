@@ -78,6 +78,41 @@ describe('TagChips', () => {
     expect(onOpen).toHaveBeenCalledWith('/tags/user/maya');
   });
 
+  describe('max', () => {
+    const tags = { team: 'data', project: 'manifest', client: 'acme', env: 'prod', user: 'maya' };
+    const texts = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll('.tag-chip')).map((c) => c.textContent);
+
+    it('prints the first chips by name and a "+N" chip listing the rest', () => {
+      const { container } = render(() => <TagChips tags={tags} max={3} />);
+      expect(texts(container)).toEqual(['client: acme', 'env: prod', 'project: manifest', '+2']);
+      const more = container.querySelector('.tag-chip--more') as HTMLElement;
+      expect(more.tagName).toBe('SPAN');
+      expect(more.getAttribute('href')).toBeNull();
+      expect(more.getAttribute('title')).toBe('team: data, user: maya');
+      expect(more.getAttribute('aria-label')).toBe('2 more: team: data, user: maya');
+    });
+
+    it('prints every chip and no "+N" when there are fewer tags than max', () => {
+      const { container } = render(() => <TagChips tags={{ team: 'data', env: 'prod' }} max={3} />);
+      expect(texts(container)).toEqual(['env: prod', 'team: data']);
+      expect(container.querySelector('.tag-chip--more')).toBeNull();
+    });
+
+    it('prints no "+N" when the count equals max', () => {
+      const { container } = render(() => (
+        <TagChips tags={{ team: 'data', env: 'prod', user: 'maya' }} max={3} />
+      ));
+      expect(container.querySelector('.tag-chip--more')).toBeNull();
+    });
+
+    it('prints every chip without max', () => {
+      const { container } = render(() => <TagChips tags={tags} />);
+      expect(texts(container)).toHaveLength(5);
+      expect(container.querySelector('.tag-chip--more')).toBeNull();
+    });
+  });
+
   it('renders nothing without tags', () => {
     const { container } = render(() => <TagChips tags={null} />);
     expect(container.innerHTML).toBe('');

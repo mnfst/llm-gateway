@@ -75,6 +75,47 @@ describe('TagPage', () => {
     expect(screen.getByTestId('tag-limits-mock').textContent).toBe('project=website');
   });
 
+  it('shows a skeleton, not zeros, until the numbers arrive', async () => {
+    let resolve!: (value: unknown) => void;
+    mocks.getOverview.mockReturnValue(new Promise((r) => (resolve = r)));
+    render(() => <TagPage />);
+    await waitFor(() => expect(screen.getByTestId('tag-chart-skeleton')).toBeDefined());
+    expect(screen.queryByTestId('chart')).toBeNull();
+    expect(screen.queryByTestId('kpi-requests')).toBeNull();
+    resolve(SUMMARY);
+    await waitFor(() => expect(screen.getByTestId('kpi-requests').textContent).toBe('344'));
+    expect(screen.queryByTestId('tag-chart-skeleton')).toBeNull();
+  });
+
+  it("shows the skeleton, not the previous range's numbers, while a new range loads", async () => {
+    render(() => <TagPage />);
+    await waitFor(() => expect(screen.getByTestId('kpi-requests').textContent).toBe('344'));
+    let resolve!: (value: unknown) => void;
+    mocks.getOverview.mockReturnValue(new Promise((r) => (resolve = r)));
+    fireEvent.change(screen.getByTestId('range'), { target: { value: '24h' } });
+    await waitFor(() => expect(screen.getByTestId('tag-chart-skeleton')).toBeDefined());
+    expect(screen.queryByTestId('kpi-requests')).toBeNull();
+    resolve({ ...SUMMARY, summary: { ...SUMMARY.summary, messages: { value: 12, trend_pct: 0 } } });
+    await waitFor(() => expect(screen.getByTestId('kpi-requests').textContent).toBe('12'));
+  });
+
+  it("never draws the previous range's series next to the new range's numbers", async () => {
+    render(() => <TagPage />);
+    await waitFor(() => expect(mocks.chartProps?.agentRequestTimeseries).toBe(USAGE.messageUsage));
+    let resolve!: (value: unknown) => void;
+    mocks.getOverviewAgentUsage.mockReturnValue(new Promise((r) => (resolve = r)));
+    fireEvent.change(screen.getByTestId('range'), { target: { value: '24h' } });
+    await waitFor(() =>
+      expect(mocks.getOverview).toHaveBeenCalledWith('24h', undefined, true, {
+        project: 'website',
+      }),
+    );
+    await waitFor(() => expect(screen.getByTestId('kpi-requests')).toBeDefined());
+    expect(mocks.chartProps?.agentRequestTimeseries).toBeUndefined();
+    resolve(USAGE);
+    await waitFor(() => expect(mocks.chartProps?.agentRequestTimeseries).toBe(USAGE.messageUsage));
+  });
+
   it('lists the keys that carry the tag, each linking to its key', async () => {
     const { container } = render(() => <TagPage />);
     await waitFor(() => expect(screen.getByTestId('tag-page-keys')).toBeDefined());

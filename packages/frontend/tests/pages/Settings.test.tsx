@@ -104,6 +104,7 @@ vi.mock("../../src/pages/SettingsTagsSection.jsx", () => ({
     tags: () => Record<string, string> | undefined;
     loaded: () => boolean;
     onSaved: () => unknown;
+    onDirtyChange: (dirty: boolean) => void;
   }) => (
     <div
       data-testid="tags-section"
@@ -112,6 +113,8 @@ vi.mock("../../src/pages/SettingsTagsSection.jsx", () => ({
       data-tags={JSON.stringify(props.tags() ?? null)}
     >
       <button data-testid="tags-saved" onClick={() => props.onSaved()} />
+      <button data-testid="tags-dirty" onClick={() => props.onDirtyChange(true)} />
+      <button data-testid="tags-clean" onClick={() => props.onDirtyChange(false)} />
     </div>
   ),
 }));
@@ -484,6 +487,33 @@ describe("Settings", () => {
       const block = await screen.findByTestId("connect-platform");
       await vi.waitFor(() => expect(block.getAttribute("data-prefix")).toBe("mnfst_abc123"));
       expect(block.getAttribute("data-variant")).toBe("settings");
+    });
+
+    it("forgets the previous key's unsaved tag edits when another key opens in-app", async () => {
+      render(() => <Settings />);
+      fireEvent.click(screen.getByTestId("tags-dirty"));
+      (globalThis as any).__switchKey("other-key");
+      const input = (await screen.findByDisplayValue("other-key")) as HTMLInputElement;
+      fireEvent.input(input, { target: { value: "renamed" } });
+      expect((screen.getByText("Save") as HTMLButtonElement).disabled).toBe(false);
+      (globalThis as any).__switchKey("test-agent");
+    });
+
+    it("blocks a rename while the tags hold unsaved edits, and says why", () => {
+      render(() => <Settings />);
+      fireEvent.click(screen.getByTestId("tags-dirty"));
+      const saveBtn = screen.getByText("Save") as HTMLButtonElement;
+      expect(screen.queryByText("Save or discard your tag changes first.")).toBeNull();
+      fireEvent.input(screen.getByLabelText("Key name"), { target: { value: "new-name" } });
+      expect(saveBtn.disabled).toBe(true);
+      const hint = screen.getByText("Save or discard your tag changes first.");
+      expect(saveBtn.getAttribute("aria-describedby")).toBe(hint.id);
+      fireEvent.click(saveBtn);
+      expect(mockRenameAgent).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId("tags-clean"));
+      expect(saveBtn.disabled).toBe(false);
+      expect(saveBtn.getAttribute("aria-describedby")).toBeNull();
+      expect(screen.queryByText("Save or discard your tag changes first.")).toBeNull();
     });
 
     it("reloads the key's details after the tags are saved", async () => {

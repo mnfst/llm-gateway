@@ -444,7 +444,7 @@ const Workspace: Component = () => {
                               </A>
                             </td>
                             <td class="workspace-table__tags">
-                              <TagChips tags={agent.tags} />
+                              <TagChips tags={agent.tags} max={3} />
                             </td>
                             <td>{formatNumber(agent.message_count)}</td>
                             <td>{formatNumber(agent.total_tokens)}</td>
@@ -501,6 +501,7 @@ const Workspace: Component = () => {
                           tags={agent.tags}
                           class="agent-card__tags"
                           onOpen={(path) => navigate(path)}
+                          max={3}
                         />
                         <div class="agent-card__stats">
                           <div class="agent-card__stat">

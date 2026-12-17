@@ -50,6 +50,7 @@ import { keyIcon } from '../services/key-icon.js';
 import TagFilter, { tagFilterOptionsFrom } from '../components/TagFilter.jsx';
 import { platformsOfKeys } from '../services/tag-filter-model.js';
 import { TagChips } from '../components/TagChip.jsx';
+import TagGroupSelect from '../components/TagGroupSelect.jsx';
 import { getTags } from '../services/api/tags.js';
 import {
   neutralSeriesColors,
@@ -965,20 +966,11 @@ const GlobalOverview: Component = () => {
               >
                 By platform
               </button>
-              <For each={tagNames()}>
-                {(name) => (
-                  <button
-                    class="chart-card__filter-btn"
-                    classList={{
-                      'chart-card__filter-btn--active':
-                        effectiveGroup() === `${TAG_GROUP_PREFIX}${name}`,
-                    }}
-                    onClick={() => setGroupBy(`${TAG_GROUP_PREFIX}${name}`)}
-                  >
-                    By {name}
-                  </button>
-                )}
-              </For>
+              <TagGroupSelect
+                names={tagNames()}
+                active={groupTagName()}
+                onSelect={(name) => setGroupBy(`${TAG_GROUP_PREFIX}${name}`)}
+              />
             </>
           );
           return (
@@ -1502,7 +1494,7 @@ const GlobalOverview: Component = () => {
                           </div>
                         </td>
                         <td class="workspace-table__tags">
-                          <TagChips tags={agent.tags} />
+                          <TagChips tags={agent.tags} max={3} />
                         </td>
                         <td>
                           {(() => {

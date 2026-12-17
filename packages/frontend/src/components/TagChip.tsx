@@ -55,22 +55,49 @@ const TagChip: Component<TagChipProps> = (props) => {
 };
 
 /**
+ * The "+N" chip that stands for the tags a capped row does not print. Not a
+ * link: its title and accessible name list them.
+ */
+const MoreTagsChip: Component<{ rest: [string, string][] }> = (props) => {
+  const list = () => props.rest.map(([name, value]) => formatTag(name, value)).join(', ');
+  return (
+    <span
+      class="tag-chip tag-chip--more"
+      role="img"
+      title={list()}
+      aria-label={`${props.rest.length} more: ${list()}`}
+    >
+      +{props.rest.length}
+    </span>
+  );
+};
+
+/**
  * A key's tags as a row of chips, sorted by name: the API returns them in
  * database order, which the reader cannot predict. Renders nothing without tags.
+ * With `max`, prints the first `max` chips and one "+N" chip for the rest, so
+ * a key with many tags keeps a table row or card narrow.
  */
 export const TagChips: Component<{
   tags?: Tags | null;
   class?: string;
   /** See TagChip: for chips inside another link. */
   onOpen?: (path: string) => void;
+  /** Most chips printed; the rest collapse into "+N". Unset prints all. */
+  max?: number;
 }> = (props) => {
   const entries = () => Object.entries(props.tags ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  const shown = () => (props.max === undefined ? entries() : entries().slice(0, props.max));
+  const rest = () => entries().slice(shown().length);
   return (
     <Show when={entries().length > 0}>
       <span class={`tag-chips${props.class ? ` ${props.class}` : ''}`}>
-        <For each={entries()}>
+        <For each={shown()}>
           {([name, value]) => <TagChip name={name} value={value} onOpen={props.onOpen} />}
         </For>
+        <Show when={rest().length > 0}>
+          <MoreTagsChip rest={rest()} />
+        </Show>
       </span>
     </Show>
   );

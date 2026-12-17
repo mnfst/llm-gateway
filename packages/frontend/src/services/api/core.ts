@@ -134,6 +134,34 @@ export { mutationPing };
 // HTTP errors already displayed to the user by fetchMutate.
 export class ReportedMutationError extends Error {}
 
+export const UNREACHABLE_MESSAGE =
+  'Could not reach the server. Check your connection and try again.';
+
+/**
+ * Whether a call failed because the server could not be reached: a raw fetch
+ * rejection, or fetchMutate's own error for it (already shown as a toast).
+ */
+export function isNetworkFailure(error: unknown): boolean {
+  return (
+    error instanceof TypeError || (error instanceof Error && error.message === UNREACHABLE_MESSAGE)
+  );
+}
+
+/**
+ * The fetch of a mutation. A rejected fetch (network down, server gone) says
+ * so like an HTTP error does; an abort the caller asked for passes through.
+ */
+async function sendMutation(path: string, options: RequestInit, silent: boolean) {
+  try {
+    return await fetch(`${BASE_URL}${path}`, { credentials: 'include', ...options });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    if (silent) throw new Error(UNREACHABLE_MESSAGE);
+    toast.error(UNREACHABLE_MESSAGE);
+    throw new ReportedMutationError(UNREACHABLE_MESSAGE);
+  }
+}
+
 /**
  * A mutation. A failure shows its message as an error toast, unless `silent`
  * is set for a call the user did not start (a background call): it then
@@ -144,7 +172,7 @@ export async function fetchMutate<T = void>(
   options: RequestInit,
   { silent = false }: { silent?: boolean } = {},
 ): Promise<T> {
-  const res = await fetch(`${BASE_URL}${path}`, { credentials: 'include', ...options });
+  const res = await sendMutation(path, options, silent);
   if (!res.ok) {
     const message = await parseErrorMessage(res);
     if (silent) throw new Error(message);

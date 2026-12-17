@@ -21,6 +21,8 @@ interface Props {
   /** True once the details of THIS key are loaded: the editor starts from them. */
   loaded: () => boolean;
   onSaved: () => unknown;
+  /** Told whether the editor holds unsaved edits, each time that changes. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /**
@@ -43,13 +45,17 @@ const SettingsTagsSection: Component<Props> = (props) => {
     untrack(() => {
       const sameKey = editor()?.agentName === agentName;
       if (sameKey && sameTags(server, baseline())) return;
-      const unsaved = sameKey && !sameTags(state().tags, baseline());
+      const unsaved = sameKey && (!sameTags(state().tags, baseline()) || !state().valid);
       setBaseline(server);
       if (!unsaved) setEditor({ agentName });
     });
   });
 
   const changed = () => !sameTags(state().tags, baseline());
+  // Unsaved edits: changed tags, or a row not complete or valid yet (it is
+  // left out of the tags). Only while this key's editor is on screen.
+  const dirty = () => props.loaded() && (changed() || !state().valid);
+  createEffect(() => props.onDirtyChange?.(dirty()));
   const canSave = () => props.loaded() && changed() && state().valid && !saving();
 
   const handleSave = async () => {
@@ -103,7 +109,16 @@ const SettingsTagsSection: Component<Props> = (props) => {
             />
           </Show>
         </div>
-        <div class="settings-card__footer">
+        <div class="settings-card__footer" style="gap: var(--gap-sm);">
+          <Show when={dirty() && !saving()}>
+            {/* A new editor object remounts the rows from the saved tags. */}
+            <button
+              class="btn btn--ghost btn--sm"
+              onClick={() => setEditor({ agentName: props.agentName() })}
+            >
+              Discard changes
+            </button>
+          </Show>
           <button
             class="btn btn--primary btn--sm"
             onClick={() => void handleSave()}

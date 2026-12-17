@@ -847,6 +847,7 @@
       ],
       "files": [
         "cards.css",
+        "tag-group-select.css",
         "theme.css"
       ]
     },
@@ -1125,6 +1126,7 @@
         "discovery.css",
         "routing-providers.css",
         "tag-filter.css",
+        "tag-group-select.css",
         "wizard.css"
       ]
     },
@@ -3905,7 +3907,8 @@
     "tag-chip": {
       "classes": [
         "tag-chip",
-        "tag-chip--link"
+        "tag-chip--link",
+        "tag-chip--more"
       ],
       "files": [
         "tags.css"
@@ -3965,8 +3968,18 @@
         "tag-filter.css"
       ]
     },
+    "tag-group-select": {
+      "classes": [
+        "tag-group-select",
+        "tag-group-select--active"
+      ],
+      "files": [
+        "tag-group-select.css"
+      ]
+    },
     "tag-page": {
       "classes": [
+        "tag-page__chart-skeleton",
         "tag-page__empty",
         "tag-page__empty--panel",
         "tag-page__key-link",
@@ -5310,6 +5323,9 @@
       "components/TagFilterProblem.tsx",
       "components/TagPageParts.tsx"
     ],
+    "tag-group-select.css": [
+      "components/TagGroupSelect.tsx"
+    ],
     "tags.css": [
       "components/TagChip.tsx",
       "components/TagEditor.tsx",
@@ -5325,8 +5341,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 332,
-    "classes": 1767,
+    "blocks": 333,
+    "classes": 1771,
     "canonicalRules": 47,
     "ghostRules": 47
   }

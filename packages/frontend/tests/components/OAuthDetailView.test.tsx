@@ -14,7 +14,8 @@ const mockToastError = vi.fn();
 const mockToastSuccess = vi.fn();
 const mockDisposeMonitor = vi.fn();
 
-vi.mock('../../src/services/api.js', () => ({
+vi.mock('../../src/services/api.js', async () => ({
+  isNetworkFailure: (await import('../../src/services/api/core.js')).isNetworkFailure,
   getOpenaiOAuthUrl: (...args: unknown[]) => mockGetOpenaiOAuthUrl(...args),
   submitOpenaiOAuthCallback: (...args: unknown[]) => mockSubmitOpenaiOAuthCallback(...args),
   revokeOpenaiOAuth: (...args: unknown[]) => mockRevokeOpenaiOAuth(...args),
@@ -618,6 +619,11 @@ describe('OAuthDetailView', () => {
     [
       'a generic hint on a network failure',
       new TypeError('Failed to fetch'),
+      /Failed to exchange token/,
+    ],
+    [
+      'the generic hint, not the toast sentence again, when the server cannot be reached',
+      new Error('Could not reach the server. Check your connection and try again.'),
       /Failed to exchange token/,
     ],
   ])('handlePasteSubmit shows %s when exchange fails', async (_case, error, expected) => {

@@ -4,6 +4,7 @@ import HeaderComboBox from './HeaderComboBox.jsx';
 import TagEditor, { toTagName, useTagSuggestions, type TagEditorState } from './TagEditor.jsx';
 import { bulkUpdateTags } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
+import { useFocusTrap } from '../services/use-focus-trap.js';
 
 export type BulkTagsMode = 'add' | 'remove';
 
@@ -76,6 +77,20 @@ const BulkTagsModal: Component<Props> = (props) => {
 
   const title = () => (props.mode === 'add' ? 'Add tag' : 'Remove tag');
 
+  // The dialog is mounted only while open: focus goes to its first field, Tab
+  // stays inside, and focus returns to the button that opened it on close. A
+  // done add or remove clears the selection and its toolbar with that button,
+  // so focus then goes to the page's main content.
+  let card: HTMLDivElement | undefined;
+  useFocusTrap(
+    () => true,
+    () => card,
+    {
+      initialFocus: () => card?.querySelector('input') ?? undefined,
+      fallbackFocus: () => document.getElementById('main-content'),
+    },
+  );
+
   return (
     <div
       class="modal-overlay"
@@ -84,6 +99,7 @@ const BulkTagsModal: Component<Props> = (props) => {
       }}
     >
       <div
+        ref={card}
         class="modal-card"
         style="max-width: 480px;"
         role="dialog"
