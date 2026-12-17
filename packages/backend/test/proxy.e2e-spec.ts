@@ -99,16 +99,14 @@ const bearer = (r: request.Test) => r.set('Authorization', `Bearer ${TEST_OTLP_K
 describe('Harness Overview during the provider attempt lifecycle', () => {
   const directModel = 'openai/gpt-4o-mini';
 
-  async function expectVisibility(id: string, range: string, status: string, visible: boolean) {
+  async function expectVisible(id: string, range: string, status: string) {
     const query = { agent_name: 'test-agent', range };
     const [overview, requests] = await Promise.all([
       api().get('/api/v1/overview/details').query(query).set('x-api-key', TEST_API_KEY).expect(200),
       api().get('/api/v1/messages').query(query).set('x-api-key', TEST_API_KEY).expect(200),
     ]);
     expect(requests.body.items).toContainEqual(expect.objectContaining({ id, status }));
-    expect(overview.body.recent_activity.some((row: { id: string }) => row.id === id)).toBe(
-      visible,
-    );
+    expect(overview.body.recent_activity.some((row: { id: string }) => row.id === id)).toBe(true);
   }
 
   beforeAll(async () => {
@@ -121,7 +119,7 @@ describe('Harness Overview during the provider attempt lifecycle', () => {
     { model: directModel, outcome: 'cancelled', pendingRange: '30d', terminalRange: '365d' },
     { model: 'auto', outcome: 'success', pendingRange: '6h', terminalRange: undefined },
   ])(
-    'sets visibility for $model until $outcome',
+    'shows $model on the key Overview until $outcome',
     async ({ model, outcome, pendingRange, terminalRange }) => {
       let finishUpstream!: () => void;
       const upstream = new Promise<void>((resolve) => {
@@ -181,7 +179,7 @@ describe('Harness Overview during the provider attempt lifecycle', () => {
             throw new Error(`Proxy finished early: HTTP ${status}`);
           }),
         ]);
-        await expectVisibility(id, pendingRange, 'pending', model === 'auto');
+        await expectVisible(id, pendingRange, 'pending');
 
         if (outcome === 'cancelled') {
           client.abort();
@@ -202,7 +200,7 @@ describe('Harness Overview during the provider attempt lifecycle', () => {
             await delay(10);
           }
           expect(row).toEqual({ status: outcome, routing_reason: 'direct' });
-          await expectVisibility(id, terminalRange, outcome, false);
+          await expectVisible(id, terminalRange, outcome);
         }
       } finally {
         if (outcome === 'cancelled') client.abort();

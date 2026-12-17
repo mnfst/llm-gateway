@@ -899,12 +899,8 @@ export class TimeseriesQueriesService {
     // so a soft-deleted agent sharing the name doesn't leak its old rows.
     addTenantFilter(qb, tenantId, agentScope);
     addTagFilter(qb, tagFilters);
-    // Scoped to one harness => that harness's routing only; a client-pinned
-    // model bypassed it (see excludeDirectAttempts). These per-provider series
-    // feed the KPI card sparklines on the harness Overview, so they must drop
-    // exactly what the /overview widgets drop or a card and its sparkline
-    // disagree. Unscoped (global Overview) keeps everything.
-    if (agentScope) excludeDirectAttempts(qb);
+    // Pinned-model (direct) attempts stay, on a key too: these series feed the
+    // KPI card sparklines, which must count what the /overview cards count.
 
     const rows = await qb
       .groupBy(bucketAlias)
@@ -940,8 +936,6 @@ export class TimeseriesQueriesService {
     // so a soft-deleted agent sharing the name doesn't leak its old rows.
     addTenantFilter(qb, tenantId, agentScope);
     addTagFilter(qb, tagFilters);
-    // Agent-scoped => this harness's routing only (see getPerProviderTimeseries).
-    if (agentScope) excludeDirectAttempts(qb);
 
     const rows = await qb
       .groupBy(bucketAlias)
@@ -1042,8 +1036,6 @@ export class TimeseriesQueriesService {
     // so a soft-deleted agent sharing the name doesn't leak its old rows.
     addTenantFilter(qb, tenantId, agentScope);
     addTagFilter(qb, tagFilters);
-    // Agent-scoped => this harness's routing only (see getPerProviderTimeseries).
-    if (agentScope) excludeDirectAttempts(qb);
     const rows = await qb
       .groupBy(bucketAlias)
       .addGroupBy(PROVIDER_SERIES_KEY_EXPR)
