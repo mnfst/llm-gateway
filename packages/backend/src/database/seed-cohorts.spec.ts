@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { seedRoutingCohorts, COHORT_SEED, type CohortSeedDeps } from './seed-cohorts';
 import { getSeedConnections } from './seed-messages';
 import { keyPrefix, verifyKey } from '../common/utils/hash.util';
+import { canCreateUser } from '../auth/signup-policy';
 
 jest.mock('../auth/auth.instance', () => ({
   auth: { api: { signUpEmail: jest.fn() } },
@@ -89,6 +90,24 @@ describe('seedRoutingCohorts', () => {
       { id: 'seed-agent-001' },
       expect.anything(),
     );
+  });
+
+  it('creates the legacy user even when sign-ups are closed (self-hosted)', async () => {
+    // Stand-in for the Better Auth user.create.before hook: closed sign-ups and
+    // an admin already in the table refuse the insert unless the seeder is exempt.
+    const existingUser = { query: jest.fn().mockResolvedValue({ rows: [{ exists: true }] }) };
+    auth.api.signUpEmail.mockImplementation(async () => {
+      if (!(await canCreateUser(existingUser, false))) throw new Error('Sign-ups are closed');
+      return {};
+    });
+
+    await expect(seedRoutingCohorts(deps)).resolves.toBeUndefined();
+
+    expect(repos.tenant.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ id: COHORT_SEED.oldTenantId }),
+    );
+    // The exemption ends with the seeder's call.
+    await expect(canCreateUser(existingUser, false)).resolves.toBe(false);
   });
 
   it('creates the legacy old user, tenant, agent, OTLP key, and enabled providers', async () => {

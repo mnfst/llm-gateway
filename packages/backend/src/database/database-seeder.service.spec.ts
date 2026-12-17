@@ -9,6 +9,7 @@ import { keyPrefix, verifyKey } from '../common/utils/hash.util';
 import { decodeRequestRecording } from '../common/utils/request-recording-codec';
 import { DatabaseSeederService } from './database-seeder.service';
 import { getSeedConnections } from './seed-messages';
+import { canCreateUser } from '../auth/signup-policy';
 
 // Mock auth.instance before importing the service
 jest.mock('../auth/auth.instance', () => ({
@@ -491,6 +492,23 @@ describe('DatabaseSeederService', () => {
           name: 'Admin',
         },
       });
+    });
+
+    it('creates the admin inside the demo seeder scope, exempt from closed sign-ups', async () => {
+      mockDataSource.query
+        .mockResolvedValueOnce([]) // checkBetterAuthUser
+        .mockResolvedValueOnce({}) // UPDATE emailVerified
+        .mockResolvedValue([{ id: 'new-admin-id' }]);
+      const existingUser = { query: jest.fn().mockResolvedValue({ rows: [{ exists: true }] }) };
+      let allowed: boolean | undefined;
+      auth.api.signUpEmail.mockImplementationOnce(async () => {
+        allowed = await canCreateUser(existingUser, false);
+        return {};
+      });
+
+      await service.onModuleInit();
+
+      expect(allowed).toBe(true);
     });
 
     it('should mark email as verified after creating admin user', async () => {
