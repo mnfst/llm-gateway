@@ -34,6 +34,7 @@ import { ModelDiscoveryService } from '../model-discovery/model-discovery.servic
 import { PricingSyncService } from '../database/pricing-sync.service';
 import { ModelPricesService } from '../model-prices/model-prices.service';
 import { TenantTagsService } from '../tags/tenant-tags.service';
+import { RouteTestService } from '../routing/route-test/route-test.service';
 import { TenantProvider } from '../entities/tenant-provider.entity';
 import { AgentEnabledProvider } from '../entities/agent-enabled-provider.entity';
 import { Agent } from '../entities/agent.entity';
@@ -91,6 +92,7 @@ export class McpController {
     private readonly agentRepo: Repository<Agent>,
     private readonly cacheSync: RoutingCacheSyncService,
     private readonly tenantTags: TenantTagsService,
+    private readonly routeTest: RouteTestService,
   ) {}
 
   private deps(): McpToolDeps {
@@ -118,6 +120,7 @@ export class McpController {
       pricingSync: this.pricingSync,
       modelPrices: this.modelPrices,
       tenantTags: this.tenantTags,
+      routeTest: this.routeTest,
       tenantProviderRepo: this.tenantProviderRepo,
       agentEnabledProviderRepo: this.agentEnabledProviderRepo,
       agentRepo: this.agentRepo,

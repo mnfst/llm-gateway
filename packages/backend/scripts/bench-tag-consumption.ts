@@ -1,10 +1,10 @@
 /**
- * S6-M1 benchmark of the tag spend counter (Spec 01, C7).
+ * S6-M1 benchmark of the limit spend counters (Spec 01, C7).
  *
  * Fills a fresh database with 1,000,000 agent_messages rows for one tenant
- * (30% tagged, 50 project values, spread over the last 120 days), then runs
- * NotificationRulesService.getTagConsumption 200 times on random values,
- * metrics and periods, and prints p50 and p95 in milliseconds.
+ * (30% tagged, 50 project values, 20 keys, spread over the last 120 days),
+ * then runs getTagConsumption and getConsumption (one key) 200 times each on
+ * random values, metrics and periods, and prints p50 and p95 in milliseconds.
  *
  *   DATABASE_URL=postgresql://myuser:mypassword@127.0.0.1:5433/<fresh db> \
  *     npx ts-node -T scripts/bench-tag-consumption.ts
@@ -16,9 +16,7 @@
 import { performance } from 'node:perf_hooks';
 import dataSource from '../src/database/datasource';
 import { runMigrationsWithAdvisoryLock } from '../src/database/run-migrations-with-lock';
-import { NotificationRulesService } from '../src/notifications/services/notification-rules.service';
-import { NotificationRule } from '../src/entities/notification-rule.entity';
-import { NotificationLog } from '../src/entities/notification-log.entity';
+import { LimitConsumptionQueries } from '../src/notifications/services/limit-consumption-queries';
 import { AgentMessage } from '../src/entities/agent-message.entity';
 import { Agent } from '../src/entities/agent.entity';
 import { computePeriodBoundaries } from '../src/common/utils/period.util';
@@ -30,6 +28,30 @@ const RUNS = 200;
 const PROJECTS = 50;
 const PERIODS = ['hour', 'day', 'week', 'month'] as const;
 const METRICS = ['tokens', 'cost'] as const;
+const KEYS = 20;
+
+type Bench = (
+  period: (typeof PERIODS)[number],
+  metric: (typeof METRICS)[number],
+) => Promise<unknown>;
+
+/** Runs `bench` RUNS times on random periods and metrics; answers p50, p95 and max in ms. */
+async function measure(bench: Bench): Promise<Record<string, number>> {
+  const timings: number[] = [];
+  for (let i = 0; i < RUNS; i++) {
+    const period = PERIODS[Math.floor(Math.random() * PERIODS.length)];
+    const metric = METRICS[Math.floor(Math.random() * METRICS.length)];
+    const start = performance.now();
+    await bench(period, metric);
+    timings.push(performance.now() - start);
+  }
+  timings.sort((a, b) => a - b);
+  return {
+    p50_ms: Number(percentile(timings, 50).toFixed(2)),
+    p95_ms: Number(percentile(timings, 95).toFixed(2)),
+    max_ms: Number(timings[timings.length - 1].toFixed(2)),
+  };
+}
 
 function percentile(sorted: number[], p: number): number {
   const index = Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1);
@@ -37,6 +59,17 @@ function percentile(sorted: number[], p: number): number {
 }
 
 async function fill(): Promise<void> {
+  // The keys getConsumption resolves by name before it sums their attempts.
+  await dataSource.query(
+    `INSERT INTO tenants (id, name) VALUES ($1, $1) ON CONFLICT (id) DO NOTHING`,
+    [TENANT],
+  );
+  await dataSource.query(
+    `INSERT INTO agents (id, name, tenant_id)
+     SELECT 'bench-agent-' || i, 'bench-agent-' || i, $1 FROM generate_series(0, ${KEYS - 1}) AS i
+     ON CONFLICT DO NOTHING`,
+    [TENANT],
+  );
   // Rows i where i % 10 < 3 carry a project (30%), and (i / 10) % 50 spreads them
   // evenly over the 50 values (i % 50 would reach only 15 of them, since it
   // shares the factor 10 with the 30% filter). One in three tagged rows also
@@ -46,7 +79,7 @@ async function fill(): Promise<void> {
     await dataSource.query(
       `INSERT INTO agent_messages (id, tenant_id, agent_id, agent_name, timestamp, status, model,
          input_tokens, output_tokens, cost_usd, tags)
-       SELECT gen_random_uuid()::text, $1, 'bench-agent-' || (i % 20), 'bench-agent-' || (i % 20),
+       SELECT gen_random_uuid()::text, $1, 'bench-agent-' || (i % ${KEYS}), 'bench-agent-' || (i % ${KEYS}),
          NOW() - (random() * interval '120 days'), 'ok', 'gpt-4o',
          (random() * 1000)::int, (random() * 500)::int, round((random() * 0.05)::numeric, 6),
          CASE
@@ -88,30 +121,28 @@ async function main(): Promise<void> {
       );
     }
 
-    const service = new NotificationRulesService(
-      dataSource.getRepository(NotificationRule),
-      dataSource.getRepository(NotificationLog),
+    const service = new LimitConsumptionQueries(
       dataSource.getRepository(AgentMessage),
       dataSource.getRepository(Agent),
     );
 
     // Warm-up, not measured: the first queries load the plan and the pages.
     for (let i = 0; i < 20; i++) {
-      const { periodStart, periodEnd } = computePeriodBoundaries('month');
+      const { periodStart, periodEnd } = computePeriodBoundaries('month', 'current');
       await service.getTagConsumption(TENANT, 'project', `p${i}`, 'cost', periodStart, periodEnd);
+      await service.getConsumption(TENANT, `bench-agent-${i}`, 'cost', periodStart, periodEnd);
     }
 
-    const timings: number[] = [];
-    for (let i = 0; i < RUNS; i++) {
+    const tag = await measure((period, metric) => {
+      const { periodStart, periodEnd } = computePeriodBoundaries(period, 'current');
       const value = `p${Math.floor(Math.random() * PROJECTS)}`;
-      const period = PERIODS[Math.floor(Math.random() * PERIODS.length)];
-      const metric = METRICS[Math.floor(Math.random() * METRICS.length)];
-      const { periodStart, periodEnd } = computePeriodBoundaries(period);
-      const start = performance.now();
-      await service.getTagConsumption(TENANT, 'project', value, metric, periodStart, periodEnd);
-      timings.push(performance.now() - start);
-    }
-    timings.sort((a, b) => a - b);
+      return service.getTagConsumption(TENANT, 'project', value, metric, periodStart, periodEnd);
+    });
+    const key = await measure((period, metric) => {
+      const { periodStart, periodEnd } = computePeriodBoundaries(period, 'current');
+      const name = `bench-agent-${Math.floor(Math.random() * KEYS)}`;
+      return service.getConsumption(TENANT, name, metric, periodStart, periodEnd);
+    });
 
     const [{ tagged }] = await dataSource.query(
       `SELECT count(*)::int AS tagged FROM agent_messages
@@ -130,9 +161,8 @@ async function main(): Promise<void> {
           )
         )[0].n,
         runs: RUNS,
-        p50_ms: Number(percentile(timings, 50).toFixed(2)),
-        p95_ms: Number(percentile(timings, 95).toFixed(2)),
-        max_ms: Number(timings[timings.length - 1].toFixed(2)),
+        tag_consumption: tag,
+        key_consumption: key,
       }),
     );
   } finally {

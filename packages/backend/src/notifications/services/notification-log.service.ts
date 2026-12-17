@@ -1,10 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { v4 as uuid } from 'uuid';
-import { toSqlTimestamp } from '../../common/utils/postgres-sql';
+import { toLocalSqlTimestamp } from '../../common/utils/postgres-sql';
 
+/**
+ * "Now" for sent_at, in local time like every other timestamp of a log row
+ * (period_start, period_end): a UTC sent_at read back as local time showed
+ * the alert off by the host's UTC offset.
+ */
 export function formatNotificationTimestamp(): string {
-  return toSqlTimestamp();
+  return toLocalSqlTimestamp();
 }
 
 @Injectable()

@@ -161,4 +161,10 @@ describe('formatNotificationTimestamp', () => {
     expect(ts).not.toContain('Z');
     expect(ts).toHaveLength(19);
   });
+
+  it('is local wall-clock time, like the period columns of the row', () => {
+    jest.useFakeTimers().setSystemTime(new Date(2026, 5, 10, 22, 30, 15));
+    expect(formatNotificationTimestamp()).toBe('2026-06-10 22:30:15');
+    jest.useRealTimers();
+  });
 });

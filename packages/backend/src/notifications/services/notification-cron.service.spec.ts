@@ -256,6 +256,36 @@ describe('NotificationCronService', () => {
     expect(mockSendThresholdAlert).toHaveBeenCalled();
   });
 
+  it('reads the hour that just ended for an hourly rule, and logs when it reset', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    jest.setSystemTime(new Date(2026, 2, 4, 14, 0, 5));
+    const hourlyRule = { ...activeRule, id: 'rule-hour', period: 'hour' as const };
+    mockGetAllActiveRules.mockResolvedValue([hourlyRule]);
+    mockGetConsumption.mockResolvedValue(150000);
+
+    try {
+      await service.checkThresholds();
+    } finally {
+      jest.useRealTimers();
+    }
+
+    expect(mockGetConsumption).toHaveBeenCalledWith(
+      hourlyRule.tenant_id,
+      hourlyRule.agent_name,
+      hourlyRule.metric_type,
+      '2026-03-04 13:00:00',
+      '2026-03-04 14:00:05',
+    );
+    expect(mockHasAlreadySent).toHaveBeenCalledWith('rule-hour', '2026-03-04 13:00:00');
+    expect(mockInsertLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        periodStart: '2026-03-04 13:00:00',
+        periodEnd: '2026-03-04 14:00:00',
+        sentAt: '2026-03-04 14:00:05',
+      }),
+    );
+  });
+
   it('triggers notification for weekly period', async () => {
     const weeklyRule = { ...activeRule, id: 'rule-week', period: 'week' as const };
     mockGetAllActiveRules.mockResolvedValue([weeklyRule]);

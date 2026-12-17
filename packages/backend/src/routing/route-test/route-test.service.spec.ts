@@ -1,5 +1,12 @@
 import { RouteTestRefusal, RouteTestService } from './route-test.service';
 import type { ApiKeyGeneratorService } from '../../otlp/services/api-key.service';
+import type { ConfigService } from '@nestjs/config';
+
+/** A ConfigService that answers `app.*` from a plain object. */
+const configWith = (app: Record<string, unknown>) =>
+  ({
+    get: (path: string, fallback?: unknown) => app[path.replace(/^app\./, '')] ?? fallback,
+  }) as unknown as ConfigService;
 
 describe('RouteTestService', () => {
   const originalFetch = global.fetch;
@@ -9,7 +16,10 @@ describe('RouteTestService', () => {
 
   beforeEach(() => {
     getKeyForAgent = jest.fn().mockResolvedValue({ keyPrefix: 'mnfst_ab', fullKey: 'mnfst_abc' });
-    service = new RouteTestService({ getKeyForAgent } as unknown as ApiKeyGeneratorService);
+    service = new RouteTestService(
+      { getKeyForAgent } as unknown as ApiKeyGeneratorService,
+      configWith({ port: 38123, bindAddress: '127.0.0.1' }),
+    );
   });
 
   afterEach(() => {
@@ -28,8 +38,9 @@ describe('RouteTestService', () => {
       { status: 200 },
     );
 
-  it('sends a chat completion to the server origin by default, with the key secret', async () => {
-    process.env['BETTER_AUTH_URL'] = 'http://localhost:38123/';
+  it('sends a chat completion to its own listener by default, with the key secret', async () => {
+    // The public URL may not be reachable from inside the process: it is not used.
+    process.env['BETTER_AUTH_URL'] = 'http://localhost:39999/';
     const fetchMock = jest.fn().mockResolvedValue(completion('OK'));
     global.fetch = fetchMock;
 
@@ -37,7 +48,7 @@ describe('RouteTestService', () => {
 
     expect(getKeyForAgent).toHaveBeenCalledWith('tenant-1', 'default');
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('http://localhost:38123/v1/chat/completions');
+    expect(url).toBe('http://127.0.0.1:38123/v1/chat/completions');
     expect((init.headers as Record<string, string>)['Authorization']).toBe('Bearer mnfst_abc');
     expect(JSON.parse(init.body as string)).toEqual({
       model: 'auto',
@@ -53,6 +64,19 @@ describe('RouteTestService', () => {
       reply: 'OK',
     });
     expect(result).not.toHaveProperty('platform');
+  });
+
+  it('reaches a wildcard bind on loopback, and port 3001 when none is configured', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(completion('OK'));
+    global.fetch = fetchMock;
+    const onWildcard = new RouteTestService(
+      { getKeyForAgent } as unknown as ApiKeyGeneratorService,
+      configWith({ bindAddress: '0.0.0.0' }),
+    );
+
+    await onWildcard.run('tenant-1', key, {});
+
+    expect(fetchMock.mock.calls[0][0]).toBe('http://127.0.0.1:3001/v1/chat/completions');
   });
 
   it("uses the surface of the key's tool and an explicit origin", async () => {

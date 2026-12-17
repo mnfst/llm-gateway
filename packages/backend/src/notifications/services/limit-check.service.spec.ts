@@ -4,6 +4,15 @@ import { NotificationEmailService } from './notification-email.service';
 import { EmailProviderConfigService } from './email-provider-config.service';
 import { NotificationLogService } from './notification-log.service';
 import { ManifestRuntimeService } from '../../common/services/manifest-runtime.service';
+import { consumptionOf, type LimitTarget } from '../limit-target';
+import type { LimitConsumptionCacheService } from './limit-consumption-cache.service';
+
+/** The cache of LimitCheckService, reading straight through to the rules service. */
+const directConsumption = (rules: NotificationRulesService) =>
+  ({
+    read: (...args: [string, LimitTarget, 'tokens' | 'cost', string, string]) =>
+      consumptionOf(rules, ...args),
+  }) as unknown as LimitConsumptionCacheService;
 
 describe('LimitCheckService', () => {
   let service: LimitCheckService;
@@ -56,6 +65,7 @@ describe('LimitCheckService', () => {
       emailProviderConfig,
       mockRuntime as unknown as ManifestRuntimeService,
       notificationLog,
+      directConsumption(rulesService),
     );
   });
 
@@ -259,6 +269,42 @@ describe('LimitCheckService', () => {
           metricType: 'tokens',
           agentName: 'my-agent',
         }),
+      );
+    });
+
+    it('counts the current clock hour for an hourly rule, and logs when it resets', async () => {
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+      jest.setSystemTime(new Date(2026, 2, 4, 23, 11, 0));
+      mockGetActiveBlockRules.mockResolvedValue([{ ...rule, period: 'hour' }]);
+      mockResolveRecipientEmail.mockResolvedValue('test@example.com');
+
+      try {
+        await service.checkLimits('tenant-1', 'my-agent');
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+      } finally {
+        jest.useRealTimers();
+      }
+      await new Promise((r) => setTimeout(r, 50));
+
+      expect(mockGetConsumption).toHaveBeenCalledWith(
+        'tenant-1',
+        'my-agent',
+        'tokens',
+        '2026-03-04 23:00:00',
+        '2026-03-04 23:11:00',
+      );
+      // The period resets at the top of the next hour, across midnight here.
+      expect(mockInsertLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          periodStart: '2026-03-04 23:00:00',
+          periodEnd: '2026-03-05 00:00:00',
+          sentAt: '2026-03-04 23:11:00',
+        }),
+      );
+      expect(mockSendThresholdAlert).toHaveBeenCalledWith(
+        'test@example.com',
+        expect.objectContaining({ periodResetDate: '2026-03-05 00:00:00' }),
+        undefined,
       );
     });
 

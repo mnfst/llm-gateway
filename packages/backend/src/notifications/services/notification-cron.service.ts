@@ -67,7 +67,8 @@ export class NotificationCronService implements OnModuleInit {
     // Fetch consumption once per group+metric combination
     for (const [, group] of groups) {
       const sample = group.rules[0];
-      const { periodStart, periodEnd } = computePeriodBoundaries(sample.period);
+      // The cron runs at the top of the hour: an hourly rule reads the hour that just ended.
+      const { periodStart, periodEnd } = computePeriodBoundaries(sample.period, 'previous');
       const metrics = new Set(group.rules.map((r) => r.metric_type));
       for (const metric of metrics) {
         try {
@@ -110,7 +111,7 @@ export class NotificationCronService implements OnModuleInit {
   }
 
   private async evaluateRule(rule: ActiveRule, actual: number): Promise<boolean> {
-    const { periodStart, periodEnd } = computePeriodBoundaries(rule.period);
+    const { periodStart, periodResetAt } = computePeriodBoundaries(rule.period, 'previous');
 
     if (await this.notificationLog.hasAlreadySent(rule.id, periodStart)) return false;
     if (actual < rule.threshold) return false;
@@ -125,7 +126,7 @@ export class NotificationCronService implements OnModuleInit {
     await this.notificationLog.insertLog({
       ruleId: rule.id,
       periodStart,
-      periodEnd,
+      periodEnd: periodResetAt,
       actualValue: actual,
       thresholdValue: rule.threshold,
       metricType: rule.metric_type,

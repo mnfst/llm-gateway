@@ -110,6 +110,7 @@ import { TagsModule } from '../tags/tags.module';
     TimeseriesQueriesService,
     MessagesQueryService,
     AutofixStatsService,
+    RouteTestService,
   ],
 })
 export class AnalyticsModule {}

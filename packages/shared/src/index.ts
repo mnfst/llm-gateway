@@ -240,3 +240,8 @@ export {
   formatTag,
 } from './tags';
 export type { Tags, TagFilters } from './tags';
+export {
+  MAX_LIMIT_THRESHOLD,
+  LIMIT_THRESHOLD_MESSAGES,
+  limitThresholdProblem,
+} from './limit-threshold';
