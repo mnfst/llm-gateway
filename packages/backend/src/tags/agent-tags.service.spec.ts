@@ -84,8 +84,19 @@ describe('AgentTagsService.bulkUpdate', () => {
       { id: 'a', name: 'bulk-a', tags: { team: 'x', project: 'old' } },
       { id: 'b', name: 'bulk-b', tags: { team: 'y' } },
     ]);
+    let inTransaction = false;
+    const runTransaction = dataSource.transaction.getMockImplementation()!;
+    dataSource.transaction.mockImplementation(async (cb: (m: unknown) => unknown) => {
+      inTransaction = true;
+      try {
+        return await runTransaction(cb);
+      } finally {
+        inTransaction = false;
+      }
+    });
     tenantTags.forgetUnusedAfterWrite.mockImplementation(async () => {
       expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+      expect(inTransaction).toBe(false);
     });
     await service.bulkUpdate('t1', {
       agents: ['bulk-a', 'bulk-b'],

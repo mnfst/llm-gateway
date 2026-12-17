@@ -1,4 +1,4 @@
-import type { Repository } from 'typeorm';
+import { IsNull, type Repository } from 'typeorm';
 import type { Tags } from 'manifest-shared';
 import { AgentApiKey } from '../../entities/agent-api-key.entity';
 import type { IngestionContext } from '../interfaces/ingestion-context.interface';
@@ -58,7 +58,8 @@ export class DevLoopbackContext {
   /**
    * The seed tenant's active key when there is one, so a shared dev database
    * doesn't route loopback traffic into another developer's data simply
-   * because their key was inserted first; else any active key.
+   * because their key was inserted first; else any active key. A key of a
+   * deleted agent is never picked.
    */
   private async findKey(): Promise<AgentApiKey | null> {
     const seedKey = await this.keyRepo
@@ -66,11 +67,15 @@ export class DevLoopbackContext {
       .leftJoinAndSelect('k.agent', 'a')
       .leftJoinAndSelect('k.tenant', 't')
       .where('k.is_active = true')
+      .andWhere('a.deleted_at IS NULL')
       .andWhere('k.tenant_id = :tid', { tid: 'seed-tenant-001' })
       .getOne();
     return (
       seedKey ??
-      (await this.keyRepo.findOne({ where: { is_active: true }, relations: ['agent', 'tenant'] }))
+      (await this.keyRepo.findOne({
+        where: { is_active: true, agent: { deleted_at: IsNull() } },
+        relations: ['agent', 'tenant'],
+      }))
     );
   }
 }

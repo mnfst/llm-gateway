@@ -182,6 +182,10 @@ describe('invisible characters and dot segments', () => {
     ['a zero-width joiner', 'a\u200db'],
     ['a line separator', 'a\u2028b'],
     ['a paragraph separator', 'a\u2029b'],
+    ['a Hangul choseong filler', 'a\u115fb'],
+    ['a Hangul jungseong filler', 'a\u1160b'],
+    ['a Hangul filler', 'web\u3164'],
+    ['a halfwidth Hangul filler', '\uffa0web'],
   ])('refuses %s', (_label, value) => {
     expect(validateTagValue(value, 'project')).toBe(
       'The value of "project" contains an invisible character.',
@@ -196,6 +200,11 @@ describe('invisible characters and dot segments', () => {
 
   it.each(['.', '..', ' .. ', '\u00a0.'])('refuses the value %j', (value) => {
     expect(validateTagValue(value)).toBe('The tag value cannot be "." or "..".');
+  });
+
+  it('accepts a zero-width non-joiner, which Persian and Indic spelling need', () => {
+    expect(validateTagValue('\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645')).toBeNull();
+    expect(validateTags({ team: '\u0928\u094d\u200c\u0928' })).toBeNull();
   });
 
   it('accepts dots inside a value', () => {

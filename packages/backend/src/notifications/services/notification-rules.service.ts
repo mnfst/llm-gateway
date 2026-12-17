@@ -57,13 +57,13 @@ export function resolveRuleTarget(dto: {
   if (typeof dto.tag_name !== 'string' || typeof dto.tag_value !== 'string') {
     throw new BadRequestException('A tag limit needs both tag_name and tag_value.');
   }
-  const tagValue = normalizeTagValue(dto.tag_value);
   // The name check comes first: the platform filter key passes a tag filter
-  // but is no tag name, so it can carry no limit.
+  // but is no tag name, so it can carry no limit. The value is checked as sent,
+  // so an edge newline or BOM is refused rather than trimmed away, then stored normalized.
   const problem =
-    validateTagName(dto.tag_name) ?? validateTagFilters({ [dto.tag_name]: tagValue }, 1);
+    validateTagName(dto.tag_name) ?? validateTagFilters({ [dto.tag_name]: dto.tag_value }, 1);
   if (problem) throw new BadRequestException(problem);
-  return { type: 'tag', tagName: dto.tag_name, tagValue };
+  return { type: 'tag', tagName: dto.tag_name, tagValue: normalizeTagValue(dto.tag_value) };
 }
 
 /** A token limit counts whole tokens; a cost limit may be as low as $0.01. */
@@ -170,11 +170,15 @@ export class NotificationRulesService {
         tag_name: target.tagName,
         tag_value: target.tagValue,
       });
-      // The pair stays listed, so its tag page, where the limit is edited, answers.
-      await this.tenantTags.upsert(tenantId, { [target.tagName]: target.tagValue });
     }
 
-    await this.ruleRepo.insert(rule);
+    // One transaction: the pair stays listed (its tag page, where the limit is
+    // edited, answers) exactly when the tag rule exists.
+    await this.ruleRepo.manager.transaction(async (manager) => {
+      await manager.getRepository(NotificationRule).insert(rule);
+      if (target.type !== 'tag') return;
+      await this.tenantTags.upsert(tenantId, { [target.tagName]: target.tagValue }, manager);
+    });
     return (await this.ruleRepo.findOneBy({ id }))!;
   }
 

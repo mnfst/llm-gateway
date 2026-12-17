@@ -20,9 +20,11 @@ export type TagFilters = Record<string, string[]>;
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
 // A UTF-16 surrogate without its pair, which PostgreSQL's jsonb refuses.
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
-// Format characters (Cf: zero-width space, joiners, bidi overrides) and the
-// line and paragraph separators, like manifest-shared.
-const INVISIBLE_CHARACTER = /[\p{Cf}\u2028\u2029]/u;
+// Format characters (Cf: zero-width space, zero-width joiner, bidi overrides),
+// the Hangul fillers and the line and paragraph separators, like
+// manifest-shared. The zero-width non-joiner (U+200C) is allowed: Persian and
+// several Indic scripts need it.
+const INVISIBLE_CHARACTER = /(?!\u200c)[\p{Cf}\u115f\u1160\u2028\u2029\u3164\uffa0]/u;
 
 /** The stored spelling of a value, like manifest-shared: NFC, spaces folded, trimmed. */
 export function normalizeTagValue(value: string): string {

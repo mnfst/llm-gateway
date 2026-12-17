@@ -89,13 +89,15 @@ const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 /**
  * A character that prints as nothing, or as a line break: the format
- * characters (Unicode category Cf: zero-width space, joiners, bidi overrides,
- * the BOM) and the line and paragraph separators. Two values that differ only
- * by one would print alike and split spend. Refusing every format character
- * also refuses an emoji built with a zero-width joiner (a family emoji): that
- * is accepted.
+ * characters (Unicode category Cf: zero-width space, zero-width joiner, bidi
+ * overrides, the BOM), the Hangul fillers (category Lo, but blank), and the
+ * line and paragraph separators. Two values that differ only by one would
+ * print alike and split spend. Refusing the zero-width joiner also refuses an
+ * emoji built with it (a family emoji); that is accepted. The zero-width
+ * non-joiner (U+200C) is allowed on purpose: Persian and several Indic
+ * scripts need it to spell words correctly.
  */
-const INVISIBLE_CHARACTER = /[\p{Cf}\u2028\u2029]/u;
+const INVISIBLE_CHARACTER = /(?!\u200c)[\p{Cf}\u115f\u1160\u2028\u2029\u3164\uffa0]/u;
 /** Any space character (Unicode category Zs), folded to a plain space. */
 const SPACE_CHARACTER = /\p{Zs}/gu;
 

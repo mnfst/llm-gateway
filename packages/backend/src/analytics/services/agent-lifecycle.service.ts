@@ -188,16 +188,17 @@ export class AgentLifecycleService {
   }
 
   async deleteAgent(tenantId: string | null, agentName: string): Promise<void> {
-    const agent = await this.findAgentByTenant(tenantId, agentName);
-    if (!agent) throw new NotFoundException(`Key "${agentName}" not found`);
-    const { id: agentId } = agent;
-
-    await this.dataSource.transaction(async (manager) => {
+    if (!tenantId) throw new NotFoundException(`Key "${agentName}" not found`);
+    // The key is read and locked inside the delete, so a concurrent tag write
+    // either lands before it (and its pairs are forgotten below) or fails.
+    const agent = await this.dataSource.transaction(async (manager) => {
+      const locked = await lockLiveKey(manager, tenantId, agentName);
+      if (!locked) throw new NotFoundException(`Key "${agentName}" not found`);
       await manager
         .createQueryBuilder()
         .update('agents')
         .set({ deleted_at: () => 'NOW()', is_active: false })
-        .where('id = :id', { id: agentId })
+        .where('id = :id', { id: locked.id })
         .execute();
 
       // Disable the OTLP key so old credentials stop ingesting against the
@@ -206,9 +207,11 @@ export class AgentLifecycleService {
         .createQueryBuilder()
         .update('agent_api_keys')
         .set({ is_active: false })
-        .where('agent_id = :id', { id: agentId })
+        .where('agent_id = :id', { id: locked.id })
         .execute();
+      return locked;
     });
+    const agentId = agent.id;
 
     this.routingCache.invalidateAgent(agentId);
     this.otlpAuthGuard.clearCache();

@@ -20,7 +20,9 @@ describe('NotificationRulesService', () => {
     update: jest.Mock;
     delete: jest.Mock;
     count: jest.Mock;
+    manager: { transaction: jest.Mock };
   };
+  let txManager: { getRepository: jest.Mock };
   let logRepo: { createQueryBuilder: jest.Mock };
   let messageRepo: { createQueryBuilder: jest.Mock };
   let agentRepo: { createQueryBuilder: jest.Mock };
@@ -52,7 +54,13 @@ describe('NotificationRulesService', () => {
       update: jest.fn().mockResolvedValue({}),
       delete: jest.fn().mockResolvedValue({}),
       count: jest.fn().mockResolvedValue(0),
+      manager: { transaction: jest.fn() },
     };
+    // The rule insert and the tag pair upsert share one transaction.
+    txManager = { getRepository: jest.fn().mockReturnValue(ruleRepo) };
+    ruleRepo.manager.transaction.mockImplementation(async (cb: (m: unknown) => unknown) =>
+      cb(txManager),
+    );
     logRepo = { createQueryBuilder: jest.fn().mockReturnValue(makeQb()) };
     messageRepo = { createQueryBuilder: jest.fn().mockReturnValue(makeQb()) };
     agentRepo = { createQueryBuilder: jest.fn().mockReturnValue(makeQb()) };
@@ -365,7 +373,8 @@ describe('NotificationRulesService', () => {
       });
       expect(agentRepo.createQueryBuilder).not.toHaveBeenCalled();
       // The pair stays listed, so its tag page answers before any key carries it.
-      expect(tenantTags.upsert).toHaveBeenCalledWith('t1', { project: 'website' });
+      expect(tenantTags.upsert).toHaveBeenCalledWith('t1', { project: 'website' }, txManager);
+      expect(txManager.getRepository).toHaveBeenCalledWith(NotificationRule);
       expect(ruleRepo.insert).toHaveBeenCalledWith(
         expect.objectContaining({
           tenant_id: 't1',
@@ -397,6 +406,51 @@ describe('NotificationRulesService', () => {
           tag_name: null,
           tag_value: null,
         }),
+      );
+      expect(tenantTags.upsert).not.toHaveBeenCalled();
+    });
+
+    it('remembers no pair when the rule insert fails', async () => {
+      ruleRepo.insert.mockRejectedValueOnce(new Error('insert failed'));
+      await expect(
+        service.createRule('t1', {
+          tag_name: 'project',
+          tag_value: 'web',
+          metric_type: 'cost',
+          threshold: 1,
+          period: 'day',
+        }),
+      ).rejects.toThrow('insert failed');
+      expect(tenantTags.upsert).not.toHaveBeenCalled();
+    });
+
+    it.each(['\nweb', 'web\t', '\ufeffweb', 'web\u2028'])(
+      'refuses the value %j as sent instead of trimming its edge away',
+      async (tagValue) => {
+        await expect(
+          service.createRule('t1', {
+            tag_name: 'project',
+            tag_value: tagValue,
+            metric_type: 'cost',
+            threshold: 1,
+            period: 'day',
+          }),
+        ).rejects.toThrow(BadRequestException);
+        expect(ruleRepo.insert).not.toHaveBeenCalled();
+      },
+    );
+
+    it('stores a value with a no-break space normalized', async () => {
+      ruleRepo.findOneBy.mockResolvedValueOnce({ id: 'new' } as NotificationRule);
+      await service.createRule('t1', {
+        tag_name: 'city',
+        tag_value: 'Zu\u0308rich\u00a0',
+        metric_type: 'cost',
+        threshold: 1,
+        period: 'day',
+      });
+      expect(ruleRepo.insert).toHaveBeenCalledWith(
+        expect.objectContaining({ tag_value: 'Z\u00fcrich' }),
       );
     });
 

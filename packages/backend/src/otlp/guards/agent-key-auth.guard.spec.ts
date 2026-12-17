@@ -1,6 +1,7 @@
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
+import { IsNull } from 'typeorm';
 import { AgentKeyAuthGuard } from './agent-key-auth.guard';
 import { hashKey } from '../../common/utils/hash.util';
 
@@ -499,7 +500,7 @@ describe('AgentKeyAuthGuard', () => {
         tags: {},
       });
       expect(mockFindOne).toHaveBeenCalledWith({
-        where: { is_active: true },
+        where: { is_active: true, agent: { deleted_at: IsNull() } },
         relations: ['agent', 'tenant'],
       });
     });
@@ -601,6 +602,23 @@ describe('AgentKeyAuthGuard', () => {
       const third = makeContext({ authorization: 'Bearer local-dev-key' }, '127.0.0.1');
       await guard.canActivate(third.ctx);
       expect(third.req['ingestionContext']).toMatchObject({ tags: {} });
+    });
+
+    it('never picks a key of a deleted agent', async () => {
+      mockFindOne.mockResolvedValue({
+        id: 'k',
+        tenant_id: 'dev-tenant',
+        agent_id: 'dev-agent',
+        agent: { name: 'live', tags: {} },
+        tenant: { owner_user_id: 'dev-user' },
+      });
+      await guard.canActivate(makeContext({}, '127.0.0.1').ctx);
+      expect(mockFindOne).toHaveBeenCalledWith({
+        where: { is_active: true, agent: { deleted_at: IsNull() } },
+        relations: ['agent', 'tenant'],
+      });
+      const selectQb = mockCreateQueryBuilder('k') as { andWhere: jest.Mock };
+      expect(selectQb.andWhere).toHaveBeenCalledWith('a.deleted_at IS NULL');
     });
 
     it('resolves the key again when the cached one is gone', async () => {
