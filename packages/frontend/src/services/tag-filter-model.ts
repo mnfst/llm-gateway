@@ -5,6 +5,7 @@ import {
   PLATFORM_FILTER_KEY,
   PLATFORM_LABELS,
   formatTag,
+  tagFilterNameCount,
   tagFilterValues,
   type AgentPlatform,
   type TagFilters,
@@ -114,7 +115,9 @@ export function valueDisabled(filters: TagFilters, name: string, value: string):
   const current = pickedValues(filters, name);
   if (current.includes(value)) return false;
   if (current.length >= MAX_TAG_FILTER_VALUES) return true;
-  return current.length === 0 && Object.keys(filters).length >= MAX_TAG_FILTERS;
+  // The platform is not a tag: it does not count toward the names cap.
+  if (name === PLATFORM_FILTER_KEY) return false;
+  return current.length === 0 && tagFilterNameCount(filters) >= MAX_TAG_FILTERS;
 }
 
 /** The trigger text: "Tags", the one pair picked, or how many values are picked. */

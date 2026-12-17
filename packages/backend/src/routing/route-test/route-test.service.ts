@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PLATFORM_API_SURFACES } from 'manifest-shared';
 import { ApiKeyGeneratorService } from '../../otlp/services/api-key.service';
-import { authOriginFromEnv } from '../../auth/mcp-availability';
+import { listenerOrigin } from './listener-origin';
 
 const ROUTE_TEST_TIMEOUT_MS = 120_000;
 
@@ -108,13 +109,20 @@ function hasSurfacePayload(surface: string, parsed: Record<string, unknown>): bo
  */
 @Injectable()
 export class RouteTestService {
-  constructor(private readonly apiKeys: ApiKeyGeneratorService) {}
+  constructor(
+    private readonly apiKeys: ApiKeyGeneratorService,
+    private readonly config: ConfigService,
+  ) {}
 
+  /**
+   * `origin` defaults to this process's own listener, not the public URL: the
+   * request still carries the key's real secret and goes through the guard.
+   */
   async run(
     tenantId: string,
     key: RouteTestKey,
     options: RouteTestOptions,
-    origin: string = authOriginFromEnv(),
+    origin: string = this.ownOrigin(),
   ): Promise<RouteTestResult> {
     const { prompt, tier, model, platform: platformOverride } = options;
     if (
@@ -217,5 +225,16 @@ export class RouteTestService {
       ...(surfaceResult.tokens !== undefined ? { tokens: surfaceResult.tokens } : {}),
       reply: surfaceResult.reply,
     };
+  }
+
+  private ownOrigin(): string {
+    const bindAddress = this.config.get<string>('app.bindAddress');
+    const origin = listenerOrigin(this.config.get<number>('app.port', 3001), bindAddress);
+    if (!origin) {
+      throw new RouteTestRefusal(
+        `The test request cannot reach a gateway bound to the scoped address ${bindAddress}. Bind it to an address without a zone (%) to use it.`,
+      );
+    }
+    return origin;
   }
 }

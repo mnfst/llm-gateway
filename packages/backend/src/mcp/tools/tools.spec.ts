@@ -10,6 +10,7 @@ import { registerModelTools } from './models.tools';
 import { registerProviderTools } from './providers.tools';
 import { registerRequestTools } from './requests.tools';
 import { registerRoutingTools } from './routing.tools';
+import { RouteTestService } from '../../routing/route-test/route-test.service';
 
 // The tool files read the server origin from the auth instance, which is
 // ESM-only and cannot be required by Jest on Node 22. The origin is all they use.
@@ -52,7 +53,7 @@ function makeDeps(): McpToolDeps {
     orIgnore: jest.fn().mockReturnThis(),
     execute: jest.fn().mockResolvedValue(undefined),
   };
-  return {
+  const deps: McpToolDeps = {
     dataSource: {} as never,
     tenantCache: {} as never,
     cacheManager: { del: jest.fn().mockResolvedValue(undefined) } as never,
@@ -188,7 +189,13 @@ function makeDeps(): McpToolDeps {
         },
       ]),
     } as never,
+    routeTest: undefined as never,
   };
+  // The route test runs for real against a mocked fetch, on the listener origin.
+  deps.routeTest = new RouteTestService(deps.apiKeys, {
+    get: (_path: string, fallback?: unknown) => fallback,
+  } as never);
+  return deps;
 }
 
 const OPERATOR: McpOperator = {

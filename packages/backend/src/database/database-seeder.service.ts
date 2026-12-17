@@ -25,6 +25,7 @@ import {
   seedConnectionId,
 } from './seed-messages';
 import { seedRoutingCohorts } from './seed-cohorts';
+import { runAsDemoSeeder } from '../auth/signup-policy';
 
 const SEED_API_KEY = 'dev-api-key-manifest-001';
 const SEED_OTLP_KEY = 'mnfst_dev-otlp-key-001';
@@ -201,13 +202,8 @@ export class DatabaseSeederService implements OnModuleInit {
     const existing = await this.checkBetterAuthUser('admin@manifest.build');
     if (existing) return;
 
-    await auth.api.signUpEmail({
-      body: {
-        email: 'admin@manifest.build',
-        password: 'manifest',
-        name: 'Admin',
-      },
-    });
+    const body = { email: 'admin@manifest.build', password: 'manifest', name: 'Admin' };
+    await runAsDemoSeeder(() => auth.api.signUpEmail({ body }));
 
     await this.dataSource.query(`UPDATE "user" SET "emailVerified" = true WHERE email = $1`, [
       'admin@manifest.build',

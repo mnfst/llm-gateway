@@ -15,6 +15,9 @@ import {
   tagFilterQuery,
   platformSeriesDisplayName,
   NO_PLATFORM_DISPLAY,
+  OTHER_TAG_COLOR,
+  OTHER_TAG_DISPLAY,
+  neutralSeriesColors,
 } from '../../src/services/tag-filters';
 
 const pairs = (count: number) =>
@@ -146,6 +149,26 @@ describe('tag-filters', () => {
     expect(tagSeriesDisplayName('v:hour')).toBe('"hour"');
     expect(tagSeriesDisplayName('v:date')).toBe('"date"');
     expect(tagSeriesDisplayName(`v:${NO_TAG_DISPLAY}`)).toBe(`"${NO_TAG_DISPLAY}"`);
+  });
+
+  it('names the values beyond the top 20 "Other", and quotes a value named "Other"', () => {
+    expect(tagSeriesDisplayName('__other__')).toBe(OTHER_TAG_DISPLAY);
+    expect(OTHER_TAG_DISPLAY).toBe('Other');
+    expect(tagSeriesDisplayName('v:Other')).toBe('"Other"');
+    // A value that starts with a quote is quoted too, so `"Other"` stays apart.
+    expect(tagSeriesDisplayName('v:"Other"')).toBe('""Other""');
+    expect(tagSeriesDisplayName('v:"x')).toBe('""x"');
+    expect(tagSeriesDisplayName('v:a"b')).toBe('a"b');
+    expect(isTagSeriesKey('__other__')).toBe(true);
+  });
+
+  it('gives "no tag" and "Other" neutral colours, and no "Other" to a platform group', () => {
+    expect(neutralSeriesColors(false)).toEqual({
+      [NO_TAG_DISPLAY]: NO_TAG_COLOR,
+      [OTHER_TAG_DISPLAY]: OTHER_TAG_COLOR,
+    });
+    expect(OTHER_TAG_COLOR).not.toBe(NO_TAG_COLOR);
+    expect(neutralSeriesColors(true)).toEqual({ [NO_PLATFORM_DISPLAY]: NO_TAG_COLOR });
   });
 
   it('leaves a key that is not a tag series as it is', () => {

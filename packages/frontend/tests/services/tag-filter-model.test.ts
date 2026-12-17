@@ -83,6 +83,15 @@ describe('tag-filter-model', () => {
     expect(valueDisabled({}, 'team', 'a')).toBe(false);
   });
 
+  it('does not count the platform toward the names cap, nor cap the platform by it', () => {
+    const names = Object.fromEntries(
+      Array.from({ length: MAX_TAG_FILTERS - 1 }, (_, i) => [`n${i}`, 'x']),
+    );
+    expect(valueDisabled({ ...names, [PLATFORM_FILTER_KEY]: 'codex' }, 'other', 'a')).toBe(false);
+    const full = { ...names, last: 'x' };
+    expect(valueDisabled(full, PLATFORM_FILTER_KEY, 'codex')).toBe(false);
+  });
+
   it('summarizes the filter on the trigger', () => {
     expect(triggerLabel({})).toBe('Tags');
     expect(triggerLabel({ team: 'growth' })).toBe('team: growth');

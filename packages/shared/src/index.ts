@@ -228,10 +228,13 @@ export {
   PLATFORM_GROUP_BY,
   tagFilterValues,
   NO_TAG_SERIES_KEY,
+  MAX_TAG_SERIES,
+  OTHER_TAG_SERIES_KEY,
   TAG_SERIES_VALUE_PREFIX,
   tagSeriesValue,
   ANALYTICS_GROUP_BY_PATTERN,
   validateTagFilters,
+  tagFilterNameCount,
   validateTagName,
   validateTagValue,
   validateTags,
@@ -241,3 +244,8 @@ export {
   formatTag,
 } from './tags';
 export type { Tags, TagFilters } from './tags';
+export {
+  MAX_LIMIT_THRESHOLD,
+  LIMIT_THRESHOLD_MESSAGES,
+  limitThresholdProblem,
+} from './limit-threshold';

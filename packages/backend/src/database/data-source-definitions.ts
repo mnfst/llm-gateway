@@ -65,6 +65,7 @@ import { AddTags1803400000000 } from './migrations/1803400000000-AddTags';
 import { AddTagIndexes1803500000000 } from './migrations/1803500000000-AddTagIndexes';
 import { AddTagLimitTargets1803600000000 } from './migrations/1803600000000-AddTagLimitTargets';
 import { ForgetUnusedTenantTags1803700000000 } from './migrations/1803700000000-ForgetUnusedTenantTags';
+import { WidenLimitAmounts1803800000000 } from './migrations/1803800000000-WidenLimitAmounts';
 import { InitialSchema1771464895790 } from './migrations/1771464895790-InitialSchema';
 import { HashApiKeys1771500000000 } from './migrations/1771500000000-HashApiKeys';
 import { ModelPricingImprovements1771600000000 } from './migrations/1771600000000-ModelPricingImprovements';
@@ -368,4 +369,5 @@ export const migrations = [
   AddTagIndexes1803500000000,
   AddTagLimitTargets1803600000000,
   ForgetUnusedTenantTags1803700000000,
+  WidenLimitAmounts1803800000000,
 ];

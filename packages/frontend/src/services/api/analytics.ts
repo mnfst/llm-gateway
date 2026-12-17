@@ -211,7 +211,7 @@ export function getGlobalPerAgentCostTimeseries(
 
 /**
  * Usage per key, or per value of one tag name with `groupBy` "tag.<name>"
- * (requests without a value fall under "__none__").
+ * ("__none__": no value; "__other__": the values past the 20 largest, summed).
  */
 export function getOverviewAgentUsage(
   range = '24h',

@@ -1,12 +1,10 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { type JsonValue } from 'manifest-shared';
-import { authOrigin } from '../../auth/auth.instance';
 import { McpOperator, MCP_WRITE_SCOPE } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { result } from '../tool-result';
 import { connectionNameOf } from './connection-name';
-import { RouteTestService } from '../../routing/route-test/route-test.service';
 import {
   describeUnresolvedModel,
   matchesModelName,
@@ -287,12 +285,12 @@ export function registerRoutingTools(
           (async () => {
             const info = await deps.lifecycle.findAgentInfo(operator.tenantId, agentName);
             if (!info) throw new Error(`Key "${agentName}" not found`);
-            return new RouteTestService(deps.apiKeys).run(
-              operator.tenantId,
-              info,
-              { prompt, tier, model, platform: platformOverride },
-              authOrigin,
-            );
+            return deps.routeTest.run(operator.tenantId, info, {
+              prompt,
+              tier,
+              model,
+              platform: platformOverride,
+            });
           })(),
         ),
     );

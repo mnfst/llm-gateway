@@ -330,6 +330,7 @@ vi.mock('../../src/services/setup-status.js', () => ({
 }));
 
 import GlobalOverview from '../../src/pages/GlobalOverview';
+import { NO_TAG_COLOR, OTHER_TAG_COLOR } from '../../src/services/tag-filters';
 import { ApiError } from '../../src/services/api/core';
 
 const overviewResponse = {
@@ -788,6 +789,26 @@ describe('GlobalOverview tags', () => {
       expect(filterSelectProps?.items).toEqual(['"hour"', '__none__', 'growth', 'no tag']),
     );
     expect(tagGroup(container)!.className).toContain('tag-group-select--active');
+  });
+
+  it('labels the folded values "Other" and draws "no tag" and "Other" in neutral greys', async () => {
+    localStorage.setItem('manifest_global_group', 'tag:team');
+    apiMocks.getTags.mockResolvedValue(tagSummaries);
+    const folded = {
+      agents: ['__none__', 'v:growth', '__other__'],
+      timeseries: [{ hour: '2026-06-04 10:00:00', __none__: 4, 'v:growth': 14, __other__: 9 }],
+    };
+    apiMocks.getOverviewAgentUsage.mockResolvedValue({
+      tokenUsage: folded,
+      messageUsage: folded,
+      costUsage: folded,
+    });
+    render(() => <GlobalOverview />);
+
+    await waitFor(() => expect(filterSelectProps?.items).toEqual(['Other', 'growth', 'no tag']));
+    expect(filterSelectProps?.colorMap['no tag']).toBe(NO_TAG_COLOR);
+    expect(filterSelectProps?.colorMap['Other']).toBe(OTHER_TAG_COLOR);
+    expect(filterSelectProps?.colorMap['growth']).not.toBe(OTHER_TAG_COLOR);
   });
 
   it('offers the tag group-by on the Tokens and Cost tabs next to provider and key', async () => {

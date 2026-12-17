@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotificationRulesService } from './notification-rules.service';
 import { TenantTagsService } from '../../tags/tenant-tags.service';
+import { LimitConsumptionQueries } from './limit-consumption-queries';
 import { NotificationRule } from '../../entities/notification-rule.entity';
 import { NotificationLog } from '../../entities/notification-log.entity';
 import { AgentMessage } from '../../entities/agent-message.entity';
@@ -11,6 +12,8 @@ import { Tenant } from '../../entities/tenant.entity';
 describe('NotificationRulesService.getConsumption', () => {
   let service: NotificationRulesService;
   let messageRepo: { createQueryBuilder: jest.Mock };
+  let agentRepo: { createQueryBuilder: jest.Mock };
+  let agentQb: Record<string, jest.Mock>;
 
   const makeQb = <T>(rawOne: T | null = null) => {
     const qb: Record<string, jest.Mock> = {};
@@ -28,10 +31,14 @@ describe('NotificationRulesService.getConsumption', () => {
 
   beforeEach(async () => {
     messageRepo = { createQueryBuilder: jest.fn().mockReturnValue(makeQb()) };
+    // The key resolves to a live row unless a test says otherwise.
+    agentQb = makeQb({ id: 'agent-uuid' });
+    agentRepo = { createQueryBuilder: jest.fn().mockReturnValue(agentQb) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         NotificationRulesService,
+        LimitConsumptionQueries,
         { provide: TenantTagsService, useValue: {} },
         {
           provide: getRepositoryToken(NotificationRule),
@@ -49,10 +56,7 @@ describe('NotificationRulesService.getConsumption', () => {
           useValue: { createQueryBuilder: jest.fn().mockReturnValue(makeQb()) },
         },
         { provide: getRepositoryToken(AgentMessage), useValue: messageRepo },
-        {
-          provide: getRepositoryToken(Agent),
-          useValue: { createQueryBuilder: jest.fn().mockReturnValue(makeQb()) },
-        },
+        { provide: getRepositoryToken(Agent), useValue: agentRepo },
         { provide: getRepositoryToken(Tenant), useValue: {} },
       ],
     }).compile();
@@ -168,7 +172,7 @@ describe('NotificationRulesService.getConsumption', () => {
     expect(result < 10).toBe(true);
   });
 
-  it('enforces tenant isolation in the WHERE clause', async () => {
+  it('resolves the live key in the tenant first, then filters on its id', async () => {
     const qb = makeQb({ total: '0' });
     messageRepo.createQueryBuilder.mockReturnValueOnce(qb);
 
@@ -180,14 +184,23 @@ describe('NotificationRulesService.getConsumption', () => {
       '2026-02-17 14:00:00',
     );
 
+    expect(agentQb.where).toHaveBeenCalledWith('a.tenant_id = :tenantId', {
+      tenantId: 'tenant-A',
+    });
+    expect(agentQb.andWhere).toHaveBeenCalledWith('a.name = :agentName', { agentName: 'agent-1' });
+    expect(agentQb.andWhere).toHaveBeenCalledWith('a.deleted_at IS NULL');
     expect(qb.where).toHaveBeenCalledWith('at.tenant_id = :tenantId', { tenantId: 'tenant-A' });
-    // The agent subquery must also be filtered by the same tenant_id (preventing cross-tenant access).
-    const andWhereCalls = qb.andWhere.mock.calls.map((c) => String(c[0]));
-    expect(andWhereCalls.some((sql) => sql.includes('tenant_id = at.tenant_id'))).toBe(true);
-    expect(andWhereCalls.some((sql) => sql.includes('deleted_at IS NULL'))).toBe(true);
+    // No correlated subquery: the key id is a parameter, so Postgres can OR two index scans.
+    expect(qb.andWhere).toHaveBeenCalledWith(
+      '(at.agent_id = :agentId OR (at.agent_id IS NULL AND at.agent_name = :agentName))',
+      { agentId: 'agent-uuid', agentName: 'agent-1' },
+    );
+    const sql = qb.andWhere.mock.calls.map((c) => String(c[0])).join(' ');
+    expect(sql).not.toContain('SELECT');
   });
 
-  it('counts legacy rows that only have agent_name when agent_id is missing', async () => {
+  it('counts only the rows recorded by name when the key no longer exists', async () => {
+    agentQb.getOne.mockResolvedValueOnce(null);
     const qb = makeQb({ total: '42' });
     messageRepo.createQueryBuilder.mockReturnValueOnce(qb);
 
@@ -200,11 +213,10 @@ describe('NotificationRulesService.getConsumption', () => {
     );
 
     expect(result).toBe(42);
-    const agentFilter = qb.andWhere.mock.calls
-      .map((c) => String(c[0]))
-      .find((sql) => sql.includes('at.agent_id ='));
-    expect(agentFilter).toEqual(expect.stringContaining('at.agent_id IS NULL'));
-    expect(agentFilter).toEqual(expect.stringContaining('at.agent_name = :agentName'));
+    expect(qb.andWhere).toHaveBeenCalledWith(
+      '(at.agent_id IS NULL AND at.agent_name = :agentName)',
+      { agentName: 'agent-1' },
+    );
   });
 
   it('passes the period boundaries as inclusive-start, exclusive-end', async () => {

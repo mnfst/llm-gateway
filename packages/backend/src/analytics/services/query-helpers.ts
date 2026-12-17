@@ -9,6 +9,7 @@ import {
   tagFilterValues,
 } from 'manifest-shared';
 import { CustomProvider } from '../../entities/custom-provider.entity';
+import { platformPredicate } from './platform-filter-sql';
 
 export interface MetricWithTrend {
   value: number;
@@ -166,15 +167,6 @@ function tagPairPredicate(alias: string, parameter: string): string {
   return `(${alias}.tags @> ${parameter}::jsonb AND ${alias}.tags <> '{}'::jsonb)`;
 }
 
-/**
- * The Platform filter (PLATFORM_FILTER_KEY): the row's key has one of the
- * platforms. The key's current platform decides, so changing a key's platform
- * moves its past requests too.
- */
-function platformPredicate(alias: string, parameter: string): string {
-  return `${alias}.agent_id IN (SELECT pf.id FROM agents pf WHERE pf.agent_platform = ANY(${parameter}::text[]))`;
-}
-
 /** The JSON a tag pair is matched with: `{"<name>":"<value>"}`. */
 export function tagPairJson(name: string, value: string): string {
   return JSON.stringify({ [name]: value });
@@ -264,14 +256,6 @@ export const GROUP_TAG_PARAMETER = 'group_tag';
  */
 export function tagSeriesKey(alias: string): string {
   return `COALESCE('${TAG_SERIES_VALUE_PREFIX}' || (${alias}.tags ->> :${GROUP_TAG_PARAMETER}), '${NO_TAG_SERIES_KEY}')`;
-}
-
-/**
- * Series key when a chart groups by platform: `v:` and the platform of the
- * row's key (its current one), or `__none__` for a key without a platform.
- */
-export function platformSeriesKey(alias: string): string {
-  return `COALESCE('${TAG_SERIES_VALUE_PREFIX}' || (SELECT ps.agent_platform FROM agents ps WHERE ps.id = ${alias}.agent_id), '${NO_TAG_SERIES_KEY}')`;
 }
 
 /** Agent-only predicate for raw SQL whose tenant predicate is already present. */

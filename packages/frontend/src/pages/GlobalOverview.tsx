@@ -45,7 +45,7 @@ import Sparkline from '../components/Sparkline.jsx';
 import FilterSelect from '../components/FilterSelect.jsx';
 import Select from '../components/Select.jsx';
 import { authLabel, authBadgeFor } from '../components/AuthBadge.jsx';
-import { NO_TAG_SERIES_KEY, PLATFORM_GROUP_BY, type TagFilters, type Tags } from 'manifest-shared';
+import { PLATFORM_GROUP_BY, type TagFilters, type Tags } from 'manifest-shared';
 import { keyIcon } from '../services/key-icon.js';
 import TagFilter, { tagFilterOptionsFrom } from '../components/TagFilter.jsx';
 import { platformsOfKeys } from '../services/tag-filter-model.js';
@@ -53,7 +53,7 @@ import { TagChips } from '../components/TagChip.jsx';
 import TagGroupSelect from '../components/TagGroupSelect.jsx';
 import { getTags } from '../services/api/tags.js';
 import {
-  NO_TAG_COLOR,
+  neutralSeriesColors,
   tagFilterSearchPatch,
   tagFiltersKey,
   tagFilterQuery,
@@ -643,11 +643,10 @@ const GlobalOverview: Component = () => {
     for (let i = 0; i < list.length; i++) {
       map[list[i]!] = AGENT_COLORS[i % AGENT_COLORS.length]!;
     }
-    const noneName =
-      effectiveGroup() === PLATFORM_GROUP
-        ? platformSeriesDisplayName(NO_TAG_SERIES_KEY)
-        : tagSeriesDisplayName(NO_TAG_SERIES_KEY);
-    if (groupsByValue() && list.includes(noneName)) map[noneName] = NO_TAG_COLOR;
+    const neutral = neutralSeriesColors(effectiveGroup() === PLATFORM_GROUP);
+    for (const name of groupsByValue() ? list : []) {
+      if (Object.hasOwn(neutral, name)) map[name] = neutral[name]!;
+    }
     return map;
   });
 

@@ -154,7 +154,7 @@ describe('AgentsController', () => {
   const ctx = { tenantId: 'tenant-123', userId: 'u1' };
 
   it('returns agent list wrapped in agents property', async () => {
-    const result = await controller.getAgents(ctx as never);
+    const result = await controller.getAgents(ctx as never, {});
 
     expect(result.agents).toHaveLength(2);
     expect(result.agents[0].agent_name).toBe('bot-1');
@@ -163,13 +163,13 @@ describe('AgentsController', () => {
 
   it('passes null tenantId when tenant not found', async () => {
     const nullCtx = { tenantId: null, userId: 'u1' };
-    await controller.getAgents(nullCtx as never);
+    await controller.getAgents(nullCtx as never, {});
 
     expect(mockGetAgentList).toHaveBeenCalledWith(null, false);
   });
 
   it('passes includePlayground=true through to getAgentList (Messages filter)', async () => {
-    await controller.getAgents(ctx as never, 'true');
+    await controller.getAgents(ctx as never, { includePlayground: 'true' });
 
     expect(mockGetAgentList).toHaveBeenCalledWith('tenant-123', true);
   });
@@ -229,7 +229,7 @@ describe('AgentsController', () => {
   it('returns empty agents array when no agents exist', async () => {
     mockGetAgentList.mockResolvedValue([]);
 
-    const result = await controller.getAgents(ctx as never);
+    const result = await controller.getAgents(ctx as never, {});
 
     expect(result.agents).toEqual([]);
   });
