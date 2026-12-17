@@ -11,11 +11,12 @@
 'use strict';
 
 const { execFileSync } = require('node:child_process');
-const { appendFileSync } = require('node:fs');
+const { appendFileSync, existsSync, readFileSync } = require('node:fs');
+const path = require('node:path');
 
-// e2e specs that replay old migrations against seeded data. They import only
-// frozen migration and backfill code, so they can only break when that code,
-// the entities, the e2e harness or the specs themselves change.
+// e2e specs that replay old migrations against seeded data. They import mostly
+// frozen migration and backfill code, so they can only break when a file they
+// import (directly or not), the entities, the e2e harness or the specs change.
 const MIGRATION_REPLAY_SPECS = [
   'custom-provider-fk-data-loss',
   'custom-provider-fk-migrations',
@@ -44,15 +45,50 @@ const AREAS = {
   frontend: [/^packages\/frontend\//],
   cli: [/^packages\/cli\//],
   migrations: [
+    // Loaded by glob in some replay specs, so not visible in their imports.
     /^packages\/backend\/src\/database\//,
     /^packages\/backend\/src\/entities\//,
     /^packages\/backend\/package\.json$/,
     /^packages\/backend\/tsconfig[^/]*\.json$/,
-    /^packages\/backend\/test\/(helpers|e2e-database|global-setup|global-teardown|setup-worker-database)\.ts$/,
+    /^packages\/backend\/test\/(e2e-database|global-setup|global-teardown|setup-worker-database)\.ts$/,
     /^packages\/backend\/test\/jest-e2e\.json$/,
-    new RegExp(`^packages/backend${REPLAY_PATTERN}`),
   ],
 };
+
+const REPO_ROOT = path.resolve(__dirname, '../..');
+const IMPORT_RE = /(?:from\s+|require\(\s*|import\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
+
+function resolveImport(fromFile, spec) {
+  const base = path.resolve(path.dirname(fromFile), spec);
+  for (const candidate of [
+    base,
+    `${base}.ts`,
+    `${base}.tsx`,
+    `${base}.js`,
+    path.join(base, 'index.ts'),
+  ]) {
+    if (/\.(ts|tsx|js)$/.test(candidate) && existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+/** Repo-relative paths of every local file the replay specs import, transitively. */
+function replayDependencies() {
+  const seen = new Set();
+  const queue = MIGRATION_REPLAY_SPECS.map((name) =>
+    path.join(REPO_ROOT, `packages/backend/test/${name}.e2e-spec.ts`),
+  );
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (seen.has(file) || !existsSync(file)) continue;
+    seen.add(file);
+    for (const match of readFileSync(file, 'utf8').matchAll(IMPORT_RE)) {
+      const resolved = resolveImport(file, match[1]);
+      if (resolved && !seen.has(resolved)) queue.push(resolved);
+    }
+  }
+  return new Set([...seen].map((f) => path.relative(REPO_ROOT, f).split(path.sep).join('/')));
+}
 
 function changedFiles() {
   if (process.env.EVENT_NAME !== 'pull_request' || !process.env.BASE_SHA) return null;
@@ -67,12 +103,13 @@ function changedFiles() {
   }
 }
 
-function decide(files) {
+function decide(files, replayDeps = replayDependencies()) {
   const everything = files === null || files.some((f) => COMMON.some((re) => re.test(f)));
   const result = {};
   for (const [area, patterns] of Object.entries(AREAS)) {
     result[area] = everything || files.some((f) => patterns.some((re) => re.test(f)));
   }
+  result.migrations = result.migrations || (!everything && files.some((f) => replayDeps.has(f)));
   return result;
 }
 
@@ -90,4 +127,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { decide, REPLAY_PATTERN, MIGRATION_REPLAY_SPECS };
+module.exports = { decide, replayDependencies, REPLAY_PATTERN, MIGRATION_REPLAY_SPECS };
