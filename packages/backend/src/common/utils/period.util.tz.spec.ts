@@ -14,11 +14,11 @@ import * as path from 'path';
  */
 type Boundaries = { periodStart: string; periodEnd: string; periodResetAt: string };
 
-const runInChicago = (): Record<string, Boundaries> => {
+const runInChicago = (instant = '2026-06-10T03:30:00.000Z'): Record<string, Boundaries> => {
   const utilPath = path.resolve(__dirname, 'period.util.ts');
   const script = `
     const RealDate = Date;
-    const INSTANT = new RealDate('2026-06-10T03:30:00.000Z').getTime();
+    const INSTANT = new RealDate(${JSON.stringify(instant)}).getTime();
     global.Date = class extends RealDate {
       constructor(...args) {
         if (args.length === 0) { super(INSTANT); } else { super(...args); }
@@ -87,4 +87,17 @@ describe('period.util under a non-UTC timezone (America/Chicago)', () => {
     expect(result.day.periodResetAt).toBe('2026-06-10 00:00:00');
     expect(result.hour.periodResetAt).toBe('2026-06-09 23:00:00');
   });
+
+  it('reads the full previous hour across a spring-forward night', () => {
+    // 2026-03-08T08:30Z is 03:30 CDT, half an hour after clocks jumped from 02:00
+    // CST to 03:00 CDT. The hour before is 01:00 CST up to the jump; a local
+    // `getHours() - 1` would name 02:00, which does not exist, and collapse it.
+    const dst = runInChicago('2026-03-08T08:30:00.000Z');
+    expect(dst.previousHour).toEqual({
+      periodStart: '2026-03-08 01:00:00',
+      periodEnd: '2026-03-08 03:00:00',
+      periodResetAt: '2026-03-08 03:00:00',
+    });
+    expect(dst.hour.periodStart).toBe('2026-03-08 03:00:00');
+  }, 30000);
 });

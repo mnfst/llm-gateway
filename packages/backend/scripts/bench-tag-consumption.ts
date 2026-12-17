@@ -58,8 +58,12 @@ function percentile(sorted: number[], p: number): number {
   return sorted[Math.max(0, index)];
 }
 
-async function fill(): Promise<void> {
-  // The keys getConsumption resolves by name before it sums their attempts.
+/**
+ * The tenant and the keys getConsumption resolves by name before it sums their
+ * attempts. Run on every bench, so a database filled by an older version of
+ * this script (BENCH_REUSE=1) measures the key path too, not the no-key one.
+ */
+async function ensureKeys(): Promise<void> {
   await dataSource.query(
     `INSERT INTO tenants (id, name) VALUES ($1, $1) ON CONFLICT (id) DO NOTHING`,
     [TENANT],
@@ -70,6 +74,9 @@ async function fill(): Promise<void> {
      ON CONFLICT DO NOTHING`,
     [TENANT],
   );
+}
+
+async function fill(): Promise<void> {
   // Rows i where i % 10 < 3 carry a project (30%), and (i / 10) % 50 spreads them
   // evenly over the 50 values (i % 50 would reach only 15 of them, since it
   // shares the factor 10 with the 30% filter). One in three tagged rows also
@@ -109,6 +116,7 @@ async function main(): Promise<void> {
   await dataSource.initialize();
   try {
     await runMigrationsWithAdvisoryLock(dataSource);
+    await ensureKeys();
     const [{ count }] = await dataSource.query(
       `SELECT count(*)::int AS count FROM agent_messages WHERE tenant_id = $1`,
       [TENANT],

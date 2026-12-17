@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { NotificationRulesService } from './notification-rules.service';
-import { consumptionOf, limitTargetKey, type LimitTarget } from '../limit-target';
+import { LimitConsumptionQueries } from './limit-consumption-queries';
+import { limitTargetKey, type LimitTarget } from '../limit-target';
 import { TtlCache } from '../../common/utils/ttl-cache';
 import { toLocalSqlTimestamp } from '../../common/utils/postgres-sql';
 
@@ -17,11 +17,40 @@ interface ConsumptionBase {
   watermark: string;
 }
 
+/** One target's spend over a range, and the identity its cached base is stored under. */
+interface Counter {
+  identity: string;
+  sum: (from: string, to: string) => Promise<number>;
+}
+
+/**
+ * Where a base stops: CONSUMPTION_BASE_LAG_MS before now, never before the
+ * period start, and never after the local time of now. Stored timestamps are
+ * local wall-clock strings, so on a fall-back night "15 minutes ago" can read
+ * later than "now"; capping at now keeps the delta range from inverting, and
+ * every attempt recorded from now on in the delta.
+ */
+export function consumptionWatermark(
+  periodStart: string,
+  nowMs: number,
+  format: (d: Date) => string = toLocalSqlTimestamp,
+): string {
+  const now = format(new Date(nowMs));
+  const lagged = format(new Date(nowMs - CONSUMPTION_BASE_LAG_MS));
+  const capped = lagged < now ? lagged : now;
+  // Both are `YYYY-MM-DD HH:MM:SS` strings, so the larger string is the later time.
+  return capped > periodStart ? capped : periodStart;
+}
+
 /**
  * The consumption a block limit checks on every proxied request, without
  * re-reading the whole period each time: a cached base (period start up to a
  * watermark 15 minutes back) plus a delta read fresh from the database
  * (watermark up to now) through the (tenant_id, timestamp) indexes.
+ *
+ * A key's base is stored under the id of the live key of that name, resolved
+ * on every check: a key deleted and re-created under the same name, or a
+ * rename, starts a new base, so spend never carries across key identities.
  *
  * The check stays exact for everything recorded in the last 15 minutes, so a
  * request right after the spend that crosses a limit is blocked. The one
@@ -41,7 +70,7 @@ export class LimitConsumptionCacheService {
     ttlMs: CONSUMPTION_BASE_TTL_MS,
   });
 
-  constructor(private readonly rules: NotificationRulesService) {}
+  constructor(private readonly queries: LimitConsumptionQueries) {}
 
   async read(
     tenantId: string,
@@ -50,31 +79,46 @@ export class LimitConsumptionCacheService {
     periodStart: string,
     periodEnd: string,
   ): Promise<number> {
-    const key = [tenantId, limitTargetKey(target), metric, periodStart].join('|');
-    const base = await this.baseFor(key, tenantId, target, metric, periodStart);
+    const counter = await this.counterFor(tenantId, target, metric);
+    const key = [tenantId, counter.identity, metric, periodStart].join('|');
+    const base = await this.baseFor(key, counter, periodStart);
     const started = Date.now();
-    const delta = await consumptionOf(
-      this.rules,
-      tenantId,
-      target,
-      metric,
-      base.watermark,
-      periodEnd,
-    );
+    const delta = await counter.sum(base.watermark, periodEnd);
     this.logger.debug(`delta ${key} from ${base.watermark}: ${Date.now() - started} ms`);
     return base.sum + delta;
   }
 
-  private baseFor(
-    key: string,
+  private async counterFor(
     tenantId: string,
     target: LimitTarget,
     metric: 'tokens' | 'cost',
-    periodStart: string,
-  ): Promise<ConsumptionBase> {
+  ): Promise<Counter> {
+    if (target.type === 'tag') {
+      return {
+        identity: limitTargetKey(target),
+        sum: (from, to) =>
+          this.queries.getTagConsumption(
+            tenantId,
+            target.tagName,
+            target.tagValue,
+            metric,
+            from,
+            to,
+          ),
+      };
+    }
+    const keyId = await this.queries.resolveKeyId(tenantId, target.agentName);
+    return {
+      identity: `${limitTargetKey(target)}#${keyId ?? 'no-live-key'}`,
+      sum: (from, to) =>
+        this.queries.getKeyConsumption(tenantId, target.agentName, keyId, metric, from, to),
+    };
+  }
+
+  private baseFor(key: string, counter: Counter, periodStart: string): Promise<ConsumptionBase> {
     const cached = this.bases.get(key);
     if (cached) return cached;
-    const build = this.buildBase(tenantId, target, metric, periodStart);
+    const build = this.buildBase(key, counter, periodStart);
     this.bases.set(key, build);
     // A failed base is not kept: the next check builds it again.
     build.catch(() => {
@@ -84,20 +128,15 @@ export class LimitConsumptionCacheService {
   }
 
   private async buildBase(
-    tenantId: string,
-    target: LimitTarget,
-    metric: 'tokens' | 'cost',
+    key: string,
+    counter: Counter,
     periodStart: string,
   ): Promise<ConsumptionBase> {
-    // Both are local `YYYY-MM-DD HH:MM:SS` strings, so the larger string is the later time.
-    const lagged = toLocalSqlTimestamp(new Date(Date.now() - CONSUMPTION_BASE_LAG_MS));
-    const watermark = lagged > periodStart ? lagged : periodStart;
+    const watermark = consumptionWatermark(periodStart, Date.now());
     if (watermark === periodStart) return { sum: 0, watermark };
     const started = Date.now();
-    const sum = await consumptionOf(this.rules, tenantId, target, metric, periodStart, watermark);
-    this.logger.debug(
-      `base ${limitTargetKey(target)} ${periodStart}..${watermark}: ${Date.now() - started} ms`,
-    );
+    const sum = await counter.sum(periodStart, watermark);
+    this.logger.debug(`base ${key} ${periodStart}..${watermark}: ${Date.now() - started} ms`);
     return { sum, watermark };
   }
 }

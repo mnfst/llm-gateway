@@ -14,6 +14,8 @@ export interface PeriodBoundaries {
  */
 export type HourWindow = 'current' | 'previous';
 
+const HOUR_MS = 3_600_000;
+
 function periodStartDate(period: string, now: Date, hourWindow: HourWindow): Date {
   const [year, month, date] = [now.getFullYear(), now.getMonth(), now.getDate()];
   switch (period) {
@@ -23,9 +25,14 @@ function periodStartDate(period: string, now: Date, hourWindow: HourWindow): Dat
       return new Date(year, month, date - ((now.getDay() + 6) % 7));
     case 'month':
       return new Date(year, month, 1);
-    default:
-      // 'hour', and any unknown period.
-      return new Date(year, month, date, now.getHours() - (hourWindow === 'previous' ? 1 : 0));
+    default: {
+      // 'hour', and any unknown period. The previous hour is one elapsed hour
+      // before the top of this one: a local `getHours() - 1` names an hour
+      // that does not exist on a spring-forward night.
+      const topOfHour = new Date(now.getTime());
+      topOfHour.setMinutes(0, 0, 0);
+      return new Date(topOfHour.getTime() - (hourWindow === 'previous' ? HOUR_MS : 0));
+    }
   }
 }
 
@@ -39,7 +46,7 @@ function periodEndDate(period: string, start: Date): Date {
     case 'month':
       return new Date(year, month + 1, 1);
     default:
-      return new Date(year, month, date, start.getHours() + 1);
+      return new Date(start.getTime() + HOUR_MS);
   }
 }
 
@@ -51,12 +58,16 @@ function periodEndDate(period: string, start: Date): Date {
 // /cost limits never trip. Use local Date constructors + toLocalSqlTimestamp to
 // stay aligned with how the rows are written (see computeCutoff for the same
 // rationale on the analytics range cutoffs).
+//
+// periodEnd is "now", capped at the end of the period: a late cron run (or the
+// startup catch-up) reading the previous hour must not sum the hour after it.
 export function computePeriodBoundaries(period: string, hourWindow: HourWindow): PeriodBoundaries {
   const now = new Date();
   const start = periodStartDate(period, now, hourWindow);
+  const end = periodEndDate(period, start);
   return {
     periodStart: toLocalSqlTimestamp(start),
-    periodEnd: toLocalSqlTimestamp(now),
-    periodResetAt: toLocalSqlTimestamp(periodEndDate(period, start)),
+    periodEnd: toLocalSqlTimestamp(end < now ? end : now),
+    periodResetAt: toLocalSqlTimestamp(end),
   };
 }

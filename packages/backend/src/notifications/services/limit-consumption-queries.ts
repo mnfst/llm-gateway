@@ -24,6 +24,18 @@ export class LimitConsumptionQueries {
     private readonly agentRepo: Repository<Agent>,
   ) {}
 
+  /** The id of the live key of that name in the tenant, or null (unique index). */
+  async resolveKeyId(tenantId: string, agentName: string): Promise<string | null> {
+    const agent = await this.agentRepo
+      .createQueryBuilder('a')
+      .select(['a.id'])
+      .where('a.tenant_id = :tenantId', { tenantId })
+      .andWhere('a.name = :agentName', { agentName })
+      .andWhere('a.deleted_at IS NULL')
+      .getOne();
+    return agent?.id ?? null;
+  }
+
   /**
    * The spend of one key, by name: the attempts of the live key of that name,
    * plus the attempts recorded with no key id under that name. The key id is
@@ -37,21 +49,26 @@ export class LimitConsumptionQueries {
     periodStart: string,
     periodEnd: string,
   ): Promise<number> {
-    const agent = await this.agentRepo
-      .createQueryBuilder('a')
-      .select(['a.id'])
-      .where('a.tenant_id = :tenantId', { tenantId })
-      .andWhere('a.name = :agentName', { agentName })
-      .andWhere('a.deleted_at IS NULL')
-      .getOne();
+    const agentId = await this.resolveKeyId(tenantId, agentName);
+    return this.getKeyConsumption(tenantId, agentName, agentId, metric, periodStart, periodEnd);
+  }
 
+  /**
+   * getConsumption with the key id already resolved (null when no live key has
+   * the name): a caller that sums one key twice reads the same key both times.
+   */
+  async getKeyConsumption(
+    tenantId: string,
+    agentName: string,
+    agentId: string | null,
+    metric: 'tokens' | 'cost',
+    periodStart: string,
+    periodEnd: string,
+  ): Promise<number> {
     // A deleted key (no live row) still counts its unattributed attempts.
     const unattributed = '(at.agent_id IS NULL AND at.agent_name = :agentName)';
-    const keyFilter = agent
-      ? {
-          sql: `(at.agent_id = :agentId OR ${unattributed})`,
-          params: { agentId: agent.id, agentName },
-        }
+    const keyFilter = agentId
+      ? { sql: `(at.agent_id = :agentId OR ${unattributed})`, params: { agentId, agentName } }
       : { sql: unattributed, params: { agentName } };
     const row = await this.messageRepo
       .createQueryBuilder('at')

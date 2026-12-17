@@ -1,4 +1,5 @@
 import { LimitCheckService } from './limit-check.service';
+import { toSqlTimestamp } from '../../common/utils/postgres-sql';
 import { NotificationRulesService } from './notification-rules.service';
 import { NotificationEmailService } from './notification-email.service';
 import { EmailProviderConfigService } from './email-provider-config.service';
@@ -298,7 +299,7 @@ describe('LimitCheckService', () => {
         expect.objectContaining({
           periodStart: '2026-03-04 23:00:00',
           periodEnd: '2026-03-05 00:00:00',
-          sentAt: '2026-03-04 23:11:00',
+          sentAt: toSqlTimestamp(new Date(2026, 2, 4, 23, 11, 0)),
         }),
       );
       expect(mockSendThresholdAlert).toHaveBeenCalledWith(

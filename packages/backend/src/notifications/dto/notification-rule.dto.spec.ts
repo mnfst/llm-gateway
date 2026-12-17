@@ -197,20 +197,25 @@ describe('UpdateNotificationRuleDto', () => {
   );
 
   it.each([
-    ['UpdateNotificationRuleDto', UpdateNotificationRuleDto],
-    ['CreateNotificationRuleDto', CreateNotificationRuleDto],
-  ])('%s takes a threshold up to 1,000,000,000,000 and refuses more', async (_name, Dto) => {
-    const base = { metric_type: 'tokens', period: 'month', agent_name: 'a' };
+    ['UpdateNotificationRuleDto', UpdateNotificationRuleDto, { metric_type: 'tokens' }],
+    [
+      'CreateNotificationRuleDto',
+      CreateNotificationRuleDto,
+      { metric_type: 'tokens', period: 'month', agent_name: 'a' },
+    ],
+  ])('%s takes a threshold up to 1,000,000,000,000 and refuses more', async (_name, Dto, base) => {
+    // As the global pipe validates: an unknown field would be refused, not stripped.
+    const strict = { whitelist: true, forbidNonWhitelisted: true };
     const max = plainToInstance(Dto as typeof CreateNotificationRuleDto, {
       ...base,
       threshold: 1_000_000_000_000,
     });
-    expect(await validate(max)).toHaveLength(0);
+    expect(await validate(max, strict)).toHaveLength(0);
     const over = plainToInstance(Dto as typeof CreateNotificationRuleDto, {
       ...base,
       threshold: 1_000_000_000_001,
     });
-    const errors = await validate(over, { whitelist: true });
+    const errors = await validate(over, strict);
     expect(errors.map((error) => error.property)).toEqual(['threshold']);
     expect(errors[0].constraints).toEqual({ max: 'A limit is at most 1,000,000,000,000.' });
   });

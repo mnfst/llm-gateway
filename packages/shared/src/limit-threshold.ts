@@ -1,6 +1,7 @@
 /**
  * The largest threshold a limit takes, in tokens or in dollars. The columns
- * are numeric(20,6), so a usage of up to 10^14 still fits in a log row.
+ * are numeric(20,6), so a usage below 10^14 (100 times the largest
+ * threshold) still fits in a log row.
  */
 export const MAX_LIMIT_THRESHOLD = 1_000_000_000_000;
 

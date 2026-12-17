@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { toSqlTimestamp } from '../../common/utils/postgres-sql';
 import { NotificationCronService } from './notification-cron.service';
 import { NotificationRulesService } from './notification-rules.service';
 import { NotificationEmailService } from './notification-email.service';
@@ -258,7 +259,8 @@ describe('NotificationCronService', () => {
 
   it('reads the hour that just ended for an hourly rule, and logs when it reset', async () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
-    jest.setSystemTime(new Date(2026, 2, 4, 14, 0, 5));
+    // A late run (startup catch-up): the window still stops at the top of the hour.
+    jest.setSystemTime(new Date(2026, 2, 4, 14, 40, 5));
     const hourlyRule = { ...activeRule, id: 'rule-hour', period: 'hour' as const };
     mockGetAllActiveRules.mockResolvedValue([hourlyRule]);
     mockGetConsumption.mockResolvedValue(150000);
@@ -274,14 +276,15 @@ describe('NotificationCronService', () => {
       hourlyRule.agent_name,
       hourlyRule.metric_type,
       '2026-03-04 13:00:00',
-      '2026-03-04 14:00:05',
+      '2026-03-04 14:00:00',
     );
     expect(mockHasAlreadySent).toHaveBeenCalledWith('rule-hour', '2026-03-04 13:00:00');
     expect(mockInsertLog).toHaveBeenCalledWith(
       expect.objectContaining({
         periodStart: '2026-03-04 13:00:00',
         periodEnd: '2026-03-04 14:00:00',
-        sentAt: '2026-03-04 14:00:05',
+        // sent_at stays UTC, as every existing row stores it.
+        sentAt: toSqlTimestamp(new Date(2026, 2, 4, 14, 40, 5)),
       }),
     );
   });

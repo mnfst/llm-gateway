@@ -51,4 +51,46 @@ describe('WidenLimitAmounts1803800000000', () => {
     await expect(new WidenLimitAmounts1803800000000().up(runner)).rejects.toThrow('lock timeout');
     expect(queries.at(-1)).toBe('RESET lock_timeout');
   });
+
+  describe('down outside a transaction (migration:revert --transaction none)', () => {
+    function revertRunner(failOn?: string) {
+      const calls: string[] = [];
+      const runner = {
+        isTransactionActive: false,
+        startTransaction: jest.fn(async () => {
+          calls.push('START');
+          runner.isTransactionActive = true;
+        }),
+        commitTransaction: jest.fn(async () => {
+          calls.push('COMMIT');
+        }),
+        rollbackTransaction: jest.fn(async () => {
+          calls.push('ROLLBACK');
+        }),
+        query: async (sql: string) => {
+          calls.push(sql);
+          if (failOn && sql.includes(failOn)) throw new Error('numeric field overflow');
+        },
+      };
+      return { runner: runner as unknown as QueryRunner, calls };
+    }
+
+    it('narrows the three columns in one transaction of its own', async () => {
+      const { runner, calls } = revertRunner();
+      await new WidenLimitAmounts1803800000000().down(runner);
+      expect(calls[0]).toBe('START');
+      expect(calls[1]).toBe(`SET LOCAL lock_timeout = '5s'`);
+      expect(calls).toHaveLength(6);
+      expect(calls.at(-1)).toBe('COMMIT');
+    });
+
+    it('rolls the first narrowing back when a later column does not fit', async () => {
+      const { runner, calls } = revertRunner('"threshold_value"');
+      await expect(new WidenLimitAmounts1803800000000().down(runner)).rejects.toThrow(
+        'numeric field overflow',
+      );
+      expect(calls.at(-1)).toBe('ROLLBACK');
+      expect(calls).not.toContain('COMMIT');
+    });
+  });
 });

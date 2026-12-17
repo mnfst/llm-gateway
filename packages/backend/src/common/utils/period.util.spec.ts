@@ -114,6 +114,20 @@ describe('computePeriodBoundaries periodResetAt', () => {
     expect(reset('day')).toBe('2026-03-05 00:00:00');
   });
 
+  it('previous hour read late: ends at the top of this hour, not now', () => {
+    jest.useFakeTimers().setSystemTime(new Date(2026, 2, 4, 14, 40, 0));
+    try {
+      expect(computePeriodBoundaries('hour', 'previous')).toEqual({
+        periodStart: '2026-03-04 13:00:00',
+        periodEnd: '2026-03-04 14:00:00',
+        periodResetAt: '2026-03-04 14:00:00',
+      });
+      expect(computePeriodBoundaries('hour', 'current').periodEnd).toBe('2026-03-04 14:40:00');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('week: the next Monday at local midnight', () => {
     expect(reset('week')).toBe('2026-03-09 00:00:00');
   });

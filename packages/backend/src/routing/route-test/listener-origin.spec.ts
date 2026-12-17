@@ -21,4 +21,8 @@ describe('listenerOrigin', () => {
     expect(listenerOrigin(3001, '::1')).toBe('http://[::1]:3001');
     expect(listenerOrigin(3001, 'fd00::5')).toBe('http://[fd00::5]:3001');
   });
+
+  it('answers null for a scoped IPv6 address, which no URL can carry', () => {
+    expect(listenerOrigin(3001, 'fe80::1%eth0')).toBeNull();
+  });
 });

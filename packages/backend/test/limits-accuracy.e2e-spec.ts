@@ -72,17 +72,36 @@ async function spend(keyName: string, tokens: number, when: Date): Promise<void>
 }
 
 /**
- * A moment of the current clock hour, a minute ago when the hour is older than
- * that. Waits out the first two seconds of an hour so the check that follows
- * (whose upper bound is "now" to the second) runs after it.
+ * Waits until the test sits well inside one period: not in the 2 seconds after
+ * its start (a check's upper bound is "now" to the second), and not in the 15
+ * seconds before its end (spend dated now and the check after it must fall in
+ * the same period). Answers the start of the period the test then runs in.
  */
-async function earlierThisHour(): Promise<Date> {
-  const now = new Date();
-  if (now.getMinutes() === 0 && now.getSeconds() < 2) await delay(2_000);
-  const topOfHour = new Date();
-  topOfHour.setMinutes(0, 0, 0);
-  return new Date(Math.max(Date.now() - 60_000, topOfHour.getTime()));
+async function insidePeriod(startOf: (d: Date) => Date, next: (start: Date) => Date) {
+  const now = Date.now();
+  const sinceStart = now - startOf(new Date(now)).getTime();
+  const untilEnd = next(startOf(new Date(now))).getTime() - now;
+  if (sinceStart < 2_000) await delay(2_000 - sinceStart);
+  else if (untilEnd < 15_000) await delay(untilEnd + 2_000);
+  return startOf(new Date());
 }
+
+const hourStart = (d: Date) => {
+  const start = new Date(d);
+  start.setMinutes(0, 0, 0);
+  return start;
+};
+const nextHour = (start: Date) => new Date(start.getTime() + 3_600_000);
+const dayStart = (d: Date) => {
+  const start = new Date(d);
+  start.setHours(0, 0, 0, 0);
+  return start;
+};
+const nextDay = (start: Date) =>
+  new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
+
+/** A minute ago, or the period start when the period is younger than that. */
+const recentIn = (start: Date) => new Date(Math.max(Date.now() - 60_000, start.getTime()));
 
 async function isBlocked(keyName: string): Promise<boolean> {
   const res = await api()
@@ -98,12 +117,11 @@ describe('an hourly block limit', () => {
     await createLimit({ agent_name: 'acc-hour', threshold: 100, period: 'hour' }).expect(201);
 
     // One second before the top of this hour: the previous period.
-    const topOfHour = new Date();
-    topOfHour.setMinutes(0, 0, 0);
+    const topOfHour = await insidePeriod(hourStart, nextHour);
     await spend('acc-hour', 500, new Date(topOfHour.getTime() - 1_000));
     expect(await isBlocked('acc-hour')).toBe(false);
 
-    await spend('acc-hour', 500, await earlierThisHour());
+    await spend('acc-hour', 500, recentIn(topOfHour));
     expect(await isBlocked('acc-hour')).toBe(true);
   });
 });
@@ -117,11 +135,8 @@ describe('a block log', () => {
       period: 'day',
     }).expect(201);
 
-    const midnight = new Date();
-    midnight.setHours(0, 0, 0, 0);
-    const when = new Date(Math.max(Date.now() - 60_000, midnight.getTime()));
-    if (when.getTime() === midnight.getTime()) await delay(2_000);
-    await spend('acc-day', 1_500_000_000, when);
+    const midnight = await insidePeriod(dayStart, nextDay);
+    await spend('acc-day', 1_500_000_000, recentIn(midnight));
     expect(await isBlocked('acc-day')).toBe(true);
 
     let logs: Array<{ period_start: Date; period_end: Date; actual_value: string }> = [];
@@ -132,8 +147,7 @@ describe('a block log', () => {
       );
       if (logs.length === 0) await delay(50);
     }
-    const nextMidnight = new Date(midnight);
-    nextMidnight.setDate(midnight.getDate() + 1);
+    const nextMidnight = nextDay(midnight);
     expect(toLocalSqlTimestamp(logs[0].period_start)).toBe(toLocalSqlTimestamp(midnight));
     expect(toLocalSqlTimestamp(logs[0].period_end)).toBe(toLocalSqlTimestamp(nextMidnight));
     expect(Number(logs[0].actual_value)).toBe(1_500_000_000);

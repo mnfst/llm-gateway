@@ -12,7 +12,7 @@ import { NotificationRule } from '../../entities/notification-rule.entity';
 import { NotificationLog } from '../../entities/notification-log.entity';
 import { Agent } from '../../entities/agent.entity';
 import { CreateNotificationRuleDto, UpdateNotificationRuleDto } from '../dto/notification-rule.dto';
-import { toLocalSqlTimestamp } from '../../common/utils/postgres-sql';
+import { toSqlTimestamp } from '../../common/utils/postgres-sql';
 import { LimitConsumptionQueries } from './limit-consumption-queries';
 
 export interface NotificationRuleWithTriggerCount extends NotificationRule {
@@ -142,7 +142,7 @@ export class NotificationRulesService {
     assertThresholdFitsMetric(dto.metric_type, dto.threshold);
     if (!tenantId) throw new NotFoundException('Tenant not found');
     const id = uuid();
-    const now = toLocalSqlTimestamp();
+    const now = toSqlTimestamp();
 
     const rule: Partial<NotificationRule> = {
       id,
@@ -198,7 +198,7 @@ export class NotificationRulesService {
       return this.getRule(ruleId);
     }
 
-    patch.updated_at = toLocalSqlTimestamp();
+    patch.updated_at = toSqlTimestamp();
     await this.ruleRepo.update({ id: ruleId }, patch);
     return this.getRule(ruleId);
   }

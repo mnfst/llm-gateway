@@ -228,9 +228,13 @@ export class RouteTestService {
   }
 
   private ownOrigin(): string {
-    return listenerOrigin(
-      this.config.get<number>('app.port', 3001),
-      this.config.get<string>('app.bindAddress'),
-    );
+    const bindAddress = this.config.get<string>('app.bindAddress');
+    const origin = listenerOrigin(this.config.get<number>('app.port', 3001), bindAddress);
+    if (!origin) {
+      throw new RouteTestRefusal(
+        `The test request cannot reach a gateway bound to the scoped address ${bindAddress}. Bind it to an address without a zone (%) to use it.`,
+      );
+    }
+    return origin;
   }
 }

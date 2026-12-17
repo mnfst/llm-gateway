@@ -79,6 +79,19 @@ describe('RouteTestService', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('http://127.0.0.1:3001/v1/chat/completions');
   });
 
+  it('refuses, without a request, on a gateway bound to a scoped IPv6 address', async () => {
+    const fetchMock = jest.fn();
+    global.fetch = fetchMock;
+    const onScoped = new RouteTestService(
+      { getKeyForAgent } as unknown as ApiKeyGeneratorService,
+      configWith({ port: 3001, bindAddress: 'fe80::1%eth0' }),
+    );
+
+    await expect(onScoped.run('tenant-1', key, {})).rejects.toThrow(RouteTestRefusal);
+    await expect(onScoped.run('tenant-1', key, {})).rejects.toThrow('fe80::1%eth0');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("uses the surface of the key's tool and an explicit origin", async () => {
     const fetchMock = jest
       .fn()
