@@ -986,7 +986,7 @@ describe('ProviderController', () => {
 
     it('should throw NotFoundException when agent is not found', async () => {
       mockResolveAgent.resolve.mockRejectedValue(
-        new NotFoundException('Agent "nonexistent" not found'),
+        new NotFoundException('Key "nonexistent" not found'),
       );
 
       await expect(
@@ -1043,7 +1043,7 @@ describe('ProviderController', () => {
 
     it('should propagate NotFoundException through removeProvider', async () => {
       mockResolveAgent.resolve.mockRejectedValue(
-        new NotFoundException('Agent "missing-agent" not found'),
+        new NotFoundException('Key "missing-agent" not found'),
       );
 
       await expect(

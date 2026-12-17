@@ -12,6 +12,7 @@ import { ProviderService } from '../../routing/routing-core/provider.service';
 
 describe('AgentLifecycleService', () => {
   const mockTenantTagsUpsert = jest.fn().mockResolvedValue(undefined);
+  const mockForgetUnused = jest.fn().mockResolvedValue(undefined);
   let service: AgentLifecycleService;
   let mockAgentGetOne: jest.Mock;
   let mockTransaction: jest.Mock;
@@ -65,7 +66,7 @@ describe('AgentLifecycleService', () => {
         },
         {
           provide: TenantTagsService,
-          useValue: { upsert: mockTenantTagsUpsert },
+          useValue: { upsert: mockTenantTagsUpsert, forgetUnusedAfterWrite: mockForgetUnused },
         },
         {
           provide: AgentKeyAuthGuard,
@@ -137,6 +138,7 @@ describe('AgentLifecycleService', () => {
 
     beforeEach(() => {
       mockTenantTagsUpsert.mockClear();
+      mockForgetUnused.mockClear();
       updateQb = {
         update: jest.fn().mockReturnThis(),
         set: jest.fn().mockReturnThis(),
@@ -171,7 +173,7 @@ describe('AgentLifecycleService', () => {
       const saved = await service.updateKey('tenant-1', 'bot-1', {
         tags: { team: ' data ', project: 'demo' },
       });
-      expect(saved).toEqual({ tags: { team: 'data', project: 'demo' } });
+      expect(saved).toEqual({ tags: { team: 'data', project: 'demo' }, tagsChanged: true });
       expect(lockQb.setLock).toHaveBeenCalledWith('pessimistic_write');
       expect(mockTransaction).toHaveBeenCalledTimes(1);
       expect(updateQb.set).toHaveBeenCalledWith({ tags: { team: 'data', project: 'demo' } });
@@ -201,7 +203,7 @@ describe('AgentLifecycleService', () => {
         tags: { team: 'data' },
       });
       // The platform is a column of its own: it never writes a tag.
-      expect(saved).toEqual({ tags: { team: 'data' } });
+      expect(saved).toEqual({ tags: { team: 'data' }, tagsChanged: true });
       expect(mockTransaction).toHaveBeenCalledTimes(1);
       expect(updateQb.set).toHaveBeenCalledWith({ name: 'bot-2', display_name: 'Bot 2' });
       expect(updateQb.set).toHaveBeenCalledWith({ agent_name: 'bot-2' });
@@ -237,9 +239,10 @@ describe('AgentLifecycleService', () => {
     it('changes the platform alone without touching the tags', async () => {
       lockGetOne.mockResolvedValueOnce(agent);
       const saved = await service.updateKey('tenant-1', 'bot-1', { agent_platform: 'hermes' });
-      expect(saved).toEqual({ tags: { team: 'growth' } });
+      expect(saved).toEqual({ tags: { team: 'growth' }, tagsChanged: false });
       expect(updateQb.set).toHaveBeenCalledWith({ agent_platform: 'hermes' });
       expect(mockTenantTagsUpsert).not.toHaveBeenCalled();
+      expect(mockForgetUnused).toHaveBeenCalledWith('tenant-1', []);
     });
 
     it('refuses a rename onto a taken name inside the transaction', async () => {
@@ -286,9 +289,66 @@ describe('AgentLifecycleService', () => {
       lockGetOne.mockResolvedValueOnce(agent);
       await expect(service.updateKey('tenant-1', 'bot-1', {})).resolves.toEqual({
         tags: agent.tags,
+        tagsChanged: false,
       });
       lockGetOne.mockResolvedValueOnce({ ...agent, tags: null });
-      await expect(service.updateKey('tenant-1', 'bot-1', {})).resolves.toEqual({ tags: {} });
+      await expect(service.updateKey('tenant-1', 'bot-1', {})).resolves.toEqual({
+        tags: {},
+        tagsChanged: false,
+      });
+      expect(updateQb.execute).not.toHaveBeenCalled();
+    });
+
+    it('adds and removes tags on the locked map, and remembers only the pairs set', async () => {
+      lockGetOne.mockResolvedValueOnce({ ...agent, tags: { team: 'growth', env: 'prod' } });
+      const saved = await service.updateKey('tenant-1', 'bot-1', {
+        setTags: { project: ' web ', env: 'prod' },
+        unsetTags: ['team'],
+      });
+      expect(saved).toEqual({ tags: { env: 'prod', project: 'web' }, tagsChanged: true });
+      expect(updateQb.set).toHaveBeenCalledWith({ tags: { env: 'prod', project: 'web' } });
+      expect(mockTenantTagsUpsert).toHaveBeenCalledWith(
+        'tenant-1',
+        { project: 'web', env: 'prod' },
+        manager,
+      );
+      expect(mockForgetUnused).toHaveBeenCalledWith('tenant-1', [['team', 'growth']]);
+    });
+
+    it('forgets the replaced pairs only after the transaction committed', async () => {
+      lockGetOne.mockResolvedValueOnce(agent);
+      let inTransaction = false;
+      mockTransaction.mockImplementationOnce(async (cb: (m: unknown) => unknown) => {
+        inTransaction = true;
+        try {
+          return await cb(manager);
+        } finally {
+          inTransaction = false;
+        }
+      });
+      mockForgetUnused.mockImplementationOnce(async () => {
+        expect(inTransaction).toBe(false);
+        expect(updateQb.execute).toHaveBeenCalled();
+      });
+      await service.updateKey('tenant-1', 'bot-1', { tags: { team: 'data' } });
+      expect(mockForgetUnused).toHaveBeenCalledWith('tenant-1', [['team', 'growth']]);
+    });
+
+    it('answers tagsChanged false when set_tags leaves the map as it was', async () => {
+      lockGetOne.mockResolvedValueOnce(agent);
+      await expect(
+        service.updateKey('tenant-1', 'bot-1', { setTags: { team: 'growth' } }),
+      ).resolves.toEqual({ tags: { team: 'growth' }, tagsChanged: false });
+    });
+
+    it('refuses set_tags that would take the key past the ceiling, writing nothing', async () => {
+      const full = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`n${i}`, 'v']));
+      lockGetOne.mockResolvedValueOnce({ ...agent, tags: full });
+      await expect(
+        service.updateKey('tenant-1', 'bot-1', { setTags: { extra: 'v' } }),
+      ).rejects.toThrow(
+        new BadRequestException('Key "bot-1" would hold 101 tags. A key holds at most 100.'),
+      );
       expect(updateQb.execute).not.toHaveBeenCalled();
     });
   });
@@ -369,64 +429,118 @@ describe('AgentLifecycleService', () => {
   });
 
   describe('deleteAgent', () => {
-    it('soft-deletes the agent, disables its API keys, and invalidates caches', async () => {
-      mockAgentGetOne.mockResolvedValueOnce({
-        id: 'agent-id-1',
-        name: 'my-agent',
-        tenant_id: 'tenant-1',
-      });
+    let lockQb: Record<string, jest.Mock>;
+    let updateQb: Record<string, jest.Mock>;
+    let execute: jest.Mock;
 
-      const mockExecute = jest.fn().mockResolvedValue({});
-      const mockManagerQb = {
+    /** The delete transaction: the key is locked through getRepository, then updated. */
+    function deleteTransaction(locked: Record<string, unknown> | null) {
+      execute = jest.fn().mockResolvedValue({});
+      lockQb = {
+        setLock: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue(locked),
+      };
+      updateQb = {
         update: jest.fn().mockReturnThis(),
         set: jest.fn().mockReturnThis(),
         where: jest.fn().mockReturnThis(),
-        execute: mockExecute,
+        execute,
       };
-      mockTransaction.mockImplementation(async (cb: (...args: unknown[]) => unknown) => {
-        const manager = { createQueryBuilder: jest.fn().mockReturnValue(mockManagerQb) };
-        return cb(manager);
-      });
+      mockTransaction.mockImplementation(async (cb: (...args: unknown[]) => unknown) =>
+        cb({
+          getRepository: () => ({ createQueryBuilder: () => lockQb }),
+          createQueryBuilder: () => updateQb,
+        }),
+      );
+    }
 
-      await service.deleteAgent('test-user', 'my-agent');
+    beforeEach(() => mockForgetUnused.mockClear());
+
+    it('locks the key, soft-deletes it, disables its API keys, and invalidates caches', async () => {
+      deleteTransaction({ id: 'agent-id-1', name: 'my-agent', tenant_id: 'tenant-1' });
+
+      await service.deleteAgent('tenant-1', 'my-agent');
 
       expect(mockTransaction).toHaveBeenCalledTimes(1);
-      const updateCalls = mockManagerQb.update.mock.calls.map((c: unknown[]) => c[0]);
+      expect(lockQb.setLock).toHaveBeenCalledWith('pessimistic_write');
+      expect(lockQb.andWhere).toHaveBeenCalledWith('a.is_playground = false');
+      const updateCalls = updateQb.update.mock.calls.map((c: unknown[]) => c[0]);
       expect(updateCalls).toEqual(['agents', 'agent_api_keys']);
 
-      const agentSet = mockManagerQb.set.mock.calls[0][0] as Record<string, unknown>;
+      const agentSet = updateQb.set.mock.calls[0][0] as Record<string, unknown>;
       expect(agentSet['is_active']).toBe(false);
-      expect(typeof agentSet['deleted_at']).toBe('function');
       expect((agentSet['deleted_at'] as () => string)()).toBe('NOW()');
-
-      const keySet = mockManagerQb.set.mock.calls[1][0];
-      expect(keySet).toEqual({ is_active: false });
+      expect(updateQb.set.mock.calls[1][0]).toEqual({ is_active: false });
+      expect(updateQb.where).toHaveBeenCalledWith('agent_id = :id', { id: 'agent-id-1' });
 
       expect(mockRoutingInvalidate).toHaveBeenCalledWith('agent-id-1');
       expect(mockOtlpClearCache).toHaveBeenCalledTimes(1);
+      expect(mockForgetUnused).toHaveBeenCalledWith('tenant-1', []);
     });
 
-    it('throws NotFoundException and skips cache invalidation when agent missing', async () => {
-      mockAgentGetOne.mockResolvedValueOnce(null);
+    it('forgets the tags the locked row had, after the delete committed', async () => {
+      deleteTransaction({
+        id: 'agent-id-1',
+        name: 'my-agent',
+        tenant_id: 'tenant-1',
+        tags: { team: 'growth' },
+      });
+      let inTransaction = false;
+      mockTransaction.mockImplementationOnce(async (cb: (...args: unknown[]) => unknown) => {
+        inTransaction = true;
+        try {
+          return await cb({
+            getRepository: () => ({ createQueryBuilder: () => lockQb }),
+            createQueryBuilder: () => updateQb,
+          });
+        } finally {
+          inTransaction = false;
+        }
+      });
+      mockForgetUnused.mockImplementationOnce(async () => {
+        expect(inTransaction).toBe(false);
+        expect(execute).toHaveBeenCalledTimes(2);
+      });
+      await service.deleteAgent('tenant-1', 'my-agent');
+      expect(mockForgetUnused).toHaveBeenCalledWith('tenant-1', [['team', 'growth']]);
+    });
 
-      await expect(service.deleteAgent('test-user', 'nonexistent')).rejects.toThrow(
+    it('throws NotFoundException and skips cache invalidation when the key is missing', async () => {
+      deleteTransaction(null);
+
+      await expect(service.deleteAgent('tenant-1', 'nonexistent')).rejects.toThrow(
         NotFoundException,
       );
-      expect(mockTransaction).not.toHaveBeenCalled();
+      expect(execute).not.toHaveBeenCalled();
       expect(mockRoutingInvalidate).not.toHaveBeenCalled();
       expect(mockOtlpClearCache).not.toHaveBeenCalled();
+      expect(mockForgetUnused).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException without a transaction when there is no tenant', async () => {
+      await expect(service.deleteAgent(null, 'my-agent')).rejects.toThrow(NotFoundException);
+      expect(mockTransaction).not.toHaveBeenCalled();
     });
   });
 
   describe('playground agent protection', () => {
-    it('cannot delete a playground agent — findAgentByUser excludes is_playground=true rows', async () => {
-      // Simulate the playground agent being invisible to the resolver (returns null).
-      mockAgentGetOne.mockResolvedValueOnce(null);
+    it('cannot delete a playground agent: the lock excludes is_playground=true rows', async () => {
+      const lock = {
+        setLock: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue(null),
+      };
+      mockTransaction.mockImplementation(async (cb: (...args: unknown[]) => unknown) =>
+        cb({ getRepository: () => ({ createQueryBuilder: () => lock }) }),
+      );
 
-      await expect(service.deleteAgent('test-user', 'playground')).rejects.toThrow(
+      await expect(service.deleteAgent('tenant-1', 'playground')).rejects.toThrow(
         NotFoundException,
       );
-      expect(mockTransaction).not.toHaveBeenCalled();
+      expect(lock.andWhere).toHaveBeenCalledWith('a.is_playground = false');
     });
 
     it('applies is_playground = false filter in findAgentByUser', async () => {

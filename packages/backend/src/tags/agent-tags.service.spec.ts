@@ -39,7 +39,10 @@ function setup(agents: AgentRow[]) {
     }),
   };
   const dataSource = { transaction: jest.fn(async (cb: (m: unknown) => unknown) => cb(manager)) };
-  const tenantTags = { upsert: jest.fn().mockResolvedValue(undefined) };
+  const tenantTags = {
+    upsert: jest.fn().mockResolvedValue(undefined),
+    forgetUnusedAfterWrite: jest.fn().mockResolvedValue(undefined),
+  };
   const service = new AgentTagsService(dataSource as never, tenantTags as never);
   return { service, selectQb, updates, tenantTags, manager, dataSource };
 }
@@ -74,6 +77,37 @@ describe('AgentTagsService.bulkUpdate', () => {
     ).resolves.toEqual({ updated: 1, changed: 1 });
     expect((updates[0]!.set as { tags: unknown }).tags).toEqual({});
     expect(tenantTags.upsert).not.toHaveBeenCalled();
+  });
+
+  it('forgets the dropped pairs after the transaction, never inside it', async () => {
+    const { service, tenantTags, dataSource } = setup([
+      { id: 'a', name: 'bulk-a', tags: { team: 'x', project: 'old' } },
+      { id: 'b', name: 'bulk-b', tags: { team: 'y' } },
+    ]);
+    let inTransaction = false;
+    const runTransaction = dataSource.transaction.getMockImplementation()!;
+    dataSource.transaction.mockImplementation(async (cb: (m: unknown) => unknown) => {
+      inTransaction = true;
+      try {
+        return await runTransaction(cb);
+      } finally {
+        inTransaction = false;
+      }
+    });
+    tenantTags.forgetUnusedAfterWrite.mockImplementation(async () => {
+      expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+      expect(inTransaction).toBe(false);
+    });
+    await service.bulkUpdate('t1', {
+      agents: ['bulk-a', 'bulk-b'],
+      set: { project: 'new' },
+      unset: ['team'],
+    });
+    expect(tenantTags.forgetUnusedAfterWrite).toHaveBeenCalledWith('t1', [
+      ['team', 'x'],
+      ['project', 'old'],
+      ['team', 'y'],
+    ]);
   });
 
   it('writes no row for a key whose tags stay the same', async () => {

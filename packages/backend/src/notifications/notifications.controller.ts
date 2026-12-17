@@ -10,6 +10,7 @@ import {
   Body,
   Logger,
 } from '@nestjs/common';
+import { normalizeTagValue } from 'manifest-shared';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
 import {
   NotificationRulesService,
@@ -165,8 +166,9 @@ function readTargetQuery(
 ): RuleTargetFilter {
   const agentName = singleParam('agent_name', rawAgentName);
   const tagName = singleParam('tag_name', rawTagName);
-  // Stored tag values are trimmed (createRule trims before it saves).
-  const tagValue = singleParam('tag_value', rawTagValue)?.trim();
+  // Stored tag values are normalized (createRule normalizes before it saves).
+  const rawValue = singleParam('tag_value', rawTagValue);
+  const tagValue = rawValue === undefined ? undefined : normalizeTagValue(rawValue);
   const hasTag = tagName !== undefined || tagValue !== undefined;
   if (agentName !== undefined && hasTag) {
     throw new BadRequestException('Send agent_name, or tag_name with tag_value, not both.');

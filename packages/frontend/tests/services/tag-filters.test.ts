@@ -206,9 +206,7 @@ describe('tag-filters', () => {
       });
     });
 
-    it('sends a value of "." or ".." to the Requests log: no path can hold it', () => {
-      expect(tagPagePath('odd', '.')).toBe('/messages?tag.odd=.');
-      expect(tagPagePath('odd', '..')).toBe('/messages?tag.odd=..');
+    it('keeps a value made of dots in the path', () => {
       expect(tagPagePath('odd', '...')).toBe('/tags/odd/...');
     });
 

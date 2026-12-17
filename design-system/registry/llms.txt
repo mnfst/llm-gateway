@@ -96,7 +96,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (333 BEM blocks, 1773 classes)
+## Blocks (332 BEM blocks, 1767 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -237,7 +237,6 @@ integration-grid (wizard.css): integration-grid
 integration-panel (wizard.css): integration-panel__desc integration-panel__header integration-panel__tabs
 json-block (request-drawer.css): json-block json-block__size-notice
 json-block-wrap (request-drawer.css): json-block-wrap
-key-restriction (limits.css): key-restriction__actions key-restriction__desc key-restriction__empty key-restriction__error key-restriction__row key-restriction__rows
 key-tag-limits (limits.css): key-tag-limits__desc
 language-json (request-drawer.css): language-json
 limit-action (limits.css): limit-action limit-action__hint limit-action__option limit-action__option--active limit-action__options limit-action__title

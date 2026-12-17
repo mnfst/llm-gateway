@@ -1,4 +1,4 @@
-import { formatTag, TAG_FILTER_PARAM_PREFIX } from 'manifest-shared';
+import { formatTag } from 'manifest-shared';
 import type { NotificationRule } from '../entities/notification-rule.entity';
 import type { NotificationRulesService } from './services/notification-rules.service';
 
@@ -35,11 +35,16 @@ export function limitTargetKey(target: LimitTarget): string {
     : `tag:${target.tagName}=${target.tagValue}`;
 }
 
+/** The tag pair a rule targets, as a list for TenantTagsService: empty for a key rule. */
+export function limitTagPairs(
+  rule: Pick<NotificationRule, 'target_type' | 'tag_name' | 'tag_value'>,
+): Array<[string, string]> {
+  return rule.target_type === 'tag' ? [[rule.tag_name!, rule.tag_value!]] : [];
+}
+
 /**
  * The dashboard page of a target: the key (with an optional tab), or the tag
- * page. A value that is exactly "." or ".." cannot be a path segment, so it
- * opens the Requests log filtered on the pair instead, as the dashboard does
- * (S5-D2).
+ * page. A tag value is never "." or "..", so it is always a path segment.
  */
 export function limitTargetUrl(
   baseUrl: string,
@@ -51,10 +56,6 @@ export function limitTargetUrl(
     return `${baseUrl}/keys/${encodeURIComponent(target.agentName)}${suffix}`;
   }
   const { tagName, tagValue } = target;
-  if (tagValue === '.' || tagValue === '..') {
-    const query = new URLSearchParams({ [`${TAG_FILTER_PARAM_PREFIX}${tagName}`]: tagValue });
-    return `${baseUrl}/messages?${query.toString()}`;
-  }
   return `${baseUrl}/tags/${encodeURIComponent(tagName)}/${encodeURIComponent(tagValue)}`;
 }
 

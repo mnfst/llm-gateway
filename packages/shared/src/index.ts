@@ -240,6 +240,7 @@ export {
   validateTags,
   trimTagValues,
   trimTagFilters,
+  normalizeTagValue,
   formatTag,
 } from './tags';
 export type { Tags, TagFilters } from './tags';

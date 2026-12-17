@@ -19,7 +19,8 @@ const OPERATOR: McpOperator = {
 function makeDeps() {
   return {
     lifecycle: {
-      updateKey: jest.fn().mockResolvedValue({ tags: { team: 'growth' } }),
+      findAgentInfo: jest.fn().mockResolvedValue({ agent_name: 'demo', tags: {} }),
+      updateKey: jest.fn().mockResolvedValue({ tags: { team: 'growth' }, tagsChanged: true }),
     },
     apiKeys: {
       onboardAgent: jest.fn().mockResolvedValue({

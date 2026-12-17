@@ -94,6 +94,29 @@ const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
  * PostgreSQL's jsonb refuses it, so it must fail validation rather than the write.
  */
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+/**
+ * A character that prints as nothing, or as a line break: the format
+ * characters (Unicode category Cf: zero-width space, zero-width joiner, bidi
+ * overrides, the BOM), the Hangul fillers (category Lo, but blank), and the
+ * line and paragraph separators. Two values that differ only by one would
+ * print alike and split spend. Refusing the zero-width joiner also refuses an
+ * emoji built with it (a family emoji); that is accepted. The zero-width
+ * non-joiner (U+200C) is allowed on purpose: Persian and several Indic
+ * scripts need it to spell words correctly.
+ */
+const INVISIBLE_CHARACTER = /(?!\u200c)[\p{Cf}\u115f\u1160\u2028\u2029\u3164\uffa0]/u;
+/** Any space character (Unicode category Zs), folded to a plain space. */
+const SPACE_CHARACTER = /\p{Zs}/gu;
+
+/**
+ * The one spelling a tag value is stored, filtered and compared in: Unicode
+ * NFC (so a precomposed "é" and "e" + combining accent are the same value),
+ * every space character (no-break space included) folded to a plain space,
+ * then trimmed.
+ */
+export function normalizeTagValue(value: string): string {
+  return value.normalize('NFC').replace(SPACE_CHARACTER, ' ').trim();
+}
 
 function toSentence(clause: string): string {
   return `${clause.charAt(0).toUpperCase()}${clause.slice(1)}.`;
@@ -125,13 +148,17 @@ function tagValueClause(value: unknown, name?: string): string | null {
   // so "\nfoo" would otherwise pass and be stored with its newline.
   if (CONTROL_CHARACTER.test(value)) return `${subject} contains a control character`;
   if (LONE_SURROGATE.test(value)) return `${subject} contains an invalid character`;
-  const trimmed = value.trim();
-  if (trimmed.length === 0) return `${subject} is empty`;
-  if (trimmed.length > TAG_VALUE_MAX_LENGTH) {
+  if (INVISIBLE_CHARACTER.test(value)) return `${subject} contains an invisible character`;
+  const normalized = normalizeTagValue(value);
+  if (normalized.length === 0) return `${subject} is empty`;
+  if (normalized.length > TAG_VALUE_MAX_LENGTH) {
     return `${subject} is longer than ${TAG_VALUE_MAX_LENGTH} characters`;
   }
-  if (trimmed.includes(',')) return `${subject} contains a comma`;
-  if (trimmed.includes('=')) return `${subject} contains an equals sign`;
+  // "." and ".." cannot be a URL path segment: a tag page or a limit on such
+  // a value could never be reached.
+  if (normalized === '.' || normalized === '..') return `${subject} cannot be "." or ".."`;
+  if (normalized.includes(',')) return `${subject} contains a comma`;
+  if (normalized.includes('=')) return `${subject} contains an equals sign`;
   return null;
 }
 
@@ -172,8 +199,8 @@ export function validateTags(tags: unknown, max: number = MAX_TAGS_PER_KEY): str
 
 /**
  * Null when `filters` is a valid analytics tag filter of at most `max` names,
- * or a sentence that names the first problem. Values are compared trimmed, as
- * they are stored: pass the filter through {@link trimTagFilters} before use.
+ * or a sentence that names the first problem. Values are compared normalized,
+ * as they are stored: pass the filter through {@link trimTagFilters} before use.
  */
 export function validateTagFilters(filters: unknown, max: number = MAX_TAG_FILTERS): string | null {
   if (!isPlainObject(filters)) return 'Tag filters must be an object of name: value pairs.';
@@ -201,7 +228,7 @@ export function validateTagFilters(filters: unknown, max: number = MAX_TAG_FILTE
       const valueClause = tagValueClause(value, name);
       if (valueClause) return toSentence(valueClause);
     }
-    if (new Set(values.map((value) => (value as string).trim())).size !== values.length) {
+    if (new Set(values.map((value) => normalizeTagValue(value as string))).size !== values.length) {
       return `The filter on "${name}" lists the same value twice.`;
     }
   }
@@ -226,17 +253,22 @@ function platformFilterError(raw: unknown): string | null {
   return null;
 }
 
-/** Trims every value. Names are left as they are: validation refuses bad ones. */
+/**
+ * Every value in its stored spelling ({@link normalizeTagValue}). Names are
+ * left as they are: validation refuses bad ones.
+ */
 export function trimTagValues(tags: Tags): Tags {
-  return Object.fromEntries(Object.entries(tags).map(([name, value]) => [name, value.trim()]));
+  return Object.fromEntries(
+    Object.entries(tags).map(([name, value]) => [name, normalizeTagValue(value)]),
+  );
 }
 
-/** A tag filter with every value trimmed, the form tags are stored in. */
+/** A tag filter with every value normalized, the form tags are stored in. */
 export function trimTagFilters(filters: TagFilters): TagFilters {
   return Object.fromEntries(
     Object.entries(filters).map(([name, value]) => [
       name,
-      typeof value === 'string' ? value.trim() : value.map((one) => one.trim()),
+      typeof value === 'string' ? normalizeTagValue(value) : value.map(normalizeTagValue),
     ]),
   );
 }
