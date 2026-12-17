@@ -466,9 +466,9 @@ describe('TimeseriesQueriesService', () => {
             agent ? selectedAgent('t1', agent) : undefined,
           ),
       ],
-    ])('%s excludes direct when agent-scoped and keeps it globally', async (_name, call) => {
+    ])('%s keeps direct on a key and globally', async (_name, call) => {
       await call('bot-1');
-      expect(clauses()).toContain(EXCLUDE_DIRECT_ATTEMPTS_PREDICATE);
+      expect(clauses()).not.toContain(EXCLUDE_DIRECT_ATTEMPTS_PREDICATE);
 
       mockTurnQb.andWhere.mockClear();
       await call(undefined);
