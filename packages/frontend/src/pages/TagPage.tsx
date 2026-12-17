@@ -12,13 +12,13 @@ import { type MessageRow } from '../components/message-table-types.js';
 import {
   InvalidTag,
   PRO_RANGES,
-  RANGE_OPTIONS,
   RECENT_COLUMNS,
   TAG_PAGE_RANGE_STORAGE_KEY,
   TagNotFound,
   TagPageKeys,
   errorMessage,
   loadRange,
+  rangeOptionsFor,
   type OverviewSummary,
   type UsageSeries,
 } from '../components/TagPageParts.jsx';
@@ -77,20 +77,7 @@ const TagPage: Component = () => {
       /* storage blocked: keep the choice for this page only */
     }
   };
-  const rangeOptions = () =>
-    RANGE_OPTIONS.map((option) =>
-      isProRangeLocked(option.value)
-        ? {
-            ...option,
-            disabled: true,
-            badge: (
-              <span class="pro-range-badge" aria-label="Pro plan required">
-                PRO
-              </span>
-            ),
-          }
-        : option,
-    );
+  const rangeOptions = () => rangeOptionsFor(isProRangeLocked);
 
   // S4's tag filter guard (LEAD-D15): no call goes out while the pair is
   // invalid, and a 400 answer shows its sentence in place of the data.
@@ -119,11 +106,15 @@ const TagPage: Component = () => {
   // The analytics load once the pair exists, and refresh with the range.
   const scope = () =>
     exists() ? { range: effectiveRange(), pair: tagPair()!, _ping: analyticsPing() } : false;
+  // Tagged with its range and pair: while a new range loads, the chart card
+  // shows its skeleton, not the previous range's numbers.
+  const scopeKey = (range: string, pair: { name: string; value: string } | null) =>
+    `${range}|${pair?.name}=${pair?.value}`;
   const [overview] = createResource(
-    ...guard.args(
-      scope,
-      (p) => getOverview(p.range, undefined, true, tagFilters()) as Promise<OverviewSummary>,
-    ),
+    ...guard.args(scope, async (p) => ({
+      key: scopeKey(p.range, p.pair),
+      summary: (await getOverview(p.range, undefined, true, tagFilters())) as OverviewSummary,
+    })),
   );
   const [usage] = createResource(
     ...guard.args(
@@ -143,7 +134,10 @@ const TagPage: Component = () => {
     ),
   );
 
-  const overviewData = () => (overview.error ? undefined : overview.latest);
+  const overviewData = () => {
+    const loaded = overview.error ? undefined : overview.latest;
+    return loaded?.key === scopeKey(effectiveRange(), tagPair()) ? loaded.summary : undefined;
+  };
   const usageData = () => (usage.error ? undefined : usage.latest);
   const recentData = () => (recent.error ? undefined : recent.latest);
 

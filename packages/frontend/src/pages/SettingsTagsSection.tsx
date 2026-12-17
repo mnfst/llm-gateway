@@ -52,7 +52,10 @@ const SettingsTagsSection: Component<Props> = (props) => {
   });
 
   const changed = () => !sameTags(state().tags, baseline());
-  createEffect(() => props.onDirtyChange?.(changed()));
+  // Unsaved edits: changed tags, or a row not complete or valid yet (it is
+  // left out of the tags). Only while this key's editor is on screen.
+  const dirty = () => props.loaded() && (changed() || !state().valid);
+  createEffect(() => props.onDirtyChange?.(dirty()));
   const canSave = () => props.loaded() && changed() && state().valid && !saving();
 
   const handleSave = async () => {
@@ -107,7 +110,7 @@ const SettingsTagsSection: Component<Props> = (props) => {
           </Show>
         </div>
         <div class="settings-card__footer" style="gap: var(--gap-sm);">
-          <Show when={props.loaded() && changed() && !saving()}>
+          <Show when={dirty() && !saving()}>
             {/* A new editor object remounts the rows from the saved tags. */}
             <button
               class="btn btn--ghost btn--sm"

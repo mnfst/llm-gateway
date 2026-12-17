@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent } from '@solidjs/testing-library';
+import { render, fireEvent, waitFor } from '@solidjs/testing-library';
 import { createSignal, Show, type JSX } from 'solid-js';
 
 vi.mock('@solidjs/router', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('../../src/services/api.js', () => ({
-  bulkUpdateTags: vi.fn(),
+  bulkUpdateTags: vi.fn().mockResolvedValue({ updated: 1, changed: 1 }),
   createAgent: vi.fn(),
   getAgents: vi.fn().mockResolvedValue({ agents: [] }),
   getTags: vi.fn().mockResolvedValue([]),
@@ -100,6 +100,38 @@ describe('dialog focus: in on open, Escape closes, back to the opener', () => {
     ));
     expect(document.activeElement?.id).toBe('limit-metric-select');
     expectFocusCycle(opener, isOpen);
+  });
+
+  it('sends focus to the main content when a done bulk change removes its opener', async () => {
+    const [open, setOpen] = createSignal(false);
+    const [selected, setSelected] = createSignal(true);
+    render(() => (
+      <>
+        <main id="main-content">Keys</main>
+        <Show when={selected()}>
+          <button data-testid="opener" onClick={() => setOpen(true)}>
+            Remove tag
+          </button>
+        </Show>
+        <Show when={open()}>
+          <BulkTagsModal
+            mode="remove"
+            agents={['a']}
+            onClose={() => setOpen(false)}
+            onDone={() => {
+              setOpen(false);
+              setSelected(false);
+            }}
+          />
+        </Show>
+      </>
+    ));
+    const opener = document.querySelector('[data-testid="opener"]') as HTMLButtonElement;
+    opener.focus();
+    fireEvent.click(opener);
+    fireEvent.input(document.activeElement!, { target: { value: 'team' } });
+    fireEvent.click(dialog()!.querySelector('.btn--primary')!);
+    await waitFor(() => expect(document.activeElement?.id).toBe('main-content'));
   });
 
   it('keeps Tab inside the bulk dialog', () => {

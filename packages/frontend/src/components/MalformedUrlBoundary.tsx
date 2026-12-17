@@ -17,14 +17,14 @@ function isMalformed(pathname: string): boolean {
  * (a URIError, then errors from the links' broken state), which left the app
  * blank. On such a path this boundary shows the 404 page instead, with a
  * plain link home since router links cannot render there. Any error on a
- * well-formed path is not ours to handle and goes on up.
+ * well-formed path, a URIError included, is a page bug: it goes on up.
  */
 const MalformedUrlBoundary: ParentComponent = (props) => {
   const location = useLocation();
   return (
     <ErrorBoundary
       fallback={(error: unknown) => {
-        if (!(error instanceof URIError) && !isMalformed(location.pathname)) throw error;
+        if (!isMalformed(location.pathname)) throw error;
         return <NotFound plainLink />;
       }}
     >

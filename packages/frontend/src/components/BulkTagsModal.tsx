@@ -78,12 +78,17 @@ const BulkTagsModal: Component<Props> = (props) => {
   const title = () => (props.mode === 'add' ? 'Add tag' : 'Remove tag');
 
   // The dialog is mounted only while open: focus goes to its first field, Tab
-  // stays inside, and focus returns to the button that opened it on close.
+  // stays inside, and focus returns to the button that opened it on close. A
+  // done add or remove clears the selection and its toolbar with that button,
+  // so focus then goes to the page's main content.
   let card: HTMLDivElement | undefined;
   useFocusTrap(
     () => true,
     () => card,
-    { initialFocus: () => card?.querySelector('input') ?? undefined },
+    {
+      initialFocus: () => card?.querySelector('input') ?? undefined,
+      fallbackFocus: () => document.getElementById('main-content'),
+    },
   );
 
   return (

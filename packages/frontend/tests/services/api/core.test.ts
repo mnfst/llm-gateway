@@ -4,6 +4,7 @@ import {
   badRequestMessage,
   fetchJson,
   fetchMutate,
+  isNetworkFailure,
   parseErrorMessage,
   ReportedMutationError,
   UNREACHABLE_MESSAGE,
@@ -397,6 +398,15 @@ describe('core api helpers', () => {
         'The operation was aborted',
       );
       expect(mockToastError).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('isNetworkFailure', () => {
+    it('recognises a raw fetch rejection and the unreachable-server error', () => {
+      expect(isNetworkFailure(new TypeError('Failed to fetch'))).toBe(true);
+      expect(isNetworkFailure(new ReportedMutationError(UNREACHABLE_MESSAGE))).toBe(true);
+      expect(isNetworkFailure(new Error('Invalid state'))).toBe(false);
+      expect(isNetworkFailure('Failed to fetch')).toBe(false);
     });
   });
 });

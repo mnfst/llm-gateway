@@ -106,6 +106,46 @@ describe('SettingsTagsSection', () => {
     await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
   });
 
+  it('counts a row that is not complete yet as unsaved, and lets it be discarded', () => {
+    const onDirtyChange = vi.fn();
+    render(() => (
+      <SettingsTagsSection
+        agentName={() => 'tagged'}
+        tags={() => ({ project: 'weflayr' })}
+        loaded={() => true}
+        onSaved={vi.fn()}
+        onDirtyChange={onDirtyChange}
+      />
+    ));
+    fireEvent.click(screen.getByText('Add tag'));
+    const names = document.querySelectorAll<HTMLInputElement>('input[aria-label^="Tag name"]');
+    fireEvent.input(names[names.length - 1]!, { target: { value: 'team' } });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    expect(saveButton().disabled).toBe(true);
+    fireEvent.click(screen.getByText('Discard changes'));
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    expect(valueInputs().map((i) => i.value)).toEqual(['weflayr']);
+  });
+
+  it('reports no unsaved edits while the key is not loaded', () => {
+    const onDirtyChange = vi.fn();
+    const [loaded, setLoaded] = createSignal(true);
+    render(() => (
+      <SettingsTagsSection
+        agentName={() => 'tagged'}
+        tags={() => ({ project: 'weflayr' })}
+        loaded={loaded}
+        onSaved={vi.fn()}
+        onDirtyChange={onDirtyChange}
+      />
+    ));
+    fireEvent.input(valueInputs()[0]!, { target: { value: 'manifest' } });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    setLoaded(false);
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByText('Discard changes')).toBeNull();
+  });
+
   it('discards unsaved edits back to the saved tags', () => {
     renderSection({ project: 'weflayr' });
     expect(screen.queryByText('Discard changes')).toBeNull();

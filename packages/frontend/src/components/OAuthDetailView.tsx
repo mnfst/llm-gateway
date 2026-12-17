@@ -11,6 +11,7 @@ import {
 import type { ProviderDef } from '../services/providers.js';
 import {
   getPopupOauthApi,
+  isNetworkFailure,
   renameProviderKey,
   type AuthType,
   type RoutingProvider,
@@ -192,10 +193,9 @@ const OAuthDetailView: Component<Props> = (props) => {
       await oauthApi().submitCallback(code, state);
       finishOAuthSuccess();
     } catch (err) {
-      // The server's message says what went wrong. Network failures (fetch
-      // rejects with a TypeError) and empty messages get the generic hint.
+      // The server's message says what went wrong; a network failure gets the hint.
       setPasteError(
-        err instanceof Error && !(err instanceof TypeError) && err.message
+        err instanceof Error && !isNetworkFailure(err) && err.message
           ? err.message
           : 'Failed to exchange token. The URL may have expired. Try logging in again.',
       );

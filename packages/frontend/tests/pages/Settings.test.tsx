@@ -489,6 +489,16 @@ describe("Settings", () => {
       expect(block.getAttribute("data-variant")).toBe("settings");
     });
 
+    it("forgets the previous key's unsaved tag edits when another key opens in-app", async () => {
+      render(() => <Settings />);
+      fireEvent.click(screen.getByTestId("tags-dirty"));
+      (globalThis as any).__switchKey("other-key");
+      const input = (await screen.findByDisplayValue("other-key")) as HTMLInputElement;
+      fireEvent.input(input, { target: { value: "renamed" } });
+      expect((screen.getByText("Save") as HTMLButtonElement).disabled).toBe(false);
+      (globalThis as any).__switchKey("test-agent");
+    });
+
     it("blocks a rename while the tags hold unsaved edits, and says why", () => {
       render(() => <Settings />);
       fireEvent.click(screen.getByTestId("tags-dirty"));

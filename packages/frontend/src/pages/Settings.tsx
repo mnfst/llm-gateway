@@ -55,13 +55,17 @@ const Settings: Component = () => {
     return data?.key === agentName() ? data : undefined;
   };
 
+  // A rename reloads the page on the new URL: unsaved tag edits would be lost.
+  const [tagsDirty, setTagsDirty] = createSignal(false);
+
   // The router reuses this page when another key's settings open in-app:
-  // nothing of the previous key (name, rotated secret, reveal) stays.
+  // nothing of the previous key (name, rotated secret, reveal, tag edits) stays.
   createEffect(
     on(
       agentName,
       (next) => {
         setName(next);
+        setTagsDirty(false);
         setRotatedKey(null);
         setKeyRevealed(false);
       },
@@ -77,8 +81,6 @@ const Settings: Component = () => {
   };
 
   const nameChanged = () => name().trim() !== agentName() && name().trim() !== '';
-  // A rename reloads the page on the new URL: unsaved tag edits would be lost.
-  const [tagsDirty, setTagsDirty] = createSignal(false);
 
   const handleSaveName = async () => {
     if (!nameChanged() || tagsDirty()) return;

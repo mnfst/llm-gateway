@@ -20,6 +20,23 @@ export const RANGE_OPTIONS = [
 export const VALID_RANGES = new Set(RANGE_OPTIONS.map((option) => option.value));
 export const PRO_RANGES = new Set(['30d', '90d', '365d']);
 
+/** The range options, a range the plan locks disabled with a "PRO" badge. */
+export function rangeOptionsFor(isLocked: (range: string) => boolean) {
+  return RANGE_OPTIONS.map((option) =>
+    isLocked(option.value)
+      ? {
+          ...option,
+          disabled: true,
+          badge: (
+            <span class="pro-range-badge" aria-label="Pro plan required">
+              PRO
+            </span>
+          ),
+        }
+      : option,
+  );
+}
+
 export function loadRange(): string {
   try {
     const stored = localStorage.getItem(TAG_PAGE_RANGE_STORAGE_KEY);

@@ -48,9 +48,10 @@ describe('MalformedUrlBoundary', () => {
     },
   );
 
-  it('shows the not-found page for a URIError raised on a well-formed path', () => {
+  it('lets a URIError raised on a well-formed path go on up', () => {
     mount('/decodes');
-    expect(screen.getByText('Page not found')).toBeDefined();
+    expect(screen.getByTestId('outer').textContent).toContain('URI');
+    expect(screen.queryByText('Page not found')).toBeNull();
   });
 
   it('lets any other error go on up', () => {

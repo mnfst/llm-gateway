@@ -138,6 +138,16 @@ export const UNREACHABLE_MESSAGE =
   'Could not reach the server. Check your connection and try again.';
 
 /**
+ * Whether a call failed because the server could not be reached: a raw fetch
+ * rejection, or fetchMutate's own error for it (already shown as a toast).
+ */
+export function isNetworkFailure(error: unknown): boolean {
+  return (
+    error instanceof TypeError || (error instanceof Error && error.message === UNREACHABLE_MESSAGE)
+  );
+}
+
+/**
  * The fetch of a mutation. A rejected fetch (network down, server gone) says
  * so like an HTTP error does; an abort the caller asked for passes through.
  */
