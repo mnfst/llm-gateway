@@ -270,7 +270,7 @@ describe('OverviewController', () => {
     );
   });
 
-  it('defaults model usage to 24h and drops direct attempts when scoped to a harness', async () => {
+  it('defaults model usage to 24h and keeps pinned-model attempts on a key', async () => {
     await controller.getModelUsage({ agent_name: 'bot-1' }, ctx as never);
 
     expect(ts.getCostByModel).toHaveBeenCalledWith(
@@ -278,7 +278,7 @@ describe('OverviewController', () => {
       'tenant-123',
       selectedAgent(ctx.tenantId, 'bot-1'),
       true,
-      true,
+      false,
       undefined,
     );
   });
@@ -310,7 +310,7 @@ describe('OverviewController', () => {
       include_total: false,
       include_filter_options: false,
       exclude_playground: true,
-      exclude_direct: true,
+      exclude_direct: false,
     });
     expect(ts.getRecentActivity).not.toHaveBeenCalled();
   });
@@ -373,7 +373,7 @@ describe('OverviewController', () => {
     );
   });
 
-  it('passes agent_name and tenantId to all calls, excluding Playground everywhere', async () => {
+  it('passes agent_name and tenantId to all calls, dropping only Playground', async () => {
     await controller.getOverview({ range: '24h', agent_name: 'bot-1' }, ctx as never);
 
     expect(agg.getPreviousWindowMetrics).toHaveBeenCalledWith(
@@ -381,7 +381,7 @@ describe('OverviewController', () => {
       'tenant-123',
       selectedAgent('tenant-123', 'bot-1'),
       true,
-      true,
+      false,
       undefined,
     );
     expect(agg.getRequestReliability).toHaveBeenCalledWith(
@@ -389,7 +389,7 @@ describe('OverviewController', () => {
       'tenant-123',
       selectedAgent('tenant-123', 'bot-1'),
       true,
-      true,
+      false,
       undefined,
     );
     expect(ts.getTimeseries).toHaveBeenCalledWith(
@@ -402,7 +402,7 @@ describe('OverviewController', () => {
       true,
       undefined,
       undefined,
-      true,
+      false,
       undefined,
     );
     expect(ts.getCostByModel).toHaveBeenCalledWith(
@@ -410,7 +410,7 @@ describe('OverviewController', () => {
       'tenant-123',
       selectedAgent('tenant-123', 'bot-1'),
       true,
-      true,
+      false,
       undefined,
     );
     expect(ts.getRecentActivity).toHaveBeenCalledWith(
@@ -419,7 +419,7 @@ describe('OverviewController', () => {
       5,
       selectedAgent('tenant-123', 'bot-1'),
       true,
-      true,
+      false,
       undefined,
     );
     expect(ts.getActiveSkills).toHaveBeenCalledWith(
@@ -427,14 +427,14 @@ describe('OverviewController', () => {
       'tenant-123',
       selectedAgent('tenant-123', 'bot-1'),
       true,
-      true,
+      false,
       undefined,
     );
     expect(agg.hasAnyData).toHaveBeenCalledWith(
       'tenant-123',
       selectedAgent('tenant-123', 'bot-1'),
       true,
-      true,
+      false,
     );
   });
 

@@ -35,6 +35,14 @@ function sumTimeseries(tsData: {
   return { input, output, cost, messages };
 }
 
+/**
+ * The Overview counts requests whose model the caller pinned in the body
+ * (routing_reason 'direct') on a key's page too. A key whose agent always names
+ * its model still has traffic: hiding it showed "No activity yet" and zeroed
+ * cards above a chart full of requests.
+ */
+const EXCLUDE_DIRECT = false;
+
 @Controller('api/v1')
 @UseInterceptors(UserCacheInterceptor)
 @CacheTTL(DASHBOARD_CACHE_TTL_MS)
@@ -58,12 +66,7 @@ export class OverviewController {
     const hourly = isHourlyRange(range);
     const tenantId = ctx.tenantId;
     const tagFilters = query.tag_filters;
-    // Scoped to one harness => show only what that harness's routing did. A
-    // `direct` row is a model the caller pinned in the request body, which
-    // bypassed routing entirely, so it is not this harness's traffic. The
-    // unscoped (global) Overview and the Messages log stay complete — that is
-    // where direct requests are accounted for and where spend reconciles.
-    const excludeDirect = !!agentScope;
+    const excludeDirect = EXCLUDE_DIRECT;
 
     const [
       prevMetrics,
@@ -180,7 +183,7 @@ export class OverviewController {
   async getOverviewDetails(@Query() query: TagRangeQueryDto, @TenantCtx() ctx: TenantContext) {
     const range = query.range ?? '24h';
     const agentScope = await this.analyticsScope.resolve(ctx.tenantId, query.agent_name);
-    const excludeDirect = !!agentScope;
+    const excludeDirect = EXCLUDE_DIRECT;
     const tagFilters = query.tag_filters;
     const [costByModel, recentActivity, requestReliability, activeSkills] = await Promise.all([
       this.timeseries.getCostByModel(
@@ -227,7 +230,7 @@ export class OverviewController {
       ctx.tenantId,
       agentScope,
       true,
-      !!agentScope,
+      EXCLUDE_DIRECT,
       query.tag_filters,
     );
   }
