@@ -27,7 +27,7 @@ export function workerDatabaseName(baseUrl: string, runId: string, workerId: num
 
 export function workerDatabaseUrl(baseUrl: string, runId: string, workerId: number): string {
   const url = new URL(baseUrl);
-  url.pathname = `/${workerDatabaseName(baseUrl, runId, workerId)}`;
+  url.pathname = `/${encodeURIComponent(workerDatabaseName(baseUrl, runId, workerId))}`;
   return url.toString();
 }
 
