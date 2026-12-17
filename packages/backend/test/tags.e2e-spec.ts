@@ -185,13 +185,15 @@ describe('tags on proxied requests', () => {
 });
 
 describe('GET /api/v1/tags (S2-UT7)', () => {
-  it('lists the key pairs, and keeps a pair the last key dropped', async () => {
+  it('lists the key pairs, and keeps a pair the last key dropped once a request carried it', async () => {
     await setKeyTags('test-agent', {
       team: 'growth',
       user: 'demo',
       client: 'acme',
       ticket: 't-42',
     });
+    // The request keeps the pair's history, so dropping it from the key keeps it listed.
+    await sendAndFindRow(() => refusedRequest().expect(400));
     await setKeyTags('test-agent', { team: 'growth', user: 'demo', client: 'acme' });
     const res = await admin(api().get('/api/v1/tags')).expect(200);
     const names = res.body.map((entry: { name: string }) => entry.name);
@@ -517,12 +519,14 @@ describe('review fixes, round 3', () => {
     }
     expect(statuses.filter((status) => status >= 500)).toEqual([]);
     expect(statuses.every((status) => status === 200 || status === 201)).toBe(true);
-    const [{ count }] = await ds.query(
-      `SELECT count(*)::int AS count FROM tenant_tags
-       WHERE tenant_id = $1 AND name ~ '^dl[abc][0-9]+$'`,
+    // Every round's pairs were remembered; the ones a later round dropped from
+    // all three keys, never carried by a request, are forgotten again.
+    const rows: Array<{ name: string }> = await ds.query(
+      `SELECT name FROM tenant_tags
+       WHERE tenant_id = $1 AND name ~ '^dl[abc][0-9]+$' ORDER BY name`,
       [TEST_TENANT_ID],
     );
-    expect(count).toBe(60);
+    expect(rows.map((row) => row.name)).toEqual(['dla19', 'dlb19', 'dlc19']);
   }, 120_000);
 
   it('refuses the C1 control characters U+0080 to U+009F and a lone surrogate (S2-X18)', async () => {

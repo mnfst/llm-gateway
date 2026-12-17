@@ -949,7 +949,7 @@ describe('ProxyMessageRecorder', () => {
     it('keeps the failed row and stamps the decision when a heal did not clear the block', async () => {
       const before = Date.now();
       await recorder.recordManifestBlockedRequest(ctx, {
-        errorMessage: '[🦚 Manifest M302] Model "ghost" is not available for this agent.',
+        errorMessage: '[🦚 Manifest M302] Model "ghost" is not available for this key.',
         errorCode: 'M302',
         reason: 'model_not_available',
         autofix: {
@@ -990,7 +990,7 @@ describe('ProxyMessageRecorder', () => {
     it('finalizes the real provider retry when a patched M302 still fails', async () => {
       const completeFailure = jest.fn().mockResolvedValue(undefined);
       await recorder.recordManifestBlockedRequest(ctx, {
-        errorMessage: '[🦚 Manifest M302] Model "ghost" is not available for this agent.',
+        errorMessage: '[🦚 Manifest M302] Model "ghost" is not available for this key.',
         errorCode: 'M302',
         reason: 'model_not_available',
         attempt: {

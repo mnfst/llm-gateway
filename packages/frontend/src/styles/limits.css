@@ -248,38 +248,10 @@
   line-height: 1.4;
 }
 
-/* ── Tag limits and restriction (key Limits tab) ── */
-.key-tag-limits__desc,
-.key-restriction__desc,
-.key-restriction__empty {
+/* ── Tag limits (key Limits tab) ── */
+.key-tag-limits__desc {
   margin: 0 0 var(--gap-md);
   font-size: var(--font-size-sm);
   color: hsl(var(--muted-foreground));
   line-height: 1.5;
-}
-
-.key-restriction__rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-sm);
-  margin-bottom: var(--gap-md);
-}
-
-.key-restriction__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
-  gap: var(--gap-sm);
-  align-items: center;
-}
-
-.key-restriction__error {
-  margin: 0 0 var(--gap-md);
-  font-size: var(--font-size-sm);
-  color: hsl(var(--destructive));
-}
-
-.key-restriction__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--gap-sm);
 }

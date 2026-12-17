@@ -3,21 +3,12 @@ import { DataSource } from 'typeorm';
 import { trimTagValues, type Tags } from 'manifest-shared';
 import { Agent } from '../entities/agent.entity';
 import { TenantTagsService } from './tenant-tags.service';
-import { applyTagChanges, keyTagsError } from './key-tags';
+import { applyTagChanges, droppedPairs, keyTagsError, sameTags } from './key-tags';
 
 export interface BulkTagsInput {
   agents: string[];
   set?: Tags;
   unset?: string[];
-}
-
-/** True when both maps hold the same names with the same values, in any order. */
-function sameTags(a: Tags, b: Tags): boolean {
-  const names = Object.keys(a);
-  return (
-    names.length === Object.keys(b).length &&
-    names.every((name) => Object.prototype.hasOwnProperty.call(b, name) && a[name] === b[name])
-  );
 }
 
 /** Tags several keys at once (POST /api/v1/agent-tags/bulk). */
@@ -34,6 +25,8 @@ export class AgentTagsService {
    * the whole batch. `updated` counts the listed
    * keys; `changed` counts the keys whose tags differ afterwards, so the
    * dashboard can say "removed from 0 keys" when no key carried the name.
+   * Once committed, the pairs the keys dropped are forgotten if nothing else
+   * uses them.
    */
   async bulkUpdate(
     tenantId: string | null,
@@ -47,7 +40,7 @@ export class AgentTagsService {
     const names = [...new Set(input.agents)];
     if (!tenantId) throw new NotFoundException(`Key "${names[0]}" not found`);
 
-    return this.dataSource.transaction(async (manager) => {
+    const result = await this.dataSource.transaction(async (manager) => {
       const agents = await manager
         .getRepository(Agent)
         .createQueryBuilder('a')
@@ -73,7 +66,12 @@ export class AgentTagsService {
         const tags = applyTagChanges(before, set, unset);
         const error = keyTagsError(agent.name, tags);
         if (error) throw new BadRequestException(error);
-        return { id: agent.id, tags, changed: !sameTags(before, tags) };
+        return {
+          id: agent.id,
+          tags,
+          changed: !sameTags(before, tags),
+          dropped: droppedPairs(before, tags),
+        };
       });
 
       // A key whose tags come out the same keeps its row, and its updated_at, as it was.
@@ -92,7 +90,13 @@ export class AgentTagsService {
         );
         await this.tenantTags.upsert(tenantId, kept, manager);
       }
-      return { updated: updates.length, changed: updates.filter((u) => u.changed).length };
+      return {
+        updated: updates.length,
+        changed: updates.filter((u) => u.changed).length,
+        dropped: updates.flatMap((u) => u.dropped),
+      };
     });
+    await this.tenantTags.forgetUnusedAfterWrite(tenantId, result.dropped);
+    return { updated: result.updated, changed: result.changed };
   }
 }

@@ -1,6 +1,7 @@
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
+import { IsNull } from 'typeorm';
 import { AgentKeyAuthGuard } from './agent-key-auth.guard';
 import { hashKey } from '../../common/utils/hash.util';
 
@@ -499,7 +500,7 @@ describe('AgentKeyAuthGuard', () => {
         tags: {},
       });
       expect(mockFindOne).toHaveBeenCalledWith({
-        where: { is_active: true },
+        where: { is_active: true, agent: { deleted_at: IsNull() } },
         relations: ['agent', 'tenant'],
       });
     });
@@ -571,6 +572,80 @@ describe('AgentKeyAuthGuard', () => {
       const { ctx: ctx2 } = makeContext({ authorization: 'Bearer dev-no-auth' }, '::1');
       await guard.canActivate(ctx2);
       expect(mockFindOne).not.toHaveBeenCalled();
+    });
+
+    it("carries the key's current name and tags from the next request on", async () => {
+      mockFindOne.mockResolvedValue({
+        id: 'dev-key',
+        tenant_id: 'dev-tenant',
+        agent_id: 'dev-agent',
+        agent: { name: 'demo-agent', tags: { team: 'old' } },
+        tenant: { owner_user_id: 'dev-user' },
+      });
+      const first = makeContext({ authorization: 'Bearer local-dev-key' }, '127.0.0.1');
+      await guard.canActivate(first.ctx);
+      expect(first.req['ingestionContext']).toMatchObject({ tags: { team: 'old' } });
+
+      mockGetRawOne.mockResolvedValueOnce({ agent_name: 'renamed', tags: { team: 'new' } });
+      const second = makeContext({ authorization: 'Bearer local-dev-key' }, '127.0.0.1');
+      await guard.canActivate(second.ctx);
+      expect(second.req['ingestionContext']).toEqual({
+        tenantId: 'dev-tenant',
+        agentId: 'dev-agent',
+        agentName: 'renamed',
+        userId: 'dev-user',
+        tags: { team: 'new' },
+      });
+      expect(mockFindOne).toHaveBeenCalledTimes(1);
+
+      mockGetRawOne.mockResolvedValueOnce({ agent_name: 'renamed', tags: null });
+      const third = makeContext({ authorization: 'Bearer local-dev-key' }, '127.0.0.1');
+      await guard.canActivate(third.ctx);
+      expect(third.req['ingestionContext']).toMatchObject({ tags: {} });
+    });
+
+    it('never picks a key of a deleted agent', async () => {
+      mockFindOne.mockResolvedValue({
+        id: 'k',
+        tenant_id: 'dev-tenant',
+        agent_id: 'dev-agent',
+        agent: { name: 'live', tags: {} },
+        tenant: { owner_user_id: 'dev-user' },
+      });
+      await guard.canActivate(makeContext({}, '127.0.0.1').ctx);
+      expect(mockFindOne).toHaveBeenCalledWith({
+        where: { is_active: true, agent: { deleted_at: IsNull() } },
+        relations: ['agent', 'tenant'],
+      });
+      const selectQb = mockCreateQueryBuilder('k') as { andWhere: jest.Mock };
+      expect(selectQb.andWhere).toHaveBeenCalledWith('a.deleted_at IS NULL');
+    });
+
+    it('resolves the key again when the cached one is gone', async () => {
+      mockFindOne
+        .mockResolvedValueOnce({
+          id: 'deleted-key',
+          tenant_id: 'dev-tenant',
+          agent_id: 'old-agent',
+          agent: { name: 'old', tags: {} },
+          tenant: { owner_user_id: 'dev-user' },
+        })
+        .mockResolvedValueOnce({
+          id: 'next-key',
+          tenant_id: 'dev-tenant',
+          agent_id: 'next-agent',
+          agent: { name: 'next', tags: { env: 'dev' } },
+          tenant: { owner_user_id: 'dev-user' },
+        });
+      await guard.canActivate(makeContext({}, '127.0.0.1').ctx);
+      mockGetRawOne.mockResolvedValueOnce(undefined);
+      const { ctx, req } = makeContext({}, '127.0.0.1');
+      await guard.canActivate(ctx);
+      expect(mockFindOne).toHaveBeenCalledTimes(2);
+      expect(req['ingestionContext']).toMatchObject({
+        agentId: 'next-agent',
+        tags: { env: 'dev' },
+      });
     });
   });
 

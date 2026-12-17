@@ -1911,19 +1911,6 @@
         "request-drawer.css"
       ]
     },
-    "key-restriction": {
-      "classes": [
-        "key-restriction__actions",
-        "key-restriction__desc",
-        "key-restriction__empty",
-        "key-restriction__error",
-        "key-restriction__row",
-        "key-restriction__rows"
-      ],
-      "files": [
-        "limits.css"
-      ]
-    },
     "key-tag-limits": {
       "classes": [
         "key-tag-limits__desc"
@@ -5338,8 +5325,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 333,
-    "classes": 1773,
+    "blocks": 332,
+    "classes": 1767,
     "canonicalRules": 47,
     "ghostRules": 47
   }

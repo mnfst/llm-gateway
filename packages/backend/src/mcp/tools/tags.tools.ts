@@ -21,7 +21,7 @@ export function registerTagTools(
       description:
         'List every tag name of the workspace with its values, the number of keys that carry each value and when a key was last given it (last_seen_at moves at most once an hour). ' +
         `A name lists at most ${MAX_LISTED_TAG_VALUES} values, the most recently seen first; value_count is how many it has in total.`,
-      inputSchema: z.object({}),
+      inputSchema: z.strictObject({}),
       annotations: { readOnlyHint: true },
     },
     async () => result((async () => ({ tags: await deps.tenantTags.list(operator.tenantId) }))()),

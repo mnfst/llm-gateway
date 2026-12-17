@@ -35,7 +35,7 @@ describe('KeyTagLimitsPanel', () => {
       {
         ...RULE,
         id: 'r2',
-        tag_value: '..',
+        tag_value: 'docs',
         metric_type: 'tokens',
         threshold: 1000,
         period: 'fortnight',
@@ -53,12 +53,12 @@ describe('KeyTagLimitsPanel', () => {
       ),
     ).toBeDefined();
     const chips = [...container.querySelectorAll('a.tag-chip')];
-    expect(chips.map((a) => a.textContent)).toEqual(['project: website', 'project: ..']);
+    expect(chips.map((a) => a.textContent)).toEqual(['project: website', 'project: docs']);
     expect(chips[0]!.getAttribute('href')).toBe('/tags/project/website');
     const open = [...container.querySelectorAll('a.view-more-link')];
     expect(open.map((a) => a.getAttribute('href'))).toEqual([
       '/tags/project/website',
-      '/messages?tag.project=..',
+      '/tags/project/docs',
     ]);
     expect(screen.getByText('$0.01')).toBeDefined();
     expect(screen.getByText('per month')).toBeDefined();

@@ -95,7 +95,9 @@ describe('GET /api/v1/tags/:name/:value', () => {
   });
 
   it('leaves out a deleted key', async () => {
-    await createKey('page-doomed', { project: 'doomed' });
+    const doomedId = await createKey('page-doomed', { project: 'doomed' });
+    // A request carried the pair, so its page outlives the key.
+    await insertRequest(TEST_TENANT_ID, doomedId, 'page-doomed', { project: 'doomed' });
     await getPage('project', 'doomed').expect(200);
     await api().delete('/api/v1/agents/page-doomed').set('x-api-key', TEST_API_KEY).expect(200);
     const res = await getPage('project', 'doomed').expect(200);
@@ -112,7 +114,7 @@ describe('GET /api/v1/tags/:name/:value', () => {
     expect(res.body.message).toBe('No request or key uses project: does-not-exist yet.');
   });
 
-  it('exists as soon as a key carries the pair, and stays once the key drops it', async () => {
+  it('exists as soon as a key carries the pair, and is forgotten once no key, request or limit uses it', async () => {
     await createKey('page-first', {});
     await getPage('project', 'not-yet-used').expect(404);
     const patch = (tags: Record<string, string>) =>
@@ -125,8 +127,7 @@ describe('GET /api/v1/tags/:name/:value', () => {
     const carried = await getPage('project', 'not-yet-used').expect(200);
     expect(carried.body).toMatchObject({ key_count: 1 });
     await patch({});
-    const dropped = await getPage('project', 'not-yet-used').expect(200);
-    expect(dropped.body).toMatchObject({ name: 'project', value: 'not-yet-used', key_count: 0 });
+    await getPage('project', 'not-yet-used').expect(404);
   });
 
   it('answers 400 with a sentence for a malformed name or value', async () => {
