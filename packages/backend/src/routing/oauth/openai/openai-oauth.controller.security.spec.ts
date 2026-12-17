@@ -70,7 +70,7 @@ describe('OpenaiOauthController', () => {
     it('propagates NotFoundException when agent does not exist', async () => {
       const { ctrl, resolveAgent, oauth } = build();
       (resolveAgent.resolve as jest.Mock).mockRejectedValue(
-        new NotFoundException('Agent "ghost" not found'),
+        new NotFoundException('Key "ghost" not found'),
       );
       await expect(ctrl.authorize('ghost', ctx, buildRequest())).rejects.toBeInstanceOf(
         NotFoundException,
@@ -143,7 +143,7 @@ describe('OpenaiOauthController', () => {
     it('propagates NotFoundException (cross-tenant guard) and skips removeProvider', async () => {
       const { ctrl, resolveAgent, providerService } = build();
       (resolveAgent.resolve as jest.Mock).mockRejectedValue(
-        new NotFoundException('Agent "other-tenant-agent" not found'),
+        new NotFoundException('Key "other-tenant-agent" not found'),
       );
       await expect(ctrl.revoke('other-tenant-agent', undefined, ctx)).rejects.toBeInstanceOf(
         NotFoundException,

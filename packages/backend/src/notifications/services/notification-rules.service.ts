@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, In, Repository } from 'typeorm';
 import {
   limitThresholdProblem,
+  normalizeTagValue,
   validateTagFilters,
   validateTagName,
   type Tags,
@@ -13,6 +14,8 @@ import { NotificationLog } from '../../entities/notification-log.entity';
 import { Agent } from '../../entities/agent.entity';
 import { CreateNotificationRuleDto, UpdateNotificationRuleDto } from '../dto/notification-rule.dto';
 import { toSqlTimestamp } from '../../common/utils/postgres-sql';
+import { TenantTagsService } from '../../tags/tenant-tags.service';
+import { limitTagPairs } from '../limit-target';
 import { LimitConsumptionQueries } from './limit-consumption-queries';
 
 export interface NotificationRuleWithTriggerCount extends NotificationRule {
@@ -60,13 +63,13 @@ export function resolveRuleTarget(dto: {
   if (typeof dto.tag_name !== 'string' || typeof dto.tag_value !== 'string') {
     throw new BadRequestException('A tag limit needs both tag_name and tag_value.');
   }
-  const tagValue = dto.tag_value.trim();
   // The name check comes first: the platform filter key passes a tag filter
-  // but is no tag name, so it can carry no limit.
+  // but is no tag name, so it can carry no limit. The value is checked as sent,
+  // so an edge newline or BOM is refused rather than trimmed away, then stored normalized.
   const problem =
-    validateTagName(dto.tag_name) ?? validateTagFilters({ [dto.tag_name]: tagValue }, 1);
+    validateTagName(dto.tag_name) ?? validateTagFilters({ [dto.tag_name]: dto.tag_value }, 1);
   if (problem) throw new BadRequestException(problem);
-  return { type: 'tag', tagName: dto.tag_name, tagValue };
+  return { type: 'tag', tagName: dto.tag_name, tagValue: normalizeTagValue(dto.tag_value) };
 }
 
 /**
@@ -88,6 +91,7 @@ export class NotificationRulesService {
     @InjectRepository(Agent)
     private readonly agentRepo: Repository<Agent>,
     private readonly consumption: LimitConsumptionQueries,
+    private readonly tenantTags: TenantTagsService,
   ) {}
 
   async listRules(
@@ -175,7 +179,13 @@ export class NotificationRulesService {
       });
     }
 
-    await this.ruleRepo.insert(rule);
+    // One transaction: the pair stays listed (its tag page, where the limit is
+    // edited, answers) exactly when the tag rule exists.
+    await this.ruleRepo.manager.transaction(async (manager) => {
+      await manager.getRepository(NotificationRule).insert(rule);
+      if (target.type !== 'tag') return;
+      await this.tenantTags.upsert(tenantId, { [target.tagName]: target.tagValue }, manager);
+    });
     return (await this.ruleRepo.findOneBy({ id }))!;
   }
 
@@ -229,8 +239,10 @@ export class NotificationRulesService {
   }
 
   async deleteRule(tenantId: string | null, ruleId: string): Promise<void> {
-    await this.verifyOwnership(tenantId, ruleId);
+    const rule = await this.getOwnedRule(tenantId, ruleId);
+    if (!rule) throw new NotFoundException('Notification rule not found');
     await this.ruleRepo.delete({ id: ruleId });
+    await this.tenantTags.forgetUnusedAfterWrite(rule.tenant_id, limitTagPairs(rule));
   }
 
   /** The spend of one key over a period: see LimitConsumptionQueries. */
@@ -367,7 +379,7 @@ export class NotificationRulesService {
       .andWhere('a.name = :agentName', { agentName })
       .andWhere('a.deleted_at IS NULL')
       .getOne();
-    if (!agent) throw new BadRequestException(`Agent "${agentName}" not found`);
+    if (!agent) throw new BadRequestException(`Key "${agentName}" not found`);
     return { id: agent.id, tenant_id: agent.tenant_id };
   }
 

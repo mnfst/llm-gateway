@@ -161,12 +161,10 @@ export function isTagSeriesKey(key: string): boolean {
 /**
  * The tag page of one value, `/tags/<name>/<value>`. Both parts are
  * percent-encoded, so a value with a comma, a space, a slash, a "%" or any
- * unicode character stays one path segment. A value that is exactly "." or
- * ".." cannot be a path segment (URLs resolve it, even percent-encoded), so it
- * opens the Requests log filtered on the pair instead (S5-D2).
+ * unicode character stays one path segment. The tag rules refuse a value of
+ * "." or "..", the two a URL would resolve away.
  */
 export function tagPagePath(tagName: string, tagValue: string): string {
-  if (tagValue === '.' || tagValue === '..') return tagRequestsHref(tagName, tagValue);
   return `/tags/${encodeURIComponent(tagName)}/${encodeURIComponent(tagValue)}`;
 }
 

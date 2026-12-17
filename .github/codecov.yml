@@ -12,12 +12,18 @@ coverage:
         threshold: 5%
 flags:
   backend:
+    # Keeps the last report when a pull request skips this suite.
+    carryforward: true
     paths:
       - packages/backend/src/
   frontend:
+    # Keeps the last report when a pull request skips this suite.
+    carryforward: true
     paths:
       - packages/frontend/src/
   shared:
+    # Keeps the last report when a pull request skips this suite.
+    carryforward: true
     paths:
       - packages/shared/src/
 bundle_analysis:

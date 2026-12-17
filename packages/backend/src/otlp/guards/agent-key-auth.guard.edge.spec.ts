@@ -244,10 +244,8 @@ describe('AgentKeyAuthGuard edge cases', () => {
 
       // devContext must remain unset so a subsequent successful call resolves
       // fresh. A poisoned cache would short-circuit future requests.
-      const devContext = (
-        guard as unknown as { devContext: { context: unknown; expiresAt: number } | null }
-      ).devContext;
-      expect(devContext).toBeNull();
+      const devKey = (guard as unknown as { devLoopback: { cached: unknown } }).devLoopback.cached;
+      expect(devKey).toBeNull();
     });
 
     it('falls back to findOne when seed-tenant getOne() resolves to null', async () => {

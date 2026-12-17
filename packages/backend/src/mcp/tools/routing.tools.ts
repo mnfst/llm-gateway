@@ -284,7 +284,7 @@ export function registerRoutingTools(
         result(
           (async () => {
             const info = await deps.lifecycle.findAgentInfo(operator.tenantId, agentName);
-            if (!info) throw new Error(`Agent "${agentName}" not found`);
+            if (!info) throw new Error(`Key "${agentName}" not found`);
             return deps.routeTest.run(operator.tenantId, info, {
               prompt,
               tier,

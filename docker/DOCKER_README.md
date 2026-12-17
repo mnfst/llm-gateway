@@ -23,6 +23,7 @@ Manifest Gateway is an open-source LLM gateway for agents and apps. It sits betw
 - **Automatic fallbacks**: if a model fails, the next one picks up instantly
 - **Self-healing with Autofix**: failed requests are repaired in real time before they break your app
 - **Cost control**: set limits and track spending across all providers
+- **Tags on keys**: tag your keys (`user`, `project`, `client`…) to split spend and cap budgets per tag
 - **Self-hosted**: your requests, your providers, your data — complete privacy
 
 ![Manifest LLM Gateway requests log](https://manifest.build/images/screenshots/gateway-requests.webp)

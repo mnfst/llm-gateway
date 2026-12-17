@@ -10,6 +10,7 @@ import {
 import {
   MAX_TAGS_PER_KEY,
   SUGGESTED_TAG_NAMES,
+  normalizeTagValue,
   validateTagName,
   validateTagValue,
   type Tags,
@@ -63,7 +64,7 @@ export function tagRowErrors(rows: readonly TagRow[]): TagRowErrors[] {
       seen.add(name);
     }
     let valueError: string | null = null;
-    if (row.value.trim() === '') {
+    if (normalizeTagValue(row.value) === '') {
       valueError = row.valueTouched ? 'Add a value, or remove this tag.' : null;
     } else {
       valueError = validateTagValue(row.value, name || undefined);
@@ -80,7 +81,7 @@ export function tagRowsState(rows: readonly TagRow[]): TagEditorState {
   rows.forEach((row, index) => {
     if (isBlank(row)) return;
     const name = row.name.trim();
-    const value = row.value.trim();
+    const value = normalizeTagValue(row.value);
     if (!name || !value || errors[index]!.name || errors[index]!.value) {
       valid = false;
       return;

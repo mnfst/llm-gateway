@@ -11,6 +11,60 @@ describe('TenantTagsService', () => {
     service = new TenantTagsService({ query } as never);
   });
 
+  describe('forgetUnused', () => {
+    it('deletes the given pairs nothing uses, in one statement per chunk', async () => {
+      await service.forgetUnused('t1', [
+        ['project', 'web'],
+        ['team', 'growth'],
+        ['project', 'web'],
+      ]);
+      expect(query).toHaveBeenCalledTimes(1);
+      const [sql, params] = query.mock.calls[0]!;
+      expect(sql).toContain('DELETE FROM "tenant_tags" t');
+      expect(sql).toContain('unnest($2::text[], $3::text[]) AS p(name, value)');
+      expect(sql).toContain('a."deleted_at" IS NULL AND a."is_playground" = false');
+      expect(sql).toContain(`nr."target_type" = 'tag'`);
+      expect(sql).toContain(`r."tags" <> '{}'::jsonb`);
+      expect(sql.match(/jsonb_build_object\(p\.name, p\.value\)/g)).toHaveLength(2);
+      // Deduplicated, the tenant in $1 for every subquery.
+      expect(params).toEqual(['t1', ['project', 'team'], ['web', 'growth']]);
+    });
+
+    it('checks the pairs 200 at a time', async () => {
+      const pairs = Array.from({ length: 450 }, (_, i): [string, string] => ['n', `v${i}`]);
+      await service.forgetUnused('t1', pairs);
+      expect(query.mock.calls.map(([, params]) => (params as string[][])[2]!.length)).toEqual([
+        200, 200, 50,
+      ]);
+    });
+
+    it('runs no query for no pair', async () => {
+      await service.forgetUnused('t1', []);
+      expect(query).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('forgetUnusedAfterWrite', () => {
+    it('forgets the pairs', async () => {
+      await service.forgetUnusedAfterWrite('t1', [['team', 'growth']]);
+      expect(query).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips an empty list', async () => {
+      await service.forgetUnusedAfterWrite('t1', []);
+      expect(query).not.toHaveBeenCalled();
+    });
+
+    it('logs a failure instead of throwing: the write already succeeded', async () => {
+      query.mockRejectedValueOnce(new Error('statement timeout'));
+      const warn = jest
+        .spyOn((service as unknown as { logger: { warn: () => void } }).logger, 'warn')
+        .mockImplementation(() => undefined);
+      await expect(service.forgetUnusedAfterWrite('t1', [['a', 'b']])).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalledWith('Could not forget unused tag pairs: statement timeout');
+    });
+  });
+
   describe('upsert', () => {
     it('writes every pair in one statement that only refreshes rows older than an hour', async () => {
       await service.upsert('t1', { project: 'web', team: 'growth' });

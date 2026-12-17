@@ -319,7 +319,7 @@ describe('TierController', () => {
   // P1-A: tier write endpoint must 404 for the reserved "Playground" agent
   it('PUT /tiers/:tier throws NotFoundException when resolve rejects the Playground agent', async () => {
     resolveAgentService.resolve.mockRejectedValueOnce(
-      new NotFoundException('Agent "Playground" not found'),
+      new NotFoundException('Key "Playground" not found'),
     );
     await expect(
       controller.setOverride(ctx, 'Playground', 'default', { model: 'm' }),

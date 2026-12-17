@@ -10,7 +10,7 @@ import type { Observable } from 'rxjs';
 import { RESERVED_TAG_NAMES, validateTagName } from 'manifest-shared';
 
 /** Body fields whose object keys are tag names. */
-const TAG_MAP_FIELDS = ['tags', 'set'] as const;
+const TAG_MAP_FIELDS = ['tags', 'set', 'set_tags'] as const;
 
 /**
  * Refuses a reserved tag name used as a key of a tag map in the body.

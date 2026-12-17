@@ -63,11 +63,11 @@ mnfst agent create --name website-bot --tag project=weflayr --tag team=growth
 mnfst agent update website-bot --tag client=acme        # add or change one tag
 mnfst agent update website-bot --unset-tag team         # remove one tag
 mnfst agent list                                          # tags_display is the TAGS column
-mnfst tags list                                         # every name and its values
+mnfst tags list                                         # every name, its values, how many keys carry each
 mnfst requests get --tag project=weflayr --tag project=acme   # either project
 ```
 
-`--tag` and `--unset-tag` repeat, once per tag; a name uses lowercase letters, digits, `-` and `_`. One call removes at most 20 tags with `--unset-tag`. When `agent update` also changes `--name`, `--category` or `--platform`, the tags and the other fields apply in one write: a refused rename leaves the tags as they were. Every request of a key carries the key's tags, so the key alone decides which tag budgets its traffic counts against. On `requests get`, a name given twice matches either value and different names must all match.
+`--tag` and `--unset-tag` repeat, once per tag; a name uses lowercase letters, digits, `-` and `_`. A value is stored in one spelling (Unicode NFC, spaces folded, trimmed); a value with an invisible character, or a value of `.` or `..`, is refused. One call removes at most 20 tags with `--unset-tag`. When `agent update` also changes `--name`, `--category` or `--platform`, the tags and the other fields apply in one write: a refused rename leaves the tags as they were. Every request of a key carries the key's tags, so the key alone decides which tag budgets its traffic counts against. On `requests get`, a name given twice matches either value and different names must all match.
 
 ## Provider connection names
 

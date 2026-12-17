@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/server';
+import { QueryFailedError } from 'typeorm';
 import { McpOperator } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { TAG_FILTERS_SCHEMA, registerAgentTools } from './agents.tools';
@@ -78,6 +79,7 @@ function makeDeps(): McpToolDeps {
       }),
       updateKey: jest.fn().mockImplementation(async (_t, _a, changes) => ({
         tags: changes.tags ?? { team: 'growth' },
+        tagsChanged: changes.tags !== undefined,
       })),
       deleteAgent: jest.fn().mockResolvedValue(undefined),
     } as never,
@@ -433,7 +435,12 @@ describe('MCP tools', () => {
         rename: { name: 'demo-two', displayName: 'Demo Two' },
         tags: { env: 'prod', project: 'demo' },
       });
-      expect(res.data).toEqual({ updated: 'demo', tags: { env: 'prod', project: 'demo' } });
+      expect(res.data).toEqual({
+        updated: 'demo-two',
+        previous_name: 'demo',
+        tags: { env: 'prod', project: 'demo' },
+        tags_changed: true,
+      });
     });
 
     it('changes the platform alone and answers no tags', async () => {
@@ -460,7 +467,7 @@ describe('MCP tools', () => {
         tags: { env: 'prod' },
       });
       const plain = await call(tools, 'manifest_agent_update', { agent: 'demo', name: 'Other' });
-      expect(plain.data).toEqual({ updated: 'demo' });
+      expect(plain.data).toEqual({ updated: 'other', previous_name: 'demo' });
       expect(deps.lifecycle.updateKey).toHaveBeenLastCalledWith(TENANT, 'demo', {
         rename: { name: 'other', displayName: 'Other' },
       });
@@ -488,14 +495,84 @@ describe('MCP tools', () => {
     it('surfaces the save rule error of the service', async () => {
       const deps = makeDeps();
       (deps.lifecycle.updateKey as jest.Mock).mockRejectedValueOnce(
-        new Error('Agent "demo" not found'),
+        new Error('Key "demo" would hold 101 tags. A key holds at most 100.'),
       );
       const res = await call(registerAll(deps), 'manifest_agent_update', {
         agent: 'demo',
         tags: { project: 'demo' },
       });
       expect(res.error).toBe(true);
-      expect(res.text).toBe('Agent "demo" not found');
+      expect(res.text).toBe('Key "demo" would hold 101 tags. A key holds at most 100.');
+    });
+
+    it('adds and removes tags without replacing the others (set_tags / unset_tags)', async () => {
+      const deps = makeDeps();
+      (deps.lifecycle.updateKey as jest.Mock).mockResolvedValueOnce({
+        tags: { team: 'growth', env: 'prod' },
+        tagsChanged: true,
+      });
+      const res = await call(registerAll(deps), 'manifest_agent_update', {
+        agent: 'demo',
+        set_tags: { env: 'prod' },
+        unset_tags: ['client'],
+      });
+      expect(deps.lifecycle.updateKey).toHaveBeenCalledWith(TENANT, 'demo', {
+        setTags: { env: 'prod' },
+        unsetTags: ['client'],
+      });
+      expect(res.data).toEqual({
+        updated: 'demo',
+        tags: { team: 'growth', env: 'prod' },
+        tags_changed: true,
+      });
+    });
+
+    it('refuses a bad set_tags value or unset_tags name before any write', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const badSet = await call(tools, 'manifest_agent_update', {
+        agent: 'demo',
+        set_tags: { project: 'web\u200bsite' },
+      });
+      expect(badSet.text).toBe('The value of "project" contains an invisible character.');
+      const badUnset = await call(tools, 'manifest_agent_update', {
+        agent: 'demo',
+        unset_tags: ['Team'],
+      });
+      expect(badUnset.text).toBe('The tag name "Team" has uppercase letters, use lowercase.');
+      expect(deps.lifecycle.updateKey).not.toHaveBeenCalled();
+    });
+
+    it('answers "not found" for an unknown key instead of claiming an update', async () => {
+      const deps = makeDeps();
+      (deps.lifecycle.findAgentInfo as jest.Mock).mockResolvedValueOnce(null);
+      const res = await call(registerAll(deps), 'manifest_agent_update', {
+        agent: 'does-not-exist',
+        tags: { a: 'b' },
+      });
+      expect(res).toMatchObject({ error: true, text: 'Key "does-not-exist" not found' });
+      expect(deps.lifecycle.updateKey).not.toHaveBeenCalled();
+      // A read-only token never sees the write tools at all.
+      const readOnly = registerAll(makeDeps(), { ...OPERATOR, scopes: new Set(['mcp:read']) });
+      expect(readOnly.has('manifest_agent_update')).toBe(false);
+      expect(readOnly.has('manifest_agent_create')).toBe(false);
+    });
+
+    it('answers a sentence when the key name is taken on create', async () => {
+      const deps = makeDeps();
+      (deps.apiKeys.onboardAgent as jest.Mock).mockRejectedValueOnce(
+        new QueryFailedError(
+          'INSERT',
+          [],
+          new Error('duplicate key value violates unique constraint "UQ_agents_tenant_name_live"'),
+        ),
+      );
+      const res = await call(registerAll(deps), 'manifest_agent_create', { name: 'Demo' });
+      expect(res).toMatchObject({ error: true, text: 'A key named "demo" already exists' });
+      const other = makeDeps();
+      (other.apiKeys.onboardAgent as jest.Mock).mockRejectedValueOnce(new Error('db down'));
+      const failed = await call(registerAll(other), 'manifest_agent_create', { name: 'Demo' });
+      expect(failed).toMatchObject({ error: true, text: 'db down' });
     });
 
     it('lists the workspace tags for a read-only token', async () => {
@@ -521,9 +598,11 @@ describe('MCP tools', () => {
       const dashboardWord = ['har', 'ness'].join('');
       const configs = registerConfigs();
       expect(configs.get('manifest_tag_list')?.description).toContain('tag');
-      expect(configs.get('manifest_agent_update')?.description).toContain('set its tags');
+      expect(configs.get('manifest_agent_update')?.description).toContain('use set_tags');
       const update = configs.get('manifest_agent_update')!.inputSchema!.shape;
-      expect(update['tags']?.description).toContain('Replaces the key');
+      expect(update['set_tags']?.description).toContain('leaves the others');
+      expect(update['unset_tags']?.description).toContain('Removes tags by name');
+      expect(update['tags']?.description).toContain('Replaces every tag of the key');
       expect(update).not.toHaveProperty('allowed_tags');
       expect(
         configs.get('manifest_agent_create')!.inputSchema!.shape['tags']?.description,
