@@ -1,5 +1,27 @@
 # manifest
 
+## 6.34.0
+
+### Minor Changes
+
+- 1a7f875: The dashboard now calls harnesses keys. Old /harnesses and /agents links redirect.
+- 1a7f875: Overview and Requests group and filter by tag.
+- 1a7f875: Keys carry tags, and every request carries its key's tags. Only the key decides which tags, and so which budgets, its requests count against.
+- 1a7f875: Limits can target a tag.
+- 1a7f875: New accounts start with a key named default. Picking a platform is optional and lives in the Connect a platform block of each key.
+- 1a7f875: Every tag has its own page.
+- 1a7f875: Tag keys from the dashboard, the CLI and the MCP server. In the CLI and the MCP server, a provider connection's name is now set with connection.
+
+### Patch Changes
+
+- a8fbfcb: A key's Overview now counts requests that name their model, so a key with traffic no longer shows "No activity yet" and zeroed cards.
+- 1a7f875: Tags: the API refuses a reserved tag name instead of dropping it, tag values named like "hour" or "**none**" keep their own series in grouped charts, and the tag pages, filters, key lists and the Connect a platform block now look like the rest of the dashboard (a key without a platform shows a key icon). The Overview groups by platform, and the Tags filter takes several values per tag and a platform. The Requests tier filter lists only the tiers your requests carry, and marks the complexity tiers of old requests as retired.
+- 8dd6b0c: Tag management fixes: add or remove one tag without replacing the others (`set_tags` / `unset_tags`), forget tag pairs nothing uses, store each tag value in one spelling and refuse invisible characters, keep a tag limit's page reachable, refuse unknown MCP arguments, and say "key" in user-facing errors.
+- 7926e2c: Limits are more accurate and cheaper to check: an hourly block limit counts the current clock hour, thresholds go up to a trillion (whole numbers for tokens), `is_active: "false"` is refused instead of enabling a rule, the limit history shows when a limit resets and the right send time, block checks no longer re-sum the whole period on every request, and the test request reaches the gateway on its own listener instead of the public URL.
+- b582930: Dev seeding (`SEED_DATA=true`) now creates both demo logins on a self-hosted instance, where sign-ups are closed; sign-ups stay closed for everyone else.
+- ccdbd45: Tag and platform analytics: a platform filter on the Overview reads the daily summary instead of every request, platform filters and "By platform" charts run faster, a chart grouped by a tag shows its 20 largest values and sums the rest as "Other", an endpoint that takes no tag or platform filter now says so (the key list no longer ignores one), and the platform no longer counts toward the 20 tags of a filter.
+- 07087dc: Dashboard fixes for keys with many tags: the tag filter scrolls, the chart groups by tag from one "By tag" dropdown, tables and key cards show three tags and a "+N", dialogs keep the keyboard focus, a failed network call says so, the tag page no longer shows zeros while it loads, and a malformed URL shows the not-found page.
+
 ## 6.33.0
 
 ### Minor Changes
