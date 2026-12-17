@@ -109,7 +109,9 @@ describe('NotificationLogService', () => {
       expect(sql).toContain('notification_logs');
       expect(sql).toContain('JOIN notification_rules');
       expect(sql).toContain('nr.tenant_id = $1');
-      expect(sql).toContain('ORDER BY');
+      expect(sql).toContain('ORDER BY nl.sent_at DESC');
+      // sent_at is stored in UTC: it leaves as an ISO instant, not a local-read Date.
+      expect(sql).toContain(`to_char(nl.sent_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS sent_at`);
       expect(sql).toContain('LIMIT 50');
       expect(params).toEqual(['tenant-1', 'my-agent']);
     });
@@ -160,5 +162,14 @@ describe('formatNotificationTimestamp', () => {
     expect(ts).not.toContain('T');
     expect(ts).not.toContain('Z');
     expect(ts).toHaveLength(19);
+  });
+
+  it('is UTC, as every stored sent_at is, so the history keeps one order', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-06-10T20:30:15.000Z'));
+    try {
+      expect(formatNotificationTimestamp()).toBe('2026-06-10 20:30:15');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

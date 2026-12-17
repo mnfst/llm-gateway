@@ -16,10 +16,10 @@ export class NotificationLog {
   @Column(timestampType())
   period_end!: string;
 
-  @Column('decimal', { precision: 15, scale: 6 })
+  @Column('decimal', { precision: 20, scale: 6 })
   actual_value!: number;
 
-  @Column('decimal', { precision: 15, scale: 6 })
+  @Column('decimal', { precision: 20, scale: 6 })
   threshold_value!: number;
 
   @Column('varchar')

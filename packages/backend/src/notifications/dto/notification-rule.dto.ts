@@ -1,5 +1,15 @@
-import { IsString, IsIn, IsNumber, Min, IsOptional, IsBoolean, ValidateIf } from 'class-validator';
+import {
+  IsString,
+  IsIn,
+  IsNumber,
+  Min,
+  Max,
+  IsOptional,
+  IsBoolean,
+  ValidateIf,
+} from 'class-validator';
 import { Type } from 'class-transformer';
+import { LIMIT_THRESHOLD_MESSAGES, MAX_LIMIT_THRESHOLD } from 'manifest-shared';
 
 /** Validates a field whenever the body carries it, null included. */
 const sent = (_dto: object, value: unknown): boolean => value !== undefined;
@@ -30,6 +40,7 @@ export class CreateNotificationRuleDto {
 
   @IsNumber()
   @Min(0.01)
+  @Max(MAX_LIMIT_THRESHOLD, { message: LIMIT_THRESHOLD_MESSAGES.tooHigh })
   @Type(() => Number)
   threshold!: number;
 
@@ -53,6 +64,7 @@ export class UpdateNotificationRuleDto {
   @ValidateIf(sent)
   @IsNumber()
   @Min(0.01)
+  @Max(MAX_LIMIT_THRESHOLD, { message: LIMIT_THRESHOLD_MESSAGES.tooHigh })
   @Type(() => Number)
   threshold?: number;
 
@@ -61,8 +73,8 @@ export class UpdateNotificationRuleDto {
   period?: 'hour' | 'day' | 'week' | 'month';
 
   @ValidateIf(sent)
+  // No @Type(() => Boolean): it turned the string "false" into true.
   @IsBoolean()
-  @Type(() => Boolean)
   is_active?: boolean;
 
   @ValidateIf(sent)

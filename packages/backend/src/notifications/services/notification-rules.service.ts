@@ -1,16 +1,22 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, In, Repository } from 'typeorm';
-import { normalizeTagValue, validateTagFilters, validateTagName, type Tags } from 'manifest-shared';
+import {
+  limitThresholdProblem,
+  normalizeTagValue,
+  validateTagFilters,
+  validateTagName,
+  type Tags,
+} from 'manifest-shared';
 import { v4 as uuid } from 'uuid';
 import { NotificationRule } from '../../entities/notification-rule.entity';
 import { NotificationLog } from '../../entities/notification-log.entity';
-import { AgentMessage } from '../../entities/agent-message.entity';
 import { Agent } from '../../entities/agent.entity';
 import { CreateNotificationRuleDto, UpdateNotificationRuleDto } from '../dto/notification-rule.dto';
 import { toSqlTimestamp } from '../../common/utils/postgres-sql';
 import { TenantTagsService } from '../../tags/tenant-tags.service';
 import { limitTagPairs } from '../limit-target';
+import { LimitConsumptionQueries } from './limit-consumption-queries';
 
 export interface NotificationRuleWithTriggerCount extends NotificationRule {
   trigger_count: number;
@@ -66,11 +72,13 @@ export function resolveRuleTarget(dto: {
   return { type: 'tag', tagName: dto.tag_name, tagValue: normalizeTagValue(dto.tag_value) };
 }
 
-/** A token limit counts whole tokens; a cost limit may be as low as $0.01. */
+/**
+ * A token limit is a whole number of at least 1 token, a cost limit at least
+ * $0.01, and neither exceeds MAX_LIMIT_THRESHOLD.
+ */
 function assertThresholdFitsMetric(metric: 'tokens' | 'cost', threshold: number): void {
-  if (metric === 'tokens' && threshold < 1) {
-    throw new BadRequestException('A token limit is at least 1 token.');
-  }
+  const problem = limitThresholdProblem(metric, threshold);
+  if (problem) throw new BadRequestException(problem);
 }
 
 @Injectable()
@@ -80,10 +88,9 @@ export class NotificationRulesService {
     private readonly ruleRepo: Repository<NotificationRule>,
     @InjectRepository(NotificationLog)
     private readonly logRepo: Repository<NotificationLog>,
-    @InjectRepository(AgentMessage)
-    private readonly messageRepo: Repository<AgentMessage>,
     @InjectRepository(Agent)
     private readonly agentRepo: Repository<Agent>,
+    private readonly consumption: LimitConsumptionQueries,
     private readonly tenantTags: TenantTagsService,
   ) {}
 
@@ -209,8 +216,9 @@ export class NotificationRulesService {
   /**
    * Checks the (metric, threshold) pair the rule has after the update, whichever
    * of the two the update sends: a cost rule of $0.01 switched to tokens is a
-   * 0.01-token limit and is refused. The stored rule is read only when the update
-   * could produce a token limit under 1 and leaves one of the two unsent.
+   * 0.01-token limit and is refused, and so is a token rule given 1500.5. The
+   * stored rule is read only when the update leaves one of the two unsent and
+   * the sent threshold would not fit a token limit.
    */
   private async assertUpdateFitsMetric(
     ruleId: string,
@@ -218,7 +226,9 @@ export class NotificationRulesService {
   ): Promise<void> {
     if (dto.metric_type === undefined && dto.threshold === undefined) return;
     if (dto.metric_type === 'cost') return;
-    if (dto.threshold !== undefined && dto.threshold >= 1) return;
+    if (dto.threshold !== undefined && limitThresholdProblem('tokens', dto.threshold) === null) {
+      return;
+    }
     const current =
       dto.metric_type === undefined || dto.threshold === undefined
         ? await this.getRule(ruleId)
@@ -235,51 +245,19 @@ export class NotificationRulesService {
     await this.tenantTags.forgetUnusedAfterWrite(rule.tenant_id, limitTagPairs(rule));
   }
 
-  async getConsumption(
+  /** The spend of one key over a period: see LimitConsumptionQueries. */
+  getConsumption(
     tenantId: string,
     agentName: string,
     metric: 'tokens' | 'cost',
     periodStart: string,
     periodEnd: string,
   ): Promise<number> {
-    const expr =
-      metric === 'tokens'
-        ? 'COALESCE(SUM(at.input_tokens + at.output_tokens), 0)'
-        : 'COALESCE(SUM(at.cost_usd), 0)';
-
-    const row = await this.messageRepo
-      .createQueryBuilder('at')
-      .select(expr, 'total')
-      .where('at.tenant_id = :tenantId', { tenantId })
-      .andWhere(
-        `(
-          at.agent_id = (
-            SELECT id FROM agents
-            WHERE tenant_id = at.tenant_id
-              AND name = :agentName
-              AND deleted_at IS NULL
-            LIMIT 1
-          )
-          OR (
-            at.agent_id IS NULL
-            AND at.agent_name = :agentName
-          )
-        )`,
-        { agentName },
-      )
-      .andWhere('at.timestamp >= :periodStart', { periodStart })
-      .andWhere('at.timestamp < :periodEnd', { periodEnd })
-      .getRawOne<{ total: string | number | null }>();
-
-    return Number(row?.total ?? 0);
+    return this.consumption.getConsumption(tenantId, agentName, metric, periodStart, periodEnd);
   }
 
-  /**
-   * The spend of one tag pair (C7): the same SUM as getConsumption over every
-   * Provider Attempt that carried the pair, from any key. `tags <> '{}'`
-   * matches the partial GIN index IDX_agent_messages_tags.
-   */
-  async getTagConsumption(
+  /** The spend of one tag pair over a period: see LimitConsumptionQueries. */
+  getTagConsumption(
     tenantId: string,
     tagName: string,
     tagValue: string,
@@ -287,24 +265,14 @@ export class NotificationRulesService {
     periodStart: string,
     periodEnd: string,
   ): Promise<number> {
-    const expr =
-      metric === 'tokens'
-        ? 'COALESCE(SUM(at.input_tokens + at.output_tokens), 0)'
-        : 'COALESCE(SUM(at.cost_usd), 0)';
-
-    const row = await this.messageRepo
-      .createQueryBuilder('at')
-      .select(expr, 'total')
-      .where('at.tenant_id = :tenantId', { tenantId })
-      .andWhere('at.tags @> CAST(:tagPair AS jsonb)', {
-        tagPair: JSON.stringify({ [tagName]: tagValue }),
-      })
-      .andWhere(`at.tags <> '{}'::jsonb`)
-      .andWhere('at.timestamp >= :periodStart', { periodStart })
-      .andWhere('at.timestamp < :periodEnd', { periodEnd })
-      .getRawOne<{ total: string | number | null }>();
-
-    return Number(row?.total ?? 0);
+    return this.consumption.getTagConsumption(
+      tenantId,
+      tagName,
+      tagValue,
+      metric,
+      periodStart,
+      periodEnd,
+    );
   }
 
   getAllActiveRules(): Promise<NotificationRule[]> {

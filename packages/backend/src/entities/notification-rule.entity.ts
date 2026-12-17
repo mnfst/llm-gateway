@@ -43,7 +43,7 @@ export class NotificationRule {
   @Column('varchar')
   metric_type!: 'tokens' | 'cost';
 
-  @Column('decimal', { precision: 15, scale: 6 })
+  @Column('decimal', { precision: 20, scale: 6 })
   threshold!: number;
 
   @Column('varchar')

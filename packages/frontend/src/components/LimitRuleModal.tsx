@@ -1,5 +1,6 @@
 import { createSignal, createEffect, Show, type Component } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { MAX_LIMIT_THRESHOLD, limitThresholdProblem } from 'manifest-shared';
 
 export interface LimitRuleData {
   metric_type: string;
@@ -51,10 +52,17 @@ const LimitRuleModal: Component<Props> = (props) => {
 
   const [saving, setSaving] = createSignal(false);
 
+  /** The API's refusal of a positive threshold, shown before the request is sent. */
+  const thresholdProblem = () => {
+    const val = Number(threshold());
+    if (!threshold() || isNaN(val) || val <= 0) return null;
+    return limitThresholdProblem(metricType() === 'cost' ? 'cost' : 'tokens', val);
+  };
+
   const handleSave = async () => {
     if (saving()) return;
     const val = Number(threshold());
-    if (isNaN(val) || val <= 0) return;
+    if (isNaN(val) || val <= 0 || thresholdProblem()) return;
     setSaving(true);
     try {
       const saved = await props.onSave({
@@ -129,11 +137,21 @@ const LimitRuleModal: Component<Props> = (props) => {
                   class="modal-card__input"
                   type="number"
                   min="0"
+                  max={MAX_LIMIT_THRESHOLD}
                   step={metricType() === 'cost' ? '0.01' : '1'}
                   placeholder={metricType() === 'cost' ? 'e.g. 10.00' : 'e.g. 50000'}
                   value={threshold()}
                   onInput={(e) => setThreshold(e.currentTarget.value)}
+                  aria-invalid={thresholdProblem() ? 'true' : undefined}
+                  aria-describedby={thresholdProblem() ? 'limit-threshold-error' : undefined}
                 />
+                <Show when={thresholdProblem()}>
+                  {(problem) => (
+                    <p id="limit-threshold-error" class="modal-card__field-error" role="alert">
+                      {problem()}
+                    </p>
+                  )}
+                </Show>
               </div>
               <div class="limit-modal__col">
                 <label class="modal-card__field-label" for="limit-period-select">
@@ -190,7 +208,9 @@ const LimitRuleModal: Component<Props> = (props) => {
             <div class="modal-card__footer">
               <button
                 class="btn btn--primary btn--sm"
-                disabled={!threshold() || Number(threshold()) <= 0 || saving()}
+                disabled={
+                  !threshold() || Number(threshold()) <= 0 || !!thresholdProblem() || saving()
+                }
                 onClick={handleSave}
               >
                 {saving() ? <span class="spinner" /> : isEdit() ? 'Save changes' : 'Create rule'}

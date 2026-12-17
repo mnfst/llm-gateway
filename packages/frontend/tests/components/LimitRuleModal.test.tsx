@@ -261,6 +261,56 @@ describe("LimitRuleModal", () => {
     expect(mockOnSave).toHaveBeenCalledWith(expect.objectContaining({ threshold: 100 }));
   });
 
+  it("caps the threshold input at the API maximum", () => {
+    render(() => (
+      <LimitRuleModal open={true} onClose={mockOnClose} onSave={mockOnSave} />
+    ));
+    const input = q('input[type="number"]') as HTMLInputElement;
+    expect(input.max).toBe("1000000000000");
+  });
+
+  it("refuses a fraction of a token inline, before any request", () => {
+    render(() => (
+      <LimitRuleModal open={true} onClose={mockOnClose} onSave={mockOnSave} />
+    ));
+    const input = q('input[type="number"]') as HTMLInputElement;
+    fireEvent.input(input, { target: { value: "1500.5" } });
+
+    expect(screen.getByRole("alert").textContent).toBe(
+      "A token limit is a whole number of tokens.",
+    );
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.getAttribute("aria-describedby")).toBe("limit-threshold-error");
+    expect((q(".btn--primary") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(mockOnSave).not.toHaveBeenCalled();
+  });
+
+  it("takes a fraction of a dollar, and refuses it once the metric is tokens", () => {
+    render(() => (
+      <LimitRuleModal open={true} onClose={mockOnClose} onSave={mockOnSave} />
+    ));
+    const input = q('input[type="number"]') as HTMLInputElement;
+    fireEvent.change(qa("select")[0], { target: { value: "cost" } });
+    fireEvent.input(input, { target: { value: "0.5" } });
+    expect(q(".modal-card__field-error")).toBeNull();
+    expect(input.getAttribute("aria-invalid")).toBeNull();
+    expect((q(".btn--primary") as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.change(qa("select")[0], { target: { value: "tokens" } });
+    expect(screen.getByRole("alert").textContent).toBe("A token limit is at least 1 token.");
+  });
+
+  it("refuses a threshold above a trillion inline", () => {
+    render(() => (
+      <LimitRuleModal open={true} onClose={mockOnClose} onSave={mockOnSave} />
+    ));
+    const input = q('input[type="number"]') as HTMLInputElement;
+    fireEvent.input(input, { target: { value: "1000000000001" } });
+    expect(screen.getByRole("alert").textContent).toBe("A limit is at most 1,000,000,000,000.");
+    expect((q(".btn--primary") as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("has correct aria attributes on dialog", () => {
     render(() => (
       <LimitRuleModal open={true} onClose={mockOnClose} onSave={mockOnSave} />
