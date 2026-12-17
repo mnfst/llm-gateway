@@ -12,7 +12,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { createHash } from 'crypto';
 import { Request } from 'express';
-import type { Tags } from 'manifest-shared';
 import { AgentApiKey } from '../../entities/agent-api-key.entity';
 import {
   IngestionContext,
@@ -21,16 +20,11 @@ import {
 import { verifyKey, keyPrefix as computePrefix } from '../../common/utils/hash.util';
 import { API_KEY_PREFIX } from '../../common/constants/api-key.constants';
 import { isLoopbackPeer } from '../../common/utils/local-ip';
+import { CurrentKeyRow, DevLoopbackContext } from './dev-loopback-key';
 const MIN_TOKEN_LENGTH = 12;
 
 function cacheKey(token: string): string {
   return createHash('sha256').update(token).digest('hex');
-}
-
-/** What the cache-hit recheck reads by primary key on every request. */
-interface CurrentKeyRow {
-  agent_name: string;
-  tags: Tags | null;
 }
 
 interface CachedKey {
@@ -59,7 +53,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
   // sharing the maps process-wide makes invalidateCache()/clearCache() reach
   // every instance.
   private static cache = new Map<string, CachedKey>();
-  private devContext: { context: IngestionContext; expiresAt: number } | null = null;
+  private readonly devLoopback: DevLoopbackContext;
   // 5 min TTL amortizes the expensive prefix lookup and hash verification.
   // Cache hits still verify the key row is active, so rotation and deletion
   // take effect across replicas without waiting for this TTL.
@@ -82,6 +76,9 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
     private readonly keyRepo: Repository<AgentApiKey>,
     private readonly configService: ConfigService,
   ) {
+    this.devLoopback = new DevLoopbackContext(keyRepo, this.CACHE_TTL_MS, (keyId) =>
+      this.readCurrentKey(keyId),
+    );
     this.cleanupTimer = setInterval(() => this.evictExpired(), 60_000);
     if (typeof this.cleanupTimer === 'object' && 'unref' in this.cleanupTimer) {
       this.cleanupTimer.unref();
@@ -174,7 +171,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
 
   private async handleDevLoopback(request: Request, isDevLoopback: boolean): Promise<boolean> {
     if (!isDevLoopback) return false;
-    const devCtx = await this.resolveDevContext();
+    const devCtx = await this.devLoopback.resolve();
     if (!devCtx) return false;
     this.setContext(request, devCtx);
     return true;
@@ -213,15 +210,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
       // change applies from the next request on every instance.
       let current: CurrentKeyRow | undefined;
       try {
-        current = await this.keyRepo
-          .createQueryBuilder('k')
-          .select('a.name', 'agent_name')
-          .addSelect('a.tags', 'tags')
-          .innerJoin('k.agent', 'a')
-          .where('k.id = :id', { id: cached.keyId })
-          .andWhere('k.is_active = true')
-          .andWhere('a.deleted_at IS NULL')
-          .getRawOne<CurrentKeyRow>();
+        current = await this.readCurrentKey(cached.keyId);
       } catch (err) {
         this.logger.warn(`Agent-key activity recheck failed: ${(err as Error).message}`);
         throw new UnauthorizedException('Invalid API key');
@@ -344,41 +333,17 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
     return true;
   }
 
-  private async resolveDevContext(): Promise<IngestionContext | null> {
-    if (this.devContext && this.devContext.expiresAt > Date.now()) {
-      return this.devContext.context;
-    }
-
-    // Prefer the seed tenant when present so a shared dev DB doesn't
-    // accidentally route loopback traffic into another developer's data
-    // simply because their key was inserted first.
-    const seedKey = await this.keyRepo
+  /** The current name and tags of an active key of a live agent, by key id. */
+  private readCurrentKey(keyId: string): Promise<CurrentKeyRow | undefined> {
+    return this.keyRepo
       .createQueryBuilder('k')
-      .leftJoinAndSelect('k.agent', 'a')
-      .leftJoinAndSelect('k.tenant', 't')
-      .where('k.is_active = true')
-      .andWhere('k.tenant_id = :tid', { tid: 'seed-tenant-001' })
-      .getOne();
-
-    const keyRecord =
-      seedKey ??
-      (await this.keyRepo.findOne({
-        where: { is_active: true },
-        relations: ['agent', 'tenant'],
-      }));
-
-    if (!keyRecord) return null;
-
-    const ctx: IngestionContext = {
-      tenantId: keyRecord.tenant_id,
-      agentId: keyRecord.agent_id,
-      agentName: keyRecord.agent.name,
-      userId: keyRecord.tenant.owner_user_id,
-      tags: keyRecord.agent.tags ?? {},
-    };
-
-    this.devContext = { context: ctx, expiresAt: Date.now() + this.CACHE_TTL_MS };
-    return ctx;
+      .select('a.name', 'agent_name')
+      .addSelect('a.tags', 'tags')
+      .innerJoin('k.agent', 'a')
+      .where('k.id = :id', { id: keyId })
+      .andWhere('k.is_active = true')
+      .andWhere('a.deleted_at IS NULL')
+      .getRawOne<CurrentKeyRow>();
   }
 
   private rememberInvalid(hashed: string): void {

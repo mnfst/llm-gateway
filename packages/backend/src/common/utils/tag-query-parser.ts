@@ -4,6 +4,7 @@ import {
   PLATFORM_FILTER_PARAM,
   TAG_FILTER_PARAM_PREFIX,
   RESERVED_TAG_NAMES,
+  normalizeTagValue,
   validateTagValue,
 } from 'manifest-shared';
 
@@ -13,13 +14,13 @@ export const TAG_FILTERS_FIELD = 'tag_filters';
 type ParsedQuery = Record<string, string | string[] | Record<string, string | string[]>>;
 
 /**
- * Stored tag values are trimmed, so a filter value is too: "website " finds
+ * Stored tag values are normalized, so a filter value is too: "website " finds
  * "website". A value the tag rules refuse stays as sent, so the validator
  * refuses it as the MCP filter and a key's tags do: trimming "\tweb" would
  * hide its control character.
  */
 function trimFilterValue(value: string): string {
-  return validateTagValue(value) === null ? value.trim() : value;
+  return validateTagValue(value) === null ? normalizeTagValue(value) : value;
 }
 
 /**

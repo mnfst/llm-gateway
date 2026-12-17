@@ -69,7 +69,7 @@ export const MANIFEST_ERRORS = {
   M302: {
     title: 'Model not available',
     template:
-      'Model "{model}" is not available for this agent. Use GET /v1/models to list available model IDs, or make the provider available for this agent here: {dashboardUrl}',
+      'Model "{model}" is not available for this key. Use GET /v1/models to list available model IDs, or make the provider available for this key here: {dashboardUrl}',
   },
   M303: {
     title: 'Local provider unavailable on Manifest Cloud',

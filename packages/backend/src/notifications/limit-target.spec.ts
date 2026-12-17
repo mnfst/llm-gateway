@@ -48,9 +48,9 @@ describe('limit targets', () => {
     expect(limitTargetUrl('https://app', tagTarget)).toBe('https://app/tags/project/a%2Cb%20c');
   });
 
-  it('links "." and ".." to the filtered Requests log (S5-D2)', () => {
-    expect(limitTargetUrl('https://app', { type: 'tag', tagName: 'odd', tagValue: '..' })).toBe(
-      'https://app/messages?tag.odd=..',
+  it('keeps a value made of dots in the tag page path', () => {
+    expect(limitTargetUrl('https://app', { type: 'tag', tagName: 'odd', tagValue: '...' })).toBe(
+      'https://app/tags/odd/...',
     );
   });
 

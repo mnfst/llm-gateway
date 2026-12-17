@@ -872,6 +872,12 @@ describe('TimeseriesQueriesService', () => {
             agent_platform: null,
             created_at: null,
           },
+          {
+            id: 'agent-3',
+            name: 'bot-3',
+            display_name: null,
+            created_at: new Date('2026-03-01T12:00:00.000Z'),
+          },
         ]),
       };
       const daily = {
@@ -927,6 +933,18 @@ describe('TimeseriesQueriesService', () => {
           tags: {},
           message_count: 0,
           last_active: '',
+          total_cost: 0,
+          total_tokens: 0,
+          sparkline: [],
+        },
+        {
+          agent_name: 'bot-3',
+          display_name: 'bot-3',
+          agent_category: null,
+          agent_platform: null,
+          tags: {},
+          message_count: 0,
+          last_active: '2026-03-01T12:00:00.000Z',
           total_cost: 0,
           total_tokens: 0,
           sparkline: [],
@@ -1072,8 +1090,9 @@ describe('TimeseriesQueriesService', () => {
     });
 
     it('returns agent with zero stats when no telemetry exists', async () => {
+      const createdAt = new Date('2026-02-16T08:30:00.000Z');
       mockGetMany.mockResolvedValueOnce([
-        { id: 'agent-3', name: 'new-bot', display_name: null, created_at: '2026-02-16' },
+        { id: 'agent-3', name: 'new-bot', display_name: null, created_at: createdAt },
       ]);
       mockGetRawMany.mockResolvedValueOnce([]);
 
@@ -1084,6 +1103,8 @@ describe('TimeseriesQueriesService', () => {
       expect(result[0].message_count).toBe(0);
       expect(result[0].total_cost).toBe(0);
       expect(result[0].sparkline).toEqual([]);
+      // A key with no request is "last active" when it was created, as an ISO date.
+      expect(result[0].last_active).toBe('2026-02-16T08:30:00.000Z');
     });
   });
 

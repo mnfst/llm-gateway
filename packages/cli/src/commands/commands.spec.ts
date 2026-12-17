@@ -717,10 +717,12 @@ describe('agent commands', () => {
     expect(JSON.parse(calls[0].body!)).toEqual({ name: 'b', agent_platform: 'openclaw' });
   });
 
-  it('agent update with tags and a new name sends one PATCH built from the current tags', async () => {
+  it('agent update with tags and a new name sends one PATCH with set_tags and unset_tags, no GET', async () => {
     const { io, calls } = authedIo([
-      { status: 200, body: { agent: { name: 'demo-agent', tags: { user: 'u1', team: 'ops' } } } },
-      { status: 200, body: { renamed: true, name: 'demo-two', tags: { team: 'data' } } },
+      {
+        status: 200,
+        body: { renamed: true, name: 'demo-two', tags: { team: 'data' }, tags_changed: true },
+      },
     ]);
     expect(
       await run(io, [
@@ -738,13 +740,14 @@ describe('agent commands', () => {
       ]),
     ).toBe(0);
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
-      `GET ${HOST}/api/v1/agents/demo-agent`,
       `PATCH ${HOST}/api/v1/agents/demo-agent`,
     ]);
-    // One PATCH: a refused rename leaves the tags as they were too.
-    expect(JSON.parse(calls[1].body!)).toEqual({
+    // One PATCH, applied by the server on the locked key: a tag another writer
+    // adds meanwhile is kept, and a refused rename leaves the tags as they were.
+    expect(JSON.parse(calls[0].body!)).toEqual({
       name: 'Demo Two',
-      tags: { team: 'data', client: 'acme' },
+      set_tags: { team: 'data', client: 'acme' },
+      unset_tags: ['user'],
     });
     expect(io.lastJson()).toEqual({
       tags_changed: true,
@@ -756,20 +759,35 @@ describe('agent commands', () => {
 
   it('agent update with tags and a name leaves the tags alone when the rename is refused', async () => {
     const { io, calls } = authedIo([
-      { status: 200, body: { agent: { name: 'a', tags: null } } },
-      { status: 409, body: { message: 'Agent "b" already exists', error: 'Conflict' } },
+      { status: 409, body: { message: 'Key "b" already exists', error: 'Conflict' } },
     ]);
     expect(await run(io, ['agent', 'update', 'a', '--name', 'b', '--tag', 'team=x'])).toBe(1);
     expect(io.lastJson()).toMatchObject({ status: 409 });
-    expect(calls.map((c) => c.method)).toEqual(['GET', 'PATCH']);
+    expect(calls.map((c) => c.method)).toEqual(['PATCH']);
     expect(calls.some((c) => c.url.endsWith('/agent-tags/bulk'))).toBe(false);
-    expect(JSON.parse(calls[1].body!)).toEqual({ name: 'b', tags: { team: 'x' } });
+    expect(JSON.parse(calls[0].body!)).toEqual({ name: 'b', set_tags: { team: 'x' } });
   });
 
-  it('agent update with tags and a platform reports no tag change when the map is the same', async () => {
+  it('agent update with an unset tag and a platform sends unset_tags only', async () => {
+    const { io, calls } = authedIo([
+      { status: 200, body: { agent_platform: 'openclaw', tags: {}, tags_changed: true } },
+    ]);
+    expect(
+      await run(io, ['agent', 'update', 'a', '--platform', 'openclaw', '--unset-tag', 'team']),
+    ).toBe(0);
+    expect(JSON.parse(calls[0].body!)).toEqual({
+      agent_platform: 'openclaw',
+      unset_tags: ['team'],
+    });
+    expect(io.lastJson()).toMatchObject({ tags_changed: true });
+  });
+
+  it('agent update with tags and a platform reports the tags_changed the server answers', async () => {
     const { io } = authedIo([
-      { status: 200, body: { agent: { name: 'a', tags: { team: 'x' } } } },
-      { status: 200, body: { agent_platform: 'openclaw', tags: { team: 'x' } } },
+      {
+        status: 200,
+        body: { agent_platform: 'openclaw', tags: { team: 'x' }, tags_changed: false },
+      },
     ]);
     expect(
       await run(io, ['agent', 'update', 'a', '--platform', 'openclaw', '--tag', 'team=x']),
@@ -781,18 +799,12 @@ describe('agent commands', () => {
     });
   });
 
-  it('agent update with tags and a name refuses a map over the tag ceiling before the PATCH', async () => {
-    const full = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`t${i}`, 'v']));
-    const { io, calls } = authedIo([{ status: 200, body: { agent: { name: 'a', tags: full } } }]);
-    expect(await run(io, ['agent', 'update', 'a', '--name', 'b', '--tag', 'extra=v'])).toBe(1);
-    expect(io.lastJson()).toMatchObject({ error: 'invalid_tag' });
-    expect(calls).toHaveLength(1);
-  });
-
-  it('agent update with tags and a name answers not_found for an unknown key, with no PATCH', async () => {
-    const { io, calls } = authedIo([{ status: 200, body: { agent: null } }]);
+  it('agent update with tags and a name surfaces the 404 of an unknown key', async () => {
+    const { io, calls } = authedIo([
+      { status: 404, body: { message: 'Key "ghost" not found', error: 'Not Found' } },
+    ]);
     expect(await run(io, ['agent', 'update', 'ghost', '--name', 'b', '--tag', 'team=x'])).toBe(1);
-    expect(io.lastJson()).toMatchObject({ error: 'not_found', status: 404 });
+    expect(io.lastJson()).toMatchObject({ status: 404 });
     expect(calls).toHaveLength(1);
   });
 

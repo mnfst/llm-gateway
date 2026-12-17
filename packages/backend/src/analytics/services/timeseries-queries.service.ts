@@ -40,6 +40,7 @@ import {
   sqlSanitizeCost,
 } from '../../common/utils/postgres-sql';
 import { AgentUsageDailyService, type AgentUsageDailyRow } from './agent-usage-daily.service';
+import { toIsoDate } from '../../common/utils/iso-date';
 
 interface TimeseriesBucketRow {
   hour?: string;
@@ -548,7 +549,7 @@ export class TimeseriesQueriesService {
         message_count: requestStats?.count ?? stats?.message_count ?? 0,
         last_active:
           [requestStats?.last_active, stats?.last_active].filter(Boolean).sort().at(-1) ||
-          String(a.created_at ?? ''),
+          toIsoDate(a.created_at),
         total_cost: stats?.total_cost ?? 0,
         total_tokens: stats?.total_tokens ?? 0,
         sparkline: sparkMap.get(a.id) ?? [],
@@ -601,7 +602,7 @@ export class TimeseriesQueriesService {
         agent_platform: agent.agent_platform ?? null,
         tags: agent.tags ?? {},
         message_count: usage?.message_count ?? 0,
-        last_active: usage?.last_active || String(agent.created_at ?? ''),
+        last_active: usage?.last_active || toIsoDate(agent.created_at),
         total_cost: usage?.total_cost ?? 0,
         total_tokens: usage?.total_tokens ?? 0,
         sparkline: usage?.sparkline ?? [],

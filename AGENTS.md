@@ -2,7 +2,7 @@
 
 This is the agent guide for every coding agent. Claude Code loads it through `.claude/CLAUDE.md`, which imports this file; edit this file, not the stub.
 
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 
 ## What Manifest Is
 
@@ -95,11 +95,12 @@ packages/
 │   │   │   ├── ollama-sync.service.ts       # Ollama model sync
 │   │   │   ├── quality-score.util.ts        # Model quality scoring
 │   │   │   └── seed-messages.ts             # Demo request/provider-attempt seed data
-│   │   ├── entities/                        # TypeORM entities (25 entities)
+│   │   ├── entities/                        # TypeORM entities (28 entities)
 │   │   │   ├── tenant.entity.ts             # Multi-tenant root
 │   │   │   ├── agent.entity.ts              # Agent (belongs to tenant)
 │   │   │   ├── agent-api-key.entity.ts      # OTLP ingest keys (mnfst_*)
 │   │   │   ├── cli-auth-code.entity.ts      # Short-lived PKCE codes for `mnfst login`
+│   │   │   ├── tenant-tag.entity.ts         # Tag pairs a tenant uses (tag list, suggestions, tag pages)
 │   │   │   └── ...                          # request, agent-message (provider attempt), tenant-provider, tier-assignment, header-tier, etc.
 │   │   ├── common/
 │   │   │   ├── guards/api-key.guard.ts      # X-API-Key header auth (timing-safe)
@@ -172,7 +173,8 @@ packages/
 │   │   │   ├── Account.tsx                  # User profile (session data)
 │   │   │   ├── Settings.tsx, SettingsAutofixSection.tsx, SettingsRecordingSection.tsx # Key settings + Autofix + request-recording toggles
 │   │   │   ├── Routing.tsx, RoutingPanels.tsx, RoutingActions.tsx, RoutingDefaultTierSection.tsx, RoutingHeaderTiersSection.tsx, RoutingSpecificitySection.tsx, RoutingTierCard.tsx # LLM routing config (split by concern)
-│   │   │   ├── Limits.tsx                   # Alert rule management — mounted at /keys/:agentName/guardrails ("Guardrails" tab)
+│   │   │   ├── Limits.tsx                   # Alert rule management — mounted at /keys/:agentName/guardrails ("Limits" tab)
+│   │   │   ├── TagPage.tsx                  # /tags/:tagName/:tagValue — one tag pair: its keys, usage and tag limits
 │   │   │   ├── ModelPrices.tsx              # Model pricing table
 │   │   │   ├── Playground.tsx               # Prompt playground
 │   │   │   ├── ConnectProvider.tsx          # Provider connection flow
@@ -302,6 +304,32 @@ npm test --workspace=packages/shared           # Jest unit tests
 npm test --workspace=packages/cli              # Jest unit tests (mnfst CLI)
 ```
 
+### Testing: run what you touched, CI runs everything
+
+Do **not** run the full suites locally before a PR. Several agents share one small machine, so a full local run takes 10–15 min per suite and blocks the others. CI runs every suite the PR needs and is the gate; `/commit-push-pr` waits for it. Locally, run the tests related to your change:
+
+```bash
+# Backend unit: specs that import the changed files (follows the import graph)
+cd packages/backend && npx jest --findRelatedTests src/path/changed.ts src/path/other.ts
+# Coverage for the files you changed only (collectCoverageFrom is relative to Jest's rootDir, src/)
+cd packages/backend && npx jest --findRelatedTests src/routing/x.ts --coverage --collectCoverageFrom=routing/x.ts
+# Frontend: tests that import the changed files
+cd packages/frontend && npx vitest related src/path/Changed.tsx --run
+# Backend e2e: only the specs of the area you changed (each file boots the whole backend)
+cd packages/backend && npx jest --config ./test/jest-e2e.json test/tags
+# Type check (e2e Jest transpiles without type-checking): sources + unit + e2e specs
+cd packages/backend && npx tsc -p tsconfig.e2e.json
+```
+
+Run a full suite locally only when you changed the test infrastructure itself (Jest config, `test/helpers.ts`, a shared fixture) or when CI fails in a way you cannot reproduce with a targeted run.
+
+How the suites are set up, and why:
+
+- **e2e transpiles without type-checking** (`ts-jest` with `tsconfig.spec.json`, `isolatedModules`): each file boots the whole backend, and type-checking that graph in every worker was most of its cost. `tsc -p tsconfig.e2e.json` type-checks `src/` and `test/` once in CI instead. The unit suite keeps type-checking `ts-jest`: transpile-only emits `typeof X === "function" ? X : Object` decorator metadata, which Codecov counts as ~650 partial lines (project coverage −1.5%).
+- **e2e runs in parallel, one database per worker.** `test/global-setup.ts` creates `<db>_e2e_<run>_w<n>` from `DATABASE_URL` (default `mydatabase`, never read from `.env`), each worker points at its own, and `test/global-teardown.ts` drops them. Do not reintroduce `--runInBand`. Never hardcode a database name in a spec: read `process.env.DATABASE_URL`.
+- **CI only runs the suites a PR touches** (`.github/scripts/ci-changes.cjs`): a frontend-only PR skips the backend jobs and the reverse; root manifests, `packages/shared/` and `ci.yml` run everything; a push to `main` runs everything. The required `Backend (PostgreSQL)` check is a gate over the `Backend unit` and `Backend e2e` jobs, which run in parallel. Codecov flags use `carryforward`, so a skipped suite keeps its last coverage.
+- **Migration replay e2e specs run only when they can break**: the 8 specs listed in `MIGRATION_REPLAY_SPECS` (`ci-changes.cjs`) replay frozen migrations, so a PR runs them when `src/database/`, `src/entities/`, the e2e harness, those specs or any file they import (followed transitively) change. A new spec that only replays migrations belongs in that list; one that imports live services does not.
+
 ### Database Migrations
 
 TypeORM migrations run automatically on app startup by default (gated by `RUN_MIGRATIONS_ON_BOOT`, default `true`). Schema sync (`synchronize`) is permanently disabled — all schema changes must go through migrations.
@@ -381,7 +409,7 @@ The CLI refuses HTTP redirects (so the key cannot leak cross-origin) and strips 
 - **Discovery**: `mcp-discovery.ts` (mounted in `main.ts`) serves the OAuth documents at the well-known **root** paths (`/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource[/api/v1/mcp]`) in addition to Better Auth's `/api/auth/.well-known/…`, because clients start from the MCP origin's root.
 - **Consent**: `pages/Consent.tsx` at `/consent` is the OAuth consent screen.
 - **Scopes**: `mcp:read` is required for every token; each `register*Tools()` returns before registering its write tools unless `operator.scopes` has `mcp:write`, so a read-only client never sees them (the server `instructions` string tells it to reconnect with the write scope). Revealing an ingest key also requires `mcp:write` because it is a live secret.
-- **Tools** (`mcp/tools/*.tools.ts`): identity, agents, environment (+ a `doctor` that walks dependencies in order), providers (including custom providers), routing (status, fallbacks, Autofix, recording, custom/header tiers, per-tier model params), models/pricing, and the request ledger. They call the same services as the REST controllers through `McpToolDeps` (`tool-deps.ts`); `tool-result.ts` is the shared result envelope.
+- **Tools** (`mcp/tools/*.tools.ts`): identity, agents (with their tags), tags (`manifest_tag_list`), environment (+ a `doctor` that walks dependencies in order), providers (including custom providers), routing (status, fallbacks, Autofix, recording, custom/header tiers, per-tier model params), models/pricing, and the request ledger. The agent, tag and request tools declare a strict input schema (`z.strictObject`), so an unknown argument is an invalid-params error that names it, never silently dropped; the other tools still drop unknown arguments. They call the same services as the REST controllers through `McpToolDeps` (`tool-deps.ts`); `tool-result.ts` is the shared result envelope.
 - **Testing**: `auth.instance.ts` is ESM-only and cannot load under Jest on Node 22, which is why the scope constants live in the leaf module `auth/mcp-scopes.ts` — import from there in guards, tools, and specs.
 
 ## Multi-Tenancy Model
@@ -420,7 +448,7 @@ Every resource belongs to a tenant; users only authenticate and (optionally) app
 | POST                      | `/api/v1/agents/:agentName/rotate-key`                                                          | Session/API Key                           | Rotate API key                                                                                                                                                                                                                                    |
 | POST                      | `/api/v1/agents/ensure-default`                                                                 | Session/API Key                           | Give a new account its `default` key (creates the tenant if needed); `{ agent: null }` when it already has, or had, a key                                                                                                                         |
 | POST                      | `/api/v1/agents/:agentName/test-request`                                                        | Session/API Key                           | Send one real request through the key (same as `manifest_routing_test`); a failure answers `{ ok: false, error }`                                                                                                                                 |
-| PATCH                     | `/api/v1/agents/:agentName`                                                                     | Session/API Key                           | Rename agent                                                                                                                                                                                                                                      |
+| PATCH                     | `/api/v1/agents/:agentName`                                                                     | Session/API Key                           | Rename, set category/platform, replace tags (`tags`) or change them (`set_tags` / `unset_tags`)                                                                                                                                                   |
 | GET                       | `/api/v1/tags`                                                                                  | Session/API Key                           | Every tag name of the tenant with its values, key counts and `last_seen_at` (when a key was last given the pair)                                                                                                                                  |
 | GET                       | `/api/v1/tags/:name/:value`                                                                     | Session/API Key                           | One tag pair: the keys that carry it, first/last seen; 404 when no key or request ever used it                                                                                                                                                    |
 | POST                      | `/api/v1/agent-tags/bulk`                                                                       | Session/API Key                           | Set and unset tags on up to 500 keys in one transaction (`unset` at most 20 names)                                                                                                                                                                |
@@ -562,7 +590,11 @@ This rule exists because the Overview and Messages pages previously drifted and 
 
 ## Tags on keys
 
-A key carries free `name: value` tags (`agents.tags`, jsonb), set only by whoever manages the key (dashboard, `mnfst agent create/update --tag`, MCP `manifest_agent_*`, `POST /api/v1/agent-tags/bulk`). Every Manifest Request and Provider Attempt copies its key's tags at ingress (`requests.tags`, `agent_messages.tags`); changing a key's tags never rewrites past requests. `tenant_tags` remembers every pair ever put on a key, so a tag page stays reachable after the last key drops it. Rules live in `packages/shared/src/tags.ts`.
+A key carries free `name: value` tags (`agents.tags`, jsonb), set only by whoever manages the key (dashboard, `mnfst agent create/update --tag`, MCP `manifest_agent_*`, `POST /api/v1/agent-tags/bulk`). Every Manifest Request and Provider Attempt copies its key's tags at ingress (`requests.tags`, `agent_messages.tags`); changing a key's tags never rewrites past requests. Rules live in `packages/shared/src/tags.ts`.
+
+- **Change tags with the delta form.** `PATCH /api/v1/agents/:agentName` takes `tags` (replaces the whole map) or `set_tags` / `unset_tags` (add or change pairs, remove names; set first, then unset), not both. The delta is applied on the key row locked `FOR UPDATE`, so two writers that each add a tag both keep theirs; a read-then-replace loses one. The CLI and the MCP `manifest_agent_update` tool send the delta form; the answer carries `tags` and `tags_changed`.
+- **`tenant_tags` remembers a pair while something uses it**: a live, non-Playground key carries it, a request carried it (its history stays reachable), or a tag limit targets it. When a write drops a pair (key update, bulk, key delete, tag limit delete), `TenantTagsService.forgetUnusedAfterWrite()` forgets it once the write has committed if none of the three holds, so a typo fixed seconds later leaves no trace in the tag list, the filters or the suggestions. Creating a tag limit remembers its pair, so its tag page (where the limit is edited) answers even before any key carries it.
+- **One spelling per value.** Values are normalized (`normalizeTagValue`: Unicode NFC, every space character folded to a plain space, trimmed) wherever they are stored or compared, and a value with an invisible character (Unicode `Cf` except the zero-width non-joiner U+200C, which Persian and Indic spelling need; the Hangul fillers; U+2028, U+2029) or a value of `.` or `..` is refused.
 
 - **There is no request header and no restriction list, on purpose.** A request cannot add or change tags: the API key alone decides which tags, and so which tag budgets (limits with `target_type = 'tag'`), its traffic counts against. Do not reintroduce an `x-manifest-*` tag header or per-key "allowed values".
 - **The key's platform is not a tag.** `agents.agent_platform` ("Platform" in the UI) is its own field. Analytics filter it with `platform=<id>` (repeatable) and group with `group_by=platform`, through the same plumbing as tags: the query parser moves `platform` into `tag_filters` under `PLATFORM_FILTER_KEY` (`@platform`, a key no tag name can take), and `query-helpers.ts` turns it into an `agent_id IN (…)` predicate. Both read the key's *current* platform.
@@ -984,10 +1016,7 @@ Codecov runs on every PR via the `codecov/patch` and `codecov/project` checks. C
 - All new source files must have corresponding tests with 100% line coverage
 - All modified functions must have tests covering every line, including error paths
 - **Patch coverage must be 100%** — no new uncovered lines allowed
-- Run coverage locally before creating a PR:
-  - `cd packages/backend && npx jest --coverage`
-  - `cd packages/frontend && npx vitest run --coverage`
-  - `cd packages/shared && npx jest --coverage`
+- Check coverage of the files you changed locally (`--findRelatedTests … --coverage --collectCoverageFrom=<path under src/>`, see [Testing](#testing-run-what-you-touched-ci-runs-everything)); CI computes the full coverage
 
 This applies to:
 

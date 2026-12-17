@@ -67,7 +67,7 @@ export class AgentDuplicationService {
     sourceName: string,
   ): Promise<DuplicateAgentSummary> {
     const source = await this.findOwnedAgent(tenantId, sourceName);
-    if (!source) throw new NotFoundException(`Agent "${sourceName}" not found`);
+    if (!source) throw new NotFoundException(`Key "${sourceName}" not found`);
 
     const [providers, tierAssignments, specificityAssignments, modelParams] = await Promise.all([
       // Providers (including custom providers) are tenant-global; access is the
@@ -92,7 +92,7 @@ export class AgentDuplicationService {
 
   async suggestName(tenantId: string | null, sourceName: string): Promise<string> {
     const source = await this.findOwnedAgent(tenantId, sourceName);
-    if (!source) throw new NotFoundException(`Agent "${sourceName}" not found`);
+    if (!source) throw new NotFoundException(`Key "${sourceName}" not found`);
 
     const existingNames = await this.agentRepo
       .createQueryBuilder('a')
@@ -117,10 +117,10 @@ export class AgentDuplicationService {
     params: { name: string; displayName: string },
   ): Promise<DuplicateAgentResult> {
     const source = await this.findOwnedAgent(tenantId, sourceName);
-    if (!source) throw new NotFoundException(`Agent "${sourceName}" not found`);
+    if (!source) throw new NotFoundException(`Key "${sourceName}" not found`);
 
     const clash = await this.findOwnedAgent(tenantId, params.name);
-    if (clash) throw new ConflictException(`Agent "${params.name}" already exists`);
+    if (clash) throw new ConflictException(`Key "${params.name}" already exists`);
 
     const rawKey = this.generateOtlpKey();
     const secret = getEncryptionSecret();

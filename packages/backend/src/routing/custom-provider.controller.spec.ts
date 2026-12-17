@@ -138,9 +138,7 @@ describe('CustomProviderController', () => {
     });
 
     it('throws NotFoundException when agent is not found', async () => {
-      mockResolveAgent.resolve.mockRejectedValue(
-        new NotFoundException('Agent "missing" not found'),
-      );
+      mockResolveAgent.resolve.mockRejectedValue(new NotFoundException('Key "missing" not found'));
       await expect(controller.list(mockCtx, { agentName: 'missing' } as never)).rejects.toThrow(
         NotFoundException,
       );

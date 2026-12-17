@@ -426,7 +426,7 @@ describe('AgentsController', () => {
   });
 
   it('saves the rename and the tags in one updateKey call, and refreshes the key list', async () => {
-    mockUpdateKey.mockResolvedValueOnce({ tags: { team: 'growth' } });
+    mockUpdateKey.mockResolvedValueOnce({ tags: { team: 'growth' }, tagsChanged: true });
     const result = await controller.updateAgent(ctx as never, 'bot-1', {
       name: 'Bot Renamed',
       tags: { team: 'growth' },
@@ -437,7 +437,7 @@ describe('AgentsController', () => {
       rename: { name: 'bot-renamed', displayName: 'Bot Renamed' },
       tags: { team: 'growth' },
     });
-    expect(result).toMatchObject({ tags: { team: 'growth' } });
+    expect(result).toMatchObject({ tags: { team: 'growth' }, tags_changed: true });
     expect(result).not.toHaveProperty('allowed_tags');
     expect(result).not.toHaveProperty('notice');
     expect(cacheManager.del).toHaveBeenCalledWith('tenant-123:/api/v1/agents:playground=false:g0');
@@ -449,6 +449,19 @@ describe('AgentsController', () => {
     expect(mockUpdateKey).toHaveBeenCalledWith('tenant-123', 'bot-1', { tags: { a: '1' } });
   });
 
+  it('passes set_tags and unset_tags through and answers tags_changed', async () => {
+    mockUpdateKey.mockResolvedValueOnce({ tags: { a: '1' }, tagsChanged: false });
+    const result = await controller.updateAgent(ctx as never, 'bot-1', {
+      set_tags: { a: '1' },
+      unset_tags: ['b'],
+    } as never);
+    expect(mockUpdateKey).toHaveBeenCalledWith('tenant-123', 'bot-1', {
+      setTags: { a: '1' },
+      unsetTags: ['b'],
+    });
+    expect(result).toEqual({ tags: { a: '1' }, tags_changed: false });
+  });
+
   it('does not send tags when the PATCH carries none', async () => {
     const result = await controller.updateAgent(ctx as never, 'bot-1', {
       name: 'Bot Two',
@@ -457,6 +470,7 @@ describe('AgentsController', () => {
       rename: { name: 'bot-two', displayName: 'Bot Two' },
     });
     expect(result).not.toHaveProperty('tags');
+    expect(result).not.toHaveProperty('tags_changed');
   });
 
   it('leaves the list cache alone when updateKey refuses the change', async () => {

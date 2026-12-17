@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { MAX_LISTED_TAG_VALUES, type Tags } from 'manifest-shared';
 import { sqlNow } from '../common/utils/postgres-sql';
@@ -65,20 +65,80 @@ function comparePairs([nameA]: [string, string], [nameB]: [string, string]): num
   return nameA < nameB ? -1 : 1;
 }
 
+/** How many pairs one forgetUnused statement checks. */
+const FORGET_CHUNK = 200;
+
+/**
+ * Deletes the listed pairs ($2 names, $3 values) of tenant $1 that nothing
+ * uses any more: no live, non-Playground key carries it, no tag limit targets
+ * it, and no request carried it (its history must stay reachable). The
+ * requests check uses the partial GIN index on requests.tags.
+ */
+const FORGET_UNUSED_SQL = `DELETE FROM "tenant_tags" t
+  USING unnest($2::text[], $3::text[]) AS p(name, value)
+  WHERE t."tenant_id" = $1 AND t."name" = p.name AND t."value" = p.value
+    AND NOT EXISTS (SELECT 1 FROM "agents" a
+                    WHERE a."tenant_id" = $1 AND a."deleted_at" IS NULL AND a."is_playground" = false
+                      AND a."tags" @> jsonb_build_object(p.name, p.value))
+    AND NOT EXISTS (SELECT 1 FROM "notification_rules" nr
+                    WHERE nr."tenant_id" = $1 AND nr."target_type" = 'tag'
+                      AND nr."tag_name" = p.name AND nr."tag_value" = p.value)
+    AND NOT EXISTS (SELECT 1 FROM "requests" r
+                    WHERE r."tenant_id" = $1 AND r."tags" <> '{}'::jsonb
+                      AND r."tags" @> jsonb_build_object(p.name, p.value))`;
+
 function toIso(value: Date | string | null): string | null {
   if (value === null) return null;
   return value instanceof Date ? value.toISOString() : String(value);
 }
 
 /**
- * Remembers every tag pair a tenant has put on a key, in `tenant_tags`, so a
- * pair stays listed (and its page reachable) after the last key drops it: its
- * past requests still carry it. GET /api/v1/tags reads it with the keys' tags.
- * Every write runs inside the key write's own transaction.
+ * Remembers the tag pairs of a tenant, in `tenant_tags`, for the tag list,
+ * the suggestions and the tag pages. A pair is remembered while a live key
+ * carries it, a request carried it, or a tag limit targets it; once none
+ * holds, the write that dropped it forgets it (forgetUnused). GET
+ * /api/v1/tags reads it with the keys' tags. Every upsert runs inside the key
+ * write's own transaction.
  */
 @Injectable()
 export class TenantTagsService {
+  private readonly logger = new Logger(TenantTagsService.name);
+
   constructor(private readonly dataSource: DataSource) {}
+
+  /**
+   * Forgets the given pairs that nothing uses any more (see
+   * FORGET_UNUSED_SQL). Pairs are deduplicated and checked 200 at a time.
+   */
+  async forgetUnused(tenantId: string, pairs: Array<[string, string]>): Promise<void> {
+    const unique = [...new Map(pairs.map((pair) => [JSON.stringify(pair), pair])).values()];
+    for (let start = 0; start < unique.length; start += FORGET_CHUNK) {
+      const chunk = unique.slice(start, start + FORGET_CHUNK);
+      await this.dataSource.query(FORGET_UNUSED_SQL, [
+        tenantId,
+        chunk.map(([name]) => name),
+        chunk.map(([, value]) => value),
+      ]);
+    }
+  }
+
+  /**
+   * forgetUnused for a write that has already committed: a failure is logged,
+   * never thrown, because the write succeeded and a pair left behind is
+   * harmless. Run outside the write transaction: the requests check can take
+   * a few hundred milliseconds on a busy pair. A request in flight when its
+   * key drops a pair may be recorded with the pair after it was forgotten;
+   * its page still answers (getPair falls back to the requests), and it is
+   * listed again once a key carries it.
+   */
+  async forgetUnusedAfterWrite(tenantId: string, pairs: Array<[string, string]>): Promise<void> {
+    if (pairs.length === 0) return;
+    try {
+      await this.forgetUnused(tenantId, pairs);
+    } catch (error) {
+      this.logger.warn(`Could not forget unused tag pairs: ${(error as Error).message}`);
+    }
+  }
 
   /**
    * Upsert every pair, sorted by name. An existing row's last_seen_at moves only when it is
