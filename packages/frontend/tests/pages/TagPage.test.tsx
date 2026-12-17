@@ -99,6 +99,23 @@ describe('TagPage', () => {
     await waitFor(() => expect(screen.getByTestId('kpi-requests').textContent).toBe('12'));
   });
 
+  it("never draws the previous range's series next to the new range's numbers", async () => {
+    render(() => <TagPage />);
+    await waitFor(() => expect(mocks.chartProps?.agentRequestTimeseries).toBe(USAGE.messageUsage));
+    let resolve!: (value: unknown) => void;
+    mocks.getOverviewAgentUsage.mockReturnValue(new Promise((r) => (resolve = r)));
+    fireEvent.change(screen.getByTestId('range'), { target: { value: '24h' } });
+    await waitFor(() =>
+      expect(mocks.getOverview).toHaveBeenCalledWith('24h', undefined, true, {
+        project: 'website',
+      }),
+    );
+    await waitFor(() => expect(screen.getByTestId('kpi-requests')).toBeDefined());
+    expect(mocks.chartProps?.agentRequestTimeseries).toBeUndefined();
+    resolve(USAGE);
+    await waitFor(() => expect(mocks.chartProps?.agentRequestTimeseries).toBe(USAGE.messageUsage));
+  });
+
   it('lists the keys that carry the tag, each linking to its key', async () => {
     const { container } = render(() => <TagPage />);
     await waitFor(() => expect(screen.getByTestId('tag-page-keys')).toBeDefined());

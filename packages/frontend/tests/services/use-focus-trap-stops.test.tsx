@@ -63,13 +63,53 @@ describe('useFocusTrap: Tab stops', () => {
       </Trap>
     ));
     await flush();
-    // Shift+Tab into an unchecked group lands on its last radio.
+    // Tab from any radio of a last group with nothing checked wraps to the first stop.
     byId('r2').focus();
     expect(tab().defaultPrevented).toBe(true);
     expect(document.activeElement?.id).toBe('b1');
     // Shift+Tab from the first stop lands on the group's first radio.
     tab(true);
     expect(document.activeElement?.id).toBe('r1');
+  });
+});
+
+describe('useFocusTrap: radio groups', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('keeps a radio without a name as a stop of its own', async () => {
+    render(() => (
+      <Trap>
+        <button id="b1">b1</button>
+        <input type="radio" id="lone" />
+      </Trap>
+    ));
+    await flush();
+    byId('lone').focus();
+    expect(tab().defaultPrevented).toBe(true);
+    expect(document.activeElement?.id).toBe('b1');
+    tab(true);
+    expect(document.activeElement?.id).toBe('lone');
+  });
+
+  it('does not merge radios of the same name from different forms', async () => {
+    render(() => (
+      <Trap>
+        <form>
+          <button id="b1">b1</button>
+          <input type="radio" name="act" id="a1" checked />
+        </form>
+        <form>
+          <input type="radio" name="act" id="z1" />
+        </form>
+      </Trap>
+    ));
+    await flush();
+    // The second form's group has nothing checked, so z1 is the last stop.
+    byId('z1').focus();
+    expect(tab().defaultPrevented).toBe(true);
+    expect(document.activeElement?.id).toBe('b1');
   });
 });
 

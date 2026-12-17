@@ -9,14 +9,18 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
-/** The radios of `el`'s group inside `root`, or null when `el` is not a radio. */
+/**
+ * The radios of `el`'s group inside `root` (same name, same form), or null
+ * when `el` is not a radio. A radio without a name is a group of its own.
+ */
 function radioGroup(root: HTMLElement, el: Element | null): HTMLInputElement[] | null {
   if (!(el instanceof HTMLInputElement) || el.type !== 'radio') return null;
+  if (!el.name) return [el];
   return [
     ...root.querySelectorAll<HTMLInputElement>(
       `input[type="radio"][name="${CSS.escape(el.name)}"]`,
     ),
-  ];
+  ].filter((radio) => radio.form === el.form);
 }
 
 /**

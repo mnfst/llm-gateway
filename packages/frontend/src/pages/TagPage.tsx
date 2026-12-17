@@ -117,10 +117,10 @@ const TagPage: Component = () => {
     })),
   );
   const [usage] = createResource(
-    ...guard.args(
-      scope,
-      (p) => getOverviewAgentUsage(p.range, tagFilters(), 'key') as Promise<UsageSeries>,
-    ),
+    ...guard.args(scope, async (p) => ({
+      key: scopeKey(p.range, p.pair),
+      series: (await getOverviewAgentUsage(p.range, tagFilters(), 'key')) as UsageSeries,
+    })),
   );
   // Every key's platform, so key names carry the same icon as on the Overview.
   const keyPlatformLookup = createKeyPlatformLookup();
@@ -138,7 +138,10 @@ const TagPage: Component = () => {
     const loaded = overview.error ? undefined : overview.latest;
     return loaded?.key === scopeKey(effectiveRange(), tagPair()) ? loaded.summary : undefined;
   };
-  const usageData = () => (usage.error ? undefined : usage.latest);
+  const usageData = () => {
+    const loaded = usage.error ? undefined : usage.latest;
+    return loaded?.key === scopeKey(effectiveRange(), tagPair()) ? loaded.series : undefined;
+  };
   const recentData = () => (recent.error ? undefined : recent.latest);
 
   const [chartTab, setChartTab] = createSignal<ChartTab>('requests');

@@ -45,7 +45,7 @@ const SettingsTagsSection: Component<Props> = (props) => {
     untrack(() => {
       const sameKey = editor()?.agentName === agentName;
       if (sameKey && sameTags(server, baseline())) return;
-      const unsaved = sameKey && !sameTags(state().tags, baseline());
+      const unsaved = sameKey && (!sameTags(state().tags, baseline()) || !state().valid);
       setBaseline(server);
       if (!unsaved) setEditor({ agentName });
     });

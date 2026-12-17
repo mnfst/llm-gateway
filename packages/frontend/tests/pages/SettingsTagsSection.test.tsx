@@ -233,6 +233,16 @@ describe('SettingsTagsSection', () => {
     expect(saveButton().disabled).toBe(false);
   });
 
+  it('keeps a row that is not complete yet when the tags change elsewhere', () => {
+    const { setTags } = renderSection({ project: 'weflayr' });
+    fireEvent.click(screen.getByText('Add tag'));
+    const names = document.querySelectorAll<HTMLInputElement>('input[aria-label^="Tag name"]');
+    fireEvent.input(names[names.length - 1]!, { target: { value: 'team' } });
+    setTags({ project: 'theirs' });
+    const after = document.querySelectorAll<HTMLInputElement>('input[aria-label^="Tag name"]');
+    expect([...after].map((i) => i.value)).toEqual(['project', 'team']);
+  });
+
   it('keeps Save disabled while another key loads', () => {
     const { setLoaded } = renderSection({ project: 'weflayr' });
     fireEvent.input(valueInputs()[0]!, { target: { value: 'edit' } });
