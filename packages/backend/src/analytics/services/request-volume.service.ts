@@ -15,11 +15,11 @@ import {
   sqlExcludePlayground,
   sqlAgentScope,
   sqlTagFilterFor,
-  platformSeriesKey,
   sqlIsCompletedStatus,
   sqlIsFailedStatus,
   sqlIsSuccessStatus,
 } from './query-helpers';
+import { platformSeriesJoin, platformSeriesKey } from './platform-filter-sql';
 
 /**
  * Request-level volume metrics (mnfst/llm-gateway#2511).
@@ -347,7 +347,7 @@ export class RequestVolumeService {
     const tagFilter = sqlTagFilterFor(tagFilters, sqlParams);
     let seriesExpr = `COALESCE(t.agent_name, 'Unknown')`;
     if (groupTag === PLATFORM_FILTER_KEY) {
-      seriesExpr = platformSeriesKey('t');
+      seriesExpr = platformSeriesKey();
     } else if (groupTag !== undefined) {
       sqlParams.push(groupTag);
       seriesExpr = `COALESCE('${TAG_SERIES_VALUE_PREFIX}' || (t.tags ->> $${sqlParams.length}), '${NO_TAG_SERIES_KEY}')`;
@@ -356,7 +356,7 @@ export class RequestVolumeService {
       SELECT ${bucketExpr} AS ${bucketAlias},
         ${seriesExpr} AS agent_name,
         COUNT(*)::int AS messages
-      FROM terminal t
+      FROM terminal t ${groupTag === PLATFORM_FILTER_KEY ? platformSeriesJoin('t', '$1') : ''}
       GROUP BY 1, 2
       ORDER BY 1 ASC`;
     return (await this.messageRepo.query(sql, sqlParams)) as Array<Record<string, unknown>>;

@@ -24,7 +24,6 @@ import {
   addTagFilter,
   sqlTagFilterFor,
   sqlTagFilter,
-  platformSeriesKey,
   tagSeriesKey,
   GROUP_TAG_PARAMETER,
 } from './query-helpers';
@@ -685,7 +684,7 @@ describe('tag filter helpers (S4, plan 4.2)', () => {
   });
 
   const platformClause = (alias: string, parameter: string) =>
-    `${alias}.agent_id IN (SELECT pf.id FROM agents pf WHERE pf.agent_platform = ANY(${parameter}::text[]))`;
+    `EXISTS (SELECT 1 FROM agents pf WHERE pf.id = ${alias}.agent_id AND pf.tenant_id = ${alias}.tenant_id AND pf.agent_platform = ANY(${parameter}::text[]))`;
 
   it('addTagFilter keeps the rows whose key has one of the platforms, the array as one parameter', () => {
     const { qb, andWhere } = makeMockQb();
@@ -710,12 +709,6 @@ describe('tag filter helpers (S4, plan 4.2)', () => {
     expect(predicate('pa')).toBe(
       "AND (pa.tags @> $2::jsonb AND pa.tags <> '{}'::jsonb) " +
         `AND ${platformClause('pa', '$3')}`,
-    );
-  });
-
-  it('platformSeriesKey reads the platform of the row key and falls back to __none__', () => {
-    expect(platformSeriesKey('t')).toBe(
-      "COALESCE('v:' || (SELECT ps.agent_platform FROM agents ps WHERE ps.id = t.agent_id), '__none__')",
     );
   });
 

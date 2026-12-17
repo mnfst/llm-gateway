@@ -5,7 +5,6 @@ import {
   INestApplication,
   Injectable,
   UnauthorizedException,
-  ValidationPipe,
 } from '@nestjs/common';
 import { APP_GUARD, Reflector } from '@nestjs/core';
 import { CacheModule } from '@nestjs/cache-manager';
@@ -60,6 +59,7 @@ import { ModelDeprecationsModule } from '../src/model-deprecations/model-depreca
 import { ProviderModelFetcherService } from '../src/model-discovery/provider-model-fetcher.service';
 import { TagsModule } from '../src/tags/tags.module';
 import { applyTagQueryParser } from '../src/common/utils/tag-query-parser';
+import { createGlobalValidationPipe } from '../src/common/pipes/global-validation.pipe';
 
 export const TEST_USER_ID = 'test-user-001';
 export const TEST_API_KEY = 'test-api-key-001';
@@ -271,15 +271,8 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
 
     const app = moduleFixture.createNestApplication();
     applyTagQueryParser(app);
-    app.useGlobalPipes(
-      new ValidationPipe({
-        transform: true,
-        whitelist: true,
-        // Mirror the global pipe in main.ts so E2E exercises the real
-        // strict-DTO behavior (unknown fields → 400, not silently stripped).
-        forbidNonWhitelisted: true,
-      }),
-    );
+    // The same pipe as main.ts, so E2E exercises the real strict-DTO behavior.
+    app.useGlobalPipes(createGlobalValidationPipe());
     options.configureApp?.(app);
     await app.init();
 
