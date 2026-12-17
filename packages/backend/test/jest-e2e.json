@@ -2,7 +2,6 @@
   "moduleFileExtensions": ["js", "json", "ts", "tsx"],
   "rootDir": "..",
   "coverageDirectory": "coverage/e2e",
-  "coverageProvider": "v8",
   "testEnvironment": "node",
   "testRegex": ".e2e-spec.ts$",
   "maxWorkers": 3,

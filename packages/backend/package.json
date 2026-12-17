@@ -107,7 +107,6 @@
         }
       ]
     },
-    "coverageProvider": "v8",
     "collectCoverageFrom": [
       "**/*.ts",
       "!**/*.spec.ts",
