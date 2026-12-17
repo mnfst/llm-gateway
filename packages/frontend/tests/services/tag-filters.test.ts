@@ -155,6 +155,10 @@ describe('tag-filters', () => {
     expect(tagSeriesDisplayName('__other__')).toBe(OTHER_TAG_DISPLAY);
     expect(OTHER_TAG_DISPLAY).toBe('Other');
     expect(tagSeriesDisplayName('v:Other')).toBe('"Other"');
+    // A value that starts with a quote is quoted too, so `"Other"` stays apart.
+    expect(tagSeriesDisplayName('v:"Other"')).toBe('""Other""');
+    expect(tagSeriesDisplayName('v:"x')).toBe('""x"');
+    expect(tagSeriesDisplayName('v:a"b')).toBe('a"b');
     expect(isTagSeriesKey('__other__')).toBe(true);
   });
 

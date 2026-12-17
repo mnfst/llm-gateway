@@ -16,14 +16,18 @@ export function platformPredicate(alias: string, parameter: string): string {
 /** Alias of the agents row joined by {@link platformSeriesJoin}. */
 export const PLATFORM_SERIES_ALIAS = 'ps';
 
-/** Join condition of the key of `alias` for {@link platformSeriesKey}. */
-export function platformSeriesJoinCondition(alias: string): string {
-  return `${PLATFORM_SERIES_ALIAS}.id = ${alias}.agent_id`;
+/**
+ * Join condition of the key of `alias` for {@link platformSeriesKey}, scoped to
+ * the row's tenant (`tenant` is a column or a bound parameter), so a row whose
+ * key belongs to another tenant falls under `__none__`.
+ */
+export function platformSeriesJoinCondition(alias: string, tenant = `${alias}.tenant_id`): string {
+  return `${PLATFORM_SERIES_ALIAS}.id = ${alias}.agent_id AND ${PLATFORM_SERIES_ALIAS}.tenant_id = ${tenant}`;
 }
 
 /** Raw-SQL LEFT JOIN of the row's key, which {@link platformSeriesKey} reads. */
-export function platformSeriesJoin(alias: string): string {
-  return `LEFT JOIN agents ${PLATFORM_SERIES_ALIAS} ON ${platformSeriesJoinCondition(alias)}`;
+export function platformSeriesJoin(alias: string, tenant?: string): string {
+  return `LEFT JOIN agents ${PLATFORM_SERIES_ALIAS} ON ${platformSeriesJoinCondition(alias, tenant)}`;
 }
 
 /**

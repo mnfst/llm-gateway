@@ -135,15 +135,16 @@ const RESERVED_SERIES_DISPLAY = new Set(['hour', 'date', NO_TAG_DISPLAY, OTHER_T
 /**
  * The display name of a tag-group series. "__none__" reads "no tag",
  * "__other__" reads "Other", and "v:<value>" reads the value; a value that
- * would collide with a bucket column, "no tag" or "Other" is shown in quotes,
- * so every series keeps its own column.
+ * would collide with a bucket column, "no tag" or "Other", or that starts with
+ * a quote, is shown in quotes, so every series keeps its own column (`Other`
+ * reads `"Other"`, the value `"Other"` reads `""Other""`).
  */
 export function tagSeriesDisplayName(key: string): string {
   if (key === NO_TAG_SERIES_KEY) return NO_TAG_DISPLAY;
   if (key === OTHER_TAG_SERIES_KEY) return OTHER_TAG_DISPLAY;
   const value = tagSeriesValue(key);
   if (value === null) return key;
-  return RESERVED_SERIES_DISPLAY.has(value) ? `"${value}"` : value;
+  return RESERVED_SERIES_DISPLAY.has(value) || value.startsWith('"') ? `"${value}"` : value;
 }
 
 /** How the chart names the series of keys that have no platform. */

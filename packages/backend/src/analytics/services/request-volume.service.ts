@@ -356,7 +356,7 @@ export class RequestVolumeService {
       SELECT ${bucketExpr} AS ${bucketAlias},
         ${seriesExpr} AS agent_name,
         COUNT(*)::int AS messages
-      FROM terminal t ${groupTag === PLATFORM_FILTER_KEY ? platformSeriesJoin('t') : ''}
+      FROM terminal t ${groupTag === PLATFORM_FILTER_KEY ? platformSeriesJoin('t', '$1') : ''}
       GROUP BY 1, 2
       ORDER BY 1 ASC`;
     return (await this.messageRepo.query(sql, sqlParams)) as Array<Record<string, unknown>>;

@@ -1520,7 +1520,11 @@ describe('TimeseriesQueriesService', () => {
         { tagFilters: { '@platform': ['openclaw', 'hermes'] }, groupTag: '@platform' },
       );
       expect(tokens.timeseries).toEqual([{ hour: '01', 'v:openclaw': 4 }]);
-      expect(mockTurnQb.leftJoin).toHaveBeenCalledWith(Agent, 'ps', 'ps.id = at.agent_id');
+      expect(mockTurnQb.leftJoin).toHaveBeenCalledWith(
+        Agent,
+        'ps',
+        'ps.id = at.agent_id AND ps.tenant_id = at.tenant_id',
+      );
       expect(mockTurnQb.addSelect).toHaveBeenCalledWith(
         "COALESCE('v:' || ps.agent_platform, '__none__')",
         'series_key',

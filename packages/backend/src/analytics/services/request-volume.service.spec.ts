@@ -265,7 +265,9 @@ describe('RequestVolumeService tag filters and tag grouping (S4)', () => {
     expect(lastParams()).toEqual(['t1', expect.any(String), ['openclaw']]);
     const sql = lastSql();
     expect(sql).toContain("COALESCE('v:' || ps.agent_platform, '__none__') AS agent_name");
-    expect(sql).toContain('FROM terminal t LEFT JOIN agents ps ON ps.id = t.agent_id');
+    expect(sql).toContain(
+      'FROM terminal t LEFT JOIN agents ps ON ps.id = t.agent_id AND ps.tenant_id = $1',
+    );
     // The terminal CTE carries agent_id so the series can read the key's platform.
     expect(sql).toContain('r.agent_id,');
     expect(sql).toContain('pa.agent_id,');

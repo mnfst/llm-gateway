@@ -122,12 +122,16 @@ describe('AgentListCacheInterceptor', () => {
     });
 
     it('never caches a query with another parameter, which the validation pipe refuses', () => {
-      const queries: Array<Record<string, string>> = [
+      const queries: Array<Record<string, unknown>> = [
         { foo: 'bar' },
         { includePlayground: 'true', tag_filters: 'x' },
+        { includePlayground: ['true', 'true'] },
+        { includePlayground: { a: 'b' } },
       ];
       for (const query of queries) {
-        const key = interceptor['trackBy'](createMockContext({ tenantId: 't1' }, query));
+        const key = interceptor['trackBy'](
+          createMockContext({ tenantId: 't1' }, query as Record<string, string>),
+        );
         expect(key).toBeUndefined();
       }
     });

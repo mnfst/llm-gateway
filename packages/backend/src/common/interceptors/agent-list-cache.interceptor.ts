@@ -33,10 +33,12 @@ export class AgentListCacheInterceptor extends UserCacheInterceptor {
     if (agentUsageDailyReadsEnabled(tenantId)) return undefined;
 
     const request = context.switchToHttp().getRequest<Request>();
-    const query = (request.query ?? {}) as { includePlayground?: string };
-    // Any other parameter is refused by the validation pipe, which runs after
-    // this interceptor: never answer it from the cache.
+    const query = (request.query ?? {}) as { includePlayground?: unknown };
+    // The validation pipe runs after this interceptor and refuses any other
+    // parameter, or a repeated / nested includePlayground: never cache those.
+    const playground = query.includePlayground;
+    if (playground !== undefined && typeof playground !== 'string') return undefined;
     if (Object.keys(query).some((name) => name !== 'includePlayground')) return undefined;
-    return this.keys.key(tenantId, query.includePlayground === 'true');
+    return this.keys.key(tenantId, playground === 'true');
   }
 }

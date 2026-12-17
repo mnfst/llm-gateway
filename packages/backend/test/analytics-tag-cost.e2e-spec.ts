@@ -121,7 +121,9 @@ type Summary = Record<string, { value: number; trend_pct: number }>;
 async function overviewWithReads(reads: 'true' | 'false', query: string): Promise<Summary> {
   process.env['AGENT_USAGE_DAILY_READS'] = reads;
   await clearCache();
-  const res = await get(`/api/v1/overview?range=7d${query}`).expect(200);
+  // fast=true: the cards are the sums of the timeseries (rollup or raw rows);
+  // the full Overview replaces the message card with raw request counts.
+  const res = await get(`/api/v1/overview?range=7d&fast=true${query}`).expect(200);
   return res.body.summary as Summary;
 }
 
