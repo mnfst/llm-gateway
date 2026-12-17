@@ -49,6 +49,12 @@ import {
   MINIMAX_API_KEY_REGION_VALIDATION_MESSAGE,
   isMinimaxRegion,
 } from '../oauth/minimax/minimax-oauth-helpers';
+import {
+  VERTEX_REGION_VALIDATION_MESSAGE,
+  formatVertexDeployment,
+  isVertexProvider,
+  parseVertexDeployment,
+} from '../vertex-deployment';
 import { filterProvidersForDeployment } from '../../common/utils/provider-availability';
 import { getManagedFreeProviderConfig } from '../../common/constants/managed-free-providers';
 
@@ -472,12 +478,20 @@ export class ProviderService {
     });
     const existing =
       existingRows.find((r) => r.label.toLowerCase() === label.toLowerCase()) ?? null;
+    // A new label carrying an already-stored key updates that row (below), so
+    // resolve the region against it too: a reconnect must not erase its region.
+    const sameKey =
+      !existing && apiKey
+        ? (existingRows.find(
+            (r) => !!r.api_key_encrypted && this.decryptOrNull(r.api_key_encrypted) === apiKey,
+          ) ?? null)
+        : null;
     const resolvedRegion = await this.resolveProviderRegion(
       provider,
       authType,
       region,
       apiKey,
-      existing,
+      existing ?? sameKey,
     );
     const apiKeyEncrypted = apiKey ? encrypt(apiKey, getEncryptionSecret()) : null;
     const keyPrefix = apiKey ? apiKey.substring(0, 8) : null;
@@ -512,21 +526,16 @@ export class ProviderService {
     // If the same API key value already exists (active or inactive), update
     // that row instead of creating a duplicate. This handles OAuth reconnects
     // where the token is the same but nextOAuthLabel() generated a new label.
-    if (apiKey) {
-      const sameKey = existingRows.find(
-        (r) => !!r.api_key_encrypted && this.decryptOrNull(r.api_key_encrypted) === apiKey,
-      );
-      if (sameKey) {
-        // Captured BEFORE mutation — see the same dance in upsertProvider.
-        const wasInactive = !sameKey.is_active;
-        sameKey.region = resolvedRegion;
-        sameKey.is_active = true;
-        sameKey.updated_at = new Date().toISOString();
-        await repo.save(sameKey);
-        await this.fanOutIfReactivated(wasInactive, tenantId, sameKey.id, manager);
-        await this.afterProviderChange(agentId, tenantId, sameKey.id, manager);
-        return { provider: sameKey, isNew: false };
-      }
+    if (sameKey) {
+      // Captured BEFORE mutation — see the same dance in upsertProvider.
+      const wasInactive = !sameKey.is_active;
+      sameKey.region = resolvedRegion;
+      sameKey.is_active = true;
+      sameKey.updated_at = new Date().toISOString();
+      await repo.save(sameKey);
+      await this.fanOutIfReactivated(wasInactive, tenantId, sameKey.id, manager);
+      await this.afterProviderChange(agentId, tenantId, sameKey.id, manager);
+      return { provider: sameKey, isNew: false };
     }
 
     const record: TenantProvider = Object.assign(new TenantProvider(), {
@@ -666,6 +675,20 @@ export class ProviderService {
       const detectedRegion = detectBedrockRegionFromApiKey(apiKey);
       if (detectedRegion) return detectedRegion;
       return isBedrockRegion(existing?.region) ? existing.region : DEFAULT_BEDROCK_REGION;
+    }
+
+    if (isVertexProvider(lower) && authType === 'api_key') {
+      // A Vertex region is `project/location` (see vertex-deployment.ts); none
+      // means express mode. Keep a stored one when the request doesn't set it.
+      if (requestedRegion === undefined) {
+        const stored = parseVertexDeployment(existing?.region);
+        return stored ? formatVertexDeployment(stored) : null;
+      }
+      const deployment = parseVertexDeployment(requestedRegion);
+      if (!deployment) {
+        throw new BadRequestException(VERTEX_REGION_VALIDATION_MESSAGE);
+      }
+      return formatVertexDeployment(deployment);
     }
 
     const isQwenProvider = lower === 'qwen' || lower === 'alibaba';

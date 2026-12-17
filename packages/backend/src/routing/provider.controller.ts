@@ -35,6 +35,11 @@ import { QWEN_REGION_VALIDATION_MESSAGE, isQwenRegion } from './qwen-region';
 import { getSubscriptionEndpointRegionConfig } from './subscription-region';
 import { isBedrockProvider, isBedrockRegion } from './bedrock-region';
 import {
+  VERTEX_REGION_VALIDATION_MESSAGE,
+  isVertexProvider,
+  parseVertexDeployment,
+} from './vertex-deployment';
+import {
   MINIMAX_API_KEY_REGION_VALIDATION_MESSAGE,
   isMinimaxRegion,
 } from './oauth/minimax/minimax-oauth-helpers';
@@ -186,9 +191,13 @@ export class ProviderController {
         if (!isMinimaxRegion(body.region)) {
           throw new BadRequestException(MINIMAX_API_KEY_REGION_VALIDATION_MESSAGE);
         }
+      } else if (isVertexProvider(lowerProvider) && (body.authType ?? 'api_key') === 'api_key') {
+        if (!parseVertexDeployment(body.region)) {
+          throw new BadRequestException(VERTEX_REGION_VALIDATION_MESSAGE);
+        }
       } else {
         throw new BadRequestException(
-          'region is only supported for Alibaba/Qwen providers, AWS Bedrock, MiniMax, Xiaomi MiMo Token Plan, and Z.ai subscriptions',
+          'region is only supported for Alibaba/Qwen providers, AWS Bedrock, Google Vertex AI, MiniMax, Xiaomi MiMo Token Plan, and Z.ai subscriptions',
         );
       }
     }
