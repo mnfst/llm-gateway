@@ -4,13 +4,20 @@
   "coverageDirectory": "coverage/e2e",
   "testEnvironment": "node",
   "testRegex": ".e2e-spec.ts$",
+  "maxWorkers": 3,
+  "globalSetup": "<rootDir>/test/global-setup.ts",
+  "globalTeardown": "<rootDir>/test/global-teardown.ts",
+  "setupFiles": ["<rootDir>/test/setup-worker-database.ts"],
   "transform": {
-    "^.+\\.tsx?$": "ts-jest",
+    "^.+\\.tsx?$": [
+      "ts-jest",
+      {
+        "tsconfig": "<rootDir>/tsconfig.spec.json"
+      }
+    ],
     "^.+\\.mjs$": "ts-jest"
   },
-  "transformIgnorePatterns": [
-    "node_modules/(?!(better-auth|better-call|@better-auth)/)"
-  ],
+  "transformIgnorePatterns": ["node_modules/(?!(better-auth|better-call|@better-auth)/)"],
   "moduleNameMapper": {
     "^src/(.*)$": "<rootDir>/src/$1"
   },
