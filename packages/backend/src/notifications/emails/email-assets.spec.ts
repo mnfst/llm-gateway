@@ -13,13 +13,13 @@ const renderers = {
   test: () => TestEmail({}),
   threshold: () =>
     ThresholdAlertEmail({
-      agentName: 'demo',
+      target: { type: 'agent', agentName: 'demo' },
       metricType: 'cost',
       threshold: 10,
       actualValue: 12,
       period: 'day',
       timestamp: '2026-09-11 12:00',
-      agentUrl: `${dashboard}/harnesses/demo`,
+      targetUrl: `${dashboard}/harnesses/demo`,
     }),
   announcement: () => DoctorReleaseEmail({ appUrl: dashboard }),
   subscription: () =>

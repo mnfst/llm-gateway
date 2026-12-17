@@ -32,6 +32,7 @@ import {
 } from './cors-csp-config';
 import { createRateLimitReachedHandler } from './common/middleware/rate-limit-log';
 import { shouldCompress } from './routing/proxy/compression-filter';
+import { applyTagQueryParser } from './common/utils/tag-query-parser';
 
 export async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -115,6 +116,10 @@ export async function bootstrap() {
     next();
   });
   app.enableCors(buildCorsOptions(corsAllowedOrigins));
+
+  // `tag.<name>=<value>` filters reach the DTOs as one `tag_filters` field
+  // (C14); every other parameter parses exactly as before.
+  applyTagQueryParser(app);
 
   app.useGlobalPipes(
     new ValidationPipe({

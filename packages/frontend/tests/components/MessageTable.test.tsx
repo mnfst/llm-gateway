@@ -465,6 +465,20 @@ describe('MessageTable', () => {
       expect(badge!.textContent).toBe('DIRECT');
     });
 
+    it("explains an old request's complexity tier as retired, and adds nothing on current tiers", () => {
+      const { container } = render(() => (
+        <MessageTable
+          items={[makeRow({ routing_tier: 'simple' })]}
+          columns={['model']}
+          agentName="agent-1"
+        />
+      ));
+      expect(container.querySelector('.tier-badge--simple')).not.toBeNull();
+      expect(container.querySelector('.tier-badge-tooltip__bubble')?.textContent).toBe(
+        'Routed by complexity routing, which is being retired. Keys that still use it keep these tiers.',
+      );
+    });
+
     it('renders specificity category badge (with underscores replaced) over tier badge', () => {
       const { container } = render(() => (
         <MessageTable
@@ -886,7 +900,7 @@ describe('MessageTable', () => {
         />
       ));
       const headers = container.querySelectorAll('th');
-      expect(headers[0]!.textContent).toContain('Harness');
+      expect(headers[0]!.textContent).toContain('Key');
       expect(headers[1]!.textContent).toContain('Date');
     });
 

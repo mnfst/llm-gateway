@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { trimTagValues, type Tags } from 'manifest-shared';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import { randomBytes } from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { Tenant } from '../../entities/tenant.entity';
@@ -15,6 +16,8 @@ import {
 } from '../../common/utils/crypto.util';
 import { API_KEY_PREFIX } from '../../common/constants/api-key.constants';
 import { AgentKeyAuthGuard } from '../guards/agent-key-auth.guard';
+import { TenantTagsService } from '../../tags/tenant-tags.service';
+import { keyTagsError } from '../../tags/key-tags';
 
 @Injectable()
 export class ApiKeyGeneratorService {
@@ -26,86 +29,110 @@ export class ApiKeyGeneratorService {
     @InjectRepository(AgentApiKey)
     private readonly keyRepo: Repository<AgentApiKey>,
     private readonly otlpAuthGuard: AgentKeyAuthGuard,
+    private readonly tenantTags: TenantTagsService,
+    private readonly dataSource: DataSource,
   ) {}
 
   private generateKey(): string {
     return API_KEY_PREFIX + randomBytes(32).toString('base64url');
   }
 
-  async onboardAgent(params: {
-    /** Known tenant (e.g. from an API-key context). Skips owner resolution. */
-    tenantId?: string | null;
-    /** Owner to resolve (and lazily create) the tenant for, when no tenantId is known. */
-    ownerUserId?: string | null;
-    agentName: string;
-    organizationName?: string;
-    email?: string;
-    agentDescription?: string;
-    displayName?: string;
-    agentCategory?: string;
-    agentPlatform?: string;
-    /** Explicit Autofix choice. Undefined → column default / mode inherit (NULL). */
-    autofixEnabled?: boolean;
-    /** Explicit recording choice. Undefined → column default (true for new agents). */
-    recordMessages?: boolean;
-  }): Promise<{ tenantId: string; agentId: string; apiKey: string }> {
-    let tenantId: string;
-    if (params.tenantId) {
-      tenantId = params.tenantId;
-    } else if (params.ownerUserId) {
-      const existing = await this.tenantRepo.findOne({
-        where: { owner_user_id: params.ownerUserId },
-      });
-      if (existing) {
-        tenantId = existing.id;
-      } else {
-        tenantId = uuidv4();
-        await this.tenantRepo.insert({
-          id: tenantId,
-          // `name` keeps mirroring the owner id until it's repurposed as a
-          // display slug; resolution only ever reads owner_user_id.
-          name: params.ownerUserId,
-          owner_user_id: params.ownerUserId,
-          organization_name: params.organizationName ?? null,
-          email: params.email ?? null,
-          is_active: true,
-        });
-      }
-    } else {
+  async onboardAgent(
+    params: {
+      /** Known tenant (e.g. from an API-key context). Skips owner resolution. */
+      tenantId?: string | null;
+      /** Owner to resolve (and lazily create) the tenant for, when no tenantId is known. */
+      ownerUserId?: string | null;
+      agentName: string;
+      organizationName?: string;
+      email?: string;
+      agentDescription?: string;
+      displayName?: string;
+      agentCategory?: string;
+      agentPlatform?: string;
+      /** Explicit Autofix choice. Undefined → column default / mode inherit (NULL). */
+      autofixEnabled?: boolean;
+      /** Explicit recording choice. Undefined → column default (true for new agents). */
+      recordMessages?: boolean;
+      /** Tags the key carries from its first request. Validated by the caller. */
+      tags?: Tags;
+    },
+    /** Run inside the caller's transaction instead of opening one. */
+    outerManager?: EntityManager,
+  ): Promise<{
+    tenantId: string;
+    agentId: string;
+    apiKey: string;
+    tags: Tags;
+  }> {
+    if (!params.tenantId && !params.ownerUserId) {
       throw new NotFoundException('No tenant available for agent onboarding');
     }
-
-    const agentId = uuidv4();
-    await this.agentRepo.insert({
-      id: agentId,
-      name: params.agentName,
-      display_name: params.displayName ?? null,
-      description: params.agentDescription ?? null,
-      agent_category: params.agentCategory ?? null,
-      agent_platform: params.agentPlatform ?? null,
-      // Only set when the caller made an explicit choice. Leaving them out lets
-      // the column default / NULL-inherit path apply (Autofix mode default,
-      // recording ON for new agents).
-      ...(params.autofixEnabled !== undefined ? { autofix_enabled: params.autofixEnabled } : {}),
-      ...(params.recordMessages !== undefined ? { record_messages: params.recordMessages } : {}),
-      is_active: true,
-      tenant_id: tenantId,
-    });
-
+    const tags = trimTagValues(params.tags ?? {});
+    const countError = keyTagsError(params.agentName, tags);
+    if (countError) throw new BadRequestException(countError);
     const rawKey = this.generateKey();
-    const keyId = uuidv4();
-    await this.keyRepo.insert({
-      id: keyId,
-      key: encrypt(rawKey, getEncryptionSecret()),
-      key_hash: hashKey(rawKey),
-      key_prefix: keyPrefix(rawKey),
-      label: `${params.agentName} ingest key`,
-      tenant_id: tenantId,
-      agent_id: agentId,
-      is_active: true,
-    });
 
-    return { tenantId, agentId, apiKey: rawKey };
+    // One transaction: a failure on the tenant tags or the key insert leaves
+    // no agent without a key and no tenant created for nothing.
+    const run = async (manager: EntityManager) => {
+      const tenantRepo = manager.getRepository(Tenant);
+      let tenantId: string;
+      if (params.tenantId) {
+        tenantId = params.tenantId;
+      } else {
+        const ownerUserId = params.ownerUserId as string;
+        const existing = await tenantRepo.findOne({ where: { owner_user_id: ownerUserId } });
+        if (existing) {
+          tenantId = existing.id;
+        } else {
+          tenantId = uuidv4();
+          await tenantRepo.insert({
+            id: tenantId,
+            // `name` keeps mirroring the owner id until it's repurposed as a
+            // display slug; resolution only ever reads owner_user_id.
+            name: ownerUserId,
+            owner_user_id: ownerUserId,
+            organization_name: params.organizationName ?? null,
+            email: params.email ?? null,
+            is_active: true,
+          });
+        }
+      }
+
+      const agentId = uuidv4();
+      await manager.getRepository(Agent).insert({
+        id: agentId,
+        name: params.agentName,
+        display_name: params.displayName ?? null,
+        description: params.agentDescription ?? null,
+        agent_category: params.agentCategory ?? null,
+        agent_platform: params.agentPlatform ?? null,
+        // Only set when the caller made an explicit choice. Leaving them out lets
+        // the column default / NULL-inherit path apply (Autofix mode default,
+        // recording ON for new agents).
+        ...(params.autofixEnabled !== undefined ? { autofix_enabled: params.autofixEnabled } : {}),
+        ...(params.recordMessages !== undefined ? { record_messages: params.recordMessages } : {}),
+        tags,
+        is_active: true,
+        tenant_id: tenantId,
+      });
+      await this.tenantTags.upsert(tenantId, tags, manager);
+
+      await manager.getRepository(AgentApiKey).insert({
+        id: uuidv4(),
+        key: encrypt(rawKey, getEncryptionSecret()),
+        key_hash: hashKey(rawKey),
+        key_prefix: keyPrefix(rawKey),
+        label: `${params.agentName} ingest key`,
+        tenant_id: tenantId,
+        agent_id: agentId,
+        is_active: true,
+      });
+
+      return { tenantId, agentId, apiKey: rawKey, tags };
+    };
+    return outerManager ? run(outerManager) : this.dataSource.transaction(run);
   }
 
   async getKeyForAgent(

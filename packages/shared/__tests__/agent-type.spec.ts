@@ -5,6 +5,7 @@ import {
   PLATFORM_LABELS,
   PLATFORMS_BY_CATEGORY,
   PLATFORM_ICONS,
+  categoryForPlatform,
   coerceAgentPlatform,
   platformIcon,
 } from '../src/agent-type';
@@ -200,5 +201,33 @@ describe('agent-type', () => {
         expect(path).toMatch(/^\/icons\//);
       }
     });
+  });
+});
+
+describe('categoryForPlatform', () => {
+  it('returns the first category that lists the platform', () => {
+    expect(categoryForPlatform('openclaw')).toBe('personal');
+    expect(categoryForPlatform('n8n')).toBe('automation');
+    expect(categoryForPlatform('vercel-ai-sdk')).toBe('app');
+    expect(categoryForPlatform('claude-code')).toBe('coding');
+    expect(categoryForPlatform('other')).toBe('personal');
+  });
+
+  it('reads cURL as an app SDK', () => {
+    expect(categoryForPlatform('curl')).toBe('app');
+  });
+
+  it('returns null without a known platform', () => {
+    expect(categoryForPlatform(null)).toBeNull();
+    expect(categoryForPlatform(undefined)).toBeNull();
+    expect(categoryForPlatform('')).toBeNull();
+    expect(categoryForPlatform('not-a-tool')).toBeNull();
+    expect(categoryForPlatform('__proto__')).toBeNull();
+  });
+
+  it('gives every platform a category', () => {
+    for (const platform of AGENT_PLATFORMS) {
+      expect(categoryForPlatform(platform)).not.toBeNull();
+    }
   });
 });

@@ -347,9 +347,45 @@ describe('DatabaseSeederService', () => {
           tenant_id: 'seed-tenant-001',
           is_active: true,
           record_messages: true,
+          agent_platform: 'openclaw',
+          // The key carries the tags of its seeded requests; its platform is no tag.
+          tags: { team: 'growth', user: 'demo' },
         }),
       );
       expect(mockAgentKeyRepo.insert).toHaveBeenCalled();
+    });
+
+    it('seeds the tag pairs of the seed data into tenant_tags', async () => {
+      mockTenantRepo.count.mockResolvedValue(1);
+
+      await service.onModuleInit();
+
+      expect(mockDataSource.query).toHaveBeenCalledWith(
+        expect.stringContaining('INSERT INTO "tenant_tags"'),
+        [
+          'seed-tenant-001',
+          'team',
+          'growth',
+          'user',
+          'demo',
+          'project',
+          'website',
+          'project',
+          'mobile-app',
+        ],
+      );
+    });
+
+    it('skips tenant_tags when the seed tenant does not exist', async () => {
+      mockTenantRepo.count.mockResolvedValue(0);
+      mockDataSource.query.mockResolvedValue([]);
+
+      await service.onModuleInit();
+
+      expect(mockDataSource.query).not.toHaveBeenCalledWith(
+        expect.stringContaining('tenant_tags'),
+        expect.anything(),
+      );
     });
 
     it('should store agent api key with hashed value and null plaintext', async () => {

@@ -1,10 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
+import { ApiError } from '../../src/services/api/core';
 
 // Controllable SSE ping: lets a test bump `messagePing()` to drive a background
 // refetch and assert it does NOT flash the skeleton (unlike a range change).
 const pingBox = vi.hoisted(() => ({ read: (): number => 0, set: (_: number) => {} }));
+
+// URL search params of the page (the tag filters live there).
+const searchBox = vi.hoisted(() => ({
+  params: {} as Record<string, string | undefined>,
+  set: (() => {}) as (patch: Record<string, string | undefined>) => void,
+}));
+const mockGetTags = vi.hoisted(() => ({
+  fn: (() => Promise.resolve([])) as () => Promise<unknown>,
+}));
+vi.mock('../../src/services/api/tags.js', () => ({
+  getTags: () => mockGetTags.fn(),
+}));
 
 let mockAgentName = 'test-agent';
 let mockLocationState: any = null;
@@ -24,8 +37,12 @@ vi.mock('@solidjs/router', () => ({
       return agentNameBox.read();
     },
   }),
-  useLocation: () => ({ pathname: `/harnesses/${mockAgentName}`, state: mockLocationState }),
+  useLocation: () => ({ pathname: `/keys/${mockAgentName}`, state: mockLocationState }),
   useNavigate: () => mockNavigate,
+  useSearchParams: () => [
+    searchBox.params,
+    (patch: Record<string, string | undefined>) => searchBox.set(patch),
+  ],
   A: (props: any) => (
     <a href={props.href} class={props.class}>
       {props.children}
@@ -39,12 +56,13 @@ vi.mock('@solidjs/meta', () => ({
 }));
 
 const mockGetOverview = vi.fn();
+const mockGetOverviewDetails = vi.fn((..._args: unknown[]) => Promise.resolve({}));
 const mockGetCustomProviders = vi.fn();
 const mockSetMessageFeedback = vi.fn();
 const mockClearMessageFeedback = vi.fn();
 vi.mock('../../src/services/api.js', () => ({
   getOverview: (...args: unknown[]) => mockGetOverview(...args),
-  getOverviewDetails: () => Promise.resolve({}),
+  getOverviewDetails: (...args: unknown[]) => mockGetOverviewDetails(...args),
   getCustomProviders: (...args: unknown[]) => mockGetCustomProviders(...args),
   setMessageFeedback: (...args: unknown[]) => mockSetMessageFeedback(...args),
   clearMessageFeedback: (...args: unknown[]) => mockClearMessageFeedback(...args),
@@ -90,6 +108,10 @@ const mockPerProviderTokens = vi.fn((...a: unknown[]) => mockPerProvider(...a));
 const mockPerProviderMessages = vi.fn((...a: unknown[]) => mockPerProvider(...a));
 const mockPerProviderCosts = vi.fn((...a: unknown[]) => mockPerProvider(...a));
 const mockGetAutofixStats = vi.fn();
+// The disposition timeseries of the Requests chart (and its Recovered subset).
+const statusTimeseriesBox = vi.hoisted(() => ({
+  value: { range: '7d', by: 'disposition', keys: [] as string[], buckets: [] as unknown[] },
+}));
 vi.mock('../../src/services/api/analytics.js', () => ({
   RECOVERED_REQUESTS_TOOLTIP: 'Successful requests that were recovered by Autofix or fallback.',
   REQUEST_SUCCESS_RATE_TOOLTIP:
@@ -105,10 +127,10 @@ vi.mock('../../src/services/api/analytics.js', () => ({
   CONNECTION_SUCCESS_RATE_TOOLTIP:
     'Successful attempts over all attempts for this connection, on the filtered period.',
   CONNECTION_HARNESS_SUCCESS_RATE_TOOLTIP:
-    'Successful attempts over all attempts for this harness on this connection.',
-  HARNESS_SUCCESS_RATE_TOOLTIP: 'Successful requests over all requests for this harness.',
+    'Successful attempts over all attempts for this key on this connection.',
+  HARNESS_SUCCESS_RATE_TOOLTIP: 'Successful requests over all requests for this key.',
   HARNESS_TOTAL_REQUESTS_TOOLTIP:
-    'Logical requests from this harness, one per call, whatever the number of attempts.',
+    'Logical requests from this key, one per call, whatever the number of attempts.',
   attemptSuccessRate: (row: { attempts: number; succeeded?: number }) =>
     !row.attempts || row.succeeded == null ? null : row.succeeded / row.attempts,
   getPerProviderTimeseries: (...a: unknown[]) => mockPerProviderTokens(...a),
@@ -123,8 +145,7 @@ vi.mock('../../src/services/api/analytics.js', () => ({
   getWorkspaceAutofixStatus: () =>
     Promise.resolve({ any_enabled: false, enabled_agents: [], consented: true }),
   getAutofixStats: (...a: unknown[]) => mockGetAutofixStats(...a),
-  getAutofixTimeseries: () =>
-    Promise.resolve({ range: '7d', by: 'disposition', keys: [], buckets: [] }),
+  getAutofixTimeseries: () => Promise.resolve(statusTimeseriesBox.value),
   getPerProviderReliability: () => Promise.resolve([]),
   getPerModelReliability: () => Promise.resolve([]),
   getErrorBreakdown: () => Promise.resolve({ by_class: {}, by_origin: {}, auto_fixed: 0 }),
@@ -148,6 +169,12 @@ vi.mock('../../src/components/MultiAgentTokenChart.jsx', () => ({
   ),
 }));
 
+// UnifiedChartCard loads the reliability chart lazily; the real one pulls in
+// uPlot, which calls matchMedia (absent in jsdom) when it loads.
+vi.mock('../../src/components/ReliabilityChart.jsx', () => ({
+  default: (props: any) => <div data-testid="reliability-chart" data-range={props.range} />,
+}));
+
 vi.mock('../../src/components/FeedbackModal.jsx', () => ({
   default: (props: any) => (
     <div data-testid="feedback-modal" data-open={props.open ? 'true' : 'false'}>
@@ -161,26 +188,16 @@ vi.mock('../../src/components/FeedbackModal.jsx', () => ({
   ),
 }));
 
-vi.mock('../../src/components/SetupModal.jsx', () => ({
+// The Connect a platform block has its own tests (ConnectPlatformBlock.test.tsx).
+vi.mock('../../src/components/ConnectPlatformBlock.jsx', () => ({
   default: (props: any) => (
     <div
-      data-testid="setup-modal"
-      data-open={props.open ? 'true' : 'false'}
+      data-testid="connect-platform"
       data-agent={props.agentName ?? ''}
       data-api-key={props.apiKey ?? ''}
-      data-platform={props.agentPlatform ?? ''}
-      data-category={props.agentCategory ?? ''}
-    >
-      <button data-testid="setup-close" onClick={() => props.onClose?.()}>
-        Close
-      </button>
-      <button data-testid="setup-done" onClick={() => props.onDone?.()}>
-        Done
-      </button>
-      <button data-testid="setup-go-routing" onClick={() => props.onGoToRouting?.()}>
-        Go to routing
-      </button>
-    </div>
+      data-has-api-key={String('apiKey' in props)}
+      data-platform={props.platform ?? ''}
+    />
   ),
 }));
 
@@ -203,15 +220,6 @@ vi.mock('../../src/components/Select.jsx', () => ({
       ))}
     </select>
   ),
-}));
-
-const mockIsRecentlyCreated = vi.fn(() => false);
-const mockIsSetupPending = vi.fn(() => false);
-const mockClearSetupPending = vi.fn();
-vi.mock('../../src/services/recent-agents.js', () => ({
-  isRecentlyCreated: (...args: unknown[]) => mockIsRecentlyCreated(...args),
-  isSetupPending: (...args: unknown[]) => mockIsSetupPending(...args),
-  clearSetupPending: (...args: unknown[]) => mockClearSetupPending(...args),
 }));
 
 import Overview from '../../src/pages/Overview';
@@ -277,8 +285,10 @@ describe('Overview', () => {
     const [ping, setPing] = createSignal(0);
     pingBox.read = ping;
     pingBox.set = setPing;
-    mockIsRecentlyCreated.mockReturnValue(false);
-    mockIsSetupPending.mockReturnValue(false);
+    searchBox.params = {};
+    searchBox.set = () => {};
+    statusTimeseriesBox.value = { range: '7d', by: 'disposition', keys: [], buckets: [] };
+    mockGetTags.fn = () => Promise.resolve([]);
     mockAgentName = 'test-agent';
     mockLocationState = null;
     const [agentName, setAgentName] = createSignal(mockAgentName);
@@ -472,15 +482,17 @@ describe('Overview', () => {
 
     agentNameBox.set('other-agent');
     await vi.waitFor(() => {
-      expect(mockGetOverview).toHaveBeenCalledWith('30d', 'other-agent', true);
+      expect(mockGetOverview).toHaveBeenCalledWith('30d', 'other-agent', true, {});
     });
     agentNameBox.set('test-agent');
     await vi.waitFor(() => {
       expect(firstAgentStatsCalls).toBe(2);
     });
-    await Promise.resolve();
-
-    expect(container.querySelectorAll('.skeleton').length).toBe(0);
+    // The returning key's Autofix stats are still pending here: the overview
+    // paints without them (the fetch wrapper of LEAD-D15 adds a microtask).
+    await vi.waitFor(() => {
+      expect(container.querySelectorAll('.skeleton').length).toBe(0);
+    });
     expect(container.textContent).toContain('$3.50');
     expect(container.textContent).not.toContain('$9.99');
     expect(container.textContent).not.toContain('777');
@@ -666,7 +678,7 @@ describe('Overview', () => {
     render(() => <Overview />);
 
     await vi.waitFor(() => {
-      expect(mockPerProviderMessages).toHaveBeenCalledWith('test-agent', '30d');
+      expect(mockPerProviderMessages).toHaveBeenCalledWith('test-agent', '30d', {});
     });
     expect(mockPerProviderMessages).toHaveBeenCalledTimes(1);
     expect(mockPerProviderTokens).not.toHaveBeenCalled();
@@ -688,8 +700,64 @@ describe('Overview', () => {
     const stats = container.querySelectorAll('.chart-card__stat--clickable');
     fireEvent.click(stats[2]); // cost (Requests=0, Recovered=1, Cost=2, Token usage=3)
     await vi.waitFor(() => {
-      expect(mockPerProviderCosts).toHaveBeenCalledWith('test-agent', '30d');
+      expect(mockPerProviderCosts).toHaveBeenCalledWith('test-agent', '30d', {});
     });
+  });
+
+  it('filters the usage chart by provider, persisting the selection per key', async () => {
+    mockGetOverview.mockResolvedValue(overviewData);
+    mockPerProvider.mockResolvedValue({
+      agents: ['openai', 'anthropic'],
+      timeseries: [{ hour: '1', openai: 5, anthropic: 3 }],
+    });
+    const { container } = render(() => <Overview />);
+    await vi.waitFor(() =>
+      expect(container.querySelectorAll('.chart-card__stat--clickable').length).toBe(4),
+    );
+    fireEvent.click(container.querySelectorAll('.chart-card__stat--clickable')[3]!); // tokens
+    const chart = () => container.querySelector('[data-testid="multi-agent-chart"]');
+    await vi.waitFor(() => expect(chart()?.getAttribute('data-series')).toBe('openai,anthropic'));
+
+    fireEvent.click(container.querySelector('.agent-filter-select__trigger')!);
+    const item = (name: string) =>
+      [...container.querySelectorAll('.agent-filter-select__item')].find((el) =>
+        el.textContent?.includes(name),
+      )!;
+    fireEvent.click(item('Anthropic'));
+    await vi.waitFor(() => expect(chart()?.getAttribute('data-series')).toBe('openai'));
+    const stored = [...Array(sessionStorage.length).keys()]
+      .map((i) => sessionStorage.getItem(sessionStorage.key(i)!))
+      .find((v) => v?.includes('openai'));
+    expect(JSON.parse(stored!)).toEqual(['openai']);
+    fireEvent.click(item('Anthropic'));
+    await vi.waitFor(() => expect(chart()?.getAttribute('data-series')).toBe('openai,anthropic'));
+    fireEvent.click(item('OpenAI'));
+    await vi.waitFor(() => expect(chart()?.getAttribute('data-series')).toBe('anthropic'));
+    fireEvent.click(container.querySelector('.agent-filter-select__action-btn')!);
+    await vi.waitFor(() => expect(chart()?.getAttribute('data-series')).toBe('openai,anthropic'));
+  });
+
+  it('charts only the healed and fallback series on the Recovered requests tab', async () => {
+    statusTimeseriesBox.value = {
+      range: '7d',
+      by: 'disposition',
+      keys: ['success', 'healed', 'failed', 'fallback'],
+      buckets: [
+        { bucket: '2026-02-18T10:00:00Z', counts: [5, 2, 1, 3] },
+        { bucket: '2026-02-18T11:00:00Z', counts: [4, 1] },
+      ],
+    };
+    mockGetOverview.mockResolvedValue(overviewData);
+    const { container } = render(() => <Overview />);
+    await vi.waitFor(() =>
+      expect(container.querySelectorAll('.chart-card__stat--clickable').length).toBe(4),
+    );
+    fireEvent.click(container.querySelectorAll('.chart-card__stat--clickable')[1]!);
+    await vi.waitFor(() =>
+      expect(container.querySelector('.chart-card__stat--active')?.textContent).toContain(
+        'Recovered requests',
+      ),
+    );
   });
 
   it('has clickable stat headers for requests, recovered requests, cost and tokens', async () => {
@@ -709,7 +777,7 @@ describe('Overview', () => {
     await vi.waitFor(() => {
       expect(screen.getAllByText('Success rate').length).toBeGreaterThan(0);
     });
-    expect(mockGetAutofixStats).toHaveBeenCalledWith('30d', 'test-agent');
+    expect(mockGetAutofixStats).toHaveBeenCalledWith('30d', 'test-agent', {});
     // Tab + KPI cards share the label; both surfaces are present.
     expect(screen.getAllByText('Recovered requests').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('Recovered by Autofix')).toBeDefined();
@@ -753,7 +821,20 @@ describe('Overview', () => {
     await vi.waitFor(() => {
       const link = container.querySelector('a.view-more-link') as HTMLAnchorElement;
       expect(link).not.toBeNull();
-      expect(link.getAttribute('href')).toBe('/harnesses/test-agent/messages');
+      expect(link.getAttribute('href')).toMatch(/^\/keys\/test-agent\/requests\?range=\w+$/);
+    });
+  });
+
+  it('keeps the range and the tag filters on the View more link', async () => {
+    localStorage.setItem('manifest_chart_range', '24h');
+    searchBox.params = { 'tag.team': 'growth', platform: 'codex' };
+    mockGetOverview.mockResolvedValue(overviewData);
+    const { container } = render(() => <Overview />);
+    await vi.waitFor(() => {
+      const link = container.querySelector('a.view-more-link') as HTMLAnchorElement;
+      expect(link.getAttribute('href')).toBe(
+        '/keys/test-agent/requests?range=24h&tag.team=growth&platform=codex',
+      );
     });
   });
 
@@ -866,94 +947,6 @@ describe('Overview', () => {
     });
   });
 
-  describe('setup modal callbacks', () => {
-    it('closes setup modal and sets dismissed flag', async () => {
-      mockGetOverview.mockResolvedValue(emptyOverviewData);
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        const modal = container.querySelector('[data-testid="setup-modal"]');
-        expect(modal?.getAttribute('data-open')).toBe('true');
-      });
-
-      const closeBtn = container.querySelector('[data-testid="setup-close"]') as HTMLButtonElement;
-      fireEvent.click(closeBtn);
-
-      await vi.waitFor(() => {
-        expect(localStorage.getItem('setup_dismissed_test-agent')).toBe('1');
-        const modal = container.querySelector('[data-testid="setup-modal"]');
-        expect(modal?.getAttribute('data-open')).toBe('false');
-      });
-      expect(mockClearSetupPending).toHaveBeenCalledWith('test-agent');
-    });
-
-    it('marks setup as completed when onDone is called', async () => {
-      mockGetOverview.mockResolvedValue(emptyOverviewData);
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        const modal = container.querySelector('[data-testid="setup-modal"]');
-        expect(modal?.getAttribute('data-open')).toBe('true');
-      });
-
-      const doneBtn = container.querySelector('[data-testid="setup-done"]') as HTMLButtonElement;
-      fireEvent.click(doneBtn);
-
-      await vi.waitFor(() => {
-        expect(localStorage.getItem('setup_completed_test-agent')).toBe('1');
-      });
-      expect(mockClearSetupPending).toHaveBeenCalledWith('test-agent');
-    });
-
-    it('opens the setup modal on mount when setup is pending (survives a refresh)', async () => {
-      // has_data true → showEmptyState() is false, so the empty-state effect
-      // does NOT open the modal. The persistent pending flag is the only thing
-      // that opens it here, proving the gate survives a refresh.
-      mockIsSetupPending.mockReturnValue(true);
-      mockGetOverview.mockResolvedValue({
-        ...overviewData,
-        has_data: true,
-        has_providers: true,
-      });
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        const modal = container.querySelector('[data-testid="setup-modal"]');
-        expect(modal?.getAttribute('data-open')).toBe('true');
-      });
-      expect(mockIsSetupPending).toHaveBeenCalledWith('test-agent');
-    });
-
-    it('keeps the setup modal closed on mount when pending but already dismissed', async () => {
-      mockIsSetupPending.mockReturnValue(true);
-      localStorage.setItem('setup_dismissed_test-agent', '1');
-      mockGetOverview.mockResolvedValue({
-        ...overviewData,
-        has_data: true,
-        has_providers: true,
-      });
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        expect(container.querySelector('[data-testid="setup-modal"]')).not.toBeNull();
-      });
-      const modal = container.querySelector('[data-testid="setup-modal"]');
-      expect(modal?.getAttribute('data-open')).toBe('false');
-    });
-
-    it('keeps the setup modal closed on mount when pending but already completed', async () => {
-      mockIsSetupPending.mockReturnValue(true);
-      localStorage.setItem('setup_completed_test-agent', '1');
-      mockGetOverview.mockResolvedValue({
-        ...overviewData,
-        has_data: true,
-        has_providers: true,
-      });
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        expect(container.querySelector('[data-testid="setup-modal"]')).not.toBeNull();
-      });
-      const modal = container.querySelector('[data-testid="setup-modal"]');
-      expect(modal?.getAttribute('data-open')).toBe('false');
-    });
-  });
-
   it('shows waiting banner when has_providers is true but has_data is false', async () => {
     mockGetOverview.mockResolvedValue({ ...emptyOverviewData, has_providers: true });
     const { container } = render(() => <Overview />);
@@ -990,8 +983,7 @@ describe('Overview', () => {
     });
   });
 
-  it('shows Connect provider button when setupCompleted but no providers and no data', async () => {
-    localStorage.setItem('setup_completed_test-agent', '1');
+  it('shows Connect provider button when there are no providers and no data', async () => {
     mockGetOverview.mockResolvedValue(emptyOverviewData);
     const { container } = render(() => <Overview />);
     await vi.waitFor(() => {
@@ -1004,7 +996,6 @@ describe('Overview', () => {
   });
 
   it('navigates to routing with openProviders state when Connect provider clicked', async () => {
-    localStorage.setItem('setup_completed_test-agent', '1');
     mockGetOverview.mockResolvedValue(emptyOverviewData);
     const { container } = render(() => <Overview />);
     await vi.waitFor(() => {
@@ -1012,54 +1003,42 @@ describe('Overview', () => {
     });
     const btn = container.querySelector('.empty-state button.btn--primary') as HTMLButtonElement;
     fireEvent.click(btn);
-    expect(mockNavigate).toHaveBeenCalledWith('/harnesses/test-agent/routing', {
+    expect(mockNavigate).toHaveBeenCalledWith('/keys/test-agent/routing', {
       state: { openProviders: true },
     });
   });
 
-  it('shows Set up harness button when not setupCompleted and no providers', async () => {
-    mockGetOverview.mockResolvedValue(emptyOverviewData);
-    const { container } = render(() => <Overview />);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain('Set up harness');
-      expect(container.textContent).not.toContain('Enable routing');
-      expect(container.textContent).not.toContain('Connect provider');
-    });
-  });
-
-  describe('SetupModal callbacks', () => {
-    it('sets localStorage and closes modal on onClose', async () => {
-      mockGetOverview.mockResolvedValue(emptyOverviewData);
+  describe('Connect a platform block', () => {
+    it('comes first while the key has sent no request', async () => {
+      mockGetOverview.mockResolvedValue({ ...emptyOverviewData, has_providers: true });
       const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        const modal = container.querySelector('[data-testid="setup-modal"]');
-        expect(modal?.getAttribute('data-open')).toBe('true');
-      });
-      fireEvent.click(screen.getByTestId('setup-close'));
-      expect(localStorage.getItem('setup_dismissed_test-agent')).toBe('1');
+      const block = await screen.findByTestId('connect-platform');
+      expect(block.getAttribute('data-agent')).toBe('test-agent');
+      // No secret in the navigation state: the block reads it itself.
+      expect(block.getAttribute('data-has-api-key')).toBe('false');
+      await vi.waitFor(() =>
+        expect(container.querySelector('.chart-card__stat--clickable')).not.toBeNull(),
+      );
+      expect(
+        block.compareDocumentPosition(container.querySelector('.chart-card__stat--clickable')!),
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
 
-    it('sets localStorage on onDone', async () => {
-      mockGetOverview.mockResolvedValue(emptyOverviewData);
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        const modal = container.querySelector('[data-testid="setup-modal"]');
-        expect(modal?.getAttribute('data-open')).toBe('true');
-      });
-      fireEvent.click(screen.getByTestId('setup-done'));
-      expect(localStorage.getItem('setup_completed_test-agent')).toBe('1');
-    });
-
-    it('navigates to routing page on onGoToRouting', async () => {
+    it('hands over the secret the New key dialog just created', async () => {
+      mockLocationState = { newApiKey: 'mnfst_fresh' };
       mockGetOverview.mockResolvedValue(emptyOverviewData);
       render(() => <Overview />);
-      await vi.waitFor(() => {
-        expect(screen.getByTestId('setup-go-routing')).toBeDefined();
-      });
-      fireEvent.click(screen.getByTestId('setup-go-routing'));
-      expect(mockNavigate).toHaveBeenCalledWith('/harnesses/test-agent/routing', {
-        state: { openProviders: true },
-      });
+      const block = await screen.findByTestId('connect-platform');
+      expect(block.getAttribute('data-api-key')).toBe('mnfst_fresh');
+    });
+
+    it('is gone once the key has traffic', async () => {
+      mockGetOverview.mockResolvedValue({ ...overviewData, has_data: true, has_providers: true });
+      const { container } = render(() => <Overview />);
+      await vi.waitFor(() =>
+        expect(container.querySelector('.chart-card__stat--clickable')).not.toBeNull(),
+      );
+      expect(screen.queryByTestId('connect-platform')).toBeNull();
     });
   });
 
@@ -1112,10 +1091,13 @@ describe('Overview', () => {
       const { container } = render(() => <Overview />);
 
       await vi.waitFor(() => {
-        expect(mockGetOverview).toHaveBeenCalledWith('7d', 'test-agent', true);
+        expect(mockGetOverview).toHaveBeenCalledWith('7d', 'test-agent', true, {});
       });
       await vi.waitFor(() => {
         expect(localStorage.getItem('manifest_chart_range')).toBe('7d');
+      });
+      await vi.waitFor(() => {
+        expect(container.querySelector('[data-testid="select"]')).not.toBeNull();
       });
 
       const select = container.querySelector('[data-testid="select"]') as HTMLSelectElement;
@@ -1363,7 +1345,111 @@ describe('Overview', () => {
     // No inline accordion: the click deep-links into the Requests page drawer.
     expect(container.querySelector('.msg-row--expanded')).toBeNull();
     expect(mockNavigate).toHaveBeenCalledWith(
-      expect.stringMatching(/^\/harnesses\/test-agent\/messages\?request=/),
+      expect.stringMatching(/^\/keys\/test-agent\/requests\?request=/),
     );
+  });
+
+  describe('tag filter', () => {
+    it('sends the tag filters of the URL with every call of the key overview', async () => {
+      searchBox.params = { 'tag.team': 'growth' };
+      mockGetOverview.mockResolvedValue(overviewData);
+      render(() => <Overview />);
+
+      const filters = { team: 'growth' };
+      await vi.waitFor(() => {
+        expect(mockGetOverview).toHaveBeenCalledWith('30d', 'test-agent', true, filters);
+      });
+      await vi.waitFor(() => {
+        expect(mockPerProviderMessages).toHaveBeenCalledWith('test-agent', '30d', filters);
+      });
+      expect(mockGetAutofixStats).toHaveBeenCalledWith('30d', 'test-agent', filters);
+      await vi.waitFor(() => expect(screen.getByText('team: growth')).toBeDefined());
+    });
+
+    it('clears the tag filters from the tags panel', async () => {
+      searchBox.params = { 'tag.team': 'growth' };
+      const setSearch = vi.fn();
+      searchBox.set = setSearch;
+      mockGetOverview.mockResolvedValue(overviewData);
+      render(() => <Overview />);
+
+      fireEvent.click(await screen.findByRole('button', { name: /Filter by tags/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+      expect(setSearch).toHaveBeenCalledWith({ 'tag.team': undefined });
+    });
+
+    it.each([
+      ['an uppercase name', { 'tag.Team': 'x' }, 'uppercase'],
+      ['an empty value', { 'tag.team': '' }, 'team'],
+      [
+        '21 pairs',
+        Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`tag.name${i}`, 'v'])),
+        'at most 20 tags, and this one holds 21',
+      ],
+    ])(
+      'makes no call on %s in the URL and says why (LEAD-D15)',
+      async (_case, params, sentence) => {
+        searchBox.params = params;
+        const setSearch = vi.fn();
+        searchBox.set = setSearch;
+        const { container } = render(() => <Overview />);
+
+        const alert = await vi.waitFor(() => screen.getByRole('alert'));
+        expect(alert.textContent).toContain(sentence);
+        expect(container.querySelector('.skeleton')).toBeNull();
+        expect(mockGetOverview).not.toHaveBeenCalled();
+        expect(mockGetAutofixStats).not.toHaveBeenCalled();
+        expect(mockPerProviderMessages).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByText('Clear tag filters'));
+        expect(setSearch).toHaveBeenCalledWith(
+          Object.fromEntries(Object.keys(params).map((key) => [key, undefined])),
+        );
+      },
+    );
+
+    it('shows the sentence of a 400 answer instead of a skeleton (LEAD-D15)', async () => {
+      searchBox.params = { 'tag.team': 'growth' };
+      mockGetOverview.mockRejectedValue(
+        new ApiError(400, JSON.stringify({ message: ['tag filters: Too many tags.'] })),
+      );
+      const { container } = render(() => <Overview />);
+
+      const alert = await vi.waitFor(() => screen.getByRole('alert'));
+      expect(alert.textContent).toContain('tag filters: Too many tags.');
+      expect(container.querySelector('.skeleton')).toBeNull();
+    });
+
+    it('shows the sentence of a 400 answer from the details call too', async () => {
+      searchBox.params = { 'tag.team': 'growth' };
+      mockGetOverview.mockResolvedValue(overviewData);
+      mockGetOverviewDetails.mockRejectedValueOnce(
+        new ApiError(400, JSON.stringify({ message: 'The details refused the filter.' })),
+      );
+      render(() => <Overview />);
+
+      const alert = await vi.waitFor(() => screen.getByRole('alert'));
+      expect(alert.textContent).toContain('The details refused the filter.');
+    });
+
+    it('hides the tags filter when GET /tags fails and nothing is filtered', async () => {
+      mockGetTags.fn = () => Promise.reject(new Error('boom'));
+      mockGetOverview.mockResolvedValue(overviewData);
+      const { container } = render(() => <Overview />);
+
+      await vi.waitFor(() => expect(mockGetOverview).toHaveBeenCalled());
+      expect(container.querySelector('[data-testid="tag-filter"]')).toBeNull();
+    });
+
+    it('shows the tags filter when the account uses tags', async () => {
+      mockGetTags.fn = () =>
+        Promise.resolve([
+          { name: 'team', value_count: 1, values: [{ value: 'growth', key_count: 1 }] },
+        ]);
+      mockGetOverview.mockResolvedValue(overviewData);
+      render(() => <Overview />);
+
+      fireEvent.click(await screen.findByRole('button', { name: /Filter by tags/ }));
+      expect(screen.getByRole('option', { name: 'growth' })).toBeTruthy();
+    });
   });
 });

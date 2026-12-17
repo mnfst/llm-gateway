@@ -7,6 +7,7 @@ import { defaultOpenBrowser } from './oauth-login';
 import * as auth from './commands/auth';
 import * as agent from './commands/agent';
 import * as provider from './commands/provider';
+import * as tags from './commands/tags';
 import * as customProvider from './commands/custom-provider';
 import * as routing from './commands/routing';
 import * as runCommand from './commands/run';
@@ -46,6 +47,8 @@ export const COMMANDS: Record<string, Handler> = {
   'agent update': agent.agentUpdate,
   'agent delete': agent.agentDelete,
   'agent rotate-key': agent.agentRotateKey,
+
+  'tags list': tags.tagsList,
 
   'provider list': provider.providerList,
   'provider catalog': provider.providerCatalog,
@@ -96,31 +99,38 @@ Diagnostics
   mnfst doctor [--url <base>]                          (config, host, credential, connections, agents — run this first when something is wrong)
 
 Agents
-  mnfst agent list [--include-playground]
+  mnfst agent list [--include-playground]              (tags_display is the TAGS column: "project: x, team: y")
   mnfst agent platforms
-  mnfst agent create --name <name> --platform <p> [--category <${CATEGORY_CATALOG.join('|')}>] [--key-file <path>] [--if-absent]
-  mnfst agent configure <name> --models <primary,fb1,fb2> --provider <p> [--auth-type <a>] [--key-label <l>] [--tier <custom>] [--autofix true|false] [--recording true|false] [--force]
+  mnfst agent create --name <name> [--platform <p>] [--category <${CATEGORY_CATALOG.join('|')}>] [--tag <name=value> ...] [--key-file <path>] [--if-absent]
+  mnfst agent configure <name> --models <primary,fb1,fb2> --provider <p> [--auth-type <a>] [--connection <c>] [--tier <custom>] [--autofix true|false] [--recording true|false] [--force]
     (--models is the full chain: first = route, rest = fallbacks, one entry clears fallbacks;
      default route unless --tier names a custom tier, upserted on "x-manifest-tier: <name>";
      models are checked against the agent's discovered set — --force writes them anyway)
   mnfst agent env <name> [--export]                     (dotenv/shell lines: KEY + URL; append to .env or eval)
   mnfst agent setup <name> [--reveal]                   (platform setup instructions, same content as the dashboard)
-  mnfst agent provider enable <name> <provider> [--auth-type <a>] [--label <l>]
-  mnfst agent provider disable <name> <provider> [--auth-type <a>] [--label <l>] --yes
+  mnfst agent provider enable <name> <provider> [--auth-type <a>] [--connection <c>]
+  mnfst agent provider disable <name> <provider> [--auth-type <a>] [--connection <c>] --yes
   mnfst agent key path <name> | mnfst agent key show <name> [--raw]
-  mnfst agent get <name> | mnfst agent update <name> [--name|--category|--platform]
+  mnfst agent get <name> | mnfst agent update <name> [--name|--category|--platform] [--tag <name=value> ...] [--unset-tag <name> ...]
+    (--tag adds or changes one tag, --unset-tag removes one, 20 at most per call; with --name, --category
+     or --platform everything applies in one write, or nothing does; every request of the key carries its tags)
   mnfst agent delete <name> --yes
   mnfst agent rotate-key <name> --yes [--key-file <path>]
+
+Tags
+  mnfst tags list                                    (every tag name of the workspace, its values and the keys that carry each)
 
 Providers
   mnfst provider list [--agent <name>]                 (connections; --agent annotates enabled per agent)
   mnfst provider catalog                               (everything connectable: ids + auth types)
-  mnfst provider connect <provider> [--credential-stdin | --credential-env <name>] [--agent <name>] [--label <l>] [--region <r>] [--auth-type <a>]
+  mnfst provider connect <provider> [--credential-stdin | --credential-env <name>] [--agent <name>] [--connection <c>] [--region <r>] [--auth-type <a>]
     (interactive terminals are prompted for the key, input hidden; agent auto-picked — the connection is tenant-wide)
-  mnfst provider refresh [<provider>] [--agent <name>] [--auth-type <a>]
+  mnfst provider refresh [<provider>] [--agent <name>] [--auth-type <a>] [--connection <c>]
     (re-runs model discovery tenant-wide and reports each connection's model count;
-     the fix for a connection that is active with 0 cached models)
-  mnfst provider disconnect <provider> --yes [--agent <name>] [--auth-type <a>] [--label <l>]
+     the fix for a connection that is active with 0 cached models; --connection refreshes that one only)
+  mnfst provider disconnect <provider> --yes [--agent <name>] [--auth-type <a>] [--connection <c>]
+    (--connection names one connection of a provider; --label, and --key-label on agent configure,
+     still work as its former names)
   mnfst provider custom add --name <n> --endpoint <url> [--api openai|anthropic] [--credential-stdin|--credential-env <e>] [--agent <name>]
   mnfst provider custom list [--agent <name>]
   mnfst provider custom remove <name> --yes [--agent <name>]
@@ -144,7 +154,8 @@ Routing readouts + custom-tier lifecycle (route writes go through mnfst agent co
   mnfst routing params set <agent> [--tier <t>] [--model <m>] [--set <path>=<value> ...] [--unset <path> ...]
 
 Requests (paginated, mirrors the API: opaque cursor, one page per call)
-  mnfst requests get [--agent <name>] [--range <r>] [--status <s>] [--provider <p>] [--origin <o>] [--limit <1-200>] [--cursor <c>] [--full]
+  mnfst requests get [--agent <name>] [--range <r>] [--status <s>] [--provider <p>] [--origin <o>] [--tag <name=value> ...] [--limit <1-200>] [--cursor <c>] [--full]
+    (--tag twice on one name matches either value; different names must all match)
 
 Agent skill (this CLI ships the operating guide it wants an agent to read)
   mnfst skill show                                     (raw markdown on stdout, NOT JSON — like agent env)

@@ -111,6 +111,12 @@ describe('seedRoutingCohorts', () => {
     expect(repos.agent.insert).toHaveBeenCalledWith(
       expect.objectContaining({ id: COHORT_SEED.oldAgentId, tenant_id: COHORT_SEED.oldTenantId }),
     );
+    // The cohort key has a platform but no tag: a platform is never a tag.
+    expect(repos.agent.insert.mock.calls[0][0]).not.toHaveProperty('tags');
+    expect(mockQuery).not.toHaveBeenCalledWith(
+      expect.stringContaining('tenant_tags'),
+      expect.anything(),
+    );
 
     const keyArg = repos.agentKey.insert.mock.calls[0][0] as {
       key: unknown;

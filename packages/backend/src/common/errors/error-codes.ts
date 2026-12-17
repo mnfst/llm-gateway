@@ -33,8 +33,7 @@ export const MANIFEST_ERRORS = {
   },
   M101: {
     title: 'No model to route to',
-    template:
-      'This harness has no model to route to yet. Pick a default model here: {dashboardUrl}',
+    template: 'This key has no model to route to yet. Pick a default model here: {dashboardUrl}',
   },
   M102: {
     title: 'Provider subscription credentials unusable',
@@ -44,7 +43,7 @@ export const MANIFEST_ERRORS = {
   M200: {
     title: 'Usage limit exceeded',
     template:
-      'You hit your {metric} limit: {used} used, {threshold}/{period} allowed. Adjust it here: {dashboardUrl}',
+      'Limit reached: {threshold} per {period} for {target}. {used} used. Adjust it here: {dashboardUrl}',
   },
   M201: {
     title: 'Per-user rate limit exceeded',

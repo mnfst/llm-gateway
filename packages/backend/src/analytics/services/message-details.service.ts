@@ -4,7 +4,12 @@ import { Repository } from 'typeorm';
 import { AgentMessage } from '../../entities/agent-message.entity';
 import type { CallerAttribution } from '../../routing/proxy/caller-classifier';
 import type { PhoenixExplanation, PhoenixOperation } from '../../routing/autofix/phoenix.types';
-import { isSuccessStatus, type AutofixStatus, type RequestParamDefaults } from 'manifest-shared';
+import {
+  isSuccessStatus,
+  type AutofixStatus,
+  type Tags,
+  type RequestParamDefaults,
+} from 'manifest-shared';
 import { ManifestRequest } from '../../entities/request.entity';
 import type { RecordingResponseBody } from '../../routing/proxy/attempt-recording.types';
 import { RequestRecordingStorageService } from '../../common/services/request-recording-storage.service';
@@ -15,6 +20,8 @@ export interface MessageDetailResponse {
     id: string;
     timestamp: string;
     agent_name: string | null;
+    /** The tags the request carried: its key's tags when it arrived. */
+    tags: Tags;
     model: string | null;
     status: string;
     autofix_status: AutofixStatus | null;
@@ -188,6 +195,7 @@ export class MessageDetailsService {
         id: request?.id ?? message!.id,
         timestamp: request?.timestamp ?? message!.timestamp,
         agent_name: request?.agent_name ?? message?.agent_name ?? null,
+        tags: request?.tags ?? message?.tags ?? {},
         model: message?.model ?? request?.requested_model ?? null,
         status: request?.status ?? message!.status,
         autofix_status: request?.autofix_status ?? null,

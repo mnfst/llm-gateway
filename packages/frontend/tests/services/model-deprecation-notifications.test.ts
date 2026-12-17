@@ -3,11 +3,11 @@ import { buildDeprecationNotifications } from '../../src/services/model-deprecat
 import { routed } from './model-deprecation-fixtures.js';
 
 describe('buildDeprecationNotifications', () => {
-  it('describes an imminent primary model and links to the harness routing page', () => {
+  it('describes an imminent primary model and links to the key routing page', () => {
     expect(buildDeprecationNotifications([routed({ agent: 'my agent' })])).toEqual([
       {
         key: 'deprecation|my agent|openai|gpt-4o-mini-tts|imminent',
-        href: '/harnesses/my%20agent/routing',
+        href: '/keys/my%20agent/routing',
         model: 'gpt-4o-mini-tts',
         text: " retires in 12 days. It is the primary model of Alpha's Standard tier.",
       },
@@ -63,7 +63,7 @@ describe('buildDeprecationNotifications', () => {
     ]);
   });
 
-  it('gives one line per harness, provider, model and level, led by the primary use', () => {
+  it('gives one line per key, provider, model and level, led by the primary use', () => {
     const items = buildDeprecationNotifications([
       routed({ role: 'fallback', where_name: 'default' }),
       routed({ role: 'primary', where: 'header', where_name: 'Premium' }),

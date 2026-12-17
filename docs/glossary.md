@@ -102,6 +102,14 @@ An Attempt identifies the Connection it used through `agent_messages.tenant_prov
 
 “Connection Attempts” are Provider Attempts filtered by `tenant_provider_id`, not a separate event type or table. The reference may be null for legacy data, local providers, or paths where Manifest could not identify a Connection, so Provider totals may exceed the sum of their Connection totals.
 
+### Key
+
+The dashboard word for an agent. A Key has a name and a `mnfst_` secret that the caller sends to Manifest. The code, the database (`agents`, `agent_api_keys`) and the REST API (`/api/v1/agents/*`) still call a Key an agent. Dashboard routes live under `/keys`.
+
+### Harness (former name)
+
+The former dashboard word for a Key. The old `/harnesses/*` and `/agents/*` dashboard addresses redirect to `/keys/*`. The Phoenix header `X-Manifest-Harness` keeps its name: there, "harness" means the tool platform (`agent_platform`).
+
 ## Request and Attempt data
 
 | Data                            | Canonical source                                                                       |

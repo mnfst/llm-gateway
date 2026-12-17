@@ -113,7 +113,7 @@ export function renameProviderKey(
   );
 }
 
-/* -- Tenant-level connection management (no harness required) -- */
+/* -- Tenant-level connection management (no key required) -- */
 
 export function disconnectConnection(provider: string, authType?: AuthType, label?: string) {
   const params = new URLSearchParams();

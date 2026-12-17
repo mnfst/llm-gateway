@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 import { ApiKeyGeneratorService } from './api-key.service';
 import { Tenant } from '../../entities/tenant.entity';
 import { Agent } from '../../entities/agent.entity';
@@ -31,6 +32,7 @@ jest.mock('../../common/utils/crypto.util', () => {
 
 import { v4 as uuidv4 } from 'uuid';
 import { randomBytes } from 'crypto';
+import { TenantTagsService } from '../../tags/tenant-tags.service';
 
 const mockedUuidv4 = uuidv4 as jest.Mock;
 const mockedRandomBytes = randomBytes as jest.Mock;
@@ -42,6 +44,7 @@ describe('API_KEY_PREFIX constant', () => {
 });
 
 describe('ApiKeyGeneratorService', () => {
+  const mockTenantTagsUpsert = jest.fn().mockResolvedValue(undefined);
   let service: ApiKeyGeneratorService;
   let mockTenantFindOne: jest.Mock;
   let mockTenantInsert: jest.Mock;
@@ -54,6 +57,7 @@ describe('ApiKeyGeneratorService', () => {
   let mockAgentGetOne: jest.Mock;
   let mockAgentQb: Record<string, jest.Mock>;
   let mockClearCache: jest.Mock;
+  let mockTransaction: jest.Mock;
 
   beforeEach(async () => {
     mockTenantFindOne = jest.fn();
@@ -81,36 +85,53 @@ describe('ApiKeyGeneratorService', () => {
       getOne: mockAgentGetOne,
     };
 
+    const tenantRepo = {
+      findOne: mockTenantFindOne,
+      insert: mockTenantInsert,
+    };
+    const agentRepo = {
+      insert: mockAgentInsert,
+      createQueryBuilder: jest.fn().mockReturnValue(mockAgentQb),
+    };
+    const keyRepo = {
+      insert: mockKeyInsert,
+      update: mockKeyUpdate,
+      delete: mockKeyDelete,
+      createQueryBuilder: jest.fn().mockReturnValue(mockKeyQb),
+    };
+    const repos = new Map<unknown, unknown>([
+      [Tenant, tenantRepo],
+      [Agent, agentRepo],
+      [AgentApiKey, keyRepo],
+    ]);
+    mockTransaction = jest.fn(async (work: (manager: unknown) => unknown) =>
+      work({ getRepository: (entity: unknown) => repos.get(entity) }),
+    );
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ApiKeyGeneratorService,
         {
           provide: getRepositoryToken(Tenant),
-          useValue: {
-            findOne: mockTenantFindOne,
-            insert: mockTenantInsert,
-          },
+          useValue: tenantRepo,
         },
         {
           provide: getRepositoryToken(Agent),
-          useValue: {
-            insert: mockAgentInsert,
-            createQueryBuilder: jest.fn().mockReturnValue(mockAgentQb),
-          },
+          useValue: agentRepo,
         },
         {
           provide: getRepositoryToken(AgentApiKey),
-          useValue: {
-            insert: mockKeyInsert,
-            update: mockKeyUpdate,
-            delete: mockKeyDelete,
-            createQueryBuilder: jest.fn().mockReturnValue(mockKeyQb),
-          },
+          useValue: keyRepo,
+        },
+        {
+          provide: TenantTagsService,
+          useValue: { upsert: mockTenantTagsUpsert },
         },
         {
           provide: AgentKeyAuthGuard,
           useValue: { clearCache: mockClearCache },
         },
+        { provide: DataSource, useValue: { transaction: mockTransaction } },
       ],
     }).compile();
 
@@ -319,6 +340,114 @@ describe('ApiKeyGeneratorService', () => {
           display_name: null,
         }),
       );
+    });
+
+    it('stores trimmed tags on the new key and records the pairs', async () => {
+      mockTenantFindOne.mockResolvedValue(null);
+      mockTenantTagsUpsert.mockClear();
+
+      const result = await service.onboardAgent({
+        ...defaultParams,
+        tags: { team: ' growth ' },
+      });
+
+      expect(mockAgentInsert).toHaveBeenCalledWith(
+        expect.objectContaining({ tags: { team: 'growth' } }),
+      );
+      expect(mockTenantTagsUpsert).toHaveBeenCalledWith(
+        result.tenantId,
+        { team: 'growth' },
+        expect.objectContaining({ getRepository: expect.any(Function) }),
+      );
+      expect(result.tags).toEqual({ team: 'growth' });
+    });
+
+    it('writes the tenant, the agent, its tags and its API key in one transaction', async () => {
+      mockTenantFindOne.mockResolvedValue(null);
+      await service.onboardAgent({ ...defaultParams, tags: { team: 'growth' } });
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
+      expect(mockTenantInsert).toHaveBeenCalledTimes(1);
+      expect(mockAgentInsert).toHaveBeenCalledTimes(1);
+      expect(mockKeyInsert).toHaveBeenCalledTimes(1);
+    });
+
+    it('propagates a failed key insert out of the transaction, so nothing commits', async () => {
+      mockTenantFindOne.mockResolvedValue(null);
+      mockKeyInsert.mockRejectedValueOnce(new Error('key insert failed'));
+      await expect(
+        service.onboardAgent({ ...defaultParams, tags: { team: 'growth' } }),
+      ).rejects.toThrow('key insert failed');
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('stores the platform on its own column and adds no tag for it', async () => {
+      mockTenantFindOne.mockResolvedValue(null);
+      const result = await service.onboardAgent({
+        ...defaultParams,
+        agentCategory: 'coding',
+        agentPlatform: 'claude-code',
+        tags: { team: 'growth' },
+      });
+      expect(result).toEqual({
+        tenantId: expect.any(String),
+        agentId: expect.any(String),
+        apiKey: expect.any(String),
+        tags: { team: 'growth' },
+      });
+      expect(mockAgentInsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agent_category: 'coding',
+          agent_platform: 'claude-code',
+          tags: { team: 'growth' },
+        }),
+      );
+    });
+
+    it('accepts a key at the 100-tag ceiling', async () => {
+      mockTenantFindOne.mockResolvedValue(null);
+      const tags = Object.fromEntries(
+        Array.from({ length: 100 }, (_, i) => [`name${i}`, `value${i}`]),
+      );
+      const result = await service.onboardAgent({ ...defaultParams, tags });
+      expect(result.tags).toEqual(tags);
+    });
+
+    it('refuses tags past the ceiling, before any write', async () => {
+      const tags = Object.fromEntries(
+        Array.from({ length: 101 }, (_, i) => [`name${i}`, `value${i}`]),
+      );
+      await expect(
+        service.onboardAgent({ ...defaultParams, agentPlatform: 'hermes', tags }),
+      ).rejects.toThrow(
+        new BadRequestException('Key "my-agent" would hold 101 tags. A key holds at most 100.'),
+      );
+      expect(mockTransaction).not.toHaveBeenCalled();
+    });
+
+    it("runs inside the caller's transaction when one is given", async () => {
+      const outer = {
+        getRepository: (entity: unknown) =>
+          entity === Tenant
+            ? { findOne: mockTenantFindOne, insert: mockTenantInsert }
+            : entity === Agent
+              ? { insert: mockAgentInsert }
+              : { insert: mockKeyInsert },
+      };
+      const result = await service.onboardAgent(
+        { tenantId: 'tenant-9', agentName: 'default' },
+        outer as never,
+      );
+      expect(mockTransaction).not.toHaveBeenCalled();
+      expect(result.tenantId).toBe('tenant-9');
+      expect(mockAgentInsert).toHaveBeenCalledTimes(1);
+      expect(mockKeyInsert).toHaveBeenCalledTimes(1);
+    });
+
+    it('creates a key with no tags by default', async () => {
+      mockTenantFindOne.mockResolvedValue(null);
+      const result = await service.onboardAgent(defaultParams);
+      expect(mockAgentInsert).toHaveBeenCalledWith(expect.objectContaining({ tags: {} }));
+      expect(result.tags).toEqual({});
     });
 
     it('should store displayName when provided', async () => {

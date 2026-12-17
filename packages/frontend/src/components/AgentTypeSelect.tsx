@@ -13,6 +13,10 @@ interface Props {
   onCategoryChange: (c: AgentCategory) => void;
   onPlatformChange: (p: AgentPlatform) => void;
   disabled?: boolean;
+  /** Id of the trigger, so a <label for> names the picker. */
+  id?: string;
+  /** Called when the menu opens or closes: a dialog keeps Escape for the menu while it is open. */
+  onOpenChange?: (open: boolean) => void;
 }
 
 const iconFor = (plat: AgentPlatform, cat: AgentCategory): string | undefined => {
@@ -21,7 +25,16 @@ const iconFor = (plat: AgentPlatform, cat: AgentCategory): string | undefined =>
 };
 
 const AgentTypeSelect: Component<Props> = (props) => {
-  const [open, setOpen] = createSignal(false);
+  const [open, setOpenSignal] = createSignal(false);
+  const setOpen = (next: boolean) => {
+    if (next === open()) return;
+    setOpenSignal(next);
+    props.onOpenChange?.(next);
+  };
+  // Unmounted with its menu open (the dialog dismissed): the holder hears it closed.
+  onCleanup(() => {
+    if (open()) props.onOpenChange?.(false);
+  });
   let ref: HTMLDivElement | undefined;
 
   const selectedIcon = () => {
@@ -36,7 +49,10 @@ const AgentTypeSelect: Component<Props> = (props) => {
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') setOpen(false);
+    if (e.key !== 'Escape' || !open()) return;
+    // This Escape closed the menu: whatever holds the picker leaves it alone.
+    e.preventDefault();
+    setOpen(false);
   };
 
   if (typeof document !== 'undefined') {
@@ -51,6 +67,7 @@ const AgentTypeSelect: Component<Props> = (props) => {
   return (
     <div class="agent-type-select" ref={ref}>
       <button
+        id={props.id}
         class="agent-type-select__trigger"
         classList={{ 'agent-type-select__trigger--open': open() }}
         onClick={() => setOpen(!open())}
@@ -58,7 +75,7 @@ const AgentTypeSelect: Component<Props> = (props) => {
         disabled={props.disabled}
         aria-haspopup="listbox"
         aria-expanded={open()}
-        aria-label={`Harness type: ${props.platform ? PLATFORM_LABELS[props.platform] : 'Select'}`}
+        aria-label={`Platform: ${props.platform ? PLATFORM_LABELS[props.platform] : 'Select'}`}
       >
         <Show when={selectedIcon()}>
           <img

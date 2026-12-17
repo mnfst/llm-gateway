@@ -1085,6 +1085,50 @@ describe('ProxyController', () => {
     expect(res.status).toHaveBeenCalledWith(200);
   });
 
+  describe("tags (the key's own)", () => {
+    function taggedRequest(headers: Record<string, string> = {}) {
+      const req = mockRequest(
+        { model: 'auto', messages: [{ role: 'user', content: 'hi' }] },
+        'user-1',
+        headers,
+      );
+      (req.ingestionContext as Record<string, unknown>)['tags'] = {
+        team: 'growth',
+        user: 'demo',
+      };
+      return req;
+    }
+
+    it("records the key's tags and passes them to the proxy", async () => {
+      proxyService.proxyRequest.mockRejectedValueOnce(new Error('stop after ingress'));
+      const pendingSpy = jest.spyOn(recorder, 'recordPendingRequest');
+      const req = taggedRequest();
+      const { res } = mockResponse();
+
+      await controller.chatCompletions(req as never, res as never);
+
+      expect(pendingSpy.mock.calls[0]![0].tags).toEqual({ team: 'growth', user: 'demo' });
+      expect(proxyService.proxyRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ tags: { team: 'growth', user: 'demo' } }),
+      );
+    });
+
+    it('ignores a former x-manifest-tags header: a request cannot add or change tags', async () => {
+      proxyService.proxyRequest.mockRejectedValueOnce(new Error('stop after ingress'));
+      const pendingSpy = jest.spyOn(recorder, 'recordPendingRequest');
+      const req = taggedRequest({ 'x-manifest-tags': 'Project=x,user=bruno' });
+      const { res } = mockResponse();
+
+      await controller.chatCompletions(req as never, res as never);
+
+      expect(res.status).not.toHaveBeenCalledWith(400);
+      expect(pendingSpy.mock.calls[0]![0].tags).toEqual({ team: 'growth', user: 'demo' });
+      expect(proxyService.proxyRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ tags: { team: 'growth', user: 'demo' } }),
+      );
+    });
+  });
+
   it('enforces the plan request limit before routing and records a Manifest policy row', async () => {
     const block = new HttpException(
       {

@@ -3,11 +3,19 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AgentMessage } from '../../entities/agent-message.entity';
-import { rangeToInterval } from '../../common/utils/range.util';
+import { rangeCutoff } from '../../common/utils/range.util';
 import { computeCutoff, sqlDateBucket, sqlHourBucket } from '../../common/utils/postgres-sql';
+import {
+  TAG_SERIES_VALUE_PREFIX,
+  NO_TAG_SERIES_KEY,
+  PLATFORM_FILTER_KEY,
+  type TagFilters,
+} from 'manifest-shared';
 import {
   sqlExcludePlayground,
   sqlAgentScope,
+  sqlTagFilterFor,
+  platformSeriesKey,
   sqlIsCompletedStatus,
   sqlIsFailedStatus,
   sqlIsSuccessStatus,
@@ -105,9 +113,14 @@ export class RequestVolumeService {
    * The shared reduction: one row per logical request carrying its terminal
    * attempt's attribution fields. `$1` tenant, `$2` cutoff, `$3` agent ID
    * (only when scoped). In-flight requests (`pending`) are excluded — they
-   * have no outcome to chart yet.
+   * have no outcome to chart yet. `tagFilter` adds the tag predicate of an
+   * alias to both branches (see sqlTagFilterFor).
    */
-  private terminalCte(agentScope?: AgentScope, hasTo = false): string {
+  private terminalCte(
+    agentScope: AgentScope | undefined,
+    hasTo: boolean,
+    tagFilter: (alias: string) => string,
+  ): string {
     const agentIdx = hasTo ? 4 : 3;
     const toR = hasTo ? 'AND r.timestamp < $3' : '';
     const toPa = hasTo ? 'AND pa.timestamp < $3' : '';
@@ -121,6 +134,8 @@ export class RequestVolumeService {
           r.status AS request_status,
           r.autofix_status,
           r.agent_name,
+          r.agent_id,
+          r.tags,
           pa.provider,
           pa.model,
           pa.fallback_from_model,
@@ -134,6 +149,7 @@ export class RequestVolumeService {
           ${toR}
           AND ${sqlIsCompletedStatus('r.status')}
           ${agentPredicateR}
+          ${tagFilter('r')}
           AND ${sqlExcludePlayground('r')}
         ORDER BY r.id,
           ${TERMINAL_RANK} DESC,
@@ -151,6 +167,8 @@ export class RequestVolumeService {
           CASE WHEN pa.autofix_role = 'retry' AND ${sqlIsSuccessStatus('pa.status')}
             THEN 'retry_succeeded' ELSE NULL END,
           pa.agent_name,
+          pa.agent_id,
+          pa.tags,
           pa.provider,
           pa.model,
           pa.fallback_from_model,
@@ -164,13 +182,14 @@ export class RequestVolumeService {
           ${toPa}
           AND ${sqlIsCompletedStatus('pa.status')}
           ${agentPredicatePa}
+          ${tagFilter('pa')}
           AND ${sqlExcludePlayground('pa')}
       )
     )`;
   }
 
   private params(tenantId: string, range: string, agentScope?: AgentScope): unknown[] {
-    const cutoff = computeCutoff(rangeToInterval(range));
+    const cutoff = rangeCutoff(range);
     return agentScope ? [tenantId, cutoff, agentScope.agentId] : [tenantId, cutoff];
   }
 
@@ -222,6 +241,7 @@ export class RequestVolumeService {
     splitAt: string;
     to?: string;
     agentScope?: AgentScope;
+    tagFilters?: TagFilters;
   }): Promise<{ current: DispositionTotals; previous: DispositionTotals }> {
     const empty = (): DispositionTotals => ({
       total: 0,
@@ -241,7 +261,8 @@ export class RequestVolumeService {
     if (params.agentScope) sqlParams.push(params.agentScope.agentId);
     sqlParams.push(params.splitAt);
     const splitIdx = sqlParams.length;
-    const sql = `${this.terminalCte(params.agentScope, true)}
+    const tagFilter = sqlTagFilterFor(params.tagFilters, sqlParams);
+    const sql = `${this.terminalCte(params.agentScope, true, tagFilter)}
       SELECT ${DISPOSITION_EXPR} AS dim,
         COUNT(*) FILTER (WHERE t.ts >= $${splitIdx})::int AS current_count,
         COUNT(*) FILTER (WHERE t.ts < $${splitIdx})::int AS previous_count
@@ -288,6 +309,7 @@ export class RequestVolumeService {
     agentScope?: AgentScope;
     failedOnly?: boolean;
     connection?: ConnectionScope;
+    tagFilters?: TagFilters;
   }): Promise<DispositionRow[]> {
     if (!params.tenantId) return [];
     const bucketExpr = params.hourly ? sqlHourBucket('t.ts') : sqlDateBucket('t.ts');
@@ -296,7 +318,8 @@ export class RequestVolumeService {
       params.failedOnly ? `${DISPOSITION_EXPR} = 'error'` : '',
       this.connectionPredicate(params.connection, sqlParams).replace(/^AND /, ''),
     ].filter(Boolean);
-    const sql = `${this.terminalCte(params.agentScope)}
+    const tagFilter = sqlTagFilterFor(params.tagFilters, sqlParams);
+    const sql = `${this.terminalCte(params.agentScope, false, tagFilter)}
       SELECT ${bucketExpr} AS bucket, ${DISPOSITION_EXPR} AS dim, COUNT(*)::int AS count
       FROM terminal t
       ${predicates.length ? `WHERE ${predicates.join(' AND ')}` : ''}
@@ -305,25 +328,38 @@ export class RequestVolumeService {
     return (await this.messageRepo.query(sql, sqlParams)) as DispositionRow[];
   }
 
-  /** Request volume per harness bucket (terminal attribution, requests level). */
+  /**
+   * Request volume per key bucket (terminal attribution, requests level). With
+   * `groupTag`, the series are that tag's values, and `__none__` holds the
+   * requests that carry none.
+   */
   async getVolumeByAgentTimeseries(
     range: string,
     tenantId: string | null,
     hourly: boolean,
+    tagFilters?: TagFilters,
+    groupTag?: string,
   ): Promise<Array<Record<string, unknown>>> {
     if (!tenantId) return [];
     const bucketExpr = hourly ? sqlHourBucket('t.ts') : sqlDateBucket('t.ts');
     const bucketAlias = hourly ? 'hour' : 'date';
-    const sql = `${this.terminalCte()}
+    const sqlParams = this.params(tenantId, range);
+    const tagFilter = sqlTagFilterFor(tagFilters, sqlParams);
+    let seriesExpr = `COALESCE(t.agent_name, 'Unknown')`;
+    if (groupTag === PLATFORM_FILTER_KEY) {
+      seriesExpr = platformSeriesKey('t');
+    } else if (groupTag !== undefined) {
+      sqlParams.push(groupTag);
+      seriesExpr = `COALESCE('${TAG_SERIES_VALUE_PREFIX}' || (t.tags ->> $${sqlParams.length}), '${NO_TAG_SERIES_KEY}')`;
+    }
+    const sql = `${this.terminalCte(undefined, false, tagFilter)}
       SELECT ${bucketExpr} AS ${bucketAlias},
-        COALESCE(t.agent_name, 'Unknown') AS agent_name,
+        ${seriesExpr} AS agent_name,
         COUNT(*)::int AS messages
       FROM terminal t
       GROUP BY 1, 2
       ORDER BY 1 ASC`;
-    return (await this.messageRepo.query(sql, this.params(tenantId, range))) as Array<
-      Record<string, unknown>
-    >;
+    return (await this.messageRepo.query(sql, sqlParams)) as Array<Record<string, unknown>>;
   }
 
   /**
@@ -334,7 +370,12 @@ export class RequestVolumeService {
    */
   async getVolumeByDimension(
     dim: 'provider' | 'agent_name' | 'model',
-    params: { tenantId: string | null; range?: string; agentScope?: AgentScope },
+    params: {
+      tenantId: string | null;
+      range?: string;
+      agentScope?: AgentScope;
+      tagFilters?: TagFilters;
+    },
   ): Promise<DimensionVolumeRow[]> {
     if (!params.tenantId) return [];
     const range = params.range ?? '7d';
@@ -342,7 +383,9 @@ export class RequestVolumeService {
       dim === 'provider'
         ? `CASE WHEN t.provider LIKE 'custom:%' THEN 'custom' ELSE COALESCE(t.provider, 'manifest') END`
         : `t.${dim}`;
-    const sql = `${this.terminalCte(params.agentScope)}
+    const sqlParams = this.params(params.tenantId, range, params.agentScope);
+    const tagFilter = sqlTagFilterFor(params.tagFilters, sqlParams);
+    const sql = `${this.terminalCte(params.agentScope, false, tagFilter)}
       SELECT ${keyExpr} AS key,
         COUNT(*)::int AS requests,
         COUNT(*) FILTER (WHERE ${sqlIsFailedStatus('t.request_status')})::int AS failed,
@@ -352,10 +395,7 @@ export class RequestVolumeService {
       FROM terminal t
       ${dim === 'provider' ? '' : `WHERE t.${dim} IS NOT NULL`}
       GROUP BY 1`;
-    const rows = (await this.messageRepo.query(
-      sql,
-      this.params(params.tenantId, range, params.agentScope),
-    )) as Array<{
+    const rows = (await this.messageRepo.query(sql, sqlParams)) as Array<{
       key: string;
       requests: number;
       failed: number;

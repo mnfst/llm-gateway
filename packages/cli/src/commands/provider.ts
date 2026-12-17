@@ -1,10 +1,16 @@
 import { CliIo, clientFromFlags, printJson } from '../context';
 import { CliError } from '../errors';
 import { slugifyAgentName } from '../slug';
-import { parseArgs, requirePositional, requireYes } from '../args';
+import { parseArgs, requirePositional, requireYes, warnRenamedFlags } from '../args';
 import { readCredential } from '../secrets';
 import { PROVIDER_CATALOG } from '../provider-catalog.gen';
 import { subscriptionConnect, supportsSubscription } from './oauth-connect';
+
+/**
+ * C16: a provider connection's name is set with --connection. --label is its
+ * former name, still accepted and announced once on stderr.
+ */
+export const CONNECTION_ALIAS = { label: 'connection' } as const;
 
 /**
  * Lists what the CLI can connect — no auth, no network. Aliases stay internal
@@ -234,14 +240,14 @@ async function resolveConnection(
     (typeof g.display_name === 'string' && g.display_name.toLowerCase() === needle);
 
   const authType = args.strings['auth-type'];
-  const label = args.strings['label'];
+  const connection = args.strings['connection'];
   const candidates = groups
     .filter(matchesGroup)
     .filter((g) => !authType || g.auth_type === authType)
     .flatMap((g) =>
       (g.connections ?? [])
         .filter((c): c is ConnectionRow => typeof c === 'object' && c !== null)
-        .filter((c) => !label || (c.label ?? '').toLowerCase() === label.toLowerCase())
+        .filter((c) => !connection || (c.label ?? '').toLowerCase() === connection.toLowerCase())
         .map((c) => ({
           id: c.id as string,
           provider: g.provider as string,
@@ -255,7 +261,7 @@ async function resolveConnection(
   if (candidates.length === 0) {
     throw new CliError(
       'not_found',
-      `No connection matches "${input}"${authType ? ` (auth-type ${authType})` : ''}${label ? ` (label ${label})` : ''}`,
+      `No connection matches "${input}"${authType ? ` (auth-type ${authType})` : ''}${connection ? ` (connection ${connection})` : ''}`,
       'See mnfst provider list',
       404,
     );
@@ -265,7 +271,7 @@ async function resolveConnection(
     `"${input}" matches ${candidates.length} connections: ${candidates
       .map((c) => `${c.provider}/${c.auth_type}/${c.label}`)
       .join(', ')}`,
-    'Disambiguate with --auth-type and/or --label',
+    'Disambiguate with --auth-type and/or --connection',
   );
 }
 
@@ -276,9 +282,11 @@ async function resolveConnection(
  */
 export async function agentProviderEnable(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, {
-    strings: ['url', 'auth-type', 'label'],
+    strings: ['url', 'auth-type', 'connection'],
+    aliases: CONNECTION_ALIAS,
     maxPositionals: 2,
   });
+  warnRenamedFlags(io, args);
   const agent = slugifyAgentName(requirePositional(args, 0, '<agent-name>'));
   const input = requirePositional(args, 1, '<provider>');
   const conn = await resolveConnection(io, args, input);
@@ -292,10 +300,12 @@ export async function agentProviderEnable(io: CliIo, argv: string[]): Promise<vo
 
 export async function agentProviderDisable(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, {
-    strings: ['url', 'auth-type', 'label'],
+    strings: ['url', 'auth-type', 'connection'],
+    aliases: CONNECTION_ALIAS,
     booleans: ['yes'],
     maxPositionals: 2,
   });
+  warnRenamedFlags(io, args);
   const agent = slugifyAgentName(requirePositional(args, 0, '<agent-name>'));
   const input = requirePositional(args, 1, '<provider>');
   requireYes(args, `disable "${input}" for agent "${agent}"`);
@@ -310,15 +320,25 @@ export async function agentProviderDisable(io: CliIo, argv: string[]): Promise<v
 
 export async function providerConnect(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, {
-    strings: ['url', 'provider', 'agent', 'credential-env', 'label', 'region', 'auth-type'],
+    strings: ['url', 'provider', 'agent', 'credential-env', 'connection', 'region', 'auth-type'],
+    aliases: CONNECTION_ALIAS,
     booleans: ['credential-stdin'],
     maxPositionals: 1,
   });
+  warnRenamedFlags(io, args);
   const provider = providerFromArgs(args);
   const agent = await resolveDiscoveryAgent(io, args);
   const authType = resolveAuthType(args, provider);
 
   if (authType === 'subscription') {
+    // The browser sign-in names the connection itself: a requested name would be lost.
+    if (args.strings['connection']) {
+      throw new CliError(
+        'invalid_flag',
+        '--connection cannot name a subscription connection: the browser sign-in names it',
+        'Drop --connection, or rename the connection from the dashboard afterwards',
+      );
+    }
     const { client } = clientFromFlags(io, args);
     await subscriptionConnect(io, client, provider, agent, args.strings['region']);
     return;
@@ -341,7 +361,8 @@ export async function providerConnect(io: CliIo, argv: string[]): Promise<void> 
       provider,
       ...(credential !== undefined ? { apiKey: credential } : {}),
       ...(authType ? { authType } : {}),
-      ...(args.strings['label'] ? { label: args.strings['label'] } : {}),
+      // The REST field keeps its name (C16): only the CLI flag is "connection".
+      ...(args.strings['connection'] ? { label: args.strings['connection'] } : {}),
       ...(args.strings['region'] ? { region: args.strings['region'] } : {}),
     },
   });
@@ -380,21 +401,42 @@ function modelCounts(result: unknown): Array<Record<string, unknown>> {
  */
 export async function providerRefresh(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, {
-    strings: ['url', 'agent', 'auth-type'],
+    strings: ['url', 'agent', 'auth-type', 'connection'],
+    aliases: CONNECTION_ALIAS,
     maxPositionals: 1,
   });
+  warnRenamedFlags(io, args);
   const input = args.positionals[0];
+  if (args.strings['connection'] !== undefined && input === undefined) {
+    throw new CliError(
+      'missing_argument',
+      '--connection needs a <provider>',
+      'Run mnfst provider refresh <provider> --connection <name>',
+    );
+  }
   const provider = input !== undefined ? resolveProviderId(input) : null;
   const agent = await resolveDiscoveryAgent(io, args);
   const { client } = clientFromFlags(io, args);
 
-  const refreshed = await (provider === null
-    ? client.request('POST', `/routing/${encodeURIComponent(agent)}/refresh-models`)
-    : client.request(
+  // One named connection: refresh only that row. The per-provider route
+  // refreshes every connection of the provider, which --connection narrows.
+  const connection =
+    input !== undefined && args.strings['connection'] !== undefined
+      ? await resolveConnection(io, args, input)
+      : null;
+
+  const refreshed = await (connection !== null
+    ? client.request(
         'POST',
-        `/routing/${encodeURIComponent(agent)}/providers/${encodeURIComponent(provider)}/refresh-models`,
-        { query: { authType: args.strings['auth-type'] } },
-      ));
+        `/providers/connections/${encodeURIComponent(connection.id)}/refresh-models`,
+      )
+    : provider === null
+      ? client.request('POST', `/routing/${encodeURIComponent(agent)}/refresh-models`)
+      : client.request(
+          'POST',
+          `/routing/${encodeURIComponent(agent)}/providers/${encodeURIComponent(provider)}/refresh-models`,
+          { query: { authType: args.strings['auth-type'] } },
+        ));
 
   // Read back so the caller sees the outcome, not just an ack: a connection
   // still at 0 models after a refresh is a credential problem, not a stale one.
@@ -409,10 +451,12 @@ export async function providerRefresh(io: CliIo, argv: string[]): Promise<void> 
 
 export async function providerDisconnect(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, {
-    strings: ['url', 'provider', 'agent', 'auth-type', 'label'],
+    strings: ['url', 'provider', 'agent', 'auth-type', 'connection'],
+    aliases: CONNECTION_ALIAS,
     booleans: ['yes'],
     maxPositionals: 1,
   });
+  warnRenamedFlags(io, args);
   const provider = providerFromArgs(args);
   const agent = await resolveDiscoveryAgent(io, args);
   requireYes(args, `disconnect provider "${provider}" (tenant-wide)`);
@@ -423,7 +467,7 @@ export async function providerDisconnect(io: CliIo, argv: string[]): Promise<voi
     {
       query: {
         authType: args.strings['auth-type'],
-        label: args.strings['label'],
+        label: args.strings['connection'],
       },
     },
   );

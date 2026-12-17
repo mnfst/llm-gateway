@@ -5,6 +5,7 @@ import { Tenant } from '../src/entities/tenant.entity';
 import { Agent } from '../src/entities/agent.entity';
 import { TenantProvider } from '../src/entities/tenant-provider.entity';
 import { AgentEnabledProvider } from '../src/entities/agent-enabled-provider.entity';
+import { TenantTagsService } from '../src/tags/tenant-tags.service';
 import { AgentDuplicationService } from '../src/analytics/services/agent-duplication.service';
 
 /**
@@ -42,7 +43,12 @@ describe('Agent duplication under migration-built schema (e2e)', () => {
       invalidateAgent: () => undefined,
       invalidateTenant: () => undefined,
     } as unknown as ConstructorParameters<typeof AgentDuplicationService>[2];
-    svc = new AgentDuplicationService(ds.getRepository(Agent), ds, cacheStub);
+    svc = new AgentDuplicationService(
+      ds.getRepository(Agent),
+      ds,
+      cacheStub,
+      new TenantTagsService(ds),
+    );
   }, 60000);
 
   afterAll(async () => {

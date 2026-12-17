@@ -17,7 +17,13 @@ import { hashKey, keyPrefix } from '../common/utils/hash.util';
 import { RequestRecordingStorageService } from '../common/services/request-recording-storage.service';
 import { encodeRequestRecording } from '../common/utils/request-recording-codec';
 import type { StoredAttemptRecording } from '../routing/proxy/attempt-recording.types';
-import { getSeedConnections, seedAgentMessages, seedConnectionId } from './seed-messages';
+import {
+  SEED_AGENT_TAGS,
+  SEED_TAG_PAIRS,
+  getSeedConnections,
+  seedAgentMessages,
+  seedConnectionId,
+} from './seed-messages';
 import { seedRoutingCohorts } from './seed-cohorts';
 
 const SEED_API_KEY = 'dev-api-key-manifest-001';
@@ -167,6 +173,7 @@ export class DatabaseSeederService implements OnModuleInit {
       // tenant_providers row via the FK on agent_messages.tenant_provider_id.
       await this.seedTenantProviders();
       await this.seedAgentMessages();
+      await this.seedTenantTags();
       // Two routing cohorts for the complexity/task-specific deprecation demo:
       // the admin demo agent becomes "clean" (features hidden) and a fresh
       // olduser gets a "legacy" agent (features visible).
@@ -271,6 +278,7 @@ export class DatabaseSeederService implements OnModuleInit {
       description: 'Default development agent',
       agent_category: 'personal',
       agent_platform: 'openclaw',
+      tags: SEED_AGENT_TAGS,
       is_active: true,
       record_messages: true,
       tenant_id: SEED_TENANT_ID,
@@ -320,6 +328,21 @@ export class DatabaseSeederService implements OnModuleInit {
     await seedAgentMessages(this.messageRepo, userId, this.logger, undefined, this.requestRepo);
   }
 
+  /** The pairs the seeded key and requests carry, so GET /tags lists them. */
+  private async seedTenantTags() {
+    const count = await this.tenantRepo.count({ where: { id: SEED_TENANT_ID } });
+    if (count === 0) return;
+    const params: string[] = [SEED_TENANT_ID];
+    const rows = SEED_TAG_PAIRS.map(([name, value]) => {
+      params.push(name, value);
+      return `($1, $${params.length - 1}, $${params.length})`;
+    });
+    await this.dataSource.query(
+      `INSERT INTO "tenant_tags" ("tenant_id", "name", "value") VALUES ${rows.join(', ')} ON CONFLICT DO NOTHING`,
+      params,
+    );
+  }
+
   private async seedDemoCohorts() {
     const userId = await this.getAdminUserId();
     if (!userId) return;
@@ -357,6 +380,7 @@ export class DatabaseSeederService implements OnModuleInit {
         agent_id: SEED_AGENT_ID,
         user_id: userId,
         agent_name: 'demo-agent',
+        tags: SEED_AGENT_TAGS,
         trace_id: SEED_RECORDED_TRACE_ID,
         session_key: SEED_RECORDED_SESSION_KEY,
         timestamp,
@@ -380,6 +404,7 @@ export class DatabaseSeederService implements OnModuleInit {
         agent_id: SEED_AGENT_ID,
         user_id: userId,
         agent_name: 'demo-agent',
+        tags: SEED_AGENT_TAGS,
         trace_id: SEED_RECORDED_TRACE_ID,
         session_key: SEED_RECORDED_SESSION_KEY,
         timestamp,

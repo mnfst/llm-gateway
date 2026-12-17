@@ -14,12 +14,15 @@ import { encrypt, getEncryptionSecret } from '../../common/utils/crypto.util';
 import { sqlNow } from '../../common/utils/postgres-sql';
 import { API_KEY_PREFIX } from '../../common/constants/api-key.constants';
 import { RoutingCacheService } from '../../routing/routing-core/routing-cache.service';
+import { TenantTagsService } from '../../tags/tenant-tags.service';
 
 export interface DuplicateAgentSummary {
   providers: number;
   tierAssignments: number;
   specificityAssignments: number;
   modelParams: number;
+  /** The key's tags: the copy's requests count against the same tag limits. */
+  tags: number;
 }
 
 export interface DuplicateAgentResult {
@@ -36,6 +39,7 @@ export class AgentDuplicationService {
     @InjectRepository(Agent) private readonly agentRepo: Repository<Agent>,
     private readonly dataSource: DataSource,
     private readonly routingCache: RoutingCacheService,
+    private readonly tenantTags: TenantTagsService,
   ) {}
 
   private generateOtlpKey(): string {
@@ -77,7 +81,13 @@ export class AgentDuplicationService {
       this.dataSource.getRepository(AgentModelParams).count({ where: { agent_id: source.id } }),
     ]);
 
-    return { providers, tierAssignments, specificityAssignments, modelParams };
+    return {
+      providers,
+      tierAssignments,
+      specificityAssignments,
+      modelParams,
+      tags: Object.keys(source.tags ?? {}).length,
+    };
   }
 
   async suggestName(tenantId: string | null, sourceName: string): Promise<string> {
@@ -117,6 +127,7 @@ export class AgentDuplicationService {
     const newAgentId = uuidv4();
     const now = sqlNow();
 
+    const tags = source.tags ?? {};
     const copied = await this.dataSource.transaction(async (manager) => {
       await manager.getRepository(Agent).insert({
         id: newAgentId,
@@ -126,9 +137,12 @@ export class AgentDuplicationService {
         agent_category: source.agent_category,
         agent_platform: source.agent_platform,
         complexity_routing_enabled: source.complexity_routing_enabled,
+        tags,
         is_active: true,
         tenant_id: source.tenant_id,
       });
+      // The copy was given these pairs just now, like a key created with them.
+      await this.tenantTags.upsert(source.tenant_id, tags, manager);
 
       await manager.getRepository(AgentApiKey).insert({
         id: uuidv4(),
@@ -238,6 +252,7 @@ export class AgentDuplicationService {
         tierAssignments: tiers.length,
         specificityAssignments: specificity.length,
         modelParams: modelParams.length,
+        tags: Object.keys(tags).length,
       };
     });
 

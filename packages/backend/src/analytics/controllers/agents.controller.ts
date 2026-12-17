@@ -18,7 +18,7 @@ import { QueryFailedError } from 'typeorm';
 import { CACHE_MANAGER, CacheTTL } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { TimeseriesQueriesService } from '../services/timeseries-queries.service';
-import { AgentLifecycleService } from '../services/agent-lifecycle.service';
+import { AgentLifecycleService, type KeyChanges } from '../services/agent-lifecycle.service';
 import { AgentDuplicationService } from '../services/agent-duplication.service';
 import { ApiKeyGeneratorService } from '../../otlp/services/api-key.service';
 import { IngestEventBusService } from '../../common/services/ingest-event-bus.service';
@@ -33,6 +33,9 @@ import { slugify } from '../../common/utils/slugify';
 import { PLAYGROUND_AGENT_SLUG } from '../../common/constants/playground.constants';
 import { ProviderService } from '../../routing/routing-core/provider.service';
 import { AutofixStatsService } from '../services/autofix-stats.service';
+import { TenantCacheService } from '../../common/services/tenant-cache.service';
+import { RouteTestRefusal, RouteTestService } from '../../routing/route-test/route-test.service';
+import { ReservedTagNamesInterceptor } from '../../tags/reserved-tag-names.interceptor';
 
 @Controller('api/v1')
 export class AgentsController {
@@ -47,6 +50,8 @@ export class AgentsController {
     private readonly providerService: ProviderService,
     private readonly autofixStats: AutofixStatsService,
     private readonly agentListCache: AgentListCacheService,
+    private readonly tenantCache: TenantCacheService,
+    private readonly routeTest: RouteTestService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
   ) {}
 
@@ -82,6 +87,7 @@ export class AgentsController {
   }
 
   @Post('agents')
+  @UseInterceptors(ReservedTagNamesInterceptor)
   async createAgent(@TenantCtx() ctx: TenantContext, @Body() body: CreateAgentDto) {
     const slug = slugify(body.name);
     if (!slug) {
@@ -109,6 +115,7 @@ export class AgentsController {
         agentPlatform: body.agent_platform,
         autofixEnabled: body.autofix_enabled,
         recordMessages: body.record_messages,
+        tags: body.tags,
       });
     } catch (error) {
       if (error instanceof QueryFailedError && /unique|duplicate/i.test(error.message)) {
@@ -163,9 +170,53 @@ export class AgentsController {
         display_name: displayName,
         agent_category: body.agent_category ?? null,
         agent_platform: body.agent_platform ?? null,
+        tags: result.tags,
       },
       apiKey: result.apiKey,
     };
+  }
+
+  /**
+   * Give a new account its "default" key (C10). Creates the tenant when the
+   * account has none yet. Answers the key with its secret when this call
+   * created it, and { agent: null } when the account already has, or had, a
+   * key besides the Playground.
+   */
+  @Post('agents/ensure-default')
+  async ensureDefaultKey(@TenantCtx() ctx: TenantContext) {
+    let tenantId = ctx.tenantId;
+    if (!tenantId) {
+      if (!ctx.userId) throw new NotFoundException('Tenant not found');
+      tenantId = await this.tenantCache.ensureForUser(ctx.userId);
+    }
+    const created = await this.lifecycle.ensureDefaultKey(tenantId, ctx.userId);
+    if (!created) return { agent: null };
+    // The new key counts in the Autofix status too, like a key made by createAgent.
+    await Promise.all([
+      this.invalidateAgentListCache(tenantId),
+      this.invalidateAutofixStatusCache(tenantId),
+    ]);
+    this.emitAgentEvent(tenantId, ctx.userId);
+    return created;
+  }
+
+  /**
+   * Send one real request through the key, as manifest_routing_test does, and
+   * answer the outcome. A refused, failed or timed-out request is an answer,
+   * not an error: { ok: false, error } in plain words, and the request is
+   * recorded under the key like any other.
+   */
+  @Post('agents/:agentName/test-request')
+  async testRequest(@TenantCtx() ctx: TenantContext, @Param('agentName') agentName: string) {
+    const info = await this.lifecycle.findAgentInfo(ctx.tenantId, agentName);
+    if (!info || !ctx.tenantId) throw new NotFoundException(`Agent "${agentName}" not found`);
+    try {
+      return await this.routeTest.run(ctx.tenantId, info, {});
+    } catch (error) {
+      // A server fault (database, network) stays a 5xx, its detail unexposed.
+      if (!(error instanceof RouteTestRefusal)) throw error;
+      return { agent: info.agent_name, ok: false, error: error.message };
+    }
   }
 
   @Get('agents/:agentName/duplicate-preview')
@@ -251,12 +302,14 @@ export class AgentsController {
   }
 
   @Patch('agents/:agentName')
+  @UseInterceptors(ReservedTagNamesInterceptor)
   async updateAgent(
     @TenantCtx() ctx: TenantContext,
     @Param('agentName') agentName: string,
     @Body() body: RenameAgentDto,
   ) {
     const result: Record<string, unknown> = {};
+    const changes: KeyChanges = {};
 
     if (body.name) {
       const slug = slugify(body.name);
@@ -265,23 +318,28 @@ export class AgentsController {
         throw new BadRequestException('"Playground" is a reserved agent name');
       }
       const displayName = body.name.trim();
-      await this.lifecycle.renameAgent(ctx.tenantId, agentName, slug, displayName);
+      changes.rename = { name: slug, displayName };
       result['renamed'] = true;
       result['name'] = slug;
       result['display_name'] = displayName;
     }
 
-    if (body.agent_category !== undefined || body.agent_platform !== undefined) {
-      await this.lifecycle.updateAgentType(
-        ctx.tenantId,
-        body.name ? slugify(body.name)! : agentName,
-        {
-          agent_category: body.agent_category,
-          agent_platform: body.agent_platform,
-        },
-      );
-      if (body.agent_category !== undefined) result['agent_category'] = body.agent_category;
-      if (body.agent_platform !== undefined) result['agent_platform'] = body.agent_platform;
+    if (body.agent_category !== undefined) {
+      changes.agent_category = body.agent_category;
+      result['agent_category'] = body.agent_category;
+    }
+    if (body.agent_platform !== undefined) {
+      changes.agent_platform = body.agent_platform;
+      result['agent_platform'] = body.agent_platform;
+    }
+
+    if (body.tags !== undefined) changes.tags = body.tags;
+
+    // One transaction: refused tags (400) leave the name and the platform as
+    // they were, so there is nothing to undo and no stale list to refresh.
+    if (Object.keys(changes).length > 0) {
+      const saved = await this.lifecycle.updateKey(ctx.tenantId, agentName, changes);
+      if (body.tags !== undefined) result['tags'] = saved.tags;
     }
 
     await this.invalidateAgentListCache(ctx.tenantId);

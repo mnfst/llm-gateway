@@ -1,6 +1,13 @@
 import { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import type { AgentScope } from './analytics-scope.service';
-import { MANIFEST_ERROR_ORIGINS } from 'manifest-shared';
+import {
+  TAG_SERIES_VALUE_PREFIX,
+  MANIFEST_ERROR_ORIGINS,
+  NO_TAG_SERIES_KEY,
+  PLATFORM_FILTER_KEY,
+  type TagFilters,
+  tagFilterValues,
+} from 'manifest-shared';
 import { CustomProvider } from '../../entities/custom-provider.entity';
 
 export interface MetricWithTrend {
@@ -143,6 +150,128 @@ export function addTenantFilter<T extends ObjectLiteral>(
     qb.andWhere(`${alias}.agent_id = :liveAgentId`, { liveAgentId: agentScope.agentId });
   }
   return qb;
+}
+
+/** True when a tag filter holds at least one pair. */
+export function hasTagFilters(tagFilters: TagFilters | undefined): tagFilters is TagFilters {
+  return !!tagFilters && Object.keys(tagFilters).length > 0;
+}
+
+/**
+ * The predicate of one tag pair (plan 2.3). Postgres uses the partial GIN
+ * index `IDX_<table>_tags` only when the query repeats its predicate, so the
+ * containment test always travels with `tags <> '{}'::jsonb`.
+ */
+function tagPairPredicate(alias: string, parameter: string): string {
+  return `(${alias}.tags @> ${parameter}::jsonb AND ${alias}.tags <> '{}'::jsonb)`;
+}
+
+/**
+ * The Platform filter (PLATFORM_FILTER_KEY): the row's key has one of the
+ * platforms. The key's current platform decides, so changing a key's platform
+ * moves its past requests too.
+ */
+function platformPredicate(alias: string, parameter: string): string {
+  return `${alias}.agent_id IN (SELECT pf.id FROM agents pf WHERE pf.agent_platform = ANY(${parameter}::text[]))`;
+}
+
+/** The JSON a tag pair is matched with: `{"<name>":"<value>"}`. */
+export function tagPairJson(name: string, value: string): string {
+  return JSON.stringify({ [name]: value });
+}
+
+/**
+ * Keep the rows that match every name of `tagFilters` (C9: several names
+ * combine with AND), each name matching one of its values (OR). `prefix` keeps
+ * parameter names unique when one query filters two aliases.
+ */
+export function addTagFilter<T extends ObjectLiteral>(
+  qb: SelectQueryBuilder<T>,
+  tagFilters: TagFilters | undefined,
+  alias = 'at',
+  prefix = 'lf',
+): SelectQueryBuilder<T> {
+  if (!hasTagFilters(tagFilters)) return qb;
+  Object.entries(tagFilters).forEach(([name, raw], index) => {
+    const values = tagFilterValues(raw);
+    if (name === PLATFORM_FILTER_KEY) {
+      const parameter = `${prefix}_${index}`;
+      qb.andWhere(platformPredicate(alias, `:${parameter}`), { [parameter]: values });
+      return;
+    }
+    const parameters: Record<string, string> = {};
+    const predicates = values.map((value, j) => {
+      const parameter = values.length === 1 ? `${prefix}_${index}` : `${prefix}_${index}_${j}`;
+      parameters[parameter] = tagPairJson(name, value);
+      return tagPairPredicate(alias, `:${parameter}`);
+    });
+    qb.andWhere(
+      predicates.length === 1 ? predicates[0]! : `(${predicates.join(' OR ')})`,
+      parameters,
+    );
+  });
+  return qb;
+}
+
+/**
+ * Raw-SQL tag filter for `$n` placeholders. It appends one JSON parameter per
+ * pair to `params` once, and returns a builder of the predicate for any alias,
+ * starting with "AND", or '' when there is no filter. One query can then apply
+ * the same pairs to `requests` and to `agent_messages`.
+ */
+export function sqlTagFilterFor(
+  tagFilters: TagFilters | undefined,
+  params: unknown[],
+): (alias: string) => string {
+  if (!hasTagFilters(tagFilters)) return () => '';
+  // One predicate builder per name: the values of a tag name OR together.
+  const builders = Object.entries(tagFilters).map(([name, raw]): ((alias: string) => string) => {
+    if (name === PLATFORM_FILTER_KEY) {
+      params.push(tagFilterValues(raw));
+      const index = params.length;
+      return (alias) => platformPredicate(alias, `$${index}`);
+    }
+    const indexes = tagFilterValues(raw).map((value) => {
+      params.push(tagPairJson(name, value));
+      return params.length;
+    });
+    return (alias) => {
+      const predicates = indexes.map((index) => tagPairPredicate(alias, `$${index}`));
+      return predicates.length === 1 ? predicates[0]! : `(${predicates.join(' OR ')})`;
+    };
+  });
+  return (alias) => builders.map((build) => `AND ${build(alias)}`).join(' ');
+}
+
+/** Raw-SQL twin of addTagFilter, for one alias. */
+export function sqlTagFilter(
+  alias: string,
+  tagFilters: TagFilters | undefined,
+  params: unknown[],
+): string {
+  return sqlTagFilterFor(tagFilters, params)(alias);
+}
+
+/** Parameter name of the grouped tag in a query built with tagSeriesKey. */
+export const GROUP_TAG_PARAMETER = 'group_tag';
+
+/**
+ * Series key when a chart groups by one tag name: `v:` and the row's value
+ * for that name, or `__none__` ("no tag") when it carries none (F12). The
+ * prefix keeps a free-text value off the chart row's bucket column and off the
+ * no-tag key (see TAG_SERIES_VALUE_PREFIX). A request counts
+ * once per name, so the series never overlap (F13). Bind `group_tag`.
+ */
+export function tagSeriesKey(alias: string): string {
+  return `COALESCE('${TAG_SERIES_VALUE_PREFIX}' || (${alias}.tags ->> :${GROUP_TAG_PARAMETER}), '${NO_TAG_SERIES_KEY}')`;
+}
+
+/**
+ * Series key when a chart groups by platform: `v:` and the platform of the
+ * row's key (its current one), or `__none__` for a key without a platform.
+ */
+export function platformSeriesKey(alias: string): string {
+  return `COALESCE('${TAG_SERIES_VALUE_PREFIX}' || (SELECT ps.agent_platform FROM agents ps WHERE ps.id = ${alias}.agent_id), '${NO_TAG_SERIES_KEY}')`;
 }
 
 /** Agent-only predicate for raw SQL whose tenant predicate is already present. */
@@ -376,6 +505,7 @@ export const MESSAGE_ROW_SELECT_ALIASES = [
   'custom_provider_name',
   'autofix_applied',
   'autofix_role',
+  'tags',
 ] as const;
 
 export function selectMessageRowColumns<T extends ObjectLiteral>(
@@ -413,5 +543,6 @@ export function selectMessageRowColumns<T extends ObjectLiteral>(
     .addSelect('at.provider_key_label', 'provider_key_label')
     .addSelect('cp.name', 'custom_provider_name')
     .addSelect('at.autofix_applied', 'autofix_applied')
-    .addSelect('at.autofix_role', 'autofix_role');
+    .addSelect('at.autofix_role', 'autofix_role')
+    .addSelect('at.tags', 'tags');
 }

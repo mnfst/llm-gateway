@@ -379,6 +379,27 @@ describe('AggregationService', () => {
       });
     });
 
+    it('reads the rows, not the daily rollup, when a tag filter is set (S4)', async () => {
+      const daily = { supportsRange: jest.fn().mockReturnValue(true), getRangeRows: jest.fn() };
+      const rollupAware = new AggregationService(
+        { createQueryBuilder: jest.fn().mockReturnValue(mockQb) } as never,
+        undefined,
+        daily as never,
+      );
+      mockGetRawOne.mockResolvedValueOnce({ msg_count: 2, tokens: 20, cost: 0.2 });
+
+      await expect(
+        rollupAware.getPreviousWindowMetrics('365d', 'tenant-1', undefined, true, false, {
+          team: 'growth',
+        }),
+      ).resolves.toEqual({ tokens: 20, cost: 0.2, messages: 2 });
+      expect(daily.getRangeRows).not.toHaveBeenCalled();
+      expect(mockQb.andWhere).toHaveBeenCalledWith(
+        "(at.tags @> :lf_0::jsonb AND at.tags <> '{}'::jsonb)",
+        { lf_0: '{"team":"growth"}' },
+      );
+    });
+
     it('keeps the raw fallback when rollup reads do not support the range', async () => {
       const daily = {
         supportsRange: jest.fn().mockReturnValue(false),
@@ -459,6 +480,25 @@ describe('AggregationService', () => {
   });
 
   describe('getRequestReliability', () => {
+    it('filters requests and unlinked attempts by tag (S4)', async () => {
+      const query = jest.fn().mockResolvedValue([]);
+      const requestAware = new AggregationService({ query } as never, {} as never);
+
+      await requestAware.getRequestReliability('24h', 'tenant-1', undefined, true, false, {
+        team: 'growth',
+      });
+
+      const [sql, params] = query.mock.calls[0] as [string, unknown[]];
+      expect(params).toEqual([
+        'tenant-1',
+        expect.any(String),
+        expect.any(String),
+        '{"team":"growth"}',
+      ]);
+      expect(sql).toContain("AND (r.tags @> $4::jsonb AND r.tags <> '{}'::jsonb)");
+      expect(sql).toContain("AND (pa.tags @> $4::jsonb AND pa.tags <> '{}'::jsonb)");
+    });
+
     it('returns zero metrics without a tenant', async () => {
       await expect(service.getRequestReliability('24h', null)).resolves.toEqual({
         total: 0,

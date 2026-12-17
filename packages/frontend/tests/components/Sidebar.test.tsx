@@ -57,7 +57,7 @@ vi.mock('../../src/services/setup-status.js', () => ({
   checkMcpEnabled: () => Promise.resolve(mockMcpEnabled),
 }));
 
-// Stub the create-harness modal so the Sidebar test stays isolated from the
+// Stub the create-key modal so the Sidebar test stays isolated from the
 // modal's own dependency tree; we only assert that the + button opens it.
 const mockAddModal = vi.fn();
 vi.mock('../../src/components/AddAgentModal.jsx', async () => {
@@ -121,12 +121,12 @@ describe('Sidebar — global nav links', () => {
     expect(container.textContent).not.toContain('Local');
   });
 
-  it('renders the Harnesses nav link under Requests', () => {
+  it('renders the Keys nav link under Requests', () => {
     const { container } = render(() => <Sidebar />);
     const links = Array.from(container.querySelectorAll('a.sidebar__link')).map((a) =>
       a.getAttribute('href'),
     );
-    expect(links.indexOf('/harnesses')).toBe(links.indexOf('/messages') + 1);
+    expect(links.indexOf('/keys')).toBe(links.indexOf('/messages') + 1);
   });
 
   it('renders the TOOLS section with Playground link', () => {
@@ -165,7 +165,7 @@ describe('Sidebar — global nav links', () => {
     expect(links).toEqual([
       '/overview',
       '/messages',
-      '/harnesses',
+      '/keys',
       '/providers/local',
       '/providers/usage-based',
       '/providers/subscriptions',
@@ -253,20 +253,20 @@ describe('Sidebar — global nav active state', () => {
   });
 });
 
-describe('Sidebar — harnesses nav link', () => {
-  it('renders Harnesses as a nav link to /harnesses with the create button beside it', () => {
+describe('Sidebar — keys nav link', () => {
+  it('renders Keys as a nav link to /keys with the create button beside it', () => {
     const { container } = render(() => <Sidebar />);
     const row = container.querySelector('.sidebar__link-row');
     expect(row).not.toBeNull();
-    const link = row!.querySelector('a.sidebar__link[href="/harnesses"]');
-    expect(link?.textContent).toBe('Harnesses');
+    const link = row!.querySelector('a.sidebar__link[href="/keys"]');
+    expect(link?.textContent).toBe('Keys');
     expect(row!.querySelector('button.sidebar__section-add')).not.toBeNull();
   });
 
-  it('marks the link active on /harnesses and its subpages', () => {
-    mockPathname = '/harnesses/alpha/routing';
+  it('marks the link active on /keys and its subpages', () => {
+    mockPathname = '/keys/alpha/routing';
     const { container } = render(() => <Sidebar />);
-    const link = container.querySelector('a.sidebar__link[href="/harnesses"]');
+    const link = container.querySelector('a.sidebar__link[href="/keys"]');
     expect(link?.classList.contains('active')).toBe(true);
     expect(link?.getAttribute('aria-current')).toBe('page');
   });
@@ -278,7 +278,7 @@ describe('Sidebar — harnesses nav link', () => {
   });
 });
 
-describe('Sidebar — create-harness modal', () => {
+describe('Sidebar — create-key modal', () => {
   it('the + create button is always in the DOM and focusable (not hover-gated)', () => {
     const { container } = render(() => <Sidebar />);
     const addBtn = container.querySelector('.sidebar__section-add') as HTMLButtonElement;
@@ -287,7 +287,7 @@ describe('Sidebar — create-harness modal', () => {
     expect(addBtn).not.toBeNull();
     expect(addBtn.tagName).toBe('BUTTON');
     expect(addBtn.type).toBe('button');
-    expect(addBtn.getAttribute('aria-label')).toBe('Create new harness');
+    expect(addBtn.getAttribute('aria-label')).toBe('Create new key');
     // It is focusable: focusing it makes it the active element.
     addBtn.focus();
     expect(document.activeElement).toBe(addBtn);
@@ -342,10 +342,10 @@ describe('Sidebar — structure and interaction', () => {
     expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 
-  it('calls onNavigate when the Harnesses link is clicked', async () => {
+  it('calls onNavigate when the Keys link is clicked', async () => {
     const onNavigate = vi.fn();
     const { container } = render(() => <Sidebar onNavigate={onNavigate} />);
-    const item = container.querySelector('a.sidebar__link[href="/harnesses"]') as HTMLAnchorElement;
+    const item = container.querySelector('a.sidebar__link[href="/keys"]') as HTMLAnchorElement;
     item.addEventListener('click', (event) => event.preventDefault(), { once: true });
     await fireEvent.click(item);
     expect(onNavigate).toHaveBeenCalled();
@@ -437,17 +437,10 @@ describe('Sidebar — usage card', () => {
   });
 });
 
-describe('Sidebar — custom development button', () => {
-  it("opens the services contact modal with the session's name and email", async () => {
-    const { container, getByText } = render(() => <Sidebar />);
-    expect(container.querySelector('.services-modal')).toBeNull();
-    const btn = getByText('Custom development').closest('button') as HTMLButtonElement;
-    expect(btn.classList.contains('sidebar-services')).toBe(true);
-    await fireEvent.click(btn);
-    await waitFor(() => expect(container.querySelector('.services-modal')).not.toBeNull());
-    expect((container.querySelector('#services-name') as HTMLInputElement).value).toBe('Alice');
-    expect((container.querySelector('#services-email') as HTMLInputElement).value).toBe(
-      'alice@test.com',
-    );
+describe('Sidebar — no custom development button', () => {
+  it('shows no "Custom development" button', () => {
+    const { container, queryByText } = render(() => <Sidebar />);
+    expect(queryByText('Custom development')).toBeNull();
+    expect(container.querySelector('.sidebar-services')).toBeNull();
   });
 });

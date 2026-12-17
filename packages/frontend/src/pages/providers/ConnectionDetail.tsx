@@ -27,7 +27,8 @@ import {
   CONNECTION_SUCCESS_RATE_TOOLTIP,
   CONNECTION_HARNESS_SUCCESS_RATE_TOOLTIP,
 } from '../../services/api/analytics.js';
-import { normalizeProviderName, platformIcon } from 'manifest-shared';
+import { normalizeProviderName } from 'manifest-shared';
+import { keyIcon } from '../../services/key-icon.js';
 import { PROVIDERS } from '../../services/providers.js';
 import { providerIcon } from '../../components/ProviderIcon.jsx';
 import FilterSelect from '../../components/FilterSelect.jsx';
@@ -261,7 +262,7 @@ const ConnectionDetail: Component = () => {
   };
   const [chartAgent] = createSignal('');
 
-  // Attempts tab view: By attempt status (default) or By harness. Persisted
+  // Attempts tab view: By attempt status (default) or By key. Persisted
   // per connection like the range and the active tab.
   const groupKey = () => `chart-group:${params.connectionId}`;
   const savedGroup = (): 'status' | 'http' | 'harness' => {
@@ -343,7 +344,7 @@ const ConnectionDetail: Component = () => {
   );
 
   // Attempt world: every provider call on this connection, by its own
-  // outcome. Default view of the Attempts chart; the harness view shares the
+  // outcome. Default view of the Attempts chart; the key view shares the
   // same universe so both stack to the same totals.
   const [attemptStatusTs] = createResource(
     () => {
@@ -449,7 +450,7 @@ const ConnectionDetail: Component = () => {
     },
   );
 
-  // Harness tag selection for chart filtering (persisted in sessionStorage).
+  // Key tag selection for chart filtering (persisted in sessionStorage).
   // `null` means "no persisted preference" (→ default to all selected); a Set
   // — even an empty one — means an explicit user choice, so a genuine
   // "Unselect all" survives and isn't coerced back to "all selected".
@@ -570,7 +571,7 @@ const ConnectionDetail: Component = () => {
     }
   });
 
-  // Use agent-scoped key management when a harness is available.
+  // Use agent-scoped key management when a key is available.
   const [agents] = createResource(async () => {
     try {
       const res = await getAgents();
@@ -838,7 +839,7 @@ const ConnectionDetail: Component = () => {
                 <div class="connection-detail__controls">
                   <Show when={allAgents().length > 1}>
                     <FilterSelect
-                      noun="harnesses"
+                      noun="keys"
                       items={allAgents()}
                       selected={effectiveSelected()}
                       colorMap={agentColorMap()}
@@ -992,8 +993,8 @@ const ConnectionDetail: Component = () => {
                       colorMap={agentColorMap()}
                       seriesFilters={
                         <>
-                          {/* Status/harness grouping only applies to the
-                              Requests tab; Tokens and Cost stay per-harness. */}
+                          {/* Status/key grouping only applies to the
+                              Requests tab; Tokens and Cost stay per-key. */}
                           <Show when={chartView() === 'requests'}>
                             <button
                               class="chart-card__filter-btn"
@@ -1020,7 +1021,7 @@ const ConnectionDetail: Component = () => {
                               }}
                               onClick={() => setGroupBy('harness')}
                             >
-                              By harness
+                              By key
                             </button>
                           </Show>
                           <Show
@@ -1030,7 +1031,7 @@ const ConnectionDetail: Component = () => {
                             }
                           >
                             <FilterSelect
-                              noun="harnesses"
+                              noun="keys"
                               items={allAgents()}
                               selected={effectiveSelected()}
                               colorMap={agentColorMap()}
@@ -1170,14 +1171,14 @@ const ConnectionDetail: Component = () => {
                 </Show>
               </div>
 
-              {/* Harnesses (full width) */}
+              {/* Keys (full width) */}
               <div class="panel scroll-panel" style="margin-bottom: 0;">
-                <div class="panel__title">Harnesses</div>
+                <div class="panel__title">Keys</div>
                 <Show
                   when={detail()!.agents.length > 0}
                   fallback={
                     <div style="padding: 24px 16px; color: hsl(var(--muted-foreground)); font-size: var(--font-size-sm); text-align: center;">
-                      No harnesses have used this provider yet.
+                      No keys have used this provider yet.
                     </div>
                   }
                 >
@@ -1185,7 +1186,7 @@ const ConnectionDetail: Component = () => {
                     <table class="data-table">
                       <thead>
                         <tr>
-                          <th>Harness</th>
+                          <th>Key</th>
                           <th>Tokens (30d)</th>
                           <th>% of total</th>
                           <Show when={isByok()}>
@@ -1208,12 +1209,12 @@ const ConnectionDetail: Component = () => {
                             <tr>
                               <td>
                                 <A
-                                  href={`/harnesses/${encodeURIComponent(agent.agent_name)}`}
+                                  href={`/keys/${encodeURIComponent(agent.agent_name)}`}
                                   style="text-decoration: none; color: hsl(var(--foreground)); font-weight: 500; display: flex; align-items: center; gap: 8px;"
                                 >
-                                  <Show when={platformIcon(agent.agent_platform, null)}>
+                                  <Show when={keyIcon(agent.agent_platform, null)}>
                                     <img
-                                      src={platformIcon(agent.agent_platform, null)!}
+                                      src={keyIcon(agent.agent_platform, null)!}
                                       alt=""
                                       width="16"
                                       height="16"

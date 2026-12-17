@@ -414,6 +414,7 @@ export class ProxyController {
           providerCacheKey: sessionScope.providerCacheKey,
           sessionMomentumKey: sessionScope.momentumKey,
           agentName: req.ingestionContext.agentName,
+          tags: req.ingestionContext.tags,
           signal: clientAbort.signal,
           specificityOverride,
           headers: req.headers,

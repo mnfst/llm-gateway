@@ -12,6 +12,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { createHash } from 'crypto';
 import { Request } from 'express';
+import type { Tags } from 'manifest-shared';
 import { AgentApiKey } from '../../entities/agent-api-key.entity';
 import {
   IngestionContext,
@@ -24,6 +25,12 @@ const MIN_TOKEN_LENGTH = 12;
 
 function cacheKey(token: string): string {
   return createHash('sha256').update(token).digest('hex');
+}
+
+/** What the cache-hit recheck reads by primary key on every request. */
+interface CurrentKeyRow {
+  agent_name: string;
+  tags: Tags | null;
 }
 
 interface CachedKey {
@@ -201,17 +208,25 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
     if (cached && cached.keyExpiresAt !== null && cached.keyExpiresAt <= now) {
       AgentKeyAuthGuard.cache.delete(hashed);
     } else if (cached && cached.expiresAt > now) {
-      let stillActive: boolean;
+      // One query by primary key (C15): the activity check the cache hit always
+      // ran, plus the key's current name and tags, so a rename or a tag
+      // change applies from the next request on every instance.
+      let current: CurrentKeyRow | undefined;
       try {
-        stillActive = await this.keyRepo.existsBy({
-          id: cached.keyId,
-          is_active: true,
-        });
+        current = await this.keyRepo
+          .createQueryBuilder('k')
+          .select('a.name', 'agent_name')
+          .addSelect('a.tags', 'tags')
+          .innerJoin('k.agent', 'a')
+          .where('k.id = :id', { id: cached.keyId })
+          .andWhere('k.is_active = true')
+          .andWhere('a.deleted_at IS NULL')
+          .getRawOne<CurrentKeyRow>();
       } catch (err) {
         this.logger.warn(`Agent-key activity recheck failed: ${(err as Error).message}`);
         throw new UnauthorizedException('Invalid API key');
       }
-      if (!stillActive) {
+      if (!current) {
         AgentKeyAuthGuard.cache.delete(hashed);
         this.rememberInvalid(hashed);
         throw new UnauthorizedException('Invalid API key');
@@ -219,11 +234,13 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
       // LRU touch — re-insert to move to tail of insertion order
       AgentKeyAuthGuard.cache.delete(hashed);
       AgentKeyAuthGuard.cache.set(hashed, cached);
+      // A fresh object per request: the cached entry is never mutated.
       this.setContext(request, {
         tenantId: cached.tenantId,
         agentId: cached.agentId,
-        agentName: cached.agentName,
+        agentName: current.agent_name,
         userId: cached.userId,
+        tags: current.tags ?? {},
       });
       return true;
     }
@@ -238,6 +255,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
         'k.agent_id',
         'k.expires_at',
         'a.name',
+        'a.tags',
         't.owner_user_id',
       ])
       .leftJoin('k.agent', 'a')
@@ -285,6 +303,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
         agentId: keyRecord.agent_id,
         agentName: keyRecord.agent.name,
         userId: keyRecord.tenant.owner_user_id,
+        tags: keyRecord.agent.tags ?? {},
       };
       throw new UnauthorizedException('API key expired');
     }
@@ -319,6 +338,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
       agentId: keyRecord.agent_id,
       agentName: keyRecord.agent.name,
       userId: keyRecord.tenant.owner_user_id,
+      tags: keyRecord.agent.tags ?? {},
     });
 
     return true;
@@ -354,6 +374,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
       agentId: keyRecord.agent_id,
       agentName: keyRecord.agent.name,
       userId: keyRecord.tenant.owner_user_id,
+      tags: keyRecord.agent.tags ?? {},
     };
 
     this.devContext = { context: ctx, expiresAt: Date.now() + this.CACHE_TTL_MS };

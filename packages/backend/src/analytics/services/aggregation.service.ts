@@ -3,11 +3,15 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { AgentMessage } from '../../entities/agent-message.entity';
-import { rangeToInterval, rangeToPreviousInterval } from '../../common/utils/range.util';
+import { rangeCutoff, rangePreviousCutoff } from '../../common/utils/range.util';
+import type { TagFilters } from 'manifest-shared';
 import {
   MetricWithTrend,
   computeTrend,
   addTenantFilter,
+  addTagFilter,
+  hasTagFilters,
+  sqlTagFilterFor,
   sqlAgentScope,
   excludePlaygroundAgents,
   excludeDirectAttempts,
@@ -19,7 +23,7 @@ import {
   sqlIsFailedStatus,
   sqlIsSuccessStatus,
 } from './query-helpers';
-import { computeCutoff, sqlSanitizeCost } from '../../common/utils/postgres-sql';
+import { sqlSanitizeCost } from '../../common/utils/postgres-sql';
 import { ManifestRequest } from '../../entities/request.entity';
 import { AgentUsageDailyService } from './agent-usage-daily.service';
 
@@ -177,9 +181,12 @@ export class AggregationService {
     agentScope?: AgentScope,
     excludePlayground = false,
     excludeDirect = false,
+    tagFilters?: TagFilters,
   ): Promise<{ tokens: number; cost: number; messages: number }> {
+    // The daily rollup has no tag dimension: a tag filter reads the rows.
     if (
       excludePlayground &&
+      !hasTagFilters(tagFilters) &&
       this.agentUsageDaily?.supportsRange(tenantId, range) &&
       tenantId !== null
     ) {
@@ -212,6 +219,7 @@ export class AggregationService {
       undefined,
       undefined,
       excludeDirect,
+      tagFilters,
     )
       .select(sqlCountMessages(), 'msg_count')
       .addSelect('COALESCE(SUM(at.input_tokens + at.output_tokens), 0)', 'tokens')
@@ -231,6 +239,7 @@ export class AggregationService {
     agentScope?: AgentScope,
     excludePlayground = false,
     excludeDirect = false,
+    tagFilters?: TagFilters,
   ): Promise<{
     total: number;
     successful: number;
@@ -266,9 +275,11 @@ export class AggregationService {
     const unlinkedDirectPredicate = excludeDirect
       ? `AND pa.routing_reason IS DISTINCT FROM 'direct'`
       : '';
-    const queryParams = agentScope
+    const queryParams: unknown[] = agentScope
       ? [tenantId, prevCutoff, cutoff, agentScope.agentId]
       : [tenantId, prevCutoff, cutoff];
+    // Requests and unlinked attempts both carry the tags they were sent with.
+    const tagPredicate = sqlTagFilterFor(tagFilters, queryParams);
     const rows = (await this.turnRepo.query(
       `WITH scoped_requests AS (
          SELECT r.id, r.timestamp, r.status
@@ -279,6 +290,7 @@ export class AggregationService {
            ${agentPredicate}
            ${playgroundPredicate}
            ${directPredicate}
+           ${tagPredicate('r')}
          UNION ALL
          SELECT 'unlinked:' || pa.id, pa.timestamp, pa.status
          FROM agent_messages pa
@@ -289,6 +301,7 @@ export class AggregationService {
            ${unlinkedAgentPredicate}
            ${unlinkedPlaygroundPredicate}
            ${unlinkedDirectPredicate}
+           ${tagPredicate('pa')}
        ), attempt_stats AS (
          SELECT pa.request_id,
                 COUNT(*) FILTER (WHERE ${sqlIsCompletedStatus('pa.status')}) AS attempts,
@@ -376,8 +389,8 @@ export class AggregationService {
 
   private computeWindow(range: string): RangeWindow {
     return {
-      cutoff: computeCutoff(rangeToInterval(range)),
-      prevCutoff: computeCutoff(rangeToPreviousInterval(range)),
+      cutoff: rangeCutoff(range),
+      prevCutoff: rangePreviousCutoff(range),
     };
   }
 
@@ -392,6 +405,7 @@ export class AggregationService {
     label?: string,
     tenantProviderId?: string,
     excludeDirect = false,
+    tagFilters?: TagFilters,
   ): SelectQueryBuilder<AgentMessage> {
     const qb = this.turnRepo
       .createQueryBuilder('at')
@@ -403,6 +417,7 @@ export class AggregationService {
     if (excludePlayground) excludePlaygroundAgents(qb);
     if (excludeDirect) excludeDirectAttempts(qb);
     scopeToConnection(qb, tenantProviderId, label);
+    addTagFilter(qb, tagFilters);
     return qb;
   }
 }

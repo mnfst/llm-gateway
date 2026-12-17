@@ -1,6 +1,7 @@
 import { mockScopeResolver } from '../__tests__/scope.fixture';
 import { MessagesQueryService } from './messages-query.service';
 import { computeCutoff } from '../../common/utils/postgres-sql';
+import { rangeToInterval } from '../../common/utils/range.util';
 
 /**
  * Filter options for the Requests log.
@@ -125,6 +126,24 @@ describe('MessagesQueryService filter options', () => {
     expect(cutoff > computeCutoff('90 days')).toBe(true);
   });
 
+  it('starts the blocked-model and model scans at the rolling cutoff of the range (S4-D6)', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-06-10T15:30:00Z'));
+    const cutoff = computeCutoff(rangeToInterval('30d'));
+    const requestQb = makeRequestQb([]);
+    const { service, turnRepo } = makeService({ attemptModels: [], requestQb });
+    await service.getMessageFilterOptions({
+      tenantId: 'tenant-1',
+      range: '30d',
+      agent_name: 'bot-1',
+    });
+    expect(requestQb.where).toHaveBeenCalledWith('r.timestamp >= :cutoff', { cutoff });
+    const attemptQb = turnRepo.createQueryBuilder.mock.results[0]!.value as ReturnType<
+      typeof makeAttemptQb
+    >;
+    expect(attemptQb.andWhere).toHaveBeenCalledWith('at.timestamp >= :cutoff', { cutoff });
+    jest.useRealTimers();
+  });
+
   it('finds no blocked models for a harness name with no live agent', async () => {
     const requestQb = makeRequestQb([]);
     const { service, requestRepo } = makeService({ attemptModels: [], requestQb });
@@ -195,5 +214,56 @@ describe('MessagesQueryService filter options', () => {
     const options = await service.getMessageFilterOptions({ tenantId: 'tenant-1', range: '24h' });
 
     expect(options.models).toEqual(['gpt-4o']);
+  });
+});
+
+describe('MessagesQueryService tier filter options', () => {
+  function makeTierService(rows: Array<{ routing_tier: string | null }>) {
+    const qb = makeAttemptQb();
+    qb.getRawMany.mockResolvedValue(rows);
+    const turnRepo = { query: jest.fn(), createQueryBuilder: jest.fn(() => qb) };
+    const service = new MessagesQueryService(
+      mockScopeResolver(jest.fn().mockResolvedValue([])),
+      turnRepo as never,
+      { find: jest.fn().mockResolvedValue([]) } as never,
+    );
+    return { service, turnRepo, qb };
+  }
+
+  it('lists the distinct tiers of the range, sorted, without nulls or empty values', async () => {
+    const { service, qb } = makeTierService([
+      { routing_tier: 'simple' },
+      { routing_tier: null },
+      { routing_tier: 'default' },
+      { routing_tier: '' },
+    ]);
+    const tiers = await service.getTierFilterOptions({ range: '7d', tenantId: 'tenant-1' });
+    expect(tiers).toEqual(['default', 'simple']);
+    expect(qb.select).toHaveBeenCalledWith('at.routing_tier', 'routing_tier');
+    expect(qb.distinct).toHaveBeenCalledWith(true);
+    expect(qb.where).toHaveBeenCalledWith('at.routing_tier IS NOT NULL');
+    expect(qb.andWhere).toHaveBeenCalledWith('at.timestamp >= :cutoff', {
+      cutoff: expect.any(String),
+    });
+  });
+
+  it('bounds an unranged lookup to the last 90 days and caches the answer', async () => {
+    const { service, turnRepo, qb } = makeTierService([{ routing_tier: 'default' }]);
+    const before = computeCutoff('90 days');
+    await service.getTierFilterOptions({ tenantId: 'tenant-1' });
+    const cutoff = (qb.andWhere.mock.calls.find((c) => c[0] === 'at.timestamp >= :cutoff') ?? [
+      null,
+      { cutoff: '' },
+    ])[1].cutoff as string;
+    expect(cutoff >= before.slice(0, 10)).toBe(true);
+    await service.getTierFilterOptions({ tenantId: 'tenant-1' });
+    expect(turnRepo.createQueryBuilder).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers for a tenant-less caller too', async () => {
+    const { service } = makeTierService([{ routing_tier: 'playground' }]);
+    expect(await service.getTierFilterOptions({ range: '24h', tenantId: null })).toEqual([
+      'playground',
+    ]);
   });
 });

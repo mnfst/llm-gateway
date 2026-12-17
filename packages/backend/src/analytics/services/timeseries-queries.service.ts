@@ -1,13 +1,25 @@
 import type { AgentScope } from './analytics-scope.service';
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, QueryRunner, Repository, SelectQueryBuilder } from 'typeorm';
+import { DataSource, ObjectLiteral, QueryRunner, Repository, SelectQueryBuilder } from 'typeorm';
 import { AgentMessage } from '../../entities/agent-message.entity';
 import { RequestVolumeService } from './request-volume.service';
 import { Agent } from '../../entities/agent.entity';
-import { rangeToInterval } from '../../common/utils/range.util';
+import { rangeCutoff } from '../../common/utils/range.util';
+import {
+  NO_TAG_SERIES_KEY,
+  PLATFORM_FILTER_KEY,
+  TAG_SERIES_VALUE_PREFIX,
+  tagFilterValues,
+  type TagFilters,
+} from 'manifest-shared';
 import {
   addTenantFilter,
+  addTagFilter,
+  hasTagFilters,
+  tagSeriesKey,
+  platformSeriesKey,
+  GROUP_TAG_PARAMETER,
   selectMessageRowColumns,
   excludePlaygroundAgents,
   excludeDirectAttempts,
@@ -49,6 +61,41 @@ export interface UsageTimeseries {
   costUsage: PivotedTimeseries;
 }
 
+/**
+ * Tag options of the per-key charts (C9). `tagFilters` keeps the rows that
+ * carry every pair; `groupTag` makes the series that tag's values instead
+ * of key names, with `__none__` for the rows that carry none, or the keys'
+ * platforms when it is PLATFORM_FILTER_KEY.
+ */
+export interface SeriesTagOptions {
+  tagFilters?: TagFilters;
+  groupTag?: string;
+}
+
+/** Output alias of a tag-value series, distinct from the agent_name column. */
+const TAG_SERIES_ALIAS = 'series_key';
+
+/**
+ * Select the series column of a per-key chart on `qb`: the key name, or the
+ * value of `groupTag`. Returns the alias to group and pivot by.
+ */
+function selectSeries<T extends ObjectLiteral>(
+  qb: SelectQueryBuilder<T>,
+  alias: string,
+  groupTag: string | undefined,
+): { groupBy: string; keyField: string } {
+  if (groupTag === undefined) {
+    qb.addSelect(`${alias}.agent_name`, 'agent_name');
+    return { groupBy: `${alias}.agent_name`, keyField: 'agent_name' };
+  }
+  if (groupTag === PLATFORM_FILTER_KEY) {
+    qb.addSelect(platformSeriesKey(alias), TAG_SERIES_ALIAS);
+  } else {
+    qb.addSelect(tagSeriesKey(alias), TAG_SERIES_ALIAS).setParameter(GROUP_TAG_PARAMETER, groupTag);
+  }
+  return { groupBy: TAG_SERIES_ALIAS, keyField: TAG_SERIES_ALIAS };
+}
+
 @Injectable()
 export class TimeseriesQueriesService {
   constructor(
@@ -79,11 +126,14 @@ export class TimeseriesQueriesService {
     label?: string,
     tenantProviderId?: string,
     excludeDirect = false,
+    tagFilters?: TagFilters,
   ) {
+    // The daily rollup has no tag dimension, like it has no provider one.
     const useDailyRows =
       !hourly &&
       !!tenantId &&
       excludePlayground &&
+      !hasTagFilters(tagFilters) &&
       !authType &&
       !provider &&
       !label &&
@@ -123,8 +173,7 @@ export class TimeseriesQueriesService {
       };
     }
 
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
 
@@ -144,6 +193,7 @@ export class TimeseriesQueriesService {
     // Scope to this connection: pin to the tenant_providers id when present,
     // else the provider+auth_type+label tuple (see scopeToConnection).
     scopeToConnection(qb, tenantProviderId, label);
+    addTagFilter(qb, tagFilters);
     const attemptsQb = qb.groupBy(bucketAlias).orderBy(bucketAlias, 'ASC');
     const useRequestCounts =
       this.requestRepo && !authType && !provider && !label && !tenantProviderId;
@@ -159,6 +209,7 @@ export class TimeseriesQueriesService {
       if (excludePlayground) {
         requestQb.andWhere(sqlExcludePlayground('r'));
       }
+      addTagFilter(requestQb, tagFilters, 'r');
       requestRowsQb = requestQb.groupBy(bucketAlias).orderBy(bucketAlias, 'ASC');
 
       const unlinkedQb = this.turnRepo
@@ -170,6 +221,7 @@ export class TimeseriesQueriesService {
         .andWhere(sqlIsCompletedStatus('at.status'));
       addTenantFilter(unlinkedQb, tenantId, agentScope);
       if (excludePlayground) excludePlaygroundAgents(unlinkedQb);
+      addTagFilter(unlinkedQb, tagFilters);
       unlinkedRowsQb = unlinkedQb.groupBy(bucketAlias).orderBy(bucketAlias, 'ASC');
     }
     const readCompatibilityRows = async (runner?: QueryRunner) => {
@@ -230,9 +282,9 @@ export class TimeseriesQueriesService {
     agentScope?: AgentScope,
     excludePlayground = false,
     excludeDirect = false,
+    tagFilters?: TagFilters,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
 
     const qb = this.turnRepo
       .createQueryBuilder('at')
@@ -245,6 +297,7 @@ export class TimeseriesQueriesService {
     addTenantFilter(qb, tenantId, agentScope);
     if (excludePlayground) excludePlaygroundAgents(qb);
     if (excludeDirect) excludeDirectAttempts(qb);
+    addTagFilter(qb, tagFilters);
     const rows = await qb.groupBy('at.skill_name').orderBy('run_count', 'DESC').getRawMany();
     return rows.map((r: Record<string, unknown>) => ({
       name: String(r['name']),
@@ -262,9 +315,9 @@ export class TimeseriesQueriesService {
     agentScope?: AgentScope,
     excludePlayground = false,
     excludeDirect = false,
+    tagFilters?: TagFilters,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
 
     const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
 
@@ -275,6 +328,7 @@ export class TimeseriesQueriesService {
     addTenantFilter(qb, tenantId, agentScope);
     if (excludePlayground) excludePlaygroundAgents(qb);
     if (excludeDirect) excludeDirectAttempts(qb);
+    addTagFilter(qb, tagFilters);
     return qb.orderBy('at.timestamp', 'DESC').limit(limit).getRawMany();
   }
 
@@ -284,9 +338,9 @@ export class TimeseriesQueriesService {
     agentScope?: AgentScope,
     excludePlayground = false,
     excludeDirect = false,
+    tagFilters?: TagFilters,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
 
     const qb = this.turnRepo
       .createQueryBuilder('at')
@@ -304,6 +358,7 @@ export class TimeseriesQueriesService {
     addTenantFilter(qb, tenantId, agentScope);
     if (excludePlayground) excludePlaygroundAgents(qb);
     if (excludeDirect) excludeDirectAttempts(qb);
+    addTagFilter(qb, tagFilters);
     const rows = await qb
       .groupBy('at.model')
       .addGroupBy('at.auth_type')
@@ -489,6 +544,7 @@ export class TimeseriesQueriesService {
         display_name: a.display_name ?? a.name,
         agent_category: a.agent_category ?? null,
         agent_platform: a.agent_platform ?? null,
+        tags: a.tags ?? {},
         message_count: requestStats?.count ?? stats?.message_count ?? 0,
         last_active:
           [requestStats?.last_active, stats?.last_active].filter(Boolean).sort().at(-1) ||
@@ -543,6 +599,7 @@ export class TimeseriesQueriesService {
         display_name: agent.display_name ?? agent.name,
         agent_category: agent.agent_category ?? null,
         agent_platform: agent.agent_platform ?? null,
+        tags: agent.tags ?? {},
         message_count: usage?.message_count ?? 0,
         last_active: usage?.last_active || String(agent.created_at ?? ''),
         total_cost: usage?.total_cost ?? 0,
@@ -560,17 +617,15 @@ export class TimeseriesQueriesService {
     provider?: string,
     label?: string,
     tenantProviderId?: string,
+    tagOptions: SeriesTagOptions = {},
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
 
-    const qb = this.turnRepo
-      .createQueryBuilder('at')
-      .select(bucketExpr, bucketAlias)
-      .addSelect('at.agent_name', 'agent_name')
-      .addSelect('COALESCE(SUM(at.input_tokens + at.output_tokens), 0)', 'tokens')
+    const qb = this.turnRepo.createQueryBuilder('at').select(bucketExpr, bucketAlias);
+    const series = selectSeries(qb, 'at', tagOptions.groupTag);
+    qb.addSelect('COALESCE(SUM(at.input_tokens + at.output_tokens), 0)', 'tokens')
       .where('at.timestamp >= :cutoff', { cutoff })
       .andWhere('at.agent_name IS NOT NULL');
     // Drop the reserved Playground (is_playground) agent. The NOT EXISTS semi-join
@@ -583,14 +638,15 @@ export class TimeseriesQueriesService {
     // Scope to this connection: pin to the tenant_providers id when present,
     // else the provider+auth_type+label tuple (see scopeToConnection).
     scopeToConnection(qb, tenantProviderId, label);
+    addTagFilter(qb, tagOptions.tagFilters);
 
     const rows = await qb
       .groupBy(bucketAlias)
-      .addGroupBy('at.agent_name')
+      .addGroupBy(series.groupBy)
       .orderBy(bucketAlias, 'ASC')
       .getRawMany();
 
-    return pivotByKey(rows, bucketAlias, 'agent_name', 'tokens');
+    return pivotByKey(rows, bucketAlias, series.keyField, 'tokens');
   }
 
   async getPerAgentMessageTimeseries(
@@ -601,9 +657,9 @@ export class TimeseriesQueriesService {
     provider?: string,
     label?: string,
     tenantProviderId?: string,
+    tagOptions: SeriesTagOptions = {},
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
 
@@ -613,9 +669,12 @@ export class TimeseriesQueriesService {
       const requestBucketExpr = hourly
         ? sqlHourBucket('r.timestamp')
         : sqlDateBucket('r.timestamp');
-      const requestQb = this.requestRepo!.createQueryBuilder('r')
-        .select(requestBucketExpr, bucketAlias)
-        .addSelect('r.agent_name', 'agent_name')
+      const requestQb = this.requestRepo!.createQueryBuilder('r').select(
+        requestBucketExpr,
+        bucketAlias,
+      );
+      const requestSeries = selectSeries(requestQb, 'r', tagOptions.groupTag);
+      requestQb
         .addSelect('COUNT(*)', 'messages')
         .where('r.timestamp >= :requestCutoff', { requestCutoff: cutoff })
         .andWhere(sqlIsCompletedStatus('r.status'))
@@ -624,11 +683,11 @@ export class TimeseriesQueriesService {
       if (tenantId)
         requestQb.andWhere('r.tenant_id = :requestTenantId', { requestTenantId: tenantId });
       else requestQb.andWhere('1 = 0');
+      addTagFilter(requestQb, tagOptions.tagFilters, 'r');
 
-      const unlinkedQb = this.turnRepo
-        .createQueryBuilder('at')
-        .select(bucketExpr, bucketAlias)
-        .addSelect('at.agent_name', 'agent_name')
+      const unlinkedQb = this.turnRepo.createQueryBuilder('at').select(bucketExpr, bucketAlias);
+      const unlinkedSeries = selectSeries(unlinkedQb, 'at', tagOptions.groupTag);
+      unlinkedQb
         .addSelect('COUNT(*)', 'messages')
         .where('at.request_id IS NULL')
         .andWhere('at.timestamp >= :unlinkedCutoff', { unlinkedCutoff: cutoff })
@@ -636,9 +695,13 @@ export class TimeseriesQueriesService {
         .andWhere('at.agent_name IS NOT NULL');
       addTenantFilter(unlinkedQb, tenantId);
       excludePlaygroundAgents(unlinkedQb);
+      addTagFilter(unlinkedQb, tagOptions.tagFilters);
 
-      requestQb.groupBy(bucketAlias).addGroupBy('r.agent_name').orderBy(bucketAlias, 'ASC');
-      unlinkedQb.groupBy(bucketAlias).addGroupBy('at.agent_name').orderBy(bucketAlias, 'ASC');
+      requestQb.groupBy(bucketAlias).addGroupBy(requestSeries.groupBy).orderBy(bucketAlias, 'ASC');
+      unlinkedQb
+        .groupBy(bucketAlias)
+        .addGroupBy(unlinkedSeries.groupBy)
+        .orderBy(bucketAlias, 'ASC');
       const [requestRows, unlinkedRows] = await this.withCompatibilitySnapshot(async (runner) => {
         if (runner) {
           requestQb.setQueryRunner(runner);
@@ -648,9 +711,10 @@ export class TimeseriesQueriesService {
         const unlinkedRows = await unlinkedQb.getRawMany();
         return [requestRows, unlinkedRows] as const;
       });
+      const keyField = requestSeries.keyField;
       const combined = new Map<string, Record<string, unknown>>();
       for (const row of [...requestRows, ...unlinkedRows]) {
-        const key = `${String(row[bucketAlias])}\0${String(row['agent_name'])}`;
+        const key = `${String(row[bucketAlias])}\0${String(row[keyField])}`;
         const current = combined.get(key);
         if (current) current['messages'] = Number(current['messages']) + Number(row['messages']);
         else combined.set(key, { ...row, messages: Number(row['messages'] ?? 0) });
@@ -658,14 +722,12 @@ export class TimeseriesQueriesService {
       const rows = [...combined.values()].sort((a, b) =>
         String(a[bucketAlias]).localeCompare(String(b[bucketAlias])),
       );
-      return pivotByKey(rows, bucketAlias, 'agent_name', 'messages');
+      return pivotByKey(rows, bucketAlias, keyField, 'messages');
     }
 
-    const qb = this.turnRepo
-      .createQueryBuilder('at')
-      .select(bucketExpr, bucketAlias)
-      .addSelect('at.agent_name', 'agent_name')
-      .addSelect(sqlCountMessages(), 'messages')
+    const qb = this.turnRepo.createQueryBuilder('at').select(bucketExpr, bucketAlias);
+    const series = selectSeries(qb, 'at', tagOptions.groupTag);
+    qb.addSelect(sqlCountMessages(), 'messages')
       .where('at.timestamp >= :cutoff', { cutoff })
       .andWhere('at.agent_name IS NOT NULL');
     // Semi-join exclusion (see getPerAgentTimeseries): no double-count, no leak.
@@ -675,14 +737,15 @@ export class TimeseriesQueriesService {
     if (provider) qb.andWhere('at.provider = :provider', { provider });
     // Connection scope (see getPerAgentTimeseries): id when present, else tuple.
     scopeToConnection(qb, tenantProviderId, label);
+    addTagFilter(qb, tagOptions.tagFilters);
 
     const rows = await qb
       .groupBy(bucketAlias)
-      .addGroupBy('at.agent_name')
+      .addGroupBy(series.groupBy)
       .orderBy(bucketAlias, 'ASC')
       .getRawMany();
 
-    return pivotByKey(rows, bucketAlias, 'agent_name', 'messages');
+    return pivotByKey(rows, bucketAlias, series.keyField, 'messages');
   }
 
   async getPerAgentCostTimeseries(
@@ -693,18 +756,16 @@ export class TimeseriesQueriesService {
     provider?: string,
     label?: string,
     tenantProviderId?: string,
+    tagOptions: SeriesTagOptions = {},
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
     const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
 
-    const qb = this.turnRepo
-      .createQueryBuilder('at')
-      .select(bucketExpr, bucketAlias)
-      .addSelect('at.agent_name', 'agent_name')
-      .addSelect(`COALESCE(SUM(${costExpr}), 0)`, 'cost')
+    const qb = this.turnRepo.createQueryBuilder('at').select(bucketExpr, bucketAlias);
+    const series = selectSeries(qb, 'at', tagOptions.groupTag);
+    qb.addSelect(`COALESCE(SUM(${costExpr}), 0)`, 'cost')
       .where('at.timestamp >= :cutoff', { cutoff })
       .andWhere('at.agent_name IS NOT NULL');
     // Semi-join exclusion (see getPerAgentTimeseries): no double-count, no leak.
@@ -714,14 +775,15 @@ export class TimeseriesQueriesService {
     if (provider) qb.andWhere('at.provider = :provider', { provider });
     // Connection scope (see getPerAgentTimeseries): id when present, else tuple.
     scopeToConnection(qb, tenantProviderId, label);
+    addTagFilter(qb, tagOptions.tagFilters);
 
     const rows = await qb
       .groupBy(bucketAlias)
-      .addGroupBy('at.agent_name')
+      .addGroupBy(series.groupBy)
       .orderBy(bucketAlias, 'ASC')
       .getRawMany();
 
-    return pivotByKey(rows, bucketAlias, 'agent_name', 'cost');
+    return pivotByKey(rows, bucketAlias, series.keyField, 'cost');
   }
 
   async getAgentUsageTimeseries(
@@ -732,10 +794,15 @@ export class TimeseriesQueriesService {
     provider?: string,
     label?: string,
     tenantProviderId?: string,
+    tagOptions: SeriesTagOptions = {},
   ): Promise<UsageTimeseries> {
+    // The daily rollup is keyed by agent and has no tag dimension, but a
+    // platform is a property of the agent: a platform filter or a "By
+    // platform" group can still read it, as long as no tag name is involved.
     const useDailyRows =
       !hourly &&
       !!tenantId &&
+      rollupServesSeries(tagOptions) &&
       !authType &&
       !provider &&
       !label &&
@@ -743,30 +810,17 @@ export class TimeseriesQueriesService {
       this.agentUsageDaily?.supportsRange(tenantId, range);
     if (useDailyRows) {
       const rows = await this.agentUsageDaily!.getRangeRows(tenantId, range);
-      return pivotUsageRows(
-        rows.map((row) => ({
-          date: row.day,
-          agent_name: row.agent_name,
-          tokens: Number(row.input_tokens) + Number(row.output_tokens),
-          messages: Number(row.request_count),
-          cost: Number(row.cost_usd),
-        })),
-        'date',
-        'agent_name',
-      );
+      return pivotUsageRows(dailySeriesRows(rows, tagOptions), 'date', 'agent_name');
     }
 
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
     const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
 
-    const qb = this.turnRepo
-      .createQueryBuilder('at')
-      .select(bucketExpr, bucketAlias)
-      .addSelect('at.agent_name', 'agent_name')
-      .addSelect('COALESCE(SUM(at.input_tokens + at.output_tokens), 0)', 'tokens')
+    const qb = this.turnRepo.createQueryBuilder('at').select(bucketExpr, bucketAlias);
+    const series = selectSeries(qb, 'at', tagOptions.groupTag);
+    qb.addSelect('COALESCE(SUM(at.input_tokens + at.output_tokens), 0)', 'tokens')
       .addSelect(sqlCountMessages(), 'messages')
       .addSelect(`COALESCE(SUM(${costExpr}), 0)`, 'cost')
       .where('at.timestamp >= :cutoff', { cutoff })
@@ -776,14 +830,15 @@ export class TimeseriesQueriesService {
     if (authType) qb.andWhere('at.auth_type = :authType', { authType });
     if (provider) qb.andWhere('at.provider = :provider', { provider });
     scopeToConnection(qb, tenantProviderId, label);
+    addTagFilter(qb, tagOptions.tagFilters);
 
     const rows = await qb
       .groupBy(bucketAlias)
-      .addGroupBy('at.agent_name')
+      .addGroupBy(series.groupBy)
       .orderBy(bucketAlias, 'ASC')
       .getRawMany();
 
-    const usage = pivotUsageRows(rows, bucketAlias, 'agent_name');
+    const usage = pivotUsageRows(rows, bucketAlias, series.keyField);
     // #2511: same request-level Requests series as the by-provider view, but
     // ONLY for the unscoped Overview chart. Connection-scoped calls (authType/
     // provider/label/tenantProviderId) are usage surfaces: served-only stays.
@@ -793,6 +848,8 @@ export class TimeseriesQueriesService {
         range,
         tenantId,
         hourly,
+        tagOptions.tagFilters,
+        tagOptions.groupTag,
       );
       usage.messageUsage = pivotByKey(volumeRows, bucketAlias, 'agent_name', 'messages');
     }
@@ -804,9 +861,9 @@ export class TimeseriesQueriesService {
     tenantId: string | null,
     hourly: boolean,
     agentScope?: AgentScope,
+    tagFilters?: TagFilters,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
 
@@ -824,6 +881,7 @@ export class TimeseriesQueriesService {
     // addTenantFilter also scopes to the LIVE agent owning the slug (id-based),
     // so a soft-deleted agent sharing the name doesn't leak its old rows.
     addTenantFilter(qb, tenantId, agentScope);
+    addTagFilter(qb, tagFilters);
     // Scoped to one harness => that harness's routing only; a client-pinned
     // model bypassed it (see excludeDirectAttempts). These per-provider series
     // feed the KPI card sparklines on the harness Overview, so they must drop
@@ -845,9 +903,9 @@ export class TimeseriesQueriesService {
     tenantId: string | null,
     hourly: boolean,
     agentScope?: AgentScope,
+    tagFilters?: TagFilters,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
 
@@ -864,6 +922,7 @@ export class TimeseriesQueriesService {
     // addTenantFilter also scopes to the LIVE agent owning the slug (id-based),
     // so a soft-deleted agent sharing the name doesn't leak its old rows.
     addTenantFilter(qb, tenantId, agentScope);
+    addTagFilter(qb, tagFilters);
     // Agent-scoped => this harness's routing only (see getPerProviderTimeseries).
     if (agentScope) excludeDirectAttempts(qb);
 
@@ -882,8 +941,7 @@ export class TimeseriesQueriesService {
     hourly: boolean,
     agentScope?: AgentScope,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
 
@@ -916,8 +974,7 @@ export class TimeseriesQueriesService {
     hourly: boolean,
     agentScope?: AgentScope,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
 
@@ -948,9 +1005,9 @@ export class TimeseriesQueriesService {
     tenantId: string | null,
     hourly: boolean,
     agentScope?: AgentScope,
+    tagFilters?: TagFilters,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
     const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
@@ -967,6 +1024,7 @@ export class TimeseriesQueriesService {
     // addTenantFilter also scopes to the LIVE agent owning the slug (id-based),
     // so a soft-deleted agent sharing the name doesn't leak its old rows.
     addTenantFilter(qb, tenantId, agentScope);
+    addTagFilter(qb, tagFilters);
     // Agent-scoped => this harness's routing only (see getPerProviderTimeseries).
     if (agentScope) excludeDirectAttempts(qb);
     const rows = await qb
@@ -982,9 +1040,9 @@ export class TimeseriesQueriesService {
     tenantId: string | null,
     hourly: boolean,
     agentScope?: AgentScope,
+    tagFilters?: TagFilters,
   ): Promise<UsageTimeseries> {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
     const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
@@ -1000,6 +1058,7 @@ export class TimeseriesQueriesService {
       .andWhere('at.provider IS NOT NULL');
     excludePlaygroundAgents(qb);
     addTenantFilter(qb, tenantId, agentScope);
+    addTagFilter(qb, tagFilters);
     const rows = await qb
       .groupBy(bucketAlias)
       .addGroupBy(PROVIDER_SERIES_KEY_EXPR)
@@ -1016,8 +1075,7 @@ export class TimeseriesQueriesService {
     hourly: boolean,
     agentScope?: AgentScope,
   ) {
-    const interval = rangeToInterval(range);
-    const cutoff = computeCutoff(interval);
+    const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
     const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
@@ -1125,6 +1183,58 @@ function pivotByKey(
   });
 
   return { agents: keys, timeseries };
+}
+
+/** True when the agent_usage_daily rollup can answer a series query: no tag name filtered or grouped. */
+function rollupServesSeries(tagOptions: SeriesTagOptions): boolean {
+  const tagNames = Object.keys(tagOptions.tagFilters ?? {}).filter(
+    (name) => name !== PLATFORM_FILTER_KEY,
+  );
+  return (
+    tagNames.length === 0 &&
+    (tagOptions.groupTag === undefined || tagOptions.groupTag === PLATFORM_FILTER_KEY)
+  );
+}
+
+/**
+ * The rollup rows of a series query, keyed like the raw query: by key name,
+ * or by platform (`v:<platform>`, `__none__` for none) when grouped by it,
+ * keeping only the keys of the platform filter. Rows of one day and series add up.
+ */
+function dailySeriesRows(
+  rows: AgentUsageDailyRow[],
+  tagOptions: SeriesTagOptions,
+): Array<Record<string, unknown>> {
+  const platforms = tagOptions.tagFilters?.[PLATFORM_FILTER_KEY];
+  const kept =
+    platforms === undefined
+      ? rows
+      : rows.filter((row) => tagFilterValues(platforms).includes(row.agent_platform ?? ''));
+  const byPlatform = tagOptions.groupTag === PLATFORM_FILTER_KEY;
+  const cells = new Map<
+    string,
+    { date: string; agent_name: string; tokens: number; messages: number; cost: number }
+  >();
+  for (const row of kept) {
+    const key = byPlatform
+      ? row.agent_platform
+        ? `${TAG_SERIES_VALUE_PREFIX}${row.agent_platform}`
+        : NO_TAG_SERIES_KEY
+      : String(row.agent_name);
+    const id = `${row.day}\u0000${key}`;
+    const cell = cells.get(id) ?? {
+      date: row.day,
+      agent_name: key,
+      tokens: 0,
+      messages: 0,
+      cost: 0,
+    };
+    cell.tokens += Number(row.input_tokens) + Number(row.output_tokens);
+    cell.messages += Number(row.request_count);
+    cell.cost += Number(row.cost_usd);
+    cells.set(id, cell);
+  }
+  return [...cells.values()];
 }
 
 function pivotUsageRows(

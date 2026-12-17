@@ -14,6 +14,7 @@ import { AgentListCacheService } from '../../common/services/agent-list-cache.se
 import { IngestEventBusService } from '../../common/services/ingest-event-bus.service';
 import { ProviderService } from '../../routing/routing-core/provider.service';
 import { AutofixStatsService } from '../services/autofix-stats.service';
+import { RouteTestService } from '../../routing/route-test/route-test.service';
 
 // Shared no-op ProviderService stub. createAgent now auto-enables every usable
 // provider on the new agent (symmetric global-providers auto-connect), so every
@@ -38,7 +39,7 @@ describe('AgentsController', () => {
   let mockRotateKey: jest.Mock;
   let mockConfigGet: jest.Mock;
   let mockDeleteAgent: jest.Mock;
-  let mockRenameAgent: jest.Mock;
+  let mockUpdateKey: jest.Mock;
   let mockTenantResolve: jest.Mock;
   let mockDuplicate: jest.Mock;
   let mockGetCopySummary: jest.Mock;
@@ -59,7 +60,7 @@ describe('AgentsController', () => {
     mockRotateKey = jest.fn().mockResolvedValue({ apiKey: 'mnfst_new_key_123' });
     mockConfigGet = jest.fn().mockReturnValue('');
     mockDeleteAgent = jest.fn().mockResolvedValue(undefined);
-    mockRenameAgent = jest.fn().mockResolvedValue(undefined);
+    mockUpdateKey = jest.fn().mockResolvedValue({ tags: {} });
     mockTenantResolve = jest.fn().mockResolvedValue('tenant-123');
     // Mirrors the real DuplicateAgentSummary shape (agent-duplication.service.ts):
     // exactly { providers, tierAssignments, specificityAssignments, modelParams } —
@@ -89,6 +90,7 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         {
           provide: TimeseriesQueriesService,
           useValue: { getAgentList: mockGetAgentList },
@@ -97,8 +99,7 @@ describe('AgentsController', () => {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: mockDeleteAgent,
-            renameAgent: mockRenameAgent,
-            updateAgentType: jest.fn(),
+            updateKey: mockUpdateKey,
             findAgentInfo: jest.fn(async (_userId: string, agentName: string) =>
               agentName === 'bot-1'
                 ? {
@@ -246,12 +247,9 @@ describe('AgentsController', () => {
     } as never);
 
     expect(result).toEqual({ renamed: true, name: 'bot-renamed', display_name: 'Bot Renamed' });
-    expect(mockRenameAgent).toHaveBeenCalledWith(
-      'tenant-123',
-      'bot-1',
-      'bot-renamed',
-      'Bot Renamed',
-    );
+    expect(mockUpdateKey).toHaveBeenCalledWith('tenant-123', 'bot-1', {
+      rename: { name: 'bot-renamed', displayName: 'Bot Renamed' },
+    });
     expect(cacheManager.del).toHaveBeenCalledWith('tenant-123:/api/v1/agents:playground=false:g0');
     // The Messages-filter variant (playground agents included) is a distinct cache
     // entry and must also be cleared so it never goes stale after a rename.
@@ -268,7 +266,7 @@ describe('AgentsController', () => {
     await expect(
       controller.updateAgent(ctx as never, 'bot-1', { name: 'Playground' } as never),
     ).rejects.toThrow(/reserved/i);
-    expect(mockRenameAgent).not.toHaveBeenCalled();
+    expect(mockUpdateKey).not.toHaveBeenCalled();
   });
 
   it('rejects createAgent with the reserved "Playground" name', async () => {
@@ -328,13 +326,12 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         { provide: TimeseriesQueriesService, useValue: { getAgentList: jest.fn() } },
         {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: jest.fn(),
-            renameAgent: jest.fn(),
-            updateAgentType: jest.fn(),
             findAgentInfo: jest.fn().mockResolvedValue(null),
           },
         },
@@ -392,13 +389,12 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         { provide: TimeseriesQueriesService, useValue: { getAgentList: jest.fn() } },
         {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: jest.fn(),
-            renameAgent: jest.fn(),
-            updateAgentType: jest.fn(),
             findAgentInfo: jest.fn().mockResolvedValue(null),
           },
         },
@@ -429,11 +425,85 @@ describe('AgentsController', () => {
     expect(result.agent.agent_platform).toBeNull();
   });
 
-  it('passes category/platform to updateAgentType on PATCH', async () => {
+  it('saves the rename and the tags in one updateKey call, and refreshes the key list', async () => {
+    mockUpdateKey.mockResolvedValueOnce({ tags: { team: 'growth' } });
+    const result = await controller.updateAgent(ctx as never, 'bot-1', {
+      name: 'Bot Renamed',
+      tags: { team: 'growth' },
+    } as never);
+
+    expect(mockUpdateKey).toHaveBeenCalledTimes(1);
+    expect(mockUpdateKey).toHaveBeenCalledWith('tenant-123', 'bot-1', {
+      rename: { name: 'bot-renamed', displayName: 'Bot Renamed' },
+      tags: { team: 'growth' },
+    });
+    expect(result).toMatchObject({ tags: { team: 'growth' } });
+    expect(result).not.toHaveProperty('allowed_tags');
+    expect(result).not.toHaveProperty('notice');
+    expect(cacheManager.del).toHaveBeenCalledWith('tenant-123:/api/v1/agents:playground=false:g0');
+  });
+
+  it('saves tags on the current name when the PATCH carries no rename', async () => {
+    mockUpdateKey.mockResolvedValueOnce({ tags: { a: '1' } });
+    await controller.updateAgent(ctx as never, 'bot-1', { tags: { a: '1' } } as never);
+    expect(mockUpdateKey).toHaveBeenCalledWith('tenant-123', 'bot-1', { tags: { a: '1' } });
+  });
+
+  it('does not send tags when the PATCH carries none', async () => {
+    const result = await controller.updateAgent(ctx as never, 'bot-1', {
+      name: 'Bot Two',
+    } as never);
+    expect(mockUpdateKey).toHaveBeenCalledWith('tenant-123', 'bot-1', {
+      rename: { name: 'bot-two', displayName: 'Bot Two' },
+    });
+    expect(result).not.toHaveProperty('tags');
+  });
+
+  it('leaves the list cache alone when updateKey refuses the change', async () => {
+    mockUpdateKey.mockRejectedValueOnce(
+      new BadRequestException('Key "bot-1" would hold 101 tags.'),
+    );
+    await expect(
+      controller.updateAgent(ctx as never, 'bot-1', {
+        name: 'Bot Renamed',
+        tags: { a: '1' },
+      } as never),
+    ).rejects.toThrow(BadRequestException);
+    expect(cacheManager.del).not.toHaveBeenCalled();
+  });
+
+  it('answers an empty PATCH without calling updateKey', async () => {
+    await expect(controller.updateAgent(ctx as never, 'bot-1', {} as never)).resolves.toEqual({});
+    expect(mockUpdateKey).not.toHaveBeenCalled();
+  });
+
+  it('passes tags to onboardAgent and returns the saved tags', async () => {
+    mockOnboardAgent.mockResolvedValueOnce({
+      tenantId: 'tenant-123',
+      agentId: 'new-agent-id',
+      apiKey: 'mnfst_new_agent_key',
+      tags: { team: 'growth' },
+    });
+    const result = await controller.createAgent(
+      ctx as never,
+      { name: 'Tagged', tags: { team: ' growth ' } } as never,
+    );
+    expect(mockOnboardAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ tags: { team: ' growth ' } }),
+    );
+    expect(result.agent.tags).toEqual({ team: 'growth' });
+    expect(result).not.toHaveProperty('notice');
+  });
+
+  it('passes category/platform to updateKey on PATCH', async () => {
     const result = await controller.updateAgent(ctx as never, 'bot-1', {
       agent_category: 'app',
       agent_platform: 'openai-sdk',
     } as never);
+    expect(mockUpdateKey).toHaveBeenCalledWith('tenant-123', 'bot-1', {
+      agent_category: 'app',
+      agent_platform: 'openai-sdk',
+    });
 
     expect(result).toMatchObject({
       agent_category: 'app',
@@ -451,13 +521,12 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         { provide: TimeseriesQueriesService, useValue: { getAgentList: jest.fn() } },
         {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: jest.fn(),
-            renameAgent: jest.fn(),
-            updateAgentType: jest.fn(),
             findAgentInfo: jest.fn().mockResolvedValue(null),
           },
         },
@@ -505,13 +574,12 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         { provide: TimeseriesQueriesService, useValue: { getAgentList: jest.fn() } },
         {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: mockDelete,
-            renameAgent: jest.fn(),
-            updateAgentType: jest.fn(),
             findAgentInfo: jest.fn().mockResolvedValue(null),
           },
         },
@@ -567,13 +635,12 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         { provide: TimeseriesQueriesService, useValue: { getAgentList: jest.fn() } },
         {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: jest.fn().mockRejectedValue(new Error('cleanup boom')),
-            renameAgent: jest.fn(),
-            updateAgentType: jest.fn(),
             findAgentInfo: jest.fn().mockResolvedValue(null),
           },
         },
@@ -613,13 +680,12 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         { provide: TimeseriesQueriesService, useValue: { getAgentList: jest.fn() } },
         {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: jest.fn(),
-            renameAgent: jest.fn(),
-            updateAgentType: jest.fn(),
             findAgentInfo: jest.fn().mockResolvedValue(null),
           },
         },
@@ -655,13 +721,12 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         { provide: TimeseriesQueriesService, useValue: { getAgentList: jest.fn() } },
         {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: jest.fn(),
-            renameAgent: jest.fn(),
-            updateAgentType: jest.fn(),
             findAgentInfo: jest.fn().mockResolvedValue(null),
           },
         },
@@ -778,13 +843,12 @@ describe('AgentsController', () => {
       imports: [CacheModule.register()],
       controllers: [AgentsController],
       providers: [
+        { provide: RouteTestService, useValue: { run: jest.fn() } },
         { provide: TimeseriesQueriesService, useValue: { getAgentList: jest.fn() } },
         {
           provide: AgentLifecycleService,
           useValue: {
             deleteAgent: jest.fn(),
-            renameAgent: jest.fn(),
-            updateAgentType: jest.fn(),
             findAgentInfo: jest.fn().mockResolvedValue(null),
           },
         },

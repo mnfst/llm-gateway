@@ -167,8 +167,11 @@ jobs:
         id: meta
         with:
           images: ${{ env.IMAGE }}
+          # A pre-release (6.34.0-beta.1) gets its exact tag and sha only:
+          # never latest, and metadata-action skips {{major}}.{{minor}} and
+          # {{major}} for pre-releases, so users on those tags never get it.
           flavor: |
-            latest=true
+            latest=${{ !contains(steps.version.outputs.version, '-') }}
           tags: |
             type=semver,pattern={{version}},value=${{ steps.version.outputs.version }}
             type=semver,pattern={{major}}.{{minor}},value=${{ steps.version.outputs.version }}

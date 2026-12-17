@@ -1,10 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { PLATFORM_API_SURFACES, type JsonValue } from 'manifest-shared';
+import { type JsonValue } from 'manifest-shared';
 import { authOrigin } from '../../auth/auth.instance';
 import { McpOperator, MCP_WRITE_SCOPE } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { result } from '../tool-result';
+import { connectionNameOf } from './connection-name';
+import { RouteTestService } from '../../routing/route-test/route-test.service';
 import {
   describeUnresolvedModel,
   matchesModelName,
@@ -12,7 +14,6 @@ import {
 } from '../../routing/routing-core/resolve-model-route';
 
 const AUTH_TYPES = ['api_key', 'subscription', 'local'] as const;
-const ROUTE_TEST_TIMEOUT_MS = 120_000;
 
 /** --models states the whole chain: extra entries set fallbacks, a lone entry clears them. */
 async function setOrClear<T>(
@@ -23,66 +24,6 @@ async function setOrClear<T>(
   if (fallbacks.length > 0) return set();
   await clear();
   return [];
-}
-
-interface SurfaceResult {
-  reply: string;
-  servedModel: string | null;
-  tokens?: number;
-}
-
-function parseCompletionSurface(parsed: Record<string, unknown>): SurfaceResult {
-  const choice = (parsed['choices'] as Array<Record<string, unknown>> | undefined)?.[0];
-  const message = choice?.['message'] as { content?: string } | undefined;
-  const usage = parsed['usage'] as
-    { prompt_tokens?: number; completion_tokens?: number } | undefined;
-  return {
-    reply: message?.content ?? '',
-    servedModel: typeof parsed['model'] === 'string' ? parsed['model'] : null,
-    ...(usage?.prompt_tokens !== undefined
-      ? { tokens: (usage.prompt_tokens ?? 0) + (usage.completion_tokens ?? 0) }
-      : {}),
-  };
-}
-
-function parseMessagesSurface(parsed: Record<string, unknown>): SurfaceResult {
-  const blocks = parsed['content'] as Array<Record<string, unknown>> | undefined;
-  const textBlock = blocks?.find((b) => b['type'] === 'text');
-  const usage = parsed['usage'] as { input_tokens?: number; output_tokens?: number } | undefined;
-  return {
-    reply: typeof textBlock?.['text'] === 'string' ? (textBlock['text'] as string) : '',
-    servedModel: typeof parsed['model'] === 'string' ? parsed['model'] : null,
-    ...(usage?.input_tokens !== undefined
-      ? { tokens: (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0) }
-      : {}),
-  };
-}
-
-function parseResponsesSurface(parsed: Record<string, unknown>): SurfaceResult {
-  const output = parsed['output'] as Array<Record<string, unknown>> | undefined;
-  let reply = '';
-  for (const item of output ?? []) {
-    if (item['type'] !== 'message') continue;
-    const content = item['content'] as Array<Record<string, unknown>> | undefined;
-    for (const part of content ?? []) {
-      if (part['type'] === 'output_text' && typeof part['text'] === 'string') reply += part['text'];
-    }
-  }
-  const usage = parsed['usage'] as { input_tokens?: number; output_tokens?: number } | undefined;
-  return {
-    reply,
-    servedModel: typeof parsed['model'] === 'string' ? parsed['model'] : null,
-    ...(usage?.input_tokens !== undefined
-      ? { tokens: (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0) }
-      : {}),
-  };
-}
-
-function hasSurfacePayload(surface: string, parsed: Record<string, unknown>): boolean {
-  const nonEmpty = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
-  if (surface === 'messages') return nonEmpty(parsed['content']);
-  if (surface === 'responses') return nonEmpty(parsed['output']);
-  return nonEmpty(parsed['choices']);
 }
 
 /**
@@ -101,7 +42,7 @@ export function registerRoutingTools(
     'manifest_routing_status',
     {
       title: 'Routing status',
-      description: 'Report whether a harness can route yet, and why not.',
+      description: 'Report whether a key can route yet, and why not.',
       inputSchema: z.object({ agent: z.string().min(1) }),
       annotations: { readOnlyHint: true },
     },
@@ -241,7 +182,7 @@ export function registerRoutingTools(
     'manifest_routing_autofix_get',
     {
       title: 'Get Autofix state',
-      description: 'Report whether Autofix is effective for a harness.',
+      description: 'Report whether Autofix is effective for a key.',
       inputSchema: z.object({ agent: z.string().min(1) }),
       annotations: { readOnlyHint: true },
     },
@@ -259,7 +200,7 @@ export function registerRoutingTools(
       'manifest_routing_autofix_set',
       {
         title: 'Set Autofix state',
-        description: 'Enable or disable Autofix for a harness.',
+        description: 'Enable or disable Autofix for a key.',
         inputSchema: z.object({ agent: z.string().min(1), enabled: z.boolean() }),
       },
       async ({ agent: agentName, enabled }) =>
@@ -278,7 +219,7 @@ export function registerRoutingTools(
     'manifest_routing_recording_get',
     {
       title: 'Get recording state',
-      description: 'Report whether request recording is on for a harness.',
+      description: 'Report whether request recording is on for a key.',
       inputSchema: z.object({ agent: z.string().min(1) }),
       annotations: { readOnlyHint: true },
     },
@@ -296,7 +237,7 @@ export function registerRoutingTools(
       'manifest_routing_recording_set',
       {
         title: 'Set recording state',
-        description: 'Turn request recording on or off for a harness.',
+        description: 'Turn request recording on or off for a key.',
         inputSchema: z.object({ agent: z.string().min(1), enabled: z.boolean() }),
       },
       async ({ agent: agentName, enabled }) =>
@@ -313,7 +254,7 @@ export function registerRoutingTools(
     'manifest_routing_custom_list',
     {
       title: 'List custom tiers',
-      description: 'List a harness’s header-triggered custom tiers.',
+      description: 'List a key’s header-triggered custom tiers.',
       inputSchema: z.object({ agent: z.string().min(1) }),
       annotations: { readOnlyHint: true },
     },
@@ -332,7 +273,7 @@ export function registerRoutingTools(
       {
         title: 'Test a route end-to-end',
         description:
-          'Send one real request through the harness route and the platform surface it uses. Spends provider tokens.',
+          'Send one real request through the key route and the platform surface it uses. Spends provider tokens.',
         inputSchema: z.object({
           agent: z.string().min(1),
           prompt: z.string().min(1).optional(),
@@ -346,101 +287,12 @@ export function registerRoutingTools(
           (async () => {
             const info = await deps.lifecycle.findAgentInfo(operator.tenantId, agentName);
             if (!info) throw new Error(`Agent "${agentName}" not found`);
-            if (
-              platformOverride !== undefined &&
-              !Object.prototype.hasOwnProperty.call(PLATFORM_API_SURFACES, platformOverride)
-            ) {
-              throw new Error(`Unknown platform: ${platformOverride}`);
-            }
-            const platform = platformOverride ?? info.agent_platform ?? undefined;
-            const surface =
-              (platform
-                ? (PLATFORM_API_SURFACES as Record<string, string>)[platform]
-                : undefined) ?? 'chat_completions';
-            const key = await deps.apiKeys.getKeyForAgent(operator.tenantId, info.agent_name);
-            if (!key.fullKey) throw new Error('No active key for this agent');
-
-            const endpoint =
-              surface === 'messages'
-                ? `${authOrigin}/v1/messages`
-                : surface === 'responses'
-                  ? `${authOrigin}/v1/responses`
-                  : `${authOrigin}/v1/chat/completions`;
-            const text = prompt ?? 'Reply with exactly: OK';
-            const requestedModel = model ?? 'auto';
-            const body =
-              surface === 'messages'
-                ? {
-                    model: requestedModel,
-                    max_tokens: 64,
-                    messages: [{ role: 'user', content: text }],
-                  }
-                : surface === 'responses'
-                  ? { model: requestedModel, input: text }
-                  : { model: requestedModel, messages: [{ role: 'user', content: text }] };
-
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), ROUTE_TEST_TIMEOUT_MS);
-            const started = Date.now();
-            let response: Response;
-            let raw: string;
-            try {
-              response = await fetch(endpoint, {
-                method: 'POST',
-                headers: {
-                  Authorization: `Bearer ${key.fullKey}`,
-                  'Content-Type': 'application/json',
-                  ...(surface === 'messages' ? { 'anthropic-version': '2023-06-01' } : {}),
-                  ...(tier ? { 'x-manifest-tier': tier } : {}),
-                },
-                body: JSON.stringify(body),
-                signal: controller.signal,
-              });
-              raw = await response.text();
-            } finally {
-              clearTimeout(timer);
-            }
-            const durationMs = Date.now() - started;
-
-            let parsed: Record<string, unknown> = {};
-            let parsedOk = false;
-            try {
-              const value: unknown = JSON.parse(raw);
-              if (typeof value === 'object' && value !== null) {
-                parsed = value as Record<string, unknown>;
-                parsedOk = true;
-              }
-            } catch {
-              /* non-JSON body → handled below */
-            }
-            if (!response.ok) {
-              const message = (parsed['error'] as { message?: string } | undefined)?.message;
-              throw new Error(message ?? `Route test failed with HTTP ${response.status}`);
-            }
-            if (!parsedOk || !hasSurfacePayload(surface, parsed)) {
-              throw new Error(`Route test got HTTP ${response.status} but no ${surface} payload`);
-            }
-            const surfaceResult =
-              surface === 'messages'
-                ? parseMessagesSurface(parsed)
-                : surface === 'responses'
-                  ? parseResponsesSurface(parsed)
-                  : parseCompletionSurface(parsed);
-            if (/^\[🦚 Manifest M\d+\]/.test(surfaceResult.reply)) {
-              throw new Error(surfaceResult.reply);
-            }
-            return {
-              agent: info.agent_name,
-              ok: true,
-              surface,
-              ...(platform ? { platform } : {}),
-              requested_model: requestedModel,
-              ...(tier ? { tier } : {}),
-              served_model: surfaceResult.servedModel,
-              duration_ms: durationMs,
-              ...(surfaceResult.tokens !== undefined ? { tokens: surfaceResult.tokens } : {}),
-              reply: surfaceResult.reply,
-            };
+            return new RouteTestService(deps.apiKeys).run(
+              operator.tenantId,
+              info,
+              { prompt, tier, model, platform: platformOverride },
+              authOrigin,
+            );
           })(),
         ),
     );
@@ -457,6 +309,12 @@ export function registerRoutingTools(
           models: z.array(z.string().min(1)).min(1).max(6).optional(),
           provider: z.string().min(1).optional(),
           auth_type: z.enum(AUTH_TYPES).optional(),
+          connection: z
+            .string()
+            .min(1)
+            .max(50)
+            .optional()
+            .describe('Name of the provider connection, for example Work.'),
           key_label: z.string().min(1).max(50).optional(),
           tier: z
             .string()
@@ -473,6 +331,7 @@ export function registerRoutingTools(
         models,
         provider,
         auth_type,
+        connection,
         key_label,
         tier,
         autofix,
@@ -481,13 +340,16 @@ export function registerRoutingTools(
       }) =>
         result(
           (async () => {
+            // C16: `connection` names the provider connection; `key_label` is
+            // its former, undescribed alias.
+            const connectionName = connectionNameOf(connection, key_label);
             const agent = await deps.resolveAgent.resolve(operator.tenantId, agentName);
             const output: Record<string, unknown> = { agent: agentName };
             const wantsRoute =
               models !== undefined ||
               provider !== undefined ||
               auth_type !== undefined ||
-              key_label !== undefined;
+              connectionName !== undefined;
             if (!wantsRoute && autofix === undefined && recording === undefined) {
               throw new Error(
                 'Nothing to configure — pass models + provider, autofix, and/or recording',
@@ -555,7 +417,7 @@ export function registerRoutingTools(
                     primary,
                     provider,
                     authType,
-                    key_label ?? null,
+                    connectionName ?? null,
                   );
                   output['fallbacks'] = await setOrClear(
                     () =>
@@ -583,7 +445,7 @@ export function registerRoutingTools(
                   primary,
                   provider,
                   authType,
-                  key_label,
+                  connectionName,
                 );
                 output['fallbacks'] = await setOrClear(
                   () => deps.tiers.setFallbacks(agent.id, agent.tenant_id, 'default', fallbacks),

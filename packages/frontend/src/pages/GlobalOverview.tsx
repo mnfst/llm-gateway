@@ -16,6 +16,7 @@ import UpgradeSuccessModal from '../components/UpgradeSuccessModal.jsx';
 import { markPlanChosen } from '../services/plan-selection.js';
 import { authClient } from '../services/auth-client.js';
 import {
+  ensureDefaultKey,
   getAgents,
   getGlobalProviders,
   getGlobalProviderUsage,
@@ -44,7 +45,25 @@ import Sparkline from '../components/Sparkline.jsx';
 import FilterSelect from '../components/FilterSelect.jsx';
 import Select from '../components/Select.jsx';
 import { authLabel, authBadgeFor } from '../components/AuthBadge.jsx';
-import { platformIcon } from 'manifest-shared';
+import { NO_TAG_SERIES_KEY, PLATFORM_GROUP_BY, type TagFilters, type Tags } from 'manifest-shared';
+import { keyIcon } from '../services/key-icon.js';
+import TagFilter, { tagFilterOptionsFrom } from '../components/TagFilter.jsx';
+import { platformsOfKeys } from '../services/tag-filter-model.js';
+import { TagChips } from '../components/TagChip.jsx';
+import { getTags } from '../services/api/tags.js';
+import {
+  NO_TAG_COLOR,
+  tagFilterSearchPatch,
+  tagFiltersKey,
+  tagFilterQuery,
+  isTagSeriesKey,
+  platformSeriesDisplayName,
+  tagSeriesDisplayName,
+  clearTagFiltersPatch,
+  readTagFilterState,
+} from '../services/tag-filters.js';
+import { createTagFilterGuard } from '../services/tag-filter-guard.js';
+import TagFilterProblem from '../components/TagFilterProblem.jsx';
 import GlobalOverviewSkeleton from '../components/GlobalOverviewSkeleton.jsx';
 import MessageTable from '../components/MessageTable.jsx';
 import {
@@ -52,7 +71,13 @@ import {
   type MessageColumnKey,
   type MessageRow,
 } from '../components/message-table-types.js';
-import { agentPing, analyticsPing, messagePing, routingPing } from '../services/sse.js';
+import {
+  agentPing,
+  analyticsPing,
+  messagePing,
+  refreshAgents,
+  routingPing,
+} from '../services/sse.js';
 import '../styles/overview.css';
 import '../styles/charts.css';
 import '../styles/analytics-overview.css';
@@ -125,6 +150,7 @@ interface AgentRow {
   display_name: string;
   agent_category: string | null;
   agent_platform: string | null;
+  tags?: Tags;
   message_count: number;
   total_tokens: number;
   sparkline: number[];
@@ -141,6 +167,10 @@ const PRO_DASHBOARD_RANGES = new Set(['30d', '90d', '365d']);
 
 const RANGE_STORAGE_KEY = 'manifest_global_range';
 const GROUP_STORAGE_KEY = 'manifest_global_group';
+/** A tag grouping is stored as `tag:<name>`. */
+const TAG_GROUP_PREFIX = 'tag:';
+/** The "By platform" grouping; its API `group_by` has the same name. */
+const PLATFORM_GROUP = PLATFORM_GROUP_BY;
 
 function loadRange(): string {
   try {
@@ -169,7 +199,7 @@ const PanelRowsSkeleton = () => (
 
 const GlobalOverview: Component = () => {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const session = authClient.useSession();
   const isUpgraded = searchParams.upgraded === '1';
   if (isUpgraded) {
@@ -181,9 +211,6 @@ const GlobalOverview: Component = () => {
   const closeUpgradeModal = () => {
     setUpgradeModalOpen(false);
     window.history.replaceState(null, '', '/overview');
-    if (hasNoAgents() && !sessionStorage.getItem(ONBOARDING_DISMISSED_KEY)) {
-      setAddAgentOpen(true);
-    }
   };
 
   preloadModelDisplayNames();
@@ -209,7 +236,8 @@ const GlobalOverview: Component = () => {
   const loadGroup = (): string => {
     try {
       const v = localStorage.getItem(GROUP_STORAGE_KEY);
-      if (v === 'status' || v === 'provider' || v === 'agent') return v;
+      if (v === 'status' || v === 'provider' || v === 'agent' || v === PLATFORM_GROUP) return v;
+      if (v?.startsWith(TAG_GROUP_PREFIX) && v.length > TAG_GROUP_PREFIX.length) return v;
     } catch {
       /* ignore */
     }
@@ -224,6 +252,47 @@ const GlobalOverview: Component = () => {
       /* ignore */
     }
   };
+
+  // ── Tags: the filter in the URL, the names for the group-by ────────
+  // An invalid URL filter makes no call and shows the validator's sentence (LEAD-D15).
+  const tagFilterState = createMemo(() => readTagFilterState({ ...searchParams }));
+  const tagFilters = (): TagFilters => tagFilterState().tagFilters;
+  const filtersKey = () => tagFiltersKey(tagFilters());
+  const clearTagFilters = () => setSearchParams(clearTagFiltersPatch({ ...searchParams }));
+  const guard = createTagFilterGuard(
+    () => tagFilterState().error,
+    () => `${effectiveChartRange()}|${filtersKey()}`,
+  );
+  const setTagFilters = (next: TagFilters) =>
+    setSearchParams(tagFilterSearchPatch(tagFilters(), next));
+  const [tagSummaries] = createResource(
+    () => ({ _agentPing: agentPing(), _analyticsPing: analyticsPing() }),
+    async () => {
+      try {
+        const summaries = await getTags();
+        return Array.isArray(summaries) ? summaries : null;
+      } catch {
+        return null;
+      }
+    },
+  );
+  const tagNames = () => (tagSummaries() ?? []).map((summary) => summary.name);
+  // A stored tag grouping whose name the account no longer uses (or a tag
+  // list that failed to load) falls back to "By key".
+  const effectiveGroup = () => {
+    const group = groupBy();
+    if (!group.startsWith(TAG_GROUP_PREFIX)) return group;
+    const summaries = tagSummaries();
+    if (summaries === undefined) return tagSummaries.loading ? group : 'agent';
+    if (summaries === null) return 'agent';
+    return tagNames().includes(group.slice(TAG_GROUP_PREFIX.length)) ? group : 'agent';
+  };
+  const groupTagName = () => {
+    const group = effectiveGroup();
+    return group.startsWith(TAG_GROUP_PREFIX) ? group.slice(TAG_GROUP_PREFIX.length) : null;
+  };
+  /** True when the series are values (`v:` keys): a tag's or the keys' platforms. */
+  const groupsByValue = () => groupTagName() !== null || effectiveGroup() === PLATFORM_GROUP;
 
   // ── Chart view state ─────────────────────────────────────────────────
   const [chartView, setChartView] = createSignal<'requests' | 'selfheal' | 'tokens' | 'cost'>(
@@ -247,50 +316,70 @@ const GlobalOverview: Component = () => {
 
   // ── Data resources (5 parallel) ──────────────────────────────────────
   const [overviewResult] = createResource(
-    () => ({ range: effectiveChartRange(), _ping: analyticsPing() }),
-    async (p) => ({
-      range: p.range,
-      data: (await getOverview(p.range, undefined, true)) as OverviewResponse,
-    }),
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      async (p) => ({
+        scope: `${p.range}|${p.filters}`,
+        data: (await getOverview(p.range, undefined, true, tagFilters())) as OverviewResponse,
+      }),
+    ),
   );
   const overview = () => overviewResult()?.data;
 
-  // Show the skeleton on a range change, but not on the frequent background SSE
-  // `_ping` refetches (those update in place). Track the range the visible
-  // overview belongs to; while a newer range is loading, treat it as changing.
-  const [loadedRange, setLoadedRange] = createSignal<string>();
+  // Show the skeleton on a range or tag-filter change, but not on the frequent
+  // background SSE `_ping` refetches (those update in place). Track the scope
+  // the visible overview belongs to; while a newer scope is loading, the old
+  // numbers (another range, or unfiltered) are hidden.
+  const [loadedScope, setLoadedScope] = createSignal<string>();
   createEffect(() => {
     const result = overviewResult();
-    if (!overviewResult.loading && result !== undefined) setLoadedRange(result.range);
+    if (!overviewResult.loading && result !== undefined) setLoadedScope(result.scope);
   });
   // Recent Requests and Model usage load on their own, in parallel with the
   // overview, so neither waits on it. Recent Requests follows the live message
   // feed; Model usage is an aggregate and refreshes at the analytics cadence.
   // Each keeps the range it was loaded for, so a range change shows the
   // panel's skeleton instead of the previous range's rows.
+  const panelScope = () => `${effectiveChartRange()}|${filtersKey()}`;
   const [recentRequestsResult] = createResource(
-    () => ({ range: effectiveChartRange(), _ping: messagePing() }),
-    async (p) => ({
-      range: p.range,
-      data: ((await getRecentRequests(p.range)) as { items: MessageRow[] }).items,
-    }),
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        scope: panelScope(),
+        _ping: messagePing(),
+      }),
+      async (p) => ({
+        scope: p.scope,
+        data: ((await getRecentRequests(p.range, tagFilters())) as { items: MessageRow[] }).items,
+      }),
+    ),
   );
   const recentRequests = () => {
     const result = recentRequestsResult();
-    return result?.range === effectiveChartRange() ? result.data : undefined;
+    return result?.scope === panelScope() ? result.data : undefined;
   };
   const [modelUsageResult] = createResource(
-    () => ({ range: effectiveChartRange(), _ping: analyticsPing() }),
-    async (p) => ({
-      range: p.range,
-      data: (await getModelUsage(p.range)) as CostByModelRow[],
-    }),
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        scope: panelScope(),
+        _ping: analyticsPing(),
+      }),
+      async (p) => ({
+        scope: p.scope,
+        data: (await getModelUsage(p.range, undefined, tagFilters())) as CostByModelRow[],
+      }),
+    ),
   );
   const modelUsage = () => {
     const result = modelUsageResult();
-    return result?.range === effectiveChartRange() ? result.data : undefined;
+    return result?.scope === panelScope() ? result.data : undefined;
   };
-  const rangeChanging = () => overviewResult.loading && loadedRange() !== effectiveChartRange();
+  const scopeChanging = () => overviewResult.loading && loadedScope() !== panelScope();
 
   const [agents] = createResource(
     () => ({ _agentPing: agentPing(), _analyticsPing: analyticsPing() }),
@@ -335,10 +424,18 @@ const GlobalOverview: Component = () => {
   );
 
   // ── Autofix resources ─────────────────────────────────
-  const autofixScope = createMemo(() => ({ range: effectiveChartRange() }));
+  const autofixScope = createMemo(() => ({
+    range: effectiveChartRange(),
+    filters: filtersKey(),
+  }));
   const [autofixStatsResult] = createResource(
-    () => ({ scope: autofixScope(), _ping: analyticsPing() }),
-    async (p) => ({ scope: p.scope, data: await getAutofixStats(p.scope.range) }),
+    ...guard.args(
+      () => ({ scope: autofixScope(), _ping: analyticsPing() }),
+      async (p) => ({
+        scope: p.scope,
+        data: await getAutofixStats(p.scope.range, undefined, tagFilters()),
+      }),
+    ),
   );
   const autofixStats = () => {
     const result = autofixStatsResult();
@@ -348,8 +445,14 @@ const GlobalOverview: Component = () => {
   // Disposition timeseries: feeds the "By request status" chart view AND the
   // Self-healed requests tab (recovered subset: healed + fallback series).
   const [requestStatusTs] = createResource(
-    () => ({ range: effectiveChartRange(), _ping: analyticsPing() }),
-    (p) => getAutofixTimeseries(p.range, 'disposition'),
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      (p) => getAutofixTimeseries(p.range, 'disposition', undefined, false, tagFilters()),
+    ),
   );
   const selfHealedTs = () => {
     const ts = requestStatusTs();
@@ -367,11 +470,17 @@ const GlobalOverview: Component = () => {
     };
   };
 
-  // Harness table usage, driven by the page range selector (the workspace
+  // Key table usage, driven by the page range selector (the workspace
   // agents endpoint is a fixed window; this table must follow the filter).
   const [harnessUsage] = createResource(
-    () => ({ range: effectiveChartRange(), _ping: analyticsPing() }),
-    (p) => getOverviewAgentUsage(p.range) as Promise<UsageTSResult>,
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      (p) => getOverviewAgentUsage(p.range, tagFilters()) as Promise<UsageTSResult>,
+    ),
   );
   const harnessUsageFor = (agentName: string) => {
     const ts = harnessUsage()?.tokenUsage;
@@ -387,18 +496,36 @@ const GlobalOverview: Component = () => {
   };
 
   const [agentReliability] = createResource(
-    () => ({ range: effectiveChartRange(), _ping: analyticsPing() }),
-    (p) => getPerAgentReliability(p.range),
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      (p) => getPerAgentReliability(p.range, tagFilters()),
+    ),
   );
 
   const [providerReliability] = createResource(
-    () => ({ range: effectiveChartRange(), _ping: analyticsPing() }),
-    (p) => getPerProviderReliability(p.range),
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      (p) => getPerProviderReliability(p.range, undefined, tagFilters()),
+    ),
   );
 
   const [modelReliability] = createResource(
-    () => ({ range: effectiveChartRange(), _ping: analyticsPing() }),
-    (p) => getPerModelReliability(p.range),
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      (p) => getPerModelReliability(p.range, undefined, tagFilters()),
+    ),
   );
 
   // Shimmer the usage cells until the first usage load resolves; SSE refetches
@@ -416,13 +543,30 @@ const GlobalOverview: Component = () => {
   type TSResult = { agents: string[]; timeseries: Array<Record<string, number | string>> };
   type UsageTSResult = { tokenUsage: TSResult; messageUsage: TSResult; costUsage: TSResult };
   const usageFetcher = (range: string, group: string): Promise<UsageTSResult> => {
-    if (group === 'provider') return getOverviewProviderUsage(range) as Promise<UsageTSResult>;
-    return getOverviewAgentUsage(range) as Promise<UsageTSResult>;
+    const filters = tagFilters();
+    if (group === 'provider') {
+      return getOverviewProviderUsage(range, filters) as Promise<UsageTSResult>;
+    }
+    if (group.startsWith(TAG_GROUP_PREFIX)) {
+      const name = group.slice(TAG_GROUP_PREFIX.length);
+      return getOverviewAgentUsage(range, filters, `tag.${name}`) as Promise<UsageTSResult>;
+    }
+    if (group === PLATFORM_GROUP) {
+      return getOverviewAgentUsage(range, filters, PLATFORM_GROUP) as Promise<UsageTSResult>;
+    }
+    return getOverviewAgentUsage(range, filters) as Promise<UsageTSResult>;
   };
 
   const [usageTimeseries] = createResource(
-    () => ({ range: effectiveChartRange(), group: groupBy(), _ping: analyticsPing() }),
-    (p) => usageFetcher(p.range, p.group),
+    ...guard.args(
+      () => ({
+        range: effectiveChartRange(),
+        group: effectiveGroup(),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      (p) => usageFetcher(p.range, p.group),
+    ),
   );
 
   // Provider-grouped series key custom providers as 'custom:<uuid>'. Remap
@@ -430,6 +574,10 @@ const GlobalOverview: Component = () => {
   // tooltip read like every other provider. Reactive to customProviderData,
   // so names fill in once that resource resolves.
   const displaySeriesName = (key: string) => {
+    if (effectiveGroup() === PLATFORM_GROUP && isTagSeriesKey(key)) {
+      return platformSeriesDisplayName(key);
+    }
+    if (groupTagName() !== null && isTagSeriesKey(key)) return tagSeriesDisplayName(key);
     const name = key.startsWith('custom:')
       ? (providers()?.find((g) => g.provider === key)?.display_name ?? null)
       : null;
@@ -438,7 +586,9 @@ const GlobalOverview: Component = () => {
     return name && name !== 'hour' && name !== 'date' ? name : key;
   };
   const remapCustomSeries = (raw: TSResult | undefined): TSResult | undefined => {
-    if (!raw || !raw.agents.some((a) => a.startsWith('custom:'))) return raw;
+    if (!raw || !raw.agents.some((a) => a.startsWith('custom:') || isTagSeriesKey(a))) {
+      return raw;
+    }
     return {
       agents: raw.agents.map(displaySeriesName),
       timeseries: raw.timeseries.map((row) =>
@@ -450,13 +600,13 @@ const GlobalOverview: Component = () => {
   const messageSeries = createMemo(() => remapCustomSeries(usageTimeseries()?.messageUsage));
   const costSeries = createMemo(() => remapCustomSeries(usageTimeseries()?.costUsage));
 
-  // ── Harness filter state (sessionStorage) ────────────────────────────
+  // ── Key filter state (sessionStorage) ────────────────────────────
   // Scope the persisted selection by groupBy(): the provider grouping and the
-  // harness grouping list completely different series, so a single shared set
-  // would carry harness names into provider mode (and vice versa), filtering
+  // key grouping list completely different series, so a single shared set
+  // would carry key names into provider mode (and vice versa), filtering
   // out every series and blanking the chart. A per-grouping key keeps each
   // mode's selection independent.
-  const storageKey = () => `global-agent-filter:${groupBy()}`;
+  const storageKey = () => `global-agent-filter:${effectiveGroup()}`;
   const loadSavedAgents = (key: string): Set<string> => {
     try {
       const saved = sessionStorage.getItem(key);
@@ -473,7 +623,7 @@ const GlobalOverview: Component = () => {
   // (defaulting to "all selected" when none was saved for it).
   createEffect(
     on(
-      () => groupBy(),
+      () => effectiveGroup(),
       () => setSelectedAgents(loadSavedAgents(storageKey())),
       { defer: true },
     ),
@@ -492,6 +642,11 @@ const GlobalOverview: Component = () => {
     for (let i = 0; i < list.length; i++) {
       map[list[i]!] = AGENT_COLORS[i % AGENT_COLORS.length]!;
     }
+    const noneName =
+      effectiveGroup() === PLATFORM_GROUP
+        ? platformSeriesDisplayName(NO_TAG_SERIES_KEY)
+        : tagSeriesDisplayName(NO_TAG_SERIES_KEY);
+    if (groupsByValue() && list.includes(noneName)) map[noneName] = NO_TAG_COLOR;
     return map;
   });
 
@@ -585,6 +740,18 @@ const GlobalOverview: Component = () => {
   const agentList = () => (agents() ?? []) as AgentRow[];
   const providerList = () => (providers() ?? []) as ProviderGroup[];
 
+  // The key column of Recent Requests shows the same icon as the Keys table.
+  const keyPlatforms = createMemo(
+    () =>
+      new Map(
+        agentList().map((a) => [
+          a.agent_name,
+          { platform: a.agent_platform ?? null, category: a.agent_category ?? null },
+        ]),
+      ),
+  );
+  const keyPlatformLookup = (name: string) => keyPlatforms().get(name);
+
   const sortedAgents = createMemo(() => {
     return [...agentList()].sort((a, b) => (b.total_tokens ?? 0) - (a.total_tokens ?? 0));
   });
@@ -593,26 +760,24 @@ const GlobalOverview: Component = () => {
   const hasNoAgents = () => agents() !== undefined && agentList().length === 0;
   const hasNoProviders = () => providers() !== undefined && providerList().length === 0;
 
-  // Auto-open the Create Harness modal for first-time users (once per session)
-  const ONBOARDING_DISMISSED_KEY = 'overview_onboarding_dismissed';
+  // The New key dialog opens on demand only. A first-time account gets its
+  // "default" key instead (C10): self-hosted admins land here straight from
+  // Setup, without the Welcome flow. ensure-default creates nothing for an
+  // account that has, or had, a key, so a deleted default key stays deleted.
   const [addAgentOpen, setAddAgentOpen] = createSignal(false);
-  const dismissAddAgent = () => {
-    setAddAgentOpen(false);
-    try {
-      sessionStorage.setItem(ONBOARDING_DISMISSED_KEY, '1');
-    } catch {
-      /* ignore */
-    }
-  };
+  let defaultKeyRequested = false;
   createEffect(
     on(
       () => hasNoAgents(),
       (empty) => {
-        if (empty && !sessionStorage.getItem(ONBOARDING_DISMISSED_KEY) && !upgradeModalOpen()) {
-          setAddAgentOpen(true);
-        }
+        if (!empty || defaultKeyRequested) return;
+        defaultKeyRequested = true;
+        void ensureDefaultKey()
+          .then((result) => {
+            if (result?.agent) refreshAgents();
+          })
+          .catch(() => undefined);
       },
-      { defer: true },
     ),
   );
 
@@ -620,18 +785,24 @@ const GlobalOverview: Component = () => {
     <div class="container--lg">
       <Title>Overview | Manifest</Title>
 
-      {/* Add Harness Modal */}
-      <AddAgentModal open={addAgentOpen()} onClose={dismissAddAgent} />
+      {/* Add Key Modal */}
+      <AddAgentModal open={addAgentOpen()} onClose={() => setAddAgentOpen(false)} />
       <UpgradeSuccessModal open={upgradeModalOpen()} onClose={closeUpgradeModal} />
 
       {/* ── 1. Page Header ──────────────────────────────────────────── */}
       <div class="page-header" style="border-bottom: none; padding-bottom: 0;">
         <div>
           <h1 class="page-header__title">Overview</h1>
-          <p class="page-header__subtitle">All your harnesses and providers</p>
+          <p class="page-header__subtitle">All your keys and providers</p>
         </div>
         <Show when={!hasNoAgents() || !hasNoProviders()}>
-          <div style="display: flex; align-items: center; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end;">
+            <TagFilter
+              options={tagFilterOptionsFrom(tagSummaries())}
+              platforms={platformsOfKeys(agents())}
+              tagFilters={tagFilters()}
+              onChange={setTagFilters}
+            />
             <Select value={chartRange()} onChange={setChartRange} options={rangeOptions()} />
           </div>
         </Show>
@@ -656,11 +827,30 @@ const GlobalOverview: Component = () => {
             No activity yet
           </div>
           <div style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); margin-bottom: 8px;">
-            Set up your harness and connect at least one provider. Once your harness sends requests,
-            data will appear here.
+            Set up your key and connect at least one provider. Once your key sends requests, data
+            will appear here.
           </div>
           <button class="btn btn--primary btn--sm" onClick={() => setAddAgentOpen(true)}>
-            Set up harness
+            Connect a platform
+          </button>
+        </div>
+      </Show>
+
+      {/* A provider and no key: the default key was deleted, and C10 never
+          recreates it (LEAD-D21). */}
+      <Show when={hasNoAgents() && !hasNoProviders()}>
+        <div
+          data-testid="no-key-empty-state"
+          style="display: flex; flex-direction: column; align-items: center; text-align: center; padding: 48px 24px; gap: 8px; width: 100%; background: hsl(var(--muted) / 0.45); border-radius: var(--radius);"
+        >
+          <div style="font-size: var(--font-size-base); font-weight: 600; color: hsl(var(--foreground));">
+            You have no key yet.
+          </div>
+          <div style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); margin-bottom: 8px;">
+            Create a key, then point your platform at Manifest with its secret.
+          </div>
+          <button class="btn btn--primary btn--sm" onClick={() => setAddAgentOpen(true)}>
+            New key
           </button>
         </div>
       </Show>
@@ -682,8 +872,28 @@ const GlobalOverview: Component = () => {
           <div style="font-size: var(--font-size-base); font-weight: 600; color: hsl(var(--foreground));">
             No providers connected
           </div>
+          {/* A first-time account has its one default key: name it, so the
+              user sees where its secret and the Connect a platform block are. */}
+          <Show when={agentList().length === 1 ? agentList()[0] : undefined}>
+            {(onlyKey) => (
+              <div
+                style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground));"
+                data-testid="only-key"
+              >
+                Your key{' '}
+                {/* Same treatment as the dashboard's other inline links (Terms, Privacy Policy) */}
+                <A
+                  href={`/keys/${encodeURIComponent(onlyKey().agent_name)}`}
+                  style="color: hsl(var(--foreground)); font-weight: 600; text-decoration: underline;"
+                >
+                  {onlyKey().display_name || onlyKey().agent_name}
+                </A>{' '}
+                is ready.
+              </div>
+            )}
+          </Show>
           <div style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); margin-bottom: 8px;">
-            Connect a model provider to start routing your harnesses' LLM calls.
+            Connect a model provider to start routing your keys' LLM calls.
           </div>
           <A
             href="/providers/subscriptions"
@@ -695,33 +905,83 @@ const GlobalOverview: Component = () => {
         </div>
       </Show>
 
+      <Show when={!hasNoAgents() && !hasNoProviders() && guard.problem() !== null}>
+        <TagFilterProblem message={guard.problem()!} onClear={clearTagFilters} />
+      </Show>
+
       {/* Dashboard content: hidden when fully empty */}
       <Show
         when={
+          guard.problem() === null &&
           !hasNoAgents() &&
           !hasNoProviders() &&
-          !rangeChanging() &&
+          !scopeChanging() &&
           overview() !== undefined &&
           agents() !== undefined &&
           providers() !== undefined
         }
         fallback={
-          <Show when={!hasNoAgents() && !hasNoProviders()}>
+          <Show when={!hasNoAgents() && !hasNoProviders() && guard.problem() === null}>
             <GlobalOverviewSkeleton />
           </Show>
         }
       >
         {/* ── Autofix KPI cards ── */}
-        <AutofixKpiCards stats={autofixStats()} range={effectiveChartRange()} />
+        <AutofixKpiCards
+          stats={autofixStats()}
+          range={effectiveChartRange()}
+          filterQuery={tagFilterQuery(tagFilters())}
+        />
 
         {/* ── 2. Unified Chart Card ─────────────────────────────────── */}
         {(() => {
           const o = () => overview()!;
           // A request can touch several providers, so the Requests tab only
-          // groups by status or harness; usage tabs (tokens/cost) only group
-          // by provider or harness. One stored groupBy, coerced per tab.
-          const requestsGroup = () => (groupBy() === 'agent' ? 'agent' : 'status');
-          const usageGroup = () => (groupBy() === 'provider' ? 'provider' : 'agent');
+          // groups by status or key; usage tabs (tokens/cost) only group
+          // by provider or key. One stored groupBy, coerced per tab.
+          const requestsGroup = () => {
+            const group = effectiveGroup();
+            return group === 'agent' ||
+              group === PLATFORM_GROUP ||
+              group.startsWith(TAG_GROUP_PREFIX)
+              ? group
+              : 'status';
+          };
+          const usageGroup = () => {
+            const group = effectiveGroup();
+            return group === 'provider' ||
+              group === PLATFORM_GROUP ||
+              group.startsWith(TAG_GROUP_PREFIX)
+              ? group
+              : 'agent';
+          };
+          const tagGroupButtons = () => (
+            <>
+              <button
+                class="chart-card__filter-btn"
+                classList={{
+                  'chart-card__filter-btn--active': effectiveGroup() === PLATFORM_GROUP,
+                }}
+                onClick={() => setGroupBy(PLATFORM_GROUP)}
+              >
+                By platform
+              </button>
+              <For each={tagNames()}>
+                {(name) => (
+                  <button
+                    class="chart-card__filter-btn"
+                    classList={{
+                      'chart-card__filter-btn--active':
+                        effectiveGroup() === `${TAG_GROUP_PREFIX}${name}`,
+                    }}
+                    onClick={() => setGroupBy(`${TAG_GROUP_PREFIX}${name}`)}
+                  >
+                    By {name}
+                  </button>
+                )}
+              </For>
+            </>
+          );
           return (
             <UnifiedChartCard
               activeTab={chartView()}
@@ -749,7 +1009,7 @@ const GlobalOverview: Component = () => {
               range={effectiveChartRange()}
               requestStatusTimeseries={requestsGroup() === 'status' ? requestStatusTs() : undefined}
               agentRequestTimeseries={
-                requestsGroup() === 'agent'
+                requestsGroup() !== 'status'
                   ? (filteredAgentMessageTimeseries() ?? undefined)
                   : undefined
               }
@@ -773,8 +1033,9 @@ const GlobalOverview: Component = () => {
                       classList={{ 'chart-card__filter-btn--active': requestsGroup() === 'agent' }}
                       onClick={() => setGroupBy('agent')}
                     >
-                      By harness
+                      By key
                     </button>
+                    {tagGroupButtons()}
                   </Show>
                   <Show when={chartView() !== 'requests'}>
                     <button
@@ -791,13 +1052,22 @@ const GlobalOverview: Component = () => {
                       classList={{ 'chart-card__filter-btn--active': usageGroup() === 'agent' }}
                       onClick={() => setGroupBy('agent')}
                     >
-                      By harness
+                      By key
                     </button>
+                    {tagGroupButtons()}
                   </Show>
-                  <Show when={chartView() !== 'requests' || requestsGroup() === 'agent'}>
+                  <Show when={chartView() !== 'requests' || requestsGroup() !== 'status'}>
                     <div style="min-width: 140px;">
                       <FilterSelect
-                        noun={groupBy() === 'provider' ? 'providers' : 'harnesses'}
+                        noun={
+                          effectiveGroup() === PLATFORM_GROUP
+                            ? 'platforms'
+                            : groupTagName() !== null
+                              ? 'values'
+                              : effectiveGroup() === 'provider'
+                                ? 'providers'
+                                : 'keys'
+                        }
                         items={allAgents()}
                         selected={effectiveSelected()}
                         colorMap={agentColorMap()}
@@ -816,7 +1086,7 @@ const GlobalOverview: Component = () => {
         {/* "Error classes by frequency" stays unmounted until the backend has
             real error_class data (see the preservation spec in tests/components). */}
 
-        {/* Stat cards removed — info is in Provider connections + Harnesses tables below */}
+        {/* Stat cards removed — info is in Provider connections + Keys tables below */}
 
         {/* ── 4. Recent Requests (full width) ──────────────────────────── */}
         <div class="panel scroll-panel" style="margin-bottom: 24px;">
@@ -825,7 +1095,10 @@ const GlobalOverview: Component = () => {
             style="display: flex; justify-content: space-between; align-items: center;"
           >
             Recent Requests
-            <A href="/messages" class="view-more-link">
+            <A
+              href={`/messages?range=${effectiveChartRange()}${tagFilterQuery(tagFilters())}`}
+              class="view-more-link"
+            >
               View more
             </A>
           </div>
@@ -846,6 +1119,7 @@ const GlobalOverview: Component = () => {
                       items={items()}
                       columns={cols()}
                       customProviderName={() => undefined}
+                      agentPlatformLookup={keyPlatformLookup}
                       expandable
                       onRowSelect={(id) => navigate(`/messages?request=${id}`)}
                     />
@@ -1132,7 +1406,7 @@ const GlobalOverview: Component = () => {
                                   return (
                                     <a
                                       class="count-link"
-                                      href={`/messages?connections=${encodeURIComponent(connection.id)}&range=${effectiveChartRange()}&attempts=has_failed`}
+                                      href={`/messages?connections=${encodeURIComponent(connection.id)}&range=${effectiveChartRange()}&attempts=has_failed${tagFilterQuery(tagFilters())}`}
                                       title="View the requests holding these failed attempts"
                                       onClick={(e) => {
                                         // The row navigates to the connection; this cell
@@ -1140,7 +1414,7 @@ const GlobalOverview: Component = () => {
                                         e.preventDefault();
                                         e.stopPropagation();
                                         navigate(
-                                          `/messages?connections=${encodeURIComponent(connection.id)}&range=${effectiveChartRange()}&attempts=has_failed`,
+                                          `/messages?connections=${encodeURIComponent(connection.id)}&range=${effectiveChartRange()}&attempts=has_failed${tagFilterQuery(tagFilters())}`,
                                         );
                                       }}
                                     >
@@ -1177,14 +1451,15 @@ const GlobalOverview: Component = () => {
           </div>
         </div>
 
-        {/* ── 7. Harnesses (full width) ──────────────────────────────── */}
+        {/* ── 7. Keys (full width) ──────────────────────────────── */}
         <div class="panel scroll-panel" style="margin-bottom: 24px;">
-          <div class="panel__title">Harnesses</div>
+          <div class="panel__title">Keys</div>
           <div class="scroll-panel__body" onScroll={toggleScrollFade}>
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Harness</th>
+                  <th>Key</th>
+                  <th>Tags</th>
                   <th>Usage</th>
                   <th class="rel-col">
                     Total requests
@@ -1200,13 +1475,15 @@ const GlobalOverview: Component = () => {
               <tbody>
                 <For each={sortedAgents()}>
                   {(agent) => {
-                    const icon = platformIcon(agent.agent_platform, agent.agent_category);
+                    const icon = keyIcon(agent.agent_platform, agent.agent_category);
                     return (
                       <tr
                         style="cursor: pointer;"
-                        onClick={() =>
-                          navigate(`/harnesses/${encodeURIComponent(agent.agent_name)}`)
-                        }
+                        onClick={(event) => {
+                          // A tag chip in the row opens its tag page instead.
+                          if ((event.target as HTMLElement).closest('a')) return;
+                          navigate(`/keys/${encodeURIComponent(agent.agent_name)}`);
+                        }}
                       >
                         <td>
                           <div style="display: flex; align-items: center; gap: 8px;">
@@ -1225,16 +1502,20 @@ const GlobalOverview: Component = () => {
                             </span>
                           </div>
                         </td>
+                        <td class="workspace-table__tags">
+                          <TagChips tags={agent.tags} />
+                        </td>
                         <td>
                           {(() => {
                             const usage = () => harnessUsageFor(agent.agent_name);
                             return (
                               <div style="display: flex; align-items: center; gap: 8px;">
-                                <Show when={(usage()?.spark ?? []).length > 0}>
-                                  <span style="flex-shrink: 0;">
+                                {/* A fixed slot, so "0 tokens" lines up with the keys that have a sparkline */}
+                                <span style="flex-shrink: 0; width: 60px; height: 24px;">
+                                  <Show when={(usage()?.spark ?? []).length > 0}>
                                     <Sparkline data={usage()!.spark} width={60} height={24} />
-                                  </span>
-                                </Show>
+                                  </Show>
+                                </span>
                                 <span style="font-variant-numeric: tabular-nums;">
                                   {formatNumber(usage()?.total ?? 0)} tokens
                                 </span>
@@ -1247,12 +1528,14 @@ const GlobalOverview: Component = () => {
                             const rel = agentReliability()?.find(
                               (r) => r.agent_name === agent.agent_name,
                             );
-                            const link = `/messages?agent=${encodeURIComponent(agent.agent_name)}&range=${effectiveChartRange()}`;
+                            const link = `/messages?agent=${encodeURIComponent(agent.agent_name)}&range=${effectiveChartRange()}${tagFilterQuery(tagFilters())}`;
+                            // No request: a plain dash like the other columns, not a link to an empty list.
+                            if (!rel?.requests) return '—';
                             return (
                               <a
                                 class="count-link"
                                 href={link}
-                                title="View this harness's requests"
+                                title="View this key's requests"
                                 onClick={(e) => {
                                   e.preventDefault();
                                   e.stopPropagation();
@@ -1274,12 +1557,12 @@ const GlobalOverview: Component = () => {
                                   {(() => {
                                     // Recovered = successful requests holding a
                                     // recovery attempt (autofix or fallback).
-                                    const link = `/messages?agent=${encodeURIComponent(agent.agent_name)}&range=${effectiveChartRange()}&status=ok&trigger=autofix,fallback`;
+                                    const link = `/messages?agent=${encodeURIComponent(agent.agent_name)}&range=${effectiveChartRange()}&status=ok&trigger=autofix,fallback${tagFilterQuery(tagFilters())}`;
                                     return (
                                       <a
                                         class="count-link"
                                         href={link}
-                                        title="View this harness's recovered requests"
+                                        title="View this key's recovered requests"
                                         onClick={(e) => {
                                           e.preventDefault();
                                           e.stopPropagation();
@@ -1308,10 +1591,10 @@ const GlobalOverview: Component = () => {
                 <Show when={agentList().length === 0}>
                   <tr>
                     <td
-                      colspan="5"
+                      colspan="6"
                       style="text-align: center; color: hsl(var(--muted-foreground)); padding: 24px 0;"
                     >
-                      No harnesses yet
+                      No keys yet
                     </td>
                   </tr>
                 </Show>

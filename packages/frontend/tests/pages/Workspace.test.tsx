@@ -25,6 +25,17 @@ const mockGetAgents = vi.fn();
 const mockCreateAgent = vi.fn();
 const mockDeleteAgent = vi.fn();
 const mockGetGlobalProviders = vi.fn();
+// The Tags field has its own tests (TagEditor.test.tsx). Here a stub
+// reports a valid, empty state, like a new key with no tag.
+vi.mock('../../src/components/TagEditor.jsx', () => ({
+  default: (props: {
+    onChange: (s: { tags: Record<string, string>; valid: boolean }) => void;
+  }) => {
+    props.onChange({ tags: {}, valid: true });
+    return <div data-testid="tag-editor" />;
+  },
+}));
+
 vi.mock('../../src/services/api.js', () => ({
   getAgents: (...args: unknown[]) => mockGetAgents(...args),
   createAgent: (...args: unknown[]) => mockCreateAgent(...args),
@@ -121,14 +132,14 @@ vi.mock('../../src/components/AgentTypeSelect.jsx', () => ({
 const mockMarkAgentCreated = vi.fn();
 vi.mock('../../src/services/recent-agents.js', () => ({
   markAgentCreated: (...args: unknown[]) => mockMarkAgentCreated(...args),
-  markSetupPending: vi.fn(),
 }));
 
 const { MOCK_FREE_PLAN_REQUESTS_PER_MONTH } = vi.hoisted(() => ({
   MOCK_FREE_PLAN_REQUESTS_PER_MONTH: 10_000,
 }));
 
-vi.mock('manifest-shared', () => ({
+vi.mock('manifest-shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('manifest-shared')>()),
   AGENT_CATEGORIES: ['personal', 'app', 'coding'],
   FREE_PLAN_REQUESTS_PER_MONTH: MOCK_FREE_PLAN_REQUESTS_PER_MONTH,
   PLAN_LIMITS: {
@@ -194,14 +205,14 @@ describe('Workspace', () => {
     mockGetWorkspaceAutofixStatus.mockResolvedValue({ consented: true });
   });
 
-  it('renders My Harnesses heading', async () => {
+  it('renders Keys heading', async () => {
     render(() => <Workspace />);
-    expect(screen.getByText('My Harnesses')).toBeDefined();
+    expect(screen.getByText('Keys')).toBeDefined();
   });
 
-  it('renders Connect Harness button', () => {
+  it('renders New key button', () => {
     render(() => <Workspace />);
-    const buttons = screen.getAllByText('Connect Harness');
+    const buttons = screen.getAllByText('New key');
     expect(buttons.length).toBeGreaterThanOrEqual(1);
   });
 
@@ -224,7 +235,7 @@ describe('Workspace', () => {
     mockGetAgents.mockResolvedValue({ agents: [] });
     const { container } = render(() => <Workspace />);
     await vi.waitFor(() => {
-      expect(container.textContent).toContain('No harnesses yet');
+      expect(container.textContent).toContain('No keys yet');
     });
   });
 
@@ -234,9 +245,9 @@ describe('Workspace', () => {
     expect(container.querySelectorAll('.skeleton').length).toBeGreaterThan(0);
   });
 
-  it('opens create harness modal on Connect Harness click', () => {
+  it('opens create key modal on New key click', () => {
     const { container } = render(() => <Workspace />);
-    const btn = screen.getAllByText('Connect Harness')[0];
+    const btn = screen.getAllByText('New key')[0];
     fireEvent.click(btn);
     expect(container.querySelector('.modal-card__input')).not.toBeNull();
   });
@@ -244,7 +255,7 @@ describe('Workspace', () => {
   it('agents link to agent detail page', async () => {
     const { container } = render(() => <Workspace />);
     await vi.waitFor(() => {
-      const link = container.querySelector('a[href="/harnesses/demo-agent"]');
+      const link = container.querySelector('a[href="/keys/demo-agent"]');
       expect(link).not.toBeNull();
     });
   });
@@ -267,7 +278,7 @@ describe('Workspace', () => {
   it('creates agent when form submitted', async () => {
     mockCreateAgent.mockResolvedValue({ agent: { name: 'new-agent' }, apiKey: 'test-key' });
     const { container } = render(() => <Workspace />);
-    const btn = screen.getAllByText('Connect Harness')[0];
+    const btn = screen.getAllByText('New key')[0];
     fireEvent.click(btn);
     const input = container.querySelector('.modal-card__input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'new-agent' } });
@@ -283,7 +294,7 @@ describe('Workspace', () => {
 
   it('create button is disabled when name is empty', () => {
     const { container } = render(() => <Workspace />);
-    const btn = screen.getAllByText('Connect Harness')[0];
+    const btn = screen.getAllByText('New key')[0];
     fireEvent.click(btn);
     const createBtn = screen.getByText('Create') as HTMLButtonElement;
     expect(createBtn.disabled).toBe(true);
@@ -291,21 +302,21 @@ describe('Workspace', () => {
 
   it('shows modal dialog title', () => {
     const { container } = render(() => <Workspace />);
-    const btn = screen.getAllByText('Connect Harness')[0];
+    const btn = screen.getAllByText('New key')[0];
     fireEvent.click(btn);
-    expect(container.textContent).toContain('Name your harness to start tracking');
+    expect(container.textContent).toContain('Name your key to start tracking');
   });
 
   it('shows breadcrumb text', () => {
     const { container } = render(() => <Workspace />);
-    expect(container.textContent).toContain('View and manage all your connected harnesses');
+    expect(container.textContent).toContain('View and manage all your keys');
   });
 
   it('shows connect button in empty state', async () => {
     mockGetAgents.mockResolvedValue({ agents: [] });
     const { container } = render(() => <Workspace />);
     await vi.waitFor(() => {
-      expect(container.textContent).toContain('Connect your first harness');
+      expect(container.textContent).toContain('Create your first key');
     });
   });
 
@@ -317,7 +328,7 @@ describe('Workspace', () => {
       }),
     );
     const { container } = render(() => <Workspace />);
-    const btn = screen.getAllByText('Connect Harness')[0];
+    const btn = screen.getAllByText('New key')[0];
     fireEvent.click(btn);
     const input = container.querySelector('.modal-card__input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'new-agent' } });
@@ -339,7 +350,7 @@ describe('Workspace', () => {
       }),
     );
     const { container } = render(() => <Workspace />);
-    fireEvent.click(screen.getAllByText('Connect Harness')[0]);
+    fireEvent.click(screen.getAllByText('New key')[0]);
     const input = container.querySelector('.modal-card__input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'new-agent' } });
     fireEvent.click(screen.getByText('Create'));
@@ -352,7 +363,7 @@ describe('Workspace', () => {
   it('handles createAgent error gracefully', async () => {
     mockCreateAgent.mockRejectedValue(new Error('Failed to create'));
     const { container } = render(() => <Workspace />);
-    const btn = screen.getAllByText('Connect Harness')[0];
+    const btn = screen.getAllByText('New key')[0];
     fireEvent.click(btn);
     const input = container.querySelector('.modal-card__input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'new-agent' } });
@@ -364,7 +375,7 @@ describe('Workspace', () => {
 
   it('creates agent on Enter key press', async () => {
     const { container } = render(() => <Workspace />);
-    const btn = screen.getAllByText('Connect Harness')[0];
+    const btn = screen.getAllByText('New key')[0];
     fireEvent.click(btn);
     const input = container.querySelector('.modal-card__input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'enter-agent' } });
@@ -378,7 +389,7 @@ describe('Workspace', () => {
 
   it('closes modal and clears input on Escape key', () => {
     const { container } = render(() => <Workspace />);
-    const btn = screen.getAllByText('Connect Harness')[0];
+    const btn = screen.getAllByText('New key')[0];
     fireEvent.click(btn);
     const input = container.querySelector('.modal-card__input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'test' } });
@@ -389,7 +400,7 @@ describe('Workspace', () => {
 
   it('closes modal on overlay click', () => {
     const { container } = render(() => <Workspace />);
-    const btn = screen.getAllByText('Connect Harness')[0];
+    const btn = screen.getAllByText('New key')[0];
     fireEvent.click(btn);
     expect(container.querySelector('.modal-overlay')).not.toBeNull();
     const overlay = container.querySelector('.modal-overlay')!;
@@ -408,13 +419,13 @@ describe('Workspace', () => {
 
   it('shows AgentTypePicker in create modal', () => {
     const { container } = render(() => <Workspace />);
-    fireEvent.click(screen.getAllByText('Connect Harness')[0]);
+    fireEvent.click(screen.getAllByText('New key')[0]);
     expect(container.querySelector('[data-testid="agent-type-picker"]')).not.toBeNull();
   });
 
   it('sets first platform when category changes in create modal', () => {
     const { container } = render(() => <Workspace />);
-    fireEvent.click(screen.getAllByText('Connect Harness')[0]);
+    fireEvent.click(screen.getAllByText('New key')[0]);
     // First pick a platform
     fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
     // Then change category which should set platform to first of new category
@@ -426,7 +437,7 @@ describe('Workspace', () => {
   it('sends category and platform with createAgent', async () => {
     mockCreateAgent.mockResolvedValue({ agent: { name: 'typed-agent' }, apiKey: 'k' });
     const { container } = render(() => <Workspace />);
-    fireEvent.click(screen.getAllByText('Connect Harness')[0]);
+    fireEvent.click(screen.getAllByText('New key')[0]);
     const input = container.querySelector('.modal-card__input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'typed-agent' } });
     fireEvent.click(container.querySelector('[data-testid="pick-category"]')!);
@@ -445,7 +456,7 @@ describe('Workspace', () => {
     // Navigation happens after the async providers lookup, so wait for it.
     await vi.waitFor(() => {
       expect(mockNavigate).toHaveBeenCalledWith(
-        '/harnesses/typed-agent/routing',
+        '/keys/typed-agent',
         expect.objectContaining({ state: expect.objectContaining({ newApiKey: 'k' }) }),
       );
     });
@@ -453,7 +464,7 @@ describe('Workspace', () => {
 
   it('does not submit when name is empty', async () => {
     const { container } = render(() => <Workspace />);
-    fireEvent.click(screen.getAllByText('Connect Harness')[0]);
+    fireEvent.click(screen.getAllByText('New key')[0]);
     const input = container.querySelector('.modal-card__input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: '   ' } });
     fireEvent.click(screen.getByText('Create'));
@@ -514,10 +525,10 @@ describe('Workspace', () => {
     mockGetAgents.mockResolvedValue({ agents: [] });
     const { container } = render(() => <Workspace />);
     await vi.waitFor(() => {
-      expect(container.textContent).toContain('Connect your first harness');
+      expect(container.textContent).toContain('Create your first key');
     });
     const btn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Connect your first harness'),
+      b.textContent?.includes('Create your first key'),
     )!;
     fireEvent.click(btn);
     expect(container.querySelector('.modal-card__input')).not.toBeNull();
@@ -554,7 +565,7 @@ describe('Workspace', () => {
       }),
     );
     const { container } = render(() => <Workspace />);
-    fireEvent.click(screen.getAllByText('Connect Harness')[0]);
+    fireEvent.click(screen.getAllByText('New key')[0]);
     const input = container.querySelector('.modal-card__input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'test' } });
     fireEvent.click(screen.getByText('Create'));
@@ -668,7 +679,7 @@ describe('Workspace', () => {
       await clickKebab(container);
       fireEvent.click(screen.getByText('Delete'));
       const deleteBtn = Array.from(container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Delete harness',
+        (b) => b.textContent?.trim() === 'Delete key',
       ) as HTMLButtonElement;
       expect(deleteBtn.hasAttribute('disabled')).toBe(true);
       const input = container.querySelector('input[placeholder="demo-agent"]') as HTMLInputElement;
@@ -689,7 +700,7 @@ describe('Workspace', () => {
       const input = container.querySelector('input[placeholder="demo-agent"]') as HTMLInputElement;
       fireEvent.input(input, { target: { value: 'demo-agent' } });
       const deleteBtn = Array.from(container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Delete harness',
+        (b) => b.textContent?.trim() === 'Delete key',
       ) as HTMLButtonElement;
       fireEvent.click(deleteBtn);
       await vi.waitFor(() => {
@@ -706,7 +717,7 @@ describe('Workspace', () => {
       const input = container.querySelector('input[placeholder="demo-agent"]') as HTMLInputElement;
       fireEvent.input(input, { target: { value: 'demo-agent' } });
       const deleteBtn = Array.from(container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Delete harness',
+        (b) => b.textContent?.trim() === 'Delete key',
       ) as HTMLButtonElement;
       fireEvent.click(deleteBtn);
       await vi.waitFor(() => {
@@ -778,7 +789,7 @@ describe('Workspace — view toggle', () => {
     expect(container.querySelector('table.data-table')).toBeNull();
   });
 
-  it('switches to the table view with one row per harness and persists the choice', async () => {
+  it('switches to the table view with one row per key and persists the choice', async () => {
     const { container } = render(() => <Workspace />);
     await waitFor(() => expect(container.textContent).toContain('Demo Agent'));
     fireEvent.click(screen.getByLabelText('Table view'));
@@ -790,7 +801,7 @@ describe('Workspace — view toggle', () => {
     expect(row.textContent).toContain('42');
     expect(row.textContent).toContain('15000');
     expect(row.textContent).toContain('$5.50');
-    expect(row.querySelector('a[href="/harnesses/demo-agent"]')).not.toBeNull();
+    expect(row.querySelector('a[href="/keys/demo-agent"]')).not.toBeNull();
     // The platform icon carries the class the dark-mode invert rules target.
     expect(row.querySelector('img.workspace-table__icon')).not.toBeNull();
     expect(container.querySelector('.agents-grid')).toBeNull();
@@ -858,14 +869,15 @@ describe('Workspace — view toggle', () => {
     const { container } = render(() => <Workspace />);
     const table = container.querySelector('table.data-table');
     expect(table).not.toBeNull();
-    expect(table!.querySelector('thead')?.textContent).toContain('Harness');
-    // Skeleton rows mirror the loaded table: 6 cells including the actions column.
+    expect(table!.querySelector('thead')?.textContent).toContain('Key');
+    // Skeleton rows mirror the loaded table: 8 cells including the selection,
+    // Tags and actions columns.
     const firstRow = table!.querySelector('tbody tr')!;
-    expect(firstRow.querySelectorAll('td')).toHaveLength(6);
+    expect(firstRow.querySelectorAll('td')).toHaveLength(8);
     expect(firstRow.querySelector('.skeleton')).not.toBeNull();
     expect(container.querySelector('.agents-grid')).toBeNull();
     resolveAgents({ agents: [] });
-    await waitFor(() => expect(container.textContent).toContain('No harnesses yet'));
+    await waitFor(() => expect(container.textContent).toContain('No keys yet'));
   });
 
   it('renders em dashes for missing cost and last_active in the table view', async () => {
@@ -891,9 +903,10 @@ describe('Workspace — view toggle', () => {
       container.querySelectorAll('table.data-table tbody tr td'),
       (td) => td.textContent,
     );
-    // Cost and Last active both fall back to an em dash.
-    expect(cells[3]).toBe('—');
-    expect(cells[4]).toBe('—');
+    // Cost and Last active both fall back to an em dash (after the selection
+    // and Tags columns).
+    expect(cells[5]).toBe('—');
+    expect(cells[6]).toBe('—');
   });
 
   it('drives Duplicate and Delete from the table row action menu', async () => {

@@ -11,9 +11,14 @@ export interface LimitRuleData {
 interface Props {
   open: boolean;
   onClose: () => void;
-  onSave: (data: LimitRuleData) => Promise<void> | void;
+  /** Answers false when the save failed: the form then keeps what the user typed. */
+  onSave: (data: LimitRuleData) => Promise<boolean | void> | boolean | void;
   editData?: LimitRuleData | null;
   hasProvider?: boolean;
+  /** Period a new rule starts with: "day" for a key, "month" for a tag. */
+  defaultPeriod?: string;
+  /** Sentence under the title that says what the limit counts. */
+  description?: string;
 }
 
 const LimitRuleModal: Component<Props> = (props) => {
@@ -22,13 +27,14 @@ const LimitRuleModal: Component<Props> = (props) => {
   const [threshold, setThreshold] = createSignal<string>('');
   const [period, setPeriod] = createSignal<string>('day');
 
+  // "Alert" sends an email; "Block" sends it and refuses new requests.
   const actionValue = () => (blockEnabled() ? 'both' : 'notify');
 
   const reset = () => {
     setBlockEnabled(false);
     setMetricType('tokens');
     setThreshold('');
-    setPeriod('day');
+    setPeriod(props.defaultPeriod ?? 'day');
   };
 
   createEffect(() => {
@@ -51,13 +57,13 @@ const LimitRuleModal: Component<Props> = (props) => {
     if (isNaN(val) || val <= 0) return;
     setSaving(true);
     try {
-      await props.onSave({
+      const saved = await props.onSave({
         metric_type: metricType(),
         threshold: val,
         period: period(),
         action: actionValue(),
       });
-      reset();
+      if (saved !== false) reset();
     } finally {
       setSaving(false);
     }
@@ -95,7 +101,8 @@ const LimitRuleModal: Component<Props> = (props) => {
               {isEdit() ? 'Edit rule' : 'Create rule'}
             </h2>
             <p class="modal-card__desc">
-              You'll receive an email alert when usage exceeds the threshold.
+              {props.description ??
+                "You'll receive an email alert when usage exceeds the threshold."}
             </p>
 
             <label class="modal-card__field-label" for="limit-metric-select" style="margin-top: 0;">
@@ -146,17 +153,39 @@ const LimitRuleModal: Component<Props> = (props) => {
               </div>
             </div>
 
-            <div class="limit-block-toggle">
-              <span class="limit-block-toggle__label">Block requests when exceeded</span>
-              <label class="notification-toggle">
-                <input
-                  type="checkbox"
-                  checked={blockEnabled()}
-                  onChange={(e) => setBlockEnabled(e.currentTarget.checked)}
-                />
-                <span class="notification-toggle__slider" />
-              </label>
-            </div>
+            <fieldset class="limit-action">
+              <legend class="modal-card__field-label">When the limit is reached</legend>
+              <div class="limit-action__options">
+                <label
+                  class="limit-action__option"
+                  classList={{ 'limit-action__option--active': !blockEnabled() }}
+                >
+                  <input
+                    type="radio"
+                    name="limit-action"
+                    value="notify"
+                    checked={!blockEnabled()}
+                    onChange={() => setBlockEnabled(false)}
+                  />
+                  <span class="limit-action__title">Alert</span>
+                  <span class="limit-action__hint">Send an email, keep serving requests</span>
+                </label>
+                <label
+                  class="limit-action__option"
+                  classList={{ 'limit-action__option--active': blockEnabled() }}
+                >
+                  <input
+                    type="radio"
+                    name="limit-action"
+                    value="both"
+                    checked={blockEnabled()}
+                    onChange={() => setBlockEnabled(true)}
+                  />
+                  <span class="limit-action__title">Block</span>
+                  <span class="limit-action__hint">Send an email and block new requests</span>
+                </label>
+              </div>
+            </fieldset>
 
             <div class="modal-card__footer">
               <button

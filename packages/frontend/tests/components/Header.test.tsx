@@ -339,19 +339,19 @@ describe('Header - docs link', () => {
     container.querySelector('.header__docs-link')?.getAttribute('href');
 
   it('links agent routing pages to routing docs', () => {
-    mockPathname = '/harnesses/my-agent/routing';
+    mockPathname = '/keys/my-agent/routing';
     const { container } = render(() => <Header />);
     expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/llm-gateway/');
   });
 
   it('links the current Limits route to limits docs', () => {
-    mockPathname = '/harnesses/my-agent/guardrails';
+    mockPathname = '/keys/my-agent/guardrails';
     const { container } = render(() => <Header />);
     expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/observability/');
   });
 
   it('keeps the legacy Limits route mapped to limits docs', () => {
-    mockPathname = '/harnesses/my-agent/limits';
+    mockPathname = '/keys/my-agent/limits';
     const { container } = render(() => <Header />);
     expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/observability/');
   });
@@ -398,38 +398,38 @@ describe('Header - gear dropdown', () => {
   it('shows gear button when on an agent page', () => {
     mockAgentName = 'my-agent';
     render(() => <Header />);
-    expect(screen.getByLabelText('Harness actions')).toBeDefined();
+    expect(screen.getByLabelText('Key actions')).toBeDefined();
   });
 
   it('does not show gear button when not on an agent page', () => {
     mockAgentName = null;
     render(() => <Header />);
-    expect(screen.queryByLabelText('Harness actions')).toBeNull();
+    expect(screen.queryByLabelText('Key actions')).toBeNull();
   });
 
   it('opens dropdown with Settings and Duplicate items', async () => {
     mockAgentName = 'my-agent';
     render(() => <Header />);
-    await fireEvent.click(screen.getByLabelText('Harness actions'));
+    await fireEvent.click(screen.getByLabelText('Key actions'));
     expect(screen.getByText('Settings')).toBeDefined();
-    expect(screen.getByText('Duplicate harness')).toBeDefined();
+    expect(screen.getByText('Duplicate key')).toBeDefined();
   });
 
   it('Settings links to the agent settings page', async () => {
     mockAgentName = 'my-agent';
     const { container } = render(() => <Header />);
-    await fireEvent.click(screen.getByLabelText('Harness actions'));
-    const settingsLink = container.querySelector('a[href="/harnesses/my-agent/settings"]');
+    await fireEvent.click(screen.getByLabelText('Key actions'));
+    const settingsLink = container.querySelector('a[href="/keys/my-agent/settings"]');
     expect(settingsLink).not.toBeNull();
   });
 
   it('closes gear dropdown when clicking outside', async () => {
     mockAgentName = 'my-agent';
     render(() => <Header />);
-    await fireEvent.click(screen.getByLabelText('Harness actions'));
+    await fireEvent.click(screen.getByLabelText('Key actions'));
     expect(screen.getByText('Settings')).toBeDefined();
     await fireEvent.click(document.body);
-    expect(screen.queryByText('Duplicate harness')).toBeNull();
+    expect(screen.queryByText('Duplicate key')).toBeNull();
   });
 });
 
@@ -479,7 +479,7 @@ describe('Header - connection breadcrumb', () => {
     // label set → the secondary label text renders.
     expect(container.textContent).toContain('Default');
 
-    // The crumb reuses the harness breadcrumb classes so the phone breakpoint
+    // The crumb reuses the key breadcrumb classes so the phone breakpoint
     // can hide the parent link and truncate the name instead of wrapping it.
     expect(backLink!.classList.contains('header__breadcrumb-link')).toBe(true);
     const current = container.querySelector('.header__breadcrumb-current');

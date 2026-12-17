@@ -9,6 +9,7 @@ export {
   platformIcon,
   API_SURFACES,
   PLATFORM_API_SURFACES,
+  categoryForPlatform,
 } from './agent-type';
 export type { AgentCategory, AgentPlatform, ApiSurface } from './agent-type';
 export {
@@ -211,3 +212,31 @@ export {
   isReservedCustomProviderAlias,
   normalizeCustomProviderAlias,
 } from './custom-provider-alias';
+export {
+  TAG_NAME_PATTERN,
+  TAG_NAME_MAX_LENGTH,
+  TAG_VALUE_MAX_LENGTH,
+  MAX_TAGS_PER_KEY,
+  MAX_LISTED_TAG_VALUES,
+  SUGGESTED_TAG_NAMES,
+  RESERVED_TAG_NAMES,
+  TAG_FILTER_PARAM_PREFIX,
+  MAX_TAG_FILTERS,
+  MAX_TAG_FILTER_VALUES,
+  PLATFORM_FILTER_KEY,
+  PLATFORM_FILTER_PARAM,
+  PLATFORM_GROUP_BY,
+  tagFilterValues,
+  NO_TAG_SERIES_KEY,
+  TAG_SERIES_VALUE_PREFIX,
+  tagSeriesValue,
+  ANALYTICS_GROUP_BY_PATTERN,
+  validateTagFilters,
+  validateTagName,
+  validateTagValue,
+  validateTags,
+  trimTagValues,
+  trimTagFilters,
+  formatTag,
+} from './tags';
+export type { Tags, TagFilters } from './tags';

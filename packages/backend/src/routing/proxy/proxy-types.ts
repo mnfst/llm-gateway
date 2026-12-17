@@ -1,5 +1,5 @@
 import type { IncomingHttpHeaders } from 'http';
-import type { RequestParamDefaults } from 'manifest-shared';
+import type { Tags, RequestParamDefaults } from 'manifest-shared';
 import type { RecordingResponseBody } from './attempt-recording.types';
 import { ProviderEndpoint } from './provider-endpoints';
 import type { AttemptRecordingCapture } from './attempt-recording-capture';
@@ -159,6 +159,8 @@ export interface ProxyRequestOptions {
   /** Scoped routing-momentum key; absent when the caller omitted x-session-key. */
   sessionMomentumKey?: string;
   agentName?: string;
+  /** Tags of the request, copied from its key: the limits of each pair apply to it (C6). */
+  tags?: Tags;
   signal?: AbortSignal;
   specificityOverride?: string;
   callerAttribution?: CallerAttribution | null;

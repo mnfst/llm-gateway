@@ -19,6 +19,7 @@ const testCtx: IngestionContext = {
   agentId: 'agent-1',
   agentName: 'test-agent',
   userId: 'user-1',
+  tags: {},
 };
 
 function makeMeta(overrides: Partial<RoutingMeta> = {}): RoutingMeta {

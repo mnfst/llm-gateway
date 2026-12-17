@@ -18,8 +18,17 @@ import {
 import { McpOperator, MCP_WRITE_SCOPE } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { ok, result } from '../tool-result';
+import { connectionNameOf, isConnectionNamed } from './connection-name';
 
 const AUTH_TYPES = ['api_key', 'subscription', 'local'] as const;
+
+/**
+ * C16: a provider connection's name is `connection` in the MCP server, so it
+ * cannot be read as one of a key's tags. The former parameter `label` stays in
+ * the schema as an undescribed alias so existing clients keep working.
+ */
+const CONNECTION_DESCRIPTION = 'Name of the provider connection, for example Work.';
+const connectionParam = () => z.string().min(1).optional().describe(CONNECTION_DESCRIPTION);
 
 /**
  * Provider connection tools. Providers are tenant-global; an agent only decides
@@ -147,13 +156,15 @@ export function registerProviderTools(
         api_key: z.string().min(1).optional(),
         auth_type: z.enum(AUTH_TYPES).optional(),
         region: z.string().min(1).optional(),
+        connection: z.string().max(50).optional().describe(CONNECTION_DESCRIPTION),
         label: z.string().max(50).optional(),
         agent: z.string().min(1).describe('Agent that performs discovery.'),
       }),
     },
-    async ({ provider, api_key, auth_type, region, label, agent }) =>
+    async ({ provider, api_key, auth_type, region, connection, label, agent }) =>
       result(
         (async () => {
+          const connectionName = connectionNameOf(connection, label);
           const resolved = await deps.resolveAgent.resolve(operator.tenantId, agent, {
             allowPlayground: true,
           });
@@ -174,7 +185,7 @@ export function registerProviderTools(
             api_key,
             auth_type,
             region,
-            label,
+            connectionName,
             operator.userId,
           );
           let modelsDiscovered = true;
@@ -207,11 +218,12 @@ export function registerProviderTools(
       inputSchema: z.object({
         provider: z.string().min(1),
         auth_type: z.enum(AUTH_TYPES).optional(),
+        connection: connectionParam(),
         label: z.string().min(1).optional(),
         agent: z.string().min(1),
       }),
     },
-    async ({ provider, auth_type, label, agent }) =>
+    async ({ provider, auth_type, connection, label, agent }) =>
       result(
         (async () => {
           const resolved = await deps.resolveAgent.resolve(operator.tenantId, agent, {});
@@ -220,7 +232,7 @@ export function registerProviderTools(
             resolved.tenant_id,
             provider,
             auth_type,
-            label,
+            connectionNameOf(connection, label),
           );
           return { ok: true, notifications };
         })(),
@@ -336,32 +348,54 @@ export function registerProviderTools(
     'manifest_agent_provider_enable',
     {
       title: 'Enable a provider for an agent',
-      description: 'Grant one provider connection to a harness.',
+      description: 'Grant one provider connection to a key.',
       inputSchema: z.object({
         agent: z.string().min(1),
         provider: z.string().min(1),
         auth_type: z.enum(AUTH_TYPES).optional(),
+        connection: connectionParam(),
         label: z.string().min(1).optional(),
       }),
     },
-    async ({ agent, provider, auth_type, label }) =>
-      result(setAgentProviderEnabled(deps, operator, agent, provider, auth_type, label, true)),
+    async ({ agent, provider, auth_type, connection, label }) =>
+      result(
+        setAgentProviderEnabled(
+          deps,
+          operator,
+          agent,
+          provider,
+          auth_type,
+          { connection, alias: label },
+          true,
+        ),
+      ),
   );
 
   server.registerTool(
     'manifest_agent_provider_disable',
     {
       title: 'Disable a provider for an agent',
-      description: 'Revoke one provider connection from a harness.',
+      description: 'Revoke one provider connection from a key.',
       inputSchema: z.object({
         agent: z.string().min(1),
         provider: z.string().min(1),
         auth_type: z.enum(AUTH_TYPES).optional(),
+        connection: connectionParam(),
         label: z.string().min(1).optional(),
       }),
     },
-    async ({ agent, provider, auth_type, label }) =>
-      result(setAgentProviderEnabled(deps, operator, agent, provider, auth_type, label, false)),
+    async ({ agent, provider, auth_type, connection, label }) =>
+      result(
+        setAgentProviderEnabled(
+          deps,
+          operator,
+          agent,
+          provider,
+          auth_type,
+          { connection, alias: label },
+          false,
+        ),
+      ),
   );
 }
 
@@ -371,19 +405,20 @@ async function setAgentProviderEnabled(
   agentName: string,
   provider: string,
   authType: ('api_key' | 'subscription' | 'local') | undefined,
-  label: string | undefined,
+  named: { connection?: string; alias?: string },
   enabled: boolean,
 ): Promise<unknown> {
+  const connectionName = connectionNameOf(named.connection, named.alias);
   const agent = await deps.resolveAgent.resolve(operator.tenantId, agentName);
   const connections = await deps.providers.getProviders(agent.tenant_id);
   const connection = connections.find(
     (p) =>
       p.provider === provider &&
       (authType === undefined || p.auth_type === authType) &&
-      (label === undefined || p.label === label),
+      (connectionName === undefined || isConnectionNamed(p.label, connectionName)),
   );
   if (!connection) {
-    throw new Error(`No ${provider} connection matches the given auth type/label`);
+    throw new Error(`No ${provider} connection matches the given auth type/connection`);
   }
   if (enabled) {
     await deps.agentEnabledProviderRepo
@@ -399,7 +434,7 @@ async function setAgentProviderEnabled(
     const affected = await findAffectedRoutes(deps, agent.id, connection);
     if (affected.length > 0) {
       throw new Error(
-        "Can't disable provider while its models are assigned to this harness's routing. Update routing first.",
+        "Can't disable provider while its models are assigned to this key's routing. Update routing first.",
       );
     }
     await deps.agentEnabledProviderRepo.delete({

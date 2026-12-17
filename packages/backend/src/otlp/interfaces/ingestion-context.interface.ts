@@ -1,3 +1,5 @@
+import type { Tags } from 'manifest-shared';
+
 export interface IngestionContext {
   tenantId: string;
   agentId: string;
@@ -7,6 +9,12 @@ export interface IngestionContext {
    * only (e.g. requests.user_id) — never used for scoping or auth.
    */
   userId: string | null;
+  /**
+   * The key's tags, read from the agent row on every request (C15). A request
+   * carries exactly these: the recorder writes them on the request and its
+   * attempts, and tag limits are matched against them.
+   */
+  tags: Tags;
 }
 
 /**

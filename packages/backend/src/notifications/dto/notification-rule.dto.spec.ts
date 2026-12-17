@@ -102,9 +102,43 @@ describe('CreateNotificationRuleDto', () => {
     expect(periodError).toBeDefined();
     expect(periodError?.constraints).toHaveProperty('isIn');
   });
+
+  it.each(['agent_name', 'tag_name', 'tag_value'])('rejects %s sent as null', async (field) => {
+    const dto = plainToInstance(CreateNotificationRuleDto, {
+      tag_name: 'team',
+      tag_value: 'growth',
+      metric_type: 'cost',
+      threshold: 5,
+      period: 'day',
+      [field]: null,
+    });
+    const errors = await validate(dto);
+    const fieldError = errors.find((e) => e.property === field);
+    expect(fieldError?.constraints).toHaveProperty('isString');
+  });
+
+  it('accepts a tag target with agent_name left out', async () => {
+    const dto = plainToInstance(CreateNotificationRuleDto, {
+      tag_name: 'team',
+      tag_value: 'growth',
+      metric_type: 'cost',
+      threshold: 5,
+      period: 'day',
+    });
+    expect(await validate(dto)).toHaveLength(0);
+  });
 });
 
 describe('UpdateNotificationRuleDto', () => {
+  it.each(['metric_type', 'threshold', 'period', 'is_active', 'action'])(
+    'refuses %s sent as null, a NOT NULL column',
+    async (field) => {
+      const dto = plainToInstance(UpdateNotificationRuleDto, { [field]: null });
+      const errors = await validate(dto);
+      expect(errors.map((error) => error.property)).toEqual([field]);
+    },
+  );
+
   it('validates with only partial fields', async () => {
     const dto = plainToInstance(UpdateNotificationRuleDto, {
       threshold: 500,

@@ -573,7 +573,7 @@ describe('AgentEnabledProvidersController', () => {
       });
 
       await expect(controller.disable(ctx, 'my-agent', PROVIDER_ID)).rejects.toThrow(
-        /assigned to this harness/,
+        /assigned to this key/,
       );
 
       expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
@@ -639,7 +639,7 @@ describe('AgentEnabledProvidersController', () => {
       });
 
       await expect(controller.disable(ctx, 'my-agent', PROVIDER_ID)).rejects.toThrow(
-        /assigned to this harness/,
+        /assigned to this key/,
       );
 
       expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
@@ -728,7 +728,7 @@ describe('AgentEnabledProvidersController', () => {
       });
 
       await expect(controller.disable(ctx, 'my-agent', PROVIDER_ID)).rejects.toThrow(
-        /assigned to this harness/,
+        /assigned to this key/,
       );
 
       expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
@@ -796,7 +796,7 @@ describe('AgentEnabledProvidersController', () => {
       });
 
       await expect(controller.disable(ctx, 'my-agent', PROVIDER_ID)).rejects.toThrow(
-        /assigned to this harness/,
+        /assigned to this key/,
       );
 
       expect(enabledProviderRepo.delete).not.toHaveBeenCalled();

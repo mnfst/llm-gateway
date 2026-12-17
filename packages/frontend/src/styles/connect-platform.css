@@ -1,0 +1,72 @@
+/* ── Connect a platform (Spec 01, S7) ───────────────────── */
+.connect-platform {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+  padding: var(--gap-lg);
+  margin-bottom: var(--gap-lg);
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+.connect-platform__title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.connect-platform__desc {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+}
+
+.connect-platform__values {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+}
+
+.connect-platform__value .settings-card__key-row {
+  margin-top: 4px;
+}
+
+.connect-platform__value-tag {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: hsl(var(--foreground));
+}
+
+.connect-platform__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+
+.connect-platform__select .custom-select__trigger {
+  min-width: 180px;
+}
+
+/* In Settings: the title sits above the card like every other section, and the
+   card keeps the settings card padding */
+.connect-platform--settings {
+  padding: var(--gap-md) var(--gap-lg);
+}
+
+.connect-platform__switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-sm);
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+}
+
+.connect-platform__steps {
+  min-width: 0;
+}

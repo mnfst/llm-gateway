@@ -2,9 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AgentMessage } from '../../entities/agent-message.entity';
-import { rangeToInterval, rangeToPreviousInterval } from '../../common/utils/range.util';
+import { rangeCutoff, rangePreviousCutoff } from '../../common/utils/range.util';
 import { computeTrend, sqlCountMessages } from './query-helpers';
-import { computeCutoff, sqlSanitizeCost } from '../../common/utils/postgres-sql';
+import { sqlSanitizeCost } from '../../common/utils/postgres-sql';
 
 interface AgentScope {
   tenantId: string;
@@ -39,10 +39,8 @@ export class AgentAnalyticsService {
   ) {}
 
   async getUsage(range: string, scope: AgentScope): Promise<AgentUsageResult> {
-    const interval = rangeToInterval(range);
-    const prevInterval = rangeToPreviousInterval(range);
-    const cutoff = computeCutoff(interval);
-    const prevCutoff = computeCutoff(prevInterval);
+    const cutoff = rangeCutoff(range);
+    const prevCutoff = rangePreviousCutoff(range);
 
     const [currentRows, prevRows] = await Promise.all([
       this.turnRepo
@@ -89,10 +87,8 @@ export class AgentAnalyticsService {
   }
 
   async getCosts(range: string, scope: AgentScope): Promise<AgentCostsResult> {
-    const interval = rangeToInterval(range);
-    const prevInterval = rangeToPreviousInterval(range);
-    const cutoff = computeCutoff(interval);
-    const prevCutoff = computeCutoff(prevInterval);
+    const cutoff = rangeCutoff(range);
+    const prevCutoff = rangePreviousCutoff(range);
     // Treat negative costs (failed pricing lookups) as NULL so this agent-key
     // endpoint stays consistent with the dashboard's session-auth cost path.
     const safeCost = sqlSanitizeCost('at.cost_usd');

@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import { trimTagFilters, validateTagFilters } from 'manifest-shared';
 import {
   MESSAGE_ORIGIN_FILTER_VALUES,
   MESSAGE_STATUS_FILTER_VALUES,
@@ -8,6 +9,7 @@ import { RANGE_VALUES } from '../../common/utils/range.util';
 import { McpOperator } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { result } from '../tool-result';
+import { TAG_FILTERS_SCHEMA } from './agents.tools';
 
 /**
  * Request ledger readout. Mirrors the API's opaque-cursor pagination: one page
@@ -22,7 +24,10 @@ export function registerRequestTools(
     'manifest_requests_get',
     {
       title: 'Get requests',
-      description: 'List recent Manifest requests (provider attempts) with cursor pagination.',
+      description:
+        'List recent Manifest requests (provider attempts) with cursor pagination. ' +
+        'tags keeps the requests that carry every given tag name; a list of values matches any of ' +
+        'them, for example {"project":["website","docs"],"team":"growth"}.',
       inputSchema: z.object({
         agent: z.string().min(1).max(100).optional(),
         range: z.enum(RANGE_VALUES).optional(),
@@ -31,12 +36,18 @@ export function registerRequestTools(
         origin: z.enum(MESSAGE_ORIGIN_FILTER_VALUES).optional(),
         limit: z.number().int().min(1).max(200).optional(),
         cursor: z.string().min(1).max(500).optional(),
+        tags: TAG_FILTERS_SCHEMA.optional(),
       }),
       annotations: { readOnlyHint: true },
     },
-    async ({ agent, range, status, provider, origin, limit, cursor }) =>
+    async ({ agent, range, status, provider, origin, limit, cursor, tags }) =>
       result(
         (async () => {
+          // Same rule as the REST filter: a bad name or value says what is wrong,
+          // checked before trimming, so an edge control character is refused.
+          const tagError = tags ? validateTagFilters(tags) : null;
+          if (tagError) throw new Error(tagError);
+          const tagFilters = tags ? trimTagFilters(tags) : undefined;
           const page = (await deps.messages.getMessages({
             tenantId: operator.tenantId,
             agent_name: agent,
@@ -46,6 +57,7 @@ export function registerRequestTools(
             origin,
             limit: Math.min(limit ?? 50, 200),
             cursor,
+            tagFilters,
             // The handler discards filter metadata; do not build it.
             include_filter_options: false,
           })) as {

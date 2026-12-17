@@ -7,7 +7,6 @@ import {
   createSignal,
   For,
   on,
-  onCleanup,
   Show,
   type Component,
 } from 'solid-js';
@@ -18,11 +17,9 @@ import Pagination from '../components/Pagination.jsx';
 import Select from '../components/Select.jsx';
 import MultiSelect, { type MultiSelectOption } from '../components/MultiSelect.jsx';
 import { getProviders as getProviderConnections } from '../services/api/providers.js';
-import SetupModal from '../components/SetupModal.jsx';
 import { DETAILED_COLUMNS, type MessageRow } from '../components/message-table-types.js';
 import { AutofixIcon, FallbackIcon } from '../components/message-table-cells.jsx';
 import { agentDisplayName } from '../services/agent-display-name.js';
-import { agentPlatform, agentCategory } from '../services/agent-platform-store.js';
 import {
   getAgents,
   getSpecificityAssignments,
@@ -36,8 +33,19 @@ import { usePlanRangeLock } from '../services/plan-range-lock.js';
 import { getModelDisplayName, preloadModelDisplayNames } from '../services/model-display.js';
 import { PROVIDERS, SPECIFICITY_STAGES } from '../services/providers.js';
 import { providerIcon } from '../components/ProviderIcon.jsx';
-import { platformIcon } from 'manifest-shared';
-import { ALL_TIERS, TIER_LABELS_ALL } from 'manifest-shared';
+import { keyIcon } from '../services/key-icon.js';
+import { type TagFilters } from 'manifest-shared';
+import { builtInTierOptions } from '../services/tier-filter-options.js';
+import TagFilter, { type TagFilterOption } from '../components/TagFilter.jsx';
+import { platformsOfKeys } from '../services/tag-filter-model.js';
+import {
+  tagFilterParams,
+  tagFilterSearchPatch,
+  clearTagFiltersPatch,
+  readTagFilterState,
+} from '../services/tag-filters.js';
+import { createTagFilterGuard } from '../services/tag-filter-guard.js';
+import TagFilterProblem from '../components/TagFilterProblem.jsx';
 import { analyticsPing, messagePing } from '../services/sse.js';
 import '../styles/overview.css';
 import '../styles/routing.css';
@@ -56,7 +64,7 @@ interface MessagesData {
 
 interface HeaderTierFilterOption {
   name: string;
-  /** Every custom-tier id this option covers — same name on several harnesses. */
+  /** Every custom-tier id this option covers — same name on several keys. */
   ids: string[];
 }
 
@@ -66,6 +74,10 @@ interface MessageFilterOptionsData {
   header_tiers?: HeaderTierFilterOption[];
   /** Every model this tenant has used in range — the Model filter's options. */
   models?: string[];
+  /** Tag names and values seen in range — the Tags filter's options. */
+  tags?: TagFilterOption[];
+  /** Routing tiers the requests in range carry — the Tier filter's built-in options. */
+  tiers?: string[];
 }
 
 interface AgentFilterOption {
@@ -139,15 +151,28 @@ const MessageLog: Component = () => {
   const navigate = useNavigate();
 
   preloadModelDisplayNames();
+  // Tag filters live in the URL as tag.<name>=<value> (repeated for several
+  // values of one name), like the other filters.
+  // An invalid URL filter makes no call and shows the validator's sentence (LEAD-D15).
+  const tagFilterState = createMemo(() => readTagFilterState({ ...searchParams }));
+  const tagFilters = (): TagFilters => tagFilterState().tagFilters;
+  const clearTagFilters = () =>
+    setSearchParams(clearTagFiltersPatch({ ...searchParams }), { replace: true });
+  const setTagFilters = (next: TagFilters) =>
+    setSearchParams(tagFilterSearchPatch(tagFilters(), next), { replace: true });
+
   const columns = () => {
     const base = DETAILED_COLUMNS;
-    if (params.agentName) return base;
-    // Global Messages spans every harness, so show which harness each row belongs to.
     const at = base.indexOf('model');
-    return [...base.slice(0, at), 'agent' as const, ...base.slice(at)];
+    // A key's Requests tab shows one key, so no Key column; the tags stay, since
+    // a request keeps the tags its key carried when it was sent.
+    if (params.agentName) return [...base.slice(0, at), 'tags' as const, ...base.slice(at)];
+    // Global Messages spans every key, so show which key each row belongs to,
+    // and the tags the request carried right after it.
+    return [...base.slice(0, at), 'agent' as const, 'tags' as const, ...base.slice(at)];
   };
   // Seed from ?agent= (set by AgentMessagesRedirect) so "View more" on a
-  // harness overview lands pre-filtered; only meaningful in global mode —
+  // key overview lands pre-filtered; only meaningful in global mode —
   // when the route itself carries an agent, that param scopes the query.
   const [agentFilter, setAgentFilter] = createSignal(
     !params.agentName && typeof searchParams.agent === 'string' ? searchParams.agent : '',
@@ -155,7 +180,9 @@ const MessageLog: Component = () => {
   createEffect(
     on(
       () => searchParams.agent,
-      (agent) => setAgentFilter(typeof agent === 'string' ? agent : ''),
+      // A key's Requests tab is that key's, whatever ?agent= says (e.g. after
+      // browser Back onto a URL that still carries one).
+      (agent) => setAgentFilter(!params.agentName && typeof agent === 'string' ? agent : ''),
       { defer: true },
     ),
   );
@@ -171,6 +198,13 @@ const MessageLog: Component = () => {
     },
   );
   const agentList = createMemo(() => (agentListRaw() ?? []).map((a) => a.agent_name).sort());
+  // A ?agent= that names no live key (deleted or renamed since the link was
+  // made). Known only once the key list has loaded.
+  const unknownAgentFilter = createMemo(() => {
+    const name = agentFilter();
+    if (!name || params.agentName || agentListRaw.state !== 'ready') return '';
+    return agentList().includes(name) ? '' : name;
+  });
   const agentPlatformMap = createMemo(() => {
     const map = new Map<string, { platform: string | null; category: string | null }>();
     for (const a of agentListRaw() ?? []) {
@@ -182,10 +216,11 @@ const MessageLog: Component = () => {
     return map;
   });
   const agentFilterOptions = createMemo(() => [
-    { label: 'All harnesses', value: '' },
+    { label: 'All keys', value: '' },
+    ...(unknownAgentFilter() ? [{ label: unknownAgentFilter(), value: unknownAgentFilter() }] : []),
     ...(agentList() ?? []).map((a) => {
       const info = agentPlatformMap().get(a);
-      const iconPath = info?.platform ? platformIcon(info.platform, info.category) : null;
+      const iconPath = keyIcon(info?.platform, info?.category);
       return {
         label: a,
         value: a,
@@ -306,7 +341,6 @@ const MessageLog: Component = () => {
   const [statusFilterValue, setStatusFilterValue] = createSignal<MessageStatusFilterValue>(
     normalizeStatusFilter(searchParams.status),
   );
-  const [setupOpen, setSetupOpen] = createSignal(false);
   const [setupCompleted] = createSignal(
     !!localStorage.getItem(`setup_completed_${params.agentName}`),
   );
@@ -316,9 +350,15 @@ const MessageLog: Component = () => {
     (name) => getRoutingStatus(decodeURIComponent(name)),
   );
 
-  const tierMetadataAgentName = createMemo(
-    () => agentFilter() || (params.agentName ? decodeURIComponent(params.agentName) : ''),
-  );
+  // Routing data exists only for live keys: in the global log, wait for the
+  // key list and skip a filter that names no live key, so a link to a deleted
+  // key's requests does not request its routing config.
+  const tierMetadataAgentName = createMemo(() => {
+    if (params.agentName) return decodeURIComponent(params.agentName);
+    const name = agentFilter();
+    if (!name || agentListRaw.state !== 'ready' || unknownAgentFilter()) return '';
+    return name;
+  });
 
   const [specificityAssignments] = createResource(
     () => ({ agentName: tierMetadataAgentName() }),
@@ -378,6 +418,9 @@ const MessageLog: Component = () => {
         originFilter,
         statusFilterValue,
         rangeFilter,
+        tagFilters,
+        // The router reuses this page for another key's Requests tab.
+        () => params.agentName,
       ],
       () => pager.resetPage(),
       {
@@ -387,7 +430,7 @@ const MessageLog: Component = () => {
   );
 
   const messageFilters = () => {
-    const q: Record<string, string> = {};
+    const q: Record<string, string | string[]> = { ...tagFilterParams(tagFilters()) };
     const connections = connectionsFilter();
     if (connections.length) q.connections = connections.join(',');
     const triggerParam = triggerChoiceToParam(triggerFilter());
@@ -412,38 +455,46 @@ const MessageLog: Component = () => {
     if (range) q.range = range;
     const origin = originFilter();
     if (origin) q.origin = origin;
-    const agentName = agentFilter() || params.agentName;
+    const agentName = params.agentName || agentFilter();
     if (agentName) q.agent_name = agentName;
     return q;
   };
 
+  const guard = createTagFilterGuard(
+    () => tagFilterState().error,
+    () => JSON.stringify(messageFilters()),
+  );
   const [data, { refetch }] = createResource(
-    () => ({
-      filters: messageFilters(),
-      _ping: messagePing(),
-      cursor: pager.currentCursor(),
-      limit: pager.pageSize,
-    }),
-    (p) => {
-      const q = { ...p.filters };
-      if (p.cursor) q.cursor = p.cursor;
-      q.limit = String(p.limit);
-      // Live message events refresh only the bounded page. Exact totals have
-      // their own slower resource below, so ingest cannot put COUNT(*) back on
-      // the 500ms feed path.
-      q.include_total = 'false';
-      q.include_filter_options = 'false';
-      return getMessages(q) as Promise<MessagesData>;
-    },
+    ...guard.args(
+      () => ({
+        filters: messageFilters(),
+        _ping: messagePing(),
+        cursor: pager.currentCursor(),
+        limit: pager.pageSize,
+      }),
+      (p: { filters: Record<string, string | string[]>; cursor?: string; limit: number }) => {
+        const q = { ...p.filters };
+        if (p.cursor) q.cursor = p.cursor;
+        q.limit = String(p.limit);
+        // Live message events refresh only the bounded page. Exact totals have
+        // their own slower resource below, so ingest cannot put COUNT(*) back on
+        // the 500ms feed path.
+        q.include_total = 'false';
+        q.include_filter_options = 'false';
+        return getMessages(q) as Promise<MessagesData>;
+      },
+    ),
   );
 
   const countQueryKey = () => JSON.stringify(messageFilters());
   const [messageCount] = createResource(
-    () => ({ key: countQueryKey(), _ping: analyticsPing() }),
-    async (source) => ({
-      key: source.key,
-      data: (await getMessageCount(JSON.parse(source.key))) as MessagesData,
-    }),
+    ...guard.args(
+      () => ({ key: countQueryKey(), _ping: analyticsPing() }),
+      async (source: { key: string }) => ({
+        key: source.key,
+        data: (await getMessageCount(JSON.parse(source.key))) as MessagesData,
+      }),
+    ),
   );
 
   // The resource retains its previous value during refetches. Show the table
@@ -462,17 +513,20 @@ const MessageLog: Component = () => {
   const messageQueryChanging = () => data.loading && loadedMessageQueryKey() !== messageQueryKey();
 
   const [messageFilterOptions] = createResource(
-    () => ({
-      agentName: agentFilter() || params.agentName,
-      range: effectiveRange(),
-      _ping: analyticsPing(),
-    }),
-    (p) => {
-      const q: Record<string, string> = {};
-      if (p.agentName) q.agent_name = p.agentName;
-      if (p.range) q.range = p.range;
-      return getMessageFilterOptions(q) as Promise<MessageFilterOptionsData>;
-    },
+    ...guard.args(
+      () => ({
+        agentName: params.agentName || agentFilter(),
+        range: effectiveRange(),
+        tagFilters: tagFilters(),
+        _ping: analyticsPing(),
+      }),
+      (p) => {
+        const q: Record<string, string> = {};
+        if (p.agentName) q.agent_name = p.agentName;
+        if (p.range) q.range = p.range;
+        return getMessageFilterOptions(q, p.tagFilters) as Promise<MessageFilterOptionsData>;
+      },
+    ),
   );
 
   // Models the tenant has actually used in range, labelled the way the Model
@@ -506,7 +560,8 @@ const MessageLog: Component = () => {
     tierFilter() !== '' ||
     originFilter() !== '' ||
     statusFilterValue() !== '' ||
-    rangeFilter() !== '';
+    rangeFilter() !== '' ||
+    Object.keys(tagFilters()).length > 0;
 
   const exactTotal = () => {
     const count = messageCount();
@@ -533,6 +588,9 @@ const MessageLog: Component = () => {
 
   const clearFilters = () => {
     setAgentFilter('');
+    // ?agent= seeds the key filter; drop it too, or the URL keeps naming a key
+    // the log no longer filters on (and a reload would bring the filter back).
+    if (searchParams.agent !== undefined) setSearchParams({ agent: undefined }, { replace: true });
     setConnectionsFilter([]);
     setTriggerFilterValue('');
     setAttemptStatusFilter('');
@@ -541,6 +599,7 @@ const MessageLog: Component = () => {
     setOriginFilter('');
     setStatusFilter('');
     setRangeFilter('');
+    setTagFilters({});
   };
 
   const activeSpecificityCategories = createMemo(
@@ -552,20 +611,24 @@ const MessageLog: Component = () => {
       ),
   );
 
-  const tierOptions = createMemo(() => [
-    { label: 'All tiers', value: '' },
-    ...ALL_TIERS.map((t) => ({ label: TIER_LABELS_ALL[t], value: t })),
-    ...SPECIFICITY_STAGES.filter((stage) => activeSpecificityCategories().has(stage.id)).map(
-      (stage) => ({
-        label: stage.label,
-        value: `${SPECIFICITY_FILTER_PREFIX}${stage.id}`,
-      }),
-    ),
-    ...(messageFilterOptions()?.header_tiers ?? []).map((tier) => ({
-      label: tier.name,
-      value: `${HEADER_TIER_FILTER_PREFIX}${tier.ids.join(',')}`,
-    })),
-  ]);
+  const tierOptions = createMemo(() => {
+    const builtIn = builtInTierOptions(messageFilterOptions()?.tiers, tierFilter());
+    return [
+      { label: 'All tiers', value: '' },
+      ...builtIn.current,
+      ...SPECIFICITY_STAGES.filter((stage) => activeSpecificityCategories().has(stage.id)).map(
+        (stage) => ({
+          label: stage.label,
+          value: `${SPECIFICITY_FILTER_PREFIX}${stage.id}`,
+        }),
+      ),
+      ...(messageFilterOptions()?.header_tiers ?? []).map((tier) => ({
+        label: tier.name,
+        value: `${HEADER_TIER_FILTER_PREFIX}${tier.ids.join(',')}`,
+      })),
+      ...builtIn.retired,
+    ];
+  });
 
   /** Resolve provider ID to display name */
   const providerDisplayName = (id: string): string => {
@@ -739,12 +802,15 @@ const MessageLog: Component = () => {
         content={
           params.agentName
             ? `Browse all requests handled for ${agentDisplayName() ?? decodeURIComponent(params.agentName)}. Filter by provider, status, or cost.`
-            : 'Browse all requests across all harnesses. Filter by provider, status, or cost.'
+            : 'Browse all requests across all keys. Filter by provider, status, or cost.'
         }
       />
       <div class="page-header page-header--wrap">
         <div class="page-header__intro">
-          <h1>Requests</h1>
+          {/* On a key's Requests tab the tab already names the page */}
+          <Show when={!params.agentName}>
+            <h1>Requests</h1>
+          </Show>
           <span class="breadcrumb">
             Full log of requests from your app. Provider calls appear as attempts.
           </span>
@@ -797,6 +863,12 @@ const MessageLog: Component = () => {
               label="Origin filter"
             />
             <Select value={tierFilter()} onChange={setTierFilter} options={tierOptions()} />
+            <TagFilter
+              options={messageFilterOptions()?.tags ?? []}
+              platforms={platformsOfKeys(agentListRaw())}
+              tagFilters={tagFilters()}
+              onChange={setTagFilters}
+            />
             <Select
               value={rangeFilter()}
               onChange={setRangeFilter}
@@ -805,78 +877,89 @@ const MessageLog: Component = () => {
             />
           </Show>
           <Show when={showEmptyState() && !!params.agentName && !setupCompleted()}>
-            <button class="btn btn--primary btn--sm" onClick={() => setSetupOpen(true)}>
-              Set up harness
-            </button>
+            <A
+              href={`/keys/${encodeURIComponent(decodeURIComponent(params.agentName!))}`}
+              class="btn btn--primary btn--sm"
+            >
+              Connect a platform
+            </A>
           </Show>
         </div>
       </div>
 
       <Show
-        when={(data() !== undefined || !data.loading) && !messageQueryChanging()}
+        when={
+          guard.problem() === null &&
+          (data() !== undefined || !data.loading) &&
+          !messageQueryChanging()
+        }
         fallback={
-          <div class="panel">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
-              <div class="skeleton skeleton--text" style="width: 80px; height: 16px;" />
-              <div class="skeleton skeleton--text" style="width: 60px; height: 14px;" />
+          guard.problem() === null ? (
+            <div class="panel">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--gap-lg);">
+                <div class="skeleton skeleton--text" style="width: 80px; height: 16px;" />
+                <div class="skeleton skeleton--text" style="width: 60px; height: 14px;" />
+              </div>
+              <div class="data-table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Request</th>
+                      <th>Cost</th>
+                      <th>Total Tokens</th>
+                      <th>Input</th>
+                      <th>Output</th>
+                      <th>Model</th>
+                      <th>Cache</th>
+                      <th>Latency</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <For each={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}>
+                      {() => (
+                        <tr>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 90px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 55px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 40px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 40px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 35px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 35px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 110px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 90px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 35px;" />
+                          </td>
+                          <td>
+                            <div class="skeleton skeleton--text" style="width: 50px;" />
+                          </td>
+                        </tr>
+                      )}
+                    </For>
+                  </tbody>
+                </table>
+              </div>
             </div>
-            <div class="data-table-scroll">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Request</th>
-                    <th>Cost</th>
-                    <th>Total Tokens</th>
-                    <th>Input</th>
-                    <th>Output</th>
-                    <th>Model</th>
-                    <th>Cache</th>
-                    <th>Latency</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For each={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}>
-                    {() => (
-                      <tr>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 90px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 55px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 40px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 40px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 35px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 35px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 110px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 90px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 35px;" />
-                        </td>
-                        <td>
-                          <div class="skeleton skeleton--text" style="width: 50px;" />
-                        </td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
-            </div>
-          </div>
+          ) : (
+            <TagFilterProblem message={guard.problem()!} onClear={clearTagFilters} />
+          )
         }
       >
         <Show when={!data.error} fallback={<ErrorState error={data.error} onRetry={refetch} />}>
@@ -890,29 +973,25 @@ const MessageLog: Component = () => {
                     when={params.agentName}
                     fallback={
                       <>
-                        <p>
-                          Create a harness and send a request. Every caller request shows up here.
-                        </p>
+                        <p>Create a key and send a request. Every caller request shows up here.</p>
                         <A
-                          href="/harnesses"
+                          href="/keys"
                           class="btn btn--primary btn--sm"
                           style="margin-top: var(--gap-md);"
                         >
-                          Go to Harnesses
+                          Go to Keys
                         </A>
                       </>
                     }
                   >
-                    <p>
-                      Set up your harness and send a request. Every caller request shows up here.
-                    </p>
-                    <button
+                    <p>Set up your key and send a request. Every caller request shows up here.</p>
+                    <A
+                      href={`/keys/${encodeURIComponent(decodeURIComponent(params.agentName!))}`}
                       class="btn btn--primary btn--sm"
                       style="margin-top: var(--gap-md);"
-                      onClick={() => setSetupOpen(true)}
                     >
-                      Set up harness
-                    </button>
+                      Connect a platform
+                    </A>
                   </Show>
                   <div class="empty-state__img-wrapper">
                     <img
@@ -932,7 +1011,7 @@ const MessageLog: Component = () => {
                   class="btn btn--primary btn--sm"
                   style="margin-top: var(--gap-md);"
                   onClick={() =>
-                    navigate(`/harnesses/${encodeURIComponent(params.agentName)}/routing`, {
+                    navigate(`/keys/${encodeURIComponent(params.agentName)}/routing`, {
                       state: { openProviders: true },
                     })
                   }
@@ -961,10 +1040,22 @@ const MessageLog: Component = () => {
                 </span>
               </div>
               <div class="model-filter__empty">
-                <p class="model-filter__empty-title">No requests match your filters</p>
-                <p class="model-filter__empty-hint">
-                  Try adjusting your provider, status, or cost filters to see more results.
-                </p>
+                <Show
+                  when={unknownAgentFilter()}
+                  fallback={
+                    <>
+                      <p class="model-filter__empty-title">No requests match your filters</p>
+                      <p class="model-filter__empty-hint">
+                        Try adjusting your provider, status, or cost filters to see more results.
+                      </p>
+                    </>
+                  }
+                >
+                  <p class="model-filter__empty-title">No key named {unknownAgentFilter()}</p>
+                  <p class="model-filter__empty-hint">
+                    This key was renamed or deleted. Clear the filters to see every request.
+                  </p>
+                </Show>
                 <button class="btn btn--outline btn--sm" onClick={clearFilters} type="button">
                   Clear filters
                 </button>
@@ -1016,15 +1107,6 @@ const MessageLog: Component = () => {
         </Show>
       </Show>
 
-      <Show when={!!params.agentName}>
-        <SetupModal
-          open={setupOpen()}
-          agentName={decodeURIComponent(params.agentName)}
-          agentPlatform={agentPlatform()}
-          agentCategory={agentCategory()}
-          onClose={() => setSetupOpen(false)}
-        />
-      </Show>
       <RequestDrawer
         messageId={selectedMessageId()}
         onClose={closeDrawer}

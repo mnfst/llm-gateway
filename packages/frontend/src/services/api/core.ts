@@ -25,13 +25,18 @@ export interface FetchJsonOptions {
 
 export async function fetchJson<T>(
   path: string,
-  params?: Record<string, string | undefined>,
+  params?: Record<string, string | readonly string[] | undefined>,
   options?: FetchJsonOptions,
 ): Promise<T> {
   const url = new URL(`${BASE_URL}${path}`, window.location.origin);
   if (params) {
     for (const [key, value] of Object.entries(params)) {
-      if (value) url.searchParams.set(key, value);
+      if (typeof value === 'string') {
+        if (value) url.searchParams.set(key, value);
+      } else if (value) {
+        // A list repeats the key: `tag.project=a&tag.project=b`.
+        for (const item of value) url.searchParams.append(key, item);
+      }
     }
   }
   const key = url.toString();
@@ -70,9 +75,42 @@ async function doFetchJson<T>(url: string, loginRedirect = true): Promise<T> {
   }
   if (!res.ok) {
     const body = await res.text().catch(() => '');
-    throw new Error(body || `API error: ${res.status} ${res.statusText}`);
+    throw new ApiError(res.status, body || `API error: ${res.status} ${res.statusText}`);
   }
   return res.json() as Promise<T>;
+}
+
+/**
+ * A failed GET. `message` keeps the raw body, as before; `detail` is the
+ * sentence the API put in its JSON `message` (several joined), or the body.
+ */
+export class ApiError extends Error {
+  readonly detail: string;
+
+  constructor(
+    readonly status: number,
+    body: string,
+  ) {
+    super(body);
+    this.name = 'ApiError';
+    this.detail = errorDetail(body);
+  }
+}
+
+function errorDetail(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { message?: unknown };
+    if (typeof parsed.message === 'string') return parsed.message;
+    if (Array.isArray(parsed.message)) return parsed.message.join(' ');
+  } catch {
+    // not JSON: the body is the message
+  }
+  return body;
+}
+
+/** The API's sentence when `error` is a 400 answer, otherwise null. */
+export function badRequestMessage(error: unknown): string | null {
+  return error instanceof ApiError && error.status === 400 ? error.detail : null;
 }
 
 export async function parseErrorMessage(res: Response): Promise<string> {
@@ -96,10 +134,20 @@ export { mutationPing };
 // HTTP errors already displayed to the user by fetchMutate.
 export class ReportedMutationError extends Error {}
 
-export async function fetchMutate<T = void>(path: string, options: RequestInit): Promise<T> {
+/**
+ * A mutation. A failure shows its message as an error toast, unless `silent`
+ * is set for a call the user did not start (a background call): it then
+ * rejects with the message only, for the caller to show where it fits.
+ */
+export async function fetchMutate<T = void>(
+  path: string,
+  options: RequestInit,
+  { silent = false }: { silent?: boolean } = {},
+): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, { credentials: 'include', ...options });
   if (!res.ok) {
     const message = await parseErrorMessage(res);
+    if (silent) throw new Error(message);
     toast.error(message);
     throw new ReportedMutationError(message);
   }

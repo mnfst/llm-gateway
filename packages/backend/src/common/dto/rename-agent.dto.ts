@@ -7,7 +7,8 @@ import {
   IsOptional,
   IsIn,
 } from 'class-validator';
-import { AGENT_CATEGORIES, AGENT_PLATFORMS } from 'manifest-shared';
+import { AGENT_CATEGORIES, AGENT_PLATFORMS, type Tags } from 'manifest-shared';
+import { IsTags, IsOptionalNotNull } from '../validators/tags.validator';
 
 export class RenameAgentDto {
   @IsOptional()
@@ -29,4 +30,9 @@ export class RenameAgentDto {
   @IsString()
   @IsIn([...AGENT_PLATFORMS])
   agent_platform?: string;
+
+  /** Replaces the key's whole tag map. */
+  @IsOptionalNotNull()
+  @IsTags()
+  tags?: Tags;
 }

@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 import type { Response as ExpressResponse } from 'express';
-import type { AuthType, PlaygroundStreamEvent } from 'manifest-shared';
+import type { AuthType, Tags, PlaygroundStreamEvent } from 'manifest-shared';
 import { AgentMessage } from '../entities/agent-message.entity';
 import { CustomProvider } from '../entities/custom-provider.entity';
 import { ProviderClient } from '../routing/proxy/provider-client';
@@ -39,6 +39,9 @@ import { buildForwardBody, derivePromptForHistory } from './playground-payload';
 import { consumeProviderStream } from './playground-stream';
 import type { RunPlaygroundDto } from './dto/run-playground.dto';
 import { ManifestRequest } from '../entities/request.entity';
+
+/** The Playground agent fields a run records under. */
+type PlaygroundAgentRef = { id: string; tenant_id: string; name: string; tags?: Tags };
 
 @Injectable()
 export class PlaygroundService {
@@ -98,8 +101,8 @@ export class PlaygroundService {
    * *after* the stream opens are delivered as a terminal `error` event.
    */
   async runStream(ctx: TenantContext, dto: RunPlaygroundDto, res: ExpressResponse): Promise<void> {
-    let agent: { id: string; tenant_id: string; name: string };
-    let resolvedAgent: { id: string; tenant_id: string; name: string } | null = null;
+    let agent: PlaygroundAgentRef;
+    let resolvedAgent: PlaygroundAgentRef | null = null;
     let authType: AuthType;
     let apiKey: string;
     let rawApiKey: string;
@@ -460,7 +463,7 @@ export class PlaygroundService {
 
   private errorColumn(
     createdByUserId: string | null,
-    agent: { id: string; tenant_id: string; name: string },
+    agent: PlaygroundAgentRef,
     dto: RunPlaygroundDto,
     authType: AuthType,
     headers: Record<string, string>,
@@ -486,7 +489,7 @@ export class PlaygroundService {
 
   private async recordSuccess(
     createdByUserId: string | null,
-    agent: { id: string; tenant_id: string; name: string },
+    agent: PlaygroundAgentRef,
     dto: RunPlaygroundDto,
     authType: AuthType,
     metrics: {
@@ -515,6 +518,8 @@ export class PlaygroundService {
           tenant_id: agent.tenant_id,
           agent_id: agent.id,
           agent_name: agent.name,
+          // The Playground key's own tags, as every request copies its key's.
+          tags: agent.tags ?? {},
           // Informational attribution only — never used for scoping.
           user_id: createdByUserId,
           timestamp,
@@ -537,6 +542,7 @@ export class PlaygroundService {
           agent_id: agent.id,
           user_id: createdByUserId,
           agent_name: agent.name,
+          tags: agent.tags ?? {},
           trace_id: null,
           session_key: null,
           session_id: null,
@@ -571,7 +577,7 @@ export class PlaygroundService {
 
   private async recordError(
     createdByUserId: string | null,
-    agent: { id: string; tenant_id: string; name: string },
+    agent: PlaygroundAgentRef,
     dto: RunPlaygroundDto,
     authType: AuthType,
     status: number,
@@ -593,6 +599,7 @@ export class PlaygroundService {
           tenant_id: agent.tenant_id,
           agent_id: agent.id,
           agent_name: agent.name,
+          tags: agent.tags ?? {},
           // Informational attribution only — never used for scoping.
           user_id: createdByUserId,
           timestamp,
@@ -615,6 +622,7 @@ export class PlaygroundService {
           agent_id: agent.id,
           user_id: createdByUserId,
           agent_name: agent.name,
+          tags: agent.tags ?? {},
           trace_id: null,
           session_key: null,
           session_id: null,
@@ -649,7 +657,7 @@ export class PlaygroundService {
 
   private async recordRequestRejection(
     createdByUserId: string | null,
-    agent: { id: string; tenant_id: string; name: string },
+    agent: PlaygroundAgentRef,
     dto: RunPlaygroundDto,
     status: number,
     errorBody: string,
@@ -665,6 +673,7 @@ export class PlaygroundService {
         agent_id: agent.id,
         user_id: createdByUserId,
         agent_name: agent.name,
+        tags: agent.tags ?? {},
         trace_id: null,
         session_key: null,
         session_id: null,

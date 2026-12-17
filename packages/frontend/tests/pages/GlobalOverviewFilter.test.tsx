@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
+import { Show } from 'solid-js';
+import { createMutable } from 'solid-js/store';
 
 /**
- * Targeted coverage for GlobalOverview's harness/provider multi-select
+ * Targeted coverage for GlobalOverview's key/provider multi-select
  * `onUnselectAll` callback. The real `FilterSelect` only renders a "Select all"
  * button, so `onUnselectAll` is unreachable through its DOM — we stub
  * FilterSelect to expose the callback as a button and assert the page clears the
@@ -19,7 +21,16 @@ const apiMocks = vi.hoisted(() => ({
   getOverviewAgentUsage: vi.fn(),
   getOverviewProviderUsage: vi.fn(),
   getBillingStatus: vi.fn(),
+  getTags: vi.fn(),
+  getAutofixStats: vi.fn(),
+  getAutofixTimeseries: vi.fn(),
+  getPerAgentReliability: vi.fn(),
+  getPerProviderReliability: vi.fn(),
+  getPerModelReliability: vi.fn(),
+  setSearchParams: vi.fn(),
   navigate: vi.fn(),
+  ensureDefaultKey: vi.fn(),
+  refreshAgents: vi.fn(),
 }));
 
 const sseMocks = vi.hoisted(() => ({
@@ -49,7 +60,7 @@ vi.mock('@solidjs/router', () => ({
     </a>
   ),
   useNavigate: () => apiMocks.navigate,
-  useSearchParams: () => [mockSearchParams],
+  useSearchParams: () => [mockSearchParams, apiMocks.setSearchParams],
 }));
 
 vi.mock('../../src/services/api.js', async () => {
@@ -58,6 +69,7 @@ vi.mock('../../src/services/api.js', async () => {
   );
   return {
     getAgents: (...args: unknown[]) => apiMocks.getAgents(...args),
+    ensureDefaultKey: (...args: unknown[]) => apiMocks.ensureDefaultKey(...args),
     getGlobalProviders: (...args: unknown[]) => apiMocks.getGlobalProviders(...args),
     getGlobalProviderUsage: (...args: unknown[]) => apiMocks.getGlobalProviderUsage(...args),
     getRecentRequests: (...args: unknown[]) => apiMocks.getRecentRequests(...args),
@@ -80,18 +92,19 @@ vi.mock('../../src/services/api/analytics.js', () => ({
   CONNECTION_SUCCESS_RATE_TOOLTIP:
     'Successful attempts over all attempts for this connection, on the filtered period.',
   CONNECTION_HARNESS_SUCCESS_RATE_TOOLTIP:
-    'Successful attempts over all attempts for this harness on this connection.',
-  HARNESS_SUCCESS_RATE_TOOLTIP: 'Successful requests over all requests for this harness.',
+    'Successful attempts over all attempts for this key on this connection.',
+  HARNESS_SUCCESS_RATE_TOOLTIP: 'Successful requests over all requests for this key.',
   HARNESS_TOTAL_REQUESTS_TOOLTIP:
-    'Logical requests from this harness, one per call, whatever the number of attempts.',
+    'Logical requests from this key, one per call, whatever the number of attempts.',
   attemptSuccessRate: (row: { attempts: number; succeeded?: number }) =>
     !row.attempts || row.succeeded == null ? null : row.succeeded / row.attempts,
   selfHealedCount: (row: { autofixed: number; fallback_saves?: number }) =>
     row.autofixed + (row.fallback_saves ?? 0),
   successRate: (row: { requests: number; succeeded?: number }) =>
     !row.requests || row.succeeded == null ? null : row.succeeded / row.requests,
-  getPerAgentReliability: () =>
-    Promise.resolve([
+  getPerAgentReliability: (...args: unknown[]) => {
+    apiMocks.getPerAgentReliability(...args);
+    return Promise.resolve([
       {
         agent_name: 'demo-agent',
         requests: 18,
@@ -100,7 +113,8 @@ vi.mock('../../src/services/api/analytics.js', () => ({
         fallback_saves: 1,
         succeeded: 17,
       },
-    ]),
+    ]);
+  },
   getOverview: (...args: unknown[]) => apiMocks.getOverview(...args),
   getModelUsage: (...args: unknown[]) => apiMocks.getModelUsage(...args),
   getOverviewAgentUsage: (...args: unknown[]) => apiMocks.getOverviewAgentUsage(...args),
@@ -113,11 +127,20 @@ vi.mock('../../src/services/api/analytics.js', () => ({
   getAttemptTimeseries: () => Promise.resolve({ range: '7d', by: 'metric', keys: [], buckets: [] }),
   getWorkspaceAutofixStatus: () =>
     Promise.resolve({ any_enabled: false, enabled_agents: [], consented: true }),
-  getAutofixStats: () => Promise.resolve(null),
-  getAutofixTimeseries: () =>
-    Promise.resolve({ range: '7d', by: 'disposition', keys: [], buckets: [] }),
-  getPerProviderReliability: () =>
-    Promise.resolve([
+  getAutofixStats: (...args: unknown[]) =>
+    Promise.resolve(apiMocks.getAutofixStats(...args) ?? null),
+  getAutofixTimeseries: (...args: unknown[]) =>
+    Promise.resolve(
+      apiMocks.getAutofixTimeseries(...args) ?? {
+        range: '7d',
+        by: 'disposition',
+        keys: [],
+        buckets: [],
+      },
+    ),
+  getPerProviderReliability: (...args: unknown[]) => {
+    apiMocks.getPerProviderReliability(...args);
+    return Promise.resolve([
       {
         provider: 'openai',
         auth_type: 'api_key',
@@ -125,9 +148,17 @@ vi.mock('../../src/services/api/analytics.js', () => ({
         attempts: 10,
         succeeded: 7,
       },
-    ]),
-  getPerModelReliability: () => Promise.resolve([]),
+    ]);
+  },
+  getPerModelReliability: (...args: unknown[]) => {
+    apiMocks.getPerModelReliability(...args);
+    return Promise.resolve([]);
+  },
   getErrorBreakdown: () => Promise.resolve({ by_class: {}, by_origin: {}, auto_fixed: 0 }),
+}));
+
+vi.mock('../../src/services/api/tags.js', () => ({
+  getTags: (...args: unknown[]) => apiMocks.getTags(...args),
 }));
 
 vi.mock('../../src/services/api/billing.js', () => ({
@@ -154,6 +185,12 @@ vi.mock('../../src/components/ProviderIcon.jsx', () => ({
   providerIcon: (provider: string) =>
     provider.startsWith('custom:') ? null : <span data-provider-icon={provider} />,
   customProviderLogo: () => null,
+}));
+
+// UnifiedChartCard loads the reliability chart lazily; the real one pulls in
+// uPlot, which calls matchMedia (absent in jsdom) when it loads.
+vi.mock('../../src/components/ReliabilityChart.jsx', () => ({
+  default: () => <div data-testid="reliability-chart" />,
 }));
 
 vi.mock('../../src/components/MultiAgentTokenChart.jsx', () => ({
@@ -192,14 +229,23 @@ vi.mock('../../src/components/Select.jsx', () => ({
 vi.mock('../../src/components/FilterSelect.jsx', () => ({
   default: (props: {
     items: string[];
+    noun: string;
     onUnselectAll: () => void;
     onSelectAll: () => void;
     onToggle: (item: string) => void;
+    selected: Set<string>;
+    colorMap: Record<string, string>;
   }) => {
     filterSelectProps = props;
     return (
       <div data-testid="filter-select">
         <span data-testid="filter-item-count">{props.items.length}</span>
+        <span data-testid="filter-noun">{props.noun}</span>
+        <span data-testid="filter-selected">{[...props.selected].join(',')}</span>
+        <span data-testid="filter-colors">{Object.keys(props.colorMap).length}</span>
+        <button data-testid="filter-toggle-first" onClick={() => props.onToggle(props.items[0]!)}>
+          Toggle first
+        </button>
         <button data-testid="filter-unselect-all" onClick={() => props.onUnselectAll()}>
           Unselect all
         </button>
@@ -212,7 +258,11 @@ vi.mock('../../src/components/FilterSelect.jsx', () => ({
 }));
 
 vi.mock('../../src/components/AddAgentModal.jsx', () => ({
-  default: () => null,
+  default: (props: { open: boolean }) => (
+    <Show when={props.open}>
+      <div data-testid="add-agent-modal" />
+    </Show>
+  ),
 }));
 
 vi.mock('../../src/components/AuthBadge.jsx', () => ({
@@ -240,7 +290,13 @@ vi.mock('../../src/services/sse.js', async () => {
     setMessagePing(0);
     setRoutingPing(0);
   };
-  return { agentPing, analyticsPing, messagePing, routingPing };
+  return {
+    agentPing,
+    analyticsPing,
+    messagePing,
+    routingPing,
+    refreshAgents: (...args: unknown[]) => apiMocks.refreshAgents(...args),
+  };
 });
 
 vi.mock('../../src/services/scroll-fade.js', () => ({
@@ -263,7 +319,8 @@ vi.mock('../../src/services/routing-utils.js', () => ({
   stripCustomPrefix: (m: string) => m.replace(/^custom:[^/]+\//, ''),
 }));
 
-vi.mock('manifest-shared', () => ({
+vi.mock('manifest-shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('manifest-shared')>()),
   platformIcon: () => 'robot',
 }));
 
@@ -273,6 +330,7 @@ vi.mock('../../src/services/setup-status.js', () => ({
 }));
 
 import GlobalOverview from '../../src/pages/GlobalOverview';
+import { ApiError } from '../../src/services/api/core';
 
 const overviewResponse = {
   summary: {
@@ -351,6 +409,7 @@ beforeEach(() => {
   sseMocks.reset?.();
 
   apiMocks.getAgents.mockResolvedValue(agentsResponse);
+  apiMocks.ensureDefaultKey.mockResolvedValue({ agent: null });
   apiMocks.getGlobalProviders.mockResolvedValue(providersResponse);
   apiMocks.getGlobalProviderUsage.mockResolvedValue({ providers: [] });
   apiMocks.getOverview.mockResolvedValue(overviewResponse);
@@ -358,6 +417,7 @@ beforeEach(() => {
   apiMocks.getRecentRequests.mockResolvedValue({ items: [] });
   apiMocks.getOverviewAgentUsage.mockResolvedValue(providerUsageTimeseries);
   apiMocks.getOverviewProviderUsage.mockResolvedValue(providerUsageTimeseries);
+  apiMocks.getTags.mockResolvedValue([]);
   apiMocks.getBillingStatus.mockResolvedValue({
     enabled: false,
     plan: 'free',
@@ -396,6 +456,72 @@ describe('GlobalOverview filter onUnselectAll', () => {
     expect(apiMocks.getRecentRequests).toHaveBeenCalledTimes(1);
   });
 
+  it('toggles, unselects and selects every series, persisting the choice', async () => {
+    const { container, getByTestId } = render(() => <GlobalOverview />);
+    // The stored grouping is "provider", so the Requests tab shows status and the
+    // usage tabs the providers; open the Tokens tab.
+    await waitFor(() => expect(container.querySelector('.chart-card')).not.toBeNull());
+    const stats = container.querySelectorAll('.chart-card__stat--clickable');
+    fireEvent.click(stats[stats.length - 1]!);
+    await waitFor(() =>
+      expect(getByTestId('filter-selected').textContent).toBe('anthropic,openai'),
+    );
+    expect(getByTestId('filter-colors').textContent).toBe('2');
+    const stored = () =>
+      JSON.parse(
+        sessionStorage.getItem(sessionStorage.key(sessionStorage.length - 1)!) ?? 'null',
+      ) as string[] | null;
+
+    fireEvent.click(getByTestId('filter-toggle-first'));
+    await waitFor(() => expect(getByTestId('filter-selected').textContent).toBe('openai'));
+    expect(stored()).toEqual(['openai']);
+    fireEvent.click(getByTestId('filter-toggle-first'));
+    await waitFor(() =>
+      expect(getByTestId('filter-selected').textContent).toBe('anthropic,openai'),
+    );
+    expect(stored()).toEqual(['openai', 'anthropic']);
+    fireEvent.click(getByTestId('filter-unselect-all'));
+    expect(stored()).toEqual([]);
+    // An empty selection falls back to every series, so the chart never goes blank.
+    await waitFor(() =>
+      expect(getByTestId('filter-selected').textContent).toBe('anthropic,openai'),
+    );
+    fireEvent.click(getByTestId('filter-select-all'));
+    expect(stored()).toEqual(['anthropic', 'openai']);
+  });
+
+  it('charts only the healed and fallback series on the Recovered requests tab', async () => {
+    apiMocks.getAutofixTimeseries.mockReturnValue({
+      range: '7d',
+      by: 'disposition',
+      keys: ['success', 'healed', 'failed', 'fallback'],
+      buckets: [
+        { bucket: '2026-06-04T10:00:00Z', counts: [5, 2, 1, 3] },
+        { bucket: '2026-06-04T11:00:00Z', counts: [4, 1] },
+      ],
+    });
+    const { container } = render(() => <GlobalOverview />);
+    await waitFor(() => expect(container.querySelector('.chart-card')).not.toBeNull());
+    fireEvent.click(container.querySelectorAll('.chart-card__stat--clickable')[1]!);
+    await waitFor(() =>
+      expect(container.querySelector('.chart-card__stat--active')?.textContent).toContain(
+        'Recovered requests',
+      ),
+    );
+  });
+
+  it('groups the Requests tab by request status when nothing is stored', async () => {
+    localStorage.removeItem('manifest_global_group');
+    const { container } = render(() => <GlobalOverview />);
+    await waitFor(() =>
+      expect(
+        [...container.querySelectorAll('button')].find(
+          (b) => b.textContent?.trim() === 'By request status',
+        )?.className,
+      ).toContain('chart-card__filter-btn--active'),
+    );
+  });
+
   it('shows the skeleton on a range change but not on a background ping refetch', async () => {
     const { container, queryByTestId } = render(() => <GlobalOverview />);
 
@@ -419,12 +545,23 @@ describe('GlobalOverview filter onUnselectAll', () => {
     await waitFor(() => expect(queryByTestId('global-overview-skeleton')).not.toBeNull());
   });
 
+  it('shows the skeleton on a tag-filter change, not the unfiltered numbers', async () => {
+    mockSearchParams = createMutable<Record<string, string | undefined>>({});
+    const { container, queryByTestId } = render(() => <GlobalOverview />);
+    await waitFor(() => expect(container.querySelector('.chart-card')).not.toBeNull());
+    expect(queryByTestId('global-overview-skeleton')).toBeNull();
+
+    apiMocks.getOverview.mockReturnValue(new Promise(() => {}));
+    mockSearchParams['tag.project'] = 'website';
+    await waitFor(() => expect(queryByTestId('global-overview-skeleton')).not.toBeNull());
+  });
+
   it('loads Recent Requests and Model usage without waiting on the overview', async () => {
     apiMocks.getOverview.mockReturnValue(new Promise(() => {}));
     render(() => <GlobalOverview />);
 
-    await waitFor(() => expect(apiMocks.getRecentRequests).toHaveBeenCalledWith('7d'));
-    expect(apiMocks.getModelUsage).toHaveBeenCalledWith('7d');
+    await waitFor(() => expect(apiMocks.getRecentRequests).toHaveBeenCalledWith('7d', {}));
+    expect(apiMocks.getModelUsage).toHaveBeenCalledWith('7d', undefined, {});
   });
 
   it('refetches Recent Requests on a message ping only', async () => {
@@ -457,7 +594,19 @@ describe('GlobalOverview filter onUnselectAll', () => {
     expect(queryAllByTestId('panel-rows-skeleton')).toHaveLength(0);
   });
 
-  it('links the harness total-requests count to the agent-scoped Requests log', async () => {
+  it('names the series filter after keys when the Requests tab groups by key', async () => {
+    const { container, findByTestId } = render(() => <GlobalOverview />);
+    await waitFor(() => expect(container.querySelector('.chart-card')).not.toBeNull());
+
+    const byKey = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'By key',
+    ) as HTMLButtonElement;
+    fireEvent.click(byKey);
+
+    expect((await findByTestId('filter-noun')).textContent).toBe('keys');
+  });
+
+  it('links the key total-requests count to the agent-scoped Requests log', async () => {
     const { container } = render(() => <GlobalOverview />);
     await waitFor(() => {
       const link = [...container.querySelectorAll('a')].find(
@@ -517,5 +666,456 @@ describe('GlobalOverview filter onUnselectAll', () => {
     } finally {
       replaceState.mockRestore();
     }
+  });
+});
+
+const tagSummaries = [
+  {
+    name: 'project',
+    value_count: 2,
+    values: [
+      { value: 'website', key_count: 0, last_seen_at: '2026-06-04T10:00:00Z' },
+      { value: 'mobile-app', key_count: 0, last_seen_at: '2026-06-04T10:00:00Z' },
+    ],
+  },
+  {
+    name: 'team',
+    value_count: 1,
+    values: [{ value: 'growth', key_count: 1, last_seen_at: null }],
+  },
+];
+
+// Tag-value series arrive prefixed with "v:", so a value named like the
+// bucket column ("hour") or like the no-tag key ("__none__") keeps its own series.
+const teamTimeseries = {
+  agents: ['__none__', 'v:__none__', 'v:growth', 'v:hour'],
+  timeseries: [
+    { hour: '2026-06-04 10:00:00', __none__: 4, 'v:growth': 14, 'v:hour': 2, 'v:__none__': 1 },
+  ],
+};
+const teamUsageTimeseries = {
+  tokenUsage: teamTimeseries,
+  messageUsage: teamTimeseries,
+  costUsage: teamTimeseries,
+};
+
+const buttonByText = (container: HTMLElement, text: string) =>
+  [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as
+    HTMLButtonElement | undefined;
+
+describe('GlobalOverview tags', () => {
+  it('sends the tag filters of the URL with every request-data call', async () => {
+    mockSearchParams = { 'tag.project': 'website', range: undefined };
+    const filters = { project: 'website' };
+    const { container } = render(() => <GlobalOverview />);
+
+    await waitFor(() =>
+      expect(apiMocks.getOverview).toHaveBeenCalledWith('7d', undefined, true, filters),
+    );
+    await waitFor(() => expect(apiMocks.getRecentRequests).toHaveBeenCalledWith('7d', filters));
+    expect(apiMocks.getModelUsage).toHaveBeenCalledWith('7d', undefined, filters);
+    expect(apiMocks.getOverviewAgentUsage).toHaveBeenCalledWith('7d', filters);
+    expect(apiMocks.getOverviewProviderUsage).toHaveBeenCalledWith('7d', filters);
+    expect(apiMocks.getAutofixStats).toHaveBeenCalledWith('7d', undefined, filters);
+    expect(apiMocks.getAutofixTimeseries).toHaveBeenCalledWith(
+      '7d',
+      'disposition',
+      undefined,
+      false,
+      filters,
+    );
+    expect(apiMocks.getPerAgentReliability).toHaveBeenCalledWith('7d', filters);
+    expect(apiMocks.getPerProviderReliability).toHaveBeenCalledWith('7d', undefined, filters);
+    expect(apiMocks.getPerModelReliability).toHaveBeenCalledWith('7d', undefined, filters);
+    // The provider connections table keeps its own unfiltered usage (S4-D2).
+    expect(apiMocks.getGlobalProviderUsage).toHaveBeenCalledWith();
+    await waitFor(() => expect(container.textContent).toContain('project: website'));
+  });
+
+  it('clears the tag filters from the tags panel', async () => {
+    mockSearchParams = { 'tag.project': 'website' };
+    const { findByRole, getByRole } = render(() => <GlobalOverview />);
+
+    fireEvent.click(await findByRole('button', { name: /Filter by tags/ }));
+    fireEvent.click(getByRole('button', { name: 'Clear all' }));
+    expect(apiMocks.setSearchParams).toHaveBeenCalledWith({ 'tag.project': undefined });
+  });
+
+  it('picks several values of one name and writes them as a repeated param', async () => {
+    apiMocks.getTags.mockResolvedValue(tagSummaries);
+    mockSearchParams = { 'tag.project': 'website' };
+    const { findByRole, getByRole } = render(() => <GlobalOverview />);
+
+    fireEvent.click(await findByRole('button', { name: /Filter by tags/ }));
+    fireEvent.click(await findByRole('option', { name: 'mobile-app' }));
+    expect(apiMocks.setSearchParams).toHaveBeenCalledWith({
+      'tag.project': ['website', 'mobile-app'],
+    });
+    expect(getByRole('option', { name: 'Any project' })).toBeTruthy();
+  });
+
+  it('offers a group-by per tag name and fetches the usage grouped by that name', async () => {
+    localStorage.setItem('manifest_global_group', 'status');
+    apiMocks.getTags.mockResolvedValue(tagSummaries);
+    apiMocks.getOverviewAgentUsage.mockImplementation(
+      (_range: string, _f: unknown, group?: string) =>
+        Promise.resolve(group === 'tag.team' ? teamUsageTimeseries : providerUsageTimeseries),
+    );
+    const { container, findByTestId } = render(() => <GlobalOverview />);
+
+    await waitFor(() => expect(buttonByText(container, 'By team')).toBeDefined());
+    expect(buttonByText(container, 'By request status')).toBeDefined();
+    expect(buttonByText(container, 'By key')).toBeDefined();
+    expect(buttonByText(container, 'By project')).toBeDefined();
+
+    fireEvent.click(buttonByText(container, 'By team')!);
+    expect(localStorage.getItem('manifest_global_group')).toBe('tag:team');
+    await waitFor(() =>
+      expect(apiMocks.getOverviewAgentUsage).toHaveBeenCalledWith('7d', {}, 'tag.team'),
+    );
+    expect((await findByTestId('filter-noun')).textContent).toBe('values');
+    await waitFor(() =>
+      expect(filterSelectProps?.items).toEqual(['"hour"', '__none__', 'growth', 'no tag']),
+    );
+    expect(buttonByText(container, 'By team')!.className).toContain(
+      'chart-card__filter-btn--active',
+    );
+  });
+
+  it('offers the tag group-by on the Tokens and Cost tabs next to provider and key', async () => {
+    localStorage.setItem('manifest_global_group', 'tag:team');
+    apiMocks.getTags.mockResolvedValue(tagSummaries);
+    const { container } = render(() => <GlobalOverview />);
+
+    await waitFor(() => expect(container.querySelector('.chart-card')).not.toBeNull());
+    const stats = container.querySelectorAll('.chart-card__stat--clickable');
+    fireEvent.click(stats[stats.length - 1]!);
+    await waitFor(() => expect(buttonByText(container, 'By provider')).toBeDefined());
+    expect(buttonByText(container, 'By team')!.className).toContain(
+      'chart-card__filter-btn--active',
+    );
+    expect(apiMocks.getOverviewAgentUsage).toHaveBeenCalledWith('7d', {}, 'tag.team');
+  });
+
+  it('falls back to By key when the stored tag name is no longer used', async () => {
+    localStorage.setItem('manifest_global_group', 'tag:gone');
+    apiMocks.getTags.mockResolvedValue(tagSummaries);
+    const { container } = render(() => <GlobalOverview />);
+
+    await waitFor(() =>
+      expect(buttonByText(container, 'By key')?.className).toContain(
+        'chart-card__filter-btn--active',
+      ),
+    );
+    await waitFor(() => expect(apiMocks.getOverviewAgentUsage).toHaveBeenLastCalledWith('7d', {}));
+  });
+
+  it('falls back to By key when the tag list fails to load', async () => {
+    localStorage.setItem('manifest_global_group', 'tag:team');
+    apiMocks.getTags.mockRejectedValue(new Error('boom'));
+    const { container } = render(() => <GlobalOverview />);
+
+    await waitFor(() =>
+      expect(buttonByText(container, 'By key')?.className).toContain(
+        'chart-card__filter-btn--active',
+      ),
+    );
+    expect(buttonByText(container, 'By team')).toBeUndefined();
+  });
+
+  it('treats a tag list that is not an array as no tags', async () => {
+    localStorage.setItem('manifest_global_group', 'tag:team');
+    apiMocks.getTags.mockResolvedValue({ unexpected: true });
+    const { container } = render(() => <GlobalOverview />);
+
+    await waitFor(() =>
+      expect(buttonByText(container, 'By key')?.className).toContain(
+        'chart-card__filter-btn--active',
+      ),
+    );
+  });
+
+  it('shows each key tags in the keys table', async () => {
+    apiMocks.getAgents.mockResolvedValue({
+      agents: [{ ...agentsResponse.agents[0], tags: { user: 'demo', team: 'growth' } }],
+    });
+    const { container } = render(() => <GlobalOverview />);
+
+    await waitFor(() => expect(container.textContent).toContain('team: growth'));
+    const headers = [...container.querySelectorAll('th')].map((th) => th.textContent);
+    expect(headers).toContain('Tags');
+    const chips = [...container.querySelectorAll('.tag-chip')].map((c) => c.textContent);
+    expect(chips).toEqual(['team: growth', 'user: demo']);
+  });
+
+  it.each([
+    ['an uppercase name', { 'tag.Team': 'x' }, 'uppercase'],
+    ['an empty value', { 'tag.team': '' }, 'team'],
+    [
+      '21 pairs',
+      Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`tag.name${i}`, 'v'])),
+      'at most 20 tags, and this one holds 21',
+    ],
+  ])('makes no call on %s in the URL and says why (LEAD-D15)', async (_case, params, sentence) => {
+    mockSearchParams = { range: undefined, ...params };
+    const { findByRole, getByText, queryByTestId } = render(() => <GlobalOverview />);
+
+    expect((await findByRole('alert')).textContent).toContain(sentence);
+    expect(queryByTestId('global-overview-skeleton')).toBeNull();
+    for (const call of [
+      apiMocks.getOverview,
+      apiMocks.getRecentRequests,
+      apiMocks.getModelUsage,
+      apiMocks.getOverviewAgentUsage,
+      apiMocks.getAutofixStats,
+      apiMocks.getAutofixTimeseries,
+      apiMocks.getPerAgentReliability,
+    ]) {
+      expect(call).not.toHaveBeenCalled();
+    }
+    fireEvent.click(getByText('Clear tag filters'));
+    expect(apiMocks.setSearchParams).toHaveBeenCalledWith(
+      Object.fromEntries(Object.keys(params).map((key) => [key, undefined])),
+    );
+  });
+
+  it('shows the sentence of a 400 answer instead of a skeleton (LEAD-D15)', async () => {
+    mockSearchParams = { 'tag.project': 'website' };
+    apiMocks.getOverview.mockRejectedValue(
+      new ApiError(400, JSON.stringify({ message: ['tag filters: The value is too long.'] })),
+    );
+    const { findByRole, queryByTestId } = render(() => <GlobalOverview />);
+
+    expect((await findByRole('alert')).textContent).toContain(
+      'tag filters: The value is too long.',
+    );
+    expect(queryByTestId('global-overview-skeleton')).toBeNull();
+  });
+
+  it('lets a tag chip in the keys table open its tag page, not the key', async () => {
+    apiMocks.getAgents.mockResolvedValue({
+      agents: [{ ...agentsResponse.agents[0], tags: { team: 'growth' } }],
+    });
+    const { container } = render(() => <GlobalOverview />);
+    await waitFor(() => expect(container.querySelector('a.tag-chip')).not.toBeNull());
+    const chip = container.querySelector('a.tag-chip') as HTMLAnchorElement;
+    expect(chip.getAttribute('href')).toBe('/tags/team/growth');
+    apiMocks.navigate.mockClear();
+    chip.addEventListener('click', (event) => event.preventDefault());
+    chip.click();
+    expect(apiMocks.navigate).not.toHaveBeenCalled();
+    (chip.closest('tr')!.querySelector('td') as HTMLElement).click();
+    expect(apiMocks.navigate).toHaveBeenCalledWith(
+      `/keys/${encodeURIComponent(agentsResponse.agents[0]!.agent_name)}`,
+    );
+  });
+});
+
+describe('GlobalOverview default key (C10)', () => {
+  it('asks for the default key once when the account has no key, then refreshes the list', async () => {
+    apiMocks.getAgents.mockResolvedValue({ agents: [] });
+    apiMocks.ensureDefaultKey.mockResolvedValue({
+      agent: { id: 'a1', name: 'default', display_name: 'default', tags: {} },
+      apiKey: 'mnfst_new',
+    });
+    render(() => <GlobalOverview />);
+    await waitFor(() => expect(apiMocks.ensureDefaultKey).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(apiMocks.refreshAgents).toHaveBeenCalledTimes(1));
+    sseMocks.bumpAgent?.();
+    await waitFor(() => expect(apiMocks.getAgents).toHaveBeenCalledTimes(2));
+    expect(apiMocks.ensureDefaultKey).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the list alone when no key was created, and survives a failed call', async () => {
+    apiMocks.getAgents.mockResolvedValue({ agents: [] });
+    render(() => <GlobalOverview />);
+    await waitFor(() => expect(apiMocks.ensureDefaultKey).toHaveBeenCalledTimes(1));
+    expect(apiMocks.refreshAgents).not.toHaveBeenCalled();
+    cleanup();
+
+    apiMocks.ensureDefaultKey.mockRejectedValue(new Error('down'));
+    render(() => <GlobalOverview />);
+    await waitFor(() => expect(apiMocks.ensureDefaultKey).toHaveBeenCalledTimes(2));
+    expect(apiMocks.refreshAgents).not.toHaveBeenCalled();
+  });
+
+  it('does not ask when the account has a key', async () => {
+    render(() => <GlobalOverview />);
+    await waitFor(() => expect(apiMocks.getOverview).toHaveBeenCalled());
+    await waitFor(() => expect(apiMocks.getAgents).toHaveBeenCalled());
+    expect(apiMocks.ensureDefaultKey).not.toHaveBeenCalled();
+  });
+});
+
+describe('GlobalOverview with keys and no provider', () => {
+  it('names the only key and links to it', async () => {
+    apiMocks.getAgents.mockResolvedValue({
+      agents: [{ ...agentsResponse.agents[0], agent_name: 'default', display_name: 'default' }],
+    });
+    apiMocks.getGlobalProviders.mockResolvedValue({ providers: [] });
+    const { findByTestId } = render(() => <GlobalOverview />);
+    const line = await findByTestId('only-key');
+    expect(line.textContent).toBe('Your key default is ready.');
+    expect(line.querySelector('a')!.getAttribute('href')).toBe('/keys/default');
+  });
+
+  it('falls back to the key slug and names nothing with several keys', async () => {
+    apiMocks.getAgents.mockResolvedValue({
+      agents: [{ ...agentsResponse.agents[0], agent_name: 'my key', display_name: '' }],
+    });
+    apiMocks.getGlobalProviders.mockResolvedValue({ providers: [] });
+    const first = render(() => <GlobalOverview />);
+    const line = await first.findByTestId('only-key');
+    expect(line.textContent).toBe('Your key my key is ready.');
+    expect(line.querySelector('a')!.getAttribute('href')).toBe('/keys/my%20key');
+    cleanup();
+
+    apiMocks.getAgents.mockResolvedValue({
+      agents: [
+        agentsResponse.agents[0],
+        { ...agentsResponse.agents[0], agent_name: 'other', display_name: 'Other' },
+      ],
+    });
+    const second = render(() => <GlobalOverview />);
+    await second.findByText('No providers connected');
+    expect(second.queryByTestId('only-key')).toBeNull();
+  });
+});
+
+describe('GlobalOverview with a provider and no key (LEAD-D21)', () => {
+  it('shows "You have no key yet." and opens the New key dialog from its button', async () => {
+    apiMocks.getAgents.mockResolvedValue({ agents: [] });
+    const { findByTestId, getByText, queryByTestId } = render(() => <GlobalOverview />);
+    const empty = await findByTestId('no-key-empty-state');
+    expect(empty.textContent).toContain('You have no key yet.');
+    expect(queryByTestId('add-agent-modal')).toBeNull();
+    fireEvent.click(getByText('New key'));
+    expect(queryByTestId('add-agent-modal')).not.toBeNull();
+  });
+
+  it('shows no such state once the account has a key', async () => {
+    const { findByText, queryByTestId } = render(() => <GlobalOverview />);
+    await waitFor(() => expect(apiMocks.getOverview).toHaveBeenCalled());
+    await findByText('Overview');
+    expect(queryByTestId('no-key-empty-state')).toBeNull();
+  });
+});
+
+// Platform series arrive like tag-value series: "v:<platform>", and "__none__"
+// for the keys that have no platform.
+const platformTimeseries = {
+  agents: ['__none__', 'v:codex', 'v:retired-platform'],
+  timeseries: [
+    { hour: '2026-06-04 10:00:00', __none__: 3, 'v:codex': 12, 'v:retired-platform': 1 },
+  ],
+};
+const platformUsageTimeseries = {
+  tokenUsage: platformTimeseries,
+  messageUsage: platformTimeseries,
+  costUsage: platformTimeseries,
+};
+
+describe('GlobalOverview platform', () => {
+  it('offers By platform before the tag groupings and names the series by platform', async () => {
+    localStorage.setItem('manifest_global_group', 'status');
+    apiMocks.getTags.mockResolvedValue(tagSummaries);
+    apiMocks.getOverviewAgentUsage.mockImplementation(
+      (_range: string, _f: unknown, group?: string) =>
+        Promise.resolve(group === 'platform' ? platformUsageTimeseries : providerUsageTimeseries),
+    );
+    const { container, findByTestId } = render(() => <GlobalOverview />);
+
+    await waitFor(() => expect(buttonByText(container, 'By project')).toBeDefined());
+    const labels = [...container.querySelectorAll('.chart-card__filter-btn')].map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(labels.indexOf('By platform')).toBeLessThan(labels.indexOf('By project'));
+
+    fireEvent.click(buttonByText(container, 'By platform')!);
+    expect(localStorage.getItem('manifest_global_group')).toBe('platform');
+    await waitFor(() =>
+      expect(apiMocks.getOverviewAgentUsage).toHaveBeenCalledWith('7d', {}, 'platform'),
+    );
+    expect((await findByTestId('filter-noun')).textContent).toBe('platforms');
+    await waitFor(() =>
+      expect(filterSelectProps?.items).toEqual(['Codex', 'no platform', 'retired-platform']),
+    );
+    expect(buttonByText(container, 'By platform')!.className).toContain(
+      'chart-card__filter-btn--active',
+    );
+  });
+
+  it('keeps the stored platform grouping on the Tokens tab', async () => {
+    localStorage.setItem('manifest_global_group', 'platform');
+    apiMocks.getOverviewAgentUsage.mockResolvedValue(platformUsageTimeseries);
+    const { container } = render(() => <GlobalOverview />);
+
+    await waitFor(() => expect(container.querySelector('.chart-card')).not.toBeNull());
+    const stats = container.querySelectorAll('.chart-card__stat--clickable');
+    fireEvent.click(stats[stats.length - 1]!);
+    await waitFor(() => expect(buttonByText(container, 'By provider')).toBeDefined());
+    expect(buttonByText(container, 'By platform')!.className).toContain(
+      'chart-card__filter-btn--active',
+    );
+    expect(apiMocks.getOverviewAgentUsage).toHaveBeenCalledWith('7d', {}, 'platform');
+  });
+
+  it("offers the keys' platforms in the tag filter and writes a platform param", async () => {
+    const { findByRole } = render(() => <GlobalOverview />);
+
+    fireEvent.click(await findByRole('button', { name: /Filter by tags/ }));
+    fireEvent.click(await findByRole('option', { name: 'Codex' }));
+    expect(apiMocks.setSearchParams).toHaveBeenCalledWith({ platform: 'codex' });
+  });
+
+  it('sends the platform filter and keeps every filter on the drill-down links', async () => {
+    mockSearchParams = { 'tag.project': 'website', platform: 'codex' };
+    const filters = { project: 'website', '@platform': 'codex' };
+    const suffix = '&tag.project=website&platform=codex';
+    const { container } = render(() => <GlobalOverview />);
+
+    await waitFor(() =>
+      expect(apiMocks.getOverview).toHaveBeenCalledWith('7d', undefined, true, filters),
+    );
+    const hrefs = () => [...container.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    await waitFor(() => expect(hrefs()).toContain(`/messages?range=7d${suffix}`));
+    await waitFor(() => expect(hrefs()).toContain(`/messages?agent=demo-agent&range=7d${suffix}`));
+    expect(hrefs()).toContain(
+      `/messages?agent=demo-agent&range=7d&status=ok&trigger=autofix,fallback${suffix}`,
+    );
+    const failed = `/messages?connections=conn-openai&range=7d&attempts=has_failed${suffix}`;
+    await waitFor(() => expect(hrefs()).toContain(failed));
+    fireEvent.click(
+      [...container.querySelectorAll('a')].find((a) => a.getAttribute('href') === failed)!,
+    );
+    expect(apiMocks.navigate).toHaveBeenCalledWith(failed);
+    const keyLink = `/messages?agent=demo-agent&range=7d${suffix}`;
+    fireEvent.click(
+      [...container.querySelectorAll('a')].find((a) => a.getAttribute('href') === keyLink)!,
+    );
+    expect(apiMocks.navigate).toHaveBeenCalledWith(keyLink);
+  });
+
+  it('carries the filters on the recovered-requests KPI card', async () => {
+    mockSearchParams = { platform: 'codex' };
+    apiMocks.getAutofixStats.mockReturnValue({
+      success_rate: { value: 0.9, previous: 0.8 },
+      errors_remaining: { value: 1, previous: 1 },
+      autofix_saves: { value: 2, previous: 1 },
+      fallback_saves: { value: 1, previous: 1 },
+      total_requests: { value: 20, previous: 10 },
+      coverage: { rate: 0.5, previous_rate: 0.5 },
+      dispositions: { healed: 2, no_fix_found: 0, resolving: 0, ineffective: 0 },
+      needs_attention: [],
+    });
+    const { findAllByText } = render(() => <GlobalOverview />);
+
+    const card = (await findAllByText('Recovered requests'))
+      .map((node) => node.closest('.overview-stat-card'))
+      .find(Boolean)!;
+    fireEvent.click(card);
+    expect(apiMocks.navigate).toHaveBeenCalledWith(
+      '/messages?range=7d&status=ok&trigger=autofix,fallback&platform=codex',
+    );
   });
 });
