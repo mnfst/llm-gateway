@@ -248,18 +248,6 @@ export async function agentGet(io: CliIo, argv: string[]): Promise<void> {
   printJson(io, result);
 }
 
-/** The key's tags after `--tag` (set first) and `--unset-tag`, as the bulk endpoint applies them. */
-function applyTagFlags(current: Tags, setTags: Tags, unsetTags: string[]): Tags {
-  const next: Tags = { ...current, ...setTags };
-  for (const name of unsetTags) delete next[name];
-  return next;
-}
-
-function sameTags(a: Tags, b: Tags): boolean {
-  const names = Object.keys(a);
-  return names.length === Object.keys(b).length && names.every((name) => b[name] === a[name]);
-}
-
 /** Tag flags alone: the bulk endpoint applies them on the server, on the locked key. */
 async function updateTagsOnly(
   client: ApiClient,
@@ -280,9 +268,10 @@ async function updateTagsOnly(
 }
 
 /**
- * Tag flags with --name, --category or --platform: one PATCH carries the
- * whole new tag map with the other fields, so a refused rename (409) leaves
- * the tags as they were too. The map is built from the key's current tags.
+ * Tag flags with --name, --category or --platform: one PATCH carries the other
+ * fields with set_tags / unset_tags, which the server applies on the locked
+ * key, so a tag another writer adds at the same moment is kept, and a refused
+ * rename (409) leaves the tags as they were too.
  */
 async function updateKeyWithTags(
   client: ApiClient,
@@ -291,19 +280,14 @@ async function updateKeyWithTags(
   setTags: Tags,
   unsetTags: string[],
 ): Promise<Record<string, unknown>> {
-  const found = (await client.request('GET', `/agents/${encodeURIComponent(name)}`)) as {
-    agent: { tags?: Tags | null } | null;
-  };
-  if (!found.agent) {
-    throw new CliError('not_found', `Agent "${name}" not found`, 'See mnfst agent list', 404);
-  }
-  const current = found.agent.tags ?? {};
-  const tags = applyTagFlags(current, setTags, unsetTags);
-  assertTagCount(tags);
   const result = (await client.request('PATCH', `/agents/${encodeURIComponent(name)}`, {
-    body: { ...body, tags },
+    body: {
+      ...body,
+      ...(Object.keys(setTags).length > 0 ? { set_tags: setTags } : {}),
+      ...(unsetTags.length > 0 ? { unset_tags: unsetTags } : {}),
+    },
   })) as Record<string, unknown>;
-  return { tags_changed: !sameTags(current, tags), ...result };
+  return { tags_changed: result['tags_changed'] === true, ...result };
 }
 
 export async function agentUpdate(io: CliIo, argv: string[]): Promise<void> {

@@ -4,6 +4,7 @@ import {
   MAX_TAGS_PER_KEY,
   RESERVED_TAG_NAMES,
   formatTags,
+  normalizeTagValue,
   tagNameError,
   tagValueError,
   assertTagCount,
@@ -60,6 +61,15 @@ describe('CLI tag rules', () => {
     'a\ud800b',
     'a\udc00',
     'rocket \ud83d\ude80',
+    'web\u200bsite',
+    'a\u202eb',
+    'a\u2028b',
+    '.',
+    '..',
+    ' .. ',
+    '...',
+    '\u00a0\u3000',
+    'Zu\u0308rich',
   ])('accepts the value %j exactly when manifest-shared does', (value) => {
     expect(tagValueError('n', value) === null).toBe(shared.validateTagValue(value, 'n') === null);
   });
@@ -76,6 +86,23 @@ describe('CLI tag rules', () => {
     expect(() => parseTagFlags(['project=weflayr\n'])).toThrow(
       'The value of "project" contains a control character.',
     );
+  });
+
+  it('normalizes a value as manifest-shared does: NFC, spaces folded, trimmed', () => {
+    for (const value of ['Zu\u0308rich', 'hello\u00a0world', '\u3000web\u2003']) {
+      expect(normalizeTagValue(value)).toBe(shared.normalizeTagValue(value));
+    }
+    expect(parseTagFlags(['city=Zu\u0308rich', 'team=a\u00a0b'])).toEqual({
+      city: 'Z\u00fcrich',
+      team: 'a b',
+    });
+  });
+
+  it('refuses an invisible character and a "." or ".." value', () => {
+    expect(tagValueError('n', 'web\u200bsite')).toBe(
+      'The value of "n" contains an invisible character.',
+    );
+    expect(tagValueError('n', ' .. ')).toBe('The value of "n" cannot be "." or "..".');
   });
 
   it('refuses a lone surrogate, which PostgreSQL jsonb cannot store', () => {

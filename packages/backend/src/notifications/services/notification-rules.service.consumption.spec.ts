@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotificationRulesService } from './notification-rules.service';
+import { TenantTagsService } from '../../tags/tenant-tags.service';
 import { NotificationRule } from '../../entities/notification-rule.entity';
 import { NotificationLog } from '../../entities/notification-log.entity';
 import { AgentMessage } from '../../entities/agent-message.entity';
@@ -31,6 +32,7 @@ describe('NotificationRulesService.getConsumption', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         NotificationRulesService,
+        { provide: TenantTagsService, useValue: {} },
         {
           provide: getRepositoryToken(NotificationRule),
           useValue: {

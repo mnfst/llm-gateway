@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, In, Repository } from 'typeorm';
-import { validateTagFilters, validateTagName, type Tags } from 'manifest-shared';
+import { normalizeTagValue, validateTagFilters, validateTagName, type Tags } from 'manifest-shared';
 import { v4 as uuid } from 'uuid';
 import { NotificationRule } from '../../entities/notification-rule.entity';
 import { NotificationLog } from '../../entities/notification-log.entity';
@@ -9,6 +9,8 @@ import { AgentMessage } from '../../entities/agent-message.entity';
 import { Agent } from '../../entities/agent.entity';
 import { CreateNotificationRuleDto, UpdateNotificationRuleDto } from '../dto/notification-rule.dto';
 import { toSqlTimestamp } from '../../common/utils/postgres-sql';
+import { TenantTagsService } from '../../tags/tenant-tags.service';
+import { limitTagPairs } from '../limit-target';
 
 export interface NotificationRuleWithTriggerCount extends NotificationRule {
   trigger_count: number;
@@ -55,7 +57,7 @@ export function resolveRuleTarget(dto: {
   if (typeof dto.tag_name !== 'string' || typeof dto.tag_value !== 'string') {
     throw new BadRequestException('A tag limit needs both tag_name and tag_value.');
   }
-  const tagValue = dto.tag_value.trim();
+  const tagValue = normalizeTagValue(dto.tag_value);
   // The name check comes first: the platform filter key passes a tag filter
   // but is no tag name, so it can carry no limit.
   const problem =
@@ -82,6 +84,7 @@ export class NotificationRulesService {
     private readonly messageRepo: Repository<AgentMessage>,
     @InjectRepository(Agent)
     private readonly agentRepo: Repository<Agent>,
+    private readonly tenantTags: TenantTagsService,
   ) {}
 
   async listRules(
@@ -167,6 +170,8 @@ export class NotificationRulesService {
         tag_name: target.tagName,
         tag_value: target.tagValue,
       });
+      // The pair stays listed, so its tag page, where the limit is edited, answers.
+      await this.tenantTags.upsert(tenantId, { [target.tagName]: target.tagValue });
     }
 
     await this.ruleRepo.insert(rule);
@@ -220,8 +225,10 @@ export class NotificationRulesService {
   }
 
   async deleteRule(tenantId: string | null, ruleId: string): Promise<void> {
-    await this.verifyOwnership(tenantId, ruleId);
+    const rule = await this.getOwnedRule(tenantId, ruleId);
+    if (!rule) throw new NotFoundException('Notification rule not found');
     await this.ruleRepo.delete({ id: ruleId });
+    await this.tenantTags.forgetUnusedAfterWrite(rule.tenant_id, limitTagPairs(rule));
   }
 
   async getConsumption(
@@ -400,7 +407,7 @@ export class NotificationRulesService {
       .andWhere('a.name = :agentName', { agentName })
       .andWhere('a.deleted_at IS NULL')
       .getOne();
-    if (!agent) throw new BadRequestException(`Agent "${agentName}" not found`);
+    if (!agent) throw new BadRequestException(`Key "${agentName}" not found`);
     return { id: agent.id, tenant_id: agent.tenant_id };
   }
 

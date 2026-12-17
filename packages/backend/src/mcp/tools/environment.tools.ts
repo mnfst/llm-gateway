@@ -59,7 +59,7 @@ export function registerEnvironmentTools(
       result(
         (async () => {
           const info = await deps.lifecycle.findAgentInfo(operator.tenantId, agentName);
-          if (!info) throw new Error(`Agent "${agentName}" not found`);
+          if (!info) throw new Error(`Key "${agentName}" not found`);
           let keyRef = maskedKeyRef(info.agent_name);
           if (reveal) {
             if (!canWrite) throw new Error('mcp:write scope is required to reveal the key');
@@ -91,7 +91,7 @@ export function registerEnvironmentTools(
       result(
         (async () => {
           const info = await deps.lifecycle.findAgentInfo(operator.tenantId, agentName);
-          if (!info) throw new Error(`Agent "${agentName}" not found`);
+          if (!info) throw new Error(`Key "${agentName}" not found`);
           const key = await deps.apiKeys.getKeyForAgent(operator.tenantId, info.agent_name);
           if (!key.fullKey) throw new Error('No active key for this agent');
           const prefix = useExport ? 'export ' : '';

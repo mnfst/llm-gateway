@@ -8,7 +8,7 @@ import {
   Post,
   UseInterceptors,
 } from '@nestjs/common';
-import { formatTag, validateTagFilters, validateTagName } from 'manifest-shared';
+import { formatTag, normalizeTagValue, validateTagFilters, validateTagName } from 'manifest-shared';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
 import { AgentListCacheService } from '../common/services/agent-list-cache.service';
 import { IngestEventBusService } from '../common/services/ingest-event-bus.service';
@@ -45,8 +45,8 @@ export class TagsController {
   ) {
     const problem = validateTagName(tagName) ?? validateTagFilters({ [tagName]: tagValue }, 1);
     if (problem) throw new BadRequestException(problem);
-    // The check above reads the value trimmed, and keys store it trimmed.
-    const value = tagValue.trim();
+    // The check above reads the value normalized, and keys store it normalized.
+    const value = normalizeTagValue(tagValue);
     const detail = await this.tenantTags.getPair(ctx.tenantId, tagName, value);
     if (!detail) {
       throw new NotFoundException(`No request or key uses ${formatTag(tagName, value)} yet.`);

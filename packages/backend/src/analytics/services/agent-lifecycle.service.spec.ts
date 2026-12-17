@@ -12,6 +12,7 @@ import { ProviderService } from '../../routing/routing-core/provider.service';
 
 describe('AgentLifecycleService', () => {
   const mockTenantTagsUpsert = jest.fn().mockResolvedValue(undefined);
+  const mockForgetUnused = jest.fn().mockResolvedValue(undefined);
   let service: AgentLifecycleService;
   let mockAgentGetOne: jest.Mock;
   let mockTransaction: jest.Mock;
@@ -65,7 +66,7 @@ describe('AgentLifecycleService', () => {
         },
         {
           provide: TenantTagsService,
-          useValue: { upsert: mockTenantTagsUpsert },
+          useValue: { upsert: mockTenantTagsUpsert, forgetUnusedAfterWrite: mockForgetUnused },
         },
         {
           provide: AgentKeyAuthGuard,
@@ -137,6 +138,7 @@ describe('AgentLifecycleService', () => {
 
     beforeEach(() => {
       mockTenantTagsUpsert.mockClear();
+      mockForgetUnused.mockClear();
       updateQb = {
         update: jest.fn().mockReturnThis(),
         set: jest.fn().mockReturnThis(),
@@ -171,7 +173,7 @@ describe('AgentLifecycleService', () => {
       const saved = await service.updateKey('tenant-1', 'bot-1', {
         tags: { team: ' data ', project: 'demo' },
       });
-      expect(saved).toEqual({ tags: { team: 'data', project: 'demo' } });
+      expect(saved).toEqual({ tags: { team: 'data', project: 'demo' }, tagsChanged: true });
       expect(lockQb.setLock).toHaveBeenCalledWith('pessimistic_write');
       expect(mockTransaction).toHaveBeenCalledTimes(1);
       expect(updateQb.set).toHaveBeenCalledWith({ tags: { team: 'data', project: 'demo' } });
@@ -201,7 +203,7 @@ describe('AgentLifecycleService', () => {
         tags: { team: 'data' },
       });
       // The platform is a column of its own: it never writes a tag.
-      expect(saved).toEqual({ tags: { team: 'data' } });
+      expect(saved).toEqual({ tags: { team: 'data' }, tagsChanged: true });
       expect(mockTransaction).toHaveBeenCalledTimes(1);
       expect(updateQb.set).toHaveBeenCalledWith({ name: 'bot-2', display_name: 'Bot 2' });
       expect(updateQb.set).toHaveBeenCalledWith({ agent_name: 'bot-2' });
@@ -237,9 +239,10 @@ describe('AgentLifecycleService', () => {
     it('changes the platform alone without touching the tags', async () => {
       lockGetOne.mockResolvedValueOnce(agent);
       const saved = await service.updateKey('tenant-1', 'bot-1', { agent_platform: 'hermes' });
-      expect(saved).toEqual({ tags: { team: 'growth' } });
+      expect(saved).toEqual({ tags: { team: 'growth' }, tagsChanged: false });
       expect(updateQb.set).toHaveBeenCalledWith({ agent_platform: 'hermes' });
       expect(mockTenantTagsUpsert).not.toHaveBeenCalled();
+      expect(mockForgetUnused).toHaveBeenCalledWith('tenant-1', []);
     });
 
     it('refuses a rename onto a taken name inside the transaction', async () => {
@@ -286,9 +289,56 @@ describe('AgentLifecycleService', () => {
       lockGetOne.mockResolvedValueOnce(agent);
       await expect(service.updateKey('tenant-1', 'bot-1', {})).resolves.toEqual({
         tags: agent.tags,
+        tagsChanged: false,
       });
       lockGetOne.mockResolvedValueOnce({ ...agent, tags: null });
-      await expect(service.updateKey('tenant-1', 'bot-1', {})).resolves.toEqual({ tags: {} });
+      await expect(service.updateKey('tenant-1', 'bot-1', {})).resolves.toEqual({
+        tags: {},
+        tagsChanged: false,
+      });
+      expect(updateQb.execute).not.toHaveBeenCalled();
+    });
+
+    it('adds and removes tags on the locked map, and remembers only the pairs set', async () => {
+      lockGetOne.mockResolvedValueOnce({ ...agent, tags: { team: 'growth', env: 'prod' } });
+      const saved = await service.updateKey('tenant-1', 'bot-1', {
+        setTags: { project: ' web ', env: 'prod' },
+        unsetTags: ['team'],
+      });
+      expect(saved).toEqual({ tags: { env: 'prod', project: 'web' }, tagsChanged: true });
+      expect(updateQb.set).toHaveBeenCalledWith({ tags: { env: 'prod', project: 'web' } });
+      expect(mockTenantTagsUpsert).toHaveBeenCalledWith(
+        'tenant-1',
+        { project: 'web', env: 'prod' },
+        manager,
+      );
+      expect(mockForgetUnused).toHaveBeenCalledWith('tenant-1', [['team', 'growth']]);
+    });
+
+    it('forgets the replaced pairs only after the transaction committed', async () => {
+      lockGetOne.mockResolvedValueOnce(agent);
+      mockForgetUnused.mockImplementationOnce(async () => {
+        expect(updateQb.execute).toHaveBeenCalled();
+      });
+      await service.updateKey('tenant-1', 'bot-1', { tags: { team: 'data' } });
+      expect(mockForgetUnused).toHaveBeenCalledWith('tenant-1', [['team', 'growth']]);
+    });
+
+    it('answers tagsChanged false when set_tags leaves the map as it was', async () => {
+      lockGetOne.mockResolvedValueOnce(agent);
+      await expect(
+        service.updateKey('tenant-1', 'bot-1', { setTags: { team: 'growth' } }),
+      ).resolves.toEqual({ tags: { team: 'growth' }, tagsChanged: false });
+    });
+
+    it('refuses set_tags that would take the key past the ceiling, writing nothing', async () => {
+      const full = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`n${i}`, 'v']));
+      lockGetOne.mockResolvedValueOnce({ ...agent, tags: full });
+      await expect(
+        service.updateKey('tenant-1', 'bot-1', { setTags: { extra: 'v' } }),
+      ).rejects.toThrow(
+        new BadRequestException('Key "bot-1" would hold 101 tags. A key holds at most 100.'),
+      );
       expect(updateQb.execute).not.toHaveBeenCalled();
     });
   });
@@ -404,6 +454,28 @@ describe('AgentLifecycleService', () => {
 
       expect(mockRoutingInvalidate).toHaveBeenCalledWith('agent-id-1');
       expect(mockOtlpClearCache).toHaveBeenCalledTimes(1);
+      expect(mockForgetUnused).toHaveBeenCalledWith('tenant-1', []);
+    });
+
+    it("forgets the deleted key's pairs after the delete committed", async () => {
+      mockForgetUnused.mockClear();
+      mockAgentGetOne.mockResolvedValueOnce({
+        id: 'agent-id-1',
+        name: 'my-agent',
+        tenant_id: 'tenant-1',
+        tags: { team: 'growth' },
+      });
+      const execute = jest.fn().mockResolvedValue({});
+      const qb = { update: jest.fn().mockReturnThis(), set: jest.fn().mockReturnThis() };
+      Object.assign(qb, { where: jest.fn().mockReturnValue({ execute }) });
+      mockTransaction.mockImplementation(async (cb: (...args: unknown[]) => unknown) =>
+        cb({ createQueryBuilder: () => qb }),
+      );
+      mockForgetUnused.mockImplementationOnce(async () => {
+        expect(execute).toHaveBeenCalledTimes(2);
+      });
+      await service.deleteAgent('tenant-1', 'my-agent');
+      expect(mockForgetUnused).toHaveBeenCalledWith('tenant-1', [['team', 'growth']]);
     });
 
     it('throws NotFoundException and skips cache invalidation when agent missing', async () => {

@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -18,7 +17,7 @@ import { QueryFailedError } from 'typeorm';
 import { CACHE_MANAGER, CacheTTL } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { TimeseriesQueriesService } from '../services/timeseries-queries.service';
-import { AgentLifecycleService, type KeyChanges } from '../services/agent-lifecycle.service';
+import { AgentLifecycleService } from '../services/agent-lifecycle.service';
 import { AgentDuplicationService } from '../services/agent-duplication.service';
 import { ApiKeyGeneratorService } from '../../otlp/services/api-key.service';
 import { IngestEventBusService } from '../../common/services/ingest-event-bus.service';
@@ -29,13 +28,13 @@ import { RenameAgentDto } from '../../common/dto/rename-agent.dto';
 import { AgentListCacheInterceptor } from '../../common/interceptors/agent-list-cache.interceptor';
 import { AGENT_LIST_CACHE_TTL_MS } from '../../common/constants/cache.constants';
 import { AgentListCacheService } from '../../common/services/agent-list-cache.service';
-import { slugify } from '../../common/utils/slugify';
-import { PLAYGROUND_AGENT_SLUG } from '../../common/constants/playground.constants';
 import { ProviderService } from '../../routing/routing-core/provider.service';
 import { AutofixStatsService } from '../services/autofix-stats.service';
 import { TenantCacheService } from '../../common/services/tenant-cache.service';
 import { RouteTestRefusal, RouteTestService } from '../../routing/route-test/route-test.service';
 import { ReservedTagNamesInterceptor } from '../../tags/reserved-tag-names.interceptor';
+import { tagFieldsSent } from '../../tags/key-tags';
+import { keyChangesFromBody, keySlug } from './key-update-body';
 
 @Controller('api/v1')
 export class AgentsController {
@@ -89,13 +88,7 @@ export class AgentsController {
   @Post('agents')
   @UseInterceptors(ReservedTagNamesInterceptor)
   async createAgent(@TenantCtx() ctx: TenantContext, @Body() body: CreateAgentDto) {
-    const slug = slugify(body.name);
-    if (!slug) {
-      throw new BadRequestException('Agent name produces an empty slug');
-    }
-    if (slug === PLAYGROUND_AGENT_SLUG) {
-      throw new BadRequestException('"Playground" is a reserved agent name');
-    }
+    const slug = keySlug(body.name);
     const displayName = body.name.trim();
     let result: Awaited<ReturnType<ApiKeyGeneratorService['onboardAgent']>>;
     try {
@@ -119,7 +112,7 @@ export class AgentsController {
       });
     } catch (error) {
       if (error instanceof QueryFailedError && /unique|duplicate/i.test(error.message)) {
-        throw new ConflictException(`Agent "${slug}" already exists`);
+        throw new ConflictException(`Key "${slug}" already exists`);
       }
       throw error;
     }
@@ -209,7 +202,7 @@ export class AgentsController {
   @Post('agents/:agentName/test-request')
   async testRequest(@TenantCtx() ctx: TenantContext, @Param('agentName') agentName: string) {
     const info = await this.lifecycle.findAgentInfo(ctx.tenantId, agentName);
-    if (!info || !ctx.tenantId) throw new NotFoundException(`Agent "${agentName}" not found`);
+    if (!info || !ctx.tenantId) throw new NotFoundException(`Key "${agentName}" not found`);
     try {
       return await this.routeTest.run(ctx.tenantId, info, {});
     } catch (error) {
@@ -237,11 +230,7 @@ export class AgentsController {
     @Param('agentName') sourceName: string,
     @Body() body: DuplicateAgentDto,
   ) {
-    const slug = slugify(body.name);
-    if (!slug) throw new BadRequestException('Agent name produces an empty slug');
-    if (slug === PLAYGROUND_AGENT_SLUG) {
-      throw new BadRequestException('"Playground" is a reserved agent name');
-    }
+    const slug = keySlug(body.name);
     const displayName = body.name.trim();
     let result: Awaited<ReturnType<AgentDuplicationService['duplicate']>>;
     try {
@@ -251,7 +240,7 @@ export class AgentsController {
       });
     } catch (error) {
       if (error instanceof QueryFailedError && /unique|duplicate/i.test(error.message)) {
-        throw new ConflictException(`Agent "${slug}" already exists`);
+        throw new ConflictException(`Key "${slug}" already exists`);
       }
       throw error;
     }
@@ -281,7 +270,7 @@ export class AgentsController {
     // key endpoint (findAgentInfo filters is_playground = false and returns null for
     // the reserved "Playground" agent, same as for any missing agent).
     const info = await this.lifecycle.findAgentInfo(ctx.tenantId, agentName);
-    if (!info || !ctx.tenantId) throw new NotFoundException(`Agent "${agentName}" not found`);
+    if (!info || !ctx.tenantId) throw new NotFoundException(`Key "${agentName}" not found`);
     const keyData = await this.apiKeyGenerator.getKeyForAgent(ctx.tenantId, agentName);
     const apiKey = keyData.fullKey ?? undefined;
     return {
@@ -296,7 +285,7 @@ export class AgentsController {
     // endpoint (findAgentInfo filters is_playground = false and returns null for the
     // reserved "Playground" agent, same as for any missing agent).
     const info = await this.lifecycle.findAgentInfo(ctx.tenantId, agentName);
-    if (!info || !ctx.tenantId) throw new NotFoundException(`Agent "${agentName}" not found`);
+    if (!info || !ctx.tenantId) throw new NotFoundException(`Key "${agentName}" not found`);
     const result = await this.apiKeyGenerator.rotateKey(ctx.tenantId, agentName);
     return { apiKey: result.apiKey };
   }
@@ -308,38 +297,14 @@ export class AgentsController {
     @Param('agentName') agentName: string,
     @Body() body: RenameAgentDto,
   ) {
-    const result: Record<string, unknown> = {};
-    const changes: KeyChanges = {};
-
-    if (body.name) {
-      const slug = slugify(body.name);
-      if (!slug) throw new BadRequestException('Agent name produces an empty slug');
-      if (slug === PLAYGROUND_AGENT_SLUG) {
-        throw new BadRequestException('"Playground" is a reserved agent name');
-      }
-      const displayName = body.name.trim();
-      changes.rename = { name: slug, displayName };
-      result['renamed'] = true;
-      result['name'] = slug;
-      result['display_name'] = displayName;
-    }
-
-    if (body.agent_category !== undefined) {
-      changes.agent_category = body.agent_category;
-      result['agent_category'] = body.agent_category;
-    }
-    if (body.agent_platform !== undefined) {
-      changes.agent_platform = body.agent_platform;
-      result['agent_platform'] = body.agent_platform;
-    }
-
-    if (body.tags !== undefined) changes.tags = body.tags;
-
+    const { changes, result } = keyChangesFromBody(body);
     // One transaction: refused tags (400) leave the name and the platform as
     // they were, so there is nothing to undo and no stale list to refresh.
     if (Object.keys(changes).length > 0) {
       const saved = await this.lifecycle.updateKey(ctx.tenantId, agentName, changes);
-      if (body.tags !== undefined) result['tags'] = saved.tags;
+      if (tagFieldsSent(changes)) {
+        Object.assign(result, { tags: saved.tags, tags_changed: saved.tagsChanged });
+      }
     }
 
     await this.invalidateAgentListCache(ctx.tenantId);

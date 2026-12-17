@@ -16,6 +16,7 @@ import {
   PLATFORM_FILTER_PARAM,
   PLATFORM_GROUP_BY,
   formatTag,
+  normalizeTagValue,
   trimTagFilters,
   trimTagValues,
   validateTagFilters,
@@ -35,6 +36,7 @@ describe('tag constants', () => {
 
   it('are exported from the package index', () => {
     expect(shared.trimTagFilters).toBe(trimTagFilters);
+    expect(shared.normalizeTagValue).toBe(normalizeTagValue);
     expect(shared.formatTag).toBe(formatTag);
     expect(shared.MAX_TAGS_PER_KEY).toBe(100);
     expect(shared.MAX_LISTED_TAG_VALUES).toBe(100);
@@ -146,6 +148,67 @@ describe('trimTagValues and trimTagFilters', () => {
       project: 'web',
       team: ['a', 'b'],
     });
+  });
+});
+
+describe('normalizeTagValue: one spelling per value', () => {
+  it('composes to NFC, so the two spellings of "é" are one value', () => {
+    expect(normalizeTagValue('Zu\u0308rich')).toBe('Z\u00fcrich');
+    expect(normalizeTagValue('Z\u00fcrich')).toBe('Z\u00fcrich');
+    expect(trimTagValues({ city: 'Zu\u0308rich' })).toEqual({ city: 'Z\u00fcrich' });
+  });
+
+  it('folds every space character to a plain space, then trims', () => {
+    expect(normalizeTagValue('hello\u00a0world')).toBe('hello world');
+    expect(normalizeTagValue('\u3000web\u2003')).toBe('web');
+  });
+
+  it('normalizes filters the same way', () => {
+    expect(trimTagFilters({ city: 'Zu\u0308rich', team: ['a\u00a0b', ' c '] })).toEqual({
+      city: 'Z\u00fcrich',
+      team: ['a b', 'c'],
+    });
+    expect(validateTagFilters({ city: ['Zu\u0308rich', 'Z\u00fcrich'] })).toBe(
+      'The filter on "city" lists the same value twice.',
+    );
+  });
+});
+
+describe('invisible characters and dot segments', () => {
+  it.each([
+    ['a zero-width space', 'web\u200bsite'],
+    ['a right-to-left override', 'a\u202eb'],
+    ['a byte order mark', '\ufeffweb'],
+    ['a zero-width joiner', 'a\u200db'],
+    ['a line separator', 'a\u2028b'],
+    ['a paragraph separator', 'a\u2029b'],
+  ])('refuses %s', (_label, value) => {
+    expect(validateTagValue(value, 'project')).toBe(
+      'The value of "project" contains an invisible character.',
+    );
+    expect(validateTags({ project: value })).toBe(
+      'The value of "project" contains an invisible character.',
+    );
+    expect(validateTagFilters({ project: value })).toBe(
+      'The value of "project" contains an invisible character.',
+    );
+  });
+
+  it.each(['.', '..', ' .. ', '\u00a0.'])('refuses the value %j', (value) => {
+    expect(validateTagValue(value)).toBe('The tag value cannot be "." or "..".');
+  });
+
+  it('accepts dots inside a value', () => {
+    expect(validateTagValue('...')).toBeNull();
+    expect(validateTagValue('v1.2')).toBeNull();
+  });
+
+  it('measures emptiness and length on the normalized value', () => {
+    expect(validateTagValue('\u00a0\u3000')).toBe('The tag value is empty.');
+    const decomposed = 'e\u0301'.repeat(TAG_VALUE_MAX_LENGTH);
+    expect(decomposed.length).toBe(TAG_VALUE_MAX_LENGTH * 2);
+    expect(validateTagValue(decomposed)).toBeNull();
+    expect(validateTagValue(`${'a'.repeat(TAG_VALUE_MAX_LENGTH)}\u00a0`)).toBeNull();
   });
 });
 

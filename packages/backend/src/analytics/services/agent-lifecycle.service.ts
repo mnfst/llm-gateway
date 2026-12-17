@@ -9,8 +9,17 @@ import { DataSource, EntityManager, Repository } from 'typeorm';
 import { Agent } from '../../entities/agent.entity';
 import { RoutingCacheService } from '../../routing/routing-core/routing-cache.service';
 import { AgentKeyAuthGuard } from '../../otlp/guards/agent-key-auth.guard';
-import { trimTagValues, validateTags, type Tags } from 'manifest-shared';
+import type { Tags } from 'manifest-shared';
 import { TenantTagsService } from '../../tags/tenant-tags.service';
+import {
+  droppedPairs,
+  keyTagsError,
+  nextKeyTags,
+  sameTags,
+  tagFieldsSent,
+  writtenTags,
+} from '../../tags/key-tags';
+import { keyColumnUpdate, lockLiveKey, type KeyChanges } from './key-update';
 import { ApiKeyGeneratorService } from '../../otlp/services/api-key.service';
 import { ProviderService } from '../../routing/routing-core/provider.service';
 import { Tenant } from '../../entities/tenant.entity';
@@ -31,13 +40,7 @@ export interface DefaultKey {
   apiKey: string;
 }
 
-/** What PATCH /agents/:agentName may change, all applied in one transaction. */
-export interface KeyChanges {
-  rename?: { name: string; displayName: string };
-  agent_category?: string;
-  agent_platform?: string;
-  tags?: Tags;
-}
+export type { KeyChanges } from './key-update';
 
 @Injectable()
 export class AgentLifecycleService {
@@ -139,50 +142,34 @@ export class AgentLifecycleService {
 
   /**
    * PATCH /agents/:agentName. Renames the key, changes its platform and
-   * replaces its tags in one transaction, on the key row locked FOR UPDATE.
-   * The tags are checked before any write, so refused tags leave the name and
-   * platform as they were. The new tags apply from the key's next request:
-   * the proxy guard reads them on every request (C15).
+   * replaces (`tags`) or changes (`setTags` / `unsetTags`) its tags in one
+   * transaction, on the key row locked FOR UPDATE, so two writers that each
+   * add a tag both keep theirs. The tags are checked before any write, so
+   * refused tags leave the name and platform as they were. The new tags apply
+   * from the key's next request: the proxy guard reads them on every request
+   * (C15). Once committed, the pairs the key dropped are forgotten if nothing
+   * else uses them.
    */
   async updateKey(
     tenantId: string | null,
     agentName: string,
     changes: KeyChanges,
-  ): Promise<{ tags: Tags }> {
-    if (!tenantId) throw new NotFoundException(`Agent "${agentName}" not found`);
-    return this.dataSource.transaction(async (manager) => {
-      const agent = await manager
-        .getRepository(Agent)
-        .createQueryBuilder('a')
-        .setLock('pessimistic_write')
-        .where('a.tenant_id = :tenantId', { tenantId })
-        .andWhere('a.name = :agentName', { agentName })
-        .andWhere('a.deleted_at IS NULL')
-        .andWhere('a.is_playground = false')
-        .getOne();
-      if (!agent) throw new NotFoundException(`Agent "${agentName}" not found`);
-
-      const tagsSent = changes.tags !== undefined;
-      // The DTO refuses these too; this keeps every caller (CLI, MCP) on the
-      // same rule, so a null map is a 400 that names the field, never a 500.
-      const shapeError = tagsSent ? validateTags(changes.tags) : null;
-      if (shapeError) throw new BadRequestException(`tags: ${shapeError}`);
-      const tags = tagsSent ? trimTagValues(changes.tags!) : (agent.tags ?? {});
+  ): Promise<{ tags: Tags; tagsChanged: boolean }> {
+    if (!tenantId) throw new NotFoundException(`Key "${agentName}" not found`);
+    const saved = await this.dataSource.transaction(async (manager) => {
+      const agent = await lockLiveKey(manager, tenantId, agentName);
+      if (!agent) throw new NotFoundException(`Key "${agentName}" not found`);
+      const before = agent.tags ?? {};
+      const tagsSent = tagFieldsSent(changes);
+      const tags = nextKeyTags(before, changes);
+      const ceilingError = keyTagsError(agent.name, tags);
+      if (ceilingError) throw new BadRequestException(ceilingError);
 
       if (changes.rename) {
-        await this.renameWithin(
-          manager,
-          agent,
-          agentName,
-          changes.rename.name,
-          changes.rename.displayName,
-        );
+        const { name, displayName } = changes.rename;
+        await this.renameWithin(manager, agent, agentName, name, displayName);
       }
-
-      const update: Record<string, unknown> = {};
-      if (changes.agent_category !== undefined) update['agent_category'] = changes.agent_category;
-      if (changes.agent_platform !== undefined) update['agent_platform'] = changes.agent_platform;
-      if (tagsSent) update['tags'] = tags;
+      const update = keyColumnUpdate(changes, tagsSent ? tags : null);
       if (Object.keys(update).length > 0) {
         await manager
           .createQueryBuilder()
@@ -191,18 +178,18 @@ export class AgentLifecycleService {
           .where('id = :id', { id: agent.id })
           .execute();
       }
-      if (tagsSent) await this.tenantTags.upsert(agent.tenant_id, tags, manager);
-      return { tags };
+      if (tagsSent) {
+        await this.tenantTags.upsert(agent.tenant_id, writtenTags(changes, tags), manager);
+      }
+      return { before, tags };
     });
+    await this.tenantTags.forgetUnusedAfterWrite(tenantId, droppedPairs(saved.before, saved.tags));
+    return { tags: saved.tags, tagsChanged: !sameTags(saved.before, saved.tags) };
   }
 
   async deleteAgent(tenantId: string | null, agentName: string): Promise<void> {
     const agent = await this.findAgentByTenant(tenantId, agentName);
-
-    if (!agent) {
-      throw new NotFoundException(`Agent "${agentName}" not found`);
-    }
-
+    if (!agent) throw new NotFoundException(`Key "${agentName}" not found`);
     const { id: agentId } = agent;
 
     await this.dataSource.transaction(async (manager) => {
@@ -225,6 +212,8 @@ export class AgentLifecycleService {
 
     this.routingCache.invalidateAgent(agentId);
     this.otlpAuthGuard.clearCache();
+    // The deleted key no longer carries its pairs: forget those nothing else uses.
+    await this.tenantTags.forgetUnusedAfterWrite(agent.tenant_id, Object.entries(agent.tags ?? {}));
   }
 
   private async findAgentByTenant(tenantId: string | null, agentName: string) {
@@ -277,7 +266,7 @@ export class AgentLifecycleService {
       .getOne();
 
     if (duplicate) {
-      throw new ConflictException(`Agent "${newName}" already exists`);
+      throw new ConflictException(`Key "${newName}" already exists`);
     }
   }
 

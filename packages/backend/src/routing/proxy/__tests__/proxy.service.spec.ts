@@ -1626,7 +1626,7 @@ describe('ProxyService — orchestration', () => {
       expect(fallbackService.tryForwardToProvider).not.toHaveBeenCalled();
       expect(body).toContain('M302');
       expect(body).toContain('some-retired-model');
-      expect(body).toContain('not available for this agent');
+      expect(body).toContain('not available for this key');
       expect(body).not.toContain('M101');
       expect(result.meta).toMatchObject({
         reason: 'model_not_available',

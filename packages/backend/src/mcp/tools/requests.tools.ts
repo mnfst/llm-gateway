@@ -9,7 +9,7 @@ import { RANGE_VALUES } from '../../common/utils/range.util';
 import { McpOperator } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { result } from '../tool-result';
-import { TAG_FILTERS_SCHEMA } from './agents.tools';
+import { TAG_FILTERS_SCHEMA } from './tag-schemas';
 
 /**
  * Request ledger readout. Mirrors the API's opaque-cursor pagination: one page
@@ -28,7 +28,7 @@ export function registerRequestTools(
         'List recent Manifest requests (provider attempts) with cursor pagination. ' +
         'tags keeps the requests that carry every given tag name; a list of values matches any of ' +
         'them, for example {"project":["website","docs"],"team":"growth"}.',
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         agent: z.string().min(1).max(100).optional(),
         range: z.enum(RANGE_VALUES).optional(),
         status: z.enum(MESSAGE_STATUS_FILTER_VALUES).optional(),

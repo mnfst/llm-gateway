@@ -7,6 +7,7 @@ import { NotificationLog } from '../../entities/notification-log.entity';
 import { AgentMessage } from '../../entities/agent-message.entity';
 import { Agent } from '../../entities/agent.entity';
 import { Tenant } from '../../entities/tenant.entity';
+import { TenantTagsService } from '../../tags/tenant-tags.service';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 describe('NotificationRulesService', () => {
@@ -23,6 +24,7 @@ describe('NotificationRulesService', () => {
   let logRepo: { createQueryBuilder: jest.Mock };
   let messageRepo: { createQueryBuilder: jest.Mock };
   let agentRepo: { createQueryBuilder: jest.Mock };
+  let tenantTags: { upsert: jest.Mock; forgetUnusedAfterWrite: jest.Mock };
 
   const makeQb = <T>(rawOne: T | null = null, rawMany: T[] = []) => {
     const qb: Record<string, jest.Mock> = {};
@@ -54,6 +56,10 @@ describe('NotificationRulesService', () => {
     logRepo = { createQueryBuilder: jest.fn().mockReturnValue(makeQb()) };
     messageRepo = { createQueryBuilder: jest.fn().mockReturnValue(makeQb()) };
     agentRepo = { createQueryBuilder: jest.fn().mockReturnValue(makeQb()) };
+    tenantTags = {
+      upsert: jest.fn().mockResolvedValue(undefined),
+      forgetUnusedAfterWrite: jest.fn().mockResolvedValue(undefined),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -63,6 +69,7 @@ describe('NotificationRulesService', () => {
         { provide: getRepositoryToken(AgentMessage), useValue: messageRepo },
         { provide: getRepositoryToken(Agent), useValue: agentRepo },
         { provide: getRepositoryToken(Tenant), useValue: {} },
+        { provide: TenantTagsService, useValue: tenantTags },
       ],
     }).compile();
 
@@ -234,15 +241,36 @@ describe('NotificationRulesService', () => {
 
   describe('deleteRule', () => {
     it('deletes the rule after ownership check', async () => {
-      ruleRepo.count.mockResolvedValueOnce(1);
+      ruleRepo.findOneBy.mockResolvedValueOnce({
+        id: 'r1',
+        tenant_id: 'tenant-1',
+        target_type: 'agent',
+      } as NotificationRule);
 
       await service.deleteRule('tenant-1', 'r1');
+      expect(ruleRepo.findOneBy).toHaveBeenCalledWith({ id: 'r1', tenant_id: 'tenant-1' });
       expect(ruleRepo.delete).toHaveBeenCalledWith({ id: 'r1' });
+      expect(tenantTags.forgetUnusedAfterWrite).toHaveBeenCalledWith('tenant-1', []);
+    });
+
+    it('forgets the pair of a deleted tag rule when nothing else uses it', async () => {
+      ruleRepo.findOneBy.mockResolvedValueOnce({
+        id: 'r2',
+        tenant_id: 'tenant-1',
+        target_type: 'tag',
+        tag_name: 'project',
+        tag_value: 'web',
+      } as NotificationRule);
+      await service.deleteRule('tenant-1', 'r2');
+      expect(tenantTags.forgetUnusedAfterWrite).toHaveBeenCalledWith('tenant-1', [
+        ['project', 'web'],
+      ]);
     });
 
     it('throws when not owned', async () => {
-      ruleRepo.count.mockResolvedValueOnce(0);
+      ruleRepo.findOneBy.mockResolvedValueOnce(null);
       await expect(service.deleteRule('tenant-1', 'r1')).rejects.toThrow(NotFoundException);
+      expect(ruleRepo.delete).not.toHaveBeenCalled();
     });
 
     it('throws when tenantId is null', async () => {
@@ -336,6 +364,8 @@ describe('NotificationRulesService', () => {
         period: 'month',
       });
       expect(agentRepo.createQueryBuilder).not.toHaveBeenCalled();
+      // The pair stays listed, so its tag page answers before any key carries it.
+      expect(tenantTags.upsert).toHaveBeenCalledWith('t1', { project: 'website' });
       expect(ruleRepo.insert).toHaveBeenCalledWith(
         expect.objectContaining({
           tenant_id: 't1',

@@ -66,6 +66,20 @@ describe('tagRowErrors / tagRowsState', () => {
     ).toEqual({ tags: { project: 'weflayr', client: 'Acme Corp' }, valid: true });
   });
 
+  it('stores a value in its one spelling: NFC, spaces folded', () => {
+    expect(
+      tagRowsState([
+        { name: 'city', value: 'Zu\u0308rich' },
+        { name: 'client', value: 'Acme\u00a0Corp' },
+      ]),
+    ).toEqual({ tags: { city: 'Z\u00fcrich', client: 'Acme Corp' }, valid: true });
+  });
+
+  it('flags a value of spaces only as empty once touched', () => {
+    const [errors] = tagRowErrors([{ name: 'team', value: '\u00a0', valueTouched: true }]);
+    expect(errors!.value).toBe('Add a value, or remove this tag.');
+  });
+
   it('lowercases names', () => {
     expect(toTagName('PrOject')).toBe('project');
   });

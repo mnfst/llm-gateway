@@ -20,6 +20,17 @@ export type TagFilters = Record<string, string[]>;
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
 // A UTF-16 surrogate without its pair, which PostgreSQL's jsonb refuses.
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+// Format characters (Cf: zero-width space, joiners, bidi overrides) and the
+// line and paragraph separators, like manifest-shared.
+const INVISIBLE_CHARACTER = /[\p{Cf}\u2028\u2029]/u;
+
+/** The stored spelling of a value, like manifest-shared: NFC, spaces folded, trimmed. */
+export function normalizeTagValue(value: string): string {
+  return value
+    .normalize('NFC')
+    .replace(/\p{Zs}/gu, ' ')
+    .trim();
+}
 
 /** Null when the name is valid, or a sentence that says what is wrong. */
 export function tagNameError(name: string): string | null {
@@ -40,13 +51,19 @@ export function tagValueError(name: string, value: string): string | null {
   // Checked before trimming, like manifest-shared: trim() would drop an edge newline.
   if (CONTROL_CHARACTER.test(value)) return `The value of "${name}" contains a control character.`;
   if (LONE_SURROGATE.test(value)) return `The value of "${name}" contains an invalid character.`;
-  const trimmed = value.trim();
-  if (trimmed.length === 0) return `The value of "${name}" is empty.`;
-  if (trimmed.length > TAG_VALUE_MAX_LENGTH) {
+  if (INVISIBLE_CHARACTER.test(value)) {
+    return `The value of "${name}" contains an invisible character.`;
+  }
+  const normalized = normalizeTagValue(value);
+  if (normalized.length === 0) return `The value of "${name}" is empty.`;
+  if (normalized.length > TAG_VALUE_MAX_LENGTH) {
     return `The value of "${name}" is longer than ${TAG_VALUE_MAX_LENGTH} characters.`;
   }
-  if (trimmed.includes(',')) return `The value of "${name}" contains a comma.`;
-  if (trimmed.includes('=')) return `The value of "${name}" contains an equals sign.`;
+  if (normalized === '.' || normalized === '..') {
+    return `The value of "${name}" cannot be "." or "..".`;
+  }
+  if (normalized.includes(',')) return `The value of "${name}" contains a comma.`;
+  if (normalized.includes('=')) return `The value of "${name}" contains an equals sign.`;
   return null;
 }
 
@@ -64,11 +81,11 @@ function parsePair(flag: string, raw: string): { name: string; value: string } {
   if (separator === -1) throw invalid(flag, `--${flag} ${raw} has no "=" between name and value.`);
   const name = raw.slice(0, separator).trim();
   // Validated before trimming, like manifest-shared: an edge control character
-  // is refused rather than trimmed away. The value sent is trimmed.
+  // is refused rather than trimmed away. The value sent is normalized.
   const rawValue = raw.slice(separator + 1);
   const error = tagNameError(name) ?? tagValueError(name, rawValue);
   if (error) throw invalid(flag, error);
-  return { name, value: rawValue.trim() };
+  return { name, value: normalizeTagValue(rawValue) };
 }
 
 /** Repeated `--tag name=value` flags as a tag map. A name given twice is an error. */
