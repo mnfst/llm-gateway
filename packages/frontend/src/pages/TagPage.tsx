@@ -208,31 +208,44 @@ const TagPage: Component = () => {
                 when={!overview.error}
                 fallback={<ErrorState message={errorMessage(overview.error)} />}
               >
-                <UnifiedChartCard
-                  activeTab={chartTab()}
-                  onTabChange={setChartTab}
-                  requestsValue={overviewData()?.summary.messages.value ?? 0}
-                  requestsTrendPct={overviewData()?.summary.messages.trend_pct ?? 0}
-                  costValue={overviewData()?.summary.cost_today.value ?? 0}
-                  costTrendPct={overviewData()?.summary.cost_today.trend_pct ?? 0}
-                  costInfoTooltip="Actual API key costs only. Subscription usage is not included."
-                  tokensValue={overviewData()?.summary.tokens_today.value ?? 0}
-                  tokensTrendPct={overviewData()?.summary.tokens_today.trend_pct ?? 0}
-                  range={effectiveRange()}
-                  agentRequestTimeseries={usageData()?.messageUsage}
-                  agentCostTimeseries={usageData()?.costUsage}
-                  agentTimeseries={usageData()?.tokenUsage}
-                  colorMap={colorMap()}
-                  seriesFilters={
-                    <button
-                      type="button"
-                      class="chart-card__filter-btn chart-card__filter-btn--active"
-                      aria-pressed="true"
-                    >
-                      By key
-                    </button>
+                {/* No chart card before the numbers arrive: a "0" would read as an answer. */}
+                <Show
+                  when={overviewData()}
+                  fallback={
+                    <div
+                      class="skeleton tag-page__chart-skeleton"
+                      data-testid="tag-chart-skeleton"
+                    />
                   }
-                />
+                >
+                  {(data) => (
+                    <UnifiedChartCard
+                      activeTab={chartTab()}
+                      onTabChange={setChartTab}
+                      requestsValue={data().summary.messages.value}
+                      requestsTrendPct={data().summary.messages.trend_pct}
+                      costValue={data().summary.cost_today.value}
+                      costTrendPct={data().summary.cost_today.trend_pct}
+                      costInfoTooltip="Actual API key costs only. Subscription usage is not included."
+                      tokensValue={data().summary.tokens_today.value}
+                      tokensTrendPct={data().summary.tokens_today.trend_pct}
+                      range={effectiveRange()}
+                      agentRequestTimeseries={usageData()?.messageUsage}
+                      agentCostTimeseries={usageData()?.costUsage}
+                      agentTimeseries={usageData()?.tokenUsage}
+                      colorMap={colorMap()}
+                      seriesFilters={
+                        <button
+                          type="button"
+                          class="chart-card__filter-btn chart-card__filter-btn--active"
+                          aria-pressed="true"
+                        >
+                          By key
+                        </button>
+                      }
+                    />
+                  )}
+                </Show>
               </Show>
 
               <div class="panel scroll-panel" style="margin-bottom: 24px;">

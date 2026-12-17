@@ -75,6 +75,18 @@ describe('TagPage', () => {
     expect(screen.getByTestId('tag-limits-mock').textContent).toBe('project=website');
   });
 
+  it('shows a skeleton, not zeros, until the numbers arrive', async () => {
+    let resolve!: (value: unknown) => void;
+    mocks.getOverview.mockReturnValue(new Promise((r) => (resolve = r)));
+    render(() => <TagPage />);
+    await waitFor(() => expect(screen.getByTestId('tag-chart-skeleton')).toBeDefined());
+    expect(screen.queryByTestId('chart')).toBeNull();
+    expect(screen.queryByTestId('kpi-requests')).toBeNull();
+    resolve(SUMMARY);
+    await waitFor(() => expect(screen.getByTestId('kpi-requests').textContent).toBe('344'));
+    expect(screen.queryByTestId('tag-chart-skeleton')).toBeNull();
+  });
+
   it('lists the keys that carry the tag, each linking to its key', async () => {
     const { container } = render(() => <TagPage />);
     await waitFor(() => expect(screen.getByTestId('tag-page-keys')).toBeDefined());

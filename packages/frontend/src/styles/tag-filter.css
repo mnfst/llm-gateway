@@ -14,10 +14,15 @@
   overflow: hidden;
 }
 
+/* The row gets a size max-height can clamp (minmax(0, 1fr)): an auto row
+   grows to its content, so the columns would never scroll and the panel
+   would clip them. */
 .tag-filter__columns {
   display: grid;
   grid-template-columns: minmax(130px, 40%) 1fr;
+  grid-template-rows: minmax(0, 1fr);
   max-height: 320px;
+  overflow: hidden;
 }
 
 .tag-filter__names,

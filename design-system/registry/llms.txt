@@ -96,7 +96,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (333 BEM blocks, 1773 classes)
+## Blocks (334 BEM blocks, 1777 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -145,7 +145,7 @@ breadcrumb (layout.css, theme.css): breadcrumb
 btn (agents.css, controls.css, data.css, layout.css, limits.css, modals.css, routing-providers.css, routing.css, skeleton.css, theme.css): btn btn--danger btn--ghost btn--outline btn--primary btn--sm
 bulk-tags (tags.css): bulk-tags__error
 cards-grid (layout.css, theme.css, wizard.css): cards-grid
-chart-card (cards.css, theme.css): chart-card chart-card__body chart-card__controls chart-card__filter-btn chart-card__filter-btn--active chart-card__filters chart-card__header chart-card__label chart-card__stat chart-card__stat--active chart-card__stat--clickable chart-card__subtitle chart-card__subtitle-title chart-card__value chart-card__value-row
+chart-card (cards.css, tag-group-select.css, theme.css): chart-card chart-card__body chart-card__controls chart-card__filter-btn chart-card__filter-btn--active chart-card__filters chart-card__header chart-card__label chart-card__stat chart-card__stat--active chart-card__stat--clickable chart-card__subtitle chart-card__subtitle-title chart-card__value chart-card__value-row
 chart-tooltip (charts.css, theme.css): chart-tooltip
 class_ (syntax-highlight.css): class_
 cloud-email-info (notifications.css): cloud-email-info cloud-email-info__desc cloud-email-info__icon cloud-email-info__title
@@ -167,7 +167,7 @@ count-link (theme.css): count-link
 custom-provider-item (routing-providers.css): custom-provider-item custom-provider-item__delete custom-provider-item__icon custom-provider-item__info custom-provider-item__meta custom-provider-item__name
 custom-provider-model-row (routing-providers.css): custom-provider-model-row custom-provider-model-row__name custom-provider-model-row__price custom-provider-model-row__remove
 custom-provider-models (routing-providers.css): custom-provider-models custom-provider-models__column custom-provider-models__column--name custom-provider-models__column--price custom-provider-models__column-spacer custom-provider-models__columns custom-provider-models__label
-custom-select (connect-platform.css, connection-detail.css, custom-select.css, discovery.css, routing-providers.css, tag-filter.css, wizard.css): custom-select custom-select__chevron custom-select__dropdown custom-select__dropdown--portal custom-select__dropdown--wide custom-select__option custom-select__option--disabled custom-select__option--selected custom-select__option--top custom-select__option-desc custom-select__option-text custom-select__option-text--inline custom-select__trigger custom-select__trigger--open custom-select__value
+custom-select (connect-platform.css, connection-detail.css, custom-select.css, discovery.css, routing-providers.css, tag-filter.css, tag-group-select.css, wizard.css): custom-select custom-select__chevron custom-select__dropdown custom-select__dropdown--portal custom-select__dropdown--wide custom-select__option custom-select__option--disabled custom-select__option--selected custom-select__option--top custom-select__option-desc custom-select__option-text custom-select__option-text--inline custom-select__trigger custom-select__trigger--open custom-select__value
 dark (agent-type-select.css, agents.css, analytics-overview.css, auth.css, controls.css, data.css, modals.css, model-filter.css, overview.css, platform-icons.css, request-drawer.css, routing-deprecation.css, routing-providers.css, routing.css, syntax-highlight.css, tokens.css, welcome.css, wizard.css): dark
 data-table (data.css, feedback.css, theme.css): data-table data-table__sortable
 data-table-scroll (data.css): data-table-scroll
@@ -385,12 +385,13 @@ status-badge-tooltip (data.css): status-badge-tooltip status-badge-tooltip__bubb
 subscription-detail (routing-providers.css): subscription-detail__alt subscription-detail__alt-divider subscription-detail__alt-hint subscription-detail__btn subscription-detail__primary
 subscription-required-modal (modals.css): subscription-required-modal subscription-required-modal__actions subscription-required-modal__body subscription-required-modal__later subscription-required-modal__text subscription-required-modal__title
 summary-card (cards.css, theme.css): summary-card summary-card__label summary-card__subtitle summary-card__value
-tag-chip (tags.css): tag-chip tag-chip--link
+tag-chip (tags.css): tag-chip tag-chip--link tag-chip--more
 tag-chips (tags.css): tag-chips
 tag-editor (tags.css): tag-editor tag-editor__actions tag-editor__field tag-editor__hint tag-editor__limit tag-editor__remove tag-editor__row
 tag-filter (tag-filter.css): tag-filter__capped tag-filter__check tag-filter__check--on tag-filter__clear tag-filter__columns tag-filter__count tag-filter__empty tag-filter__footer tag-filter__hint tag-filter__name tag-filter__name-text tag-filter__names tag-filter__panel tag-filter__search tag-filter__trigger--active tag-filter__value-text tag-filter__values
 tag-filter-problem (tag-filter.css): tag-filter-problem__message
-tag-page (tags.css): tag-page__empty tag-page__empty--panel tag-page__key-link tag-page__limits tag-page__limits-header tag-page__loading tag-page__section-desc tag-page__section-title
+tag-group-select (tag-group-select.css): tag-group-select tag-group-select--active
+tag-page (tags.css): tag-page__chart-skeleton tag-page__empty tag-page__empty--panel tag-page__key-link tag-page__limits tag-page__limits-header tag-page__loading tag-page__section-desc tag-page__section-title
 theme-picker (agents.css): theme-picker theme-picker__option theme-picker__option--active
 theme-toggle (layout.css, theme.css): theme-toggle theme-toggle__icon
 tier-badge (data.css, overview.css): tier-badge tier-badge--complex tier-badge--custom tier-badge--default tier-badge--direct tier-badge--fallback tier-badge--playground tier-badge--reasoning tier-badge--simple tier-badge--specificity tier-badge--standard
@@ -538,7 +539,7 @@ workspace-table (agents.css, tags.css): workspace-table__actions workspace-table
 .welcome__route-test-heading { align-items: flex-start }  at welcome.css:873 loses to welcome.css:903
 .welcome__route-test-heading { gap: 14px }  at welcome.css:875 loses to welcome.css:904
 
-## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (23)
+## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (24)
 agent-chart-tooltip.css ← components/ChartHoverTooltip.tsx
 analytics-overview.css ← components/AutofixKpiCards.tsx, pages/GlobalOverview.tsx, pages/TagPage.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
 connection-detail.css ← pages/providers/ConnectionDetail.tsx
@@ -560,5 +561,6 @@ routing-tabs.css ← (via @import)
 routing.css ← pages/AgentProviders.tsx, pages/GlobalOverview.tsx, pages/MessageLog.tsx, pages/Overview.tsx, pages/Playground.tsx, pages/Routing.tsx, pages/TagPage.tsx, pages/Welcome.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
 syntax-highlight.css ← services/syntax-highlight.ts
 tag-filter.css ← components/TagFilter.tsx, components/TagFilterProblem.tsx, components/TagPageParts.tsx
+tag-group-select.css ← components/TagGroupSelect.tsx
 tags.css ← components/TagChip.tsx, components/TagEditor.tsx, pages/TagPage.tsx, pages/Workspace.tsx
 welcome.css ← pages/Welcome.tsx

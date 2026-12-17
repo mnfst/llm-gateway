@@ -702,6 +702,11 @@ const teamUsageTimeseries = {
 const buttonByText = (container: HTMLElement, text: string) =>
   [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as
     HTMLButtonElement | undefined;
+// The "By tag" dropdown (Select is stubbed as a native select in this file).
+const tagGroup = (container: HTMLElement) =>
+  container.querySelector('[data-testid="tag-group-select"]') as HTMLElement | null;
+const tagGroupNames = (container: HTMLElement) =>
+  [...(tagGroup(container)?.querySelectorAll('option') ?? [])].map((o) => o.value);
 
 describe('GlobalOverview tags', () => {
   it('sends the tag filters of the URL with every request-data call', async () => {
@@ -763,12 +768,17 @@ describe('GlobalOverview tags', () => {
     );
     const { container, findByTestId } = render(() => <GlobalOverview />);
 
-    await waitFor(() => expect(buttonByText(container, 'By team')).toBeDefined());
+    await waitFor(() => expect(tagGroup(container)).not.toBeNull());
     expect(buttonByText(container, 'By request status')).toBeDefined();
     expect(buttonByText(container, 'By key')).toBeDefined();
-    expect(buttonByText(container, 'By project')).toBeDefined();
+    // One control for every name, not one button per name.
+    expect(tagGroupNames(container)).toEqual(expect.arrayContaining(['project', 'team']));
+    expect(buttonByText(container, 'By team')).toBeUndefined();
+    expect(tagGroup(container)!.className).not.toContain('tag-group-select--active');
 
-    fireEvent.click(buttonByText(container, 'By team')!);
+    fireEvent.change(tagGroup(container)!.querySelector('select')!, {
+      target: { value: 'team' },
+    });
     expect(localStorage.getItem('manifest_global_group')).toBe('tag:team');
     await waitFor(() =>
       expect(apiMocks.getOverviewAgentUsage).toHaveBeenCalledWith('7d', {}, 'tag.team'),
@@ -777,9 +787,7 @@ describe('GlobalOverview tags', () => {
     await waitFor(() =>
       expect(filterSelectProps?.items).toEqual(['"hour"', '__none__', 'growth', 'no tag']),
     );
-    expect(buttonByText(container, 'By team')!.className).toContain(
-      'chart-card__filter-btn--active',
-    );
+    expect(tagGroup(container)!.className).toContain('tag-group-select--active');
   });
 
   it('offers the tag group-by on the Tokens and Cost tabs next to provider and key', async () => {
@@ -791,9 +799,7 @@ describe('GlobalOverview tags', () => {
     const stats = container.querySelectorAll('.chart-card__stat--clickable');
     fireEvent.click(stats[stats.length - 1]!);
     await waitFor(() => expect(buttonByText(container, 'By provider')).toBeDefined());
-    expect(buttonByText(container, 'By team')!.className).toContain(
-      'chart-card__filter-btn--active',
-    );
+    expect(tagGroup(container)!.className).toContain('tag-group-select--active');
     expect(apiMocks.getOverviewAgentUsage).toHaveBeenCalledWith('7d', {}, 'tag.team');
   });
 
@@ -820,7 +826,7 @@ describe('GlobalOverview tags', () => {
         'chart-card__filter-btn--active',
       ),
     );
-    expect(buttonByText(container, 'By team')).toBeUndefined();
+    expect(tagGroup(container)).toBeNull();
   });
 
   it('treats a tag list that is not an array as no tags', async () => {
@@ -1025,11 +1031,12 @@ describe('GlobalOverview platform', () => {
     );
     const { container, findByTestId } = render(() => <GlobalOverview />);
 
-    await waitFor(() => expect(buttonByText(container, 'By project')).toBeDefined());
-    const labels = [...container.querySelectorAll('.chart-card__filter-btn')].map((b) =>
-      b.textContent?.trim(),
-    );
-    expect(labels.indexOf('By platform')).toBeLessThan(labels.indexOf('By project'));
+    await waitFor(() => expect(tagGroup(container)).not.toBeNull());
+    const platformButton = buttonByText(container, 'By platform')!;
+    expect(
+      platformButton.compareDocumentPosition(tagGroup(container)!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     fireEvent.click(buttonByText(container, 'By platform')!);
     expect(localStorage.getItem('manifest_global_group')).toBe('platform');

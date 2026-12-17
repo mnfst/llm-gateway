@@ -87,6 +87,35 @@ describe('SettingsTagsSection', () => {
     await waitFor(() => expect(saveButton().disabled).toBe(true));
   });
 
+  it('tells the page whether it holds unsaved edits', async () => {
+    mockUpdateAgent.mockResolvedValue({ tags: { project: 'manifest' } });
+    const onDirtyChange = vi.fn();
+    render(() => (
+      <SettingsTagsSection
+        agentName={() => 'tagged'}
+        tags={() => ({ project: 'weflayr' })}
+        loaded={() => true}
+        onSaved={vi.fn()}
+        onDirtyChange={onDirtyChange}
+      />
+    ));
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    fireEvent.input(valueInputs()[0]!, { target: { value: 'manifest' } });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
+  });
+
+  it('discards unsaved edits back to the saved tags', () => {
+    renderSection({ project: 'weflayr' });
+    expect(screen.queryByText('Discard changes')).toBeNull();
+    fireEvent.input(valueInputs()[0]!, { target: { value: 'manifest' } });
+    fireEvent.click(screen.getByText('Discard changes'));
+    expect(valueInputs().map((i) => i.value)).toEqual(['weflayr']);
+    expect(saveButton().disabled).toBe(true);
+    expect(screen.queryByText('Discard changes')).toBeNull();
+  });
+
   it('falls back to the sent tags when the answer carries none', async () => {
     mockUpdateAgent.mockResolvedValue(undefined);
     renderSection(undefined);

@@ -352,7 +352,7 @@ export function TagsCell(item: MessageRow): JSX.Element {
   return (
     <td class="msg-tags-cell">
       <Show when={Object.keys(item.tags ?? {}).length > 0} fallback={'\u2014'}>
-        <TagChips tags={item.tags} />
+        <TagChips tags={item.tags} max={3} />
       </Show>
     </td>
   );

@@ -8,6 +8,7 @@ import {
 } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import AgentTypeSelect from './AgentTypeSelect.jsx';
+import AddAgentSettings from './AddAgentSettings.jsx';
 import TagEditor, { type TagEditorState } from './TagEditor.jsx';
 import { createAgent } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
@@ -15,6 +16,7 @@ import { markAgentCreated } from '../services/recent-agents.js';
 import { checkIsSelfHosted } from '../services/setup-status.js';
 import { refreshAgents } from '../services/sse.js';
 import { createTakenKeyNames, uniqueKeyName } from '../services/key-name.js';
+import { useFocusTrap } from '../services/use-focus-trap.js';
 import { PLATFORM_LABELS, type AgentCategory, type AgentPlatform } from 'manifest-shared';
 
 /**
@@ -134,6 +136,15 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
     setTagState({ tags: {}, valid: true });
   };
 
+  // Focus moves to the name field on open and back to the opener on close.
+  let card: HTMLDivElement | undefined;
+  let nameInput: HTMLInputElement | undefined;
+  useFocusTrap(
+    () => props.open,
+    () => card,
+    { initialFocus: () => nameInput },
+  );
+
   const handleKeyDown = (e: KeyboardEvent) => {
     // A combobox that picks a suggestion on Enter prevents the default: that
     // Enter chooses a tag, it does not submit the dialog.
@@ -148,6 +159,7 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
     <Show when={props.open}>
       <div class="modal-overlay" onClick={dismiss}>
         <div
+          ref={card}
           class="modal-card"
           style="max-width: 540px;"
           role="dialog"
@@ -183,7 +195,7 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
                 Key name
               </label>
               <input
-                ref={(el) => requestAnimationFrame(() => el.focus())}
+                ref={nameInput}
                 id="agent-name-input"
                 class="modal-card__input modal-card__input--lg"
                 type="text"
@@ -203,70 +215,14 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
             <TagEditor idPrefix="new-key-tags" onChange={setTagState} disabled={creating()} />
           </div>
 
-          <div class="add-agent-toggles">
-            <div class="model-params__group">
-              <div class="modal-card__field-label add-agent-toggles__header">Settings</div>
-              <div class="model-params__group-card">
-                <div class="model-params__row">
-                  <div class="model-params__row-text">
-                    <div class="model-params__label-title">
-                      <span>Autofix</span>
-                    </div>
-                    <div class="model-params__label-hint">
-                      Repair eligible failing requests before falling back.
-                    </div>
-                  </div>
-                  <div class="model-params__row-control">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={autofixEnabled()}
-                      aria-label="Autofix"
-                      class="settings-switch"
-                      classList={{ 'settings-switch--on': autofixEnabled() }}
-                      disabled={creating()}
-                      onClick={() => setAutofixEnabled(!autofixEnabled())}
-                    >
-                      <span class="settings-switch__track">
-                        <span class="settings-switch__thumb" />
-                      </span>
-                    </button>
-                  </div>
-                </div>
-                <div class="model-params__separator" />
-                <div class="model-params__row">
-                  <div class="model-params__row-text">
-                    <div class="model-params__label-title">
-                      <span>Enable logs</span>
-                    </div>
-                    <div class="model-params__label-hint">
-                      See exactly what your agent sends on every attempt, and debug it faster.{' '}
-                      {selfHosted.state === 'ready' &&
-                        (selfHosted()
-                          ? 'Logs stay in your own database.'
-                          : 'Logs are stored in your Manifest workspace.')}
-                    </div>
-                  </div>
-                  <div class="model-params__row-control">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={recordingEnabled()}
-                      aria-label="Enable logs"
-                      class="settings-switch"
-                      classList={{ 'settings-switch--on': recordingEnabled() }}
-                      disabled={creating()}
-                      onClick={() => setRecordingEnabled(!recordingEnabled())}
-                    >
-                      <span class="settings-switch__track">
-                        <span class="settings-switch__thumb" />
-                      </span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <AddAgentSettings
+            autofix={autofixEnabled()}
+            recording={recordingEnabled()}
+            disabled={creating()}
+            selfHosted={selfHosted.state === 'ready' ? selfHosted() : undefined}
+            onAutofixChange={setAutofixEnabled}
+            onRecordingChange={setRecordingEnabled}
+          />
 
           <Show when={autofixEnabled()}>
             <p class="autofix-consent__legal add-agent-legal">

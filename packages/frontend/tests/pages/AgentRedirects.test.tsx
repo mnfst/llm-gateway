@@ -3,11 +3,12 @@ import { render } from "@solidjs/testing-library";
 
 // Mock params with mutable state so individual tests can override agentName
 const mockParams = { agentName: "demo-agent" };
+const mockLocation = { search: "", hash: "" };
 
 vi.mock("@solidjs/router", () => ({
   Navigate: (props: any) => <div data-testid="navigate" data-href={props.href} />,
   useParams: () => mockParams,
-  useLocation: () => ({ search: "" }),
+  useLocation: () => mockLocation,
 }));
 
 import AgentLimitsRedirect from "../../src/pages/AgentLimitsRedirect";
@@ -16,6 +17,16 @@ import AgentMessagesRedirect from "../../src/pages/AgentMessagesRedirect";
 describe("AgentLimitsRedirect", () => {
   beforeEach(() => {
     mockParams.agentName = "demo-agent";
+    mockLocation.search = "";
+    mockLocation.hash = "";
+  });
+
+  it("keeps the query and the hash of the old URL", () => {
+    mockLocation.search = "?x=1";
+    mockLocation.hash = "#y";
+    const { container } = render(() => <AgentLimitsRedirect />);
+    const navigate = container.querySelector('[data-testid="navigate"]');
+    expect(navigate?.getAttribute("data-href")).toBe("/keys/demo-agent/guardrails?x=1#y");
   });
 
   it("redirects /limits to /guardrails for the current agent", () => {

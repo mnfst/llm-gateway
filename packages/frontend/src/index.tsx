@@ -11,6 +11,7 @@ import AgentGuard from './components/AgentGuard.jsx';
 import AuthGuard from './components/AuthGuard.jsx';
 import GuestGuard from './components/GuestGuard.jsx';
 import NotFound from './pages/NotFound.jsx';
+import MalformedUrlBoundary from './components/MalformedUrlBoundary.jsx';
 import ToastContainer from './components/ToastContainer.jsx';
 import { lazyReload, clearReloadFlag } from './services/lazy-reload.js';
 import { RightSidebarProvider } from './services/right-sidebar.jsx';
@@ -91,7 +92,8 @@ render(
     <MetaProvider>
       <Title>Manifest</Title>
       <ToastContainer />
-      <Router>
+      {/* A path that is not valid percent-encoding shows the 404 page, not a blank app. */}
+      <Router root={MalformedUrlBoundary}>
         <Route path="/" component={App}>
           <Route path="/" component={RootRedirect} />
           <Route path="/overview" component={GlobalOverview} />

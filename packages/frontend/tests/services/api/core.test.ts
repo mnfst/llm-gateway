@@ -5,6 +5,8 @@ import {
   fetchJson,
   fetchMutate,
   parseErrorMessage,
+  ReportedMutationError,
+  UNREACHABLE_MESSAGE,
   routingPath,
 } from '../../../src/services/api/core';
 import { invalidateAll } from '../../../src/services/api/cache';
@@ -364,11 +366,25 @@ describe('core api helpers', () => {
       expect(mockToastError).toHaveBeenCalledWith('bad');
     });
 
-    it('re-throws when fetch() throws a network error', async () => {
-      const fetchMock = vi.fn().mockRejectedValue(new Error('Network error'));
-      vi.stubGlobal('fetch', fetchMock);
+    it('toasts and throws a reported error when fetch() rejects', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
 
-      await expect(fetchMutate('/something', { method: 'POST' })).rejects.toThrow('Network error');
+      const error = await fetchMutate('/something', { method: 'POST' }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ReportedMutationError);
+      expect((error as Error).message).toBe(UNREACHABLE_MESSAGE);
+      expect(mockToastError).toHaveBeenCalledWith(
+        'Could not reach the server. Check your connection and try again.',
+      );
+    });
+
+    it('throws without a toast when a silent fetch() rejects', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+
+      const error = await fetchMutate('/something', { method: 'POST' }, { silent: true }).catch(
+        (e: unknown) => e,
+      );
+      expect(error).not.toBeInstanceOf(ReportedMutationError);
+      expect((error as Error).message).toBe(UNREACHABLE_MESSAGE);
       expect(mockToastError).not.toHaveBeenCalled();
     });
 

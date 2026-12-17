@@ -38,6 +38,14 @@
   outline-offset: 1px;
 }
 
+/* "+N": the tags a capped row does not print (hover lists them) */
+.tag-chip--more {
+  flex-shrink: 0;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  cursor: default;
+}
+
 .tag-editor {
   display: flex;
   flex-direction: column;
@@ -228,6 +236,14 @@
 .tag-page__loading {
   width: 60%;
   margin-top: var(--gap-md);
+}
+
+/* Stands in for the chart card until the tag's numbers arrive */
+.tag-page__chart-skeleton {
+  width: 100%;
+  height: 340px;
+  margin-bottom: 24px;
+  border-radius: var(--radius);
 }
 
 .tag-page__empty {

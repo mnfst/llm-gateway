@@ -1,5 +1,6 @@
 import { createSignal, createEffect, Show, type Component } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { useFocusTrap } from '../services/use-focus-trap.js';
 
 export interface LimitRuleData {
   metric_type: string;
@@ -76,11 +77,19 @@ const LimitRuleModal: Component<Props> = (props) => {
 
   const isEdit = () => !!props.editData;
 
+  // Focus goes to the first field on open and back to the opener on close.
+  let card: HTMLDivElement | undefined;
+  useFocusTrap(
+    () => props.open,
+    () => card,
+  );
+
   return (
     <Portal>
       <Show when={props.open}>
         <div class="modal-overlay" onClick={() => handleClose()}>
           <div
+            ref={card}
             class="modal-card"
             role="dialog"
             aria-modal="true"
@@ -113,7 +122,6 @@ const LimitRuleModal: Component<Props> = (props) => {
               class="select notification-modal__select"
               value={metricType()}
               onChange={(e) => setMetricType(e.currentTarget.value)}
-              ref={(el) => requestAnimationFrame(() => el.focus())}
             >
               <option value="tokens">Tokens</option>
               <option value="cost">Cost (USD)</option>

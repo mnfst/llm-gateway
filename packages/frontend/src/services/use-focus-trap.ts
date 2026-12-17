@@ -10,6 +10,21 @@ const FOCUSABLE_SELECTOR = [
 ].join(',');
 
 /**
+ * The elements Tab can reach, in order. A radio group is one Tab stop: the
+ * browser skips its unchecked radios once one is checked, so they are left
+ * out, or the trap would miss the real first or last stop and let Tab out.
+ */
+function tabbables(root: HTMLElement): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter((el) => {
+    if (!(el instanceof HTMLInputElement) || el.type !== 'radio' || el.checked) return true;
+    const group = root.querySelectorAll<HTMLInputElement>(
+      `input[type="radio"][name="${CSS.escape(el.name)}"]`,
+    );
+    return ![...group].some((radio) => radio.checked);
+  });
+}
+
+/**
  * Trap Tab focus inside `container` while `open()` is true and restore focus
  * to the previously-focused element on close.
  *
@@ -49,7 +64,7 @@ export function useFocusTrap(
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.key !== 'Tab') return;
-      const list = root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
+      const list = tabbables(root);
       if (list.length === 0) {
         event.preventDefault();
         return;

@@ -77,9 +77,11 @@ const Settings: Component = () => {
   };
 
   const nameChanged = () => name().trim() !== agentName() && name().trim() !== '';
+  // A rename reloads the page on the new URL: unsaved tag edits would be lost.
+  const [tagsDirty, setTagsDirty] = createSignal(false);
 
   const handleSaveName = async () => {
-    if (!nameChanged()) return;
+    if (!nameChanged() || tagsDirty()) return;
     setSaving(true);
     try {
       const result = await renameAgent(agentName(), name().trim());
@@ -142,10 +144,20 @@ const Settings: Component = () => {
           </div>
         </div>
         <div class="settings-card__footer">
+          <Show when={tagsDirty() && nameChanged()}>
+            <span
+              class="settings-card__label-desc"
+              id="rename-blocked-hint"
+              style="align-self: center; margin: 0 auto 0 0; padding-right: var(--gap-sm);"
+            >
+              Save or discard your tag changes first.
+            </span>
+          </Show>
           <button
             class="btn btn--primary btn--sm"
             onClick={handleSaveName}
-            disabled={saving() || !nameChanged()}
+            disabled={saving() || !nameChanged() || tagsDirty()}
+            aria-describedby={tagsDirty() && nameChanged() ? 'rename-blocked-hint' : undefined}
           >
             {saving() ? (
               <>
@@ -165,6 +177,7 @@ const Settings: Component = () => {
         tags={() => agentInfo()?.tags}
         loaded={infoLoaded}
         onSaved={refetchInfo}
+        onDirtyChange={setTagsDirty}
       />
 
       {/* -- Autofix ---------------------------------- */}
