@@ -103,9 +103,9 @@ describe('ConnectPlatformBlock: the values', () => {
     fireEvent.click(screen.getByText('Copy instructions for my agent'));
     await vi.waitFor(() => expect(mockToast.success).toHaveBeenCalledWith('Instructions copied'));
     const text = writeText.mock.calls[0]![0] as string;
-    expect(text).toContain(`Base URL: ${BASE}`);
+    expect(text).toContain(`Gateway URL: ${BASE}`);
     expect(text).toContain('API key: mnfst_given');
-    expect(text).toContain('For OpenClaw:');
+    expect(text).toContain('To set up OpenClaw:');
   });
 
   it('says so when the clipboard refuses', async () => {
