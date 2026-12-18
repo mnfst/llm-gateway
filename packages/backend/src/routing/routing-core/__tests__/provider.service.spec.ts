@@ -1681,7 +1681,7 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
     });
   });
 
-  describe('upsertProvider — a new connection is enabled on the connecting agent only', () => {
+  describe('upsertProvider — who a new connection is enabled on', () => {
     it('enables a brand-new api_key provider on the connecting agent only (Default label path)', async () => {
       const enabled: Array<{ agent: string; provider: string }> = [];
       const { svc, providerRepo, routingCache } = build(['agent-1', 'agent-2'], enabled);

@@ -151,7 +151,7 @@ export function registerProviderTools(
     {
       title: 'Connect a provider',
       description:
-        'Connect a provider and discover its models. Supply the credential via api_key. A new connection is enabled only on the given agent; pass all_agents: true to enable it on every agent of the workspace.',
+        'Connect a provider and discover its models. Supply the credential via api_key. A new connection is enabled only on the given agent and the Playground; pass all_agents: true (or connect through the Playground agent) to enable it on every agent of the workspace.',
       inputSchema: z.object({
         provider: z.string().min(1),
         api_key: z.string().min(1).optional(),

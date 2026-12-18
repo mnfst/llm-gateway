@@ -370,6 +370,8 @@ describe('provider pages', () => {
     await waitFor(() =>
       expect(mockGetAgentProviders.mock.calls.length).toBeGreaterThan(callsBefore),
     );
+    // Let the update handler finish after its refetches settle.
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(mockEnableProviderForAgent).not.toHaveBeenCalled();
   });
 

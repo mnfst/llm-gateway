@@ -250,8 +250,9 @@ export class ProviderService {
 
   /**
    * Reactivating a disconnected row grants it like a new connection. Rotating
-   * an active key never reaches this (wasInactive=false), so per-agent
-   * enables and disables survive a rotation.
+   * an active key never reaches this (wasInactive=false): other agents keep
+   * their access as it was, and only the connecting agent is (re)enabled by
+   * afterProviderChange, since the user reconnected the key for it.
    */
   private async grantIfReactivated(
     wasInactive: boolean,

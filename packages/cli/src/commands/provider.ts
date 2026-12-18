@@ -5,6 +5,7 @@ import { parseArgs, requirePositional, requireYes, warnRenamedFlags } from '../a
 import { readCredential } from '../secrets';
 import { PROVIDER_CATALOG } from '../provider-catalog.gen';
 import { subscriptionConnect, supportsSubscription } from './oauth-connect';
+import { subscriptionConnectForAllAgents } from './subscription-all-agents';
 
 /**
  * C16: a provider connection's name is set with --connection. --label is its
@@ -329,7 +330,14 @@ export async function providerConnect(io: CliIo, argv: string[]): Promise<void> 
   const provider = providerFromArgs(args);
   // Without --agent the connect is tenant-level: enable the connection on
   // every agent. With --agent, only that agent gets it.
-  const allAgents = !args.strings['agent'];
+  if (args.strings['agent'] !== undefined && !args.strings['agent'].trim()) {
+    throw new CliError(
+      'invalid_flag',
+      '--agent needs an agent name',
+      'Omit --agent to enable the connection on every agent',
+    );
+  }
+  const allAgents = args.strings['agent'] === undefined;
   const agent = await resolveDiscoveryAgent(io, args);
   const authType = resolveAuthType(args, provider);
 
@@ -343,14 +351,8 @@ export async function providerConnect(io: CliIo, argv: string[]): Promise<void> 
       );
     }
     const { client } = clientFromFlags(io, args);
-    await subscriptionConnect(io, client, provider, agent, args.strings['region']);
-    // The browser sign-in is tied to the agent it ran for, so only that agent
-    // gets a new subscription connection.
-    if (allAgents) {
-      io.stderr(
-        `Enabled on agent "${agent}" only. Run mnfst agent provider enable <agent> ${provider} for the others.`,
-      );
-    }
+    const connect = allAgents ? subscriptionConnectForAllAgents : subscriptionConnect;
+    await connect(io, client, provider, agent, args.strings['region']);
     return;
   }
 

@@ -126,7 +126,7 @@ Providers
   mnfst provider catalog                               (everything connectable: ids + auth types)
   mnfst provider connect <provider> [--credential-stdin | --credential-env <name>] [--agent <name>] [--connection <c>] [--region <r>] [--auth-type <a>]
     (interactive terminals are prompted for the key, input hidden; a new connection is enabled on --agent only,
-     or on every agent when --agent is omitted; a subscription sign-in is enabled on the agent it ran for)
+     or on every agent when --agent is omitted)
   mnfst provider refresh [<provider>] [--agent <name>] [--auth-type <a>] [--connection <c>]
     (re-runs model discovery tenant-wide and reports each connection's model count;
      the fix for a connection that is active with 0 cached models; --connection refreshes that one only)

@@ -1494,28 +1494,44 @@ describe('provider commands', () => {
     expect(stub.calls[1].url).toBe(`${HOST}/api/v1/oauth/xai/authorize?agentName=a`);
     expect(opened[0]).toContain('accounts.x.ai');
     expect(io.lastJson()).toEqual({ connected: 'xai', auth_type: 'subscription', agent: 'a' });
-    expect(io.errLines.join('\n')).not.toContain('only');
+    expect(io.errLines.some((line) => line.includes('every agent'))).toBe(false);
   });
 
-  it('subscription connect without --agent says the sign-in is on the picked agent only', async () => {
+  it('subscription connect without --agent enables the new connection on every agent', async () => {
     OAUTH_POLL.intervalMs = 1;
     OAUTH_POLL.timeoutMs = 500;
-    const stub = fetchStub([
-      { status: 200, body: { agents: [{ agent_name: 'john' }, { agent_name: 'other' }] } },
-      { status: 200, body: { providers: [] } }, // baseline
-      { status: 200, body: { url: 'https://accounts.x.ai/authorize?x=1' } },
-      {
-        status: 200,
-        body: {
-          providers: [
-            {
-              provider: 'xai',
-              auth_type: 'subscription',
-              connections: [{ id: 'c1', is_active: true }],
-            },
+    const agents = { agents: [{ agent_name: 'john' }, { agent_name: 'other' }] };
+    const signedIn = {
+      providers: [
+        {
+          provider: 'xai',
+          auth_type: 'subscription',
+          connections: [
+            { id: 'c0', is_active: true },
+            { id: 'c1', is_active: true },
           ],
         },
-      },
+      ],
+    };
+    const before = {
+      providers: [
+        {
+          provider: 'xai',
+          auth_type: 'subscription',
+          connections: [{ id: 'c0', is_active: true }],
+        },
+      ],
+    };
+    const stub = fetchStub([
+      { status: 200, body: agents }, // auto-pick
+      { status: 200, body: before }, // all-agents snapshot
+      { status: 200, body: before }, // sign-in baseline
+      { status: 200, body: { url: 'https://accounts.x.ai/authorize?x=1' } },
+      { status: 200, body: signedIn }, // poll: c1 appeared
+      { status: 200, body: signedIn }, // all-agents diff
+      { status: 200, body: agents },
+      { status: 200, body: { ok: true } },
+      { status: 200, body: { ok: true } },
     ]);
     const io = makeIo({
       env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'env-key' },
@@ -1524,9 +1540,57 @@ describe('provider commands', () => {
       openBrowser: () => true,
     });
     expect(await run(io, ['provider', 'connect', 'xai', '--auth-type', 'subscription'])).toBe(0);
-    expect(io.errLines).toContain(
-      'Enabled on agent "john" only. Run mnfst agent provider enable <agent> xai for the others.',
-    );
+    const puts = stub.calls.filter((c) => c.method === 'PUT').map((c) => c.url);
+    expect(puts).toEqual([
+      `${HOST}/api/v1/agents/john/enabled-providers/c1`,
+      `${HOST}/api/v1/agents/other/enabled-providers/c1`,
+    ]);
+    expect(io.errLines).toContain('Enabled the new xai subscription on every agent (2).');
+  });
+
+  it('subscription connect without --agent enables nothing when no connection was added', async () => {
+    OAUTH_POLL.intervalMs = 1;
+    OAUTH_POLL.timeoutMs = 500;
+    const same = {
+      providers: [
+        {
+          provider: 'xai',
+          auth_type: 'subscription',
+          connections: [{ id: 'c1', is_active: true }],
+        },
+      ],
+    };
+    const stub = fetchStub([
+      { status: 200, body: { agents: [{ agent_name: 'john' }] } },
+      { status: 200, body: same }, // all-agents snapshot
+      { status: 200, body: { userCode: 'U', verificationUri: 'https://v', flowId: 'f' } },
+      { status: 200, body: { status: 'success' } },
+      { status: 200, body: same }, // all-agents diff: nothing new
+    ]);
+    const io = makeIo({
+      env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'env-key' },
+      fetchImpl: stub.impl,
+      isTTY: true,
+      openBrowser: () => true,
+    });
+    OAUTH_POLL.deviceIntervalOverrideMs = 1;
+    try {
+      expect(await run(io, ['provider', 'connect', 'minimax', '--auth-type', 'subscription'])).toBe(
+        0,
+      );
+    } finally {
+      OAUTH_POLL.deviceIntervalOverrideMs = null;
+    }
+    expect(stub.calls.some((c) => c.method === 'PUT')).toBe(false);
+  });
+
+  it('provider connect rejects an empty --agent instead of going tenant-wide', async () => {
+    const { io, calls } = authedIo([], { K: 'k' });
+    expect(
+      await run(io, ['provider', 'connect', 'xai', '--agent', ' ', '--credential-env', 'K']),
+    ).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'invalid_flag' });
+    expect(calls).toHaveLength(0);
   });
 
   it('subscription connect refuses --connection, which the browser sign-in would drop', async () => {
