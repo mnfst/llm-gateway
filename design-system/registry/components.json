@@ -925,9 +925,7 @@
         "connect-platform__agent-title",
         "connect-platform__desc",
         "connect-platform__manual-link",
-        "connect-platform__select",
         "connect-platform__steps",
-        "connect-platform__switch",
         "connect-platform__title",
         "connect-platform__value",
         "connect-platform__value-tag",
@@ -1148,13 +1146,13 @@
         "custom-select__value"
       ],
       "files": [
-        "connect-platform.css",
         "connection-detail.css",
         "custom-select.css",
         "discovery.css",
         "routing-providers.css",
         "tag-filter.css",
         "tag-group-select.css",
+        "tags.css",
         "wizard.css"
       ]
     },
@@ -2634,6 +2632,17 @@
       ],
       "files": [
         "platform-icons.css"
+      ]
+    },
+    "platform-tag-row": {
+      "classes": [
+        "platform-tag-row",
+        "platform-tag-row__name",
+        "platform-tag-row__spacer",
+        "platform-tag-row__value"
+      ],
+      "files": [
+        "tags.css"
       ]
     },
     "playground": {
@@ -5365,6 +5374,7 @@
       "components/TagGroupSelect.tsx"
     ],
     "tags.css": [
+      "components/PlatformTagRow.tsx",
       "components/TagChip.tsx",
       "components/TagEditor.tsx",
       "pages/TagPage.tsx",
@@ -5379,8 +5389,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 336,
-    "classes": 1786,
+    "blocks": 337,
+    "classes": 1788,
     "canonicalRules": 47,
     "ghostRules": 47
   }

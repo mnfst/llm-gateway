@@ -16,9 +16,6 @@ vi.mock('../../src/services/api.js', async () =>
 vi.mock('../../src/services/toast-store.js', async () =>
   (await import('./connect-platform-block.mocks')).toastMock(),
 );
-vi.mock('../../src/services/agent-platform-store.js', async () =>
-  (await import('./connect-platform-block.mocks')).platformStoreMock(),
-);
 vi.mock('../../src/components/CopyButton.jsx', async () =>
   (await import('./connect-platform-block.mocks')).copyButtonMock(),
 );
@@ -89,28 +86,51 @@ describe('ConnectPlatformBlock: the values', () => {
     expect(section.hasAttribute('aria-labelledby')).toBe(false);
   });
 
-  it('shows no picker where the platform is already chosen, and writes for that platform', async () => {
-    render(() => (
-      <ConnectPlatformBlock
-        agentName="k"
-        apiKey="mnfst_given"
-        platform="nanobot"
-        platformPicker={false}
-      />
-    ));
-    expect(screen.queryByRole('button', { name: 'Platform (optional)' })).toBeNull();
+  it('never asks for the platform, and writes for the one the key has', async () => {
+    render(() => <ConnectPlatformBlock agentName="k" apiKey="mnfst_given" platform="nanobot" />);
+    expect(screen.queryByRole('button', { name: /platform/i })).toBeNull();
     expect(document.body.textContent).toContain('Written for Nanobot.');
     fireEvent.click(screen.getByText('Copy instructions'));
     await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
     expect(writeText.mock.calls[0]![0]).toContain('To set up Nanobot:');
   });
 
-  it('names no platform without a picker on a key that has none', () => {
-    render(() => (
-      <ConnectPlatformBlock agentName="k" apiKey="k" platform={null} platformPicker={false} />
-    ));
-    expect(screen.queryByRole('button', { name: 'Platform (optional)' })).toBeNull();
+  it('names no platform on a key that has none, or an unknown one', () => {
+    const first = render(() => <ConnectPlatformBlock agentName="k" apiKey="k" platform={null} />);
     expect(document.body.textContent).not.toContain('Written for');
+    first.unmount();
+    render(() => <ConnectPlatformBlock agentName="k" apiKey="k" platform="retired-tool" />);
+    expect(document.body.textContent).not.toContain('Written for');
+    expect(screen.queryByText('Set up manually')).toBeNull();
+  });
+
+  it("follows the key's platform when it changes above", () => {
+    const [platform, setPlatform] = createSignal<string | null>('openclaw');
+    render(() => (
+      <ConnectPlatformBlock
+        agentName="coder"
+        apiKey="mnfst_given"
+        platform={platform()}
+        hideSecret
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    expect(screen.getByTestId('connect-platform-text').textContent).toContain(
+      'To set up OpenClaw:',
+    );
+    setPlatform('claude-code');
+    expect(document.body.textContent).toContain('Written for Claude Code.');
+    expect(screen.getByTestId('connect-platform-text').textContent).toContain(
+      'To set up Claude Code:',
+    );
+    openManual();
+    const steps = screen.getByTestId('platform-steps');
+    expect(steps.getAttribute('data-platform')).toBe('claude-code');
+    expect(steps.getAttribute('data-key')).toBe('mnfst_given');
+    expect(steps.getAttribute('data-base-url')).toBe(BASE);
+    expect(steps.getAttribute('data-hide')).toBe('true');
+    expect(steps.getAttribute('data-agent')).toBe('coder');
+    expect(steps.getAttribute('data-prefix')).toBe('mnfst_given');
   });
 
   it('reads the secret itself when the page has none, and shows it shortened when asked', async () => {

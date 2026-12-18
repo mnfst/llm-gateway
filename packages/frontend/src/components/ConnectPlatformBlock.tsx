@@ -1,18 +1,11 @@
 import { createEffect, createResource, createSignal, on, Show, type Component } from 'solid-js';
-import {
-  AGENT_PLATFORMS,
-  PLATFORM_LABELS,
-  categoryForPlatform,
-  platformIcon,
-  type AgentPlatform,
-} from 'manifest-shared';
+import { PLATFORM_LABELS } from 'manifest-shared';
 import CopyButton from './CopyButton.jsx';
-import Select from './Select.jsx';
 import SetupStepAddProvider from './SetupStepAddProvider.jsx';
-import { getAgentKey, updateAgent } from '../services/api.js';
+import { getAgentKey } from '../services/api.js';
 import { installOrigin } from '../services/install-endpoints.js';
-import { setAgentPlatform } from '../services/agent-platform-store.js';
 import { toast } from '../services/toast-store.js';
+import { isPlatform } from './PlatformTagRow.jsx';
 import { agentInstructions, ANY_PLATFORM_SENTENCE } from '../services/agent-instructions.js';
 import { copyText } from '../services/clipboard.js';
 
@@ -33,27 +26,15 @@ interface Props {
    * panel.
    */
   variant?: 'panel' | 'settings' | 'plain';
-  /**
-   * False where the platform is already chosen and is not changed here: the
-   * "Your key is ready" dialog, right after the New key dialog asked for it.
-   * The instructions are then written for the key's platform, and the block
-   * shows no picker. Default: true.
-   */
-  platformPicker?: boolean;
-  /** Called once a platform is saved on the key. */
-  onPlatformSaved?: (platform: AgentPlatform) => void;
 }
-
-const isPlatform = (value: string | null | undefined): value is AgentPlatform =>
-  !!value && (AGENT_PLATFORMS as readonly string[]).includes(value);
 
 /**
  * "Connect a platform": the gateway URL and the API key, each with its own
  * copy button, then the "Agent instructions" card. The card copies a text an AI
- * agent can act on, and shows that text on request. An optional platform
- * selector adds the platform's own setup to the text. Picking a platform saves
- * it on a key that has none; on a key that has one, a button offers to switch.
- * The steps a person follows by hand sit behind a small "Set up manually" link.
+ * agent can act on, and shows that text on request. The text is written for the
+ * key's platform, which is chosen elsewhere (the New key dialog, the platform
+ * row of the key's Settings): this block never asks for it. The steps a person
+ * follows by hand sit behind a small "Set up manually" link.
  */
 const ConnectPlatformBlock: Component<Props> = (props) => {
   // Tagged with its key: another key never shows the previous key's secret.
@@ -65,17 +46,13 @@ const ConnectPlatformBlock: Component<Props> = (props) => {
     const data = keyResource.error ? undefined : keyResource();
     return data?.name === props.agentName ? data : undefined;
   };
-  const [picked, setPicked] = createSignal<AgentPlatform | null>(null);
-  const [saving, setSaving] = createSignal(false);
   const [textShown, setTextShown] = createSignal(false);
   const [manualShown, setManualShown] = createSignal(false);
-  // A platform picked for one key is not picked for the next one the page
-  // shows, and the next key starts with both sections closed.
+  // The next key the page shows starts with both sections closed.
   createEffect(
     on(
       () => props.agentName,
       () => {
-        setPicked(null);
         setTextShown(false);
         setManualShown(false);
       },
@@ -88,53 +65,12 @@ const ConnectPlatformBlock: Component<Props> = (props) => {
   // The stored prefix is the secret's first 12 characters (hash.util keyPrefix),
   // so a secret handed in by the page gives the platform steps their masked form.
   const keyPrefix = () => props.keyPrefix ?? keyData()?.keyPrefix ?? secret()?.slice(0, 12) ?? null;
-  const savedPlatform = () => (isPlatform(props.platform) ? props.platform : null);
-  const shownPlatform = () => picked() ?? savedPlatform();
+  const shownPlatform = () => (isPlatform(props.platform) ? props.platform : null);
   const shownSecret = () => {
     const value = secret();
     if (!value) return keyPrefix() ? `${keyPrefix()}...` : '...';
     return props.hideSecret ? `${keyPrefix()}...` : value;
   };
-
-  const savePlatform = async (platform: AgentPlatform) => {
-    setSaving(true);
-    try {
-      const category = categoryForPlatform(platform);
-      await updateAgent(props.agentName, {
-        agent_platform: platform,
-        ...(category ? { agent_category: category } : {}),
-      });
-      setAgentPlatform(platform, category);
-      toast.success(`${PLATFORM_LABELS[platform]} saved as this key's platform`);
-      props.onPlatformSaved?.(platform);
-    } catch {
-      // error toast already shown by fetchMutate. The pick was not saved, so the
-      // picker falls back to the key's saved platform.
-      if (picked() === platform) setPicked(null);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handlePick = (value: string) => {
-    const platform = isPlatform(value) ? value : null;
-    setPicked(platform);
-    if (platform && !savedPlatform()) void savePlatform(platform);
-  };
-
-  const platformOptions = () => [
-    { label: 'Pick a platform', value: '' },
-    ...AGENT_PLATFORMS.map((platform) => {
-      const icon = platformIcon(platform, categoryForPlatform(platform));
-      return {
-        label: PLATFORM_LABELS[platform],
-        value: platform,
-        icon: icon ? (
-          <img src={icon} alt="" width="14" height="14" class="platform-icon" />
-        ) : undefined,
-      };
-    }),
-  ];
 
   const copyInstructions = async () => {
     const value = secret();
@@ -226,25 +162,13 @@ const ConnectPlatformBlock: Component<Props> = (props) => {
                 />
               </span>
               <span class="connect-platform__agent-hint">
-                <Show when={props.platformPicker === false && shownPlatform()}>
+                <Show when={shownPlatform()}>
                   Written for {PLATFORM_LABELS[shownPlatform()!]}.{' '}
                 </Show>
                 Paste them into your agent. It does the setup.
               </span>
             </div>
             <div class="connect-platform__agent-actions">
-              <Show when={props.platformPicker !== false}>
-                <div class="connect-platform__select">
-                  <Select
-                    value={shownPlatform() ?? ''}
-                    onChange={handlePick}
-                    options={platformOptions()}
-                    label="Platform (optional)"
-                    disabled={saving()}
-                    portal
-                  />
-                </div>
-              </Show>
               <button
                 type="button"
                 class="btn btn--primary btn--sm"
@@ -274,20 +198,6 @@ const ConnectPlatformBlock: Component<Props> = (props) => {
             </pre>
           </Show>
         </div>
-
-        <Show when={picked() && savedPlatform() && picked() !== savedPlatform()}>
-          <p class="connect-platform__switch">
-            This key is set up for {PLATFORM_LABELS[savedPlatform()!]}.{' '}
-            <button
-              type="button"
-              class="btn btn--ghost btn--sm"
-              disabled={saving()}
-              onClick={() => void savePlatform(picked()!)}
-            >
-              Use {PLATFORM_LABELS[picked()!]} instead
-            </button>
-          </p>
-        </Show>
 
         <Show when={shownPlatform()}>
           <button

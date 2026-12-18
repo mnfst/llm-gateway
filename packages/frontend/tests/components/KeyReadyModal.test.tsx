@@ -10,7 +10,6 @@ vi.mock('../../src/components/ConnectPlatformBlock.jsx', () => ({
       data-api-key={props.apiKey}
       data-platform={props.platform ?? ''}
       data-variant={props.variant}
-      data-picker={String(props.platformPicker)}
     />
   ),
 }));
@@ -43,8 +42,6 @@ describe('KeyReadyModal', () => {
     expect(block.getAttribute('data-api-key')).toBe('mnfst_fresh');
     expect(block.getAttribute('data-platform')).toBe('nanobot');
     expect(block.getAttribute('data-variant')).toBe('plain');
-    // The New key dialog already asked for the platform: no picker here.
-    expect(block.getAttribute('data-picker')).toBe('false');
   });
 
   it('puts the focus on Done', () => {

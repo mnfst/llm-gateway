@@ -53,7 +53,6 @@ const KeyReadyModal: Component<{
             apiKey={props.apiKey}
             platform={props.platform}
             variant="plain"
-            platformPicker={false}
           />
           <div class="modal-card__footer">
             <button

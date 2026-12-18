@@ -133,10 +133,6 @@
   border-radius: 2px;
 }
 
-.connect-platform__select .custom-select__trigger {
-  min-width: 180px;
-}
-
 /* In Settings: the title sits above the card like every other section, and the
    card keeps the settings card padding */
 .connect-platform--settings {
@@ -154,16 +150,6 @@
 /* "Your key is ready": wide enough for the key and its copy button on one line */
 .key-ready {
   max-width: 680px;
-}
-
-.connect-platform__switch {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap-sm);
-  margin: 0;
-  font-size: var(--font-size-sm);
-  color: hsl(var(--muted-foreground));
 }
 
 .connect-platform__steps {

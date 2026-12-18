@@ -178,6 +178,8 @@ const Settings: Component = () => {
         agentName={agentName}
         tags={() => agentInfo()?.tags}
         loaded={infoLoaded}
+        platform={currentPlatform}
+        onPlatformSaved={() => void refetchInfo()}
         onSaved={refetchInfo}
         onDirtyChange={setTagsDirty}
       />
@@ -280,7 +282,6 @@ const Settings: Component = () => {
             hideSecret
             keyPrefix={keyData()?.keyPrefix ?? null}
             variant="settings"
-            onPlatformSaved={() => void refetchInfo()}
           />
         </Show>
       </ErrorBoundary>

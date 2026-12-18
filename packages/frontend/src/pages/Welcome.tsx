@@ -18,6 +18,7 @@ import {
 } from 'solid-js';
 import ProviderSelectModal from '../components/ProviderSelectModal.jsx';
 import ConnectPlatformBlock from '../components/ConnectPlatformBlock.jsx';
+import PlatformTagRow from '../components/PlatformTagRow.jsx';
 import ErrorState from '../components/ErrorState.jsx';
 import RoutingModals from '../components/RoutingModals.js';
 import RoutingDefaultTierSection from './RoutingDefaultTierSection.js';
@@ -1122,11 +1123,15 @@ const Welcome: Component = () => {
                 </p>
               </div>
 
+              <PlatformTagRow
+                agentName={harnessSlug()}
+                platform={platform()}
+                onSaved={(saved) => setPlatform(saved)}
+              />
               <ConnectPlatformBlock
                 agentName={harnessSlug()}
                 apiKey={harnessKey()}
                 platform={platform()}
-                onPlatformSaved={(saved) => setPlatform(saved)}
               />
 
               <div class="welcome__test-request">
