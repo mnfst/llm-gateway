@@ -19,8 +19,12 @@ export const platformStoreMock = () => ({
   setAgentPlatform: (...args: unknown[]) => mockSetAgentPlatform(...args),
 });
 export const copyButtonMock = () => ({
-  default: (props: { text: string }) => <button data-testid="copy" data-text={props.text} />,
+  default: (props: { text: string; label?: string }) => (
+    <button data-testid="copy" data-text={props.text} data-label={props.label ?? ''} />
+  ),
 });
+/** Open the by-hand steps: they sit behind the small "Set up manually" link. */
+export const openManual = () => fireEvent.click(screen.getByText('Set up manually'));
 export const stepsMock = () => ({
   default: (props: Record<string, unknown>) => (
     <div

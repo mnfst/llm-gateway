@@ -1,7 +1,12 @@
 import { createSignal, type Component } from 'solid-js';
 import { copyText } from '../services/clipboard.js';
 
-const CopyButton: Component<{ text: string; disabled?: boolean }> = (props) => {
+/**
+ * Copies `text`. Without a `label` it is the small icon button of a code block.
+ * With one ("Copy URL") it is a regular outlined button that reads "Copied" for
+ * two seconds, for a value the user must not miss.
+ */
+const CopyButton: Component<{ text: string; disabled?: boolean; label?: string }> = (props) => {
   const [copied, setCopied] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
 
@@ -19,19 +24,26 @@ const CopyButton: Component<{ text: string; disabled?: boolean }> = (props) => {
 
   return (
     <button
-      class="modal-terminal__copy"
-      classList={{ 'modal-terminal__copy--disabled': !!props.disabled }}
+      type="button"
+      classList={{
+        'modal-terminal__copy': !props.label,
+        'modal-terminal__copy--disabled': !props.label && !!props.disabled,
+        'btn btn--outline btn--sm copy-button--labelled': !!props.label,
+      }}
       onClick={handleCopy}
       disabled={props.disabled}
-      title={props.disabled ? 'Reveal key first' : 'Copy'}
+      title={props.label ? undefined : props.disabled ? 'Reveal key first' : 'Copy'}
       aria-label={
-        props.disabled
-          ? 'Copy disabled'
-          : copied()
-            ? 'Copied'
-            : failed()
-              ? 'Copy failed'
-              : 'Copy to clipboard'
+        // A labelled button is named by its own text.
+        props.label
+          ? undefined
+          : props.disabled
+            ? 'Copy disabled'
+            : copied()
+              ? 'Copied'
+              : failed()
+                ? 'Copy failed'
+                : 'Copy to clipboard'
       }
     >
       {copied() ? (
@@ -60,6 +72,7 @@ const CopyButton: Component<{ text: string; disabled?: boolean }> = (props) => {
           <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
         </svg>
       )}
+      {props.label && <span>{copied() ? 'Copied' : failed() ? 'Copy failed' : props.label}</span>}
     </button>
   );
 };

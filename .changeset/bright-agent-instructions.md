@@ -1,0 +1,5 @@
+---
+'manifest': patch
+---
+
+Connect a platform: the gateway URL and the API key each get a named copy button, an "Agent instructions" card copies a fuller text an AI agent can act on (and shows it on request), and the by-hand steps move behind a small "Set up manually" link.

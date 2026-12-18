@@ -915,8 +915,15 @@
       "classes": [
         "connect-platform",
         "connect-platform--settings",
-        "connect-platform__actions",
+        "connect-platform__agent",
+        "connect-platform__agent-actions",
+        "connect-platform__agent-head",
+        "connect-platform__agent-hint",
+        "connect-platform__agent-row",
+        "connect-platform__agent-text",
+        "connect-platform__agent-title",
         "connect-platform__desc",
+        "connect-platform__manual-link",
         "connect-platform__select",
         "connect-platform__steps",
         "connect-platform__switch",
@@ -1067,6 +1074,14 @@
         "routing-providers.css"
       ]
     },
+    "copy-button": {
+      "classes": [
+        "copy-button--labelled"
+      ],
+      "files": [
+        "connect-platform.css"
+      ]
+    },
     "count-link": {
       "classes": [
         "count-link"
@@ -1151,6 +1166,7 @@
         "agents.css",
         "analytics-overview.css",
         "auth.css",
+        "connect-platform.css",
         "controls.css",
         "data.css",
         "modals.css",
@@ -5353,8 +5369,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 334,
-    "classes": 1775,
+    "blocks": 335,
+    "classes": 1783,
     "canonicalRules": 47,
     "ghostRules": 47
   }

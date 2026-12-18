@@ -5,6 +5,7 @@ import {
   BASE,
   mockGetAgentKey,
   mockToast,
+  openManual,
   resetMocks,
   writeText,
 } from './connect-platform-block.mocks';
@@ -30,7 +31,7 @@ import ConnectPlatformBlock from '../../src/components/ConnectPlatformBlock';
 describe('ConnectPlatformBlock: the values', () => {
   beforeEach(resetMocks);
 
-  it('shows the proxy address and the secret it was given, with the sentence', () => {
+  it('shows the gateway URL and the API key it was given, each with a named copy button', () => {
     const { container } = render(() => (
       <ConnectPlatformBlock agentName="default" apiKey="mnfst_given" platform={null} />
     ));
@@ -42,6 +43,14 @@ describe('ConnectPlatformBlock: the values', () => {
     expect(screen.getByTestId('connect-platform-secret').textContent).toBe('mnfst_given');
     const copies = screen.getAllByTestId('copy').map((b) => b.getAttribute('data-text'));
     expect(copies).toEqual([BASE, 'mnfst_given']);
+    expect(screen.getAllByTestId('copy').map((b) => b.getAttribute('data-label'))).toEqual([
+      'Copy URL',
+      'Copy key',
+    ]);
+    expect(container.textContent).toContain('Gateway URL');
+    expect(container.textContent).toContain('API key');
+    // No platform: nothing to set up by hand beyond the two values.
+    expect(screen.queryByText('Set up manually')).toBeNull();
     expect(mockGetAgentKey).not.toHaveBeenCalled();
     expect(screen.queryByTestId('platform-steps')).toBeNull();
   });
@@ -85,7 +94,7 @@ describe('ConnectPlatformBlock: the values', () => {
       expect(screen.getByTestId('connect-platform-secret').textContent).toBe('mnfst_abc...'),
     );
     expect(screen.getAllByTestId('copy')).toHaveLength(1);
-    const copy = screen.getByText('Copy instructions for my agent') as HTMLButtonElement;
+    const copy = screen.getByText('Copy instructions') as HTMLButtonElement;
     expect(copy.disabled).toBe(true);
   });
 
@@ -95,12 +104,78 @@ describe('ConnectPlatformBlock: the values', () => {
     await vi.waitFor(() =>
       expect(screen.getByTestId('connect-platform-secret').textContent).toBe('...'),
     );
+    openManual();
     expect(screen.getByTestId('platform-steps').getAttribute('data-prefix')).toBe('');
+  });
+
+  it('shows the agent instructions on request, and hides them again', () => {
+    render(() => <ConnectPlatformBlock agentName="bot" apiKey="mnfst_given" platform="openclaw" />);
+    expect(screen.queryByTestId('connect-platform-text')).toBeNull();
+    const show = screen.getByRole('button', { name: 'Show' });
+    expect(show.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(show);
+    const text = screen.getByTestId('connect-platform-text');
+    expect(show.getAttribute('aria-controls')).toBe(text.id);
+    expect(text.textContent).toContain(`Gateway URL: ${BASE}`);
+    expect(text.textContent).toContain('API key: mnfst_given');
+    expect(text.textContent).toContain('To set up OpenClaw:');
+    const hide = screen.getByRole('button', { name: 'Hide' });
+    expect(hide.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(hide);
+    expect(screen.queryByTestId('connect-platform-text')).toBeNull();
+  });
+
+  it('shows no more of the key in the text than in the row, and still copies it whole', async () => {
+    render(() => (
+      <ConnectPlatformBlock
+        agentName="bot"
+        apiKey="mnfst_given_secret"
+        platform={null}
+        hideSecret
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    const text = screen.getByTestId('connect-platform-text').textContent!;
+    expect(text).toContain('API key: mnfst_given_...');
+    expect(text).not.toContain('mnfst_given_secret');
+    fireEvent.click(screen.getByText('Copy instructions'));
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(writeText.mock.calls[0]![0]).toContain('API key: mnfst_given_secret');
+  });
+
+  it('marks the gateway as OpenAI and Anthropic compatible', () => {
+    render(() => <ConnectPlatformBlock agentName="bot" apiKey="k" platform={null} />);
+    expect(screen.getByAltText('OpenAI compatible')).toBeDefined();
+    expect(screen.getByAltText('Anthropic compatible')).toBeDefined();
+  });
+
+  it('keeps the by-hand steps behind a small link, closed by default', () => {
+    render(() => <ConnectPlatformBlock agentName="bot" apiKey="k" platform="nanobot" />);
+    expect(screen.queryByTestId('platform-steps')).toBeNull();
+    const link = screen.getByText('Set up manually');
+    expect(link.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(link);
+    const steps = screen.getByTestId('platform-steps');
+    expect(steps.getAttribute('data-platform')).toBe('nanobot');
+    const hide = screen.getByText('Hide the manual setup');
+    expect(hide.getAttribute('aria-controls')).toBe(steps.parentElement!.id);
+    fireEvent.click(hide);
+    expect(screen.queryByTestId('platform-steps')).toBeNull();
+  });
+
+  it('closes both sections when the page shows another key', () => {
+    const [agentName, setAgentName] = createSignal('first');
+    render(() => <ConnectPlatformBlock agentName={agentName()} apiKey="k" platform="nanobot" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    openManual();
+    setAgentName('second');
+    expect(screen.queryByTestId('connect-platform-text')).toBeNull();
+    expect(screen.queryByTestId('platform-steps')).toBeNull();
   });
 
   it('copies instructions for the agent, with the picked platform', async () => {
     render(() => <ConnectPlatformBlock agentName="bot" apiKey="mnfst_given" platform="openclaw" />);
-    fireEvent.click(screen.getByText('Copy instructions for my agent'));
+    fireEvent.click(screen.getByText('Copy instructions'));
     await vi.waitFor(() => expect(mockToast.success).toHaveBeenCalledWith('Instructions copied'));
     const text = writeText.mock.calls[0]![0] as string;
     expect(text).toContain(`Gateway URL: ${BASE}`);
@@ -111,7 +186,7 @@ describe('ConnectPlatformBlock: the values', () => {
   it('says so when the clipboard refuses', async () => {
     writeText.mockRejectedValue(new Error('denied'));
     render(() => <ConnectPlatformBlock agentName="bot" apiKey="mnfst_given" platform={null} />);
-    fireEvent.click(screen.getByText('Copy instructions for my agent'));
+    fireEvent.click(screen.getByText('Copy instructions'));
     await vi.waitFor(() =>
       expect(mockToast.error).toHaveBeenCalledWith('Could not copy the instructions'),
     );
@@ -119,7 +194,7 @@ describe('ConnectPlatformBlock: the values', () => {
 
   it('does nothing on copy without a secret', () => {
     render(() => <ConnectPlatformBlock agentName="bot" apiKey={null} platform={null} />);
-    const copy = screen.getByText('Copy instructions for my agent') as HTMLButtonElement;
+    const copy = screen.getByText('Copy instructions') as HTMLButtonElement;
     copy.disabled = false;
     fireEvent.click(copy);
     expect(writeText).not.toHaveBeenCalled();

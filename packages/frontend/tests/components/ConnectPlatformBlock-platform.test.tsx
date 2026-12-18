@@ -6,6 +6,7 @@ import {
   mockSetAgentPlatform,
   mockToast,
   mockUpdateAgent,
+  openManual,
   pick,
   resetMocks,
   select,
@@ -59,6 +60,7 @@ describe('ConnectPlatformBlock: the platform', () => {
       />
     ));
     expect(select().value).toBe('claude-code');
+    openManual();
     const steps = screen.getByTestId('platform-steps');
     expect(steps.getAttribute('data-platform')).toBe('claude-code');
     expect(steps.getAttribute('data-key')).toBe('mnfst_given');
@@ -85,6 +87,7 @@ describe('ConnectPlatformBlock: the platform', () => {
       />
     ));
     pick('claude-code');
+    openManual();
     expect(screen.getByTestId('platform-steps').getAttribute('data-platform')).toBe('claude-code');
     await vi.waitFor(() => expect(onPlatformSaved).toHaveBeenCalledWith('claude-code'));
     expect(mockUpdateAgent).toHaveBeenCalledWith('default', {
@@ -158,6 +161,7 @@ describe('ConnectPlatformBlock: the platform', () => {
     ));
     pick('hermes');
     expect(mockUpdateAgent).not.toHaveBeenCalled();
+    openManual();
     expect(screen.getByTestId('platform-steps').getAttribute('data-platform')).toBe('hermes');
     expect(document.body.textContent).toContain('This key is set up for OpenClaw.');
     fireEvent.click(screen.getByText('Use Hermes Agent instead'));
@@ -178,9 +182,11 @@ describe('ConnectPlatformBlock: the platform', () => {
     const [agentName, setAgentName] = createSignal('first');
     render(() => <ConnectPlatformBlock agentName={agentName()} apiKey="k" platform="openclaw" />);
     pick('hermes');
+    openManual();
     expect(screen.getByTestId('platform-steps').getAttribute('data-platform')).toBe('hermes');
     setAgentName('second');
     expect(select().value).toBe('openclaw');
+    openManual();
     expect(screen.getByTestId('platform-steps').getAttribute('data-platform')).toBe('openclaw');
     expect(document.body.textContent).not.toContain('This key is set up for');
   });

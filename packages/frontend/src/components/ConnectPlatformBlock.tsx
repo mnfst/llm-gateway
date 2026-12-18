@@ -39,11 +39,12 @@ const isPlatform = (value: string | null | undefined): value is AgentPlatform =>
   !!value && (AGENT_PLATFORMS as readonly string[]).includes(value);
 
 /**
- * "Connect a platform": the proxy address and the secret, which any
- * OpenAI-compatible platform needs, and an optional platform selector that
- * shows the steps of one platform with both values filled in. Picking a
- * platform saves it on a key that has none; on a key that has one, a button
- * offers to switch.
+ * "Connect a platform": the gateway URL and the API key, each with its own
+ * copy button, then the "Agent instructions" card. The card copies a text an AI
+ * agent can act on, and shows that text on request. An optional platform
+ * selector adds the platform's own setup to the text. Picking a platform saves
+ * it on a key that has none; on a key that has one, a button offers to switch.
+ * The steps a person follows by hand sit behind a small "Set up manually" link.
  */
 const ConnectPlatformBlock: Component<Props> = (props) => {
   // Tagged with its key: another key never shows the previous key's secret.
@@ -57,11 +58,18 @@ const ConnectPlatformBlock: Component<Props> = (props) => {
   };
   const [picked, setPicked] = createSignal<AgentPlatform | null>(null);
   const [saving, setSaving] = createSignal(false);
-  // A platform picked for one key is not picked for the next one the page shows.
+  const [textShown, setTextShown] = createSignal(false);
+  const [manualShown, setManualShown] = createSignal(false);
+  // A platform picked for one key is not picked for the next one the page
+  // shows, and the next key starts with both sections closed.
   createEffect(
     on(
       () => props.agentName,
-      () => setPicked(null),
+      () => {
+        setPicked(null);
+        setTextShown(false);
+        setManualShown(false);
+      },
       { defer: true },
     ),
   );
@@ -129,6 +137,10 @@ const ConnectPlatformBlock: Component<Props> = (props) => {
       toast.error('Could not copy the instructions');
     }
   };
+  // The text on screen never shows more of the key than the row above it.
+  const shownInstructions = () => agentInstructions(baseUrl(), shownSecret(), shownPlatform());
+  const textId = () => `connect-platform-text-${props.agentName}`;
+  const manualId = () => `connect-platform-manual-${props.agentName}`;
 
   return (
     <>
@@ -151,51 +163,94 @@ const ConnectPlatformBlock: Component<Props> = (props) => {
 
         <div class="connect-platform__values">
           <div class="connect-platform__value">
-            <span class="connect-platform__value-tag">Proxy address</span>
+            <span class="connect-platform__value-tag">Gateway URL</span>
             <div class="settings-card__key-row">
               <code class="settings-card__key-value">{baseUrl()}</code>
               <div class="settings-card__key-actions">
-                <CopyButton text={baseUrl()} />
+                <CopyButton text={baseUrl()} label="Copy URL" />
               </div>
             </div>
           </div>
           <div class="connect-platform__value">
-            <span class="connect-platform__value-tag">Secret</span>
+            <span class="connect-platform__value-tag">API key</span>
             <div class="settings-card__key-row">
               <code class="settings-card__key-value" data-testid="connect-platform-secret">
                 {shownSecret()}
               </code>
               <Show when={secret()}>
                 <div class="settings-card__key-actions">
-                  <CopyButton text={secret()!} />
+                  <CopyButton text={secret()!} label="Copy key" />
                 </div>
               </Show>
             </div>
           </div>
         </div>
 
-        <div class="connect-platform__actions">
-          <span class="connect-platform__value-tag" aria-hidden="true">
-            Platform (optional)
-          </span>
-          <div class="connect-platform__select">
-            <Select
-              value={shownPlatform() ?? ''}
-              onChange={handlePick}
-              options={platformOptions()}
-              label="Platform (optional)"
-              disabled={saving()}
-              portal
-            />
+        <div class="connect-platform__agent">
+          <div class="connect-platform__agent-row">
+            <div class="connect-platform__agent-head">
+              <span class="connect-platform__agent-title">
+                Agent instructions
+                <img
+                  src="/icons/providers/openai.svg"
+                  alt="OpenAI compatible"
+                  title="OpenAI compatible"
+                  width="16"
+                  height="16"
+                  class="platform-icon"
+                />
+                <img
+                  src="/icons/providers/anthropic.svg"
+                  alt="Anthropic compatible"
+                  title="Anthropic compatible"
+                  width="16"
+                  height="16"
+                  class="platform-icon"
+                />
+              </span>
+              <span class="connect-platform__agent-hint">
+                Paste them into your agent. It does the setup.
+              </span>
+            </div>
+            <div class="connect-platform__agent-actions">
+              <div class="connect-platform__select">
+                <Select
+                  value={shownPlatform() ?? ''}
+                  onChange={handlePick}
+                  options={platformOptions()}
+                  label="Platform (optional)"
+                  disabled={saving()}
+                  portal
+                />
+              </div>
+              <button
+                type="button"
+                class="btn btn--primary btn--sm"
+                disabled={!secret()}
+                onClick={() => void copyInstructions()}
+              >
+                Copy instructions
+              </button>
+              <button
+                type="button"
+                class="btn btn--outline btn--sm"
+                aria-expanded={textShown()}
+                aria-controls={textId()}
+                onClick={() => setTextShown(!textShown())}
+              >
+                {textShown() ? 'Hide' : 'Show'}
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            class="btn btn--outline btn--sm"
-            disabled={!secret()}
-            onClick={() => void copyInstructions()}
-          >
-            Copy instructions for my agent
-          </button>
+          <Show when={textShown()}>
+            <pre
+              id={textId()}
+              class="connect-platform__agent-text"
+              data-testid="connect-platform-text"
+            >
+              {shownInstructions()}
+            </pre>
+          </Show>
         </div>
 
         <Show when={picked() && savedPlatform() && picked() !== savedPlatform()}>
@@ -213,16 +268,27 @@ const ConnectPlatformBlock: Component<Props> = (props) => {
         </Show>
 
         <Show when={shownPlatform()}>
-          <div class="connect-platform__steps">
-            <SetupStepAddProvider
-              apiKey={secret()}
-              keyPrefix={keyPrefix()}
-              baseUrl={baseUrl()}
-              hideFullKey={props.hideSecret}
-              platform={shownPlatform()}
-              agentName={props.agentName}
-            />
-          </div>
+          <button
+            type="button"
+            class="connect-platform__manual-link"
+            aria-expanded={manualShown()}
+            aria-controls={manualId()}
+            onClick={() => setManualShown(!manualShown())}
+          >
+            {manualShown() ? 'Hide the manual setup' : 'Set up manually'}
+          </button>
+          <Show when={manualShown()}>
+            <div class="connect-platform__steps" id={manualId()}>
+              <SetupStepAddProvider
+                apiKey={secret()}
+                keyPrefix={keyPrefix()}
+                baseUrl={baseUrl()}
+                hideFullKey={props.hideSecret}
+                platform={shownPlatform()}
+                agentName={props.agentName}
+              />
+            </div>
+          </Show>
         </Show>
       </section>
     </>
