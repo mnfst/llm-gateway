@@ -533,6 +533,74 @@ describe('Responses adapter', () => {
     expect(result.top_p).toBe(0.5);
   });
 
+  describe('images in function_call_output', () => {
+    const url = 'data:image/png;base64,AAAA';
+    const call = (callId: string) => ({
+      type: 'function_call',
+      call_id: callId,
+      name: 'screenshot',
+      arguments: '{}',
+    });
+    const output = (callId: string) => ({
+      type: 'function_call_output',
+      call_id: callId,
+      output: [
+        { type: 'input_text', text: 'ok' },
+        { type: 'input_image', image_url: url },
+      ],
+    });
+    const toolContent = JSON.stringify([
+      { type: 'input_text', text: 'ok' },
+      { type: 'text', text: '[image attached below]' },
+    ]);
+    const imageMessage = (count: number) => ({
+      role: 'user',
+      content: [
+        { type: 'text', text: 'Images from the preceding tool result:' },
+        ...Array.from({ length: count }, () => ({ type: 'image_url', image_url: { url } })),
+      ],
+    });
+
+    it('moves images into a user message after all parallel tool results', () => {
+      const result = toChatCompletionsRequest({
+        input: [call('call_1'), call('call_2'), output('call_1'), output('call_2')],
+      });
+      const messages = result.messages as Array<Record<string, unknown>>;
+
+      expect(messages.slice(1)).toEqual([
+        { role: 'tool', tool_call_id: 'call_1', content: toolContent },
+        { role: 'tool', tool_call_id: 'call_2', content: toolContent },
+        imageMessage(2),
+      ]);
+    });
+
+    it('emits the images before the next turn', () => {
+      const result = toChatCompletionsRequest({
+        input: [
+          call('call_1'),
+          output('call_1'),
+          call('call_2'),
+          output('call_2'),
+          { role: 'user', content: 'Compare them' },
+        ],
+      });
+      const messages = result.messages as Array<Record<string, unknown>>;
+
+      expect(messages.map((message) => message.role)).toEqual([
+        'assistant',
+        'tool',
+        'user',
+        'assistant',
+        'tool',
+        'user',
+        'user',
+      ]);
+      expect(messages[2]).toEqual(imageMessage(1));
+      expect(messages[5]).toEqual(imageMessage(1));
+      expect(messages[6]).toEqual({ role: 'user', content: 'Compare them' });
+    });
+  });
+
   describe('duplicate call_id normalization', () => {
     const call = (callId: string, name: string, args: string) => ({
       type: 'function_call',
