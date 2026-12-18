@@ -856,6 +856,71 @@
   margin-top: var(--gap-sm);
 }
 
+/* New key dialog: the optional platform, full width under the name. The
+   wrapper anchors the picker's menu, which is positioned against it. */
+.add-agent-platform {
+  position: relative;
+  margin-top: var(--gap-md);
+}
+
+/* The wrapper spaces the field: the label is the first of its parent, so
+   .modal-card__field-label:first-of-type already drops its top margin. */
+.add-agent-platform .modal-card__field-label {
+  margin-bottom: 2px;
+}
+
+.add-agent-platform .agent-type-select__trigger {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.add-agent-platform .agent-type-select__trigger-label {
+  display: inline;
+  flex: 1;
+  text-align: left;
+  font-size: var(--font-size-sm);
+  color: hsl(var(--foreground));
+}
+
+/* New key dialog: the closed "Advanced settings" section (tags + switches) */
+.add-agent-advanced__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--gap-md);
+  padding: 4px 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+}
+
+.add-agent-advanced__toggle:hover {
+  color: hsl(var(--foreground));
+}
+
+.add-agent-advanced__toggle:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+
+.add-agent-advanced__caret {
+  transition: transform var(--transition-fast);
+}
+
+.add-agent-advanced__caret--open {
+  transform: rotate(90deg);
+}
+
+.add-agent-advanced[hidden] {
+  display: none;
+}
+
 /* Legal line under a Settings card (Autofix section). The card drops its
    own bottom margin so the mention reads as attached to it. */
 .settings-card--flush {

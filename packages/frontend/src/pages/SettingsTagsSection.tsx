@@ -85,8 +85,9 @@ const SettingsTagsSection: Component<Props> = (props) => {
       <div class="settings-card">
         <div class="settings-card__body">
           <span class="settings-card__label-desc tag-editor__hint" style="display: block;">
-            Every request this key sends carries its tags. A change applies from the next request
-            and never rewrites past ones.
+            Tags let you see the total cost of all keys of one project, client or team. Every
+            request this key sends carries its tags. A change applies from the next request and
+            never rewrites past ones.
           </span>
           <Show when={props.loaded() && Object.keys(baseline()).length > 0}>
             <div class="settings-tags__pages" data-testid="settings-tag-pages">

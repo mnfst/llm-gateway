@@ -20,8 +20,10 @@ import { useFocusTrap } from '../services/use-focus-trap.js';
 import { PLATFORM_LABELS, type AgentCategory, type AgentPlatform } from 'manifest-shared';
 
 /**
- * The "New key" dialog. A key needs a name; its platform and tags are optional.
- * After creation the browser opens the key's page (Connect a platform block).
+ * The "New key" dialog. A key needs a name; its platform is optional and comes
+ * second. Tags and the Autofix and logs switches sit in a closed "Advanced
+ * settings" section. After creation the browser opens the key's page (Connect a
+ * platform block).
  */
 const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props) => {
   const navigate = useNavigate();
@@ -39,6 +41,10 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
   // Where the logs live depends on the deployment: self-hosted keeps them in
   // the operator's own database, cloud in the Manifest workspace.
   const [selfHosted] = createResource(checkIsSelfHosted);
+  // The section stays open while a tag row is invalid: a disabled Create
+  // button always has its cause on screen.
+  const [advancedChosen, setAdvancedChosen] = createSignal(false);
+  const advancedOpen = () => advancedChosen() || !tagState().valid;
 
   // The user dismissed the modal (overlay click / Escape) while a create was in
   // flight: that create must not toast, mark the key, or navigate afterwards.
@@ -66,8 +72,9 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
     resetForm();
   };
 
-  // Picking a platform names an unnamed key after it ("Claude Code 2" when "Claude Code"
-  // is taken), and renames a key still named by the previous pick.
+  // Picking a platform names a key that has no name yet ("Claude Code 2" when
+  // "Claude Code" is taken), and renames a key still named by the previous pick.
+  // A name the user typed is never replaced.
   const takenNames = createTakenKeyNames(() => props.open);
   const [autoName, setAutoName] = createSignal('');
   const handlePlatformChange = (next: AgentPlatform) => {
@@ -134,6 +141,8 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
     setAutofixEnabled(true);
     setRecordingEnabled(true);
     setTagState({ tags: {}, valid: true });
+    setAdvancedChosen(false);
+    setAutoName('');
   };
 
   // Focus moves to the name field on open and back to the opener on close.
@@ -175,58 +184,93 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
             Name your key to start tracking its LLM usage, costs, and requests in real time.
           </p>
 
-          <div class="agent-type-select-row">
-            <div title="Optional: the platform this key connects">
-              <label class="modal-card__field-label" for="new-key-platform">
-                Platform
-              </label>
-              <AgentTypeSelect
-                id="new-key-platform"
-                onOpenChange={setPickerOpen}
-                category={category()}
-                platform={platform()}
-                onCategoryChange={setCategory}
-                onPlatformChange={handlePlatformChange}
-                disabled={creating()}
-              />
-            </div>
-            <div style="flex: 1;">
-              <label class="modal-card__field-label" for="agent-name-input">
-                Key name
-              </label>
-              <input
-                ref={nameInput}
-                id="agent-name-input"
-                class="modal-card__input modal-card__input--lg"
-                type="text"
-                placeholder="e.g. My App"
-                value={name()}
-                onInput={(e) => setName(e.currentTarget.value)}
-                disabled={creating()}
-              />
-            </div>
-          </div>
-
-          <div class="add-agent-tags">
-            <div class="modal-card__field-label">Tags</div>
-            <p class="tag-editor__hint">
-              Optional. Group and filter spend by project, client, team or user.
-            </p>
-            <TagEditor idPrefix="new-key-tags" onChange={setTagState} disabled={creating()} />
-          </div>
-
-          <AddAgentSettings
-            autofix={autofixEnabled()}
-            recording={recordingEnabled()}
+          <label class="modal-card__field-label" for="agent-name-input">
+            Key name
+          </label>
+          <input
+            ref={nameInput}
+            id="agent-name-input"
+            class="modal-card__input modal-card__input--lg"
+            type="text"
+            placeholder="e.g. My App"
+            value={name()}
+            onInput={(e) => setName(e.currentTarget.value)}
             disabled={creating()}
-            selfHosted={selfHosted.state === 'ready' ? selfHosted() : undefined}
-            onAutofixChange={setAutofixEnabled}
-            onRecordingChange={setRecordingEnabled}
           />
 
+          <div class="add-agent-platform">
+            <label class="modal-card__field-label" for="new-key-platform">
+              Platform
+            </label>
+            <p class="tag-editor__hint">Optional. Shows the setup steps for this platform.</p>
+            <AgentTypeSelect
+              id="new-key-platform"
+              onOpenChange={setPickerOpen}
+              category={category()}
+              platform={platform()}
+              onCategoryChange={setCategory}
+              onPlatformChange={handlePlatformChange}
+              disabled={creating()}
+            />
+          </div>
+
+          <button
+            type="button"
+            class="add-agent-advanced__toggle"
+            aria-expanded={advancedOpen()}
+            aria-controls="add-agent-advanced"
+            onClick={() => setAdvancedChosen(!advancedOpen())}
+          >
+            <svg
+              class="add-agent-advanced__caret"
+              classList={{ 'add-agent-advanced__caret--open': advancedOpen() }}
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+            Advanced settings
+          </button>
+
+          {/* Hidden, not unmounted: the tag rows survive a close. */}
+          <div id="add-agent-advanced" class="add-agent-advanced" hidden={!advancedOpen()}>
+            <div class="add-agent-tags">
+              <div class="modal-card__field-label">Tags</div>
+              <p class="tag-editor__hint">
+                Optional. Tags let you see the total cost of all keys of one project, client or
+                team.
+              </p>
+              <TagEditor
+                idPrefix="new-key-tags"
+                onChange={setTagState}
+                disabled={creating()}
+                namePlaceholder="e.g. project"
+                valuePlaceholder="e.g. website"
+              />
+            </div>
+
+            <AddAgentSettings
+              autofix={autofixEnabled()}
+              recording={recordingEnabled()}
+              disabled={creating()}
+              selfHosted={selfHosted.state === 'ready' ? selfHosted() : undefined}
+              onAutofixChange={setAutofixEnabled}
+              onRecordingChange={setRecordingEnabled}
+            />
+          </div>
+
+          {/* Outside the section on purpose: this line is the consent act, so it
+              stays on screen while the Autofix switch is folded away. */}
           <Show when={autofixEnabled()}>
             <p class="autofix-consent__legal add-agent-legal">
-              By enabling Autofix, you agree to Manifest&apos;s{' '}
+              Autofix is on. By enabling Autofix, you agree to Manifest&apos;s{' '}
               <a href="https://manifest.build/terms" target="_blank" rel="noopener noreferrer">
                 Terms
               </a>{' '}

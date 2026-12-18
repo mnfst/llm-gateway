@@ -132,6 +132,9 @@ interface Props {
   single?: boolean;
   /** Prefix of the inputs' ids, unique per page. */
   idPrefix?: string;
+  /** Placeholders of the two fields, when an example reads better than "name" and "value". */
+  namePlaceholder?: string;
+  valuePlaceholder?: string;
 }
 
 /**
@@ -188,7 +191,7 @@ const TagEditor: Component<Props> = (props) => {
                 onInput={(name) => updateRow(index, { name })}
                 onBlur={() => updateRow(index, { nameTouched: true })}
                 suggestions={nameSuggestionsFor(index)}
-                placeholder="name"
+                placeholder={props.namePlaceholder ?? 'name'}
                 invalid={errors()[index]?.name != null}
                 errorMessage={errors()[index]?.name ?? undefined}
                 disabled={props.disabled}
@@ -203,7 +206,7 @@ const TagEditor: Component<Props> = (props) => {
                 onInput={(value) => updateRow(index, { value })}
                 onBlur={() => updateRow(index, { valueTouched: true })}
                 suggestions={suggestions.values(row().name)}
-                placeholder="value"
+                placeholder={props.valuePlaceholder ?? 'value'}
                 invalid={errors()[index]?.value != null}
                 errorMessage={errors()[index]?.value ?? undefined}
                 disabled={props.disabled}

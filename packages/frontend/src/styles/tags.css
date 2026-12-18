@@ -195,7 +195,7 @@
   color: hsl(var(--destructive));
 }
 
-/* New key dialog: the Tags field sits between the name and the Settings toggles */
+/* New key dialog: the Tags field opens the Advanced settings section */
 .add-agent-tags {
   margin-top: var(--gap-md);
 }

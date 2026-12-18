@@ -107,6 +107,19 @@ describe('TagEditor', () => {
     expect(last()).toEqual({ tags: { project: 'weflayr', team: 'growth' }, valid: true });
   });
 
+  it('shows "name" and "value" placeholders, or the examples it is given', () => {
+    const plain = renderEditor({ initial: { project: 'weflayr' } });
+    expect(nameInputs(plain.container)[0]!.placeholder).toBe('name');
+    expect(valueInputs(plain.container)[0]!.placeholder).toBe('value');
+    const custom = renderEditor({
+      initial: { project: 'weflayr' },
+      namePlaceholder: 'e.g. project',
+      valuePlaceholder: 'e.g. website',
+    });
+    expect(nameInputs(custom.container)[0]!.placeholder).toBe('e.g. project');
+    expect(valueInputs(custom.container)[0]!.placeholder).toBe('e.g. website');
+  });
+
   it('names each field by its row, so a screen reader tells the rows apart', () => {
     const { container } = renderEditor({ initial: { project: 'weflayr', team: 'growth' } });
     expect(nameInputs(container).map((i) => i.getAttribute('aria-label'))).toEqual([

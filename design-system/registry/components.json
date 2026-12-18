@@ -372,9 +372,28 @@
         "theme.css"
       ]
     },
+    "add-agent-advanced": {
+      "classes": [
+        "add-agent-advanced",
+        "add-agent-advanced__caret",
+        "add-agent-advanced__caret--open",
+        "add-agent-advanced__toggle"
+      ],
+      "files": [
+        "modals.css"
+      ]
+    },
     "add-agent-legal": {
       "classes": [
         "add-agent-legal"
+      ],
+      "files": [
+        "modals.css"
+      ]
+    },
+    "add-agent-platform": {
+      "classes": [
+        "add-agent-platform"
       ],
       "files": [
         "modals.css"
@@ -494,15 +513,8 @@
         "agent-type-select__trigger-label"
       ],
       "files": [
-        "agent-type-select.css"
-      ]
-    },
-    "agent-type-select-row": {
-      "classes": [
-        "agent-type-select-row"
-      ],
-      "files": [
-        "agent-type-select.css"
+        "agent-type-select.css",
+        "modals.css"
       ]
     },
     "agents-grid": {
@@ -5341,8 +5353,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 333,
-    "classes": 1771,
+    "blocks": 334,
+    "classes": 1775,
     "canonicalRules": 47,
     "ghostRules": 47
   }
