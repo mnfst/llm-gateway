@@ -1529,9 +1529,7 @@ describe('provider commands', () => {
       { status: 200, body: { url: 'https://accounts.x.ai/authorize?x=1' } },
       { status: 200, body: signedIn }, // poll: c1 appeared
       { status: 200, body: signedIn }, // all-agents diff
-      { status: 200, body: agents },
-      { status: 200, body: { ok: true } },
-      { status: 200, body: { ok: true } },
+      { status: 201, body: { ok: true } },
     ]);
     const io = makeIo({
       env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'env-key' },
@@ -1540,12 +1538,10 @@ describe('provider commands', () => {
       openBrowser: () => true,
     });
     expect(await run(io, ['provider', 'connect', 'xai', '--auth-type', 'subscription'])).toBe(0);
-    const puts = stub.calls.filter((c) => c.method === 'PUT').map((c) => c.url);
-    expect(puts).toEqual([
-      `${HOST}/api/v1/agents/john/enabled-providers/c1`,
-      `${HOST}/api/v1/agents/other/enabled-providers/c1`,
-    ]);
-    expect(io.errLines).toContain('Enabled the new xai subscription on every agent (2).');
+    expect(stub.calls.at(-1)?.url).toBe(
+      `${HOST}/api/v1/providers/connections/c1/enable-all-agents`,
+    );
+    expect(io.errLines).toContain('Enabled the new xai subscription on every agent.');
   });
 
   it('subscription connect without --agent enables nothing when no connection was added', async () => {
@@ -1581,7 +1577,38 @@ describe('provider commands', () => {
     } finally {
       OAUTH_POLL.deviceIntervalOverrideMs = null;
     }
-    expect(stub.calls.some((c) => c.method === 'PUT')).toBe(false);
+    expect(stub.calls.some((c) => c.url.includes('enable-all-agents'))).toBe(false);
+  });
+
+  it('subscription connect without --agent says how to finish when the grant fails', async () => {
+    OAUTH_POLL.intervalMs = 1;
+    OAUTH_POLL.timeoutMs = 500;
+    const signedIn = {
+      providers: [
+        {
+          provider: 'xai',
+          auth_type: 'subscription',
+          connections: [{ id: 'c1', is_active: true }],
+        },
+      ],
+    };
+    const stub = fetchStub([
+      { status: 200, body: { agents: [{ agent_name: 'john' }] } },
+      { status: 200, body: { providers: [] } }, // all-agents snapshot
+      { status: 200, body: { providers: [] } }, // sign-in baseline
+      { status: 200, body: { url: 'https://accounts.x.ai/authorize?x=1' } },
+      { status: 200, body: signedIn },
+      { status: 200, body: signedIn },
+      { status: 500, body: { message: 'boom' } },
+    ]);
+    const io = makeIo({
+      env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'env-key' },
+      fetchImpl: stub.impl,
+      isTTY: true,
+      openBrowser: () => true,
+    });
+    expect(await run(io, ['provider', 'connect', 'xai', '--auth-type', 'subscription'])).toBe(0);
+    expect(io.errLines.join('\n')).toContain('could not enable connection c1 on every agent');
   });
 
   it('provider connect rejects an empty --agent instead of going tenant-wide', async () => {

@@ -104,6 +104,24 @@ describe('Direction 2 – a NEW connection is enabled only where it was asked fo
     expect(enabledRows).toHaveLength(2); // agent A + the Playground
   });
 
+  it('enable-all-agents turns an existing connection on for every agent', async () => {
+    await auth(
+      api().post(`/api/v1/providers/connections/${isolatedProviderId}/enable-all-agents`),
+    ).expect(201);
+
+    const enabledRows = await ds.getRepository(AgentEnabledProvider).find({
+      where: { tenant_provider_id: isolatedProviderId },
+    });
+    expect(enabledRows.map((g) => g.agent_id)).toContain(agentBId);
+    expect(enabledRows).toHaveLength(3); // agent A + agent B + the Playground
+
+    await auth(
+      api().post(
+        '/api/v1/providers/connections/00000000-0000-0000-0000-000000000000/enable-all-agents',
+      ),
+    ).expect(404);
+  });
+
   it('enables a connection on every agent when the connect asks for it', async () => {
     const res = await auth(api().post(`/api/v1/routing/${AGENT_A_NAME}/providers`))
       .send({ provider: 'openai', apiKey: 'sk-test-openai-key', enableForAllAgents: true })

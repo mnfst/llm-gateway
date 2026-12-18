@@ -137,10 +137,10 @@ vi.mock('../../src/services/sse.js', () => ({
 }));
 
 const mockRenameProviderKey = vi.fn();
-const mockEnableProviderForAgent = vi.fn();
+const mockEnableConnectionForAllKeys = vi.fn();
 vi.mock('../../src/services/api/routing.js', () => ({
   renameProviderKey: (...args: unknown[]) => mockRenameProviderKey(...args),
-  enableProviderForAgent: (...args: unknown[]) => mockEnableProviderForAgent(...args),
+  enableConnectionForAllKeys: (...args: unknown[]) => mockEnableConnectionForAllKeys(...args),
 }));
 
 // Sparkline is excluded from coverage and renders a real <canvas>-backed chart;
@@ -316,12 +316,9 @@ describe('provider pages', () => {
   });
 
   it('enables a connection made on the page on every key, and only the new one', async () => {
-    mockGetAgents.mockResolvedValue({
-      agents: [{ agent_name: 'demo-agent' }, { agent_name: 'other-agent' }],
-    });
-    // One key failing (its error toast is already shown) does not stop the others.
-    mockEnableProviderForAgent
-      .mockRejectedValueOnce(new Error('one key failed'))
+    // One connection failing (its error toast is already shown) does not stop the others.
+    mockEnableConnectionForAllKeys
+      .mockRejectedValueOnce(new Error('one failed'))
       .mockResolvedValue({ ok: true });
     let connected = false;
     mockGetAgentProviders.mockImplementation(async () =>
@@ -344,12 +341,10 @@ describe('provider pages', () => {
     connected = true;
     fireEvent.click(await screen.findByText('update'));
 
-    await waitFor(() => expect(mockEnableProviderForAgent).toHaveBeenCalledTimes(4));
-    for (const key of ['demo-agent', 'other-agent']) {
-      expect(mockEnableProviderForAgent).toHaveBeenCalledWith(key, 'new');
-      expect(mockEnableProviderForAgent).toHaveBeenCalledWith(key, 'off');
-    }
-    expect(mockEnableProviderForAgent).not.toHaveBeenCalledWith(expect.anything(), 'old');
+    await waitFor(() => expect(mockEnableConnectionForAllKeys).toHaveBeenCalledTimes(2));
+    expect(mockEnableConnectionForAllKeys).toHaveBeenCalledWith('off');
+    expect(mockEnableConnectionForAllKeys).toHaveBeenCalledWith('new');
+    expect(mockEnableConnectionForAllKeys).not.toHaveBeenCalledWith('old');
   });
 
   it('enables nothing when the connections before the update never loaded', async () => {
@@ -372,7 +367,7 @@ describe('provider pages', () => {
     );
     // Let the update handler finish after its refetches settle.
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(mockEnableProviderForAgent).not.toHaveBeenCalled();
+    expect(mockEnableConnectionForAllKeys).not.toHaveBeenCalled();
   });
 
   it('renders inactive subscription rows even when they have no usage', async () => {

@@ -25,21 +25,17 @@ export async function subscriptionConnectForAllAgents(
     providerId,
   );
   const added = [...after].filter((id) => !before.has(id));
-  if (added.length === 0) return;
-
-  const result = (await client.request('GET', '/agents')) as {
-    agents?: Array<{ agent_name?: unknown }>;
-  } | null;
-  const names = (result?.agents ?? [])
-    .map((a) => a.agent_name)
-    .filter((name): name is string => typeof name === 'string');
   for (const id of added) {
-    for (const name of names) {
+    try {
       await client.request(
-        'PUT',
-        `/agents/${encodeURIComponent(name)}/enabled-providers/${encodeURIComponent(id)}`,
+        'POST',
+        `/providers/connections/${encodeURIComponent(id)}/enable-all-agents`,
+      );
+      io.stderr(`Enabled the new ${providerId} subscription on every agent.`);
+    } catch {
+      io.stderr(
+        `Signed in, but could not enable connection ${id} on every agent. Run mnfst agent provider enable <agent> ${providerId} --auth-type subscription for each agent.`,
       );
     }
   }
-  io.stderr(`Enabled the new ${providerId} subscription on every agent (${names.length}).`);
 }

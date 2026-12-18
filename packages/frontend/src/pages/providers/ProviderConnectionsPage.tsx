@@ -582,12 +582,7 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
     // This page connects through the first key, which alone would get the new
     // connection: give it to every key, as a workspace-level connect should.
     const added = newlyActiveConnections(before, activeConnections.current());
-    if (added.length > 0) {
-      await enableOnEveryKey(
-        added,
-        (agents() ?? []).map((agent) => agent.agent_name),
-      );
-    }
+    if (added.length > 0) await enableOnEveryKey(added);
   };
 
   return (

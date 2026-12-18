@@ -1,4 +1,4 @@
-import { enableProviderForAgent } from './api/routing.js';
+import { enableConnectionForAllKeys } from './api/routing.js';
 
 interface ConnectionRow {
   id: string;
@@ -35,14 +35,12 @@ export function newlyActiveConnections(
  * key) but belongs to no key in particular, so it enables what it connected on
  * every key, as the page always has.
  */
-export async function enableOnEveryKey(connectionIds: string[], keyNames: string[]): Promise<void> {
+export async function enableOnEveryKey(connectionIds: string[]): Promise<void> {
   for (const connectionId of connectionIds) {
-    for (const keyName of keyNames) {
-      try {
-        await enableProviderForAgent(keyName, connectionId);
-      } catch {
-        // fetchMutate already surfaced the error; the key's Providers tab can retry.
-      }
+    try {
+      await enableConnectionForAllKeys(connectionId);
+    } catch {
+      // fetchMutate already surfaced the error; each key's Providers tab can retry.
     }
   }
 }

@@ -149,6 +149,14 @@ export function refreshConnectionModels(connectionId: string) {
   );
 }
 
+/** Enable one connection on every key of the workspace (inactive keys and the Playground too). */
+export function enableConnectionForAllKeys(connectionId: string) {
+  return fetchMutate<{ ok: boolean }>(
+    `/providers/connections/${encodeURIComponent(connectionId)}/enable-all-agents`,
+    { method: 'POST' },
+  );
+}
+
 export function reorderProviderKeys(
   agentName: string,
   provider: string,
