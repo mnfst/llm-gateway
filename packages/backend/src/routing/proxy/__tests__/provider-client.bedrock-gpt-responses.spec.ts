@@ -30,6 +30,7 @@ const flatWeatherTool = {
   name: 'get_weather',
   description: 'Look up the current weather',
   parameters: { type: 'object', properties: { city: { type: 'string' } }, required: ['city'] },
+  strict: false,
 };
 const tools = [weatherTool];
 

@@ -31,7 +31,8 @@ export function convertTools(tools: Record<string, unknown>[]): Record<string, u
         name: tool.function.name,
         ...(tool.function.description !== undefined && { description: tool.function.description }),
         ...(tool.function.parameters !== undefined && { parameters: tool.function.parameters }),
-        ...(tool.function.strict !== undefined && { strict: tool.function.strict }),
+        // Chat Completions tools are non-strict by default, Responses ones are strict.
+        strict: tool.function.strict ?? false,
       };
     }
     return tool;
