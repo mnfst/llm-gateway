@@ -7,6 +7,7 @@ import { getFreeModels, type FreeProviderDto } from '../services/api.js';
 import { PROVIDERS } from '../services/providers.js';
 import { checkIsSelfHosted } from '../services/setup-status.js';
 import { toast } from '../services/toast-store.js';
+import { copyText } from '../services/clipboard.js';
 
 /** Logos that have a `-dark-mode` variant in /icons/ */
 const DARK_MODE_LOGOS = new Set([
@@ -40,7 +41,7 @@ const CopyButton: Component<{ text: string }> = (props) => {
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(props.text);
+      await copyText(props.text);
       setCopied(true);
       toast.success('Copied to clipboard');
       setTimeout(() => setCopied(false), 2000);

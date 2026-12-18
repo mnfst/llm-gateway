@@ -1,4 +1,5 @@
 import { createSignal, type Component } from 'solid-js';
+import { copyText } from '../services/clipboard.js';
 
 const CopyButton: Component<{ text: string; disabled?: boolean }> = (props) => {
   const [copied, setCopied] = createSignal(false);
@@ -7,7 +8,7 @@ const CopyButton: Component<{ text: string; disabled?: boolean }> = (props) => {
   const handleCopy = async () => {
     if (props.disabled) return;
     try {
-      await navigator.clipboard.writeText(props.text);
+      await copyText(props.text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {

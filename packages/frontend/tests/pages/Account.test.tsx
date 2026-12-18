@@ -316,6 +316,17 @@ describe('Account', () => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('u1');
   });
 
+  it('says so when the user ID cannot be copied', async () => {
+    vi.mocked(navigator.clipboard.writeText).mockRejectedValueOnce(new Error('denied'));
+    const { container } = render(() => <Account />);
+    fireEvent.click(container.querySelector('.settings-card__copy-btn')!);
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith(
+        'Copy failed. Select the ID and copy it manually',
+      ),
+    );
+  });
+
   it('reads stored theme on mount', () => {
     localStorage.setItem('theme', 'dark');
     render(() => <Account />);

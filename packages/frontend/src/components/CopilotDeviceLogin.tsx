@@ -9,10 +9,10 @@ import {
   type RoutingProvider,
 } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
+import { copyText } from '../services/clipboard.js';
 
 function copyToClipboard(text: string, setCopied: (v: boolean) => void) {
-  navigator.clipboard
-    .writeText(text)
+  copyText(text)
     .then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);

@@ -8,6 +8,13 @@ vi.stubGlobal("navigator", {
 
 import CopyButton from "../../src/components/CopyButton";
 
+// The copy settles a few microtasks after the click (clipboard helper), so a
+// test waits for them before it reads the button.
+const click = async (el: Element) => {
+  fireEvent.click(el);
+  await vi.advanceTimersByTimeAsync(0);
+};
+
 describe("CopyButton", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -41,20 +48,20 @@ describe("CopyButton", () => {
   it("calls navigator.clipboard.writeText with the text prop on click", async () => {
     render(() => <CopyButton text="test-text-123" />);
     const btn = screen.getByRole("button");
-    await fireEvent.click(btn);
+    await click(btn);
     expect(writeTextMock).toHaveBeenCalledWith("test-text-123");
   });
 
   it("changes aria-label to 'Copied' after successful copy", async () => {
     render(() => <CopyButton text="hello" />);
     const btn = screen.getByRole("button");
-    await fireEvent.click(btn);
+    await click(btn);
     expect(btn.getAttribute("aria-label")).toBe("Copied");
   });
 
   it("shows check icon SVG after successful copy", async () => {
     const { container } = render(() => <CopyButton text="hello" />);
-    await fireEvent.click(screen.getByRole("button"));
+    await click(screen.getByRole("button"));
     expect(container.querySelector("svg polyline")).not.toBeNull();
     expect(container.querySelector("svg rect")).toBeNull();
   });
@@ -62,7 +69,7 @@ describe("CopyButton", () => {
   it("reverts aria-label to 'Copy to clipboard' after 2000ms timeout", async () => {
     render(() => <CopyButton text="hello" />);
     const btn = screen.getByRole("button");
-    await fireEvent.click(btn);
+    await click(btn);
     expect(btn.getAttribute("aria-label")).toBe("Copied");
     vi.advanceTimersByTime(2000);
     expect(btn.getAttribute("aria-label")).toBe("Copy to clipboard");
@@ -70,7 +77,7 @@ describe("CopyButton", () => {
 
   it("reverts to copy icon after 2000ms timeout", async () => {
     const { container } = render(() => <CopyButton text="hello" />);
-    await fireEvent.click(screen.getByRole("button"));
+    await click(screen.getByRole("button"));
     expect(container.querySelector("svg polyline")).not.toBeNull();
     vi.advanceTimersByTime(2000);
     expect(container.querySelector("svg rect")).not.toBeNull();
@@ -81,7 +88,7 @@ describe("CopyButton", () => {
     writeTextMock.mockRejectedValueOnce(new Error("clipboard denied"));
     render(() => <CopyButton text="hello" />);
     const btn = screen.getByRole("button");
-    await fireEvent.click(btn);
+    await click(btn);
     expect(btn.getAttribute("aria-label")).toBe("Copy failed");
   });
 
@@ -89,7 +96,7 @@ describe("CopyButton", () => {
     writeTextMock.mockRejectedValueOnce(new Error("clipboard denied"));
     render(() => <CopyButton text="hello" />);
     const btn = screen.getByRole("button");
-    await fireEvent.click(btn);
+    await click(btn);
     expect(btn.getAttribute("aria-label")).toBe("Copy failed");
     vi.advanceTimersByTime(2000);
     expect(btn.getAttribute("aria-label")).toBe("Copy to clipboard");
@@ -111,7 +118,7 @@ describe("CopyButton", () => {
   it("does not copy when disabled and clicked", async () => {
     render(() => <CopyButton text="hello" disabled />);
     const btn = screen.getByRole("button");
-    await fireEvent.click(btn);
+    await click(btn);
     expect(writeTextMock).not.toHaveBeenCalled();
   });
 

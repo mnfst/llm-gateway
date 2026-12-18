@@ -14,6 +14,7 @@ import { installOrigin } from '../services/install-endpoints.js';
 import { setAgentPlatform } from '../services/agent-platform-store.js';
 import { toast } from '../services/toast-store.js';
 import { agentInstructions, ANY_PLATFORM_SENTENCE } from '../services/agent-instructions.js';
+import { copyText } from '../services/clipboard.js';
 
 interface Props {
   agentName: string;
@@ -122,7 +123,7 @@ const ConnectPlatformBlock: Component<Props> = (props) => {
     const value = secret();
     if (!value) return;
     try {
-      await navigator.clipboard.writeText(agentInstructions(baseUrl(), value, shownPlatform()));
+      await copyText(agentInstructions(baseUrl(), value, shownPlatform()));
       toast.success('Instructions copied');
     } catch {
       toast.error('Could not copy the instructions');
