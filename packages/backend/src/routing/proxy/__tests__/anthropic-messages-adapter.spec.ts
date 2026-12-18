@@ -861,6 +861,49 @@ describe('Anthropic Messages adapter', () => {
       ]);
     });
 
+    it('surfaces Ollama/OpenRouter-style reasoning as a leading thinking block', () => {
+      const result = chatCompletionsResponseToMessages(
+        {
+          choices: [
+            {
+              message: {
+                content: 'The answer is 42.',
+                reasoning: 'Let me think... yes, 42.',
+              },
+              finish_reason: 'stop',
+            },
+          ],
+        },
+        'qwen3:8b',
+      );
+      expect(result.content).toEqual([
+        { type: 'thinking', thinking: 'Let me think... yes, 42.' },
+        { type: 'text', text: 'The answer is 42.' },
+      ]);
+    });
+
+    it('prefers reasoning_content over reasoning when a provider sends both', () => {
+      const result = chatCompletionsResponseToMessages(
+        {
+          choices: [
+            {
+              message: {
+                content: 'ok',
+                reasoning_content: 'trace',
+                reasoning: 'trace',
+              },
+              finish_reason: 'stop',
+            },
+          ],
+        },
+        'm',
+      );
+      expect(result.content).toEqual([
+        { type: 'thinking', thinking: 'trace' },
+        { type: 'text', text: 'ok' },
+      ]);
+    });
+
     it('handles missing content and missing usage gracefully', () => {
       const result = chatCompletionsResponseToMessages(
         { choices: [{ message: {}, finish_reason: 'stop' }] },
@@ -1412,6 +1455,33 @@ describe('Anthropic Messages adapter', () => {
         content_block: { type: 'text', text: '' },
       });
       expect(events[6].data.delta).toEqual({ type: 'text_delta', text: '42' });
+    });
+
+    it('translates Ollama/OpenRouter-style delta.reasoning into a leading thinking block', () => {
+      // Ollama's and OpenRouter's OpenAI-compatible endpoints stream the trace
+      // as `delta.reasoning` instead of DeepSeek's `delta.reasoning_content`.
+      const t = createMessagesStreamTransformer('qwen3:8b');
+      const sse = flushChunks(t, [
+        'data: {"choices":[{"delta":{"reasoning":"Let me think "}}]}\n\n',
+        'data: {"choices":[{"delta":{"reasoning":"step by step."}}]}\n\n',
+        'data: {"choices":[{"delta":{"content":"42"}}]}\n\n',
+        'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n',
+      ]);
+
+      const events = sse
+        .split('\n\n')
+        .filter(Boolean)
+        .map((block) => JSON.parse(block.split('\n')[1]!.replace('data: ', '')));
+
+      expect(events[1]).toEqual({
+        type: 'content_block_start',
+        index: 0,
+        content_block: { type: 'thinking', thinking: '' },
+      });
+      expect(events[2].delta).toEqual({ type: 'thinking_delta', thinking: 'Let me think ' });
+      expect(events[3].delta).toEqual({ type: 'thinking_delta', thinking: 'step by step.' });
+      expect(events[4]).toEqual({ type: 'content_block_stop', index: 0 });
+      expect(events[6].delta).toEqual({ type: 'text_delta', text: '42' });
     });
 
     it('closes the thinking block on finalize when the stream emits only reasoning_content', () => {
