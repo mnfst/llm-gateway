@@ -914,6 +914,7 @@
     "connect-platform": {
       "classes": [
         "connect-platform",
+        "connect-platform--plain",
         "connect-platform--settings",
         "connect-platform__agent",
         "connect-platform__agent-actions",
@@ -1939,6 +1940,14 @@
       ],
       "files": [
         "request-drawer.css"
+      ]
+    },
+    "key-ready": {
+      "classes": [
+        "key-ready"
+      ],
+      "files": [
+        "connect-platform.css"
       ]
     },
     "key-tag-limits": {
@@ -5369,8 +5378,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 335,
-    "classes": 1783,
+    "blocks": 336,
+    "classes": 1785,
     "canonicalRules": 47,
     "ghostRules": 47
   }

@@ -78,6 +78,17 @@ describe('ConnectPlatformBlock: the values', () => {
     expect(container.querySelector('.connect-platform__title')).toBeNull();
   });
 
+  it('brings no title, sentence or card in a dialog that has its own', () => {
+    const { container } = render(() => (
+      <ConnectPlatformBlock agentName="k" apiKey="k" platform={null} variant="plain" />
+    ));
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(container.textContent).not.toContain('Any OpenAI-compatible platform');
+    const section = container.querySelector('.connect-platform--plain')!;
+    expect(section.getAttribute('aria-label')).toBe('Connect a platform');
+    expect(section.hasAttribute('aria-labelledby')).toBe(false);
+  });
+
   it('reads the secret itself when the page has none, and shows it shortened when asked', async () => {
     render(() => <ConnectPlatformBlock agentName="my key" platform={null} hideSecret />);
     await vi.waitFor(() =>

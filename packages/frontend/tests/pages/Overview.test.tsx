@@ -201,6 +201,20 @@ vi.mock('../../src/components/ConnectPlatformBlock.jsx', () => ({
   ),
 }));
 
+// "Your key is ready" has its own tests (KeyReadyModal.test.tsx).
+vi.mock('../../src/components/KeyReadyModal.jsx', () => ({
+  default: (props: any) => (
+    <div
+      data-testid="key-ready"
+      data-agent={props.agentName ?? ''}
+      data-api-key={props.apiKey ?? ''}
+      data-platform={props.platform ?? ''}
+    >
+      <button data-testid="key-ready-close" onClick={() => props.onClose()} />
+    </div>
+  ),
+}));
+
 vi.mock('../../src/components/InfoTooltip.jsx', () => ({
   default: () => <span data-testid="info-tooltip" />,
 }));
@@ -1030,6 +1044,30 @@ describe('Overview', () => {
       render(() => <Overview />);
       const block = await screen.findByTestId('connect-platform');
       expect(block.getAttribute('data-api-key')).toBe('mnfst_fresh');
+    });
+
+    it('opens "Your key is ready" with that secret, and only then', async () => {
+      mockGetOverview.mockResolvedValue(emptyOverviewData);
+      const first = render(() => <Overview />);
+      expect(screen.getByTestId('key-ready').getAttribute('data-api-key')).toBe('');
+      first.unmount();
+
+      mockLocationState = { newApiKey: 'mnfst_fresh' };
+      render(() => <Overview />);
+      const modal = screen.getByTestId('key-ready');
+      expect(modal.getAttribute('data-api-key')).toBe('mnfst_fresh');
+      expect(modal.getAttribute('data-agent')).toBe(mockAgentName);
+    });
+
+    it('drops the secret from the history entry when the dialog closes', async () => {
+      mockLocationState = { newApiKey: 'mnfst_fresh' };
+      mockGetOverview.mockResolvedValue(emptyOverviewData);
+      render(() => <Overview />);
+      fireEvent.click(screen.getByTestId('key-ready-close'));
+      expect(mockNavigate).toHaveBeenCalledWith(`/keys/${mockAgentName}`, {
+        replace: true,
+        state: {},
+      });
     });
 
     it('is gone once the key has traffic', async () => {

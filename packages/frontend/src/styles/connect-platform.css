@@ -143,6 +143,19 @@
   padding: var(--gap-md) var(--gap-lg);
 }
 
+/* In a dialog: the dialog is the card and carries the title */
+.connect-platform--plain {
+  padding: 0;
+  margin-bottom: 0;
+  background: none;
+  border: none;
+}
+
+/* "Your key is ready": wide enough for the key and its copy button on one line */
+.key-ready {
+  max-width: 680px;
+}
+
 .connect-platform__switch {
   display: flex;
   flex-wrap: wrap;

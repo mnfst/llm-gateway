@@ -20,6 +20,7 @@ import MessageTable from '../components/MessageTable.jsx';
 import OverviewSkeleton from '../components/OverviewSkeleton.jsx';
 import Select from '../components/Select.jsx';
 import ConnectPlatformBlock from '../components/ConnectPlatformBlock.jsx';
+import KeyReadyModal from '../components/KeyReadyModal.jsx';
 import { type MessageRow } from '../components/message-table-types.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
 import { agentPlatform } from '../services/agent-platform-store.js';
@@ -187,6 +188,10 @@ const Overview: Component = () => {
   // The secret POST /agents answered, when the New key dialog just created it.
   const newApiKey = () =>
     (location.state as { newApiKey?: string } | undefined)?.newApiKey ?? undefined;
+  // "Your key is ready" shows while the page still holds that secret. Closing
+  // it drops the secret from the history entry: a reload or the Back button
+  // does not open the dialog again, and the block below reads the key itself.
+  const closeKeyReady = () => navigate(location.pathname, { replace: true, state: {} });
 
   // Never waits on billing/status: the plan-hint lock resolves the range
   // synchronously, so this fetches exactly once at the right range.
@@ -488,6 +493,13 @@ const Overview: Component = () => {
           </Show>
         </div>
       </div>
+
+      <KeyReadyModal
+        apiKey={newApiKey()}
+        agentName={decodeURIComponent(params.agentName)}
+        platform={agentPlatform()}
+        onClose={closeKeyReady}
+      />
 
       {/* While the key has sent no request, the way to connect a platform comes first. */}
       <Show when={data()?.has_data === false && !scopeChanging()}>

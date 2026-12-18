@@ -28,9 +28,11 @@ interface Props {
   keyPrefix?: string | null;
   /**
    * `settings`: a section of the key's Settings page, titled like the other
-   * sections (title above a card). Default: a standalone panel.
+   * sections (title above a card). `plain`: the content alone, with no title,
+   * sentence or card, for a dialog that brings its own. Default: a standalone
+   * panel.
    */
-  variant?: 'panel' | 'settings';
+  variant?: 'panel' | 'settings' | 'plain';
   /** Called once a platform is saved on the key. */
   onPlatformSaved?: (platform: AgentPlatform) => void;
 }
@@ -151,15 +153,23 @@ const ConnectPlatformBlock: Component<Props> = (props) => {
       </Show>
       <section
         class="connect-platform"
-        classList={{ 'connect-platform--settings': props.variant === 'settings' }}
-        aria-labelledby={`connect-platform-title-${props.agentName}`}
+        classList={{
+          'connect-platform--settings': props.variant === 'settings',
+          'connect-platform--plain': props.variant === 'plain',
+        }}
+        aria-labelledby={
+          props.variant === 'plain' ? undefined : `connect-platform-title-${props.agentName}`
+        }
+        aria-label={props.variant === 'plain' ? 'Connect a platform' : undefined}
       >
-        <Show when={props.variant !== 'settings'}>
+        <Show when={props.variant !== 'settings' && props.variant !== 'plain'}>
           <h2 class="connect-platform__title" id={`connect-platform-title-${props.agentName}`}>
             Connect a platform
           </h2>
         </Show>
-        <p class="connect-platform__desc">{ANY_PLATFORM_SENTENCE}</p>
+        <Show when={props.variant !== 'plain'}>
+          <p class="connect-platform__desc">{ANY_PLATFORM_SENTENCE}</p>
+        </Show>
 
         <div class="connect-platform__values">
           <div class="connect-platform__value">
