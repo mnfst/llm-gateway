@@ -3751,10 +3751,8 @@
         "sidebar__footer",
         "sidebar__link",
         "sidebar__link--disabled",
-        "sidebar__link-row",
         "sidebar__logo",
         "sidebar__logo-dot",
-        "sidebar__section-add",
         "sidebar__section-label",
         "sidebar__spacer"
       ],
@@ -4772,63 +4770,63 @@
       "prop": "padding",
       "value": "6px 12px",
       "file": "theme.css",
-      "line": 928
+      "line": 893
     },
     {
       "selector": ".theme-toggle",
       "prop": "width",
       "value": "100%",
       "file": "theme.css",
-      "line": 937
+      "line": 902
     },
     {
       "selector": ".chart-tooltip",
       "prop": "font-size",
       "value": "var(--font-size-xs)",
       "file": "theme.css",
-      "line": 1014
+      "line": 979
     },
     {
       "selector": ".expandable-card__fade",
       "prop": "height",
       "value": "64px",
       "file": "theme.css",
-      "line": 1045
+      "line": 1010
     },
     {
       "selector": ".expandable-card__fade",
       "prop": "background",
       "value": "linear-gradient(transparent, hsl(var(--card)) 70%)",
       "file": "theme.css",
-      "line": 1046
+      "line": 1011
     },
     {
       "selector": ".expandable-card__fade",
       "prop": "padding-bottom",
       "value": "12px",
       "file": "theme.css",
-      "line": 1051
+      "line": 1016
     },
     {
       "selector": ".modal",
       "prop": "box-shadow",
       "value": "rgba(0, 0, 0, 0.08) 0px 0px 0px 1px,\n    0 25px 50px -12px rgb(0 0 0 / 0.25)",
       "file": "theme.css",
-      "line": 1102
+      "line": 1067
     },
     {
       "selector": ".modal__close",
       "prop": "width",
       "value": "2rem",
       "file": "theme.css",
-      "line": 1127
+      "line": 1092
     },
     {
       "selector": ".modal__close",
       "prop": "height",
       "value": "2rem",
       "file": "theme.css",
-      "line": 1128
+      "line": 1093
     },
     {
       "selector": ".toast",
@@ -4995,7 +4993,7 @@
       "value": "var(--tooltip-font-size)",
       "file": "charts.css",
       "line": 78,
-      "losesTo": "theme.css:1014"
+      "losesTo": "theme.css:979"
     },
     {
       "selector": ".expandable-card__fade",
@@ -5003,7 +5001,7 @@
       "value": "80px",
       "file": "charts.css",
       "line": 110,
-      "losesTo": "theme.css:1045"
+      "losesTo": "theme.css:1010"
     },
     {
       "selector": ".expandable-card__fade",
@@ -5011,7 +5009,7 @@
       "value": "linear-gradient(transparent, hsl(var(--card)) 60%)",
       "file": "charts.css",
       "line": 111,
-      "losesTo": "theme.css:1046"
+      "losesTo": "theme.css:1011"
     },
     {
       "selector": ".expandable-card__fade",
@@ -5019,7 +5017,7 @@
       "value": "16px",
       "file": "charts.css",
       "line": 116,
-      "losesTo": "theme.css:1051"
+      "losesTo": "theme.css:1016"
     },
     {
       "selector": ".toast",
@@ -5139,7 +5137,7 @@
       "value": "2rem",
       "file": "layout.css",
       "line": 141,
-      "losesTo": "theme.css:937"
+      "losesTo": "theme.css:902"
     },
     {
       "selector": ".theme-toggle",
@@ -5147,7 +5145,7 @@
       "value": "0",
       "file": "layout.css",
       "line": 149,
-      "losesTo": "theme.css:928"
+      "losesTo": "theme.css:893"
     },
     {
       "selector": ".modal",
@@ -5155,7 +5153,7 @@
       "value": "var(--card-shadow),\n    0 25px 50px -12px rgb(0 0 0 / 0.25)",
       "file": "modals.css",
       "line": 22,
-      "losesTo": "theme.css:1102"
+      "losesTo": "theme.css:1067"
     },
     {
       "selector": ".modal__close",
@@ -5163,7 +5161,7 @@
       "value": "32px",
       "file": "modals.css",
       "line": 47,
-      "losesTo": "theme.css:1127"
+      "losesTo": "theme.css:1092"
     },
     {
       "selector": ".modal__close",
@@ -5171,7 +5169,7 @@
       "value": "32px",
       "file": "modals.css",
       "line": 48,
-      "losesTo": "theme.css:1128"
+      "losesTo": "theme.css:1093"
     },
     {
       "selector": ".setup-modal__header",
@@ -5390,7 +5388,7 @@
     "tokens": 79,
     "darkOverrides": 38,
     "blocks": 337,
-    "classes": 1788,
+    "classes": 1786,
     "canonicalRules": 47,
     "ghostRules": 47
   }
