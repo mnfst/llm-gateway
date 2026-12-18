@@ -1,5 +1,12 @@
 # manifest
 
+## 6.34.1
+
+### Patch Changes
+
+- 53fbe54: A new provider connection is now enabled only on the key (agent) it was connected for, plus the Playground, instead of on every key. Adding app B's provider key no longer gives app A's routes access to it. Pass `enableForAllAgents: true` to `POST /api/v1/routing/:agentName/providers` (or `all_agents: true` to the `manifest_provider_connect` MCP tool) to enable it on every key. Connections made from the workspace Providers page, from the Playground, with `mnfst provider connect` without `--agent`, custom provider definitions and the managed free provider still go to every key. Existing access is unchanged.
+- 7ec287c: Remove the public error pages endpoints (`/api/v1/public/error-pages*` and the internal `/api/v1/internal/error-pages*` push API) along with the `MANIFEST_PUBLIC_STATS` and `ERROR_PAGE_PUSH_SECRET` settings. The marketing site's error pages are now generated elsewhere, so Manifest no longer stores or serves them. The `public_error_pages` table is left in place.
+
 ## 6.34.0
 
 ### Minor Changes
