@@ -20,7 +20,7 @@
     "highlight.js": "^11.12.0",
     "manifest-shared": "*",
     "marked": "^18.4.1",
-    "motion": "^12.42.2",
+    "motion": "^15.0.2",
     "solid-js": "^1.9.20",
     "uplot": "^1.6.31"
   },
