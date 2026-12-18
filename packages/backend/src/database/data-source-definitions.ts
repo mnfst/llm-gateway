@@ -24,7 +24,6 @@ import { PlaygroundRun } from '../entities/playground-run.entity';
 import { PlaygroundColumn } from '../entities/playground-column.entity';
 import { ReasoningContentCacheEntry } from '../entities/reasoning-content-cache-entry.entity';
 import { AgentEnabledProvider } from '../entities/agent-enabled-provider.entity';
-import { PublicErrorPage } from '../entities/public-error-page.entity';
 import { WaitlistClaim } from '../entities/waitlist-claim.entity';
 import { TenantRequestUsage } from '../entities/tenant-request-usage.entity';
 import { CliAuthCode } from '../entities/cli-auth-code.entity';
@@ -207,7 +206,6 @@ export const entities = [
   ReasoningContentCacheEntry,
   AgentEnabledProvider,
   BackfillState,
-  PublicErrorPage,
   WaitlistClaim,
   TenantRequestUsage,
   CliAuthCode,
