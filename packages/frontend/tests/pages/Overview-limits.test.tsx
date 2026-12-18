@@ -108,9 +108,6 @@ vi.mock('../../src/components/MultiAgentTokenChart.jsx', () => ({
   AGENT_COLORS: ['#111111', '#222222'],
   default: () => <div data-testid="multi-agent-chart" />,
 }));
-vi.mock('../../src/components/ConnectPlatformBlock.jsx', () => ({
-  default: () => <div data-testid="connect-platform" />,
-}));
 vi.mock('../../src/components/InfoTooltip.jsx', () => ({
   default: () => <span data-testid="info-tooltip" />,
 }));

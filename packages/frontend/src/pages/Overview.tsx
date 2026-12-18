@@ -19,7 +19,6 @@ import ErrorState from '../components/ErrorState.jsx';
 import MessageTable from '../components/MessageTable.jsx';
 import OverviewSkeleton from '../components/OverviewSkeleton.jsx';
 import Select from '../components/Select.jsx';
-import ConnectPlatformBlock from '../components/ConnectPlatformBlock.jsx';
 import KeyReadyModal from '../components/KeyReadyModal.jsx';
 import { type MessageRow } from '../components/message-table-types.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
@@ -190,8 +189,9 @@ const Overview: Component = () => {
     (location.state as { newApiKey?: string } | undefined)?.newApiKey ?? undefined;
   // "Your key is ready" shows while the page still holds that secret. Closing
   // it drops the secret from the history entry: a reload or the Back button
-  // does not open the dialog again, and the block below reads the key itself.
+  // does not open the dialog again. The instructions then live in Settings.
   const closeKeyReady = () => navigate(location.pathname, { replace: true, state: {} });
+  const settingsPath = () => `/keys/${encodeURIComponent(params.agentName)}/settings`;
 
   // Never waits on billing/status: the plan-hint lock resolves the range
   // synchronously, so this fetches exactly once at the right range.
@@ -501,15 +501,6 @@ const Overview: Component = () => {
         onClose={closeKeyReady}
       />
 
-      {/* While the key has sent no request, the way to connect a platform comes first. */}
-      <Show when={data()?.has_data === false && !scopeChanging()}>
-        <ConnectPlatformBlock
-          agentName={decodeURIComponent(params.agentName)}
-          {...(newApiKey() ? { apiKey: newApiKey() } : {})}
-          platform={agentPlatform()}
-        />
-      </Show>
-
       <Show
         when={
           guard.problem() === null &&
@@ -531,7 +522,14 @@ const Overview: Component = () => {
           <Show when={showEmptyState()}>
             <div class="empty-state">
               <div class="empty-state__title">No activity yet</div>
-              <p>Connect a provider to start routing LLM calls.</p>
+              <p>
+                Connect a provider to start routing LLM calls. The connection instructions of this
+                key are in its{' '}
+                <A href={settingsPath()} class="waiting-banner__link">
+                  Settings
+                </A>
+                .
+              </p>
               <button
                 class="btn btn--primary btn--sm"
                 style="margin-top: var(--gap-md);"
@@ -562,7 +560,11 @@ const Overview: Component = () => {
                     <div class="waiting-banner">
                       <i class="bxd bx-florist" />
                       <p>
-                        No activity yet. Your dashboard updates seconds after the first LLM call.
+                        No activity yet. Your dashboard updates seconds after the first LLM call.{' '}
+                        <A href={settingsPath()} class="waiting-banner__link">
+                          Go to Settings to see the connection instructions
+                        </A>
+                        .
                       </p>
                     </div>
                   </Show>

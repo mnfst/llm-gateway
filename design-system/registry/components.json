@@ -4380,7 +4380,8 @@
     "waiting-banner": {
       "classes": [
         "waiting-banner",
-        "waiting-banner--success"
+        "waiting-banner--success",
+        "waiting-banner__link"
       ],
       "files": [
         "overview.css"
@@ -4629,14 +4630,14 @@
       "prop": "background",
       "value": "hsl(38 92% 50% / 0.15)",
       "file": "overview.css",
-      "line": 105
+      "line": 112
     },
     {
       "selector": ".tier-badge--fallback",
       "prop": "color",
       "value": "hsl(38 92% 40%)",
       "file": "overview.css",
-      "line": 106
+      "line": 113
     },
     {
       "selector": ".request-tool",
@@ -5089,7 +5090,7 @@
       "value": "hsl(var(--muted-foreground) / 0.1)",
       "file": "data.css",
       "line": 299,
-      "losesTo": "overview.css:105"
+      "losesTo": "overview.css:112"
     },
     {
       "selector": ".tier-badge--fallback",
@@ -5097,7 +5098,7 @@
       "value": "hsl(var(--muted-foreground))",
       "file": "data.css",
       "line": 300,
-      "losesTo": "overview.css:106"
+      "losesTo": "overview.css:113"
     },
     {
       "selector": ".feed-item",
@@ -5379,7 +5380,7 @@
     "tokens": 79,
     "darkOverrides": 38,
     "blocks": 336,
-    "classes": 1785,
+    "classes": 1786,
     "canonicalRules": 47,
     "ghostRules": 47
   }

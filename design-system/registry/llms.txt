@@ -96,7 +96,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (336 BEM blocks, 1785 classes)
+## Blocks (336 BEM blocks, 1786 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -425,7 +425,7 @@ upgrade-terms (agents.css): upgrade-terms
 usage-limit-banner (modals.css): usage-limit-banner usage-limit-banner__actions usage-limit-banner__btn usage-limit-banner__text
 version-indicator (version-indicator.css): version-indicator version-indicator--update version-indicator__dismiss version-indicator__update
 view-more-link (analytics-overview.css, cards.css): view-more-link
-waiting-banner (overview.css): waiting-banner waiting-banner--success
+waiting-banner (overview.css): waiting-banner waiting-banner--success waiting-banner__link
 welcome (welcome.css): welcome welcome__actions welcome__actions--split welcome__actions--sticky welcome__actions-note welcome__agent-wait welcome__agent-wait--success welcome__agent-wait-heading welcome__autofix-details welcome__autofix-examples welcome__autofix-heading welcome__autofix-how welcome__autofix-section welcome__availability-note welcome__error welcome__eyebrow welcome__first-request welcome__form-panel welcome__inline-code welcome__input-hint welcome__key-summary welcome__key-summary-icon welcome__key-summary-name welcome__key-summary-type welcome__launch-orbit welcome__launch-rocket welcome__launch-rocket--complete welcome__launch-stack welcome__launch-stack--complete welcome__launch-stack-header welcome__launch-track welcome__legal welcome__liftoff welcome__liftoff-action welcome__liftoff-beacon welcome__liftoff-copy welcome__liftoff-description welcome__liftoff-earth welcome__liftoff-exit welcome__liftoff-flash welcome__liftoff-kicker welcome__liftoff-orbit welcome__liftoff-plume welcome__liftoff-plume-inner welcome__liftoff-rocket welcome__liftoff-smoke welcome__liftoff-stars welcome__liftoff-stars--far welcome__liftoff-stars--near welcome__liftoff-status welcome__liftoff-title welcome__liftoff-title--launch welcome__liftoff-title--orbit welcome__liftoff-titles welcome__logo-dark welcome__logo-light welcome__logo-mark welcome__main welcome__model-badge welcome__nav welcome__nav-btn welcome__nav-check welcome__nav-dot welcome__nav-hint welcome__nav-item welcome__nav-item--active welcome__nav-item--done welcome__nav-label welcome__nav-mobile-rocket welcome__nav-mobile-rocket--complete welcome__output welcome__panel welcome__panel--playground welcome__panel--setup welcome__panel-desc welcome__panel-header welcome__panel-title welcome__pending welcome__plan-heading welcome__plan-section welcome__playground welcome__playground-actions welcome__playground-link welcome__progress welcome__progress-header welcome__prompt-label welcome__provider-connected welcome__provider-list welcome__request-failure welcome__response welcome__rocket-flame welcome__route-test-heading welcome__route-test-section welcome__route-test-title welcome__section-desc welcome__section-heading welcome__setup-snippets welcome__sidebar welcome__sidebar-footer welcome__sidebar-top welcome__skip-row welcome__spinner welcome__stats welcome__success-icon welcome__test-request welcome__text-link welcome__textarea
 wingman-drawer (controls.css): wingman-drawer wingman-drawer--resizing wingman-drawer__actions wingman-drawer__frame wingman-drawer__head wingman-drawer__icon-btn wingman-drawer__resizer wingman-drawer__sub wingman-drawer__title
 wingman-fab (controls.css, version-indicator.css): wingman-fab wingman-fab__label
@@ -449,8 +449,8 @@ workspace-table (agents.css, tags.css): workspace-table__actions workspace-table
 .setup-modal__next { background: hsl(var(--foreground)) }  ← overview.css:45
 .setup-modal__next { color: hsl(var(--background)) }  ← overview.css:46
 .setup-modal__next:hover { opacity: 0.85 }  ← overview.css:55
-.tier-badge--fallback { background: hsl(38 92% 50% / 0.15) }  ← overview.css:105
-.tier-badge--fallback { color: hsl(38 92% 40%) }  ← overview.css:106
+.tier-badge--fallback { background: hsl(38 92% 50% / 0.15) }  ← overview.css:112
+.tier-badge--fallback { color: hsl(38 92% 40%) }  ← overview.css:113
 .request-tool { border: 1px solid hsl(36 80% 50% / 0.24) }  ← request-drawer.css:918
 .request-tool { border-radius: var(--radius-sm) }  ← request-drawer.css:919
 .request-tool { background: hsl(36 80% 50% / 0.04) }  ← request-drawer.css:920
@@ -515,8 +515,8 @@ workspace-table (agents.css, tags.css): workspace-table__actions workspace-table
 .sidebar { padding: var(--gap-md) 0 }  at controls.css:213 loses to theme.css:785
 .custom-select__option--top > svg { margin-top: calc((18px - 13px) / 2) }  at custom-select.css:137 loses to custom-select.css:142
 .custom-select__option--top > img { margin-top: calc((18px - 13px) / 2) }  at custom-select.css:137 loses to custom-select.css:142
-.tier-badge--fallback { background: hsl(var(--muted-foreground) / 0.1) }  at data.css:299 loses to overview.css:105
-.tier-badge--fallback { color: hsl(var(--muted-foreground)) }  at data.css:300 loses to overview.css:106
+.tier-badge--fallback { background: hsl(var(--muted-foreground) / 0.1) }  at data.css:299 loses to overview.css:112
+.tier-badge--fallback { color: hsl(var(--muted-foreground)) }  at data.css:300 loses to overview.css:113
 .feed-item { align-items: flex-start }  at data.css:507 loses to theme.css:587
 .feed-item { gap: 12px }  at data.css:508 loses to theme.css:588
 .feed-item { padding: 12px 0 }  at data.css:509 loses to theme.css:589

@@ -89,6 +89,30 @@ describe('ConnectPlatformBlock: the values', () => {
     expect(section.hasAttribute('aria-labelledby')).toBe(false);
   });
 
+  it('shows no picker where the platform is already chosen, and writes for that platform', async () => {
+    render(() => (
+      <ConnectPlatformBlock
+        agentName="k"
+        apiKey="mnfst_given"
+        platform="nanobot"
+        platformPicker={false}
+      />
+    ));
+    expect(screen.queryByRole('button', { name: 'Platform (optional)' })).toBeNull();
+    expect(document.body.textContent).toContain('Written for Nanobot.');
+    fireEvent.click(screen.getByText('Copy instructions'));
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(writeText.mock.calls[0]![0]).toContain('To set up Nanobot:');
+  });
+
+  it('names no platform without a picker on a key that has none', () => {
+    render(() => (
+      <ConnectPlatformBlock agentName="k" apiKey="k" platform={null} platformPicker={false} />
+    ));
+    expect(screen.queryByRole('button', { name: 'Platform (optional)' })).toBeNull();
+    expect(document.body.textContent).not.toContain('Written for');
+  });
+
   it('reads the secret itself when the page has none, and shows it shortened when asked', async () => {
     render(() => <ConnectPlatformBlock agentName="my key" platform={null} hideSecret />);
     await vi.waitFor(() =>

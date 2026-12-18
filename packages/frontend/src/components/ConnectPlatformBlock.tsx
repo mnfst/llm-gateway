@@ -33,6 +33,13 @@ interface Props {
    * panel.
    */
   variant?: 'panel' | 'settings' | 'plain';
+  /**
+   * False where the platform is already chosen and is not changed here: the
+   * "Your key is ready" dialog, right after the New key dialog asked for it.
+   * The instructions are then written for the key's platform, and the block
+   * shows no picker. Default: true.
+   */
+  platformPicker?: boolean;
   /** Called once a platform is saved on the key. */
   onPlatformSaved?: (platform: AgentPlatform) => void;
 }
@@ -219,20 +226,25 @@ const ConnectPlatformBlock: Component<Props> = (props) => {
                 />
               </span>
               <span class="connect-platform__agent-hint">
+                <Show when={props.platformPicker === false && shownPlatform()}>
+                  Written for {PLATFORM_LABELS[shownPlatform()!]}.{' '}
+                </Show>
                 Paste them into your agent. It does the setup.
               </span>
             </div>
             <div class="connect-platform__agent-actions">
-              <div class="connect-platform__select">
-                <Select
-                  value={shownPlatform() ?? ''}
-                  onChange={handlePick}
-                  options={platformOptions()}
-                  label="Platform (optional)"
-                  disabled={saving()}
-                  portal
-                />
-              </div>
+              <Show when={props.platformPicker !== false}>
+                <div class="connect-platform__select">
+                  <Select
+                    value={shownPlatform() ?? ''}
+                    onChange={handlePick}
+                    options={platformOptions()}
+                    label="Platform (optional)"
+                    disabled={saving()}
+                    portal
+                  />
+                </div>
+              </Show>
               <button
                 type="button"
                 class="btn btn--primary btn--sm"

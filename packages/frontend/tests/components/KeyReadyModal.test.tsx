@@ -10,9 +10,8 @@ vi.mock('../../src/components/ConnectPlatformBlock.jsx', () => ({
       data-api-key={props.apiKey}
       data-platform={props.platform ?? ''}
       data-variant={props.variant}
-    >
-      <button data-testid="save-platform" onClick={() => props.onPlatformSaved?.('nanobot')} />
-    </div>
+      data-picker={String(props.platformPicker)}
+    />
   ),
 }));
 
@@ -20,17 +19,10 @@ import KeyReadyModal from '../../src/components/KeyReadyModal';
 
 const renderModal = (apiKey: string | undefined) => {
   const onClose = vi.fn();
-  const onPlatformSaved = vi.fn();
   const result = render(() => (
-    <KeyReadyModal
-      apiKey={apiKey}
-      agentName="my-key"
-      platform="nanobot"
-      onClose={onClose}
-      onPlatformSaved={onPlatformSaved}
-    />
+    <KeyReadyModal apiKey={apiKey} agentName="my-key" platform="nanobot" onClose={onClose} />
   ));
-  return { ...result, onClose, onPlatformSaved };
+  return { ...result, onClose };
 };
 
 describe('KeyReadyModal', () => {
@@ -45,12 +37,14 @@ describe('KeyReadyModal', () => {
     renderModal('mnfst_fresh');
     const dialog = screen.getByRole('dialog', { name: 'Your key is ready' });
     expect(dialog.getAttribute('aria-modal')).toBe('true');
-    expect(dialog.textContent).toContain("You find them again in this key's Settings.");
+    expect(dialog.textContent).toContain("You find them again in this key's Settings, where");
     const block = screen.getByTestId('connect-platform');
     expect(block.getAttribute('data-agent')).toBe('my-key');
     expect(block.getAttribute('data-api-key')).toBe('mnfst_fresh');
     expect(block.getAttribute('data-platform')).toBe('nanobot');
     expect(block.getAttribute('data-variant')).toBe('plain');
+    // The New key dialog already asked for the platform: no picker here.
+    expect(block.getAttribute('data-picker')).toBe('false');
   });
 
   it('puts the focus on Done', () => {
@@ -71,24 +65,5 @@ describe('KeyReadyModal', () => {
     fireEvent.click(screen.getByRole('dialog'));
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter' });
     expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it('leaves Escape to an open platform menu', () => {
-    const { onClose } = renderModal('mnfst_fresh');
-    const menu = document.createElement('div');
-    menu.setAttribute('role', 'listbox');
-    document.body.appendChild(menu);
-    try {
-      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-      expect(onClose).not.toHaveBeenCalled();
-    } finally {
-      menu.remove();
-    }
-  });
-
-  it('passes a saved platform on', () => {
-    const { onPlatformSaved } = renderModal('mnfst_fresh');
-    fireEvent.click(screen.getByTestId('save-platform'));
-    expect(onPlatformSaved).toHaveBeenCalledWith('nanobot');
   });
 });
