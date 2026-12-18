@@ -137,8 +137,10 @@ vi.mock('../../src/services/sse.js', () => ({
 }));
 
 const mockRenameProviderKey = vi.fn();
+const mockEnableConnectionForAllKeys = vi.fn();
 vi.mock('../../src/services/api/routing.js', () => ({
   renameProviderKey: (...args: unknown[]) => mockRenameProviderKey(...args),
+  enableConnectionForAllKeys: (...args: unknown[]) => mockEnableConnectionForAllKeys(...args),
 }));
 
 // Sparkline is excluded from coverage and renders a real <canvas>-backed chart;
@@ -311,6 +313,61 @@ describe('provider pages', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'provider modal' })).toBeNull();
     });
+  });
+
+  it('enables a connection made on the page on every key, and only the new one', async () => {
+    // One connection failing (its error toast is already shown) does not stop the others.
+    mockEnableConnectionForAllKeys
+      .mockRejectedValueOnce(new Error('one failed'))
+      .mockResolvedValue({ ok: true });
+    let connected = false;
+    mockGetAgentProviders.mockImplementation(async () =>
+      connected
+        ? [
+            { id: 'old', is_active: true },
+            { id: 'off', is_active: true },
+            { id: 'new', is_active: true },
+          ]
+        : [
+            { id: 'old', is_active: true },
+            { id: 'off', is_active: false },
+          ],
+    );
+    render(() => <Subscriptions />);
+    await waitForConnectedAgent('ChatGPT');
+
+    fireEvent.click(screen.getAllByText('Connect')[0]!);
+    await waitFor(() => expect(mockGetAgentProviders).toHaveBeenCalled());
+    connected = true;
+    fireEvent.click(await screen.findByText('update'));
+
+    await waitFor(() => expect(mockEnableConnectionForAllKeys).toHaveBeenCalledTimes(2));
+    expect(mockEnableConnectionForAllKeys).toHaveBeenCalledWith('off');
+    expect(mockEnableConnectionForAllKeys).toHaveBeenCalledWith('new');
+    expect(mockEnableConnectionForAllKeys).not.toHaveBeenCalledWith('old');
+  });
+
+  it('enables nothing when the connections before the update never loaded', async () => {
+    let recovered = false;
+    mockGetAgentProviders.mockImplementation(async () => {
+      if (!recovered) throw new Error('down');
+      return [{ id: 'existing', is_active: true }];
+    });
+    render(() => <Subscriptions />);
+    await waitForConnectedAgent('ChatGPT');
+
+    fireEvent.click(screen.getAllByText('Connect')[0]!);
+    await waitFor(() => expect(mockGetAgentProviders).toHaveBeenCalled());
+    const callsBefore = mockGetAgentProviders.mock.calls.length;
+    recovered = true;
+    fireEvent.click(await screen.findByText('update'));
+
+    await waitFor(() =>
+      expect(mockGetAgentProviders.mock.calls.length).toBeGreaterThan(callsBefore),
+    );
+    // Let the update handler finish after its refetches settle.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(mockEnableConnectionForAllKeys).not.toHaveBeenCalled();
   });
 
   it('renders inactive subscription rows even when they have no usage', async () => {

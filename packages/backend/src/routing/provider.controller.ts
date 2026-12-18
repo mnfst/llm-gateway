@@ -198,9 +198,11 @@ export class ProviderController {
       await this.ollamaSync.sync();
     }
 
-    // The service handles enabled-provider rows itself: new rows fan out to
-    // every owned agent, updates re-enable the connecting agent via
-    // afterProviderChange — no controller-side insert needed.
+    // The service handles enabled-provider rows itself: a new connection is
+    // enabled on this agent only (and the Playground), updates re-enable the
+    // connecting agent via afterProviderChange. The Playground is not an app,
+    // so a connection made from it is a tenant-level one, like
+    // enableForAllAgents.
     const { provider: result } = await this.providerService.upsertProvider(
       agent.id,
       agent.tenant_id,
@@ -210,6 +212,8 @@ export class ProviderController {
       qwenRegion,
       label,
       ctx.userId,
+      undefined,
+      { enableForAllAgents: body.enableForAllAgents === true || agent.is_playground === true },
     );
 
     // Discover models before returning so the frontend sees updated model

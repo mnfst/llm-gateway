@@ -496,6 +496,14 @@ describe('routing API client (additional coverage)', () => {
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/v1\/providers\/openai$/);
   });
 
+  it('enableConnectionForAllKeys POSTs the tenant-level all-keys grant', async () => {
+    const fetchMock = setupFetch({ ok: true });
+    await routing.enableConnectionForAllKeys('conn 1');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('/api/v1/providers/connections/conn%201/enable-all-agents');
+    expect(init.method).toBe('POST');
+  });
+
   it('renameConnection PATCHes the tenant-level key label', async () => {
     const fetchMock = setupFetch({ id: 'p1', label: 'New', priority: 0 });
     await routing.renameConnection('openai', 'Old key', 'New', 'subscription');

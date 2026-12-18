@@ -633,6 +633,29 @@ describe('MCP tools', () => {
       }
     });
 
+    it('enables a new connection on every agent only with all_agents or from the Playground', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const accessOf = (n: number) => (deps.providers.upsertProvider as jest.Mock).mock.calls[n][9];
+
+      await call(tools, 'manifest_provider_connect', { provider: 'openai', agent: 'demo' });
+      expect(accessOf(0)).toEqual({ enableForAllAgents: false });
+
+      await call(tools, 'manifest_provider_connect', {
+        provider: 'openai',
+        agent: 'demo',
+        all_agents: true,
+      });
+      expect(accessOf(1)).toEqual({ enableForAllAgents: true });
+
+      (deps.resolveAgent.resolve as jest.Mock).mockResolvedValueOnce({
+        ...AGENT,
+        is_playground: true,
+      });
+      await call(tools, 'manifest_provider_connect', { provider: 'openai', agent: 'Playground' });
+      expect(accessOf(2)).toEqual({ enableForAllAgents: true });
+    });
+
     it('passes connection, or the former tag, to connect and disconnect', async () => {
       for (const args of [{ connection: 'Work' }, { label: 'Work' }]) {
         const deps = makeDeps();
@@ -651,6 +674,8 @@ describe('MCP tools', () => {
           undefined,
           'Work',
           'user-1',
+          undefined,
+          { enableForAllAgents: false },
         );
         await call(tools, 'manifest_provider_disconnect', {
           provider: 'openai',
@@ -782,6 +807,8 @@ describe('MCP tools', () => {
         undefined,
         'Work',
         'user-1',
+        undefined,
+        { enableForAllAgents: false },
       );
       await call(tools, 'manifest_agent_configure', {
         agent: 'demo',

@@ -2,7 +2,7 @@
 
 This is the agent guide for every coding agent. Claude Code loads it through `.claude/CLAUDE.md`, which imports this file; edit this file, not the stub.
 
-Last updated: 2026-12-17
+Last updated: 2026-12-18
 
 ## What Manifest Is
 
@@ -428,6 +428,15 @@ User (Better Auth) ──→ Tenant ──→ Agent ──→ AgentApiKey (mnfst
 ### Data Isolation
 
 Every resource belongs to a tenant; users only authenticate and (optionally) appear as `created_by_user_id` audit metadata. Guards (SessionGuard/ApiKeyGuard) resolve the tenant once per request and attach a `TenantContext` (`{ tenantId, userId }`), injected in controllers via `@TenantCtx()`. All analytics queries filter by tenant via `addTenantFilter(qb, tenantId)` from `query-helpers.ts`. Never scope, key, cache, or authorize by user id.
+
+### Provider access per key
+
+Provider connections (`tenant_providers`) belong to the tenant; an agent routes only through the ones enabled for it (`agent_enabled_providers`, `GET/PUT/DELETE /api/v1/agents/:agentName/enabled-providers/:id`). Who gets a connection is decided once, when it becomes usable (`ProviderService.grantNewConnection`; issue #3220):
+
+- **Connected for an agent** (`POST /api/v1/routing/:agentName/providers`, OAuth/device sign-ins, `mnfst provider connect --agent`, the MCP connect tool, an agent's own subscription report): that agent plus the reserved Playground agent only. A sibling agent's routes never reach a key added for another app.
+- **Every agent**: `enableForAllAgents: true` on the connect body (MCP `all_agents`), a connect made through the Playground agent, `mnfst provider connect` without `--agent`, and tenant-level writes with no agent (`agentId = null`: custom provider definitions, the managed free provider). `POST /api/v1/providers/connections/:id/enable-all-agents` enables an existing connection on every agent (inactive ones and the Playground too): the workspace Providers page connects through the first key and calls it for what it added (`services/connection-access.ts`), and so does the CLI after a subscription sign-in without `--agent` (`commands/subscription-all-agents.ts`), since OAuth flows cannot carry the choice.
+- **Reconnecting a disconnected row** is granted the same way (a disconnect deletes its access rows). Rotating or relabelling an active row keeps every agent's current access.
+- **A new agent** starts with every usable connection the tenant already has (`enableAllProvidersForAgent`); turn off the ones it must not use on the key's Providers tab.
 
 ## API Endpoints
 

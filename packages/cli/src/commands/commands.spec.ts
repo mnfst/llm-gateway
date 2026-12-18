@@ -1379,7 +1379,9 @@ describe('provider commands', () => {
       await run(io, ['provider', 'connect', 'xai', '--agent', 'a', '--credential-env', 'K']),
     ).toBe(0);
     expect(JSON.parse(calls[0].body!).provider).toBe('xai');
-    expect((io.lastJson() as { agent: string }).agent).toBe('a');
+    // --agent scopes a new connection to that agent alone.
+    expect(JSON.parse(calls[0].body!).enableForAllAgents).toBeUndefined();
+    expect(io.lastJson()).toMatchObject({ agent: 'a', all_agents: false });
   });
 
   it('provider connect rejects provider given both ways, and neither way', async () => {
@@ -1397,7 +1399,7 @@ describe('provider commands', () => {
     });
   });
 
-  it('provider connect auto-picks an agent (tenant-wide effect) when --agent is omitted', async () => {
+  it('provider connect auto-picks an agent and enables the connection on every agent when --agent is omitted', async () => {
     const { io, calls } = authedIo(
       [
         { status: 200, body: { agents: [{ agent_name: 'john' }, { agent_name: 'other' }] } },
@@ -1408,7 +1410,8 @@ describe('provider commands', () => {
     expect(await run(io, ['provider', 'connect', 'xai', '--credential-env', 'K'])).toBe(0);
     expect(calls[0].url).toBe(`${HOST}/api/v1/agents`);
     expect(calls[1].url).toBe(`${HOST}/api/v1/routing/john/providers`);
-    expect((io.lastJson() as { agent: string }).agent).toBe('john');
+    expect(JSON.parse(calls[1].body!).enableForAllAgents).toBe(true);
+    expect(io.lastJson()).toMatchObject({ agent: 'john', all_agents: true });
   });
 
   it('provider connect with no agents at all explains what to do', async () => {
@@ -1491,6 +1494,130 @@ describe('provider commands', () => {
     expect(stub.calls[1].url).toBe(`${HOST}/api/v1/oauth/xai/authorize?agentName=a`);
     expect(opened[0]).toContain('accounts.x.ai');
     expect(io.lastJson()).toEqual({ connected: 'xai', auth_type: 'subscription', agent: 'a' });
+    expect(io.errLines.some((line) => line.includes('every agent'))).toBe(false);
+  });
+
+  it('subscription connect without --agent enables the new connection on every agent', async () => {
+    OAUTH_POLL.intervalMs = 1;
+    OAUTH_POLL.timeoutMs = 500;
+    const agents = { agents: [{ agent_name: 'john' }, { agent_name: 'other' }] };
+    const signedIn = {
+      providers: [
+        {
+          provider: 'xai',
+          auth_type: 'subscription',
+          connections: [
+            { id: 'c0', is_active: true },
+            { id: 'c1', is_active: true },
+          ],
+        },
+      ],
+    };
+    const before = {
+      providers: [
+        {
+          provider: 'xai',
+          auth_type: 'subscription',
+          connections: [{ id: 'c0', is_active: true }],
+        },
+      ],
+    };
+    const stub = fetchStub([
+      { status: 200, body: agents }, // auto-pick
+      { status: 200, body: before }, // all-agents snapshot
+      { status: 200, body: before }, // sign-in baseline
+      { status: 200, body: { url: 'https://accounts.x.ai/authorize?x=1' } },
+      { status: 200, body: signedIn }, // poll: c1 appeared
+      { status: 200, body: signedIn }, // all-agents diff
+      { status: 201, body: { ok: true } },
+    ]);
+    const io = makeIo({
+      env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'env-key' },
+      fetchImpl: stub.impl,
+      isTTY: true,
+      openBrowser: () => true,
+    });
+    expect(await run(io, ['provider', 'connect', 'xai', '--auth-type', 'subscription'])).toBe(0);
+    expect(stub.calls.at(-1)?.url).toBe(
+      `${HOST}/api/v1/providers/connections/c1/enable-all-agents`,
+    );
+    expect(io.errLines).toContain('Enabled the new xai subscription on every agent.');
+  });
+
+  it('subscription connect without --agent enables nothing when no connection was added', async () => {
+    OAUTH_POLL.intervalMs = 1;
+    OAUTH_POLL.timeoutMs = 500;
+    const same = {
+      providers: [
+        {
+          provider: 'xai',
+          auth_type: 'subscription',
+          connections: [{ id: 'c1', is_active: true }],
+        },
+      ],
+    };
+    const stub = fetchStub([
+      { status: 200, body: { agents: [{ agent_name: 'john' }] } },
+      { status: 200, body: same }, // all-agents snapshot
+      { status: 200, body: { userCode: 'U', verificationUri: 'https://v', flowId: 'f' } },
+      { status: 200, body: { status: 'success' } },
+      { status: 200, body: same }, // all-agents diff: nothing new
+    ]);
+    const io = makeIo({
+      env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'env-key' },
+      fetchImpl: stub.impl,
+      isTTY: true,
+      openBrowser: () => true,
+    });
+    OAUTH_POLL.deviceIntervalOverrideMs = 1;
+    try {
+      expect(await run(io, ['provider', 'connect', 'minimax', '--auth-type', 'subscription'])).toBe(
+        0,
+      );
+    } finally {
+      OAUTH_POLL.deviceIntervalOverrideMs = null;
+    }
+    expect(stub.calls.some((c) => c.url.includes('enable-all-agents'))).toBe(false);
+  });
+
+  it('subscription connect without --agent says how to finish when the grant fails', async () => {
+    OAUTH_POLL.intervalMs = 1;
+    OAUTH_POLL.timeoutMs = 500;
+    const signedIn = {
+      providers: [
+        {
+          provider: 'xai',
+          auth_type: 'subscription',
+          connections: [{ id: 'c1', is_active: true }],
+        },
+      ],
+    };
+    const stub = fetchStub([
+      { status: 200, body: { agents: [{ agent_name: 'john' }] } },
+      { status: 200, body: { providers: [] } }, // all-agents snapshot
+      { status: 200, body: { providers: [] } }, // sign-in baseline
+      { status: 200, body: { url: 'https://accounts.x.ai/authorize?x=1' } },
+      { status: 200, body: signedIn },
+      { status: 200, body: signedIn },
+      { status: 500, body: { message: 'boom' } },
+    ]);
+    const io = makeIo({
+      env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'env-key' },
+      fetchImpl: stub.impl,
+      isTTY: true,
+      openBrowser: () => true,
+    });
+    expect(await run(io, ['provider', 'connect', 'xai', '--auth-type', 'subscription'])).toBe(0);
+    expect(io.errLines.join('\n')).toContain('could not enable connection c1 on every agent');
+  });
+
+  it('provider connect rejects an empty --agent instead of going tenant-wide', async () => {
+    const { io, calls } = authedIo([], { K: 'k' });
+    expect(
+      await run(io, ['provider', 'connect', 'xai', '--agent', ' ', '--credential-env', 'K']),
+    ).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'invalid_flag' });
+    expect(calls).toHaveLength(0);
   });
 
   it('subscription connect refuses --connection, which the browser sign-in would drop', async () => {
@@ -1668,7 +1795,7 @@ describe('provider commands', () => {
     expect(
       await run(io, ['provider', 'connect', 'xai', '--agent', 'a', '--credential-env', 'K']),
     ).toBe(0);
-    expect(io.lastJson()).toEqual({ agent: 'a', result: null });
+    expect(io.lastJson()).toEqual({ agent: 'a', all_agents: false, result: null });
   });
 
   it('provider connect sends the credential from a named env var, never argv', async () => {
