@@ -1379,7 +1379,9 @@ describe('provider commands', () => {
       await run(io, ['provider', 'connect', 'xai', '--agent', 'a', '--credential-env', 'K']),
     ).toBe(0);
     expect(JSON.parse(calls[0].body!).provider).toBe('xai');
-    expect((io.lastJson() as { agent: string }).agent).toBe('a');
+    // --agent scopes a new connection to that agent alone.
+    expect(JSON.parse(calls[0].body!).enableForAllAgents).toBeUndefined();
+    expect(io.lastJson()).toMatchObject({ agent: 'a', all_agents: false });
   });
 
   it('provider connect rejects provider given both ways, and neither way', async () => {
@@ -1397,7 +1399,7 @@ describe('provider commands', () => {
     });
   });
 
-  it('provider connect auto-picks an agent (tenant-wide effect) when --agent is omitted', async () => {
+  it('provider connect auto-picks an agent and enables the connection on every agent when --agent is omitted', async () => {
     const { io, calls } = authedIo(
       [
         { status: 200, body: { agents: [{ agent_name: 'john' }, { agent_name: 'other' }] } },
@@ -1408,7 +1410,8 @@ describe('provider commands', () => {
     expect(await run(io, ['provider', 'connect', 'xai', '--credential-env', 'K'])).toBe(0);
     expect(calls[0].url).toBe(`${HOST}/api/v1/agents`);
     expect(calls[1].url).toBe(`${HOST}/api/v1/routing/john/providers`);
-    expect((io.lastJson() as { agent: string }).agent).toBe('john');
+    expect(JSON.parse(calls[1].body!).enableForAllAgents).toBe(true);
+    expect(io.lastJson()).toMatchObject({ agent: 'john', all_agents: true });
   });
 
   it('provider connect with no agents at all explains what to do', async () => {
@@ -1491,6 +1494,39 @@ describe('provider commands', () => {
     expect(stub.calls[1].url).toBe(`${HOST}/api/v1/oauth/xai/authorize?agentName=a`);
     expect(opened[0]).toContain('accounts.x.ai');
     expect(io.lastJson()).toEqual({ connected: 'xai', auth_type: 'subscription', agent: 'a' });
+    expect(io.errLines.join('\n')).not.toContain('only');
+  });
+
+  it('subscription connect without --agent says the sign-in is on the picked agent only', async () => {
+    OAUTH_POLL.intervalMs = 1;
+    OAUTH_POLL.timeoutMs = 500;
+    const stub = fetchStub([
+      { status: 200, body: { agents: [{ agent_name: 'john' }, { agent_name: 'other' }] } },
+      { status: 200, body: { providers: [] } }, // baseline
+      { status: 200, body: { url: 'https://accounts.x.ai/authorize?x=1' } },
+      {
+        status: 200,
+        body: {
+          providers: [
+            {
+              provider: 'xai',
+              auth_type: 'subscription',
+              connections: [{ id: 'c1', is_active: true }],
+            },
+          ],
+        },
+      },
+    ]);
+    const io = makeIo({
+      env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'env-key' },
+      fetchImpl: stub.impl,
+      isTTY: true,
+      openBrowser: () => true,
+    });
+    expect(await run(io, ['provider', 'connect', 'xai', '--auth-type', 'subscription'])).toBe(0);
+    expect(io.errLines).toContain(
+      'Enabled on agent "john" only. Run mnfst agent provider enable <agent> xai for the others.',
+    );
   });
 
   it('subscription connect refuses --connection, which the browser sign-in would drop', async () => {
@@ -1668,7 +1704,7 @@ describe('provider commands', () => {
     expect(
       await run(io, ['provider', 'connect', 'xai', '--agent', 'a', '--credential-env', 'K']),
     ).toBe(0);
-    expect(io.lastJson()).toEqual({ agent: 'a', result: null });
+    expect(io.lastJson()).toEqual({ agent: 'a', all_agents: false, result: null });
   });
 
   it('provider connect sends the credential from a named env var, never argv', async () => {

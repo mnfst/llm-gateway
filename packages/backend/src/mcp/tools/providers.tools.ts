@@ -31,8 +31,9 @@ const CONNECTION_DESCRIPTION = 'Name of the provider connection, for example Wor
 const connectionParam = () => z.string().min(1).optional().describe(CONNECTION_DESCRIPTION);
 
 /**
- * Provider connection tools. Providers are tenant-global; an agent only decides
- * which connection performs a discovery call. The catalog comes from
+ * Provider connection tools. Connections belong to the tenant; a new one is
+ * enabled on the agent it was connected for (every agent with all_agents), and
+ * that agent performs the discovery call. The catalog comes from
  * manifest-shared — the same registry the CLI and dashboard use — so "what can
  * I connect?" cannot drift between surfaces.
  */
@@ -150,7 +151,7 @@ export function registerProviderTools(
     {
       title: 'Connect a provider',
       description:
-        'Connect a provider for the workspace (tenant-wide) and discover its models. Supply the credential via api_key.',
+        'Connect a provider and discover its models. Supply the credential via api_key. A new connection is enabled only on the given agent; pass all_agents: true to enable it on every agent of the workspace.',
       inputSchema: z.object({
         provider: z.string().min(1),
         api_key: z.string().min(1).optional(),
@@ -158,10 +159,17 @@ export function registerProviderTools(
         region: z.string().min(1).optional(),
         connection: z.string().max(50).optional().describe(CONNECTION_DESCRIPTION),
         label: z.string().max(50).optional(),
-        agent: z.string().min(1).describe('Agent that performs discovery.'),
+        agent: z
+          .string()
+          .min(1)
+          .describe('Agent the new connection is enabled on. It also performs discovery.'),
+        all_agents: z
+          .boolean()
+          .optional()
+          .describe('Enable a new connection on every agent instead of the given one only.'),
       }),
     },
-    async ({ provider, api_key, auth_type, region, connection, label, agent }) =>
+    async ({ provider, api_key, auth_type, region, connection, label, agent, all_agents }) =>
       result(
         (async () => {
           const connectionName = connectionNameOf(connection, label);
@@ -187,6 +195,9 @@ export function registerProviderTools(
             region,
             connectionName,
             operator.userId,
+            undefined,
+            // The Playground is not an app: a connection made from it is tenant-level.
+            { enableForAllAgents: all_agents === true || resolved.is_playground === true },
           );
           let modelsDiscovered = true;
           let discoveryError: string | undefined;

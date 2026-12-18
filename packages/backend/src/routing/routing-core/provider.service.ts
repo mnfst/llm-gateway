@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, FindOptionsWhere, EntityManager } from 'typeorm';
+import { Repository, In, FindOptionsWhere, EntityManager, IsNull } from 'typeorm';
 import { TenantProvider } from '../../entities/tenant-provider.entity';
 import { AgentEnabledProvider } from '../../entities/agent-enabled-provider.entity';
 import { TierAssignment } from '../../entities/tier-assignment.entity';
@@ -69,6 +69,12 @@ interface ProviderRouteReference {
   name: string;
   model: string;
   position: string;
+}
+
+/** How a new connection is shared beyond the agent it was connected for. */
+export interface ConnectionAccess {
+  /** Enable it on every agent the tenant owns, not only the connecting agent. */
+  enableForAllAgents?: boolean;
 }
 
 interface OwnedAgentRouteTarget {
@@ -174,11 +180,11 @@ export class ProviderService {
   }
 
   /**
-   * Symmetric auto-connect, direction 1 (a NEW agent appears).
-   *
-   * Providers are tenant-global and ON by default for every agent, so a freshly
-   * created agent must immediately inherit every usable provider the user has
-   * already connected. Route assignment remains user-controlled.
+   * A NEW agent appears: it starts with every usable connection the tenant
+   * already has, so a fresh key can route right away. The user turns off the
+   * ones it must not use from the key's Providers tab. (A new CONNECTION goes
+   * the other way: only the agent it was connected for gets it, see
+   * grantNewConnection.) Route assignment remains user-controlled.
    */
   async enableAllProvidersForAgent(
     agentId: string,
@@ -193,11 +199,11 @@ export class ProviderService {
   }
 
   /**
-   * Symmetric auto-connect, direction 2 (a NEW provider is connected).
-   *
-   * A newly connected provider is global and ON by default, so every agent the
-   * user already owns must immediately gain access to it. Route assignment
-   * remains user-controlled. No-op safe when the tenant owns 0 agents.
+   * Enable a connection on every agent the tenant owns. Only for connections
+   * made without an agent in context (custom provider definitions, the managed
+   * free provider) or when the caller asks for it explicitly: see
+   * grantNewConnection. Route assignment remains user-controlled. No-op safe
+   * when the tenant owns 0 agents.
    */
   async enableProviderForAllAgents(
     tenantId: string,
@@ -212,21 +218,59 @@ export class ProviderService {
   }
 
   /**
-   * Restore the global ON-by-default invariant when a previously disconnected
-   * row is reconnected. removeProvider() deletes agent_enabled_providers rows
-   * for EVERY agent, so a reactivation must fan back out to all owned agents —
-   * afterProviderChange alone only re-enables the connecting agent (or none,
-   * when agentId is null on the custom-provider path). Rotating an active key
-   * never reaches this (wasInactive=false), preserving per-agent disables.
+   * Decide which agents a connection that just became usable is enabled on: a
+   * brand-new row, or a disconnected row being reconnected (removeProvider()
+   * deleted its agent_enabled_providers rows, so it starts from nothing).
+   *
+   * Connected for one agent, it is enabled on that agent only, plus the
+   * reserved Playground agent (whose pool is every connection). Other agents
+   * get it when the user enables it for them, so a key added for one app never
+   * reaches another app's routes (#3220). With no agent in context
+   * (agentId = null: custom provider definitions, the managed free provider)
+   * or when the caller asks for it, it is enabled on every agent.
    */
-  private async fanOutIfReactivated(
-    wasInactive: boolean,
+  private async grantNewConnection(
+    agentId: string | null,
     tenantId: string,
     userProviderId: string,
+    access: ConnectionAccess,
+    manager?: EntityManager,
+  ): Promise<void> {
+    if (agentId === null || access.enableForAllAgents) {
+      await this.enableProviderForAllAgents(tenantId, userProviderId, manager);
+      return;
+    }
+    const agentIds = new Set([agentId, ...(await this.listPlaygroundAgentIds(tenantId))]);
+    for (const id of agentIds) {
+      await this.enableProviderForAgent(id, userProviderId, manager);
+      this.routingCache.invalidateAgent(id);
+    }
+    this.routingCache.invalidateTenant(tenantId);
+  }
+
+  /**
+   * Reactivating a disconnected row grants it like a new connection. Rotating
+   * an active key never reaches this (wasInactive=false), so per-agent
+   * enables and disables survive a rotation.
+   */
+  private async grantIfReactivated(
+    wasInactive: boolean,
+    agentId: string | null,
+    tenantId: string,
+    userProviderId: string,
+    access: ConnectionAccess,
     manager?: EntityManager,
   ): Promise<void> {
     if (!wasInactive) return;
-    await this.enableProviderForAllAgents(tenantId, userProviderId, manager);
+    await this.grantNewConnection(agentId, tenantId, userProviderId, access, manager);
+  }
+
+  private async listPlaygroundAgentIds(tenantId: string): Promise<string[]> {
+    const rows = await this.agentRepo.find({
+      where: { tenant_id: tenantId, is_playground: true, deleted_at: IsNull() },
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
   }
 
   private async deleteProviderAccess(
@@ -376,6 +420,7 @@ export class ProviderService {
     label?: string,
     createdByUserId?: string | null,
     manager?: EntityManager,
+    access: ConnectionAccess = {},
   ): Promise<{ provider: TenantProvider; isNew: boolean }> {
     const effectiveAuthType = authType ?? 'api_key';
     const trimmedLabel = this.normalizeLabel(label, effectiveAuthType);
@@ -392,6 +437,7 @@ export class ProviderService {
         trimmedLabel,
         createdByUserId,
         manager,
+        access,
       );
     }
 
@@ -427,7 +473,7 @@ export class ProviderService {
       existing.is_active = true;
       existing.updated_at = new Date().toISOString();
       await repo.save(existing);
-      await this.fanOutIfReactivated(wasInactive, tenantId, existing.id, manager);
+      await this.grantIfReactivated(wasInactive, agentId, tenantId, existing.id, access, manager);
       await this.afterProviderChange(agentId, tenantId, existing.id, manager);
       return { provider: existing, isNew: false };
     }
@@ -449,9 +495,7 @@ export class ProviderService {
     });
 
     await repo.insert(record);
-    // A brand-new provider is global + ON by default: enable it for every agent
-    // the tenant owns, without changing model routes.
-    await this.enableProviderForAllAgents(tenantId, record.id, manager);
+    await this.grantNewConnection(agentId, tenantId, record.id, access, manager);
     return { provider: record, isNew: true };
   }
 
@@ -463,8 +507,9 @@ export class ProviderService {
     authType: AuthType,
     region: string | undefined,
     label: string,
-    createdByUserId?: string | null,
-    manager?: EntityManager,
+    createdByUserId: string | null | undefined,
+    manager: EntityManager | undefined,
+    access: ConnectionAccess,
   ): Promise<{ provider: TenantProvider; isNew: boolean }> {
     const repo = this.tenantProviderRepo(manager);
     const existingRows = await repo.find({
@@ -493,7 +538,7 @@ export class ProviderService {
       existing.is_active = true;
       existing.updated_at = new Date().toISOString();
       await repo.save(existing);
-      await this.fanOutIfReactivated(wasInactive, tenantId, existing.id, manager);
+      await this.grantIfReactivated(wasInactive, agentId, tenantId, existing.id, access, manager);
       await this.afterProviderChange(agentId, tenantId, existing.id, manager);
       return { provider: existing, isNew: false };
     }
@@ -523,7 +568,7 @@ export class ProviderService {
         sameKey.is_active = true;
         sameKey.updated_at = new Date().toISOString();
         await repo.save(sameKey);
-        await this.fanOutIfReactivated(wasInactive, tenantId, sameKey.id, manager);
+        await this.grantIfReactivated(wasInactive, agentId, tenantId, sameKey.id, access, manager);
         await this.afterProviderChange(agentId, tenantId, sameKey.id, manager);
         return { provider: sameKey, isNew: false };
       }
@@ -546,9 +591,7 @@ export class ProviderService {
     });
 
     await repo.insert(record);
-    // A brand-new provider is global + ON by default: enable it for every agent
-    // the tenant owns, without changing model routes.
-    await this.enableProviderForAllAgents(tenantId, record.id, manager);
+    await this.grantNewConnection(agentId, tenantId, record.id, access, manager);
     return { provider: record, isNew: true };
   }
 
@@ -782,9 +825,9 @@ export class ProviderService {
     });
 
     await this.providerRepo.insert(record);
-    // A brand-new subscription provider is global + ON by default: enable it for
-    // every agent the tenant owns, without changing model routes.
-    await this.enableProviderForAllAgents(tenantId, record.id);
+    // The agent reported its own subscription: enable it there (and on the
+    // Playground) only, like any connection made for one agent.
+    await this.grantNewConnection(agentId, tenantId, record.id, {});
     return { isNew: true };
   }
 

@@ -1,27 +1,25 @@
 /**
- * E2E: symmetric provider↔agent auto-connect + per-agent disable isolation
+ * E2E: provider↔agent access + per-agent disable isolation
  *
- * Providers are global and ON for every agent by default; the user disables
- * them per-agent. This spec proves both directions of the symmetric model and
- * that manual disable/enable stays isolated per agent:
+ * Connections belong to the tenant; each agent enables the ones it may use.
+ * This spec proves who gets a new connection and that manual disable/enable
+ * stays isolated per agent:
  *
- *   Direction 2 (new provider): connecting a provider auto-enables it for EVERY agent
- *     the user already owns + auto-assigns routes.
+ *   Direction 2 (new provider): a connection made for agent A is enabled on A
+ *     (and the Playground) only, never on sibling agents (#3220). With
+ *     `enableForAllAgents: true` it is enabled on every agent. No route is
+ *     auto-assigned either way.
  *   Direction 1 (new agent): creating an agent auto-enables EVERY usable
- *     provider the user already connected + auto-assigns routes.
+ *     provider the user already connected, without assigning routes.
  *   Disable isolation: disabling a provider for agent A leaves agent B untouched;
  *     re-enable restores it. Reconnecting the SAME key does NOT resurrect a
  *     per-agent disable.
  */
 import { INestApplication } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import request from 'supertest';
-import {
-  createTestApp,
-  stubProviderDiscoveryFetch,
-  TEST_API_KEY,
-  TEST_TENANT_ID,
-} from './helpers';
+import { createTestApp, stubProviderDiscoveryFetch, TEST_API_KEY, TEST_TENANT_ID } from './helpers';
+import { Agent } from '../src/entities/agent.entity';
 import { AgentEnabledProvider } from '../src/entities/agent-enabled-provider.entity';
 import { TenantProvider } from '../src/entities/tenant-provider.entity';
 
@@ -41,7 +39,9 @@ const AGENT_C_NAME = 'isolation-agent-c';
 
 let agentBId: string;
 let agentCId: string;
+let playgroundId: string;
 let providerId: string;
+let isolatedProviderId: string;
 
 let restoreDiscoveryFetch: () => void;
 
@@ -52,6 +52,13 @@ beforeAll(async () => {
 
   const res = await auth(api().post('/api/v1/agents')).send({ name: AGENT_B_NAME }).expect(201);
   agentBId = res.body.agent.id as string;
+
+  // Resolving the Playground creates the reserved agent before any connect.
+  const playground = await auth(api().get('/api/v1/playground/agent')).expect(200);
+  const playgroundRow = await ds
+    .getRepository(Agent)
+    .findOneOrFail({ where: { tenant_id: TEST_TENANT_ID, name: playground.body.name } });
+  playgroundId = playgroundRow.id;
 }, 30000);
 
 afterAll(async () => {
@@ -59,10 +66,47 @@ afterAll(async () => {
   await app?.close();
 });
 
-describe('Direction 2 – connecting a NEW provider auto-enables it for every existing agent', () => {
-  it('creates one global tenant_providers row and enables it for BOTH agent A and agent B', async () => {
+describe('Direction 2 – a NEW connection is enabled only where it was asked for', () => {
+  it('enables a connection made for agent A on A and the Playground, never on sibling B', async () => {
     const res = await auth(api().post(`/api/v1/routing/${AGENT_A_NAME}/providers`))
-      .send({ provider: 'openai', apiKey: 'sk-test-openai-key' })
+      .send({ provider: 'anthropic', apiKey: 'sk-ant-app-a' })
+      .expect(201);
+    isolatedProviderId = res.body.id as string;
+
+    const enabledRows = await ds.getRepository(AgentEnabledProvider).find({
+      where: { tenant_provider_id: isolatedProviderId },
+    });
+    const enabledAgentIds = enabledRows.map((g) => g.agent_id);
+    expect(enabledAgentIds).toContain(playgroundId);
+    expect(enabledAgentIds).not.toContain(agentBId);
+    expect(enabledAgentIds).toHaveLength(2); // agent A + the Playground
+
+    const bRes = await auth(api().get(`/api/v1/agents/${AGENT_B_NAME}/enabled-providers`)).expect(
+      200,
+    );
+    expect((bRes.body.enabled ?? []) as string[]).not.toContain(isolatedProviderId);
+    const aRes = await auth(api().get(`/api/v1/agents/${AGENT_A_NAME}/enabled-providers`)).expect(
+      200,
+    );
+    expect((aRes.body.enabled ?? []) as string[]).toContain(isolatedProviderId);
+  });
+
+  it('reconnecting a disconnected connection from A does not hand it to B either', async () => {
+    await auth(api().delete(`/api/v1/routing/${AGENT_A_NAME}/providers/anthropic`)).expect(200);
+    await auth(api().post(`/api/v1/routing/${AGENT_A_NAME}/providers`))
+      .send({ provider: 'anthropic', apiKey: 'sk-ant-app-a' })
+      .expect(201);
+
+    const enabledRows = await ds.getRepository(AgentEnabledProvider).find({
+      where: { tenant_provider_id: isolatedProviderId },
+    });
+    expect(enabledRows.map((g) => g.agent_id)).not.toContain(agentBId);
+    expect(enabledRows).toHaveLength(2); // agent A + the Playground
+  });
+
+  it('enables a connection on every agent when the connect asks for it', async () => {
+    const res = await auth(api().post(`/api/v1/routing/${AGENT_A_NAME}/providers`))
+      .send({ provider: 'openai', apiKey: 'sk-test-openai-key', enableForAllAgents: true })
       .expect(201);
 
     providerId = res.body.id as string;
@@ -74,24 +118,27 @@ describe('Direction 2 – connecting a NEW provider auto-enables it for every ex
     expect(rows).toHaveLength(1);
     expect(rows[0].agent_id).toBeNull();
 
-    // Symmetric auto-connect: the new provider is enabled for EVERY owned agent,
-    // not just the connecting one. Both A and B now have it enabled.
     const enabledRows = await ds.getRepository(AgentEnabledProvider).find({
       where: { tenant_provider_id: providerId },
     });
     const enabledAgentIds = enabledRows.map((g) => g.agent_id);
     expect(enabledAgentIds).toContain(agentBId);
-    expect(enabledAgentIds).toHaveLength(2); // agent A + agent B
+    expect(enabledAgentIds).toContain(playgroundId);
+    expect(enabledAgentIds).toHaveLength(3); // agent A + agent B + the Playground
   });
 
   it('agent B (created before connect) now lists the provider as enabled', async () => {
-    const res = await auth(api().get(`/api/v1/agents/${AGENT_B_NAME}/enabled-providers`)).expect(200);
+    const res = await auth(api().get(`/api/v1/agents/${AGENT_B_NAME}/enabled-providers`)).expect(
+      200,
+    );
     const enabled: string[] = res.body.enabled ?? [];
     expect(enabled).toContain(providerId);
   });
 
   it('agent A (the connecting agent) lists the provider as enabled', async () => {
-    const res = await auth(api().get(`/api/v1/agents/${AGENT_A_NAME}/enabled-providers`)).expect(200);
+    const res = await auth(api().get(`/api/v1/agents/${AGENT_A_NAME}/enabled-providers`)).expect(
+      200,
+    );
     const enabled: string[] = res.body.enabled ?? [];
     expect(enabled).toContain(providerId);
   });
@@ -102,9 +149,9 @@ describe('Direction 2 – connecting a NEW provider auto-enables it for every ex
     // post-discovery MODEL SET. Discovery for openai (fake key) falls back to
     // the stubbed OpenRouter cache, so the provider's cached_models =
     // gpt-4o / gpt-4o-mini after the connect above.
-    const res = await auth(
-      api().get(`/api/v1/routing/${AGENT_B_NAME}/available-models`),
-    ).expect(200);
+    const res = await auth(api().get(`/api/v1/routing/${AGENT_B_NAME}/available-models`)).expect(
+      200,
+    );
     const openaiModels = (res.body as Array<{ model_name: string; provider: string }>).filter(
       (m) => m.provider === 'openai',
     );
@@ -114,7 +161,7 @@ describe('Direction 2 – connecting a NEW provider auto-enables it for every ex
   });
 
   it('connecting a provider grants sibling agent B access WITHOUT auto-assigning any route', async () => {
-    // Model routing is now user-controlled: connecting a provider grants access
+    // Model routing is now user-controlled: a tenant-wide connect grants access
     // to every owned agent (asserted above) but never auto-assigns tier routes.
     // A sibling (agent B) that was never the connect context must therefore have
     // NO auto_assigned_route — any tier_assignments rows that exist (e.g. lazily
@@ -135,25 +182,22 @@ describe('Direction 1 – creating a NEW agent inherits every existing provider'
     // Seed discovered models so the inherited model set is observable, and so a
     // stale auto-assign code path (if any regressed back in) would have
     // something to assign.
-    await ds.query(
-      `UPDATE tenant_providers SET cached_models = $1 WHERE id = $2`,
-      [
-        JSON.stringify([
-          {
-            id: 'gpt-4o-mini',
-            displayName: 'gpt-4o-mini',
-            provider: 'openai',
-            contextWindow: 128000,
-            inputPricePerToken: 0.00000015,
-            outputPricePerToken: 0.0000006,
-            capabilityReasoning: false,
-            capabilityCode: true,
-            qualityScore: 2,
-          },
-        ]),
-        providerId,
-      ],
-    );
+    await ds.query(`UPDATE tenant_providers SET cached_models = $1 WHERE id = $2`, [
+      JSON.stringify([
+        {
+          id: 'gpt-4o-mini',
+          displayName: 'gpt-4o-mini',
+          provider: 'openai',
+          contextWindow: 128000,
+          inputPricePerToken: 0.00000015,
+          outputPricePerToken: 0.0000006,
+          capabilityReasoning: false,
+          capabilityCode: true,
+          qualityScore: 2,
+        },
+      ]),
+      providerId,
+    ]);
 
     const res = await auth(api().post('/api/v1/agents')).send({ name: AGENT_C_NAME }).expect(201);
     agentCId = res.body.agent.id as string;
@@ -190,18 +234,19 @@ describe('Direction 1 – creating a NEW agent inherits every existing provider'
   });
 
   it('creating an agent when the user has NO providers succeeds with an empty enabled list', async () => {
-    // Snapshot then physically remove the provider so getProviders() returns an
+    // Snapshot then physically remove the providers so getProviders() returns an
     // empty set (it filters by isManifestUsableProvider, which ignores
     // is_active), proving the 0-provider create path is a safe no-op. Restore
-    // the row + its A/B/C enabled rows afterwards so later isolation tests still run.
-    const snapshot = await ds.getRepository(TenantProvider).findOneOrFail({
-      where: { id: providerId },
+    // the rows + their enabled rows afterwards so later isolation tests still run.
+    const snapshot = await ds.getRepository(TenantProvider).find({
+      where: { tenant_id: TEST_TENANT_ID },
     });
+    const snapshotIds = snapshot.map((row) => row.id);
     const enabledSnapshot = await ds.getRepository(AgentEnabledProvider).find({
-      where: { tenant_provider_id: providerId },
+      where: { tenant_provider_id: In(snapshotIds) },
     });
-    await ds.getRepository(AgentEnabledProvider).delete({ tenant_provider_id: providerId });
-    await ds.getRepository(TenantProvider).delete({ id: providerId });
+    await ds.getRepository(AgentEnabledProvider).delete({ tenant_provider_id: In(snapshotIds) });
+    await ds.getRepository(TenantProvider).delete({ id: In(snapshotIds) });
 
     const res = await auth(api().post('/api/v1/agents'))
       .send({ name: 'isolation-agent-empty' })
@@ -227,25 +272,25 @@ describe('Direction 1 – creating a NEW agent inherits every existing provider'
 });
 
 describe('Disable isolation – disabling affects only the targeted agent', () => {
-  it('DELETE enabled-providers for agent A removes only A\'s row', async () => {
+  it("DELETE enabled-providers for agent A removes only A's row", async () => {
     await auth(
       api().delete(`/api/v1/agents/${AGENT_A_NAME}/enabled-providers/${providerId}`),
     ).expect(200);
 
-    const aRes = await auth(
-      api().get(`/api/v1/agents/${AGENT_A_NAME}/enabled-providers`),
-    ).expect(200);
+    const aRes = await auth(api().get(`/api/v1/agents/${AGENT_A_NAME}/enabled-providers`)).expect(
+      200,
+    );
     expect((aRes.body.enabled ?? []) as string[]).not.toContain(providerId);
   });
 
-  it('agent B is unaffected by A\'s disable', async () => {
-    const bRes = await auth(
-      api().get(`/api/v1/agents/${AGENT_B_NAME}/enabled-providers`),
-    ).expect(200);
+  it("agent B is unaffected by A's disable", async () => {
+    const bRes = await auth(api().get(`/api/v1/agents/${AGENT_B_NAME}/enabled-providers`)).expect(
+      200,
+    );
     expect((bRes.body.enabled ?? []) as string[]).toContain(providerId);
   });
 
-  it('reconnecting the SAME provider key does NOT resurrect agent A\'s disable', async () => {
+  it("reconnecting the SAME provider key does NOT resurrect agent A's disable", async () => {
     // Reconnect openai for agent A with the same key. This hits the
     // update-in-place reconnect branch, which re-enables ONLY the connecting
     // agent (A) and must NOT fan out to re-enable everywhere — but it also must
@@ -271,9 +316,9 @@ describe('Disable isolation – disabling affects only the targeted agent', () =
   });
 
   it('re-enabling agent A via PUT restores its row without touching B', async () => {
-    await auth(
-      api().put(`/api/v1/agents/${AGENT_B_NAME}/enabled-providers/${providerId}`),
-    ).expect(200);
+    await auth(api().put(`/api/v1/agents/${AGENT_B_NAME}/enabled-providers/${providerId}`)).expect(
+      200,
+    );
 
     const bGrants = await ds.getRepository(AgentEnabledProvider).find({
       where: { agent_id: agentBId, tenant_provider_id: providerId },

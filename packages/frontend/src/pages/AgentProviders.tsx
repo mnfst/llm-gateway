@@ -144,8 +144,9 @@ const AgentProviders: Component = () => {
   return (
     <div>
       <p style="color: hsl(var(--muted-foreground)); font-size: var(--font-size-sm); margin-bottom: 16px;">
-        Enable the global provider connections this key may use. A provider can't be turned off
-        while its models are assigned to this key's routing. Update routing first to remove it.
+        Enable the global provider connections this key may use. A connection added from this key's
+        routing is on for this key only. A provider can't be turned off while its models are
+        assigned to this key's routing. Update routing first to remove it.
       </p>
 
       <Show when={connections().length > 0} fallback={<NoConnectionsPrompt />}>

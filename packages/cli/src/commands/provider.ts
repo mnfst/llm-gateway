@@ -137,10 +137,10 @@ function providerFromArgs(args: ReturnType<typeof parseArgs>): string {
 }
 
 /**
- * Connecting a provider is tenant-wide (the backend enables it for every
- * agent), but the API path is agent-scoped for model discovery. Any agent
- * yields the same result, so when --agent is omitted the CLI picks one and
- * says which it used.
+ * The agent a provider command runs through. The API path is agent-scoped for
+ * model discovery; when --agent is omitted the CLI picks one and says which it
+ * used. For `provider connect` the agent also decides access: a new connection
+ * is enabled on --agent only, or on every agent when --agent is omitted.
  */
 export async function resolveDiscoveryAgent(
   io: CliIo,
@@ -327,6 +327,9 @@ export async function providerConnect(io: CliIo, argv: string[]): Promise<void> 
   });
   warnRenamedFlags(io, args);
   const provider = providerFromArgs(args);
+  // Without --agent the connect is tenant-level: enable the connection on
+  // every agent. With --agent, only that agent gets it.
+  const allAgents = !args.strings['agent'];
   const agent = await resolveDiscoveryAgent(io, args);
   const authType = resolveAuthType(args, provider);
 
@@ -341,6 +344,13 @@ export async function providerConnect(io: CliIo, argv: string[]): Promise<void> 
     }
     const { client } = clientFromFlags(io, args);
     await subscriptionConnect(io, client, provider, agent, args.strings['region']);
+    // The browser sign-in is tied to the agent it ran for, so only that agent
+    // gets a new subscription connection.
+    if (allAgents) {
+      io.stderr(
+        `Enabled on agent "${agent}" only. Run mnfst agent provider enable <agent> ${provider} for the others.`,
+      );
+    }
     return;
   }
 
@@ -364,13 +374,14 @@ export async function providerConnect(io: CliIo, argv: string[]): Promise<void> 
       // The REST field keeps its name (C16): only the CLI flag is "connection".
       ...(args.strings['connection'] ? { label: args.strings['connection'] } : {}),
       ...(args.strings['region'] ? { region: args.strings['region'] } : {}),
+      ...(allAgents ? { enableForAllAgents: true } : {}),
     },
   });
   printJson(
     io,
     typeof result === 'object' && result !== null
-      ? { agent, ...(result as Record<string, unknown>) }
-      : { agent, result },
+      ? { agent, all_agents: allAgents, ...(result as Record<string, unknown>) }
+      : { agent, all_agents: allAgents, result },
   );
 }
 

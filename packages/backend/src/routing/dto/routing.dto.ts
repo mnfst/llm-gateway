@@ -105,6 +105,14 @@ export class ConnectProviderDto {
   @MaxLength(MAX_PROVIDER_KEY_LABEL_LENGTH)
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   label?: string;
+
+  /**
+   * A new connection is enabled only on the agent in the path. `true` enables
+   * it on every agent of the tenant instead (the tenant-level connect).
+   */
+  @IsOptional()
+  @IsBoolean()
+  enableForAllAgents?: boolean;
 }
 
 export class AgentProviderParamDto {
