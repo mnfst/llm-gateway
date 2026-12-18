@@ -71,11 +71,12 @@ const DeleteIcon: Component = () => (
 type HarnessView = 'grid' | 'table';
 const VIEW_STORAGE_KEY = 'manifest_harness_view';
 
+/** The list (table) unless the user chose the grid: a list scans faster with many keys. */
 function readStoredView(): HarnessView {
   try {
-    return localStorage.getItem(VIEW_STORAGE_KEY) === 'table' ? 'table' : 'grid';
+    return localStorage.getItem(VIEW_STORAGE_KEY) === 'grid' ? 'grid' : 'table';
   } catch {
-    return 'grid';
+    return 'table';
   }
 }
 

@@ -28,9 +28,7 @@ const mockGetGlobalProviders = vi.fn();
 // The Tags field has its own tests (TagEditor.test.tsx). Here a stub
 // reports a valid, empty state, like a new key with no tag.
 vi.mock('../../src/components/TagEditor.jsx', () => ({
-  default: (props: {
-    onChange: (s: { tags: Record<string, string>; valid: boolean }) => void;
-  }) => {
+  default: (props: { onChange: (s: { tags: Record<string, string>; valid: boolean }) => void }) => {
     props.onChange({ tags: {}, valid: true });
     return <div data-testid="tag-editor" />;
   },
@@ -181,6 +179,8 @@ describe('Workspace', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    // These tests read the grid cards; the default view is the list.
+    localStorage.setItem('manifest_harness_view', 'grid');
     mockSearchParams = {};
     mockGetAgents.mockResolvedValue({
       agents: [
@@ -780,18 +780,21 @@ describe('Workspace — view toggle', () => {
     });
   });
 
-  it('defaults to the grid view with the toggle visible', async () => {
+  it('defaults to the list view with the toggle visible', async () => {
     const { container } = render(() => <Workspace />);
     await waitFor(() => expect(container.textContent).toContain('Demo Agent'));
     const tabs = container.querySelectorAll('.panel__tabs .panel__tab');
     expect(tabs).toHaveLength(2);
-    expect(tabs[0].classList.contains('panel__tab--active')).toBe(true);
-    expect(container.querySelector('table.data-table')).toBeNull();
+    expect(tabs[1].classList.contains('panel__tab--active')).toBe(true);
+    expect(container.querySelector('table.data-table')).not.toBeNull();
+    expect(container.querySelector('.agents-grid')).toBeNull();
   });
 
   it('switches to the table view with one row per key and persists the choice', async () => {
+    localStorage.setItem('manifest_harness_view', 'grid');
     const { container } = render(() => <Workspace />);
     await waitFor(() => expect(container.textContent).toContain('Demo Agent'));
+    expect(container.querySelector('.agents-grid')).not.toBeNull();
     fireEvent.click(screen.getByLabelText('Table view'));
 
     const table = container.querySelector('table.data-table');
@@ -808,8 +811,7 @@ describe('Workspace — view toggle', () => {
     expect(localStorage.getItem('manifest_harness_view')).toBe('table');
   });
 
-  it('restores the persisted table view on mount and can switch back', async () => {
-    localStorage.setItem('manifest_harness_view', 'table');
+  it('opens in the table view and can switch to the grid, which it remembers', async () => {
     const { container } = render(() => <Workspace />);
     await waitFor(() => expect(container.querySelector('table.data-table')).not.toBeNull());
     fireEvent.click(screen.getByLabelText('Grid view'));
@@ -817,7 +819,7 @@ describe('Workspace — view toggle', () => {
     expect(localStorage.getItem('manifest_harness_view')).toBe('grid');
   });
 
-  it('falls back to grid view when localStorage.getItem throws', async () => {
+  it('falls back to the list view when localStorage.getItem throws', async () => {
     const original = Object.getOwnPropertyDescriptor(window, 'localStorage');
     Object.defineProperty(window, 'localStorage', {
       value: {
@@ -831,13 +833,13 @@ describe('Workspace — view toggle', () => {
     try {
       const { container } = render(() => <Workspace />);
       await waitFor(() => expect(container.textContent).toContain('Demo Agent'));
-      expect(container.querySelector('.agents-grid')).not.toBeNull();
+      expect(container.querySelector('table.data-table')).not.toBeNull();
     } finally {
       if (original) Object.defineProperty(window, 'localStorage', original);
     }
   });
 
-  it('still switches to table view when localStorage.setItem throws', async () => {
+  it('still switches to the grid view when localStorage.setItem throws', async () => {
     const original = Object.getOwnPropertyDescriptor(window, 'localStorage');
     Object.defineProperty(window, 'localStorage', {
       value: {
@@ -851,8 +853,8 @@ describe('Workspace — view toggle', () => {
     try {
       const { container } = render(() => <Workspace />);
       await waitFor(() => expect(container.textContent).toContain('Demo Agent'));
-      fireEvent.click(screen.getByLabelText('Table view'));
-      expect(container.querySelector('table.data-table')).not.toBeNull();
+      fireEvent.click(screen.getByLabelText('Grid view'));
+      expect(container.querySelector('.agents-grid')).not.toBeNull();
     } finally {
       if (original) Object.defineProperty(window, 'localStorage', original);
     }

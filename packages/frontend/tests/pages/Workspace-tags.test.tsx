@@ -72,6 +72,8 @@ describe('Workspace tags', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    // The grid tests need the grid chosen; the table tests choose the table themselves.
+    localStorage.setItem('manifest_harness_view', 'grid');
     mockGetAgents.mockResolvedValue({
       agents: [
         agent('demo-agent', { team: 'growth', user: 'demo' }),
