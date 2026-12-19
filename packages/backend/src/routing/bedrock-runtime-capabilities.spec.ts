@@ -57,10 +57,31 @@ describe('Bedrock Runtime capability catalog', () => {
     },
   );
 
+  it.each(['global.amazon.ergo-1.0', 'bedrock/us.amazon.ergo-1.0'])(
+    'recognises %s as an Amazon Ergo profile that rejects reasoning effort none',
+    (profile) => {
+      expect(getBedrockRuntimeCapabilities(profile)).toMatchObject({
+        modelId: 'amazon.ergo-1.0',
+        chatTokenParameter: 'max_completion_tokens',
+        rejectsReasoningNone: true,
+      });
+    },
+  );
+
+  it.each(['eu.amazon.ergo-1.0', 'bedrock/apac.amazon.ergo-1.0'])(
+    'rejects the unsupported Amazon Ergo profile %s',
+    (profile) => {
+      expect(getBedrockRuntimeCapabilities(profile)).toBeNull();
+      expect(getBedrockRuntimeSupportedEndpoints(profile)).toEqual([]);
+    },
+  );
+
   it('matches nothing but exact CRIS profiles of catalogued models', () => {
     // Base model IDs are served by Mantle.
     expect(getBedrockRuntimeCapabilities('openai.gpt-6-sol')).toBeNull();
     expect(getBedrockRuntimeCapabilities('openai.gpt-6.1-sol')).toBeNull();
+    expect(getBedrockRuntimeCapabilities('amazon.ergo-1.0')).toBeNull();
+    expect(getBedrockRuntimeCapabilities('us.amazon.nova-pro-v1:0')).toBeNull();
     expect(getBedrockRuntimeCapabilities('us.anthropic.claude-sonnet-5')).toBeNull();
     expect(getBedrockRuntimeCapabilities('us.OpenAI.GPT-6-Sol')).toBeNull();
     expect(getBedrockRuntimeCapabilities('ca.openai.gpt-6-sol')).toBeNull();
@@ -72,6 +93,10 @@ describe('Bedrock Runtime capability catalog', () => {
       '/v1/responses',
     ]);
     expect(getBedrockRuntimeSupportedEndpoints('global.openai.gpt-6.1-sol')).toEqual([
+      '/v1/chat/completions',
+      '/v1/responses',
+    ]);
+    expect(getBedrockRuntimeSupportedEndpoints('global.amazon.ergo-1.0')).toEqual([
       '/v1/chat/completions',
       '/v1/responses',
     ]);
