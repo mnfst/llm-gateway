@@ -45,6 +45,9 @@ workflows:
     '.github/workflows/phoenix-contract-drift.yml':
         - 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683'
         - 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020'
+    '.github/workflows/plumber.yml':
+        - 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683'
+        - 'getplumber/plumber@f4a17c9125bcd3e401eb2400e025e53844c1e80f'
     '.github/workflows/publish-cli.yml':
         - 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683'
         - 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020'
@@ -102,6 +105,11 @@ dependencies:
         commit: 'sha1-49933ea5288caeca8642d1e84afbd3f7d6820020'
         owner_id: 44036562
         repo_id: 189476904
+    'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9':
+        ref: 'v7.0.2'
+        commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        owner_id: 44036562
+        repo_id: 192625955
     'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02':
         ref: 'v4.6.2'
         commit: 'sha1-ea165f8d65b6e75b540449e92b4886f43607fa02'
@@ -139,6 +147,19 @@ dependencies:
         commit: 'sha1-e468171a9de216ec08956ac3ada2f0791b6bd435'
         owner_id: 5429470
         repo_id: 288485773
+    'getplumber/plumber@f4a17c9125bcd3e401eb2400e025e53844c1e80f':
+        ref: 'v0.7.28'
+        commit: 'sha1-f4a17c9125bcd3e401eb2400e025e53844c1e80f'
+        owner_id: 255179076
+        repo_id: 1137327132
+        uses:
+            - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+            - 'github/codeql-action@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee'
+    'github/codeql-action@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee':
+        ref: 'v4.39.0'
+        commit: 'sha1-6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee'
+        owner_id: 9919
+        repo_id: 259445878
     'github/codeql-action@e46ed2cbd01164d986452f91f178727624ae40d7':
         ref: 'v4.35.3'
         commit: 'sha1-e46ed2cbd01164d986452f91f178727624ae40d7'
