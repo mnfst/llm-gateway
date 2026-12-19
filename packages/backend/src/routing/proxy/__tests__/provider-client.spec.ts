@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { ProviderClient } from '../provider-client';
+import { toChatCompletionsRequest } from '../responses-adapter';
 import { messagesToChatCompletionsRequest } from '../anthropic-messages-adapter';
 import { ManifestError } from '../../../common/errors/manifest-error';
 import { buildCustomEndpoint, buildEndpointOverride } from '../provider-endpoints';
@@ -5618,6 +5619,136 @@ describe('ProviderClient', () => {
   });
 
   describe('Custom endpoint', () => {
+    describe('Responses tools', () => {
+      const options = {
+        customEndpoint: buildCustomEndpoint('http://127.0.0.1:8000/openai/v1/'),
+        provider: 'custom:abc-123',
+        apiKey: 'test-key',
+        model: 'my-model',
+        apiMode: 'responses' as const,
+        stream: false,
+      };
+      const fn = { type: 'function', name: 'lookup' };
+      const search = { type: 'web_search' };
+
+      it.each(['web_search_2025_08_26', 'web_search_preview_2025_03_11'])(
+        'preserves the requested search version %s',
+        async (type) => {
+          mockFetch.mockResolvedValue(new Response('{}'));
+          const body = { input: 'Search', tools: [{ type }] };
+          await client.forward({ ...options, body });
+          const [url, init] = mockFetch.mock.calls[0];
+          expect(url).toBe('http://127.0.0.1:8000/openai/v1/responses');
+          expect(JSON.parse(init.body).tools).toEqual(body.tools);
+        },
+      );
+
+      it('forwards an explicit search choice with a dated tool alongside functions', async () => {
+        mockFetch.mockResolvedValue(new Response('{}'));
+        const body = {
+          input: 'Search',
+          tools: [fn, { type: 'web_search_preview_2025_03_11' }],
+          tool_choice: { type: 'web_search_preview' },
+        };
+        const result = await client.forward({ ...options, body });
+        expect(result.wireFormat).toBe('openai_responses');
+        expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toMatchObject(body);
+      });
+
+      it.each([
+        { type: 'file_search' },
+        { type: 'allowed_tools', mode: 'required', tools: [{ type: 'file_search' }] },
+      ])('keeps %j alongside functions on a native stream', async (tool_choice) => {
+        mockFetch.mockResolvedValue(new Response('', { status: 200 }));
+        const resolveChatBody = jest.fn();
+        const request = {
+          input: 'Find the guide',
+          tools: [fn, { type: 'file_search', vector_store_ids: ['vs_1'] }],
+          tool_choice,
+          stream: true,
+        };
+        const result = await client.forward({
+          ...options,
+          body: request,
+          stream: true,
+          resolveChatBody,
+        });
+
+        expect(resolveChatBody).not.toHaveBeenCalled();
+        const [url, init] = mockFetch.mock.calls[0];
+        expect(url).toBe('http://127.0.0.1:8000/openai/v1/responses');
+        expect(init.headers.Authorization).toBe('Bearer test-key');
+        expect(JSON.parse(init.body)).toMatchObject(request);
+        expect(result.wireFormat).toBe('openai_responses');
+      });
+
+      it('returns the upstream 404 instead of retrying without search', async () => {
+        mockFetch.mockResolvedValue(new Response('Not Found', { status: 404 }));
+        const body = { input: 'Search', tools: [search] };
+        const result = await client.forward({ ...options, body });
+        expect(result.response.status).toBe(404);
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+        expect(mockFetch.mock.calls[0][0]).toBe('http://127.0.0.1:8000/openai/v1/responses');
+      });
+
+      it('leaves a built-in provider with a regional endpoint override on Chat', async () => {
+        mockFetch.mockResolvedValue(new Response('{}'));
+        const body = { input: 'Hello', tools: [search] };
+        const result = await client.forward({
+          ...options,
+          provider: 'qwen',
+          customEndpoint: buildEndpointOverride('http://127.0.0.1:8000', 'qwen'),
+          body,
+          resolveChatBody: async () => toChatCompletionsRequest(body),
+        });
+        expect(result.wireFormat).toBe('openai_chat_completions');
+      });
+
+      it('limits repeated warnings during a mixed-tool loop and warns again after a minute', async () => {
+        const clock = jest.spyOn(Date, 'now').mockReturnValue(100_000);
+        const warning = jest.spyOn(client['logger'], 'warn').mockImplementation(() => {});
+        const body = { input: 'Find the guide', tools: [fn, search] };
+        const forward = () => {
+          mockFetch.mockResolvedValueOnce(new Response('{}'));
+          return client.forward({
+            ...options,
+            body,
+            resolveChatBody: async () => toChatCompletionsRequest(body),
+          });
+        };
+        try {
+          await forward();
+          clock.mockReturnValue(159_999);
+          await forward();
+          expect(warning).toHaveBeenCalledTimes(1);
+          clock.mockReturnValue(160_000);
+          await forward();
+          expect(warning).toHaveBeenCalledTimes(2);
+        } finally {
+          clock.mockRestore();
+          warning.mockRestore();
+        }
+      });
+
+      it.each([
+        [{}, false],
+        [{ tools: [fn] }, false],
+        [{ tools: [search], tool_choice: 'none' }, false],
+        [{ tools: [fn, search], tool_choice: fn }, false],
+        [{ tools: [fn, search] }, true],
+        [{ tools: [{ type: 'namespace', name: 'crm', tools: [fn] }, search] }, true],
+      ] as const)('retains Chat Completions for %j (warn=%s)', async (params, warn) => {
+        mockFetch.mockResolvedValue(new Response('{}'));
+        const warning = jest.spyOn(client['logger'], 'warn').mockImplementation(() => {});
+        const body = { input: 'Hello', ...params };
+        const resolveChatBody = async () => toChatCompletionsRequest(body);
+        const result = await client.forward({ ...options, body, resolveChatBody });
+        expect(result.wireFormat).toBe('openai_chat_completions');
+        expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toMatchObject(await resolveChatBody());
+        expect(warning).toHaveBeenCalledTimes(warn ? 1 : 0);
+      });
+    });
+
     it('uses custom endpoint instead of resolving by provider name', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
 
