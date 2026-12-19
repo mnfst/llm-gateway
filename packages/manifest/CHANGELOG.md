@@ -1,5 +1,15 @@
 # manifest
 
+## 6.34.2
+
+### Patch Changes
+
+- 2c6a308: Connect a platform: the gateway URL and the API key each get a named copy button, an "Agent instructions" card copies a fuller text an AI agent can act on (and shows it on request), and the by-hand steps move behind a small "Set up manually" link. A new key opens a "Your key is ready" dialog with the instructions for its platform. The block now lives in the key's Settings only: the Overview of a key with no request links to it.
+- 73b1129: New key dialog: the key name comes first, the optional platform second, and tags, Autofix and logs sit in a closed "Advanced settings" section. One sentence now says what tags are for.
+- f43498e: A key's Settings show its platform as the first row of the Tags section: the name "platform" is fixed and the value is a select. The agent instructions have no platform picker any more: they are written for the platform chosen in that row, or in the New key dialog.
+- 26264e1: Copy buttons now work on a self-hosted install opened over plain HTTP, the keys list opens in list view by default, and a repeated toast no longer stacks.
+- 72e331a: The sidebar no longer shows a "+" next to Keys. A key is created from the "New key" button of the Keys page.
+
 ## 6.34.1
 
 ### Patch Changes
