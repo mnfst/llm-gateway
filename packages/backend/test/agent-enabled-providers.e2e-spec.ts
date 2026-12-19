@@ -399,7 +399,8 @@ describe('Force-disable active-route provider (?force=true) – #2964 / #3196', 
     forceAgentId = agentRes.body.agent.id as string;
     forceAgentKey = agentRes.body.apiKey as string;
 
-    // Connect a second provider (anthropic) so the harness has a live fallback.
+    // Ensure Anthropic is connected and enabled for this key as a live fallback
+    // (updates the existing Default Anthropic row from Direction 2 in place).
     const anthRes = await auth(api().post(`/api/v1/routing/${FORCE_AGENT_NAME}/providers`))
       .send({ provider: 'anthropic', apiKey: 'sk-ant-test-key' })
       .expect(201);
