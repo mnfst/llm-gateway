@@ -14,6 +14,21 @@ vi.mock('../../src/services/toast-store.js', () => ({
   toast: { success: (...args: unknown[]) => mockToastSuccess(...args), error: vi.fn() },
 }));
 
+// The platform row has its own tests (PlatformTagRow.test.tsx). The stub shows
+// what the section hands it.
+vi.mock('../../src/components/PlatformTagRow.jsx', () => ({
+  default: (props: any) => (
+    <div
+      data-testid="platform-row"
+      data-agent={props.agentName}
+      data-platform={props.platform ?? ''}
+      data-disabled={String(!!props.disabled)}
+    >
+      <button data-testid="platform-saved" onClick={() => props.onSaved('nanobot')} />
+    </div>
+  ),
+}));
+
 import SettingsTagsSection, { sameTags } from '../../src/pages/SettingsTagsSection';
 
 const valueInputs = () =>
@@ -51,6 +66,35 @@ describe('SettingsTagsSection', () => {
     expect(container.querySelector('.skeleton')).not.toBeNull();
     setLoaded(true);
     expect(valueInputs().map((i) => i.value)).toEqual(['weflayr']);
+  });
+
+  it("shows the key's platform as the first row, above the tags", () => {
+    const onPlatformSaved = vi.fn();
+    const { container } = render(() => (
+      <SettingsTagsSection
+        agentName={() => 'tagged'}
+        tags={() => ({ project: 'weflayr' })}
+        loaded={() => true}
+        onSaved={vi.fn()}
+        platform={() => 'openclaw'}
+        onPlatformSaved={onPlatformSaved}
+      />
+    ));
+    const row = screen.getByTestId('platform-row');
+    expect(row.getAttribute('data-agent')).toBe('tagged');
+    expect(row.getAttribute('data-platform')).toBe('openclaw');
+    expect(row.getAttribute('data-disabled')).toBe('false');
+    expect(
+      row.compareDocumentPosition(container.querySelector('input[aria-label^="Tag value"]')!),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.click(screen.getByTestId('platform-saved'));
+    expect(onPlatformSaved).toHaveBeenCalledWith('nanobot');
+  });
+
+  it('shows the platform row of a key with no platform, and needs no save handler', () => {
+    renderSection({});
+    expect(screen.getByTestId('platform-row').getAttribute('data-platform')).toBe('');
+    fireEvent.click(screen.getByTestId('platform-saved'));
   });
 
   it('links each saved tag to its tag page', () => {

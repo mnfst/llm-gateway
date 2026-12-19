@@ -11,6 +11,7 @@ import {
 import { toast } from '../services/toast-store.js';
 import { checkLocalLlmHost } from '../services/setup-status.js';
 import { providerIcon } from './ProviderIcon.js';
+import { copyText } from '../services/clipboard.js';
 
 interface Props {
   agentName: string;
@@ -429,7 +430,7 @@ const FailureState: Component<{
   const copyCommand = async () => {
     if (!p.hint) return;
     try {
-      await navigator.clipboard.writeText(p.hint.setupCommand);
+      await copyText(p.hint.setupCommand);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -603,7 +604,7 @@ const DockerCaveat: Component<{ hint: LocalServerHint; errorMsg: string }> = (p)
   const [activeTab, setActiveTab] = createSignal<'gui' | 'cli'>('gui');
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(bindCommand());
+      await copyText(bindCommand());
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {

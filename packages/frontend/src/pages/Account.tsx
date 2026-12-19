@@ -12,6 +12,7 @@ import { authClient } from '../services/auth-client.js';
 import { getBillingStatus, updateBillingEmailPreferences } from '../services/api/billing.js';
 import { toast } from '../services/toast-store.js';
 import { formatBillingPriceWithInterval } from '../services/billing-display.js';
+import { copyText } from '../services/clipboard.js';
 
 const Account: Component = () => {
   const navigate = useNavigate();
@@ -164,9 +165,13 @@ const Account: Component = () => {
   };
 
   const copyId = () => {
-    navigator.clipboard.writeText(userId());
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    copyText(userId()).then(
+      () => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      },
+      () => toast.error('Copy failed. Select the ID and copy it manually'),
+    );
   };
 
   const handleUsageAlertsChange = async (enabled: boolean) => {

@@ -1,6 +1,7 @@
 import { createEffect, createSignal, Show, untrack, type Component } from 'solid-js';
-import type { Tags } from 'manifest-shared';
+import type { AgentPlatform, Tags } from 'manifest-shared';
 import TagEditor, { type TagEditorState } from '../components/TagEditor.jsx';
+import PlatformTagRow from '../components/PlatformTagRow.jsx';
 import { TagChips } from '../components/TagChip.jsx';
 import { updateAgent } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
@@ -21,6 +22,9 @@ interface Props {
   /** True once the details of THIS key are loaded: the editor starts from them. */
   loaded: () => boolean;
   onSaved: () => unknown;
+  /** The key's saved platform: the first row, a predefined tag with a select. */
+  platform?: () => string | null;
+  onPlatformSaved?: (platform: AgentPlatform) => unknown;
   /** Told whether the editor holds unsaved edits, each time that changes. */
   onDirtyChange?: (dirty: boolean) => void;
 }
@@ -85,8 +89,10 @@ const SettingsTagsSection: Component<Props> = (props) => {
       <div class="settings-card">
         <div class="settings-card__body">
           <span class="settings-card__label-desc tag-editor__hint" style="display: block;">
-            Every request this key sends carries its tags. A change applies from the next request
-            and never rewrites past ones.
+            Tags let you see the total cost of all keys of one project, client or team. Every
+            request this key sends carries its tags. A change applies from the next request and
+            never rewrites past ones. The platform is saved as soon as you pick it, and the agent
+            instructions below follow it.
           </span>
           <Show when={props.loaded() && Object.keys(baseline()).length > 0}>
             <div class="settings-tags__pages" data-testid="settings-tag-pages">
@@ -101,6 +107,12 @@ const SettingsTagsSection: Component<Props> = (props) => {
             keyed
             fallback={<div class="skeleton skeleton--text" style="width: 60%;" />}
           >
+            <PlatformTagRow
+              agentName={props.agentName()}
+              platform={props.platform?.() ?? null}
+              disabled={saving()}
+              onSaved={(platform) => props.onPlatformSaved?.(platform)}
+            />
             <TagEditor
               idPrefix="key-tags"
               initial={untrack(baseline)}

@@ -188,16 +188,17 @@ vi.mock('../../src/components/FeedbackModal.jsx', () => ({
   ),
 }));
 
-// The Connect a platform block has its own tests (ConnectPlatformBlock.test.tsx).
-vi.mock('../../src/components/ConnectPlatformBlock.jsx', () => ({
+// "Your key is ready" has its own tests (KeyReadyModal.test.tsx).
+vi.mock('../../src/components/KeyReadyModal.jsx', () => ({
   default: (props: any) => (
     <div
-      data-testid="connect-platform"
+      data-testid="key-ready"
       data-agent={props.agentName ?? ''}
       data-api-key={props.apiKey ?? ''}
-      data-has-api-key={String('apiKey' in props)}
       data-platform={props.platform ?? ''}
-    />
+    >
+      <button data-testid="key-ready-close" onClick={() => props.onClose()} />
+    </div>
   ),
 }));
 
@@ -1008,37 +1009,57 @@ describe('Overview', () => {
     });
   });
 
-  describe('Connect a platform block', () => {
-    it('comes first while the key has sent no request', async () => {
+  describe('connection instructions', () => {
+    it('shows no instructions on the page: the waiting banner links to Settings', async () => {
       mockGetOverview.mockResolvedValue({ ...emptyOverviewData, has_providers: true });
       const { container } = render(() => <Overview />);
-      const block = await screen.findByTestId('connect-platform');
-      expect(block.getAttribute('data-agent')).toBe('test-agent');
-      // No secret in the navigation state: the block reads it itself.
-      expect(block.getAttribute('data-has-api-key')).toBe('false');
-      await vi.waitFor(() =>
-        expect(container.querySelector('.chart-card__stat--clickable')).not.toBeNull(),
-      );
-      expect(
-        block.compareDocumentPosition(container.querySelector('.chart-card__stat--clickable')!),
-      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      await vi.waitFor(() => expect(container.querySelector('.waiting-banner')).not.toBeNull());
+      const link = container.querySelector('.waiting-banner a')!;
+      expect(link.textContent).toBe('Go to Settings to see the connection instructions');
+      expect(link.getAttribute('href')).toBe('/keys/test-agent/settings');
+      expect(screen.queryByTestId('connect-platform')).toBeNull();
     });
 
-    it('hands over the secret the New key dialog just created', async () => {
+    it('links to Settings from the empty state of a key without a provider', async () => {
+      mockGetOverview.mockResolvedValue(emptyOverviewData);
+      const { container } = render(() => <Overview />);
+      await vi.waitFor(() => expect(container.querySelector('.empty-state')).not.toBeNull());
+      const link = container.querySelector('.empty-state a')!;
+      expect(link.textContent).toBe('Settings');
+      expect(link.getAttribute('href')).toBe('/keys/test-agent/settings');
+    });
+
+    it('opens "Your key is ready" with that secret, and only then', async () => {
+      mockGetOverview.mockResolvedValue(emptyOverviewData);
+      const first = render(() => <Overview />);
+      expect(screen.getByTestId('key-ready').getAttribute('data-api-key')).toBe('');
+      first.unmount();
+
+      mockLocationState = { newApiKey: 'mnfst_fresh' };
+      render(() => <Overview />);
+      const modal = screen.getByTestId('key-ready');
+      expect(modal.getAttribute('data-api-key')).toBe('mnfst_fresh');
+      expect(modal.getAttribute('data-agent')).toBe(mockAgentName);
+    });
+
+    it('drops the secret from the history entry when the dialog closes', async () => {
       mockLocationState = { newApiKey: 'mnfst_fresh' };
       mockGetOverview.mockResolvedValue(emptyOverviewData);
       render(() => <Overview />);
-      const block = await screen.findByTestId('connect-platform');
-      expect(block.getAttribute('data-api-key')).toBe('mnfst_fresh');
+      fireEvent.click(screen.getByTestId('key-ready-close'));
+      expect(mockNavigate).toHaveBeenCalledWith(`/keys/${mockAgentName}`, {
+        replace: true,
+        state: {},
+      });
     });
 
-    it('is gone once the key has traffic', async () => {
+    it('shows no link once the key has traffic', async () => {
       mockGetOverview.mockResolvedValue({ ...overviewData, has_data: true, has_providers: true });
       const { container } = render(() => <Overview />);
       await vi.waitFor(() =>
         expect(container.querySelector('.chart-card__stat--clickable')).not.toBeNull(),
       );
-      expect(screen.queryByTestId('connect-platform')).toBeNull();
+      expect(container.querySelector('.waiting-banner__link')).toBeNull();
     });
   });
 

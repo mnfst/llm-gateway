@@ -436,8 +436,68 @@ describe('AddAgentModal', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  describe('layout', () => {
+    it('puts the key name first and the platform second', () => {
+      const { container, input } = renderOpen();
+      const picker = container.querySelector('[data-testid="agent-type-picker"]')!;
+      expect(input.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('keeps tags and switches in a closed Advanced settings section', () => {
+      const { container } = renderOpen();
+      const toggle = screen.getByRole('button', { name: 'Advanced settings' });
+      const panel = container.querySelector('#add-agent-advanced') as HTMLElement;
+      expect(toggle.getAttribute('aria-controls')).toBe('add-agent-advanced');
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(panel.hidden).toBe(true);
+      expect(panel.contains(screen.getByTestId('tag-editor'))).toBe(true);
+      expect(panel.querySelector('.settings-switch')).not.toBeNull();
+
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(panel.hidden).toBe(false);
+      expect(container.querySelector('.add-agent-advanced__caret--open')).not.toBeNull();
+      expect(panel.textContent).toContain(
+        'Optional. Tags let you see the total cost of all keys of one project, client or team.',
+      );
+
+      fireEvent.click(toggle);
+      expect(panel.hidden).toBe(true);
+    });
+
+    it('keeps the consent line on screen while the Autofix switch is folded away', () => {
+      const { container } = renderOpen();
+      const panel = container.querySelector('#add-agent-advanced') as HTMLElement;
+      const legal = container.querySelector('.add-agent-legal')!;
+      expect(panel.hidden).toBe(true);
+      expect(panel.contains(legal)).toBe(false);
+      expect(legal.textContent).toContain('Autofix is on.');
+    });
+
+    it('holds the section open while a tag row is invalid', () => {
+      const { container } = renderOpen();
+      const toggle = screen.getByRole('button', { name: 'Advanced settings' });
+      const panel = container.querySelector('#add-agent-advanced') as HTMLElement;
+      fireEvent.click(screen.getByTestId('tags-invalid'));
+      expect(panel.hidden).toBe(false);
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      // The cause of the disabled Create button cannot be folded away.
+      fireEvent.click(toggle);
+      expect(panel.hidden).toBe(false);
+      fireEvent.click(screen.getByTestId('tags-valid'));
+      expect(panel.hidden).toBe(true);
+    });
+
+    it('closes the section again after a dismissal', () => {
+      const { container } = renderOpen();
+      fireEvent.click(screen.getByRole('button', { name: 'Advanced settings' }));
+      fireEvent.click(container.querySelector('.modal-overlay')!);
+      expect((container.querySelector('#add-agent-advanced') as HTMLElement).hidden).toBe(true);
+    });
+  });
+
   describe('tags', () => {
-    it('shows a Tags field under the name and sends no tags by default', async () => {
+    it('shows a Tags field and sends no tags by default', async () => {
       const { input, createBtn } = renderOpen();
       expect(document.body.textContent).toContain('Tags');
       expect(screen.getByTestId('tag-editor')).toBeTruthy();
@@ -484,10 +544,10 @@ describe('AddAgentModal', () => {
       const picker = container.querySelector('[data-testid="agent-type-picker"]')!;
       expect(picker.getAttribute('data-category')).toBe('');
       expect(picker.getAttribute('data-platform')).toBe('');
-      // A short field name stays above its icon picker; "optional" rides in the tooltip.
+      // The hint under the label says the field is optional and what it changes.
       expect(document.body.textContent).toContain('Platform');
-      expect(picker.closest('[title]')?.getAttribute('title')).toBe(
-        'Optional: the platform this key connects',
+      expect(document.body.textContent).toContain(
+        'Optional. Shows the setup steps for this platform.',
       );
       fireEvent.input(input, { target: { value: 'no-platform' } });
       fireEvent.click(createBtn);

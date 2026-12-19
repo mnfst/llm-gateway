@@ -76,6 +76,36 @@
   min-width: 0;
 }
 
+/* The key's platform, shown as a predefined tag above the tag rows: a fixed
+   name and a select for the value. */
+.platform-tag-row {
+  margin-bottom: var(--gap-sm);
+}
+
+.platform-tag-row__name {
+  background: hsl(var(--muted) / 0.5);
+  color: hsl(var(--muted-foreground));
+  cursor: default;
+}
+
+.platform-tag-row__value .custom-select,
+.platform-tag-row__value .custom-select__trigger {
+  width: 100%;
+}
+
+.platform-tag-row__value .custom-select__trigger {
+  height: 2.25rem;
+  justify-content: space-between;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+/* As wide as .tag-editor__remove, so both columns line up with the tag rows */
+.platform-tag-row__spacer {
+  flex-shrink: 0;
+  width: 2.25rem;
+}
+
 .tag-editor__remove {
   display: inline-flex;
   align-items: center;
@@ -195,7 +225,7 @@
   color: hsl(var(--destructive));
 }
 
-/* New key dialog: the Tags field sits between the name and the Settings toggles */
+/* New key dialog: the Tags field opens the Advanced settings section */
 .add-agent-tags {
   margin-top: var(--gap-md);
 }

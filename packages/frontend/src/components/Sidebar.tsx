@@ -1,8 +1,7 @@
 import { A, useLocation } from '@solidjs/router';
-import { Show, createSignal, createResource, type Component } from 'solid-js';
+import { Show, createResource, type Component } from 'solid-js';
 import { getBillingStatus } from '../services/api/billing.js';
 import { checkIsSelfHosted, checkMcpEnabled } from '../services/setup-status.js';
-import AddAgentModal from './AddAgentModal.jsx';
 
 interface SidebarProps {
   mobileOpen?: boolean;
@@ -23,7 +22,6 @@ function makeIsGlobalActive(pathname: () => string) {
 const Sidebar: Component<SidebarProps> = (props) => {
   const location = useLocation();
   const isGlobalActive = makeIsGlobalActive(() => location.pathname);
-  const [addModalOpen, setAddModalOpen] = createSignal(false);
   // Local providers only exist on self-hosted installs — a cloud backend
   // can't reach the user's localhost, so the Local entry is hidden there.
   const [selfHosted] = createResource(checkIsSelfHosted);
@@ -78,36 +76,15 @@ const Sidebar: Component<SidebarProps> = (props) => {
       >
         Requests
       </A>
-      {/* Keys is a plain nav entry to the /keys page; the + keeps
-          the one-click create from the nav. */}
-      <div class="sidebar__link-row">
-        <A
-          href="/keys"
-          class="sidebar__link"
-          classList={{ active: isGlobalActive('/keys') }}
-          aria-current={isGlobalActive('/keys') ? 'page' : undefined}
-        >
-          Keys
-        </A>
-        <button
-          type="button"
-          class="sidebar__section-add"
-          title="Create new key"
-          aria-label="Create new key"
-          onClick={() => setAddModalOpen(true)}
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="14"
-            height="14"
-            fill="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path d="M19 12.998h-6v6h-2v-6H5v-2h6v-6h2v6h6z" />
-          </svg>
-        </button>
-      </div>
+      {/* Keys is a plain nav entry to the /keys page, where "New key" is. */}
+      <A
+        href="/keys"
+        class="sidebar__link"
+        classList={{ active: isGlobalActive('/keys') }}
+        aria-current={isGlobalActive('/keys') ? 'page' : undefined}
+      >
+        Keys
+      </A>
       <div class="sidebar__section-label">PROVIDERS</div>
       <Show when={selfHosted()}>
         <A
@@ -229,9 +206,6 @@ const Sidebar: Component<SidebarProps> = (props) => {
           Upgrade plan
         </A>
       </Show>
-
-      {/* Create-key modal, opened by the + button next to the Keys nav link */}
-      <AddAgentModal open={addModalOpen()} onClose={() => setAddModalOpen(false)} />
     </nav>
   );
 };

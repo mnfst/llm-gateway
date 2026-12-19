@@ -57,27 +57,6 @@ vi.mock('../../src/services/setup-status.js', () => ({
   checkMcpEnabled: () => Promise.resolve(mockMcpEnabled),
 }));
 
-// Stub the create-key modal so the Sidebar test stays isolated from the
-// modal's own dependency tree; we only assert that the + button opens it.
-const mockAddModal = vi.fn();
-vi.mock('../../src/components/AddAgentModal.jsx', async () => {
-  const { Show } = await import('solid-js');
-  return {
-    default: (props: any) => (
-      // Read props.open reactively (Show tracks the `when` accessor) so the stub
-      // re-renders when the Sidebar toggles addModalOpen.
-      <Show
-        when={(() => {
-          mockAddModal(props.open);
-          return props.open;
-        })()}
-      >
-        <div data-testid="add-agent-modal" />
-      </Show>
-    ),
-  };
-});
-
 import Sidebar from '../../src/components/Sidebar';
 
 beforeEach(() => {
@@ -254,13 +233,12 @@ describe('Sidebar — global nav active state', () => {
 });
 
 describe('Sidebar — keys nav link', () => {
-  it('renders Keys as a nav link to /keys with the create button beside it', () => {
+  it('renders Keys as a plain nav link to /keys, with no create button', () => {
     const { container } = render(() => <Sidebar />);
-    const row = container.querySelector('.sidebar__link-row');
-    expect(row).not.toBeNull();
-    const link = row!.querySelector('a.sidebar__link[href="/keys"]');
+    const link = container.querySelector('a.sidebar__link[href="/keys"]');
     expect(link?.textContent).toBe('Keys');
-    expect(row!.querySelector('button.sidebar__section-add')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="Create new key"]')).toBeNull();
+    expect(container.querySelector('.sidebar__section-add')).toBeNull();
   });
 
   it('marks the link active on /keys and its subpages', () => {
@@ -275,43 +253,6 @@ describe('Sidebar — keys nav link', () => {
     const { container } = render(() => <Sidebar />);
     expect(container.querySelector('.sidebar__agents-list')).toBeNull();
     expect(container.querySelector('.sidebar__section-caret')).toBeNull();
-  });
-});
-
-describe('Sidebar — create-key modal', () => {
-  it('the + create button is always in the DOM and focusable (not hover-gated)', () => {
-    const { container } = render(() => <Sidebar />);
-    const addBtn = container.querySelector('.sidebar__section-add') as HTMLButtonElement;
-    // Always rendered (not conditionally mounted on hover) and a real button,
-    // so it is reachable by keyboard focus and touch.
-    expect(addBtn).not.toBeNull();
-    expect(addBtn.tagName).toBe('BUTTON');
-    expect(addBtn.type).toBe('button');
-    expect(addBtn.getAttribute('aria-label')).toBe('Create new key');
-    // It is focusable: focusing it makes it the active element.
-    addBtn.focus();
-    expect(document.activeElement).toBe(addBtn);
-  });
-
-  it('opens the AddAgentModal when the + button is clicked', async () => {
-    const { container } = render(() => <Sidebar />);
-    expect(container.querySelector('[data-testid="add-agent-modal"]')).toBeNull();
-
-    const addBtn = container.querySelector('.sidebar__section-add') as HTMLButtonElement;
-    await fireEvent.click(addBtn);
-
-    await waitFor(() => {
-      expect(container.querySelector('[data-testid="add-agent-modal"]')).not.toBeNull();
-    });
-    expect(mockAddModal).toHaveBeenCalledWith(true);
-  });
-
-  it('clicking + opens the modal without triggering navigation', async () => {
-    const onNavigate = vi.fn();
-    const { container } = render(() => <Sidebar onNavigate={onNavigate} />);
-    const addBtn = container.querySelector('.sidebar__section-add') as HTMLButtonElement;
-    await fireEvent.click(addBtn);
-    expect(onNavigate).not.toHaveBeenCalled();
   });
 });
 

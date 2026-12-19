@@ -84,9 +84,7 @@ vi.mock("../../src/components/ConnectPlatformBlock.jsx", () => ({
         data-hide={String(!!props.hideSecret)}
         data-prefix={props.keyPrefix ?? ""}
         data-variant={props.variant ?? ""}
-      >
-        <button data-testid="tool-saved" onClick={() => props.onPlatformSaved("claude-code")} />
-      </div>
+      />
     );
   },
 }));
@@ -105,13 +103,17 @@ vi.mock("../../src/pages/SettingsTagsSection.jsx", () => ({
     loaded: () => boolean;
     onSaved: () => unknown;
     onDirtyChange: (dirty: boolean) => void;
+    platform: () => string | null;
+    onPlatformSaved: (platform: string) => unknown;
   }) => (
     <div
       data-testid="tags-section"
       data-agent={props.agentName()}
       data-loaded={String(props.loaded())}
       data-tags={JSON.stringify(props.tags() ?? null)}
+      data-platform={props.platform() ?? ""}
     >
+      <button data-testid="tool-saved" onClick={() => props.onPlatformSaved("claude-code")} />
       <button data-testid="tags-saved" onClick={() => props.onSaved()} />
       <button data-testid="tags-dirty" onClick={() => props.onDirtyChange(true)} />
       <button data-testid="tags-clean" onClick={() => props.onDirtyChange(false)} />
@@ -564,9 +566,13 @@ describe("Settings", () => {
       );
     });
 
-    it("reloads the key's details once a tool is saved", async () => {
+    it("reloads the key's details once a platform is saved in the Tags section", async () => {
       render(() => <Settings />);
       await screen.findByTestId("connect-platform");
+      // The section and the instructions block read the same saved platform.
+      expect(screen.getByTestId("tags-section").getAttribute("data-platform")).toBe(
+        screen.getByTestId("connect-platform").getAttribute("data-platform"),
+      );
       const calls = mockGetAgentInfo.mock.calls.length;
       fireEvent.click(screen.getByTestId("tool-saved"));
       await vi.waitFor(() => expect(mockGetAgentInfo.mock.calls.length).toBeGreaterThan(calls));

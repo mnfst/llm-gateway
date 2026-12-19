@@ -841,41 +841,6 @@ h6 {
   font-weight: 500;
 }
 
-/* Nav row pairing a link with the create button (Keys). */
-.sidebar__link-row {
-  display: flex;
-  align-items: center;
-}
-
-.sidebar__link-row .sidebar__link {
-  flex: 1;
-  min-width: 0;
-}
-
-.sidebar__section-add {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-sm);
-  padding: 0;
-  margin-right: var(--gap-md);
-  color: hsl(var(--muted-foreground));
-  cursor: pointer;
-  transition:
-    color var(--transition-fast),
-    background var(--transition-fast);
-}
-
-.sidebar__section-add:hover,
-.sidebar__section-add:focus-visible {
-  color: hsl(var(--sidebar-foreground));
-  background: hsl(var(--border));
-}
-
 .sidebar__spacer {
   flex: 1;
 }
