@@ -602,6 +602,43 @@ describe('Google Adapter', () => {
       });
     });
 
+    it('sanitizes the schema of a property literally named "properties"', () => {
+      // Notion/Airtable-style tools take a `properties` argument whose schema is
+      // a free-form object; it is a sub-schema, not a map of property names.
+      const body = {
+        messages: [{ role: 'user', content: 'Create page' }],
+        tools: [
+          {
+            type: 'function',
+            function: {
+              name: 'create_page',
+              parameters: {
+                type: 'object',
+                properties: {
+                  properties: {
+                    type: 'object',
+                    description: 'Page properties',
+                    additionalProperties: { type: 'string', title: 'Value' },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      };
+      const result = toGoogleRequest(body, 'gemini-2.5-flash');
+
+      const tools = result.tools as Array<{
+        functionDeclarations: Array<{ parameters: Record<string, unknown> }>;
+      }>;
+      const props = tools[0].functionDeclarations[0].parameters.properties as Record<
+        string,
+        Record<string, unknown>
+      >;
+
+      expect(props.properties).toEqual({ type: 'object', description: 'Page properties' });
+    });
+
     it('strips both $ref and the non-standard dollar-less ref variant', () => {
       const body = {
         messages: [{ role: 'user', content: 'List cities' }],
