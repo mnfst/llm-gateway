@@ -161,10 +161,11 @@ vi.mock('../../src/services/api/providers.js', () => ({
 
 // The saved columns of the log. Null: the account kept the default ones.
 const mockGetListView = vi.fn();
+const mockSaveListView = vi.fn().mockResolvedValue(undefined);
 vi.mock('../../src/services/api/list-views.js', () => ({
   // An unset mock answers null, like an account that kept the default columns.
   getListView: (...args: unknown[]) => mockGetListView(...args) ?? Promise.resolve(null),
-  saveListView: vi.fn().mockResolvedValue(undefined),
+  saveListView: (...args: unknown[]) => mockSaveListView(...args),
   resetListView: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -349,6 +350,7 @@ describe('MessageLog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetListView.mockReset();
+    mockSaveListView.mockReset().mockResolvedValue(undefined);
     localStorage.clear();
     mockAgentName = 'test-agent';
     mockSearchParams = {};
@@ -2541,6 +2543,49 @@ describe('MessageLog', () => {
       expect(screen.queryByRole('option', { name: 'team' })).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
       expect(mockSetSearchParams).toHaveBeenCalled();
+    });
+
+    it('renames a column in place and keeps the help of the token columns', async () => {
+      mockAgentName = '';
+      mockGetAgents.mockResolvedValue({ agents: [{ agent_name: 'agent-alpha' }] });
+      mockGetMessages.mockResolvedValue(messagesData);
+      const { container } = render(() => <MessageLog />);
+      const heading = (id: string) => container.querySelector(`th[data-col="${id}"]`)!;
+      await vi.waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Model column options' })).toBeDefined(),
+      );
+      // The log's own headings and their help are still there.
+      expect(heading('totalTokens').textContent).toBe('Total Tokens');
+      for (const id of ['totalTokens', 'input', 'output']) {
+        expect(heading(id).querySelector('[data-testid="info-tooltip"]')).not.toBeNull();
+      }
+      expect(heading('model').querySelector('[data-testid="info-tooltip"]')).toBeNull();
+
+      const before = heading('model');
+      fireEvent.click(screen.getByRole('button', { name: 'Model column options' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+      const input = screen.getByRole('textbox', { name: 'Name of the Model column' });
+      fireEvent.input(input, { target: { value: 'LLM' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      // The heading on screen follows, without a reload.
+      expect(heading('model')).toBe(before);
+      expect(heading('model').textContent).toBe('LLM');
+      expect(screen.getByRole('button', { name: 'LLM column options' })).toBeDefined();
+      expect(mockSaveListView).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers nothing to arrange while the saved view loads', async () => {
+      mockAgentName = '';
+      mockGetListView.mockReturnValue(new Promise(() => {}));
+      mockGetAgents.mockResolvedValue({ agents: [{ agent_name: 'agent-alpha' }] });
+      mockGetMessages.mockResolvedValue(messagesData);
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(container.querySelector('th[data-col="model"]')).not.toBeNull(),
+      );
+      expect(container.querySelector('th[data-col="model"]')!.textContent).toBe('Model');
+      expect(screen.queryByRole('button', { name: 'Model column options' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Columns/ })).toBeNull();
     });
 
     it.each([

@@ -201,6 +201,10 @@ describe('arranging columns', () => {
     expect(renamed[1]).toEqual({ id: 'tag:team', label: 'Team' });
     expect(renamed[0]).toBe(view[0]);
     expect(renameColumn(renamed, 'tag:team', '  ')[1]).toEqual({ id: 'tag:team' });
+    // The same heading, or a column the view does not hold: the same view.
+    expect(renameColumn(renamed, 'tag:team', ' Team')).toBe(renamed);
+    expect(renameColumn(view, 'tag:team', '')).toBe(view);
+    expect(renameColumn(view, 'tag:nope', 'X')).toBe(view);
   });
 
   it('lists every column the list can show: the visible ones, then the hidden ones', () => {

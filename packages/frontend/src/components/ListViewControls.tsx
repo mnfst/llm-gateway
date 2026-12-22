@@ -10,10 +10,11 @@ import {
 import { Portal } from 'solid-js/web';
 import { PLATFORM_FILTER_KEY, type TagFilters } from 'manifest-shared';
 import MultiSelect from './MultiSelect.jsx';
+import InfoTooltip from './InfoTooltip.jsx';
 import type { ViewColumn } from '../services/api/list-views.js';
 import type { ListView } from '../services/list-view.js';
 import { columnFilterName, platformLabel } from '../services/list-view-model.js';
-import { pickedValues, withValues } from '../services/tag-filter-model.js';
+import { pickedValues, valueDisabled, withValues } from '../services/tag-filter-model.js';
 import '../styles/list-view.css';
 
 /** The column being dragged, by id. One drag at a time, so module state is enough. */
@@ -52,7 +53,13 @@ function closeOnOutside(
 
 interface ColumnHeaderProps {
   listView: ListView;
-  column: ViewColumn;
+  /**
+   * The column's id, not the column: a table keeps a heading while its column
+   * is renamed, so the heading reads its label from the view each time.
+   */
+  columnId: string;
+  /** Help text shown beside the heading (what "Input tokens" means). */
+  tooltip?: string;
   /** Extra class for the `<th>` (column sizing of the host table). */
   class?: string;
 }
@@ -61,6 +68,7 @@ interface ColumnHeaderProps {
  * One table heading of a configurable list. Clicking it opens a menu to rename
  * the column, move it or hide it; dragging it onto another heading moves it
  * there. A locked column (the key of a key) can be renamed and moved, not hidden.
+ * Until the list is editable (its saved view has loaded) the heading is plain text.
  */
 export const ColumnHeader: Component<ColumnHeaderProps> = (props) => {
   const [open, setOpen] = createSignal(false);
@@ -70,8 +78,11 @@ export const ColumnHeader: Component<ColumnHeaderProps> = (props) => {
   let triggerRef: HTMLButtonElement | undefined;
   let menuRef: HTMLDivElement | undefined;
 
-  const id = () => props.column.id;
-  const label = () => props.listView.label(props.column);
+  const id = () => props.columnId;
+  const column = (): ViewColumn =>
+    props.listView.view().find((entry) => entry.id === id()) ?? { id: id() };
+  const label = () => props.listView.label(column());
+  const editable = () => props.listView.editable();
   const index = () => props.listView.view().findIndex((column) => column.id === id());
   const isLast = () => index() === props.listView.view().length - 1;
 
@@ -96,15 +107,17 @@ export const ColumnHeader: Component<ColumnHeaderProps> = (props) => {
   };
   const commitRename = (value: string) => {
     setRenaming(false);
+    // Opening the rename and leaving it alone changes nothing, and saves nothing.
+    if (value.trim() === label()) return;
     props.listView.rename(id(), value === props.listView.defaultLabel(id()) ? '' : value);
   };
 
   return (
     <th
       class={props.class}
-      classList={{ 'list-view-th': true, 'list-view-th--drop': dropTarget() }}
+      classList={{ 'list-view-th': editable(), 'list-view-th--drop': dropTarget() }}
       data-col={id()}
-      draggable={!renaming()}
+      draggable={editable() && !renaming()}
       onDragStart={(e) => {
         draggedColumn = id();
         e.dataTransfer?.setData('text/plain', id());
@@ -115,7 +128,7 @@ export const ColumnHeader: Component<ColumnHeaderProps> = (props) => {
         setDropTarget(false);
       }}
       onDragOver={(e) => {
-        if (!draggedColumn || draggedColumn === id()) return;
+        if (!editable() || !draggedColumn || draggedColumn === id()) return;
         e.preventDefault();
         setDropTarget(true);
       }}
@@ -127,39 +140,42 @@ export const ColumnHeader: Component<ColumnHeaderProps> = (props) => {
         draggedColumn = null;
       }}
     >
-      <Show
-        when={!renaming()}
-        fallback={
-          <input
-            class="list-view-th__input"
-            type="text"
-            maxLength={40}
-            value={label()}
-            aria-label={`Name of the ${props.listView.defaultLabel(id())} column`}
-            ref={(el) => queueMicrotask(() => el.select())}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') commitRename(e.currentTarget.value);
-              if (e.key === 'Escape') setRenaming(false);
-            }}
-            onBlur={(e) => {
-              if (renaming()) commitRename(e.currentTarget.value);
-            }}
-          />
-        }
-      >
-        <button
-          type="button"
-          class="list-view-th__trigger"
-          classList={{ 'list-view-th__trigger--open': open() }}
-          ref={triggerRef}
-          aria-expanded={open()}
-          aria-label={`${label()} column options`}
-          onClick={toggle}
+      <Show when={editable()} fallback={label()}>
+        <Show
+          when={!renaming()}
+          fallback={
+            <input
+              class="list-view-th__input"
+              type="text"
+              maxLength={40}
+              value={label()}
+              aria-label={`Name of the ${props.listView.defaultLabel(id())} column`}
+              ref={(el) => queueMicrotask(() => el.select())}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') commitRename(e.currentTarget.value);
+                if (e.key === 'Escape') setRenaming(false);
+              }}
+              onBlur={(e) => {
+                if (renaming()) commitRename(e.currentTarget.value);
+              }}
+            />
+          }
         >
-          <span>{label()}</span>
-          <span class="custom-select__chevron list-view-th__chevron" aria-hidden="true" />
-        </button>
+          <button
+            type="button"
+            class="list-view-th__trigger"
+            classList={{ 'list-view-th__trigger--open': open() }}
+            ref={triggerRef}
+            aria-expanded={open()}
+            aria-label={`${label()} column options`}
+            onClick={toggle}
+          >
+            <span>{label()}</span>
+            <span class="custom-select__chevron list-view-th__chevron" aria-hidden="true" />
+          </button>
+        </Show>
       </Show>
+      <Show when={props.tooltip}>{(text) => <InfoTooltip text={text()} />}</Show>
       <Show when={open()}>
         {/* In the body: the table's panel scrolls sideways and would clip the menu. */}
         <Portal>
@@ -214,82 +230,85 @@ export const ColumnsMenu: Component<{ listView: ListView }> = (props) => {
   );
 
   return (
-    <div class="custom-select list-view-columns" ref={rootRef}>
-      <button
-        type="button"
-        class="custom-select__trigger"
-        classList={{ 'custom-select__trigger--open': open() }}
-        aria-expanded={open()}
-        onClick={() => setOpen(!open())}
-      >
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
+    <Show when={props.listView.editable()}>
+      <div class="custom-select list-view-columns" ref={rootRef}>
+        <button
+          type="button"
+          class="custom-select__trigger"
+          classList={{ 'custom-select__trigger--open': open() }}
+          aria-expanded={open()}
+          onClick={() => setOpen(!open())}
         >
-          <rect x="3" y="4" width="18" height="16" rx="2" />
-          <path d="M9 4v16M15 4v16" />
-        </svg>
-        <span class="custom-select__value">Columns</span>
-        <span class="custom-select__chevron" aria-hidden="true" />
-      </button>
-      <Show when={open()}>
-        <div class="custom-select__dropdown custom-select__dropdown--wide list-view-columns__dropdown">
-          <For each={props.listView.choices()}>
-            {(choice) => (
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M9 4v16M15 4v16" />
+          </svg>
+          <span class="custom-select__value">Columns</span>
+          <span class="custom-select__chevron" aria-hidden="true" />
+        </button>
+        <Show when={open()}>
+          <div class="custom-select__dropdown custom-select__dropdown--wide list-view-columns__dropdown">
+            <For each={props.listView.choices()}>
+              {(choice) => (
+                <button
+                  type="button"
+                  class="custom-select__option list-view-columns__option"
+                  role="switch"
+                  aria-checked={choice.visible}
+                  disabled={choice.locked}
+                  onClick={() =>
+                    choice.visible ? props.listView.hide(choice.id) : props.listView.show(choice.id)
+                  }
+                >
+                  <input
+                    type="checkbox"
+                    checked={choice.visible}
+                    disabled={choice.locked}
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    style="pointer-events: none;"
+                  />
+                  <span class="list-view-columns__label">{choice.label}</span>
+                  <Show when={choice.label !== props.listView.defaultLabel(choice.id)}>
+                    <span class="custom-select__option-desc">
+                      {props.listView.defaultLabel(choice.id)}
+                    </span>
+                  </Show>
+                </button>
+              )}
+            </For>
+            <Show when={props.listView.customized()}>
               <button
                 type="button"
-                class="custom-select__option list-view-columns__option"
-                role="switch"
-                aria-checked={choice.visible}
-                disabled={choice.locked}
-                onClick={() =>
-                  choice.visible ? props.listView.hide(choice.id) : props.listView.show(choice.id)
-                }
+                class="custom-select__option list-view-columns__reset"
+                onClick={() => {
+                  setOpen(false);
+                  props.listView.reset();
+                }}
               >
-                <input
-                  type="checkbox"
-                  checked={choice.visible}
-                  disabled={choice.locked}
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  style="pointer-events: none;"
-                />
-                <span class="list-view-columns__label">{choice.label}</span>
-                <Show when={choice.label !== props.listView.defaultLabel(choice.id)}>
-                  <span class="custom-select__option-desc">
-                    {props.listView.defaultLabel(choice.id)}
-                  </span>
-                </Show>
+                Reset to default columns
               </button>
-            )}
-          </For>
-          <Show when={props.listView.customized()}>
-            <button
-              type="button"
-              class="custom-select__option list-view-columns__reset"
-              onClick={() => {
-                setOpen(false);
-                props.listView.reset();
-              }}
-            >
-              Reset to default columns
-            </button>
-          </Show>
-        </div>
-      </Show>
-    </div>
+            </Show>
+          </div>
+        </Show>
+      </div>
+    </Show>
   );
 };
 
 interface ColumnFiltersProps {
   listView: ListView;
+  /** The whole filter of the page, the names without a column included: the caps count them. */
   filters: TagFilters;
   onChange: (next: TagFilters) => void;
   /** The values a filter name offers (a tag name, or the platform filter key). */
@@ -310,6 +329,8 @@ export const ColumnFilters: Component<ColumnFiltersProps> = (props) => {
           [...new Set([...props.values(name), ...picked()])].map((value) => ({
             value,
             label: name === PLATFORM_FILTER_KEY ? platformLabel(value) : value,
+            // The caps of a filter: 20 values per name, 20 names in all.
+            disabled: valueDisabled(props.filters, name, value),
           }));
         return (
           <MultiSelect

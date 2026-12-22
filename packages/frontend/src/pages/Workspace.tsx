@@ -13,6 +13,7 @@ import {
 import { A, useNavigate, useSearchParams } from '@solidjs/router';
 import { Title, Meta } from '@solidjs/meta';
 import ErrorState from '../components/ErrorState.jsx';
+import TagFilterProblem from '../components/TagFilterProblem.jsx';
 import ActionMenu from '../components/ActionMenu.jsx';
 import AddAgentModal from '../components/AddAgentModal.jsx';
 import DuplicateAgentModal from '../components/DuplicateAgentModal.jsx';
@@ -158,14 +159,22 @@ const Workspace: Component = () => {
   // The columns of the table, saved for the account: tag names can be columns.
   const listView = createListView({ list: 'keys', columns: KEY_COLUMNS, keys: allAgents });
   // The filters live in the URL as `tag.<name>=<value>`, like on the Requests log.
-  const tagFilters = (): TagFilters => readTagFilterState({ ...searchParams }).tagFilters;
+  // An invalid filter (a hand-edited link, too many values) filters nothing:
+  // the list says so instead of showing every key as if the filter held.
+  const tagFilterState = createMemo(() => readTagFilterState({ ...searchParams }));
+  const tagFilters = (): TagFilters => tagFilterState().tagFilters;
+  const columnIds = createMemo(() => listView.view().map((column) => column.id));
   const setTagFilters = (next: TagFilters) =>
     setSearchParams(tagFilterSearchPatch(tagFilters(), next), { replace: true });
   const clearTagFilters = () =>
     setSearchParams(clearTagFiltersPatch({ ...searchParams }), { replace: true });
   const hasFilters = () => Object.keys(tagFilters()).length > 0;
+  // An invalid filter shows no key (and so selects none): the list is replaced
+  // by the sentence that says what is wrong.
   const agents = createMemo(() =>
-    allAgents().filter((agent) => keyMatchesFilters(agent, tagFilters())),
+    tagFilterState().error
+      ? []
+      : allAgents().filter((agent) => keyMatchesFilters(agent, tagFilters())),
   );
 
   const keyCell = (agent: Agent): JSX.Element => (
@@ -214,13 +223,14 @@ const Workspace: Component = () => {
   // list (deleted, renamed) drops out of the selection on the next load.
   const [selected, setSelected] = createSignal<string[]>([]);
   const [bulkMode, setBulkMode] = createSignal<BulkTagsMode | null>(null);
-  const agentNames = () => allAgents().map((a) => a.agent_name);
   // "Select all" covers the keys the filters leave in the list.
   const visibleNames = () => agents().map((a) => a.agent_name);
-  // Only a finished load prunes the selection: a reload in flight keeps it.
+  // The selection only holds keys the list shows: a key that left it (deleted,
+  // renamed, or hidden by a filter) drops out, so the count and the bulk tag
+  // actions cover exactly the rows on screen. Only a finished load prunes it.
   createEffect(() => {
     if (data.state !== 'ready') return;
-    const present = new Set(agentNames());
+    const present = new Set(visibleNames());
     setSelected((current) => {
       const kept = current.filter((name) => present.has(name));
       return kept.length === current.length ? current : kept;
@@ -509,143 +519,148 @@ const Workspace: Component = () => {
             }
           >
             <Show
-              when={view() === 'grid'}
+              when={!tagFilterState().error}
               fallback={
-                <div class="panel" style="padding: 0; overflow-x: auto;">
-                  <table class="data-table" style="width: 100%;">
-                    <thead>
-                      <tr>
-                        <th class="workspace-table__select">
+                <TagFilterProblem message={tagFilterState().error!} onClear={clearTagFilters} />
+              }
+            >
+              <Show
+                when={view() === 'grid'}
+                fallback={
+                  <div class="panel" style="padding: 0; overflow-x: auto;">
+                    <table class="data-table" style="width: 100%;">
+                      <thead>
+                        <tr>
+                          <th class="workspace-table__select">
+                            <input
+                              type="checkbox"
+                              class="workspace-select"
+                              aria-label="Select all keys"
+                              checked={allSelected()}
+                              onChange={toggleAll}
+                            />
+                          </th>
+                          <For each={columnIds()}>
+                            {(id) => <ColumnHeader listView={listView} columnId={id} />}
+                          </For>
+                          <th aria-label="Actions" />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <Show when={agents().length === 0}>
+                          <tr>
+                            <td colspan={columnIds().length + 2} class="list-view-empty">
+                              No key matches these filters.
+                            </td>
+                          </tr>
+                        </Show>
+                        <For each={agents()}>
+                          {(agent) => (
+                            <tr>
+                              <td class="workspace-table__select">
+                                <label class="workspace-select-hit">
+                                  <input
+                                    type="checkbox"
+                                    class="workspace-select"
+                                    aria-label={`Select ${agent.display_name ?? agent.agent_name}`}
+                                    checked={isSelected(agent.agent_name)}
+                                    onChange={() => toggleSelected(agent.agent_name)}
+                                  />
+                                </label>
+                              </td>
+                              <For each={columnIds()}>
+                                {(id) => (
+                                  <td
+                                    classList={{ 'workspace-table__tags': id === TAGS_COLUMN_ID }}
+                                  >
+                                    {cell(agent, id)}
+                                  </td>
+                                )}
+                              </For>
+                              <td class="workspace-table__actions">
+                                <ActionMenu
+                                  ariaLabel={`Actions for ${agent.agent_name}`}
+                                  items={harnessActionItems(agent.agent_name)}
+                                />
+                              </td>
+                            </tr>
+                          )}
+                        </For>
+                      </tbody>
+                    </table>
+                  </div>
+                }
+              >
+                <div class="agents-grid">
+                  <Show when={agents().length === 0}>
+                    <div class="list-view-empty">No key matches these filters.</div>
+                  </Show>
+                  <For each={agents()}>
+                    {(agent) => (
+                      <div class="agent-card-wrap">
+                        <label class="workspace-select-hit agent-card__select">
                           <input
                             type="checkbox"
                             class="workspace-select"
-                            aria-label="Select all keys"
-                            checked={allSelected()}
-                            onChange={toggleAll}
+                            aria-label={`Select ${agent.display_name ?? agent.agent_name}`}
+                            checked={isSelected(agent.agent_name)}
+                            onChange={() => toggleSelected(agent.agent_name)}
                           />
-                        </th>
-                        <For each={listView.view()}>
-                          {(column) => <ColumnHeader listView={listView} column={column} />}
-                        </For>
-                        <th aria-label="Actions" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <Show when={agents().length === 0}>
-                        <tr>
-                          <td colspan={listView.view().length + 2} class="list-view-empty">
-                            No key matches these filters.
-                          </td>
-                        </tr>
-                      </Show>
-                      <For each={agents()}>
-                        {(agent) => (
-                          <tr>
-                            <td class="workspace-table__select">
-                              <label class="workspace-select-hit">
-                                <input
-                                  type="checkbox"
-                                  class="workspace-select"
-                                  aria-label={`Select ${agent.display_name ?? agent.agent_name}`}
-                                  checked={isSelected(agent.agent_name)}
-                                  onChange={() => toggleSelected(agent.agent_name)}
-                                />
-                              </label>
-                            </td>
-                            <For each={listView.view()}>
-                              {(column) => (
-                                <td
-                                  classList={{
-                                    'workspace-table__tags': column.id === TAGS_COLUMN_ID,
-                                  }}
-                                >
-                                  {cell(agent, column.id)}
-                                </td>
-                              )}
-                            </For>
-                            <td class="workspace-table__actions">
-                              <ActionMenu
-                                ariaLabel={`Actions for ${agent.agent_name}`}
-                                items={harnessActionItems(agent.agent_name)}
+                        </label>
+                        <A
+                          href={`/keys/${encodeURIComponent(agent.agent_name)}`}
+                          class="agent-card"
+                          classList={{ 'agent-card--selected': isSelected(agent.agent_name) }}
+                          onClick={(e) => selectInsteadOfOpen(e, agent.agent_name)}
+                        >
+                          <div class="agent-card__top">
+                            <Show when={keyIcon(agent.agent_platform, agent.agent_category)}>
+                              <img
+                                src={keyIcon(agent.agent_platform, agent.agent_category)}
+                                alt=""
+                                width="18"
+                                height="18"
+                                class="platform-icon agent-card__platform-icon"
                               />
-                            </td>
-                          </tr>
-                        )}
-                      </For>
-                    </tbody>
-                  </table>
+                            </Show>
+                            <span class="agent-card__name">
+                              {agent.display_name ?? agent.agent_name}
+                            </span>
+                          </div>
+                          <TagChips
+                            tags={agent.tags}
+                            class="agent-card__tags"
+                            onOpen={(path) => navigate(path)}
+                            max={3}
+                          />
+                          <div class="agent-card__stats">
+                            <div class="agent-card__stat">
+                              <span class="agent-card__stat-label">Tokens</span>
+                              <span class="agent-card__stat-value">
+                                {formatNumber(agent.total_tokens)}
+                              </span>
+                            </div>
+                            <div class="agent-card__stat">
+                              <span class="agent-card__stat-label">Requests</span>
+                              <span class="agent-card__stat-value">
+                                {formatNumber(agent.message_count)}
+                              </span>
+                            </div>
+                          </div>
+                          <div class="agent-card__chart">
+                            <Sparkline data={agent.sparkline} width={280} height={50} />
+                          </div>
+                        </A>
+                        <ActionMenu
+                          class="agent-card__menu"
+                          ariaLabel={`Actions for ${agent.agent_name}`}
+                          items={harnessActionItems(agent.agent_name)}
+                        />
+                      </div>
+                    )}
+                  </For>
                 </div>
-              }
-            >
-              <div class="agents-grid">
-                <Show when={agents().length === 0}>
-                  <div class="list-view-empty">No key matches these filters.</div>
-                </Show>
-                <For each={agents()}>
-                  {(agent) => (
-                    <div class="agent-card-wrap">
-                      <label class="workspace-select-hit agent-card__select">
-                        <input
-                          type="checkbox"
-                          class="workspace-select"
-                          aria-label={`Select ${agent.display_name ?? agent.agent_name}`}
-                          checked={isSelected(agent.agent_name)}
-                          onChange={() => toggleSelected(agent.agent_name)}
-                        />
-                      </label>
-                      <A
-                        href={`/keys/${encodeURIComponent(agent.agent_name)}`}
-                        class="agent-card"
-                        classList={{ 'agent-card--selected': isSelected(agent.agent_name) }}
-                        onClick={(e) => selectInsteadOfOpen(e, agent.agent_name)}
-                      >
-                        <div class="agent-card__top">
-                          <Show when={keyIcon(agent.agent_platform, agent.agent_category)}>
-                            <img
-                              src={keyIcon(agent.agent_platform, agent.agent_category)}
-                              alt=""
-                              width="18"
-                              height="18"
-                              class="platform-icon agent-card__platform-icon"
-                            />
-                          </Show>
-                          <span class="agent-card__name">
-                            {agent.display_name ?? agent.agent_name}
-                          </span>
-                        </div>
-                        <TagChips
-                          tags={agent.tags}
-                          class="agent-card__tags"
-                          onOpen={(path) => navigate(path)}
-                          max={3}
-                        />
-                        <div class="agent-card__stats">
-                          <div class="agent-card__stat">
-                            <span class="agent-card__stat-label">Tokens</span>
-                            <span class="agent-card__stat-value">
-                              {formatNumber(agent.total_tokens)}
-                            </span>
-                          </div>
-                          <div class="agent-card__stat">
-                            <span class="agent-card__stat-label">Requests</span>
-                            <span class="agent-card__stat-value">
-                              {formatNumber(agent.message_count)}
-                            </span>
-                          </div>
-                        </div>
-                        <div class="agent-card__chart">
-                          <Sparkline data={agent.sparkline} width={280} height={50} />
-                        </div>
-                      </A>
-                      <ActionMenu
-                        class="agent-card__menu"
-                        ariaLabel={`Actions for ${agent.agent_name}`}
-                        items={harnessActionItems(agent.agent_name)}
-                      />
-                    </div>
-                  )}
-                </For>
-              </div>
+              </Show>
             </Show>
           </Show>
         </Show>

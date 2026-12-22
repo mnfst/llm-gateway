@@ -13,8 +13,8 @@ const LIST = {
   locked: ['key'],
 };
 
-function fakeListView(initial: ViewColumn[], customized = false) {
-  const [view] = createSignal(initial);
+function fakeListView(initial: ViewColumn[], customized = false, editable = true) {
+  const [view, setView] = createSignal(initial);
   const actions = {
     move: vi.fn(),
     moveTo: vi.fn(),
@@ -27,25 +27,31 @@ function fakeListView(initial: ViewColumn[], customized = false) {
     view,
     choices: () => columnChoices(view(), LIST, ['team', 'user'], true),
     ready: () => true,
+    editable: () => editable,
     customized: () => customized,
     label: (column) => column.label ?? defaultColumnLabel(column.id, LIST),
     defaultLabel: (id) => defaultColumnLabel(id, LIST),
     isLocked: (id) => LIST.locked.includes(id),
     ...actions,
   };
-  return { listView, ...actions };
+  return { listView, setView, ...actions };
 }
 
 const VIEW: ViewColumn[] = [{ id: 'key' }, { id: 'tag:team', label: 'Team' }, { id: 'cost' }];
 
-function renderHeaders(view = VIEW) {
-  const fake = fakeListView(view);
+function renderHeaders(view = VIEW, editable = true) {
+  const fake = fakeListView(view, false, editable);
   const result = render(() => (
     <table>
       <thead>
         <tr>
           {view.map((column) => (
-            <ColumnHeader listView={fake.listView} column={column} class="sized" />
+            <ColumnHeader
+              listView={fake.listView}
+              columnId={column.id}
+              class="sized"
+              tooltip={column.id === 'cost' ? 'What it cost' : undefined}
+            />
           ))}
         </tr>
       </thead>
@@ -119,6 +125,53 @@ describe('ColumnHeader', () => {
     fireEvent.input(input, { target: { value: 'team' } });
     fireEvent.blur(input);
     expect(rename).toHaveBeenCalledWith('tag:team', '');
+  });
+
+  it('saves nothing when a rename is opened and left as it is', () => {
+    const { rename } = renderHeaders();
+    openMenu('Team');
+    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    fireEvent.blur(screen.getByRole('textbox'));
+    expect(rename).not.toHaveBeenCalled();
+    openMenu('Team');
+    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    const input = screen.getByRole('textbox');
+    fireEvent.input(input, { target: { value: '  Team ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(rename).not.toHaveBeenCalled();
+  });
+
+  it('follows a rename without being rendered again', () => {
+    const { container, setView } = renderHeaders();
+    setView([{ id: 'key' }, { id: 'tag:team', label: 'Squad' }, { id: 'cost' }]);
+    expect(container.querySelectorAll('th')[1]!.textContent).toBe('Squad');
+    openMenu('Squad');
+    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('Squad');
+    // A column that left the view keeps a heading until its cell goes.
+    setView([{ id: 'key' }]);
+    expect(container.querySelectorAll('th')[1]!.getAttribute('data-col')).toBe('tag:team');
+  });
+
+  it('shows the help text of a column beside its heading', () => {
+    const { container } = renderHeaders();
+    const headings = [...container.querySelectorAll('th')];
+    expect(headings[2]!.querySelector('[aria-label="Info: What it cost"]')).not.toBeNull();
+    expect(headings[1]!.querySelector('[aria-label^="Info:"]')).toBeNull();
+  });
+
+  it('is plain text, with nothing to arrange, until the list is editable', () => {
+    const { container, moveTo } = renderHeaders(VIEW, false);
+    const headings = [...container.querySelectorAll('th')];
+    expect(headings.map((th) => th.textContent)).toEqual(['Key', 'Team', 'Cost']);
+    expect(screen.queryByRole('button', { name: 'Team column options' })).toBeNull();
+    expect(headings[1]!.draggable).toBe(false);
+    fireEvent.dragStart(headings[0]!);
+    const over = new Event('dragover', { bubbles: true, cancelable: true });
+    headings[1]!.dispatchEvent(over);
+    expect(over.defaultPrevented).toBe(false);
+    fireEvent.dragEnd(headings[0]!);
+    expect(moveTo).not.toHaveBeenCalled();
   });
 
   it('cancels a rename on Escape', () => {
@@ -240,6 +293,14 @@ describe('ColumnsMenu', () => {
   });
 });
 
+describe('ColumnsMenu until the list is editable', () => {
+  it('shows nothing', () => {
+    const { listView } = fakeListView(VIEW, false, false);
+    render(() => <ColumnsMenu listView={listView} />);
+    expect(screen.queryByRole('button', { name: /Columns/ })).toBeNull();
+  });
+});
+
 describe('ColumnFilters', () => {
   function renderFilters(initial: TagFilters = {}) {
     const { listView } = fakeListView([
@@ -249,7 +310,7 @@ describe('ColumnFilters', () => {
     ]);
     const [filters, setFilters] = createSignal(initial);
     const onChange = vi.fn((next: TagFilters) => setFilters(next));
-    render(() => (
+    const result = render(() => (
       <ColumnFilters
         listView={listView}
         filters={filters()}
@@ -257,7 +318,7 @@ describe('ColumnFilters', () => {
         values={(name) => (name === '@platform' ? ['openclaw', 'my-tool'] : ['growth', 'content'])}
       />
     ));
-    return { onChange };
+    return { onChange, unmount: result.unmount };
   }
 
   it('shows one select per tag or platform column', () => {
@@ -291,5 +352,32 @@ describe('ColumnFilters', () => {
       'my-tool',
       'Hermes Agent',
     ]);
+  });
+
+  it('keeps the filters of the names without a column', () => {
+    const { onChange } = renderFilters({ project: 'website' });
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by Team' }));
+    fireEvent.click(screen.getByRole('option', { name: 'growth' }));
+    expect(onChange).toHaveBeenLastCalledWith({ project: 'website', team: 'growth' });
+  });
+
+  it('stops at the number of values and of names a filter may hold', () => {
+    const twenty = Array.from({ length: 20 }, (_, i) => `v${i}`);
+    const first = renderFilters({ team: twenty });
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by Team' }));
+    // A 21st value cannot be picked; a picked one can still be unpicked.
+    expect((screen.getByRole('option', { name: 'growth' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect((screen.getByRole('option', { name: 'v0' }) as HTMLButtonElement).disabled).toBe(false);
+    first.unmount();
+
+    // Twenty names are filtered already, none of them "team".
+    const names = Object.fromEntries(twenty.map((name) => [`n${name}`, 'x']));
+    renderFilters(names);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by Team' }));
+    expect((screen.getByRole('option', { name: 'growth' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
   });
 });

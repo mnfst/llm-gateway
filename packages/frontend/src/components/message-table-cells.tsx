@@ -106,7 +106,7 @@ export const HEADER_LABELS: Record<MessageColumnKey, string> = {
   tags: 'Tags',
 };
 
-const TOOLTIP_TEXT: Partial<Record<MessageColumnKey, string>> = {
+export const TOOLTIP_TEXT: Partial<Record<MessageColumnKey, string>> = {
   totalTokens: 'Tokens are units of text that AI models process. More tokens = higher cost.',
   input: "Tokens sent to the model (your prompt). Also called 'input tokens'.",
   output: "Tokens returned by the model (its response). Also called 'output tokens'.",
@@ -359,12 +359,21 @@ export function AgentCell(
   );
 }
 
-/** The tags of a request, minus the names that have a column of their own. */
-export function TagsCell(item: MessageRow, ownColumnNames: readonly string[] = []): JSX.Element {
-  const tags = () =>
-    Object.fromEntries(
-      Object.entries(item.tags ?? {}).filter(([name]) => !ownColumnNames.includes(name)),
+/**
+ * The tags of a request, minus the names that have a column of their own. The
+ * names are read on every render: a row stays on screen while a column is shown
+ * or hidden, and its Tags cell has to follow.
+ */
+export function TagsCell(
+  item: MessageRow,
+  ownColumnNames: () => readonly string[] = () => [],
+): JSX.Element {
+  const tags = () => {
+    const own = ownColumnNames();
+    return Object.fromEntries(
+      Object.entries(item.tags ?? {}).filter(([name]) => !own.includes(name)),
     );
+  };
   return (
     <td class="msg-tags-cell">
       <Show when={Object.keys(tags()).length > 0} fallback={'\u2014'}>
@@ -583,6 +592,6 @@ export function renderCell(
     case 'agent':
       return AgentCell(item, ctx.agentPlatformLookup);
     case 'tags':
-      return TagsCell(item, ctx.tagColumnNames);
+      return TagsCell(item, () => ctx.tagColumnNames ?? []);
   }
 }

@@ -1,3 +1,5 @@
+import { createSignal } from 'solid-js';
+import type { MessageColumnId } from '../../src/components/message-table-types';
 import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent } from '@solidjs/testing-library';
 import type { MessageRow } from '../../src/components/message-table-types';
@@ -183,6 +185,24 @@ describe('MessageTable', () => {
         expect(cells[1]).not.toContain('growth');
         unmount();
       }
+    });
+
+    it('updates the Tags cell of a row on screen when a tag column is shown or hidden', () => {
+      const row = makeRow({ tags: { team: 'growth', user: 'seb' } });
+      const [columns, setColumns] = createSignal<MessageColumnId[]>(['tags']);
+      const { container } = render(() => (
+        <MessageTable items={[row]} columns={columns()} agentName="agent-1" />
+      ));
+      const tagsCell = () => container.querySelector('td.msg-tags-cell')!;
+      const before = tagsCell();
+      expect(before.textContent).toContain('growth');
+      setColumns(['tag:team', 'tags']);
+      // The same cell, now without the tag that has its own column.
+      expect(tagsCell()).toBe(before);
+      expect(tagsCell().textContent).not.toContain('growth');
+      expect(tagsCell().textContent).toContain('seb');
+      setColumns(['tags']);
+      expect(tagsCell().textContent).toContain('growth');
     });
 
     it('lets the caller render the heading of each column', () => {

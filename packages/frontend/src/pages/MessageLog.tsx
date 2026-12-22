@@ -22,7 +22,12 @@ import {
   type MessageColumnId,
   type MessageRow,
 } from '../components/message-table-types.js';
-import { AutofixIcon, FallbackIcon, HEADER_LABELS } from '../components/message-table-cells.jsx';
+import {
+  AutofixIcon,
+  FallbackIcon,
+  HEADER_LABELS,
+  TOOLTIP_TEXT,
+} from '../components/message-table-cells.jsx';
 import { ColumnFilters, ColumnHeader, ColumnsMenu } from '../components/ListViewControls.jsx';
 import { createListView } from '../services/list-view.js';
 import { columnFilterName, splitFilters, type ListColumns } from '../services/list-view-model.js';
@@ -92,7 +97,8 @@ const REQUEST_COLUMNS: ListColumns = (() => {
   const at = DETAILED_COLUMNS.indexOf('model');
   return {
     base: [...DETAILED_COLUMNS.slice(0, at), 'agent', 'tags', ...DETAILED_COLUMNS.slice(at)],
-    labels: HEADER_LABELS,
+    // The log's own heading for the total, as on a key's Requests tab.
+    labels: { ...HEADER_LABELS, totalTokens: 'Total Tokens' },
     locked: ['status'],
   };
 })();
@@ -903,8 +909,8 @@ const MessageLog: Component = () => {
             <Show when={!params.agentName}>
               <ColumnFilters
                 listView={listView}
-                filters={splitTagFilters().column}
-                onChange={(next) => setTagFilters({ ...splitTagFilters().rest, ...next })}
+                filters={tagFilters()}
+                onChange={setTagFilters}
                 values={(name) =>
                   name === PLATFORM_FILTER_KEY
                     ? platformsOfKeys(agentListRaw())
@@ -1156,12 +1162,13 @@ const MessageLog: Component = () => {
                   headerCell={
                     params.agentName
                       ? undefined
-                      : (id) => {
-                          const column = listView.view().find((entry) => entry.id === id);
-                          return column ? (
-                            <ColumnHeader listView={listView} column={column} />
-                          ) : undefined;
-                        }
+                      : (id) => (
+                          <ColumnHeader
+                            listView={listView}
+                            columnId={id}
+                            tooltip={(TOOLTIP_TEXT as Record<string, string | undefined>)[id]}
+                          />
+                        )
                   }
                 />
               </div>

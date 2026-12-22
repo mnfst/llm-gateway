@@ -6,6 +6,8 @@ export interface MultiSelectOption {
   /** Optional icon rendered before the label (e.g. provider logo). */
   icon?: JSX.Element;
   description?: string;
+  /** True when the option cannot be picked (a cap is reached); a picked one can still be unpicked. */
+  disabled?: boolean;
 }
 
 interface MultiSelectProps {
@@ -127,6 +129,7 @@ const MultiSelect: Component<MultiSelectProps> = (props) => {
                 type="button"
                 role="option"
                 aria-selected={isSelected(opt.value)}
+                disabled={opt.disabled && !isSelected(opt.value)}
                 style="display: flex; gap: 6px;"
               >
                 <input

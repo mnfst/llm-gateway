@@ -66,34 +66,95 @@ describe('createListView', () => {
     dispose();
   });
 
-  it('falls back to the default columns when the view fails to load', async () => {
+  it('shows the default columns, read-only, when the view fails to load', async () => {
     mockGet.mockRejectedValue(new Error('offline'));
     const { listView, dispose } = setup();
     await tick();
     expect(listView.ready()).toBe(true);
+    expect(listView.editable()).toBe(false);
     expect(ids(listView)).toEqual(['key', 'platform', 'tag:team', 'tags', 'cost']);
+    // The account may have a saved view: nothing may be saved over it.
+    listView.hide('cost');
+    listView.reset();
+    await tick();
+    expect(ids(listView)).toContain('cost');
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(mockReset).not.toHaveBeenCalled();
     dispose();
   });
 
-  it('saves every change of the columns', async () => {
+  it('takes no change while the saved view loads', async () => {
+    mockGet.mockResolvedValue([{ id: 'key' }, { id: 'tag:user' }]);
+    const { listView, dispose } = setup();
+    expect(listView.editable()).toBe(false);
+    listView.hide('cost');
+    listView.reset();
+    await tick();
+    expect(listView.editable()).toBe(true);
+    expect(ids(listView)).toEqual(['key', 'tag:user']);
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(mockReset).not.toHaveBeenCalled();
+    dispose();
+  });
+
+  it('saves the changes of the columns', async () => {
     const { listView, dispose } = setup();
     await tick();
     listView.hide('platform');
     expect(ids(listView)).toEqual(['key', 'tag:team', 'tags', 'cost']);
     expect(listView.customized()).toBe(true);
+    expect(mockSave).toHaveBeenCalledWith('keys', listView.view());
+    await tick();
+    listView.rename('tag:team', 'Team');
+    await tick();
+    expect(mockSave).toHaveBeenCalledTimes(2);
+    expect(mockSave).toHaveBeenLastCalledWith('keys', [
+      { id: 'key' },
+      { id: 'tag:team', label: 'Team' },
+      { id: 'tags' },
+      { id: 'cost' },
+    ]);
+    // The same heading again changes nothing.
+    listView.rename('tag:team', ' Team ');
+    await tick();
+    expect(mockSave).toHaveBeenCalledTimes(2);
+    dispose();
+  });
+
+  it('sends one request at a time and ends on the latest arrangement', async () => {
+    let release!: () => void;
+    mockSave.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)));
+    const { listView, dispose } = setup();
+    await tick();
+    listView.hide('platform');
     listView.show('tag:user');
     listView.move('cost', -1);
     listView.moveTo('tag:user', 'key');
-    listView.rename('tag:team', 'Team');
-    expect(listView.view()).toEqual([
-      { id: 'tag:user' },
-      { id: 'key' },
-      { id: 'tag:team', label: 'Team' },
-      { id: 'cost' },
-      { id: 'tags' },
-    ]);
-    expect(mockSave).toHaveBeenCalledTimes(5);
+    // The first save is still on its way: the three others wait as one.
+    expect(mockSave).toHaveBeenCalledTimes(1);
+    release();
+    await tick();
+    expect(mockSave).toHaveBeenCalledTimes(2);
     expect(mockSave).toHaveBeenLastCalledWith('keys', listView.view());
+    expect(ids(listView)).toEqual(['tag:user', 'key', 'tag:team', 'cost', 'tags']);
+    dispose();
+  });
+
+  it('ends on the change that follows a reset', async () => {
+    let release!: () => void;
+    mockGet.mockResolvedValue([{ id: 'key' }]);
+    mockReset.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)));
+    const { listView, dispose } = setup();
+    await tick();
+    listView.reset();
+    listView.hide('cost');
+    expect(mockSave).not.toHaveBeenCalled();
+    release();
+    await tick();
+    expect(mockReset).toHaveBeenCalledTimes(1);
+    expect(mockSave).toHaveBeenCalledTimes(1);
+    expect(mockSave).toHaveBeenLastCalledWith('keys', listView.view());
+    expect(ids(listView)).not.toContain('cost');
     dispose();
   });
 

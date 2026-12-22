@@ -41,6 +41,12 @@ export interface ListView {
   choices: Accessor<ColumnChoice[]>;
   /** True once the saved view has loaded (or failed to). */
   ready: Accessor<boolean>;
+  /**
+   * True when the columns can be arranged: the saved view has loaded. While it
+   * loads, and after a failed load, a change would save the default columns
+   * over an arrangement nobody saw, so the list is read-only.
+   */
+  editable: Accessor<boolean>;
   /** True when the account arranged the columns itself. */
   customized: Accessor<boolean>;
   label: (column: ViewColumn) => string;
@@ -60,11 +66,22 @@ export interface ListView {
  * first change saves the arrangement, and a reset drops it.
  */
 export function createListView(source: ListViewSource): ListView {
-  // A failed load shows the default columns: a list never waits on its view.
-  const [saved] = createResource(() => getListView(source.list).catch(() => null));
+  // A failed load shows the default columns too, but is not "no saved view":
+  // the account may have one, so the list stays read-only (see `editable`).
+  const [saved] = createResource(() =>
+    getListView(source.list).then(
+      (columns) => ({ ok: true as const, columns }),
+      () => ({ ok: false as const }),
+    ),
+  );
+  const editable = () => saved()?.ok === true;
   // `undefined`: nothing changed here yet, so the loaded view stands.
   const [local, setLocal] = createSignal<ViewColumn[] | null | undefined>(undefined);
-  const stored = () => (local() !== undefined ? local() : saved());
+  const stored = () => {
+    if (local() !== undefined) return local();
+    const loaded = saved();
+    return loaded?.ok ? loaded.columns : null;
+  };
 
   const usage = createMemo(() => tagUsage(source.keys()));
   const hasPlatform = () => source.keys().some((key) => !!key.agent_platform);
@@ -77,17 +94,43 @@ export function createListView(source: ListViewSource): ListView {
     columnChoices(view(), source.columns, tagNames(), hasPlatform()),
   );
 
+  // One request at a time, and only the latest arrangement waits behind it:
+  // two quick changes sent side by side could land in the wrong order and leave
+  // the server on the older one. `null` is a reset.
+  let sending = false;
+  let waiting: { columns: ViewColumn[] | null } | undefined;
+  const send = async (columns: ViewColumn[] | null) => {
+    try {
+      await (columns ? saveListView(source.list, columns) : resetListView(source.list));
+    } catch {
+      // fetchMutate already reported it; the columns stay as arranged here.
+    }
+  };
+  const enqueue = (columns: ViewColumn[] | null) => {
+    waiting = { columns };
+    if (sending) return;
+    sending = true;
+    void (async () => {
+      while (waiting) {
+        const next = waiting;
+        waiting = undefined;
+        await send(next.columns);
+      }
+      sending = false;
+    })();
+  };
+
   const commit = (next: ViewColumn[]) => {
-    if (next === view()) return;
+    if (!editable() || next === view()) return;
     setLocal(next);
-    // fetchMutate already reports a failure; the columns stay as arranged here.
-    void saveListView(source.list, next).catch(() => undefined);
+    enqueue(next);
   };
 
   return {
     view,
     choices,
     ready: () => !saved.loading,
+    editable,
     customized: () => !!stored(),
     label: (column) => column.label ?? defaultColumnLabel(column.id, source.columns),
     defaultLabel: (id) => defaultColumnLabel(id, source.columns),
@@ -98,8 +141,9 @@ export function createListView(source: ListViewSource): ListView {
     show: (id) => commit(showColumn(view(), id)),
     rename: (id, label) => commit(renameColumn(view(), id, label)),
     reset: () => {
+      if (!editable()) return;
       setLocal(null);
-      void resetListView(source.list).catch(() => undefined);
+      enqueue(null);
     },
   };
 }

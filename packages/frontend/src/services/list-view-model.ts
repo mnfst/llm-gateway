@@ -152,13 +152,18 @@ export function showColumn(view: ViewColumn[], id: string): ViewColumn[] {
   return [...view.slice(0, at), { id }, ...view.slice(at)];
 }
 
-/** The view with the heading of `id` changed; a blank heading restores the default one. */
+/**
+ * The view with the heading of `id` changed; a blank heading restores the
+ * default one. The same view comes back when the heading does not change, so a
+ * rename that was opened and left alone saves nothing.
+ */
 export function renameColumn(view: ViewColumn[], id: string, label: string): ViewColumn[] {
-  const trimmed = label.trim();
-  return view.map((column) => {
-    if (column.id !== id) return column;
-    return trimmed ? { id, label: trimmed } : { id };
-  });
+  const next = label.trim() || undefined;
+  const current = view.find((column) => column.id === id);
+  if (!current || current.label === next) return view;
+  return view.map((column) =>
+    column === current ? (next ? { id, label: next } : { id }) : column,
+  );
 }
 
 /** One entry of the Columns menu. */

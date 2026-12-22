@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
+import { createStore } from 'solid-js/store';
 
 const mockNavigate = vi.fn();
 let mockSearchParams: Record<string, string | undefined> = {};
@@ -1065,5 +1066,42 @@ describe('Workspace — columns and filters', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Filter by team' }));
     fireEvent.click(screen.getByRole('option', { name: 'growth' }));
     expect(mockSetSearchParams).toHaveBeenCalledWith({ 'tag.team': 'growth' }, { replace: true });
+  });
+
+  it('drops from the selection the keys a filter hides', async () => {
+    const [params, setParams] = createStore<Record<string, string | undefined>>({});
+    mockSearchParams = params;
+    const { container } = render(() => <Workspace />);
+    await ready(container);
+    fireEvent.click(screen.getByLabelText('Select all keys'));
+    expect(screen.getByText('3 keys selected')).toBeDefined();
+    setParams({ 'tag.team': 'growth' });
+    // Bulk tag actions cover what the list shows, not the two hidden keys.
+    await waitFor(() => expect(screen.getByText('1 key selected')).toBeDefined());
+    setParams({ 'tag.team': undefined });
+    await waitFor(() => expect(rowTexts(container)).toHaveLength(3));
+    expect(screen.getByText('1 key selected')).toBeDefined();
+  });
+
+  it('says why a filter cannot be applied, in place of the keys', async () => {
+    mockSearchParams = { 'tag.Bad Name': 'x' };
+    const { container } = render(() => <Workspace />);
+    await waitFor(() => expect(screen.getByRole('alert')).toBeDefined());
+    expect(screen.getByText('This filter cannot be applied')).toBeDefined();
+    expect(container.querySelector('table')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear tag filters' }));
+    expect(mockSetSearchParams).toHaveBeenCalledWith(
+      { 'tag.Bad Name': undefined },
+      { replace: true },
+    );
+  });
+
+  it('leaves the columns as they are, with nothing to arrange, when the view fails to load', async () => {
+    mockGetListView.mockRejectedValue(new Error('offline'));
+    const { container } = render(() => <Workspace />);
+    await ready(container);
+    expect(headings(container)).toContain('team');
+    expect(screen.queryByRole('button', { name: /Columns/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'team column options' })).toBeNull();
   });
 });
