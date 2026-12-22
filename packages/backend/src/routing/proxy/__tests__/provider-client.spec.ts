@@ -3,6 +3,7 @@ import { ProviderClient } from '../provider-client';
 import { messagesToChatCompletionsRequest } from '../anthropic-messages-adapter';
 import { ManifestError } from '../../../common/errors/manifest-error';
 import { buildCustomEndpoint, buildEndpointOverride } from '../provider-endpoints';
+import { resolveForwardEndpoint } from '../forward-endpoint-resolver';
 import { ThinkingBlockCache, type ThinkingBlockRouteContext } from '../thinking-block-cache';
 import { ModelsDevReasoningCatalog } from '../reasoning-model-catalog';
 import type { ProviderModelRegistryService } from '../../../model-discovery/provider-model-registry.service';
@@ -836,6 +837,142 @@ describe('ProviderClient', () => {
         const sent = await sentBodyFor('global.moonshotai.kimi-k3', { tools });
 
         expect(sent.reasoning_effort).toBeUndefined();
+      });
+    });
+
+    describe('assistant tool-call content on Bedrock Runtime GPT Chat Completions', () => {
+      // An empty string next to tool_calls can make GPT-6.1 Terra answer with an
+      // empty completion (mnfst/llm-gateway#3213); null is the other valid value.
+      const RUNTIME_CHAT_URL =
+        'https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1/chat/completions';
+      const toolCall = {
+        id: 'call_1',
+        type: 'function',
+        function: { name: 'get_weather', arguments: '{"city":"Lisbon"}' },
+      };
+      const tools = [
+        {
+          type: 'function',
+          function: { name: 'get_weather', parameters: { type: 'object', properties: {} } },
+        },
+      ];
+      const history = [
+        { role: 'user', content: 'Weather in Lisbon?' },
+        { role: 'assistant', content: '', tool_calls: [toolCall] },
+        { role: 'tool', tool_call_id: 'call_1', content: 'Sunny' },
+      ];
+      const forwardHistory = async (
+        provider: string,
+        model: string,
+        extra: Record<string, unknown> = {},
+        customEndpoint?: ReturnType<typeof resolveForwardEndpoint>['customEndpoint'],
+      ) => {
+        mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+        await client.forward({
+          provider,
+          apiKey: 'bedrock-api-key-test',
+          model,
+          body: { messages: history, ...extra },
+          stream: false,
+          apiMode: 'chat_completions',
+          customEndpoint,
+        });
+        return {
+          url: mockFetch.mock.calls[0][0] as string,
+          sent: JSON.parse(mockFetch.mock.calls[0][1].body),
+        };
+      };
+
+      it.each(['global.openai.gpt-6.1-terra', 'us.openai.gpt-6.1-terra', 'us.openai.gpt-6-luna'])(
+        'sends null instead of an empty string to %s',
+        async (model) => {
+          const { url, sent } = await forwardHistory('bedrock', model, { tools });
+
+          expect(url).toBe(RUNTIME_CHAT_URL);
+          expect(sent.messages[1].content).toBeNull();
+          expect(sent.messages[1].tool_calls).toEqual([toolCall]);
+          expect(sent.reasoning_effort).toBe('none');
+        },
+      );
+
+      it('does the same on a stored-region connection', async () => {
+        const model = 'global.openai.gpt-6.1-terra';
+        const { customEndpoint } = resolveForwardEndpoint({
+          provider: 'bedrock',
+          authType: 'api_key',
+          model,
+          providerRegion: 'us-east-1',
+          apiMode: 'chat_completions',
+        });
+
+        const { url, sent } = await forwardHistory('bedrock', model, { tools }, customEndpoint);
+
+        expect(url).toBe(RUNTIME_CHAT_URL);
+        expect(sent.messages[1].content).toBeNull();
+      });
+
+      it('does the same for astra when the request carries no tools', async () => {
+        const { url, sent } = await forwardHistory('bedrock', 'us.openai.gpt-6-astra');
+
+        expect(url).toBe(RUNTIME_CHAT_URL);
+        expect(sent.messages[1].content).toBeNull();
+      });
+
+      it('keeps null from an Anthropic Messages request', async () => {
+        mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+        const messagesBody = {
+          max_tokens: 1024,
+          messages: [
+            { role: 'user', content: 'Weather in Lisbon?' },
+            {
+              role: 'assistant',
+              content: [{ type: 'tool_use', id: 'call_1', name: 'get_weather', input: {} }],
+            },
+            {
+              role: 'user',
+              content: [{ type: 'tool_result', tool_use_id: 'call_1', content: 'Sunny' }],
+            },
+          ],
+          tools: [{ name: 'get_weather', input_schema: { type: 'object', properties: {} } }],
+        };
+
+        await client.forward({
+          provider: 'bedrock',
+          apiKey: 'bedrock-api-key-test',
+          model: 'us.openai.gpt-6-luna',
+          body: messagesBody,
+          resolveChatBody: async () => messagesToChatCompletionsRequest(messagesBody),
+          stream: false,
+          apiMode: 'messages',
+        });
+
+        const sent = JSON.parse(mockFetch.mock.calls[0][1].body);
+        const assistant = sent.messages.find((m: { role: string }) => m.role === 'assistant');
+        expect(mockFetch.mock.calls[0][0]).toBe(RUNTIME_CHAT_URL);
+        expect(assistant.content).toBeNull();
+        expect(assistant.tool_calls).toHaveLength(1);
+      });
+
+      it('keeps the empty string for Runtime models outside the GPT family', async () => {
+        const { url, sent } = await forwardHistory('bedrock', 'global.moonshotai.kimi-k3', {
+          tools,
+        });
+
+        expect(url).toBe(RUNTIME_CHAT_URL);
+        expect(sent.messages[1].content).toBe('');
+      });
+
+      it('keeps the empty string on Bedrock Mantle', async () => {
+        const { url, sent } = await forwardHistory('bedrock', 'mistral.ministral-3-8b-instruct');
+
+        expect(url).toBe('https://bedrock-mantle.us-east-1.api.aws/v1/chat/completions');
+        expect(sent.messages[1].content).toBe('');
+      });
+
+      it('keeps the empty string for other OpenAI-compatible providers', async () => {
+        const { sent } = await forwardHistory('openrouter', 'openai/gpt-6.1-terra', { tools });
+
+        expect(sent.messages[1].content).toBe('');
       });
     });
 
