@@ -268,12 +268,13 @@ function stripModelPrefix(model: string, endpointKey: string): string {
   if (endpointKey === 'commandcode' || endpointKey === 'commandcode-anthropic') {
     return model.startsWith('commandcode/') ? model.slice('commandcode/'.length) : model;
   }
-  // Custom providers, Fireworks, Groq, Hugging Face, Kilo, Nous, NVIDIA NIM, Ollama, Pioneer, and ClinePass: model IDs from these APIs contain
+  // Custom providers, Atlas Cloud, Fireworks, Groq, Hugging Face, Kilo, Nous, NVIDIA NIM, Ollama, Pioneer, and ClinePass: model IDs from these APIs contain
   // legitimate slash segments (e.g. "accounts/fireworks/models/deepseek-v3p1",
-  // "MiniMaxAI/MiniMax-2.7", "meta-llama/llama-guard-4-12b", "anthropic/claude-sonnet-4.5",
+  // "MiniMaxAI/MiniMax-2.7", "deepseek-ai/deepseek-v4-pro", "meta-llama/llama-guard-4-12b", "anthropic/claude-sonnet-4.5",
   // "cline-pass/deepseek-v4-flash"). Stripping would mangle the name the upstream API expects.
   if (
     endpointKey === 'custom' ||
+    endpointKey === 'atlascloud' ||
     endpointKey === 'fireworks' ||
     endpointKey === 'groq' ||
     endpointKey === 'huggingface' ||

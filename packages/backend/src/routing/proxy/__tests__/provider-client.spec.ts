@@ -4059,6 +4059,21 @@ describe('ProviderClient', () => {
       expect(sentBody.model).toBe('meta-llama/llama-guard-4-12b');
     });
 
+    it('preserves Atlas Cloud namespaced model ids', async () => {
+      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+
+      await client.forward({
+        provider: 'atlascloud',
+        apiKey: 'test-key',
+        model: 'deepseek-ai/deepseek-v4-pro',
+        body,
+        stream: false,
+      });
+
+      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
+      expect(sentBody.model).toBe('deepseek-ai/deepseek-v4-pro');
+    });
+
     it('preserves NVIDIA NIM slash-prefixed model names', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
 
