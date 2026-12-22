@@ -1,11 +1,12 @@
 import { createSignal, For, Show, type JSX } from 'solid-js';
-import type { MessageRow, MessageColumnKey } from './message-table-types.js';
+import type { MessageRow, MessageColumnId } from './message-table-types.js';
+import { tagNameOfColumn } from '../services/list-view-model.js';
 import MessageDetails from './MessageDetails.jsx';
 import { columnHeader, renderCell } from './message-table-cells.jsx';
 
 export interface MessageTableProps {
   items: MessageRow[];
-  columns: MessageColumnKey[];
+  columns: MessageColumnId[];
   agentName?: string;
   customProviderName: (model: string) => string | undefined;
   agentPlatformLookup?: (
@@ -22,6 +23,13 @@ export interface MessageTableProps {
   onRowSelect?: (id: string) => void;
   /** The currently selected row ID (for focus highlight in drawer mode). */
   selectedRowId?: string | null;
+  /** Renders the whole `<th>` of a column, for a list whose columns can be arranged. */
+  headerCell?: (column: MessageColumnId) => JSX.Element;
+}
+
+/** The tag names that have their own column, so the Tags cell leaves them out. */
+function tagColumnNames(columns: MessageColumnId[]): string[] {
+  return columns.flatMap((column) => tagNameOfColumn(column) ?? []);
 }
 
 function ChevronIcon(): JSX.Element {
@@ -45,7 +53,7 @@ function ChevronIcon(): JSX.Element {
 
 function ExpandableRow(props: {
   item: MessageRow;
-  columns: MessageColumnKey[];
+  columns: MessageColumnId[];
   tableProps: MessageTableProps;
   rowId?: string;
 }): JSX.Element {
@@ -57,6 +65,9 @@ function ExpandableRow(props: {
     agentPlatformLookup: props.tableProps.agentPlatformLookup,
     onFallbackErrorClick: props.tableProps.onFallbackErrorClick,
     onTriggerClick: props.tableProps.onTriggerClick,
+    get tagColumnNames() {
+      return tagColumnNames(props.columns);
+    },
   };
 
   const useDrawer = () => !!props.tableProps.onRowSelect;
@@ -112,7 +123,7 @@ function ExpandableRow(props: {
 
 function PlainRow(props: {
   item: MessageRow;
-  columns: MessageColumnKey[];
+  columns: MessageColumnId[];
   tableProps: MessageTableProps;
   rowId?: string;
 }): JSX.Element {
@@ -122,6 +133,9 @@ function PlainRow(props: {
     agentPlatformLookup: props.tableProps.agentPlatformLookup,
     onFallbackErrorClick: props.tableProps.onFallbackErrorClick,
     onTriggerClick: props.tableProps.onTriggerClick,
+    get tagColumnNames() {
+      return tagColumnNames(props.columns);
+    },
   };
   return (
     <tr id={props.rowId}>
@@ -136,7 +150,13 @@ export default function MessageTable(props: MessageTableProps): JSX.Element {
       <thead>
         <tr>
           <For each={props.columns}>
-            {(col) => <th data-col={col}>{columnHeader(col, props.showHeaderTooltips)}</th>}
+            {(col) =>
+              props.headerCell ? (
+                props.headerCell(col)
+              ) : (
+                <th data-col={col}>{columnHeader(col, props.showHeaderTooltips)}</th>
+              )
+            }
           </For>
           <Show when={props.expandable}>
             <th class="msg-detail__chevron-th" />

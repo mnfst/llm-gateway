@@ -16,6 +16,8 @@ interface MultiSelectProps {
   /** Trigger text when nothing is selected (the "All …" reading). */
   placeholder: string;
   label?: string;
+  /** What the options are values of ("team"): the trigger then reads "team: growth". */
+  prefix?: string;
 }
 
 /**
@@ -35,13 +37,16 @@ const MultiSelect: Component<MultiSelectProps> = (props) => {
     );
   };
 
-  const triggerLabel = () => {
-    if (props.values.length === 0) return props.placeholder;
+  const selectionLabel = () => {
     if (props.values.length === 1) {
       const opt = props.options.find((o) => o.value === props.values[0]);
       return opt?.label ?? props.placeholder;
     }
     return `${props.values.length} selected`;
+  };
+  const triggerLabel = () => {
+    if (props.values.length === 0) return props.placeholder;
+    return props.prefix ? `${props.prefix}: ${selectionLabel()}` : selectionLabel();
   };
 
   const handleClickOutside = (e: MouseEvent) => {

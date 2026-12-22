@@ -1,4 +1,15 @@
-import { createResource, createSignal, createEffect, Show, For, type Component } from 'solid-js';
+import {
+  createResource,
+  createSignal,
+  createEffect,
+  createMemo,
+  Show,
+  For,
+  Switch,
+  Match,
+  type Component,
+  type JSX,
+} from 'solid-js';
 import { A, useNavigate, useSearchParams } from '@solidjs/router';
 import { Title, Meta } from '@solidjs/meta';
 import ErrorState from '../components/ErrorState.jsx';
@@ -7,12 +18,30 @@ import AddAgentModal from '../components/AddAgentModal.jsx';
 import DuplicateAgentModal from '../components/DuplicateAgentModal.jsx';
 import BulkTagsModal, { type BulkTagsMode } from '../components/BulkTagsModal.jsx';
 import { TagChips } from '../components/TagChip.jsx';
+import { ColumnFilters, ColumnHeader, ColumnsMenu } from '../components/ListViewControls.jsx';
+import { createListView } from '../services/list-view.js';
+import {
+  keyFilterValues,
+  keyMatchesFilters,
+  platformLabel,
+  restTags,
+  tagNameOfColumn,
+  PLATFORM_COLUMN_ID,
+  TAGS_COLUMN_ID,
+  type ListColumns,
+} from '../services/list-view-model.js';
+import {
+  clearTagFiltersPatch,
+  readTagFilterState,
+  tagFilterSearchPatch,
+  tagPagePath,
+} from '../services/tag-filters.js';
 import { getAgents, deleteAgent } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
 import { formatCost, formatNumber, formatTime } from '../services/formatters.js';
 import Sparkline from '../components/Sparkline.jsx';
 import { agentPing, analyticsPing } from '../services/sse.js';
-import { type Tags } from 'manifest-shared';
+import { type TagFilters, type Tags } from 'manifest-shared';
 import { keyIcon } from '../services/key-icon.js';
 import '../styles/tags.css';
 
@@ -68,6 +97,20 @@ const DeleteIcon: Component = () => (
   </svg>
 );
 
+/** The built-in columns of the Keys list; tag and platform columns join them per account. */
+const KEY_COLUMNS: ListColumns = {
+  base: ['key', TAGS_COLUMN_ID, 'requests', 'tokens', 'cost', 'last_active'],
+  labels: {
+    key: 'Key',
+    [TAGS_COLUMN_ID]: 'Tags',
+    requests: 'Requests',
+    tokens: 'Tokens',
+    cost: 'Cost',
+    last_active: 'Last active',
+  },
+  locked: ['key'],
+};
+
 type HarnessView = 'grid' | 'table';
 const VIEW_STORAGE_KEY = 'manifest_harness_view';
 
@@ -111,12 +154,69 @@ const Workspace: Component = () => {
   });
   const [duplicateSource, setDuplicateSource] = createSignal<string | null>(null);
 
+  const allAgents = (): Agent[] => (data.state === 'ready' ? (data()?.agents ?? []) : []);
+  // The columns of the table, saved for the account: tag names can be columns.
+  const listView = createListView({ list: 'keys', columns: KEY_COLUMNS, keys: allAgents });
+  // The filters live in the URL as `tag.<name>=<value>`, like on the Requests log.
+  const tagFilters = (): TagFilters => readTagFilterState({ ...searchParams }).tagFilters;
+  const setTagFilters = (next: TagFilters) =>
+    setSearchParams(tagFilterSearchPatch(tagFilters(), next), { replace: true });
+  const clearTagFilters = () =>
+    setSearchParams(clearTagFiltersPatch({ ...searchParams }), { replace: true });
+  const hasFilters = () => Object.keys(tagFilters()).length > 0;
+  const agents = createMemo(() =>
+    allAgents().filter((agent) => keyMatchesFilters(agent, tagFilters())),
+  );
+
+  const keyCell = (agent: Agent): JSX.Element => (
+    <A href={`/keys/${encodeURIComponent(agent.agent_name)}`} class="workspace-table__name">
+      <Show when={keyIcon(agent.agent_platform, agent.agent_category)}>
+        <img
+          src={keyIcon(agent.agent_platform, agent.agent_category)}
+          alt=""
+          width="16"
+          height="16"
+          class="platform-icon workspace-table__icon"
+        />
+      </Show>
+      {agent.display_name ?? agent.agent_name}
+    </A>
+  );
+  /** The value a key carries for a tag column, linked to the tag's page. */
+  const tagValueCell = (agent: Agent, name: string): JSX.Element => (
+    <Show when={agent.tags?.[name]} fallback={'\u2014'}>
+      {(value) => (
+        <A href={tagPagePath(name, value())} class="list-view-tag-value">
+          {value()}
+        </A>
+      )}
+    </Show>
+  );
+  const cell = (agent: Agent, id: string): JSX.Element => (
+    <Switch fallback={tagValueCell(agent, tagNameOfColumn(id) ?? '')}>
+      <Match when={id === 'key'}>{keyCell(agent)}</Match>
+      <Match when={id === TAGS_COLUMN_ID}>
+        <TagChips tags={restTags(agent.tags, listView.view())} max={3} />
+      </Match>
+      <Match when={id === PLATFORM_COLUMN_ID}>
+        {agent.agent_platform ? platformLabel(agent.agent_platform) : '\u2014'}
+      </Match>
+      <Match when={id === 'requests'}>{formatNumber(agent.message_count)}</Match>
+      <Match when={id === 'tokens'}>{formatNumber(agent.total_tokens)}</Match>
+      <Match when={id === 'cost'}>{formatCost(agent.total_cost) ?? '\u2014'}</Match>
+      <Match when={id === 'last_active'}>
+        {agent.last_active ? formatTime(agent.last_active) : '\u2014'}
+      </Match>
+    </Switch>
+  );
+
   // Selected keys, by name, for the bulk tag actions. A key that left the
   // list (deleted, renamed) drops out of the selection on the next load.
   const [selected, setSelected] = createSignal<string[]>([]);
   const [bulkMode, setBulkMode] = createSignal<BulkTagsMode | null>(null);
-  const agentNames = () =>
-    (data.state === 'ready' ? (data()?.agents ?? []) : []).map((a) => a.agent_name);
+  const agentNames = () => allAgents().map((a) => a.agent_name);
+  // "Select all" covers the keys the filters leave in the list.
+  const visibleNames = () => agents().map((a) => a.agent_name);
   // Only a finished load prunes the selection: a reload in flight keeps it.
   createEffect(() => {
     if (data.state !== 'ready') return;
@@ -144,8 +244,9 @@ const Workspace: Component = () => {
     e.preventDefault();
     toggleSelected(name);
   };
-  const allSelected = () => agentNames().length > 0 && selected().length === agentNames().length;
-  const toggleAll = () => setSelected(allSelected() ? [] : agentNames());
+  const allSelected = () =>
+    visibleNames().length > 0 && visibleNames().every((name) => selected().includes(name));
+  const toggleAll = () => setSelected(allSelected() ? [] : visibleNames());
   const finishBulk = async () => {
     setBulkMode(null);
     setSelected([]);
@@ -267,7 +368,7 @@ const Workspace: Component = () => {
       </div>
 
       <Show
-        when={!data.loading}
+        when={!data.loading && listView.ready()}
         fallback={
           <Show
             when={view() === 'grid'}
@@ -344,6 +445,26 @@ const Workspace: Component = () => {
         }
       >
         <Show when={!data.error} fallback={<ErrorState error={data.error} onRetry={refetch} />}>
+          <Show when={allAgents().length > 0}>
+            <div class="list-view-toolbar">
+              <ColumnFilters
+                listView={listView}
+                filters={tagFilters()}
+                onChange={setTagFilters}
+                values={(name) => keyFilterValues(allAgents(), name)}
+              />
+              <Show when={hasFilters()}>
+                <button type="button" class="btn btn--ghost btn--sm" onClick={clearTagFilters}>
+                  Clear filters
+                </button>
+              </Show>
+              <Show when={view() === 'table'}>
+                <div class="list-view-toolbar__end">
+                  <ColumnsMenu listView={listView} />
+                </div>
+              </Show>
+            </div>
+          </Show>
           <Show when={selected().length > 0}>
             <div class="workspace-selection" role="toolbar" aria-label="Selected keys">
               <span class="workspace-selection__count">
@@ -403,17 +524,21 @@ const Workspace: Component = () => {
                             onChange={toggleAll}
                           />
                         </th>
-                        <th>Key</th>
-                        <th>Tags</th>
-                        <th>Requests</th>
-                        <th>Tokens</th>
-                        <th>Cost</th>
-                        <th>Last active</th>
+                        <For each={listView.view()}>
+                          {(column) => <ColumnHeader listView={listView} column={column} />}
+                        </For>
                         <th aria-label="Actions" />
                       </tr>
                     </thead>
                     <tbody>
-                      <For each={data()!.agents}>
+                      <Show when={agents().length === 0}>
+                        <tr>
+                          <td colspan={listView.view().length + 2} class="list-view-empty">
+                            No key matches these filters.
+                          </td>
+                        </tr>
+                      </Show>
+                      <For each={agents()}>
                         {(agent) => (
                           <tr>
                             <td class="workspace-table__select">
@@ -427,30 +552,17 @@ const Workspace: Component = () => {
                                 />
                               </label>
                             </td>
-                            <td>
-                              <A
-                                href={`/keys/${encodeURIComponent(agent.agent_name)}`}
-                                class="workspace-table__name"
-                              >
-                                <Show when={keyIcon(agent.agent_platform, agent.agent_category)}>
-                                  <img
-                                    src={keyIcon(agent.agent_platform, agent.agent_category)}
-                                    alt=""
-                                    width="16"
-                                    height="16"
-                                    class="platform-icon workspace-table__icon"
-                                  />
-                                </Show>
-                                {agent.display_name ?? agent.agent_name}
-                              </A>
-                            </td>
-                            <td class="workspace-table__tags">
-                              <TagChips tags={agent.tags} max={3} />
-                            </td>
-                            <td>{formatNumber(agent.message_count)}</td>
-                            <td>{formatNumber(agent.total_tokens)}</td>
-                            <td>{formatCost(agent.total_cost) ?? '—'}</td>
-                            <td>{agent.last_active ? formatTime(agent.last_active) : '—'}</td>
+                            <For each={listView.view()}>
+                              {(column) => (
+                                <td
+                                  classList={{
+                                    'workspace-table__tags': column.id === TAGS_COLUMN_ID,
+                                  }}
+                                >
+                                  {cell(agent, column.id)}
+                                </td>
+                              )}
+                            </For>
                             <td class="workspace-table__actions">
                               <ActionMenu
                                 ariaLabel={`Actions for ${agent.agent_name}`}
@@ -466,7 +578,10 @@ const Workspace: Component = () => {
               }
             >
               <div class="agents-grid">
-                <For each={data()!.agents}>
+                <Show when={agents().length === 0}>
+                  <div class="list-view-empty">No key matches these filters.</div>
+                </Show>
+                <For each={agents()}>
                   {(agent) => (
                     <div class="agent-card-wrap">
                       <label class="workspace-select-hit agent-card__select">

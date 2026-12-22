@@ -96,14 +96,14 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (337 BEM blocks, 1786 classes)
+## Blocks (343 BEM blocks, 1802 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
 account-modal (agents.css): account-modal account-modal--standalone account-modal__inner account-modal__inner--upgrade
 account-security-error (agents.css): account-security-error
 account-security-footer (agents.css): account-security-footer
-action-menu (action-menu.css): action-menu action-menu--open action-menu__dropdown action-menu__item action-menu__item--danger action-menu__trigger
+action-menu (action-menu.css, list-view.css): action-menu action-menu--open action-menu__dropdown action-menu__item action-menu__item--danger action-menu__trigger
 active (controls.css, theme.css): active
 add-agent-advanced (modals.css): add-agent-advanced add-agent-advanced__caret add-agent-advanced__caret--open add-agent-advanced__toggle
 add-agent-legal (modals.css): add-agent-legal
@@ -249,6 +249,12 @@ limit-type-icons (limits.css): limit-type-icons
 limit-warn-tag (limits.css): limit-warn-tag
 limits-provider-hint (limits.css): limits-provider-hint
 limits-warning-banner (limits.css): limits-warning-banner
+list-view-columns (list-view.css): list-view-columns list-view-columns__dropdown list-view-columns__label list-view-columns__option list-view-columns__reset
+list-view-empty (list-view.css): list-view-empty
+list-view-menu (list-view.css): list-view-menu
+list-view-tag-value (list-view.css): list-view-tag-value
+list-view-th (list-view.css): list-view-th list-view-th--drop list-view-th__chevron list-view-th__input list-view-th__trigger list-view-th__trigger--open
+list-view-toolbar (list-view.css): list-view-toolbar list-view-toolbar__end
 main-content (layout.css, theme.css): main-content main-content--full
 masked-key (notifications.css): masked-key masked-key__edit masked-key__value
 mobile-nav-backdrop (theme.css): mobile-nav-backdrop
@@ -542,12 +548,13 @@ workspace-table (agents.css, tags.css): workspace-table__actions workspace-table
 .welcome__route-test-heading { align-items: flex-start }  at welcome.css:873 loses to welcome.css:903
 .welcome__route-test-heading { gap: 14px }  at welcome.css:875 loses to welcome.css:904
 
-## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (24)
+## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (25)
 agent-chart-tooltip.css ← components/ChartHoverTooltip.tsx
 analytics-overview.css ← components/AutofixKpiCards.tsx, pages/GlobalOverview.tsx, pages/TagPage.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
 connection-detail.css ← pages/providers/ConnectionDetail.tsx
 discovery.css ← pages/Discovery.tsx
 filter-select.css ← components/FilterSelect.tsx
+list-view.css ← components/ListViewControls.tsx
 model-deprecation.css ← components/ModelDeprecationTag.tsx
 model-filter.css ← components/ModelPricesFilterBar.tsx, pages/MessageLog.tsx
 notifications-bell.css ← components/NotificationBell.tsx

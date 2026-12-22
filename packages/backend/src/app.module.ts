@@ -40,6 +40,7 @@ import { mcpAvailability } from './auth/mcp-availability';
 import { isSelfHosted } from './common/utils/detect-self-hosted';
 import { DebugSentryController } from './sentry/debug-sentry.controller';
 import { TagsModule } from './tags/tags.module';
+import { ListViewsModule } from './list-views/list-views.module';
 
 const frontendPath = resolveFrontendDir();
 const ONE_YEAR_S = 365 * 24 * 60 * 60;
@@ -107,6 +108,7 @@ const mcpImports = mcpAvailability().enabled ? [McpModule] : [];
     HealthModule,
     AnalyticsModule,
     TagsModule,
+    ListViewsModule,
     OtlpModule,
     ModelPricesModule,
     NotificationsModule,

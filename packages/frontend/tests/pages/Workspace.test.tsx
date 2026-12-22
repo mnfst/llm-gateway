@@ -41,6 +41,17 @@ vi.mock('../../src/services/api.js', () => ({
   getGlobalProviders: (...args: unknown[]) => mockGetGlobalProviders(...args),
 }));
 
+// The saved columns of the list. Null: the account kept the default ones.
+const mockGetListView = vi.fn();
+const mockSaveListView = vi.fn();
+const mockResetListView = vi.fn();
+vi.mock('../../src/services/api/list-views.js', () => ({
+  // An unset mock answers null, like an account that kept the default columns.
+  getListView: (...args: unknown[]) => mockGetListView(...args) ?? Promise.resolve(null),
+  saveListView: (...args: unknown[]) => mockSaveListView(...args) ?? Promise.resolve(),
+  resetListView: (...args: unknown[]) => mockResetListView(...args) ?? Promise.resolve(),
+}));
+
 // AddAgentModal checks workspace Autofix consent before creating an agent with
 // Autofix on (the default). Unmocked it rejects, which fails closed into the
 // consent dialog and stops the create these tests assert on.
@@ -898,8 +909,9 @@ describe('Workspace — view toggle', () => {
       ],
     });
     const { container } = render(() => <Workspace />);
+    // The key's link, not just a row: the loading skeleton has rows too.
     await waitFor(() =>
-      expect(container.querySelector('table.data-table tbody tr')).not.toBeNull(),
+      expect(container.querySelector('table.data-table .workspace-table__name')).not.toBeNull(),
     );
     const cells = Array.from(
       container.querySelectorAll('table.data-table tbody tr td'),
@@ -934,5 +946,124 @@ describe('Workspace — view toggle', () => {
     fireEvent.click(trigger);
     fireEvent.click(screen.getByText('Delete'));
     await waitFor(() => expect(container.textContent).toContain('Delete demo-agent'));
+  });
+});
+
+describe('Workspace — columns and filters', () => {
+  const KEYS = [
+    {
+      agent_name: 'writer',
+      agent_platform: 'openclaw',
+      tags: { team: 'content', user: 'seb', client: 'acme' },
+      message_count: 3,
+      total_tokens: 30,
+      total_cost: 1,
+      last_active: '2026-01-01',
+      sparkline: [],
+    },
+    {
+      agent_name: 'judge',
+      agent_platform: 'hermes',
+      tags: { team: 'growth', user: 'bruno' },
+      message_count: 1,
+      total_tokens: 10,
+      total_cost: 2,
+      last_active: '2026-01-02',
+      sparkline: [],
+    },
+    {
+      agent_name: 'plain',
+      message_count: 0,
+      total_tokens: 0,
+      total_cost: 0,
+      last_active: null,
+      sparkline: [],
+    },
+  ];
+  const headings = (container: HTMLElement) =>
+    [...container.querySelectorAll('th[data-col]')].map((th) => th.textContent);
+  const rowTexts = (container: HTMLElement) =>
+    [...container.querySelectorAll('tbody tr')].map((tr) =>
+      [...tr.querySelectorAll('td')].map((td) => td.textContent),
+    );
+  const ready = (container: HTMLElement) =>
+    waitFor(() => expect(container.querySelector('th[data-col]')).not.toBeNull());
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    mockSearchParams = {};
+    mockGetListView.mockReset();
+    mockGetAgents.mockResolvedValue({ agents: KEYS });
+  });
+
+  it('gives a column to the platform and to the tag names several keys carry', async () => {
+    const { container } = render(() => <Workspace />);
+    await ready(container);
+    expect(headings(container)).toEqual([
+      'Key',
+      'Platform',
+      'team',
+      'user',
+      'Tags',
+      'Requests',
+      'Tokens',
+      'Cost',
+      'Last active',
+    ]);
+    const [writer, , plain] = rowTexts(container);
+    // After the selection cell: key, platform, team, user, then the tags left.
+    expect(writer!.slice(1, 6)).toEqual(['writer', 'OpenClaw', 'content', 'seb', 'client: acme']);
+    expect(plain!.slice(1, 6)).toEqual(['plain', '\u2014', '\u2014', '\u2014', '']);
+    expect(container.querySelector('a.list-view-tag-value')!.getAttribute('href')).toBe(
+      '/tags/team/content',
+    );
+  });
+
+  it('shows the saved columns under their headings and offers the Columns menu', async () => {
+    mockGetListView.mockResolvedValue([{ id: 'key' }, { id: 'tag:client', label: 'Customer' }]);
+    const { container } = render(() => <Workspace />);
+    await ready(container);
+    expect(mockGetListView).toHaveBeenCalledWith('keys');
+    expect(headings(container)).toEqual(['Key', 'Customer']);
+    expect(screen.getByRole('button', { name: /Columns/ })).toBeDefined();
+  });
+
+  it('keeps only the keys that pass the filters of the URL', async () => {
+    mockSearchParams = { 'tag.team': 'growth' };
+    const { container } = render(() => <Workspace />);
+    await ready(container);
+    expect(rowTexts(container).map((row) => row[1])).toEqual(['judge']);
+    // "Select all" covers the keys left in the list.
+    fireEvent.click(screen.getByLabelText('Select all keys'));
+    expect(screen.getByText('1 key selected')).toBeDefined();
+    fireEvent.click(screen.getByLabelText('Select all keys'));
+    expect(screen.queryByText('1 key selected')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(mockSetSearchParams).toHaveBeenCalledWith({ 'tag.team': undefined }, { replace: true });
+  });
+
+  it('says so when no key passes the filters, in the table and in the grid', async () => {
+    mockSearchParams = { platform: 'n8n' };
+    const table = render(() => <Workspace />);
+    await ready(table.container);
+    expect(screen.getByText('No key matches these filters.')).toBeDefined();
+    table.unmount();
+
+    localStorage.setItem('manifest_harness_view', 'grid');
+    const grid = render(() => <Workspace />);
+    await waitFor(() => expect(screen.getByText('No key matches these filters.')).toBeDefined());
+    // The grid has no columns to arrange.
+    expect(screen.queryByRole('button', { name: /Columns/ })).toBeNull();
+    expect(grid.container.querySelector('.agent-card')).toBeNull();
+  });
+
+  it('writes a picked filter value to the URL', async () => {
+    const { container } = render(() => <Workspace />);
+    await ready(container);
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by team' }));
+    fireEvent.click(screen.getByRole('option', { name: 'growth' }));
+    expect(mockSetSearchParams).toHaveBeenCalledWith({ 'tag.team': 'growth' }, { replace: true });
   });
 });

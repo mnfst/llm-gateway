@@ -159,6 +159,15 @@ vi.mock('../../src/services/api/providers.js', () => ({
   getProviders: (...args: unknown[]) => mockGetProviderConnections(...args),
 }));
 
+// The saved columns of the log. Null: the account kept the default ones.
+const mockGetListView = vi.fn();
+vi.mock('../../src/services/api/list-views.js', () => ({
+  // An unset mock answers null, like an account that kept the default columns.
+  getListView: (...args: unknown[]) => mockGetListView(...args) ?? Promise.resolve(null),
+  saveListView: vi.fn().mockResolvedValue(undefined),
+  resetListView: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('../../src/components/MultiSelect.jsx', () => ({
   default: (props: any) => (
     <select
@@ -339,6 +348,7 @@ const connectionMultiselect = (container: HTMLElement) =>
 describe('MessageLog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetListView.mockReset();
     localStorage.clear();
     mockAgentName = 'test-agent';
     mockSearchParams = {};
@@ -2452,7 +2462,7 @@ describe('MessageLog', () => {
       await vi.waitFor(() => expect(screen.getByText('project: mobile-app')).toBeDefined());
     });
 
-    it("offers the keys' platforms in the tag filter and sends a platform filter", async () => {
+    it("offers the keys' platforms in the Platform column filter and sends a platform filter", async () => {
       mockAgentName = '';
       mockGetAgents.mockResolvedValue({
         agents: [
@@ -2470,25 +2480,67 @@ describe('MessageLog', () => {
           expect.objectContaining({ platform: 'openclaw' }),
         ),
       );
-      fireEvent.click(
-        await vi.waitFor(() => screen.getByRole('button', { name: /Filter by tags/ })),
-      );
-      await vi.waitFor(() =>
-        expect(screen.getByRole('option', { name: 'Hermes Agent' })).toBeDefined(),
-      );
-      const values = screen
-        .getByRole('listbox', { name: 'Platform values' })
-        .querySelectorAll('.tag-filter__value-text');
-      expect([...values].map((v) => v.textContent)).toEqual([
+      // The keys have a platform, so the log shows a Platform column, and the
+      // column brings its own filter: the Tags filter no longer lists it.
+      const select = (await vi.waitFor(() =>
+        screen.getByRole('combobox', { name: 'Filter by Platform' }),
+      )) as HTMLSelectElement;
+      expect([...select.options].map((option) => option.textContent)).toEqual([
         'Any Platform',
         'OpenClaw',
         'Hermes Agent',
       ]);
-      fireEvent.click(screen.getByRole('option', { name: 'Hermes Agent' }));
+      fireEvent.change(select, { target: { value: 'hermes' } });
+      expect(mockSetSearchParams).toHaveBeenCalledWith({ platform: 'hermes' }, { replace: true });
+    });
+
+    it('gives each tag column its own filter and leaves the other names to the Tags filter', async () => {
+      mockAgentName = '';
+      mockGetListView.mockResolvedValue([
+        { id: 'status' },
+        { id: 'tag:team', label: 'Team' },
+        { id: 'tags' },
+      ]);
+      mockGetAgents.mockResolvedValue({ agents: [{ agent_name: 'agent-alpha' }] });
+      mockGetMessageFilterOptions.mockResolvedValue({
+        tags: [
+          { name: 'team', values: ['growth', 'content'] },
+          { name: 'project', values: ['website'] },
+        ],
+      });
+      mockSearchParams = { 'tag.project': 'website' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      const { container } = render(() => <MessageLog />);
+
+      const select = (await vi.waitFor(() =>
+        screen.getByRole('combobox', { name: 'Filter by Team' }),
+      )) as HTMLSelectElement;
+      await vi.waitFor(() =>
+        expect([...select.options].map((option) => option.textContent)).toEqual([
+          'Any Team',
+          'growth',
+          'content',
+        ]),
+      );
+      // The arranged columns head the table, under their headings.
+      expect([...container.querySelectorAll('th[data-col]')].map((th) => th.textContent)).toEqual([
+        'Status',
+        'Team',
+        'Tags',
+      ]);
+      // A column filter keeps the filter the Tags filter holds...
+      fireEvent.change(select, { target: { value: 'growth' } });
       expect(mockSetSearchParams).toHaveBeenCalledWith(
-        { platform: ['openclaw', 'hermes'] },
+        { 'tag.project': 'website', 'tag.team': 'growth' },
         { replace: true },
       );
+      // ...and the Tags filter, which no longer lists "team", keeps the column's.
+      mockSetSearchParams.mockClear();
+      mockSearchParams = { 'tag.project': 'website', 'tag.team': 'growth' };
+      fireEvent.click(screen.getByRole('button', { name: /Filter by tags/ }));
+      expect(screen.queryByRole('option', { name: 'team' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+      expect(mockSetSearchParams).toHaveBeenCalled();
     });
 
     it.each([
