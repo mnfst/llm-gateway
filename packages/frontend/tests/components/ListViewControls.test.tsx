@@ -5,13 +5,16 @@ import type { TagFilters } from 'manifest-shared';
 import { ColumnFilters, ColumnHeader, ColumnsMenu } from '../../src/components/ListViewControls';
 import type { ListView } from '../../src/services/list-view';
 import type { ViewColumn } from '../../src/services/api/list-views';
-import { columnChoices, defaultColumnLabel } from '../../src/services/list-view-model';
+import { defaultColumnLabel } from '../../src/services/list-view-model';
 
 const LIST = {
   base: ['key', 'tags', 'cost'],
   labels: { key: 'Key', tags: 'Tags', cost: 'Cost' },
   locked: ['key'],
+  defaultHidden: ['tags'],
 };
+/** The columns the fake list can show and does not. */
+const HIDDEN = ['tags', 'platform', 'tag:user'];
 
 function fakeListView(initial: ViewColumn[], customized = false, editable = true) {
   const [view, setView] = createSignal(initial);
@@ -25,7 +28,13 @@ function fakeListView(initial: ViewColumn[], customized = false, editable = true
   };
   const listView: ListView = {
     view,
-    choices: () => columnChoices(view(), LIST, ['team', 'user'], true),
+    choices: () =>
+      [...view().map((column) => column.id), ...HIDDEN].map((id, index) => ({
+        id,
+        label: view()[index]?.label ?? defaultColumnLabel(id, LIST),
+        visible: index < view().length,
+        locked: LIST.locked.includes(id),
+      })),
     ready: () => true,
     editable: () => editable,
     customized: () => customized,

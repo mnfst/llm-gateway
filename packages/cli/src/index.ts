@@ -8,6 +8,7 @@ import * as auth from './commands/auth';
 import * as agent from './commands/agent';
 import * as provider from './commands/provider';
 import * as tags from './commands/tags';
+import * as view from './commands/view';
 import * as customProvider from './commands/custom-provider';
 import * as routing from './commands/routing';
 import * as runCommand from './commands/run';
@@ -49,6 +50,13 @@ export const COMMANDS: Record<string, Handler> = {
   'agent rotate-key': agent.agentRotateKey,
 
   'tags list': tags.tagsList,
+
+  'view show': view.viewShow,
+  'view hide': view.viewHide,
+  'view unhide': view.viewUnhide,
+  'view rename': view.viewRename,
+  'view move': view.viewMove,
+  'view reset': view.viewReset,
 
   'provider list': provider.providerList,
   'provider catalog': provider.providerCatalog,
@@ -120,6 +128,15 @@ Agents
 
 Tags
   mnfst tags list                                    (every tag name of the workspace, its values, how many keys carry each)
+
+Dashboard list columns
+  mnfst view show <keys|requests>                      (the columns a list shows, in order, and the hidden ones; every tag name is a column)
+  mnfst view hide <list> <column> | mnfst view unhide <list> <column>
+    (<column> is an id from view show, such as tag:team or cost, a tag name, or a heading;
+     hiding a tag column leaves the tag on its keys)
+  mnfst view rename <list> <column> [<heading>]        (no heading restores the default one; the tag keeps its name)
+  mnfst view move <list> <column> --before <column> | --after <column> | --first | --last
+  mnfst view reset <list>                              (back to the default columns)
 
 Providers
   mnfst provider list [--agent <name>]                 (connections; --agent annotates enabled per agent)

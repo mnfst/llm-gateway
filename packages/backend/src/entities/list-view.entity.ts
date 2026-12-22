@@ -2,16 +2,14 @@ import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
 import { Tenant } from './tenant.entity';
 import { timestampDefault, timestampType } from '../common/utils/postgres-sql';
 
-/** One column of a saved list view: its id and, when renamed, its heading. */
-export interface ListViewColumn {
-  id: string;
-  label?: string;
-}
+import type { ListViewColumn } from 'manifest-shared';
 
 /**
- * The columns a tenant chose for one dashboard list (the Keys list, the
- * Requests log): which ones show, in which order, under which heading. A list
- * with no row shows its default columns. ListViewsService writes it.
+ * What a tenant arranged on one dashboard list (the Keys list, the Requests
+ * log): the order of its columns with their renamed headings, and the columns
+ * it hid. The view is worked out from this row and from the tags in use
+ * (`resolveListView` in manifest-shared); a list with no row was never
+ * arranged. ListViewsService writes it.
  */
 @Entity('list_views')
 export class ListView {
@@ -23,6 +21,10 @@ export class ListView {
 
   @Column('jsonb')
   columns!: ListViewColumn[];
+
+  /** Always written with the row; the table defaults it to `[]`. */
+  @Column('jsonb')
+  hidden!: string[];
 
   @Column(timestampType(), { default: timestampDefault() })
   updated_at!: string;

@@ -3,79 +3,55 @@ import { ListViewsController } from './list-views.controller';
 describe('ListViewsController', () => {
   const ctx = { tenantId: 't1', userId: 'u1' };
   const noTenant = { tenantId: null, userId: 'u1' };
+  const VIEW = { list: 'keys', customized: false, columns: [], hidden: [], saved: null };
 
   function setup() {
     const listViews = {
-      get: jest.fn().mockResolvedValue(null),
-      save: jest.fn().mockResolvedValue(undefined),
-      reset: jest.fn().mockResolvedValue(undefined),
+      get: jest.fn().mockResolvedValue(VIEW),
+      apply: jest.fn().mockResolvedValue(VIEW),
+      reset: jest.fn().mockResolvedValue(VIEW),
     };
     return { listViews, controller: new ListViewsController(listViews as never) };
   }
 
-  it('reads the saved columns of a list', async () => {
+  it('reads the view of a list, with or without a tenant', async () => {
     const { controller, listViews } = setup();
-    listViews.get.mockResolvedValueOnce([{ id: 'key' }]);
-    await expect(controller.getView(ctx, 'keys')).resolves.toEqual({
-      list: 'keys',
-      columns: [{ id: 'key' }],
-    });
+    await expect(controller.getView(ctx, 'keys')).resolves.toBe(VIEW);
     expect(listViews.get).toHaveBeenCalledWith('t1', 'keys');
+    await controller.getView(noTenant, 'requests');
+    expect(listViews.get).toHaveBeenLastCalledWith(null, 'requests');
   });
 
-  it('reads the default view without a tenant, and without a query', async () => {
-    const { controller, listViews } = setup();
-    await expect(controller.getView(noTenant, 'requests')).resolves.toEqual({
-      list: 'requests',
-      columns: null,
-    });
-    expect(listViews.get).not.toHaveBeenCalled();
-  });
-
-  it('answers 404 for a list that does not exist', async () => {
+  it('answers 404 for a list that does not exist', () => {
     const { controller } = setup();
-    await expect(controller.getView(ctx, 'models')).rejects.toMatchObject({ status: 404 });
-    await expect(controller.saveView(ctx, 'models', { columns: [] })).rejects.toMatchObject({
-      status: 404,
-    });
-    await expect(controller.resetView(ctx, 'models')).rejects.toMatchObject({ status: 404 });
+    const body = { action: 'hide' as const, column: 'team' };
+    expect(() => controller.getView(ctx, 'models')).toThrow('There is no list named "models".');
+    expect(() => controller.changeView(ctx, 'models', body)).toThrow(
+      expect.objectContaining({ status: 404 }),
+    );
+    expect(() => controller.resetView(ctx, 'models')).toThrow(
+      expect.objectContaining({ status: 404 }),
+    );
   });
 
-  it('saves the columns with their headings trimmed', async () => {
+  it('applies one change to the list', async () => {
     const { controller, listViews } = setup();
-    const body = { columns: [{ id: 'key' }, { id: 'tag:team', label: ' Team ' }] };
-    const saved = [{ id: 'key' }, { id: 'tag:team', label: 'Team' }];
-    await expect(controller.saveView(ctx, 'keys', body)).resolves.toEqual({
-      list: 'keys',
-      columns: saved,
-    });
-    expect(listViews.save).toHaveBeenCalledWith('t1', 'keys', saved);
+    const body = { action: 'move' as const, column: 'team', after: 'key' };
+    await expect(controller.changeView(ctx, 'keys', body)).resolves.toBe(VIEW);
+    expect(listViews.apply).toHaveBeenCalledWith('t1', 'keys', body);
   });
 
-  it('refuses invalid columns and saves nothing', async () => {
+  it('refuses a change before the account has a tenant', () => {
     const { controller, listViews } = setup();
-    await expect(
-      controller.saveView(ctx, 'keys', { columns: [{ id: 'key' }, { id: 'key' }] }),
-    ).rejects.toMatchObject({ status: 400, message: 'The column "key" is listed twice.' });
-    expect(listViews.save).not.toHaveBeenCalled();
+    expect(() => controller.changeView(noTenant, 'keys', { action: 'hide', column: 'x' })).toThrow(
+      expect.objectContaining({ status: 400, message: 'Create a key before arranging a list.' }),
+    );
+    expect(listViews.apply).not.toHaveBeenCalled();
   });
 
-  it('refuses to save a view before the account has a tenant', async () => {
+  it('resets a list', async () => {
     const { controller, listViews } = setup();
-    await expect(
-      controller.saveView(noTenant, 'keys', { columns: [{ id: 'key' }] }),
-    ).rejects.toMatchObject({ status: 400 });
-    expect(listViews.save).not.toHaveBeenCalled();
-  });
-
-  it('resets a list to its default columns', async () => {
-    const { controller, listViews } = setup();
-    await expect(controller.resetView(ctx, 'keys')).resolves.toEqual({
-      list: 'keys',
-      columns: null,
-    });
+    await expect(controller.resetView(ctx, 'keys')).resolves.toBe(VIEW);
     expect(listViews.reset).toHaveBeenCalledWith('t1', 'keys');
-    await controller.resetView(noTenant, 'keys');
-    expect(listViews.reset).toHaveBeenCalledTimes(1);
   });
 });

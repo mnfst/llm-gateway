@@ -8,5 +8,6 @@ import { ListViewsService } from './list-views.service';
   imports: [TypeOrmModule.forFeature([ListView])],
   controllers: [ListViewsController],
   providers: [ListViewsService],
+  exports: [ListViewsService],
 })
 export class ListViewsModule {}

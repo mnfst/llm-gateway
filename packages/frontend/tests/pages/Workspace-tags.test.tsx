@@ -105,27 +105,26 @@ describe('Workspace tags', () => {
     expect(navigate).toHaveBeenCalledWith('/tags/project/weflayr');
   });
 
-  it('links each table chip to its tag page', async () => {
+  it('links each tag value of the table to its tag page', async () => {
     localStorage.setItem('manifest_harness_view', 'table');
     const { container } = render(() => <Workspace />);
     await waitFor(() => expect(container.querySelectorAll('tbody tr')).toHaveLength(3));
-    const hrefs = Array.from(container.querySelectorAll('tbody a.tag-chip'), (a) =>
+    const hrefs = Array.from(container.querySelectorAll('tbody a.list-view-tag-value'), (a) =>
       a.getAttribute('href'),
     );
     expect(hrefs).toContain('/tags/client/Acme%20Corp');
   });
 
-  it('shows a Tags column after the name in the table', async () => {
+  it('gives each tag name its own column after the name, and no Tags column', async () => {
     localStorage.setItem('manifest_harness_view', 'table');
     const { container } = render(() => <Workspace />);
     await waitFor(() => expect(container.querySelectorAll('tbody tr')).toHaveLength(3));
     const headers = Array.from(container.querySelectorAll('thead th'), (th) => th.textContent);
-    expect(headers.slice(1, 3)).toEqual(['Key', 'Tags']);
-    const rows = container.querySelectorAll('tbody tr');
-    expect(chipTexts(rows[1]!.querySelectorAll('td')[2]!)).toEqual([
-      'client: Acme Corp',
-      'project: weflayr',
-    ]);
+    expect(headers.slice(1, 4)).toEqual(['Key', 'client', 'project']);
+    expect(headers).not.toContain('Tags');
+    const cells = container.querySelectorAll('tbody tr')[1]!.querySelectorAll('td');
+    expect([cells[2]!.textContent, cells[3]!.textContent]).toEqual(['Acme Corp', 'weflayr']);
+    expect(container.querySelector('tbody .tag-chip')).toBeNull();
   });
 
   it('selects rows, opens the bulk dialogs and clears the selection when done', async () => {

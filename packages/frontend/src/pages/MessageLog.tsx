@@ -22,15 +22,10 @@ import {
   type MessageColumnId,
   type MessageRow,
 } from '../components/message-table-types.js';
-import {
-  AutofixIcon,
-  FallbackIcon,
-  HEADER_LABELS,
-  TOOLTIP_TEXT,
-} from '../components/message-table-cells.jsx';
+import { AutofixIcon, FallbackIcon, TOOLTIP_TEXT } from '../components/message-table-cells.jsx';
 import { ColumnFilters, ColumnHeader, ColumnsMenu } from '../components/ListViewControls.jsx';
 import { createListView } from '../services/list-view.js';
-import { columnFilterName, splitFilters, type ListColumns } from '../services/list-view-model.js';
+import { columnFilterName, splitFilters } from '../services/list-view-model.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
 import {
   getAgents,
@@ -39,6 +34,7 @@ import {
   getMessages,
   getMessageFilterOptions,
   getRoutingStatus,
+  getTags,
 } from '../services/api.js';
 import { createCursorPagination } from '../services/cursor-pagination.js';
 import { usePlanRangeLock } from '../services/plan-range-lock.js';
@@ -91,17 +87,6 @@ interface MessageFilterOptionsData {
   /** Routing tiers the requests in range carry — the Tier filter's built-in options. */
   tiers?: string[];
 }
-
-/** The built-in columns of the Requests log; tag and platform columns join them per account. */
-const REQUEST_COLUMNS: ListColumns = (() => {
-  const at = DETAILED_COLUMNS.indexOf('model');
-  return {
-    base: [...DETAILED_COLUMNS.slice(0, at), 'agent', 'tags', ...DETAILED_COLUMNS.slice(at)],
-    // The log's own heading for the total, as on a key's Requests tab.
-    labels: { ...HEADER_LABELS, totalTokens: 'Total Tokens' },
-    locked: ['status'],
-  };
-})();
 
 interface AgentFilterOption {
   agent_name: string;
@@ -542,14 +527,19 @@ const MessageLog: Component = () => {
       },
     ),
   );
-  // The columns of the log, saved for the account: tag names can be columns.
-  // The keys decide the default ones; a tag only past requests carry can still
-  // be given a column from the Columns menu.
+  // The columns of the log: one per tag name, arranged for the account.
+  // The tag names the workspace remembers: a past request can carry one no key
+  // has any more. The CLI and the MCP tools work the view out from the same
+  // names, so all three show the same columns. Not asked on a key's own tab,
+  // whose columns are fixed.
+  const [tenantTags] = createResource(
+    () => !params.agentName,
+    () => getTags().catch(() => []),
+  );
   const listView = createListView({
     list: 'requests',
-    columns: REQUEST_COLUMNS,
     keys: () => agentListRaw() ?? [],
-    extraTagNames: () => (messageFilterOptions()?.tags ?? []).map((option) => option.name),
+    extraTagNames: () => (tenantTags() ?? []).map((tag) => tag.name),
   });
   const columns = (): MessageColumnId[] => {
     // A key's Requests tab shows one key, so no Key column; the tags stay, since

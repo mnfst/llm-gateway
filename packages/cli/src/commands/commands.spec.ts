@@ -3706,6 +3706,87 @@ describe('tags list', () => {
   });
 });
 
+describe('view', () => {
+  const VIEW = {
+    list: 'keys',
+    customized: true,
+    columns: [{ id: 'key', label: 'Key' }],
+    hidden: [{ id: 'tag:workflow', label: 'workflow' }],
+    saved: null,
+  };
+  const sent = (call: { body?: string }) => JSON.parse(String(call.body));
+
+  it('prints the columns of a list', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: VIEW }]);
+    expect(await run(io, ['view', 'show', 'keys'])).toBe(0);
+    expect(calls[0]).toMatchObject({ url: `${HOST}/api/v1/list-views/keys`, method: 'GET' });
+    expect(io.lastJson()).toEqual(VIEW);
+  });
+
+  it('hides and unhides a column', async () => {
+    const { io, calls } = authedIo([
+      { status: 200, body: VIEW },
+      { status: 200, body: VIEW },
+    ]);
+    expect(await run(io, ['view', 'hide', 'keys', 'workflow'])).toBe(0);
+    expect(calls[0]).toMatchObject({ url: `${HOST}/api/v1/list-views/keys`, method: 'PATCH' });
+    expect(sent(calls[0])).toEqual({ action: 'hide', column: 'workflow' });
+    expect(io.lastJson()).toEqual(VIEW);
+    expect(await run(io, ['view', 'unhide', 'requests', 'tag:workflow'])).toBe(0);
+    expect(calls[1].url).toBe(`${HOST}/api/v1/list-views/requests`);
+    expect(sent(calls[1])).toEqual({ action: 'show', column: 'tag:workflow' });
+  });
+
+  it('renames a column, and restores its heading without a label', async () => {
+    const { io, calls } = authedIo([
+      { status: 200, body: VIEW },
+      { status: 200, body: VIEW },
+    ]);
+    expect(await run(io, ['view', 'rename', 'keys', 'team', 'Squad'])).toBe(0);
+    expect(sent(calls[0])).toEqual({ action: 'rename', column: 'team', label: 'Squad' });
+    expect(await run(io, ['view', 'rename', 'keys', 'team'])).toBe(0);
+    expect(sent(calls[1])).toEqual({ action: 'rename', column: 'team', label: '' });
+  });
+
+  it.each([
+    [['--before', 'cost'], { before: 'cost' }],
+    [['--after', 'key'], { after: 'key' }],
+    [['--first'], { position: 'first' }],
+    [['--last'], { position: 'last' }],
+  ])('moves a column with %j', async (flags, where) => {
+    const { io, calls } = authedIo([{ status: 200, body: VIEW }]);
+    expect(await run(io, ['view', 'move', 'keys', 'team', ...flags])).toBe(0);
+    expect(sent(calls[0])).toEqual({ action: 'move', column: 'team', ...where });
+  });
+
+  it.each([[[]], [['--first', '--last']], [['--before', 'cost', '--last']]])(
+    'refuses a move with %j: one destination, no more, no less',
+    async (flags) => {
+      const { io, calls } = authedIo([]);
+      expect(await run(io, ['view', 'move', 'keys', 'team', ...flags])).toBe(1);
+      expect(io.lastJson()).toMatchObject({ error: 'invalid_flag' });
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it('resets a list', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: VIEW }]);
+    expect(await run(io, ['view', 'reset', 'requests'])).toBe(0);
+    expect(calls[0]).toMatchObject({ url: `${HOST}/api/v1/list-views/requests`, method: 'DELETE' });
+  });
+
+  it('refuses an unknown list, a missing list and a missing column before any call', async () => {
+    const { io, calls } = authedIo([]);
+    expect(await run(io, ['view', 'show', 'models'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'invalid_list' });
+    expect(await run(io, ['view', 'reset'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'missing_argument' });
+    expect(await run(io, ['view', 'hide', 'keys'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'missing_argument' });
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe('provider refresh', () => {
   const CONNECTIONS = {
     providers: [

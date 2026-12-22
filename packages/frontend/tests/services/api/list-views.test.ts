@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { getListView, resetListView, saveListView } from '../../../src/services/api/list-views.js';
+import {
+  changeListView,
+  getListView,
+  resetListView,
+} from '../../../src/services/api/list-views.js';
 
 vi.mock('../../../src/services/toast-store.js', () => ({
   toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
@@ -26,28 +30,29 @@ afterEach(() => {
 });
 
 describe('list views api', () => {
-  it('reads the saved columns of a list', async () => {
-    mockFetch.mockResolvedValue(json({ list: 'keys', columns: [{ id: 'key' }] }));
-    await expect(getListView('keys')).resolves.toEqual([{ id: 'key' }]);
+  it('reads what the account arranged on a list', async () => {
+    const saved = { columns: [{ id: 'key' }], hidden: ['tags'] };
+    mockFetch.mockResolvedValue(json({ list: 'keys', saved, columns: [], hidden: [] }));
+    await expect(getListView('keys')).resolves.toEqual(saved);
     expect(String(mockFetch.mock.calls[0]![0])).toContain('/api/v1/list-views/keys');
   });
 
-  it('reads null while the list shows its default columns', async () => {
-    mockFetch.mockResolvedValue(json({ list: 'requests', columns: null }));
+  it('reads null while nobody arranged the list', async () => {
+    mockFetch.mockResolvedValue(json({ list: 'requests', saved: null }));
     await expect(getListView('requests')).resolves.toBeNull();
   });
 
-  it('saves the columns of a list', async () => {
-    mockFetch.mockResolvedValue(json({ list: 'keys', columns: [{ id: 'key', label: 'Name' }] }));
-    await saveListView('keys', [{ id: 'key', label: 'Name' }]);
+  it('sends one change of the columns', async () => {
+    mockFetch.mockResolvedValue(json({ list: 'keys', saved: null }));
+    await changeListView('keys', { action: 'rename', column: 'key', label: 'Name' });
     const [url, init] = mockFetch.mock.calls[0]!;
     expect(String(url)).toContain('/api/v1/list-views/keys');
-    expect(init.method).toBe('PUT');
-    expect(JSON.parse(init.body)).toEqual({ columns: [{ id: 'key', label: 'Name' }] });
+    expect(init.method).toBe('PATCH');
+    expect(JSON.parse(init.body)).toEqual({ action: 'rename', column: 'key', label: 'Name' });
   });
 
-  it('resets a list to its default columns', async () => {
-    mockFetch.mockResolvedValue(json({ list: 'keys', columns: null }));
+  it('resets a list', async () => {
+    mockFetch.mockResolvedValue(json({ list: 'keys', saved: null }));
     await resetListView('keys');
     const [url, init] = mockFetch.mock.calls[0]!;
     expect(String(url)).toContain('/api/v1/list-views/keys');

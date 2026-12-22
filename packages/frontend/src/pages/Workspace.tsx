@@ -29,7 +29,6 @@ import {
   tagNameOfColumn,
   PLATFORM_COLUMN_ID,
   TAGS_COLUMN_ID,
-  type ListColumns,
 } from '../services/list-view-model.js';
 import {
   clearTagFiltersPatch,
@@ -99,19 +98,6 @@ const DeleteIcon: Component = () => (
 );
 
 /** The built-in columns of the Keys list; tag and platform columns join them per account. */
-const KEY_COLUMNS: ListColumns = {
-  base: ['key', TAGS_COLUMN_ID, 'requests', 'tokens', 'cost', 'last_active'],
-  labels: {
-    key: 'Key',
-    [TAGS_COLUMN_ID]: 'Tags',
-    requests: 'Requests',
-    tokens: 'Tokens',
-    cost: 'Cost',
-    last_active: 'Last active',
-  },
-  locked: ['key'],
-};
-
 type HarnessView = 'grid' | 'table';
 const VIEW_STORAGE_KEY = 'manifest_harness_view';
 
@@ -157,7 +143,7 @@ const Workspace: Component = () => {
 
   const allAgents = (): Agent[] => (data.state === 'ready' ? (data()?.agents ?? []) : []);
   // The columns of the table, saved for the account: tag names can be columns.
-  const listView = createListView({ list: 'keys', columns: KEY_COLUMNS, keys: allAgents });
+  const listView = createListView({ list: 'keys', keys: allAgents });
   // The filters live in the URL as `tag.<name>=<value>`, like on the Requests log.
   // An invalid filter (a hand-edited link, too many values) filters nothing:
   // the list says so instead of showing every key as if the filter held.

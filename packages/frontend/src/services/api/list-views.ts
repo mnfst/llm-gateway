@@ -1,36 +1,38 @@
+import type { ListViewAction, ListViewColumn, ListViewId, SavedListView } from 'manifest-shared';
 import { fetchJson, fetchMutate } from './core.js';
 
-/** One visible column of a list: its id and, when renamed, its heading. */
-export interface ViewColumn {
-  id: string;
-  label?: string;
-}
-
-export type ListId = 'keys' | 'requests';
+/** One column of a list: its id and, when renamed, its heading. */
+export type ViewColumn = ListViewColumn;
+export type ListId = ListViewId;
 
 interface ListViewResponse {
   list: ListId;
-  /** Null while the list shows its default columns. */
-  columns: ViewColumn[] | null;
+  /** What the account arranged, or null while nobody arranged the list. */
+  saved: SavedListView | null;
 }
 
-/** The columns the account chose for a list, or null for the default ones. */
-export async function getListView(list: ListId): Promise<ViewColumn[] | null> {
+/**
+ * What the account arranged on a list, or null. The dashboard works the view
+ * out from it itself (`resolveListView`), so the columns follow the keys' tags
+ * as they change on the page.
+ */
+export async function getListView(list: ListId): Promise<SavedListView | null> {
   const view = await fetchJson<ListViewResponse>(`/list-views/${list}`, undefined, {
     cache: false,
   });
-  return view.columns;
+  return view.saved;
 }
 
-export function saveListView(list: ListId, columns: ViewColumn[]) {
+/** One change: hide, show, rename or move a column. The CLI and MCP send the same. */
+export function changeListView(list: ListId, action: ListViewAction) {
   return fetchMutate<ListViewResponse>(`/list-views/${list}`, {
-    method: 'PUT',
+    method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ columns }),
+    body: JSON.stringify(action),
   });
 }
 
-/** Back to the default columns. */
+/** Back to the columns of a list nobody arranged. */
 export function resetListView(list: ListId) {
   return fetchMutate<ListViewResponse>(`/list-views/${list}`, { method: 'DELETE' });
 }

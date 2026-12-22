@@ -18,6 +18,7 @@ describe('CreateListViews1803900000000', () => {
     const sql = queries.join(' ');
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS "list_views"');
     expect(sql).toContain('"columns" jsonb NOT NULL');
+    expect(sql).toContain(`"hidden" jsonb NOT NULL DEFAULT '[]'`);
     expect(sql).toContain('PRIMARY KEY ("tenant_id", "list")');
     expect(sql).toContain('REFERENCES "tenants"("id") ON DELETE CASCADE');
   });

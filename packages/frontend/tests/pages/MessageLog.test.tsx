@@ -80,7 +80,10 @@ const mockGetMessageDetails = vi.fn();
 const mockGetRoutingStatus = vi.fn();
 const mockSetMessageFeedback = vi.fn();
 const mockClearMessageFeedback = vi.fn();
+const mockGetTags = vi.fn();
 vi.mock('../../src/services/api.js', () => ({
+  // An unset mock answers no tag, like a workspace that never tagged a key.
+  getTags: (...args: unknown[]) => mockGetTags(...args) ?? Promise.resolve([]),
   getMessages: (...args: unknown[]) => mockGetMessages(...args),
   getMessageCount: (...args: unknown[]) => mockGetMessageCount(...args),
   getMessageFilterOptions: (...args: unknown[]) => mockGetMessageFilterOptions(...args),
@@ -161,11 +164,11 @@ vi.mock('../../src/services/api/providers.js', () => ({
 
 // The saved columns of the log. Null: the account kept the default ones.
 const mockGetListView = vi.fn();
-const mockSaveListView = vi.fn().mockResolvedValue(undefined);
+const mockChangeListView = vi.fn().mockResolvedValue(undefined);
 vi.mock('../../src/services/api/list-views.js', () => ({
   // An unset mock answers null, like an account that kept the default columns.
   getListView: (...args: unknown[]) => mockGetListView(...args) ?? Promise.resolve(null),
-  saveListView: (...args: unknown[]) => mockSaveListView(...args),
+  changeListView: (...args: unknown[]) => mockChangeListView(...args),
   resetListView: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -350,7 +353,8 @@ describe('MessageLog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetListView.mockReset();
-    mockSaveListView.mockReset().mockResolvedValue(undefined);
+    mockChangeListView.mockReset().mockResolvedValue(undefined);
+    mockGetTags.mockReset();
     localStorage.clear();
     mockAgentName = 'test-agent';
     mockSearchParams = {};
@@ -2498,12 +2502,27 @@ describe('MessageLog', () => {
 
     it('gives each tag column its own filter and leaves the other names to the Tags filter', async () => {
       mockAgentName = '';
-      mockGetListView.mockResolvedValue([
-        { id: 'status' },
-        { id: 'tag:team', label: 'Team' },
-        { id: 'tags' },
-      ]);
+      // "team" keeps its column, "project" was hidden: the Tags filter takes it.
+      mockGetListView.mockResolvedValue({
+        columns: [{ id: 'status' }, { id: 'tag:team', label: 'Team' }, { id: 'tags' }],
+        hidden: [
+          'tag:project',
+          'date',
+          'agent',
+          'model',
+          'attempts',
+          'selfheal',
+          'message',
+          'cost',
+          'totalTokens',
+          'input',
+          'output',
+          'cache',
+          'duration',
+        ],
+      });
       mockGetAgents.mockResolvedValue({ agents: [{ agent_name: 'agent-alpha' }] });
+      mockGetTags.mockResolvedValue([{ name: 'team' }, { name: 'project' }]);
       mockGetMessageFilterOptions.mockResolvedValue({
         tags: [
           { name: 'team', values: ['growth', 'content'] },
@@ -2545,6 +2564,25 @@ describe('MessageLog', () => {
       expect(mockSetSearchParams).toHaveBeenCalled();
     });
 
+    it('gives a column to a tag name only past requests carry, and none when the names fail to load', async () => {
+      mockAgentName = '';
+      mockGetAgents.mockResolvedValue({ agents: [{ agent_name: 'agent-alpha' }] });
+      mockGetMessages.mockResolvedValue(messagesData);
+      mockGetTags.mockResolvedValue([{ name: 'legacy' }]);
+      const first = render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(first.container.querySelector('th[data-col="tag:legacy"]')).not.toBeNull(),
+      );
+      first.unmount();
+
+      mockGetTags.mockRejectedValue(new Error('offline'));
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(container.querySelector('th[data-col="model"]')).not.toBeNull(),
+      );
+      expect(container.querySelector('th[data-col^="tag:"]')).toBeNull();
+    });
+
     it('renames a column in place and keeps the help of the token columns', async () => {
       mockAgentName = '';
       mockGetAgents.mockResolvedValue({ agents: [{ agent_name: 'agent-alpha' }] });
@@ -2571,7 +2609,9 @@ describe('MessageLog', () => {
       expect(heading('model')).toBe(before);
       expect(heading('model').textContent).toBe('LLM');
       expect(screen.getByRole('button', { name: 'LLM column options' })).toBeDefined();
-      expect(mockSaveListView).toHaveBeenCalledTimes(1);
+      expect(mockChangeListView.mock.calls).toEqual([
+        ['requests', { action: 'rename', column: 'model', label: 'LLM' }],
+      ]);
     });
 
     it('offers nothing to arrange while the saved view loads', async () => {
@@ -2656,17 +2696,27 @@ describe('MessageLog', () => {
       );
     });
 
-    it('shows a Tags column after the Key column in the global view', async () => {
+    it('gives each tag name its own column after the Key column in the global view', async () => {
       mockAgentName = '';
+      mockGetAgents.mockResolvedValue({
+        agents: [{ agent_name: 'agent-alpha', tags: { team: 'growth', project: 'website' } }],
+      });
       mockGetMessages.mockResolvedValue({
         ...messagesData,
         items: [{ ...messagesData.items[0], tags: { team: 'growth', project: 'website' } }],
       });
       const { container } = render(() => <MessageLog />);
 
-      await vi.waitFor(() => expect(container.textContent).toContain('project: website'));
-      const headers = [...container.querySelectorAll('th')].map((th) => th.textContent);
-      expect(headers.indexOf('Tags')).toBe(headers.indexOf('Key') + 1);
+      await vi.waitFor(() =>
+        expect(container.querySelector('th[data-col="tag:project"]')).not.toBeNull(),
+      );
+      const headers = [...container.querySelectorAll('th[data-col]')].map((th) => th.textContent);
+      const key = headers.indexOf('Key');
+      expect(headers.slice(key + 1, key + 3)).toEqual(['project', 'team']);
+      // The Tags column would repeat them: it is there on demand only.
+      expect(headers).not.toContain('Tags');
+      expect(container.textContent).toContain('website');
+      expect(container.textContent).not.toContain('project: website');
     });
   });
 });

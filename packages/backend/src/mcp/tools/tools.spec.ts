@@ -6,6 +6,7 @@ import { TAG_FILTERS_SCHEMA, registerAgentTools } from './agents.tools';
 import { registerEnvironmentTools, registerGuideTool } from './environment.tools';
 import { registerIdentityTools } from './identity.tools';
 import { registerTagTools } from './tags.tools';
+import { registerListViewTools } from './list-views.tools';
 import { registerModelTools } from './models.tools';
 import { registerProviderTools } from './providers.tools';
 import { registerRequestTools } from './requests.tools';
@@ -43,6 +44,14 @@ const CONNECTION = {
   models_fetched_at: '2026-01-01',
   connected_at: '2026-01-01',
   tenant_id: TENANT,
+};
+
+const LIST_VIEW = {
+  list: 'keys',
+  customized: false,
+  columns: [{ id: 'key', label: 'Key' }],
+  hidden: [],
+  saved: null,
 };
 
 function makeDeps(): McpToolDeps {
@@ -189,6 +198,11 @@ function makeDeps(): McpToolDeps {
         },
       ]),
     } as never,
+    listViews: {
+      get: jest.fn().mockResolvedValue(LIST_VIEW),
+      apply: jest.fn().mockResolvedValue(LIST_VIEW),
+      reset: jest.fn().mockResolvedValue(LIST_VIEW),
+    } as never,
     routeTest: undefined as never,
   };
   // The route test runs for real against a mocked fetch, on the listener origin.
@@ -221,6 +235,7 @@ function registerAll(deps: McpToolDeps, operator = OPERATOR) {
   registerIdentityTools(server, deps, operator);
   registerAgentTools(server, deps, operator);
   registerTagTools(server, deps, operator);
+  registerListViewTools(server, deps, operator);
   registerEnvironmentTools(server, deps, operator);
   registerProviderTools(server, deps, operator);
   registerRoutingTools(server, deps, operator);
@@ -247,6 +262,7 @@ function registerConfigs(operator = OPERATOR): Map<string, ToolConfig> {
   registerIdentityTools(server, deps, operator);
   registerAgentTools(server, deps, operator);
   registerTagTools(server, deps, operator);
+  registerListViewTools(server, deps, operator);
   registerEnvironmentTools(server, deps, operator);
   registerProviderTools(server, deps, operator);
   registerRoutingTools(server, deps, operator);
@@ -591,6 +607,61 @@ describe('MCP tools', () => {
       const failing = makeDeps();
       (failing.tenantTags.list as jest.Mock).mockRejectedValueOnce(new Error('db down'));
       expect((await call(registerAll(failing), 'manifest_tag_list')).text).toBe('db down');
+    });
+
+    it('reads the columns of a list for a read-only token, which cannot change them', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps, { ...OPERATOR, scopes: new Set(['mcp:read']) });
+      const res = await call(tools, 'manifest_list_view_get', { list: 'keys' });
+      expect(deps.listViews.get).toHaveBeenCalledWith(TENANT, 'keys');
+      expect(res.data).toEqual(LIST_VIEW);
+      expect(tools.has('manifest_list_view_update')).toBe(false);
+    });
+
+    it('changes the columns of a list through the list view service', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const hidden = await call(tools, 'manifest_list_view_update', {
+        list: 'keys',
+        action: 'hide',
+        column: 'workflow',
+      });
+      expect(deps.listViews.apply).toHaveBeenCalledWith(TENANT, 'keys', {
+        action: 'hide',
+        column: 'workflow',
+      });
+      expect(hidden.data).toEqual(LIST_VIEW);
+      await call(tools, 'manifest_list_view_update', {
+        list: 'requests',
+        action: 'move',
+        column: 'team',
+        after: 'status',
+      });
+      expect(deps.listViews.apply).toHaveBeenLastCalledWith(TENANT, 'requests', {
+        action: 'move',
+        column: 'team',
+        after: 'status',
+      });
+      await call(tools, 'manifest_list_view_update', { list: 'keys', action: 'reset' });
+      expect(deps.listViews.reset).toHaveBeenCalledWith(TENANT, 'keys');
+    });
+
+    it('answers a sentence when a change names no column or the service refuses it', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const missing = await call(tools, 'manifest_list_view_update', {
+        list: 'keys',
+        action: 'hide',
+      });
+      expect(missing).toMatchObject({ error: true, text: 'The "hide" action needs a column.' });
+      expect(deps.listViews.apply).not.toHaveBeenCalled();
+      (deps.listViews.apply as jest.Mock).mockRejectedValueOnce(new Error('No such column.'));
+      const refused = await call(tools, 'manifest_list_view_update', {
+        list: 'keys',
+        action: 'show',
+        column: 'nope',
+      });
+      expect(refused).toMatchObject({ error: true, text: 'No such column.' });
     });
 
     it('describes tags on the agent tools and no tool uses the dashboard word for a key', () => {

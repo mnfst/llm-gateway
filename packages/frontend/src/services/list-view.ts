@@ -1,34 +1,32 @@
-import { createMemo, createResource, createSignal, type Accessor } from 'solid-js';
-import type { Tags } from 'manifest-shared';
+import { createMemo, createSignal, onCleanup, type Accessor } from 'solid-js';
 import {
+  LIST_VIEW_DEFINITIONS,
+  applyListViewAction,
+  resolveListView,
+  type ListViewAction,
+  type ListViewContext,
+  type SavedListView,
+  type Tags,
+} from 'manifest-shared';
+import {
+  changeListView,
   getListView,
   resetListView,
-  saveListView,
   type ListId,
   type ViewColumn,
 } from './api/list-views.js';
 import {
   columnChoices,
   defaultColumnLabel,
-  defaultTagNames,
-  defaultView,
-  hideColumn,
-  moveColumn,
-  moveColumnTo,
-  renameColumn,
-  resolveView,
-  showColumn,
-  tagUsage,
+  tagNamesOf,
   type ColumnChoice,
-  type ListColumns,
 } from './list-view-model.js';
 
 type KeyLike = { tags?: Tags | null; agent_platform?: string | null };
 
 export interface ListViewSource {
   list: ListId;
-  columns: ListColumns;
-  /** The account's keys: their tags and platforms decide the default columns. */
+  /** The account's keys: every tag name they carry is a column, and so is their platform. */
   keys: Accessor<ReadonlyArray<KeyLike>>;
   /** Tag names the keys no longer carry but the list still holds (past requests). */
   extraTagNames?: Accessor<string[]>;
@@ -43,8 +41,8 @@ export interface ListView {
   ready: Accessor<boolean>;
   /**
    * True when the columns can be arranged: the saved view has loaded. While it
-   * loads, and after a failed load, a change would save the default columns
-   * over an arrangement nobody saw, so the list is read-only.
+   * loads, and after a failed load, a change would be worked out from a view
+   * nobody saw, so the list is read-only.
    */
   editable: Accessor<boolean>;
   /** True when the account arranged the columns itself. */
@@ -60,90 +58,127 @@ export interface ListView {
   reset: () => void;
 }
 
+type Loaded = { ok: true; saved: SavedListView | null } | { ok: false };
+
 /**
- * The columns of one list, saved for the whole account. Until someone arranges
- * them the list shows its default columns, which follow the keys' tags; the
- * first change saves the arrangement, and a reset drops it.
+ * The columns of one list, arranged for the whole account. Every tag name is a
+ * column unless the account hid it, so the view follows the keys' tags even
+ * after it was arranged. A change is applied here at once and sent as one
+ * action, the same the CLI and the MCP server send; a reset drops the arrangement.
  */
 export function createListView(source: ListViewSource): ListView {
-  // A failed load shows the default columns too, but is not "no saved view":
-  // the account may have one, so the list stays read-only (see `editable`).
-  const [saved] = createResource(() =>
-    getListView(source.list).then(
-      (columns) => ({ ok: true as const, columns }),
-      () => ({ ok: false as const }),
-    ),
-  );
-  const editable = () => saved()?.ok === true;
-  // `undefined`: nothing changed here yet, so the loaded view stands.
-  const [local, setLocal] = createSignal<ViewColumn[] | null | undefined>(undefined);
-  const stored = () => {
-    if (local() !== undefined) return local();
-    const loaded = saved();
-    return loaded?.ok ? loaded.columns : null;
+  const definition = LIST_VIEW_DEFINITIONS[source.list];
+  const [loaded, setLoaded] = createSignal<Loaded | undefined>(undefined);
+  // `undefined`: nothing changed here since the last load, so the loaded view stands.
+  const [local, setLocal] = createSignal<SavedListView | null | undefined>(undefined);
+  const editable = () => loaded()?.ok === true;
+  const saved = (): SavedListView | null => {
+    const mine = local();
+    if (mine !== undefined) return mine;
+    const theirs = loaded();
+    return theirs?.ok ? theirs.saved : null;
   };
 
-  const usage = createMemo(() => tagUsage(source.keys()));
-  const hasPlatform = () => source.keys().some((key) => !!key.agent_platform);
-  const fallback = createMemo(() =>
-    defaultView(source.columns, defaultTagNames(usage()), hasPlatform()),
-  );
-  const view = createMemo(() => resolveView(stored(), fallback(), source.columns));
-  const tagNames = () => [...new Set([...usage().keys(), ...(source.extraTagNames?.() ?? [])])];
-  const choices = createMemo(() =>
-    columnChoices(view(), source.columns, tagNames(), hasPlatform()),
-  );
+  const context = createMemo<ListViewContext>(() => ({
+    tagNames: tagNamesOf(source.keys(), source.extraTagNames?.()),
+    hasPlatform: source.keys().some((key) => !!key.agent_platform),
+  }));
+  const resolved = createMemo(() => resolveListView(definition, context(), saved()));
+  const view = () => resolved().columns;
+  const choices = createMemo(() => columnChoices(resolved(), definition));
 
-  // One request at a time, and only the latest arrangement waits behind it:
-  // two quick changes sent side by side could land in the wrong order and leave
-  // the server on the older one. `null` is a reset.
+  // One request at a time, in the order the changes were made: each is an
+  // action on what the server holds, so none may be skipped or overtaken.
+  const queue: Array<() => Promise<unknown>> = [];
+  let changes = 0;
   let sending = false;
-  let waiting: { columns: ViewColumn[] | null } | undefined;
-  const send = async (columns: ViewColumn[] | null) => {
-    try {
-      await (columns ? saveListView(source.list, columns) : resetListView(source.list));
-    } catch {
-      // fetchMutate already reported it; the columns stay as arranged here.
-    }
-  };
-  const enqueue = (columns: ViewColumn[] | null) => {
-    waiting = { columns };
+  const enqueue = (send: () => Promise<unknown>) => {
+    changes++;
+    queue.push(send);
     if (sending) return;
     sending = true;
     void (async () => {
-      while (waiting) {
-        const next = waiting;
-        waiting = undefined;
-        await send(next.columns);
+      while (queue.length > 0) {
+        try {
+          await queue.shift()!();
+        } catch {
+          // fetchMutate already reported it; the columns stay as arranged here.
+        }
       }
       sending = false;
     })();
   };
 
-  const commit = (next: ViewColumn[]) => {
-    if (!editable() || next === view()) return;
-    setLocal(next);
-    enqueue(next);
+  // The view can change elsewhere (an agent, another tab). It is read again
+  // when the page comes back to the front, unless a change is on its way.
+  const load = (first: boolean) => {
+    const before = changes;
+    return getListView(source.list).then(
+      (next) => {
+        // A change made while this was on its way is newer than what it brings.
+        if (sending || changes !== before) return;
+        setLoaded({ ok: true, saved: next });
+        setLocal(undefined);
+      },
+      () => {
+        if (first) setLoaded({ ok: false });
+      },
+    );
+  };
+  void load(true);
+  const onVisible = () => {
+    if (document.visibilityState === 'visible' && loaded() !== undefined && !sending) {
+      void load(false);
+    }
+  };
+  document.addEventListener('visibilitychange', onVisible);
+  onCleanup(() => document.removeEventListener('visibilitychange', onVisible));
+
+  const act = (action: ListViewAction) => {
+    if (!editable()) return;
+    const result = applyListViewAction(definition, context(), saved(), action);
+    if (result.error !== undefined || !result.changed) return;
+    setLocal(result.saved);
+    enqueue(() => changeListView(source.list, action));
   };
 
   return {
     view,
     choices,
-    ready: () => !saved.loading,
+    ready: () => loaded() !== undefined,
     editable,
-    customized: () => !!stored(),
-    label: (column) => column.label ?? defaultColumnLabel(column.id, source.columns),
-    defaultLabel: (id) => defaultColumnLabel(id, source.columns),
-    isLocked: (id) => source.columns.locked.includes(id),
-    move: (id, delta) => commit(moveColumn(view(), id, delta)),
-    moveTo: (id, targetId) => commit(moveColumnTo(view(), id, targetId)),
-    hide: (id) => commit(hideColumn(view(), id)),
-    show: (id) => commit(showColumn(view(), id)),
-    rename: (id, label) => commit(renameColumn(view(), id, label)),
+    customized: () => saved() !== null,
+    label: (column) => column.label ?? defaultColumnLabel(column.id, definition),
+    defaultLabel: (id) => defaultColumnLabel(id, definition),
+    isLocked: (id) => definition.locked.includes(id),
+    // Left and right are among the visible columns: a hidden one in between is skipped.
+    move: (id, delta) => {
+      const neighbour = view()[view().findIndex((column) => column.id === id) + delta];
+      if (!neighbour) return;
+      act({
+        action: 'move',
+        column: id,
+        ...(delta === -1 ? { before: neighbour.id } : { after: neighbour.id }),
+      });
+    },
+    // A column dropped on another takes its place: before it when it came from
+    // the right, after it when it came from the left.
+    moveTo: (id, targetId) => {
+      const ids = view().map((column) => column.id);
+      const fromLeft = ids.indexOf(id) < ids.indexOf(targetId);
+      act({
+        action: 'move',
+        column: id,
+        ...(fromLeft ? { after: targetId } : { before: targetId }),
+      });
+    },
+    hide: (id) => act({ action: 'hide', column: id }),
+    show: (id) => act({ action: 'show', column: id }),
+    rename: (id, label) => act({ action: 'rename', column: id, label }),
     reset: () => {
       if (!editable()) return;
       setLocal(null);
-      enqueue(null);
+      enqueue(() => resetListView(source.list));
     },
   };
 }
