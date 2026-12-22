@@ -16,10 +16,12 @@ import {
 import { isManifestUsableProvider } from '../../common/utils/subscription-support';
 
 /**
- * Sentinel id for the built-in Ollama tile. getProviderKeys() short-circuits
- * Ollama to a synthetic key without a DB lookup, so this id matches no
- * `tenant_providers` row — callers stamping `agent_messages.tenant_provider_id`
- * must treat it as "no persisted connection" (NULL) to avoid an FK violation.
+ * Sentinel id for unscoped built-in Ollama lookups. When getProviderKeys() is
+ * called without an agent scope (`!agentId` or no `enabledProviderRepo`), it
+ * short-circuits Ollama to a synthetic key without a DB lookup; callers
+ * stamping `agent_messages.tenant_provider_id` must treat this id as "no
+ * persisted connection" (NULL) to avoid an FK violation. Agent-scoped lookups
+ * resolve the persisted `tenant_providers` row through `agent_enabled_providers`.
  */
 export const SYNTHETIC_OLLAMA_PROVIDER_ID = 'ollama';
 
@@ -74,7 +76,7 @@ export class ProviderKeyService {
     authType?: AuthType,
     agentId?: string,
   ): Promise<CachedProviderKey[]> {
-    if (provider.toLowerCase() === 'ollama') {
+    if (provider.toLowerCase() === 'ollama' && (!agentId || !this.enabledProviderRepo)) {
       return [
         {
           id: SYNTHETIC_OLLAMA_PROVIDER_ID,
@@ -168,6 +170,10 @@ export class ProviderKeyService {
   ): Promise<boolean> {
     if (!route.provider) return false;
     const keys = await this.getProviderKeys(tenantId, route.provider, route.authType, agentId);
+    if (route.keyLabel) {
+      const target = route.keyLabel.toLowerCase();
+      return keys.some((k) => k.label.toLowerCase() === target);
+    }
     return keys.length > 0;
   }
 
@@ -317,11 +323,15 @@ export class ProviderKeyService {
 
   private decryptOne(record: TenantProvider): CachedProviderKey[] {
     if (!record.api_key_encrypted) {
-      // Local providers (auth_type='local') legitimately have no key — surface
-      // an empty string so callers treat the provider as "available". Other
-      // keyless records (e.g. a subscription row pre-staged before OAuth
-      // completes) should not be returned as resolvable.
-      if (record.auth_type === 'local') {
+      // Local providers (auth_type='local') and built-in Ollama rows (including
+      // legacy/API rows connected without authType='local') legitimately have
+      // no key — surface an empty string so callers treat the provider as
+      // "available". Other keyless records (e.g. a subscription row pre-staged
+      // before OAuth completes) should not be returned as resolvable.
+      if (
+        record.auth_type === 'local' ||
+        (record.provider.toLowerCase() === 'ollama' && record.auth_type === 'api_key')
+      ) {
         return [
           {
             id: record.id,
@@ -417,6 +427,13 @@ export class ProviderKeyService {
   async isRouteAvailable(tenantId: string, route: ModelRoute, agentId?: string): Promise<boolean> {
     if (!route.provider) {
       return this.isModelAvailable(tenantId, route.model, agentId);
+    }
+    // When a route pins a specific connection label, require that connection
+    // itself to be enabled for this agent. Otherwise a force-disabled pinned
+    // key would still pass availability via a sibling connection of the same
+    // (provider, authType) and silently spill over to that sibling key.
+    if (route.keyLabel && !(await this.hasRouteCredentials(tenantId, route, agentId))) {
+      return false;
     }
     const providerNames = expandProviderNames([route.provider]);
     const discovered = await this.discoveryService.getModelsForAgent(tenantId, agentId);
