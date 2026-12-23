@@ -27,6 +27,17 @@ function cacheKey(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
+/**
+ * The caller's credential: `Authorization` first, then `x-api-key`, which is
+ * where Anthropic's SDKs (and tools built on them) send the key by default.
+ */
+function readCredential(request: Request): string | undefined {
+  const authHeader = request.headers['authorization'];
+  if (authHeader) return authHeader;
+  const apiKey = request.headers['x-api-key'];
+  return typeof apiKey === 'string' && apiKey ? apiKey : undefined;
+}
+
 interface CachedKey {
   keyId: string;
   tenantId: string;
@@ -120,7 +131,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
-    const authHeader = request.headers['authorization'];
+    const authHeader = readCredential(request);
 
     // Use socket.remoteAddress (TCP peer) — request.ip honors X-Forwarded-For
     // and is spoofable when `trust proxy` is enabled.
