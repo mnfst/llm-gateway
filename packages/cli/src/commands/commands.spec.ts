@@ -2961,6 +2961,13 @@ describe('routing commands', () => {
         '--force',
       ]),
     ).toBe(0);
+    const overrideCall = calls.find((call) => call.url.endsWith('/header-tiers/ht-1/override'))!;
+    expect(JSON.parse(overrideCall.body!)).toEqual({
+      model: 'gpt-4o',
+      provider: 'openai',
+      authType: 'subscription',
+      providerKeyLabel: 'Work',
+    });
     const fallbackCall = calls.find((call) => call.url.endsWith('/header-tiers/ht-1/fallbacks'))!;
     expect(JSON.parse(fallbackCall.body!)).toEqual({
       models: ['gpt-4o-mini'],
@@ -2969,6 +2976,36 @@ describe('routing commands', () => {
       ],
     });
   });
+
+  it.each([
+    ['a provider alias', 'google', 'gemini'],
+    ['a custom provider', 'custom:abc-123', 'custom:abc-123'],
+  ])(
+    'agent configure --connection pins fallbacks under the stored id for %s',
+    async (_label, provider, storedProvider) => {
+      const { io, calls } = authedIo([
+        { status: 200, body: { ok: true } },
+        { status: 200, body: { models: ['model-b'] } },
+      ]);
+      expect(
+        await run(io, [
+          'agent',
+          'configure',
+          'john',
+          '--models',
+          'model-a,model-b',
+          '--provider',
+          provider,
+          '--connection',
+          'Work',
+          '--force',
+        ]),
+      ).toBe(0);
+      expect(JSON.parse(calls[1].body!).routes).toEqual([
+        { model: 'model-b', provider: storedProvider, authType: 'api_key', keyLabel: 'Work' },
+      ]);
+    },
+  );
 
   it('agent configure --key-label still works and says it is now --connection', async () => {
     const { io, calls } = authedIo([
