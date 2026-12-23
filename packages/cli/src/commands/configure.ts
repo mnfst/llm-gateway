@@ -10,6 +10,7 @@ import {
 } from '../args';
 import { slugifyAgentName } from '../slug';
 import { assertModelsDiscovered } from './model-check';
+import { resolveProviderId } from './provider';
 
 function agentPath(agent: string, suffix: string): string {
   return `/routing/${encodeURIComponent(agent)}${suffix}`;
@@ -105,7 +106,7 @@ export async function agentConfigure(io: CliIo, argv: string[]): Promise<void> {
     const fallbackRoutes = args.strings['connection']
       ? fallbacks.map((model) => ({
           model,
-          provider,
+          provider: storedProviderId(provider),
           authType,
           keyLabel: args.strings['connection'],
         }))
@@ -152,6 +153,19 @@ export async function agentConfigure(io: CliIo, argv: string[]): Promise<void> {
   }
 
   printJson(io, output);
+}
+
+/**
+ * The provider id a fallback route is matched on. The backend compares it as
+ * is and drops every label when one route does not match, so an alias
+ * ("google") has to become its id ("gemini"). Custom providers stay as given.
+ */
+function storedProviderId(provider: string): string {
+  try {
+    return resolveProviderId(provider);
+  } catch {
+    return provider;
+  }
 }
 
 /** --models states the whole chain: extra entries set fallbacks, a lone entry clears them. */
