@@ -61,13 +61,16 @@ function hasOutput(message: unknown): boolean {
  * A reply with no output is broken only when nothing says the model ran: a model
  * that read a prompt reports prompt tokens, and one that finished reports a
  * finish reason. A deliberate empty reply carries one of them and passes (#3128).
+ * A content filter verdict is the provider's answer, whatever the usage says.
  */
 function isNoOutputReply(choices: unknown[], usage: unknown): boolean {
   if (choices.some((choice) => !isRecord(choice) || hasOutput(choice.message))) return false;
+  const finishReasons = choices.map((choice) => (choice as Record<string, unknown>).finish_reason);
+  if (finishReasons.includes('content_filter')) return false;
   if (isRecord(usage) && typeof usage.prompt_tokens === 'number') {
     return usage.prompt_tokens === 0;
   }
-  return choices.every((choice) => (choice as Record<string, unknown>).finish_reason == null);
+  return finishReasons.every((reason) => reason == null);
 }
 
 /**

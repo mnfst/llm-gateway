@@ -145,6 +145,15 @@ describe('qualifyChatCompletionBody', () => {
       expect(qualifyChatCompletionBody(body)).toBeNull();
     });
 
+    it('passes a content filter verdict even with zero prompt tokens', () => {
+      const body = reply(emptyMessage, {
+        finish_reason: 'content_filter',
+        usage: { prompt_tokens: 0, completion_tokens: 0 },
+      });
+
+      expect(qualifyChatCompletionBody(body)).toBeNull();
+    });
+
     it('passes a non-object choice', () => {
       expect(qualifyChatCompletionBody({ choices: ['?'] })).toBeNull();
     });
