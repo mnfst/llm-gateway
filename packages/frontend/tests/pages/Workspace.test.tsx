@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
+import { createStore } from 'solid-js/store';
 
 const mockNavigate = vi.fn();
 let mockSearchParams: Record<string, string | undefined> = {};
@@ -39,6 +40,15 @@ vi.mock('../../src/services/api.js', () => ({
   createAgent: (...args: unknown[]) => mockCreateAgent(...args),
   deleteAgent: (...args: unknown[]) => mockDeleteAgent(...args),
   getGlobalProviders: (...args: unknown[]) => mockGetGlobalProviders(...args),
+}));
+
+// The saved columns of the list. Null: the account kept the default ones.
+const mockGetListView = vi.fn();
+const mockChangeListView = vi.fn();
+vi.mock('../../src/services/api/list-views.js', () => ({
+  // An unset mock answers null, like an account that kept the default columns.
+  getListView: (...args: unknown[]) => mockGetListView(...args) ?? Promise.resolve(null),
+  changeListView: (...args: unknown[]) => mockChangeListView(...args) ?? Promise.resolve(),
 }));
 
 // AddAgentModal checks workspace Autofix consent before creating an agent with
@@ -100,14 +110,21 @@ vi.mock('../../src/components/Sparkline.jsx', () => ({
   default: () => <div data-testid="sparkline" />,
 }));
 
-vi.mock('../../src/services/sse.js', () => ({
-  pingCount: () => 0,
-  messagePing: () => 0,
-  analyticsPing: () => 0,
-  agentPing: () => 0,
-  routingPing: () => 0,
-  refreshAgents: vi.fn(),
-}));
+// A ping the tests can fire, to refresh the key list as live traffic does.
+const ping = vi.hoisted(() => ({ fire: () => {} }));
+vi.mock('../../src/services/sse.js', async () => {
+  const { createSignal } = await import('solid-js');
+  const [count, setCount] = createSignal(0);
+  ping.fire = () => setCount((n) => n + 1);
+  return {
+    pingCount: () => 0,
+    messagePing: () => 0,
+    analyticsPing: count,
+    agentPing: () => 0,
+    routingPing: () => 0,
+    refreshAgents: vi.fn(),
+  };
+});
 
 vi.mock('../../src/components/AgentTypeSelect.jsx', () => ({
   default: (props: any) => (
@@ -872,10 +889,10 @@ describe('Workspace — view toggle', () => {
     const table = container.querySelector('table.data-table');
     expect(table).not.toBeNull();
     expect(table!.querySelector('thead')?.textContent).toContain('Key');
-    // Skeleton rows mirror the loaded table: 8 cells including the selection,
-    // Tags and actions columns.
+    // Skeleton rows mirror the loaded table: 7 cells including the selection
+    // and actions columns.
     const firstRow = table!.querySelector('tbody tr')!;
-    expect(firstRow.querySelectorAll('td')).toHaveLength(8);
+    expect(firstRow.querySelectorAll('td')).toHaveLength(7);
     expect(firstRow.querySelector('.skeleton')).not.toBeNull();
     expect(container.querySelector('.agents-grid')).toBeNull();
     resolveAgents({ agents: [] });
@@ -898,17 +915,18 @@ describe('Workspace — view toggle', () => {
       ],
     });
     const { container } = render(() => <Workspace />);
+    // The key's link, not just a row: the loading skeleton has rows too.
     await waitFor(() =>
-      expect(container.querySelector('table.data-table tbody tr')).not.toBeNull(),
+      expect(container.querySelector('table.data-table .workspace-table__name')).not.toBeNull(),
     );
     const cells = Array.from(
       container.querySelectorAll('table.data-table tbody tr td'),
       (td) => td.textContent,
     );
-    // Cost and Last active both fall back to an em dash (after the selection
-    // and Tags columns).
+    // Cost and Last active both fall back to an em dash (after the selection,
+    // Key, Requests and Tokens columns: a key without a tag adds no column).
+    expect(cells[4]).toBe('—');
     expect(cells[5]).toBe('—');
-    expect(cells[6]).toBe('—');
   });
 
   it('drives Duplicate and Delete from the table row action menu', async () => {
@@ -934,5 +952,215 @@ describe('Workspace — view toggle', () => {
     fireEvent.click(trigger);
     fireEvent.click(screen.getByText('Delete'));
     await waitFor(() => expect(container.textContent).toContain('Delete demo-agent'));
+  });
+});
+
+describe('Workspace — columns and filters', () => {
+  const KEYS = [
+    {
+      agent_name: 'writer',
+      agent_platform: 'openclaw',
+      tags: { team: 'content', user: 'seb', client: 'acme' },
+      message_count: 3,
+      total_tokens: 30,
+      total_cost: 1,
+      last_active: '2026-01-01',
+      sparkline: [],
+    },
+    {
+      agent_name: 'judge',
+      agent_platform: 'hermes',
+      tags: { team: 'growth', user: 'bruno' },
+      message_count: 1,
+      total_tokens: 10,
+      total_cost: 2,
+      last_active: '2026-01-02',
+      sparkline: [],
+    },
+    {
+      agent_name: 'plain',
+      message_count: 0,
+      total_tokens: 0,
+      total_cost: 0,
+      last_active: null,
+      sparkline: [],
+    },
+  ];
+  const headings = (container: HTMLElement) =>
+    [...container.querySelectorAll('th[data-col]')].map((th) => th.textContent);
+  const rowTexts = (container: HTMLElement) =>
+    [...container.querySelectorAll('tbody tr')].map((tr) =>
+      [...tr.querySelectorAll('td')].map((td) => td.textContent),
+    );
+  const ready = (container: HTMLElement) =>
+    waitFor(() => expect(container.querySelector('th[data-col]')).not.toBeNull());
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    mockSearchParams = {};
+    mockGetListView.mockReset();
+    mockGetAgents.mockResolvedValue({ agents: KEYS });
+  });
+
+  it('keeps the table, and a heading being renamed, while the keys refresh', async () => {
+    mockGetListView.mockResolvedValue(null);
+    const { container } = render(() => <Workspace />);
+    await ready(container);
+    const table = container.querySelector('table.data-table');
+    let resolveAgents!: (v: unknown) => void;
+    mockGetAgents.mockReturnValue(
+      new Promise((res) => {
+        resolveAgents = res;
+      }),
+    );
+    ping.fire();
+    await waitFor(() => expect(mockGetAgents).toHaveBeenCalledTimes(2));
+    // Still the same table with its rows, not the loading skeleton.
+    expect(container.querySelector('table.data-table')).toBe(table);
+    expect(container.querySelector('.skeleton')).toBeNull();
+    expect(rowTexts(container)[0]!.slice(1, 2)).toEqual(['writer']);
+    resolveAgents({ agents: KEYS.slice(0, 1) });
+    await waitFor(() => expect(rowTexts(container)).toHaveLength(1));
+    expect(container.querySelector('table.data-table')).toBe(table);
+  });
+
+  it('gives a column to the platform and to every tag name a key carries', async () => {
+    const { container } = render(() => <Workspace />);
+    await ready(container);
+    // One key alone carries "client": it has its column all the same, and the
+    // Tags column, which would repeat the others, is not shown.
+    expect(headings(container)).toEqual([
+      'Key',
+      'Platform',
+      'client',
+      'team',
+      'user',
+      'Requests',
+      'Tokens',
+      'Cost',
+      'Last active',
+    ]);
+    const [writer, , plain] = rowTexts(container);
+    // After the selection cell: key, platform, client, team, user.
+    expect(writer!.slice(1, 6)).toEqual(['writer', 'OpenClaw', 'acme', 'content', 'seb']);
+    expect(plain!.slice(1, 6)).toEqual(['plain', '\u2014', '\u2014', '\u2014', '\u2014']);
+    expect(container.querySelector('a.list-view-tag-value')!.getAttribute('href')).toBe(
+      '/tags/client/acme',
+    );
+  });
+
+  it('shows the arranged columns under their headings, without a Columns button', async () => {
+    mockGetListView.mockResolvedValue({
+      columns: [{ id: 'key' }, { id: 'tag:client', label: 'Customer' }],
+      hidden: ['platform', 'tag:team', 'tag:user', 'requests', 'tokens', 'cost', 'last_active'],
+    });
+    const { container } = render(() => <Workspace />);
+    await ready(container);
+    expect(mockGetListView).toHaveBeenCalledWith('keys');
+    expect(headings(container)).toEqual(['Key', 'Customer']);
+    expect(screen.queryByRole('button', { name: /^Columns/ })).toBeNull();
+  });
+
+  it('hides a column from its heading and brings it back from the "+" heading', async () => {
+    mockGetListView.mockResolvedValue(null);
+    const { container } = render(() => <Workspace />);
+    await ready(container);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'team column options' })).toBeDefined(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'team column options' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    expect(headings(container)).not.toContain('team');
+    expect(mockChangeListView).toHaveBeenCalledWith('keys', { action: 'hide', column: 'tag:team' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a column' }));
+    fireEvent.click(screen.getByRole('button', { name: 'team' }));
+    // Back, as the last column.
+    expect(headings(container).at(-1)).toBe('team');
+  });
+
+  it('shows no tag of a hidden column: there is no column for the leftover tags', async () => {
+    mockGetListView.mockResolvedValue({ columns: [], hidden: ['tag:client'] });
+    const { container } = render(() => <Workspace />);
+    await ready(container);
+    const shown = headings(container);
+    expect(shown).not.toContain('Tags');
+    expect(shown).not.toContain('client');
+    expect(rowTexts(container)[0]!.join(' ')).not.toContain('acme');
+  });
+
+  it('keeps only the keys that pass the filters of the URL', async () => {
+    mockSearchParams = { 'tag.team': 'growth' };
+    const { container } = render(() => <Workspace />);
+    await ready(container);
+    expect(rowTexts(container).map((row) => row[1])).toEqual(['judge']);
+    // "Select all" covers the keys left in the list.
+    fireEvent.click(screen.getByLabelText('Select all keys'));
+    expect(screen.getByText('1 key selected')).toBeDefined();
+    fireEvent.click(screen.getByLabelText('Select all keys'));
+    expect(screen.queryByText('1 key selected')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(mockSetSearchParams).toHaveBeenCalledWith({ 'tag.team': undefined }, { replace: true });
+  });
+
+  it('says so when no key passes the filters, in the table and in the grid', async () => {
+    mockSearchParams = { platform: 'n8n' };
+    const table = render(() => <Workspace />);
+    await ready(table.container);
+    expect(screen.getByText('No key matches these filters.')).toBeDefined();
+    table.unmount();
+
+    localStorage.setItem('manifest_harness_view', 'grid');
+    const grid = render(() => <Workspace />);
+    await waitFor(() => expect(screen.getByText('No key matches these filters.')).toBeDefined());
+    // The grid has no columns to arrange.
+    expect(screen.queryByRole('button', { name: /Columns/ })).toBeNull();
+    expect(grid.container.querySelector('.agent-card')).toBeNull();
+  });
+
+  it('writes a picked filter value to the URL', async () => {
+    const { container } = render(() => <Workspace />);
+    await ready(container);
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by team' }));
+    fireEvent.click(screen.getByRole('option', { name: 'growth' }));
+    expect(mockSetSearchParams).toHaveBeenCalledWith({ 'tag.team': 'growth' }, { replace: true });
+  });
+
+  it('drops from the selection the keys a filter hides', async () => {
+    const [params, setParams] = createStore<Record<string, string | undefined>>({});
+    mockSearchParams = params;
+    const { container } = render(() => <Workspace />);
+    await ready(container);
+    fireEvent.click(screen.getByLabelText('Select all keys'));
+    expect(screen.getByText('3 keys selected')).toBeDefined();
+    setParams({ 'tag.team': 'growth' });
+    // Bulk tag actions cover what the list shows, not the two hidden keys.
+    await waitFor(() => expect(screen.getByText('1 key selected')).toBeDefined());
+    setParams({ 'tag.team': undefined });
+    await waitFor(() => expect(rowTexts(container)).toHaveLength(3));
+    expect(screen.getByText('1 key selected')).toBeDefined();
+  });
+
+  it('says why a filter cannot be applied, in place of the keys', async () => {
+    mockSearchParams = { 'tag.Bad Name': 'x' };
+    const { container } = render(() => <Workspace />);
+    await waitFor(() => expect(screen.getByRole('alert')).toBeDefined());
+    expect(screen.getByText('This filter cannot be applied')).toBeDefined();
+    expect(container.querySelector('table')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear tag filters' }));
+    expect(mockSetSearchParams).toHaveBeenCalledWith(
+      { 'tag.Bad Name': undefined },
+      { replace: true },
+    );
+  });
+
+  it('shows the default columns, with nothing to arrange, when the view fails to load', async () => {
+    mockGetListView.mockRejectedValue(new Error('offline'));
+    const { container } = render(() => <Workspace />);
+    await ready(container);
+    expect(headings(container)).toContain('team');
+    expect(container.querySelector('th button')).toBeNull();
   });
 });

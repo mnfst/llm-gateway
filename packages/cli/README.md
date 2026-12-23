@@ -69,6 +69,21 @@ mnfst requests get --tag project=weflayr --tag project=acme   # either project
 
 `--tag` and `--unset-tag` repeat, once per tag; a name uses lowercase letters, digits, `-` and `_`. A value is stored in one spelling (Unicode NFC, spaces folded, trimmed); a value with an invisible character, or a value of `.` or `..`, is refused. One call removes at most 20 tags with `--unset-tag`. When `agent update` also changes `--name`, `--category` or `--platform`, the tags and the other fields apply in one write: a refused rename leaves the tags as they were. Every request of a key carries the key's tags, so the key alone decides which tag budgets its traffic counts against. On `requests get`, a name given twice matches either value and different names must all match.
 
+### Columns of the dashboard lists
+
+The Keys list and the Requests log show one column per tag name, and one for the key's platform, unless the workspace hid it. `mnfst view` reads and changes those columns, for the whole workspace:
+
+```bash
+mnfst view show keys                          # the columns shown, in order, and the hidden ones
+mnfst view hide keys workflow                 # a tag name, a column id (tag:workflow, cost) or a heading
+mnfst view unhide keys workflow
+mnfst view rename keys team Squad             # the heading only; no heading restores the default one
+mnfst view move requests team --after status  # or --before <column>, --first, --last
+mnfst view reset keys                         # back to every tag name shown
+```
+
+Hiding or renaming a column never changes a tag: the tag stays on its keys under its name. A tag name that appears later gets its column by itself, also in a list that was already arranged.
+
 ## Provider connection names
 
 When a provider has several connections, `--connection <name>` picks one on `mnfst provider connect`, `disconnect` and `refresh`, on `mnfst agent provider enable` and `disable`, and on `mnfst agent configure`. The former flags `--label` and `--key-label` still work and print one line on stderr, such as `--label is now --connection.`

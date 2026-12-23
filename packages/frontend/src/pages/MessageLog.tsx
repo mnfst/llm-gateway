@@ -17,8 +17,15 @@ import Pagination from '../components/Pagination.jsx';
 import Select from '../components/Select.jsx';
 import MultiSelect, { type MultiSelectOption } from '../components/MultiSelect.jsx';
 import { getProviders as getProviderConnections } from '../services/api/providers.js';
-import { DETAILED_COLUMNS, type MessageRow } from '../components/message-table-types.js';
-import { AutofixIcon, FallbackIcon } from '../components/message-table-cells.jsx';
+import {
+  DETAILED_COLUMNS,
+  type MessageColumnId,
+  type MessageRow,
+} from '../components/message-table-types.js';
+import { AutofixIcon, FallbackIcon, TOOLTIP_TEXT } from '../components/message-table-cells.jsx';
+import { AddColumnHeader, ColumnFilters, ColumnHeader } from '../components/ListViewControls.jsx';
+import { createListView } from '../services/list-view.js';
+import { columnFilterName, splitFilters } from '../services/list-view-model.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
 import {
   getAgents,
@@ -27,6 +34,7 @@ import {
   getMessages,
   getMessageFilterOptions,
   getRoutingStatus,
+  getTags,
 } from '../services/api.js';
 import { createCursorPagination } from '../services/cursor-pagination.js';
 import { usePlanRangeLock } from '../services/plan-range-lock.js';
@@ -34,7 +42,7 @@ import { getModelDisplayName, preloadModelDisplayNames } from '../services/model
 import { PROVIDERS, SPECIFICITY_STAGES } from '../services/providers.js';
 import { providerIcon } from '../components/ProviderIcon.jsx';
 import { keyIcon } from '../services/key-icon.js';
-import { type TagFilters } from 'manifest-shared';
+import { PLATFORM_FILTER_KEY, type TagFilters, type Tags } from 'manifest-shared';
 import { builtInTierOptions } from '../services/tier-filter-options.js';
 import TagFilter, { type TagFilterOption } from '../components/TagFilter.jsx';
 import { platformsOfKeys } from '../services/tag-filter-model.js';
@@ -82,6 +90,7 @@ interface MessageFilterOptionsData {
 
 interface AgentFilterOption {
   agent_name: string;
+  tags?: Tags;
   agent_platform?: string | null;
   agent_category?: string | null;
 }
@@ -161,16 +170,6 @@ const MessageLog: Component = () => {
   const setTagFilters = (next: TagFilters) =>
     setSearchParams(tagFilterSearchPatch(tagFilters(), next), { replace: true });
 
-  const columns = () => {
-    const base = DETAILED_COLUMNS;
-    const at = base.indexOf('model');
-    // A key's Requests tab shows one key, so no Key column; the tags stay, since
-    // a request keeps the tags its key carried when it was sent.
-    if (params.agentName) return [...base.slice(0, at), 'tags' as const, ...base.slice(at)];
-    // Global Messages spans every key, so show which key each row belongs to,
-    // and the tags the request carried right after it.
-    return [...base.slice(0, at), 'agent' as const, 'tags' as const, ...base.slice(at)];
-  };
   // Seed from ?agent= (set by AgentMessagesRedirect) so "View more" on a
   // key overview lands pre-filtered; only meaningful in global mode —
   // when the route itself carries an agent, that param scopes the query.
@@ -528,6 +527,40 @@ const MessageLog: Component = () => {
       },
     ),
   );
+  // The columns of the log: one per tag name, arranged for the account.
+  // The tag names the workspace remembers: a past request can carry one no key
+  // has any more. The CLI and the MCP tools work the view out from the same
+  // names, so all three show the same columns. Not asked on a key's own tab,
+  // whose columns are fixed.
+  const [tenantTags] = createResource(
+    () => !params.agentName,
+    () => getTags().catch(() => []),
+  );
+  const listView = createListView({
+    list: 'requests',
+    keys: () => agentListRaw() ?? [],
+    extraTagNames: () => (tenantTags() ?? []).map((tag) => tag.name),
+  });
+  const columns = (): MessageColumnId[] => {
+    // A key's Requests tab shows one key, so no Key column; the tags stay, since
+    // a request keeps the tags its key carried when it was sent. That tab shows
+    // its fixed columns: the arranged ones belong to the global log.
+    if (params.agentName) {
+      const at = DETAILED_COLUMNS.indexOf('model');
+      return [...DETAILED_COLUMNS.slice(0, at), 'tags', ...DETAILED_COLUMNS.slice(at)];
+    }
+    return listView.view().map((column) => column.id as MessageColumnId);
+  };
+  // The filter cut in two: the names a column filters on get one select each,
+  // the rest stay in the Tags filter.
+  const splitTagFilters = createMemo(() =>
+    params.agentName
+      ? { column: {}, rest: tagFilters() }
+      : splitFilters(tagFilters(), listView.view()),
+  );
+  const columnFilterNames = createMemo(() =>
+    params.agentName ? [] : listView.view().flatMap((column) => columnFilterName(column.id) ?? []),
+  );
 
   // Models the tenant has actually used in range, labelled the way the Model
   // column renders them. A model already picked stays listed even if it drops
@@ -863,11 +896,32 @@ const MessageLog: Component = () => {
               label="Origin filter"
             />
             <Select value={tierFilter()} onChange={setTierFilter} options={tierOptions()} />
+            <Show when={!params.agentName}>
+              <ColumnFilters
+                listView={listView}
+                filters={tagFilters()}
+                onChange={setTagFilters}
+                values={(name) =>
+                  name === PLATFORM_FILTER_KEY
+                    ? platformsOfKeys(agentListRaw())
+                    : ((messageFilterOptions()?.tags ?? []).find((option) => option.name === name)
+                        ?.values ?? [])
+                }
+              />
+            </Show>
+            {/* The names without a column of their own stay in the Tags filter. */}
             <TagFilter
-              options={messageFilterOptions()?.tags ?? []}
-              platforms={platformsOfKeys(agentListRaw())}
-              tagFilters={tagFilters()}
-              onChange={setTagFilters}
+              options={(messageFilterOptions()?.tags ?? []).filter(
+                (option) => !columnFilterNames().includes(option.name),
+              )}
+              platforms={
+                columnFilterNames().includes(PLATFORM_FILTER_KEY)
+                  ? []
+                  : platformsOfKeys(agentListRaw())
+              }
+              tagFilters={splitTagFilters().rest}
+              otherFilters={splitTagFilters().column}
+              onChange={(next) => setTagFilters({ ...splitTagFilters().column, ...next })}
             />
             <Select
               value={rangeFilter()}
@@ -1074,9 +1128,11 @@ const MessageLog: Component = () => {
                 <div class="panel__title" style="margin-bottom: 0;">
                   Requests
                 </div>
-                <span style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">
-                  {totalForPager()} total
-                </span>
+                <div style="display: flex; align-items: center; gap: var(--gap-md);">
+                  <span style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">
+                    {totalForPager()} total
+                  </span>
+                </div>
               </div>
               <div class="data-table-scroll">
                 <MessageTable
@@ -1091,6 +1147,22 @@ const MessageLog: Component = () => {
                   rowIdPrefix="msg-"
                   showHeaderTooltips
                   expandable
+                  headerCell={
+                    params.agentName
+                      ? undefined
+                      : (id) => (
+                          <ColumnHeader
+                            listView={listView}
+                            columnId={id}
+                            tooltip={(TOOLTIP_TEXT as Record<string, string | undefined>)[id]}
+                          />
+                        )
+                  }
+                  trailingHeader={
+                    params.agentName
+                      ? undefined
+                      : (className) => <AddColumnHeader listView={listView} class={className} />
+                  }
                 />
               </div>
               <Pagination

@@ -80,7 +80,10 @@ const mockGetMessageDetails = vi.fn();
 const mockGetRoutingStatus = vi.fn();
 const mockSetMessageFeedback = vi.fn();
 const mockClearMessageFeedback = vi.fn();
+const mockGetTags = vi.fn();
 vi.mock('../../src/services/api.js', () => ({
+  // An unset mock answers no tag, like a workspace that never tagged a key.
+  getTags: (...args: unknown[]) => mockGetTags(...args) ?? Promise.resolve([]),
   getMessages: (...args: unknown[]) => mockGetMessages(...args),
   getMessageCount: (...args: unknown[]) => mockGetMessageCount(...args),
   getMessageFilterOptions: (...args: unknown[]) => mockGetMessageFilterOptions(...args),
@@ -157,6 +160,15 @@ const mockGetProviderConnections = vi.fn().mockResolvedValue({
 });
 vi.mock('../../src/services/api/providers.js', () => ({
   getProviders: (...args: unknown[]) => mockGetProviderConnections(...args),
+}));
+
+// The saved columns of the log. Null: the account kept the default ones.
+const mockGetListView = vi.fn();
+const mockChangeListView = vi.fn().mockResolvedValue(undefined);
+vi.mock('../../src/services/api/list-views.js', () => ({
+  // An unset mock answers null, like an account that kept the default columns.
+  getListView: (...args: unknown[]) => mockGetListView(...args) ?? Promise.resolve(null),
+  changeListView: (...args: unknown[]) => mockChangeListView(...args),
 }));
 
 vi.mock('../../src/components/MultiSelect.jsx', () => ({
@@ -339,6 +351,8 @@ const connectionMultiselect = (container: HTMLElement) =>
 describe('MessageLog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetListView.mockReset();
+    mockGetTags.mockReset();
     localStorage.clear();
     mockAgentName = 'test-agent';
     mockSearchParams = {};
@@ -2452,7 +2466,7 @@ describe('MessageLog', () => {
       await vi.waitFor(() => expect(screen.getByText('project: mobile-app')).toBeDefined());
     });
 
-    it("offers the keys' platforms in the tag filter and sends a platform filter", async () => {
+    it("offers the keys' platforms in the Platform column filter and sends a platform filter", async () => {
       mockAgentName = '';
       mockGetAgents.mockResolvedValue({
         agents: [
@@ -2470,25 +2484,143 @@ describe('MessageLog', () => {
           expect.objectContaining({ platform: 'openclaw' }),
         ),
       );
-      fireEvent.click(
-        await vi.waitFor(() => screen.getByRole('button', { name: /Filter by tags/ })),
-      );
-      await vi.waitFor(() =>
-        expect(screen.getByRole('option', { name: 'Hermes Agent' })).toBeDefined(),
-      );
-      const values = screen
-        .getByRole('listbox', { name: 'Platform values' })
-        .querySelectorAll('.tag-filter__value-text');
-      expect([...values].map((v) => v.textContent)).toEqual([
+      // The keys have a platform, so the log shows a Platform column, and the
+      // column brings its own filter: the Tags filter no longer lists it.
+      const select = (await vi.waitFor(() =>
+        screen.getByRole('combobox', { name: 'Filter by Platform' }),
+      )) as HTMLSelectElement;
+      expect([...select.options].map((option) => option.textContent)).toEqual([
         'Any Platform',
         'OpenClaw',
         'Hermes Agent',
       ]);
-      fireEvent.click(screen.getByRole('option', { name: 'Hermes Agent' }));
+      fireEvent.change(select, { target: { value: 'hermes' } });
+      expect(mockSetSearchParams).toHaveBeenCalledWith({ platform: 'hermes' }, { replace: true });
+    });
+
+    it('gives each tag column its own filter and leaves the other names to the Tags filter', async () => {
+      mockAgentName = '';
+      // "team" keeps its column, "project" was hidden: the Tags filter takes it.
+      mockGetListView.mockResolvedValue({
+        columns: [{ id: 'status' }, { id: 'tag:team', label: 'Team' }],
+        hidden: [
+          'tag:project',
+          'date',
+          'agent',
+          'model',
+          'attempts',
+          'selfheal',
+          'message',
+          'cost',
+          'totalTokens',
+          'input',
+          'output',
+          'cache',
+          'duration',
+        ],
+      });
+      mockGetAgents.mockResolvedValue({ agents: [{ agent_name: 'agent-alpha' }] });
+      mockGetTags.mockResolvedValue([{ name: 'team' }, { name: 'project' }]);
+      mockGetMessageFilterOptions.mockResolvedValue({
+        tags: [
+          { name: 'team', values: ['growth', 'content'] },
+          { name: 'project', values: ['website'] },
+        ],
+      });
+      mockSearchParams = { 'tag.project': 'website' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      const { container } = render(() => <MessageLog />);
+
+      const select = (await vi.waitFor(() =>
+        screen.getByRole('combobox', { name: 'Filter by Team' }),
+      )) as HTMLSelectElement;
+      await vi.waitFor(() =>
+        expect([...select.options].map((option) => option.textContent)).toEqual([
+          'Any Team',
+          'growth',
+          'content',
+        ]),
+      );
+      // The arranged columns head the table, under their headings.
+      expect([...container.querySelectorAll('th[data-col]')].map((th) => th.textContent)).toEqual([
+        'Status',
+        'Team',
+      ]);
+      // A column filter keeps the filter the Tags filter holds...
+      fireEvent.change(select, { target: { value: 'growth' } });
       expect(mockSetSearchParams).toHaveBeenCalledWith(
-        { platform: ['openclaw', 'hermes'] },
+        { 'tag.project': 'website', 'tag.team': 'growth' },
         { replace: true },
       );
+      // ...and the Tags filter, which no longer lists "team", keeps the column's.
+      mockSetSearchParams.mockClear();
+      mockSearchParams = { 'tag.project': 'website', 'tag.team': 'growth' };
+      fireEvent.click(screen.getByRole('button', { name: /Filter by tags/ }));
+      expect(screen.queryByRole('option', { name: 'team' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+      expect(mockSetSearchParams).toHaveBeenCalled();
+    });
+
+    it('gives a column to a tag name only past requests carry, and none when the names fail to load', async () => {
+      mockAgentName = '';
+      mockGetAgents.mockResolvedValue({ agents: [{ agent_name: 'agent-alpha' }] });
+      mockGetMessages.mockResolvedValue(messagesData);
+      mockGetTags.mockResolvedValue([{ name: 'legacy' }]);
+      const first = render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(first.container.querySelector('th[data-col="tag:legacy"]')).not.toBeNull(),
+      );
+      first.unmount();
+
+      mockGetTags.mockRejectedValue(new Error('offline'));
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(container.querySelector('th[data-col="model"]')).not.toBeNull(),
+      );
+      expect(container.querySelector('th[data-col^="tag:"]')).toBeNull();
+    });
+
+    it('shows the headings with their help, and arranges the columns from them', async () => {
+      mockAgentName = '';
+      mockChangeListView.mockClear();
+      mockGetListView.mockResolvedValue({ columns: [{ id: 'model', label: 'LLM' }], hidden: [] });
+      mockGetAgents.mockResolvedValue({ agents: [{ agent_name: 'agent-alpha' }] });
+      mockGetMessages.mockResolvedValue(messagesData);
+      const { container } = render(() => <MessageLog />);
+      const heading = (id: string) => container.querySelector(`th[data-col="${id}"]`);
+      // The heading an agent renamed shows, with its menu.
+      await vi.waitFor(() =>
+        expect(screen.getByRole('button', { name: 'LLM column options' })).toBeDefined(),
+      );
+      expect(heading('totalTokens')!.textContent).toBe('Total Tokens');
+      for (const id of ['totalTokens', 'input', 'output']) {
+        expect(heading(id)!.querySelector('[data-testid="info-tooltip"]')).not.toBeNull();
+      }
+      expect(heading('model')!.querySelector('[data-testid="info-tooltip"]')).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Columns/ })).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'LLM column options' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+      expect(heading('model')).toBeNull();
+      expect(mockChangeListView).toHaveBeenCalledWith('requests', {
+        action: 'hide',
+        column: 'model',
+      });
+      // The "+" heading, above the row chevrons, brings it back.
+      const add = screen.getByRole('button', { name: 'Add a column' });
+      expect(add.closest('th')!.classList.contains('msg-detail__chevron-th')).toBe(true);
+      fireEvent.click(add);
+      fireEvent.click(screen.getByRole('button', { name: 'LLM' }));
+      expect(heading('model')).not.toBeNull();
+    });
+
+    it('keeps fixed columns, without a menu or a "+", on a key\'s Requests tab', async () => {
+      mockGetMessages.mockResolvedValue(messagesData);
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(container.querySelector('th[data-col="model"]')).not.toBeNull(),
+      );
+      expect(container.querySelector('th button')).toBeNull();
     });
 
     it.each([
@@ -2559,17 +2691,27 @@ describe('MessageLog', () => {
       );
     });
 
-    it('shows a Tags column after the Key column in the global view', async () => {
+    it('gives each tag name its own column after the Key column in the global view', async () => {
       mockAgentName = '';
+      mockGetAgents.mockResolvedValue({
+        agents: [{ agent_name: 'agent-alpha', tags: { team: 'growth', project: 'website' } }],
+      });
       mockGetMessages.mockResolvedValue({
         ...messagesData,
         items: [{ ...messagesData.items[0], tags: { team: 'growth', project: 'website' } }],
       });
       const { container } = render(() => <MessageLog />);
 
-      await vi.waitFor(() => expect(container.textContent).toContain('project: website'));
-      const headers = [...container.querySelectorAll('th')].map((th) => th.textContent);
-      expect(headers.indexOf('Tags')).toBe(headers.indexOf('Key') + 1);
+      await vi.waitFor(() =>
+        expect(container.querySelector('th[data-col="tag:project"]')).not.toBeNull(),
+      );
+      const headers = [...container.querySelectorAll('th[data-col]')].map((th) => th.textContent);
+      const key = headers.indexOf('Key');
+      expect(headers.slice(key + 1, key + 3)).toEqual(['project', 'team']);
+      // The Tags column would repeat them: it is there on demand only.
+      expect(headers).not.toContain('Tags');
+      expect(container.textContent).toContain('website');
+      expect(container.textContent).not.toContain('project: website');
     });
   });
 });

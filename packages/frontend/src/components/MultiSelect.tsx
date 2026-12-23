@@ -6,6 +6,8 @@ export interface MultiSelectOption {
   /** Optional icon rendered before the label (e.g. provider logo). */
   icon?: JSX.Element;
   description?: string;
+  /** True when the option cannot be picked (a cap is reached); a picked one can still be unpicked. */
+  disabled?: boolean;
 }
 
 interface MultiSelectProps {
@@ -16,6 +18,8 @@ interface MultiSelectProps {
   /** Trigger text when nothing is selected (the "All …" reading). */
   placeholder: string;
   label?: string;
+  /** What the options are values of ("team"): the trigger then reads "team: growth". */
+  prefix?: string;
 }
 
 /**
@@ -35,13 +39,16 @@ const MultiSelect: Component<MultiSelectProps> = (props) => {
     );
   };
 
-  const triggerLabel = () => {
-    if (props.values.length === 0) return props.placeholder;
+  const selectionLabel = () => {
     if (props.values.length === 1) {
       const opt = props.options.find((o) => o.value === props.values[0]);
       return opt?.label ?? props.placeholder;
     }
     return `${props.values.length} selected`;
+  };
+  const triggerLabel = () => {
+    if (props.values.length === 0) return props.placeholder;
+    return props.prefix ? `${props.prefix}: ${selectionLabel()}` : selectionLabel();
   };
 
   const handleClickOutside = (e: MouseEvent) => {
@@ -122,6 +129,7 @@ const MultiSelect: Component<MultiSelectProps> = (props) => {
                 type="button"
                 role="option"
                 aria-selected={isSelected(opt.value)}
+                disabled={opt.disabled && !isSelected(opt.value)}
                 style="display: flex; gap: 6px;"
               >
                 <input

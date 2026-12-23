@@ -9,6 +9,9 @@ import {
   StatusCell,
   AttemptsCell,
   SelfHealCell,
+  TagsCell,
+  columnHeader,
+  renderCell,
 } from '../../src/components/message-table-cells';
 import { fireEvent } from '@solidjs/testing-library';
 import type { MessageRow } from '../../src/components/message-table-types';
@@ -396,5 +399,65 @@ describe('ModelCell', () => {
     const avatar = container.querySelector('.provider-card__logo-letter');
     expect(avatar).not.toBeNull();
     expect(avatar!.textContent).toBe('M');
+  });
+});
+
+describe('tag and platform columns', () => {
+  const ctx = {
+    customProviderName: () => undefined,
+    agentPlatformLookup: (name: string) =>
+      name === 'demo' ? { platform: 'openclaw', category: null } : undefined,
+  };
+  const cell = (id: Parameters<typeof renderCell>[0], row: MessageRow, extra = {}) =>
+    render(() => (
+      <table>
+        <tbody>
+          <tr>{renderCell(id, row, { ...ctx, ...extra })}</tr>
+        </tbody>
+      </table>
+    )).container.querySelector('td')!;
+
+  it('heads a tag column with its name and the platform column with "Platform"', () => {
+    expect(render(() => <div>{columnHeader('tag:team')}</div>).container.textContent).toBe('team');
+    expect(render(() => <div>{columnHeader('platform')}</div>).container.textContent).toBe(
+      'Platform',
+    );
+  });
+
+  it('shows the value a request carried for a tag name, linked to the tag page', () => {
+    const td = cell('tag:team', baseRow({ tags: { team: 'growth' } }));
+    expect(td.textContent).toBe('growth');
+    expect(td.querySelector('a')!.getAttribute('href')).toBe('/tags/team/growth');
+  });
+
+  it('shows a dash when the request did not carry the tag name', () => {
+    expect(cell('tag:team', baseRow({ tags: { user: 'x' } })).textContent).toBe('\u2014');
+    expect(cell('tag:team', baseRow()).textContent).toBe('\u2014');
+  });
+
+  it("shows the platform of the request's key, or a dash without one", () => {
+    expect(cell('platform', baseRow()).textContent).toBe('OpenClaw');
+    expect(cell('platform', baseRow({ agent_name: 'other' })).textContent).toBe('\u2014');
+    expect(cell('platform', baseRow({ agent_name: null })).textContent).toBe('\u2014');
+    expect(cell('platform', baseRow(), { agentPlatformLookup: undefined }).textContent).toBe(
+      '\u2014',
+    );
+  });
+
+  it('leaves the tag names that have their own column out of the Tags cell', () => {
+    const row = baseRow({ tags: { team: 'growth', user: 'seb' } });
+    const rest = cell('tags', row, { tagColumnNames: ['team'] });
+    expect(rest.textContent).toContain('user');
+    expect(rest.textContent).not.toContain('growth');
+    expect(cell('tags', row, { tagColumnNames: ['team', 'user'] }).textContent).toBe('\u2014');
+    expect(
+      render(() => (
+        <table>
+          <tbody>
+            <tr>{TagsCell(row)}</tr>
+          </tbody>
+        </table>
+      )).container.textContent,
+    ).toContain('growth');
   });
 });

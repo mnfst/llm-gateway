@@ -177,6 +177,22 @@ describe('TagFilter', () => {
     expect((second.getByRole('option', { name: 'a' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('counts the filters set elsewhere toward the names cap', () => {
+    const elsewhere = Object.fromEntries(
+      Array.from({ length: MAX_TAG_FILTERS }, (_, i) => [`n${i}`, 'x']),
+    );
+    const { getByRole } = render(() => (
+      <TagFilter
+        options={[{ name: 'zz', values: ['a'] }]}
+        tagFilters={{}}
+        otherFilters={elsewhere}
+        onChange={vi.fn()}
+      />
+    ));
+    open(getByRole);
+    expect((getByRole('option', { name: 'a' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('clears every filter from the footer', () => {
     const onChange = vi.fn();
     const { getByRole } = render(() => (
