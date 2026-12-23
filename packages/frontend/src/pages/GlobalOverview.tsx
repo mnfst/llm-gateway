@@ -808,7 +808,10 @@ const GlobalOverview: Component = () => {
               onChange={setTagFilters}
             />
             <Select value={chartRange()} onChange={setChartRange} options={rangeOptions()} />
-            <PageOptionsMenu layout={layout} />
+            {/* Only beside a dashboard: an account still setting up sees no layout option. */}
+            <Show when={!hasNoAgents() && !hasNoProviders()}>
+              <PageOptionsMenu layout={layout} />
+            </Show>
           </div>
         </Show>
       </div>

@@ -1051,6 +1051,9 @@ describe('GlobalOverview with keys and no provider', () => {
     });
     const second = render(() => <GlobalOverview />);
     await second.findByText('No providers connected');
+    // An account still setting up sees no layout option.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(second.queryByRole('button', { name: 'Page options' })).toBeNull();
     expect(second.queryByTestId('only-key')).toBeNull();
   });
 });

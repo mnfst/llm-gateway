@@ -1,6 +1,6 @@
 /**
- * The layout of a dashboard page (the Overview): which blocks it shows, in
- * which order and how wide.
+ * The layout of a dashboard page (the global Overview, the Overview of a
+ * key): which blocks it shows, in which order and how wide.
  *
  * A page is a grid of 12 columns. Its blocks flow in reading order, each as
  * wide as its `span`, and wrap to the next line when the line is full; a
@@ -10,7 +10,8 @@
  * and change a layout through these functions.
  */
 
-export const PAGE_LAYOUT_IDS = ['overview'] as const;
+/** `overview`: the global Overview. `key_overview`: the Overview of a key, one layout for every key. */
+export const PAGE_LAYOUT_IDS = ['overview', 'key_overview'] as const;
 export type PageLayoutId = (typeof PAGE_LAYOUT_IDS)[number];
 
 export function isPageLayoutId(value: unknown): value is PageLayoutId {
@@ -44,6 +45,14 @@ export const PAGE_LAYOUT_DEFINITIONS: Record<PageLayoutId, PageLayoutDefinition>
       { id: 'model_usage', label: 'Model usage', span: 12, minSpan: 4 },
       { id: 'providers', label: 'Provider connections', span: 12, minSpan: 4 },
       { id: 'keys', label: 'Keys', span: 12, minSpan: 4 },
+    ],
+  },
+  key_overview: {
+    blocks: [
+      { id: 'stats', label: 'Reliability figures', span: 12, minSpan: 4 },
+      { id: 'chart', label: 'Usage chart', span: 12, minSpan: 6 },
+      { id: 'recent_requests', label: 'Recent Requests', span: 12, minSpan: 4 },
+      { id: 'model_usage', label: 'Model usage', span: 12, minSpan: 4 },
     ],
   },
 };

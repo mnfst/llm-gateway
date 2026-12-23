@@ -10,7 +10,11 @@ import { McpOperator, MCP_WRITE_SCOPE } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { result } from '../tool-result';
 
-const PAGE = z.enum(PAGE_LAYOUT_IDS).describe('Which dashboard page: "overview" (the Overview).');
+const PAGE = z
+  .enum(PAGE_LAYOUT_IDS)
+  .describe(
+    'Which dashboard page: "overview" (the global Overview) or "key_overview" (the Overview of a key; one layout for every key).',
+  );
 const BLOCK_REF =
   'A block id from manifest_page_layout_get ("chart", "model_usage") or a block name ("Usage chart").';
 const GRID =

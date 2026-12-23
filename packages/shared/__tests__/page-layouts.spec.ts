@@ -28,7 +28,14 @@ const saved = (blocks: [string, number][], hidden: string[] = []): SavedPageLayo
 describe('page layouts', () => {
   it('knows the pages that have a layout', () => {
     expect(isPageLayoutId('overview')).toBe(true);
+    expect(isPageLayoutId('key_overview')).toBe(true);
     expect(isPageLayoutId('keys')).toBe(false);
+    expect(ids(resolvePageLayout(PAGE_LAYOUT_DEFINITIONS.key_overview, null).blocks)).toEqual([
+      'stats',
+      'chart',
+      'recent_requests',
+      'model_usage',
+    ]);
     expect(ids(resolvePageLayout(PAGE_LAYOUT_DEFINITIONS.overview, null).blocks)).toEqual([
       'stats',
       'chart',

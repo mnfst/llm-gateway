@@ -3,7 +3,7 @@ import { CliError } from '../errors';
 import { ParsedArgs, parseArgs, requirePositional } from '../args';
 
 /** The dashboard pages whose layout can be arranged (PAGE_LAYOUT_IDS in manifest-shared). */
-export const LAYOUT_PAGES = ['overview'] as const;
+export const LAYOUT_PAGES = ['overview', 'key_overview'] as const;
 
 function requirePage(args: ParsedArgs): string {
   const page = requirePositional(args, 0, 'page');
