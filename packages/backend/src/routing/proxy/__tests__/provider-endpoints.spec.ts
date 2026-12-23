@@ -1138,4 +1138,37 @@ describe('buildProviderExtraHeaders', () => {
     expect(buildProviderExtraHeaders('opencode-go')).toBeUndefined();
     expect(buildProviderExtraHeaders('opencode-zen')).toBeUndefined();
   });
+
+  it('returns CommandCode-Session-Id for commandcode with a session key', () => {
+    expect(buildProviderExtraHeaders('commandcode', 'v1:scoped-session')).toEqual({
+      'CommandCode-Session-Id': expect.stringMatching(/^manifest-[a-f0-9]{32}$/),
+    });
+  });
+
+  it('falls back to the agent scope key for commandcode when no session key exists', () => {
+    expect(buildProviderExtraHeaders('commandcode', undefined, 'tenant-1\u0000agent-1')).toEqual({
+      'CommandCode-Session-Id': expect.stringMatching(/^manifest-[a-f0-9]{32}$/),
+    });
+  });
+
+  it('prefers the per-conversation key over the agent scope fallback for commandcode', () => {
+    const withSession = buildProviderExtraHeaders(
+      'commandcode',
+      'v1:scoped-session',
+      'tenant-1\u0000agent-1',
+    );
+    const fallbackOnly = buildProviderExtraHeaders(
+      'commandcode',
+      undefined,
+      'tenant-1\u0000agent-1',
+    );
+    expect(withSession!['CommandCode-Session-Id']).not.toBe(
+      fallbackOnly!['CommandCode-Session-Id'],
+    );
+    expect(withSession).toEqual(buildProviderExtraHeaders('commandcode', 'v1:scoped-session'));
+  });
+
+  it('returns undefined for commandcode without any key', () => {
+    expect(buildProviderExtraHeaders('commandcode')).toBeUndefined();
+  });
 });
