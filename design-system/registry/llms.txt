@@ -234,7 +234,7 @@ hljs-title (syntax-highlight.css): hljs-title
 hljs-type (syntax-highlight.css): hljs-type
 hljs-variable (syntax-highlight.css): hljs-variable
 info-card (cards.css): info-card__content info-card__text
-info-tooltip (tooltip.css): info-tooltip info-tooltip__bubble info-tooltip__icon
+info-tooltip (list-view.css, tooltip.css): info-tooltip info-tooltip__bubble info-tooltip__icon
 integration-grid (wizard.css): integration-grid
 integration-panel (wizard.css): integration-panel__desc integration-panel__header integration-panel__tabs
 json-block (request-drawer.css): json-block json-block__size-notice

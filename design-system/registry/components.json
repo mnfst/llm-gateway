@@ -1903,6 +1903,7 @@
         "info-tooltip__icon"
       ],
       "files": [
+        "list-view.css",
         "tooltip.css"
       ]
     },

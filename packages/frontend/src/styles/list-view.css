@@ -33,6 +33,11 @@
   outline-offset: 2px;
 }
 
+/* The trigger's hover background reaches past its text: keep the help icon clear of it. */
+.list-view-th__trigger + .info-tooltip {
+  margin-left: 10px;
+}
+
 /* The chevron shows on hover only, so a row of headings stays quiet. */
 .list-view-th__chevron {
   opacity: 0;
