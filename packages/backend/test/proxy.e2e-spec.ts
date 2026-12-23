@@ -223,14 +223,18 @@ describe('Proxy E2E — /v1/models', () => {
 
   it('lists the authenticated agent models using the OpenAI-compatible shape', async () => {
     const res = await bearer(api().get('/v1/models')).expect(200);
+    const data = res.body.data as Array<Record<string, unknown>>;
 
-    expect(res.body).toEqual({
-      object: 'list',
-      data: [
-        { id: 'auto', object: 'model', created: 0, owned_by: 'manifest' },
-        { id: 'openai/gpt-4o-mini', object: 'model', created: 0, owned_by: 'openai' },
-      ],
-    });
+    // The models.dev catalogue loads in the background, so a known window may
+    // or may not be there yet: check the rest of the shape without it.
+    expect(res.body.object).toBe('list');
+    expect(data.map(({ context_length: _contextLength, ...entry }) => entry)).toEqual([
+      { id: 'auto', object: 'model', created: 0, owned_by: 'manifest' },
+      { id: 'openai/gpt-4o-mini', object: 'model', created: 0, owned_by: 'openai' },
+    ]);
+    for (const entry of data.filter((e) => 'context_length' in e)) {
+      expect(entry.context_length).toEqual(expect.any(Number));
+    }
   });
 });
 
