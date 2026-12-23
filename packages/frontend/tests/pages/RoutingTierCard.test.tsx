@@ -736,7 +736,9 @@ describe('RoutingTierCard', () => {
     const { container } = render(() => (
       <RoutingTierCard {...makeProps({ models: () => modelsWithDisplay })} />
     ));
-    expect(container.querySelector('.routing-card__main')?.textContent).toBe('OpenAI / GPT-4o');
+    const main = container.querySelector('.routing-card__main');
+    expect(main?.textContent).toBe('OpenAI / GPT-4o');
+    expect(main?.getAttribute('title')).toBe('OpenAI / GPT-4o (gpt-4o)');
   });
 
   it('sets dataTransfer payload on dragStart and toggles the dragging class', () => {

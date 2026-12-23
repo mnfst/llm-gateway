@@ -20,6 +20,7 @@ import {
   usedKeyLabelsForModelInTier,
 } from '../services/routing-utils.js';
 import { toast } from '../services/toast-store.js';
+import { modelNameTitle } from '../services/model-name-title.js';
 import { authBadgeFor } from './AuthBadge.js';
 import { providerIcon, customProviderLogo } from './ProviderIcon.js';
 import ModelParamsAffordance from './ModelParamsAffordance.jsx';
@@ -508,7 +509,12 @@ const FallbackList: Component<FallbackListProps> = (props) => {
                           );
                         })()}
                       </Show>
-                      <span class="fallback-list__model">{modelLabel(model())}</span>
+                      <span
+                        class="fallback-list__model"
+                        title={modelNameTitle(modelLabel(model()), model())}
+                      >
+                        {modelLabel(model())}
+                      </span>
                       <ModelDeprecationTag
                         provider={route()?.provider ?? provId()}
                         model={model()}

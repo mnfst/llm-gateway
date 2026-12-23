@@ -194,6 +194,28 @@ describe('ModelPickerModal', () => {
     expect(text.indexOf('MiniMax-M3.1-Flash')).toBeLessThan(text.lastIndexOf('MiniMax-M3'));
   });
 
+  it('shows the full name and id on hover, since long model names are truncated', () => {
+    const longId = 'gpt-4o-2024-11-20-us-east-1-provisioned-throughput-very-long-deployment-id';
+    const models = [
+      { ...baseModels[0], model_name: longId, display_name: longId },
+      { ...baseModels[0], model_name: 'gpt-4o-long-display', display_name: 'GPT-4o Long Name' },
+    ];
+    const { container } = render(() => (
+      <ModelPickerModal
+        tierId="default"
+        models={models}
+        tiers={[]}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />
+    ));
+    const titles = Array.from(container.querySelectorAll('.routing-modal__model-label')).map(
+      (el) => el.getAttribute('title'),
+    );
+    expect(titles).toContain(longId);
+    expect(titles).toContain('GPT-4o Long Name (gpt-4o-long-display)');
+  });
+
   describe('automatic daily refresh', () => {
     it('refreshes stale models only once per agent and browser session each day', async () => {
       const onProviderRefreshed = vi.fn();

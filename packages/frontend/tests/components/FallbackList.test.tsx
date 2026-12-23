@@ -317,6 +317,7 @@ describe('FallbackList', () => {
 
     const modelLabel = container.querySelector('.fallback-list__model');
     expect(modelLabel?.textContent).toBe('Model Alpha');
+    expect(modelLabel?.getAttribute('title')).toBe('Model Alpha (model-a)');
   });
 
   it('falls back to getModelLabel when model has no display_name but has provider', () => {
