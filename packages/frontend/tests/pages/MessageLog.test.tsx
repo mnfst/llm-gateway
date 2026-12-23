@@ -164,9 +164,11 @@ vi.mock('../../src/services/api/providers.js', () => ({
 
 // The saved columns of the log. Null: the account kept the default ones.
 const mockGetListView = vi.fn();
+const mockChangeListView = vi.fn().mockResolvedValue(undefined);
 vi.mock('../../src/services/api/list-views.js', () => ({
   // An unset mock answers null, like an account that kept the default columns.
   getListView: (...args: unknown[]) => mockGetListView(...args) ?? Promise.resolve(null),
+  changeListView: (...args: unknown[]) => mockChangeListView(...args),
 }));
 
 vi.mock('../../src/components/MultiSelect.jsx', () => ({
@@ -2578,22 +2580,47 @@ describe('MessageLog', () => {
       expect(container.querySelector('th[data-col^="tag:"]')).toBeNull();
     });
 
-    it('shows the headings with their help, and nothing to arrange the columns', async () => {
+    it('shows the headings with their help, and arranges the columns from them', async () => {
       mockAgentName = '';
+      mockChangeListView.mockClear();
       mockGetListView.mockResolvedValue({ columns: [{ id: 'model', label: 'LLM' }], hidden: [] });
       mockGetAgents.mockResolvedValue({ agents: [{ agent_name: 'agent-alpha' }] });
       mockGetMessages.mockResolvedValue(messagesData);
       const { container } = render(() => <MessageLog />);
-      const heading = (id: string) => container.querySelector(`th[data-col="${id}"]`)!;
-      // The heading an agent renamed shows, without a control to change it here.
-      await vi.waitFor(() => expect(heading('model')?.textContent).toBe('LLM'));
-      expect(heading('totalTokens').textContent).toBe('Total Tokens');
+      const heading = (id: string) => container.querySelector(`th[data-col="${id}"]`);
+      // The heading an agent renamed shows, with its menu.
+      await vi.waitFor(() =>
+        expect(screen.getByRole('button', { name: 'LLM column options' })).toBeDefined(),
+      );
+      expect(heading('totalTokens')!.textContent).toBe('Total Tokens');
       for (const id of ['totalTokens', 'input', 'output']) {
-        expect(heading(id).querySelector('[data-testid="info-tooltip"]')).not.toBeNull();
+        expect(heading(id)!.querySelector('[data-testid="info-tooltip"]')).not.toBeNull();
       }
-      expect(heading('model').querySelector('[data-testid="info-tooltip"]')).toBeNull();
-      expect(container.querySelector('th[data-col] button')).toBeNull();
+      expect(heading('model')!.querySelector('[data-testid="info-tooltip"]')).toBeNull();
       expect(screen.queryByRole('button', { name: /^Columns/ })).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'LLM column options' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+      expect(heading('model')).toBeNull();
+      expect(mockChangeListView).toHaveBeenCalledWith('requests', {
+        action: 'hide',
+        column: 'model',
+      });
+      // The "+" heading, above the row chevrons, brings it back.
+      const add = screen.getByRole('button', { name: 'Add a column' });
+      expect(add.closest('th')!.classList.contains('msg-detail__chevron-th')).toBe(true);
+      fireEvent.click(add);
+      fireEvent.click(screen.getByRole('button', { name: 'LLM' }));
+      expect(heading('model')).not.toBeNull();
+    });
+
+    it('keeps fixed columns, without a menu or a "+", on a key\'s Requests tab', async () => {
+      mockGetMessages.mockResolvedValue(messagesData);
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(container.querySelector('th[data-col="model"]')).not.toBeNull(),
+      );
+      expect(container.querySelector('th button')).toBeNull();
     });
 
     it.each([

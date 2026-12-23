@@ -19,7 +19,7 @@ import AddAgentModal from '../components/AddAgentModal.jsx';
 import DuplicateAgentModal from '../components/DuplicateAgentModal.jsx';
 import BulkTagsModal, { type BulkTagsMode } from '../components/BulkTagsModal.jsx';
 import { TagChips } from '../components/TagChip.jsx';
-import { ColumnFilters, ColumnHeader } from '../components/ListViewControls.jsx';
+import { AddColumnHeader, ColumnFilters, ColumnHeader } from '../components/ListViewControls.jsx';
 import { createListView } from '../services/list-view.js';
 import {
   keyFilterValues,
@@ -140,7 +140,7 @@ const Workspace: Component = () => {
   const [duplicateSource, setDuplicateSource] = createSignal<string | null>(null);
 
   // A refresh (every ping) keeps the keys on screen: swapping the table for the
-  // skeleton would close an open filter every time.
+  // skeleton would close an open menu or filter every time.
   const firstLoad = () => data.state === 'unresolved' || data.state === 'pending';
   const loadedData = () =>
     data.state === 'ready' || data.state === 'refreshing' ? data.latest : undefined;
@@ -520,7 +520,7 @@ const Workspace: Component = () => {
                           <For each={columnIds()}>
                             {(id) => <ColumnHeader listView={listView} columnId={id} />}
                           </For>
-                          <th aria-label="Actions" />
+                          <AddColumnHeader listView={listView} />
                         </tr>
                       </thead>
                       <tbody>

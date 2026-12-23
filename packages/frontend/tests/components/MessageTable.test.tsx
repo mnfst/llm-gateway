@@ -218,6 +218,25 @@ describe('MessageTable', () => {
       expect(headers.map((th) => th.textContent)).toEqual(['<status>', '<tag:team>']);
     });
 
+    it('lets the host render the last heading, above the row chevrons', () => {
+      const table = (trailing: boolean) =>
+        render(() => (
+          <MessageTable
+            items={[makeRow()]}
+            columns={['status']}
+            agentName="agent-1"
+            expandable
+            trailingHeader={
+              trailing ? (className) => <th class={`${className} mine`}>+</th> : undefined
+            }
+          />
+        )).container;
+      const mine = table(true).querySelector('th.mine')!;
+      expect(mine.textContent).toBe('+');
+      expect(mine.classList.contains('msg-detail__chevron-th')).toBe(true);
+      expect(table(false).querySelector('th.msg-detail__chevron-th')!.textContent).toBe('');
+    });
+
     it('renders same number of columns for each row as headers', () => {
       const { container } = render(() => (
         <MessageTable

@@ -23,7 +23,7 @@ import {
   type MessageRow,
 } from '../components/message-table-types.js';
 import { AutofixIcon, FallbackIcon, TOOLTIP_TEXT } from '../components/message-table-cells.jsx';
-import { ColumnFilters, ColumnHeader } from '../components/ListViewControls.jsx';
+import { AddColumnHeader, ColumnFilters, ColumnHeader } from '../components/ListViewControls.jsx';
 import { createListView } from '../services/list-view.js';
 import { columnFilterName, splitFilters } from '../services/list-view-model.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
@@ -1157,6 +1157,11 @@ const MessageLog: Component = () => {
                             tooltip={(TOOLTIP_TEXT as Record<string, string | undefined>)[id]}
                           />
                         )
+                  }
+                  trailingHeader={
+                    params.agentName
+                      ? undefined
+                      : (className) => <AddColumnHeader listView={listView} class={className} />
                   }
                 />
               </div>

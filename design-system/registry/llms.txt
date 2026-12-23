@@ -96,14 +96,14 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (340 BEM blocks, 1789 classes)
+## Blocks (343 BEM blocks, 1798 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
 account-modal (agents.css): account-modal account-modal--standalone account-modal__inner account-modal__inner--upgrade
 account-security-error (agents.css): account-security-error
 account-security-footer (agents.css): account-security-footer
-action-menu (action-menu.css): action-menu action-menu--open action-menu__dropdown action-menu__item action-menu__item--danger action-menu__trigger
+action-menu (action-menu.css, list-view.css): action-menu action-menu--open action-menu__dropdown action-menu__item action-menu__item--danger action-menu__trigger
 active (controls.css, theme.css): active
 add-agent-advanced (modals.css): add-agent-advanced add-agent-advanced__caret add-agent-advanced__caret--open add-agent-advanced__toggle
 add-agent-legal (modals.css): add-agent-legal
@@ -249,8 +249,11 @@ limit-type-icons (limits.css): limit-type-icons
 limit-warn-tag (limits.css): limit-warn-tag
 limits-provider-hint (limits.css): limits-provider-hint
 limits-warning-banner (limits.css): limits-warning-banner
+list-view-add (list-view.css): list-view-add list-view-add__empty list-view-add__menu list-view-add__search list-view-add__trigger
 list-view-empty (list-view.css): list-view-empty
+list-view-menu (list-view.css): list-view-menu
 list-view-tag-value (list-view.css): list-view-tag-value
+list-view-th (list-view.css): list-view-th__chevron list-view-th__trigger list-view-th__trigger--open
 list-view-toolbar (list-view.css): list-view-toolbar
 main-content (layout.css, theme.css): main-content main-content--full
 masked-key (notifications.css): masked-key masked-key__edit masked-key__value

@@ -44,9 +44,11 @@ vi.mock('../../src/services/api.js', () => ({
 
 // The saved columns of the list. Null: the account kept the default ones.
 const mockGetListView = vi.fn();
+const mockChangeListView = vi.fn();
 vi.mock('../../src/services/api/list-views.js', () => ({
   // An unset mock answers null, like an account that kept the default columns.
   getListView: (...args: unknown[]) => mockGetListView(...args) ?? Promise.resolve(null),
+  changeListView: (...args: unknown[]) => mockChangeListView(...args) ?? Promise.resolve(),
 }));
 
 // AddAgentModal checks workspace Autofix consent before creating an agent with
@@ -1048,7 +1050,7 @@ describe('Workspace — columns and filters', () => {
     );
   });
 
-  it('shows the arranged columns under their headings, with nothing to arrange them here', async () => {
+  it('shows the arranged columns under their headings, without a Columns button', async () => {
     mockGetListView.mockResolvedValue({
       columns: [{ id: 'key' }, { id: 'tag:client', label: 'Customer' }],
       hidden: ['platform', 'tag:team', 'tag:user', 'requests', 'tokens', 'cost', 'last_active'],
@@ -1057,9 +1059,25 @@ describe('Workspace — columns and filters', () => {
     await ready(container);
     expect(mockGetListView).toHaveBeenCalledWith('keys');
     expect(headings(container)).toEqual(['Key', 'Customer']);
-    // Columns are arranged by asking an agent or with the CLI.
-    expect(screen.queryByRole('button', { name: /Columns/ })).toBeNull();
-    expect(container.querySelector('th button')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Columns/ })).toBeNull();
+  });
+
+  it('hides a column from its heading and brings it back from the "+" heading', async () => {
+    mockGetListView.mockResolvedValue(null);
+    const { container } = render(() => <Workspace />);
+    await ready(container);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'team column options' })).toBeDefined(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'team column options' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    expect(headings(container)).not.toContain('team');
+    expect(mockChangeListView).toHaveBeenCalledWith('keys', { action: 'hide', column: 'tag:team' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a column' }));
+    fireEvent.click(screen.getByRole('button', { name: 'team' }));
+    // Back, as the last column.
+    expect(headings(container).at(-1)).toBe('team');
   });
 
   it('shows no tag of a hidden column: there is no column for the leftover tags', async () => {
@@ -1138,10 +1156,11 @@ describe('Workspace — columns and filters', () => {
     );
   });
 
-  it('shows the default columns when the view fails to load', async () => {
+  it('shows the default columns, with nothing to arrange, when the view fails to load', async () => {
     mockGetListView.mockRejectedValue(new Error('offline'));
     const { container } = render(() => <Workspace />);
     await ready(container);
     expect(headings(container)).toContain('team');
+    expect(container.querySelector('th button')).toBeNull();
   });
 });

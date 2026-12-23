@@ -2,8 +2,10 @@ import { createRoot, createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockGet = vi.fn();
+const mockChange = vi.fn();
 vi.mock('../../src/services/api/list-views.js', () => ({
   getListView: (...args: unknown[]) => mockGet(...args),
+  changeListView: (...args: unknown[]) => mockChange(...args),
 }));
 
 import { createListView, type ListView } from '../../src/services/list-view.js';
@@ -38,6 +40,7 @@ function setup(extraTagNames?: () => string[]) {
 
 beforeEach(() => {
   mockGet.mockReset().mockResolvedValue(null);
+  mockChange.mockReset().mockResolvedValue(undefined);
 });
 
 describe('createListView', () => {
@@ -92,6 +95,11 @@ describe('createListView', () => {
     await tick();
     expect(listView.ready()).toBe(true);
     expect(ids(listView)).toEqual(DEFAULT);
+    // Nothing can be arranged from a view nobody saw.
+    expect(listView.editable()).toBe(false);
+    listView.hide('cost');
+    expect(ids(listView)).toEqual(DEFAULT);
+    expect(mockChange).not.toHaveBeenCalled();
     dispose();
   });
 
@@ -123,6 +131,103 @@ describe('createListView', () => {
     comeBack();
     expect(mockGet).toHaveBeenCalledTimes(1);
     state.mockRestore();
+    dispose();
+  });
+
+  it('hides a column at once, sends the action, and lists it as hidden', async () => {
+    const { listView, dispose } = setup();
+    expect(listView.editable()).toBe(false);
+    await tick();
+    expect(listView.editable()).toBe(true);
+    expect(listView.hidden()).toEqual([]);
+    expect(listView.isLocked('key')).toBe(true);
+    expect(listView.isLocked('cost')).toBe(false);
+    listView.hide('tag:team');
+    expect(ids(listView)).not.toContain('tag:team');
+    expect(listView.hidden()).toEqual([{ id: 'tag:team' }]);
+    expect(mockChange.mock.calls).toEqual([['keys', { action: 'hide', column: 'tag:team' }]]);
+    // A locked column stays, and nothing is sent for it.
+    listView.hide('key');
+    expect(mockChange).toHaveBeenCalledTimes(1);
+    dispose();
+  });
+
+  it('brings a hidden column back as the last one, with two actions in order', async () => {
+    mockGet.mockResolvedValue({ columns: [], hidden: ['tag:team'] });
+    const { listView, dispose } = setup();
+    await tick();
+    listView.add('tag:team');
+    expect(ids(listView).at(-1)).toBe('tag:team');
+    expect(listView.hidden()).toEqual([]);
+    await tick();
+    await tick();
+    expect(mockChange.mock.calls).toEqual([
+      ['keys', { action: 'show', column: 'tag:team' }],
+      ['keys', { action: 'move', column: 'tag:team', position: 'last' }],
+    ]);
+    dispose();
+  });
+
+  it('moves a column past its visible neighbour, and not past the ends', async () => {
+    mockGet.mockResolvedValue({ columns: [], hidden: ['tag:team'] });
+    const { listView, dispose } = setup();
+    await tick();
+    // "team" is hidden between the platform and "user": it is skipped.
+    listView.move('tag:user', -1);
+    expect(ids(listView).slice(0, 3)).toEqual(['key', 'tag:user', 'platform']);
+    listView.move('tag:user', 1);
+    expect(ids(listView).slice(0, 3)).toEqual(['key', 'platform', 'tag:user']);
+    await tick();
+    await tick();
+    expect(mockChange.mock.calls).toEqual([
+      ['keys', { action: 'move', column: 'tag:user', before: 'platform' }],
+      ['keys', { action: 'move', column: 'tag:user', after: 'platform' }],
+    ]);
+    listView.move('key', -1);
+    listView.move('last_active', 1);
+    expect(mockChange).toHaveBeenCalledTimes(2);
+    dispose();
+  });
+
+  it('keeps the columns as arranged here when a send fails, and sends the next one', async () => {
+    mockChange.mockRejectedValueOnce(new Error('offline'));
+    const { listView, dispose } = setup();
+    await tick();
+    listView.hide('cost');
+    listView.hide('tokens');
+    await tick();
+    await tick();
+    expect(mockChange).toHaveBeenCalledTimes(2);
+    expect(ids(listView)).not.toContain('cost');
+    expect(ids(listView)).not.toContain('tokens');
+    dispose();
+  });
+
+  it('does not let a read that left before a change undo it', async () => {
+    const { listView, dispose } = setup();
+    await tick();
+    let answer!: (saved: unknown) => void;
+    mockGet.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    comeBack();
+    listView.hide('cost');
+    answer(null);
+    await tick();
+    expect(ids(listView)).not.toContain('cost');
+    // While a change is on its way, coming back reads nothing.
+    let sent!: () => void;
+    mockChange.mockReturnValue(new Promise<void>((resolve) => (sent = resolve)));
+    listView.hide('tokens');
+    const reads = mockGet.mock.calls.length;
+    comeBack();
+    expect(mockGet).toHaveBeenCalledTimes(reads);
+    sent();
+    await tick();
+    // Once sent, the next read stands again.
+    mockGet.mockResolvedValue({ columns: [], hidden: ['tag:user'] });
+    comeBack();
+    await tick();
+    expect(ids(listView)).toContain('cost');
+    expect(ids(listView)).not.toContain('tag:user');
     dispose();
   });
 });

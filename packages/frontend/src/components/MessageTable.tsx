@@ -25,6 +25,8 @@ export interface MessageTableProps {
   selectedRowId?: string | null;
   /** Renders the whole `<th>` of a column, for a list whose columns can be arranged. */
   headerCell?: (column: MessageColumnId) => JSX.Element;
+  /** Renders the last `<th>`, above the row chevrons (the "+" of an arranged list). */
+  trailingHeader?: (className: string) => JSX.Element;
 }
 
 /** The tag names that have their own column, so the Tags cell leaves them out. */
@@ -159,7 +161,9 @@ export default function MessageTable(props: MessageTableProps): JSX.Element {
             }
           </For>
           <Show when={props.expandable}>
-            <th class="msg-detail__chevron-th" />
+            <Show when={props.trailingHeader} fallback={<th class="msg-detail__chevron-th" />}>
+              {(render) => render()('msg-detail__chevron-th')}
+            </Show>
           </Show>
         </tr>
       </thead>

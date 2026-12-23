@@ -1,5 +1,5 @@
-import type { ListViewColumn, ListViewId, SavedListView } from 'manifest-shared';
-import { fetchJson } from './core.js';
+import type { ListViewAction, ListViewColumn, ListViewId, SavedListView } from 'manifest-shared';
+import { fetchJson, fetchMutate } from './core.js';
 
 /** One column of a list: its id and, when renamed, its heading. */
 export type ViewColumn = ListViewColumn;
@@ -21,4 +21,13 @@ export async function getListView(list: ListId): Promise<SavedListView | null> {
     cache: false,
   });
   return view.saved;
+}
+
+/** One change: hide, show or move a column. The CLI and the MCP server send the same. */
+export function changeListView(list: ListId, action: ListViewAction) {
+  return fetchMutate<ListViewResponse>(`/list-views/${list}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(action),
+  });
 }
