@@ -7,7 +7,8 @@ const PEACOCK = '🦚';
 export const MANIFEST_ERRORS = {
   M001: {
     title: 'Missing Authorization header',
-    template: 'Missing the Authorization header. Set it to "Bearer mnfst_<your-key>".',
+    template:
+      'Missing the Authorization header. Set it to "Bearer mnfst_<your-key>", or send the key in the x-api-key header.',
   },
   M002: {
     title: 'Empty Bearer token',

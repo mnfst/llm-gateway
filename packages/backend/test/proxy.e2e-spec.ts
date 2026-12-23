@@ -221,6 +221,12 @@ describe('Proxy E2E — /v1/models', () => {
     expect(res.body.error.message).toContain('Missing the Authorization header');
   });
 
+  it('accepts the agent key in the x-api-key header', async () => {
+    const res = await api().get('/v1/models').set('x-api-key', TEST_OTLP_KEY).expect(200);
+
+    expect(res.body.object).toBe('list');
+  });
+
   it('lists the authenticated agent models using the OpenAI-compatible shape', async () => {
     const res = await bearer(api().get('/v1/models')).expect(200);
 
@@ -231,6 +237,34 @@ describe('Proxy E2E — /v1/models', () => {
         { id: 'openai/gpt-4o-mini', object: 'model', created: 0, owned_by: 'openai' },
       ],
     });
+  });
+});
+
+describe('Proxy E2E — /v1/messages', () => {
+  it('rejects a request without a key with HTTP 401', async () => {
+    const res = await api().post('/v1/messages').send({}).expect(401);
+
+    expect(res.body.error.message).toContain('x-api-key');
+  });
+
+  it('authenticates the x-api-key header and never records its value', async () => {
+    const marker = `x-api-key-${Date.now()}`;
+    const res = await api()
+      .post('/v1/messages')
+      .set('x-api-key', TEST_OTLP_KEY)
+      .set('x-test-marker', marker)
+      .send({})
+      .expect(400);
+
+    expect(res.body.error.message).toContain('messages');
+    // simple-json column: stored as text, so match the marker as a substring.
+    const rows: { request_headers: string }[] = await ds.query(
+      `SELECT request_headers FROM requests WHERE request_headers LIKE $1`,
+      [`%${marker}%`],
+    );
+    expect(rows).toHaveLength(1);
+    expect(JSON.parse(rows[0].request_headers)).not.toHaveProperty('x-api-key');
+    expect(rows[0].request_headers).not.toContain(TEST_OTLP_KEY);
   });
 });
 

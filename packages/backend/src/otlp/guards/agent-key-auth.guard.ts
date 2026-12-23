@@ -10,7 +10,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { createHash } from 'crypto';
+import { createHmac, randomBytes } from 'crypto';
 import { Request } from 'express';
 import { AgentApiKey } from '../../entities/agent-api-key.entity';
 import {
@@ -23,8 +23,30 @@ import { isLoopbackPeer } from '../../common/utils/local-ip';
 import { CurrentKeyRow, DevLoopbackContext } from './dev-loopback-key';
 const MIN_TOKEN_LENGTH = 12;
 
-function cacheKey(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
+// The auth caches live in this process only, so a salt drawn at boot is
+// enough: entries are never compared across processes or restarts.
+const CACHE_KEY_SALT = randomBytes(32);
+
+/**
+ * The in-memory cache key for an agent key: HMAC-SHA256 keyed by the token
+ * over a per-process salt. Deterministic within the process, so
+ * invalidateCache(token) finds the entry, and never the token itself. Agent
+ * keys are random high-entropy strings, so a fast keyed hash is enough here
+ * (no password KDF on the hot path); the stored `key_hash` stays scrypt.
+ */
+export function agentKeyCacheKey(token: string): string {
+  return createHmac('sha256', token).update(CACHE_KEY_SALT).digest('hex');
+}
+
+/**
+ * The caller's credential: `Authorization` first, then `x-api-key`, which is
+ * where Anthropic's SDKs (and tools built on them) send the key by default.
+ */
+function readCredential(request: Request): string | undefined {
+  const authHeader = request.headers['authorization'];
+  if (authHeader) return authHeader;
+  const apiKey = request.headers['x-api-key'];
+  return typeof apiKey === 'string' && apiKey ? apiKey : undefined;
 }
 
 interface CachedKey {
@@ -120,7 +142,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
-    const authHeader = request.headers['authorization'];
+    const authHeader = readCredential(request);
 
     // Use socket.remoteAddress (TCP peer) — request.ip honors X-Forwarded-For
     // and is spoofable when `trust proxy` is enabled.
@@ -152,7 +174,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
   }
 
   invalidateCache(key: string) {
-    const hashed = cacheKey(key);
+    const hashed = agentKeyCacheKey(key);
     AgentKeyAuthGuard.cache.delete(hashed);
     // Drop any negative entry too, so re-creating or rotating a key that was
     // briefly rejected (e.g. a client raced ahead of key creation) takes
@@ -178,7 +200,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
   }
 
   private async validateMnfstToken(request: Request, token: string): Promise<boolean> {
-    const hashed = cacheKey(token);
+    const hashed = agentKeyCacheKey(token);
     const now = Date.now();
 
     // Negative cache first: a recently-rejected token short-circuits here

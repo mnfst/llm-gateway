@@ -2,12 +2,10 @@ import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
 import { IsNull } from 'typeorm';
-import { AgentKeyAuthGuard } from './agent-key-auth.guard';
+import { AgentKeyAuthGuard, agentKeyCacheKey } from './agent-key-auth.guard';
 import { hashKey } from '../../common/utils/hash.util';
 
-function testCacheKey(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
-}
+const testCacheKey = agentKeyCacheKey;
 
 function makeContext(headers: Record<string, string | undefined>, ip = '203.0.113.1') {
   // The guard reads request.socket.remoteAddress for its loopback decision
@@ -202,6 +200,86 @@ describe('AgentKeyAuthGuard', () => {
       agentName: 'test-agent',
       userId: 'user-1',
       tags: {},
+    });
+  });
+
+  describe('x-api-key header (Anthropic SDK default)', () => {
+    const keyRow = (token: string, agentName: string) => ({
+      id: `key-${agentName}`,
+      tenant_id: 'tenant-1',
+      agent_id: `agent-${agentName}`,
+      key_hash: hashKey(token),
+      expires_at: null,
+      agent: { name: agentName },
+      tenant: { owner_user_id: 'user-1' },
+    });
+
+    it('accepts the key from x-api-key when Authorization is absent', async () => {
+      const token = 'mnfst_x-api-key-valid';
+      mockGetMany.mockResolvedValue([keyRow(token, 'anthropic-sdk')]);
+
+      const { ctx, req } = makeContext({ 'x-api-key': token });
+
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(req.ingestionContext).toEqual({
+        tenantId: 'tenant-1',
+        agentId: 'agent-anthropic-sdk',
+        agentName: 'anthropic-sdk',
+        userId: 'user-1',
+        tags: {},
+      });
+    });
+
+    it('uses Authorization when both headers are set', async () => {
+      const token = 'mnfst_bearer-wins-key';
+      mockGetMany.mockResolvedValue([keyRow(token, 'bearer-agent')]);
+
+      const { ctx, req } = makeContext({
+        authorization: `Bearer ${token}`,
+        'x-api-key': 'mnfst_some-other-key',
+      });
+
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect((req.ingestionContext as { agentName: string }).agentName).toBe('bearer-agent');
+    });
+
+    it('does not fall back to x-api-key when Authorization holds a bad value', async () => {
+      const { ctx } = makeContext({
+        authorization: 'Bearer osk_old_key',
+        'x-api-key': 'mnfst_x-api-key-valid',
+      });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Invalid API key format');
+      expect(mockCreateQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('treats an empty x-api-key as a missing credential', async () => {
+      const { ctx } = makeContext({ 'x-api-key': '' });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Authorization header required');
+    });
+
+    it('ignores a repeated x-api-key header', async () => {
+      const { ctx } = makeContext({});
+      (ctx.switchToHttp().getRequest() as { headers: Record<string, unknown> }).headers[
+        'x-api-key'
+      ] = ['mnfst_x-api-key-valid', 'mnfst_x-api-key-valid'];
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Authorization header required');
+    });
+
+    it('rejects a non-mnfst x-api-key with the key format error', async () => {
+      const { ctx } = makeContext({ 'x-api-key': 'sk-ant-api03-not-a-manifest-key' });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Invalid API key format');
+      expect(mockCreateQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('rejects an unknown mnfst x-api-key like an unknown Bearer key', async () => {
+      mockGetMany.mockResolvedValue([]);
+      const { ctx } = makeContext({ 'x-api-key': 'mnfst_unknown-x-api-key' });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Invalid API key');
     });
   });
 
@@ -848,6 +926,15 @@ describe('AgentKeyAuthGuard', () => {
     const internalCache = (AgentKeyAuthGuard as any).cache as Map<string, unknown>;
     expect(internalCache.has(token)).toBe(false);
     expect(internalCache.has(testCacheKey(token))).toBe(true);
+  });
+
+  it('keys the caches with a salted HMAC, not a plain digest of the token', () => {
+    const token = 'mnfst_cache-key-derivation';
+
+    expect(agentKeyCacheKey(token)).toBe(agentKeyCacheKey(token));
+    expect(agentKeyCacheKey(token)).toMatch(/^[0-9a-f]{64}$/);
+    expect(agentKeyCacheKey(token)).not.toBe(createHash('sha256').update(token).digest('hex'));
+    expect(agentKeyCacheKey(token)).not.toBe(agentKeyCacheKey(`${token}x`));
   });
 
   it('caches entries for the configured 5 minute TTL', async () => {
