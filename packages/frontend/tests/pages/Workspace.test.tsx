@@ -112,14 +112,21 @@ vi.mock('../../src/components/Sparkline.jsx', () => ({
   default: () => <div data-testid="sparkline" />,
 }));
 
-vi.mock('../../src/services/sse.js', () => ({
-  pingCount: () => 0,
-  messagePing: () => 0,
-  analyticsPing: () => 0,
-  agentPing: () => 0,
-  routingPing: () => 0,
-  refreshAgents: vi.fn(),
-}));
+// A ping the tests can fire, to refresh the key list as live traffic does.
+const ping = vi.hoisted(() => ({ fire: () => {} }));
+vi.mock('../../src/services/sse.js', async () => {
+  const { createSignal } = await import('solid-js');
+  const [count, setCount] = createSignal(0);
+  ping.fire = () => setCount((n) => n + 1);
+  return {
+    pingCount: () => 0,
+    messagePing: () => 0,
+    analyticsPing: count,
+    agentPing: () => 0,
+    routingPing: () => 0,
+    refreshAgents: vi.fn(),
+  };
+});
 
 vi.mock('../../src/components/AgentTypeSelect.jsx', () => ({
   default: (props: any) => (
@@ -996,6 +1003,28 @@ describe('Workspace — columns and filters', () => {
     mockSearchParams = {};
     mockGetListView.mockReset();
     mockGetAgents.mockResolvedValue({ agents: KEYS });
+  });
+
+  it('keeps the table, and a heading being renamed, while the keys refresh', async () => {
+    mockGetListView.mockResolvedValue(null);
+    const { container } = render(() => <Workspace />);
+    await ready(container);
+    const table = container.querySelector('table.data-table');
+    let resolveAgents!: (v: unknown) => void;
+    mockGetAgents.mockReturnValue(
+      new Promise((res) => {
+        resolveAgents = res;
+      }),
+    );
+    ping.fire();
+    await waitFor(() => expect(mockGetAgents).toHaveBeenCalledTimes(2));
+    // Still the same table with its rows, not the loading skeleton.
+    expect(container.querySelector('table.data-table')).toBe(table);
+    expect(container.querySelector('.skeleton')).toBeNull();
+    expect(rowTexts(container)[0]!.slice(1, 2)).toEqual(['writer']);
+    resolveAgents({ agents: KEYS.slice(0, 1) });
+    await waitFor(() => expect(rowTexts(container)).toHaveLength(1));
+    expect(container.querySelector('table.data-table')).toBe(table);
   });
 
   it('gives a column to the platform and to every tag name a key carries', async () => {

@@ -145,6 +145,39 @@ describe('ListViewsService', () => {
     expect(manager.upsert).not.toHaveBeenCalled();
   });
 
+  it('finds a renamed column by the heading the list shows', async () => {
+    const { service, manager } = setup({
+      columns: [{ id: 'tag:team', label: 'Squad' }],
+      hidden: [],
+    });
+    const view = await service.apply('t1', 'keys', { action: 'hide', column: 'squad' });
+    expect(view.hidden).toContainEqual({ id: 'tag:team', label: 'Squad' });
+    expect(manager.upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a reference several columns answer to and names them', async () => {
+    const { service } = setup(
+      { columns: [{ id: 'tag:team', label: 'Client' }], hidden: [] },
+      { key_names: ['team', 'client'], tenant_names: [], has_platform: false },
+    );
+    await expect(
+      service.apply('t1', 'keys', { action: 'hide', column: 'client' }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message:
+        'Several columns of the keys list answer to "client": tag:team, tag:client. Name one by its id.',
+    });
+  });
+
+  it('resets under the lock a change takes', async () => {
+    const { service, manager, dataSource } = setup({ columns: [], hidden: ['cost'] });
+    await service.reset('t1', 'keys');
+    expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+    expect(manager.query).toHaveBeenNthCalledWith(1, expect.stringContaining('pg_advisory'), [
+      'list_view:t1:keys',
+    ]);
+  });
+
   it('resets a list by deleting its row', async () => {
     const { service, manager } = setup();
     const view = await service.reset('t1', 'keys');

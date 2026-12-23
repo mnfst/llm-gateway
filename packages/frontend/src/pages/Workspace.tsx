@@ -141,7 +141,12 @@ const Workspace: Component = () => {
   });
   const [duplicateSource, setDuplicateSource] = createSignal<string | null>(null);
 
-  const allAgents = (): Agent[] => (data.state === 'ready' ? (data()?.agents ?? []) : []);
+  // A refresh (every ping) keeps the keys on screen: swapping the table for the
+  // skeleton would close the open menus and drop a heading being renamed.
+  const firstLoad = () => data.state === 'unresolved' || data.state === 'pending';
+  const loadedData = () =>
+    data.state === 'ready' || data.state === 'refreshing' ? data.latest : undefined;
+  const allAgents = (): Agent[] => loadedData()?.agents ?? [];
   // The columns of the table, saved for the account: tag names can be columns.
   const listView = createListView({ list: 'keys', keys: allAgents });
   // The filters live in the URL as `tag.<name>=<value>`, like on the Requests log.
@@ -364,7 +369,7 @@ const Workspace: Component = () => {
       </div>
 
       <Show
-        when={!data.loading && listView.ready()}
+        when={!firstLoad() && listView.ready()}
         fallback={
           <Show
             when={view() === 'grid'}
@@ -486,7 +491,7 @@ const Workspace: Component = () => {
             </div>
           </Show>
           <Show
-            when={data()?.agents?.length}
+            when={loadedData()?.agents?.length}
             fallback={
               <div class="empty-state">
                 <div class="empty-state__title">No keys yet</div>

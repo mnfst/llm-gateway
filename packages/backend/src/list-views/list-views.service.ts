@@ -6,7 +6,7 @@ import {
   applyListViewAction,
   availableColumnIds,
   defaultColumnLabel,
-  resolveColumnRef,
+  matchColumnRef,
   resolveListView,
   type ListViewAction,
   type ListViewColumn,
@@ -80,16 +80,14 @@ export class ListViewsService {
   async apply(tenantId: string, list: ListViewId, change: ListViewChange): Promise<ListViewState> {
     const definition = LIST_VIEW_DEFINITIONS[list];
     return this.dataSource.transaction(async (manager) => {
-      await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
-        `list_view:${tenantId}:${list}`,
-      ]);
+      await this.lock(manager, tenantId, list);
       const context = await this.context(manager, tenantId, list);
       const saved = await this.saved(manager, tenantId, list);
       const result = applyListViewAction(
         definition,
         context,
         saved,
-        this.action(list, definition, context, change),
+        this.action(list, definition, context, saved, change),
       );
       if (result.error !== undefined) throw new BadRequestException(result.error);
       if (!result.changed) return this.state(list, context, saved);
@@ -108,10 +106,24 @@ export class ListViewsService {
     });
   }
 
-  /** Back to the columns of a list nobody arranged. */
+  /**
+   * Back to the columns of a list nobody arranged. It waits its turn like a
+   * change does: one that already read the arrangement would write it back.
+   */
   async reset(tenantId: string | null, list: ListViewId): Promise<ListViewState> {
-    if (tenantId) await this.dataSource.manager.delete(ListView, { tenant_id: tenantId, list });
+    if (tenantId) {
+      await this.dataSource.transaction(async (manager) => {
+        await this.lock(manager, tenantId, list);
+        await manager.delete(ListView, { tenant_id: tenantId, list });
+      });
+    }
     return this.get(tenantId, list);
+  }
+
+  private async lock(manager: EntityManager, tenantId: string, list: ListViewId): Promise<void> {
+    await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+      `list_view:${tenantId}:${list}`,
+    ]);
   }
 
   /** The change with every column it names turned into a column id. */
@@ -119,11 +131,17 @@ export class ListViewsService {
     list: ListViewId,
     definition: ListViewDefinition,
     context: ListViewContext,
+    saved: SavedListView | null,
     change: ListViewChange,
   ): ListViewAction {
     const column = (ref: string): string => {
-      const id = resolveColumnRef(definition, context, ref);
-      if (id) return id;
+      const matches = matchColumnRef(definition, context, ref, saved);
+      if (matches.length === 1) return matches[0]!;
+      if (matches.length > 1) {
+        throw new BadRequestException(
+          `Several columns of the ${list} list answer to "${ref}": ${matches.join(', ')}. Name one by its id.`,
+        );
+      }
       const known = availableColumnIds(definition, context).join(', ');
       throw new BadRequestException(
         `There is no column "${ref}" in the ${list} list. Its columns: ${known}.`,

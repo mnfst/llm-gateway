@@ -163,8 +163,13 @@ function insertIndex(order: ListViewColumn[], available: string[], at: number): 
   return 0;
 }
 
-/** Every available column, hidden ones included, in the account's order. */
-function fullOrder(
+/**
+ * The account's whole arrangement: every available column, hidden ones
+ * included, and the tag or platform columns it arranged that the list cannot
+ * show right now. Those keep their place and their heading, so a tag that no
+ * key carries for a while comes back as the account left it.
+ */
+function arrangement(
   definition: ListViewDefinition,
   context: ListViewContext,
   saved: SavedListView | null,
@@ -174,7 +179,8 @@ function fullOrder(
   const placed = new Set<string>();
   const order: ListViewColumn[] = [];
   for (const column of saved?.columns ?? []) {
-    if (!known.has(column.id) || placed.has(column.id)) continue;
+    if (placed.has(column.id)) continue;
+    if (!known.has(column.id) && !isDataColumn(column.id)) continue;
     placed.add(column.id);
     order.push(column.label ? { id: column.id, label: column.label } : { id: column.id });
   }
@@ -183,6 +189,16 @@ function fullOrder(
     order.splice(insertIndex(order, available, at), 0, { id });
   });
   return order;
+}
+
+/** Every available column, hidden ones included, in the account's order. */
+function fullOrder(
+  definition: ListViewDefinition,
+  context: ListViewContext,
+  saved: SavedListView | null,
+): ListViewColumn[] {
+  const known = new Set(availableColumnIds(definition, context));
+  return arrangement(definition, context, saved).filter((column) => known.has(column.id));
 }
 
 function hiddenIds(definition: ListViewDefinition, saved: SavedListView | null): Set<string> {
@@ -213,20 +229,40 @@ export function resolveListView(
 }
 
 /**
- * The column a person or an agent means: its id (`tag:team`, `cost`), a tag
- * name (`team`), or its default heading whatever the case (`last active`).
+ * The columns a person or an agent may mean: an id (`tag:team`, `cost`) names
+ * one column for sure. Otherwise a tag name (`team`), the heading the list
+ * shows (a renamed one included) or the default heading, whatever the case
+ * (`last active`). More than one answer means the reference is ambiguous.
  */
+export function matchColumnRef(
+  definition: ListViewDefinition,
+  context: ListViewContext,
+  ref: string,
+  saved: SavedListView | null = null,
+): string[] {
+  const wanted = ref.trim();
+  const order = fullOrder(definition, context, saved);
+  if (order.some((column) => column.id === wanted)) return [wanted];
+  const lower = wanted.toLowerCase();
+  return order
+    .filter(
+      (column) =>
+        column.id === tagColumnId(wanted) ||
+        column.label?.toLowerCase() === lower ||
+        defaultColumnLabel(column.id, definition).toLowerCase() === lower,
+    )
+    .map((column) => column.id);
+}
+
+/** The one column a reference names, or null when none or several answer to it. */
 export function resolveColumnRef(
   definition: ListViewDefinition,
   context: ListViewContext,
   ref: string,
+  saved: SavedListView | null = null,
 ): string | null {
-  const wanted = ref.trim();
-  const available = availableColumnIds(definition, context);
-  if (available.includes(wanted)) return wanted;
-  if (available.includes(tagColumnId(wanted))) return tagColumnId(wanted);
-  const lower = wanted.toLowerCase();
-  return available.find((id) => defaultColumnLabel(id, definition).toLowerCase() === lower) ?? null;
+  const matches = matchColumnRef(definition, context, ref, saved);
+  return matches.length === 1 ? matches[0]! : null;
 }
 
 export const LIST_VIEW_ACTIONS = ['hide', 'show', 'rename', 'move'] as const;
@@ -255,14 +291,15 @@ function noColumn(ref: string): string {
 
 function moveTarget(
   order: ListViewColumn[],
+  available: string[],
   action: Extract<ListViewAction, { action: 'move' }>,
 ): number | string {
   const given = [action.before, action.after, action.position].filter((v) => v !== undefined);
   if (given.length !== 1) return 'A move takes exactly one of "before", "after" and "position".';
   if (action.position !== undefined) return action.position === 'first' ? 0 : order.length;
   const ref = (action.before ?? action.after)!;
+  if (!available.includes(ref)) return noColumn(ref);
   const index = order.findIndex((column) => column.id === ref);
-  if (index === -1) return noColumn(ref);
   return action.before !== undefined ? index : index + 1;
 }
 
@@ -277,12 +314,13 @@ export function applyListViewAction(
   saved: SavedListView | null,
   action: ListViewAction,
 ): ListViewActionResult {
-  const before = fullOrder(definition, context, saved);
+  const before = arrangement(definition, context, saved);
   const hiddenBefore = hiddenIds(definition, saved);
   const order = [...before];
   const hidden = new Set(hiddenBefore);
+  const available = availableColumnIds(definition, context);
   const index = order.findIndex((column) => column.id === action.column);
-  if (index === -1) return { error: noColumn(action.column) };
+  if (!available.includes(action.column)) return { error: noColumn(action.column) };
   const fallback = defaultColumnLabel(action.column, definition);
 
   if (action.action === 'hide') {
@@ -302,7 +340,7 @@ export function applyListViewAction(
   } else if ((action.before ?? action.after) !== action.column) {
     // A column moved next to itself stays where it is.
     const [moved] = order.splice(index, 1);
-    const target = moveTarget(order, action);
+    const target = moveTarget(order, available, action);
     if (typeof target === 'string') return { error: target };
     order.splice(target, 0, moved!);
   }

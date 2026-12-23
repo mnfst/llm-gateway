@@ -920,6 +920,7 @@ const MessageLog: Component = () => {
                   : platformsOfKeys(agentListRaw())
               }
               tagFilters={splitTagFilters().rest}
+              otherFilters={splitTagFilters().column}
               onChange={(next) => setTagFilters({ ...splitTagFilters().column, ...next })}
             />
             <Select

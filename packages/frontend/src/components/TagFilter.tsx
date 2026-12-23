@@ -21,6 +21,8 @@ export { tagFilterOptionsFrom, type TagFilterOption } from '../services/tag-filt
 interface TagFilterProps extends TagFilterChoices {
   /** The active filters: one value or a list of values per name. */
   tagFilters: TagFilters;
+  /** Filters set elsewhere (the column filters): they count toward the names cap. */
+  otherFilters?: TagFilters;
   onChange: (tagFilters: TagFilters) => void;
 }
 
@@ -68,6 +70,9 @@ const TagFilter: Component<TagFilterProps> = (props) => {
   let valuesList: HTMLDivElement | undefined;
 
   const names = () => filterNames(props, props.tagFilters);
+  // The API caps the names of the whole filter, whichever control set them.
+  const disabled = (name: string, value: string) =>
+    valueDisabled({ ...props.otherFilters, ...props.tagFilters }, name, value);
   const picked = (name: string) => pickedValues(props.tagFilters, name);
   const total = () => totalPicked(props.tagFilters);
   const currentName = () => {
@@ -232,14 +237,10 @@ const TagFilter: Component<TagFilterProps> = (props) => {
                         class="custom-select__option custom-select__option--top"
                         classList={{
                           'custom-select__option--selected': picked(currentName()).includes(value),
-                          'custom-select__option--disabled': valueDisabled(
-                            props.tagFilters,
-                            currentName(),
-                            value,
-                          ),
+                          'custom-select__option--disabled': disabled(currentName(), value),
                         }}
                         aria-selected={picked(currentName()).includes(value)}
-                        disabled={valueDisabled(props.tagFilters, currentName(), value)}
+                        disabled={disabled(currentName(), value)}
                         title={value}
                         onClick={() =>
                           props.onChange(toggleValue(props.tagFilters, currentName(), value))

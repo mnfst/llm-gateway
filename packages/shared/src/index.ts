@@ -264,6 +264,7 @@ export {
   defaultColumnLabel,
   availableColumnIds,
   resolveListView,
+  matchColumnRef,
   resolveColumnRef,
   applyListViewAction,
 } from './list-views';

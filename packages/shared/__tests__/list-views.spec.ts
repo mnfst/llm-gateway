@@ -4,6 +4,7 @@ import {
   availableColumnIds,
   defaultColumnLabel,
   isListViewId,
+  matchColumnRef,
   resolveColumnRef,
   resolveListView,
   tagColumnId,
@@ -156,6 +157,57 @@ describe('resolveColumnRef', () => {
     expect(resolveColumnRef(KEYS, CTX, 'cost')).toBe('cost');
     expect(resolveColumnRef(KEYS, CTX, 'Last Active')).toBe('last_active');
     expect(resolveColumnRef(KEYS, CTX, 'workflow')).toBeNull();
+  });
+
+  it('reads the heading the list shows once a column is renamed', () => {
+    const saved: SavedListView = { columns: [{ id: 'tag:team', label: 'Squad' }], hidden: [] };
+    expect(resolveColumnRef(KEYS, CTX, 'squad', saved)).toBe('tag:team');
+    // Its tag name still names it, and a hidden column answers too.
+    expect(resolveColumnRef(KEYS, CTX, 'team', saved)).toBe('tag:team');
+    expect(resolveColumnRef(KEYS, CTX, 'Tags', saved)).toBe('tags');
+  });
+
+  it('names every column an ambiguous reference could mean', () => {
+    const context: ListViewContext = { tagNames: ['team', 'squad'], hasPlatform: false };
+    const saved: SavedListView = { columns: [{ id: 'tag:team', label: 'Squad' }], hidden: [] };
+    expect(matchColumnRef(KEYS, context, 'squad', saved).sort()).toEqual(['tag:squad', 'tag:team']);
+    expect(resolveColumnRef(KEYS, context, 'squad', saved)).toBeNull();
+    // An id is never ambiguous.
+    expect(matchColumnRef(KEYS, context, 'tag:squad', saved)).toEqual(['tag:squad']);
+  });
+});
+
+describe('a column whose tag no key carries for a while', () => {
+  const NO_TEAM: ListViewContext = { tagNames: ['client'], hasPlatform: true };
+  const arranged = apply(
+    apply(null, { action: 'rename', column: 'tag:team', label: 'Squad' }).saved,
+    { action: 'move', column: 'tag:team', position: 'first' },
+  ).saved;
+
+  it('keeps its place and its heading through other changes', () => {
+    expect(ids(view(arranged, NO_TEAM).columns)).not.toContain('tag:team');
+    const later = apply(arranged, { action: 'hide', column: 'cost' }, NO_TEAM).saved;
+    expect(later.columns[0]).toEqual({ id: 'tag:team', label: 'Squad' });
+    const back = view(later);
+    expect(back.columns[0]).toEqual({ id: 'tag:team', label: 'Squad' });
+    expect(ids(back.columns)).not.toContain('cost');
+  });
+
+  it('cannot be changed or used as a move target while it is away', () => {
+    const act = (action: ListViewAction) =>
+      applyListViewAction(KEYS, NO_TEAM, arranged, action).error;
+    expect(act({ action: 'hide', column: 'tag:team' })).toBe(
+      'There is no column "tag:team" in this list.',
+    );
+    expect(act({ action: 'move', column: 'cost', before: 'tag:team' })).toBe(
+      'There is no column "tag:team" in this list.',
+    );
+  });
+
+  it('drops a saved id that is neither a column of the list nor a tag column', () => {
+    const saved: SavedListView = { columns: [{ id: 'nope' }, { id: 'key' }], hidden: [] };
+    const next = apply(saved, { action: 'hide', column: 'cost' }).saved;
+    expect(ids(next.columns)).not.toContain('nope');
   });
 });
 
