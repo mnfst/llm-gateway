@@ -196,7 +196,10 @@ const CustomProviderForm: Component<Props> = (props) => {
               [field]: value,
               // A context window edit says nothing about the prices.
               price_estimated: field === 'context_window' && row.price_estimated,
-              ...(field === 'model_name' && value.trim() !== row.model_name.trim()
+              // A detected llama.cpp window outranks context_window when
+              // routing, so a typed window or another model must drop it.
+              ...(field === 'context_window' ||
+              (field === 'model_name' && value.trim() !== row.model_name.trim())
                 ? { runtime_context_window: undefined }
                 : {}),
             }

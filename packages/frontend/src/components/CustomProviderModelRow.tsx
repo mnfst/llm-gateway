@@ -5,7 +5,11 @@ export interface ModelRow {
   model_name: string;
   input_price: string;
   output_price: string;
-  /** Tokens, as typed. Blank lets the server fill it (models.dev, else 128000). */
+  /**
+   * Tokens, as typed. Blank lets the server fill it (models.dev, else 128000).
+   * Starts at the window detected from a llama.cpp server when there is one,
+   * since that is the one routing uses.
+   */
   context_window: string;
   price_estimated: boolean;
   runtime_context_window?: number;
@@ -22,16 +26,19 @@ export const emptyRow = (): ModelRow => ({
 });
 
 export const toModelRows = (models: CustomProviderModel[] | undefined): ModelRow[] =>
-  (models ?? []).map((m) => ({
-    model_name: m.model_name,
-    input_price:
-      m.input_price_per_million_tokens != null ? String(m.input_price_per_million_tokens) : '',
-    output_price:
-      m.output_price_per_million_tokens != null ? String(m.output_price_per_million_tokens) : '',
-    context_window: m.context_window != null ? String(m.context_window) : '',
-    price_estimated: m.price_estimated === true,
-    runtime_context_window: m.runtime_context_window,
-  }));
+  (models ?? []).map((m) => {
+    const contextWindow = m.runtime_context_window ?? m.context_window;
+    return {
+      model_name: m.model_name,
+      input_price:
+        m.input_price_per_million_tokens != null ? String(m.input_price_per_million_tokens) : '',
+      output_price:
+        m.output_price_per_million_tokens != null ? String(m.output_price_per_million_tokens) : '',
+      context_window: contextWindow != null ? String(contextWindow) : '',
+      price_estimated: m.price_estimated === true,
+      runtime_context_window: m.runtime_context_window,
+    };
+  });
 
 /**
  * Reads a typed context window: `undefined` when blank, `null` when it is not

@@ -176,4 +176,35 @@ describe('CustomProviderForm — context window', () => {
       },
     ]);
   });
+
+  it('shows the detected llama.cpp window, and a typed one replaces it', async () => {
+    mockProbeCustomProvider.mockResolvedValue({
+      models: [
+        { model_name: 'qwen3-8b', context_window: 128000, runtime_context_window: 8192 },
+        { model_name: 'gemma-3', runtime_context_window: 4096 },
+      ],
+    });
+    render(() => (
+      <CustomProviderForm agentName="test-agent" onCreated={onCreated} onBack={onBack} />
+    ));
+    fireEvent.input(screen.getByPlaceholderText('e.g. Groq, Together, Azure'), {
+      target: { value: 'Local llama' },
+    });
+    fireEvent.input(screen.getByPlaceholderText('https://api.example.com/v1'), {
+      target: { value: 'http://localhost:8080/v1' },
+    });
+    fireEvent.click(screen.getByText('Fetch models'));
+    // The window the gateway routes with is the detected one, not the default.
+    await waitFor(() => expect(contextInput(1).value).toBe('8192'));
+    expect(contextInput(2).value).toBe('4096');
+
+    fireEvent.input(contextInput(1), { target: { value: '16384' } });
+    fireEvent.click(screen.getByText('Connect'));
+
+    await waitFor(() => expect(mockCreateCustomProvider).toHaveBeenCalled());
+    expect(mockCreateCustomProvider.mock.calls[0][1].models).toEqual([
+      { model_name: 'qwen3-8b', context_window: 16384 },
+      { model_name: 'gemma-3', context_window: 4096, runtime_context_window: 4096 },
+    ]);
+  });
 });
