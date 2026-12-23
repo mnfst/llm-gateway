@@ -209,8 +209,8 @@ describe('ModelPickerModal', () => {
         onClose={vi.fn()}
       />
     ));
-    const titles = Array.from(container.querySelectorAll('.routing-modal__model-label')).map(
-      (el) => el.getAttribute('title'),
+    const titles = Array.from(container.querySelectorAll('.routing-modal__model-label')).map((el) =>
+      el.getAttribute('title'),
     );
     expect(titles).toContain(longId);
     expect(titles).toContain('GPT-4o Long Name (gpt-4o-long-display)');
@@ -493,6 +493,39 @@ describe('ModelPickerModal', () => {
 
     fireEvent.click(streamModel as HTMLButtonElement);
     expect(onSelect).toHaveBeenCalledWith('default', 'gpt-4o', 'openai', 'api_key');
+  });
+
+  it('keeps the disabled reason in the name tooltip once the capability filter is cleared', () => {
+    const modelsWithCapabilities: AvailableModel[] = [
+      { ...baseModels[0]!, capabilities: ['text', 'stream'] },
+      { ...baseModels[1]!, capabilities: ['text'] },
+    ];
+    const { container } = render(() => (
+      <ModelPickerModal
+        tierId="default"
+        models={modelsWithCapabilities}
+        tiers={[]}
+        connectedProviders={apiKeyOnly}
+        requiredCapability="stream"
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />
+    ));
+    const streamPill = Array.from(
+      container.querySelectorAll('.routing-modal__filter-right .routing-modal__cap-pill'),
+    ).find((p) => p.textContent?.includes('Stream')) as HTMLButtonElement;
+    fireEvent.click(streamPill);
+
+    const buttons = Array.from(container.querySelectorAll('.routing-modal__model'));
+    const blocked = buttons.find((b) => b.textContent?.includes('GPT-4o mini'));
+    const allowed = buttons.find((b) => b !== blocked && b.textContent?.includes('GPT-4o'));
+    expect(blocked?.getAttribute('title')).toBe('Stream unavailable');
+    expect(blocked?.querySelector('.routing-modal__model-label')?.getAttribute('title')).toContain(
+      '\nStream unavailable',
+    );
+    expect(
+      allowed?.querySelector('.routing-modal__model-label')?.getAttribute('title'),
+    ).not.toContain('unavailable');
   });
 
   it('filters out all models when none support the required capability', () => {

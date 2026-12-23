@@ -317,6 +317,9 @@ describe('RoutingTierCard', () => {
     expect(container.querySelector('.routing-card__skipped-badge')?.textContent).toContain(
       'Skipped in Stream',
     );
+    expect(container.querySelector('.routing-card__main')?.getAttribute('title')).toContain(
+      '\nSkipped while Stream mode is active',
+    );
     expect(getByTestId('fallback-response-mode').textContent).toBe('stream');
   });
 

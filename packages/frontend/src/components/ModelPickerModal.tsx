@@ -772,7 +772,7 @@ const ModelPickerModal: Component<Props> = (props) => {
                       <span class="routing-modal__model-left">
                         <span
                           class="routing-modal__model-label"
-                          title={modelNameTitle(model.label, model.value)}
+                          title={modelNameTitle(model.label, model.value, disabledReason())}
                         >
                           {model.label}
                           <Show when={modelRole(model.value, item.provId, activeTab())}>

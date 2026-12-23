@@ -511,7 +511,13 @@ const FallbackList: Component<FallbackListProps> = (props) => {
                       </Show>
                       <span
                         class="fallback-list__model"
-                        title={modelNameTitle(modelLabel(model()), model())}
+                        title={modelNameTitle(
+                          modelLabel(model()),
+                          model(),
+                          skippedInStream(model(), i())
+                            ? 'Skipped while Stream mode is active'
+                            : null,
+                        )}
                       >
                         {modelLabel(model())}
                       </span>

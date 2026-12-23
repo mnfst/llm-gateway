@@ -520,7 +520,11 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
                             </Show>
                             <span
                               class="routing-card__main"
-                              title={modelNameTitle(labelFor(modelName()), modelName())}
+                              title={modelNameTitle(
+                                labelFor(modelName()),
+                                modelName(),
+                                primarySkipped() ? 'Skipped while Stream mode is active' : null,
+                              )}
                             >
                               {labelFor(modelName())}
                             </span>
