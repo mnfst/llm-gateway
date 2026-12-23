@@ -49,7 +49,7 @@ describe('list view ids and columns', () => {
     expect(defaultColumnLabel('unknown', KEYS)).toBe('unknown');
   });
 
-  it('gives a column to the platform and to every tag name, sorted, before Tags', () => {
+  it('gives a column to the platform and to every tag name, sorted, after the key', () => {
     expect(
       availableColumnIds(KEYS, { tagNames: ['team', 'client', 'team'], hasPlatform: true }),
     ).toEqual([
@@ -57,24 +57,21 @@ describe('list view ids and columns', () => {
       'platform',
       'tag:client',
       'tag:team',
-      'tags',
       'requests',
       'tokens',
       'cost',
       'last_active',
     ]);
     expect(availableColumnIds(KEYS, { tagNames: [], hasPlatform: false })).toEqual(KEYS.base);
-    // A list without a Tags column takes them at the end.
-    const bare: ListViewDefinition = { base: ['a'], labels: {}, locked: [], defaultHidden: [] };
-    expect(availableColumnIds(bare, { tagNames: ['x'], hasPlatform: false })).toEqual([
-      'a',
-      'tag:x',
-    ]);
+    // The Requests log takes them after the key of the request.
+    expect(
+      availableColumnIds(LIST_VIEW_DEFINITIONS.requests, { tagNames: ['x'], hasPlatform: false }),
+    ).toEqual(expect.arrayContaining(['agent', 'tag:x', 'model']));
   });
 });
 
 describe('resolveListView', () => {
-  it('shows every tag column and hides the Tags chips until a view is saved', () => {
+  it('shows every column, the tag ones included, until one is hidden', () => {
     const resolved = view(null);
     expect(ids(resolved.columns)).toEqual([
       'key',
@@ -86,7 +83,7 @@ describe('resolveListView', () => {
       'cost',
       'last_active',
     ]);
-    expect(ids(resolved.hidden)).toEqual(['tags']);
+    expect(resolved.hidden).toEqual([]);
   });
 
   it('keeps the saved order, headings and hidden columns', () => {
@@ -102,14 +99,12 @@ describe('resolveListView', () => {
       { id: 'key' },
     ]);
     expect(ids(resolved.hidden).sort()).toEqual(['tag:client', 'tokens']);
-    // The Tags chips were shown by saving a view that does not hide them.
-    expect(ids(resolved.columns)).toContain('tags');
   });
 
   it('gives a new tag name its column in a view that was already arranged', () => {
     const saved: SavedListView = {
       columns: [{ id: 'key' }, { id: 'cost' }, { id: 'tag:team' }, { id: 'requests' }],
-      hidden: ['tags', 'tag:client'],
+      hidden: ['tag:client'],
     };
     const resolved = view(saved, { tagNames: ['team', 'client', 'workflow'], hasPlatform: true });
     // After the last tag or platform column of the saved order.
@@ -135,7 +130,6 @@ describe('resolveListView', () => {
       'last_active',
       'key',
       'tag:team',
-      'tags',
       'requests',
       'tokens',
     ]);
@@ -164,7 +158,11 @@ describe('resolveColumnRef', () => {
     expect(resolveColumnRef(KEYS, CTX, 'squad', saved)).toBe('tag:team');
     // Its tag name still names it, and a hidden column answers too.
     expect(resolveColumnRef(KEYS, CTX, 'team', saved)).toBe('tag:team');
-    expect(resolveColumnRef(KEYS, CTX, 'Tags', saved)).toBe('tags');
+    expect(resolveColumnRef(KEYS, CTX, 'Squad', { ...saved, hidden: ['tag:team'] })).toBe(
+      'tag:team',
+    );
+    // There is no column for all the tags at once: each tag has its own.
+    expect(resolveColumnRef(KEYS, CTX, 'Tags', saved)).toBeNull();
   });
 
   it('names every column an ambiguous reference could mean', () => {
@@ -215,19 +213,15 @@ describe('applyListViewAction', () => {
   it('hides and shows a column, and keeps the rest of the default view', () => {
     const hidden = apply(null, { action: 'hide', column: 'tag:client' });
     expect(hidden.changed).toBe(true);
-    expect(hidden.saved.hidden).toEqual(['tag:client', 'tags']);
+    expect(hidden.saved.hidden).toEqual(['tag:client']);
     expect(ids(view(hidden.saved).columns)).not.toContain('tag:client');
     const shown = apply(hidden.saved, { action: 'show', column: 'tag:client' });
-    expect(shown.saved.hidden).toEqual(['tags']);
+    expect(shown.saved.hidden).toEqual([]);
     expect(ids(view(shown.saved).columns)).toEqual(ids(view(null).columns));
-    // The Tags chips come on demand.
-    const chips = apply(null, { action: 'show', column: 'tags' });
-    expect(ids(view(chips.saved).columns)).toContain('tags');
   });
 
   it('says so when nothing changes', () => {
     expect(apply(null, { action: 'show', column: 'cost' }).changed).toBe(false);
-    expect(apply(null, { action: 'hide', column: 'tags' }).changed).toBe(false);
     expect(apply(null, { action: 'rename', column: 'cost', label: ' Cost ' }).changed).toBe(false);
     expect(apply(null, { action: 'move', column: 'key', position: 'first' }).changed).toBe(false);
     expect(apply(null, { action: 'move', column: 'cost', before: 'cost' }).changed).toBe(false);
@@ -257,14 +251,14 @@ describe('applyListViewAction', () => {
   it('keeps a hidden column of another tag hidden across changes', () => {
     const first = apply(null, { action: 'hide', column: 'tag:client' });
     const second = apply(first.saved, { action: 'move', column: 'cost', position: 'first' });
-    expect(second.saved.hidden).toEqual(['tag:client', 'tags']);
+    expect(second.saved.hidden).toEqual(['tag:client']);
     // A hidden tag nobody carries any more stays hidden if it comes back.
     const without = apply(
       second.saved,
       { action: 'hide', column: 'tokens' },
       { tagNames: ['team'], hasPlatform: true },
     );
-    expect(without.saved.hidden).toEqual(['tag:client', 'tags', 'tokens']);
+    expect(without.saved.hidden).toEqual(['tag:client', 'tokens']);
   });
 
   it('refuses what cannot be done, with a sentence', () => {

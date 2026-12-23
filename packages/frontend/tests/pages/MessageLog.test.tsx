@@ -164,12 +164,9 @@ vi.mock('../../src/services/api/providers.js', () => ({
 
 // The saved columns of the log. Null: the account kept the default ones.
 const mockGetListView = vi.fn();
-const mockChangeListView = vi.fn().mockResolvedValue(undefined);
 vi.mock('../../src/services/api/list-views.js', () => ({
   // An unset mock answers null, like an account that kept the default columns.
   getListView: (...args: unknown[]) => mockGetListView(...args) ?? Promise.resolve(null),
-  changeListView: (...args: unknown[]) => mockChangeListView(...args),
-  resetListView: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('../../src/components/MultiSelect.jsx', () => ({
@@ -353,7 +350,6 @@ describe('MessageLog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetListView.mockReset();
-    mockChangeListView.mockReset().mockResolvedValue(undefined);
     mockGetTags.mockReset();
     localStorage.clear();
     mockAgentName = 'test-agent';
@@ -2504,7 +2500,7 @@ describe('MessageLog', () => {
       mockAgentName = '';
       // "team" keeps its column, "project" was hidden: the Tags filter takes it.
       mockGetListView.mockResolvedValue({
-        columns: [{ id: 'status' }, { id: 'tag:team', label: 'Team' }, { id: 'tags' }],
+        columns: [{ id: 'status' }, { id: 'tag:team', label: 'Team' }],
         hidden: [
           'tag:project',
           'date',
@@ -2547,7 +2543,6 @@ describe('MessageLog', () => {
       expect([...container.querySelectorAll('th[data-col]')].map((th) => th.textContent)).toEqual([
         'Status',
         'Team',
-        'Tags',
       ]);
       // A column filter keeps the filter the Tags filter holds...
       fireEvent.change(select, { target: { value: 'growth' } });
@@ -2583,48 +2578,21 @@ describe('MessageLog', () => {
       expect(container.querySelector('th[data-col^="tag:"]')).toBeNull();
     });
 
-    it('renames a column in place and keeps the help of the token columns', async () => {
+    it('shows the headings with their help, and nothing to arrange the columns', async () => {
       mockAgentName = '';
+      mockGetListView.mockResolvedValue({ columns: [{ id: 'model', label: 'LLM' }], hidden: [] });
       mockGetAgents.mockResolvedValue({ agents: [{ agent_name: 'agent-alpha' }] });
       mockGetMessages.mockResolvedValue(messagesData);
       const { container } = render(() => <MessageLog />);
       const heading = (id: string) => container.querySelector(`th[data-col="${id}"]`)!;
-      await vi.waitFor(() =>
-        expect(screen.getByRole('button', { name: 'Model column options' })).toBeDefined(),
-      );
-      // The log's own headings and their help are still there.
+      // The heading an agent renamed shows, without a control to change it here.
+      await vi.waitFor(() => expect(heading('model')?.textContent).toBe('LLM'));
       expect(heading('totalTokens').textContent).toBe('Total Tokens');
       for (const id of ['totalTokens', 'input', 'output']) {
         expect(heading(id).querySelector('[data-testid="info-tooltip"]')).not.toBeNull();
       }
       expect(heading('model').querySelector('[data-testid="info-tooltip"]')).toBeNull();
-
-      const before = heading('model');
-      fireEvent.click(screen.getByRole('button', { name: 'Model column options' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
-      const input = screen.getByRole('textbox', { name: 'Name of the Model column' });
-      fireEvent.input(input, { target: { value: 'LLM' } });
-      fireEvent.keyDown(input, { key: 'Enter' });
-      // The heading on screen follows, without a reload.
-      expect(heading('model')).toBe(before);
-      expect(heading('model').textContent).toBe('LLM');
-      expect(screen.getByRole('button', { name: 'LLM column options' })).toBeDefined();
-      expect(mockChangeListView.mock.calls).toEqual([
-        ['requests', { action: 'rename', column: 'model', label: 'LLM' }],
-      ]);
-    });
-
-    it('offers nothing to arrange while the saved view loads', async () => {
-      mockAgentName = '';
-      mockGetListView.mockReturnValue(new Promise(() => {}));
-      mockGetAgents.mockResolvedValue({ agents: [{ agent_name: 'agent-alpha' }] });
-      mockGetMessages.mockResolvedValue(messagesData);
-      const { container } = render(() => <MessageLog />);
-      await vi.waitFor(() =>
-        expect(container.querySelector('th[data-col="model"]')).not.toBeNull(),
-      );
-      expect(container.querySelector('th[data-col="model"]')!.textContent).toBe('Model');
-      expect(screen.queryByRole('button', { name: 'Model column options' })).toBeNull();
+      expect(container.querySelector('th[data-col] button')).toBeNull();
       expect(screen.queryByRole('button', { name: /^Columns/ })).toBeNull();
     });
 

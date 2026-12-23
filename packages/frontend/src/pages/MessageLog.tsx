@@ -23,7 +23,7 @@ import {
   type MessageRow,
 } from '../components/message-table-types.js';
 import { AutofixIcon, FallbackIcon, TOOLTIP_TEXT } from '../components/message-table-cells.jsx';
-import { ColumnFilters, ColumnHeader, ColumnsMenu } from '../components/ListViewControls.jsx';
+import { ColumnFilters, ColumnHeader } from '../components/ListViewControls.jsx';
 import { createListView } from '../services/list-view.js';
 import { columnFilterName, splitFilters } from '../services/list-view-model.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
@@ -1132,9 +1132,6 @@ const MessageLog: Component = () => {
                   <span style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">
                     {totalForPager()} total
                   </span>
-                  <Show when={!params.agentName}>
-                    <ColumnsMenu listView={listView} />
-                  </Show>
                 </div>
               </div>
               <div class="data-table-scroll">

@@ -19,16 +19,14 @@ import AddAgentModal from '../components/AddAgentModal.jsx';
 import DuplicateAgentModal from '../components/DuplicateAgentModal.jsx';
 import BulkTagsModal, { type BulkTagsMode } from '../components/BulkTagsModal.jsx';
 import { TagChips } from '../components/TagChip.jsx';
-import { ColumnFilters, ColumnHeader, ColumnsMenu } from '../components/ListViewControls.jsx';
+import { ColumnFilters, ColumnHeader } from '../components/ListViewControls.jsx';
 import { createListView } from '../services/list-view.js';
 import {
   keyFilterValues,
   keyMatchesFilters,
   platformLabel,
-  restTags,
   tagNameOfColumn,
   PLATFORM_COLUMN_ID,
-  TAGS_COLUMN_ID,
 } from '../services/list-view-model.js';
 import {
   clearTagFiltersPatch,
@@ -142,7 +140,7 @@ const Workspace: Component = () => {
   const [duplicateSource, setDuplicateSource] = createSignal<string | null>(null);
 
   // A refresh (every ping) keeps the keys on screen: swapping the table for the
-  // skeleton would close the open menus and drop a heading being renamed.
+  // skeleton would close an open filter every time.
   const firstLoad = () => data.state === 'unresolved' || data.state === 'pending';
   const loadedData = () =>
     data.state === 'ready' || data.state === 'refreshing' ? data.latest : undefined;
@@ -195,9 +193,6 @@ const Workspace: Component = () => {
   const cell = (agent: Agent, id: string): JSX.Element => (
     <Switch fallback={tagValueCell(agent, tagNameOfColumn(id) ?? '')}>
       <Match when={id === 'key'}>{keyCell(agent)}</Match>
-      <Match when={id === TAGS_COLUMN_ID}>
-        <TagChips tags={restTags(agent.tags, listView.view())} max={3} />
-      </Match>
       <Match when={id === PLATFORM_COLUMN_ID}>
         {agent.agent_platform ? platformLabel(agent.agent_platform) : '\u2014'}
       </Match>
@@ -380,7 +375,6 @@ const Workspace: Component = () => {
                     <tr>
                       <th class="workspace-table__select" aria-label="Select" />
                       <th>Key</th>
-                      <th>Tags</th>
                       <th>Requests</th>
                       <th>Tokens</th>
                       <th>Cost</th>
@@ -395,9 +389,6 @@ const Workspace: Component = () => {
                           <td class="workspace-table__select" />
                           <td>
                             <div class="skeleton skeleton--text" style="width: 40%;" />
-                          </td>
-                          <td>
-                            <div class="skeleton skeleton--text" style="width: 50%;" />
                           </td>
                           <td>
                             <div class="skeleton skeleton--text" style="width: 60%;" />
@@ -458,11 +449,6 @@ const Workspace: Component = () => {
                 <button type="button" class="btn btn--ghost btn--sm" onClick={clearTagFilters}>
                   Clear filters
                 </button>
-              </Show>
-              <Show when={view() === 'table'}>
-                <div class="list-view-toolbar__end">
-                  <ColumnsMenu listView={listView} />
-                </div>
               </Show>
             </div>
           </Show>
@@ -559,15 +545,7 @@ const Workspace: Component = () => {
                                   />
                                 </label>
                               </td>
-                              <For each={columnIds()}>
-                                {(id) => (
-                                  <td
-                                    classList={{ 'workspace-table__tags': id === TAGS_COLUMN_ID }}
-                                  >
-                                    {cell(agent, id)}
-                                  </td>
-                                )}
-                              </For>
+                              <For each={columnIds()}>{(id) => <td>{cell(agent, id)}</td>}</For>
                               <td class="workspace-table__actions">
                                 <ActionMenu
                                   ariaLabel={`Actions for ${agent.agent_name}`}

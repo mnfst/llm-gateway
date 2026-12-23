@@ -360,8 +360,7 @@
         "action-menu__trigger"
       ],
       "files": [
-        "action-menu.css",
-        "list-view.css"
+        "action-menu.css"
       ]
     },
     "active": {
@@ -2026,29 +2025,9 @@
         "limits.css"
       ]
     },
-    "list-view-columns": {
-      "classes": [
-        "list-view-columns",
-        "list-view-columns__dropdown",
-        "list-view-columns__label",
-        "list-view-columns__option",
-        "list-view-columns__reset"
-      ],
-      "files": [
-        "list-view.css"
-      ]
-    },
     "list-view-empty": {
       "classes": [
         "list-view-empty"
-      ],
-      "files": [
-        "list-view.css"
-      ]
-    },
-    "list-view-menu": {
-      "classes": [
-        "list-view-menu"
       ],
       "files": [
         "list-view.css"
@@ -2062,23 +2041,9 @@
         "list-view.css"
       ]
     },
-    "list-view-th": {
-      "classes": [
-        "list-view-th",
-        "list-view-th--drop",
-        "list-view-th__chevron",
-        "list-view-th__input",
-        "list-view-th__trigger",
-        "list-view-th__trigger--open"
-      ],
-      "files": [
-        "list-view.css"
-      ]
-    },
     "list-view-toolbar": {
       "classes": [
-        "list-view-toolbar",
-        "list-view-toolbar__end"
+        "list-view-toolbar"
       ],
       "files": [
         "list-view.css"
@@ -5449,8 +5414,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 343,
-    "classes": 1802,
+    "blocks": 340,
+    "classes": 1789,
     "canonicalRules": 47,
     "ghostRules": 47
   }

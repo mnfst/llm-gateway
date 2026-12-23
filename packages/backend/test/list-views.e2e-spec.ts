@@ -42,7 +42,7 @@ describe('list views', () => {
     await api().get('/api/v1/list-views/keys').expect(401);
   });
 
-  it('gives every tag name a column, and hides the Tags chips, until the list is arranged', async () => {
+  it('gives every tag name a column until the list is arranged', async () => {
     const { body } = await get('keys').expect(200);
     expect(body).toMatchObject({ list: 'keys', customized: false, saved: null });
     expect(ids(body.columns)).toEqual([
@@ -55,7 +55,7 @@ describe('list views', () => {
       'cost',
       'last_active',
     ]);
-    expect(body.hidden).toEqual([{ id: 'tags', label: 'Tags' }]);
+    expect(body.hidden).toEqual([]);
     const requests = (await get('requests').expect(200)).body;
     expect(ids(requests.columns)).toEqual(
       expect.arrayContaining(['status', 'tag:client', 'tag:team']),
@@ -66,7 +66,7 @@ describe('list views', () => {
     const hidden = (await patch('keys', { action: 'hide', column: 'client' }).expect(200)).body;
     expect(hidden.customized).toBe(true);
     expect(ids(hidden.columns)).not.toContain('tag:client');
-    expect(ids(hidden.hidden)).toEqual(expect.arrayContaining(['tag:client', 'tags']));
+    expect(ids(hidden.hidden)).toEqual(['tag:client']);
 
     const renamed = (
       await patch('keys', { action: 'rename', column: 'tag:team', label: '  Team ' }).expect(200)

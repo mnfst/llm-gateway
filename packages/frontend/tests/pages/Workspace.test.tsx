@@ -44,13 +44,9 @@ vi.mock('../../src/services/api.js', () => ({
 
 // The saved columns of the list. Null: the account kept the default ones.
 const mockGetListView = vi.fn();
-const mockChangeListView = vi.fn();
-const mockResetListView = vi.fn();
 vi.mock('../../src/services/api/list-views.js', () => ({
   // An unset mock answers null, like an account that kept the default columns.
   getListView: (...args: unknown[]) => mockGetListView(...args) ?? Promise.resolve(null),
-  changeListView: (...args: unknown[]) => mockChangeListView(...args) ?? Promise.resolve(),
-  resetListView: (...args: unknown[]) => mockResetListView(...args) ?? Promise.resolve(),
 }));
 
 // AddAgentModal checks workspace Autofix consent before creating an agent with
@@ -891,10 +887,10 @@ describe('Workspace — view toggle', () => {
     const table = container.querySelector('table.data-table');
     expect(table).not.toBeNull();
     expect(table!.querySelector('thead')?.textContent).toContain('Key');
-    // Skeleton rows mirror the loaded table: 8 cells including the selection,
-    // Tags and actions columns.
+    // Skeleton rows mirror the loaded table: 7 cells including the selection
+    // and actions columns.
     const firstRow = table!.querySelector('tbody tr')!;
-    expect(firstRow.querySelectorAll('td')).toHaveLength(8);
+    expect(firstRow.querySelectorAll('td')).toHaveLength(7);
     expect(firstRow.querySelector('.skeleton')).not.toBeNull();
     expect(container.querySelector('.agents-grid')).toBeNull();
     resolveAgents({ agents: [] });
@@ -1052,37 +1048,28 @@ describe('Workspace — columns and filters', () => {
     );
   });
 
-  it('shows the arranged columns under their headings and offers the Columns menu', async () => {
+  it('shows the arranged columns under their headings, with nothing to arrange them here', async () => {
     mockGetListView.mockResolvedValue({
       columns: [{ id: 'key' }, { id: 'tag:client', label: 'Customer' }],
-      hidden: [
-        'platform',
-        'tag:team',
-        'tag:user',
-        'tags',
-        'requests',
-        'tokens',
-        'cost',
-        'last_active',
-      ],
+      hidden: ['platform', 'tag:team', 'tag:user', 'requests', 'tokens', 'cost', 'last_active'],
     });
     const { container } = render(() => <Workspace />);
     await ready(container);
     expect(mockGetListView).toHaveBeenCalledWith('keys');
     expect(headings(container)).toEqual(['Key', 'Customer']);
-    expect(screen.getByRole('button', { name: /Columns/ })).toBeDefined();
+    // Columns are arranged by asking an agent or with the CLI.
+    expect(screen.queryByRole('button', { name: /Columns/ })).toBeNull();
+    expect(container.querySelector('th button')).toBeNull();
   });
 
-  it('shows the Tags column on demand, with the tags whose column is hidden', async () => {
-    // Nothing reordered; "client" hidden and the Tags column brought back.
+  it('shows no tag of a hidden column: there is no column for the leftover tags', async () => {
     mockGetListView.mockResolvedValue({ columns: [], hidden: ['tag:client'] });
     const { container } = render(() => <Workspace />);
     await ready(container);
     const shown = headings(container);
-    expect(shown).toContain('Tags');
+    expect(shown).not.toContain('Tags');
     expect(shown).not.toContain('client');
-    const [writer] = rowTexts(container);
-    expect(writer![shown.indexOf('Tags') + 1]).toBe('client: acme');
+    expect(rowTexts(container)[0]!.join(' ')).not.toContain('acme');
   });
 
   it('keeps only the keys that pass the filters of the URL', async () => {
@@ -1151,12 +1138,10 @@ describe('Workspace — columns and filters', () => {
     );
   });
 
-  it('leaves the columns as they are, with nothing to arrange, when the view fails to load', async () => {
+  it('shows the default columns when the view fails to load', async () => {
     mockGetListView.mockRejectedValue(new Error('offline'));
     const { container } = render(() => <Workspace />);
     await ready(container);
     expect(headings(container)).toContain('team');
-    expect(screen.queryByRole('button', { name: /Columns/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'team column options' })).toBeNull();
   });
 });

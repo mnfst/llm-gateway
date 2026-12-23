@@ -20,8 +20,6 @@ export function isListViewId(value: unknown): value is ListViewId {
 export const TAG_COLUMN_PREFIX = 'tag:';
 /** The key's platform, shown and filtered like a tag. */
 export const PLATFORM_COLUMN_ID = 'platform';
-/** The chips of the tags whose own column is hidden. Hidden until asked for. */
-export const TAGS_COLUMN_ID = 'tags';
 export const LIST_VIEW_LABEL_MAX_LENGTH = 40;
 
 export function tagColumnId(name: string): string {
@@ -54,30 +52,28 @@ export interface ListViewDefinition {
   labels: Readonly<Record<string, string>>;
   /** Columns that always show (the key of a key, the status of a request). */
   locked: readonly string[];
-  /** Columns hidden until the account shows them. */
-  defaultHidden: readonly string[];
+  /** The built-in column the platform and tag columns come after. */
+  tagsAfter: string;
 }
 
 export const LIST_VIEW_DEFINITIONS: Record<ListViewId, ListViewDefinition> = {
   keys: {
-    base: ['key', TAGS_COLUMN_ID, 'requests', 'tokens', 'cost', 'last_active'],
+    base: ['key', 'requests', 'tokens', 'cost', 'last_active'],
     labels: {
       key: 'Key',
-      [TAGS_COLUMN_ID]: 'Tags',
       requests: 'Requests',
       tokens: 'Tokens',
       cost: 'Cost',
       last_active: 'Last active',
     },
     locked: ['key'],
-    defaultHidden: [TAGS_COLUMN_ID],
+    tagsAfter: 'key',
   },
   requests: {
     base: [
       'status',
       'date',
       'agent',
-      TAGS_COLUMN_ID,
       'model',
       'attempts',
       'selfheal',
@@ -93,7 +89,6 @@ export const LIST_VIEW_DEFINITIONS: Record<ListViewId, ListViewDefinition> = {
       status: 'Status',
       date: 'Date',
       agent: 'Key',
-      [TAGS_COLUMN_ID]: 'Tags',
       model: 'Model',
       attempts: 'Attempts',
       selfheal: 'Recovery attempts',
@@ -106,7 +101,7 @@ export const LIST_VIEW_DEFINITIONS: Record<ListViewId, ListViewDefinition> = {
       duration: 'Latency',
     },
     locked: ['status'],
-    defaultHidden: [TAGS_COLUMN_ID],
+    tagsAfter: 'agent',
   },
 };
 
@@ -131,7 +126,7 @@ function isDataColumn(id: string): boolean {
 /**
  * Every column the list can show, in the order of a list nobody arranged: the
  * built-in ones, with the platform and one column per tag name (sorted) right
- * before the Tags column.
+ * after the key.
  */
 export function availableColumnIds(
   definition: ListViewDefinition,
@@ -139,10 +134,8 @@ export function availableColumnIds(
 ): string[] {
   const names = [...new Set(context.tagNames)].sort((a, b) => a.localeCompare(b));
   const data = [...(context.hasPlatform ? [PLATFORM_COLUMN_ID] : []), ...names.map(tagColumnId)];
-  const at = definition.base.indexOf(TAGS_COLUMN_ID);
-  return at === -1
-    ? [...definition.base, ...data]
-    : [...definition.base.slice(0, at), ...data, ...definition.base.slice(at)];
+  const at = definition.base.indexOf(definition.tagsAfter) + 1;
+  return [...definition.base.slice(0, at), ...data, ...definition.base.slice(at)];
 }
 
 /**
@@ -202,7 +195,7 @@ function fullOrder(
 }
 
 function hiddenIds(definition: ListViewDefinition, saved: SavedListView | null): Set<string> {
-  const hidden = new Set(saved ? saved.hidden : definition.defaultHidden);
+  const hidden = new Set(saved?.hidden ?? []);
   for (const id of definition.locked) hidden.delete(id);
   return hidden;
 }
@@ -346,8 +339,7 @@ export function applyListViewAction(
   }
 
   const changed =
-    JSON.stringify(order) !== JSON.stringify(before) ||
-    hidden.size !== hiddenBefore.size ||
-    [...hidden].some((id) => !hiddenBefore.has(id));
+    // One action hides or shows one column at most: the count tells.
+    JSON.stringify(order) !== JSON.stringify(before) || hidden.size !== hiddenBefore.size;
   return { saved: { columns: order, hidden: [...hidden].sort() }, changed };
 }

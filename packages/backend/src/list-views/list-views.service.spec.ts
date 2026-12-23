@@ -25,7 +25,7 @@ describe('ListViewsService', () => {
     const view = await service.get(null, 'keys');
     expect(view).toMatchObject({ list: 'keys', customized: false, saved: null });
     expect(ids(view.columns)).toEqual(['key', 'requests', 'tokens', 'cost', 'last_active']);
-    expect(view.hidden).toEqual([{ id: 'tags', label: 'Tags' }]);
+    expect(view.hidden).toEqual([]);
     expect(manager.query).not.toHaveBeenCalled();
   });
 
@@ -83,7 +83,7 @@ describe('ListViewsService', () => {
       expect.objectContaining({
         tenant_id: 't1',
         list: 'keys',
-        hidden: ['tag:client', 'tags'],
+        hidden: ['tag:client'],
         updated_at: expect.any(String),
       }),
       ['tenant_id', 'list'],

@@ -6,21 +6,14 @@ import {
   type TagFilters,
   type Tags,
 } from 'manifest-shared';
-import {
-  PLATFORM_COLUMN_ID,
-  defaultColumnLabel,
-  tagNameOfColumn,
-  type ListViewDefinition,
-  type ResolvedListView,
-} from 'manifest-shared';
+import { PLATFORM_COLUMN_ID, tagNameOfColumn } from 'manifest-shared';
 import type { ViewColumn } from './api/list-views.js';
 
 // The rules of a view (which columns exist, in which order, what an action
 // does) live in manifest-shared, with the backend, the CLI and the MCP server.
-// This file holds what only the dashboard needs: filters, cells, menus.
+// This file holds what only the dashboard needs: filters and cells.
 export {
   PLATFORM_COLUMN_ID,
-  TAGS_COLUMN_ID,
   TAG_COLUMN_PREFIX,
   defaultColumnLabel,
   tagColumnId,
@@ -38,42 +31,6 @@ export function tagNamesOf(
   extra: readonly string[] = [],
 ): string[] {
   return [...new Set([...keys.flatMap((key) => Object.keys(key.tags ?? {})), ...extra])];
-}
-
-/** The tag names that have their own column. */
-export function columnTagNames(view: ViewColumn[]): string[] {
-  return view.flatMap((column) => tagNameOfColumn(column.id) ?? []);
-}
-
-/** The tags left for the Tags column: the ones without a column of their own. */
-export function restTags(tags: Tags | null | undefined, view: ViewColumn[]): Tags {
-  const own = new Set(columnTagNames(view));
-  return Object.fromEntries(Object.entries(tags ?? {}).filter(([name]) => !own.has(name)));
-}
-
-/** One entry of the Columns menu. */
-export interface ColumnChoice {
-  id: string;
-  label: string;
-  visible: boolean;
-  locked: boolean;
-}
-
-/** Every column the list can show: the visible ones in their order, then the hidden ones. */
-export function columnChoices(
-  resolved: ResolvedListView,
-  definition: ListViewDefinition,
-): ColumnChoice[] {
-  const choice = (column: ViewColumn, visible: boolean): ColumnChoice => ({
-    id: column.id,
-    label: column.label ?? defaultColumnLabel(column.id, definition),
-    visible,
-    locked: definition.locked.includes(column.id),
-  });
-  return [
-    ...resolved.columns.map((column) => choice(column, true)),
-    ...resolved.hidden.map((column) => choice(column, false)),
-  ];
 }
 
 /** The label of a platform id: its name when it is a known one. */

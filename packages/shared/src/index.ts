@@ -257,7 +257,6 @@ export {
   LIST_VIEW_LABEL_MAX_LENGTH,
   TAG_COLUMN_PREFIX,
   PLATFORM_COLUMN_ID,
-  TAGS_COLUMN_ID,
   isListViewId,
   tagColumnId,
   tagNameOfColumn,
