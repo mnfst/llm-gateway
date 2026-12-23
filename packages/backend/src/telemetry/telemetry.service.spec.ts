@@ -229,7 +229,7 @@ describe('TelemetryService', () => {
       expect(install.markSent).toHaveBeenCalledWith(now);
     });
 
-    it('skips when the last send was less than 24h ago', async () => {
+    it('skips when the last send was a moment ago', async () => {
       const { service, install, payloadBuilder } = makeService();
       const now = new Date('2026-04-20T12:00:00');
       const recent = new Date(now.getTime() - 1000).toISOString();
@@ -242,6 +242,24 @@ describe('TelemetryService', () => {
       await service.tick(now);
 
       expect(payloadBuilder.build).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['skips the tick 23h later, even when it fires late', 23 * 60 * 60 * 1000 + 50, false],
+      ['sends at the tick 24h later, even when it fires early', 24 * 60 * 60 * 1000 - 50, true],
+    ])('%s', async (_label, elapsedMs, sends) => {
+      const { service, install, payloadBuilder } = makeService();
+      const now = new Date('2026-04-21T12:00:00.000Z');
+      install.getOrCreate.mockResolvedValue({
+        ...baseInstall,
+        last_sent_at: new Date(now.getTime() - elapsedMs).toISOString(),
+      });
+      payloadBuilder.build.mockResolvedValue(payloadStub());
+      fetchSpy.mockResolvedValue(new Response('{}', { status: 200 }));
+
+      await service.tick(now);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(sends ? 1 : 0);
     });
 
     it('sends when no previous send exists', async () => {
@@ -285,6 +303,73 @@ describe('TelemetryService', () => {
       await service.tick(now);
 
       expect(install.markSent).toHaveBeenCalled();
+    });
+
+    describe('send time across days', () => {
+      const HOUR_MS = 60 * 60 * 1000;
+
+      /**
+       * Runs the hourly cron for `days` days after `lastSentAt`, each tick a few
+       * milliseconds late like the real scheduler, and returns the moments a
+       * report was recorded as sent.
+       */
+      async function runHourlyTicks(lastSentAt: Date, days: number): Promise<Date[]> {
+        const { service, install, payloadBuilder } = makeService();
+        let stored = lastSentAt.toISOString();
+        install.getOrCreate.mockImplementation(async () => ({
+          ...baseInstall,
+          last_sent_at: stored,
+        }));
+        install.markSent.mockImplementation(async (at: Date) => {
+          stored = at.toISOString();
+        });
+        payloadBuilder.build.mockResolvedValue(payloadStub());
+        fetchSpy.mockImplementation(async () => new Response('{}', { status: 200 }));
+
+        const firstHour = Math.floor(lastSentAt.getTime() / HOUR_MS) + 1;
+        for (let i = 0; i < days * 24; i++) {
+          const lateByMs = (i * 37) % 50;
+          await service.tick(new Date((firstHour + i) * HOUR_MS + lateByMs));
+        }
+        return install.markSent.mock.calls.map(([at]) => at as Date);
+      }
+
+      it('keeps the daily report on the same hour instead of slipping an hour a day', async () => {
+        const sends = await runHourlyTicks(new Date('2026-04-20T09:00:00.020Z'), 7);
+
+        expect(sends).toHaveLength(7);
+        expect(new Set(sends.map((at) => at.getUTCHours()))).toEqual(new Set([9]));
+        expect(sends.map((at) => at.toISOString().slice(0, 10))).toEqual([
+          '2026-04-21',
+          '2026-04-22',
+          '2026-04-23',
+          '2026-04-24',
+          '2026-04-25',
+          '2026-04-26',
+          '2026-04-27',
+        ]);
+      });
+
+      it('settles on the next full hour after a first report sent off the hour', async () => {
+        // The first report leaves a minute after boot, so at any minute.
+        const sends = await runHourlyTicks(new Date('2026-04-20T10:37:12.000Z'), 6);
+
+        expect(sends.map((at) => at.toISOString().slice(0, 13))).toEqual([
+          '2026-04-21T11',
+          '2026-04-22T11',
+          '2026-04-23T11',
+          '2026-04-24T11',
+          '2026-04-25T11',
+        ]);
+      });
+
+      it('never sends two reports closer than the ingest allows', async () => {
+        const sends = await runHourlyTicks(new Date('2026-04-20T23:00:00.049Z'), 10);
+
+        for (let i = 1; i < sends.length; i++) {
+          expect(sends[i].getTime() - sends[i - 1].getTime()).toBeGreaterThan(23 * HOUR_MS);
+        }
+      });
     });
 
     it('does not mark sent when the endpoint returns non-2xx', async () => {

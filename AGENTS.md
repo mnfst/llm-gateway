@@ -736,8 +736,10 @@ so above its fields.
 minute after boot (a one-off timer in `TelemetryService`, armed again on
 each boot until a report goes through), so short-lived installs are still
 counted. The cron stands down while that timer is pending. After that, `@Cron(CronExpression.EVERY_HOUR)`
-fires once an hour but short-circuits unless the last send was ≥24h ago.
-Hourly tick + timestamp check beats a daily cron because it survives
+fires once an hour but short-circuits unless the last send was ≥23.5h ago.
+Half an hour short of a day on purpose: a 24h check skipped the next day's
+same-hour tick whenever it fired a few ms early, so the send slipped an hour
+a day. Hourly tick + timestamp check beats a daily cron because it survives
 restarts without missing windows. `install_metadata.first_send_at` is a
 legacy column: it is no longer written or read.
 
