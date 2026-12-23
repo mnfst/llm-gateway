@@ -366,6 +366,8 @@ describe('TelemetryService', () => {
       it('never sends two reports closer than the ingest allows', async () => {
         const sends = await runHourlyTicks(new Date('2026-04-20T23:00:00.049Z'), 10);
 
+        // One report a day, so the gaps below are actually checked.
+        expect(sends).toHaveLength(10);
         for (let i = 1; i < sends.length; i++) {
           expect(sends[i].getTime() - sends[i - 1].getTime()).toBeGreaterThan(23 * HOUR_MS);
         }
