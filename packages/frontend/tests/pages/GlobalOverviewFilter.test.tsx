@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { Show } from 'solid-js';
 import { createMutable } from 'solid-js/store';
 
@@ -155,6 +155,14 @@ vi.mock('../../src/services/api/analytics.js', () => ({
     return Promise.resolve([]);
   },
   getErrorBreakdown: () => Promise.resolve({ by_class: {}, by_origin: {}, auto_fixed: 0 }),
+}));
+
+// The saved layout of the page. Null: the account kept the default one.
+const mockGetPageLayout = vi.fn();
+const mockSavePageLayout = vi.fn();
+vi.mock('../../src/services/api/page-layouts.js', () => ({
+  getPageLayout: (...args: unknown[]) => mockGetPageLayout(...args) ?? Promise.resolve(null),
+  savePageLayout: (...args: unknown[]) => mockSavePageLayout(...args) ?? Promise.resolve(),
 }));
 
 vi.mock('../../src/services/api/tags.js', () => ({
@@ -400,6 +408,8 @@ const providerUsageTimeseries = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockGetPageLayout.mockReset();
+  mockSavePageLayout.mockReset();
   localStorage.clear();
   sessionStorage.clear();
   localStorage.setItem('manifest_global_group', 'provider');
@@ -434,6 +444,39 @@ afterEach(() => {
 });
 
 describe('GlobalOverview filter onUnselectAll', () => {
+  it('lays its blocks out as saved, and arranges them in "Layout customization"', async () => {
+    mockGetPageLayout.mockResolvedValue({
+      blocks: [
+        { id: 'chart', span: 8 },
+        { id: 'stats', span: 4 },
+        { id: 'recent_requests', span: 12 },
+        { id: 'model_usage', span: 12 },
+        { id: 'providers', span: 12 },
+        { id: 'keys', span: 12 },
+      ],
+      hidden: ['keys'],
+    });
+    const { container } = render(() => <GlobalOverview />);
+    const order = () =>
+      [...container.querySelectorAll('[data-block]')].map((el) => el.getAttribute('data-block'));
+    await waitFor(() =>
+      expect(order()).toEqual(['chart', 'stats', 'recent_requests', 'model_usage', 'providers']),
+    );
+    const chart = container.querySelector<HTMLElement>('[data-block="chart"]')!;
+    expect(chart.style.getPropertyValue('--span')).toBe('8');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit layout' }));
+    expect(screen.getByRole('region', { name: 'Layout customization' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Add Keys' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Model usage' }));
+    expect(order()).toEqual(['chart', 'stats', 'recent_requests', 'providers', 'keys']);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mockSavePageLayout).toHaveBeenCalledTimes(1));
+    expect(mockSavePageLayout.mock.calls[0]![1].hidden).toEqual(['model_usage']);
+    await waitFor(() => expect(screen.queryByRole('region')).toBeNull());
+    expect(order()).toEqual(['chart', 'stats', 'recent_requests', 'providers', 'keys']);
+  });
+
   it('refetches global usage data when an analytics SSE ping lands', async () => {
     render(() => <GlobalOverview />);
 

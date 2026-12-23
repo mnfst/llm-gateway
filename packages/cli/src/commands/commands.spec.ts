@@ -3787,6 +3787,100 @@ describe('view', () => {
   });
 });
 
+describe('layout', () => {
+  const LAYOUT = {
+    page: 'overview',
+    customized: true,
+    columns: 12,
+    blocks: [{ id: 'stats', label: 'Reliability figures', span: 12 }],
+    hidden: [{ id: 'keys', label: 'Keys', span: 12 }],
+    saved: null,
+  };
+  const URL = `${HOST}/api/v1/page-layouts/overview`;
+  const sent = (call: { body?: string }) => JSON.parse(String(call.body));
+
+  it('prints the layout of a page', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: LAYOUT }]);
+    expect(await run(io, ['layout', 'show', 'overview'])).toBe(0);
+    expect(calls[0]).toMatchObject({ url: URL, method: 'GET' });
+    expect(io.lastJson()).toEqual(LAYOUT);
+  });
+
+  it('hides and unhides a block', async () => {
+    const { io, calls } = authedIo([
+      { status: 200, body: LAYOUT },
+      { status: 200, body: LAYOUT },
+    ]);
+    expect(await run(io, ['layout', 'hide', 'overview', 'keys'])).toBe(0);
+    expect(calls[0]).toMatchObject({ url: URL, method: 'PATCH' });
+    expect(sent(calls[0])).toEqual({ action: 'hide', block: 'keys' });
+    expect(io.lastJson()).toEqual(LAYOUT);
+    expect(await run(io, ['layout', 'unhide', 'overview', 'Model usage'])).toBe(0);
+    expect(sent(calls[1])).toEqual({ action: 'show', block: 'Model usage' });
+  });
+
+  it.each([
+    [['--before', 'chart'], { before: 'chart' }],
+    [['--after', 'stats'], { after: 'stats' }],
+    [['--first'], { position: 'first' }],
+    [['--last'], { position: 'last' }],
+  ])('moves a block with %j', async (flags, where) => {
+    const { io, calls } = authedIo([{ status: 200, body: LAYOUT }]);
+    expect(await run(io, ['layout', 'move', 'overview', 'keys', ...flags])).toBe(0);
+    expect(sent(calls[0])).toEqual({ action: 'move', block: 'keys', ...where });
+  });
+
+  it.each([[[]], [['--first', '--last']], [['--before', 'chart', '--last']]])(
+    'refuses a move with %j: one destination, no more, no less',
+    async (flags) => {
+      const { io, calls } = authedIo([]);
+      expect(await run(io, ['layout', 'move', 'overview', 'keys', ...flags])).toBe(1);
+      expect(io.lastJson()).toMatchObject({ error: 'invalid_flag' });
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it('resizes a block to a whole number of columns', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: LAYOUT }]);
+    expect(await run(io, ['layout', 'resize', 'overview', 'chart', '8'])).toBe(0);
+    expect(calls[0]).toMatchObject({ url: URL, method: 'PATCH' });
+    expect(sent(calls[0])).toEqual({ action: 'resize', block: 'chart', span: 8 });
+  });
+
+  it.each([['half'], ['6.5'], ['-6'], ['6cols']])(
+    'refuses the span %s before any call',
+    async (span) => {
+      const { io, calls } = authedIo([]);
+      expect(await run(io, ['layout', 'resize', 'overview', 'chart', span])).toBe(1);
+      expect(io.lastJson()).toMatchObject({ error: 'invalid_argument' });
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it('resets a page', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: LAYOUT }]);
+    expect(await run(io, ['layout', 'reset', 'overview'])).toBe(0);
+    expect(calls[0]).toMatchObject({ url: URL, method: 'DELETE' });
+  });
+
+  it('refuses an unknown page and a missing page, block or span before any call', async () => {
+    const { io, calls } = authedIo([]);
+    expect(await run(io, ['layout', 'show', 'keys'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'invalid_page' });
+    expect(await run(io, ['layout', 'resize', 'keys', 'chart', '6'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'invalid_page' });
+    expect(await run(io, ['layout', 'reset'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'missing_argument' });
+    expect(await run(io, ['layout', 'hide', 'overview'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'missing_argument' });
+    expect(await run(io, ['layout', 'resize', 'overview'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'missing_argument' });
+    expect(await run(io, ['layout', 'resize', 'overview', 'chart'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'missing_argument' });
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe('provider refresh', () => {
   const CONNECTIONS = {
     providers: [

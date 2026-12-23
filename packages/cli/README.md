@@ -84,6 +84,21 @@ mnfst view reset keys                         # back to every tag name shown
 
 Hiding or renaming a column never changes a tag: the tag stays on its keys under its name. A tag name that appears later gets its column by itself, also in a list that was already arranged.
 
+### Layout of the Overview page
+
+The Overview page is a grid of 12 columns. Its blocks flow in reading order, each as wide as its span, and wrap to the next line when the line is full. `mnfst layout` reads and changes that layout, for the whole workspace:
+
+```bash
+mnfst layout show overview                        # the blocks shown, in order, with their width, and the hidden ones
+mnfst layout hide overview providers              # a block id (model_usage) or a block name ("Model usage")
+mnfst layout unhide overview providers
+mnfst layout resize overview chart 8              # the width in columns out of 12
+mnfst layout move overview keys --after stats     # or --before <block>, --first, --last
+mnfst layout reset overview                       # back to the default layout
+```
+
+A hidden block keeps its place and its width, and every block has a narrowest width: a refused resize says which.
+
 ## Provider connection names
 
 When a provider has several connections, `--connection <name>` picks one on `mnfst provider connect`, `disconnect` and `refresh`, on `mnfst agent provider enable` and `disable`, and on `mnfst agent configure`. The former flags `--label` and `--key-label` still work and print one line on stderr, such as `--label is now --connection.`

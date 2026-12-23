@@ -65,6 +65,8 @@ import {
 } from '../services/tag-filters.js';
 import { createTagFilterGuard } from '../services/tag-filter-guard.js';
 import TagFilterProblem from '../components/TagFilterProblem.jsx';
+import { EditLayoutButton, LayoutBar, PageGrid } from '../components/PageLayoutControls.jsx';
+import { createPageLayout } from '../services/page-layout.js';
 import GlobalOverviewSkeleton from '../components/GlobalOverviewSkeleton.jsx';
 import MessageTable from '../components/MessageTable.jsx';
 import {
@@ -781,6 +783,8 @@ const GlobalOverview: Component = () => {
     ),
   );
 
+  const layout = createPageLayout('overview');
+
   return (
     <div class="container--lg">
       <Title>Overview | Manifest</Title>
@@ -804,6 +808,7 @@ const GlobalOverview: Component = () => {
               onChange={setTagFilters}
             />
             <Select value={chartRange()} onChange={setChartRange} options={rangeOptions()} />
+            <EditLayoutButton layout={layout} />
           </div>
         </Show>
       </div>
@@ -926,673 +931,732 @@ const GlobalOverview: Component = () => {
           </Show>
         }
       >
-        {/* ── Autofix KPI cards ── */}
-        <AutofixKpiCards
-          stats={autofixStats()}
-          range={effectiveChartRange()}
-          filterQuery={tagFilterQuery(tagFilters())}
-        />
-
-        {/* ── 2. Unified Chart Card ─────────────────────────────────── */}
-        {(() => {
-          const o = () => overview()!;
-          // A request can touch several providers, so the Requests tab only
-          // groups by status or key; usage tabs (tokens/cost) only group
-          // by provider or key. One stored groupBy, coerced per tab.
-          const requestsGroup = () => {
-            const group = effectiveGroup();
-            return group === 'agent' ||
-              group === PLATFORM_GROUP ||
-              group.startsWith(TAG_GROUP_PREFIX)
-              ? group
-              : 'status';
-          };
-          const usageGroup = () => {
-            const group = effectiveGroup();
-            return group === 'provider' ||
-              group === PLATFORM_GROUP ||
-              group.startsWith(TAG_GROUP_PREFIX)
-              ? group
-              : 'agent';
-          };
-          const tagGroupButtons = () => (
-            <>
-              <button
-                class="chart-card__filter-btn"
-                classList={{
-                  'chart-card__filter-btn--active': effectiveGroup() === PLATFORM_GROUP,
-                }}
-                onClick={() => setGroupBy(PLATFORM_GROUP)}
-              >
-                By platform
-              </button>
-              <TagGroupSelect
-                names={tagNames()}
-                active={groupTagName()}
-                onSelect={(name) => setGroupBy(`${TAG_GROUP_PREFIX}${name}`)}
-              />
-            </>
-          );
-          return (
-            <UnifiedChartCard
-              activeTab={chartView()}
-              onTabChange={setChartView}
-              requestsValue={o().summary.messages.value}
-              requestsTrendPct={o().summary.messages.trend_pct}
-              selfHealedValue={
-                (autofixStats()?.autofix_saves.value ?? 0) +
-                (autofixStats()?.fallback_saves?.value ?? 0)
-              }
-              selfHealedTrendPct={(() => {
-                const s = autofixStats();
-                if (!s) return 0;
-                const cur = s.autofix_saves.value + (s.fallback_saves?.value ?? 0);
-                const prev = s.autofix_saves.previous + (s.fallback_saves?.previous ?? 0);
-                if (prev === 0) return 0;
-                return Math.max(-999, Math.min(999, Math.round(((cur - prev) / prev) * 100)));
-              })()}
-              selfHealedTimeseries={selfHealedTs()}
-              costValue={o().summary.cost_today.value}
-              costTrendPct={o().summary.cost_today.trend_pct}
-              costInfoTooltip="Actual API key costs only. Subscription usage is not included."
-              tokensValue={o().summary.tokens_today.value}
-              tokensTrendPct={o().summary.tokens_today.trend_pct}
-              range={effectiveChartRange()}
-              requestStatusTimeseries={requestsGroup() === 'status' ? requestStatusTs() : undefined}
-              agentRequestTimeseries={
-                requestsGroup() !== 'status'
-                  ? (filteredAgentMessageTimeseries() ?? undefined)
-                  : undefined
-              }
-              agentTimeseries={filteredAgentTimeseries() ?? undefined}
-              agentCostTimeseries={filteredAgentCostTimeseries() ?? undefined}
-              colorMap={agentColorMap()}
-              seriesFilters={
-                <>
-                  <Show when={chartView() === 'requests'}>
-                    <button
-                      class="chart-card__filter-btn"
-                      classList={{
-                        'chart-card__filter-btn--active': requestsGroup() === 'status',
-                      }}
-                      onClick={() => setGroupBy('status')}
-                    >
-                      By request status
-                    </button>
-                    <button
-                      class="chart-card__filter-btn"
-                      classList={{ 'chart-card__filter-btn--active': requestsGroup() === 'agent' }}
-                      onClick={() => setGroupBy('agent')}
-                    >
-                      By key
-                    </button>
-                    {tagGroupButtons()}
-                  </Show>
-                  <Show when={chartView() !== 'requests'}>
-                    <button
-                      class="chart-card__filter-btn"
-                      classList={{
-                        'chart-card__filter-btn--active': usageGroup() === 'provider',
-                      }}
-                      onClick={() => setGroupBy('provider')}
-                    >
-                      By provider
-                    </button>
-                    <button
-                      class="chart-card__filter-btn"
-                      classList={{ 'chart-card__filter-btn--active': usageGroup() === 'agent' }}
-                      onClick={() => setGroupBy('agent')}
-                    >
-                      By key
-                    </button>
-                    {tagGroupButtons()}
-                  </Show>
-                  <Show when={chartView() !== 'requests' || requestsGroup() !== 'status'}>
-                    <div style="min-width: 140px;">
-                      <FilterSelect
-                        noun={
-                          effectiveGroup() === PLATFORM_GROUP
-                            ? 'platforms'
-                            : groupTagName() !== null
-                              ? 'values'
-                              : effectiveGroup() === 'provider'
-                                ? 'providers'
-                                : 'keys'
-                        }
-                        items={allAgents()}
-                        selected={effectiveSelected()}
-                        colorMap={agentColorMap()}
-                        onToggle={toggleAgent}
-                        onSelectAll={() => setAllAgents(true)}
-                        onUnselectAll={() => setAllAgents(false)}
+        <LayoutBar layout={layout} />
+        <PageGrid
+          layout={layout}
+          blocks={{
+            /* ── Autofix KPI cards ── */
+            stats: () => (
+              <>
+                <AutofixKpiCards
+                  stats={autofixStats()}
+                  range={effectiveChartRange()}
+                  filterQuery={tagFilterQuery(tagFilters())}
+                />
+              </>
+            ),
+            /* ── 2. Unified Chart Card ─────────────────────────────────── */
+            chart: () => (
+              <>
+                {(() => {
+                  const o = () => overview()!;
+                  // A request can touch several providers, so the Requests tab only
+                  // groups by status or key; usage tabs (tokens/cost) only group
+                  // by provider or key. One stored groupBy, coerced per tab.
+                  const requestsGroup = () => {
+                    const group = effectiveGroup();
+                    return group === 'agent' ||
+                      group === PLATFORM_GROUP ||
+                      group.startsWith(TAG_GROUP_PREFIX)
+                      ? group
+                      : 'status';
+                  };
+                  const usageGroup = () => {
+                    const group = effectiveGroup();
+                    return group === 'provider' ||
+                      group === PLATFORM_GROUP ||
+                      group.startsWith(TAG_GROUP_PREFIX)
+                      ? group
+                      : 'agent';
+                  };
+                  const tagGroupButtons = () => (
+                    <>
+                      <button
+                        class="chart-card__filter-btn"
+                        classList={{
+                          'chart-card__filter-btn--active': effectiveGroup() === PLATFORM_GROUP,
+                        }}
+                        onClick={() => setGroupBy(PLATFORM_GROUP)}
+                      >
+                        By platform
+                      </button>
+                      <TagGroupSelect
+                        names={tagNames()}
+                        active={groupTagName()}
+                        onSelect={(name) => setGroupBy(`${TAG_GROUP_PREFIX}${name}`)}
                       />
-                    </div>
-                  </Show>
-                </>
-              }
-            />
-          );
-        })()}
-
-        {/* "Error classes by frequency" stays unmounted until the backend has
-            real error_class data (see the preservation spec in tests/components). */}
-
-        {/* Stat cards removed — info is in Provider connections + Keys tables below */}
-
-        {/* ── 4. Recent Requests (full width) ──────────────────────────── */}
-        <div class="panel scroll-panel" style="margin-bottom: 24px;">
-          <div
-            class="panel__title"
-            style="display: flex; justify-content: space-between; align-items: center;"
-          >
-            Recent Requests
-            <A
-              href={`/messages?range=${effectiveChartRange()}${tagFilterQuery(tagFilters())}`}
-              class="view-more-link"
-            >
-              View more
-            </A>
-          </div>
-          <div class="scroll-panel__body" onScroll={toggleScrollFade}>
-            {(() => {
-              const cols = (): MessageColumnKey[] => {
-                const at = COMPACT_COLUMNS.indexOf('model');
-                return [
-                  ...COMPACT_COLUMNS.slice(0, at),
-                  'agent' as const,
-                  ...COMPACT_COLUMNS.slice(at),
-                ];
-              };
-              return (
-                <Show when={recentRequests()} fallback={<PanelRowsSkeleton />}>
-                  {(items) => (
-                    <MessageTable
-                      items={items()}
-                      columns={cols()}
-                      customProviderName={() => undefined}
-                      agentPlatformLookup={keyPlatformLookup}
-                      expandable
-                      onRowSelect={(id) => navigate(`/messages?request=${id}`)}
-                    />
-                  )}
-                </Show>
-              );
-            })()}
-          </div>
-        </div>
-
-        {/* ── 5. Model usage (full width) ────────────────────────────── */}
-        <div class="panel scroll-panel" style="margin-bottom: 24px;">
-          <div class="panel__title">Model usage</div>
-          <div class="scroll-panel__body" onScroll={toggleScrollFade}>
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Model</th>
-                  <th style="text-align: right;">Tokens</th>
-                  <th style="text-align: right;">Share</th>
-                  <th style="text-align: right;">Est. cost</th>
-                  <th class="rel-col">
-                    Total attempts
-                    <InfoTooltip text={totalAttemptsTooltip(true)} />
-                  </th>
-                  <th class="rel-col">
-                    Success rate
-                    <InfoTooltip text={MODEL_SUCCESS_RATE_TOOLTIP} />
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <Show when={modelUsage() === undefined}>
-                  <tr>
-                    <td colspan="6">
-                      <PanelRowsSkeleton />
-                    </td>
-                  </tr>
-                </Show>
-                <For each={(modelUsage() ?? []).slice(0, 10)}>
-                  {(row) => (
-                    <tr>
-                      <td>
-                        <div style="display: flex; align-items: center; gap: 6px;">
-                          {(() => {
-                            const isCustom = row.provider?.startsWith('custom:') === true;
-                            if (isCustom) {
-                              const name = row.custom_provider_name ?? undefined;
-                              return (
-                                customProviderLogo(name ?? '', 16, undefined, row.model) ?? (
-                                  <span
-                                    class="provider-card__logo-letter"
-                                    title={name}
-                                    style={{
-                                      background: customProviderColor(name ?? ''),
-                                      width: '16px',
-                                      height: '16px',
-                                      'font-size': '9px',
-                                      'flex-shrink': '0',
-                                      'border-radius': '50%',
-                                    }}
-                                  >
-                                    {(name ?? stripCustomPrefix(row.model)).charAt(0).toUpperCase()}
-                                  </span>
-                                )
-                              );
-                            }
-                            return row.provider ? (
-                              <span style="position: relative; flex-shrink: 0; display: flex; align-items: center; width: 14px; height: 14px;">
-                                {providerIcon(row.provider, 16)}
-                                {authBadgeFor(row.auth_type, 12)}
-                              </span>
-                            ) : null;
-                          })()}
-                          <span style="font-weight: 500; color: hsl(var(--foreground));">
-                            {row.model.startsWith('custom:')
-                              ? stripCustomPrefix(row.model)
-                              : row.display_name || row.model}
-                          </span>
-                        </div>
-                      </td>
-                      <td style="text-align: right; font-variant-numeric: tabular-nums;">
-                        {formatNumber(row.tokens)}
-                      </td>
-                      <td style="text-align: right;">
-                        <div style="display: flex; align-items: center; gap: 8px; justify-content: flex-end;">
-                          <div style="width: 60px; height: 6px; background: hsl(var(--muted)); border-radius: 3px; overflow: hidden;">
-                            <div
-                              style={{
-                                width: `${row.share_pct}%`,
-                                height: '100%',
-                                background: 'hsl(var(--success))',
-                                'border-radius': '3px',
-                              }}
-                            />
-                          </div>
-                          <span style="color: hsl(var(--muted-foreground)); font-size: var(--font-size-xs);">
-                            {row.share_pct}%
-                          </span>
-                        </div>
-                      </td>
-                      <td style="text-align: right; font-variant-numeric: tabular-nums;">
-                        {formatCost(row.estimated_cost) ?? '$0.00'}
-                      </td>
-                      {(() => {
-                        const rel = () => modelReliability()?.find((r) => r.model === row.model);
-                        return (
-                          <>
-                            <td class="rel-col">
-                              <Show when={rel()} fallback="—">
-                                {formatNumber(rel()!.attempts)}
-                              </Show>
-                            </td>
-                            <td class="rel-col">
-                              {(() => {
-                                const rate = rel() ? attemptSuccessRate(rel()!) : null;
-                                return rate == null ? '—' : `${(rate * 100).toFixed(1)}%`;
-                              })()}
-                            </td>
-                          </>
+                    </>
+                  );
+                  return (
+                    <UnifiedChartCard
+                      activeTab={chartView()}
+                      onTabChange={setChartView}
+                      requestsValue={o().summary.messages.value}
+                      requestsTrendPct={o().summary.messages.trend_pct}
+                      selfHealedValue={
+                        (autofixStats()?.autofix_saves.value ?? 0) +
+                        (autofixStats()?.fallback_saves?.value ?? 0)
+                      }
+                      selfHealedTrendPct={(() => {
+                        const s = autofixStats();
+                        if (!s) return 0;
+                        const cur = s.autofix_saves.value + (s.fallback_saves?.value ?? 0);
+                        const prev = s.autofix_saves.previous + (s.fallback_saves?.previous ?? 0);
+                        if (prev === 0) return 0;
+                        return Math.max(
+                          -999,
+                          Math.min(999, Math.round(((cur - prev) / prev) * 100)),
                         );
                       })()}
-                    </tr>
-                  )}
-                </For>
-                <Show when={modelUsage()?.length === 0}>
-                  <tr>
-                    <td
-                      colspan="3"
-                      style="text-align: center; color: hsl(var(--muted-foreground)); padding: 24px 0;"
-                    >
-                      No model data yet
-                    </td>
-                  </tr>
-                </Show>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* ── 6. Provider connections (full width) ────────────────────── */}
-        <div class="panel scroll-panel" style="margin-bottom: 24px;">
-          <div class="panel__title">Provider connections</div>
-          <div class="scroll-panel__body" onScroll={toggleScrollFade}>
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Provider</th>
-                  <th>Connection name</th>
-                  <th>Type</th>
-                  <th>Status</th>
-                  <th class="rel-col">
-                    Total attempts
-                    <InfoTooltip text={totalAttemptsTooltip(true)} />
-                  </th>
-                  <th class="rel-col">
-                    Failed attempts
-                    <InfoTooltip text="Attempts this connection failed on the filtered period. Click a count to see the requests holding them." />
-                  </th>
-                  <th class="rel-col">
-                    Success rate
-                    <InfoTooltip text={CONNECTION_SUCCESS_RATE_TOOLTIP} />
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <For
-                  each={providerList().flatMap((group) =>
-                    (group.connections.length
-                      ? group.connections
-                      : [{ id: '', label: 'Default', is_active: false }]
-                    ).map((connection) => ({ group, connection })),
-                  )}
-                >
-                  {({ group, connection }) => {
-                    const isActive = () => connection.is_active;
-                    return (
-                      <tr
-                        style="cursor: pointer;"
-                        onClick={() => {
-                          if (connection.id) navigate(`/providers/connections/${connection.id}`);
-                        }}
-                      >
-                        <td>
-                          <div style="display: flex; align-items: center; gap: 8px;">
-                            {(() => {
-                              const isCustom = group.provider.startsWith('custom:');
-                              const customName = isCustom ? (group.display_name ?? null) : null;
-                              const prov = PROVIDERS.find((p) => p.id === group.provider);
-                              const displayName = prov?.name ?? customName ?? group.provider;
-                              return (
-                                <>
-                                  <span style="flex-shrink: 0; display: flex; align-items: center;">
-                                    {providerIcon(group.provider, 20) ??
-                                      (isCustom
-                                        ? customProviderLogo(customName ?? '', 20)
-                                        : null) ??
-                                      (isCustom ? (
-                                        <span
-                                          style={{
-                                            display: 'inline-flex',
-                                            'align-items': 'center',
-                                            'justify-content': 'center',
-                                            width: '20px',
-                                            height: '20px',
-                                            'border-radius': '4px',
-                                            'font-size': '11px',
-                                            'font-weight': '600',
-                                            color: 'white',
-                                            background: customProviderColor(customName ?? ''),
-                                          }}
-                                        >
-                                          {(customName ?? displayName).charAt(0).toUpperCase()}
-                                        </span>
-                                      ) : null)}
-                                  </span>
-                                  <span style="font-weight: 500; color: hsl(var(--foreground));">
-                                    {displayName}
-                                  </span>
-                                  {isCustom && (
-                                    <span style="font-size: 10px; font-weight: 500; color: hsl(var(--muted-foreground)); background: hsl(var(--muted)); padding: 1px 6px; border-radius: var(--radius-sm);">
-                                      custom
-                                    </span>
-                                  )}
-                                </>
-                              );
-                            })()}
-                          </div>
-                        </td>
-                        <td style="color: hsl(var(--muted-foreground));">
-                          {connection.label || 'Default'}
-                        </td>
-                        <td>
-                          <span
-                            style={{
-                              'font-size': 'var(--font-size-xs)',
-                              'font-weight': '500',
-                              color: 'hsl(var(--muted-foreground))',
-                            }}
-                          >
-                            {authLabel(group.auth_type)}
-                          </span>
-                        </td>
-                        <td>
-                          <Show
-                            when={isActive()}
-                            fallback={
-                              <span style="display: inline-flex; padding: 2px 8px; border-radius: var(--radius-sm); background: hsl(var(--muted)); color: hsl(var(--muted-foreground)); font-size: var(--font-size-xs); font-weight: 500;">
-                                Inactive
-                              </span>
-                            }
-                          >
-                            <span style="display: inline-flex; padding: 2px 8px; border-radius: var(--radius-sm); background: hsl(var(--success)); color: white; font-size: var(--font-size-xs); font-weight: 600;">
-                              Active
-                            </span>
+                      selfHealedTimeseries={selfHealedTs()}
+                      costValue={o().summary.cost_today.value}
+                      costTrendPct={o().summary.cost_today.trend_pct}
+                      costInfoTooltip="Actual API key costs only. Subscription usage is not included."
+                      tokensValue={o().summary.tokens_today.value}
+                      tokensTrendPct={o().summary.tokens_today.trend_pct}
+                      range={effectiveChartRange()}
+                      requestStatusTimeseries={
+                        requestsGroup() === 'status' ? requestStatusTs() : undefined
+                      }
+                      agentRequestTimeseries={
+                        requestsGroup() !== 'status'
+                          ? (filteredAgentMessageTimeseries() ?? undefined)
+                          : undefined
+                      }
+                      agentTimeseries={filteredAgentTimeseries() ?? undefined}
+                      agentCostTimeseries={filteredAgentCostTimeseries() ?? undefined}
+                      colorMap={agentColorMap()}
+                      seriesFilters={
+                        <>
+                          <Show when={chartView() === 'requests'}>
+                            <button
+                              class="chart-card__filter-btn"
+                              classList={{
+                                'chart-card__filter-btn--active': requestsGroup() === 'status',
+                              }}
+                              onClick={() => setGroupBy('status')}
+                            >
+                              By request status
+                            </button>
+                            <button
+                              class="chart-card__filter-btn"
+                              classList={{
+                                'chart-card__filter-btn--active': requestsGroup() === 'agent',
+                              }}
+                              onClick={() => setGroupBy('agent')}
+                            >
+                              By key
+                            </button>
+                            {tagGroupButtons()}
                           </Show>
-                        </td>
-                        {(() => {
-                          const pKey = group.provider.startsWith('custom:')
-                            ? 'custom'
-                            : group.provider;
-                          const wantedLabel = (connection.label || 'Default').toLowerCase();
-                          const rel = () =>
-                            providerReliability()?.find(
-                              (r) =>
-                                r.provider === pKey &&
-                                r.auth_type === group.auth_type &&
-                                (r.key_label ?? 'Default').toLowerCase() === wantedLabel,
-                            );
-                          return (
-                            <>
-                              <td class="rel-col">
-                                <Show when={rel()} fallback="—">
-                                  {formatNumber(rel()!.attempts)}
-                                </Show>
-                              </td>
-                              <td class="rel-col">
-                                {(() => {
-                                  const r = rel();
-                                  const failed =
-                                    r && r.succeeded != null ? r.attempts - r.succeeded : null;
-                                  if (failed == null) return '—';
-                                  if (failed === 0 || !connection.id) return formatNumber(failed);
-                                  return (
-                                    <a
-                                      class="count-link"
-                                      href={`/messages?connections=${encodeURIComponent(connection.id)}&range=${effectiveChartRange()}&attempts=has_failed${tagFilterQuery(tagFilters())}`}
-                                      title="View the requests holding these failed attempts"
-                                      onClick={(e) => {
-                                        // The row navigates to the connection; this cell
-                                        // drills into the Requests log instead.
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        navigate(
-                                          `/messages?connections=${encodeURIComponent(connection.id)}&range=${effectiveChartRange()}&attempts=has_failed${tagFilterQuery(tagFilters())}`,
-                                        );
-                                      }}
-                                    >
-                                      {formatNumber(failed)}
-                                    </a>
-                                  );
-                                })()}
-                              </td>
-                              <td class="rel-col">
-                                {(() => {
-                                  const rate = rel() ? attemptSuccessRate(rel()!) : null;
-                                  return rate == null ? '—' : `${(rate * 100).toFixed(1)}%`;
-                                })()}
-                              </td>
-                            </>
-                          );
-                        })()}
-                      </tr>
-                    );
-                  }}
-                </For>
-                <Show when={providerList().length === 0}>
-                  <tr>
-                    <td
-                      colspan="7"
-                      style="text-align: center; color: hsl(var(--muted-foreground)); padding: 24px 0;"
-                    >
-                      No connections yet
-                    </td>
-                  </tr>
-                </Show>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* ── 7. Keys (full width) ──────────────────────────────── */}
-        <div class="panel scroll-panel" style="margin-bottom: 24px;">
-          <div class="panel__title">Keys</div>
-          <div class="scroll-panel__body" onScroll={toggleScrollFade}>
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Key</th>
-                  <th>Tags</th>
-                  <th>Usage</th>
-                  <th class="rel-col">
-                    Total requests
-                    <InfoTooltip text={HARNESS_TOTAL_REQUESTS_TOOLTIP} />
-                  </th>
-                  <th class="rel-col">Recovered requests</th>
-                  <th class="rel-col">
-                    Success rate
-                    <InfoTooltip text={HARNESS_SUCCESS_RATE_TOOLTIP} />
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <For each={sortedAgents()}>
-                  {(agent) => {
-                    const icon = keyIcon(agent.agent_platform, agent.agent_category);
-                    return (
-                      <tr
-                        style="cursor: pointer;"
-                        onClick={(event) => {
-                          // A tag chip in the row opens its tag page instead.
-                          if ((event.target as HTMLElement).closest('a')) return;
-                          navigate(`/keys/${encodeURIComponent(agent.agent_name)}`);
-                        }}
-                      >
-                        <td>
-                          <div style="display: flex; align-items: center; gap: 8px;">
-                            <Show when={icon}>
-                              <img
-                                src={icon!}
-                                alt=""
-                                width="20"
-                                height="20"
-                                class="platform-icon"
-                                style="flex-shrink: 0;"
+                          <Show when={chartView() !== 'requests'}>
+                            <button
+                              class="chart-card__filter-btn"
+                              classList={{
+                                'chart-card__filter-btn--active': usageGroup() === 'provider',
+                              }}
+                              onClick={() => setGroupBy('provider')}
+                            >
+                              By provider
+                            </button>
+                            <button
+                              class="chart-card__filter-btn"
+                              classList={{
+                                'chart-card__filter-btn--active': usageGroup() === 'agent',
+                              }}
+                              onClick={() => setGroupBy('agent')}
+                            >
+                              By key
+                            </button>
+                            {tagGroupButtons()}
+                          </Show>
+                          <Show when={chartView() !== 'requests' || requestsGroup() !== 'status'}>
+                            <div style="min-width: 140px;">
+                              <FilterSelect
+                                noun={
+                                  effectiveGroup() === PLATFORM_GROUP
+                                    ? 'platforms'
+                                    : groupTagName() !== null
+                                      ? 'values'
+                                      : effectiveGroup() === 'provider'
+                                        ? 'providers'
+                                        : 'keys'
+                                }
+                                items={allAgents()}
+                                selected={effectiveSelected()}
+                                colorMap={agentColorMap()}
+                                onToggle={toggleAgent}
+                                onSelectAll={() => setAllAgents(true)}
+                                onUnselectAll={() => setAllAgents(false)}
                               />
-                            </Show>
-                            <span style="font-weight: 500; color: hsl(var(--foreground));">
-                              {agent.display_name || agent.agent_name}
-                            </span>
-                          </div>
-                        </td>
-                        <td class="workspace-table__tags">
-                          <TagChips tags={agent.tags} max={3} />
-                        </td>
-                        <td>
-                          {(() => {
-                            const usage = () => harnessUsageFor(agent.agent_name);
+                            </div>
+                          </Show>
+                        </>
+                      }
+                    />
+                  );
+                })()}
+
+                {/* "Error classes by frequency" stays unmounted until the backend has
+                  real error_class data (see the preservation spec in tests/components). */}
+
+                {/* Stat cards removed — info is in Provider connections + Keys tables below */}
+              </>
+            ),
+            /* ── 4. Recent Requests (full width) ──────────────────────────── */
+            recent_requests: () => (
+              <>
+                <div class="panel scroll-panel" style="margin-bottom: 24px;">
+                  <div
+                    class="panel__title"
+                    style="display: flex; justify-content: space-between; align-items: center;"
+                  >
+                    Recent Requests
+                    <A
+                      href={`/messages?range=${effectiveChartRange()}${tagFilterQuery(tagFilters())}`}
+                      class="view-more-link"
+                    >
+                      View more
+                    </A>
+                  </div>
+                  <div class="scroll-panel__body" onScroll={toggleScrollFade}>
+                    {(() => {
+                      const cols = (): MessageColumnKey[] => {
+                        const at = COMPACT_COLUMNS.indexOf('model');
+                        return [
+                          ...COMPACT_COLUMNS.slice(0, at),
+                          'agent' as const,
+                          ...COMPACT_COLUMNS.slice(at),
+                        ];
+                      };
+                      return (
+                        <Show when={recentRequests()} fallback={<PanelRowsSkeleton />}>
+                          {(items) => (
+                            <MessageTable
+                              items={items()}
+                              columns={cols()}
+                              customProviderName={() => undefined}
+                              agentPlatformLookup={keyPlatformLookup}
+                              expandable
+                              onRowSelect={(id) => navigate(`/messages?request=${id}`)}
+                            />
+                          )}
+                        </Show>
+                      );
+                    })()}
+                  </div>
+                </div>
+              </>
+            ),
+            /* ── 5. Model usage (full width) ────────────────────────────── */
+            model_usage: () => (
+              <>
+                <div class="panel scroll-panel" style="margin-bottom: 24px;">
+                  <div class="panel__title">Model usage</div>
+                  <div class="scroll-panel__body" onScroll={toggleScrollFade}>
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Model</th>
+                          <th style="text-align: right;">Tokens</th>
+                          <th style="text-align: right;">Share</th>
+                          <th style="text-align: right;">Est. cost</th>
+                          <th class="rel-col">
+                            Total attempts
+                            <InfoTooltip text={totalAttemptsTooltip(true)} />
+                          </th>
+                          <th class="rel-col">
+                            Success rate
+                            <InfoTooltip text={MODEL_SUCCESS_RATE_TOOLTIP} />
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <Show when={modelUsage() === undefined}>
+                          <tr>
+                            <td colspan="6">
+                              <PanelRowsSkeleton />
+                            </td>
+                          </tr>
+                        </Show>
+                        <For each={(modelUsage() ?? []).slice(0, 10)}>
+                          {(row) => (
+                            <tr>
+                              <td>
+                                <div style="display: flex; align-items: center; gap: 6px;">
+                                  {(() => {
+                                    const isCustom = row.provider?.startsWith('custom:') === true;
+                                    if (isCustom) {
+                                      const name = row.custom_provider_name ?? undefined;
+                                      return (
+                                        customProviderLogo(
+                                          name ?? '',
+                                          16,
+                                          undefined,
+                                          row.model,
+                                        ) ?? (
+                                          <span
+                                            class="provider-card__logo-letter"
+                                            title={name}
+                                            style={{
+                                              background: customProviderColor(name ?? ''),
+                                              width: '16px',
+                                              height: '16px',
+                                              'font-size': '9px',
+                                              'flex-shrink': '0',
+                                              'border-radius': '50%',
+                                            }}
+                                          >
+                                            {(name ?? stripCustomPrefix(row.model))
+                                              .charAt(0)
+                                              .toUpperCase()}
+                                          </span>
+                                        )
+                                      );
+                                    }
+                                    return row.provider ? (
+                                      <span style="position: relative; flex-shrink: 0; display: flex; align-items: center; width: 14px; height: 14px;">
+                                        {providerIcon(row.provider, 16)}
+                                        {authBadgeFor(row.auth_type, 12)}
+                                      </span>
+                                    ) : null;
+                                  })()}
+                                  <span style="font-weight: 500; color: hsl(var(--foreground));">
+                                    {row.model.startsWith('custom:')
+                                      ? stripCustomPrefix(row.model)
+                                      : row.display_name || row.model}
+                                  </span>
+                                </div>
+                              </td>
+                              <td style="text-align: right; font-variant-numeric: tabular-nums;">
+                                {formatNumber(row.tokens)}
+                              </td>
+                              <td style="text-align: right;">
+                                <div style="display: flex; align-items: center; gap: 8px; justify-content: flex-end;">
+                                  <div style="width: 60px; height: 6px; background: hsl(var(--muted)); border-radius: 3px; overflow: hidden;">
+                                    <div
+                                      style={{
+                                        width: `${row.share_pct}%`,
+                                        height: '100%',
+                                        background: 'hsl(var(--success))',
+                                        'border-radius': '3px',
+                                      }}
+                                    />
+                                  </div>
+                                  <span style="color: hsl(var(--muted-foreground)); font-size: var(--font-size-xs);">
+                                    {row.share_pct}%
+                                  </span>
+                                </div>
+                              </td>
+                              <td style="text-align: right; font-variant-numeric: tabular-nums;">
+                                {formatCost(row.estimated_cost) ?? '$0.00'}
+                              </td>
+                              {(() => {
+                                const rel = () =>
+                                  modelReliability()?.find((r) => r.model === row.model);
+                                return (
+                                  <>
+                                    <td class="rel-col">
+                                      <Show when={rel()} fallback="—">
+                                        {formatNumber(rel()!.attempts)}
+                                      </Show>
+                                    </td>
+                                    <td class="rel-col">
+                                      {(() => {
+                                        const rate = rel() ? attemptSuccessRate(rel()!) : null;
+                                        return rate == null ? '—' : `${(rate * 100).toFixed(1)}%`;
+                                      })()}
+                                    </td>
+                                  </>
+                                );
+                              })()}
+                            </tr>
+                          )}
+                        </For>
+                        <Show when={modelUsage()?.length === 0}>
+                          <tr>
+                            <td
+                              colspan="3"
+                              style="text-align: center; color: hsl(var(--muted-foreground)); padding: 24px 0;"
+                            >
+                              No model data yet
+                            </td>
+                          </tr>
+                        </Show>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </>
+            ),
+            /* ── 6. Provider connections (full width) ────────────────────── */
+            providers: () => (
+              <>
+                <div class="panel scroll-panel" style="margin-bottom: 24px;">
+                  <div class="panel__title">Provider connections</div>
+                  <div class="scroll-panel__body" onScroll={toggleScrollFade}>
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Provider</th>
+                          <th>Connection name</th>
+                          <th>Type</th>
+                          <th>Status</th>
+                          <th class="rel-col">
+                            Total attempts
+                            <InfoTooltip text={totalAttemptsTooltip(true)} />
+                          </th>
+                          <th class="rel-col">
+                            Failed attempts
+                            <InfoTooltip text="Attempts this connection failed on the filtered period. Click a count to see the requests holding them." />
+                          </th>
+                          <th class="rel-col">
+                            Success rate
+                            <InfoTooltip text={CONNECTION_SUCCESS_RATE_TOOLTIP} />
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <For
+                          each={providerList().flatMap((group) =>
+                            (group.connections.length
+                              ? group.connections
+                              : [{ id: '', label: 'Default', is_active: false }]
+                            ).map((connection) => ({ group, connection })),
+                          )}
+                        >
+                          {({ group, connection }) => {
+                            const isActive = () => connection.is_active;
                             return (
-                              <div style="display: flex; align-items: center; gap: 8px;">
-                                {/* A fixed slot, so "0 tokens" lines up with the keys that have a sparkline */}
-                                <span style="flex-shrink: 0; width: 60px; height: 24px;">
-                                  <Show when={(usage()?.spark ?? []).length > 0}>
-                                    <Sparkline data={usage()!.spark} width={60} height={24} />
-                                  </Show>
-                                </span>
-                                <span style="font-variant-numeric: tabular-nums;">
-                                  {formatNumber(usage()?.total ?? 0)} tokens
-                                </span>
-                              </div>
-                            );
-                          })()}
-                        </td>
-                        <td class="rel-col">
-                          {(() => {
-                            const rel = agentReliability()?.find(
-                              (r) => r.agent_name === agent.agent_name,
-                            );
-                            const link = `/messages?agent=${encodeURIComponent(agent.agent_name)}&range=${effectiveChartRange()}${tagFilterQuery(tagFilters())}`;
-                            // No request: a plain dash like the other columns, not a link to an empty list.
-                            if (!rel?.requests) return '—';
-                            return (
-                              <a
-                                class="count-link"
-                                href={link}
-                                title="View this key's requests"
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  navigate(link);
+                              <tr
+                                style="cursor: pointer;"
+                                onClick={() => {
+                                  if (connection.id)
+                                    navigate(`/providers/connections/${connection.id}`);
                                 }}
                               >
-                                {formatNumber(rel?.requests ?? 0)}
-                              </a>
+                                <td>
+                                  <div style="display: flex; align-items: center; gap: 8px;">
+                                    {(() => {
+                                      const isCustom = group.provider.startsWith('custom:');
+                                      const customName = isCustom
+                                        ? (group.display_name ?? null)
+                                        : null;
+                                      const prov = PROVIDERS.find((p) => p.id === group.provider);
+                                      const displayName =
+                                        prov?.name ?? customName ?? group.provider;
+                                      return (
+                                        <>
+                                          <span style="flex-shrink: 0; display: flex; align-items: center;">
+                                            {providerIcon(group.provider, 20) ??
+                                              (isCustom
+                                                ? customProviderLogo(customName ?? '', 20)
+                                                : null) ??
+                                              (isCustom ? (
+                                                <span
+                                                  style={{
+                                                    display: 'inline-flex',
+                                                    'align-items': 'center',
+                                                    'justify-content': 'center',
+                                                    width: '20px',
+                                                    height: '20px',
+                                                    'border-radius': '4px',
+                                                    'font-size': '11px',
+                                                    'font-weight': '600',
+                                                    color: 'white',
+                                                    background: customProviderColor(
+                                                      customName ?? '',
+                                                    ),
+                                                  }}
+                                                >
+                                                  {(customName ?? displayName)
+                                                    .charAt(0)
+                                                    .toUpperCase()}
+                                                </span>
+                                              ) : null)}
+                                          </span>
+                                          <span style="font-weight: 500; color: hsl(var(--foreground));">
+                                            {displayName}
+                                          </span>
+                                          {isCustom && (
+                                            <span style="font-size: 10px; font-weight: 500; color: hsl(var(--muted-foreground)); background: hsl(var(--muted)); padding: 1px 6px; border-radius: var(--radius-sm);">
+                                              custom
+                                            </span>
+                                          )}
+                                        </>
+                                      );
+                                    })()}
+                                  </div>
+                                </td>
+                                <td style="color: hsl(var(--muted-foreground));">
+                                  {connection.label || 'Default'}
+                                </td>
+                                <td>
+                                  <span
+                                    style={{
+                                      'font-size': 'var(--font-size-xs)',
+                                      'font-weight': '500',
+                                      color: 'hsl(var(--muted-foreground))',
+                                    }}
+                                  >
+                                    {authLabel(group.auth_type)}
+                                  </span>
+                                </td>
+                                <td>
+                                  <Show
+                                    when={isActive()}
+                                    fallback={
+                                      <span style="display: inline-flex; padding: 2px 8px; border-radius: var(--radius-sm); background: hsl(var(--muted)); color: hsl(var(--muted-foreground)); font-size: var(--font-size-xs); font-weight: 500;">
+                                        Inactive
+                                      </span>
+                                    }
+                                  >
+                                    <span style="display: inline-flex; padding: 2px 8px; border-radius: var(--radius-sm); background: hsl(var(--success)); color: white; font-size: var(--font-size-xs); font-weight: 600;">
+                                      Active
+                                    </span>
+                                  </Show>
+                                </td>
+                                {(() => {
+                                  const pKey = group.provider.startsWith('custom:')
+                                    ? 'custom'
+                                    : group.provider;
+                                  const wantedLabel = (connection.label || 'Default').toLowerCase();
+                                  const rel = () =>
+                                    providerReliability()?.find(
+                                      (r) =>
+                                        r.provider === pKey &&
+                                        r.auth_type === group.auth_type &&
+                                        (r.key_label ?? 'Default').toLowerCase() === wantedLabel,
+                                    );
+                                  return (
+                                    <>
+                                      <td class="rel-col">
+                                        <Show when={rel()} fallback="—">
+                                          {formatNumber(rel()!.attempts)}
+                                        </Show>
+                                      </td>
+                                      <td class="rel-col">
+                                        {(() => {
+                                          const r = rel();
+                                          const failed =
+                                            r && r.succeeded != null
+                                              ? r.attempts - r.succeeded
+                                              : null;
+                                          if (failed == null) return '—';
+                                          if (failed === 0 || !connection.id)
+                                            return formatNumber(failed);
+                                          return (
+                                            <a
+                                              class="count-link"
+                                              href={`/messages?connections=${encodeURIComponent(connection.id)}&range=${effectiveChartRange()}&attempts=has_failed${tagFilterQuery(tagFilters())}`}
+                                              title="View the requests holding these failed attempts"
+                                              onClick={(e) => {
+                                                // The row navigates to the connection; this cell
+                                                // drills into the Requests log instead.
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                navigate(
+                                                  `/messages?connections=${encodeURIComponent(connection.id)}&range=${effectiveChartRange()}&attempts=has_failed${tagFilterQuery(tagFilters())}`,
+                                                );
+                                              }}
+                                            >
+                                              {formatNumber(failed)}
+                                            </a>
+                                          );
+                                        })()}
+                                      </td>
+                                      <td class="rel-col">
+                                        {(() => {
+                                          const rate = rel() ? attemptSuccessRate(rel()!) : null;
+                                          return rate == null ? '—' : `${(rate * 100).toFixed(1)}%`;
+                                        })()}
+                                      </td>
+                                    </>
+                                  );
+                                })()}
+                              </tr>
                             );
-                          })()}
-                        </td>
-                        {(() => {
-                          const rel = () =>
-                            agentReliability()?.find((r) => r.agent_name === agent.agent_name);
-                          return (
-                            <>
-                              <td class="rel-col">
-                                <Show when={rel()} fallback="—">
+                          }}
+                        </For>
+                        <Show when={providerList().length === 0}>
+                          <tr>
+                            <td
+                              colspan="7"
+                              style="text-align: center; color: hsl(var(--muted-foreground)); padding: 24px 0;"
+                            >
+                              No connections yet
+                            </td>
+                          </tr>
+                        </Show>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </>
+            ),
+            /* ── 7. Keys (full width) ──────────────────────────────── */
+            keys: () => (
+              <>
+                <div class="panel scroll-panel" style="margin-bottom: 24px;">
+                  <div class="panel__title">Keys</div>
+                  <div class="scroll-panel__body" onScroll={toggleScrollFade}>
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Key</th>
+                          <th>Tags</th>
+                          <th>Usage</th>
+                          <th class="rel-col">
+                            Total requests
+                            <InfoTooltip text={HARNESS_TOTAL_REQUESTS_TOOLTIP} />
+                          </th>
+                          <th class="rel-col">Recovered requests</th>
+                          <th class="rel-col">
+                            Success rate
+                            <InfoTooltip text={HARNESS_SUCCESS_RATE_TOOLTIP} />
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <For each={sortedAgents()}>
+                          {(agent) => {
+                            const icon = keyIcon(agent.agent_platform, agent.agent_category);
+                            return (
+                              <tr
+                                style="cursor: pointer;"
+                                onClick={(event) => {
+                                  // A tag chip in the row opens its tag page instead.
+                                  if ((event.target as HTMLElement).closest('a')) return;
+                                  navigate(`/keys/${encodeURIComponent(agent.agent_name)}`);
+                                }}
+                              >
+                                <td>
+                                  <div style="display: flex; align-items: center; gap: 8px;">
+                                    <Show when={icon}>
+                                      <img
+                                        src={icon!}
+                                        alt=""
+                                        width="20"
+                                        height="20"
+                                        class="platform-icon"
+                                        style="flex-shrink: 0;"
+                                      />
+                                    </Show>
+                                    <span style="font-weight: 500; color: hsl(var(--foreground));">
+                                      {agent.display_name || agent.agent_name}
+                                    </span>
+                                  </div>
+                                </td>
+                                <td class="workspace-table__tags">
+                                  <TagChips tags={agent.tags} max={3} />
+                                </td>
+                                <td>
                                   {(() => {
-                                    // Recovered = successful requests holding a
-                                    // recovery attempt (autofix or fallback).
-                                    const link = `/messages?agent=${encodeURIComponent(agent.agent_name)}&range=${effectiveChartRange()}&status=ok&trigger=autofix,fallback${tagFilterQuery(tagFilters())}`;
+                                    const usage = () => harnessUsageFor(agent.agent_name);
+                                    return (
+                                      <div style="display: flex; align-items: center; gap: 8px;">
+                                        {/* A fixed slot, so "0 tokens" lines up with the keys that have a sparkline */}
+                                        <span style="flex-shrink: 0; width: 60px; height: 24px;">
+                                          <Show when={(usage()?.spark ?? []).length > 0}>
+                                            <Sparkline
+                                              data={usage()!.spark}
+                                              width={60}
+                                              height={24}
+                                            />
+                                          </Show>
+                                        </span>
+                                        <span style="font-variant-numeric: tabular-nums;">
+                                          {formatNumber(usage()?.total ?? 0)} tokens
+                                        </span>
+                                      </div>
+                                    );
+                                  })()}
+                                </td>
+                                <td class="rel-col">
+                                  {(() => {
+                                    const rel = agentReliability()?.find(
+                                      (r) => r.agent_name === agent.agent_name,
+                                    );
+                                    const link = `/messages?agent=${encodeURIComponent(agent.agent_name)}&range=${effectiveChartRange()}${tagFilterQuery(tagFilters())}`;
+                                    // No request: a plain dash like the other columns, not a link to an empty list.
+                                    if (!rel?.requests) return '—';
                                     return (
                                       <a
                                         class="count-link"
                                         href={link}
-                                        title="View this key's recovered requests"
+                                        title="View this key's requests"
                                         onClick={(e) => {
                                           e.preventDefault();
                                           e.stopPropagation();
                                           navigate(link);
                                         }}
                                       >
-                                        {formatNumber(selfHealedCount(rel()!))}
+                                        {formatNumber(rel?.requests ?? 0)}
                                       </a>
                                     );
                                   })()}
-                                </Show>
-                              </td>
-                              <td class="rel-col">
+                                </td>
                                 {(() => {
-                                  const rate = rel() ? successRate(rel()!) : null;
-                                  return rate == null ? '—' : `${(rate * 100).toFixed(1)}%`;
+                                  const rel = () =>
+                                    agentReliability()?.find(
+                                      (r) => r.agent_name === agent.agent_name,
+                                    );
+                                  return (
+                                    <>
+                                      <td class="rel-col">
+                                        <Show when={rel()} fallback="—">
+                                          {(() => {
+                                            // Recovered = successful requests holding a
+                                            // recovery attempt (autofix or fallback).
+                                            const link = `/messages?agent=${encodeURIComponent(agent.agent_name)}&range=${effectiveChartRange()}&status=ok&trigger=autofix,fallback${tagFilterQuery(tagFilters())}`;
+                                            return (
+                                              <a
+                                                class="count-link"
+                                                href={link}
+                                                title="View this key's recovered requests"
+                                                onClick={(e) => {
+                                                  e.preventDefault();
+                                                  e.stopPropagation();
+                                                  navigate(link);
+                                                }}
+                                              >
+                                                {formatNumber(selfHealedCount(rel()!))}
+                                              </a>
+                                            );
+                                          })()}
+                                        </Show>
+                                      </td>
+                                      <td class="rel-col">
+                                        {(() => {
+                                          const rate = rel() ? successRate(rel()!) : null;
+                                          return rate == null ? '—' : `${(rate * 100).toFixed(1)}%`;
+                                        })()}
+                                      </td>
+                                    </>
+                                  );
                                 })()}
-                              </td>
-                            </>
-                          );
-                        })()}
-                      </tr>
-                    );
-                  }}
-                </For>
-                <Show when={agentList().length === 0}>
-                  <tr>
-                    <td
-                      colspan="6"
-                      style="text-align: center; color: hsl(var(--muted-foreground)); padding: 24px 0;"
-                    >
-                      No keys yet
-                    </td>
-                  </tr>
-                </Show>
-              </tbody>
-            </table>
-          </div>
-        </div>
+                              </tr>
+                            );
+                          }}
+                        </For>
+                        <Show when={agentList().length === 0}>
+                          <tr>
+                            <td
+                              colspan="6"
+                              style="text-align: center; color: hsl(var(--muted-foreground)); padding: 24px 0;"
+                            >
+                              No keys yet
+                            </td>
+                          </tr>
+                        </Show>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </>
+            ),
+          }}
+        />
       </Show>
     </div>
   );

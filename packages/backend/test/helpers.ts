@@ -43,6 +43,7 @@ import { CliAuthCode } from '../src/entities/cli-auth-code.entity';
 import { CacheInvalidation } from '../src/entities/cache-invalidation.entity';
 import { TenantTag } from '../src/entities/tenant-tag.entity';
 import { ListView } from '../src/entities/list-view.entity';
+import { PageLayout } from '../src/entities/page-layout.entity';
 import { AuthModule } from '../src/auth/auth.module';
 import { HealthModule } from '../src/health/health.module';
 import { AnalyticsModule } from '../src/analytics/analytics.module';
@@ -59,6 +60,7 @@ import { ModelDeprecationsModule } from '../src/model-deprecations/model-depreca
 import { ProviderModelFetcherService } from '../src/model-discovery/provider-model-fetcher.service';
 import { TagsModule } from '../src/tags/tags.module';
 import { ListViewsModule } from '../src/list-views/list-views.module';
+import { PageLayoutsModule } from '../src/page-layouts/page-layouts.module';
 import { applyTagQueryParser } from '../src/common/utils/tag-query-parser';
 import { createGlobalValidationPipe } from '../src/common/pipes/global-validation.pipe';
 
@@ -96,6 +98,7 @@ const entities = [
   CacheInvalidation,
   TenantTag,
   ListView,
+  PageLayout,
 ];
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 const OPENROUTER_MODELS_FIXTURE = {
@@ -254,6 +257,7 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
         AnalyticsModule,
         TagsModule,
         ListViewsModule,
+        PageLayoutsModule,
         OtlpModule,
         NotificationsModule,
         ModelPricesModule,

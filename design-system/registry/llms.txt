@@ -96,7 +96,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (343 BEM blocks, 1798 classes)
+## Blocks (345 BEM blocks, 1821 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -146,7 +146,7 @@ breadcrumb (layout.css, theme.css): breadcrumb
 btn (agents.css, controls.css, data.css, layout.css, limits.css, modals.css, routing-providers.css, routing.css, skeleton.css, theme.css): btn btn--danger btn--ghost btn--outline btn--primary btn--sm
 bulk-tags (tags.css): bulk-tags__error
 cards-grid (layout.css, theme.css, wizard.css): cards-grid
-chart-card (cards.css, tag-group-select.css, theme.css): chart-card chart-card__body chart-card__controls chart-card__filter-btn chart-card__filter-btn--active chart-card__filters chart-card__header chart-card__label chart-card__stat chart-card__stat--active chart-card__stat--clickable chart-card__subtitle chart-card__subtitle-title chart-card__value chart-card__value-row
+chart-card (cards.css, page-layout.css, tag-group-select.css, theme.css): chart-card chart-card__body chart-card__controls chart-card__filter-btn chart-card__filter-btn--active chart-card__filters chart-card__header chart-card__label chart-card__stat chart-card__stat--active chart-card__stat--clickable chart-card__subtitle chart-card__subtitle-title chart-card__value chart-card__value-row
 chart-tooltip (charts.css, theme.css): chart-tooltip
 class_ (syntax-highlight.css): class_
 cloud-email-info (notifications.css): cloud-email-info cloud-email-info__desc cloud-email-info__icon cloud-email-info__title
@@ -242,6 +242,7 @@ json-block-wrap (request-drawer.css): json-block-wrap
 key-ready (connect-platform.css): key-ready
 key-tag-limits (limits.css): key-tag-limits__desc
 language-json (request-drawer.css): language-json
+layout-bar (page-layout.css): layout-bar layout-bar__actions layout-bar__btn layout-bar__btn--save layout-bar__chip layout-bar__hint layout-bar__row layout-bar__row--hidden layout-bar__title
 limit-action (limits.css): limit-action limit-action__hint limit-action__option limit-action__option--active limit-action__options limit-action__title
 limit-modal (limits.css): limit-modal__row
 limit-type-icon (limits.css): limit-type-icon
@@ -291,8 +292,9 @@ opencode-setup (wizard.css): opencode-setup__model
 output-controls (routing.css): output-controls output-controls--compact output-controls__field output-controls__label output-controls__segment output-controls__segment--active output-controls__segments
 overview (agents.css): overview__platform-icon
 overview-split (analytics-overview.css): overview-split
-overview-stat-card (analytics-overview.css): overview-stat-card overview-stat-card--autofix overview-stat-card--destructive overview-stat-card--fallback overview-stat-card__label overview-stat-card__value overview-stat-card__value-row
-overview-stats (analytics-overview.css): overview-stats overview-stats--3 overview-stats--5
+overview-stat-card (analytics-overview.css, page-layout.css): overview-stat-card overview-stat-card--autofix overview-stat-card--destructive overview-stat-card--fallback overview-stat-card__label overview-stat-card__value overview-stat-card__value-row
+overview-stats (analytics-overview.css, page-layout.css): overview-stats overview-stats--3 overview-stats--5
+page-grid (page-layout.css): page-grid page-grid--editing page-grid__bar page-grid__content page-grid__handle page-grid__item page-grid__item--dragged page-grid__item--medium page-grid__item--narrow page-grid__item--target page-grid__resize page-grid__span page-grid__tool page-grid__tools
 page-header (analytics-overview.css, connection-detail.css, layout.css, theme.css): page-header page-header--wrap page-header__intro page-header__subtitle page-header__title
 pagination (data.css): pagination pagination__btn pagination__controls pagination__summary
 panel (analytics-overview.css, cards.css, charts.css, limits.css, request-drawer.css, routing-providers.css, routing-tabs.css, theme.css, welcome.css, wizard.css): panel panel--disabled panel__header panel__tab panel__tab--active panel__tab-icon panel__tabs panel__title
@@ -548,7 +550,7 @@ workspace-table (agents.css, tags.css): workspace-table__actions workspace-table
 .welcome__route-test-heading { align-items: flex-start }  at welcome.css:873 loses to welcome.css:903
 .welcome__route-test-heading { gap: 14px }  at welcome.css:875 loses to welcome.css:904
 
-## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (25)
+## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (26)
 agent-chart-tooltip.css ← components/ChartHoverTooltip.tsx
 analytics-overview.css ← components/AutofixKpiCards.tsx, pages/GlobalOverview.tsx, pages/TagPage.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
 connection-detail.css ← pages/providers/ConnectionDetail.tsx
@@ -559,6 +561,7 @@ model-deprecation.css ← components/ModelDeprecationTag.tsx
 model-filter.css ← components/ModelPricesFilterBar.tsx, pages/MessageLog.tsx
 notifications-bell.css ← components/NotificationBell.tsx
 overview.css ← pages/GlobalOverview.tsx, pages/MessageLog.tsx, pages/Overview.tsx, pages/TagPage.tsx
+page-layout.css ← components/PageLayoutControls.tsx
 playground.css ← pages/Playground.tsx
 reliability-card.css ← components/ReliabilityChart.tsx
 request-drawer.css ← components/RequestDrawer.tsx

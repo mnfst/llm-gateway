@@ -7,6 +7,7 @@ import { registerEnvironmentTools, registerGuideTool } from './environment.tools
 import { registerIdentityTools } from './identity.tools';
 import { registerTagTools } from './tags.tools';
 import { registerListViewTools } from './list-views.tools';
+import { registerPageLayoutTools } from './page-layouts.tools';
 import { registerModelTools } from './models.tools';
 import { registerProviderTools } from './providers.tools';
 import { registerRequestTools } from './requests.tools';
@@ -50,6 +51,15 @@ const LIST_VIEW = {
   list: 'keys',
   customized: false,
   columns: [{ id: 'key', label: 'Key' }],
+  hidden: [],
+  saved: null,
+};
+
+const PAGE_LAYOUT = {
+  page: 'overview',
+  customized: false,
+  columns: 12,
+  blocks: [{ id: 'stats', label: 'Reliability figures', span: 12 }],
   hidden: [],
   saved: null,
 };
@@ -203,6 +213,11 @@ function makeDeps(): McpToolDeps {
       apply: jest.fn().mockResolvedValue(LIST_VIEW),
       reset: jest.fn().mockResolvedValue(LIST_VIEW),
     } as never,
+    pageLayouts: {
+      get: jest.fn().mockResolvedValue(PAGE_LAYOUT),
+      apply: jest.fn().mockResolvedValue(PAGE_LAYOUT),
+      reset: jest.fn().mockResolvedValue(PAGE_LAYOUT),
+    } as never,
     routeTest: undefined as never,
   };
   // The route test runs for real against a mocked fetch, on the listener origin.
@@ -236,6 +251,7 @@ function registerAll(deps: McpToolDeps, operator = OPERATOR) {
   registerAgentTools(server, deps, operator);
   registerTagTools(server, deps, operator);
   registerListViewTools(server, deps, operator);
+  registerPageLayoutTools(server, deps, operator);
   registerEnvironmentTools(server, deps, operator);
   registerProviderTools(server, deps, operator);
   registerRoutingTools(server, deps, operator);
@@ -263,6 +279,7 @@ function registerConfigs(operator = OPERATOR): Map<string, ToolConfig> {
   registerAgentTools(server, deps, operator);
   registerTagTools(server, deps, operator);
   registerListViewTools(server, deps, operator);
+  registerPageLayoutTools(server, deps, operator);
   registerEnvironmentTools(server, deps, operator);
   registerProviderTools(server, deps, operator);
   registerRoutingTools(server, deps, operator);
@@ -662,6 +679,78 @@ describe('MCP tools', () => {
         column: 'nope',
       });
       expect(refused).toMatchObject({ error: true, text: 'No such column.' });
+    });
+
+    it('reads the layout of a page for a read-only token, which cannot change it', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps, { ...OPERATOR, scopes: new Set(['mcp:read']) });
+      const res = await call(tools, 'manifest_page_layout_get', { page: 'overview' });
+      expect(deps.pageLayouts.get).toHaveBeenCalledWith(TENANT, 'overview');
+      expect(res.data).toEqual(PAGE_LAYOUT);
+      expect(tools.has('manifest_page_layout_update')).toBe(false);
+    });
+
+    it('changes the layout of a page through the page layout service', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const resized = await call(tools, 'manifest_page_layout_update', {
+        page: 'overview',
+        action: 'resize',
+        block: 'chart',
+        span: 6,
+      });
+      expect(deps.pageLayouts.apply).toHaveBeenCalledWith(TENANT, 'overview', {
+        action: 'resize',
+        block: 'chart',
+        span: 6,
+      });
+      expect(resized.data).toEqual(PAGE_LAYOUT);
+      await call(tools, 'manifest_page_layout_update', {
+        page: 'overview',
+        action: 'move',
+        block: 'Keys',
+        after: 'stats',
+      });
+      expect(deps.pageLayouts.apply).toHaveBeenLastCalledWith(TENANT, 'overview', {
+        action: 'move',
+        block: 'Keys',
+        after: 'stats',
+      });
+      await call(tools, 'manifest_page_layout_update', { page: 'overview', action: 'reset' });
+      expect(deps.pageLayouts.reset).toHaveBeenCalledWith(TENANT, 'overview');
+    });
+
+    it('answers a sentence when a layout change names no block or the service refuses it', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const missing = await call(tools, 'manifest_page_layout_update', {
+        page: 'overview',
+        action: 'hide',
+      });
+      expect(missing).toMatchObject({ error: true, text: 'The "hide" action needs a block.' });
+      expect(deps.pageLayouts.apply).not.toHaveBeenCalled();
+      (deps.pageLayouts.apply as jest.Mock).mockRejectedValueOnce(new Error('No such block.'));
+      const refused = await call(tools, 'manifest_page_layout_update', {
+        page: 'overview',
+        action: 'show',
+        block: 'nope',
+      });
+      expect(refused).toMatchObject({ error: true, text: 'No such block.' });
+    });
+
+    it('tells an agent how a page is laid out', () => {
+      const configs = registerConfigs();
+      for (const name of ['manifest_page_layout_get', 'manifest_page_layout_update']) {
+        const description = configs.get(name)!.description!;
+        expect(description).toContain('grid of 12 columns');
+        expect(description).toContain('reading order');
+        expect(description).toContain('as tall as its content');
+      }
+      const update = configs.get('manifest_page_layout_update')!;
+      expect(update.description).toContain('whole workspace');
+      expect(update.inputSchema!.shape['span']?.description).toContain(
+        'the width in columns out of 12',
+      );
     });
 
     it('describes tags on the agent tools and no tool uses the dashboard word for a key', () => {
