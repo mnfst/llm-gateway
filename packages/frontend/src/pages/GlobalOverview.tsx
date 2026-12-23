@@ -65,7 +65,7 @@ import {
 } from '../services/tag-filters.js';
 import { createTagFilterGuard } from '../services/tag-filter-guard.js';
 import TagFilterProblem from '../components/TagFilterProblem.jsx';
-import { EditLayoutButton, LayoutBar, PageGrid } from '../components/PageLayoutControls.jsx';
+import { PageOptionsMenu, LayoutBar, PageGrid } from '../components/PageLayoutControls.jsx';
 import { createPageLayout } from '../services/page-layout.js';
 import GlobalOverviewSkeleton from '../components/GlobalOverviewSkeleton.jsx';
 import MessageTable from '../components/MessageTable.jsx';
@@ -808,7 +808,7 @@ const GlobalOverview: Component = () => {
               onChange={setTagFilters}
             />
             <Select value={chartRange()} onChange={setChartRange} options={rangeOptions()} />
-            <EditLayoutButton layout={layout} />
+            <PageOptionsMenu layout={layout} />
           </div>
         </Show>
       </div>

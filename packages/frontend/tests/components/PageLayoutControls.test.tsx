@@ -2,7 +2,7 @@ import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
 import type { PageBlock } from 'manifest-shared';
-import { EditLayoutButton, LayoutBar, PageGrid } from '../../src/components/PageLayoutControls.jsx';
+import { LayoutBar, PageGrid, PageOptionsMenu } from '../../src/components/PageLayoutControls.jsx';
 import type { PageLayout } from '../../src/services/page-layout.js';
 
 const BLOCKS: PageBlock[] = [
@@ -45,17 +45,38 @@ function fakeLayout(
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('EditLayoutButton', () => {
-  it('opens the mode, and is absent in the mode or before the layout has loaded', () => {
+describe('PageOptionsMenu', () => {
+  const gear = () => screen.getByRole('button', { name: 'Page options' });
+  const item = () => screen.queryByRole('button', { name: 'Edit layout' });
+
+  it('keeps "Edit layout" in the menu of a gear, and leaves once the mode is on', () => {
     const fake = fakeLayout();
-    render(() => <EditLayoutButton layout={fake.layout} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));
+    render(() => <PageOptionsMenu layout={fake.layout} />);
+    expect(item()).toBeNull();
+    fireEvent.click(gear());
+    fireEvent.click(item()!);
     expect(fake.edit).toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: 'Edit layout' })).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('closes its menu on Escape, on an outside click and on a second click', () => {
+    render(() => <PageOptionsMenu layout={fakeLayout().layout} />);
+    fireEvent.click(gear());
+    fireEvent.keyDown(document, { key: 'Enter' });
+    fireEvent.click(item()!.parentElement!);
+    expect(item()).not.toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(item()).toBeNull();
+    fireEvent.click(gear());
+    fireEvent.click(document.body);
+    expect(item()).toBeNull();
+    fireEvent.click(gear());
+    fireEvent.click(gear());
+    expect(item()).toBeNull();
   });
 
   it('is absent until the layout can be edited', () => {
-    render(() => <EditLayoutButton layout={fakeLayout({ editable: false }).layout} />);
+    render(() => <PageOptionsMenu layout={fakeLayout({ editable: false }).layout} />);
     expect(screen.queryByRole('button')).toBeNull();
   });
 });

@@ -1,16 +1,84 @@
-import { For, Show, createMemo, createSignal, type Component, type JSX } from 'solid-js';
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  type Component,
+  type JSX,
+} from 'solid-js';
 import { PAGE_LAYOUT_COLUMNS } from 'manifest-shared';
 import type { PageLayout } from '../services/page-layout.js';
+import '../styles/action-menu.css';
 import '../styles/page-layout.css';
 
-/** The button that puts a page in "Layout customization". Absent until its layout has loaded. */
-export const EditLayoutButton: Component<{ layout: PageLayout }> = (props) => (
-  <Show when={props.layout.editable() && !props.layout.editing()}>
-    <button type="button" class="btn btn--outline btn--sm" onClick={() => props.layout.edit()}>
-      Edit layout
-    </button>
-  </Show>
-);
+/**
+ * The gear of a page header: a quiet icon whose menu holds "Edit layout",
+ * which puts the page in "Layout customization". Absent until the layout has
+ * loaded, and while the mode is on.
+ */
+export const PageOptionsMenu: Component<{ layout: PageLayout }> = (props) => {
+  const [open, setOpen] = createSignal(false);
+  let root: HTMLDivElement | undefined;
+  createEffect(() => {
+    if (!open()) return;
+    const onClick = (e: MouseEvent) => {
+      if (!e.composedPath().includes(root!)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('click', onClick);
+    document.addEventListener('keydown', onKey);
+    onCleanup(() => {
+      document.removeEventListener('click', onClick);
+      document.removeEventListener('keydown', onKey);
+    });
+  });
+  return (
+    <Show when={props.layout.editable() && !props.layout.editing()}>
+      <div class="action-menu" classList={{ 'action-menu--open': open() }} ref={root}>
+        <button
+          type="button"
+          class="action-menu__trigger"
+          aria-label="Page options"
+          aria-expanded={open()}
+          onClick={() => setOpen(!open())}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
+        <Show when={open()}>
+          <div class="action-menu__dropdown">
+            <button
+              type="button"
+              class="action-menu__item"
+              onClick={() => {
+                setOpen(false);
+                props.layout.edit();
+              }}
+            >
+              Edit layout
+            </button>
+          </div>
+        </Show>
+      </div>
+    </Show>
+  );
+};
 
 /**
  * The bar of the "Layout customization" mode: what the mode is, the hidden

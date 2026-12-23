@@ -465,7 +465,10 @@ describe('GlobalOverview filter onUnselectAll', () => {
     const chart = container.querySelector<HTMLElement>('[data-block="chart"]')!;
     expect(chart.style.getPropertyValue('--span')).toBe('8');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit layout' }));
+    // No button on the page: "Edit layout" sits in the menu of the header's gear.
+    expect(screen.queryByRole('button', { name: 'Edit layout' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Page options' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));
     expect(screen.getByRole('region', { name: 'Layout customization' })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Add Keys' }));
     fireEvent.click(screen.getByRole('button', { name: 'Hide Model usage' }));
