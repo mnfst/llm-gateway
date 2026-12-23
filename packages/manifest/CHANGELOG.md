@@ -1,5 +1,22 @@
 # manifest
 
+## 6.35.0
+
+### Minor Changes
+
+- 7f2f469: Every tag name is a column of the Keys list and the Requests log, and so is the key's platform, each with its own filter. A click on a heading moves its column left or right or hides it, and a "+" heading brings a hidden column back. The arrangement is saved for the whole account, and an agent or the CLI can change it too, rename a heading and reset the list (`mnfst view hide keys workflow`, `manifest_list_view_update` over MCP).
+
+### Patch Changes
+
+- eb13837: Accept the agent key in the `x-api-key` header on the gateway endpoints, so Anthropic SDKs and tools that send it there (the default for `/v1/messages`) authenticate. `Authorization` still wins when both are set.
+- ae16725: Send `CommandCode-Session-Id` for CommandCode proxy and playground requests.
+- 088de88: The custom provider form has a context window field for each model. Saving the form no longer resets a context window set through the API or the CLI back to the models.dev value or 128000.
+- 31c8cc3: Run the fallback chain when a provider answers a Chat Completions request with HTTP 200 but no output and no prompt tokens, or with an error inside the 200 body. A deliberate empty reply still passes through.
+- 9cd4b36: Hovering a model name in the routing model picker, the primary model chip or a fallback now shows the full name and model id, so long names cut off with an ellipsis can be read.
+- df5589f: `GET /v1/models` now gives `auto` a `context_length`: the smallest known context window among the models it can route to for the key. Concrete models carry `context_length` too when their window is known.
+- 391656a: Self-hosted telemetry reports now go out at the same hour every day instead of slipping an hour later each day.
+- 5dbc3eb: Disabling a provider key on a key no longer fails with a 409 when another key of that provider is still enabled there to serve the routes that name no connection, and it is now refused when the disabled key is the last one that could serve them.
+
 ## 6.34.2
 
 ### Patch Changes
