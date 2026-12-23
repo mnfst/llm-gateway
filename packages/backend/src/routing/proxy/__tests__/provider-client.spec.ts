@@ -132,6 +132,68 @@ describe('ProviderClient', () => {
       });
     });
 
+    it('turns an error sent inside an HTTP 200 body into a provider failure with its status', async () => {
+      const upstreamBody = {
+        error: { code: 429, message: 'Rate limit exceeded: free-models-per-min' },
+      };
+      mockFetch.mockResolvedValue(
+        new Response(JSON.stringify(upstreamBody), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+
+      const result = await client.forward({
+        provider: 'openrouter',
+        apiKey: 'sk-or-test',
+        model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+        body,
+        stream: false,
+        apiMode: 'chat_completions',
+      });
+
+      expect(result.response.status).toBe(429);
+      await expect(result.response.json()).resolves.toEqual(upstreamBody);
+    });
+
+    it('turns a reply with no output and zero prompt tokens into a provider failure (#2781)', async () => {
+      const upstreamBody = {
+        id: 'gen-empty',
+        choices: [{ index: 0, message: { role: 'assistant', content: '' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+      };
+      mockFetch.mockResolvedValue(
+        new Response(JSON.stringify(upstreamBody), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+      const finishRecording = jest.fn().mockResolvedValue(undefined);
+
+      const result = await client.forward({
+        provider: 'openrouter',
+        apiKey: 'sk-or-test',
+        model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+        body,
+        stream: false,
+        apiMode: 'chat_completions',
+        attempt: {
+          id: 'attempt-empty',
+          attemptNumber: 1,
+          startedAtMs: 0,
+          startedAt: new Date(0).toISOString(),
+          pendingWrite: Promise.resolve(true),
+          finishRecording,
+        },
+      });
+
+      expect(result.response.status).toBe(502);
+      expect(finishRecording).toHaveBeenCalledWith({ type: 'json', body: upstreamBody });
+      await expect(result.response.json()).resolves.toMatchObject({
+        error: { code: 'no_output' },
+      });
+    });
+
     it('records a choiceless retry response against the retry attempt', async () => {
       const retryBody = { choices: [] };
       mockFetch
