@@ -1,4 +1,9 @@
-import { chatToolName, chatTools, responsesToolNames } from '../responses-tools';
+import {
+  chatToolName,
+  chatTools,
+  hasHostedResponsesTool,
+  responsesToolNames,
+} from '../responses-tools';
 import {
   toChatCompletionsRequest,
   fromChatCompletionResponse,
@@ -133,4 +138,31 @@ describe('Responses namespace tools', () => {
       tool_choice,
     );
   });
+});
+
+describe('hasHostedResponsesTool', () => {
+  it('is false without a tools array', () => {
+    expect(hasHostedResponsesTool(undefined)).toBe(false);
+    expect(hasHostedResponsesTool({ type: 'web_search' })).toBe(false);
+  });
+
+  it('is false for function and namespace tools only', () => {
+    expect(
+      hasHostedResponsesTool([
+        { type: 'function', name: 'lookup' },
+        { type: 'namespace', name: 'ns', tools: [] },
+      ]),
+    ).toBe(false);
+  });
+
+  it('ignores entries that are not tool objects', () => {
+    expect(hasHostedResponsesTool([null, 'web_search', ['x'], { name: 'untyped' }])).toBe(false);
+  });
+
+  it.each(['web_search', 'web_search_preview', 'file_search', 'code_interpreter', 'mcp'])(
+    'is true for the hosted tool %s',
+    (type) => {
+      expect(hasHostedResponsesTool([{ type: 'function', name: 'lookup' }, { type }])).toBe(true);
+    },
+  );
 });
