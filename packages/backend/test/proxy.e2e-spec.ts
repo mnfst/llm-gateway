@@ -16,6 +16,10 @@ import { ModelPricingCacheService } from '../src/model-prices/model-pricing-cach
 import { RoutingCacheService } from '../src/routing/routing-core/routing-cache.service';
 import { ModelDiscoveryService } from '../src/model-discovery/model-discovery.service';
 import { ProxyMessageRecorder } from '../src/routing/proxy/proxy-message-recorder';
+import {
+  ModelsDevSyncService,
+  type ModelsDevModelEntry,
+} from '../src/database/models-dev-sync.service';
 
 let app: INestApplication;
 let ds: DataSource;
@@ -222,18 +226,34 @@ describe('Proxy E2E — /v1/models', () => {
   });
 
   it('lists the authenticated agent models using the OpenAI-compatible shape', async () => {
-    const res = await bearer(api().get('/v1/models')).expect(200);
-    const data = res.body.data as Array<Record<string, unknown>>;
+    // The models.dev catalogue loads from the network in the background, so pin
+    // its answer: the seeded model has no stated window of its own, and a value
+    // no default uses proves both entries read models.dev, auto as the floor.
+    const lookup = jest
+      .spyOn(app.get(ModelsDevSyncService), 'lookupModelCapabilities')
+      .mockImplementation((provider, model) =>
+        provider === 'openai' && model === 'gpt-4o-mini'
+          ? ({ contextWindow: 111000 } as ModelsDevModelEntry)
+          : null,
+      );
+    try {
+      const res = await bearer(api().get('/v1/models')).expect(200);
 
-    // The models.dev catalogue loads in the background, so a known window may
-    // or may not be there yet: check the rest of the shape without it.
-    expect(res.body.object).toBe('list');
-    expect(data.map(({ context_length: _contextLength, ...entry }) => entry)).toEqual([
-      { id: 'auto', object: 'model', created: 0, owned_by: 'manifest' },
-      { id: 'openai/gpt-4o-mini', object: 'model', created: 0, owned_by: 'openai' },
-    ]);
-    for (const entry of data.filter((e) => 'context_length' in e)) {
-      expect(entry.context_length).toEqual(expect.any(Number));
+      expect(res.body).toEqual({
+        object: 'list',
+        data: [
+          { id: 'auto', object: 'model', created: 0, owned_by: 'manifest', context_length: 111000 },
+          {
+            id: 'openai/gpt-4o-mini',
+            object: 'model',
+            created: 0,
+            owned_by: 'openai',
+            context_length: 111000,
+          },
+        ],
+      });
+    } finally {
+      lookup.mockRestore();
     }
   });
 });

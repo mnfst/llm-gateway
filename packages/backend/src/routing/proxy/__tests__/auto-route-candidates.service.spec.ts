@@ -42,6 +42,7 @@ const specificity = [
   category('coding', true, r('coding-primary'), [r('coding-fb')]),
   category('trading', false, r('trading-primary')),
   category('web_browsing', true, null, [r('web-fb')]),
+  category('email_management', true, r('email-primary')),
 ];
 const models = (routes: ModelRoute[]) => routes.map((route) => route.model);
 
@@ -60,6 +61,7 @@ describe('autoRoutes', () => {
       'simple-fb',
       'coding-primary',
       'coding-fb',
+      'email-primary',
     ]);
   });
 });
