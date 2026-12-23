@@ -7,7 +7,6 @@ import {
   SHARED_PROVIDERS,
   SUPPORTED_SUBSCRIPTION_PROVIDER_IDS,
   normalizeProviderName,
-  type ModelRoute,
 } from 'manifest-shared';
 import { AgentEnabledProvider } from '../../entities/agent-enabled-provider.entity';
 import { TenantProvider } from '../../entities/tenant-provider.entity';
@@ -19,6 +18,11 @@ import { McpOperator, MCP_WRITE_SCOPE } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { ok, result } from '../tool-result';
 import { connectionNameOf, isConnectionNamed } from './connection-name';
+import {
+  AffectedRoute,
+  findRoutesBrokenByDisabling,
+  loadAgentConnections,
+} from '../../routing/routing-core/connection-disable-impact';
 
 const AUTH_TYPES = ['api_key', 'subscription', 'local'] as const;
 
@@ -458,56 +462,24 @@ async function setAgentProviderEnabled(
 }
 
 /**
- * Routes that would break if this connection were disabled: a tier or
- * specificity assignment whose primary route or fallback resolves to the
- * connection. Mirrors AgentEnabledProvidersController.findAffectedRoutes.
+ * Routes that would break if this connection were disabled on the agent. Same
+ * rule as the REST disable endpoint (findRoutesBrokenByDisabling).
  */
 async function findAffectedRoutes(
   deps: McpToolDeps,
   agentId: string,
   provider: TenantProvider,
-): Promise<string[]> {
-  const providerModels = new Set(
-    (Array.isArray(provider.cached_models) ? provider.cached_models : []).map((m) => m.id),
-  );
-  const providerName = provider.provider.toLowerCase();
-  const providerAuthType = provider.auth_type;
-  const providerLabel = provider.label?.toLowerCase();
-  const belongs = (route: ModelRoute | null): boolean => {
-    if (!route) return false;
-    if (route.provider) {
-      if (route.provider.toLowerCase() !== providerName) return false;
-      if (route.authType && route.authType !== providerAuthType) return false;
-      if (route.keyLabel && providerLabel && route.keyLabel.toLowerCase() !== providerLabel) {
-        return false;
-      }
-      if (!route.keyLabel && provider.priority !== 0 && providerLabel !== 'default') return false;
-      return true;
-    }
-    return providerModels.has(route.model);
-  };
-
-  const affected: string[] = [];
-  const tiers = await deps.tiers.getTiers(agentId, provider.tenant_id);
-  for (const tier of tiers) {
-    if (belongs(tier.override_route)) affected.push(`${tier.tier}: primary`);
-    for (const [i, fallback] of (tier.fallback_routes ?? []).entries()) {
-      if (belongs(fallback)) affected.push(`${tier.tier}: fallback ${i + 1}`);
-    }
-  }
-  const headerTiers = await deps.headerTiers.list(agentId);
-  for (const tier of headerTiers) {
-    if (belongs(tier.override_route)) affected.push(`${tier.name}: primary`);
-    for (const [i, fallback] of (tier.fallback_routes ?? []).entries()) {
-      if (belongs(fallback)) affected.push(`${tier.name}: fallback ${i + 1}`);
-    }
-  }
-  const assignments = await deps.specificity.getAssignments(agentId);
-  for (const assignment of assignments) {
-    if (belongs(assignment.override_route)) affected.push(`${assignment.category}: primary`);
-    for (const [i, fallback] of (assignment.fallback_routes ?? []).entries()) {
-      if (belongs(fallback)) affected.push(`${assignment.category}: fallback ${i + 1}`);
-    }
-  }
-  return affected;
+): Promise<AffectedRoute[]> {
+  const [connections, tiers, headerTiers, specificity] = await Promise.all([
+    loadAgentConnections(
+      deps.tenantProviderRepo,
+      deps.agentEnabledProviderRepo,
+      agentId,
+      provider.tenant_id,
+    ),
+    deps.tiers.getTiers(agentId, provider.tenant_id),
+    deps.headerTiers.list(agentId),
+    deps.specificity.getAssignments(agentId),
+  ]);
+  return findRoutesBrokenByDisabling(provider, connections, { tiers, specificity, headerTiers });
 }

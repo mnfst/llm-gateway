@@ -175,8 +175,12 @@ function makeDeps(): McpToolDeps {
         lastSyncedAt: null,
       }),
     } as never,
-    tenantProviderRepo: {} as never,
+    // The connections the agent routes through (active + enabled on it).
+    tenantProviderRepo: {
+      find: jest.fn().mockResolvedValue([{ ...CONNECTION, api_key_encrypted: 'enc' }]),
+    } as never,
     agentEnabledProviderRepo: {
+      find: jest.fn().mockResolvedValue([{ agent_id: 'agent-1', tenant_provider_id: 'conn-1' }]),
       createQueryBuilder: jest.fn().mockReturnValue(chainable),
       delete: jest.fn().mockResolvedValue(undefined),
     } as never,
@@ -1040,8 +1044,12 @@ describe('MCP tools', () => {
 
     it('scans tier, header-tier, and specificity fallbacks for the disabled provider', async () => {
       const deps = makeDeps();
-      (deps.providers.getProviders as jest.Mock).mockResolvedValue([
-        { ...CONNECTION, priority: 1, label: 'work' },
+      const work = { ...CONNECTION, priority: 1, label: 'work' };
+      (deps.providers.getProviders as jest.Mock).mockResolvedValue([work]);
+      // Another openai key stays enabled on the agent, so unlabeled routes can move to it.
+      (deps.tenantProviderRepo.find as jest.Mock).mockResolvedValue([
+        { ...work, api_key_encrypted: 'enc' },
+        { ...CONNECTION, id: 'conn-2', api_key_encrypted: 'enc' },
       ]);
       const matching = {
         provider: 'openai',
@@ -1050,7 +1058,7 @@ describe('MCP tools', () => {
         keyLabel: 'work',
       };
       (deps.tiers.getTiers as jest.Mock).mockResolvedValue([
-        // No keyLabel, priority!=0, label!='default' → not affected.
+        // No keyLabel and another enabled key can serve it → not affected.
         {
           tier: 'default',
           override_route: { provider: 'openai', authType: 'api_key', model: 'gpt-4o' },
@@ -1070,6 +1078,28 @@ describe('MCP tools', () => {
         provider: 'openai',
       });
       expect(blocked.error).toBe(true);
+    });
+    it('lets the priority-0 key go when another key of the provider stays enabled (#3219)', async () => {
+      const deps = makeDeps();
+      const mine = { ...CONNECTION, id: 'conn-mine', label: 'mine', priority: 1 };
+      (deps.tenantProviderRepo.find as jest.Mock).mockResolvedValue([
+        { ...CONNECTION, api_key_encrypted: 'enc' },
+        { ...mine, api_key_encrypted: 'enc' },
+      ]);
+      // The default tier's route is unlabeled: runtime moves it to `mine`.
+      const allowed = await call(registerAll(deps), 'manifest_agent_provider_disable', {
+        agent: 'demo',
+        provider: 'openai',
+        connection: 'default',
+      });
+      expect(allowed.error).toBe(false);
+      expect(deps.agentEnabledProviderRepo.delete).toHaveBeenCalledWith({
+        agent_id: 'agent-1',
+        tenant_provider_id: 'conn-1',
+      });
+      expect(deps.agentEnabledProviderRepo.find).toHaveBeenCalledWith({
+        where: { agent_id: 'agent-1' },
+      });
     });
   });
 
