@@ -34,6 +34,7 @@ import RouteKeyChip from './RouteKeyChip.js';
 import ModelDeprecationTag from './ModelDeprecationTag.jsx';
 import KeyPickerModal from './KeyPickerModal.js';
 import { toast } from '../services/toast-store.js';
+import { modelNameTitle } from '../services/model-name-title.js';
 import { modelParamsScopeForHeaderTier } from 'manifest-shared';
 
 function providerIdForModel(model: string, apiModels: AvailableModel[]): string | undefined {
@@ -431,7 +432,16 @@ const HeaderTierCard: Component<Props> = (props) => {
                       );
                     })()}
                   </Show>
-                  <span class="routing-card__main">{modelLabel() || modelName()}</span>
+                  <span
+                    class="routing-card__main"
+                    title={modelNameTitle(
+                      modelLabel() || modelName(),
+                      modelName(),
+                      primarySkipped() ? 'Skipped while Stream mode is active' : null,
+                    )}
+                  >
+                    {modelLabel() || modelName()}
+                  </span>
                   <ModelDeprecationTag provider={providerId()} model={modelName()} />
                 </div>
                 <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
