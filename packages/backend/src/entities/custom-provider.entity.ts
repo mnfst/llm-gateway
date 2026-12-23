@@ -51,6 +51,10 @@ export class CustomProvider {
   @Column('simple-json')
   models!: CustomProviderModel[];
 
+  /** The model catalog provider this was connected from; its models then follow the catalog. */
+  @Column('varchar', { nullable: true })
+  catalog_provider_id!: string | null;
+
   @Column(timestampType(), { default: timestampDefault() })
   created_at!: string;
 }

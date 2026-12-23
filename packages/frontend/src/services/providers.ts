@@ -15,6 +15,16 @@ export interface SubscriptionEndpointRegion {
 export interface ProviderDef {
   id: string;
   name: string;
+  /**
+   * Set for a provider offered by Manifest's catalog without dedicated setup
+   * code: it connects with an API key (or plan token) against the catalog's
+   * OpenAI- or Anthropic-compatible URL. See services/provider-catalog-store.ts.
+   */
+  catalogCompatible?: boolean;
+  /** Logo from the catalog (a data: image URI), shown when no bundled icon exists. */
+  catalogLogo?: string;
+  /** Where to get a key, from the catalog. */
+  catalogKeyUrl?: string;
   color: string;
   initial: string;
   subtitle: string;

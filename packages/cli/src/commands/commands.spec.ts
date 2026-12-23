@@ -3836,6 +3836,30 @@ describe('provider refresh', () => {
   });
 });
 
+describe('catalog', () => {
+  const STATUS = { enabled: true, loaded: true, version: 24, lastError: null };
+
+  it('reads the catalog status', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: STATUS }]);
+    expect(await run(io, ['catalog', 'status'])).toBe(0);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/model-catalog/status`);
+    expect(io.lastJson()).toEqual(STATUS);
+  });
+
+  it('checks for a new version now and prints what applied', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: { ...STATUS, applied: true } }]);
+    expect(await run(io, ['catalog', 'refresh'])).toBe(0);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/model-catalog/refresh`);
+    expect(calls[0].method).toBe('POST');
+    expect(io.lastJson()).toMatchObject({ applied: true, version: 24 });
+  });
+
+  it('fails on an install that does not offer it (Cloud)', async () => {
+    const { io } = authedIo([{ status: 404, body: { message: 'Not Found' } }]);
+    expect(await run(io, ['catalog', 'refresh'])).toBe(1);
+  });
+});
+
 describe('model prices', () => {
   const PRICES = {
     models: [

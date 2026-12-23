@@ -32,6 +32,7 @@ import ModelCapabilityBadges, {
 } from './ModelCapabilityBadges.js';
 import VirtualList from './VirtualList.js';
 import ModelDeprecationTag from './ModelDeprecationTag.jsx';
+import { modelsFromCatalog } from '../services/provider-catalog-store.js';
 
 const PICKER_NARROW_QUERY = '(max-width: 640px)';
 const PICKER_GROUP_HEADER_HEIGHT = 32;
@@ -171,10 +172,12 @@ const ModelPickerModal: Component<Props> = (props) => {
     const agentName = props.agentName;
     if (!agentName) return;
     const now = new Date();
+    // Lists Manifest's catalog keeps current never need the daily refresh.
     const needsRefresh = (props.connectedProviders ?? []).some(
       (provider) =>
         provider.is_active &&
         !provider.provider.startsWith('custom:') &&
+        !modelsFromCatalog(provider.provider, provider.auth_type) &&
         !wasFetchedToday(provider.models_fetched_at, now),
     );
     if (!needsRefresh) return;
@@ -721,7 +724,13 @@ const ModelPickerModal: Component<Props> = (props) => {
                       : providerIcon(item.provId, 16)}
                   </span>
                   <span class="routing-modal__group-name">{item.name}</span>
-                  <Show when={props.agentName && !item.provId.startsWith('custom:')}>
+                  <Show
+                    when={
+                      props.agentName &&
+                      !item.provId.startsWith('custom:') &&
+                      !modelsFromCatalog(item.provId, activeTab())
+                    }
+                  >
                     <button
                       class="routing-modal__group-refresh"
                       disabled={refreshingProvId() !== null}
