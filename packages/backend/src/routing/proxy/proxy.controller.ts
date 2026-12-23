@@ -65,6 +65,8 @@ import { redactInlineImageDataUrls } from './inline-image-redaction';
 import { scrubSecrets } from '../../common/utils/secret-scrub';
 import { openAiModelId, subscriptionOpenAiModelId } from './openai-model-id';
 import { openAiModelCapabilities, type OpenAiModelCapabilities } from './openai-model-capabilities';
+import { contextLengthFloor, memoizedContextWindow } from './model-context-length';
+import { AutoRouteCandidatesService } from './auto-route-candidates.service';
 import { PlanService } from '../../billing/plan.service';
 import { StreamFailure } from './stream-writer';
 import { AgentRecordingConfigService } from '../../common/services/agent-recording-config.service';
@@ -143,6 +145,7 @@ export class ProxyController {
     private readonly observationReporter: ObservationReporter,
     private readonly providerParamSpecs: ProviderParamSpecService,
     private readonly modelsDevSync: ModelsDevSyncService,
+    private readonly autoRouteCandidates: AutoRouteCandidatesService,
     @Optional()
     private readonly recordingConfig?: AgentRecordingConfigService,
     @Optional()
@@ -159,22 +162,24 @@ export class ProxyController {
     const includeCapabilities = capabilities === 'true';
     const includeCost = cost === 'true';
     const includeRouteMetadata = routeMetadata === 'true';
-    const models = currentMinimaxModelChoices(
-      await this.modelDiscovery.getModelsForAgent(
-        req.ingestionContext.tenantId,
-        req.ingestionContext.agentId,
-      ),
-    );
-    // The synthetic `auto` route never carries metadata — it resolves to a
-    // different concrete model per request, so any claim would be wrong.
-    const data: OpenAiModelObject[] = [
-      {
-        id: 'auto',
-        object: 'model',
-        created: MODEL_CREATED_UNKNOWN,
-        owned_by: 'manifest',
-      },
-    ];
+    const { tenantId, agentId } = req.ingestionContext;
+    const [discovered, autoRoutes] = await Promise.all([
+      this.modelDiscovery.getModelsForAgent(tenantId, agentId),
+      this.autoRouteCandidates.liveRoutes(agentId),
+    ]);
+    const models = currentMinimaxModelChoices(discovered);
+    const contextWindowOf = memoizedContextWindow(this.modelsDevSync);
+    // `auto` resolves to a different concrete model per request, so the only
+    // true window is the floor: the smallest known one among its routes.
+    const auto: OpenAiModelObject = {
+      id: 'auto',
+      object: 'model',
+      created: MODEL_CREATED_UNKNOWN,
+      owned_by: 'manifest',
+    };
+    const autoFloor = contextLengthFloor(autoRoutes, discovered, contextWindowOf);
+    if (autoFloor !== undefined) auto.context_length = autoFloor;
+    const data: OpenAiModelObject[] = [auto];
     const seen = new Set(data.map((model) => model.id));
 
     for (const model of models) {
@@ -189,7 +194,8 @@ export class ProxyController {
         // them, not the internal `custom:<uuid>` key.
         owned_by: model.providerName ?? model.provider,
       };
-      if (model.contextWindowSource === 'runtime') entry.context_length = model.contextWindow;
+      const contextLength = contextWindowOf(model);
+      if (contextLength !== undefined) entry.context_length = contextLength;
       if (includeRouteMetadata) {
         entry.provider_model_id = model.id;
         entry.auth_type = model.authType;

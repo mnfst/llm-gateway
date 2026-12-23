@@ -16,6 +16,10 @@ import { ModelPricingCacheService } from '../src/model-prices/model-pricing-cach
 import { RoutingCacheService } from '../src/routing/routing-core/routing-cache.service';
 import { ModelDiscoveryService } from '../src/model-discovery/model-discovery.service';
 import { ProxyMessageRecorder } from '../src/routing/proxy/proxy-message-recorder';
+import {
+  ModelsDevSyncService,
+  type ModelsDevModelEntry,
+} from '../src/database/models-dev-sync.service';
 
 let app: INestApplication;
 let ds: DataSource;
@@ -228,15 +232,35 @@ describe('Proxy E2E — /v1/models', () => {
   });
 
   it('lists the authenticated agent models using the OpenAI-compatible shape', async () => {
-    const res = await bearer(api().get('/v1/models')).expect(200);
+    // The models.dev catalogue loads from the network in the background, so pin
+    // its answer: the seeded model has no stated window of its own, and a value
+    // no default uses proves both entries read models.dev, auto as the floor.
+    const lookup = jest
+      .spyOn(app.get(ModelsDevSyncService), 'lookupModelCapabilities')
+      .mockImplementation((provider, model) =>
+        provider === 'openai' && model === 'gpt-4o-mini'
+          ? ({ contextWindow: 111000 } as ModelsDevModelEntry)
+          : null,
+      );
+    try {
+      const res = await bearer(api().get('/v1/models')).expect(200);
 
-    expect(res.body).toEqual({
-      object: 'list',
-      data: [
-        { id: 'auto', object: 'model', created: 0, owned_by: 'manifest' },
-        { id: 'openai/gpt-4o-mini', object: 'model', created: 0, owned_by: 'openai' },
-      ],
-    });
+      expect(res.body).toEqual({
+        object: 'list',
+        data: [
+          { id: 'auto', object: 'model', created: 0, owned_by: 'manifest', context_length: 111000 },
+          {
+            id: 'openai/gpt-4o-mini',
+            object: 'model',
+            created: 0,
+            owned_by: 'openai',
+            context_length: 111000,
+          },
+        ],
+      });
+    } finally {
+      lookup.mockRestore();
+    }
   });
 });
 

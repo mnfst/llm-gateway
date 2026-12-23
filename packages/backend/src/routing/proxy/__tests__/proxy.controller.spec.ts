@@ -149,6 +149,7 @@ describe('ProxyController', () => {
   let modelDiscovery: { getModelsForAgent: jest.Mock };
   let providerParamSpecs: { getCapabilities: jest.Mock };
   let modelsDevSync: { lookupModelCapabilities: jest.Mock };
+  let autoRouteCandidates: { liveRoutes: jest.Mock };
   let recorder: ProxyMessageRecorder;
   let planService: { assertWithinRequestLimit: jest.Mock };
   let observationReporter: { report: jest.Mock };
@@ -193,6 +194,7 @@ describe('ProxyController', () => {
     };
     providerParamSpecs = { getCapabilities: jest.fn().mockResolvedValue(null) };
     modelsDevSync = { lookupModelCapabilities: jest.fn().mockReturnValue(null) };
+    autoRouteCandidates = { liveRoutes: jest.fn().mockResolvedValue([]) };
     observationReporter = { report: jest.fn() };
     recordingConfig = { isRecording: jest.fn().mockResolvedValue(false) };
     attemptRecording = {
@@ -232,6 +234,7 @@ describe('ProxyController', () => {
       observationReporter as never,
       providerParamSpecs as never,
       modelsDevSync as never,
+      autoRouteCandidates as never,
       recordingConfig as never,
       attemptRecording as never,
     );
@@ -363,6 +366,149 @@ describe('ProxyController', () => {
           context_length: 4096,
         },
       ],
+    });
+  });
+
+  describe('context_length', () => {
+    const route = (provider: string, model: string, authType = 'api_key') =>
+      ({ provider, model, authType }) as const;
+    const listing = async () => (await controller.models(mockRequest({}) as never)).data;
+
+    it('advertises the smallest known window among the routes auto can take', async () => {
+      modelDiscovery.getModelsForAgent.mockResolvedValue([
+        makeDiscoveredModel({
+          id: 'big',
+          provider: 'openai',
+          contextWindow: 400000,
+          contextWindowSource: 'provider',
+        }),
+        makeDiscoveredModel({
+          id: 'small',
+          provider: 'anthropic',
+          contextWindow: 200000,
+          contextWindowSource: 'provider',
+        }),
+        makeDiscoveredModel({
+          id: 'tiny-unrouted',
+          provider: 'openai',
+          contextWindow: 8000,
+          contextWindowSource: 'provider',
+        }),
+      ]);
+      autoRouteCandidates.liveRoutes.mockResolvedValue([
+        route('openai', 'big'),
+        route('anthropic', 'small'),
+      ]);
+
+      const data = await listing();
+
+      expect(data[0]).toEqual({
+        id: 'auto',
+        object: 'model',
+        created: 0,
+        owned_by: 'manifest',
+        context_length: 200000,
+      });
+      expect(autoRouteCandidates.liveRoutes).toHaveBeenCalledWith('agent-1');
+    });
+
+    it('ignores routes whose window is unknown or whose model is not discovered', async () => {
+      modelDiscovery.getModelsForAgent.mockResolvedValue([
+        makeDiscoveredModel({ id: 'guessed', provider: 'openai', contextWindow: 4000 }),
+        makeDiscoveredModel({
+          id: 'known',
+          provider: 'openai',
+          contextWindow: 256000,
+          contextWindowSource: 'subscription_config',
+          authType: 'subscription',
+        }),
+        makeDiscoveredModel({
+          id: 'known',
+          provider: 'openai',
+          contextWindow: 1000,
+          contextWindowSource: 'provider',
+          authType: 'api_key',
+        }),
+      ]);
+      autoRouteCandidates.liveRoutes.mockResolvedValue([
+        route('openai', 'guessed'),
+        route('openai', 'known', 'subscription'),
+        route('openai', 'not-discovered'),
+      ]);
+
+      const [auto] = await listing();
+
+      expect(auto.context_length).toBe(256000);
+    });
+
+    it('matches routes through provider aliases', async () => {
+      modelDiscovery.getModelsForAgent.mockResolvedValue([
+        makeDiscoveredModel({
+          id: 'gemini-x',
+          provider: 'gemini',
+          contextWindow: 1000000,
+          contextWindowSource: 'provider',
+        }),
+      ]);
+      autoRouteCandidates.liveRoutes.mockResolvedValue([route('google', 'gemini-x')]);
+
+      const [auto] = await listing();
+
+      expect(auto.context_length).toBe(1000000);
+    });
+
+    it('omits the field on auto when no route has a known window', async () => {
+      modelDiscovery.getModelsForAgent.mockResolvedValue([
+        makeDiscoveredModel({ id: 'guessed', provider: 'openai', contextWindow: 128000 }),
+      ]);
+      autoRouteCandidates.liveRoutes.mockResolvedValue([route('openai', 'guessed')]);
+
+      const data = await listing();
+
+      expect(data[0]).not.toHaveProperty('context_length');
+      expect(data[1]).not.toHaveProperty('context_length');
+    });
+
+    it('publishes known windows on concrete models, from the model or models.dev', async () => {
+      modelDiscovery.getModelsForAgent.mockResolvedValue([
+        makeDiscoveredModel({
+          id: 'claude-opus',
+          provider: 'anthropic',
+          contextWindow: 200000,
+          contextWindowSource: 'subscription_config',
+          authType: 'subscription',
+        }),
+        makeDiscoveredModel({ id: 'gpt-4o', provider: 'openai', contextWindow: 999 }),
+        makeDiscoveredModel({ id: 'mystery', provider: 'openai', contextWindow: 128000 }),
+      ]);
+      modelsDevSync.lookupModelCapabilities.mockImplementation((provider: string, id: string) =>
+        provider === 'openai' && id === 'gpt-4o' ? { contextWindow: 128000 } : null,
+      );
+      autoRouteCandidates.liveRoutes.mockResolvedValue([
+        route('openai', 'gpt-4o'),
+        route('anthropic', 'claude-opus', 'subscription'),
+      ]);
+
+      const data = await listing();
+
+      expect(data).toEqual([
+        { id: 'auto', object: 'model', created: 0, owned_by: 'manifest', context_length: 128000 },
+        {
+          id: 'anthropic/claude-opus-subscription',
+          object: 'model',
+          created: 0,
+          owned_by: 'anthropic',
+          context_length: 200000,
+        },
+        {
+          id: 'openai/gpt-4o',
+          object: 'model',
+          created: 0,
+          owned_by: 'openai',
+          context_length: 128000,
+        },
+        { id: 'openai/mystery', object: 'model', created: 0, owned_by: 'openai' },
+      ]);
     });
   });
 
