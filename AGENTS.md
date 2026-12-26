@@ -306,7 +306,7 @@ npm test --workspace=packages/cli              # Jest unit tests (mnfst CLI)
 
 ### Testing: run what you touched, CI runs everything
 
-Do **not** run the full suites locally before a PR. Several agents share one small machine, so a full local run takes 10–15 min per suite and blocks the others. CI runs every suite the PR needs and is the gate; `/commit-push-pr` waits for it. Locally, run the tests related to your change:
+Do **not** run the full suites locally before a PR. Several agents share one small machine, so a full local run slows everyone down. CI runs every suite the PR needs and is the gate; `/commit-push-pr` waits for it. Locally, run the tests related to your change:
 
 ```bash
 # Backend unit: specs that import the changed files (follows the import graph)
@@ -325,7 +325,7 @@ Run a full suite locally only when you changed the test infrastructure itself (J
 
 How the suites are set up, and why:
 
-- **e2e transpiles without type-checking** (`ts-jest` with `tsconfig.spec.json`, `isolatedModules`): each file boots the whole backend, and type-checking that graph in every worker was most of its cost. `tsc -p tsconfig.e2e.json` type-checks `src/` and `test/` once in CI instead. The unit suite keeps type-checking `ts-jest`: transpile-only emits `typeof X === "function" ? X : Object` decorator metadata, which Codecov counts as ~650 partial lines (project coverage −1.5%).
+- **e2e transpiles without type-checking** (`ts-jest` with `tsconfig.spec.json`, `isolatedModules`): each file boots the whole backend, and type-checking that graph in every worker was most of its cost. `tsc -p tsconfig.e2e.json` type-checks `src/` and `test/` once in CI instead. The unit suite type-checks in `ts-jest` only in CI and with `--coverage`: transpile-only emits `typeof X === "function" ? X : Object` decorator metadata, which Codecov counts as ~650 partial lines (project coverage −1.5%). Any other local unit run only transpiles (`packages/backend/jest.config.js`), for about a quarter of the CPU and a third of the memory, so run the type check above as well: a passing local test does not prove the types are right. Local unit runs also use half the cores and keep their cache in `node_modules/.cache/jest`, so it is on disk and goes away with the worktree.
 - **e2e runs in parallel, one database per worker.** `test/global-setup.ts` creates `<db>_e2e_<run>_w<n>` from `DATABASE_URL` (default `mydatabase`, never read from `.env`), each worker points at its own, and `test/global-teardown.ts` drops them. Do not reintroduce `--runInBand`. Never hardcode a database name in a spec: read `process.env.DATABASE_URL`.
 - **CI only runs the suites a PR touches** (`.github/scripts/ci-changes.cjs`): a frontend-only PR skips the backend jobs and the reverse; root manifests, `packages/shared/` and `ci.yml` run everything; a push to `main` runs everything. The required `Backend (PostgreSQL)` check is a gate over the `Backend unit` and `Backend e2e` jobs, which run in parallel. Codecov flags use `carryforward`, so a skipped suite keeps its last coverage.
 - **Migration replay e2e specs run only when they can break**: the 8 specs listed in `MIGRATION_REPLAY_SPECS` (`ci-changes.cjs`) replay frozen migrations, so a PR runs them when `src/database/`, `src/entities/`, the e2e harness, those specs or any file they import (followed transitively) change. A new spec that only replays migrations belongs in that list; one that imports live services does not.
