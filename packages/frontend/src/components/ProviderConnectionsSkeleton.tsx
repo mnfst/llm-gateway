@@ -58,7 +58,7 @@ const ProviderConnectionsSkeleton: Component<ProviderConnectionsSkeletonProps> =
         style="padding: 0; margin-bottom: 24px;"
       >
         <div class="connections-panel__viewport">
-          <div class="connections-panel__body" style="overflow: hidden;">
+          <div class="connections-panel__body" style="overflow-y: hidden;">
             <table class="data-table" style="width: 100%;">
               <thead>
                 <tr>
@@ -78,6 +78,18 @@ const ProviderConnectionsSkeleton: Component<ProviderConnectionsSkeletonProps> =
             </table>
           </div>
         </div>
+        {/* Holds the place of the "Show all" button of a collapsed list. */}
+        <button
+          type="button"
+          class="connections-panel__toggle"
+          style="pointer-events: none;"
+          disabled
+          aria-hidden="true"
+        >
+          <span>
+            <SkeletonText width="140px" />
+          </span>
+        </button>
       </div>
     </div>
   );

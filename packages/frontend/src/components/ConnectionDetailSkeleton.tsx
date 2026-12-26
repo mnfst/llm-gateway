@@ -10,21 +10,14 @@ const STAT_CARDS = [
   'Autofixed attempts',
 ];
 const META_LABELS = ['Connection name:', 'Models:', 'First connection:', 'Last used:'];
+// The cost tab and columns are left out: they depend on the connection being loaded.
 const CHART_TABS = ['Attempts', 'Token usage'];
-// The cost columns are left out: they depend on the connection being loaded.
 const TABLES = [
   { title: 'Recent Requests', columns: ['Date', 'Request ID', 'Model', 'Tokens'] },
   { title: 'Models', columns: ['Model', 'Tokens', '% of total'] },
   {
     title: 'Keys',
-    columns: [
-      'Key',
-      'Tokens (30d)',
-      '% of total',
-      'Total attempts (30d)',
-      'Success rate (30d)',
-      'Last used',
-    ],
+    columns: ['Key', 'Tokens (30d)', '% of total', 'Total attempts', 'Success rate', 'Last used'],
   },
 ];
 
@@ -64,8 +57,8 @@ const ChartSkeleton: Component = () => (
   <div class="chart-card">
     <div class="chart-card__header">
       <For each={CHART_TABS}>
-        {(label, index) => (
-          <div class="chart-card__stat" classList={{ 'chart-card__stat--active': index() === 0 }}>
+        {(label) => (
+          <div class="chart-card__stat">
             <span class="chart-card__label">{label}</span>
             <div class="chart-card__value-row">
               <span class="chart-card__value">
