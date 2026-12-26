@@ -39,6 +39,11 @@ import { providerIcon } from '../../components/ProviderIcon.jsx';
 import { toast } from '../../services/toast-store.js';
 import ProviderSelectModal from '../../components/ProviderSelectModal.jsx';
 import CustomProviderForm from '../../components/CustomProviderForm.jsx';
+import {
+  enableOnEveryKey,
+  newlyActiveConnections,
+  trackActiveConnections,
+} from '../../services/connection-access.js';
 import Sparkline from '../../components/Sparkline.jsx';
 import {
   attemptSuccessRate,
@@ -358,13 +363,16 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
   });
 
   const firstAgentName = () => agents()?.[0]?.agent_name ?? '';
+  const activeConnections = trackActiveConnections();
 
   const [modalProviders, { refetch: refetchModalProviders }] = createResource(
     () => firstAgentName(),
     async (agentName): Promise<RoutingProvider[]> => {
       if (!agentName) return [];
       try {
-        return await getAgentProviders(agentName);
+        const rows = await getAgentProviders(agentName);
+        activeConnections.observe(rows);
+        return rows;
       } catch {
         return [];
       }
@@ -565,11 +573,16 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
   };
 
   const handleModalUpdate = async () => {
+    const before = activeConnections.current();
     await Promise.all([
       refetchModalProviders(),
       refetchGlobalProviders(),
       refetchCustomProviders(),
     ]);
+    // This page connects through the first key, which alone would get the new
+    // connection: give it to every key, as a workspace-level connect should.
+    const added = newlyActiveConnections(before, activeConnections.current());
+    if (added.length > 0) await enableOnEveryKey(added);
   };
 
   return (

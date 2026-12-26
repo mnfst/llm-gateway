@@ -61,18 +61,18 @@ RUN --mount=type=cache,target=/root/.npm \
 
 # Stage 4: Distroless runtime. Runs as the built-in `nonroot` user (UID
 # 65532) by default. No shell, no apk/apt, minimal CVE surface.
-FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:675c532423b908f9e56f9d60a4e62309b63cd2a3175acb90a46b96f7ee68e121 AS runtime
+FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:5fdb66b60fd1637afb585b529db7d4a3c58df77d6deecae93e6fb918844497fe AS runtime
 WORKDIR /app
 
 LABEL org.opencontainers.image.title="Manifest" \
-      org.opencontainers.image.description="Open-source AI model router. Plug your agents into any provider and send each query to the right model." \
+      org.opencontainers.image.description="Open-source LLM gateway for AI agents and apps. Connect your providers to one OpenAI-compatible endpoint." \
       org.opencontainers.image.url="https://manifest.build" \
       org.opencontainers.image.documentation="https://manifest.build/llm-gateway/docs/introduction/" \
       org.opencontainers.image.source="https://github.com/mnfst/llm-gateway" \
       org.opencontainers.image.vendor="MNFST Inc." \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.base.name="gcr.io/distroless/nodejs24-debian13:nonroot" \
-      org.opencontainers.image.base.digest="sha256:675c532423b908f9e56f9d60a4e62309b63cd2a3175acb90a46b96f7ee68e121"
+      org.opencontainers.image.base.digest="sha256:5fdb66b60fd1637afb585b529db7d4a3c58df77d6deecae93e6fb918844497fe"
 
 ENV NODE_ENV=production
 ENV BIND_ADDRESS=0.0.0.0

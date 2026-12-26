@@ -188,3 +188,27 @@ describe('MultiSelect with options derived from the selection', () => {
     });
   });
 });
+
+describe('MultiSelect with a capped option', () => {
+  it('refuses an option that cannot be picked and still lets a picked one go', () => {
+    const onChange = vi.fn();
+    render(() => (
+      <MultiSelect
+        options={[
+          { value: 'a', label: 'A', disabled: true },
+          { value: 'b', label: 'B', disabled: true },
+        ]}
+        values={['b']}
+        onChange={onChange}
+        placeholder="Any"
+        label="Capped"
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Capped' }));
+    expect((screen.getByRole('option', { name: 'A' }) as HTMLButtonElement).disabled).toBe(true);
+    const picked = screen.getByRole('option', { name: 'B' }) as HTMLButtonElement;
+    expect(picked.disabled).toBe(false);
+    fireEvent.click(picked);
+    expect(onChange).toHaveBeenCalledWith([]);
+  });
+});

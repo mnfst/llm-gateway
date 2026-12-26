@@ -1,6 +1,7 @@
 import { Entity, Column, PrimaryColumn, Index } from 'typeorm';
 import { timestampType } from '../common/utils/postgres-sql';
 import type { CallerAttribution } from '../routing/proxy/caller-classifier';
+import type { Tags } from 'manifest-shared';
 
 @Entity('agent_messages')
 @Index(['tenant_id', 'agent_id', 'timestamp'])
@@ -248,4 +249,8 @@ export class AgentMessage {
   // replicas from the previous release can keep writing during a rolling deploy.
   @Column('jsonb', { name: 'autofix_phoenix', nullable: true })
   autofix_decision!: object | null;
+
+  /** The tags of the Manifest Request this attempt belongs to (see ManifestRequest.tags). */
+  @Column('jsonb', { default: () => "'{}'::jsonb" })
+  tags!: Tags;
 }

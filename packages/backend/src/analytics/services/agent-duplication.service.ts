@@ -14,12 +14,15 @@ import { encrypt, getEncryptionSecret } from '../../common/utils/crypto.util';
 import { sqlNow } from '../../common/utils/postgres-sql';
 import { API_KEY_PREFIX } from '../../common/constants/api-key.constants';
 import { RoutingCacheService } from '../../routing/routing-core/routing-cache.service';
+import { TenantTagsService } from '../../tags/tenant-tags.service';
 
 export interface DuplicateAgentSummary {
   providers: number;
   tierAssignments: number;
   specificityAssignments: number;
   modelParams: number;
+  /** The key's tags: the copy's requests count against the same tag limits. */
+  tags: number;
 }
 
 export interface DuplicateAgentResult {
@@ -36,6 +39,7 @@ export class AgentDuplicationService {
     @InjectRepository(Agent) private readonly agentRepo: Repository<Agent>,
     private readonly dataSource: DataSource,
     private readonly routingCache: RoutingCacheService,
+    private readonly tenantTags: TenantTagsService,
   ) {}
 
   private generateOtlpKey(): string {
@@ -63,7 +67,7 @@ export class AgentDuplicationService {
     sourceName: string,
   ): Promise<DuplicateAgentSummary> {
     const source = await this.findOwnedAgent(tenantId, sourceName);
-    if (!source) throw new NotFoundException(`Agent "${sourceName}" not found`);
+    if (!source) throw new NotFoundException(`Key "${sourceName}" not found`);
 
     const [providers, tierAssignments, specificityAssignments, modelParams] = await Promise.all([
       // Providers (including custom providers) are tenant-global; access is the
@@ -77,12 +81,18 @@ export class AgentDuplicationService {
       this.dataSource.getRepository(AgentModelParams).count({ where: { agent_id: source.id } }),
     ]);
 
-    return { providers, tierAssignments, specificityAssignments, modelParams };
+    return {
+      providers,
+      tierAssignments,
+      specificityAssignments,
+      modelParams,
+      tags: Object.keys(source.tags ?? {}).length,
+    };
   }
 
   async suggestName(tenantId: string | null, sourceName: string): Promise<string> {
     const source = await this.findOwnedAgent(tenantId, sourceName);
-    if (!source) throw new NotFoundException(`Agent "${sourceName}" not found`);
+    if (!source) throw new NotFoundException(`Key "${sourceName}" not found`);
 
     const existingNames = await this.agentRepo
       .createQueryBuilder('a')
@@ -107,16 +117,17 @@ export class AgentDuplicationService {
     params: { name: string; displayName: string },
   ): Promise<DuplicateAgentResult> {
     const source = await this.findOwnedAgent(tenantId, sourceName);
-    if (!source) throw new NotFoundException(`Agent "${sourceName}" not found`);
+    if (!source) throw new NotFoundException(`Key "${sourceName}" not found`);
 
     const clash = await this.findOwnedAgent(tenantId, params.name);
-    if (clash) throw new ConflictException(`Agent "${params.name}" already exists`);
+    if (clash) throw new ConflictException(`Key "${params.name}" already exists`);
 
     const rawKey = this.generateOtlpKey();
     const secret = getEncryptionSecret();
     const newAgentId = uuidv4();
     const now = sqlNow();
 
+    const tags = source.tags ?? {};
     const copied = await this.dataSource.transaction(async (manager) => {
       await manager.getRepository(Agent).insert({
         id: newAgentId,
@@ -126,9 +137,12 @@ export class AgentDuplicationService {
         agent_category: source.agent_category,
         agent_platform: source.agent_platform,
         complexity_routing_enabled: source.complexity_routing_enabled,
+        tags,
         is_active: true,
         tenant_id: source.tenant_id,
       });
+      // The copy was given these pairs just now, like a key created with them.
+      await this.tenantTags.upsert(source.tenant_id, tags, manager);
 
       await manager.getRepository(AgentApiKey).insert({
         id: uuidv4(),
@@ -238,6 +252,7 @@ export class AgentDuplicationService {
         tierAssignments: tiers.length,
         specificityAssignments: specificity.length,
         modelParams: modelParams.length,
+        tags: Object.keys(tags).length,
       };
     });
 

@@ -47,6 +47,7 @@ Manifest LLM Gateway is an open-source LLM gateway for AI agents and apps. Conne
 - 🔀 Custom Routing: API keys, Subscriptions, Local models, Custom providers
 - 💾 Full Body Logs for Success and Error Messages
 - 📊 Track every single dollar, setup notifications and limits
+- 🏷️ Tag your keys (`user`, `project`, `client`…) to split spend and cap budgets per tag
 - 🚑 Fallback on different models when queries fail, Self-heals your bad requests
 
 ## Quick start
@@ -83,7 +84,7 @@ Full deployment guides: [Railway](https://manifest.build/llm-gateway/docs/deploy
 
 ## Providers
 
-Manifest connects to **300+ models through 35 built-in provider connections** plus any custom OpenAI/Anthropic-compatible endpoint. Bring your own API key, reuse one of **18 subscription flows**, or run models locally. Everything is routed through the same OpenAI-compatible endpoint — send `"model": "auto"` and Manifest picks the model.
+Manifest connects to **700+ models through 35 built-in provider connections** plus any custom OpenAI/Anthropic-compatible endpoint. Bring your own API key, reuse one of **18 subscription flows**, or run models locally. Everything is routed through the same OpenAI-compatible endpoint — send `"model": "auto"` and Manifest picks the model.
 
 Provider catalogs are discovered dynamically when credentials are connected. The examples below are representative, not exhaustive.
 
@@ -131,7 +132,7 @@ Provider catalogs are discovered dynamically when credentials are connected. The
 - [n8n community node](integrations/n8n-nodes-manifest) — `n8n-nodes-manifest` on npm
 - [Discord](https://discord.com/invite/FepAked3W7)
 - [Discussions](https://github.com/mnfst/llm-gateway/discussions)
-- [Contributing](CONTRIBUTING.md)
+- [Contributing](.github/CONTRIBUTING.md)
 - [GitHub](https://github.com/mnfst/llm-gateway)
 
 ## License

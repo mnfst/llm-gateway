@@ -501,6 +501,58 @@ describe('PlaygroundService.runStream', () => {
     expect((done.metrics as Record<string, unknown>).tokensPerSec).toBeNull();
   });
 
+  it("stores the Playground key's tags only, whatever headers the run sends", async () => {
+    const requestInsert = jest.fn().mockResolvedValue(undefined);
+    const messageInsert = jest.fn().mockResolvedValue(undefined);
+    const { service, mocks } = buildService({
+      playgroundAgent: {
+        resolve: jest.fn().mockResolvedValue({ ...AGENT, tags: { team: 'playground' } }),
+      },
+      messageRepo: {
+        insert: messageInsert,
+        manager: { getRepository: jest.fn(() => ({ insert: requestInsert })) },
+      },
+    });
+    mocks.providerClient.forward.mockResolvedValue(
+      okStream([
+        'data: {"choices":[{"delta":{"content":"ok"}}]}\n\n',
+        'data: {"usage":{"prompt_tokens":1,"completion_tokens":1}}\n\n',
+        'data: [DONE]\n\n',
+      ]),
+    );
+
+    await service.runStream(
+      CTX,
+      makeDto({ requestHeaders: { 'x-manifest-tags': 'project=hack' } }),
+      asRes(mockRes()),
+    );
+
+    expect(requestInsert).toHaveBeenCalledWith(
+      expect.objectContaining({ tags: { team: 'playground' } }),
+    );
+    expect(messageInsert).toHaveBeenCalledWith(
+      expect.objectContaining({ tags: { team: 'playground' } }),
+    );
+  });
+
+  it('records empty tags when the Playground key carries none', async () => {
+    const requestInsert = jest.fn().mockResolvedValue(undefined);
+    const { service } = buildService({
+      providerKeyService: {
+        hasActiveProvider: jest.fn().mockResolvedValue(false),
+        getAuthType: jest.fn(),
+        getProviderKeys: jest.fn(),
+        getProviderApiKey: jest.fn(),
+      },
+      messageRepo: {
+        insert: jest.fn(),
+        manager: { getRepository: jest.fn(() => ({ insert: requestInsert })) },
+      },
+    });
+    await service.runStream(CTX, makeDto(), asRes(mockRes()));
+    expect(requestInsert).toHaveBeenCalledWith(expect.objectContaining({ tags: {} }));
+  });
+
   it('sends a 404 JSON error (no stream) when the provider is not connected', async () => {
     const requestInsert = jest.fn().mockResolvedValue(undefined);
     const { service, mocks } = buildService({

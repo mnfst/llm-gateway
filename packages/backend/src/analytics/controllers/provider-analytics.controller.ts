@@ -21,7 +21,7 @@ import {
 } from '../services/query-helpers';
 import { computeCutoff } from '../../common/utils/postgres-sql';
 import { sqlCastFloat, sqlSanitizeCost } from '../../common/utils/postgres-sql';
-import { rangeToInterval } from '../../common/utils/range.util';
+import { rangeCutoff } from '../../common/utils/range.util';
 
 @Controller('api/v1/provider-analytics')
 export class ProviderAnalyticsController {
@@ -197,7 +197,7 @@ export class ProviderAnalyticsController {
       .select('COUNT(*)', 'total')
       .addSelect(`COUNT(*) FILTER (WHERE ${sqlIsSuccessStatus('at.status')})`, 'successful')
       .where('at.timestamp >= :attemptCutoff', {
-        attemptCutoff: computeCutoff(rangeToInterval(range)),
+        attemptCutoff: rangeCutoff(range),
       })
       .andWhere(sqlIsCompletedStatus('at.status'));
     addTenantFilter(qb, tenantId, agentScope);

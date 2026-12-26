@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { render } from '@react-email/render';
 import { ThresholdAlertEmail, ThresholdAlertProps } from '../emails/threshold-alert';
+import { alertTargetName } from '../limit-target';
 import { sendEmail } from './email-providers/send-email';
 import { createProvider } from './email-providers/resolve-provider';
 import type { EmailProviderConfig } from './email-providers/email-provider.interface';
@@ -25,10 +26,8 @@ export class NotificationEmailService {
     const element = ThresholdAlertEmail(props);
     const html = await render(element);
     const text = await render(element, { plainText: true });
-    const subject =
-      props.alertType === 'soft'
-        ? `Warning: ${props.agentName} exceeded ${props.metricType} threshold`
-        : `Blocked: ${props.agentName} reached ${props.metricType} limit`;
+    const targetName = alertTargetName(props.target);
+    const subject = thresholdAlertSubject(props);
 
     if (providerConfig) {
       const defaultFrom = this.fromEmail;
@@ -43,7 +42,7 @@ export class NotificationEmailService {
       const provider = createProvider(config);
       const sent = await provider.send({ to, subject, html, text, from });
       if (sent) {
-        this.logger.log(`Threshold alert sent to ${to} for agent ${props.agentName}`);
+        this.logger.log(`Threshold alert sent to ${to} for ${targetName}`);
       }
       return sent;
     }
@@ -51,8 +50,18 @@ export class NotificationEmailService {
     const from = `Manifest <${this.fromEmail}>`;
     const sent = await sendEmail({ to, subject, html, text, from });
     if (sent) {
-      this.logger.log(`Threshold alert sent to ${to} for agent ${props.agentName}`);
+      this.logger.log(`Threshold alert sent to ${to} for ${targetName}`);
     }
     return sent;
   }
+}
+
+/** "Warning: <target> exceeded <metric> threshold" or "Blocked: <target> reached <metric> limit". */
+export function thresholdAlertSubject(
+  props: Pick<ThresholdAlertProps, 'target' | 'metricType' | 'alertType'>,
+): string {
+  const targetName = alertTargetName(props.target);
+  return props.alertType === 'soft'
+    ? `Warning: ${targetName} exceeded ${props.metricType} threshold`
+    : `Blocked: ${targetName} reached ${props.metricType} limit`;
 }

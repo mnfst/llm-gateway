@@ -1,7 +1,7 @@
 {
     "name": "n8n-nodes-manifest",
-    "version": "0.2.3",
-    "description": "Use Manifest's OpenAI-compatible model router from n8n workflows.",
+    "version": "0.2.4",
+    "description": "Use the Manifest LLM Gateway (OpenAI-compatible) from n8n workflows.",
     "license": "MIT",
     "homepage": "https://manifest.build",
     "keywords": [
@@ -11,7 +11,7 @@
         "ai",
         "llm",
         "openai-compatible",
-        "model-router"
+        "llm-gateway"
     ],
     "author": {
         "name": "MNFST Inc.",
@@ -56,7 +56,7 @@
         "@n8n/node-cli": "^0.38.7",
         "eslint": "9.32.0",
         "prettier": "3.6.2",
-        "release-it": "^21.0.0",
+        "release-it": "^21.1.3",
         "typescript": "5.9.2"
     },
     "peerDependencies": {

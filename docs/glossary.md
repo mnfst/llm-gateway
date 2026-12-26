@@ -102,6 +102,22 @@ An Attempt identifies the Connection it used through `agent_messages.tenant_prov
 
 “Connection Attempts” are Provider Attempts filtered by `tenant_provider_id`, not a separate event type or table. The reference may be null for legacy data, local providers, or paths where Manifest could not identify a Connection, so Provider totals may exceed the sum of their Connection totals.
 
+### Key
+
+The dashboard word for an agent. A Key has a name and a `mnfst_` secret that the caller sends to Manifest. The code, the database (`agents`, `agent_api_keys`) and the REST API (`/api/v1/agents/*`) still call a Key an agent. Dashboard routes live under `/keys`.
+
+### Tag
+
+A `name: value` pair on a Key (`agents.tags`), for example `project: website`, set only by whoever manages the Key. Every Request and Provider Attempt copies the tags its Key carried when it passed (`requests.tags`, `agent_messages.tags`); changing a Key's tags never rewrites past rows, and a request cannot add or change one. Analytics filter and group Requests by tag, and a limit can target a tag pair: it counts every Request that carries the pair, from any Key. A name has at most 40 lowercase characters; a value is stored normalized (Unicode NFC, spaces folded, trimmed). `tenant_tags` remembers a pair while a live Key carries it, a Request carried it, or a tag limit targets it.
+
+### Platform
+
+The tool a Key serves (`agents.agent_platform`, for example `openclaw` or `claude-code`; the list is `AGENT_PLATFORMS`). It is a field of its own, not a tag: analytics filter it with `platform=<id>` and group with `group_by=platform`, always by the Key's current platform, so changing it moves the Key's past Requests too.
+
+### Harness (former name)
+
+The former dashboard word for a Key. The old `/harnesses/*` and `/agents/*` dashboard addresses redirect to `/keys/*`. The Phoenix header `X-Manifest-Harness` keeps its name: there, "harness" means the tool platform (`agent_platform`).
+
 ## Request and Attempt data
 
 | Data                            | Canonical source                                                                       |

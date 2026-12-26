@@ -1,6 +1,11 @@
 import { Show, type JSX } from 'solid-js';
 import { A } from '@solidjs/router';
-import { routingTierLabel, type MessageRow, type MessageColumnKey } from './message-table-types.js';
+import {
+  routingTierLabel,
+  type MessageRow,
+  type MessageColumnId,
+  type MessageColumnKey,
+} from './message-table-types.js';
 import InfoTooltip from './InfoTooltip.jsx';
 import {
   formatCost,
@@ -19,8 +24,13 @@ import { PROVIDERS } from '../services/providers.js';
 import { getModelDisplayName } from '../services/model-display.js';
 import { providerIcon, customProviderLogo } from './ProviderIcon.jsx';
 import { authBadgeFor, authLabel } from './AuthBadge.js';
-import { platformIcon, isSuccessStatus } from 'manifest-shared';
+import { isSuccessStatus } from 'manifest-shared';
+import { RETIRED_TIER_BUBBLE, isRetiredTier } from '../services/tier-filter-options.js';
+import { keyIcon } from '../services/key-icon.js';
 import { isPlanRequestLimitMessage } from '../services/message-error-taxonomy.js';
+import { TagChips } from './TagChip.jsx';
+import { PLATFORM_COLUMN_ID, platformLabel, tagNameOfColumn } from '../services/list-view-model.js';
+import { tagPagePath } from '../services/tag-filters.js';
 
 const MONO = 'font-family: var(--font-mono);';
 const MONO_XS =
@@ -79,7 +89,7 @@ export function FallbackIcon(): JSX.Element {
   );
 }
 
-const HEADER_LABELS: Record<MessageColumnKey, string> = {
+export const HEADER_LABELS: Record<MessageColumnKey, string> = {
   date: 'Date',
   message: 'Request',
   cost: 'Cost',
@@ -92,16 +102,21 @@ const HEADER_LABELS: Record<MessageColumnKey, string> = {
   status: 'Status',
   attempts: 'Attempts',
   selfheal: 'Recovery attempts',
-  agent: 'Harness',
+  agent: 'Key',
+  tags: 'Tags',
 };
 
-const TOOLTIP_TEXT: Partial<Record<MessageColumnKey, string>> = {
+export const TOOLTIP_TEXT: Partial<Record<MessageColumnKey, string>> = {
   totalTokens: 'Tokens are units of text that AI models process. More tokens = higher cost.',
   input: "Tokens sent to the model (your prompt). Also called 'input tokens'.",
   output: "Tokens returned by the model (its response). Also called 'output tokens'.",
 };
 
-export function columnHeader(key: MessageColumnKey, tooltips?: boolean): JSX.Element {
+export function columnHeader(id: MessageColumnId, tooltips?: boolean): JSX.Element {
+  if (id === PLATFORM_COLUMN_ID) return <>Platform</>;
+  const tagName = tagNameOfColumn(id);
+  if (tagName !== null) return <>{tagName}</>;
+  const key = id as MessageColumnKey;
   const label = key === 'totalTokens' && tooltips ? 'Total Tokens' : HEADER_LABELS[key];
   const tip = TOOLTIP_TEXT[key];
   return tip && (tooltips || key !== 'totalTokens') ? (
@@ -271,6 +286,9 @@ export function ModelCell(item: MessageRow): JSX.Element {
                   : 'Routed through the default tier.'}
               </span>
             )}
+            {isRetiredTier(item.routing_tier) && (
+              <span class="tier-badge-tooltip__bubble">{RETIRED_TIER_BUBBLE}</span>
+            )}
           </span>
         ) : null}
       </span>
@@ -314,8 +332,11 @@ export function AgentCell(
   ) => { platform: string | null; category: string | null } | undefined,
 ): JSX.Element {
   const icon = () => {
-    const info = item.agent_name && platformLookup ? platformLookup(item.agent_name) : undefined;
-    return info?.platform ? platformIcon(info.platform, info.category) : undefined;
+    // A table that knows the keys shows an icon for every key; one without a
+    // platform gets the generic key icon so the names line up.
+    if (!item.agent_name || !platformLookup) return undefined;
+    const info = platformLookup(item.agent_name);
+    return keyIcon(info?.platform, info?.category);
   };
   return (
     <td style="white-space: nowrap; font-weight: 500; font-size: var(--font-size-xs);">
@@ -336,6 +357,54 @@ export function AgentCell(
       </span>
     </td>
   );
+}
+
+/**
+ * The tags of a request, minus the names that have a column of their own. The
+ * names are read on every render: a row stays on screen while a column is shown
+ * or hidden, and its Tags cell has to follow.
+ */
+export function TagsCell(
+  item: MessageRow,
+  ownColumnNames: () => readonly string[] = () => [],
+): JSX.Element {
+  const tags = () => {
+    const own = ownColumnNames();
+    return Object.fromEntries(
+      Object.entries(item.tags ?? {}).filter(([name]) => !own.includes(name)),
+    );
+  };
+  return (
+    <td class="msg-tags-cell">
+      <Show when={Object.keys(tags()).length > 0} fallback={'\u2014'}>
+        <TagChips tags={tags()} max={3} />
+      </Show>
+    </td>
+  );
+}
+
+/** The value a request carried for one tag name, linked to the tag's page. */
+export function TagValueCell(item: MessageRow, name: string): JSX.Element {
+  return (
+    <td>
+      <Show when={item.tags?.[name]} fallback={'\u2014'}>
+        {(value) => (
+          <A href={tagPagePath(name, value())} class="list-view-tag-value">
+            {value()}
+          </A>
+        )}
+      </Show>
+    </td>
+  );
+}
+
+/** The platform of the request's key, as the key has it today. */
+export function PlatformCell(
+  item: MessageRow,
+  lookup?: (name: string) => { platform: string | null; category: string | null } | undefined,
+): JSX.Element {
+  const platform = () => (item.agent_name ? lookup?.(item.agent_name)?.platform : null);
+  return <td>{platform() ? platformLabel(platform()!) : '\u2014'}</td>;
 }
 
 export function AttemptsCell(item: MessageRow): JSX.Element {
@@ -442,7 +511,7 @@ export function StatusCell(item: MessageRow, _agentName: string | undefined): JS
           href={
             planLimit
               ? '/upgrade?reason=requests'
-              : `/harnesses/${encodeURIComponent(pill.limitAgent)}/limits`
+              : `/keys/${encodeURIComponent(pill.limitAgent)}/guardrails`
           }
           title={
             planLimit
@@ -482,13 +551,19 @@ export interface CellRenderContext {
   ) => { platform: string | null; category: string | null } | undefined;
   onFallbackErrorClick?: (model: string) => void;
   onTriggerClick?: (id: string) => void;
+  /** Tag names shown in their own column: the Tags cell leaves them out. */
+  tagColumnNames?: readonly string[];
 }
 
 export function renderCell(
-  key: MessageColumnKey,
+  id: MessageColumnId,
   item: MessageRow,
   ctx: CellRenderContext,
 ): JSX.Element {
+  if (id === PLATFORM_COLUMN_ID) return PlatformCell(item, ctx.agentPlatformLookup);
+  const tagName = tagNameOfColumn(id);
+  if (tagName !== null) return TagValueCell(item, tagName);
+  const key = id as MessageColumnKey;
   switch (key) {
     case 'date':
       return DateCell(item);
@@ -516,5 +591,7 @@ export function renderCell(
       return SelfHealCell(item);
     case 'agent':
       return AgentCell(item, ctx.agentPlatformLookup);
+    case 'tags':
+      return TagsCell(item, () => ctx.tagColumnNames ?? []);
   }
 }

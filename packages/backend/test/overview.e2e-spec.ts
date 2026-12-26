@@ -61,8 +61,8 @@ beforeAll(async () => {
   );
 
   // A request whose model the CALLER pinned in the request body: Manifest's
-  // routing never chose it (routing_reason='direct'). It must stay visible on
-  // the cross-harness overview but disappear from the harness's own.
+  // routing never chose it (routing_reason='direct'). It stays visible on the
+  // cross-key overview and on the key's own.
   await ds.query(
     `INSERT INTO agent_messages (id, tenant_id, agent_id, timestamp, status, model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, description, service_type, agent_name, user_id, routing_tier, routing_reason)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
@@ -201,20 +201,19 @@ describe('GET /api/v1/overview — client-pinned (direct) requests', () => {
   const activityModels = (body: { recent_activity?: { model: string }[] }) =>
     (body.recent_activity ?? []).map((r) => r.model);
 
-  it('hides them from the harness overview — rows, breakdown and totals alike', async () => {
+  it("keeps them on the key's overview — rows, breakdown, totals and has_data alike", async () => {
     const { body } = await get('&agent_name=test-agent');
 
-    // The harness overview answers "what did MY routing do", so a model the
-    // caller pinned (routing never chose it) is not this harness's traffic.
-    // Both shapes must go: the unlinked attempt and the linked request whose
+    // A key whose agent names its model is still sending traffic through the
+    // key: hiding it read as "No activity yet" over a chart full of requests.
+    // Both shapes stay: the unlinked attempt and the linked request whose
     // `direct` marker only exists on its child attempt.
-    expect(activityModels(body)).not.toContain(DIRECT_ONLY_MODEL);
-    expect(activityModels(body)).not.toContain(LINKED_DIRECT_MODEL);
-    expect(models(body)).not.toContain(DIRECT_ONLY_MODEL);
-    expect(models(body)).not.toContain(LINKED_DIRECT_MODEL);
-    // ...and the cards must agree with the rows, or the page contradicts itself:
-    // neither direct row's tokens may reach the summary.
-    expect(body.summary.tokens_today.value).toBe(3800); // 2000+1000 + 500+300
+    expect(activityModels(body)).toEqual(
+      expect.arrayContaining([DIRECT_ONLY_MODEL, LINKED_DIRECT_MODEL]),
+    );
+    expect(models(body)).toEqual(expect.arrayContaining([DIRECT_ONLY_MODEL, LINKED_DIRECT_MODEL]));
+    expect(body.summary.tokens_today.value).toBe(12811); // 2000+1000 + 500+300 + 7777 + 1234
+    expect(body.has_data).toBe(true);
   });
 
   it('keeps them on the cross-harness overview, where spend reconciles', async () => {

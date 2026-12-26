@@ -1,4 +1,11 @@
-import { parseArgs, parseBooleanFlag, requirePositional, requireString, requireYes } from './args';
+import {
+  parseArgs,
+  parseBooleanFlag,
+  requirePositional,
+  requireString,
+  requireYes,
+  warnRenamedFlags,
+} from './args';
 import { CliError } from './errors';
 
 describe('parseArgs', () => {
@@ -98,5 +105,52 @@ describe('require helpers', () => {
     expect(parseBooleanFlag('true', 'enabled')).toBe(true);
     expect(parseBooleanFlag('false', 'enabled')).toBe(false);
     expect(() => parseBooleanFlag('yes', 'enabled')).toThrow('--enabled must be "true" or "false"');
+  });
+});
+
+describe('renamed flags (C16 hidden aliases)', () => {
+  const spec = {
+    strings: ['connection', 'url'],
+    aliases: { label: 'connection' },
+  } as const;
+
+  it('stores a former flag under its current name and records the rename once', () => {
+    const parsed = parseArgs(['--label', 'Work', '--label=Home'], spec);
+    expect(parsed.strings).toEqual({ connection: 'Home' });
+    expect(parsed.renamed).toEqual([{ former: 'label', current: 'connection' }]);
+  });
+
+  it('records nothing when the current name is used', () => {
+    const parsed = parseArgs(['--connection', 'Work'], spec);
+    expect(parsed.strings).toEqual({ connection: 'Work' });
+    expect(parsed.renamed).toBeUndefined();
+  });
+
+  it('refuses the former and the current name together, in either order', () => {
+    for (const argv of [
+      ['--label', 'A', '--connection', 'B'],
+      ['--connection', 'B', '--label', 'A'],
+    ]) {
+      expect(() => parseArgs(argv, spec)).toThrow('--label is the former name of --connection');
+    }
+  });
+
+  it('never lists a former name in the unknown-flag hint', () => {
+    try {
+      parseArgs(['--nope', 'x'], spec);
+      throw new Error('expected a throw');
+    } catch (error) {
+      expect((error as CliError).hint).toBe('Supported flags: --connection, --url');
+    }
+  });
+
+  it('warnRenamedFlags prints one stderr line per former name, nothing otherwise', () => {
+    const lines: string[] = [];
+    warnRenamedFlags({ stderr: (line) => lines.push(line) }, parseArgs(['--label', 'W'], spec));
+    warnRenamedFlags(
+      { stderr: (line) => lines.push(line) },
+      parseArgs(['--connection', 'W'], spec),
+    );
+    expect(lines).toEqual(['--label is now --connection.']);
   });
 });

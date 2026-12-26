@@ -7,7 +7,8 @@ const PEACOCK = '🦚';
 export const MANIFEST_ERRORS = {
   M001: {
     title: 'Missing Authorization header',
-    template: 'Missing the Authorization header. Set it to "Bearer mnfst_<your-key>".',
+    template:
+      'Missing the Authorization header. Set it to "Bearer mnfst_<your-key>", or send the key in the x-api-key header.',
   },
   M002: {
     title: 'Empty Bearer token',
@@ -33,8 +34,7 @@ export const MANIFEST_ERRORS = {
   },
   M101: {
     title: 'No model to route to',
-    template:
-      'This harness has no model to route to yet. Pick a default model here: {dashboardUrl}',
+    template: 'This key has no model to route to yet. Pick a default model here: {dashboardUrl}',
   },
   M102: {
     title: 'Provider subscription credentials unusable',
@@ -44,7 +44,7 @@ export const MANIFEST_ERRORS = {
   M200: {
     title: 'Usage limit exceeded',
     template:
-      'You hit your {metric} limit: {used} used, {threshold}/{period} allowed. Adjust it here: {dashboardUrl}',
+      'Limit reached: {threshold} per {period} for {target}. {used} used. Adjust it here: {dashboardUrl}',
   },
   M201: {
     title: 'Per-user rate limit exceeded',
@@ -70,7 +70,7 @@ export const MANIFEST_ERRORS = {
   M302: {
     title: 'Model not available',
     template:
-      'Model "{model}" is not available for this agent. Use GET /v1/models to list available model IDs, or make the provider available for this agent here: {dashboardUrl}',
+      'Model "{model}" is not available for this key. Use GET /v1/models to list available model IDs, or make the provider available for this key here: {dashboardUrl}',
   },
   M303: {
     title: 'Local provider unavailable on Manifest Cloud',

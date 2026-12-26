@@ -4,7 +4,7 @@ import { AgentKeyAuthGuard } from './agent-key-auth.guard';
 import { hashKey } from '../../common/utils/hash.util';
 
 // Edge-case coverage for AgentKeyAuthGuard that does not fit into the main
-// spec file (which is already at the per-file size cap from CLAUDE.md). The
+// spec file (which is already long). The
 // primary spec is `agent-key-auth.guard.spec.ts`. These tests document
 // behavior at the boundary of missing relations and DB failures during the
 // dev-loopback seed-tenant lookup.
@@ -244,10 +244,8 @@ describe('AgentKeyAuthGuard edge cases', () => {
 
       // devContext must remain unset so a subsequent successful call resolves
       // fresh. A poisoned cache would short-circuit future requests.
-      const devContext = (
-        guard as unknown as { devContext: { context: unknown; expiresAt: number } | null }
-      ).devContext;
-      expect(devContext).toBeNull();
+      const devKey = (guard as unknown as { devLoopback: { cached: unknown } }).devLoopback.cached;
+      expect(devKey).toBeNull();
     });
 
     it('falls back to findOne when seed-tenant getOne() resolves to null', async () => {
@@ -273,6 +271,7 @@ describe('AgentKeyAuthGuard edge cases', () => {
         agentId: 'first-agent',
         agentName: 'first-agent-name',
         userId: 'first-user',
+        tags: {},
       });
       expect(mockGetOne).toHaveBeenCalledTimes(1);
       expect(mockFindOne).toHaveBeenCalledTimes(1);

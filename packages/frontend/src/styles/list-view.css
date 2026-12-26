@@ -1,0 +1,114 @@
+/* ── Arranged list columns (Keys, Requests) ───── */
+.list-view-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-sm);
+  margin-bottom: var(--gap-md);
+}
+
+.list-view-th__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: -4px -6px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.list-view-th__trigger:hover,
+.list-view-th__trigger--open {
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+}
+
+.list-view-th__trigger:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+/* The trigger's hover background reaches past its text: keep the help icon clear of it. */
+.list-view-th__trigger + .info-tooltip {
+  margin-left: 10px;
+}
+
+/* The chevron shows on hover only, so a row of headings stays quiet. */
+.list-view-th__chevron {
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.list-view-th__trigger:hover .list-view-th__chevron,
+.list-view-th__trigger:focus-visible .list-view-th__chevron,
+.list-view-th__trigger--open .list-view-th__chevron {
+  opacity: 1;
+}
+
+.action-menu__dropdown.list-view-menu {
+  position: fixed;
+  right: auto;
+  z-index: 200;
+  font-weight: 400;
+}
+
+.list-view-menu .action-menu__item:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: transparent;
+}
+
+/* The "+" heading that brings a hidden column back. */
+.list-view-add {
+  width: 40px;
+  text-align: right;
+}
+
+.list-view-add__trigger {
+  padding: 6px;
+}
+
+.action-menu__dropdown.list-view-add__menu {
+  min-width: 200px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.list-view-add__search {
+  width: 100%;
+  height: 30px;
+  margin-bottom: 4px;
+  padding: 0 8px;
+  border: 1px solid hsl(var(--border));
+  border-radius: calc(var(--radius) - 2px);
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font: inherit;
+}
+
+.list-view-add__empty {
+  padding: 8px 12px;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-sm);
+}
+
+.list-view-tag-value {
+  color: hsl(var(--foreground));
+  text-decoration: none;
+}
+
+.list-view-tag-value:hover {
+  text-decoration: underline;
+}
+
+.list-view-empty {
+  padding: var(--gap-xl);
+  text-align: center;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-sm);
+}

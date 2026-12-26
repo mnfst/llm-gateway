@@ -240,6 +240,60 @@ describe('ModelDiscoveryService', () => {
       expect(provider.cached_models).toEqual(result);
     });
 
+    it('adds the subscription models modelparams.dev lists, minus blocklisted ids', async () => {
+      fetcher.fetch.mockResolvedValue([makeModel({ id: 'gpt-5.5' })]);
+      const listSubscriptionModels = jest
+        .fn()
+        .mockReturnValue([
+          { id: 'gpt-7-nova', contextWindow: 640000, inputModalities: ['text', 'image'] },
+          { id: 'gpt-5.2' },
+        ]);
+      const withCatalog = new ModelDiscoveryService(
+        providerRepo as never,
+        customProviderRepo as never,
+        fetcher as unknown as ProviderModelFetcherService,
+        mockPricingSync as never,
+        mockModelsDevSync as never,
+        mockModelRegistry as unknown as ProviderModelRegistryService,
+        mockCopilotTokenService as never,
+        null,
+        { listSubscriptionModels } as never,
+      );
+
+      const result = await withCatalog.discoverModels(makeProvider({ auth_type: 'subscription' }));
+      const ids = result.map((model) => model.id);
+
+      expect(listSubscriptionModels).toHaveBeenCalledWith('openai');
+      expect(ids).toContain('gpt-7-nova');
+      expect(ids).not.toContain('gpt-5.2');
+      expect(result.find((model) => model.id === 'gpt-7-nova')).toMatchObject({
+        contextWindow: 640000,
+        contextWindowSource: 'provider',
+        inputModalities: ['text', 'image'],
+      });
+    });
+
+    it('uses catalog subscription models in the curated fallback when discovery is empty', async () => {
+      fetcher.fetch.mockResolvedValue([]);
+      const withCatalog = new ModelDiscoveryService(
+        providerRepo as never,
+        customProviderRepo as never,
+        fetcher as unknown as ProviderModelFetcherService,
+        mockPricingSync as never,
+        mockModelsDevSync as never,
+        mockModelRegistry as unknown as ProviderModelRegistryService,
+        mockCopilotTokenService as never,
+        null,
+        { listSubscriptionModels: () => [{ id: 'k4' }] } as never,
+      );
+
+      const result = await withCatalog.discoverModels(
+        makeProvider({ provider: 'moonshot', auth_type: 'subscription' }),
+      );
+
+      expect(result.map((model) => model.id)).toContain('k4');
+    });
+
     it('should return [] when decrypt fails', async () => {
       mockDecrypt.mockImplementation(() => {
         throw new Error('bad key');

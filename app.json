@@ -1,6 +1,6 @@
 {
   "name": "Manifest",
-  "description": "Open-source AI model router for agents and apps. Connect your providers to one OpenAI-compatible endpoint.",
+  "description": "Open-source LLM gateway for AI agents and apps. Connect your providers to one OpenAI-compatible endpoint.",
   "repository": "https://github.com/mnfst/llm-gateway",
   "website": "https://manifest.build",
   "logo": "https://raw.githubusercontent.com/mnfst/llm-gateway/HEAD/.github/assets/logo-dark.svg",

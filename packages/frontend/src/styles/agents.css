@@ -117,14 +117,13 @@
 .agent-card__stat-value {
   font-size: var(--font-size-sm);
   font-weight: 500;
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   color: hsl(var(--foreground));
 }
 
 .agent-card__stat-label {
   font-size: var(--font-size-xs);
   color: hsl(var(--muted-foreground));
-  width: 55px;
   flex-shrink: 0;
 }
 
@@ -867,7 +866,7 @@
   filter: invert(1);
 }
 
-/* ── Harness table view (Workspace) ─────────────────── */
+/* ── Key table view (Workspace) ─────────────────── */
 .workspace-table__name {
   display: inline-flex;
   align-items: center;

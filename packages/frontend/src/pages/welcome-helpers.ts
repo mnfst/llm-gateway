@@ -1,4 +1,5 @@
 import type { AvailableModel } from '../services/api.js';
+import type { EnsureDefaultKeyResult } from '../services/api/agents.js';
 
 const MAX_FALLBACKS = 2;
 
@@ -26,21 +27,50 @@ export interface OnboardingMessageSummary {
   duration_ms?: number | null;
 }
 
-/** Agents are returned newest first, so resume the newest unfinished setup.
+/**
+ * The newest key whose setup is unfinished: agents are returned newest first.
  *
- * The backend returns `message_count` but not `has_successful_message`.
- * `has_successful_message` is kept in the interface for forward-compatibility
- * if the backend ever adds it. Until then, an agent with zero provider
- * attempts (`message_count === 0`) is the safe signal for "never activated". */
-export function findResumableAgent(
+ * Only a successful request activates a key. `message_count` covers the last
+ * 30 days and counts failed requests too (a failed test request is one), so it
+ * answers neither way: every key is asked `hasSuccessfulRequest`, all at once,
+ * unless the backend sends `has_successful_message`.
+ */
+export async function findResumableAgent(
   agents: OnboardingAgentSummary[],
-): OnboardingAgentSummary | null {
-  return (
-    agents.find((agent) => {
-      if (typeof agent.has_successful_message === 'boolean') return !agent.has_successful_message;
-      return !agent.message_count;
-    }) ?? null
+  hasSuccessfulRequest: (agentName: string) => Promise<boolean>,
+): Promise<OnboardingAgentSummary | null> {
+  const activated = await Promise.all(
+    agents.map((agent) =>
+      typeof agent.has_successful_message === 'boolean'
+        ? agent.has_successful_message
+        : hasSuccessfulRequest(agent.agent_name),
+    ),
   );
+  return agents.find((_, index) => !activated[index]) ?? null;
+}
+
+/** What the onboarding starts from: the key ensure-default just created, or a key to resume. */
+export interface OnboardingStart {
+  ensured: EnsureDefaultKeyResult;
+  /** The newest unfinished key, when ensure-default created none. */
+  candidate: OnboardingAgentSummary | null;
+}
+
+/**
+ * Gives a new account its default key, or finds the key to resume. Any failed
+ * call rejects, so the page shows an error with a retry instead of reading a
+ * server error as "this account has no key to set up".
+ */
+export async function loadOnboardingStart(deps: {
+  ensureDefaultKey: () => Promise<EnsureDefaultKeyResult>;
+  listAgents: () => Promise<{ agents?: OnboardingAgentSummary[] }>;
+  hasSuccessfulRequest: (agentName: string) => Promise<boolean>;
+}): Promise<OnboardingStart> {
+  const ensured = await deps.ensureDefaultKey();
+  if (ensured.agent) return { ensured, candidate: null };
+  const list = await deps.listAgents();
+  const candidate = await findResumableAgent(list.agents ?? [], deps.hasSuccessfulRequest);
+  return { ensured, candidate };
 }
 
 export function isSuccessfulAgentMessage(
@@ -78,4 +108,29 @@ export function proposeChain(
   return preferredModel
     ? [preferredModel, ...independent.slice(0, MAX_FALLBACKS)]
     : independent.slice(0, 1 + MAX_FALLBACKS);
+}
+
+/**
+ * The sentence a failed request's stored error carries. Provider errors are
+ * stored as the provider's JSON body ({ "error": { "message": … } }); the
+ * waiting indicator shows its message, and any other text as it is.
+ */
+export function plainRequestError(errorMessage: string | null | undefined): string | null {
+  if (!errorMessage) return null;
+  try {
+    const parsed: unknown = JSON.parse(errorMessage);
+    if (parsed && typeof parsed === 'object') {
+      const body = parsed as { error?: unknown; message?: unknown };
+      const inner = body.error;
+      if (inner && typeof inner === 'object') {
+        const message = (inner as { message?: unknown }).message;
+        if (typeof message === 'string' && message) return message;
+      }
+      if (typeof inner === 'string' && inner) return inner;
+      if (typeof body.message === 'string' && body.message) return body.message;
+    }
+  } catch {
+    // Not JSON: the stored text is already a sentence.
+  }
+  return errorMessage;
 }

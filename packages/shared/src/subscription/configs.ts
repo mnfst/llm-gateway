@@ -107,6 +107,7 @@ export const SUBSCRIPTION_PROVIDER_CONFIGS: Readonly<
     subscriptionAuthMode: 'device_code' as const,
     knownModels: Object.freeze([
       'MiniMax-M3.1-Flash',
+      'MiniMax-M4',
       'MiniMax-M3',
       'MiniMax-M2.7',
       'MiniMax-M2.7-highspeed',
@@ -120,7 +121,7 @@ export const SUBSCRIPTION_PROVIDER_CONFIGS: Readonly<
       // MiniMax-M3's 1M window (MSA); M2.x models keep their own lower
       // per-model contexts from the pricing cache — this is only the cap.
       maxContextWindow: 1000000,
-      modelContextWindows: Object.freeze({ 'MiniMax-M3.1-Flash': 1000000 }),
+      modelContextWindows: Object.freeze({ 'MiniMax-M3.1-Flash': 1000000, 'MiniMax-M4': 1000000 }),
       supportsPromptCaching: true,
       supportsBatching: false,
     }),
@@ -177,11 +178,20 @@ export const SUBSCRIPTION_PROVIDER_CONFIGS: Readonly<
     subscriptionKeyPlaceholder: 'Paste your Kimi Code API key',
     // Wire-format ids expected by https://api.kimi.com/coding — see
     // https://www.kimi.com/code/docs/en/kimi-code/models
-    knownModels: Object.freeze(['k3', 'k3-256k', 'kimi-for-coding', 'kimi-for-coding-highspeed']),
+    knownModels: Object.freeze([
+      'k3.1-pro',
+      'k3.1-pro-highspeed',
+      'k3',
+      'k3-256k',
+      'kimi-for-coding',
+      'kimi-for-coding-highspeed',
+    ]),
     knownModelsMatch: 'exact' as const,
     subscriptionCapabilities: Object.freeze({
       maxContextWindow: 262144,
       modelContextWindows: Object.freeze({
+        'k3.1-pro': 1048576,
+        'k3.1-pro-highspeed': 1048576,
         k3: 1048576,
         // Explicit entry: context-window resolution prefix-matches, so without
         // this k3-256k would inherit the 1M window of its k3 sibling.

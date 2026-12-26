@@ -1,12 +1,11 @@
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
-import { AgentKeyAuthGuard } from './agent-key-auth.guard';
+import { IsNull } from 'typeorm';
+import { AgentKeyAuthGuard, agentKeyCacheKey } from './agent-key-auth.guard';
 import { hashKey } from '../../common/utils/hash.util';
 
-function testCacheKey(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
-}
+const testCacheKey = agentKeyCacheKey;
 
 function makeContext(headers: Record<string, string | undefined>, ip = '203.0.113.1') {
   // The guard reads request.socket.remoteAddress for its loopback decision
@@ -39,13 +38,19 @@ describe('AgentKeyAuthGuard', () => {
   let mockCreateQueryBuilder: jest.Mock;
   let mockExecute: jest.Mock;
   let mockFindOne: jest.Mock;
-  let mockExistsBy: jest.Mock;
+  let mockGetRawOne: jest.Mock;
   let mockConfig: ConfigService;
 
   function buildMockRepo() {
     mockGetMany = jest.fn().mockResolvedValue([]);
+    // The cache-hit recheck: one query by primary key that reads the key's
+    // activity, current name and tags.
+    mockGetRawOne = jest.fn().mockResolvedValue({ agent_name: 'test-agent', tags: {} });
     const mockSelectQb = {
       select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      innerJoin: jest.fn().mockReturnThis(),
+      getRawOne: mockGetRawOne,
       leftJoin: jest.fn().mockReturnThis(),
       leftJoinAndSelect: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
@@ -74,11 +79,9 @@ describe('AgentKeyAuthGuard', () => {
       return alias ? mockSelectQb : mockUpdateQb;
     });
     mockFindOne = jest.fn().mockResolvedValue(null);
-    mockExistsBy = jest.fn().mockResolvedValue(true);
     return {
       createQueryBuilder: mockCreateQueryBuilder,
       findOne: mockFindOne,
-      existsBy: mockExistsBy,
     } as never;
   }
 
@@ -196,6 +199,115 @@ describe('AgentKeyAuthGuard', () => {
       agentId: 'agent-1',
       agentName: 'test-agent',
       userId: 'user-1',
+      tags: {},
+    });
+  });
+
+  describe('x-api-key header (Anthropic SDK default)', () => {
+    const keyRow = (token: string, agentName: string) => ({
+      id: `key-${agentName}`,
+      tenant_id: 'tenant-1',
+      agent_id: `agent-${agentName}`,
+      key_hash: hashKey(token),
+      expires_at: null,
+      agent: { name: agentName },
+      tenant: { owner_user_id: 'user-1' },
+    });
+
+    it('accepts the key from x-api-key when Authorization is absent', async () => {
+      const token = 'mnfst_x-api-key-valid';
+      mockGetMany.mockResolvedValue([keyRow(token, 'anthropic-sdk')]);
+
+      const { ctx, req } = makeContext({ 'x-api-key': token });
+
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(req.ingestionContext).toEqual({
+        tenantId: 'tenant-1',
+        agentId: 'agent-anthropic-sdk',
+        agentName: 'anthropic-sdk',
+        userId: 'user-1',
+        tags: {},
+      });
+    });
+
+    it('uses Authorization when both headers are set', async () => {
+      const token = 'mnfst_bearer-wins-key';
+      mockGetMany.mockResolvedValue([keyRow(token, 'bearer-agent')]);
+
+      const { ctx, req } = makeContext({
+        authorization: `Bearer ${token}`,
+        'x-api-key': 'mnfst_some-other-key',
+      });
+
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect((req.ingestionContext as { agentName: string }).agentName).toBe('bearer-agent');
+    });
+
+    it('does not fall back to x-api-key when Authorization holds a bad value', async () => {
+      const { ctx } = makeContext({
+        authorization: 'Bearer osk_old_key',
+        'x-api-key': 'mnfst_x-api-key-valid',
+      });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Invalid API key format');
+      expect(mockCreateQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('treats an empty x-api-key as a missing credential', async () => {
+      const { ctx } = makeContext({ 'x-api-key': '' });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Authorization header required');
+    });
+
+    it('ignores a repeated x-api-key header', async () => {
+      const { ctx } = makeContext({});
+      (ctx.switchToHttp().getRequest() as { headers: Record<string, unknown> }).headers[
+        'x-api-key'
+      ] = ['mnfst_x-api-key-valid', 'mnfst_x-api-key-valid'];
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Authorization header required');
+    });
+
+    it('rejects a non-mnfst x-api-key with the key format error', async () => {
+      const { ctx } = makeContext({ 'x-api-key': 'sk-ant-api03-not-a-manifest-key' });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Invalid API key format');
+      expect(mockCreateQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('rejects an unknown mnfst x-api-key like an unknown Bearer key', async () => {
+      mockGetMany.mockResolvedValue([]);
+      const { ctx } = makeContext({ 'x-api-key': 'mnfst_unknown-x-api-key' });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Invalid API key');
+    });
+  });
+
+  it('reads the key tags on a cache miss', async () => {
+    const token = 'mnfst_tagged-key';
+    mockGetMany.mockResolvedValue([
+      {
+        id: 'key-l',
+        tenant_id: 'tenant-1',
+        agent_id: 'agent-1',
+        key_hash: hashKey(token),
+        expires_at: null,
+        agent: {
+          name: 'test-agent',
+          tags: { team: 'growth' },
+        },
+        tenant: { owner_user_id: 'user-1' },
+      },
+    ]);
+
+    const { ctx, req } = makeContext({ authorization: `Bearer ${token}` });
+    await guard.canActivate(ctx);
+
+    const qb = mockCreateQueryBuilder.mock.results.find((r) => r.value.getMany)!.value;
+    expect(qb.select).toHaveBeenCalledWith(expect.arrayContaining(['a.tags']));
+    expect(qb.select).not.toHaveBeenCalledWith(expect.arrayContaining(['a.allowed_tags']));
+    expect(req.ingestionContext).toMatchObject({
+      tags: { team: 'growth' },
     });
   });
 
@@ -222,6 +334,7 @@ describe('AgentKeyAuthGuard', () => {
       agentId: 'agent-2',
       agentName: 'test-agent-2',
       userId: 'user-2',
+      tags: {},
     });
   });
 
@@ -268,11 +381,42 @@ describe('AgentKeyAuthGuard', () => {
     mockGetMany.mockClear();
     mockCreateQueryBuilder.mockClear();
 
-    const { ctx: ctx2 } = makeContext({ authorization: `Bearer ${token}` });
+    // The key was renamed and retagged since it was cached (C15).
+    mockGetRawOne.mockResolvedValueOnce({
+      agent_name: 'renamed-agent',
+      tags: { team: 'data' },
+    });
+    const { ctx: ctx2, req: req2 } = makeContext({ authorization: `Bearer ${token}` });
     await guard.canActivate(ctx2);
 
-    expect(mockCreateQueryBuilder).not.toHaveBeenCalled();
-    expect(mockExistsBy).toHaveBeenCalledWith({ id: 'key-4', is_active: true });
+    // One query by primary key, and no prefix lookup or hash verification.
+    expect(mockGetMany).not.toHaveBeenCalled();
+    expect(mockCreateQueryBuilder).toHaveBeenCalledTimes(1);
+    expect(mockGetRawOne).toHaveBeenCalledTimes(1);
+    const qb = mockCreateQueryBuilder.mock.results[0]!.value;
+    expect(qb.where).toHaveBeenCalledWith('k.id = :id', { id: 'key-4' });
+    expect(qb.andWhere).toHaveBeenCalledWith('k.is_active = true');
+    expect(qb.andWhere).toHaveBeenCalledWith('a.deleted_at IS NULL');
+    expect(req2.ingestionContext).toEqual({
+      tenantId: 'tenant-1',
+      agentId: 'agent-1',
+      agentName: 'renamed-agent',
+      userId: 'user-1',
+      tags: { team: 'data' },
+    });
+
+    // The cached entry is never mutated: a later hit reads the row again.
+    mockGetRawOne.mockResolvedValueOnce({
+      agent_name: 'test-agent',
+      tags: null,
+    });
+    const { ctx: ctx3, req: req3 } = makeContext({ authorization: `Bearer ${token}` });
+    await guard.canActivate(ctx3);
+    expect(req3.ingestionContext).toMatchObject({
+      agentName: 'test-agent',
+      tags: {},
+    });
+    expect(req2.ingestionContext).not.toBe(req3.ingestionContext);
   });
 
   it('rejects a cached key deactivated by another replica', async () => {
@@ -292,7 +436,7 @@ describe('AgentKeyAuthGuard', () => {
     const { ctx: first } = makeContext({ authorization: `Bearer ${token}` });
     await expect(guard.canActivate(first)).resolves.toBe(true);
 
-    mockExistsBy.mockResolvedValue(false);
+    mockGetRawOne.mockResolvedValue(undefined);
     const { ctx: afterRevocation } = makeContext({ authorization: `Bearer ${token}` });
     await expect(guard.canActivate(afterRevocation)).rejects.toThrow('Invalid API key');
 
@@ -317,13 +461,13 @@ describe('AgentKeyAuthGuard', () => {
     const { ctx: first } = makeContext({ authorization: `Bearer ${token}` });
     await expect(guard.canActivate(first)).resolves.toBe(true);
 
-    mockExistsBy.mockRejectedValueOnce(new Error('database unavailable'));
+    mockGetRawOne.mockRejectedValueOnce(new Error('database unavailable'));
     const { ctx: duringOutage } = makeContext({ authorization: `Bearer ${token}` });
     await expect(guard.canActivate(duringOutage)).rejects.toThrow(UnauthorizedException);
     await expect(guard.canActivate(duringOutage)).resolves.toBe(true);
 
     expect(mockGetMany).toHaveBeenCalledTimes(1);
-    expect(mockExistsBy).toHaveBeenCalledTimes(2);
+    expect(mockGetRawOne).toHaveBeenCalledTimes(2);
   });
 
   it('stops authenticating from cache once the key own expiry passes within the cache TTL', async () => {
@@ -431,9 +575,10 @@ describe('AgentKeyAuthGuard', () => {
         agentId: 'dev-agent',
         agentName: 'demo-agent',
         userId: 'dev-user',
+        tags: {},
       });
       expect(mockFindOne).toHaveBeenCalledWith({
-        where: { is_active: true },
+        where: { is_active: true, agent: { deleted_at: IsNull() } },
         relations: ['agent', 'tenant'],
       });
     });
@@ -454,6 +599,7 @@ describe('AgentKeyAuthGuard', () => {
         agentId: 'dev-agent',
         agentName: 'demo-agent',
         userId: 'dev-user',
+        tags: {},
       });
     });
 
@@ -504,6 +650,80 @@ describe('AgentKeyAuthGuard', () => {
       const { ctx: ctx2 } = makeContext({ authorization: 'Bearer dev-no-auth' }, '::1');
       await guard.canActivate(ctx2);
       expect(mockFindOne).not.toHaveBeenCalled();
+    });
+
+    it("carries the key's current name and tags from the next request on", async () => {
+      mockFindOne.mockResolvedValue({
+        id: 'dev-key',
+        tenant_id: 'dev-tenant',
+        agent_id: 'dev-agent',
+        agent: { name: 'demo-agent', tags: { team: 'old' } },
+        tenant: { owner_user_id: 'dev-user' },
+      });
+      const first = makeContext({ authorization: 'Bearer local-dev-key' }, '127.0.0.1');
+      await guard.canActivate(first.ctx);
+      expect(first.req['ingestionContext']).toMatchObject({ tags: { team: 'old' } });
+
+      mockGetRawOne.mockResolvedValueOnce({ agent_name: 'renamed', tags: { team: 'new' } });
+      const second = makeContext({ authorization: 'Bearer local-dev-key' }, '127.0.0.1');
+      await guard.canActivate(second.ctx);
+      expect(second.req['ingestionContext']).toEqual({
+        tenantId: 'dev-tenant',
+        agentId: 'dev-agent',
+        agentName: 'renamed',
+        userId: 'dev-user',
+        tags: { team: 'new' },
+      });
+      expect(mockFindOne).toHaveBeenCalledTimes(1);
+
+      mockGetRawOne.mockResolvedValueOnce({ agent_name: 'renamed', tags: null });
+      const third = makeContext({ authorization: 'Bearer local-dev-key' }, '127.0.0.1');
+      await guard.canActivate(third.ctx);
+      expect(third.req['ingestionContext']).toMatchObject({ tags: {} });
+    });
+
+    it('never picks a key of a deleted agent', async () => {
+      mockFindOne.mockResolvedValue({
+        id: 'k',
+        tenant_id: 'dev-tenant',
+        agent_id: 'dev-agent',
+        agent: { name: 'live', tags: {} },
+        tenant: { owner_user_id: 'dev-user' },
+      });
+      await guard.canActivate(makeContext({}, '127.0.0.1').ctx);
+      expect(mockFindOne).toHaveBeenCalledWith({
+        where: { is_active: true, agent: { deleted_at: IsNull() } },
+        relations: ['agent', 'tenant'],
+      });
+      const selectQb = mockCreateQueryBuilder('k') as { andWhere: jest.Mock };
+      expect(selectQb.andWhere).toHaveBeenCalledWith('a.deleted_at IS NULL');
+    });
+
+    it('resolves the key again when the cached one is gone', async () => {
+      mockFindOne
+        .mockResolvedValueOnce({
+          id: 'deleted-key',
+          tenant_id: 'dev-tenant',
+          agent_id: 'old-agent',
+          agent: { name: 'old', tags: {} },
+          tenant: { owner_user_id: 'dev-user' },
+        })
+        .mockResolvedValueOnce({
+          id: 'next-key',
+          tenant_id: 'dev-tenant',
+          agent_id: 'next-agent',
+          agent: { name: 'next', tags: { env: 'dev' } },
+          tenant: { owner_user_id: 'dev-user' },
+        });
+      await guard.canActivate(makeContext({}, '127.0.0.1').ctx);
+      mockGetRawOne.mockResolvedValueOnce(undefined);
+      const { ctx, req } = makeContext({}, '127.0.0.1');
+      await guard.canActivate(ctx);
+      expect(mockFindOne).toHaveBeenCalledTimes(2);
+      expect(req['ingestionContext']).toMatchObject({
+        agentId: 'next-agent',
+        tags: { env: 'dev' },
+      });
     });
   });
 
@@ -706,6 +926,15 @@ describe('AgentKeyAuthGuard', () => {
     const internalCache = (AgentKeyAuthGuard as any).cache as Map<string, unknown>;
     expect(internalCache.has(token)).toBe(false);
     expect(internalCache.has(testCacheKey(token))).toBe(true);
+  });
+
+  it('keys the caches with a salted HMAC, not a plain digest of the token', () => {
+    const token = 'mnfst_cache-key-derivation';
+
+    expect(agentKeyCacheKey(token)).toBe(agentKeyCacheKey(token));
+    expect(agentKeyCacheKey(token)).toMatch(/^[0-9a-f]{64}$/);
+    expect(agentKeyCacheKey(token)).not.toBe(createHash('sha256').update(token).digest('hex'));
+    expect(agentKeyCacheKey(token)).not.toBe(agentKeyCacheKey(`${token}x`));
   });
 
   it('caches entries for the configured 5 minute TTL', async () => {

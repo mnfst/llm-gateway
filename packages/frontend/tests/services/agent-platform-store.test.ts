@@ -13,6 +13,7 @@ import {
   agentPlatform,
   agentCategory,
   setAgentPlatform,
+  setAgentResolved,
   agentPlatformIcon,
 } from "../../src/services/agent-platform-store";
 
@@ -28,7 +29,14 @@ describe("agent-platform-store", () => {
     expect(agentCategory()).toBe("personal");
   });
 
+  it("shows no icon while the viewed key is not resolved yet", () => {
+    setAgentResolved(false);
+    setAgentPlatform("openclaw", "personal");
+    expect(agentPlatformIcon()).toBeUndefined();
+  });
+
   it("returns platform icon via platformIcon helper", () => {
+    setAgentResolved(true);
     setAgentPlatform("openclaw", "personal");
     expect(agentPlatformIcon()).toBe("/icons/openclaw.png");
   });
@@ -43,9 +51,10 @@ describe("agent-platform-store", () => {
     expect(agentPlatformIcon()).toBe("/icons/other.svg");
   });
 
-  it("returns undefined when platform is null", () => {
+  it("returns the generic key icon for a resolved key without a tool", () => {
+    setAgentResolved(true);
     setAgentPlatform(null, null);
-    expect(agentPlatformIcon()).toBeUndefined();
+    expect(agentPlatformIcon()).toBe("/icons/key.svg");
   });
 
   it("preserves category when not provided", () => {

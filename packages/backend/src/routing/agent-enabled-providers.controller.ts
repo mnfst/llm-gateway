@@ -18,7 +18,10 @@ import { TierAssignment } from '../entities/tier-assignment.entity';
 import { SpecificityAssignment } from '../entities/specificity-assignment.entity';
 import { HeaderTier } from '../entities/header-tier.entity';
 import { ProviderService } from './routing-core/provider.service';
-import type { ModelRoute } from 'manifest-shared';
+import {
+  findRoutesBrokenByDisabling,
+  loadAgentConnections,
+} from './routing-core/connection-disable-impact';
 
 @Controller('api/v1/agents/:agentName/enabled-providers')
 export class AgentEnabledProvidersController {
@@ -80,79 +83,22 @@ export class AgentEnabledProvidersController {
     // inconsistent ownership contract across the three handlers.
     if (!provider) throw new HttpException('Provider not found', HttpStatus.NOT_FOUND);
 
-    return { affected_tiers: await this.findAffectedRoutes(agent.id, provider) };
+    return { affected_tiers: await this.findAffectedRoutes(agent, provider) };
   }
 
-  private async findAffectedRoutes(agentId: string, provider: TenantProvider) {
-    const providerModels = new Set(
-      (Array.isArray(provider.cached_models) ? provider.cached_models : []).map((m) => m.id),
-    );
-    const providerName = provider.provider.toLowerCase();
-    const providerAuthType = provider.auth_type;
-    const providerLabel = provider.label?.toLowerCase();
-    const routeBelongsToDisabledProvider = (route: ModelRoute | null): boolean => {
-      if (!route) return false;
-      if (route.provider) {
-        if (route.provider.toLowerCase() !== providerName) return false;
-        if (route.authType && route.authType !== providerAuthType) return false;
-        if (route.keyLabel && providerLabel && route.keyLabel.toLowerCase() !== providerLabel) {
-          return false;
-        }
-        if (!route.keyLabel && provider.priority !== 0 && providerLabel !== 'default') {
-          return false;
-        }
-        return true;
-      }
-      return providerModels.has(route.model);
-    };
-
-    const tiers = await this.tierRepo.find({ where: { agent_id: agentId } });
-    const affected: Array<{ tier: string; model: string; position: string }> = [];
-
-    for (const tier of tiers) {
-      if (routeBelongsToDisabledProvider(tier.override_route)) {
-        affected.push({ tier: tier.tier, model: tier.override_route!.model, position: 'primary' });
-      }
-      for (const [i, fb] of (tier.fallback_routes ?? []).entries()) {
-        if (routeBelongsToDisabledProvider(fb)) {
-          affected.push({ tier: tier.tier, model: fb.model, position: `fallback ${i + 1}` });
-        }
-      }
-    }
-
-    const specificityRows = await this.specificityRepo.find({ where: { agent_id: agentId } });
-    for (const assignment of specificityRows) {
-      if (routeBelongsToDisabledProvider(assignment.override_route)) {
-        affected.push({
-          tier: assignment.category,
-          model: assignment.override_route!.model,
-          position: 'primary',
-        });
-      }
-      for (const [i, fb] of (assignment.fallback_routes ?? []).entries()) {
-        if (routeBelongsToDisabledProvider(fb)) {
-          affected.push({
-            tier: assignment.category,
-            model: fb.model,
-            position: `fallback ${i + 1}`,
-          });
-        }
-      }
-    }
-
-    const headerTiers = await this.headerTierRepo.find({ where: { agent_id: agentId } });
-    for (const tier of headerTiers) {
-      if (routeBelongsToDisabledProvider(tier.override_route)) {
-        affected.push({ tier: tier.name, model: tier.override_route!.model, position: 'primary' });
-      }
-      for (const [i, fb] of (tier.fallback_routes ?? []).entries()) {
-        if (routeBelongsToDisabledProvider(fb)) {
-          affected.push({ tier: tier.name, model: fb.model, position: `fallback ${i + 1}` });
-        }
-      }
-    }
-
-    return affected;
+  private async findAffectedRoutes(agent: Agent, provider: TenantProvider) {
+    const [connections, tiers, specificity, headerTiers] = await Promise.all([
+      loadAgentConnections(
+        this.tenantProviderRepo,
+        this.enabledProviderRepo,
+        agent.id,
+        agent.tenant_id,
+      ),
+      this.tierRepo.find({ where: { agent_id: agent.id } }),
+      this.specificityRepo.find({ where: { agent_id: agent.id } }),
+      this.headerTierRepo.find({ where: { agent_id: agent.id } }),
+    ]);
+    return findRoutesBrokenByDisabling(provider, connections, { tiers, specificity, headerTiers });
   }
 
   @Put(':tenantProviderId')
@@ -194,10 +140,10 @@ export class AgentEnabledProvidersController {
       where: { id: tenantProviderId, tenant_id: agent.tenant_id },
     });
     if (provider) {
-      const affected = await this.findAffectedRoutes(agent.id, provider);
+      const affected = await this.findAffectedRoutes(agent, provider);
       if (affected.length > 0) {
         throw new ConflictException(
-          "Can't disable provider while its models are assigned to this harness's routing. Update routing first.",
+          "Can't disable provider while its models are assigned to this key's routing. Update routing first.",
         );
       }
     }

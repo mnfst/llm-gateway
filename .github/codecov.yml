@@ -1,0 +1,35 @@
+codecov:
+  branch: main
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 1%
+    patch:
+      default:
+        target: auto
+        threshold: 5%
+flags:
+  backend:
+    # Keeps the last report when a pull request skips this suite.
+    carryforward: true
+    paths:
+      - packages/backend/src/
+  frontend:
+    # Keeps the last report when a pull request skips this suite.
+    carryforward: true
+    paths:
+      - packages/frontend/src/
+  shared:
+    # Keeps the last report when a pull request skips this suite.
+    carryforward: true
+    paths:
+      - packages/shared/src/
+bundle_analysis:
+  warning_threshold: "5%"
+  status: "informational"
+comment:
+  layout: "reach,diff,flags"
+  require_bundle_changes: true
+  bundle_change_threshold: "1Kb"

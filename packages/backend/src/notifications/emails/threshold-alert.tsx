@@ -1,4 +1,5 @@
 import { getEmailAssetUrl } from '../../common/utils/dashboard-url';
+import { alertTargetName, type LimitTarget } from '../limit-target';
 import * as React from 'react';
 import {
   Html,
@@ -15,13 +16,15 @@ import {
 } from '@react-email/components';
 
 export interface ThresholdAlertProps {
-  agentName: string;
+  /** The key or the tag pair the rule targets. */
+  target: LimitTarget;
   metricType: 'tokens' | 'cost';
   threshold: number;
   actualValue: number;
   period: string;
   timestamp: string;
-  agentUrl: string;
+  /** The key's page or the tag page. */
+  targetUrl: string;
   logoUrl?: string;
   alertType?: 'soft' | 'hard';
   periodResetDate?: string;
@@ -49,19 +52,27 @@ function formatValue(value: number, metric: string): string {
 
 export function ThresholdAlertEmail(props: ThresholdAlertProps) {
   const {
-    agentName,
+    target,
     metricType,
     threshold,
     actualValue,
     period,
     timestamp,
-    agentUrl,
+    targetUrl,
     logoUrl = getEmailAssetUrl('manifest-logo.png'),
     alertType = 'hard',
     periodResetDate,
   } = props;
 
   const isSoft = alertType === 'soft';
+  const isTag = target.type === 'tag';
+  const targetName = alertTargetName(target);
+  // "Your key demo-agent" or "The tag project: website".
+  const subject = (
+    <>
+      {isTag ? 'The tag' : 'Your key'} <strong>{targetName}</strong>
+    </>
+  );
   const accentColor = isSoft ? '#ea580c' : '#dc2626';
   const accentBg = isSoft ? '#fff7ed' : '#fef2f2';
   const accentBorder = isSoft ? '#fed7aa' : '#fecaca';
@@ -71,8 +82,8 @@ export function ThresholdAlertEmail(props: ThresholdAlertProps) {
       <Head />
       <Preview>
         {isSoft
-          ? `${agentName} exceeded ${metricType} threshold (${formatValue(actualValue, metricType)})`
-          : `${agentName} has been blocked — ${metricType} limit reached (${formatValue(actualValue, metricType)} / ${formatValue(threshold, metricType)})`}
+          ? `${targetName} exceeded ${metricType} threshold (${formatValue(actualValue, metricType)})`
+          : `${targetName} has been blocked: ${metricType} limit reached (${formatValue(actualValue, metricType)} / ${formatValue(threshold, metricType)})`}
       </Preview>
       <Body style={body}>
         <Container style={container}>
@@ -86,28 +97,29 @@ export function ThresholdAlertEmail(props: ThresholdAlertProps) {
             {/* Alert badge */}
             <Section style={alertBadgeContainer}>
               <Text style={{ ...alertBadge, color: accentColor, backgroundColor: accentBg }}>
-                {isSoft ? 'Warning' : 'Agent blocked'}
+                {isSoft ? 'Warning' : isTag ? 'Tag blocked' : 'Key blocked'}
               </Text>
             </Section>
 
             <Text style={heading}>
               {isSoft
-                ? `${agentName} exceeded the ${metricType} limit`
-                : `${agentName} has been blocked`}
+                ? `${targetName} exceeded the ${metricType} limit`
+                : `${targetName} has been blocked`}
             </Text>
             <Text style={paragraph}>
               {isSoft ? (
                 <>
-                  Your agent <strong>{agentName}</strong> has exceeded the{' '}
-                  <strong>{metricType}</strong> threshold for the current <strong>{period}</strong>{' '}
-                  period.
+                  {subject} has exceeded the <strong>{metricType}</strong> threshold for the current{' '}
+                  <strong>{period}</strong> period.
                 </>
               ) : (
                 <>
-                  Your agent <strong>{agentName}</strong> has reached the{' '}
-                  <strong>{metricType}</strong> limit of{' '}
+                  {subject} has reached the <strong>{metricType}</strong> limit of{' '}
                   <strong>{formatValue(threshold, metricType)}</strong> per{' '}
-                  <strong>{period}</strong>. New requests are blocked to protect your budget.
+                  <strong>{period}</strong>.{' '}
+                  {isTag
+                    ? 'New requests that carry this tag are blocked to protect your budget.'
+                    : 'New requests are blocked to protect your budget.'}
                 </>
               )}
             </Text>
@@ -150,8 +162,8 @@ export function ThresholdAlertEmail(props: ThresholdAlertProps) {
 
             {/* CTA Button */}
             <Section style={ctaContainer}>
-              <Button style={ctaButton} href={agentUrl}>
-                View Agent Dashboard →
+              <Button style={ctaButton} href={targetUrl}>
+                {isTag ? 'View Tag Dashboard →' : 'View Key Dashboard →'}
               </Button>
             </Section>
           </Section>

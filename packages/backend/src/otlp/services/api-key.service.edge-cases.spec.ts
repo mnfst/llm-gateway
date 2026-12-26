@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 import { ApiKeyGeneratorService } from './api-key.service';
 import { Tenant } from '../../entities/tenant.entity';
 import { Agent } from '../../entities/agent.entity';
@@ -28,11 +29,13 @@ jest.mock('../../common/utils/crypto.util', () => {
 
 import { v4 as uuidv4 } from 'uuid';
 import { randomBytes } from 'crypto';
+import { TenantTagsService } from '../../tags/tenant-tags.service';
 
 const mockedUuidv4 = uuidv4 as jest.Mock;
 const mockedRandomBytes = randomBytes as jest.Mock;
 
 describe('ApiKeyGeneratorService — edge cases', () => {
+  const mockTenantTagsUpsert = jest.fn().mockResolvedValue(undefined);
   let service: ApiKeyGeneratorService;
   let mockTenantFindOne: jest.Mock;
   let mockTenantInsert: jest.Mock;
@@ -44,6 +47,7 @@ describe('ApiKeyGeneratorService — edge cases', () => {
   let mockAgentGetOne: jest.Mock;
   let mockAgentQb: Record<string, jest.Mock>;
   let mockClearCache: jest.Mock;
+  let mockTransaction: jest.Mock;
 
   beforeEach(async () => {
     mockTenantFindOne = jest.fn();
@@ -69,32 +73,49 @@ describe('ApiKeyGeneratorService — edge cases', () => {
       getOne: mockAgentGetOne,
     };
 
+    const tenantRepo = { findOne: mockTenantFindOne, insert: mockTenantInsert };
+    const agentRepo = {
+      insert: mockAgentInsert,
+      createQueryBuilder: jest.fn().mockReturnValue(mockAgentQb),
+    };
+    const keyRepo = {
+      insert: mockKeyInsert,
+      delete: mockKeyDelete,
+      createQueryBuilder: jest.fn().mockReturnValue(mockKeyQb),
+    };
+    const repos = new Map<unknown, unknown>([
+      [Tenant, tenantRepo],
+      [Agent, agentRepo],
+      [AgentApiKey, keyRepo],
+    ]);
+    mockTransaction = jest.fn(async (work: (manager: unknown) => unknown) =>
+      work({ getRepository: (entity: unknown) => repos.get(entity) }),
+    );
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ApiKeyGeneratorService,
         {
           provide: getRepositoryToken(Tenant),
-          useValue: { findOne: mockTenantFindOne, insert: mockTenantInsert },
+          useValue: tenantRepo,
         },
         {
           provide: getRepositoryToken(Agent),
-          useValue: {
-            insert: mockAgentInsert,
-            createQueryBuilder: jest.fn().mockReturnValue(mockAgentQb),
-          },
+          useValue: agentRepo,
         },
         {
           provide: getRepositoryToken(AgentApiKey),
-          useValue: {
-            insert: mockKeyInsert,
-            delete: mockKeyDelete,
-            createQueryBuilder: jest.fn().mockReturnValue(mockKeyQb),
-          },
+          useValue: keyRepo,
+        },
+        {
+          provide: TenantTagsService,
+          useValue: { upsert: mockTenantTagsUpsert },
         },
         {
           provide: AgentKeyAuthGuard,
           useValue: { clearCache: mockClearCache },
         },
+        { provide: DataSource, useValue: { transaction: mockTransaction } },
       ],
     }).compile();
 

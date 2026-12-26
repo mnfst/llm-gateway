@@ -7,7 +7,7 @@
 # the size of the index being rebuilt.
 #
 # Not lock-free in practice for latency: each build reads the whole table, and
-# on the 8 GB Railway prod instance that I/O alone pushed the proxy's request
+# on the 8 GB prod instance that I/O alone pushed the proxy's request
 # INSERT from ~1 ms to 150-400 ms, even with no parallel workers (2026-10-09).
 # The guard below cancels the build when that happens.
 #

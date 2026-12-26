@@ -1,0 +1,67 @@
+/* "By tag": the chart's tag grouping, a dropdown dressed as a group-by button
+   (.chart-card__filter-btn) so it sits in that row. */
+.tag-group-select .custom-select__trigger {
+  height: 32px;
+  max-width: 180px;
+  padding: 0 8px 0 10px;
+  border-radius: 8px;
+  color: hsl(var(--muted-foreground));
+  font-family: var(--font-body);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+}
+
+.tag-group-select .custom-select__value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag-group-select--active .custom-select__trigger,
+.tag-group-select--active .custom-select__trigger:hover {
+  border-color: hsl(var(--foreground));
+  background: hsl(var(--foreground));
+  color: hsl(var(--background));
+}
+
+.tag-group-select--active .custom-select__chevron {
+  color: inherit;
+}
+
+/* Many names: the list scrolls instead of running down the page. Opens to the
+   left, since the control sits at the right end of the chart header. */
+.tag-group-select .custom-select__dropdown {
+  left: auto;
+  right: 0;
+  min-width: 180px;
+  max-width: min(280px, calc(100vw - 32px));
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tag-group-select .custom-select__option-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Phones: the group-by buttons wrap into a grid of equal cells; this one
+   takes a cell like them and its list opens under it, full width. */
+@media (max-width: 768px) {
+  .chart-card__filters > .tag-group-select {
+    flex: 1 1 140px;
+  }
+
+  .tag-group-select .custom-select,
+  .tag-group-select .custom-select__trigger {
+    width: 100%;
+    max-width: none;
+  }
+
+  .tag-group-select .custom-select__dropdown {
+    left: 0;
+    right: 0;
+    max-width: none;
+  }
+}

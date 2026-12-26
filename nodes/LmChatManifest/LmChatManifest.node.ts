@@ -75,7 +75,7 @@ export class LmChatManifest implements INodeType {
 					loadOptionsMethod: 'getModels',
 				},
 				description:
-					'The model that answers the request. Use "auto" to let Manifest route each request to the cheapest capable model. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+					'The model that answers the request. Use "auto" to let Manifest route each request with your routing rules. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
 			},
 			{
 				displayName: 'Options',

@@ -17,6 +17,22 @@ interface Props {
   errorMessage?: string;
   disabled?: boolean;
   freeFormHint?: string;
+  /** Accessible name of the input when no visible <label for> points at it. */
+  ariaLabel?: string;
+  /**
+   * Rewrites what the user types before it reaches `onInput`, and shows the
+   * result in the field at once (the tag editor lowercases names this way).
+   */
+  normalize?: (v: string) => string;
+  /**
+   * Offer the typed text as a "custom entry" row when no suggestion matches.
+   * Defaults to true. Off, the menu closes once nothing is left to pick (no
+   * match, or only the exact text already typed), so it never covers the
+   * dialog's buttons for a value the user already typed.
+   */
+  freeForm?: boolean;
+  /** Called when the input loses focus, after the menu closes. */
+  onBlur?: () => void;
 }
 
 const HeaderComboBox: Component<Props> = (props) => {
@@ -31,9 +47,20 @@ const HeaderComboBox: Component<Props> = (props) => {
     );
   };
 
+  // With freeForm off, a menu that only repeats the typed text offers nothing.
+  const onlyEcho = () => {
+    if (props.freeForm !== false) return false;
+    const items = filtered();
+    const typed = props.value.trim().toLowerCase();
+    return items.length === 1 && items[0]!.value.toLowerCase() === typed;
+  };
+
   const showFreeForm = () =>
+    props.freeForm !== false &&
     props.value.trim() !== '' &&
     !props.suggestions.some((s) => s.value.toLowerCase() === props.value.trim().toLowerCase());
+
+  const menuVisible = () => open() && !onlyEcho() && (filtered().length > 0 || showFreeForm());
 
   const select = (val: string): void => {
     props.onInput(val);
@@ -54,6 +81,9 @@ const HeaderComboBox: Component<Props> = (props) => {
       const pick = items[hoverIdx()];
       if (pick) select(pick.value);
     } else if (e.key === 'Escape') {
+      // Escape closes a visible menu only, not the dialog around the field;
+      // with no menu on screen it reaches the dialog.
+      if (menuVisible()) e.stopPropagation();
       setOpen(false);
     }
   };
@@ -69,16 +99,31 @@ const HeaderComboBox: Component<Props> = (props) => {
         disabled={props.disabled}
         autocomplete="off"
         spellcheck={false}
+        aria-label={props.ariaLabel}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 120)}
+        onBlur={() => {
+          setTimeout(() => setOpen(false), 120);
+          props.onBlur?.();
+        }}
         onInput={(e) => {
-          props.onInput(e.currentTarget.value);
+          const input = e.currentTarget;
+          let next = input.value;
+          if (props.normalize) {
+            const normalized = props.normalize(next);
+            if (normalized !== next) {
+              const caret = input.selectionStart;
+              input.value = normalized;
+              input.setSelectionRange(caret, caret);
+              next = normalized;
+            }
+          }
+          props.onInput(next);
           setOpen(true);
           setHoverIdx(-1);
         }}
         onKeyDown={onKeyDown}
       />
-      <Show when={open() && (filtered().length > 0 || showFreeForm())}>
+      <Show when={menuVisible()}>
         <ul class="header-combo__menu" role="listbox">
           <For each={filtered()}>
             {(item, idx) => (

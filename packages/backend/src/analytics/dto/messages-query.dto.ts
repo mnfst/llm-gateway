@@ -17,7 +17,9 @@ import {
   type ErrorClass,
   type MessageTier,
   type SpecificityCategory,
+  type TagFilters,
 } from 'manifest-shared';
+import { IsTagFilters } from '../../common/validators/tags.validator';
 
 // `success` / `failed` are the canonical filter values; `ok` and the specific
 // legacy error values (`error` / `rate_limited` / `fallback_error`) plus `errors`
@@ -52,6 +54,14 @@ export class MessagesQueryDto {
   @IsOptional()
   @IsString()
   range?: string;
+
+  /**
+   * `tag.<name>=<value>` parameters, gathered by the query parser (C14).
+   * Requests must carry every pair (C9).
+   */
+  @IsOptional()
+  @IsTagFilters()
+  tag_filters?: TagFilters;
 
   @IsOptional()
   @IsString()

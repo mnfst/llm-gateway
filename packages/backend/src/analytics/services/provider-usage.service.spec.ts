@@ -1,4 +1,5 @@
 import { ProviderUsageService } from './provider-usage.service';
+import { sqlDateBucket } from '../../common/utils/postgres-sql';
 
 /**
  * Build a chainable QueryBuilder mock whose terminal `getRawMany` resolves to
@@ -67,12 +68,10 @@ describe('ProviderUsageService', () => {
     await service.getUsage('tenant-1');
 
     const joined = (qb.sql as string[]).join(' | ');
-    // Both the SELECT and GROUP BY use AT TIME ZONE 'UTC' twice (read-as-UTC,
-    // truncate, convert-back) — never a bare date_trunc.
-    expect(joined).toContain(
-      "date_trunc('day', at.timestamp AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'",
-    );
-    expect(joined).toContain('to_char(');
+    // The stored local timestamp is read in the process timezone and
+    // converted to a UTC day, like the rollup (LEAD-D24).
+    expect(joined).toContain(sqlDateBucket('at.timestamp'));
+    expect(joined).toContain(`AT TIME ZONE 'UTC')::date`);
     expect(qb.sql as string[]).toContain('at.provider');
     expect(qb.sql as string[]).toContain('at.auth_type');
     expect(qb.sql as string[]).toContain('day');

@@ -6,28 +6,54 @@ let mockAgentName = 'test-agent';
 let mockSearchParams: Record<string, string | undefined> = {};
 let mockSearchAgentAccessor: (() => string | undefined) | null = null;
 let mockSearchModelAccessor: (() => string | undefined) | null = null;
+// Read by the other search getters, so bumping it re-runs the page's URL effects.
+let mockSearchTick: (() => number) | null = null;
 const mockSetSearchParams = vi.fn();
 const mockNavigate = vi.fn();
 const pingBox = vi.hoisted(() => ({ read: (): number => 0, set: (_value: number) => {} }));
+// Read by useParams, so bumping it switches keys in place like the router does.
+let mockAgentTick: (() => number) | null = null;
 vi.mock('@solidjs/router', () => ({
-  useParams: () => ({ agentName: mockAgentName }),
+  useParams: () => ({
+    get agentName() {
+      mockAgentTick?.();
+      return mockAgentName;
+    },
+  }),
   useSearchParams: () => [
     {
       get agent() {
         return mockSearchAgentAccessor ? mockSearchAgentAccessor() : mockSearchParams.agent;
       },
       get status() {
+        mockSearchTick?.();
         return mockSearchParams.status;
+      },
+      get trigger() {
+        return mockSearchParams.trigger;
+      },
+      get provider() {
+        return mockSearchParams.provider;
+      },
+      get connections() {
+        return mockSearchParams.connections;
       },
       get request() {
         return mockSearchParams.request;
       },
       get range() {
+        mockSearchTick?.();
         return mockSearchParams.range;
       },
       get model() {
         return mockSearchModelAccessor ? mockSearchModelAccessor() : mockSearchParams.model;
       },
+      // The tag and platform filters (tag.<name>=<value>, platform=<id>) the URL carries.
+      ...Object.fromEntries(
+        Object.entries(mockSearchParams).filter(
+          ([key]) => key.startsWith('tag.') || key === 'platform',
+        ),
+      ),
     },
     mockSetSearchParams,
   ],
@@ -54,7 +80,10 @@ const mockGetMessageDetails = vi.fn();
 const mockGetRoutingStatus = vi.fn();
 const mockSetMessageFeedback = vi.fn();
 const mockClearMessageFeedback = vi.fn();
+const mockGetTags = vi.fn();
 vi.mock('../../src/services/api.js', () => ({
+  // An unset mock answers no tag, like a workspace that never tagged a key.
+  getTags: (...args: unknown[]) => mockGetTags(...args) ?? Promise.resolve([]),
   getMessages: (...args: unknown[]) => mockGetMessages(...args),
   getMessageCount: (...args: unknown[]) => mockGetMessageCount(...args),
   getMessageFilterOptions: (...args: unknown[]) => mockGetMessageFilterOptions(...args),
@@ -133,6 +162,15 @@ vi.mock('../../src/services/api/providers.js', () => ({
   getProviders: (...args: unknown[]) => mockGetProviderConnections(...args),
 }));
 
+// The saved columns of the log. Null: the account kept the default ones.
+const mockGetListView = vi.fn();
+const mockChangeListView = vi.fn().mockResolvedValue(undefined);
+vi.mock('../../src/services/api/list-views.js', () => ({
+  // An unset mock answers null, like an account that kept the default columns.
+  getListView: (...args: unknown[]) => mockGetListView(...args) ?? Promise.resolve(null),
+  changeListView: (...args: unknown[]) => mockChangeListView(...args),
+}));
+
 vi.mock('../../src/components/MultiSelect.jsx', () => ({
   default: (props: any) => (
     <select
@@ -186,22 +224,6 @@ vi.mock('../../src/services/setup-status.js', () => ({
   checkIsSelfHosted: () => mockCheckIsSelfHosted(),
 }));
 
-vi.mock('../../src/components/SetupModal.jsx', () => ({
-  default: (props: any) => (
-    <div
-      data-testid="setup-modal"
-      data-open={props.open ? 'true' : 'false'}
-      data-agent={props.agentName ?? ''}
-      data-platform={props.agentPlatform ?? ''}
-      data-category={props.agentCategory ?? ''}
-    >
-      <button data-testid="setup-close" onClick={() => props.onClose?.()}>
-        Close
-      </button>
-    </div>
-  ),
-}));
-
 vi.mock('../../src/components/FeedbackModal.jsx', () => ({
   default: (props: any) => (
     <div data-testid="feedback-modal" data-open={props.open ? 'true' : 'false'}>
@@ -220,8 +242,15 @@ vi.mock('../../src/components/InfoTooltip.jsx', () => ({
 }));
 
 vi.mock('../../src/components/RequestDrawer.jsx', () => ({
-  default: (props: { messageId: string | null }) => (
-    <div data-testid="request-drawer" data-message-id={props.messageId ?? ''} />
+  default: (props: {
+    messageId: string | null;
+    onClose: () => void;
+    onOpenMessage: (id: string) => void;
+  }) => (
+    <div class="drawer" data-testid="request-drawer" data-message-id={props.messageId ?? ''}>
+      <button data-testid="drawer-close" onClick={() => props.onClose()} />
+      <button data-testid="drawer-open-sibling" onClick={() => props.onOpenMessage('sibling-1')} />
+    </div>
   ),
 }));
 
@@ -247,7 +276,7 @@ vi.mock('../../src/components/Pagination.jsx', () => ({
   default: (props: any) => {
     const total = props.totalItems();
     return total > props.pageSize ? (
-      <div data-testid="pagination">
+      <div data-testid="pagination" data-loading={String(props.isLoading())}>
         <button
           data-testid="pagination-prev"
           onClick={props.onPrevious}
@@ -267,6 +296,7 @@ vi.mock('../../src/components/Pagination.jsx', () => ({
   },
 }));
 
+import { ApiError } from '../../src/services/api/core';
 import MessageLog from '../../src/pages/MessageLog';
 
 const messagesData = {
@@ -321,11 +351,14 @@ const connectionMultiselect = (container: HTMLElement) =>
 describe('MessageLog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetListView.mockReset();
+    mockGetTags.mockReset();
     localStorage.clear();
     mockAgentName = 'test-agent';
     mockSearchParams = {};
     mockSearchAgentAccessor = null;
     mockSearchModelAccessor = null;
+    mockSearchTick = null;
     mockGetAgents.mockResolvedValue({
       agents: [{ agent_name: 'agent-alpha' }, { agent_name: 'agent-beta' }],
     });
@@ -340,10 +373,30 @@ describe('MessageLog', () => {
     resetPlanStore({ enabled: false, plan: 'free' });
   });
 
-  it('renders Requests heading', () => {
+  it("leaves the heading to the key's Requests tab when scoped to a key", () => {
     mockGetMessages.mockResolvedValue(messagesData);
     render(() => <MessageLog />);
-    expect(screen.getByText('Requests')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Requests' })).toBeNull();
+    expect(screen.getByText(/Full log of requests from your app/)).toBeDefined();
+  });
+
+  it("shows the Tags column but no Key column on a key's Requests tab", async () => {
+    mockGetMessages.mockResolvedValue(messagesData);
+    const { container } = render(() => <MessageLog />);
+    const headers = () =>
+      Array.from(container.querySelectorAll('th')).map((th) => th.textContent?.trim());
+    // The loading skeleton has its own header row; wait for the real table.
+    await vi.waitFor(() => expect(headers()).toContain('Tags'));
+    expect(headers()).not.toContain('Key');
+  });
+
+  it('shows the Requests heading on the global log', () => {
+    const previous = mockAgentName;
+    mockAgentName = '';
+    mockGetMessages.mockResolvedValue(messagesData);
+    render(() => <MessageLog />);
+    expect(screen.getByRole('heading', { name: 'Requests' })).toBeDefined();
+    mockAgentName = previous;
   });
 
   it('renders breadcrumb subtitle', () => {
@@ -622,10 +675,12 @@ describe('MessageLog', () => {
     });
     mockGetMessages.mockResolvedValue(messagesData);
     const { container } = render(() => <MessageLog />);
+    // The option must exist before the change, or the select keeps no value.
     await vi.waitFor(() => {
       expect(
-        container.querySelector('[data-testid="multiselect"][aria-label="Model filter"]'),
-      ).toBeTruthy();
+        container.querySelector('[data-testid="multiselect"][aria-label="Model filter"]')
+          ?.textContent,
+      ).toContain('gpt-4o');
     });
 
     const filter = container.querySelector(
@@ -1033,25 +1088,6 @@ describe('MessageLog', () => {
     });
   });
 
-  it('closes setup modal via onClose callback', async () => {
-    // To trigger setup modal, we need a new agent without setup completed
-    localStorage.removeItem('setup_completed_test-agent');
-    mockGetMessages.mockResolvedValue({
-      items: [],
-      next_cursor: null,
-      total_count: 0,
-      providers: [],
-    });
-    const { container } = render(() => <MessageLog />);
-    // The setup-close button in our mock will call onClose
-    const closeBtn = container.querySelector('[data-testid="setup-close"]');
-    if (closeBtn) {
-      fireEvent.click(closeBtn);
-    }
-    // Verify mock was rendered
-    expect(container.querySelector('[data-testid="setup-modal"]')).not.toBeNull();
-  });
-
   it('shows Connect provider button when setupCompleted but no providers', async () => {
     localStorage.setItem('setup_completed_test-agent', '1');
     mockGetMessages.mockResolvedValue({
@@ -1084,7 +1120,7 @@ describe('MessageLog', () => {
     });
     const btn = container.querySelector('.empty-state button.btn--primary') as HTMLButtonElement;
     fireEvent.click(btn);
-    expect(mockNavigate).toHaveBeenCalledWith('/harnesses/test-agent/routing', {
+    expect(mockNavigate).toHaveBeenCalledWith('/keys/test-agent/routing', {
       state: { openProviders: true },
     });
   });
@@ -1105,7 +1141,7 @@ describe('MessageLog', () => {
     });
   });
 
-  it('shows Set up harness when no setupCompleted and no providers', async () => {
+  it("links Connect a platform to the key's page, where the block lives", async () => {
     mockGetMessages.mockResolvedValue({
       items: [],
       next_cursor: null,
@@ -1114,10 +1150,15 @@ describe('MessageLog', () => {
     });
     const { container } = render(() => <MessageLog />);
     await vi.waitFor(() => {
-      expect(container.textContent).toContain('Set up harness');
+      expect(container.textContent).toContain('Connect a platform');
       expect(container.textContent).not.toContain('Enable routing');
       expect(container.textContent).not.toContain('Connect provider');
     });
+    const links = Array.from(container.querySelectorAll('a')).filter(
+      (a) => a.textContent === 'Connect a platform',
+    );
+    expect(links.length).toBe(2);
+    for (const link of links) expect(link.getAttribute('href')).toBe('/keys/test-agent');
   });
 
   describe('custom provider models', () => {
@@ -1190,7 +1231,7 @@ describe('MessageLog', () => {
     });
 
     it('resolves custom provider name + icon in global mode from the response', async () => {
-      // Global ("All harnesses") log has no route agent. The backend resolves
+      // Global ("All keys") log has no route agent. The backend resolves
       // the custom provider's name into each row (`custom_provider_name`), so
       // custom:<uuid> models still render with the real name and provider icon
       // — the page no longer fetches the provider list itself.
@@ -1337,7 +1378,7 @@ describe('MessageLog', () => {
     mockGetMessages.mockResolvedValue(messagesData);
     render(() => <MessageLog />);
     // Meta is mocked as null, just ensure it renders without error
-    expect(screen.getByText('Requests')).toBeDefined();
+    expect(screen.getByText(/Full log of requests from your app/)).toBeDefined();
   });
 
   it('renders routing tier badge when present', async () => {
@@ -1352,14 +1393,6 @@ describe('MessageLog', () => {
       const badge = container.querySelector('.tier-badge');
       expect(badge).not.toBeNull();
       expect(badge!.textContent).toBe('simple');
-    });
-  });
-
-  it('renders setup modal', async () => {
-    mockGetMessages.mockResolvedValue(messagesData);
-    const { container } = render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="setup-modal"]')).not.toBeNull();
     });
   });
 
@@ -1491,6 +1524,28 @@ describe('MessageLog', () => {
       expect(tierSelect.textContent).toContain('Simple');
     });
 
+    it('lists only the tiers the requests carry, retired complexity tiers last', async () => {
+      mockGetMessages.mockResolvedValue(messagesData);
+      mockGetMessageFilterOptions.mockResolvedValue({
+        providers: ['anthropic'],
+        tiers: ['default', 'simple'],
+        header_tiers: [{ name: 'Premium', ids: ['ht-premium'] }],
+      });
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() => {
+        expect(selectWithOption(container, 'All tiers').textContent).toContain('Premium');
+      });
+      const options = Array.from(
+        selectWithOption(container, 'All tiers').querySelectorAll('option'),
+      ).map((o) => o.textContent);
+      // A new account no longer sees complexity tiers it can never match.
+      expect(options).not.toContain('Reasoning');
+      expect(options).not.toContain('Playground');
+      // Old requests keep their tier, listed after the custom tiers.
+      expect(options.indexOf('Default')).toBeLessThan(options.indexOf('Premium'));
+      expect(options.indexOf('Premium')).toBeLessThan(options.indexOf('Simple'));
+    });
+
     it('adds active task-specific categories and defined custom tiers to the tier options', async () => {
       mockGetMessages.mockResolvedValue(messagesData);
       mockGetSpecificityAssignments.mockResolvedValue([
@@ -1560,7 +1615,7 @@ describe('MessageLog', () => {
       });
     });
 
-    it('lists custom tiers on the global log, where no harness is selected', async () => {
+    it('lists custom tiers on the global log, where no key is selected', async () => {
       mockAgentName = '';
       mockGetMessages.mockResolvedValue(messagesData);
       mockGetMessageFilterOptions.mockResolvedValue({
@@ -1575,7 +1630,7 @@ describe('MessageLog', () => {
         expect(tierSelect.textContent).toContain('Premium');
       });
 
-      // The regression was the options being fetched per harness: on the
+      // The regression was the options being fetched per key: on the
       // global log that resolved to nothing. Pin the request as unscoped, or
       // an agent-scoped fetch would satisfy the assertion above.
       expect(mockGetMessageFilterOptions).toHaveBeenCalled();
@@ -1592,10 +1647,9 @@ describe('MessageLog', () => {
       });
 
       const { container } = render(() => <MessageLog />);
+      // The custom tier option must exist before the change.
       await vi.waitFor(() => {
-        expect(container.querySelectorAll('[data-testid="select"]').length).toBeGreaterThanOrEqual(
-          2,
-        );
+        expect(selectWithOption(container, 'All tiers').textContent).toContain('Premium');
       });
 
       const tierSelect = selectWithOption(container, 'All tiers');
@@ -1610,7 +1664,7 @@ describe('MessageLog', () => {
       });
     });
 
-    it('filters on every harness defining a same-named custom tier', async () => {
+    it('filters on every key defining a same-named custom tier', async () => {
       mockAgentName = '';
       mockGetMessages.mockResolvedValue(messagesData);
       mockGetMessageFilterOptions.mockResolvedValue({
@@ -1644,7 +1698,7 @@ describe('MessageLog', () => {
         const selects = container.querySelectorAll('[data-testid="select"]');
         // agent filter is the first select in global mode
         expect(selects.length).toBeGreaterThanOrEqual(1);
-        expect(selects[0].textContent).toContain('All harnesses');
+        expect(selects[0].textContent).toContain('All keys');
       });
     });
 
@@ -1690,15 +1744,39 @@ describe('MessageLog', () => {
       });
     });
 
+    it('keeps the route key when ?agent= changes on a key tab (browser Back)', async () => {
+      // mockAgentName is "test-agent" from beforeEach
+      const [searchAgent, setSearchAgent] = createSignal<string | undefined>();
+      mockSearchAgentAccessor = searchAgent;
+      mockGetMessages.mockResolvedValue({
+        items: [],
+        next_cursor: null,
+        total_count: 0,
+        providers: [],
+      });
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() => expect(container.textContent).toContain('No requests yet'));
+
+      setSearchAgent('agent-beta');
+      await Promise.resolve();
+      // The stray ?agent= is no filter here: still the empty state of the key,
+      // and every call stays on the route key.
+      expect(container.textContent).toContain('No requests yet');
+      expect(container.textContent).not.toContain('No requests match your filters');
+      for (const call of mockGetMessages.mock.calls) {
+        expect((call[0] as Record<string, string>).agent_name).toBe('test-agent');
+      }
+    });
+
     it('does NOT render agent filter dropdown in agent-scoped mode', async () => {
       // mockAgentName is "test-agent" from beforeEach
       mockGetMessages.mockResolvedValue(messagesData);
       const { container } = render(() => <MessageLog />);
       await vi.waitFor(() => {
         const selects = container.querySelectorAll('[data-testid="select"]');
-        // In agent mode, no harness select renders; the first Select is the
+        // In agent mode, no key select renders; the first Select is the
         // recovery filter (connections stay a multiselect, rendered apart).
-        expect(selects[0].textContent).not.toContain('All harnesses');
+        expect(selects[0].textContent).not.toContain('All keys');
         expect(selects[0].textContent).toContain('All attempts');
       });
     });
@@ -1750,6 +1828,7 @@ describe('MessageLog', () => {
       await vi.waitFor(() => {
         expect(mockGetMessageFilterOptions).toHaveBeenCalledWith(
           expect.objectContaining({ agent_name: 'agent-alpha' }),
+          {},
         );
         const tierSelect = selectWithOption(container, 'All tiers');
         expect(tierSelect.textContent).toContain('Premium');
@@ -1796,7 +1875,7 @@ describe('MessageLog', () => {
       expect(agentSelect.value).toBe('agent-beta');
     });
 
-    it("omits agent_name query param when 'All harnesses' is selected", async () => {
+    it("omits agent_name query param when 'All keys' is selected", async () => {
       mockAgentName = '';
       mockGetMessages.mockResolvedValue(messagesData);
       const { container } = render(() => <MessageLog />);
@@ -1817,12 +1896,41 @@ describe('MessageLog', () => {
         expect(calls.some((c: any[]) => c[0]?.agent_name === 'agent-alpha')).toBe(true);
       });
       mockGetMessages.mockClear();
-      // Then go back to "All harnesses"
+      // Then go back to "All keys"
       fireEvent.change(agentSelect, { target: { value: '' } });
       await vi.waitFor(() => {
         const calls = mockGetMessages.mock.calls;
         const lastQ = calls[calls.length - 1]?.[0] ?? {};
         expect(lastQ.agent_name).toBeUndefined();
+      });
+    });
+
+    it('does not request routing data for a ?agent= key that no longer exists', async () => {
+      mockAgentName = '';
+      mockSearchParams = { agent: 'deleted-key' };
+      mockGetMessages.mockResolvedValue({
+        items: [],
+        next_cursor: null,
+        total_count: 0,
+        providers: [],
+      });
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() => {
+        expect(container.textContent).toContain('No key named deleted-key');
+      });
+      expect(container.textContent).toContain('This key was renamed or deleted.');
+      const agentSelect = container.querySelectorAll('[data-testid="select"]')[0];
+      expect(agentSelect.textContent).toContain('deleted-key');
+      expect(mockGetSpecificityAssignments).not.toHaveBeenCalled();
+    });
+
+    it('requests routing data for a ?agent= key once the key list confirms it', async () => {
+      mockAgentName = '';
+      mockSearchParams = { agent: 'agent-beta' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+      await vi.waitFor(() => {
+        expect(mockGetSpecificityAssignments).toHaveBeenCalledWith('agent-beta');
       });
     });
 
@@ -1886,6 +1994,60 @@ describe('MessageLog', () => {
       });
     });
 
+    it('drops ?agent= from the URL when Clear filters is clicked on a deleted key', async () => {
+      mockAgentName = '';
+      mockSearchParams = { agent: 'deleted-key' };
+      mockGetMessages.mockResolvedValue({
+        items: [],
+        next_cursor: null,
+        total_count: 0,
+        providers: ['openai'],
+      });
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() => {
+        expect(container.textContent).toContain('No key named deleted-key');
+      });
+      mockSetSearchParams.mockClear();
+      mockGetMessages.mockResolvedValue(messagesData);
+      const clearBtn = Array.from(container.querySelectorAll('button')).find(
+        (button) => button.textContent?.trim() === 'Clear filters',
+      ) as HTMLButtonElement;
+      fireEvent.click(clearBtn);
+      // toHaveBeenCalledWith treats { agent: undefined } like any all-undefined
+      // object, so look for the key itself.
+      const agentCalls = mockSetSearchParams.mock.calls.filter((c: any[]) => 'agent' in c[0]);
+      expect(agentCalls).toEqual([[{ agent: undefined }, { replace: true }]]);
+      await vi.waitFor(() => {
+        const calls = mockGetMessages.mock.calls;
+        expect(calls.some((c: any[]) => !c[0]?.agent_name)).toBe(true);
+      });
+    });
+
+    it('leaves the URL alone on Clear filters when it carries no ?agent=', async () => {
+      mockAgentName = '';
+      mockGetMessages.mockResolvedValue(messagesData);
+      const { container } = render(() => <MessageLog />);
+      const agentSelect = await vi.waitFor(() => {
+        const select = container.querySelectorAll('[data-testid="select"]')[0] as HTMLSelectElement;
+        expect(select.textContent).toContain('agent-alpha');
+        return select;
+      });
+      mockGetMessages.mockResolvedValue({
+        items: [],
+        next_cursor: null,
+        total_count: 0,
+        providers: ['openai'],
+      });
+      fireEvent.change(agentSelect, { target: { value: 'agent-alpha' } });
+      await vi.waitFor(() => {
+        expect(container.textContent).toContain('No requests match your filters');
+      });
+      mockSetSearchParams.mockClear();
+      const clearBtn = container.querySelector('.btn--outline') as HTMLButtonElement;
+      fireEvent.click(clearBtn);
+      expect(mockSetSearchParams.mock.calls.some((c: any[]) => 'agent' in c[0])).toBe(false);
+    });
+
     it('surfaces getAgents() errors to the resource error state (not silently empty)', async () => {
       mockAgentName = '';
       // The loader no longer swallows errors: when getAgents() rejects the
@@ -1902,7 +2064,7 @@ describe('MessageLog', () => {
         expect(mockGetAgents).toHaveBeenCalled();
         const selects = container.querySelectorAll('[data-testid="select"]');
         // Agent filter still renders gracefully (agentList() ?? [] = [])
-        expect(selects[0].textContent).toContain('All harnesses');
+        expect(selects[0].textContent).toContain('All keys');
         expect(selects[0].textContent).not.toContain('agent-alpha');
       });
       // Unmount and reset before the rejection can leak into the next test.
@@ -1943,9 +2105,38 @@ describe('MessageLog', () => {
       });
     });
 
-    it("renders 'Harness' column header in the message table when in global mode", async () => {
+    it('starts from the first page when another key opens in place', async () => {
+      const [tick, setTick] = createSignal(0);
+      mockAgentTick = tick;
+      const bigData = { ...messagesData, total_count: 120, next_cursor: 'cursor-2' };
+      mockGetMessages.mockResolvedValue(bigData);
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() => {
+        expect(container.querySelector('[data-testid="pagination-next"]')).not.toBeNull();
+      });
+      mockGetMessages.mockResolvedValue({ ...bigData, next_cursor: null });
+      (container.querySelector('[data-testid="pagination-next"]') as HTMLButtonElement).click();
+      await vi.waitFor(() => {
+        expect(mockGetMessages).toHaveBeenCalledWith(
+          expect.objectContaining({ cursor: 'cursor-2' }),
+        );
+      });
+      mockGetMessages.mockClear();
+      mockGetMessages.mockResolvedValue(messagesData);
+      mockAgentName = 'other-agent';
+      setTick(1);
+      await vi.waitFor(() => {
+        const calls = mockGetMessages.mock.calls;
+        const lastQ = calls[calls.length - 1]?.[0] ?? {};
+        expect(lastQ.agent_name).toBe('other-agent');
+        expect(lastQ.cursor).toBeUndefined();
+      });
+      mockAgentTick = null;
+    });
+
+    it("renders 'Key' column header in the message table when in global mode", async () => {
       // Fix: columns() now inserts 'agent' before 'model' when !params.agentName.
-      // This test asserts the Harness column header actually appears in the DOM,
+      // This test asserts the Key column header actually appears in the DOM,
       // not just that the component receives the columns array.
       mockAgentName = '';
       mockGetMessages.mockResolvedValue(messagesData);
@@ -1955,10 +2146,10 @@ describe('MessageLog', () => {
       });
       const headers = Array.from(container.querySelectorAll('thead th'));
       const headerTexts = headers.map((th) => th.textContent?.trim());
-      expect(headerTexts).toContain('Harness');
+      expect(headerTexts).toContain('Key');
     });
 
-    it("does NOT render 'Harness' column header in agent-scoped mode", async () => {
+    it("does NOT render 'Key' column header in agent-scoped mode", async () => {
       // mockAgentName is "test-agent" from beforeEach — agent-scoped mode.
       // columns() returns DETAILED_COLUMNS unchanged (no 'agent' key).
       mockGetMessages.mockResolvedValue(messagesData);
@@ -1968,7 +2159,7 @@ describe('MessageLog', () => {
       });
       const headers = Array.from(container.querySelectorAll('thead th'));
       const headerTexts = headers.map((th) => th.textContent?.trim());
-      expect(headerTexts).not.toContain('Harness');
+      expect(headerTexts).not.toContain('Key');
     });
 
     it('renders agent_name values in the Agent column cells in global mode', async () => {
@@ -1990,7 +2181,7 @@ describe('MessageLog', () => {
       });
     });
 
-    it('renders harness platform icons in global Harness column cells', async () => {
+    it('renders key platform icons in global Key column cells', async () => {
       mockAgentName = '';
       mockGetAgents.mockResolvedValue({
         agents: [
@@ -2054,7 +2245,7 @@ describe('MessageLog', () => {
       });
     });
 
-    it("shows 'Go to Harnesses' link (not SetupModal CTA) in the empty state in global mode", async () => {
+    it("shows 'Go to Keys' link (not SetupModal CTA) in the empty state in global mode", async () => {
       mockAgentName = '';
       mockGetMessages.mockResolvedValue({
         items: [],
@@ -2065,16 +2256,16 @@ describe('MessageLog', () => {
       const { container } = render(() => <MessageLog />);
       await vi.waitFor(() => {
         expect(container.textContent).toContain('No requests yet');
-        // Global empty state guides to /harnesses, not set-up-agent modal
-        const link = container.querySelector('a[href="/harnesses"]') as HTMLAnchorElement;
+        // Global empty state guides to /keys, not set-up-agent modal
+        const link = container.querySelector('a[href="/keys"]') as HTMLAnchorElement;
         expect(link).not.toBeNull();
-        expect(link.textContent).toContain('Go to Harnesses');
-        // No "Set up harness" button in global mode
-        expect(container.textContent).not.toContain('Set up harness');
+        expect(link.textContent).toContain('Go to Keys');
+        // No "Connect a platform" button in global mode
+        expect(container.textContent).not.toContain('Connect a platform');
       });
     });
 
-    it('does not navigate to /harnesses/undefined/routing in global mode', async () => {
+    it('does not navigate to /keys/undefined/routing in global mode', async () => {
       mockAgentName = '';
       mockGetMessages.mockResolvedValue({
         items: [],
@@ -2086,8 +2277,8 @@ describe('MessageLog', () => {
       await vi.waitFor(() => {
         expect(container.textContent).toContain('No requests yet');
       });
-      // Clicking the "Go to Harnesses" link should use the href attribute, not navigate()
-      // Verify no button triggers mockNavigate with "/harnesses/undefined/routing"
+      // Clicking the "Go to Keys" link should use the href attribute, not navigate()
+      // Verify no button triggers mockNavigate with "/keys/undefined/routing"
       expect(mockNavigate).not.toHaveBeenCalledWith(
         expect.stringContaining('undefined'),
         expect.anything(),
@@ -2104,6 +2295,423 @@ describe('MessageLog', () => {
         expect(drawer.getAttribute('data-message-id')).toBe('msg-deeplink-1');
       });
       mockSearchParams = {};
+    });
+  });
+
+  describe('URL parameters and the request drawer', () => {
+    it('names a connection of a custom provider by the label the filter options ship', async () => {
+      mockAgentName = '';
+      mockGetProviderConnections.mockResolvedValueOnce({
+        providers: [
+          {
+            provider: 'custom:xyz',
+            auth_type: 'api_key',
+            display_name: null,
+            connection_count: 1,
+            total_models: 0,
+            connections: [{ id: 'conn-xyz', label: 'Default', is_active: true }],
+          },
+          {
+            provider: 'custom:unlabelled',
+            auth_type: 'api_key',
+            display_name: null,
+            connection_count: 1,
+            total_models: 0,
+            connections: [{ id: 'conn-unlabelled', label: 'Main', is_active: true }],
+          },
+        ],
+      });
+      mockGetMessageFilterOptions.mockResolvedValue({
+        providers: ['custom:xyz'],
+        provider_labels: { 'custom:xyz': 'Groq Mirror' },
+      });
+      mockGetMessages.mockResolvedValue(messagesData);
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(connectionMultiselect(container)?.textContent).toContain('Groq Mirror · Default'),
+      );
+      expect(connectionMultiselect(container)?.textContent).toContain('custom:unlabelled · Main');
+    });
+
+    it('still lists requests when the connection list fails to load', async () => {
+      mockGetProviderConnections.mockRejectedValueOnce(new Error('down'));
+      mockSearchParams = { provider: 'openai' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+      await vi.waitFor(() => expect(mockGetMessages).toHaveBeenCalled());
+      // No connection list: the legacy ?provider= link waits, nothing is rewritten.
+      expect(mockSetSearchParams).not.toHaveBeenCalledWith(
+        expect.objectContaining({ provider: undefined }),
+        expect.anything(),
+      );
+    });
+
+    it('keeps only the known recovery kinds of ?trigger=', async () => {
+      mockSearchParams = { trigger: 'autofix,bogus' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(mockGetMessages).toHaveBeenCalledWith(
+          expect.objectContaining({ trigger: 'autofix' }),
+        ),
+      );
+    });
+
+    it('turns a legacy ?provider= link into the connections of that provider', async () => {
+      mockSearchParams = { provider: 'openai' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(mockSetSearchParams).toHaveBeenCalledWith(
+          { provider: undefined, connections: 'conn-openai-1' },
+          { replace: true },
+        ),
+      );
+    });
+
+    it('drops a legacy ?provider= link that matches no connection', async () => {
+      mockSearchParams = { provider: 'mistral' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(mockSetSearchParams).toHaveBeenCalledWith(
+          { provider: undefined, connections: undefined },
+          { replace: true },
+        ),
+      );
+    });
+
+    it('follows a later change of ?range= and ?status=', async () => {
+      const [tick, setTick] = createSignal(0);
+      mockSearchTick = tick;
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+      await vi.waitFor(() => expect(mockGetMessages).toHaveBeenCalled());
+
+      mockSearchParams = { range: '24h', status: 'failed' };
+      setTick(1);
+      await vi.waitFor(() =>
+        expect(mockGetMessages).toHaveBeenCalledWith(
+          expect.objectContaining({ range: '24h', status: 'failed' }),
+        ),
+      );
+    });
+
+    it('opens ?request= in the drawer, closes it and clears the parameter', async () => {
+      mockSearchParams = { request: 'req-1' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+      const drawer = screen.getByTestId('request-drawer');
+      expect(drawer.getAttribute('data-message-id')).toBe('req-1');
+      fireEvent.click(screen.getByTestId('drawer-close'));
+      expect(drawer.getAttribute('data-message-id')).toBe('');
+      expect(mockSetSearchParams).toHaveBeenCalledWith({ request: undefined });
+    });
+
+    it('opens a sibling request in the drawer after closing the current one', async () => {
+      vi.useFakeTimers();
+      try {
+        mockSearchParams = { request: 'req-1' };
+        mockGetMessages.mockResolvedValue(messagesData);
+        render(() => <MessageLog />);
+        const drawer = screen.getByTestId('request-drawer');
+        fireEvent.click(screen.getByTestId('drawer-open-sibling'));
+        expect(drawer.getAttribute('data-message-id')).toBe('');
+        vi.advanceTimersByTime(100);
+        expect(drawer.getAttribute('data-message-id')).toBe('sibling-1');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('closes the drawer on a page click outside it and outside the rows', async () => {
+      mockSearchParams = { request: 'req-1' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      const { container } = render(() => <MessageLog />);
+      const drawer = screen.getByTestId('request-drawer');
+      // Inside the drawer: stays open.
+      fireEvent.click(drawer);
+      expect(drawer.getAttribute('data-message-id')).toBe('req-1');
+      // On a request row: the row decides.
+      await vi.waitFor(() => expect(container.querySelector('.msg-row--clickable')).not.toBeNull());
+      const row = container.querySelector('.msg-row--clickable')!;
+      const cell = row.querySelector('td') ?? row;
+      const before = mockSetSearchParams.mock.calls.length;
+      cell.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(mockSetSearchParams.mock.calls.slice(before)).not.toContainEqual([
+        { request: undefined },
+      ]);
+      // Anywhere else on the page: closes.
+      fireEvent.click(container.firstElementChild!);
+      expect(drawer.getAttribute('data-message-id')).toBe('');
+      // A second click with no drawer open does nothing.
+      fireEvent.click(container.firstElementChild!);
+    });
+  });
+
+  describe('tag filter', () => {
+    it('sends the tag filters of the URL to the log and its filter options', async () => {
+      mockSearchParams = { 'tag.project': 'mobile-app' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+
+      await vi.waitFor(() => {
+        expect(mockGetMessages).toHaveBeenCalledWith(
+          expect.objectContaining({ 'tag.project': 'mobile-app' }),
+        );
+      });
+      expect(mockGetMessageFilterOptions).toHaveBeenCalledWith(expect.any(Object), {
+        project: 'mobile-app',
+      });
+      await vi.waitFor(() => expect(screen.getByText('project: mobile-app')).toBeDefined());
+    });
+
+    it("offers the keys' platforms in the Platform column filter and sends a platform filter", async () => {
+      mockAgentName = '';
+      mockGetAgents.mockResolvedValue({
+        agents: [
+          { agent_name: 'agent-alpha', agent_platform: 'hermes' },
+          { agent_name: 'agent-beta', agent_platform: 'openclaw' },
+          { agent_name: 'agent-gamma' },
+        ],
+      });
+      mockSearchParams = { platform: 'openclaw' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+
+      await vi.waitFor(() =>
+        expect(mockGetMessages).toHaveBeenCalledWith(
+          expect.objectContaining({ platform: 'openclaw' }),
+        ),
+      );
+      // The keys have a platform, so the log shows a Platform column, and the
+      // column brings its own filter: the Tags filter no longer lists it.
+      const select = (await vi.waitFor(() =>
+        screen.getByRole('combobox', { name: 'Filter by Platform' }),
+      )) as HTMLSelectElement;
+      expect([...select.options].map((option) => option.textContent)).toEqual([
+        'Any Platform',
+        'OpenClaw',
+        'Hermes Agent',
+      ]);
+      fireEvent.change(select, { target: { value: 'hermes' } });
+      expect(mockSetSearchParams).toHaveBeenCalledWith({ platform: 'hermes' }, { replace: true });
+    });
+
+    it('gives each tag column its own filter and leaves the other names to the Tags filter', async () => {
+      mockAgentName = '';
+      // "team" keeps its column, "project" was hidden: the Tags filter takes it.
+      mockGetListView.mockResolvedValue({
+        columns: [{ id: 'status' }, { id: 'tag:team', label: 'Team' }],
+        hidden: [
+          'tag:project',
+          'date',
+          'agent',
+          'model',
+          'attempts',
+          'selfheal',
+          'message',
+          'cost',
+          'totalTokens',
+          'input',
+          'output',
+          'cache',
+          'duration',
+        ],
+      });
+      mockGetAgents.mockResolvedValue({ agents: [{ agent_name: 'agent-alpha' }] });
+      mockGetTags.mockResolvedValue([{ name: 'team' }, { name: 'project' }]);
+      mockGetMessageFilterOptions.mockResolvedValue({
+        tags: [
+          { name: 'team', values: ['growth', 'content'] },
+          { name: 'project', values: ['website'] },
+        ],
+      });
+      mockSearchParams = { 'tag.project': 'website' };
+      mockGetMessages.mockResolvedValue(messagesData);
+      const { container } = render(() => <MessageLog />);
+
+      const select = (await vi.waitFor(() =>
+        screen.getByRole('combobox', { name: 'Filter by Team' }),
+      )) as HTMLSelectElement;
+      await vi.waitFor(() =>
+        expect([...select.options].map((option) => option.textContent)).toEqual([
+          'Any Team',
+          'growth',
+          'content',
+        ]),
+      );
+      // The arranged columns head the table, under their headings.
+      expect([...container.querySelectorAll('th[data-col]')].map((th) => th.textContent)).toEqual([
+        'Status',
+        'Team',
+      ]);
+      // A column filter keeps the filter the Tags filter holds...
+      fireEvent.change(select, { target: { value: 'growth' } });
+      expect(mockSetSearchParams).toHaveBeenCalledWith(
+        { 'tag.project': 'website', 'tag.team': 'growth' },
+        { replace: true },
+      );
+      // ...and the Tags filter, which no longer lists "team", keeps the column's.
+      mockSetSearchParams.mockClear();
+      mockSearchParams = { 'tag.project': 'website', 'tag.team': 'growth' };
+      fireEvent.click(screen.getByRole('button', { name: /Filter by tags/ }));
+      expect(screen.queryByRole('option', { name: 'team' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+      expect(mockSetSearchParams).toHaveBeenCalled();
+    });
+
+    it('gives a column to a tag name only past requests carry, and none when the names fail to load', async () => {
+      mockAgentName = '';
+      mockGetAgents.mockResolvedValue({ agents: [{ agent_name: 'agent-alpha' }] });
+      mockGetMessages.mockResolvedValue(messagesData);
+      mockGetTags.mockResolvedValue([{ name: 'legacy' }]);
+      const first = render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(first.container.querySelector('th[data-col="tag:legacy"]')).not.toBeNull(),
+      );
+      first.unmount();
+
+      mockGetTags.mockRejectedValue(new Error('offline'));
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(container.querySelector('th[data-col="model"]')).not.toBeNull(),
+      );
+      expect(container.querySelector('th[data-col^="tag:"]')).toBeNull();
+    });
+
+    it('shows the headings with their help, and arranges the columns from them', async () => {
+      mockAgentName = '';
+      mockChangeListView.mockClear();
+      mockGetListView.mockResolvedValue({ columns: [{ id: 'model', label: 'LLM' }], hidden: [] });
+      mockGetAgents.mockResolvedValue({ agents: [{ agent_name: 'agent-alpha' }] });
+      mockGetMessages.mockResolvedValue(messagesData);
+      const { container } = render(() => <MessageLog />);
+      const heading = (id: string) => container.querySelector(`th[data-col="${id}"]`);
+      // The heading an agent renamed shows, with its menu.
+      await vi.waitFor(() =>
+        expect(screen.getByRole('button', { name: 'LLM column options' })).toBeDefined(),
+      );
+      expect(heading('totalTokens')!.textContent).toBe('Total Tokens');
+      for (const id of ['totalTokens', 'input', 'output']) {
+        expect(heading(id)!.querySelector('[data-testid="info-tooltip"]')).not.toBeNull();
+      }
+      expect(heading('model')!.querySelector('[data-testid="info-tooltip"]')).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Columns/ })).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'LLM column options' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+      expect(heading('model')).toBeNull();
+      expect(mockChangeListView).toHaveBeenCalledWith('requests', {
+        action: 'hide',
+        column: 'model',
+      });
+      // The "+" heading, above the row chevrons, brings it back.
+      const add = screen.getByRole('button', { name: 'Add a column' });
+      expect(add.closest('th')!.classList.contains('msg-detail__chevron-th')).toBe(true);
+      fireEvent.click(add);
+      fireEvent.click(screen.getByRole('button', { name: 'LLM' }));
+      expect(heading('model')).not.toBeNull();
+    });
+
+    it('keeps fixed columns, without a menu or a "+", on a key\'s Requests tab', async () => {
+      mockGetMessages.mockResolvedValue(messagesData);
+      const { container } = render(() => <MessageLog />);
+      await vi.waitFor(() =>
+        expect(container.querySelector('th[data-col="model"]')).not.toBeNull(),
+      );
+      expect(container.querySelector('th button')).toBeNull();
+    });
+
+    it.each([
+      ['an uppercase name', { 'tag.Team': 'x' }, 'uppercase'],
+      ['an empty value', { 'tag.team': '' }, 'team'],
+      [
+        '21 pairs',
+        Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`tag.name${i}`, 'v'])),
+        'at most 20 tags, and this one holds 21',
+      ],
+    ])(
+      'makes no call on %s in the URL and says why (LEAD-D15)',
+      async (_case, params, sentence) => {
+        mockSearchParams = params;
+        render(() => <MessageLog />);
+
+        const alert = await vi.waitFor(() => screen.getByRole('alert'));
+        expect(alert.textContent).toContain(sentence);
+        expect(mockGetMessages).not.toHaveBeenCalled();
+        expect(mockGetMessageCount).not.toHaveBeenCalled();
+        expect(mockGetMessageFilterOptions).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByText('Clear tag filters'));
+        expect(mockSetSearchParams).toHaveBeenCalledWith(
+          Object.fromEntries(Object.keys(params).map((key) => [key, undefined])),
+          { replace: true },
+        );
+        mockSearchParams = {};
+      },
+    );
+
+    it('shows the sentence of a 400 answer instead of a skeleton (LEAD-D15)', async () => {
+      mockGetMessages.mockRejectedValue(
+        new ApiError(400, JSON.stringify({ message: ['tag filters: Too many tags.'] })),
+      );
+      const { container } = render(() => <MessageLog />);
+
+      const alert = await vi.waitFor(() => screen.getByRole('alert'));
+      expect(alert.textContent).toContain('tag filters: Too many tags.');
+      expect(container.querySelector('.skeleton')).toBeNull();
+    });
+
+    it('adds a filter from the tag names and values seen in range', async () => {
+      mockGetMessageFilterOptions.mockResolvedValue({
+        providers: [],
+        tags: [{ name: 'project', values: ['mobile-app', 'website'] }],
+      });
+      mockGetMessages.mockResolvedValue(messagesData);
+      render(() => <MessageLog />);
+
+      fireEvent.click(await screen.findByRole('button', { name: /Filter by tags/ }));
+      fireEvent.click(await screen.findByRole('option', { name: 'website' }));
+      expect(mockSetSearchParams).toHaveBeenCalledWith(
+        { 'tag.project': 'website' },
+        { replace: true },
+      );
+    });
+
+    it('clears the tag filters with the other filters', async () => {
+      mockSearchParams = { 'tag.project': 'mobile-app' };
+      mockGetMessages.mockResolvedValue({ ...messagesData, items: [], total_count: 0 });
+      render(() => <MessageLog />);
+
+      const clear = await vi.waitFor(() => screen.getByText('Clear filters'));
+      fireEvent.click(clear);
+      expect(mockSetSearchParams).toHaveBeenCalledWith(
+        { 'tag.project': undefined },
+        { replace: true },
+      );
+    });
+
+    it('gives each tag name its own column after the Key column in the global view', async () => {
+      mockAgentName = '';
+      mockGetAgents.mockResolvedValue({
+        agents: [{ agent_name: 'agent-alpha', tags: { team: 'growth', project: 'website' } }],
+      });
+      mockGetMessages.mockResolvedValue({
+        ...messagesData,
+        items: [{ ...messagesData.items[0], tags: { team: 'growth', project: 'website' } }],
+      });
+      const { container } = render(() => <MessageLog />);
+
+      await vi.waitFor(() =>
+        expect(container.querySelector('th[data-col="tag:project"]')).not.toBeNull(),
+      );
+      const headers = [...container.querySelectorAll('th[data-col]')].map((th) => th.textContent);
+      const key = headers.indexOf('Key');
+      expect(headers.slice(key + 1, key + 3)).toEqual(['project', 'team']);
+      // The Tags column would repeat them: it is there on demand only.
+      expect(headers).not.toContain('Tags');
+      expect(container.textContent).toContain('website');
+      expect(container.textContent).not.toContain('project: website');
     });
   });
 });

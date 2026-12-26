@@ -26,6 +26,11 @@ import {
   type ProviderParamSpec,
   type ProviderParamSpecCatalog,
 } from 'manifest-shared';
+import {
+  listSubscriptionCatalogModels,
+  parseModelListingFields,
+  type SubscriptionCatalogModel,
+} from './modelparams-model-listing';
 
 const MODELPARAMS_PACKAGE_JSON = 'modelparams/package.json';
 const MODELPARAMS_DATA_RELATIVE_PATH = 'dist/generated/data.js';
@@ -190,6 +195,11 @@ export class ProviderParamSpecService implements OnModuleInit {
         model: entry.model,
       };
     });
+  }
+
+  /** Subscription models modelparams.dev lists for a provider (see listSubscriptionCatalogModels). */
+  listSubscriptionModels(providerId: string): SubscriptionCatalogModel[] {
+    return listSubscriptionCatalogModels(this.specs, providerId);
   }
 
   async getSpecs(
@@ -462,6 +472,7 @@ function parseProviderModelParamSpec(raw: unknown): ProviderModelParamSpec | nul
     authType: raw.authType,
     model: raw.model,
     ...(capabilities ? { capabilities } : {}),
+    ...parseModelListingFields(raw),
     params,
   };
 }

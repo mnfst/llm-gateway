@@ -35,6 +35,8 @@ export interface MessageRow {
   autofix_applied?: boolean;
   autofix_role?: string | null;
   attempt_count?: number;
+  /** The tags the request carried. */
+  tags?: Record<string, string>;
 }
 
 export function routingTierLabel(tier: string | null | undefined): string | undefined {
@@ -55,11 +57,19 @@ export type MessageColumnKey =
   | 'status'
   | 'attempts'
   | 'selfheal'
-  | 'agent';
+  | 'agent'
+  | 'tags';
+
+/**
+ * A column of the request table: a built-in one, the platform of the request's
+ * key, or the value of one tag name (`tag:<name>`). The last two come from a
+ * list view the account arranged (see services/list-view-model.ts).
+ */
+export type MessageColumnId = MessageColumnKey | 'platform' | `tag:${string}`;
 
 // Reading order: identity first (status, when, who, what), THEN the
 // mechanics (attempts, recovery attempts), then payload and usage. The global
-// Requests page inserts the harness column before 'model'.
+// Requests page inserts the key column before 'model'.
 export const COMPACT_COLUMNS: MessageColumnKey[] = [
   'status',
   'date',

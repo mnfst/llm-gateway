@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { TagsModule } from '../tags/tags.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AgentApiKey } from '../entities/agent-api-key.entity';
 import { Agent } from '../entities/agent.entity';
@@ -9,7 +10,7 @@ import { AgentKeyAuthGuard } from './guards/agent-key-auth.guard';
 import { OtlpDeprecatedController } from './otlp-deprecated.controller';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([AgentApiKey, Agent, Tenant, TenantProvider])],
+  imports: [TypeOrmModule.forFeature([AgentApiKey, Agent, Tenant, TenantProvider]), TagsModule],
   controllers: [OtlpDeprecatedController],
   providers: [ApiKeyGeneratorService, AgentKeyAuthGuard],
   exports: [ApiKeyGeneratorService, AgentKeyAuthGuard, TypeOrmModule],

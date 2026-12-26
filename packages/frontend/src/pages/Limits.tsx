@@ -9,6 +9,7 @@ import LimitRuleModal from '../components/LimitRuleModal.js';
 import type { LimitRuleData } from '../components/LimitRuleModal.js';
 import LimitRuleTable from '../components/LimitRuleTable.js';
 import LimitHistoryTable from '../components/LimitHistoryTable.js';
+import KeyTagLimitsPanel from '../components/KeyTagLimitsPanel.js';
 import { KebabMenu, DeleteRuleModal, RemoveProviderModal } from '../components/LimitModals.js';
 import { toast } from '../services/toast-store.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
@@ -21,7 +22,6 @@ import {
   deleteNotificationRule,
   getEmailProvider,
   removeEmailProvider,
-  getRoutingStatus,
   type NotificationRule,
 } from '../services/api.js';
 
@@ -37,7 +37,6 @@ const Limits: Component = () => {
     () => agentName(),
     (name) => getNotificationLogs(name),
   );
-  const [routingStatus] = createResource(() => agentName(), getRoutingStatus);
   const [isSelfHosted] = createResource(checkIsSelfHosted);
   const [emailConfigured] = createResource(checkEmailConfigured);
   // Only fetch the provider config on self-hosted: cloud never renders it.
@@ -61,7 +60,6 @@ const Limits: Component = () => {
   const [deleteConfirmed, setDeleteConfirmed] = createSignal(false);
   const [deleting, setDeleting] = createSignal(false);
 
-  const routingEnabled = () => routingStatus()?.enabled ?? false;
   // Cloud always has a sender. Self-hosted has one when the operator saved a
   // provider in the dashboard or set the EMAIL_* environment variables.
   const hasProvider = () =>
@@ -131,8 +129,10 @@ const Limits: Component = () => {
       await refetchRules();
       setShowModal(false);
       setEditRule(null);
+      return true;
     } catch {
-      // error toast from fetchMutate
+      // error toast from fetchMutate; the dialog stays open with the form as typed
+      return false;
     }
   };
 
@@ -225,36 +225,9 @@ const Limits: Component = () => {
             <line x1="12" y1="17" x2="12.01" y2="17" />
           </svg>
           <span>
-            One or more hard limits triggered. New proxy requests for this harness will be blocked
-            until the usage resets in the next period.
+            One or more hard limits triggered. New proxy requests for this key will be blocked until
+            the usage resets in the next period.
           </span>
-        </div>
-      </Show>
-
-      <Show when={routingStatus() && !routingEnabled()}>
-        <div class="limits-routing-cta">
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <line x1="12" y1="16" x2="12" y2="12" />
-            <line x1="12" y1="8" x2="12.01" y2="8" />
-          </svg>
-          <div>
-            <strong>Connect a provider to set hard limits</strong>
-            <p>
-              Hard limits automatically block proxy requests when usage exceeds a threshold. Email
-              alerts work without a connected provider &mdash; only hard limits require one.
-            </p>
-          </div>
         </div>
       </Show>
 
@@ -285,6 +258,8 @@ const Limits: Component = () => {
         hasProvider={hasProvider()}
         onToggleMenu={toggleMenu}
       />
+
+      <KeyTagLimitsPanel agentName={agentName()} />
 
       <Show when={!logs.loading && (logs() ?? []).length > 0}>
         <div style="margin-top: var(--gap-lg);">

@@ -53,7 +53,7 @@ export function clientSetups(endpoint: string): [ClientSetup, ...ClientSetup[]] 
     },
     {
       id: 'vibe',
-      label: 'Vibe Code',
+      label: 'Vibe',
       icon: '/icons/providers/mistral.svg',
       language: 'bash',
       code: `vibe mcp add manifest --url ${endpoint}`,
@@ -96,7 +96,7 @@ const McpServer: Component = () => {
         <div>
           <h1 class="page-header__title">MCP server</h1>
           <p class="page-header__subtitle">
-            Manage harnesses, providers, routing and the request log from any MCP client
+            Manage keys, providers, routing and the request log from any MCP client
           </p>
         </div>
       </div>

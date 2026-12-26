@@ -21,7 +21,7 @@ jest.mock('../emails/threshold-alert', () => ({
 }));
 
 import { ConfigService } from '@nestjs/config';
-import { NotificationEmailService } from './notification-email.service';
+import { NotificationEmailService, thresholdAlertSubject } from './notification-email.service';
 import { sendEmail } from './email-providers/send-email';
 import { createProvider } from './email-providers/resolve-provider';
 
@@ -47,13 +47,13 @@ describe('NotificationEmailService', () => {
     (sendEmail as jest.Mock).mockResolvedValue(true);
 
     const result = await service.sendThresholdAlert('user@test.com', {
-      agentName: 'demo-agent',
+      target: { type: 'agent', agentName: 'demo-agent' },
       metricType: 'tokens',
       threshold: 1000,
       actualValue: 1500,
       period: 'hour',
       timestamp: '2024-01-01T00:00:00Z',
-      agentUrl: 'http://localhost:3001/agents/demo-agent',
+      targetUrl: 'http://localhost:3001/keys/demo-agent',
     });
 
     expect(result).toBe(true);
@@ -71,13 +71,13 @@ describe('NotificationEmailService', () => {
     (sendEmail as jest.Mock).mockResolvedValue(false);
 
     const result = await service.sendThresholdAlert('user@test.com', {
-      agentName: 'demo-agent',
+      target: { type: 'agent', agentName: 'demo-agent' },
       metricType: 'cost',
       threshold: 50,
       actualValue: 75,
       period: 'day',
       timestamp: '2024-01-01T12:00:00Z',
-      agentUrl: 'http://localhost:3001/agents/demo-agent',
+      targetUrl: 'http://localhost:3001/keys/demo-agent',
     });
 
     expect(result).toBe(false);
@@ -90,13 +90,13 @@ describe('NotificationEmailService', () => {
     const result = await service.sendThresholdAlert(
       'user@test.com',
       {
-        agentName: 'demo-agent',
+        target: { type: 'agent', agentName: 'demo-agent' },
         metricType: 'tokens',
         threshold: 1000,
         actualValue: 1500,
         period: 'hour',
         timestamp: '2024-01-01T00:00:00Z',
-        agentUrl: 'http://localhost:3001/agents/demo-agent',
+        targetUrl: 'http://localhost:3001/keys/demo-agent',
       },
       {
         provider: 'resend',
@@ -125,13 +125,13 @@ describe('NotificationEmailService', () => {
     await service.sendThresholdAlert(
       'user@test.com',
       {
-        agentName: 'demo-agent',
+        target: { type: 'agent', agentName: 'demo-agent' },
         metricType: 'cost',
         threshold: 50,
         actualValue: 75,
         period: 'day',
         timestamp: '2024-01-01T12:00:00Z',
-        agentUrl: 'http://localhost:3001/agents/demo-agent',
+        targetUrl: 'http://localhost:3001/keys/demo-agent',
       },
       {
         provider: 'sendgrid',
@@ -155,13 +155,13 @@ describe('NotificationEmailService', () => {
     const result = await service.sendThresholdAlert(
       'user@test.com',
       {
-        agentName: 'demo-agent',
+        target: { type: 'agent', agentName: 'demo-agent' },
         metricType: 'tokens',
         threshold: 1000,
         actualValue: 1500,
         period: 'hour',
         timestamp: '2024-01-01T00:00:00Z',
-        agentUrl: 'http://localhost:3001/agents/demo-agent',
+        targetUrl: 'http://localhost:3001/keys/demo-agent',
       },
       {
         provider: 'resend',
@@ -177,13 +177,13 @@ describe('NotificationEmailService', () => {
     (sendEmail as jest.Mock).mockResolvedValue(true);
 
     await service.sendThresholdAlert('user@test.com', {
-      agentName: 'demo-agent',
+      target: { type: 'agent', agentName: 'demo-agent' },
       metricType: 'tokens',
       threshold: 1000,
       actualValue: 1500,
       period: 'hour',
       timestamp: '2024-01-01T00:00:00Z',
-      agentUrl: 'http://localhost:3001/agents/demo-agent',
+      targetUrl: 'http://localhost:3001/keys/demo-agent',
       alertType: 'soft',
     });
 
@@ -198,13 +198,13 @@ describe('NotificationEmailService', () => {
     (sendEmail as jest.Mock).mockResolvedValue(true);
 
     await service.sendThresholdAlert('user@test.com', {
-      agentName: 'demo-agent',
+      target: { type: 'agent', agentName: 'demo-agent' },
       metricType: 'cost',
       threshold: 50,
       actualValue: 75,
       period: 'day',
       timestamp: '2024-01-01T12:00:00Z',
-      agentUrl: 'http://localhost:3001/agents/demo-agent',
+      targetUrl: 'http://localhost:3001/keys/demo-agent',
       alertType: 'hard',
     });
 
@@ -219,13 +219,13 @@ describe('NotificationEmailService', () => {
     (sendEmail as jest.Mock).mockResolvedValue(true);
 
     await service.sendThresholdAlert('user@test.com', {
-      agentName: 'demo-agent',
+      target: { type: 'agent', agentName: 'demo-agent' },
       metricType: 'tokens',
       threshold: 1000,
       actualValue: 1500,
       period: 'hour',
       timestamp: '2024-01-01T00:00:00Z',
-      agentUrl: 'http://localhost:3001/agents/demo-agent',
+      targetUrl: 'http://localhost:3001/keys/demo-agent',
     });
 
     expect(sendEmail).toHaveBeenCalledWith(
@@ -233,5 +233,32 @@ describe('NotificationEmailService', () => {
         subject: 'Blocked: demo-agent reached tokens limit',
       }),
     );
+  });
+
+  it('names a tag target "name: value" in the subject', async () => {
+    (sendEmail as jest.Mock).mockResolvedValue(true);
+    await service.sendThresholdAlert('user@test.com', {
+      target: { type: 'tag', tagName: 'project', tagValue: 'website' },
+      metricType: 'cost',
+      threshold: 0.01,
+      actualValue: 4.95,
+      period: 'month',
+      timestamp: '2026-02-16 10:00:00',
+      targetUrl: 'http://localhost:3001/tags/project/website',
+      alertType: 'hard',
+    });
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ subject: 'Blocked: project: website reached cost limit' }),
+    );
+  });
+
+  it('builds the soft subject of a tag target', () => {
+    expect(
+      thresholdAlertSubject({
+        target: { type: 'tag', tagName: 'project', tagValue: 'mobile-app' },
+        metricType: 'cost',
+        alertType: 'soft',
+      }),
+    ).toBe('Warning: project: mobile-app exceeded cost threshold');
   });
 });

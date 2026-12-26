@@ -4,7 +4,16 @@ import { InstallIdService } from './install-id.service';
 import { PayloadBuilderService } from './payload-builder.service';
 import { buildTelemetryConfig, TELEMETRY_DOCS_URL, type TelemetryConfig } from './telemetry.config';
 
-const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+/**
+ * Minimum time between two reports. The cron ticks hourly and `last_sent_at`
+ * is the tick's own time, so the same-hour tick the next day sees 24h give or
+ * take a few milliseconds of scheduler lag. A 24h guard skipped that tick
+ * whenever it fired a hair early, and the report slipped an hour a day. Half
+ * an hour short of a day sits between two ticks: the 23h tick never passes,
+ * the 24h tick always does, and reports stay further apart than the ingest's
+ * one-report-per-23h rule.
+ */
+const SEND_INTERVAL_MS = 23.5 * 60 * 60 * 1000;
 /** An install that has never reported sends its first report this long after boot. */
 export const FIRST_SEND_DELAY_MS = 60 * 1000;
 
@@ -17,7 +26,8 @@ export const FIRST_SEND_DELAY_MS = 60 * 1000;
  * local development and tests never report.
  *
  * The cron ticks hourly (not daily) so restarts don't skip windows — each
- * tick fires only when 24h have elapsed since `last_sent_at`.
+ * tick fires only once `SEND_INTERVAL_MS` has elapsed since `last_sent_at`,
+ * which keeps the report on the same hour every day.
  *
  * An install that has never reported does not wait for the cron: a one-off
  * timer sends its first report a minute after boot, so an install that only
@@ -104,7 +114,7 @@ export class TelemetryService implements OnModuleInit, OnModuleDestroy {
 
   private shouldSend(lastSentAt: string | null, now: Date): boolean {
     if (!lastSentAt) return true;
-    return now.getTime() - new Date(lastSentAt).getTime() >= TWENTY_FOUR_HOURS_MS;
+    return now.getTime() - new Date(lastSentAt).getTime() >= SEND_INTERVAL_MS;
   }
 
   private async postPayload(payload: unknown): Promise<boolean> {

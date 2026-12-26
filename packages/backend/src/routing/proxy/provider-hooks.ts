@@ -66,6 +66,10 @@ const PROVIDER_EXTRA_HEADER_BUILDERS: Record<
     !sessionKey || sessionKey === 'default' ? undefined : { 'x-session-id': sessionKey },
   'opencode-go': opencodeSessionHeader,
   'opencode-zen': opencodeSessionHeader,
+  commandcode: ({ sessionKey, agentKey }) => {
+    const id = sessionKey ?? agentKey;
+    return id ? { 'CommandCode-Session-Id': id } : undefined;
+  },
 };
 
 export function buildProviderExtraHeaders(

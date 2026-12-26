@@ -1,0 +1,326 @@
+/* ── Tags on keys: chips, editor, Keys list selection ─────────── */
+
+.tag-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--gap-xs);
+  min-width: 0;
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 220px;
+  padding: 1px 8px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-pill);
+  background: hsl(var(--muted) / 0.5);
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag-chip--link {
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tag-chip--link:hover {
+  border-color: hsl(var(--foreground) / 0.4);
+  background: hsl(var(--muted));
+}
+
+.tag-chip--link:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 1px;
+}
+
+/* "+N": the tags a capped row does not print (hover lists them) */
+.tag-chip--more {
+  flex-shrink: 0;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  cursor: default;
+}
+
+.tag-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+}
+
+/* Tags are words, not HTTP header names: same font as the key name input,
+   in the field and in its suggestions, with a quiet sentence-case hint */
+.tag-editor .header-combo__input,
+.tag-editor .header-combo__option-label {
+  font-family: var(--font-family);
+}
+
+.tag-editor .header-combo__option-group {
+  font-size: var(--font-size-xs);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.tag-editor__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap-sm);
+}
+
+.tag-editor__field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The key's platform, shown as a predefined tag above the tag rows: a fixed
+   name and a select for the value. */
+.platform-tag-row {
+  margin-bottom: var(--gap-sm);
+}
+
+.platform-tag-row__name {
+  background: hsl(var(--muted) / 0.5);
+  color: hsl(var(--muted-foreground));
+  cursor: default;
+}
+
+.platform-tag-row__value .custom-select,
+.platform-tag-row__value .custom-select__trigger {
+  width: 100%;
+}
+
+.platform-tag-row__value .custom-select__trigger {
+  height: 2.25rem;
+  justify-content: space-between;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+/* As wide as .tag-editor__remove, so both columns line up with the tag rows */
+.platform-tag-row__spacer {
+  flex-shrink: 0;
+  width: 2.25rem;
+}
+
+.tag-editor__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid hsl(var(--input));
+  border-radius: var(--radius);
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+}
+
+.tag-editor__remove:hover {
+  color: hsl(var(--foreground));
+  background: hsl(var(--muted) / 0.6);
+}
+
+.tag-editor__remove:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.tag-editor__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-sm);
+}
+
+.tag-editor__limit {
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+
+.tag-editor__hint {
+  margin-bottom: var(--gap-sm);
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+
+/* Keys list: chips on grid cards and in the table */
+.agent-card__tags {
+  margin-bottom: var(--gap-sm);
+}
+
+.workspace-table__tags {
+  max-width: 360px;
+}
+
+.workspace-table__select {
+  width: 36px;
+}
+
+.workspace-select {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: hsl(var(--primary));
+}
+
+/* The checkbox's hit area: a 36px square around the 16px box, so a click
+   that misses the box by a few pixels still selects instead of opening the key. */
+.workspace-select-hit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: -10px;
+  border-radius: calc(var(--radius) - 2px);
+  cursor: pointer;
+}
+
+.workspace-select-hit:hover {
+  background: hsl(var(--muted) / 0.6);
+}
+
+.agent-card__select {
+  position: absolute;
+  top: calc(var(--gap-md) - 10px);
+  right: 38px;
+  margin: 0;
+  z-index: 2;
+}
+
+.agent-card.agent-card--selected,
+.agent-card.agent-card--selected:hover {
+  border-color: hsl(var(--primary));
+  box-shadow: 0 0 0 1px hsl(var(--primary));
+}
+
+/* Selection action bar above the Keys list */
+.workspace-selection {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-sm);
+  margin-bottom: var(--gap-md);
+  padding: var(--gap-sm) var(--gap-md);
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+}
+
+.workspace-selection__count {
+  margin-right: auto;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: hsl(var(--foreground));
+}
+
+.bulk-tags__error {
+  margin-top: var(--gap-sm);
+  font-size: var(--font-size-sm);
+  color: hsl(var(--destructive));
+}
+
+/* New key dialog: the Tags field opens the Advanced settings section */
+.add-agent-tags {
+  margin-top: var(--gap-md);
+}
+
+.add-agent-tags .modal-card__field-label {
+  margin-top: 0;
+  margin-bottom: 2px;
+}
+
+/* Requests log: the Tags column */
+/* One line per request, whatever the number of tags: the chips never wrap,
+   the cell grows, and the table scrolls sideways (.data-table-scroll), so
+   every row keeps the same height. */
+.msg-tags-cell {
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.msg-tags-cell .tag-chips {
+  flex-wrap: nowrap;
+}
+
+/* Request drawer header: the request's tags under the key name */
+.request-drawer__tags {
+  margin-top: var(--gap-xs);
+}
+
+.settings-tags__pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-sm);
+  margin-bottom: var(--gap-md);
+}
+
+/* ── The tag page ─────────────────────────────────────────────── */
+
+.tag-page__loading {
+  width: 60%;
+  margin-top: var(--gap-md);
+}
+
+/* Stands in for the chart card until the tag's numbers arrive */
+.tag-page__chart-skeleton {
+  width: 100%;
+  height: 340px;
+  margin-bottom: 24px;
+  border-radius: var(--radius);
+}
+
+.tag-page__empty {
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-sm);
+}
+
+.tag-page__key-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: hsl(var(--foreground));
+  font-weight: 500;
+  text-decoration: none;
+}
+
+/* Inside a scroll panel, whose title carries its own padding */
+.tag-page__empty--panel {
+  padding: var(--gap-md) 16px 16px;
+}
+
+.tag-page__key-link:hover {
+  text-decoration: underline;
+}
+
+.tag-page__limits {
+  margin-bottom: var(--gap-xl);
+}
+
+.tag-page__limits-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--gap-md);
+  margin-bottom: var(--gap-md);
+}
+
+.tag-page__section-title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.tag-page__section-desc {
+  margin: var(--gap-xs) 0 0;
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+}

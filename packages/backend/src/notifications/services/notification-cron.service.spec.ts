@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { toSqlTimestamp } from '../../common/utils/postgres-sql';
 import { NotificationCronService } from './notification-cron.service';
 import { NotificationRulesService } from './notification-rules.service';
 import { NotificationEmailService } from './notification-email.service';
@@ -19,6 +20,7 @@ describe('NotificationCronService', () => {
   let service: NotificationCronService;
   let mockGetAllActiveRules: jest.Mock;
   let mockGetConsumption: jest.Mock;
+  let mockGetTagConsumption: jest.Mock;
   let mockSendThresholdAlert: jest.Mock;
   let mockHasAlreadySent: jest.Mock;
   let mockInsertLog: jest.Mock;
@@ -29,6 +31,7 @@ describe('NotificationCronService', () => {
   beforeEach(async () => {
     mockGetAllActiveRules = jest.fn();
     mockGetConsumption = jest.fn();
+    mockGetTagConsumption = jest.fn();
     mockSendThresholdAlert = jest.fn().mockResolvedValue(true);
     mockHasAlreadySent = jest.fn().mockResolvedValue(false);
     mockInsertLog = jest.fn().mockResolvedValue(undefined);
@@ -47,6 +50,7 @@ describe('NotificationCronService', () => {
             getAllActiveRules: mockGetAllActiveRules,
             getActiveRulesForTenant: jest.fn().mockResolvedValue([]),
             getConsumption: mockGetConsumption,
+            getTagConsumption: mockGetTagConsumption,
           },
         },
         {
@@ -152,10 +156,58 @@ describe('NotificationCronService', () => {
     expect(mockSendThresholdAlert).toHaveBeenCalledWith(
       'user@test.com',
       expect.objectContaining({
-        agentName: 'my-agent',
+        target: { type: 'agent', agentName: 'my-agent' },
         metricType: 'tokens',
         threshold: 100000,
         actualValue: 150000,
+        alertType: 'soft',
+      }),
+      undefined,
+    );
+  });
+
+  it('alerts on a tag rule with the tag consumption, target_tag and the tag page', async () => {
+    const tagRule = {
+      ...activeRule,
+      id: 'rule-tag',
+      target_type: 'tag',
+      agent_id: null,
+      agent_name: null,
+      tag_name: 'project',
+      tag_value: 'mobile-app',
+      metric_type: 'cost',
+      threshold: 0.01,
+      period: 'month',
+    };
+    mockGetAllActiveRules.mockResolvedValue([tagRule, { ...tagRule, id: 'rule-tag-2' }]);
+    mockGetTagConsumption.mockResolvedValue(1.5);
+    mockResolveRecipientEmail.mockResolvedValue('user@test.com');
+
+    const result = await service.checkThresholds();
+    expect(result).toBe(2);
+    // Two rules on the same (tenant, target, period): one consumption query.
+    expect(mockGetTagConsumption).toHaveBeenCalledTimes(1);
+    expect(mockGetTagConsumption).toHaveBeenCalledWith(
+      tagRule.tenant_id,
+      'project',
+      'mobile-app',
+      'cost',
+      expect.any(String),
+      expect.any(String),
+    );
+    expect(mockGetConsumption).not.toHaveBeenCalled();
+    expect(mockInsertLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ruleId: 'rule-tag',
+        agentName: null,
+        targetTag: 'project: mobile-app',
+      }),
+    );
+    expect(mockSendThresholdAlert).toHaveBeenCalledWith(
+      'user@test.com',
+      expect.objectContaining({
+        target: { type: 'tag', tagName: 'project', tagValue: 'mobile-app' },
+        targetUrl: 'http://localhost:3001/tags/project/mobile-app',
         alertType: 'soft',
       }),
       undefined,
@@ -203,6 +255,38 @@ describe('NotificationCronService', () => {
     const result = await service.checkThresholds();
     expect(result).toBe(1);
     expect(mockSendThresholdAlert).toHaveBeenCalled();
+  });
+
+  it('reads the hour that just ended for an hourly rule, and logs when it reset', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    // A late run (startup catch-up): the window still stops at the top of the hour.
+    jest.setSystemTime(new Date(2026, 2, 4, 14, 40, 5));
+    const hourlyRule = { ...activeRule, id: 'rule-hour', period: 'hour' as const };
+    mockGetAllActiveRules.mockResolvedValue([hourlyRule]);
+    mockGetConsumption.mockResolvedValue(150000);
+
+    try {
+      await service.checkThresholds();
+    } finally {
+      jest.useRealTimers();
+    }
+
+    expect(mockGetConsumption).toHaveBeenCalledWith(
+      hourlyRule.tenant_id,
+      hourlyRule.agent_name,
+      hourlyRule.metric_type,
+      '2026-03-04 13:00:00',
+      '2026-03-04 14:00:00',
+    );
+    expect(mockHasAlreadySent).toHaveBeenCalledWith('rule-hour', '2026-03-04 13:00:00');
+    expect(mockInsertLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        periodStart: '2026-03-04 13:00:00',
+        periodEnd: '2026-03-04 14:00:00',
+        // sent_at stays UTC, as every existing row stores it.
+        sentAt: toSqlTimestamp(new Date(2026, 2, 4, 14, 40, 5)),
+      }),
+    );
   });
 
   it('triggers notification for weekly period', async () => {

@@ -91,6 +91,13 @@
   margin: 0;
 }
 
+.waiting-banner__link {
+  color: hsl(var(--foreground));
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .waiting-banner--success {
   border-color: hsl(var(--success) / 0.3);
   background: hsl(var(--success) / 0.06);

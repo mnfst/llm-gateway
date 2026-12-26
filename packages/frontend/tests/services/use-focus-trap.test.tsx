@@ -123,6 +123,39 @@ describe('useFocusTrap', () => {
     expect(document.activeElement?.id).toBe('b1');
   });
 
+  it('counts a radio group with a checked radio as one stop', async () => {
+    const { getByTestId } = render(() => (
+      <Trap open={true}>
+        <button id="b1">b1</button>
+        <input type="radio" name="act" id="r1" checked />
+        <input type="radio" name="act" id="r2" />
+        <input type="radio" name="loose" id="r3" />
+      </Trap>
+    ));
+    await flush();
+    // r3's group has nothing checked, so r3 is still a stop of its own.
+    (document.getElementById('r3') as HTMLElement).focus();
+    expect(dispatchTab(getByTestId('trap')).defaultPrevented).toBe(true);
+    expect(document.activeElement?.id).toBe('b1');
+    // Shift+Tab from the first stop lands on r3, not on the skipped r2.
+    dispatchTab(getByTestId('trap'), true);
+    expect(document.activeElement?.id).toBe('r3');
+  });
+
+  it('wraps from the checked radio when its group ends the dialog', async () => {
+    const { getByTestId } = render(() => (
+      <Trap open={true}>
+        <button id="b1">b1</button>
+        <input type="radio" name="act" id="r1" checked />
+        <input type="radio" name="act" id="r2" />
+      </Trap>
+    ));
+    await flush();
+    (document.getElementById('r1') as HTMLElement).focus();
+    expect(dispatchTab(getByTestId('trap')).defaultPrevented).toBe(true);
+    expect(document.activeElement?.id).toBe('b1');
+  });
+
   it('wraps focus from the first element back to the last on Shift+Tab', async () => {
     const { getByTestId } = render(() => (
       <Trap open={true}>

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as agents from '../../../src/services/api/agents';
+import { toast } from '../../../src/services/toast-store.js';
 
 vi.mock('../../../src/services/toast-store.js', () => ({
   toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
@@ -89,6 +90,33 @@ describe('agents API client', () => {
       name: 'new',
       agent_category: 'cat',
     });
+  });
+
+  it('ensureDefaultKey POSTs to ensure-default and answers the body', async () => {
+    const fetchMock = setupFetch({ agent: null });
+    await expect(agents.ensureDefaultKey()).resolves.toEqual({ agent: null });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('/api/v1/agents/ensure-default');
+    expect((init as RequestInit).method).toBe('POST');
+  });
+
+  it('ensureDefaultKey fails without a toast: the user did not start it', async () => {
+    vi.mocked(toast.error).mockClear();
+    setupFetch({ message: 'Internal server error' }, 500);
+    await expect(agents.ensureDefaultKey()).rejects.toThrow('Internal server error');
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('sendTestRequest POSTs to the key test-request route', async () => {
+    const fetchMock = setupFetch({ agent: 'my key', ok: false, error: 'No provider' });
+    await expect(agents.sendTestRequest('my key')).resolves.toEqual({
+      agent: 'my key',
+      ok: false,
+      error: 'No provider',
+    });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('/api/v1/agents/my%20key/test-request');
+    expect((init as RequestInit).method).toBe('POST');
   });
 
   it('renameAgent forwards to updateAgent with { name }', async () => {

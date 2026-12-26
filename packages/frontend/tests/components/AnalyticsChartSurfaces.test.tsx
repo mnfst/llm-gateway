@@ -389,20 +389,18 @@ describe('analytics chart surface components', () => {
       />
     ));
     fireEvent.click(screen.getByText('Failed requests').closest('.overview-stat-card')!);
-    expect(routerNavigate).toHaveBeenCalledWith(
-      '/messages?agent=demo-agent&range=7d&status=failed',
-    );
+    expect(routerNavigate).toHaveBeenCalledWith('/keys/demo-agent/requests?range=7d&status=failed');
     fireEvent.click(screen.getByText('Recovered by Autofix').closest('.overview-stat-card')!);
     expect(routerNavigate).toHaveBeenCalledWith(
-      '/messages?agent=demo-agent&range=7d&status=ok&trigger=autofix',
+      '/keys/demo-agent/requests?range=7d&status=ok&trigger=autofix',
     );
     fireEvent.click(screen.getByText('Recovered by Fallback').closest('.overview-stat-card')!);
     expect(routerNavigate).toHaveBeenCalledWith(
-      '/messages?agent=demo-agent&range=7d&status=ok&trigger=fallback',
+      '/keys/demo-agent/requests?range=7d&status=ok&trigger=fallback',
     );
     fireEvent.click(screen.getByText('Recovered requests').closest('.overview-stat-card')!);
     expect(routerNavigate).toHaveBeenCalledWith(
-      '/messages?agent=demo-agent&range=7d&status=ok&trigger=autofix,fallback',
+      '/keys/demo-agent/requests?range=7d&status=ok&trigger=autofix,fallback',
     );
 
     const failedCard = screen.getByText('Failed requests').closest('.overview-stat-card')!;
@@ -410,7 +408,7 @@ describe('analytics chart surface components', () => {
     expect((failedCard as HTMLElement).tabIndex).toBe(0);
     fireEvent.keyDown(failedCard, { key: 'Enter' });
     expect(routerNavigate).toHaveBeenLastCalledWith(
-      '/messages?agent=demo-agent&range=7d&status=failed',
+      '/keys/demo-agent/requests?range=7d&status=failed',
     );
 
     const recoveredCard = screen.getByText('Recovered requests').closest('.overview-stat-card')!;
@@ -421,7 +419,36 @@ describe('analytics chart surface components', () => {
     expect(routerNavigate).toHaveBeenCalledTimes(navigationCount);
   });
 
-  it('describes global KPI links as covering all harnesses', () => {
+  it('carries the page filters on the deep links, global or scoped to a key', () => {
+    const stats = {
+      success_rate: { value: 0.8, previous: 0.7 },
+      errors_remaining: { value: 2, previous: 1 },
+      autofix_saves: { value: 5, previous: 0 },
+      fallback_saves: { value: 3, previous: 0 },
+      total_requests: { value: 100, previous: 0 },
+      coverage: { rate: 0.5, previous_rate: 0.4 },
+      dispositions: { healed: 5, no_fix_found: 2, resolving: 1, ineffective: 0 },
+      needs_attention: [],
+    };
+    const { unmount } = render(() => (
+      <AutofixKpiCards stats={stats} range="24h" filterQuery="&tag.team=growth&platform=codex" />
+    ));
+    fireEvent.click(screen.getByText('Failed requests').closest('.overview-stat-card')!);
+    expect(routerNavigate).toHaveBeenLastCalledWith(
+      '/messages?range=24h&status=failed&tag.team=growth&platform=codex',
+    );
+    unmount();
+
+    render(() => (
+      <AutofixKpiCards stats={stats} agentName="my key" filterQuery="&tag.team=growth" />
+    ));
+    fireEvent.click(screen.getByText('Recovered by Autofix').closest('.overview-stat-card')!);
+    expect(routerNavigate).toHaveBeenLastCalledWith(
+      '/keys/my%20key/requests?status=ok&trigger=autofix&tag.team=growth',
+    );
+  });
+
+  it('describes global KPI links as covering all keys', () => {
     render(() => (
       <AutofixKpiCards
         stats={{
@@ -439,10 +466,10 @@ describe('analytics chart surface components', () => {
 
     expect(
       screen.getByText('Recovered requests').closest('.overview-stat-card')?.getAttribute('title'),
-    ).toBe('View recovered requests across all harnesses');
+    ).toBe('View recovered requests across all keys');
     expect(
       screen.getByText('Failed requests').closest('.overview-stat-card')?.getAttribute('title'),
-    ).toBe('View failed requests across all harnesses');
+    ).toBe('View failed requests across all keys');
   });
 
   it('renders and sorts error classes, then renders the empty state', async () => {

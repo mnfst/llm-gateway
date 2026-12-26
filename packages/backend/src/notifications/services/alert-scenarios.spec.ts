@@ -17,6 +17,15 @@ import { NotificationEmailService } from './notification-email.service';
 import { EmailProviderConfigService } from './email-provider-config.service';
 import { NotificationLogService } from './notification-log.service';
 import { ManifestRuntimeService } from '../../common/services/manifest-runtime.service';
+import { consumptionOf, type LimitTarget } from '../limit-target';
+import type { LimitConsumptionCacheService } from './limit-consumption-cache.service';
+
+/** The cache of LimitCheckService, reading straight through to the rules service. */
+const directConsumption = (rules: NotificationRulesService) =>
+  ({
+    read: (...args: [string, LimitTarget, 'tokens' | 'cost', string, string]) =>
+      consumptionOf(rules, ...args),
+  }) as unknown as LimitConsumptionCacheService;
 
 /* ── Shared helpers ──────────────────────────────── */
 
@@ -108,7 +117,7 @@ describe('Alert scenarios — email only (notify)', () => {
     expect(mockSendThresholdAlert).toHaveBeenCalledWith(
       EMAIL,
       expect.objectContaining({
-        agentName: AGENT,
+        target: { type: 'agent', agentName: AGENT },
         metricType: 'cost',
         threshold: 10,
         actualValue: 15.5,
@@ -147,7 +156,7 @@ describe('Alert scenarios — email only (notify)', () => {
     expect(mockSendThresholdAlert).toHaveBeenCalledWith(
       EMAIL,
       expect.objectContaining({
-        agentName: AGENT,
+        target: { type: 'agent', agentName: AGENT },
         metricType: 'tokens',
         threshold: 50000,
         actualValue: 60000,
@@ -193,11 +202,12 @@ describe('Alert scenarios — email + block (both)', () => {
     mockInsertLog = jest.fn().mockResolvedValue(undefined);
     mockResolveRecipientEmail = jest.fn().mockResolvedValue(EMAIL);
 
+    const rules = {
+      getActiveBlockRules: mockGetActiveBlockRules,
+      getConsumption: mockGetConsumption,
+    } as unknown as NotificationRulesService;
     limitCheckService = new LimitCheckService(
-      {
-        getActiveBlockRules: mockGetActiveBlockRules,
-        getConsumption: mockGetConsumption,
-      } as unknown as NotificationRulesService,
+      rules,
       {
         sendThresholdAlert: mockSendThresholdAlert,
       } as unknown as NotificationEmailService,
@@ -212,6 +222,7 @@ describe('Alert scenarios — email + block (both)', () => {
         insertLog: mockInsertLog,
         resolveRecipientEmail: mockResolveRecipientEmail,
       } as unknown as NotificationLogService,
+      directConsumption(rules),
     );
   });
 
@@ -234,7 +245,7 @@ describe('Alert scenarios — email + block (both)', () => {
     expect(mockSendThresholdAlert).toHaveBeenCalledWith(
       EMAIL,
       expect.objectContaining({
-        agentName: AGENT,
+        target: { type: 'agent', agentName: AGENT },
         metricType: 'cost',
         threshold: 10,
         actualValue: 12.5,
@@ -299,7 +310,7 @@ describe('Alert scenarios — email + block (both)', () => {
     expect(mockSendThresholdAlert).toHaveBeenCalledWith(
       EMAIL,
       expect.objectContaining({
-        agentName: AGENT,
+        target: { type: 'agent', agentName: AGENT },
         metricType: 'tokens',
         threshold: 50000,
         actualValue: 62000,
@@ -408,11 +419,12 @@ describe('Alert scenarios — no rules defined', () => {
 
     cronService = module.get(NotificationCronService);
 
+    const rules = {
+      getActiveBlockRules: mockGetActiveBlockRules,
+      getConsumption: jest.fn().mockResolvedValue(999999),
+    } as unknown as NotificationRulesService;
     limitCheckService = new LimitCheckService(
-      {
-        getActiveBlockRules: mockGetActiveBlockRules,
-        getConsumption: jest.fn().mockResolvedValue(999999),
-      } as unknown as NotificationRulesService,
+      rules,
       {
         sendThresholdAlert: mockSendThresholdAlert,
       } as unknown as NotificationEmailService,
@@ -427,6 +439,7 @@ describe('Alert scenarios — no rules defined', () => {
         insertLog: jest.fn().mockResolvedValue(undefined),
         resolveRecipientEmail: jest.fn().mockResolvedValue(EMAIL),
       } as unknown as NotificationLogService,
+      directConsumption(rules),
     );
   });
 

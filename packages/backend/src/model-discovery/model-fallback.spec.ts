@@ -26,6 +26,7 @@ describe('buildFallbackModels', () => {
       new Map([
         ['minimax/minimax-m3.1-flash:free', { input: 0, output: 0, contextWindow: 512000 }],
         ['minimax/minimax-m3', { input: 0.000001, output: 0.000004 }],
+        ['minimax/minimax-m4', { input: 0.0000008, output: 0.0000031 }],
         ['minimax/minimax-m2.7', { input: 0.000001, output: 0.000002 }],
       ]),
     );
@@ -33,6 +34,7 @@ describe('buildFallbackModels', () => {
     expect(models.map((model) => model.id)).toEqual([
       'MiniMax-M3.1-Flash',
       'MiniMax-M3',
+      'MiniMax-M4',
       'minimax-m2.7',
     ]);
     expect(models[0]).toMatchObject({ inputPricePerToken: null, outputPricePerToken: null });
@@ -41,6 +43,9 @@ describe('buildFallbackModels', () => {
       id: 'MiniMax-M3.1-Flash',
       contextWindow: 1000000,
     });
+    expect(buildSubscriptionFallbackModels('minimax', 'cn')).toContainEqual(
+      expect.objectContaining({ id: 'MiniMax-M4', contextWindow: 1000000 }),
+    );
     expect(buildSubscriptionFallbackModels('minimax', 'cn').map((m) => m.id)).not.toContain(
       'MiniMax-M3.1-Flash',
     );
@@ -352,6 +357,54 @@ describe('lookupWithVariants', () => {
 });
 
 describe('buildSubscriptionFallbackModels', () => {
+  it('appends catalog subscription models the curated list does not have', () => {
+    const result = buildSubscriptionFallbackModels('moonshot', null, [
+      { id: 'k3' },
+      {
+        id: 'k4',
+        contextWindow: 2097152,
+        inputModalities: ['text', 'image'],
+        outputModalities: ['text'],
+      },
+      { id: 'k4-mini' },
+    ]);
+    const ids = result.map((model) => model.id);
+
+    expect(ids.filter((id) => id === 'k3')).toHaveLength(1);
+    expect(result.find((model) => model.id === 'k4')).toMatchObject({
+      contextWindow: 2097152,
+      contextWindowSource: 'provider',
+      inputModalities: ['text', 'image'],
+      outputModalities: ['text'],
+      inputPricePerToken: 0,
+    });
+    expect(result.find((model) => model.id === 'k4-mini')).toMatchObject({
+      contextWindow: 262144,
+      contextWindowSource: 'subscription_config',
+    });
+  });
+
+  it('treats a dated variant of a prefix-mode model as already listed', () => {
+    const result = buildSubscriptionFallbackModels('anthropic', null, [
+      { id: 'claude-opus-5-20270101' },
+      { id: 'claude-sonnet-4-6' },
+      { id: 'claude-nova-1' },
+    ]);
+    const ids = result.map((model) => model.id);
+    expect(ids).not.toContain('claude-opus-5-20270101');
+    expect(ids).toContain('claude-sonnet-4-6');
+    expect(ids).toContain('claude-nova-1');
+  });
+
+  it('applies the region rule to catalog models too', () => {
+    const cn = buildSubscriptionFallbackModels('minimax', 'cn', [{ id: 'MiniMax-M3.1-Flash' }]);
+    expect(cn.map((model) => model.id)).not.toContain('MiniMax-M3.1-Flash');
+  });
+
+  it('ignores catalog models for providers without a curated list', () => {
+    expect(buildSubscriptionFallbackModels('opencode-go', null, [{ id: 'glm-6' }])).toEqual([]);
+  });
+
   it('returns empty for providers without curated models', () => {
     expect(buildSubscriptionFallbackModels('unknown-provider')).toEqual([]);
     expect(buildSubscriptionFallbackModels('opencode-go')).toEqual([]);
@@ -395,11 +448,15 @@ describe('buildSubscriptionFallbackModels', () => {
     const result = buildSubscriptionFallbackModels('moonshot');
 
     expect(result.map((model) => model.id)).toEqual([
+      'k3.1-pro',
+      'k3.1-pro-highspeed',
       'k3',
       'k3-256k',
       'kimi-for-coding',
       'kimi-for-coding-highspeed',
     ]);
+    expect(result.find((model) => model.id === 'k3.1-pro')?.contextWindow).toBe(1048576);
+    expect(result.find((model) => model.id === 'k3.1-pro-highspeed')?.contextWindow).toBe(1048576);
     expect(result.find((model) => model.id === 'k3')?.contextWindow).toBe(1048576);
     // k3-256k must not inherit the 1M window of its k3 prefix sibling.
     expect(result.find((model) => model.id === 'k3-256k')?.contextWindow).toBe(262144);
@@ -412,6 +469,7 @@ describe('buildSubscriptionFallbackModels', () => {
   it('preserves curated model casing', () => {
     expect(buildSubscriptionFallbackModels('minimax').map((model) => model.id)).toEqual([
       'MiniMax-M3.1-Flash',
+      'MiniMax-M4',
       'MiniMax-M3',
       'MiniMax-M2.7',
       'MiniMax-M2.7-highspeed',
@@ -425,6 +483,16 @@ describe('buildSubscriptionFallbackModels', () => {
 });
 
 describe('supplementWithKnownModels', () => {
+  it('adds catalog subscription models discovery did not return', () => {
+    const result = supplementWithKnownModels([], 'xai', null, [
+      { id: 'grok-5' },
+      { id: 'grok-4.7' },
+    ]);
+    const ids = result.map((model) => model.id);
+    expect(ids).toContain('grok-5');
+    expect(ids.filter((id) => id === 'grok-4.7')).toHaveLength(1);
+  });
+
   it('should return raw list unchanged for providers with no known models', () => {
     const raw = [
       {

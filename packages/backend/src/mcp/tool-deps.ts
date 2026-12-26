@@ -23,6 +23,9 @@ import { RouteModelParamsService } from '../routing/model-params/route-model-par
 import { ModelDiscoveryService } from '../model-discovery/model-discovery.service';
 import { PricingSyncService } from '../database/pricing-sync.service';
 import { ModelPricesService } from '../model-prices/model-prices.service';
+import { TenantTagsService } from '../tags/tenant-tags.service';
+import { ListViewsService } from '../list-views/list-views.service';
+import { RouteTestService } from '../routing/route-test/route-test.service';
 
 /**
  * The Manifest services the MCP tools call. Injected once and closed over by the
@@ -52,6 +55,9 @@ export interface McpToolDeps {
   modelDiscovery: ModelDiscoveryService;
   pricingSync: PricingSyncService;
   modelPrices: ModelPricesService;
+  tenantTags: TenantTagsService;
+  listViews: ListViewsService;
+  routeTest: RouteTestService;
   tenantProviderRepo: Repository<TenantProvider>;
   agentEnabledProviderRepo: Repository<AgentEnabledProvider>;
   agentRepo: Repository<Agent>;

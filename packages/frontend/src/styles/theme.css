@@ -21,6 +21,7 @@
 @import './action-menu.css';
 @import './feedback.css';
 @import './params-card.css';
+@import './connect-platform.css';
 
 /*
  * Route-scoped stylesheets are intentionally NOT imported here. They are
@@ -840,41 +841,6 @@ h6 {
   font-weight: 500;
 }
 
-/* Nav row pairing a link with the create button (Harnesses). */
-.sidebar__link-row {
-  display: flex;
-  align-items: center;
-}
-
-.sidebar__link-row .sidebar__link {
-  flex: 1;
-  min-width: 0;
-}
-
-.sidebar__section-add {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-sm);
-  padding: 0;
-  margin-right: var(--gap-md);
-  color: hsl(var(--muted-foreground));
-  cursor: pointer;
-  transition:
-    color var(--transition-fast),
-    background var(--transition-fast);
-}
-
-.sidebar__section-add:hover,
-.sidebar__section-add:focus-visible {
-  color: hsl(var(--sidebar-foreground));
-  background: hsl(var(--border));
-}
-
 .sidebar__spacer {
   flex: 1;
 }
@@ -1259,7 +1225,7 @@ h6 {
     width: 100%;
   }
   .header__gear .header__dropdown {
-    /* Anchor to the viewport so short harness names cannot push the menu off-screen. */
+    /* Anchor to the viewport so short key names cannot push the menu off-screen. */
     position: fixed;
     top: var(--header-height);
     left: auto !important;
@@ -1295,7 +1261,7 @@ h6 {
   .header__breadcrumb-current > .header__breadcrumb-label {
     display: none;
   }
-  /* Tab bars (harness detail, routing layers, …) are inline-flex pills that
+  /* Tab bars (key detail, routing layers, …) are inline-flex pills that
      never shrink: when the tabs outgrow a phone screen the bar scrolls
      sideways inside its own box instead of widening the whole page. The
      pill is only 2.25rem tall, so the scrollbar is hidden rather than

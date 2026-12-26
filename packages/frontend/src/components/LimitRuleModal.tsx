@@ -1,5 +1,7 @@
 import { createSignal, createEffect, Show, type Component } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { MAX_LIMIT_THRESHOLD, limitThresholdProblem } from 'manifest-shared';
+import { useFocusTrap } from '../services/use-focus-trap.js';
 
 export interface LimitRuleData {
   metric_type: string;
@@ -11,9 +13,14 @@ export interface LimitRuleData {
 interface Props {
   open: boolean;
   onClose: () => void;
-  onSave: (data: LimitRuleData) => Promise<void> | void;
+  /** Answers false when the save failed: the form then keeps what the user typed. */
+  onSave: (data: LimitRuleData) => Promise<boolean | void> | boolean | void;
   editData?: LimitRuleData | null;
   hasProvider?: boolean;
+  /** Period a new rule starts with: "day" for a key, "month" for a tag. */
+  defaultPeriod?: string;
+  /** Sentence under the title that says what the limit counts. */
+  description?: string;
 }
 
 const LimitRuleModal: Component<Props> = (props) => {
@@ -22,13 +29,14 @@ const LimitRuleModal: Component<Props> = (props) => {
   const [threshold, setThreshold] = createSignal<string>('');
   const [period, setPeriod] = createSignal<string>('day');
 
+  // "Alert" sends an email; "Block" sends it and refuses new requests.
   const actionValue = () => (blockEnabled() ? 'both' : 'notify');
 
   const reset = () => {
     setBlockEnabled(false);
     setMetricType('tokens');
     setThreshold('');
-    setPeriod('day');
+    setPeriod(props.defaultPeriod ?? 'day');
   };
 
   createEffect(() => {
@@ -45,19 +53,26 @@ const LimitRuleModal: Component<Props> = (props) => {
 
   const [saving, setSaving] = createSignal(false);
 
+  /** The API's refusal of a positive threshold, shown before the request is sent. */
+  const thresholdProblem = () => {
+    const val = Number(threshold());
+    if (!threshold() || isNaN(val) || val <= 0) return null;
+    return limitThresholdProblem(metricType() === 'cost' ? 'cost' : 'tokens', val);
+  };
+
   const handleSave = async () => {
     if (saving()) return;
     const val = Number(threshold());
-    if (isNaN(val) || val <= 0) return;
+    if (isNaN(val) || val <= 0 || thresholdProblem()) return;
     setSaving(true);
     try {
-      await props.onSave({
+      const saved = await props.onSave({
         metric_type: metricType(),
         threshold: val,
         period: period(),
         action: actionValue(),
       });
-      reset();
+      if (saved !== false) reset();
     } finally {
       setSaving(false);
     }
@@ -70,11 +85,19 @@ const LimitRuleModal: Component<Props> = (props) => {
 
   const isEdit = () => !!props.editData;
 
+  // Focus goes to the first field on open and back to the opener on close.
+  let card: HTMLDivElement | undefined;
+  useFocusTrap(
+    () => props.open,
+    () => card,
+  );
+
   return (
     <Portal>
       <Show when={props.open}>
         <div class="modal-overlay" onClick={() => handleClose()}>
           <div
+            ref={card}
             class="modal-card"
             role="dialog"
             aria-modal="true"
@@ -95,7 +118,8 @@ const LimitRuleModal: Component<Props> = (props) => {
               {isEdit() ? 'Edit rule' : 'Create rule'}
             </h2>
             <p class="modal-card__desc">
-              You'll receive an email alert when usage exceeds the threshold.
+              {props.description ??
+                "You'll receive an email alert when usage exceeds the threshold."}
             </p>
 
             <label class="modal-card__field-label" for="limit-metric-select" style="margin-top: 0;">
@@ -106,7 +130,6 @@ const LimitRuleModal: Component<Props> = (props) => {
               class="select notification-modal__select"
               value={metricType()}
               onChange={(e) => setMetricType(e.currentTarget.value)}
-              ref={(el) => requestAnimationFrame(() => el.focus())}
             >
               <option value="tokens">Tokens</option>
               <option value="cost">Cost (USD)</option>
@@ -122,11 +145,21 @@ const LimitRuleModal: Component<Props> = (props) => {
                   class="modal-card__input"
                   type="number"
                   min="0"
+                  max={MAX_LIMIT_THRESHOLD}
                   step={metricType() === 'cost' ? '0.01' : '1'}
                   placeholder={metricType() === 'cost' ? 'e.g. 10.00' : 'e.g. 50000'}
                   value={threshold()}
                   onInput={(e) => setThreshold(e.currentTarget.value)}
+                  aria-invalid={thresholdProblem() ? 'true' : undefined}
+                  aria-describedby={thresholdProblem() ? 'limit-threshold-error' : undefined}
                 />
+                <Show when={thresholdProblem()}>
+                  {(problem) => (
+                    <p id="limit-threshold-error" class="modal-card__field-error" role="alert">
+                      {problem()}
+                    </p>
+                  )}
+                </Show>
               </div>
               <div class="limit-modal__col">
                 <label class="modal-card__field-label" for="limit-period-select">
@@ -146,22 +179,46 @@ const LimitRuleModal: Component<Props> = (props) => {
               </div>
             </div>
 
-            <div class="limit-block-toggle">
-              <span class="limit-block-toggle__label">Block requests when exceeded</span>
-              <label class="notification-toggle">
-                <input
-                  type="checkbox"
-                  checked={blockEnabled()}
-                  onChange={(e) => setBlockEnabled(e.currentTarget.checked)}
-                />
-                <span class="notification-toggle__slider" />
-              </label>
-            </div>
+            <fieldset class="limit-action">
+              <legend class="modal-card__field-label">When the limit is reached</legend>
+              <div class="limit-action__options">
+                <label
+                  class="limit-action__option"
+                  classList={{ 'limit-action__option--active': !blockEnabled() }}
+                >
+                  <input
+                    type="radio"
+                    name="limit-action"
+                    value="notify"
+                    checked={!blockEnabled()}
+                    onChange={() => setBlockEnabled(false)}
+                  />
+                  <span class="limit-action__title">Alert</span>
+                  <span class="limit-action__hint">Send an email, keep serving requests</span>
+                </label>
+                <label
+                  class="limit-action__option"
+                  classList={{ 'limit-action__option--active': blockEnabled() }}
+                >
+                  <input
+                    type="radio"
+                    name="limit-action"
+                    value="both"
+                    checked={blockEnabled()}
+                    onChange={() => setBlockEnabled(true)}
+                  />
+                  <span class="limit-action__title">Block</span>
+                  <span class="limit-action__hint">Send an email and block new requests</span>
+                </label>
+              </div>
+            </fieldset>
 
             <div class="modal-card__footer">
               <button
                 class="btn btn--primary btn--sm"
-                disabled={!threshold() || Number(threshold()) <= 0 || saving()}
+                disabled={
+                  !threshold() || Number(threshold()) <= 0 || !!thresholdProblem() || saving()
+                }
                 onClick={handleSave}
               >
                 {saving() ? <span class="spinner" /> : isEdit() ? 'Save changes' : 'Create rule'}

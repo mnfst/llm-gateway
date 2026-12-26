@@ -59,6 +59,9 @@ function mockTimeseries(): Record<string, jest.Mock> {
   };
 }
 
+/** The tag options of a per-key chart call that sends no tag parameter. */
+const NO_TAGS = { tagFilters: undefined, groupTag: undefined };
+
 describe('OverviewController', () => {
   let controller: OverviewController;
   let agg: Record<string, jest.Mock>;
@@ -110,6 +113,7 @@ describe('OverviewController', () => {
       undefined,
       undefined,
       false,
+      undefined,
     );
   });
 
@@ -152,6 +156,7 @@ describe('OverviewController', () => {
       undefined,
       undefined,
       false,
+      undefined,
     );
   });
 
@@ -169,6 +174,7 @@ describe('OverviewController', () => {
       undefined,
       true,
       false,
+      undefined,
     );
     expect(ts.getTimeseries).toHaveBeenCalledWith(
       '90d',
@@ -181,6 +187,7 @@ describe('OverviewController', () => {
       undefined,
       undefined,
       false,
+      undefined,
     );
     expect(agg.hasAnyData).toHaveBeenCalledWith('tenant-123', undefined, true, false);
     expect(agg.getRequestReliability).not.toHaveBeenCalled();
@@ -221,15 +228,30 @@ describe('OverviewController', () => {
       exclude_playground: true,
       exclude_direct: false,
     });
-    expect(ts.getCostByModel).toHaveBeenCalledWith('365d', 'tenant-123', undefined, true, false);
+    expect(ts.getCostByModel).toHaveBeenCalledWith(
+      '365d',
+      'tenant-123',
+      undefined,
+      true,
+      false,
+      undefined,
+    );
     expect(agg.getRequestReliability).toHaveBeenCalledWith(
       '365d',
       'tenant-123',
       undefined,
       true,
       false,
+      undefined,
     );
-    expect(ts.getActiveSkills).toHaveBeenCalledWith('365d', 'tenant-123', undefined, true, false);
+    expect(ts.getActiveSkills).toHaveBeenCalledWith(
+      '365d',
+      'tenant-123',
+      undefined,
+      true,
+      false,
+      undefined,
+    );
   });
 
   it('serves model usage on its own endpoint', async () => {
@@ -238,10 +260,17 @@ describe('OverviewController', () => {
     await expect(controller.getModelUsage({ range: '30d' }, ctx as never)).resolves.toEqual([
       { model: 'gpt-5', tokens: 10 },
     ]);
-    expect(ts.getCostByModel).toHaveBeenCalledWith('30d', 'tenant-123', undefined, true, false);
+    expect(ts.getCostByModel).toHaveBeenCalledWith(
+      '30d',
+      'tenant-123',
+      undefined,
+      true,
+      false,
+      undefined,
+    );
   });
 
-  it('defaults model usage to 24h and drops direct attempts when scoped to a harness', async () => {
+  it('defaults model usage to 24h and keeps pinned-model attempts on a key', async () => {
     await controller.getModelUsage({ agent_name: 'bot-1' }, ctx as never);
 
     expect(ts.getCostByModel).toHaveBeenCalledWith(
@@ -249,7 +278,8 @@ describe('OverviewController', () => {
       'tenant-123',
       selectedAgent(ctx.tenantId, 'bot-1'),
       true,
-      true,
+      false,
+      undefined,
     );
   });
 
@@ -280,7 +310,7 @@ describe('OverviewController', () => {
       include_total: false,
       include_filter_options: false,
       exclude_playground: true,
-      exclude_direct: true,
+      exclude_direct: false,
     });
     expect(ts.getRecentActivity).not.toHaveBeenCalled();
   });
@@ -307,7 +337,16 @@ describe('OverviewController', () => {
 
   it('returns combined agent usage timeseries', async () => {
     await controller.getOverviewAgentsUsage({ range: '24h' }, ctx as never);
-    expect(ts.getAgentUsageTimeseries).toHaveBeenCalledWith('24h', 'tenant-123', true);
+    expect(ts.getAgentUsageTimeseries).toHaveBeenCalledWith(
+      '24h',
+      'tenant-123',
+      true,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      NO_TAGS,
+    );
   });
 
   it('returns combined provider usage timeseries with agent scope', async () => {
@@ -317,6 +356,7 @@ describe('OverviewController', () => {
       'tenant-123',
       false,
       selectedAgent('tenant-123', 'bot-1'),
+      undefined,
     );
   });
 
@@ -329,10 +369,11 @@ describe('OverviewController', () => {
       undefined,
       true,
       false,
+      undefined,
     );
   });
 
-  it('passes agent_name and tenantId to all calls, excluding Playground everywhere', async () => {
+  it('passes agent_name and tenantId to all calls, dropping only Playground', async () => {
     await controller.getOverview({ range: '24h', agent_name: 'bot-1' }, ctx as never);
 
     expect(agg.getPreviousWindowMetrics).toHaveBeenCalledWith(
@@ -340,14 +381,16 @@ describe('OverviewController', () => {
       'tenant-123',
       selectedAgent('tenant-123', 'bot-1'),
       true,
-      true,
+      false,
+      undefined,
     );
     expect(agg.getRequestReliability).toHaveBeenCalledWith(
       '24h',
       'tenant-123',
       selectedAgent('tenant-123', 'bot-1'),
       true,
-      true,
+      false,
+      undefined,
     );
     expect(ts.getTimeseries).toHaveBeenCalledWith(
       '24h',
@@ -359,14 +402,16 @@ describe('OverviewController', () => {
       true,
       undefined,
       undefined,
-      true,
+      false,
+      undefined,
     );
     expect(ts.getCostByModel).toHaveBeenCalledWith(
       '24h',
       'tenant-123',
       selectedAgent('tenant-123', 'bot-1'),
       true,
-      true,
+      false,
+      undefined,
     );
     expect(ts.getRecentActivity).toHaveBeenCalledWith(
       '24h',
@@ -374,20 +419,22 @@ describe('OverviewController', () => {
       5,
       selectedAgent('tenant-123', 'bot-1'),
       true,
-      true,
+      false,
+      undefined,
     );
     expect(ts.getActiveSkills).toHaveBeenCalledWith(
       '24h',
       'tenant-123',
       selectedAgent('tenant-123', 'bot-1'),
       true,
-      true,
+      false,
+      undefined,
     );
     expect(agg.hasAnyData).toHaveBeenCalledWith(
       'tenant-123',
       selectedAgent('tenant-123', 'bot-1'),
       true,
-      true,
+      false,
     );
   });
 
@@ -403,9 +450,24 @@ describe('OverviewController', () => {
       undefined,
       true,
       false,
+      undefined,
     );
-    expect(ts.getCostByModel).toHaveBeenCalledWith('24h', 'tenant-123', undefined, true, false);
-    expect(ts.getActiveSkills).toHaveBeenCalledWith('24h', 'tenant-123', undefined, true, false);
+    expect(ts.getCostByModel).toHaveBeenCalledWith(
+      '24h',
+      'tenant-123',
+      undefined,
+      true,
+      false,
+      undefined,
+    );
+    expect(ts.getActiveSkills).toHaveBeenCalledWith(
+      '24h',
+      'tenant-123',
+      undefined,
+      true,
+      false,
+      undefined,
+    );
     expect(agg.hasAnyData).toHaveBeenCalledWith('tenant-123', undefined, true, false);
   });
 
@@ -432,7 +494,14 @@ describe('OverviewController', () => {
     const nullCtx = { tenantId: null, userId: 'u1' };
     await controller.getOverview({ range: '24h' }, nullCtx as never);
 
-    expect(agg.getPreviousWindowMetrics).toHaveBeenCalledWith('24h', null, undefined, true, false);
+    expect(agg.getPreviousWindowMetrics).toHaveBeenCalledWith(
+      '24h',
+      null,
+      undefined,
+      true,
+      false,
+      undefined,
+    );
   });
 
   it('returns has_providers true when agent has active providers', async () => {
@@ -510,17 +579,44 @@ describe('OverviewController', () => {
   describe('per-agent / per-provider / per-model timeseries endpoints', () => {
     it('getPerAgentTimeseries delegates with hourly range', async () => {
       await controller.getPerAgentTimeseries({ range: '24h' }, ctx as never);
-      expect(ts.getPerAgentTimeseries).toHaveBeenCalledWith('24h', 'tenant-123', true);
+      expect(ts.getPerAgentTimeseries).toHaveBeenCalledWith(
+        '24h',
+        'tenant-123',
+        true,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        NO_TAGS,
+      );
     });
 
     it('getPerAgentMessageTimeseries defaults range to 24h', async () => {
       await controller.getPerAgentMessageTimeseries({}, ctx as never);
-      expect(ts.getPerAgentMessageTimeseries).toHaveBeenCalledWith('24h', 'tenant-123', true);
+      expect(ts.getPerAgentMessageTimeseries).toHaveBeenCalledWith(
+        '24h',
+        'tenant-123',
+        true,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        NO_TAGS,
+      );
     });
 
     it('getPerAgentCostTimeseries delegates with daily range', async () => {
       await controller.getPerAgentCostTimeseries({ range: '7d' }, ctx as never);
-      expect(ts.getPerAgentCostTimeseries).toHaveBeenCalledWith('7d', 'tenant-123', false);
+      expect(ts.getPerAgentCostTimeseries).toHaveBeenCalledWith(
+        '7d',
+        'tenant-123',
+        false,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        NO_TAGS,
+      );
     });
 
     it('getPerProviderTimeseries forwards agent_name', async () => {
@@ -533,6 +629,7 @@ describe('OverviewController', () => {
         'tenant-123',
         true,
         selectedAgent('tenant-123', 'bot-1'),
+        undefined,
       );
     });
 
@@ -542,6 +639,7 @@ describe('OverviewController', () => {
         '24h',
         'tenant-123',
         true,
+        undefined,
         undefined,
       );
     });
@@ -556,6 +654,7 @@ describe('OverviewController', () => {
         'tenant-123',
         false,
         selectedAgent('tenant-123', 'bot-1'),
+        undefined,
       );
     });
 
@@ -593,7 +692,16 @@ describe('OverviewController', () => {
     it('passes null tenantId straight through when unresolved', async () => {
       const nullCtx = { tenantId: null, userId: 'u1' };
       await controller.getPerAgentTimeseries({ range: '24h' }, nullCtx as never);
-      expect(ts.getPerAgentTimeseries).toHaveBeenCalledWith('24h', null, true);
+      expect(ts.getPerAgentTimeseries).toHaveBeenCalledWith(
+        '24h',
+        null,
+        true,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        NO_TAGS,
+      );
     });
   });
 });

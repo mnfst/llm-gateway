@@ -1,5 +1,74 @@
 # manifest
 
+## 6.35.0
+
+### Minor Changes
+
+- 7f2f469: Every tag name is a column of the Keys list and the Requests log, and so is the key's platform, each with its own filter. A click on a heading moves its column left or right or hides it, and a "+" heading brings a hidden column back. The arrangement is saved for the whole account, and an agent or the CLI can change it too, rename a heading and reset the list (`mnfst view hide keys workflow`, `manifest_list_view_update` over MCP).
+
+### Patch Changes
+
+- eb13837: Accept the agent key in the `x-api-key` header on the gateway endpoints, so Anthropic SDKs and tools that send it there (the default for `/v1/messages`) authenticate. `Authorization` still wins when both are set.
+- ae16725: Send `CommandCode-Session-Id` for CommandCode proxy and playground requests.
+- 088de88: The custom provider form has a context window field for each model. Saving the form no longer resets a context window set through the API or the CLI back to the models.dev value or 128000.
+- 31c8cc3: Run the fallback chain when a provider answers a Chat Completions request with HTTP 200 but no output and no prompt tokens, or with an error inside the 200 body. A deliberate empty reply still passes through.
+- 9cd4b36: Hovering a model name in the routing model picker, the primary model chip or a fallback now shows the full name and model id, so long names cut off with an ellipsis can be read.
+- df5589f: `GET /v1/models` now gives `auto` a `context_length`: the smallest known context window among the models it can route to for the key. Concrete models carry `context_length` too when their window is known.
+- 391656a: Self-hosted telemetry reports now go out at the same hour every day instead of slipping an hour later each day.
+- 5dbc3eb: Disabling a provider key on a key no longer fails with a 409 when another key of that provider is still enabled there to serve the routes that name no connection, and it is now refused when the disabled key is the last one that could serve them.
+
+## 6.34.2
+
+### Patch Changes
+
+- 011602e: Send `content: null` instead of an empty string on assistant tool-call turns to Amazon Bedrock GPT cross-Region inference profiles on Runtime Chat Completions. With the empty string, GPT-6.1 Terra could answer with an empty completion.
+- 2c6a308: Connect a platform: the gateway URL and the API key each get a named copy button, an "Agent instructions" card copies a fuller text an AI agent can act on (and shows it on request), and the by-hand steps move behind a small "Set up manually" link. A new key opens a "Your key is ready" dialog with the instructions for its platform. The block now lives in the key's Settings only: the Overview of a key with no request links to it.
+- 73b1129: New key dialog: the key name comes first, the optional platform second, and tags, Autofix and logs sit in a closed "Advanced settings" section. One sentence now says what tags are for.
+- f43498e: A key's Settings show its platform as the first row of the Tags section: the name "platform" is fixed and the value is a select. The agent instructions have no platform picker any more: they are written for the platform chosen in that row, or in the New key dialog.
+- 26264e1: Copy buttons now work on a self-hosted install opened over plain HTTP, the keys list opens in list view by default, and a repeated toast no longer stacks.
+- 72e331a: The sidebar no longer shows a "+" next to Keys. A key is created from the "New key" button of the Keys page.
+
+## 6.34.1
+
+### Patch Changes
+
+- 53fbe54: A new provider connection is now enabled only on the key (agent) it was connected for, plus the Playground, instead of on every key. Adding app B's provider key no longer gives app A's routes access to it. Pass `enableForAllAgents: true` to `POST /api/v1/routing/:agentName/providers` (or `all_agents: true` to the `manifest_provider_connect` MCP tool) to enable it on every key. Connections made from the workspace Providers page, from the Playground, with `mnfst provider connect` without `--agent`, custom provider definitions and the managed free provider still go to every key. Existing access is unchanged.
+- 7ec287c: Remove the public error pages endpoints (`/api/v1/public/error-pages*` and the internal `/api/v1/internal/error-pages*` push API) along with the `MANIFEST_PUBLIC_STATS` and `ERROR_PAGE_PUSH_SECRET` settings. The marketing site's error pages are now generated elsewhere, so Manifest no longer stores or serves them. The `public_error_pages` table is left in place.
+
+## 6.34.0
+
+### Minor Changes
+
+- 1a7f875: The dashboard now calls harnesses keys. Old /harnesses and /agents links redirect.
+- 1a7f875: Overview and Requests group and filter by tag.
+- 1a7f875: Keys carry tags, and every request carries its key's tags. Only the key decides which tags, and so which budgets, its requests count against.
+- 1a7f875: Limits can target a tag.
+- 1a7f875: New accounts start with a key named default. Picking a platform is optional and lives in the Connect a platform block of each key.
+- 1a7f875: Every tag has its own page.
+- 1a7f875: Tag keys from the dashboard, the CLI and the MCP server. In the CLI and the MCP server, a provider connection's name is now set with connection.
+
+### Patch Changes
+
+- a8fbfcb: A key's Overview now counts requests that name their model, so a key with traffic no longer shows "No activity yet" and zeroed cards.
+- 1a7f875: Tags: the API refuses a reserved tag name instead of dropping it, tag values named like "hour" or "**none**" keep their own series in grouped charts, and the tag pages, filters, key lists and the Connect a platform block now look like the rest of the dashboard (a key without a platform shows a key icon). The Overview groups by platform, and the Tags filter takes several values per tag and a platform. The Requests tier filter lists only the tiers your requests carry, and marks the complexity tiers of old requests as retired.
+- 8dd6b0c: Tag management fixes: add or remove one tag without replacing the others (`set_tags` / `unset_tags`), forget tag pairs nothing uses, store each tag value in one spelling and refuse invisible characters, keep a tag limit's page reachable, refuse unknown MCP arguments, and say "key" in user-facing errors.
+- 7926e2c: Limits are more accurate and cheaper to check: an hourly block limit counts the current clock hour, thresholds go up to a trillion (whole numbers for tokens), `is_active: "false"` is refused instead of enabling a rule, the limit history shows when a limit resets and the right send time, block checks no longer re-sum the whole period on every request, and the test request reaches the gateway on its own listener instead of the public URL.
+- b582930: Dev seeding (`SEED_DATA=true`) now creates both demo logins on a self-hosted instance, where sign-ups are closed; sign-ups stay closed for everyone else.
+- ccdbd45: Tag and platform analytics: a platform filter on the Overview reads the daily summary instead of every request, platform filters and "By platform" charts run faster, a chart grouped by a tag shows its 20 largest values and sums the rest as "Other", an endpoint that takes no tag or platform filter now says so (the key list no longer ignores one), and the platform no longer counts toward the 20 tags of a filter.
+- 07087dc: Dashboard fixes for keys with many tags: the tag filter scrolls, the chart groups by tag from one "By tag" dropdown, tables and key cards show three tags and a "+N", dialogs keep the keyboard focus, a failed network call says so, the tag page no longer shows zeros while it loads, and a malformed URL shows the not-found page.
+
+## 6.33.0
+
+### Minor Changes
+
+- 1659f70: Subscription connections now also offer the plan models listed on modelparams.dev, with their context window and input types, so a new plan model no longer waits for a Manifest release. The built-in lists still apply; retired, deprecated and blocked models are left out.
+
+### Patch Changes
+
+- 76bde2c: Support Kimi K3.1 Pro (`k3.1-pro`) and K3.1 Pro Highspeed (`k3.1-pro-highspeed`) on the Kimi Coding Plan, with their 1M context window and image and video input.
+- b656a30: Ollama Cloud now receives `reasoning_effort` (set by the caller or as a routing model parameter) instead of having it stripped, so thinking models like Beam can be told to reason less.
+- ed710bc: Patch the Docker image's vulnerabilities: move the runtime to the latest distroless Node 24 build (Node 24.24.0, glibc 2.41-12+deb13u6, OpenSSL 3.5.10) and upgrade minimatch to 11.0.13.
+
 ## 6.32.0
 
 ### Minor Changes

@@ -113,7 +113,7 @@ export function renameProviderKey(
   );
 }
 
-/* -- Tenant-level connection management (no harness required) -- */
+/* -- Tenant-level connection management (no key required) -- */
 
 export function disconnectConnection(provider: string, authType?: AuthType, label?: string) {
   const params = new URLSearchParams();
@@ -145,6 +145,14 @@ export function renameConnection(
 export function refreshConnectionModels(connectionId: string) {
   return fetchMutate<{ ok: boolean }>(
     `/providers/connections/${encodeURIComponent(connectionId)}/refresh-models`,
+    { method: 'POST' },
+  );
+}
+
+/** Enable one connection on every key of the workspace (inactive keys and the Playground too). */
+export function enableConnectionForAllKeys(connectionId: string) {
+  return fetchMutate<{ ok: boolean }>(
+    `/providers/connections/${encodeURIComponent(connectionId)}/enable-all-agents`,
     { method: 'POST' },
   );
 }

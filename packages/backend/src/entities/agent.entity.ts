@@ -2,6 +2,7 @@ import { Entity, Column, PrimaryColumn, ManyToOne, JoinColumn, OneToOne, Index }
 import { Tenant } from './tenant.entity';
 import { AgentApiKey } from './agent-api-key.entity';
 import { timestampType, timestampDefault } from '../common/utils/postgres-sql';
+import type { Tags } from 'manifest-shared';
 
 @Entity('agents')
 @Index(['tenant_id', 'name'], { unique: true, where: '"deleted_at" IS NULL' })
@@ -46,6 +47,10 @@ export class Agent {
   // from the agent list / switcher / counts and not user-creatable/renamable.
   @Column('boolean', { default: false })
   is_playground!: boolean;
+
+  /** Free `name: value` pairs copied onto every request the key sends. */
+  @Column('jsonb', { default: () => "'{}'::jsonb" })
+  tags!: Tags;
 
   @ManyToOne(() => Tenant, (t) => t.agents, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'tenant_id' })

@@ -8,11 +8,13 @@ import { ProviderModelFetcherService } from './provider-model-fetcher.service';
 import { ModelDiscoveryService } from './model-discovery.service';
 import { OpencodeGoCatalogService } from './opencode-go-catalog.service';
 import { CopilotTokenService } from '../routing/proxy/copilot-token.service';
+import { ProviderParamSpecModule } from '../routing/routing-core/provider-param-spec.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([TenantProvider, AgentEnabledProvider, CustomProvider]),
     ModelPricesModule,
+    ProviderParamSpecModule,
   ],
   providers: [
     ProviderModelFetcherService,

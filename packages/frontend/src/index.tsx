@@ -1,15 +1,17 @@
 /* @refresh reload */
 import { render } from 'solid-js/web';
-import { Router, Route, Navigate } from '@solidjs/router';
+import { Router, Route } from '@solidjs/router';
 import { MetaProvider, Title } from '@solidjs/meta';
 import App from './App.jsx';
 import AuthLayout from './layouts/AuthLayout.jsx';
 import Workspace from './pages/Workspace.jsx';
+import LegacyKeyRedirect from './pages/LegacyKeyRedirect.jsx';
 import RootRedirect from './components/RootRedirect.jsx';
 import AgentGuard from './components/AgentGuard.jsx';
 import AuthGuard from './components/AuthGuard.jsx';
 import GuestGuard from './components/GuestGuard.jsx';
 import NotFound from './pages/NotFound.jsx';
+import MalformedUrlBoundary from './components/MalformedUrlBoundary.jsx';
 import ToastContainer from './components/ToastContainer.jsx';
 import { lazyReload, clearReloadFlag } from './services/lazy-reload.js';
 import { RightSidebarProvider } from './services/right-sidebar.jsx';
@@ -25,6 +27,7 @@ const AgentProviders = lazyReload(() => import('./pages/AgentProviders.jsx'));
 const AgentLimitsRedirect = lazyReload(() => import('./pages/AgentLimitsRedirect.jsx'));
 const AgentMessagesRedirect = lazyReload(() => import('./pages/AgentMessagesRedirect.jsx'));
 const MessageLog = lazyReload(() => import('./pages/MessageLog.jsx'));
+const TagPage = lazyReload(() => import('./pages/TagPage.jsx'));
 const Settings = lazyReload(() => import('./pages/Settings.jsx'));
 const Routing = lazyReload(() => import('./pages/Routing.jsx'));
 const Playground = lazyReload(() => import('./pages/Playground.jsx'));
@@ -89,12 +92,14 @@ render(
     <MetaProvider>
       <Title>Manifest</Title>
       <ToastContainer />
-      <Router>
+      {/* A path that is not valid percent-encoding shows the 404 page, not a blank app. */}
+      <Router root={MalformedUrlBoundary}>
         <Route path="/" component={App}>
           <Route path="/" component={RootRedirect} />
           <Route path="/overview" component={GlobalOverview} />
           <Route path="/messages" component={MessageLog} />
-          <Route path="/harnesses" component={Workspace} />
+          <Route path="/tags/:tagName/:tagValue" component={TagPage} />
+          <Route path="/keys" component={Workspace} />
           <Route path="/playground" component={Playground} />
           <Route path="/providers/subscriptions" component={Subscriptions} />
           <Route path="/providers/usage-based" component={Byok} />
@@ -102,7 +107,7 @@ render(
           <Route path="/providers/connections/:connectionId" component={ConnectionDetail} />
           <Route path="/integrations/mcp" component={McpServer} />
           <Route path="/integrations/cli" component={Cli} />
-          <Route path="/harnesses/:agentName" component={AgentGuard}>
+          <Route path="/keys/:agentName" component={AgentGuard}>
             {/* Redirects: /limits → /guardrails, /messages → global /messages */}
             <Route path="/limits" component={AgentLimitsRedirect} />
             <Route path="/messages" component={AgentMessagesRedirect} />
@@ -111,6 +116,8 @@ render(
             <Route path="/" component={AgentDetail}>
               <Route path="/" component={AgentOverview} />
               <Route path="/overview" component={AgentOverview} />
+              {/* The Requests log, scoped to this key (MessageLog's per-key mode) */}
+              <Route path="/requests" component={MessageLog} />
               <Route path="/routing" component={Routing} />
               <Route path="/providers" component={AgentProviders} />
               <Route path="/guardrails" component={Limits} />
@@ -123,23 +130,13 @@ render(
             <Route path="/help" component={Help} />
           </Route>
 
-          {/* Legacy /agents redirects → /harnesses (keep bookmarks alive) */}
-          <Route
-            path="/agents"
-            component={() => {
-              const { search, hash } = window.location;
-              return <Navigate href={`/harnesses${search}${hash}`} />;
-            }}
-          />
+          {/* Legacy /agents and /harnesses addresses → /keys in one hop (keep bookmarks alive) */}
+          <Route path={['/agents', '/harnesses']} component={LegacyKeyRedirect} />
           {/* The *rest splat matches zero trailing segments too, so this single
               route also covers the bare /agents/:agentName path. */}
           <Route
-            path="/agents/:agentName/*rest"
-            component={() => {
-              const { pathname, search, hash } = window.location;
-              const target = pathname.replace(/^\/agents/, '/harnesses');
-              return <Navigate href={`${target}${search}${hash}`} />;
-            }}
+            path={['/agents/:agentName/*rest', '/harnesses/:agentName/*rest']}
+            component={LegacyKeyRedirect}
           />
 
           <Route path="/connect-provider" component={ConnectProvider} />

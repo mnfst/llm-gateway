@@ -17,14 +17,16 @@ import {
   type JSX,
 } from 'solid-js';
 import ProviderSelectModal from '../components/ProviderSelectModal.jsx';
-import AgentTypeSelect from '../components/AgentTypeSelect.jsx';
-import SetupStepAddProvider from '../components/SetupStepAddProvider.jsx';
+import ConnectPlatformBlock from '../components/ConnectPlatformBlock.jsx';
+import PlatformTagRow from '../components/PlatformTagRow.jsx';
+import ErrorState from '../components/ErrorState.jsx';
 import RoutingModals from '../components/RoutingModals.js';
 import RoutingDefaultTierSection from './RoutingDefaultTierSection.js';
 import Playground from './Playground.jsx';
 import {
-  findResumableAgent,
   isSuccessfulAgentMessage,
+  loadOnboardingStart,
+  plainRequestError,
   type OnboardingAgentSummary,
   type OnboardingMessageSummary,
 } from './welcome-helpers.js';
@@ -32,10 +34,9 @@ import { createRoutingActions } from './RoutingActions.js';
 import { providerIcon } from '../components/ProviderIcon.jsx';
 import { PROVIDERS, subscriptionCatalog } from '../services/providers.js';
 import { authClient } from '../services/auth-client.js';
-import { installOrigin } from '../services/install-endpoints.js';
 import {
-  createAgent,
   deleteModelParams,
+  ensureDefaultKey,
   getAgentKey,
   getAgents,
   getAvailableModels,
@@ -46,10 +47,10 @@ import {
   listModelParams,
   modelParamsKey,
   refreshModels,
+  sendTestRequest,
   setModelParams as setModelParamsApi,
   type AgentModelParamsRow,
   type AuthType,
-  type AvailableModel,
 } from '../services/api.js';
 import type { RequestParamDefaults } from 'manifest-shared';
 import { getMessages } from '../services/api/messages.js';
@@ -58,14 +59,7 @@ import { markAgentCreated } from '../services/recent-agents.js';
 import { useRightSidebar } from '../services/right-sidebar.jsx';
 import { hasOnboardingBeenDone, markOnboardingDone } from '../services/onboarding.js';
 import { checkIsSelfHosted } from '../services/setup-status.js';
-import {
-  type AgentCategory,
-  type AgentPlatform,
-  PLATFORM_ICONS,
-  PLATFORM_LABELS,
-  PLATFORMS_BY_CATEGORY,
-  manifestErrorDocsUrl,
-} from 'manifest-shared';
+import { manifestErrorDocsUrl } from 'manifest-shared';
 import '../styles/routing.css';
 import '../styles/routing-providers.css';
 import '../styles/routing-modal.css';
@@ -78,19 +72,18 @@ const WingmanDevTools = __DEV_MODE__
   ? lazy(() => import('../components/WingmanDevTools.jsx'))
   : null;
 
-type StepId = 'harness' | 'providers' | 'playground' | 'route' | 'activate';
-const STEP_ORDER: StepId[] = ['harness', 'providers', 'playground', 'route', 'activate'];
+type StepId = 'providers' | 'playground' | 'route' | 'activate';
+const STEP_ORDER: StepId[] = ['providers', 'playground', 'route', 'activate'];
 
 /** The theme lives in "Launch sequence"; the rest is plain wayfinding. */
 const eyebrow = (id: StepId) =>
   `Launch sequence · Step ${STEP_ORDER.indexOf(id) + 1} of ${STEP_ORDER.length}`;
 
 const STEP_META: Record<StepId, { label: string }> = {
-  harness: { label: 'Create harness' },
   providers: { label: 'Connect providers' },
   playground: { label: 'Test models' },
   route: { label: 'Configure routing' },
-  activate: { label: 'Connect harness & go live' },
+  activate: { label: 'Connect a platform & go live' },
 };
 
 /** Replicates ProviderMark from ProviderConnectionsPage (icon or colored initial). */
@@ -142,7 +135,7 @@ const Welcome: Component = () => {
     const uid = userId();
     if (uid && hasOnboardingBeenDone(uid)) navigate('/', { replace: true });
   });
-  const [step, setStep] = createSignal<StepId>('harness');
+  const [step, setStep] = createSignal<StepId>('providers');
   const [maxStepReached, setMaxStepReached] = createSignal(0);
   createEffect(() => {
     const index = STEP_ORDER.indexOf(step());
@@ -150,7 +143,7 @@ const Welcome: Component = () => {
   });
   const goTo = (id: StepId) => {
     setStep(id);
-    // Provider connections can complete after this harness's models resource
+    // Provider connections can complete after this key's models resource
     // initially resolved empty. Refresh before opening routing so a newly
     // connected provider is immediately available for the default proposal.
     if (id === 'playground' || id === 'route') {
@@ -168,11 +161,11 @@ const Welcome: Component = () => {
   const [selfHosted] = createResource(checkIsSelfHosted);
 
   // The Playground agent gives provider connections an agent context before
-  // the user's own harness exists (providers are tenant-global anyway).
+  // the user's own key exists (providers are tenant-global anyway).
   const [agent] = createResource(() => getPlaygroundAgent());
   const contextAgent = () => agent()?.name;
 
-  // Providers connect against the user's harness once it exists; the reserved
+  // Providers connect against the user's key once it exists; the reserved
   // Playground agent only bridges the gap before creation. Declared before the
   // resources below because createResource evaluates its source immediately.
   const [harnessName, setHarnessName] = createSignal('');
@@ -184,14 +177,28 @@ const Welcome: Component = () => {
   const [customProviders, { refetch: refetchCustom }] = createResource(providerAgent, (name) =>
     getCustomProviders(name),
   );
-  const [existingAgents] = createResource(
-    () => getAgents() as Promise<{ agents?: OnboardingAgentSummary[] }>,
+  // A new account gets its "default" key here (C10), so the first screen only
+  // asks for a provider. ensure-default creates nothing for an account that
+  // has, or had, a key; the newest key without a successful request is then
+  // resumed. A failed call is an error with a retry, never "no key to set up".
+  const [onboardingStart, { refetch: retryOnboardingStart }] = createResource(() =>
+    loadOnboardingStart({
+      ensureDefaultKey,
+      listAgents: () => getAgents() as Promise<{ agents?: OnboardingAgentSummary[] }>,
+      hasSuccessfulRequest: async (agentName) => {
+        const result = (await getMessages(
+          { agent_name: agentName, status: 'success', limit: '1', include_total: 'false' },
+          { cache: false },
+        )) as { items?: unknown[] };
+        return (result.items?.length ?? 0) > 0;
+      },
+    }),
   );
   const handleProvidersUpdate = async () => {
     await Promise.all([refetchProviders(), refetchCustom()]);
     const slug = harnessSlug();
     if (!slug) return;
-    // Force discovery once a connection finishes. The harness may have asked
+    // Force discovery once a connection finishes. The key may have asked
     // for models before the provider existed, leaving an empty server cache for
     // its two-minute TTL; a plain GET would keep returning that stale result.
     await refreshModels(slug).catch(() => undefined);
@@ -270,57 +277,9 @@ const Welcome: Component = () => {
     );
   };
 
-  // ── Step: harness ────────────────────────────────────────────────────
+  // ── Step: key ────────────────────────────────────────────────────
   const [harnessKey, setHarnessKey] = createSignal<string | null>(null);
-  const [harnessKeyPrefix, setHarnessKeyPrefix] = createSignal<string | null>(null);
-  const [category, setCategory] = createSignal<AgentCategory | null>('personal');
-  const [platform, setPlatform] = createSignal<AgentPlatform | null>(
-    PLATFORMS_BY_CATEGORY['personal'][0] ?? null,
-  );
-  const [creating, setCreating] = createSignal(false);
-  const [harnessError, setHarnessError] = createSignal('');
-  // Both default ON, mirroring the Connect Harness modal — explicit so create
-  // always sends a choice rather than relying on the server-side inherit path
-  // (which is OFF for Autofix on self-hosted). Creating with Autofix on is
-  // itself the consent act (the backend records it), so the form shows the
-  // legal line inline instead of a consent dialog mid-onboarding.
-  const [autofixEnabled, setAutofixEnabled] = createSignal(true);
-  const [logsEnabled, setLogsEnabled] = createSignal(true);
-  const harnessCreated = () => !!harnessSlug();
-
-  const handleCategoryChange = (c: AgentCategory) => {
-    setCategory(c);
-    setPlatform(PLATFORMS_BY_CATEGORY[c][0] ?? null);
-  };
-
-  const baseUrl = () => {
-    return `${installOrigin()}/v1`;
-  };
-
-  const createHarness = async () => {
-    const name = harnessName().trim();
-    if (!name || creating()) return;
-    setCreating(true);
-    setHarnessError('');
-    try {
-      const result = await createAgent({
-        name,
-        ...(category() ? { agent_category: category()! } : {}),
-        ...(platform() ? { agent_platform: platform()! } : {}),
-        autofix_enabled: autofixEnabled(),
-        record_messages: logsEnabled(),
-      });
-      const slug = result?.agent?.name ?? name;
-      setHarnessSlug(slug);
-      setHarnessKey(result.apiKey);
-      markAgentCreated(slug);
-      goTo('providers');
-    } catch (e) {
-      setHarnessError(e instanceof Error ? e.message : 'Failed to create harness');
-    } finally {
-      setCreating(false);
-    }
-  };
+  const [platform, setPlatform] = createSignal<string | null>(null);
 
   // ── Step: routing — the app's real default-routing card ──────────────
   const [models, { refetch: refetchModels }] = createResource(harnessSlug, (slug) =>
@@ -673,7 +632,25 @@ const Welcome: Component = () => {
     });
   });
 
-  // Resume the newest zero-message harness after a reload. Server state is the
+  // "Send a test request" sends one real request through the key, then
+  // checks for it the same way as a request from the user's own platform.
+  const [sendingTest, setSendingTest] = createSignal(false);
+  const [testError, setTestError] = createSignal<string | null>(null);
+  const runTestRequest = async () => {
+    setSendingTest(true);
+    setTestError(null);
+    try {
+      const result = await sendTestRequest(harnessSlug());
+      if (!result.ok) setTestError(result.error);
+    } catch {
+      setTestError('The test request could not be sent. Try again in a moment.');
+    } finally {
+      setSendingTest(false);
+      await checkForFirstAgentRequest();
+    }
+  };
+
+  // Resume the newest zero-message key after a reload. Server state is the
   // source of truth: providers, routes determine the next useful
   // stage, while the restored key keeps the connection instructions usable.
   const [resumeHydrated, setResumeHydrated] = createSignal(false);
@@ -681,24 +658,38 @@ const Welcome: Component = () => {
   let resumeStarted = false;
   let resumeStageResolved = false;
   createEffect(() => {
-    if (existingAgents.loading || resumeStarted) return;
+    if (onboardingStart.loading || onboardingStart.error || resumeStarted) return;
     resumeStarted = true;
-    const candidate = findResumableAgent(existingAgents()?.agents ?? []);
-    if (!candidate) {
+    const loaded = onboardingStart();
+    const ensured = loaded?.ensured;
+    if (ensured?.agent) {
+      setHarnessName(ensured.agent.display_name);
+      setHarnessSlug(ensured.agent.name);
+      setHarnessKey(ensured.apiKey);
+      markAgentCreated(ensured.agent.name);
+      setStep('providers');
+      setResumeHydrated(true);
       setResumeChecked(true);
+      return;
+    }
+    const candidate = loaded?.candidate;
+    if (!candidate) {
+      // Every key already served a successful request, or the account deleted
+      // its keys: there is nothing to set up here.
+      const uid = userId();
+      if (uid) markOnboardingDone(uid);
+      navigate('/', { replace: true });
       return;
     }
     setHarnessName(candidate.display_name || candidate.agent_name);
     setHarnessSlug(candidate.agent_name);
-    if (candidate.agent_category) setCategory(candidate.agent_category as AgentCategory);
-    if (candidate.agent_platform) setPlatform(candidate.agent_platform as AgentPlatform);
+    if (candidate.agent_platform) setPlatform(candidate.agent_platform);
     setStep('providers');
     setResumeHydrated(true);
     setResumeChecked(true);
     void getAgentKey(candidate.agent_name)
       .then((key) => {
         setHarnessKey(key.apiKey ?? null);
-        setHarnessKeyPrefix(key.keyPrefix ?? null);
       })
       .catch(() => undefined);
   });
@@ -736,8 +727,6 @@ const Welcome: Component = () => {
   // not the current one, so navigating back never un-ticks them.
   const stepDone = (id: StepId): boolean => {
     switch (id) {
-      case 'harness':
-        return harnessCreated();
       case 'providers':
         return connectedCount() > 0;
       case 'playground':
@@ -756,7 +745,7 @@ const Welcome: Component = () => {
       <Title>Welcome - Manifest</Title>
       <Meta
         name="description"
-        content="Connect your AI harness and send its first reliable request through Manifest."
+        content="Connect your AI agent and send its first reliable request through Manifest."
       />
 
       {/* ── Sidebar: activation progress + steps ───── */}
@@ -836,7 +825,16 @@ const Welcome: Component = () => {
 
       {/* ── Content ────────────────────────────────── */}
       <main class="welcome__main">
-        <Show when={!resumeChecked()}>
+        <Show when={!resumeChecked() && onboardingStart.error}>
+          <div class="welcome__panel">
+            <ErrorState
+              title="Could not restore your setup"
+              message="Manifest did not answer. Your keys are safe: try again in a moment."
+              onRetry={() => void retryOnboardingStart()}
+            />
+          </div>
+        </Show>
+        <Show when={!resumeChecked() && !onboardingStart.error}>
           <div class="welcome__panel welcome__pending" role="status">
             <span class="welcome__spinner" />
             <span>Restoring your setup…</span>
@@ -844,193 +842,6 @@ const Welcome: Component = () => {
         </Show>
 
         <Show when={resumeChecked()}>
-          {/* ====== Harness ====== */}
-          <Show when={step() === 'harness'}>
-            <div class="welcome__panel">
-              <div class="welcome__panel-header">
-                <p class="welcome__eyebrow">{eyebrow('harness')}</p>
-                <h1 class="welcome__panel-title">Create your first harness</h1>
-                <p class="welcome__panel-desc">
-                  A harness represents the agent or application whose requests Manifest will route,
-                  repair and observe.
-                </p>
-              </div>
-
-              <Show
-                when={!harnessCreated()}
-                fallback={
-                  <div
-                    class="panel welcome__form-panel welcome__harness-summary"
-                    style="padding: 20px; margin-bottom: 0;"
-                  >
-                    <Show when={platform() && PLATFORM_ICONS[platform()!]}>
-                      <img
-                        src={PLATFORM_ICONS[platform()!]}
-                        alt=""
-                        class="welcome__harness-summary-icon"
-                        aria-hidden="true"
-                      />
-                    </Show>
-                    <div>
-                      <p class="welcome__harness-summary-name">{harnessName()}</p>
-                      <Show when={platform()}>
-                        <p class="welcome__harness-summary-type">{PLATFORM_LABELS[platform()!]}</p>
-                      </Show>
-                    </div>
-                  </div>
-                }
-              >
-                <form
-                  class="panel welcome__form-panel"
-                  style="padding: 20px; margin-bottom: 0;"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void createHarness();
-                  }}
-                >
-                  <div class="agent-type-select-row">
-                    <div>
-                      <label class="modal-card__field-label">Type</label>
-                      <AgentTypeSelect
-                        category={category()}
-                        platform={platform()}
-                        onCategoryChange={handleCategoryChange}
-                        onPlatformChange={setPlatform}
-                        disabled={creating()}
-                      />
-                    </div>
-                    <div style="flex: 1;">
-                      <label class="modal-card__field-label" for="welcome-harness-name">
-                        Harness name
-                      </label>
-                      <input
-                        ref={(el) => requestAnimationFrame(() => el.focus())}
-                        id="welcome-harness-name"
-                        class="modal-card__input modal-card__input--lg"
-                        type="text"
-                        placeholder="e.g. My Cool Harness"
-                        value={harnessName()}
-                        onInput={(e) => setHarnessName(e.currentTarget.value)}
-                        disabled={creating()}
-                        required
-                        aria-describedby={harnessError() ? 'welcome-harness-error' : undefined}
-                      />
-                    </div>
-                  </div>
-                  <div class="add-agent-toggles">
-                    <div class="model-params__group">
-                      {/* Same label treatment as the Type / Harness name field
-                          labels, not the larger Model-params group header. */}
-                      <div class="modal-card__field-label add-agent-toggles__header">Settings</div>
-                      <div class="model-params__group-card">
-                        <div class="model-params__row">
-                          <div class="model-params__row-text">
-                            <div class="model-params__label-title">
-                              <span>Autofix</span>
-                            </div>
-                            <div class="model-params__label-hint">
-                              Repair eligible failing requests before falling back. Failed requests
-                              are sent to Manifest Autofix for diagnosis; provider authorization
-                              credentials are never sent.
-                            </div>
-                          </div>
-                          <div class="model-params__row-control">
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={autofixEnabled()}
-                              aria-label="Autofix"
-                              class="settings-switch"
-                              classList={{ 'settings-switch--on': autofixEnabled() }}
-                              disabled={creating()}
-                              onClick={() => setAutofixEnabled(!autofixEnabled())}
-                            >
-                              <span class="settings-switch__track">
-                                <span class="settings-switch__thumb" />
-                              </span>
-                            </button>
-                          </div>
-                        </div>
-                        <div class="model-params__separator" />
-                        <div class="model-params__row">
-                          <div class="model-params__row-text">
-                            <div class="model-params__label-title">
-                              <span>Enable logs</span>
-                            </div>
-                            <div class="model-params__label-hint">
-                              See exactly what your agent sends on every attempt, and debug it
-                              faster.{' '}
-                              {selfHosted.state === 'ready' &&
-                                (selfHosted()
-                                  ? 'Logs stay in your own database.'
-                                  : 'Logs are stored in your Manifest workspace.')}
-                            </div>
-                          </div>
-                          <div class="model-params__row-control">
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={logsEnabled()}
-                              aria-label="Enable logs"
-                              class="settings-switch"
-                              classList={{ 'settings-switch--on': logsEnabled() }}
-                              disabled={creating()}
-                              onClick={() => setLogsEnabled(!logsEnabled())}
-                            >
-                              <span class="settings-switch__track">
-                                <span class="settings-switch__thumb" />
-                              </span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <Show when={autofixEnabled()}>
-                    <p class="autofix-consent__legal welcome__legal">
-                      By enabling Autofix, you agree to Manifest&apos;s{' '}
-                      <a
-                        href="https://manifest.build/terms"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Terms
-                      </a>{' '}
-                      and{' '}
-                      <a
-                        href="https://manifest.build/privacy"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Privacy Policy
-                      </a>
-                      .
-                    </p>
-                  </Show>
-                  <Show when={harnessError()}>
-                    <p
-                      id="welcome-harness-error"
-                      class="welcome__error"
-                      role="alert"
-                      style="margin-top: 10px;"
-                    >
-                      {harnessError()}
-                    </p>
-                  </Show>
-                  <div style="display: flex; justify-content: flex-end; margin-top: 16px;">
-                    <button
-                      type="submit"
-                      class="btn btn--primary btn--sm"
-                      disabled={!harnessName().trim() || !platform() || creating()}
-                    >
-                      {creating() ? <span class="spinner" /> : 'Create harness'}
-                    </button>
-                  </div>
-                </form>
-              </Show>
-            </div>
-          </Show>
-
           {/* ====== Providers ====== */}
           <Show when={step() === 'providers'}>
             <div class="welcome__panel">
@@ -1038,9 +849,9 @@ const Welcome: Component = () => {
                 <p class="welcome__eyebrow">{eyebrow('providers')}</p>
                 <h1 class="welcome__panel-title">Connect providers</h1>
                 <p class="welcome__panel-desc">
-                  {harnessName().trim() || 'Your harness'} routes requests across the providers you
-                  connect. Start with one, then add two more independent providers for full fallback
-                  coverage.
+                  Your key "{harnessName().trim() || 'default'}" is ready. It routes requests across
+                  the providers you connect. Start with one, then add two more independent providers
+                  for full fallback coverage.
                 </p>
               </div>
 
@@ -1300,37 +1111,44 @@ const Welcome: Component = () => {
             </div>
           </Show>
 
-          {/* ====== First request from the real harness ====== */}
+          {/* ====== First request from the real key ====== */}
           <Show when={step() === 'activate'}>
             <div class="welcome__panel welcome__panel--setup">
               <div class="welcome__panel-header">
                 <p class="welcome__eyebrow">{eyebrow('activate')}</p>
-                <h1 class="welcome__panel-title">Connect your harness and go live</h1>
+                <h1 class="welcome__panel-title">Connect a platform and go live</h1>
                 <p class="welcome__panel-desc">
-                  Point {harnessName().trim() || 'your agent'} at Manifest with the instructions
-                  below, then send one message. We detect the first successful request
-                  automatically.
+                  Give these two values to your platform, then send one message. Picking a platform
+                  is optional. No platform at hand? Send a test request from here.
                 </p>
               </div>
 
-              <section
-                class="panel welcome__form-panel welcome__setup-snippets"
-                style="padding: 20px; margin-bottom: 0;"
-                aria-label="Harness setup instructions"
-              >
-                <SetupStepAddProvider
-                  apiKey={harnessKey()}
-                  keyPrefix={harnessKeyPrefix()}
-                  baseUrl={baseUrl()}
-                  platform={platform()}
-                  agentName={harnessSlug()}
-                />
-              </section>
+              <PlatformTagRow
+                agentName={harnessSlug()}
+                platform={platform()}
+                onSaved={(saved) => setPlatform(saved)}
+              />
+              <ConnectPlatformBlock
+                agentName={harnessSlug()}
+                apiKey={harnessKey()}
+                platform={platform()}
+              />
 
-              <p class="welcome__panel-desc">
-                Once configured, send a message from your agent. Manifest detects the first
-                successful request automatically.
-              </p>
+              <div class="welcome__test-request">
+                <button
+                  type="button"
+                  class="btn btn--outline btn--sm"
+                  disabled={sendingTest() || agentRequestSeen()}
+                  onClick={() => void runTestRequest()}
+                >
+                  {sendingTest() ? 'Sending…' : 'Send a test request'}
+                </button>
+                <Show when={testError()}>
+                  <p class="welcome__availability-note" role="alert">
+                    {testError()}
+                  </p>
+                </Show>
+              </div>
 
               <section
                 class="welcome__agent-wait"
@@ -1381,7 +1199,7 @@ const Welcome: Component = () => {
                         <div class="welcome__request-failure" role="alert">
                           <strong>We received the request, but it failed.</strong>
                           <p>
-                            {latestAgentRequest()?.error_message ||
+                            {plainRequestError(latestAgentRequest()?.error_message) ||
                               `Manifest recorded status “${latestAgentRequest()?.status}”. Fix the issue and send another message.`}
                           </p>
                           <Show when={errorDocCode()}>
@@ -1404,7 +1222,7 @@ const Welcome: Component = () => {
                       ✓
                     </span>
                     <div>
-                      <strong>Your harness is live.</strong>
+                      <strong>Your key is live.</strong>
                       <p class="welcome__section-desc">
                         Manifest successfully routed the first real request
                         <Show when={latestAgentRequest()?.model}>

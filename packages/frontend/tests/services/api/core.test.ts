@@ -1,8 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
+  ApiError,
+  badRequestMessage,
   fetchJson,
   fetchMutate,
+  isNetworkFailure,
   parseErrorMessage,
+  ReportedMutationError,
+  UNREACHABLE_MESSAGE,
   routingPath,
 } from '../../../src/services/api/core';
 import { invalidateAll } from '../../../src/services/api/cache';
@@ -90,6 +95,16 @@ describe('core api helpers', () => {
       expect(url).not.toContain('cursor=');
     });
 
+    it('repeats the key for each value of a list param', async () => {
+      const fetchMock = vi.fn().mockResolvedValue(makeResponse({ body: {} }));
+      vi.stubGlobal('fetch', fetchMock);
+
+      await fetchJson('/messages', { 'tag.team': ['growth', 'data'], range: '' });
+      const url = fetchMock.mock.calls[0][0] as string;
+      expect(url).toContain('tag.team=growth&tag.team=data');
+      expect(url).not.toContain('range=');
+    });
+
     it('redirects to /login on a session-expiry 401 (empty body)', async () => {
       const fetchMock = vi
         .fn()
@@ -153,6 +168,38 @@ describe('core api helpers', () => {
       vi.stubGlobal('fetch', fetchMock);
 
       await expect(fetchJson('/anything')).rejects.toThrow('boom');
+    });
+
+    it('throws an ApiError that keeps the status and the API sentence (LEAD-D15)', async () => {
+      const body = {
+        message: ['tag filters: The tag name "Team" has uppercase letters, use lowercase.'],
+        error: 'Bad Request',
+        statusCode: 400,
+      };
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(makeResponse({ ok: false, status: 400, body })),
+      );
+      const error = await fetchJson('/overview').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ApiError);
+      expect((error as ApiError).status).toBe(400);
+      expect((error as ApiError).message).toBe(JSON.stringify(body));
+      expect(badRequestMessage(error)).toBe(body.message[0]);
+    });
+
+    it('reads a string message, or falls back to the raw body', () => {
+      expect(new ApiError(400, JSON.stringify({ message: 'Bad range.' })).detail).toBe(
+        'Bad range.',
+      );
+      expect(new ApiError(400, JSON.stringify({ message: ['A.', 'B.'] })).detail).toBe('A. B.');
+      expect(new ApiError(400, JSON.stringify({ other: 1 })).detail).toBe('{"other":1}');
+      expect(new ApiError(400, 'plain text').detail).toBe('plain text');
+    });
+
+    it('gives a sentence only for a 400 ApiError', () => {
+      expect(badRequestMessage(new ApiError(500, 'boom'))).toBeNull();
+      expect(badRequestMessage(new Error('boom'))).toBeNull();
+      expect(badRequestMessage('boom')).toBeNull();
     });
 
     it('throws a generic message when body is empty', async () => {
@@ -320,11 +367,25 @@ describe('core api helpers', () => {
       expect(mockToastError).toHaveBeenCalledWith('bad');
     });
 
-    it('re-throws when fetch() throws a network error', async () => {
-      const fetchMock = vi.fn().mockRejectedValue(new Error('Network error'));
-      vi.stubGlobal('fetch', fetchMock);
+    it('toasts and throws a reported error when fetch() rejects', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
 
-      await expect(fetchMutate('/something', { method: 'POST' })).rejects.toThrow('Network error');
+      const error = await fetchMutate('/something', { method: 'POST' }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ReportedMutationError);
+      expect((error as Error).message).toBe(UNREACHABLE_MESSAGE);
+      expect(mockToastError).toHaveBeenCalledWith(
+        'Could not reach the server. Check your connection and try again.',
+      );
+    });
+
+    it('throws without a toast when a silent fetch() rejects', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+
+      const error = await fetchMutate('/something', { method: 'POST' }, { silent: true }).catch(
+        (e: unknown) => e,
+      );
+      expect(error).not.toBeInstanceOf(ReportedMutationError);
+      expect((error as Error).message).toBe(UNREACHABLE_MESSAGE);
       expect(mockToastError).not.toHaveBeenCalled();
     });
 
@@ -337,6 +398,15 @@ describe('core api helpers', () => {
         'The operation was aborted',
       );
       expect(mockToastError).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('isNetworkFailure', () => {
+    it('recognises a raw fetch rejection and the unreachable-server error', () => {
+      expect(isNetworkFailure(new TypeError('Failed to fetch'))).toBe(true);
+      expect(isNetworkFailure(new ReportedMutationError(UNREACHABLE_MESSAGE))).toBe(true);
+      expect(isNetworkFailure(new Error('Invalid state'))).toBe(false);
+      expect(isNetworkFailure('Failed to fetch')).toBe(false);
     });
   });
 });

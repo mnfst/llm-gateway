@@ -2,7 +2,12 @@ import type { AgentScope } from './analytics-scope.service';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { DataSource } from 'typeorm';
-import { computeCutoff, toLocalSqlTimestamp } from '../../common/utils/postgres-sql';
+import {
+  computeCutoff,
+  storageTimeZone as readStorageTimeZone,
+  toLocalSqlTimestamp,
+} from '../../common/utils/postgres-sql';
+import { rangeStartDay } from '../../common/utils/range.util';
 import {
   agentUsageDailyReadsEnabled,
   setAgentUsageDailyAutomaticReadsReady,
@@ -19,6 +24,8 @@ const READ_LAG_GRACE_MINUTES = 2;
 export interface AgentUsageDailyRow {
   agent_id: string;
   agent_name?: string;
+  /** The key's current platform, so a platform view can read the rollup. */
+  agent_platform?: string | null;
   day: string;
   request_count: string;
   successful_request_count?: string;
@@ -46,13 +53,6 @@ function utcDateDaysAgo(days: number): string {
   date.setUTCDate(date.getUTCDate() - days);
   return date.toISOString().slice(0, 10);
 }
-
-const DAILY_RANGE_DAYS: Readonly<Record<string, number>> = {
-  '7d': 7,
-  '30d': 30,
-  '90d': 90,
-  '365d': 365,
-};
 
 @Injectable()
 export class AgentUsageDailyService implements OnModuleInit {
@@ -126,7 +126,7 @@ export class AgentUsageDailyService implements OnModuleInit {
   }
 
   supportsRange(tenantId: string | null, range: string): tenantId is string {
-    return this.readsEnabledFor(tenantId) && DAILY_RANGE_DAYS[range] !== undefined;
+    return this.readsEnabledFor(tenantId) && rangeStartDay(range) !== undefined;
   }
 
   async getRows(tenantId: string): Promise<AgentUsageDailyRow[]> {
@@ -152,14 +152,15 @@ export class AgentUsageDailyService implements OnModuleInit {
     range: string,
     options: { agentScope?: AgentScope; previous?: boolean; excludeDirect?: boolean } = {},
   ): Promise<AgentUsageDailyRow[]> {
-    const days = DAILY_RANGE_DAYS[range];
-    if (days === undefined) return [];
-    const startDay = utcDateDaysAgo((options.previous ? days * 2 : days) - 1);
-    const endDay = options.previous ? utcDateDaysAgo(days - 1) : null;
+    // The same helper gives the raw queries their lower bound (LEAD-D14).
+    const startDay = rangeStartDay(range, options.previous ? 2 : 1);
+    if (startDay === undefined) return [];
+    const endDay = options.previous ? rangeStartDay(range) : null;
     const rows = (await this.dataSource.query(
       `SELECT
          u."agent_id",
          a."name" AS "agent_name",
+         a."agent_platform" AS "agent_platform",
          u."day"::text AS "day",
          u."request_count"::text AS "request_count",
          u."successful_request_count"::text AS "successful_request_count",
@@ -181,7 +182,7 @@ export class AgentUsageDailyService implements OnModuleInit {
 
     if (!options.excludeDirect || !options.agentScope || rows.length === 0) return rows;
 
-    const storageTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const storageTimeZone = readStorageTimeZone();
 
     const directRows = (await this.dataSource.query(
       `WITH direct_attempts AS (
@@ -333,7 +334,7 @@ export class AgentUsageDailyService implements OnModuleInit {
   }
 
   async processBatch(batchSize = DEFAULT_BATCH_SIZE): Promise<AgentUsageBatchResult> {
-    const storageTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const storageTimeZone = readStorageTimeZone();
     return this.dataSource.transaction(async (manager) => {
       await manager.query(`SET LOCAL lock_timeout = '250ms'`);
       await manager.query(`SET LOCAL statement_timeout = '5s'`);

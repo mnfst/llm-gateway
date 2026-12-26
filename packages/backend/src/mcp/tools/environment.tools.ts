@@ -51,7 +51,7 @@ export function registerEnvironmentTools(
     {
       title: 'Agent setup instructions',
       description:
-        'Return platform setup instructions for a harness. The key is masked unless reveal is true (requires mcp:write).',
+        'Return platform setup instructions for a key. The secret is masked unless reveal is true (requires mcp:write).',
       inputSchema: z.object({ agent: z.string().min(1), reveal: z.boolean().optional() }),
       annotations: { readOnlyHint: true },
     },
@@ -59,7 +59,7 @@ export function registerEnvironmentTools(
       result(
         (async () => {
           const info = await deps.lifecycle.findAgentInfo(operator.tenantId, agentName);
-          if (!info) throw new Error(`Agent "${agentName}" not found`);
+          if (!info) throw new Error(`Key "${agentName}" not found`);
           let keyRef = maskedKeyRef(info.agent_name);
           if (reveal) {
             if (!canWrite) throw new Error('mcp:write scope is required to reveal the key');
@@ -84,14 +84,14 @@ export function registerEnvironmentTools(
     {
       title: 'Agent environment variables',
       description:
-        'Return the dotenv/shell lines that point a harness at Manifest (MANIFEST_AGENT_KEY + MANIFEST_AGENT_URL).',
+        'Return the dotenv/shell lines that point an agent at Manifest (MANIFEST_AGENT_KEY + MANIFEST_AGENT_URL).',
       inputSchema: z.object({ agent: z.string().min(1), export: z.boolean().optional() }),
     },
     async ({ agent: agentName, export: useExport }) =>
       result(
         (async () => {
           const info = await deps.lifecycle.findAgentInfo(operator.tenantId, agentName);
-          if (!info) throw new Error(`Agent "${agentName}" not found`);
+          if (!info) throw new Error(`Key "${agentName}" not found`);
           const key = await deps.apiKeys.getKeyForAgent(operator.tenantId, info.agent_name);
           if (!key.fullKey) throw new Error('No active key for this agent');
           const prefix = useExport ? 'export ' : '';
@@ -126,10 +126,10 @@ export function registerGuideTool(server: McpServer): void {
       ok({
         workflow: [
           'Call manifest_doctor first when anything looks wrong — it separates a bad URL from a bad credential.',
-          'Harnesses: manifest_agent_list, then manifest_agent_get. Create with manifest_agent_create; the returned key is shown once.',
-          'Providers: manifest_provider_catalog lists what is connectable; manifest_provider_connect stores a tenant-wide connection and discovers its models.',
-          'Routing: manifest_routing_status tells you whether a harness can route. Configure the default chain with the newer agent configure surface, or per-agent fallbacks with manifest_routing_fallbacks_set.',
-          'Model params (reasoning effort, temperature, …): manifest_routing_params_get lists what a tier route accepts and what is saved; manifest_routing_params_set saves values that override what the harness sends on routed requests (model "auto" or a matching custom-tier header). Address the route by tier ("default" or a custom tier name) and model.',
+          'Keys: manifest_agent_list, then manifest_agent_get. Create with manifest_agent_create; the returned secret is shown once.',
+          'Providers: manifest_provider_catalog lists what is connectable; manifest_provider_connect stores a connection, enabled on the given agent and the Playground only (all_agents: true, or connecting through the Playground, enables it on every agent), and discovers its models.',
+          'Routing: manifest_routing_status tells you whether a key can route. Configure the default chain with the newer agent configure surface, or per-agent fallbacks with manifest_routing_fallbacks_set.',
+          'Model params (reasoning effort, temperature, …): manifest_routing_params_get lists what a tier route accepts and what is saved; manifest_routing_params_set saves values that override what the agent sends on routed requests (model "auto" or a matching custom-tier header). Address the route by tier ("default" or a custom tier name) and model.',
           'Verify end-to-end with manifest_routing_test — it sends one real request through the selected platform surface.',
           'A connection that is active with zero cached models is unusable; run manifest_provider_refresh.',
         ],

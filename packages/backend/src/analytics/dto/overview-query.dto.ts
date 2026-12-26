@@ -1,7 +1,7 @@
 import { IsIn, IsOptional } from 'class-validator';
-import { RangeQueryDto } from '../../common/dto/range-query.dto';
+import { TagRangeQueryDto } from './tag-query.dto';
 
-export class OverviewQueryDto extends RangeQueryDto {
+export class OverviewQueryDto extends TagRangeQueryDto {
   @IsOptional()
   @IsIn(['true', 'false'])
   fast?: string;
