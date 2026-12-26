@@ -234,6 +234,16 @@ function warmupFailureForward(forward: ForwardResult, warmup: WarmupFailure): Fo
   return { ...forward, response: warmupFailureResponse(warmup) };
 }
 
+/** The model a patch switched to, or undefined when it kept the original one. */
+function healedModelChange(
+  healedBody: Record<string, unknown>,
+  originalForward: ForwardResult,
+): string | undefined {
+  const { model } = healedBody;
+  if (typeof model !== 'string' || !model) return undefined;
+  return model === originalForward.wireRequestBody?.model ? undefined : model;
+}
+
 @Injectable()
 export class ProxyService {
   private readonly logger = new Logger(ProxyService.name);
@@ -756,7 +766,15 @@ export class ProxyService {
         `Autofix retry stream warmup failed: provider=${ctx.provider} model=${ctx.model} ` +
           `reason=${warmup.reason} message=${warmup.message}`,
       );
-      return warmupFailureForward(retry, warmup);
+      const failed = warmupFailureForward(retry, warmup);
+      // A patch that changed the model may have gone out on another route.
+      if (!healedModelChange(healedBody, originalForward)) {
+        this.fallbackService.recordStreamRateLimit(
+          { ...ctx, providerKeyLabel: ctx.keyLabel },
+          failed.response,
+        );
+      }
+      return failed;
     }
     return {
       ...retry,
@@ -773,9 +791,8 @@ export class ProxyService {
     originalForward: ForwardResult,
     ctx: HealedReforwardContext,
   ): Promise<ForwardResult> {
-    const originalModel = originalForward.wireRequestBody?.model;
-    const healedModel = typeof healedBody.model === 'string' ? healedBody.model : undefined;
-    if (healedModel && healedModel !== originalModel) {
+    const healedModel = healedModelChange(healedBody, originalForward);
+    if (healedModel) {
       // Phoenix speaks in provider-native model ids. Manifest owns the public
       // `-subscription` route syntax, so add it only while resolving the healed
       // retry. The helper is idempotent for older Phoenix patches that already

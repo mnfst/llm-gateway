@@ -1070,6 +1070,46 @@ describe('ProxyService — orchestration', () => {
       );
     });
 
+    describe('when the healed stream opens with a 429', () => {
+      beforeEach(() => {
+        mockedPeek.mockResolvedValue({
+          ok: false,
+          reason: 'provider_error',
+          message: 'Slow down',
+          failure: { status: 429, body: { error: { code: 429, message: 'Slow down' } } },
+        });
+      });
+
+      it('cools the route down', async () => {
+        await svc.proxyRequest(streamOpts());
+
+        expect(fallbackService.recordStreamRateLimit).toHaveBeenCalledTimes(1);
+        expect(fallbackService.recordStreamRateLimit).toHaveBeenCalledWith(
+          expect.objectContaining({ provider: 'openai', authType: 'api_key', model: 'gpt-4o' }),
+          expect.objectContaining({ status: 429 }),
+        );
+      });
+
+      it('leaves the original route alone when the patch changed the model', async () => {
+        healingClient.heal.mockResolvedValue({
+          status: 'patched',
+          issueId: 'issue-1',
+          patchId: 'patch-1',
+          healAttemptId: 'heal-1',
+          healedBody: { model: 'gpt-4.1' },
+        });
+
+        await svc.proxyRequest(streamOpts());
+
+        expect(fallbackService.retryWireBody).toHaveBeenCalledWith(
+          expect.anything(),
+          { model: 'gpt-4.1' },
+          expect.objectContaining({ model: 'gpt-4.1' }),
+        );
+        expect(fallbackService.recordStreamRateLimit).not.toHaveBeenCalled();
+      });
+    });
+
     it('still credits Autofix when the healed stream delivers data', async () => {
       mockedPeek.mockImplementation(async () => ({ ok: true, stream: new ReadableStream() }));
 
