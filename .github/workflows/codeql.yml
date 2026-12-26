@@ -38,6 +38,9 @@ jobs:
               - '**/*.spec.ts'
               - '**/*.test.ts'
               - '**/*.test.tsx'
+              - '**/*.test.js'
+              - '**/*.test.cjs'
+              - '**/*.test.mjs'
               - packages/backend/test
               - packages/frontend/tests
 
