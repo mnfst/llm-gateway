@@ -1,5 +1,17 @@
 # manifest
 
+## 6.35.3
+
+### Patch Changes
+
+- 4dc9cf6: Keep the thinking trace for Anthropic Messages clients routed to Ollama or OpenRouter reasoning models, which return it as `reasoning` instead of `reasoning_content`
+- ada6541: Keep the status and error type of Anthropic streaming errors (such as `overloaded_error` or `rate_limit_error`) instead of reporting them as a generic 502 `api_error`
+- 17ddb81: Streaming requests now fall back when the provider answers HTTP 200 and its first event is an error (OpenRouter does this when a free model is rate limited). Before, the error was passed to the client and the other models of the route were never tried.
+- 637d64e: Accept OLLAMA_HOST as host:port, with a trailing slash or a /v1 suffix
+- 33c3d3a: Show a loader in place of your connections while a provider page loads, and make the connection page loader match the page it stands for.
+- 610230b: Keep function tools non-strict when a Chat Completions request that omits `strict` is routed to a Responses API model.
+- c8d8033: Send images returned by tools on `/v1/responses` as images instead of base64 text when routing to a Chat Completions-based provider
+
 ## 6.35.2
 
 ### Patch Changes
