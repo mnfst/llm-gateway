@@ -244,23 +244,24 @@ export class TenantTagsService {
   ): Promise<TagPairDetail | null> {
     if (!tenantId) return null;
     const tagPair = JSON.stringify({ [tagName]: tagValue });
-    const [keyRows, seenRows]: [PairKeyRow[], SeenRow[]] = await Promise.all([
-      this.dataSource.query(
-        `SELECT a."name" AS agent_name, a."display_name" AS display_name, a."tags" AS tags
-         FROM "agents" a
-         WHERE a."tenant_id" = $1
-           AND a."deleted_at" IS NULL
-           AND a."is_playground" = false
-           AND a."tags" @> $2::jsonb
-         ORDER BY a."name"`,
-        [tenantId, tagPair],
-      ),
-      this.dataSource.query(
-        `SELECT "first_seen_at", "last_seen_at" FROM "tenant_tags"
-         WHERE "tenant_id" = $1 AND "name" = $2 AND "value" = $3`,
-        [tenantId, tagName, tagValue],
-      ),
-    ]);
+    const keyRows: PairKeyRow[] = await this.dataSource.query(
+      `SELECT a."name" AS agent_name, a."display_name" AS display_name, a."tags" AS tags
+       FROM "agents" a
+       WHERE a."tenant_id" = $1
+         AND a."deleted_at" IS NULL
+         AND a."is_playground" = false
+         AND a."tags" @> $2::jsonb
+       ORDER BY a."name"`,
+      [tenantId, tagPair],
+    );
+    // Read after the keys, not in parallel: a key and its `tenant_tags` row are
+    // written in one transaction, so a later read always sees the row of a key
+    // the first read returned.
+    const seenRows: SeenRow[] = await this.dataSource.query(
+      `SELECT "first_seen_at", "last_seen_at" FROM "tenant_tags"
+       WHERE "tenant_id" = $1 AND "name" = $2 AND "value" = $3`,
+      [tenantId, tagName, tagValue],
+    );
     let seen: SeenRow | undefined = seenRows[0];
     if (!seen && keyRows.length === 0) {
       const requestRows: SeenRow[] = await this.dataSource.query(
