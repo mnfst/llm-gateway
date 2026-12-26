@@ -100,8 +100,9 @@ export class PlaygroundHistoryService {
    * out concurrently and share `runId`; without `ON CONFLICT DO NOTHING` the
    * losers race-fail with a primary-key violation and we silently drop their
    * column inserts. Returns whether *this* call inserted the row, so the
-   * caller knows when it owns the prune. That comes from the RETURNING rows:
-   * TypeORM fills `identifiers` from the id we pass, inserted or not.
+   * caller knows when it owns the prune. That comes from the RETURNING rows in
+   * `raw`, which are empty when `ON CONFLICT DO NOTHING` skipped the insert.
+   * Not from `identifiers`: TypeORM fills it from the id we pass, inserted or not.
    */
   private async ensureRun(runId: string, input: SaveColumnInput): Promise<boolean> {
     try {
