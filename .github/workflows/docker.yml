@@ -34,6 +34,12 @@ on:
       - "package-lock.json"
       - "turbo.json"
 
+# A new push to a pull request makes its previous run useless. Every other run
+# gets its own group, so nothing cancels it.
+concurrency:
+  group: docker-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 

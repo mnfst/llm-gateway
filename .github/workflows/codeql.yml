@@ -14,6 +14,12 @@ on:
   schedule:
     - cron: "30 1 * * 0"
 
+# A new push to a pull request makes its previous run useless. Every other run
+# gets its own group, so nothing cancels it.
+concurrency:
+  group: codeql-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   security-events: write
   contents: read
