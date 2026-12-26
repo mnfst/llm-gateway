@@ -46,6 +46,8 @@ const MultiSelect: Component<MultiSelectProps> = (props) => {
     }
     return `${props.values.length} selected`;
   };
+  /** What is picked, without the prefix: the accessible name already says what is filtered. */
+  const stateLabel = () => (props.values.length === 0 ? props.placeholder : selectionLabel());
   const triggerLabel = () => {
     if (props.values.length === 0) return props.placeholder;
     return props.prefix ? `${props.prefix}: ${selectionLabel()}` : selectionLabel();
@@ -89,7 +91,7 @@ const MultiSelect: Component<MultiSelectProps> = (props) => {
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open()}
-        aria-label={props.label ? `${props.label}: ${triggerLabel()}` : triggerLabel()}
+        aria-label={props.label ? `${props.label}: ${stateLabel()}` : triggerLabel()}
       >
         <span class="custom-select__value">{triggerLabel()}</span>
         <span class="custom-select__chevron" aria-hidden="true" />

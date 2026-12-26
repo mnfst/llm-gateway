@@ -238,6 +238,19 @@ describe('MessageTable', () => {
       expect(fallback.querySelector('.sr-only')!.textContent).toBe('Details');
     });
 
+    it('names no Details column in drawer mode, where rows have no chevron cell', () => {
+      const { container } = render(() => (
+        <MessageTable
+          items={[makeRow()]}
+          columns={['status']}
+          agentName="agent-1"
+          expandable
+          onRowSelect={() => {}}
+        />
+      ));
+      expect(container.querySelector('th.msg-detail__chevron-th .sr-only')).toBeNull();
+    });
+
     it('renders same number of columns for each row as headers', () => {
       const { container } = render(() => (
         <MessageTable

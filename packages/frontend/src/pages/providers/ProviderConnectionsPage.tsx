@@ -773,6 +773,10 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                               <input
                                 type="text"
                                 aria-label="Connection name"
+                                aria-invalid={renameError() ? 'true' : undefined}
+                                aria-describedby={
+                                  renameError() ? 'conn-row-rename-error' : undefined
+                                }
                                 class={`provider-detail__input${renameError() ? ' provider-detail__input--error' : ''}`}
                                 value={renameValue()}
                                 onInput={(e) => {
@@ -816,7 +820,11 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                               </button>
                             </div>
                             <Show when={renameError()}>
-                              <div style="color: hsl(var(--destructive)); font-size: var(--font-size-xs); margin-top: 2px;">
+                              <div
+                                id="conn-row-rename-error"
+                                role="alert"
+                                style="color: hsl(var(--destructive)); font-size: var(--font-size-xs); margin-top: 2px;"
+                              >
                                 {renameError()}
                               </div>
                             </Show>

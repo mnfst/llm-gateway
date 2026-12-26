@@ -59,6 +59,21 @@ describe('MultiSelect', () => {
     expect(screen.getByRole('button', { name: 'Provider filter: OpenAI' })).toBeDefined();
   });
 
+  it('does not repeat the prefix in the accessible name', () => {
+    render(() => (
+      <MultiSelect
+        options={OPTIONS}
+        values={['openai']}
+        onChange={() => {}}
+        placeholder="All providers"
+        prefix="Provider"
+        label="Filter by Provider"
+      />
+    ));
+    const trigger = screen.getByRole('button', { name: 'Filter by Provider: OpenAI' });
+    expect(trigger.textContent).toContain('Provider: OpenAI');
+  });
+
   it('adds and removes values while keeping the dropdown open', async () => {
     const { onChange } = renderMultiSelect();
     await openDropdown();

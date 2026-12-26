@@ -173,7 +173,9 @@ export default function MessageTable(props: MessageTableProps): JSX.Element {
               when={props.trailingHeader}
               fallback={
                 <th class="msg-detail__chevron-th">
-                  <span class="sr-only">Details</span>
+                  <Show when={!props.onRowSelect}>
+                    <span class="sr-only">Details</span>
+                  </Show>
                 </th>
               }
             >

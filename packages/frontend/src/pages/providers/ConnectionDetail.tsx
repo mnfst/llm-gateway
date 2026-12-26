@@ -1330,6 +1330,8 @@ const ConnectionDetail: Component = () => {
                             <input
                               id="conn-rename"
                               type="text"
+                              aria-invalid={renameError() ? 'true' : undefined}
+                              aria-describedby={renameError() ? 'conn-rename-error' : undefined}
                               class={`provider-detail__input${renameError() ? ' provider-detail__input--error' : ''}`}
                               value={renameValue()}
                               onInput={(e) => {
@@ -1350,7 +1352,11 @@ const ConnectionDetail: Component = () => {
                             </button>
                           </div>
                           <Show when={renameError()}>
-                            <div style="color: hsl(var(--destructive)); font-size: var(--font-size-sm); margin-top: 4px;">
+                            <div
+                              id="conn-rename-error"
+                              role="alert"
+                              style="color: hsl(var(--destructive)); font-size: var(--font-size-sm); margin-top: 4px;"
+                            >
                               {renameError()}
                             </div>
                           </Show>
