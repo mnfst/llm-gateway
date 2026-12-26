@@ -39,6 +39,18 @@ export const BEDROCK_RUNTIME_CAPABILITY_CATALOG: readonly BedrockRuntimeCapabili
     sourceUrl: `${AWS_MODEL_CARDS}/model-card-moonshot-ai-kimi-k3.html`,
     verifiedAt: VERIFIED_AT,
   },
+  // The model card lists Runtime Chat Completions and Responses (no Mantle) and
+  // only the US and Global profiles. Reasoning is always on (effort low, high or
+  // max). GetInferenceProfile returned ACTIVE for the Global profile; the test
+  // account got 403 entitlement on both APIs (an unknown ID gets 400).
+  {
+    modelId: 'zai.glm-5.4',
+    inferenceProfileScopes: ['us', 'global'],
+    apis: CHAT_AND_RESPONSES,
+    chatTokenParameter: 'max_tokens',
+    sourceUrl: `${AWS_MODEL_CARDS}/model-card-zai-glm-5-4.html`,
+    verifiedAt: '2026-12-26',
+  },
   {
     modelId: 'openai.gpt-6-astra',
     apis: CHAT_AND_RESPONSES,
@@ -143,6 +155,10 @@ export const BEDROCK_RUNTIME_CLAUDE_MESSAGES_MODELS: readonly {
   // Needs data retention aws_review; see above.
   { modelId: 'anthropic.claude-fable-5', verifiedAt: '2026-11-03' },
   { modelId: 'anthropic.claude-fable-5-1', verifiedAt: '2026-11-03' },
+  // The model cards list Runtime Messages and the us./global. profiles, and
+  // Runtime Messages recognises the IDs (403 entitlement, not 400). Not yet a 200.
+  { modelId: 'anthropic.claude-opus-5-6', verifiedAt: '2026-12-26' },
+  { modelId: 'anthropic.claude-sonnet-5-6', verifiedAt: '2026-12-26' },
 ];
 
 const CLAUDE_MESSAGES_MODEL_IDS = new Set(

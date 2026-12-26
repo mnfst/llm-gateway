@@ -57,6 +57,28 @@ describe('Bedrock Runtime capability catalog', () => {
     },
   );
 
+  it.each(['us.zai.glm-5.4', 'global.zai.glm-5.4', 'bedrock/global.zai.glm-5.4'])(
+    'serves the GLM 5.4 profile %s on both Runtime APIs with max_tokens',
+    (profile) => {
+      expect(getBedrockRuntimeCapabilities(profile)).toMatchObject({
+        modelId: 'zai.glm-5.4',
+        chatTokenParameter: 'max_tokens',
+      });
+      expect(getBedrockRuntimeSupportedEndpoints(profile)).toEqual([
+        '/v1/chat/completions',
+        '/v1/responses',
+      ]);
+    },
+  );
+
+  it.each(['zai.glm-5.4', 'eu.zai.glm-5.4', 'apac.zai.glm-5.4'])(
+    'rejects %s, which AWS does not offer as a GLM 5.4 profile',
+    (model) => {
+      expect(getBedrockRuntimeCapabilities(model)).toBeNull();
+      expect(getBedrockRuntimeSupportedEndpoints(model)).toEqual([]);
+    },
+  );
+
   it('matches nothing but exact CRIS profiles of catalogued models', () => {
     // Base model IDs are served by Mantle.
     expect(getBedrockRuntimeCapabilities('openai.gpt-6-sol')).toBeNull();
@@ -99,6 +121,8 @@ describe('Bedrock Runtime Claude Messages list', () => {
     'anthropic.claude-haiku-5-5',
     'anthropic.claude-fable-5',
     'anthropic.claude-fable-5-1',
+    'anthropic.claude-opus-5-6',
+    'anthropic.claude-sonnet-5-6',
   ];
   const UNSUPPORTED_IDS = [
     'anthropic.claude-opus-4-1-20250805-v1:0',
