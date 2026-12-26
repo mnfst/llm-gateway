@@ -124,7 +124,9 @@ function sanitizeSchema(schema: unknown, isPropertiesMap = false): unknown {
       if (types.includes('null')) result.nullable = true;
       continue;
     }
-    result[key] = sanitizeSchema(value, key === 'properties');
+    // A property literally named "properties" is itself a sub-schema, so only
+    // a `properties` keyword (never a key inside the map) opens a new map.
+    result[key] = sanitizeSchema(value, !isPropertiesMap && key === 'properties');
   }
   return result;
 }
