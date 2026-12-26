@@ -65,11 +65,11 @@ export class ListViewsService {
   async get(tenantId: string | null, list: ListViewId): Promise<ListViewState> {
     if (!tenantId) return this.state(list, { tagNames: [], hasPlatform: false }, null);
     const manager = this.dataSource.manager;
-    return this.state(
-      list,
-      await this.context(manager, tenantId, list),
-      await this.saved(manager, tenantId, list),
-    );
+    const [context, saved] = await Promise.all([
+      this.context(manager, tenantId, list),
+      this.saved(manager, tenantId, list),
+    ]);
+    return this.state(list, context, saved);
   }
 
   /**

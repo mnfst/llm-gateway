@@ -823,18 +823,18 @@ export class MessagesQueryService {
         params.agentScope ??
         (await this.analyticsScope.resolve(params.tenantId, params.agent_name)),
     };
-    const [distinctRows, headerTiers] = await Promise.all([
+    // The Model filter reuses the distinct-model scan that derives providers. It
+    // only sees `agent_messages`, though: a request Manifest blocked before any
+    // provider call has no attempt, and the log renders its `requested_model` in
+    // the Model column. Those models must be selectable too, or the column shows
+    // a value the dropdown cannot offer. All three reads are independent.
+    const [distinctRows, headerTiers, blockedModels] = await Promise.all([
       this.getDistinctModels(params.tenantId, params.range, params.agentScope),
       this.getHeaderTierOptions(params.tenantId, params.agentScope),
+      this.getAttemptlessRequestedModels(params),
     ]);
     const providers = this.deriveProviders(distinctRows.models, distinctRows.providers);
     const providerLabels = await this.resolveCustomProviderLabels(providers, params.tenantId);
-    // The distinct-model scan already ran to derive providers, so the Model
-    // filter reuses it. It only sees `agent_messages`, though: a request Manifest
-    // blocked before any provider call has no attempt, and the log renders its
-    // `requested_model` in the Model column. Those models must be selectable too,
-    // or the column shows a value the dropdown cannot offer.
-    const blockedModels = await this.getAttemptlessRequestedModels(params);
     const models = [...new Set([...distinctRows.models, ...blockedModels])].sort();
     return {
       providers,

@@ -254,6 +254,9 @@ export class TenantTagsService {
        ORDER BY a."name"`,
       [tenantId, tagPair],
     );
+    // Read after the keys, not in parallel: a key and its `tenant_tags` row are
+    // written in one transaction, so a later read always sees the row of a key
+    // the first read returned.
     const seenRows: SeenRow[] = await this.dataSource.query(
       `SELECT "first_seen_at", "last_seen_at" FROM "tenant_tags"
        WHERE "tenant_id" = $1 AND "name" = $2 AND "value" = $3`,
