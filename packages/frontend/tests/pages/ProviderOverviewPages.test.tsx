@@ -164,51 +164,6 @@ vi.mock('../../src/components/MultiAgentTokenChart.jsx', () => ({
   default: () => <div data-testid="multi-agent-token-chart" />,
 }));
 
-vi.mock('../../src/components/ProviderChartCard.jsx', () => ({
-  default: (props: {
-    activeView: string;
-    onViewChange: (view: 'messages' | 'tokens' | 'cost') => void;
-    tokensValue: number;
-    tokensTrendPct?: number;
-    requestsValue: number;
-    requestsTrendPct?: number;
-    costValue?: number;
-    costTrendPct?: number;
-    costInfoTooltip?: string;
-    range?: string;
-    agentTimeseries?: { agents: string[]; timeseries: unknown[] };
-    agentRequestTimeseries?: { agents: string[]; timeseries: unknown[] };
-    agentCostTimeseries?: { agents: string[]; timeseries: unknown[] };
-    requestStatusTimeseries?: { keys: string[] };
-    selfHealedTimeseries?: { keys: string[] };
-    selfHealedValue?: number;
-    seriesFilters?: unknown;
-    colorMap?: Record<string, string>;
-  }) => (
-    <div data-active-view={props.activeView} data-testid="provider-chart-card">
-      <button onClick={() => props.onViewChange('messages')}>Requests chart</button>
-      <button onClick={() => props.onViewChange('tokens')}>Tokens chart</button>
-      <button onClick={() => props.onViewChange('cost')}>Cost chart</button>
-      <span>{props.tokensValue}</span>
-      <span>{props.tokensTrendPct ?? 0}</span>
-      <span>{props.requestsValue}</span>
-      <span>{props.requestsTrendPct ?? 0}</span>
-      <span>{props.costValue ?? 0}</span>
-      <span>{props.costTrendPct ?? 0}</span>
-      <span>{props.costInfoTooltip ?? ''}</span>
-      <span>{props.range}</span>
-      <span data-testid="ts-agents">{props.agentTimeseries?.agents.join(',') ?? ''}</span>
-      <span data-testid="msg-agents">{props.agentRequestTimeseries?.agents.join(',') ?? ''}</span>
-      <span data-testid="cost-agents">{props.agentCostTimeseries?.agents.join(',') ?? ''}</span>
-      <span data-testid="color-keys">{Object.keys(props.colorMap ?? {}).join(',')}</span>
-      <span data-testid="status-keys">{props.requestStatusTimeseries?.keys.join(',') ?? ''}</span>
-      <span data-testid="healed-keys">{props.selfHealedTimeseries?.keys.join(',') ?? ''}</span>
-      <span data-testid="healed-value">{props.selfHealedValue ?? ''}</span>
-      <div data-testid="series-filters">{props.seriesFilters as any}</div>
-    </div>
-  ),
-}));
-
 vi.mock('../../src/components/UnifiedChartCard.jsx', () => ({
   default: (props: {
     activeTab: string;

@@ -175,19 +175,6 @@ vi.mock('../../src/components/ReliabilityChart.jsx', () => ({
   default: (props: any) => <div data-testid="reliability-chart" data-range={props.range} />,
 }));
 
-vi.mock('../../src/components/FeedbackModal.jsx', () => ({
-  default: (props: any) => (
-    <div data-testid="feedback-modal" data-open={props.open ? 'true' : 'false'}>
-      <button data-testid="feedback-submit" onClick={() => props.onSubmit?.(['Too slow'], 'test')}>
-        Submit
-      </button>
-      <button data-testid="feedback-close" onClick={() => props.onClose?.()}>
-        Close
-      </button>
-    </div>
-  ),
-}));
-
 // "Your key is ready" has its own tests (KeyReadyModal.test.tsx).
 vi.mock('../../src/components/KeyReadyModal.jsx', () => ({
   default: (props: any) => (

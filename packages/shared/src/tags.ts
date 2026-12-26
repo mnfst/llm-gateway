@@ -277,3 +277,12 @@ export function trimTagFilters(filters: TagFilters): TagFilters {
 export function formatTag(name: string, value: string): string {
   return `${name}: ${value}`;
 }
+
+/** True when both maps hold the same names with the same values, in any order. */
+export function sameTags(a: Tags, b: Tags): boolean {
+  const names = Object.keys(a);
+  return (
+    names.length === Object.keys(b).length &&
+    names.every((name) => Object.prototype.hasOwnProperty.call(b, name) && a[name] === b[name])
+  );
+}

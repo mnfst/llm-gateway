@@ -17,6 +17,7 @@ interface InsertQbMock {
   into: jest.Mock;
   values: jest.Mock;
   orIgnore: jest.Mock;
+  returning: jest.Mock;
   execute: jest.Mock;
 }
 
@@ -56,7 +57,8 @@ function buildRepos(): {
     into: jest.fn().mockReturnThis(),
     values: jest.fn().mockReturnThis(),
     orIgnore: jest.fn().mockReturnThis(),
-    execute: jest.fn().mockResolvedValue({ identifiers: [{ id: 'inserted' }] }),
+    returning: jest.fn().mockReturnThis(),
+    execute: jest.fn().mockResolvedValue({ raw: [{ id: 'inserted' }] }),
   };
   const selectQb: SelectQbMock = {
     select: jest.fn().mockReturnThis(),
@@ -108,8 +110,11 @@ function buildRepos(): {
         return proxy;
       }),
       set: updateQb.set,
-      returning: updateQb.returning,
       // shared method names — route by current mode
+      returning: jest.fn((...args: unknown[]) => {
+        (mode === 'update' ? updateQb.returning : insertQb.returning)(...args);
+        return proxy;
+      }),
       where: jest.fn((...args: unknown[]) => {
         (mode === 'update' ? updateQb.where : selectQb.where)(...args);
         return proxy;
@@ -191,6 +196,7 @@ describe('PlaygroundHistoryService', () => {
         prompt: 'hello world',
       });
       expect(insertQb.orIgnore).toHaveBeenCalled();
+      expect(insertQb.returning).toHaveBeenCalledWith('id');
       expect(insertQb.execute).toHaveBeenCalled();
       // column row was inserted
       expect(columnRepo.insert).toHaveBeenCalledTimes(1);
@@ -205,8 +211,8 @@ describe('PlaygroundHistoryService', () => {
 
     it('reuses an existing run when runId is provided and inserts the column even on conflict', async () => {
       const { service, columnRepo, insertQb } = buildService();
-      // ON CONFLICT DO NOTHING returns no identifiers — the row already exists.
-      insertQb.execute.mockResolvedValueOnce({ identifiers: [] });
+      // ON CONFLICT DO NOTHING returns no rows — the row already exists.
+      insertQb.execute.mockResolvedValueOnce({ raw: [] });
 
       await service.saveColumn(
         baseInput({
@@ -236,10 +242,10 @@ describe('PlaygroundHistoryService', () => {
 
     it('two concurrent saveColumn calls sharing a runId both persist their column', async () => {
       const { service, columnRepo, insertQb } = buildService();
-      // First call wins the race and gets identifiers; second hits ON CONFLICT.
+      // First call wins the race and gets a row back; second hits ON CONFLICT.
       insertQb.execute
-        .mockResolvedValueOnce({ identifiers: [{ id: 'shared-run' }] })
-        .mockResolvedValueOnce({ identifiers: [] });
+        .mockResolvedValueOnce({ raw: [{ id: 'shared-run' }] })
+        .mockResolvedValueOnce({ raw: [] });
 
       await Promise.all([
         service.saveColumn(baseInput({ runId: 'shared-run', position: 0 })),
@@ -253,11 +259,11 @@ describe('PlaygroundHistoryService', () => {
 
     it('does not run the prune for the loser of the run-row race', async () => {
       const { service, insertQb, selectQb } = buildService();
-      // First call: winner, identifiers returned -> prune runs.
-      // Second call: loser, no identifiers -> prune skipped entirely.
+      // First call: winner, a row returned -> prune runs.
+      // Second call: loser, no row -> prune skipped entirely.
       insertQb.execute
-        .mockResolvedValueOnce({ identifiers: [{ id: 'shared-run' }] })
-        .mockResolvedValueOnce({ identifiers: [] });
+        .mockResolvedValueOnce({ raw: [{ id: 'shared-run' }] })
+        .mockResolvedValueOnce({ raw: [] });
 
       await service.saveColumn(baseInput({ runId: 'shared-run', position: 0 }));
       await service.saveColumn(baseInput({ runId: 'shared-run', position: 1 }));
@@ -270,8 +276,8 @@ describe('PlaygroundHistoryService', () => {
 
     it('still inserts the column when ensureRun reports the row already existed', async () => {
       const { service, columnRepo, insertQb } = buildService();
-      // No identifiers => row already existed (or insert race lost).
-      insertQb.execute.mockResolvedValueOnce({ identifiers: [] });
+      // No row returned => row already existed (or insert race lost).
+      insertQb.execute.mockResolvedValueOnce({ raw: [] });
 
       await service.saveColumn(baseInput());
 
@@ -318,9 +324,9 @@ describe('PlaygroundHistoryService', () => {
       await expect(service.saveColumn(baseInput())).resolves.toEqual(expect.any(String));
     });
 
-    it('treats a missing identifiers array as "row already existed"', async () => {
+    it('treats a missing raw result as "row already existed"', async () => {
       const { service, columnRepo, insertQb } = buildService();
-      // execute resolves with no `identifiers` key at all.
+      // execute resolves with no `raw` key at all.
       insertQb.execute.mockResolvedValueOnce({});
       await service.saveColumn(baseInput());
       expect(columnRepo.insert).toHaveBeenCalledTimes(1);
@@ -329,7 +335,7 @@ describe('PlaygroundHistoryService', () => {
     it('swallows prune failures so the user-visible request still succeeds', async () => {
       const { service, runRepo, insertQb, selectQb } = buildService();
       // Winner: prune is attempted.
-      insertQb.execute.mockResolvedValueOnce({ identifiers: [{ id: 'r1' }] });
+      insertQb.execute.mockResolvedValueOnce({ raw: [{ id: 'r1' }] });
       // SELECT returns surplus rows.
       selectQb.getRawMany.mockResolvedValueOnce([{ id: 'old-1' }]);
       // Delete throws.
@@ -341,7 +347,7 @@ describe('PlaygroundHistoryService', () => {
 
     it('swallows non-Error prune failures', async () => {
       const { service, runRepo, insertQb, selectQb } = buildService();
-      insertQb.execute.mockResolvedValueOnce({ identifiers: [{ id: 'r1' }] });
+      insertQb.execute.mockResolvedValueOnce({ raw: [{ id: 'r1' }] });
       selectQb.getRawMany.mockResolvedValueOnce([{ id: 'old-1' }]);
       runRepo.delete.mockRejectedValueOnce('delete-string-failure');
       await expect(service.saveColumn(baseInput())).resolves.toEqual(expect.any(String));
@@ -606,7 +612,7 @@ describe('PlaygroundHistoryService', () => {
     it('deletes runs older than MAX_RUNS_PER_AGENT for this tenant+agent', async () => {
       const { service, runRepo, insertQb, selectQb } = buildService();
       // Winner of ensureRun -> prune runs.
-      insertQb.execute.mockResolvedValueOnce({ identifiers: [{ id: 'r-new' }] });
+      insertQb.execute.mockResolvedValueOnce({ raw: [{ id: 'r-new' }] });
       selectQb.getRawMany.mockResolvedValueOnce([{ id: 'old-1' }, { id: 'old-2' }]);
 
       await service.saveColumn(baseInput());
@@ -617,7 +623,7 @@ describe('PlaygroundHistoryService', () => {
 
     it('does nothing when no surplus runs exist (offset query returns empty)', async () => {
       const { service, runRepo, insertQb, selectQb } = buildService();
-      insertQb.execute.mockResolvedValueOnce({ identifiers: [{ id: 'r-new' }] });
+      insertQb.execute.mockResolvedValueOnce({ raw: [{ id: 'r-new' }] });
       selectQb.getRawMany.mockResolvedValueOnce([]);
 
       await service.saveColumn(baseInput());

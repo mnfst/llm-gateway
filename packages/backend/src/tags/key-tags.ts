@@ -26,15 +26,6 @@ export function keyTagsError(keyName: string, tags: Tags): string | null {
   return null;
 }
 
-/** True when both maps hold the same names with the same values, in any order. */
-export function sameTags(a: Tags, b: Tags): boolean {
-  const names = Object.keys(a);
-  return (
-    names.length === Object.keys(b).length &&
-    names.every((name) => Object.prototype.hasOwnProperty.call(b, name) && a[name] === b[name])
-  );
-}
-
 /**
  * The tag fields of a key update: `tags` replaces the whole map; `setTags`
  * adds or changes pairs and `unsetTags` removes names, leaving the other tags

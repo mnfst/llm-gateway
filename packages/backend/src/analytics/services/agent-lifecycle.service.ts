@@ -9,13 +9,12 @@ import { DataSource, EntityManager, Repository } from 'typeorm';
 import { Agent } from '../../entities/agent.entity';
 import { RoutingCacheService } from '../../routing/routing-core/routing-cache.service';
 import { AgentKeyAuthGuard } from '../../otlp/guards/agent-key-auth.guard';
-import type { Tags } from 'manifest-shared';
+import { sameTags, type Tags } from 'manifest-shared';
 import { TenantTagsService } from '../../tags/tenant-tags.service';
 import {
   droppedPairs,
   keyTagsError,
   nextKeyTags,
-  sameTags,
   tagFieldsSent,
   writtenTags,
 } from '../../tags/key-tags';

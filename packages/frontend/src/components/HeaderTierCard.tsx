@@ -26,6 +26,7 @@ import {
 } from '../services/routing-utils.js';
 import { customProviderColor, formatPerRequestCost } from '../services/formatters.js';
 import { PROVIDERS } from '../services/providers.js';
+import { providerDisplayName } from '../services/provider-utils.js';
 import FallbackList from './FallbackList.js';
 import ModelParamsAffordance from './ModelParamsAffordance.jsx';
 import ModelPickerModal from './ModelPickerModal.js';
@@ -51,15 +52,6 @@ function providerIdForModel(model: string, apiModels: AvailableModel[]): string 
   const prefix = inferProviderFromModel(model);
   if (prefix && PROVIDERS.find((p) => p.id === prefix)) return prefix;
   return undefined;
-}
-
-function providerDisplayName(providerId: string, customProviders: CustomProviderData[]): string {
-  if (providerId.startsWith('custom:')) {
-    const id = providerId.slice('custom:'.length);
-    const cp = customProviders.find((p) => p.id === id);
-    if (cp) return cp.name;
-  }
-  return PROVIDERS.find((p) => p.id === providerId)?.name ?? providerId;
 }
 
 interface Props {

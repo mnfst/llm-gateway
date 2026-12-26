@@ -28,6 +28,7 @@ import { renameProviderKey } from '../../services/api/routing.js';
 import type { AuthType, CustomProviderData, RoutingProvider } from '../../services/api.js';
 import type { CustomProviderPrefill, ProviderDeepLink } from '../../services/routing-params.js';
 import { PROVIDERS, subscriptionCatalog, type ProviderDef } from '../../services/providers.js';
+import { providerDisplayName } from '../../services/provider-utils.js';
 import {
   customProviderColor,
   formatCost,
@@ -136,21 +137,6 @@ const providerListForKind = (
 
 const standardProviderName = (providerId: string): string | null =>
   PROVIDERS.find((provider) => provider.id === providerId)?.name ?? null;
-
-const customProviderName = (
-  providerId: string,
-  customProviders: readonly CustomProviderData[],
-): string | null => {
-  if (!providerId.startsWith('custom:')) return null;
-  const id = providerId.slice('custom:'.length);
-  return customProviders.find((provider) => provider.id === id)?.name ?? null;
-};
-
-const providerDisplayName = (
-  providerId: string,
-  customProviders: readonly CustomProviderData[],
-): string =>
-  customProviderName(providerId, customProviders) ?? standardProviderName(providerId) ?? providerId;
 
 /** Shimmer placeholder shown in usage cells while the usage fetch is in flight. */
 const UsageShimmer: Component<{ width?: number }> = (props) => (
