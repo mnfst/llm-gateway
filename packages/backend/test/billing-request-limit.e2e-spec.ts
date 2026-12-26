@@ -5,6 +5,9 @@ import { createTestApp, TEST_OTLP_KEY, TEST_USER_ID } from './helpers';
 import { PlanService } from '../src/billing/plan.service';
 import { REQUEST_USAGE_CUTOVER_STATE } from '../src/billing/request-quota-window';
 
+// waitForCount() can wait 4 s, close to Jest's default of 5 s per test.
+jest.setTimeout(30_000);
+
 // Enforces the monthly routed-request cap on the /v1/* proxy. The schema-only
 // harness enables billing after app init because it does not install the Cloud
 // quota trigger. We drive the block with PLAN_LIMIT_FREE_REQUESTS=0 so the gate
