@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { resolveToolCallIndex, type RequestParamDefaults } from 'manifest-shared';
+import { createToolCallIndexResolver, type RequestParamDefaults } from 'manifest-shared';
 
 import { DEFAULT_INSTRUCTIONS } from './chatgpt-helpers';
 import { OpenAIMessage } from './proxy-types';
@@ -686,7 +686,7 @@ interface ResponsesStreamState {
   toolNames?: ResponsesToolNames;
   toolCalls: Map<number, StreamFunctionCall>;
   // Upstream index of the latest tool call delta, used to place deltas that carry no index.
-  latestToolCallIndex?: number;
+  resolveToolCallIndex: ReturnType<typeof createToolCallIndexResolver>;
   nextOutputIndex: number;
   messageOutputIndex: number;
 
@@ -731,6 +731,7 @@ export function createResponsesStreamTransformer(
   const state: ResponsesStreamState = {
     toolNames: options.toolNames,
     toolCalls: new Map(),
+    resolveToolCallIndex: createToolCallIndexResolver(),
     nextOutputIndex: 0,
     messageOutputIndex: 0,
     responseId: `resp_${randomUUID().replace(/-/g, '')}`,
@@ -889,15 +890,7 @@ function toolCallDeltas(toolCalls: unknown, state: ResponsesStreamState): string
   const events: string[] = [];
   for (const delta of toolCalls) {
     if (!isRecord(delta) || !isRecord(delta.function)) continue;
-    const latest =
-      state.latestToolCallIndex === undefined
-        ? undefined
-        : {
-            index: state.latestToolCallIndex,
-            id: state.toolCalls.get(state.latestToolCallIndex)?.callId,
-          };
-    const index = resolveToolCallIndex(delta, latest);
-    state.latestToolCallIndex = index;
+    const index = state.resolveToolCallIndex(delta);
     let call = state.toolCalls.get(index);
     if (!call) {
       call = { id: `fc_${randomUUID().replace(/-/g, '')}`, callId: '', name: '', arguments: '' };
