@@ -44,7 +44,7 @@ import { CodexSessionAffinity } from './codex-session-affinity';
 import { ModelsDevReasoningCatalog } from './reasoning-model-catalog';
 import { isConfigurableModelParameter } from './modelparams-capabilities';
 import { toNativeResponsesRequest } from './responses-adapter';
-import { responsesToolNames, ResponsesToolNames } from './responses-tools';
+import { hasHostedResponsesTool, responsesToolNames, ResponsesToolNames } from './responses-tools';
 import { forwardKiroChat } from './kiro-adapter';
 import { OpencodeGoCatalogService } from '../../model-discovery/opencode-go-catalog.service';
 import { ProviderModelRegistryService } from '../../model-discovery/provider-model-registry.service';
@@ -523,13 +523,27 @@ export class ProviderClient {
       bedrockRuntimeChatNeedsResponses(model, body);
     if (customEndpoint) {
       // A stored-region connection arrives as the Runtime chat override.
-      return {
-        endpoint:
-          viaResponses && customEndpoint.format === 'openai'
-            ? buildEndpointOverride(customEndpoint.baseUrl, 'bedrock-runtime-responses')
-            : customEndpoint,
-        endpointKey: 'custom',
-      };
+      if (viaResponses && customEndpoint.format === 'openai') {
+        return {
+          endpoint: buildEndpointOverride(customEndpoint.baseUrl, 'bedrock-runtime-responses'),
+          endpointKey: 'custom',
+        };
+      }
+      // A Responses request with a hosted tool (`web_search`, ...) loses it when
+      // translated to Chat Completions, so an OpenAI-compatible custom provider
+      // gets it natively on its own `/v1/responses`. Other requests keep the
+      // Chat Completions path every OpenAI-compatible server implements.
+      if (
+        apiMode === 'responses' &&
+        customEndpoint.format === 'openai' &&
+        hasHostedResponsesTool(body.tools)
+      ) {
+        return {
+          endpoint: buildEndpointOverride(customEndpoint.baseUrl, 'openai-responses'),
+          endpointKey: 'custom',
+        };
+      }
+      return { endpoint: customEndpoint, endpointKey: 'custom' };
     }
     let resolved = resolveEndpointKey(provider);
     if (!resolved) {

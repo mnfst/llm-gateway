@@ -49,6 +49,25 @@ export function responsesToolNames(tools: unknown): ResponsesToolNames {
   return names;
 }
 
+/**
+ * True when a Responses request declares a hosted tool (`web_search`,
+ * `file_search`, `code_interpreter`, ...). Chat Completions has no field for
+ * these, so `chatTools` drops them: such a request must reach a Responses
+ * endpoint as-is to keep them.
+ */
+export function hasHostedResponsesTool(tools: unknown): boolean {
+  return (
+    Array.isArray(tools) &&
+    tools.some(
+      (tool) =>
+        isRecord(tool) &&
+        typeof tool.type === 'string' &&
+        tool.type !== 'function' &&
+        tool.type !== 'namespace',
+    )
+  );
+}
+
 export function chatToolName(item: JsonRecord, names: ResponsesToolNames): string {
   const name = typeof item.name === 'string' ? item.name : 'unknown';
   if (typeof item.namespace !== 'string' || !item.namespace) return name;
