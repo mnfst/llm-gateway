@@ -52,8 +52,8 @@
     ]
   },
   "devDependencies": {
-    "@n8n/ai-node-sdk": "^0.21.3",
-    "@n8n/node-cli": "^0.38.7",
+    "@n8n/ai-node-sdk": "^1.7.4",
+    "@n8n/node-cli": "^1.7.4",
     "eslint": "9.32.0",
     "prettier": "3.6.2",
     "release-it": "^21.1.3",
