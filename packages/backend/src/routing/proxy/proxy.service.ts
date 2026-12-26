@@ -64,7 +64,12 @@ import {
   type ResolvedRouteCredentials,
   type RouteCredentialDeps,
 } from './route-credentials';
-import { peekStream, STREAM_WARMUP_MS } from './stream-warmup';
+import {
+  peekStream,
+  STREAM_WARMUP_MS,
+  type WarmupFailure,
+  warmupFailureResponse,
+} from './stream-warmup';
 import { toChatCompletionsRequest } from './responses-adapter';
 import { messagesToChatCompletionsRequest } from './anthropic-messages-adapter';
 import { effectiveRoutesForResponseMode } from '../routing-core/response-mode-guard';
@@ -221,18 +226,22 @@ interface HealedReforwardContext {
 }
 
 /**
- * Stand-in for a streaming 200 whose body never produced a byte. Keeps the
+ * Stand-in for a streaming 200 that never started answering. Keeps the
  * attempt and wire fields so fallback, Autofix and recording treat it as a
  * failed provider response.
  */
-function warmupFailureForward(forward: ForwardResult, message: string): ForwardResult {
-  return {
-    ...forward,
-    response: new Response(
-      JSON.stringify({ error: { message: `Stream warmup failed: ${message}` } }),
-      { status: 502, headers: { 'content-type': 'application/json' } },
-    ),
-  };
+function warmupFailureForward(forward: ForwardResult, warmup: WarmupFailure): ForwardResult {
+  return { ...forward, response: warmupFailureResponse(warmup) };
+}
+
+/** The model a patch switched to, or undefined when it kept the original one. */
+function healedModelChange(
+  healedBody: Record<string, unknown>,
+  originalForward: ForwardResult,
+): string | undefined {
+  const { model } = healedBody;
+  if (typeof model !== 'string' || !model) return undefined;
+  return model === originalForward.wireRequestBody?.model ? undefined : model;
 }
 
 @Injectable()
@@ -629,7 +638,17 @@ export class ProxyService {
         `Stream warmup failed: provider=${route.provider} model=${primaryModel} reason=${warmup.reason} message=${warmup.message}`,
       );
 
-      const syntheticForward = warmupFailureForward(forward, warmup.message);
+      const syntheticForward = warmupFailureForward(forward, warmup);
+      this.fallbackService.recordStreamRateLimit(
+        {
+          agentId,
+          provider: route.provider,
+          authType: route.authType,
+          providerKeyLabel: credentials.keyLabel,
+          model: primaryModel,
+        },
+        syntheticForward.response,
+      );
       if (!explicitModelOverride && paramMergeContext) {
         const fallbackResult = await this.tryFallbackChain({
           agentId,
@@ -668,7 +687,7 @@ export class ProxyService {
         }
       }
 
-      // Warmup failed and no fallbacks available: return the synthetic 502
+      // Warmup failed and no fallbacks available: return the synthetic error
       // instead of the original forward (whose body was consumed by peekStream).
       this.recordTierIfScoring(sessionMomentumKey, resolved.tier);
       this.recordCategoryIfValid(sessionMomentumKey, resolved.specificity_category);
@@ -747,7 +766,15 @@ export class ProxyService {
         `Autofix retry stream warmup failed: provider=${ctx.provider} model=${ctx.model} ` +
           `reason=${warmup.reason} message=${warmup.message}`,
       );
-      return warmupFailureForward(retry, warmup.message);
+      const failed = warmupFailureForward(retry, warmup);
+      // A patch that changed the model may have gone out on another route.
+      if (!healedModelChange(healedBody, originalForward)) {
+        this.fallbackService.recordStreamRateLimit(
+          { ...ctx, providerKeyLabel: ctx.keyLabel },
+          failed.response,
+        );
+      }
+      return failed;
     }
     return {
       ...retry,
@@ -764,9 +791,8 @@ export class ProxyService {
     originalForward: ForwardResult,
     ctx: HealedReforwardContext,
   ): Promise<ForwardResult> {
-    const originalModel = originalForward.wireRequestBody?.model;
-    const healedModel = typeof healedBody.model === 'string' ? healedBody.model : undefined;
-    if (healedModel && healedModel !== originalModel) {
+    const healedModel = healedModelChange(healedBody, originalForward);
+    if (healedModel) {
       // Phoenix speaks in provider-native model ids. Manifest owns the public
       // `-subscription` route syntax, so add it only while resolving the healed
       // retry. The helper is idempotent for older Phoenix patches that already

@@ -1,4 +1,9 @@
-import { DEFAULT_STREAM_WARMUP_MS, parseStreamWarmupMs, peekStream } from '../stream-warmup';
+import {
+  DEFAULT_STREAM_WARMUP_MS,
+  parseStreamWarmupMs,
+  peekStream,
+  warmupFailureResponse,
+} from '../stream-warmup';
 
 function makeStream(chunks: Uint8Array[], delayMs = 0): ReadableStream<Uint8Array> {
   let i = 0;
@@ -207,5 +212,140 @@ describe('peekStream', () => {
 
     expect(second.ok).toBe(true);
     if (second.ok) expect(await collectStream(second.stream)).toBe('ab');
+  });
+
+  describe('first event', () => {
+    const enc = new TextEncoder();
+    const chunks = (...texts: string[]) => makeStream(texts.map((text) => enc.encode(text)));
+
+    it.each([
+      [
+        'an OpenRouter error after keep-alive comments',
+        [
+          ': OPENROUTER PROCESSING\n\n',
+          'data: {"error":{"code":429,"message":"Rate limited"}}\n\n',
+        ],
+        429,
+        { code: 429, message: 'Rate limited' },
+      ],
+      [
+        'an Anthropic error event split across chunks',
+        [
+          'event: error\n',
+          'data: {"type":"error","error":{"type":"overloaded_error",',
+          '"message":"Overloaded"}}\n\n',
+        ],
+        529,
+        { type: 'overloaded_error', message: 'Overloaded' },
+      ],
+      [
+        'a flat Responses error event',
+        ['data: {"type":"error","code":"server_error","message":"Boom"}\n\n'],
+        502,
+        { code: 'server_error', message: 'Boom' },
+      ],
+      [
+        'a failed Responses run',
+        [
+          'data: {"type":"response.failed","response":{"error":{"code":"server_error","message":"Boom"}}}\n\n',
+        ],
+        502,
+        { code: 'server_error', message: 'Boom' },
+      ],
+      [
+        'a failed Responses run with no details',
+        ['data: {"type":"response.failed"}\n\n'],
+        502,
+        { message: 'Upstream provider returned an error inside an HTTP 200 response' },
+      ],
+      [
+        'a numeric status next to a string code',
+        ['data: {"error":{"code":"quota","status":402,"message":"Pay"}}\n\n'],
+        402,
+        { code: 'quota', status: 402, message: 'Pay' },
+      ],
+      [
+        'a Responses rate limit named by its code',
+        ['data: {"type":"error","code":"rate_limit_exceeded","message":"Slow down"}\n\n'],
+        429,
+        { code: 'rate_limit_exceeded', message: 'Slow down' },
+      ],
+      [
+        'an error after a long run of comments',
+        [': ping\n\n'.repeat(10_000), 'data: {"error":{"code":429,"message":"Busy"}}\n\n'],
+        429,
+        { code: 429, message: 'Busy' },
+      ],
+      ['a string error', ['data: {"error":"no capacity"}\n\n'], 502, { message: 'no capacity' }],
+      ['a plain-text error event', ['event: error\ndata: died\n\n'], 502, { message: 'died' }],
+      [
+        'an error the stream ends on without a blank line',
+        ['data: {"error":{"code":503,"message":"Unavailable"}}'],
+        503,
+        { code: 503, message: 'Unavailable' },
+      ],
+    ])('fails on %s', async (_name, texts, status, error) => {
+      const result = await peekStream(chunks(...texts), 5000);
+
+      if (result.ok) throw new Error('expected a failure');
+      expect(result.reason).toBe('provider_error');
+      expect(result.message).toBe(error.message);
+      const response = warmupFailureResponse(result);
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual({ error });
+    });
+
+    it.each([
+      [
+        'comments before the first token',
+        [': ping\n\n', 'data: {"choices":[]}\n\n', 'data: x\n\n'],
+      ],
+      ['a null error field', ['data: {"error":null,"choices":[]}\n\n']],
+      ['a JSON value that is not an object', ['data: 1\n\n']],
+      ['text that only starts like an SSE field', ['data from provider']],
+      ['text after a line that looks like SSE', [': note\nplain text\n']],
+      ['a body that is not an event stream', ['{"error":{"message":"not SSE"}}']],
+      [
+        'an error after the first token',
+        ['data: {"choices":[]}\n\n', 'data: {"error":{"message":"late"}}\n\n'],
+      ],
+      ['a first event too large to hold back', [`data: ${'x'.repeat(70_000)}`, '\n\n']],
+    ])('passes %s through untouched', async (_name, texts) => {
+      const result = await peekStream(chunks(...texts), 5000);
+
+      if (!result.ok) throw new Error('expected success');
+      expect(await collectStream(result.stream)).toBe(texts.join(''));
+    });
+
+    it('fails when the stream ends after comments only', async () => {
+      const result = await peekStream(chunks(': ping\n\n'), 5000);
+
+      expect(result).toMatchObject({ ok: false, reason: 'empty' });
+    });
+
+    it('passes a slow stream on once the window closes, without losing a chunk', async () => {
+      let pulls = 0;
+      const source = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          pulls++;
+          if (pulls === 1) return controller.enqueue(enc.encode(': ping\n\n'));
+          if (pulls === 3) return controller.close();
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          controller.enqueue(enc.encode('data: hello\n\n'));
+        },
+      });
+
+      const result = await peekStream(source, 30);
+
+      if (!result.ok) throw new Error('expected success');
+      expect(await collectStream(result.stream)).toBe(': ping\n\ndata: hello\n\n');
+    });
+
+    it('answers 502 for a failure that is not a provider error', async () => {
+      const response = warmupFailureResponse({ ok: false, reason: 'timeout', message: 'slow' });
+
+      expect(response.status).toBe(502);
+      expect(await response.json()).toEqual({ error: { message: 'Stream warmup failed: slow' } });
+    });
   });
 });

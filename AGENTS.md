@@ -539,7 +539,7 @@ See `packages/backend/.env.example` for all variables. Key ones:
 - `ANNOUNCE_APP_URL` / `DOCTOR_TUTORIAL_URL` — Inputs to the release-announcement React Email template only; the sending tool lives outside this repo. Not read by the server.
 - `MIGRATION_DATABASE_URL` / `BACKFILL_DATABASE_URL` — Cloud-only direct (non-PgBouncer) database URLs used for migrations and backfills; unset on self-hosted (falls back to `DATABASE_URL`).
 - `PROVIDER_TIMEOUT_MS` — Per-attempt timeout (ms) for upstream provider requests. Default: `180000`
-- `STREAM_WARMUP_MS` — Timeout (ms) to wait for the first chunk of a streaming response before trying a fallback. Default: `15000`
+- `STREAM_WARMUP_MS` — Timeout (ms) to wait for the first event of a streaming response before trying a fallback. A stream whose first event is a provider error falls back too; one that only sent keep-alive comments by then is passed on. Default: `15000`
 - `STREAM_IDLE_TIMEOUT_MS` — Max silence (ms) between upstream streaming events before the attempt is failed with HTTP 504. Default: `180000`
 - `CODEX_SEMANTIC_OUTPUT_TIMEOUT_MS` — Timeout (ms) to wait for deliverable ChatGPT Codex text or tool output. Default: `60000`
 - `BEDROCK_RUNTIME_CHAT_VIA_RESPONSES` — Serve Chat Completions requests with function tools and reasoning for Bedrock GPT cross-Region inference profiles, and GPT-6 Astra requests with function tools whatever the effort, through the Bedrock Runtime Responses API (Runtime Chat Completions rejects them). Only the exact value `false` turns it off; anything else (unset included) leaves it on. Default: on.

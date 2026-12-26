@@ -33,6 +33,7 @@ import type { DiscoveredModel } from '../../../model-discovery/model-fetcher';
  * a streaming Response body. We control its return value per test.
  */
 jest.mock('../stream-warmup', () => ({
+  ...jest.requireActual('../stream-warmup'),
   peekStream: jest.fn(),
   STREAM_WARMUP_MS: 15_000,
 }));
@@ -115,7 +116,10 @@ describe('ProxyService — orchestration', () => {
   >;
   let limitCheck: jest.Mocked<Pick<LimitCheckService, 'checkLimits'>>;
   let fallbackService: jest.Mocked<
-    Pick<ProxyFallbackService, 'tryForwardToProvider' | 'retryWireBody' | 'tryFallbacks'>
+    Pick<
+      ProxyFallbackService,
+      'tryForwardToProvider' | 'retryWireBody' | 'tryFallbacks' | 'recordStreamRateLimit'
+    >
   >;
   let configService: ConfigService;
   let signatureCache: ThoughtSignatureCache;
@@ -185,6 +189,7 @@ describe('ProxyService — orchestration', () => {
       tryForwardToProvider: jest.fn(),
       retryWireBody: jest.fn(),
       tryFallbacks: jest.fn(),
+      recordStreamRateLimit: jest.fn(),
     };
     configService = { get: jest.fn().mockReturnValue(undefined) } as unknown as ConfigService;
     signatureCache = {
@@ -1063,6 +1068,46 @@ describe('ProxyService — orchestration', () => {
         }),
         expect.anything(),
       );
+    });
+
+    describe('when the healed stream opens with a 429', () => {
+      beforeEach(() => {
+        mockedPeek.mockResolvedValue({
+          ok: false,
+          reason: 'provider_error',
+          message: 'Slow down',
+          failure: { status: 429, body: { error: { code: 429, message: 'Slow down' } } },
+        });
+      });
+
+      it('cools the route down', async () => {
+        await svc.proxyRequest(streamOpts());
+
+        expect(fallbackService.recordStreamRateLimit).toHaveBeenCalledTimes(1);
+        expect(fallbackService.recordStreamRateLimit).toHaveBeenCalledWith(
+          expect.objectContaining({ provider: 'openai', authType: 'api_key', model: 'gpt-4o' }),
+          expect.objectContaining({ status: 429 }),
+        );
+      });
+
+      it('leaves the original route alone when the patch changed the model', async () => {
+        healingClient.heal.mockResolvedValue({
+          status: 'patched',
+          issueId: 'issue-1',
+          patchId: 'patch-1',
+          healAttemptId: 'heal-1',
+          healedBody: { model: 'gpt-4.1' },
+        });
+
+        await svc.proxyRequest(streamOpts());
+
+        expect(fallbackService.retryWireBody).toHaveBeenCalledWith(
+          expect.anything(),
+          { model: 'gpt-4.1' },
+          expect.objectContaining({ model: 'gpt-4.1' }),
+        );
+        expect(fallbackService.recordStreamRateLimit).not.toHaveBeenCalled();
+      });
     });
 
     it('still credits Autofix when the healed stream delivers data', async () => {
@@ -3047,6 +3092,35 @@ describe('ProxyService — orchestration', () => {
         baseOpts({ body: { messages: [{ role: 'user', content: 'hi' }], stream: true } }),
       );
       expect(result.meta.fallbackFromModel).toBe('gpt-4o');
+    });
+
+    it("hands the provider's first-event error to the fallback chain", async () => {
+      fallbackService.tryForwardToProvider.mockResolvedValue({
+        response: new Response(new ReadableStream(), { status: 200 }),
+        isGoogle: false,
+        isAnthropic: false,
+        isChatGpt: false,
+      });
+      const body = { error: { code: 429, message: 'Rate limited upstream' } };
+      mockedPeek.mockResolvedValue({
+        ok: false,
+        reason: 'provider_error',
+        message: 'Rate limited upstream',
+        failure: { status: 429, body },
+      });
+      fallbackService.tryFallbacks.mockResolvedValue({ success: null, failures: [] } as never);
+
+      const result = await svc.proxyRequest(
+        baseOpts({ body: { messages: [{ role: 'user', content: 'hi' }], stream: true } }),
+      );
+
+      expect(fallbackService.tryFallbacks).toHaveBeenCalledTimes(1);
+      expect(result.forward.response.status).toBe(429);
+      expect(await result.forward.response.text()).toContain('Rate limited upstream');
+      expect(fallbackService.recordStreamRateLimit).toHaveBeenCalledWith(
+        expect.objectContaining({ provider: 'openai', authType: 'api_key', model: 'gpt-4o' }),
+        expect.objectContaining({ status: 429 }),
+      );
     });
 
     it('returns the synthetic 502 when warmup fails and no fallbacks are available', async () => {

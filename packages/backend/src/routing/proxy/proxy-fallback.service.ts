@@ -72,7 +72,7 @@ import { CopilotTokenService } from './copilot-token.service';
 import { ReasoningContentCache } from './reasoning-content-cache';
 import { buildProviderExtraHeaders } from './provider-hooks';
 import { shouldTriggerFallback } from './fallback-status-codes';
-import { peekStream, STREAM_WARMUP_MS } from './stream-warmup';
+import { peekStream, STREAM_WARMUP_MS, warmupFailureResponse } from './stream-warmup';
 import { inferProviderFromModelName } from '../../common/utils/provider-aliases';
 import { normalizeProviderModel } from '../../common/utils/anthropic-model-id';
 import {
@@ -110,6 +110,15 @@ const RATE_LIMIT_COOLDOWN_DEFAULT_MS = 15_000;
 const RATE_LIMIT_COOLDOWN_MAX_MS = 5 * 60_000;
 const MAX_RATE_LIMIT_COOLDOWNS = 2_000;
 const PROVIDER_ATTEMPT_REF = Symbol('providerAttemptRef');
+
+/** The fields that identify a route for the rate-limit cooldown. */
+interface RateLimitedRoute {
+  agentId?: string;
+  authType?: string;
+  provider: string;
+  providerKeyLabel?: string;
+  model: string;
+}
 
 type AttemptTaggedError = Error & { [PROVIDER_ATTEMPT_REF]?: ProviderAttemptRef };
 
@@ -363,7 +372,7 @@ export class ProxyFallbackService {
           tenantProviderId,
           startProviderAttempt,
         }),
-        { stream, provider, model },
+        { stream, provider, model, agentId, authType, providerKeyLabel },
       );
 
       // Autofix runs on a failed fallback hop too, not just the primary: a
@@ -539,13 +548,13 @@ export class ProxyFallbackService {
 
   /**
    * Streaming counterpart of {@link bufferNonStreamBody} for fallback hops.
-   * Peek at the first chunk before the hop is committed; on a stall, error or
-   * empty stream, return a synthetic 502 so the chain treats it as a failed
-   * hop. The primary gets the same warm-up in ProxyService.proxyRequest.
+   * Peek at the first event before the hop is committed; on a stall, an empty
+   * stream or a provider error, return an error response so the chain treats
+   * it as a failed hop. The primary gets the same warm-up in ProxyService.proxyRequest.
    */
   private async warmUpStreamBody(
     forward: ForwardResult,
-    opts: { stream: boolean; provider: string; model: string },
+    opts: { stream: boolean } & RateLimitedRoute,
   ): Promise<ForwardResult> {
     const { response, attempt } = forward;
     if (!opts.stream || !response.ok || !response.body) return forward;
@@ -564,13 +573,17 @@ export class ProxyFallbackService {
     this.logger.warn(
       `Fallback stream warmup failed: provider=${opts.provider} model=${opts.model} reason=${warmup.reason} message=${warmup.message}`,
     );
-    return {
-      ...forward,
-      response: new Response(
-        JSON.stringify({ error: { message: `Stream warmup failed: ${warmup.message}` } }),
-        { status: 502, headers: { 'content-type': 'application/json' } },
-      ),
-    };
+    const failed = warmupFailureResponse(warmup);
+    this.recordStreamRateLimit(opts, failed);
+    return { ...forward, response: failed };
+  }
+
+  /**
+   * A 429 sent as the first event of a streaming 200 arrives after
+   * {@link tryForwardToProvider} looked at the status: cool the route down here.
+   */
+  recordStreamRateLimit(route: RateLimitedRoute, response: Response): void {
+    this.recordRateLimitCooldownForKey(this.rateLimitCooldownKey(route), response);
   }
 
   private routeCredentialDeps(): RouteCredentialDeps {
@@ -878,13 +891,7 @@ export class ProxyFallbackService {
     return Math.min(deltaMs, RATE_LIMIT_COOLDOWN_MAX_MS);
   }
 
-  private rateLimitCooldownKey(opts: {
-    agentId?: string;
-    authType?: string;
-    provider: string;
-    providerKeyLabel?: string;
-    model: string;
-  }): string | null {
+  private rateLimitCooldownKey(opts: RateLimitedRoute): string | null {
     if (!opts.agentId || !opts.authType) return null;
     return [
       opts.agentId,
