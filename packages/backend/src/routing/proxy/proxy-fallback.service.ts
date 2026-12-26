@@ -72,7 +72,7 @@ import { CopilotTokenService } from './copilot-token.service';
 import { ReasoningContentCache } from './reasoning-content-cache';
 import { buildProviderExtraHeaders } from './provider-hooks';
 import { shouldTriggerFallback } from './fallback-status-codes';
-import { peekStream, STREAM_WARMUP_MS } from './stream-warmup';
+import { peekStream, STREAM_WARMUP_MS, warmupFailureResponse } from './stream-warmup';
 import { inferProviderFromModelName } from '../../common/utils/provider-aliases';
 import { normalizeProviderModel } from '../../common/utils/anthropic-model-id';
 import {
@@ -539,9 +539,9 @@ export class ProxyFallbackService {
 
   /**
    * Streaming counterpart of {@link bufferNonStreamBody} for fallback hops.
-   * Peek at the first chunk before the hop is committed; on a stall, error or
-   * empty stream, return a synthetic 502 so the chain treats it as a failed
-   * hop. The primary gets the same warm-up in ProxyService.proxyRequest.
+   * Peek at the first event before the hop is committed; on a stall, an empty
+   * stream or a provider error, return an error response so the chain treats
+   * it as a failed hop. The primary gets the same warm-up in ProxyService.proxyRequest.
    */
   private async warmUpStreamBody(
     forward: ForwardResult,
@@ -564,13 +564,7 @@ export class ProxyFallbackService {
     this.logger.warn(
       `Fallback stream warmup failed: provider=${opts.provider} model=${opts.model} reason=${warmup.reason} message=${warmup.message}`,
     );
-    return {
-      ...forward,
-      response: new Response(
-        JSON.stringify({ error: { message: `Stream warmup failed: ${warmup.message}` } }),
-        { status: 502, headers: { 'content-type': 'application/json' } },
-      ),
-    };
+    return { ...forward, response: warmupFailureResponse(warmup) };
   }
 
   private routeCredentialDeps(): RouteCredentialDeps {

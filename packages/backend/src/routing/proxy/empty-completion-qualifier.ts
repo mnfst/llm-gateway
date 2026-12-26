@@ -9,7 +9,7 @@ const CHOICELESS_ERROR_MESSAGE =
   'Upstream provider returned a Chat Completions response without choices';
 const IN_BODY_ERROR_MESSAGE = 'Upstream provider returned an error inside an HTTP 200 response';
 
-export interface ChatCompletionFailure {
+export interface ProviderBodyFailure {
   status: number;
   body: { error: Record<string, unknown> };
 }
@@ -18,7 +18,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
-function failure(message: string, code: string): ChatCompletionFailure {
+function failure(message: string, code: string): ProviderBodyFailure {
   return {
     status: HttpStatus.BAD_GATEWAY,
     body: { error: { message, type: 'server_error', code } },
@@ -29,7 +29,7 @@ function failure(message: string, code: string): ChatCompletionFailure {
  * OpenRouter can commit a 200 before an upstream fails, then send the error in
  * the body. Keep the provider's error and give it the status it names.
  */
-function inBodyError(error: Record<string, unknown>): ChatCompletionFailure {
+export function inBodyError(error: Record<string, unknown>): ProviderBodyFailure {
   const { code, message } = error;
   const status =
     typeof code === 'number' && Number.isInteger(code) && code >= 400 && code <= 599
@@ -77,7 +77,7 @@ function isNoOutputReply(choices: unknown[], usage: unknown): boolean {
  * Decides whether a non-streaming HTTP 200 Chat Completions body is a provider
  * failure. Returns null when the body passes through to the caller unchanged.
  */
-export function qualifyChatCompletionBody(body: unknown): ChatCompletionFailure | null {
+export function qualifyChatCompletionBody(body: unknown): ProviderBodyFailure | null {
   if (!isRecord(body)) return null;
   if (!Array.isArray(body.choices)) return isRecord(body.error) ? inBodyError(body.error) : null;
   if (body.choices.length === 0) return failure(CHOICELESS_ERROR_MESSAGE, 'malformed_response');

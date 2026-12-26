@@ -64,7 +64,12 @@ import {
   type ResolvedRouteCredentials,
   type RouteCredentialDeps,
 } from './route-credentials';
-import { peekStream, STREAM_WARMUP_MS } from './stream-warmup';
+import {
+  peekStream,
+  STREAM_WARMUP_MS,
+  type WarmupFailure,
+  warmupFailureResponse,
+} from './stream-warmup';
 import { toChatCompletionsRequest } from './responses-adapter';
 import { messagesToChatCompletionsRequest } from './anthropic-messages-adapter';
 import { effectiveRoutesForResponseMode } from '../routing-core/response-mode-guard';
@@ -221,18 +226,12 @@ interface HealedReforwardContext {
 }
 
 /**
- * Stand-in for a streaming 200 whose body never produced a byte. Keeps the
+ * Stand-in for a streaming 200 that never started answering. Keeps the
  * attempt and wire fields so fallback, Autofix and recording treat it as a
  * failed provider response.
  */
-function warmupFailureForward(forward: ForwardResult, message: string): ForwardResult {
-  return {
-    ...forward,
-    response: new Response(
-      JSON.stringify({ error: { message: `Stream warmup failed: ${message}` } }),
-      { status: 502, headers: { 'content-type': 'application/json' } },
-    ),
-  };
+function warmupFailureForward(forward: ForwardResult, warmup: WarmupFailure): ForwardResult {
+  return { ...forward, response: warmupFailureResponse(warmup) };
 }
 
 @Injectable()
@@ -629,7 +628,7 @@ export class ProxyService {
         `Stream warmup failed: provider=${route.provider} model=${primaryModel} reason=${warmup.reason} message=${warmup.message}`,
       );
 
-      const syntheticForward = warmupFailureForward(forward, warmup.message);
+      const syntheticForward = warmupFailureForward(forward, warmup);
       if (!explicitModelOverride && paramMergeContext) {
         const fallbackResult = await this.tryFallbackChain({
           agentId,
@@ -747,7 +746,7 @@ export class ProxyService {
         `Autofix retry stream warmup failed: provider=${ctx.provider} model=${ctx.model} ` +
           `reason=${warmup.reason} message=${warmup.message}`,
       );
-      return warmupFailureForward(retry, warmup.message);
+      return warmupFailureForward(retry, warmup);
     }
     return {
       ...retry,

@@ -33,6 +33,7 @@ import type { DiscoveredModel } from '../../../model-discovery/model-fetcher';
  * a streaming Response body. We control its return value per test.
  */
 jest.mock('../stream-warmup', () => ({
+  ...jest.requireActual('../stream-warmup'),
   peekStream: jest.fn(),
   STREAM_WARMUP_MS: 15_000,
 }));
@@ -3047,6 +3048,31 @@ describe('ProxyService — orchestration', () => {
         baseOpts({ body: { messages: [{ role: 'user', content: 'hi' }], stream: true } }),
       );
       expect(result.meta.fallbackFromModel).toBe('gpt-4o');
+    });
+
+    it("hands the provider's first-event error to the fallback chain", async () => {
+      fallbackService.tryForwardToProvider.mockResolvedValue({
+        response: new Response(new ReadableStream(), { status: 200 }),
+        isGoogle: false,
+        isAnthropic: false,
+        isChatGpt: false,
+      });
+      const body = { error: { code: 429, message: 'Rate limited upstream' } };
+      mockedPeek.mockResolvedValue({
+        ok: false,
+        reason: 'provider_error',
+        message: 'Rate limited upstream',
+        failure: { status: 429, body },
+      });
+      fallbackService.tryFallbacks.mockResolvedValue({ success: null, failures: [] } as never);
+
+      const result = await svc.proxyRequest(
+        baseOpts({ body: { messages: [{ role: 'user', content: 'hi' }], stream: true } }),
+      );
+
+      expect(fallbackService.tryFallbacks).toHaveBeenCalledTimes(1);
+      expect(result.forward.response.status).toBe(429);
+      expect(await result.forward.response.text()).toContain('Rate limited upstream');
     });
 
     it('returns the synthetic 502 when warmup fails and no fallbacks are available', async () => {
