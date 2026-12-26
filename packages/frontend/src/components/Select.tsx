@@ -154,7 +154,9 @@ const Select: Component<SelectProps> = (props) => {
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open()}
-        aria-label={props.label ?? selectedLabel()}
+        aria-label={
+          props.label ? `${props.label}: ${props.displayValue ?? selectedLabel()}` : selectedLabel()
+        }
         aria-describedby={props.ariaDescribedBy}
       >
         <span

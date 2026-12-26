@@ -143,6 +143,12 @@ describe('analytics chart surface components', () => {
         .closest('button')
         ?.classList.contains('chart-card__stat--active'),
     ).toBe(true);
+    expect(
+      screen.getAllByText('Recovered requests')[0]!.closest('button')!.getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(
+      screen.getAllByText('Requests')[0]!.closest('button')!.getAttribute('aria-pressed'),
+    ).toBe('false');
     expect(screen.getByText('15')).toBeDefined();
     expect(screen.getByText('+20%')).toBeDefined();
     fireEvent.click(screen.getAllByText('Requests')[0]!);

@@ -260,7 +260,9 @@ const AnthropicOAuthDetailView: Component<Props> = (props) => {
             }}
           />
           <Show when={error()}>
-            <div class="provider-detail__error">{error()}</div>
+            <div class="provider-detail__error" role="alert">
+              {error()}
+            </div>
           </Show>
           <button
             class="btn btn--primary anthropic-detail__btn"

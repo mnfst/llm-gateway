@@ -37,19 +37,41 @@ describe('MultiSelect', () => {
   it('opens with the empty selection, option metadata, and optional accessible label', async () => {
     renderMultiSelect([], 'Provider filter');
 
-    const trigger = screen.getByRole('button', { name: 'Provider filter' });
+    const trigger = screen.getByRole('button', { name: /^Provider filter:/ });
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(screen.getByText('All providers')).toBeDefined();
 
-    await openDropdown('Provider filter');
+    await openDropdown(/^Provider filter:/);
 
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(trigger.getAttribute('aria-label')).toBe('Provider filter: All providers');
     expect(screen.getByRole('listbox').getAttribute('aria-multiselectable')).toBe('true');
+    expect(screen.getByRole('listbox').getAttribute('aria-label')).toBe('Provider filter');
     expect(screen.getByTestId('anthropic-icon')).toBeDefined();
     expect(screen.getByText('Claude models')).toBeDefined();
     expect(
       screen.getByRole('option', { name: 'All providers' }).getAttribute('aria-selected'),
     ).toBe('true');
+  });
+
+  it('names the trigger with its label and the selection it shows', () => {
+    renderMultiSelect(['openai'], 'Provider filter');
+    expect(screen.getByRole('button', { name: 'Provider filter: OpenAI' })).toBeDefined();
+  });
+
+  it('does not repeat the prefix in the accessible name', () => {
+    render(() => (
+      <MultiSelect
+        options={OPTIONS}
+        values={['openai']}
+        onChange={() => {}}
+        placeholder="All providers"
+        prefix="Provider"
+        label="Filter by Provider"
+      />
+    ));
+    const trigger = screen.getByRole('button', { name: 'Filter by Provider: OpenAI' });
+    expect(trigger.textContent).toContain('Provider: OpenAI');
   });
 
   it('adds and removes values while keeping the dropdown open', async () => {
@@ -64,6 +86,7 @@ describe('MultiSelect', () => {
     await fireEvent.click(screen.getByRole('option', { name: 'OpenAI' }));
     expect(onChange).toHaveBeenLastCalledWith(['anthropic', 'openai']);
     expect(screen.getByText('2 selected')).toBeDefined();
+    expect(screen.getByRole('listbox').getAttribute('aria-label')).toBe('All providers');
 
     await fireEvent.click(screen.getByRole('option', { name: /Anthropic/ }));
     expect(onChange).toHaveBeenLastCalledWith(['openai']);
@@ -141,7 +164,7 @@ describe('MultiSelect with options derived from the selection', () => {
 
   it('stays open after picking an option when the options rebuild', async () => {
     renderSelfDerivedMultiSelect();
-    await fireEvent.click(screen.getByRole('button', { name: 'Model filter' }));
+    await fireEvent.click(screen.getByRole('button', { name: /^Model filter:/ }));
     expect(screen.getByRole('listbox')).toBeDefined();
 
     await fireEvent.click(screen.getByRole('option', { name: /gpt-4o/ }));
@@ -166,7 +189,7 @@ describe('MultiSelect with options derived from the selection', () => {
       </Show>
     ));
     renderSelfDerivedMultiSelect();
-    await fireEvent.click(screen.getByRole('button', { name: 'Model filter' }));
+    await fireEvent.click(screen.getByRole('button', { name: /^Model filter:/ }));
     expect(screen.getByRole('listbox')).toBeDefined();
 
     await fireEvent.click(screen.getByTestId('self-removing'));
@@ -178,7 +201,7 @@ describe('MultiSelect with options derived from the selection', () => {
 
   it('still closes on a click outside the dropdown', async () => {
     renderSelfDerivedMultiSelect();
-    await fireEvent.click(screen.getByRole('button', { name: 'Model filter' }));
+    await fireEvent.click(screen.getByRole('button', { name: /^Model filter:/ }));
     expect(screen.getByRole('listbox')).toBeDefined();
 
     await fireEvent.click(document.body);
@@ -204,7 +227,7 @@ describe('MultiSelect with a capped option', () => {
         label="Capped"
       />
     ));
-    fireEvent.click(screen.getByRole('button', { name: 'Capped' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Capped:/ }));
     expect((screen.getByRole('option', { name: 'A' }) as HTMLButtonElement).disabled).toBe(true);
     const picked = screen.getByRole('option', { name: 'B' }) as HTMLButtonElement;
     expect(picked.disabled).toBe(false);

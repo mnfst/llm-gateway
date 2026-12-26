@@ -336,6 +336,7 @@ const SuccessState: Component<{
               class="provider-toggle"
               style="display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 10px 0; border: none; background: transparent; cursor: pointer; border-bottom: 1px solid hsl(var(--border));"
               onClick={() => p.onToggle(name)}
+              aria-pressed={p.selected.has(name)}
             >
               <span style="font-size: var(--font-size-sm); color: hsl(var(--foreground));">
                 {name}

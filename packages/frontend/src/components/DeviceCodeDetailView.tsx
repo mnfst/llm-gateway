@@ -451,7 +451,7 @@ const DeviceCodeDetailView: Component<Props> = (props) => {
                     />
                   </div>
                   <Show when={kiroConfigError()}>
-                    <div id="kiro-identity-error" class="provider-detail__error">
+                    <div id="kiro-identity-error" class="provider-detail__error" role="alert">
                       {kiroConfigError()}
                     </div>
                   </Show>
@@ -491,7 +491,9 @@ const DeviceCodeDetailView: Component<Props> = (props) => {
                       }}
                     />
                     <Show when={altError()}>
-                      <div class="provider-detail__error">{altError()}</div>
+                      <div class="provider-detail__error" role="alert">
+                        {altError()}
+                      </div>
                     </Show>
                     <button
                       class="btn btn--outline subscription-detail__btn"

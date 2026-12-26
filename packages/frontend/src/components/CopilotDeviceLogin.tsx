@@ -235,7 +235,9 @@ const CopilotDeviceLogin: Component<Props> = (props) => {
           </div>
         </Show>
         <Show when={error()}>
-          <div class="provider-detail__error">{error()}</div>
+          <div class="provider-detail__error" role="alert">
+            {error()}
+          </div>
         </Show>
         <Show when={canAddAnother()}>
           <button
@@ -265,7 +267,9 @@ const CopilotDeviceLogin: Component<Props> = (props) => {
           Requires an active GitHub Copilot subscription. This will open a GitHub device login.
         </p>
         <Show when={error()}>
-          <div class="provider-detail__error">{error()}</div>
+          <div class="provider-detail__error" role="alert">
+            {error()}
+          </div>
         </Show>
         <button class="btn btn--primary provider-detail__action" onClick={startLogin}>
           Sign in with GitHub

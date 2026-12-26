@@ -847,6 +847,58 @@ describe('GlobalOverview (analytics)', () => {
     expect(routerState.navigate).toHaveBeenCalledWith('/keys/worker-agent');
   });
 
+  it('opens key and connection detail from the keyboard like a click', async () => {
+    render(() => <GlobalOverview />);
+    await waitFor(() => expect(screen.getByTestId('provider-chart-card')).toBeDefined());
+
+    const connectionRow = screen
+      .getAllByText('OpenAI')
+      .map((el) => el.closest('tr'))
+      .find((tr) => tr?.querySelector('td'))!;
+    expect(connectionRow.getAttribute('tabindex')).toBe('0');
+    fireEvent.keyDown(connectionRow, { key: 'Enter' });
+    expect(routerState.navigate).toHaveBeenCalledWith('/providers/connections/conn-openai');
+
+    const keyRow = screen
+      .getAllByText('Worker Agent')
+      .map((el) => el.closest('tr'))
+      .find((tr) => tr)!;
+    expect(keyRow.getAttribute('tabindex')).toBe('0');
+    const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    keyRow.dispatchEvent(space);
+    expect(space.defaultPrevented).toBe(true);
+    expect(routerState.navigate).toHaveBeenCalledWith('/keys/worker-agent');
+
+    routerState.navigate.mockClear();
+    fireEvent.keyDown(keyRow, { key: 'a' });
+    fireEvent.keyDown(keyRow.querySelector('td')!, { key: 'Enter' });
+    fireEvent.keyDown(connectionRow, { key: 'Tab' });
+    fireEvent.keyDown(connectionRow.querySelector('td')!, { key: 'Enter' });
+    expect(routerState.navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps a provider row without a connection out of the tab order', async () => {
+    const noConnection = { ...providersResponse.providers[0], connections: [] };
+    apiMocks.getGlobalProviders.mockResolvedValue({ providers: [noConnection] });
+    apiMocks.getGlobalProviderUsage.mockResolvedValue(usageFrom({ providers: [noConnection] }));
+    render(() => <GlobalOverview />);
+    await waitFor(() => expect(screen.getByTestId('provider-chart-card')).toBeDefined());
+
+    const row = await waitFor(() => {
+      const found = screen
+        .getAllByText('OpenAI')
+        .map((el) => el.closest('tr'))
+        .find((tr) => tr?.querySelector('td'));
+      if (!found) throw new Error('waiting for the provider row');
+      return found;
+    });
+    expect(row.hasAttribute('tabindex')).toBe(false);
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(routerState.navigate).not.toHaveBeenCalledWith(
+      expect.stringContaining('/providers/connections/'),
+    );
+  });
+
   it('limits Free users to 7-day dashboard ranges and labels longer ranges as Pro-only', async () => {
     localStorage.setItem('manifest_global_range', '365d');
     resetPlanStore({ enabled: true, plan: 'free' });
@@ -982,6 +1034,7 @@ describe('ConnectionDetail (analytics)', () => {
     // Manage opens an inline modal (not the ProviderSelectModal).
     fireEvent.click(screen.getByText('Manage'));
     expect(screen.getByText('Connection name')).toBeDefined();
+    expect((screen.getByLabelText('Connection name') as HTMLInputElement).tagName).toBe('INPUT');
     // Close the inline manage modal via the Done button.
     fireEvent.click(screen.getByText('Done'));
 

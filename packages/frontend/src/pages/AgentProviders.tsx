@@ -165,7 +165,9 @@ const AgentProviders: Component = () => {
                 <th>Type</th>
                 <th>Connection</th>
                 <th>Models</th>
-                <th />
+                <th>
+                  <span class="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>

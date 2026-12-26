@@ -74,7 +74,7 @@ const AuthGuard: ParentComponent = (props) => {
     <Show
       when={!session().isPending && session().data && planChecked()}
       fallback={
-        <div class="auth-layout">
+        <div class="auth-layout" role="main">
           <div class="auth-card" style="text-align: center;">
             <div class="auth-logo">
               <img

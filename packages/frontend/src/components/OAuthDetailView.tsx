@@ -343,6 +343,7 @@ const OAuthDetailView: Component<Props> = (props) => {
               classList={{ 'provider-detail__input--error': !!pasteError() }}
               autocomplete="off"
               placeholder={callbackPlaceholder()}
+              aria-label="Authorization code or callback URL"
               value={pasteUrl()}
               onInput={(e) => {
                 setPasteUrl(e.currentTarget.value);
@@ -353,7 +354,9 @@ const OAuthDetailView: Component<Props> = (props) => {
               }}
             />
             <Show when={pasteError()}>
-              <div class="provider-detail__error">{pasteError()}</div>
+              <div class="provider-detail__error" role="alert">
+                {pasteError()}
+              </div>
             </Show>
             <button
               class="btn btn--primary btn--sm provider-detail__action"

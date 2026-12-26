@@ -75,6 +75,9 @@ describe('ResponseModeModal', () => {
     );
     const toggle = container.querySelector('.routing-switch') as HTMLButtonElement;
     expect(toggle.classList.contains('routing-switch--on')).toBe(false);
+    expect(toggle.getAttribute('role')).toBe('switch');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(toggle.getAttribute('aria-label')).toBe('Stream mode');
   });
 
   it('renders with stream mode on and shows stream description', () => {
@@ -93,6 +96,7 @@ describe('ResponseModeModal', () => {
     );
     const toggle = container.querySelector('.routing-switch') as HTMLButtonElement;
     expect(toggle.classList.contains('routing-switch--on')).toBe(true);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
   });
 
   it('toggle calls onResponseModeChange with stream when no incompatible models', () => {
