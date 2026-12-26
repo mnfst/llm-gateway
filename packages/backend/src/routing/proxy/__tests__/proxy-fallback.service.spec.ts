@@ -2651,6 +2651,34 @@ describe('ProxyFallbackService', () => {
         expect(result.failures[0].errorBody).toContain('Stream warmup failed');
       });
 
+      it('falls through to the next hop when the first event is a provider error', async () => {
+        const failed =
+          ': OPENROUTER PROCESSING\n\n' +
+          'data: {"error":{"code":429,"message":"Rate limited upstream"}}\n\n';
+        providerClient.forward
+          .mockResolvedValueOnce(streamForward(dataStream(failed)) as never)
+          .mockResolvedValueOnce(streamForward(dataStream('data: hello\n\n')) as never);
+
+        const result = await runStream(['claude-sonnet-4', 'gpt-4.1']);
+
+        expect(result.success!.provider).toBe('openai');
+        expect(await result.success!.forward.response.text()).toBe('data: hello\n\n');
+        expect(result.failures).toHaveLength(1);
+        expect(result.failures[0]).toMatchObject({ provider: 'anthropic', status: 429 });
+        expect(JSON.parse(result.failures[0].errorBody)).toEqual({
+          error: { code: 429, message: 'Rate limited upstream' },
+        });
+
+        // The route is cooling down: the next request skips it without a call.
+        providerClient.forward.mockResolvedValueOnce(
+          streamForward(dataStream('data: again\n\n')) as never,
+        );
+        const next = await runStream(['claude-sonnet-4', 'gpt-4.1']);
+        expect(next.success!.provider).toBe('openai');
+        expect(next.failures[0]).toMatchObject({ status: 429, providerCallStarted: false });
+        expect(providerClient.forward).toHaveBeenCalledTimes(3);
+      });
+
       it('records a failure when the last fallback stream stalls', async () => {
         providerClient.forward.mockResolvedValueOnce(streamForward(stalledStream()) as never);
 

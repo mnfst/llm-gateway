@@ -1,8 +1,13 @@
+import { HttpStatus } from '@nestjs/common';
+import type { ProviderBodyFailure } from './empty-completion-qualifier';
+import { FirstEventInspector } from './stream-first-event';
+
 /**
- * Stream warm-up: peek at the first bytes of a streaming response before
+ * Stream warm-up: peek at the start of a streaming response before
  * committing it to the client.  If the provider returned HTTP 200 but the
- * stream stalls or dies before producing any data, we can still fall back
- * to another provider instead of sending the client a truncated response.
+ * stream stalls, dies or reports an error before producing any output, we can
+ * still fall back to another provider instead of sending the client a
+ * truncated response.
  *
  * @see https://github.com/mnfst/llm-gateway/issues/1656
  */
@@ -23,84 +28,128 @@ export const STREAM_WARMUP_MS = parseStreamWarmupMs();
 
 export interface WarmupSuccess {
   ok: true;
-  /** A new ReadableStream that yields the buffered chunk first, then the rest. */
+  /** A new ReadableStream that yields the buffered chunks first, then the rest. */
   stream: ReadableStream<Uint8Array>;
 }
 
 export interface WarmupFailure {
   ok: false;
-  reason: 'timeout' | 'error' | 'empty';
+  reason: 'timeout' | 'error' | 'empty' | 'provider_error';
   message: string;
+  /** Set for `provider_error`: the error the provider sent as its first event. */
+  failure?: ProviderBodyFailure;
 }
 
 export type WarmupResult = WarmupSuccess | WarmupFailure;
 
+type Read = Promise<ReadableStreamReadResult<Uint8Array>>;
+type Reader = ReadableStreamDefaultReader<Uint8Array>;
+
+const TIMED_OUT = Symbol('timed out');
+
+function release(reader: Reader): void {
+  reader.cancel().catch(() => {});
+  reader.releaseLock();
+}
+
+/** Replay the buffered chunks, then `pending` (a read already in flight), then the rest. */
+function replay(
+  reader: Reader,
+  buffered: Uint8Array[],
+  pending?: Read,
+): ReadableStream<Uint8Array> {
+  let inFlight = pending;
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of buffered) controller.enqueue(chunk);
+    },
+    async pull(controller) {
+      try {
+        const next = inFlight ?? reader.read();
+        inFlight = undefined;
+        const { done, value } = await next;
+        if (done) {
+          controller.close();
+          reader.releaseLock();
+        } else if (value) {
+          controller.enqueue(value);
+        }
+      } catch (err) {
+        reader.releaseLock();
+        controller.error(err);
+      }
+    },
+    cancel() {
+      release(reader);
+    },
+  });
+}
+
 /**
- * Read the first chunk from `source`.  If data arrives within `timeoutMs`,
- * return a new stream that replays the buffered chunk followed by the
- * remaining data.  If the stream stalls, errors, or ends with no data,
- * return a failure so the caller can try a fallback.
+ * Read `source` until its first event is known.  Return a new stream that
+ * replays what was read followed by the remaining data, or a failure the
+ * caller can fall back from: the stream stalled, errored, ended with no data,
+ * or its first event is a provider error.
+ *
+ * Only a silent stream times out.  One that sent keep-alive comments but no
+ * event within `timeoutMs` is alive, so it is passed on as is.
  */
 export async function peekStream(
   source: ReadableStream<Uint8Array>,
   timeoutMs: number = STREAM_WARMUP_MS,
 ): Promise<WarmupResult> {
   const reader = source.getReader();
+  const inspector = new FirstEventInspector();
+  const buffered: Uint8Array[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<typeof TIMED_OUT>((resolve) => {
+    timer = setTimeout(() => resolve(TIMED_OUT), timeoutMs);
+  });
 
   try {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const first = await Promise.race([
-      reader.read(),
-      new Promise<{ timedOut: true }>((resolve) => {
-        timer = setTimeout(() => resolve({ timedOut: true }), timeoutMs);
-      }),
-    ]);
-    clearTimeout(timer);
+    for (;;) {
+      const read = reader.read();
+      const next = await Promise.race([read, deadline]);
 
-    if ('timedOut' in first) {
-      reader.cancel().catch(() => {});
-      reader.releaseLock();
-      return { ok: false, reason: 'timeout', message: `No data within ${timeoutMs}ms` };
-    }
+      if (next === TIMED_OUT) {
+        if (buffered.length > 0) return { ok: true, stream: replay(reader, buffered, read) };
+        release(reader);
+        return { ok: false, reason: 'timeout', message: `No data within ${timeoutMs}ms` };
+      }
 
-    const { done, value } = first as ReadableStreamReadResult<Uint8Array>;
+      const { done, value } = next;
+      if (value?.length) buffered.push(value);
+      const verdict = done ? inspector.end() : inspector.feed(value);
 
-    if (done || !value || value.length === 0) {
-      reader.releaseLock();
-      return { ok: false, reason: 'empty', message: 'Stream ended with no data' };
-    }
-
-    // Build a new stream: buffered chunk first, then pipe the rest.
-    const buffered = value;
-    const stream = new ReadableStream<Uint8Array>({
-      async start(controller) {
-        controller.enqueue(buffered);
-      },
-      async pull(controller) {
-        try {
-          const { done: nextDone, value: nextValue } = await reader.read();
-          if (nextDone) {
-            controller.close();
-            reader.releaseLock();
-          } else if (nextValue) {
-            controller.enqueue(nextValue);
-          }
-        } catch (err) {
-          reader.releaseLock();
-          controller.error(err);
-        }
-      },
-      cancel() {
-        reader.cancel().catch(() => {});
+      if (verdict.kind === 'error') {
+        release(reader);
+        const { failure } = verdict;
+        const message = String(failure.body.error.message);
+        return { ok: false, reason: 'provider_error', message, failure };
+      }
+      if (verdict.kind === 'started') return { ok: true, stream: replay(reader, buffered) };
+      if (done || !value?.length) {
         reader.releaseLock();
-      },
-    });
-
-    return { ok: true, stream };
+        return { ok: false, reason: 'empty', message: 'Stream ended with no data' };
+      }
+    }
   } catch (err) {
-    reader.cancel().catch(() => {});
-    reader.releaseLock();
+    release(reader);
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, reason: 'error', message };
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+/** The error response that stands in for a streaming 200 that failed its warm-up. */
+export function warmupFailureResponse(warmup: WarmupFailure): Response {
+  const { status, body } = warmup.failure ?? {
+    status: HttpStatus.BAD_GATEWAY,
+    body: { error: { message: `Stream warmup failed: ${warmup.message}` } },
+  };
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
 }
