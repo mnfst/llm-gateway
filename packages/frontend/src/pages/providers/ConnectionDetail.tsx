@@ -50,6 +50,7 @@ import {
   refreshConnectionModels,
 } from '../../services/api/routing.js';
 import UnifiedChartCard, { type ChartTab } from '../../components/UnifiedChartCard.jsx';
+import ConnectionDetailSkeleton from '../../components/ConnectionDetailSkeleton.jsx';
 import InfoTooltip from '../../components/InfoTooltip.jsx';
 import { AGENT_COLORS } from '../../components/MultiAgentTokenChart.jsx';
 import Select from '../../components/Select.jsx';
@@ -725,7 +726,7 @@ const ConnectionDetail: Component = () => {
         when={conn()}
         fallback={
           <Show when={!notFound() && !hasError()}>
-            <div style="width: 100%; height: 300px; border-radius: var(--radius); background: hsl(var(--muted) / 0.45); animation: skeleton-pulse 1.2s ease-in-out infinite;" />
+            <ConnectionDetailSkeleton />
           </Show>
         }
       >
