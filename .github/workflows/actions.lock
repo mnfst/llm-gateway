@@ -42,6 +42,13 @@ workflows:
     '.github/workflows/dockerhub-description.yml':
         - 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683'
         - 'peter-evans/dockerhub-description@432a30c9e07499fd01da9f8a49f0faf9e0ca5b77'
+    '.github/workflows/key-features-lock.yml': []
+    '.github/workflows/key-features.yml':
+        - 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683'
+        - 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020'
+        - 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'
+        - 'docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83'
+        - 'docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435'
     '.github/workflows/phoenix-contract-drift.yml':
         - 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683'
         - 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020'

@@ -1,0 +1,30 @@
+name: Key features lock
+
+# Fails when a pull request changes the workflows that run the key feature tests.
+# `pull_request_target` runs this file from main, so a pull request cannot change the lock either.
+# Never check out or run the pull request's code here: this event trusts it.
+
+on:
+  pull_request_target:
+    branches: [main]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  lock:
+    name: Key features lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Look for changes to the key features workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          if grep -E '^\.github/workflows/key-features(-lock)?\.yml$' <<< "$files"; then
+            echo "::error::This pull request changes how the key features are checked. Only a maintainer can merge that."
+            exit 1
+          fi
