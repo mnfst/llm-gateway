@@ -6,7 +6,7 @@
 
 - 3927595: Improve dashboard accessibility: keyboard access to table rows, labelled switches, selects and inputs, page landmarks, heading order and announced errors.
 - dd03aca: Remove unused dashboard components and share small helpers (tag comparison, provider display names) instead of keeping copies.
-- 4b21e96: Run independent database reads in parallel on proxy requests and on the connection, filter, list view and tag pages, and skip copying request bodies that carry no inline image.
+- 4b21e96: Run independent database reads in parallel on proxy requests and on the connection, filter and list view pages, and skip copying request bodies that carry no inline image.
 - c075d98: Harden a few edge cases: login redirects only accept same-origin paths, Playground history only links to a run the key owns, and custom provider URLs treat more IPv6 private ranges as private.
 - 1eafc00: Split three long modules (request details, key duplication, CLI routing test) into smaller files, with no change in behavior.
 
