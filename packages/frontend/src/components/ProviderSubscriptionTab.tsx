@@ -88,7 +88,6 @@ const ProviderSubscriptionTab: Component<Props> = (props) => {
                     classList={{ 'provider-toggle__switch--on': connected() }}
                   >
                     <span class="provider-toggle__switch-thumb" />
-                    <span class="sr-only">{connected() ? 'Connected' : 'Not connected'}</span>
                   </span>
                 </div>
               </button>

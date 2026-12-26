@@ -112,7 +112,6 @@ const ProviderLocalTab: Component<Props> = (props) => {
                     onClick={handleToggle}
                   >
                     <span class="provider-toggle__switch-thumb" />
-                    <span class="sr-only">{connected() ? 'Connected' : 'Not connected'}</span>
                   </span>
                 </button>
               );
@@ -156,7 +155,6 @@ const ProviderLocalTab: Component<Props> = (props) => {
                   onClick={handleToggle}
                 >
                   <span class="provider-toggle__switch-thumb" />
-                  <span class="sr-only">{connected() ? 'Connected' : 'Not connected'}</span>
                 </span>
               </button>
             );

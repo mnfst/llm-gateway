@@ -62,7 +62,6 @@ const ProviderChartCard: Component<ProviderChartCardProps> = (props) => {
             type="button"
             class="chart-card__stat chart-card__stat--clickable"
             classList={{ 'chart-card__stat--active': props.activeView === 'cost' }}
-            aria-pressed={props.activeView === 'cost'}
             onClick={() => props.onViewChange('cost')}
           >
             <span class="chart-card__label">
@@ -81,7 +80,6 @@ const ProviderChartCard: Component<ProviderChartCardProps> = (props) => {
           type="button"
           class="chart-card__stat chart-card__stat--clickable"
           classList={{ 'chart-card__stat--active': props.activeView === 'messages' }}
-          aria-pressed={props.activeView === 'messages'}
           onClick={() => props.onViewChange('messages')}
         >
           <span class="chart-card__label">
@@ -105,7 +103,6 @@ const ProviderChartCard: Component<ProviderChartCardProps> = (props) => {
           type="button"
           class="chart-card__stat chart-card__stat--clickable"
           classList={{ 'chart-card__stat--active': props.activeView === 'tokens' }}
-          aria-pressed={props.activeView === 'tokens'}
           onClick={() => props.onViewChange('tokens')}
         >
           <span class="chart-card__label">Token usage</span>

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, fireEvent, screen } from '@solidjs/testing-library';
+import { render, fireEvent } from '@solidjs/testing-library';
 
 import ProviderLocalTab from '../../src/components/ProviderLocalTab';
 import type { ProviderDef } from '../../src/services/providers';
@@ -142,29 +142,6 @@ describe('ProviderLocalTab', () => {
       />
     ));
     expect(container.querySelector('.provider-toggle__switch--on')).not.toBeNull();
-    expect(screen.getByRole('button', { name: /Ollama.*Connected/ })).toBeDefined();
-  });
-
-  it('tells screen readers whether each tile is connected', () => {
-    render(() => (
-      <ProviderLocalTab
-        {...baseProps}
-        localProviders={[provider({ id: 'ollama', name: 'Ollama' })]}
-        customProviders={[
-          {
-            id: 'cp-lms',
-            name: 'LM Studio',
-            base_url: 'http://localhost:1234/v1',
-            models: [],
-          } as never,
-        ]}
-        isConnected={(key) => key === 'custom:cp-lms'}
-      />
-    ));
-    const labels = Array.from(document.querySelectorAll('.provider-toggle .sr-only')).map(
-      (el) => el.textContent,
-    );
-    expect(labels.sort()).toEqual(['Connected', 'Not connected']);
   });
 
   it('navigates to detail view when clicking a connected standard tile', () => {
