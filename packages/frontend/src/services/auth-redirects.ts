@@ -2,6 +2,8 @@ type SearchParams = Record<string, string | string[] | undefined>;
 
 const UPGRADE_PATH = '/upgrade';
 const HOME_PATH = '/';
+/** A base that no redirect target shares, to see where the browser would resolve one. */
+const PROBE_ORIGIN = 'https://redirect-probe.invalid';
 
 function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -15,6 +17,10 @@ export function isSafeInternalRedirect(value: string | undefined): value is stri
     const decoded = decodeURIComponent(value);
     if (!decoded.startsWith('/') || decoded.startsWith('//')) return false;
     if (/^[a-z][a-z0-9+.-]*:/i.test(decoded.replace(/^\/+/, ''))) return false;
+    // The URL parser reads `/\host` and `/<tab>/host` as `//host`, which the
+    // prefix checks above cannot see. Resolving the value the way the browser
+    // will is the only reliable test that it stays on this origin.
+    if (new URL(value, PROBE_ORIGIN).origin !== PROBE_ORIGIN) return false;
   } catch {
     return false;
   }
