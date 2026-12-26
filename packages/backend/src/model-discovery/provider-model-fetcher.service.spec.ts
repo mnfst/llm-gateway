@@ -330,6 +330,29 @@ describe('ProviderModelFetcherService', () => {
       },
     );
 
+    it('adds the US and Global Amazon Ergo profiles although Mantle does not list the model', async () => {
+      routeFetches(
+        mantleResponse(['openai.gpt-6-sol']),
+        profilesResponse({
+          inferenceProfileSummaries: [
+            ...['us', 'global', 'eu', 'apac'].map((scope) => ({
+              inferenceProfileId: `${scope}.amazon.ergo-1.0`,
+              status: 'ACTIVE',
+            })),
+            { inferenceProfileId: 'us.amazon.nova-pro-v1:0', status: 'ACTIVE' },
+          ],
+        }),
+      );
+
+      const result = await service.fetch('bedrock', 'ABSK-test', 'api_key');
+
+      expect(result.map(({ id, supportedEndpoints }) => [id, supportedEndpoints])).toEqual([
+        ['openai.gpt-6-sol', undefined],
+        ['us.amazon.ergo-1.0', ['/v1/chat/completions', '/v1/responses']],
+        ['global.amazon.ergo-1.0', ['/v1/chat/completions', '/v1/responses']],
+      ]);
+    });
+
     it('uses the default region and warns when the profile list is truncated', async () => {
       const warn = warnSpy();
       routeFetches(

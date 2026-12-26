@@ -888,9 +888,10 @@ export class ProviderClient {
     }
 
     // OpenAI-compatible path (default)
-    const isBedrockRuntimeGpt =
-      isBedrockProvider(ctx.provider) &&
-      getBedrockRuntimeCapabilities(ctx.model)?.chatTokenParameter === 'max_completion_tokens';
+    const runtimeCapabilities = isBedrockProvider(ctx.provider)
+      ? getBedrockRuntimeCapabilities(ctx.model)
+      : null;
+    const isBedrockRuntimeGpt = runtimeCapabilities?.chatTokenParameter === 'max_completion_tokens';
     // GPT models on Bedrock Runtime reject `max_tokens`, and reject function
     // tools next to their default reasoning effort (mnfst/llm-gateway#3065).
     // They also get `null` instead of an empty string on assistant tool-call
@@ -898,6 +899,7 @@ export class ProviderClient {
     const sanitized = sanitizeOpenAiBody(requestSource, endpointKey, ctx.model, {
       requireMaxCompletionTokens: isBedrockRuntimeGpt,
       forwardReasoningEffort: isBedrockRuntimeGpt,
+      dropReasoningNone: runtimeCapabilities?.rejectsReasoningNone === true,
       nullEmptyToolCallContent: isBedrockRuntimeGpt,
       keepReasoningEffort: isMinimax,
     });
