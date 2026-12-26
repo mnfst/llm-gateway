@@ -10,6 +10,7 @@ import {
 } from '../args';
 import { slugifyAgentName } from '../slug';
 import { assertModelsDiscovered } from './model-check';
+import { resolveProviderId } from './provider';
 
 function agentPath(agent: string, suffix: string): string {
   return `/routing/${encodeURIComponent(agent)}${suffix}`;
@@ -100,6 +101,16 @@ export async function agentConfigure(io: CliIo, argv: string[]): Promise<void> {
       ...(args.strings['connection'] ? { providerKeyLabel: args.strings['connection'] } : {}),
     };
     const fallbacks = normalized.slice(1);
+    // --connection states the key for the whole chain. Without a label a
+    // fallback runs on the provider's first key, which can belong to another app.
+    const fallbackRoutes = args.strings['connection']
+      ? fallbacks.map((model) => ({
+          model,
+          provider: storedProviderId(provider),
+          authType,
+          keyLabel: args.strings['connection'],
+        }))
+      : undefined;
 
     if (args.strings['tier']) {
       const tier = await upsertCustomTier(client, agent, args.strings['tier']);
@@ -113,6 +124,7 @@ export async function agentConfigure(io: CliIo, argv: string[]): Promise<void> {
         client,
         agentPath(agent, `/header-tiers/${encodeURIComponent(tier.id)}/fallbacks`),
         fallbacks,
+        fallbackRoutes,
       );
     } else {
       output['route'] = await client.request('PUT', agentPath(agent, '/tiers/default'), {
@@ -122,6 +134,7 @@ export async function agentConfigure(io: CliIo, argv: string[]): Promise<void> {
         client,
         agentPath(agent, '/tiers/default/fallbacks'),
         fallbacks,
+        fallbackRoutes,
       );
     }
   }
@@ -142,14 +155,30 @@ export async function agentConfigure(io: CliIo, argv: string[]): Promise<void> {
   printJson(io, output);
 }
 
+/**
+ * The provider id a fallback route is matched on. The backend compares it as
+ * is and drops every label when one route does not match, so an alias
+ * ("google") has to become its id ("gemini"). Custom providers stay as given.
+ */
+function storedProviderId(provider: string): string {
+  try {
+    return resolveProviderId(provider);
+  } catch {
+    return provider;
+  }
+}
+
 /** --models states the whole chain: extra entries set fallbacks, a lone entry clears them. */
 async function setOrClearFallbacks(
   client: ApiClient,
   path: string,
   fallbacks: string[],
+  routes?: Array<{ model: string; provider: string; authType: string; keyLabel?: string }>,
 ): Promise<unknown> {
   if (fallbacks.length > 0) {
-    return client.request('PUT', path, { body: { models: fallbacks } });
+    return client.request('PUT', path, {
+      body: { models: fallbacks, ...(routes ? { routes } : {}) },
+    });
   }
   await client.request('DELETE', path);
   return [];

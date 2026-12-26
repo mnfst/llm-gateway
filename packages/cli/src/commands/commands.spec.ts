@@ -2908,6 +2908,105 @@ describe('routing commands', () => {
     expect(io.errLines).toEqual([]);
   });
 
+  it('agent configure --connection pins the fallbacks to the same connection', async () => {
+    const { io, calls } = authedIo([
+      { status: 200, body: { ok: true } },
+      { status: 200, body: { models: ['gpt-4o-mini', 'o3'] } },
+    ]);
+    expect(
+      await run(io, [
+        'agent',
+        'configure',
+        'john',
+        '--models',
+        'gpt-4o,gpt-4o-mini,o3',
+        '--provider',
+        'openai',
+        '--connection',
+        'Work',
+        '--force',
+      ]),
+    ).toBe(0);
+    expect(calls[1].url).toBe(`${HOST}/api/v1/routing/john/tiers/default/fallbacks`);
+    expect(JSON.parse(calls[1].body!)).toEqual({
+      models: ['gpt-4o-mini', 'o3'],
+      routes: [
+        { model: 'gpt-4o-mini', provider: 'openai', authType: 'api_key', keyLabel: 'Work' },
+        { model: 'o3', provider: 'openai', authType: 'api_key', keyLabel: 'Work' },
+      ],
+    });
+  });
+
+  it('agent configure --tier --connection pins the custom tier fallbacks too', async () => {
+    const { io, calls } = authedIo([
+      { status: 200, body: [{ id: 'ht-1', name: 'premium' }] },
+      { status: 200, body: { ok: true } },
+      { status: 200, body: { models: ['gpt-4o-mini'] } },
+    ]);
+    expect(
+      await run(io, [
+        'agent',
+        'configure',
+        'john',
+        '--tier',
+        'premium',
+        '--models',
+        'gpt-4o,gpt-4o-mini',
+        '--provider',
+        'openai',
+        '--auth-type',
+        'subscription',
+        '--connection',
+        'Work',
+        '--force',
+      ]),
+    ).toBe(0);
+    const overrideCall = calls.find((call) => call.url.endsWith('/header-tiers/ht-1/override'))!;
+    expect(JSON.parse(overrideCall.body!)).toEqual({
+      model: 'gpt-4o',
+      provider: 'openai',
+      authType: 'subscription',
+      providerKeyLabel: 'Work',
+    });
+    const fallbackCall = calls.find((call) => call.url.endsWith('/header-tiers/ht-1/fallbacks'))!;
+    expect(JSON.parse(fallbackCall.body!)).toEqual({
+      models: ['gpt-4o-mini'],
+      routes: [
+        { model: 'gpt-4o-mini', provider: 'openai', authType: 'subscription', keyLabel: 'Work' },
+      ],
+    });
+  });
+
+  it.each([
+    ['a provider alias', 'google', 'gemini'],
+    ['a custom provider', 'custom:abc-123', 'custom:abc-123'],
+  ])(
+    'agent configure --connection pins fallbacks under the stored id for %s',
+    async (_label, provider, storedProvider) => {
+      const { io, calls } = authedIo([
+        { status: 200, body: { ok: true } },
+        { status: 200, body: { models: ['model-b'] } },
+      ]);
+      expect(
+        await run(io, [
+          'agent',
+          'configure',
+          'john',
+          '--models',
+          'model-a,model-b',
+          '--provider',
+          provider,
+          '--connection',
+          'Work',
+          '--force',
+        ]),
+      ).toBe(0);
+      expect(JSON.parse(calls[1].body!).routes).toEqual([
+        { model: 'model-b', provider: storedProvider, authType: 'api_key', keyLabel: 'Work' },
+      ]);
+    },
+  );
+
   it('agent configure --key-label still works and says it is now --connection', async () => {
     const { io, calls } = authedIo([
       { status: 200, body: { ok: true } },
