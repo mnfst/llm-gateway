@@ -26,6 +26,8 @@ describe('auth redirect helpers', () => {
 
   it('rejects paths the browser would resolve to another host', () => {
     expect(isSafeInternalRedirect('/\\evil.test/login')).toBe(false);
+    expect(isSafeInternalRedirect('/\\a.redirect-probe.invalid/login')).toBe(false);
+    expect(isSafeInternalRedirect('/\\b.redirect-probe.invalid/login')).toBe(false);
     expect(isSafeInternalRedirect('/\tevil.test')).toBe(true);
     expect(isSafeInternalRedirect('/\t/evil.test')).toBe(false);
     expect(isSafeInternalRedirect('/\n/evil.test')).toBe(false);

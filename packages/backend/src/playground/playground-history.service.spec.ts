@@ -236,7 +236,9 @@ describe('PlaygroundHistoryService', () => {
     });
 
     it("does not attach a column to another tenant's run", async () => {
-      const { service, runRepo, columnRepo } = buildService();
+      const { service, runRepo, columnRepo, insertQb } = buildService();
+      // The run exists under another tenant, so the insert is skipped on conflict.
+      insertQb.execute.mockResolvedValueOnce({ identifiers: [] });
       runRepo.findOne.mockResolvedValueOnce(null);
 
       const columnId = await service.saveColumn(baseInput({ runId: 'foreign-run' }));

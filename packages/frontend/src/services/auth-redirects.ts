@@ -2,8 +2,11 @@ type SearchParams = Record<string, string | string[] | undefined>;
 
 const UPGRADE_PATH = '/upgrade';
 const HOME_PATH = '/';
-/** A base that no redirect target shares, to see where the browser would resolve one. */
-const PROBE_ORIGIN = 'https://redirect-probe.invalid';
+/**
+ * Bases to see where the browser would resolve a target. There are two, so a
+ * target that names one of them as its host still fails against the other.
+ */
+const PROBE_ORIGINS = ['https://a.redirect-probe.invalid', 'https://b.redirect-probe.invalid'];
 
 function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -20,7 +23,7 @@ export function isSafeInternalRedirect(value: string | undefined): value is stri
     // The URL parser reads `/\host` and `/<tab>/host` as `//host`, which the
     // prefix checks above cannot see. Resolving the value the way the browser
     // will is the only reliable test that it stays on this origin.
-    if (new URL(value, PROBE_ORIGIN).origin !== PROBE_ORIGIN) return false;
+    if (PROBE_ORIGINS.some((origin) => new URL(value, origin).origin !== origin)) return false;
   } catch {
     return false;
   }
