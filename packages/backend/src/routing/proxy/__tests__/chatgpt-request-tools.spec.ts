@@ -143,6 +143,7 @@ describe('ChatGPT Adapter – toResponsesRequest (tool calls)', () => {
         name: 'get_weather',
         description: 'Get weather for a location',
         parameters: { type: 'object', properties: { location: { type: 'string' } } },
+        strict: false,
       },
     ]);
   });

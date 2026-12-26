@@ -107,7 +107,7 @@ describe('chatgpt-helpers converters', () => {
 
     it('should convert a function tool with only name', () => {
       const result = convertTools([{ type: 'function', function: { name: 'my_fn' } }]);
-      expect(result).toEqual([{ type: 'function', name: 'my_fn' }]);
+      expect(result).toEqual([{ type: 'function', name: 'my_fn', strict: false }]);
     });
 
     it('should pass through non-function type tools unchanged', () => {
@@ -128,6 +128,18 @@ describe('chatgpt-helpers converters', () => {
       expect(result).toEqual([{ type: 'function', name: 'fn', strict: false }]);
     });
 
+    it('should keep the Chat Completions non-strict default when strict is absent or null', () => {
+      const parameters = { type: 'object', properties: { city: { type: 'string' } } };
+      const result = convertTools([
+        { type: 'function', function: { name: 'a', parameters } },
+        { type: 'function', function: { name: 'b', strict: null } },
+      ]);
+      expect(result).toEqual([
+        { type: 'function', name: 'a', parameters, strict: false },
+        { type: 'function', name: 'b', strict: false },
+      ]);
+    });
+
     it('should handle empty tools array', () => {
       expect(convertTools([])).toEqual([]);
     });
@@ -139,7 +151,12 @@ describe('chatgpt-helpers converters', () => {
       ]);
 
       expect(result).toHaveLength(2);
-      expect(result[0]).toEqual({ type: 'function', name: 'fn1', description: 'Desc' });
+      expect(result[0]).toEqual({
+        type: 'function',
+        name: 'fn1',
+        description: 'Desc',
+        strict: false,
+      });
       expect(result[1]).toEqual({ type: 'web_search' });
     });
   });
