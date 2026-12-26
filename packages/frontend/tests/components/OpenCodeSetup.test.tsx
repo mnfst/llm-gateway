@@ -60,7 +60,7 @@ describe("OpenCodeSetup", () => {
     });
     if (expectedDefault === "auto") {
       expect(config.default_agent).toBeUndefined();
-      fireEvent.click(screen.getByRole("button", { name: "OpenCode model" }));
+      fireEvent.click(screen.getByRole("button", { name: /^OpenCode model:/ }));
       fireEvent.click(screen.getByRole("option", { name: "Inkling" }));
       fireEvent.click(copyConfig!);
       await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
@@ -78,7 +78,7 @@ describe("OpenCodeSetup", () => {
     });
     expect(container.textContent).toContain("in your project");
 
-    fireEvent.click(screen.getByRole("button", { name: "OpenCode model" }));
+    fireEvent.click(screen.getByRole("button", { name: /^OpenCode model:/ }));
     fireEvent.click(screen.getByRole("option", { name: "Manifest Auto" }));
     fireEvent.click(copyConfig!);
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(expectedDefault === "auto" ? 3 : 2));
@@ -108,7 +108,7 @@ describe("OpenCodeSetup", () => {
     await vi.waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(expect.stringContaining('"model": "manifest/auto"')),
     );
-    expect(screen.queryByRole("button", { name: "OpenCode model" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^OpenCode model:/ })).toBeNull();
   });
 
   it("renders a paste-ready opencode.json block with a placeholder when the full key is unavailable", async () => {

@@ -23,7 +23,7 @@ describe('TagGroupSelect', () => {
     const wrapper = container.querySelector('.tag-group-select')!;
     expect(wrapper.classList.contains('tag-group-select--active')).toBe(false);
     expect(trigger(container).textContent).toBe('By tag');
-    expect(trigger(container).getAttribute('aria-label')).toBe('Group by tag');
+    expect(trigger(container).getAttribute('aria-label')).toBe('Group by tag: By tag');
     fireEvent.click(trigger(container));
     expect(options(container)).toEqual(['env', 'project', 'team']);
   });
@@ -46,7 +46,7 @@ describe('TagGroupSelect', () => {
     expect(onSelect).toHaveBeenCalledWith('team');
     expect(container.querySelector('[role="option"]')).toBeNull();
     expect(trigger(container).textContent).toBe('By team');
-    expect(trigger(container).getAttribute('aria-label')).toBe('Group by tag: team');
+    expect(trigger(container).getAttribute('aria-label')).toBe('Group by tag: By team');
     expect(container.querySelector('.tag-group-select--active')).not.toBeNull();
     fireEvent.click(trigger(container));
     const selected = container.querySelector('[aria-selected="true"]');

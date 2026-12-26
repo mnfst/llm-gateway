@@ -18,8 +18,7 @@ const resolveCanonicalId = (name: string): string | null => {
 };
 
 type ListItem =
-  | { kind: 'standard'; prov: ProviderDef }
-  | { kind: 'custom'; cp: CustomProviderData };
+  { kind: 'standard'; prov: ProviderDef } | { kind: 'custom'; cp: CustomProviderData };
 
 interface Props {
   localProviders: ProviderDef[];
@@ -113,6 +112,7 @@ const ProviderLocalTab: Component<Props> = (props) => {
                     onClick={handleToggle}
                   >
                     <span class="provider-toggle__switch-thumb" />
+                    <span class="sr-only">{connected() ? 'Connected' : 'Not connected'}</span>
                   </span>
                 </button>
               );
@@ -156,6 +156,7 @@ const ProviderLocalTab: Component<Props> = (props) => {
                   onClick={handleToggle}
                 >
                   <span class="provider-toggle__switch-thumb" />
+                  <span class="sr-only">{connected() ? 'Connected' : 'Not connected'}</span>
                 </span>
               </button>
             );

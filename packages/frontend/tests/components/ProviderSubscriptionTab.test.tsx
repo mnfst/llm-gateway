@@ -146,6 +146,7 @@ describe('ProviderSubscriptionTab', () => {
     expect(isSubscriptionConnected).toHaveBeenCalledWith('oa2');
     expect(isSubscriptionWithToken).not.toHaveBeenCalled();
     expect(container.querySelector('.provider-toggle__switch--on')).not.toBeNull();
+    expect(container.querySelector('.provider-toggle .sr-only')!.textContent).toBe('Connected');
   });
 
   it('uses isSubscriptionConnected for providers with no auth mode (undefined)', () => {
@@ -165,6 +166,9 @@ describe('ProviderSubscriptionTab', () => {
       { isSubscriptionConnected: () => false },
     );
     expect(container.querySelector('.provider-toggle__switch--on')).toBeNull();
+    expect(container.querySelector('.provider-toggle .sr-only')!.textContent).toBe(
+      'Not connected',
+    );
   });
 
   // ── Add connection button ───────────────────────────────────────────

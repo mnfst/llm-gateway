@@ -90,6 +90,14 @@ function ExpandableRow(props: {
         id={props.rowId}
         class={`msg-row--clickable${expanded() ? ' msg-row--expanded' : ''}${useDrawer() && props.tableProps.selectedRowId === props.item.id ? ' msg-row--selected' : ''}`}
         onClick={handleRowClick}
+        tabindex={useDrawer() ? 0 : undefined}
+        onKeyDown={(e) => {
+          if (!useDrawer() || e.target !== e.currentTarget) return;
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            props.tableProps.onRowSelect!(props.item.id);
+          }
+        }}
       >
         <For each={props.columns}>{(col) => renderCell(col, props.item, ctx)}</For>
         <Show when={!useDrawer()}>
@@ -161,7 +169,14 @@ export default function MessageTable(props: MessageTableProps): JSX.Element {
             }
           </For>
           <Show when={props.expandable}>
-            <Show when={props.trailingHeader} fallback={<th class="msg-detail__chevron-th" />}>
+            <Show
+              when={props.trailingHeader}
+              fallback={
+                <th class="msg-detail__chevron-th">
+                  <span class="sr-only">Details</span>
+                </th>
+              }
+            >
               {(render) => render()('msg-detail__chevron-th')}
             </Show>
           </Show>

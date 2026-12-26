@@ -244,29 +244,31 @@ describe('ColumnFilters', () => {
 
   it('shows one select per tag or platform column', () => {
     renderFilters();
-    expect(screen.getByRole('button', { name: 'Filter by Platform' }).textContent).toBe(
+    expect(screen.getByRole('button', { name: /^Filter by Platform:/ }).textContent).toBe(
       'Any Platform',
     );
-    expect(screen.getByRole('button', { name: 'Filter by Team' }).textContent).toBe('Any Team');
+    expect(screen.getByRole('button', { name: /^Filter by Team:/ }).textContent).toBe('Any Team');
     expect(screen.queryByRole('button', { name: 'Filter by Key' })).toBeNull();
   });
 
   it('picks values of a column and names the column in the trigger', () => {
     const { onChange } = renderFilters();
-    fireEvent.click(screen.getByRole('button', { name: 'Filter by Team' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Filter by Team:/ }));
     fireEvent.click(screen.getByRole('option', { name: 'growth' }));
     expect(onChange).toHaveBeenLastCalledWith({ team: 'growth' });
-    expect(screen.getByRole('button', { name: 'Filter by Team' }).textContent).toBe('Team: growth');
+    expect(screen.getByRole('button', { name: /^Filter by Team:/ }).textContent).toBe(
+      'Team: growth',
+    );
     fireEvent.click(screen.getByRole('option', { name: 'content' }));
     expect(onChange).toHaveBeenLastCalledWith({ team: ['growth', 'content'] });
-    expect(screen.getByRole('button', { name: 'Filter by Team' }).textContent).toBe(
+    expect(screen.getByRole('button', { name: /^Filter by Team:/ }).textContent).toBe(
       'Team: 2 selected',
     );
   });
 
   it('labels platforms by their name and keeps a picked value the list no longer offers', () => {
     renderFilters({ '@platform': 'hermes' });
-    fireEvent.click(screen.getByRole('button', { name: 'Filter by Platform' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Filter by Platform:/ }));
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Any Platform',
       'OpenClaw',
@@ -277,7 +279,7 @@ describe('ColumnFilters', () => {
 
   it('keeps the filters of the names without a column', () => {
     const { onChange } = renderFilters({ project: 'website' });
-    fireEvent.click(screen.getByRole('button', { name: 'Filter by Team' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Filter by Team:/ }));
     fireEvent.click(screen.getByRole('option', { name: 'growth' }));
     expect(onChange).toHaveBeenLastCalledWith({ project: 'website', team: 'growth' });
   });
@@ -285,7 +287,7 @@ describe('ColumnFilters', () => {
   it('stops at the number of values and of names a filter may hold', () => {
     const twenty = Array.from({ length: 20 }, (_, i) => `v${i}`);
     const first = renderFilters({ team: twenty });
-    fireEvent.click(screen.getByRole('button', { name: 'Filter by Team' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Filter by Team:/ }));
     // A 21st value cannot be picked; a picked one can still be unpicked.
     expect((screen.getByRole('option', { name: 'growth' }) as HTMLButtonElement).disabled).toBe(
       true,
@@ -296,7 +298,7 @@ describe('ColumnFilters', () => {
     // Twenty names are filtered already, none of them "team".
     const names = Object.fromEntries(twenty.map((name) => [`n${name}`, 'x']));
     renderFilters(names);
-    fireEvent.click(screen.getByRole('button', { name: 'Filter by Team' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Filter by Team:/ }));
     expect((screen.getByRole('option', { name: 'growth' }) as HTMLButtonElement).disabled).toBe(
       true,
     );

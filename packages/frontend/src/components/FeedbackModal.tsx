@@ -93,6 +93,7 @@ export default function FeedbackModal(props: FeedbackModalProps): JSX.Element {
             <textarea
               class="feedback-modal__textarea"
               placeholder="Share details (optional)"
+              aria-label="Feedback details"
               value={details()}
               onInput={(e) => setDetails(e.currentTarget.value)}
               maxLength={2000}

@@ -1123,7 +1123,7 @@ describe('Workspace — columns and filters', () => {
     const { container } = render(() => <Workspace />);
     await ready(container);
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Filter by team' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Filter by team:/ }));
     fireEvent.click(screen.getByRole('option', { name: 'growth' }));
     expect(mockSetSearchParams).toHaveBeenCalledWith({ 'tag.team': 'growth' }, { replace: true });
   });

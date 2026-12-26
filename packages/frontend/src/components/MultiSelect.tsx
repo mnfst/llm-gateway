@@ -89,7 +89,7 @@ const MultiSelect: Component<MultiSelectProps> = (props) => {
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open()}
-        aria-label={props.label ?? triggerLabel()}
+        aria-label={props.label ? `${props.label}: ${triggerLabel()}` : triggerLabel()}
       >
         <span class="custom-select__value">{triggerLabel()}</span>
         <span class="custom-select__chevron" aria-hidden="true" />
@@ -99,6 +99,7 @@ const MultiSelect: Component<MultiSelectProps> = (props) => {
           class="custom-select__dropdown custom-select__dropdown--wide"
           role="listbox"
           aria-multiselectable="true"
+          aria-label={props.label ?? props.placeholder}
         >
           <button
             class="custom-select__option custom-select__option--top"

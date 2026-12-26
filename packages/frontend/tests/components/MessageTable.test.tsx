@@ -234,7 +234,8 @@ describe('MessageTable', () => {
       const mine = table(true).querySelector('th.mine')!;
       expect(mine.textContent).toBe('+');
       expect(mine.classList.contains('msg-detail__chevron-th')).toBe(true);
-      expect(table(false).querySelector('th.msg-detail__chevron-th')!.textContent).toBe('');
+      const fallback = table(false).querySelector('th.msg-detail__chevron-th')!;
+      expect(fallback.querySelector('.sr-only')!.textContent).toBe('Details');
     });
 
     it('renders same number of columns for each row as headers', () => {
@@ -823,6 +824,48 @@ describe('MessageTable', () => {
       const link = container.querySelector('.msg-row--clickable a') as HTMLElement;
       expect(link).not.toBeNull();
       fireEvent.click(link);
+      expect(container.querySelector('[data-testid="message-details"]')).toBeNull();
+    });
+  });
+
+  describe('keyboard access to drawer rows', () => {
+    it('makes drawer rows focusable and opens them on Enter or Space like a click', () => {
+      const onRowSelect = vi.fn();
+      const { container } = render(() => (
+        <MessageTable
+          items={[makeRow()]}
+          columns={['date']}
+          agentName="agent-1"
+          expandable
+          onRowSelect={onRowSelect}
+        />
+      ));
+      const row = container.querySelector('.msg-row--clickable') as HTMLElement;
+      expect(row.getAttribute('tabindex')).toBe('0');
+
+      fireEvent.click(row.querySelector('td')!);
+      expect(onRowSelect).toHaveBeenLastCalledWith('abc12345-6789');
+      onRowSelect.mockClear();
+
+      fireEvent.keyDown(row, { key: 'Enter' });
+      expect(onRowSelect).toHaveBeenCalledWith('abc12345-6789');
+      const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+      row.dispatchEvent(space);
+      expect(onRowSelect).toHaveBeenCalledTimes(2);
+      expect(space.defaultPrevented).toBe(true);
+
+      fireEvent.keyDown(row, { key: 'a' });
+      fireEvent.keyDown(row.querySelector('td')!, { key: 'Enter' });
+      expect(onRowSelect).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves inline-expand rows out of the tab order and ignores keys on them', () => {
+      const { container } = render(() => (
+        <MessageTable items={[makeRow()]} columns={['date']} agentName="agent-1" expandable />
+      ));
+      const row = container.querySelector('.msg-row--clickable') as HTMLElement;
+      expect(row.hasAttribute('tabindex')).toBe(false);
+      fireEvent.keyDown(row, { key: 'Enter' });
       expect(container.querySelector('[data-testid="message-details"]')).toBeNull();
     });
   });

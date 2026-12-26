@@ -541,7 +541,7 @@ function renderKiro() {
 }
 
 async function selectKiroRegion(value: string) {
-  await fireEvent.click(screen.getByLabelText('Region'));
+  await fireEvent.click(screen.getByLabelText(/^Region:/));
   await fireEvent.click(screen.getByRole('option', { name: value }));
 }
 
@@ -552,8 +552,8 @@ describe('DeviceCodeDetailView — Kiro', () => {
 
   it('shows all supported regions without an Other region option', async () => {
     renderKiro();
-    expect(screen.getByLabelText('Region').textContent).toContain('us-east-1');
-    await fireEvent.click(screen.getByLabelText('Region'));
+    expect(screen.getByLabelText(/^Region:/).textContent).toContain('us-east-1');
+    await fireEvent.click(screen.getByLabelText(/^Region:/));
     expect(screen.getByRole('option', { name: 'eu-west-1' })).toBeDefined();
     expect(screen.getByRole('option', { name: 'ap-east-2' })).toBeDefined();
     expect(screen.getByRole('option', { name: 'eu-central-2' })).toBeDefined();
@@ -671,7 +671,7 @@ describe('DeviceCodeDetailView — Kiro', () => {
     fireEvent.click(screen.getByText('Connect with Kiro'));
 
     expect(screen.getByText(message)).toBeDefined();
-    expect(screen.getByLabelText('Region').getAttribute('aria-describedby')).toBe(
+    expect(screen.getByLabelText(/^Region:/).getAttribute('aria-describedby')).toBe(
       'kiro-identity-error',
     );
     expect(screen.getByLabelText(/Start URL/).getAttribute('aria-describedby')).toBe(

@@ -103,7 +103,7 @@ const Consent: Component = () => {
   };
 
   return (
-    <div class="auth-layout">
+    <div class="auth-layout" role="main">
       <Title>Authorize MCP client - Manifest</Title>
       <div class="auth-card" style="text-align: center;">
         <div class="auth-logo">

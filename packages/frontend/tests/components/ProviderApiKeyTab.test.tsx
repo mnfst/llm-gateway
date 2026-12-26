@@ -49,6 +49,26 @@ describe('ProviderApiKeyTab', () => {
     expect(names[2]).toContain('Zeta');
   });
 
+  it('tells screen readers whether each tile is connected', async () => {
+    const { container } = render(() => (
+      <ProviderApiKeyTab
+        {...baseProps}
+        apiKeyProviders={[
+          provider({ id: 'ant', name: 'Anthropic' }),
+          provider({ id: 'zee', name: 'Zeta' }),
+        ]}
+        customProviders={[]}
+        isConnected={(id) => id === 'ant'}
+        isNoKeyConnected={() => false}
+      />
+    ));
+    await flushMicrotasks();
+    const labels = Array.from(container.querySelectorAll('.provider-toggle .sr-only')).map(
+      (el) => el.textContent,
+    );
+    expect(labels).toEqual(['Connected', 'Not connected']);
+  });
+
   it('renders a letter badge for custom providers with no logo, and wires onEditCustom', async () => {
     const onEditCustom = vi.fn();
     const customProvider = {

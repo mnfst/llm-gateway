@@ -17,7 +17,7 @@ vi.mock('../../src/services/toast-store.js', () => ({ toast: mockToast }));
 import PlatformTagRow, { isPlatform } from '../../src/components/PlatformTagRow';
 
 // The value is the app's custom Select: a trigger button and a listbox.
-const trigger = () => screen.getByRole('button', { name: 'Platform' }) as HTMLButtonElement;
+const trigger = () => screen.getByRole('button', { name: /^Platform:/ }) as HTMLButtonElement;
 const optionLabels = () => {
   fireEvent.click(trigger());
   const labels = screen.getAllByRole('option').map((o) => o.textContent!.trim());

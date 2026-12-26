@@ -19,8 +19,7 @@ const resolveCanonicalId = (name: string): string | null => {
 };
 
 type ListItem =
-  | { kind: 'standard'; prov: ProviderDef }
-  | { kind: 'custom'; cp: CustomProviderData };
+  { kind: 'standard'; prov: ProviderDef } | { kind: 'custom'; cp: CustomProviderData };
 
 interface Props {
   apiKeyProviders: ProviderDef[];
@@ -132,6 +131,7 @@ const ProviderApiKeyTab: Component<Props> = (props) => {
                     classList={{ 'provider-toggle__switch--on': connected() }}
                   >
                     <span class="provider-toggle__switch-thumb" />
+                    <span class="sr-only">{connected() ? 'Connected' : 'Not connected'}</span>
                   </span>
                 </div>
               </button>

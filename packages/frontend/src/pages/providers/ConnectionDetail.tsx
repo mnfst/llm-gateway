@@ -1320,11 +1320,15 @@ const ConnectionDetail: Component = () => {
 
                         {/* Connection name */}
                         <div style="margin-bottom: 16px;">
-                          <label style="display: block; font-size: var(--font-size-sm); font-weight: 500; color: hsl(var(--foreground)); margin-bottom: 6px;">
+                          <label
+                            for="conn-rename"
+                            style="display: block; font-size: var(--font-size-sm); font-weight: 500; color: hsl(var(--foreground)); margin-bottom: 6px;"
+                          >
                             Connection name
                           </label>
                           <div style="display: flex; align-items: center; gap: 8px;">
                             <input
+                              id="conn-rename"
                               type="text"
                               class={`provider-detail__input${renameError() ? ' provider-detail__input--error' : ''}`}
                               value={renameValue()}

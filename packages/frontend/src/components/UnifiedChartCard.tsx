@@ -92,6 +92,7 @@ const UnifiedChartCard: Component<UnifiedChartCardProps> = (props) => {
           type="button"
           class="chart-card__stat chart-card__stat--clickable"
           classList={{ 'chart-card__stat--active': props.activeTab === 'requests' }}
+          aria-pressed={props.activeTab === 'requests'}
           onClick={() => props.onTabChange('requests')}
         >
           <span class="chart-card__label">
@@ -110,6 +111,7 @@ const UnifiedChartCard: Component<UnifiedChartCardProps> = (props) => {
             type="button"
             class="chart-card__stat chart-card__stat--clickable"
             classList={{ 'chart-card__stat--active': props.activeTab === 'selfheal' }}
+            aria-pressed={props.activeTab === 'selfheal'}
             onClick={() => props.onTabChange('selfheal')}
           >
             <span class="chart-card__label">
@@ -127,6 +129,7 @@ const UnifiedChartCard: Component<UnifiedChartCardProps> = (props) => {
             type="button"
             class="chart-card__stat chart-card__stat--clickable"
             classList={{ 'chart-card__stat--active': props.activeTab === 'cost' }}
+            aria-pressed={props.activeTab === 'cost'}
             onClick={() => props.onTabChange('cost')}
           >
             <span class="chart-card__label">
@@ -145,6 +148,7 @@ const UnifiedChartCard: Component<UnifiedChartCardProps> = (props) => {
           type="button"
           class="chart-card__stat chart-card__stat--clickable"
           classList={{ 'chart-card__stat--active': props.activeTab === 'tokens' }}
+          aria-pressed={props.activeTab === 'tokens'}
           onClick={() => props.onTabChange('tokens')}
         >
           <span class="chart-card__label">Token usage</span>

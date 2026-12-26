@@ -144,6 +144,12 @@ describe('analytics chart surface components', () => {
         .closest('button')
         ?.classList.contains('chart-card__stat--active'),
     ).toBe(true);
+    expect(
+      screen.getAllByText('Recovered requests')[0]!.closest('button')!.getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(
+      screen.getAllByText('Requests')[0]!.closest('button')!.getAttribute('aria-pressed'),
+    ).toBe('false');
     expect(screen.getByText('15')).toBeDefined();
     expect(screen.getByText('+20%')).toBeDefined();
     fireEvent.click(screen.getAllByText('Requests')[0]!);
@@ -535,6 +541,11 @@ describe('analytics chart surface components', () => {
     // Tab controls are semantic <button>s (keyboard/a11y).
     const messagesTab = screen.getByText('Requests').closest('button');
     expect(messagesTab).not.toBeNull();
+    expect(messagesTab!.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByText('Token usage').closest('button')!.getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(screen.getByText('Cost').closest('button')!.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(screen.getByText('Requests'));
     expect(onViewChange).toHaveBeenCalledWith('messages');
     fireEvent.click(screen.getByText('Token usage'));

@@ -377,7 +377,9 @@ const ProviderKeyForm: Component<ProviderKeyFormProps> = (props) => {
             }}
           />
           <Show when={props.validationError()}>
-            <div class="provider-detail__error">{props.validationError()}</div>
+            <div class="provider-detail__error" role="alert">
+              {props.validationError()}
+            </div>
           </Show>
           <Show when={whereToGetUrl()}>
             <p class="provider-detail__key-help">
@@ -494,7 +496,9 @@ const ProviderKeyForm: Component<ProviderKeyFormProps> = (props) => {
               }}
             />
             <Show when={props.validationError()}>
-              <div class="provider-detail__error">{props.validationError()}</div>
+              <div class="provider-detail__error" role="alert">
+                {props.validationError()}
+              </div>
             </Show>
             <Show when={whereToGetUrl()}>
               <p class="provider-detail__key-help">

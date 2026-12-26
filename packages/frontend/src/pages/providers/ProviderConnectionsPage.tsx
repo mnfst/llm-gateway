@@ -662,9 +662,9 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
       </Show>
 
       <Show when={connectedRows().length > 0}>
-        <h3 style="font-size: var(--font-size-base); font-weight: 600; color: hsl(var(--foreground)); margin-bottom: 12px;">
+        <h2 style="font-size: var(--font-size-base); font-weight: 600; color: hsl(var(--foreground)); margin-bottom: 12px;">
           {copy().connectedHeading}
-        </h3>
+        </h2>
         <div
           class="panel connections-panel"
           classList={{ 'connections-panel--collapsed': connectionsCollapsed() }}
@@ -696,7 +696,9 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                       <InfoTooltip text={CONNECTION_SUCCESS_RATE_TOOLTIP_30D} />
                     </th>
                     <th>Last used</th>
-                    <th />
+                    <th>
+                      <span class="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -770,6 +772,7 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                             <div style="display: flex; align-items: center; gap: 6px;">
                               <input
                                 type="text"
+                                aria-label="Connection name"
                                 class={`provider-detail__input${renameError() ? ' provider-detail__input--error' : ''}`}
                                 value={renameValue()}
                                 onInput={(e) => {
@@ -938,9 +941,9 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
       </Show>
 
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;">
-        <h3 style="font-size: var(--font-size-base); font-weight: 600; color: hsl(var(--foreground)); margin: 0;">
+        <h2 style="font-size: var(--font-size-base); font-weight: 600; color: hsl(var(--foreground)); margin: 0;">
           {copy().supportedHeading}
-        </h3>
+        </h2>
         <div class="panel__tabs" role="tablist" style="height: 30px;">
           <button
             role="tab"
@@ -973,7 +976,9 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
             <thead>
               <tr>
                 <th>Provider</th>
-                <th />
+                <th>
+                  <span class="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>

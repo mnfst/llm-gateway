@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, fireEvent, waitFor } from "@solidjs/testing-library";
+import { render, fireEvent, waitFor, screen } from "@solidjs/testing-library";
 
 const mockCreateHeaderTier = vi.fn();
 const mockUpdateHeaderTier = vi.fn();
@@ -576,12 +576,15 @@ describe("HeaderTierModal", () => {
           onSaved={vi.fn()}
         />
       ));
-      const sw = container.querySelector(".routing-switch") as HTMLButtonElement;
+      const sw = screen.getByRole("switch", { name: "Stream mode" });
+      expect(sw.getAttribute("aria-checked")).toBe("false");
       fireEvent.click(sw);
       expect(sw.classList.contains("routing-switch--on")).toBe(true);
+      expect(sw.getAttribute("aria-checked")).toBe("true");
       // Clicking again toggles it off
       fireEvent.click(sw);
       expect(sw.classList.contains("routing-switch--on")).toBe(false);
+      expect(sw.getAttribute("aria-checked")).toBe("false");
     });
 
     it("disables the stream toggle when models don't support streaming", () => {

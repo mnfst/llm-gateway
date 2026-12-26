@@ -168,7 +168,7 @@ render(
         <Route path="/welcome" component={WelcomeLayout}>
           <Route path="/" component={Welcome} />
         </Route>
-        <Route path="*404" component={NotFound} />
+        <Route path="*404" component={() => <NotFound landmark />} />
       </Router>
     </MetaProvider>
   ),

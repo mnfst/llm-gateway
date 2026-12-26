@@ -132,5 +132,18 @@ describe('Select', () => {
     expect(trigger.getAttribute('aria-haspopup')).toBe('listbox');
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(trigger.getAttribute('aria-describedby')).toBe('select-help');
+    expect(trigger.getAttribute('aria-label')).toBe('Option A');
+  });
+
+  it('names the trigger with its label and the value it shows', () => {
+    render(() => <Select options={options} value="b" onChange={() => {}} label="Region" />);
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe('Region: Option B');
+  });
+
+  it('names the trigger with its label and the display value when one is given', () => {
+    render(() => (
+      <Select options={options} value="b" onChange={() => {}} label="Group" displayValue="By b" />
+    ));
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe('Group: By b');
   });
 });

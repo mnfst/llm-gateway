@@ -1293,6 +1293,14 @@ const GlobalOverview: Component = () => {
                         onClick={() => {
                           if (connection.id) navigate(`/providers/connections/${connection.id}`);
                         }}
+                        onKeyDown={(event) => {
+                          if (event.target !== event.currentTarget || !connection.id) return;
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            navigate(`/providers/connections/${connection.id}`);
+                          }
+                        }}
+                        tabindex={connection.id ? 0 : undefined}
                       >
                         <td>
                           <div style="display: flex; align-items: center; gap: 8px;">
@@ -1475,6 +1483,14 @@ const GlobalOverview: Component = () => {
                           if ((event.target as HTMLElement).closest('a')) return;
                           navigate(`/keys/${encodeURIComponent(agent.agent_name)}`);
                         }}
+                        onKeyDown={(event) => {
+                          if (event.target !== event.currentTarget) return;
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            navigate(`/keys/${encodeURIComponent(agent.agent_name)}`);
+                          }
+                        }}
+                        tabindex="0"
                       >
                         <td>
                           <div style="display: flex; align-items: center; gap: 8px;">

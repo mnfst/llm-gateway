@@ -120,9 +120,9 @@ describe('Discovery page', () => {
     expect(screen.getByPlaceholderText('Your name')).toBeDefined();
     expect(screen.getByPlaceholderText('you@example.com')).toBeDefined();
     expect(
-      screen.getByRole('button', { name: 'What type of project are you working on?' }),
+      screen.getByRole('button', { name: /^What type of project are you working on\?:/ }),
     ).toBeDefined();
-    expect(screen.getByRole('button', { name: 'How big is your company?' })).toBeDefined();
+    expect(screen.getByRole('button', { name: /^How big is your company\?:/ })).toBeDefined();
     expect(screen.getByText('Continue')).toBeDefined();
     expect(screen.getByText('Skip')).toBeDefined();
     // Says up front that the answers are linked to the anonymous usage report.
@@ -160,7 +160,7 @@ describe('Discovery page', () => {
 
     fireEvent.input(screen.getByPlaceholderText('Your name'), { target: { value: '  Seb  ' } });
     fireEvent.click(
-      screen.getByRole('button', { name: 'What type of project are you working on?' }),
+      screen.getByRole('button', { name: /^What type of project are you working on\?:/ }),
     );
     fireEvent.click(screen.getByText('AI agent'));
     fireEvent.submit(container.querySelector('form')!);
@@ -184,10 +184,10 @@ describe('Discovery page', () => {
       target: { value: 'seb@example.com' },
     });
     fireEvent.click(
-      screen.getByRole('button', { name: 'What type of project are you working on?' }),
+      screen.getByRole('button', { name: /^What type of project are you working on\?:/ }),
     );
     fireEvent.click(screen.getByText('Other'));
-    fireEvent.click(screen.getByRole('button', { name: 'How big is your company?' }));
+    fireEvent.click(screen.getByRole('button', { name: /^How big is your company\?:/ }));
     fireEvent.click(screen.getByText('Just me'));
     fireEvent.submit(container.querySelector('form')!);
 
