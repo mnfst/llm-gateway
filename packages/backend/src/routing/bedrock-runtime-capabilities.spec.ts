@@ -1,5 +1,6 @@
 import {
   BEDROCK_RUNTIME_CAPABILITY_CATALOG,
+  bedrockRuntimeAcceptsChatEffort,
   getBedrockRuntimeCapabilities,
   getBedrockRuntimeSupportedEndpoints,
   BEDROCK_RUNTIME_CLAUDE_MESSAGES_MODELS,
@@ -70,6 +71,15 @@ describe('Bedrock Runtime capability catalog', () => {
       ]);
     },
   );
+
+  it('accepts only the reasoning efforts a profile lists', () => {
+    expect(bedrockRuntimeAcceptsChatEffort('global.zai.glm-5.4', 'low')).toBe(true);
+    expect(bedrockRuntimeAcceptsChatEffort('us.zai.glm-5.4', 'max')).toBe(true);
+    expect(bedrockRuntimeAcceptsChatEffort('global.zai.glm-5.4', 'medium')).toBe(false);
+    expect(bedrockRuntimeAcceptsChatEffort('global.zai.glm-5.4', undefined)).toBe(false);
+    expect(bedrockRuntimeAcceptsChatEffort('global.moonshotai.kimi-k3', 'high')).toBe(false);
+    expect(bedrockRuntimeAcceptsChatEffort('eu.zai.glm-5.4', 'high')).toBe(false);
+  });
 
   it.each(['zai.glm-5.4', 'eu.zai.glm-5.4', 'apac.zai.glm-5.4'])(
     'rejects %s, which AWS does not offer as a GLM 5.4 profile',

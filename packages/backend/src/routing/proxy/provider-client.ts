@@ -55,6 +55,7 @@ import { MANAGED_FREE_PROVIDER_BY_ID } from '../../common/constants/managed-free
 import { isBedrockProvider } from '../bedrock-region';
 import { qualifyChatCompletionResponse } from './empty-completion-qualifier';
 import {
+  bedrockRuntimeAcceptsChatEffort,
   bedrockRuntimeChatNeedsResponses,
   getBedrockRuntimeCapabilities,
 } from '../bedrock-runtime-capabilities';
@@ -895,21 +896,26 @@ export class ProviderClient {
     // tools next to their default reasoning effort (mnfst/llm-gateway#3065).
     // They also get `null` instead of an empty string on assistant tool-call
     // turns (mnfst/llm-gateway#3213).
+    // Other Bedrock Runtime models keep only the efforts their catalog entry lists.
+    const bedrockAcceptsEffort = (effort: unknown) =>
+      isBedrockProvider(ctx.provider) && bedrockRuntimeAcceptsChatEffort(ctx.model, effort);
     const sanitized = sanitizeOpenAiBody(requestSource, endpointKey, ctx.model, {
       requireMaxCompletionTokens: isBedrockRuntimeGpt,
       forwardReasoningEffort: isBedrockRuntimeGpt,
       nullEmptyToolCallContent: isBedrockRuntimeGpt,
-      keepReasoningEffort: isMinimax,
+      keepReasoningEffort: isMinimax || bedrockAcceptsEffort(requestSource.reasoning_effort),
     });
     // The translated Chat body no longer carries the native Messages output_config.
     // Restore its effort only where the Chat API implements `reasoning_effort`.
     // Bedrock Runtime GPT is left out: its Chat API rejects function tools next to
     // reasoning, and only Chat callers get rerouted to Responses for that.
     if (
-      (isMinimax || acceptsChatReasoningEffort(endpointKey)) &&
       ctx.apiMode === 'messages' &&
       isRecord(body.output_config) &&
-      typeof body.output_config.effort === 'string'
+      typeof body.output_config.effort === 'string' &&
+      (isMinimax ||
+        acceptsChatReasoningEffort(endpointKey) ||
+        bedrockAcceptsEffort(body.output_config.effort))
     ) {
       sanitized.reasoning_effort ??= body.output_config.effort;
     }

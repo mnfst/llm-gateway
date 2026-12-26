@@ -21,6 +21,12 @@ export interface BedrockRuntimeCapabilities {
   chatTokenParameter: 'max_tokens' | 'max_completion_tokens';
   /** Rejects effort `none`, the only one Runtime Chat Completions takes next to function tools. */
   rejectsReasoningNone?: true;
+  /**
+   * Chat Completions `reasoning_effort` values a non-GPT model accepts. Manifest
+   * forwards the caller's effort when it is listed and drops it otherwise, so the
+   * model falls back to its default instead of answering 400.
+   */
+  chatReasoningEfforts?: readonly string[];
   /** AWS model card listing the model's Runtime APIs. */
   sourceUrl: string;
   /** Date the profile status or inference behavior was checked live with Bedrock. */
@@ -48,6 +54,7 @@ export const BEDROCK_RUNTIME_CAPABILITY_CATALOG: readonly BedrockRuntimeCapabili
     inferenceProfileScopes: ['us', 'global'],
     apis: CHAT_AND_RESPONSES,
     chatTokenParameter: 'max_tokens',
+    chatReasoningEfforts: ['low', 'high', 'max'],
     sourceUrl: `${AWS_MODEL_CARDS}/model-card-zai-glm-5-4.html`,
     verifiedAt: '2026-12-26',
   },
@@ -204,6 +211,15 @@ export function bedrockRuntimeChatNeedsResponses(
   if (!hasFunctionTools(body.tools)) return false;
   if (capabilities.rejectsReasoningNone) return true;
   return typeof body.reasoning_effort === 'string' && body.reasoning_effort !== 'none';
+}
+
+/**
+ * True when a Bedrock Runtime profile lists this Chat Completions reasoning
+ * effort among the values it accepts (`chatReasoningEfforts`).
+ */
+export function bedrockRuntimeAcceptsChatEffort(model: string, effort: unknown): boolean {
+  if (typeof effort !== 'string') return false;
+  return getBedrockRuntimeCapabilities(model)?.chatReasoningEfforts?.includes(effort) ?? false;
 }
 
 /**
