@@ -257,6 +257,8 @@ describe('resolveBedrockEndpointKey', () => {
     'global.anthropic.claude-opus-5',
     'bedrock/us.anthropic.claude-sonnet-5-5',
     'bedrock/global.anthropic.claude-sonnet-5-5',
+    'global.anthropic.claude-opus-5-6',
+    'global.anthropic.claude-sonnet-5-6',
   ])('routes the Claude CRIS profile %s to Runtime Messages on every API mode', (model) => {
     expect(resolveBedrockEndpointKey(model)).toBe('bedrock-runtime-anthropic');
     expect(resolveBedrockEndpointKey(model, 'chat_completions')).toBe('bedrock-runtime-anthropic');
@@ -276,6 +278,8 @@ describe('resolveBedrockEndpointKey', () => {
     'global.openai.gpt-6-luna',
     'global.moonshotai.kimi-k3',
     'bedrock/us.moonshotai.kimi-k3',
+    'global.zai.glm-5.4',
+    'us.zai.glm-5.4',
     'global.amazon.ergo-1.0',
     'bedrock/us.amazon.ergo-1.0',
   ])('routes the catalogued CRIS profile %s to Runtime on the API the agent called', (model) => {

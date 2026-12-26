@@ -455,6 +455,35 @@ describe('ProviderModelFetcherService', () => {
       ]);
     });
 
+    it('adds the Global Claude 5.6 and GLM 5.4 profiles that eu-north-1 lists', async () => {
+      // These models have no Mantle entry and no EU profile, only Global ones.
+      routeFetches(
+        mantleResponse(['zai.glm-5']),
+        profilesResponse({
+          inferenceProfileSummaries: [
+            { inferenceProfileId: 'global.anthropic.claude-opus-5-6', status: 'ACTIVE' },
+            { inferenceProfileId: 'global.anthropic.claude-sonnet-5-6', status: 'ACTIVE' },
+            { inferenceProfileId: 'global.zai.glm-5.4', status: 'ACTIVE' },
+            { inferenceProfileId: 'global.zai.glm-5.3', status: 'ACTIVE' },
+          ],
+        }),
+      );
+
+      const result = await service.fetch(
+        'bedrock',
+        'ABSK-test',
+        'api_key',
+        'https://bedrock-mantle.eu-north-1.api.aws',
+      );
+
+      expect(result.map(({ id, supportedEndpoints }) => [id, supportedEndpoints])).toEqual([
+        ['zai.glm-5', undefined],
+        ['global.anthropic.claude-opus-5-6', ['/v1/chat/completions', '/v1/messages']],
+        ['global.anthropic.claude-sonnet-5-6', ['/v1/chat/completions', '/v1/messages']],
+        ['global.zai.glm-5.4', ['/v1/chat/completions', '/v1/responses']],
+      ]);
+    });
+
     it('keeps previously discovered Claude profiles when the control plane fails, and drops unsupported ones', async () => {
       const warn = warnSpy();
       routeFetches(mantleResponse(['openai.gpt-6-sol']), { ok: false, status: 403 });

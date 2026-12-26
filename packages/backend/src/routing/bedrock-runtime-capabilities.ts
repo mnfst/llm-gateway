@@ -29,6 +29,12 @@ export interface BedrockRuntimeCapabilities {
    */
   rejectsReasoningNone?: true;
   /**
+   * Chat Completions `reasoning_effort` values a non-GPT model accepts. Manifest
+   * forwards the caller's effort when it is listed and drops it otherwise, so the
+   * model falls back to its default instead of answering 400.
+   */
+  chatReasoningEfforts?: readonly string[];
+  /**
    * Runtime Chat Completions takes function tools next to a reasoning effort,
    * unlike the GPT profiles (mnfst/llm-gateway#3107), so chat requests with
    * tools stay on Chat Completions.
@@ -51,6 +57,19 @@ export const BEDROCK_RUNTIME_CAPABILITY_CATALOG: readonly BedrockRuntimeCapabili
     chatTokenParameter: 'max_tokens',
     sourceUrl: `${AWS_MODEL_CARDS}/model-card-moonshot-ai-kimi-k3.html`,
     verifiedAt: VERIFIED_AT,
+  },
+  // The model card lists Runtime Chat Completions and Responses (no Mantle) and
+  // only the US and Global profiles. Reasoning is always on (effort low, high or
+  // max). GetInferenceProfile returned ACTIVE for the Global profile; the test
+  // account got 403 entitlement on both APIs (an unknown ID gets 400).
+  {
+    modelId: 'zai.glm-5.4',
+    inferenceProfileScopes: ['us', 'global'],
+    apis: CHAT_AND_RESPONSES,
+    chatTokenParameter: 'max_tokens',
+    chatReasoningEfforts: ['low', 'high', 'max'],
+    sourceUrl: `${AWS_MODEL_CARDS}/model-card-zai-glm-5-4.html`,
+    verifiedAt: '2026-12-26',
   },
   {
     modelId: 'openai.gpt-6-astra',
@@ -170,6 +189,10 @@ export const BEDROCK_RUNTIME_CLAUDE_MESSAGES_MODELS: readonly {
   // Needs data retention aws_review; see above.
   { modelId: 'anthropic.claude-fable-5', verifiedAt: '2026-11-03' },
   { modelId: 'anthropic.claude-fable-5-1', verifiedAt: '2026-11-03' },
+  // The model cards list Runtime Messages and the us./global. profiles, and
+  // Runtime Messages recognises the IDs (403 entitlement, not 400). Not yet a 200.
+  { modelId: 'anthropic.claude-opus-5-6', verifiedAt: '2026-12-26' },
+  { modelId: 'anthropic.claude-sonnet-5-6', verifiedAt: '2026-12-26' },
 ];
 
 const CLAUDE_MESSAGES_MODEL_IDS = new Set(
@@ -217,6 +240,15 @@ export function bedrockRuntimeChatNeedsResponses(
   if (!hasFunctionTools(body.tools)) return false;
   if (capabilities.rejectsReasoningNone) return true;
   return typeof body.reasoning_effort === 'string' && body.reasoning_effort !== 'none';
+}
+
+/**
+ * True when a Bedrock Runtime profile lists this Chat Completions reasoning
+ * effort among the values it accepts (`chatReasoningEfforts`).
+ */
+export function bedrockRuntimeAcceptsChatEffort(model: string, effort: unknown): boolean {
+  if (typeof effort !== 'string') return false;
+  return getBedrockRuntimeCapabilities(model)?.chatReasoningEfforts?.includes(effort) ?? false;
 }
 
 /**
