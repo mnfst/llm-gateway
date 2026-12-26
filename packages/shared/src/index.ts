@@ -242,6 +242,7 @@ export {
   trimTagFilters,
   normalizeTagValue,
   formatTag,
+  sameTags,
 } from './tags';
 export type { Tags, TagFilters } from './tags';
 export {

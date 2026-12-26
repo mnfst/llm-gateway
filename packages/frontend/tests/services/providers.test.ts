@@ -7,7 +7,11 @@ import {
   buildProviderDef,
   subscriptionCatalog,
 } from '../../src/services/providers';
-import { validateApiKey, validateSubscriptionKey } from '../../src/services/provider-utils';
+import {
+  providerDisplayName,
+  validateApiKey,
+  validateSubscriptionKey,
+} from '../../src/services/provider-utils';
 import {
   EMAIL_PROVIDER_API_KEY_URLS,
   SUBSCRIPTION_PROVIDER_KEY_URLS,
@@ -1168,5 +1172,19 @@ describe('buildProviderDef', () => {
     expect(() => buildProviderDef(fakeShared)).toThrow(
       'Missing UI overlay for shared provider "nonexistent-provider"',
     );
+  });
+});
+
+describe('providerDisplayName', () => {
+  const custom = [{ id: 'abc', name: 'My Gateway' }] as never[];
+
+  it('names a custom provider by its own name', () => {
+    expect(providerDisplayName('custom:abc', custom)).toBe('My Gateway');
+  });
+
+  it('falls back to the catalog name, then the raw id', () => {
+    expect(providerDisplayName('anthropic', [])).toBe('Anthropic');
+    expect(providerDisplayName('custom:missing', custom)).toBe('custom:missing');
+    expect(providerDisplayName('not-a-provider', [])).toBe('not-a-provider');
   });
 });

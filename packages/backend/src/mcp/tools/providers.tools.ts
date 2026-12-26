@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import {
+  AUTH_TYPES,
   CUSTOM_PROVIDER_ALIAS_MAX_LENGTH,
   CUSTOM_PROVIDER_ALIAS_PATTERN,
   SHARED_PROVIDER_BY_ID_OR_ALIAS,
@@ -23,8 +24,6 @@ import {
   findRoutesBrokenByDisabling,
   loadAgentConnections,
 } from '../../routing/routing-core/connection-disable-impact';
-
-const AUTH_TYPES = ['api_key', 'subscription', 'local'] as const;
 
 /**
  * C16: a provider connection's name is `connection` in the MCP server, so it

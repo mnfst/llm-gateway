@@ -41,7 +41,7 @@ const LocalServerDetailView: Component<Props> = (props) => {
 
   const [hostResource] = createResource(() => checkLocalLlmHost());
   // `defaultLocalPort` is the gate that routes the tile click here in
-  // the first place (see ProviderApiKeyTab), so it's always defined.
+  // the first place, so it's always defined.
   const resolvedBaseUrl = () => {
     if (props.editData) return props.editData.base_url;
     return `http://${hostResource() ?? 'localhost'}:${props.provider.defaultLocalPort!}/v1`;

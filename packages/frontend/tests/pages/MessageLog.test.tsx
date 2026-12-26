@@ -224,19 +224,6 @@ vi.mock('../../src/services/setup-status.js', () => ({
   checkIsSelfHosted: () => mockCheckIsSelfHosted(),
 }));
 
-vi.mock('../../src/components/FeedbackModal.jsx', () => ({
-  default: (props: any) => (
-    <div data-testid="feedback-modal" data-open={props.open ? 'true' : 'false'}>
-      <button data-testid="feedback-submit" onClick={() => props.onSubmit?.(['Too slow'], 'test')}>
-        Submit
-      </button>
-      <button data-testid="feedback-close" onClick={() => props.onClose?.()}>
-        Close
-      </button>
-    </div>
-  ),
-}));
-
 vi.mock('../../src/components/InfoTooltip.jsx', () => ({
   default: () => <span data-testid="info-tooltip" />,
 }));

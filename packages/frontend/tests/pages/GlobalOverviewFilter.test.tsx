@@ -46,7 +46,6 @@ let filterSelectProps: {
   onSelectAll: () => void;
   items: string[];
 } | null = null;
-let providerChartProps: Record<string, unknown> | null = null;
 let mockSearchParams: Record<string, string | undefined> = {};
 
 vi.mock('@solidjs/meta', () => ({
@@ -196,13 +195,6 @@ vi.mock('../../src/components/ReliabilityChart.jsx', () => ({
 vi.mock('../../src/components/MultiAgentTokenChart.jsx', () => ({
   AGENT_COLORS: ['#111111', '#222222', '#333333'],
   default: () => <div data-testid="multi-agent-token-chart" />,
-}));
-
-vi.mock('../../src/components/ProviderChartCard.jsx', () => ({
-  default: (props: Record<string, unknown>) => {
-    providerChartProps = props;
-    return <div data-testid="provider-chart-card" />;
-  },
 }));
 
 vi.mock('../../src/components/Sparkline.jsx', () => ({
@@ -405,7 +397,6 @@ beforeEach(() => {
   localStorage.setItem('manifest_global_group', 'provider');
   mockIsSelfHosted = false;
   filterSelectProps = null;
-  providerChartProps = null;
   mockSearchParams = {};
   sseMocks.reset?.();
 

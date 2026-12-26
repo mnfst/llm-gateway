@@ -26,6 +26,7 @@ import {
   validateTagName,
   validateTagValue,
   validateTags,
+  sameTags,
 } from '../src/tags';
 import * as shared from '../src';
 
@@ -400,5 +401,20 @@ describe('validateTagFilters on the platform key', () => {
     expect(validateTagFilters({ [PLATFORM_FILTER_KEY]: 'openclaw', Team: 'x' })).toBe(
       'The tag name "Team" has uppercase letters, use lowercase.',
     );
+  });
+});
+
+describe('sameTags', () => {
+  it('compares names and values in any order', () => {
+    expect(sameTags({ a: '1', b: '2' }, { b: '2', a: '1' })).toBe(true);
+    expect(sameTags({}, {})).toBe(true);
+    expect(sameTags({ a: '1' }, { a: '2' })).toBe(false);
+    expect(sameTags({ a: '1' }, { b: '1' })).toBe(false);
+    expect(sameTags({ a: '1' }, { a: '1', b: '2' })).toBe(false);
+  });
+
+  it('does not count an inherited property as a tag', () => {
+    expect(sameTags({ constructor: 'x' }, {})).toBe(false);
+    expect(sameTags({ toString: 'x' }, { valueOf: 'y' })).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { type JsonValue } from 'manifest-shared';
+import { AUTH_TYPES, type JsonValue } from 'manifest-shared';
 import { McpOperator, MCP_WRITE_SCOPE } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { result } from '../tool-result';
@@ -10,8 +10,6 @@ import {
   matchesModelName,
   resolveModelRoute,
 } from '../../routing/routing-core/resolve-model-route';
-
-const AUTH_TYPES = ['api_key', 'subscription', 'local'] as const;
 
 /** --models states the whole chain: extra entries set fallbacks, a lone entry clears them. */
 async function setOrClear<T>(
