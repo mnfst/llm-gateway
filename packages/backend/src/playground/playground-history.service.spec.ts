@@ -123,7 +123,8 @@ function buildRepos(): {
 
   const runRepo: RepoMock = {
     find: jest.fn(),
-    findOne: jest.fn(),
+    // saveColumn checks that a supplied runId belongs to the agent; owned by default.
+    findOne: jest.fn().mockResolvedValue({ id: 'owned-run' }),
     insert: jest.fn().mockResolvedValue(undefined),
     delete: jest.fn().mockResolvedValue(undefined),
     createQueryBuilder: qb,
@@ -232,6 +233,37 @@ describe('PlaygroundHistoryService', () => {
         error_message: 'boom',
         position: 1,
       });
+    });
+
+    it("does not attach a column to another tenant's run", async () => {
+      const { service, runRepo, columnRepo, insertQb } = buildService();
+      // The run exists under another tenant, so the insert is skipped on conflict.
+      insertQb.execute.mockResolvedValueOnce({ identifiers: [] });
+      runRepo.findOne.mockResolvedValueOnce(null);
+
+      const columnId = await service.saveColumn(baseInput({ runId: 'foreign-run' }));
+
+      expect(runRepo.findOne).toHaveBeenCalledWith({
+        where: { id: 'foreign-run', tenant_id: 'tenant-1', agent_id: 'agent-1' },
+        select: { id: true },
+      });
+      expect(columnRepo.insert).not.toHaveBeenCalled();
+      expect(columnId).toBeNull();
+    });
+
+    it('saves nothing when the ownership check fails', async () => {
+      const { service, runRepo, columnRepo } = buildService();
+      runRepo.findOne.mockRejectedValueOnce(new Error('db down'));
+      await expect(service.saveColumn(baseInput({ runId: 'run-1' }))).resolves.toBeNull();
+      runRepo.findOne.mockRejectedValueOnce('non-error');
+      await expect(service.saveColumn(baseInput({ runId: 'run-1' }))).resolves.toBeNull();
+      expect(columnRepo.insert).not.toHaveBeenCalled();
+    });
+
+    it('skips the ownership check when the server generated the runId', async () => {
+      const { service, runRepo } = buildService();
+      await service.saveColumn(baseInput());
+      expect(runRepo.findOne).not.toHaveBeenCalled();
     });
 
     it('two concurrent saveColumn calls sharing a runId both persist their column', async () => {
