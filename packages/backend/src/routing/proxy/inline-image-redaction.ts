@@ -15,21 +15,28 @@ function redactValue(value: unknown): RedactResult {
   if (!isPlainRecord(value)) return { value, changed: false };
 
   const inlineData = inlineImageDataMarker(value);
-  const out: Record<string, unknown> = {};
-  let changed = false;
-  for (const [key, nested] of Object.entries(value)) {
+  const entries = Object.entries(value);
+  // Most bodies carry no inline image, so the copy is only made once a key
+  // actually changes; until then the original object is returned as is.
+  let out: Record<string, unknown> | undefined;
+  entries.forEach(([key, nested], index) => {
     // Provider-native image blocks keep the bytes in `data`; the sibling
     // fields are still walked so nothing nested beside them survives.
-    if (inlineData !== null && key === 'data') {
-      out[key] = inlineData;
-      changed = true;
-      continue;
-    }
-    const result = redactValue(nested);
+    const result: RedactResult =
+      inlineData !== null && key === 'data'
+        ? { value: inlineData, changed: true }
+        : redactValue(nested);
+    if (!result.changed && out === undefined) return;
+    out ??= copyEntries(entries, index);
     out[key] = result.value;
-    changed ||= result.changed;
-  }
-  return changed ? { value: out, changed } : { value, changed: false };
+  });
+  return out ? { value: out, changed: true } : { value, changed: false };
+}
+
+function copyEntries(entries: [string, unknown][], count: number): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (let i = 0; i < count; i++) out[entries[i][0]] = entries[i][1];
+  return out;
 }
 
 function redactArray(values: unknown[]): RedactResult {

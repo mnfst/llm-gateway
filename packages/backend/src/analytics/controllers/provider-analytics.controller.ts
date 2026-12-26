@@ -322,19 +322,13 @@ export class ProviderAnalyticsController {
     const connId = conn.id;
 
     // Global last_used_at for this connection (all time, not just 30d)
-    const lastUsedRow = await filterByTenantProviderId(
+    const lastUsedQb = filterByTenantProviderId(
       this.messageRepo
         .createQueryBuilder('at')
         .select('MAX(at.timestamp)', 'last_used_at')
         .where('at.tenant_id = :tid', { tid: tenantId }),
       connId,
-    ).getRawOne();
-    const lastUsedAt =
-      lastUsedRow?.last_used_at instanceof Date
-        ? lastUsedRow.last_used_at.toISOString()
-        : lastUsedRow?.last_used_at
-          ? String(lastUsedRow.last_used_at)
-          : null;
+    );
 
     // Agents using this provider (with platform from agents table)
     const agentQb = this.messageRepo
@@ -364,7 +358,7 @@ export class ProviderAnalyticsController {
     // Exclude the reserved Playground (is_playground) agent from the breakdown.
     excludePlaygroundAgents(agentQb);
     filterByTenantProviderId(agentQb, connId);
-    const agentRows = await agentQb.groupBy('at.agent_name').orderBy('tokens', 'DESC').getRawMany();
+    agentQb.groupBy('at.agent_name').orderBy('tokens', 'DESC');
 
     // Model usage (30d)
     const modelQb = this.messageRepo
@@ -380,12 +374,7 @@ export class ProviderAnalyticsController {
     // sum stays equal to the per-agent sum (both cover the same messages).
     excludePlaygroundAgents(modelQb);
     filterByTenantProviderId(modelQb, connId);
-    const modelRows = await modelQb.groupBy('at.model').orderBy('tokens', 'DESC').getRawMany();
-
-    const totalModelTokens = modelRows.reduce(
-      (sum: number, r: Record<string, unknown>) => sum + Number(r['tokens'] ?? 0),
-      0,
-    );
+    modelQb.groupBy('at.model').orderBy('tokens', 'DESC');
 
     // Recent messages (top 5)
     const msgQb = selectMessageRowColumns(this.messageRepo.createQueryBuilder('at'), costExpr)
@@ -394,7 +383,25 @@ export class ProviderAnalyticsController {
     // Keep reserved Playground runs out of the recent-messages list too.
     excludePlaygroundAgents(msgQb);
     filterByTenantProviderId(msgQb, connId);
-    const recentMessages = await msgQb.orderBy('at.timestamp', 'DESC').limit(5).getRawMany();
+    msgQb.orderBy('at.timestamp', 'DESC').limit(5);
+
+    // The four reads are independent, so the page waits for the slowest, not their sum.
+    const [lastUsedRow, agentRows, modelRows, recentMessages] = await Promise.all([
+      lastUsedQb.getRawOne(),
+      agentQb.getRawMany(),
+      modelQb.getRawMany(),
+      msgQb.getRawMany(),
+    ]);
+    const lastUsedAt =
+      lastUsedRow?.last_used_at instanceof Date
+        ? lastUsedRow.last_used_at.toISOString()
+        : lastUsedRow?.last_used_at
+          ? String(lastUsedRow.last_used_at)
+          : null;
+    const totalModelTokens = modelRows.reduce(
+      (sum: number, r: Record<string, unknown>) => sum + Number(r['tokens'] ?? 0),
+      0,
+    );
 
     return {
       connection: {

@@ -276,7 +276,8 @@ export class ProxyController {
 
     // The Request exists as pending from ingress, before Manifest routes it or
     // starts any provider call. A recording failure must not reject user traffic.
-    await this.recorder
+    // The recording-config read does not depend on that insert, so both run at once.
+    const pendingRequest = this.recorder
       .recordPendingRequest(req.ingestionContext, {
         requestId,
         timestamp: new Date(startTime).toISOString(),
@@ -288,17 +289,10 @@ export class ProxyController {
         apiMode,
       })
       .catch((e) => this.logger.warn(`Failed to record pending Request: ${e}`));
-
-    if (this.recordingConfig && this.attemptRecording) {
-      try {
-        recordingEnabled =
-          this.attemptRecording.available &&
-          (await this.recordingConfig.isRecording(req.ingestionContext.agentId));
-      } catch (e) {
-        recordingEnabled = false;
-        this.logger.warn(`Failed to resolve attempt recording config: ${e}`);
-      }
-    }
+    [, recordingEnabled] = await Promise.all([
+      pendingRequest,
+      this.resolveAttemptRecording(req.ingestionContext.agentId),
+    ]);
 
     let attemptSequence = 0;
     // Every attempt that inserted a pending row, so a caller disconnect can
@@ -915,6 +909,17 @@ export class ProxyController {
   private extractRequestedModel(body: Record<string, unknown> | undefined): string | undefined {
     const model = body?.model;
     return typeof model === 'string' && model.length > 0 ? model : undefined;
+  }
+
+  /** Whether this agent's provider attempts are recorded. A lookup failure records nothing. */
+  private async resolveAttemptRecording(agentId: string): Promise<boolean> {
+    if (!this.recordingConfig || !this.attemptRecording) return false;
+    try {
+      return this.attemptRecording.available && (await this.recordingConfig.isRecording(agentId));
+    } catch (e) {
+      this.logger.warn(`Failed to resolve attempt recording config: ${e}`);
+      return false;
+    }
   }
 
   private extractErrorMessage(err: unknown): string {
