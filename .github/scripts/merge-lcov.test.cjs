@@ -30,6 +30,7 @@ test('keeps files and lines only one shard reports', () => {
   ]);
   assert.match(merged, /SF:a\.ts\n[^S]*DA:3,2\nDA:7,0\nLF:2\nLH:1/);
   assert.match(merged, /SF:b\.ts\n[^S]*DA:1,1\nLF:1\nLH:1/);
+  assert.ok(merged.indexOf('SF:a.ts') < merged.indexOf('SF:b.ts'), 'files are sorted');
 });
 
 test('matches functions that share a name by position', () => {
