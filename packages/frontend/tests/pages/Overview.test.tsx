@@ -15,6 +15,14 @@ const searchBox = vi.hoisted(() => ({
 const mockGetTags = vi.hoisted(() => ({
   fn: (() => Promise.resolve([])) as () => Promise<unknown>,
 }));
+// The saved layout of the page. Null: the account kept the default one.
+const mockGetPageLayout = vi.fn();
+const mockSavePageLayout = vi.fn();
+vi.mock('../../src/services/api/page-layouts.js', () => ({
+  getPageLayout: (...args: unknown[]) => mockGetPageLayout(...args) ?? Promise.resolve(null),
+  savePageLayout: (...args: unknown[]) => mockSavePageLayout(...args) ?? Promise.resolve(),
+}));
+
 vi.mock('../../src/services/api/tags.js', () => ({
   getTags: () => mockGetTags.fn(),
 }));
@@ -306,6 +314,50 @@ describe('Overview', () => {
     mockGetCustomProviders.mockResolvedValue([]);
     mockPerProvider.mockResolvedValue({ agents: [], timeseries: [] });
     resetPlanStore({ enabled: false, plan: 'free' });
+  });
+
+  it('lays its blocks out as saved for every key, and arranges them from the gear', async () => {
+    mockGetPageLayout.mockReturnValue(
+      Promise.resolve({
+        blocks: [
+          { id: 'chart', span: 8 },
+          { id: 'stats', span: 4 },
+          { id: 'recent_requests', span: 12 },
+          { id: 'model_usage', span: 12 },
+        ],
+        hidden: ['model_usage'],
+      }),
+    );
+    mockGetOverview.mockResolvedValue(overviewData);
+    const { container, findByRole, getByRole, queryByRole } = render(() => <Overview />);
+    const order = () =>
+      [...container.querySelectorAll('[data-block]')].map((el) => el.getAttribute('data-block'));
+    await vi.waitFor(() => expect(order()).toEqual(['chart', 'stats', 'recent_requests']));
+    expect(mockGetPageLayout).toHaveBeenCalledWith('key_overview');
+    expect(queryByRole('button', { name: 'Edit layout' })).toBeNull();
+    fireEvent.click(await findByRole('button', { name: 'Page options' }));
+    fireEvent.click(getByRole('button', { name: 'Edit layout' }));
+    fireEvent.click(getByRole('button', { name: 'Add Model usage' }));
+    expect(order()).toEqual(['chart', 'stats', 'recent_requests', 'model_usage']);
+    mockGetPageLayout.mockReset();
+  });
+
+  it('offers no layout option to a key that is still being set up', async () => {
+    // Providers and no request yet: the waiting banner, and no gear.
+    mockGetOverview.mockResolvedValue({ ...emptyOverviewData, has_providers: true });
+    const waiting = render(() => <Overview />);
+    await vi.waitFor(() =>
+      expect(waiting.container.querySelector('.waiting-banner')).not.toBeNull(),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(waiting.queryByRole('button', { name: 'Page options' })).toBeNull();
+    waiting.unmount();
+    // No provider: the empty state, and no gear.
+    mockGetOverview.mockResolvedValue(emptyOverviewData);
+    const empty = render(() => <Overview />);
+    await vi.waitFor(() => expect(empty.container.querySelector('.empty-state')).not.toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(empty.queryByRole('button', { name: 'Page options' })).toBeNull();
   });
 
   it('renders Overview heading with agent name', () => {

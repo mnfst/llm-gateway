@@ -277,3 +277,29 @@ export type {
   ListViewAction,
   ListViewActionResult,
 } from './list-views';
+export {
+  PAGE_LAYOUT_IDS,
+  PAGE_LAYOUT_COLUMNS,
+  PAGE_LAYOUT_DEFINITIONS,
+  PAGE_LAYOUT_ACTIONS,
+  PAGE_LAYOUT_POSITIONS,
+  isPageLayoutId,
+  isPageBlockSpan,
+  pageBlockLabel,
+  normalizePageLayout,
+  resolvePageLayout,
+  matchPageBlockRef,
+  parsePageLayout,
+  applyPageLayoutAction,
+} from './page-layouts';
+export type {
+  PageLayoutId,
+  PageBlockDefinition,
+  PageLayoutDefinition,
+  PageBlock,
+  SavedPageLayout,
+  ResolvedPageLayout,
+  PageLayoutParseResult,
+  PageLayoutAction,
+  PageLayoutActionResult,
+} from './page-layouts';

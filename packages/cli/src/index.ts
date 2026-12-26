@@ -9,6 +9,7 @@ import * as agent from './commands/agent';
 import * as provider from './commands/provider';
 import * as tags from './commands/tags';
 import * as view from './commands/view';
+import * as layout from './commands/layout';
 import * as customProvider from './commands/custom-provider';
 import * as routing from './commands/routing';
 import * as runCommand from './commands/run';
@@ -57,6 +58,13 @@ export const COMMANDS: Record<string, Handler> = {
   'view rename': view.viewRename,
   'view move': view.viewMove,
   'view reset': view.viewReset,
+
+  'layout show': layout.layoutShow,
+  'layout hide': layout.layoutHide,
+  'layout unhide': layout.layoutUnhide,
+  'layout move': layout.layoutMove,
+  'layout resize': layout.layoutResize,
+  'layout reset': layout.layoutReset,
 
   'provider list': provider.providerList,
   'provider catalog': provider.providerCatalog,
@@ -137,6 +145,15 @@ Dashboard list columns
   mnfst view rename <list> <column> [<heading>]        (no heading restores the default one; the tag keeps its name)
   mnfst view move <list> <column> --before <column> | --after <column> | --first | --last
   mnfst view reset <list>                              (back to the default columns)
+
+Dashboard page layout
+  mnfst layout show <overview|key_overview>            (key_overview: the Overview of a key, one layout for every key; the blocks a page shows, in order, each with its width out of 12 columns, and the hidden ones)
+  mnfst layout hide <page> <block> | mnfst layout unhide <page> <block>
+    (<block> is an id from layout show, such as chart or model_usage, or a block name;
+     a hidden block keeps its place and its width)
+  mnfst layout move <page> <block> --before <block> | --after <block> | --first | --last
+  mnfst layout resize <page> <block> <span>            (the width in columns out of 12; blocks flow in reading order and wrap)
+  mnfst layout reset <page>                            (back to the default layout)
 
 Providers
   mnfst provider list [--agent <name>]                 (connections; --agent annotates enabled per agent)

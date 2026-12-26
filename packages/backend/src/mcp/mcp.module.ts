@@ -12,6 +12,7 @@ import { ModelPricesModule } from '../model-prices/model-prices.module';
 import { OtlpModule } from '../otlp/otlp.module';
 import { TagsModule } from '../tags/tags.module';
 import { ListViewsModule } from '../list-views/list-views.module';
+import { PageLayoutsModule } from '../page-layouts/page-layouts.module';
 import { TenantProvider } from '../entities/tenant-provider.entity';
 import { AgentEnabledProvider } from '../entities/agent-enabled-provider.entity';
 import { Agent } from '../entities/agent.entity';
@@ -37,6 +38,7 @@ import { McpController } from './mcp.controller';
     RouteModelParamsModule,
     TagsModule,
     ListViewsModule,
+    PageLayoutsModule,
   ],
   controllers: [McpController],
 })
