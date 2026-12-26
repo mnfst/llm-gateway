@@ -253,6 +253,22 @@ function toChatToolChoice(choice: unknown): unknown {
   return undefined;
 }
 
+function toChatResponseFormat(outputConfig: unknown): JsonRecord | undefined {
+  if (!isRecord(outputConfig) || !isRecord(outputConfig.format)) return undefined;
+  const format = outputConfig.format;
+  if (format.type !== 'json_schema' || !isRecord(format.schema)) return undefined;
+
+  const jsonSchema: JsonRecord = {
+    name: typeof format.name === 'string' && format.name ? format.name : 'response',
+    schema: format.schema,
+  };
+  if (format.strict !== undefined) jsonSchema.strict = format.strict;
+  if (typeof format.description === 'string' && format.description) {
+    jsonSchema.description = format.description;
+  }
+  return { type: 'json_schema', json_schema: jsonSchema };
+}
+
 /** Anthropic Messages request → chat_completions request (used for routing/forwarding). */
 export function messagesToChatCompletionsRequest(body: JsonRecord): JsonRecord {
   const messages: OpenAIMessage[] = [];
@@ -296,6 +312,9 @@ export function messagesToChatCompletionsRequest(body: JsonRecord): JsonRecord {
   // in provider-client).
   if (body.thinking !== undefined) chatBody.thinking = body.thinking;
   if (body.top_k !== undefined) chatBody.top_k = body.top_k;
+
+  const responseFormat = toChatResponseFormat(body.output_config);
+  if (responseFormat) chatBody.response_format = responseFormat;
 
   if (Array.isArray(body.tools)) chatBody.tools = toChatTools(body.tools);
   const toolChoice = toChatToolChoice(body.tool_choice);

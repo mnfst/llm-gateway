@@ -705,6 +705,69 @@ describe('Anthropic Messages adapter', () => {
       } as Record<string, unknown>);
       expect(result.messages).toEqual([{ role: 'user', content: 'ok' }]);
     });
+
+    it('translates output_config.format json_schema into response_format', () => {
+      const schema = {
+        type: 'object',
+        properties: { answer: { type: 'string' } },
+        required: ['answer'],
+        additionalProperties: false,
+      };
+      const result = messagesToChatCompletionsRequest({
+        model: 'gpt-4o',
+        messages: [{ role: 'user', content: 'hi' }],
+        output_config: {
+          format: { type: 'json_schema', schema },
+        },
+      });
+      expect(result.response_format).toEqual({
+        type: 'json_schema',
+        json_schema: {
+          name: 'response',
+          schema,
+        },
+      });
+    });
+
+    it('preserves optional name, strict, and description on output_config.format json_schema', () => {
+      const schema = { type: 'object', properties: { ok: { type: 'boolean' } } };
+      const result = messagesToChatCompletionsRequest({
+        messages: [{ role: 'user', content: 'hi' }],
+        output_config: {
+          format: {
+            type: 'json_schema',
+            name: 'check_result',
+            schema,
+            strict: true,
+            description: 'Verification result',
+          },
+        },
+      });
+      expect(result.response_format).toEqual({
+        type: 'json_schema',
+        json_schema: {
+          name: 'check_result',
+          schema,
+          strict: true,
+          description: 'Verification result',
+        },
+      });
+    });
+
+    it('ignores output_config without a valid json_schema format', () => {
+      for (const output_config of [
+        { effort: 'high' },
+        { format: {} },
+        { format: { type: 'json_schema' } },
+        { format: { type: 'text' } },
+      ]) {
+        const result = messagesToChatCompletionsRequest({
+          messages: [{ role: 'user', content: 'hi' }],
+          output_config,
+        });
+        expect(result.response_format).toBeUndefined();
+      }
+    });
   });
 
   describe('chatCompletionsResponseToMessages', () => {
