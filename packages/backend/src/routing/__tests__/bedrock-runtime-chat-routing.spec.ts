@@ -21,6 +21,12 @@ const NOT_ROUTED = [
   // A base model id is served by Mantle, not Runtime.
   'openai.gpt-6-luna',
   'openai.gpt-6-astra',
+  'amazon.ergo-1.0',
+  // CRIS scope outside the Ergo profiles AWS lists (US and Global).
+  'eu.amazon.ergo-1.0',
+  // Ergo's Runtime Chat Completions takes function tools next to a reasoning effort.
+  'us.amazon.ergo-1.0',
+  'global.amazon.ergo-1.0',
   // CRIS profile of a model outside the catalog.
   'us.openai.gpt-9-unknown',
   'us.anthropic.claude-sonnet-5',

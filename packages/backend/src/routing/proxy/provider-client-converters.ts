@@ -364,6 +364,11 @@ export interface SanitizeOpenAiBodyOptions {
    */
   forwardReasoningEffort?: boolean;
   /**
+   * The upstream model rejects reasoning effort `none`: drop a caller's `none`
+   * so the model uses its default effort, and never inject one.
+   */
+  dropReasoningNone?: boolean;
+  /**
    * The upstream can answer an empty completion after assistant tool-call turns
    * whose content is an empty string (mnfst/llm-gateway#3213). Send `null`, the
    * other valid value for a turn with tool calls and no text.
@@ -441,6 +446,7 @@ export function sanitizeOpenAiBody(
         options.keepReasoningEffort ||
         options.forwardReasoningEffort)
     ) {
+      if (options.dropReasoningNone && value === 'none') continue;
       cleaned[key] = value;
       continue;
     }
@@ -463,6 +469,7 @@ export function sanitizeOpenAiBody(
   }
   if (
     options.forwardReasoningEffort &&
+    !options.dropReasoningNone &&
     cleaned.reasoning_effort === undefined &&
     hasFunctionTools(cleaned.tools)
   ) {
