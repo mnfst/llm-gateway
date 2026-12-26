@@ -5,7 +5,9 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/ci.yml':
         - 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683'
+        - 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093'
         - 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020'
+        - 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'
         - 'codecov/codecov-action@5a1091511ad55cbe89839c7260b706298ca349f7'
         - 'github/gh-actions-lock@5fa07d19c267d19e29f4341f10fdf7f516375038'
     '.github/workflows/codeql.yml':
