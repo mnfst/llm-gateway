@@ -45,7 +45,7 @@
     "@nestjs/typeorm": "^11.0.3",
     "@react-email/components": "^1.0.12",
     "@react-email/render": "^2.3.2",
-    "@sentry/nestjs": "^10.73.0",
+    "@sentry/nestjs": "^11.27.0",
     "better-auth": "1.7.30",
     "cache-manager": "^7.2.9",
     "cacheable": "^2.5.0",
