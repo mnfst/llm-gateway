@@ -629,6 +629,16 @@ export class ProxyService {
       );
 
       const syntheticForward = warmupFailureForward(forward, warmup);
+      this.fallbackService.recordStreamRateLimit(
+        {
+          agentId,
+          provider: route.provider,
+          authType: route.authType,
+          providerKeyLabel: credentials.keyLabel,
+          model: primaryModel,
+        },
+        syntheticForward.response,
+      );
       if (!explicitModelOverride && paramMergeContext) {
         const fallbackResult = await this.tryFallbackChain({
           agentId,
@@ -667,7 +677,7 @@ export class ProxyService {
         }
       }
 
-      // Warmup failed and no fallbacks available: return the synthetic 502
+      // Warmup failed and no fallbacks available: return the synthetic error
       // instead of the original forward (whose body was consumed by peekStream).
       this.recordTierIfScoring(sessionMomentumKey, resolved.tier);
       this.recordCategoryIfValid(sessionMomentumKey, resolved.specificity_category);

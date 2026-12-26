@@ -18,6 +18,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
+/** Errors that name a retryable condition without giving a numeric status. */
+const STATUS_BY_ERROR_NAME = new Map<unknown, number>([
+  ['rate_limit_error', HttpStatus.TOO_MANY_REQUESTS],
+  ['rate_limit_exceeded', HttpStatus.TOO_MANY_REQUESTS],
+  ['overloaded_error', 529],
+]);
+
+function isErrorStatus(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 400 && value <= 599;
+}
+
 function failure(message: string, code: string): ProviderBodyFailure {
   return {
     status: HttpStatus.BAD_GATEWAY,
@@ -30,11 +41,9 @@ function failure(message: string, code: string): ProviderBodyFailure {
  * the body. Keep the provider's error and give it the status it names.
  */
 export function inBodyError(error: Record<string, unknown>): ProviderBodyFailure {
-  const { code, message } = error;
-  const status =
-    typeof code === 'number' && Number.isInteger(code) && code >= 400 && code <= 599
-      ? code
-      : HttpStatus.BAD_GATEWAY;
+  const { code, message, status: statusField, type } = error;
+  const named = [code, type].map((name) => STATUS_BY_ERROR_NAME.get(name));
+  const status = [code, statusField, ...named].find(isErrorStatus) ?? HttpStatus.BAD_GATEWAY;
   return {
     status,
     body: {

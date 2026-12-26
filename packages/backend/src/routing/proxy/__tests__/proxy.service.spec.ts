@@ -116,7 +116,10 @@ describe('ProxyService — orchestration', () => {
   >;
   let limitCheck: jest.Mocked<Pick<LimitCheckService, 'checkLimits'>>;
   let fallbackService: jest.Mocked<
-    Pick<ProxyFallbackService, 'tryForwardToProvider' | 'retryWireBody' | 'tryFallbacks'>
+    Pick<
+      ProxyFallbackService,
+      'tryForwardToProvider' | 'retryWireBody' | 'tryFallbacks' | 'recordStreamRateLimit'
+    >
   >;
   let configService: ConfigService;
   let signatureCache: ThoughtSignatureCache;
@@ -186,6 +189,7 @@ describe('ProxyService — orchestration', () => {
       tryForwardToProvider: jest.fn(),
       retryWireBody: jest.fn(),
       tryFallbacks: jest.fn(),
+      recordStreamRateLimit: jest.fn(),
     };
     configService = { get: jest.fn().mockReturnValue(undefined) } as unknown as ConfigService;
     signatureCache = {
@@ -3073,6 +3077,10 @@ describe('ProxyService — orchestration', () => {
       expect(fallbackService.tryFallbacks).toHaveBeenCalledTimes(1);
       expect(result.forward.response.status).toBe(429);
       expect(await result.forward.response.text()).toContain('Rate limited upstream');
+      expect(fallbackService.recordStreamRateLimit).toHaveBeenCalledWith(
+        expect.objectContaining({ provider: 'openai', authType: 'api_key', model: 'gpt-4o' }),
+        expect.objectContaining({ status: 429 }),
+      );
     });
 
     it('returns the synthetic 502 when warmup fails and no fallbacks are available', async () => {

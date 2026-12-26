@@ -111,6 +111,15 @@ const RATE_LIMIT_COOLDOWN_MAX_MS = 5 * 60_000;
 const MAX_RATE_LIMIT_COOLDOWNS = 2_000;
 const PROVIDER_ATTEMPT_REF = Symbol('providerAttemptRef');
 
+/** The fields that identify a route for the rate-limit cooldown. */
+interface RateLimitedRoute {
+  agentId?: string;
+  authType?: string;
+  provider: string;
+  providerKeyLabel?: string;
+  model: string;
+}
+
 type AttemptTaggedError = Error & { [PROVIDER_ATTEMPT_REF]?: ProviderAttemptRef };
 
 function attemptFromError(error: unknown): ProviderAttemptRef | undefined {
@@ -363,7 +372,7 @@ export class ProxyFallbackService {
           tenantProviderId,
           startProviderAttempt,
         }),
-        { stream, provider, model },
+        { stream, provider, model, agentId, authType, providerKeyLabel },
       );
 
       // Autofix runs on a failed fallback hop too, not just the primary: a
@@ -545,7 +554,7 @@ export class ProxyFallbackService {
    */
   private async warmUpStreamBody(
     forward: ForwardResult,
-    opts: { stream: boolean; provider: string; model: string },
+    opts: { stream: boolean } & RateLimitedRoute,
   ): Promise<ForwardResult> {
     const { response, attempt } = forward;
     if (!opts.stream || !response.ok || !response.body) return forward;
@@ -564,7 +573,17 @@ export class ProxyFallbackService {
     this.logger.warn(
       `Fallback stream warmup failed: provider=${opts.provider} model=${opts.model} reason=${warmup.reason} message=${warmup.message}`,
     );
-    return { ...forward, response: warmupFailureResponse(warmup) };
+    const failed = warmupFailureResponse(warmup);
+    this.recordStreamRateLimit(opts, failed);
+    return { ...forward, response: failed };
+  }
+
+  /**
+   * A 429 sent as the first event of a streaming 200 arrives after
+   * {@link tryForwardToProvider} looked at the status: cool the route down here.
+   */
+  recordStreamRateLimit(route: RateLimitedRoute, response: Response): void {
+    this.recordRateLimitCooldownForKey(this.rateLimitCooldownKey(route), response);
   }
 
   private routeCredentialDeps(): RouteCredentialDeps {
@@ -872,13 +891,7 @@ export class ProxyFallbackService {
     return Math.min(deltaMs, RATE_LIMIT_COOLDOWN_MAX_MS);
   }
 
-  private rateLimitCooldownKey(opts: {
-    agentId?: string;
-    authType?: string;
-    provider: string;
-    providerKeyLabel?: string;
-    model: string;
-  }): string | null {
+  private rateLimitCooldownKey(opts: RateLimitedRoute): string | null {
     if (!opts.agentId || !opts.authType) return null;
     return [
       opts.agentId,

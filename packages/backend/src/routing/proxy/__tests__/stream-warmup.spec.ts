@@ -235,7 +235,7 @@ describe('peekStream', () => {
           'data: {"type":"error","error":{"type":"overloaded_error",',
           '"message":"Overloaded"}}\n\n',
         ],
-        502,
+        529,
         { type: 'overloaded_error', message: 'Overloaded' },
       ],
       [
@@ -257,6 +257,24 @@ describe('peekStream', () => {
         ['data: {"type":"response.failed"}\n\n'],
         502,
         { message: 'Upstream provider returned an error inside an HTTP 200 response' },
+      ],
+      [
+        'a numeric status next to a string code',
+        ['data: {"error":{"code":"quota","status":402,"message":"Pay"}}\n\n'],
+        402,
+        { code: 'quota', status: 402, message: 'Pay' },
+      ],
+      [
+        'a Responses rate limit named by its code',
+        ['data: {"type":"error","code":"rate_limit_exceeded","message":"Slow down"}\n\n'],
+        429,
+        { code: 'rate_limit_exceeded', message: 'Slow down' },
+      ],
+      [
+        'an error after a long run of comments',
+        [': ping\n\n'.repeat(10_000), 'data: {"error":{"code":429,"message":"Busy"}}\n\n'],
+        429,
+        { code: 429, message: 'Busy' },
       ],
       ['a string error', ['data: {"error":"no capacity"}\n\n'], 502, { message: 'no capacity' }],
       ['a plain-text error event', ['event: error\ndata: died\n\n'], 502, { message: 'died' }],
@@ -284,6 +302,8 @@ describe('peekStream', () => {
       ],
       ['a null error field', ['data: {"error":null,"choices":[]}\n\n']],
       ['a JSON value that is not an object', ['data: 1\n\n']],
+      ['text that only starts like an SSE field', ['data from provider']],
+      ['text after a line that looks like SSE', [': note\nplain text\n']],
       ['a body that is not an event stream', ['{"error":{"message":"not SSE"}}']],
       [
         'an error after the first token',

@@ -3,7 +3,7 @@ import { inBodyError, type ProviderBodyFailure } from './empty-completion-qualif
 
 /** A first event larger than this is a real reply: stop holding it back. */
 const MAX_INSPECTED_CHARS = 64 * 1024;
-const SSE_FIELD_RE = /^(?::|data|event|id|retry)/;
+const SSE_FIELD_RE = /^(?::|(?:data|event|id|retry)(?::|$))/;
 
 export type FirstEventVerdict =
   /** Only comments or half an event so far. */
@@ -17,6 +17,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
+function isEventStreamLine(line: string): boolean {
+  return line === '' || SSE_FIELD_RE.test(line);
+}
+
 function eventError(event: EventSourceMessage): Record<string, unknown> | null {
   let data: unknown;
   try {
@@ -25,7 +29,7 @@ function eventError(event: EventSourceMessage): Record<string, unknown> | null {
     return event.event === 'error' ? { message: event.data } : null;
   }
   if (!isRecord(data)) return null;
-  if (isRecord(data.error)) return data.error;
+  if (isRecord(data.error)) return { status: data.status, ...data.error };
   if (typeof data.error === 'string' && data.error) return { message: data.error };
 
   const type = event.event || data.type;
@@ -35,7 +39,7 @@ function eventError(event: EventSourceMessage): Record<string, unknown> | null {
   }
   if (type !== 'error') return null;
   // The Responses API also sends flat errors: { type: 'error', code, message }.
-  return { message: data.message, code: data.code };
+  return { message: data.message, code: data.code, status: data.status };
 }
 
 /**
@@ -51,11 +55,14 @@ export class FirstEventInspector {
     },
   });
   private first: EventSourceMessage | null = null;
-  private text = '';
+  private isEventStream = true;
+  /** Characters received since the start, comments and blank lines left out. */
+  private heldChars = 0;
+  private lastLine = '';
 
   feed(chunk: Uint8Array): FirstEventVerdict {
     const text = this.decoder.decode(chunk, { stream: true });
-    this.text += text;
+    this.track(text);
     this.parser.feed(text);
     return this.verdict();
   }
@@ -71,10 +78,18 @@ export class FirstEventInspector {
       const error = eventError(this.first);
       return error ? { kind: 'error', failure: inBodyError(error) } : { kind: 'started' };
     }
-    if (this.text.length > MAX_INSPECTED_CHARS) return { kind: 'started' };
-    const isEventStream = this.text
-      .split(/\r\n|\r|\n/)
-      .every((line) => line === '' || SSE_FIELD_RE.test(line));
-    return { kind: isEventStream ? 'pending' : 'started' };
+    const { heldChars, lastLine } = this;
+    const isEventStream = this.isEventStream && isEventStreamLine(lastLine);
+    const isTooLarge = heldChars + lastLine.length > MAX_INSPECTED_CHARS;
+    return { kind: isEventStream && !isTooLarge ? 'pending' : 'started' };
+  }
+
+  private track(text: string): void {
+    const lines = (this.lastLine + text).split(/\r\n|\r|\n/);
+    this.lastLine = lines.pop()!;
+    for (const line of lines) {
+      this.isEventStream &&= isEventStreamLine(line);
+      if (!line.startsWith(':')) this.heldChars += line.length;
+    }
   }
 }

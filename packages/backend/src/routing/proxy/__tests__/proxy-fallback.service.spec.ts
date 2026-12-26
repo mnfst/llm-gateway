@@ -2668,6 +2668,15 @@ describe('ProxyFallbackService', () => {
         expect(JSON.parse(result.failures[0].errorBody)).toEqual({
           error: { code: 429, message: 'Rate limited upstream' },
         });
+
+        // The route is cooling down: the next request skips it without a call.
+        providerClient.forward.mockResolvedValueOnce(
+          streamForward(dataStream('data: again\n\n')) as never,
+        );
+        const next = await runStream(['claude-sonnet-4', 'gpt-4.1']);
+        expect(next.success!.provider).toBe('openai');
+        expect(next.failures[0]).toMatchObject({ status: 429, providerCallStarted: false });
+        expect(providerClient.forward).toHaveBeenCalledTimes(3);
       });
 
       it('records a failure when the last fallback stream stalls', async () => {
