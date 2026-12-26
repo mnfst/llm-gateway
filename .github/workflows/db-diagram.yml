@@ -33,6 +33,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=1g
           --health-cmd "pg_isready -U myuser -d postgres"
           --health-interval 10s
           --health-timeout 5s
