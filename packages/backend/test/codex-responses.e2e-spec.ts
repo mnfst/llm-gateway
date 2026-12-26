@@ -48,6 +48,10 @@ describe('Codex Responses (e2e)', () => {
   let writeNativeResponse: (res: ServerResponse) => void;
   let recordedBefore = 0;
 
+  function sse(type: string, data: Record<string, unknown>): string {
+    return `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+  }
+
   beforeAll(async () => {
     upstream = createServer(async (req, res) => {
       try {
@@ -55,6 +59,24 @@ describe('Codex Responses (e2e)', () => {
         for await (const part of req) raw += part;
         const body = JSON.parse(raw);
         if (req.url === '/v1/responses') {
+          if (req.headers.authorization === 'Bearer fixture-provider-key') {
+            received.push(body);
+            const response = makeReply(body);
+            if (body.stream) {
+              res.writeHead(200, { 'content-type': 'text/event-stream' });
+              res.write(
+                sse('response.created', {
+                  sequence_number: 0,
+                  response: { ...response, status: 'in_progress', output: [] },
+                }),
+              );
+              res.end(sse('response.completed', { sequence_number: 1, response }));
+            } else {
+              res.writeHead(200, { 'content-type': 'application/json' });
+              res.end(JSON.stringify(response));
+            }
+            return;
+          }
           expect(req.headers.authorization).toBe('Bearer sk-responses-fixture-key');
           expect(body).toMatchObject({ model: 'gpt-4o', input: 'Hello', stream: true });
           writeNativeResponse(res);
@@ -275,6 +297,46 @@ describe('Codex Responses (e2e)', () => {
       expect(rows.every((row) => row.status === 'success')).toBe(true);
     },
   );
+
+  it.each([false, true])(
+    'keeps hosted search and citations on a custom Responses provider (stream=%s)',
+    async (stream) => {
+      const search = { type: 'web_search', search_context_size: 'low' };
+      const output = [
+        { type: 'web_search_call', id: 'ws_1', status: 'completed' },
+        {
+          type: 'message',
+          role: 'assistant',
+          content: [
+            {
+              type: 'output_text',
+              text: 'Paris',
+              annotations: [{ type: 'url_citation', url: 'https://example.org/paris' }],
+            },
+          ],
+        },
+      ];
+      makeReply = () => ({ id: 'resp_1', object: 'response', status: 'completed', output });
+      const res = await request(app.getHttpServer())
+        .post('/v1/responses')
+        .set('Authorization', `Bearer ${apiKey}`)
+        .send({ model: 'auto', input: 'Look up Paris.', tools: [search], stream })
+        .expect(200)
+        .expect('Content-Type', stream ? /text\/event-stream/ : /application\/json/);
+      expect(received).toEqual([
+        expect.objectContaining({
+          model: 'codex-fixture',
+          input: 'Look up Paris.',
+          tools: [search],
+          stream,
+        }),
+      ]);
+      const result = stream ? collectResponsesSseResponse(res.text) : res.body;
+      expect(result.output).toEqual(output);
+      expect(upstreamErrors).toEqual([]);
+    },
+  );
+
   describe('native Responses streams', () => {
     let redirectProviderFetch: jest.SpyInstance;
 
@@ -297,10 +359,6 @@ describe('Codex Responses (e2e)', () => {
     });
 
     afterAll(() => redirectProviderFetch?.mockRestore());
-
-    function sse(type: string, data: Record<string, unknown>): string {
-      return `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
-    }
 
     const providerResponse = {
       id: 'resp_fixture',
