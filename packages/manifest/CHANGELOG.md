@@ -1,5 +1,12 @@
 # manifest
 
+## 6.35.1
+
+### Patch Changes
+
+- 3966173: Bedrock discovery now lists the Runtime inference profiles for Claude Opus 5.6, Claude Sonnet 5.6 and GLM 5.4, and routes GLM 5.4 to Bedrock Runtime.
+- 999dd51: Bedrock discovery now lists the `us.` and `global.` Runtime inference profiles of Amazon Ergo 1.0. Chat Completions and Anthropic Messages requests to them stay on Runtime Chat Completions, function tools included, and Manifest never sends them `reasoning_effort: "none"`, which Ergo rejects. On Bedrock Runtime models that reject `none`, a Chat Completions caller's `reasoning_effort: "none"` is now dropped so the model uses its default effort.
+
 ## 6.35.0
 
 ### Minor Changes
