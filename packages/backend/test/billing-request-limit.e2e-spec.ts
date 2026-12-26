@@ -25,7 +25,7 @@ const BILLING_ENV_VARS = [
  *  written asynchronously, after the 402 has already been sent). Returns the
  *  last observed count either way so assertions still fail loudly on timeout. */
 async function waitForCount(sql: string, params: unknown[], minimum: number): Promise<number> {
-  const deadline = Date.now() + 1000;
+  const deadline = Date.now() + 4000;
   let count = 0;
   do {
     const rows = await ds.query(sql, params);
@@ -42,6 +42,8 @@ const MANIFEST_BLOCK_COUNT_SQL = `SELECT COUNT(*)::int AS n
       AND error_origin = 'policy'
       AND error_class = 'plan_request_limit_exceeded'
       AND error_http_status = 402`;
+
+const ATTEMPT_COUNT_SQL = `SELECT COUNT(*)::int AS n FROM agent_messages WHERE tenant_id = $1`;
 
 async function waitForManifestBlockCount(tenantId: string, minimum: number): Promise<number> {
   return waitForCount(MANIFEST_BLOCK_COUNT_SQL, [tenantId], minimum);
@@ -114,6 +116,7 @@ describe('request limit gate (/v1 proxy)', () => {
           AND error_http_status = 402`,
       [tenantId],
     );
+    const attemptsBefore = await ds.query(ATTEMPT_COUNT_SQL, [tenantId]);
     const res = await request(app.getHttpServer())
       .post('/v1/chat/completions')
       .set('Authorization', `Bearer ${TEST_OTLP_KEY}`)
@@ -126,6 +129,11 @@ describe('request limit gate (/v1 proxy)', () => {
     expect(res.body.limit).toBe(0);
     expect(await waitForManifestBlockCount(tenantId, blocksBefore[0].n + 1)).toBe(
       blocksBefore[0].n + 1,
+    );
+    // The attempt row is written after the requests row. Wait for it here, or it
+    // lands while the next test is counting and shows up there as an extra one.
+    expect(await waitForCount(ATTEMPT_COUNT_SQL, [tenantId], attemptsBefore[0].n + 1)).toBe(
+      attemptsBefore[0].n + 1,
     );
   });
 
@@ -140,10 +148,7 @@ describe('request limit gate (/v1 proxy)', () => {
     const before = await ds.query(`SELECT COUNT(*)::int AS n FROM requests WHERE tenant_id = $1`, [
       tenantId,
     ]);
-    const attemptsBefore = await ds.query(
-      `SELECT COUNT(*)::int AS n FROM agent_messages WHERE tenant_id = $1`,
-      [tenantId],
-    );
+    const attemptsBefore = await ds.query(ATTEMPT_COUNT_SQL, [tenantId]);
     const manifestBlocksBefore = await ds.query(
       `SELECT COUNT(*)::int AS n
          FROM requests
@@ -170,7 +175,7 @@ describe('request limit gate (/v1 proxy)', () => {
     // the block-count wait already covered — poll it too, or a slow runner
     // reads 1 attempt where 2 have been ordered (the CI flake this fixes).
     const attemptsAfterN = await waitForCount(
-      `SELECT COUNT(*)::int AS n FROM agent_messages WHERE tenant_id = $1`,
+      ATTEMPT_COUNT_SQL,
       [tenantId],
       attemptsBefore[0].n + 1,
     );
