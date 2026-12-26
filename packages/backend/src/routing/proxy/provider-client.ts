@@ -921,14 +921,16 @@ export class ProviderClient {
     }
 
     // OpenAI-compatible path (default)
-    const isBedrockRuntimeGpt =
-      isBedrockProvider(ctx.provider) &&
-      getBedrockRuntimeCapabilities(ctx.model)?.chatTokenParameter === 'max_completion_tokens';
+    const runtimeCapabilities = isBedrockProvider(ctx.provider)
+      ? getBedrockRuntimeCapabilities(ctx.model)
+      : null;
+    const isBedrockRuntimeGpt = runtimeCapabilities?.chatTokenParameter === 'max_completion_tokens';
     // GPT models on Bedrock Runtime reject `max_tokens`, and reject function
     // tools next to their default reasoning effort (mnfst/llm-gateway#3065).
     const sanitized = sanitizeOpenAiBody(requestSource, endpointKey, ctx.model, {
       requireMaxCompletionTokens: isBedrockRuntimeGpt,
       forwardReasoningEffort: isBedrockRuntimeGpt,
+      dropReasoningNone: runtimeCapabilities?.rejectsReasoningNone === true,
       keepReasoningEffort: isMinimax,
     });
     // The translated Chat body no longer carries the native Messages output_config.

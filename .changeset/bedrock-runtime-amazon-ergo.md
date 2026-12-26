@@ -2,4 +2,4 @@
 'manifest': patch
 ---
 
-Bedrock discovery now lists the `us.` and `global.` Runtime inference profiles of Amazon Ergo 1.0, and Chat Completions requests with function tools to them are served through Runtime Responses because its AWS model card says it rejects reasoning effort `none`.
+Bedrock discovery now lists the `us.` and `global.` Runtime inference profiles of Amazon Ergo 1.0. Requests to them stay on Runtime Chat Completions, function tools included, and Manifest never sends them reasoning effort `none`, which Ergo rejects. On Bedrock Runtime models that reject `none`, a caller's `none` is now dropped so the model uses its default effort.

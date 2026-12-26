@@ -350,6 +350,11 @@ export interface SanitizeOpenAiBodyOptions {
    */
   forwardReasoningEffort?: boolean;
   /**
+   * The upstream model rejects reasoning effort `none`: drop a caller's `none`
+   * so the model uses its default effort, and never inject one.
+   */
+  dropReasoningNone?: boolean;
+  /**
    * The provider implements `reasoning_effort` but is reached through an
    * endpoint key the allow-list cannot name (MiniMax CN uses a `custom`
    * override). Keep the caller's value; never inject one.
@@ -421,6 +426,7 @@ export function sanitizeOpenAiBody(
         options.keepReasoningEffort ||
         options.forwardReasoningEffort)
     ) {
+      if (options.dropReasoningNone && value === 'none') continue;
       cleaned[key] = value;
       continue;
     }
@@ -443,6 +449,7 @@ export function sanitizeOpenAiBody(
   }
   if (
     options.forwardReasoningEffort &&
+    !options.dropReasoningNone &&
     cleaned.reasoning_effort === undefined &&
     hasFunctionTools(cleaned.tools)
   ) {

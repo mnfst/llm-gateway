@@ -58,12 +58,13 @@ describe('Bedrock Runtime capability catalog', () => {
   );
 
   it.each(['global.amazon.ergo-1.0', 'bedrock/us.amazon.ergo-1.0'])(
-    'recognises %s as an Amazon Ergo profile that rejects reasoning effort none',
+    'recognises %s as an Amazon Ergo profile that rejects effort none but takes tools with reasoning on chat',
     (profile) => {
       expect(getBedrockRuntimeCapabilities(profile)).toMatchObject({
         modelId: 'amazon.ergo-1.0',
         chatTokenParameter: 'max_completion_tokens',
         rejectsReasoningNone: true,
+        chatAcceptsToolsWithReasoning: true,
       });
     },
   );
