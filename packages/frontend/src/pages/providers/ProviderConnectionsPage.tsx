@@ -38,6 +38,7 @@ import {
 import InfoTooltip from '../../components/InfoTooltip.jsx';
 import { providerIcon } from '../../components/ProviderIcon.jsx';
 import { toast } from '../../services/toast-store.js';
+import ProviderConnectionsSkeleton from '../../components/ProviderConnectionsSkeleton.jsx';
 import ProviderSelectModal from '../../components/ProviderSelectModal.jsx';
 import CustomProviderForm from '../../components/CustomProviderForm.jsx';
 import {
@@ -304,6 +305,9 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
       return { providers: [], model_counts: {} };
     }
   });
+
+  // First load only: a refetch keeps the list on screen (config() stays defined).
+  const configLoading = () => config.loading && config() === undefined;
 
   // USAGE resource — the expensive 30d aggregation, fetched independently. Its
   // source includes the SSE ping signals so coalesced message activity
@@ -599,6 +603,13 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
           </button>
         </Show>
       </div>
+
+      <Show when={configLoading()}>
+        <ProviderConnectionsSkeleton
+          heading={copy().connectedHeading}
+          metricHeading={copy().rowMetricHeading}
+        />
+      </Show>
 
       <Show when={connectedRows().length > 0}>
         <div

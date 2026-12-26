@@ -1308,11 +1308,20 @@ describe('ConnectionDetail (analytics)', () => {
     );
 
     const { container } = render(() => <ConnectionDetail />);
-    // Loading state renders a skeleton placeholder (no "Loading..." text).
-    expect(container.querySelector('[style*="skeleton-pulse"]')).not.toBeNull();
+    // Loading state renders the page structure (no "Loading..." text).
+    expect(container.querySelector('.skeleton')).not.toBeNull();
+    const blocks = ['.connection-detail__header', '.overview-stats--5', '.chart-card'];
+    for (const block of blocks) expect(container.querySelector(block)).not.toBeNull();
+    const titles = () =>
+      [...container.querySelectorAll('.panel__title')].map((el) => el.textContent?.trim());
+    const loadingTitles = titles();
+    expect(loadingTitles).toEqual(['Recent Requests', 'Models', 'Keys']);
 
     resolveDetail(connectionDetail);
     await waitFor(() => expect(screen.getAllByText('Default').length).toBeGreaterThan(0));
+    // The loader draws the panels the loaded page has, in the same order.
+    expect(titles()).toEqual(loadingTitles);
+    expect(container.querySelector('.skeleton')).toBeNull();
   });
 
   it('shows a not-found state for a missing/deleted connection (P3)', async () => {
@@ -1338,7 +1347,7 @@ describe('ConnectionDetail (analytics)', () => {
 
     const { container } = render(() => <ConnectionDetail />);
     await waitFor(() => expect(screen.getByText("Couldn't load this connection")).toBeDefined());
-    expect(container.querySelector('[style*="skeleton-pulse"]')).toBeNull();
+    expect(container.querySelector('.skeleton')).toBeNull();
 
     // Retry re-fetches; on success the connection renders.
     apiMocks.getConnectionDetail.mockResolvedValueOnce(connectionDetail);
