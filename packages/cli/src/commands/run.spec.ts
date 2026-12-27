@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events';
 import { runCmd } from './run';
 import { CliError } from '../errors';
-import { saveAgentKey } from '../keystore';
+import { readAgentKey, saveAgentKey } from '../keystore';
 import { fetchStub, makeIo, storeLiveKey } from '../../test/helpers';
 
 const HOST = 'http://localhost:2099';
@@ -24,7 +24,7 @@ function authedIo(
 }
 
 describe('runCmd', () => {
-  it('injects the cached agent key, once checked, into the child environment', async () => {
+  it('injects the current key into the child environment, not a cached one that was rotated', async () => {
     const spawned: Array<{ cmd: string; args: string[]; env: Record<string, string | undefined> }> =
       [];
     const { io, calls } = authedIo(
@@ -34,7 +34,7 @@ describe('runCmd', () => {
         return 0;
       },
     );
-    saveAgentKey(io.env, HOST, 'my-bot', 'mnfst_run_secret');
+    saveAgentKey(io.env, HOST, 'my-bot', 'mnfst_run_old');
 
     await expect(
       runCmd(io, ['--agent', 'my-bot', '--', 'some-tool', '--flag', 'value']),
@@ -50,6 +50,7 @@ describe('runCmd', () => {
         }),
       },
     ]);
+    expect(readAgentKey(io.env, HOST, 'my-bot')).toBe('mnfst_run_secret');
     // The raw key never reaches stdout.
     expect(io.lines.join('\n')).not.toContain('mnfst_run_secret');
   });
