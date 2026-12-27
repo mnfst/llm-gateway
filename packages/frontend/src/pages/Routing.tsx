@@ -393,9 +393,12 @@ const Routing: Component = () => {
     return actions.handleAddFallback(tierId, modelName, providerId, authType, providerKeyLabel);
   };
 
-  const enabledProviderIds = () => new Set(enabledProviders()?.enabled ?? []);
-  const enabledConnectedProviders = () =>
-    (connectedProviders() ?? []).filter((provider) => enabledProviderIds().has(provider.id));
+  // Memos, not plain functions: the model picker reads the connected providers
+  // for every model, and each call would rebuild the Set for every connection.
+  const enabledProviderIds = createMemo(() => new Set(enabledProviders()?.enabled ?? []));
+  const enabledConnectedProviders = createMemo(() =>
+    (connectedProviders() ?? []).filter((provider) => enabledProviderIds().has(provider.id)),
+  );
   const isEnabled = () => enabledConnectedProviders().some((p) => p.is_active);
   const activeProviders = () => enabledConnectedProviders().filter((p) => p.is_active);
   const hasProviders = () => activeProviders().length > 0;
