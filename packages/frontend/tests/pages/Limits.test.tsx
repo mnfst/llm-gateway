@@ -17,10 +17,15 @@ let mockIsSelfHosted = false;
 let mockEmailProvider: any = null;
 let mockRemoveFails = false;
 let mockProviderFetchFails = false;
+let mockLimitsFetchFails = false;
 
 vi.mock("../../src/services/api.js", () => ({
-  getNotificationRules: vi.fn(() => Promise.resolve(mockRules)),
-  getNotificationLogs: vi.fn(() => Promise.resolve([])),
+  getNotificationRules: vi.fn(() =>
+    mockLimitsFetchFails ? Promise.reject(new Error("rules down")) : Promise.resolve(mockRules),
+  ),
+  getNotificationLogs: vi.fn(() =>
+    mockLimitsFetchFails ? Promise.reject(new Error("logs down")) : Promise.resolve([]),
+  ),
   createNotificationRule: vi.fn(() => Promise.resolve({})),
   updateNotificationRule: vi.fn(() => Promise.resolve({})),
   deleteNotificationRule: vi.fn(() => Promise.resolve({})),
@@ -108,6 +113,19 @@ describe("Limits page", () => {
     mockEmailProvider = null;
     mockRemoveFails = false;
     mockProviderFetchFails = false;
+    mockLimitsFetchFails = false;
+  });
+
+  it("shows an error with a retry when the rules and logs fail to load", async () => {
+    mockLimitsFetchFails = true;
+    render(() => <Limits />);
+    const retry = await screen.findByText("Try again");
+    expect(screen.getByText("Could not load the limits")).toBeDefined();
+    expect(screen.getByText("Create rule")).toBeDefined();
+
+    mockLimitsFetchFails = false;
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByText("Could not load the limits")).toBeNull());
   });
 
   it("does not render a duplicate page heading", () => {

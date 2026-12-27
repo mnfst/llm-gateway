@@ -33,6 +33,7 @@ import {
 import { createRoutingActions } from './RoutingActions.js';
 import { providerIcon } from '../components/ProviderIcon.jsx';
 import { PROVIDERS, subscriptionCatalog } from '../services/providers.js';
+import { createSafeResource } from '../services/safe-resource.js';
 import { authClient } from '../services/auth-client.js';
 import {
   deleteModelParams,
@@ -162,7 +163,7 @@ const Welcome: Component = () => {
 
   // The Playground agent gives provider connections an agent context before
   // the user's own key exists (providers are tenant-global anyway).
-  const [agent] = createResource(() => getPlaygroundAgent());
+  const [agent] = createSafeResource(() => getPlaygroundAgent());
   const contextAgent = () => agent()?.name;
 
   // Providers connect against the user's key once it exists; the reserved
@@ -171,10 +172,10 @@ const Welcome: Component = () => {
   const [harnessName, setHarnessName] = createSignal('');
   const [harnessSlug, setHarnessSlug] = createSignal('');
   const providerAgent = () => harnessSlug() || contextAgent();
-  const [providers, { refetch: refetchProviders }] = createResource(providerAgent, (name) =>
+  const [providers, { refetch: refetchProviders }] = createSafeResource(providerAgent, (name) =>
     getProviders(name),
   );
-  const [customProviders, { refetch: refetchCustom }] = createResource(providerAgent, (name) =>
+  const [customProviders, { refetch: refetchCustom }] = createSafeResource(providerAgent, (name) =>
     getCustomProviders(name),
   );
   // A new account gets its "default" key here (C10), so the first screen only
@@ -282,18 +283,18 @@ const Welcome: Component = () => {
   const [platform, setPlatform] = createSignal<string | null>(null);
 
   // ── Step: routing — the app's real default-routing card ──────────────
-  const [models, { refetch: refetchModels }] = createResource(harnessSlug, (slug) =>
+  const [models, { refetch: refetchModels }] = createSafeResource(harnessSlug, (slug) =>
     slug ? getAvailableModels(slug) : Promise.resolve([]),
   );
-  const [tiers, { refetch: refetchTiers, mutate: mutateTiers }] = createResource(
+  const [tiers, { refetch: refetchTiers, mutate: mutateTiers }] = createSafeResource(
     harnessSlug,
     (slug) => (slug ? getTierAssignments(slug) : Promise.resolve([])),
   );
-  const [harnessProviders, { refetch: refetchHarnessProviders }] = createResource(
+  const [harnessProviders, { refetch: refetchHarnessProviders }] = createSafeResource(
     harnessSlug,
     (slug) => (slug ? getProviders(slug) : Promise.resolve([])),
   );
-  const [harnessCustomProviders, { refetch: refetchHarnessCustom }] = createResource(
+  const [harnessCustomProviders, { refetch: refetchHarnessCustom }] = createSafeResource(
     harnessSlug,
     (slug) => (slug ? getCustomProviders(slug) : Promise.resolve([])),
   );

@@ -17,6 +17,7 @@ import Pagination from '../components/Pagination.jsx';
 import Select from '../components/Select.jsx';
 import MultiSelect, { type MultiSelectOption } from '../components/MultiSelect.jsx';
 import { getProviders as getProviderConnections } from '../services/api/providers.js';
+import { createSafeResource } from '../services/safe-resource.js';
 import {
   DETAILED_COLUMNS,
   type MessageColumnId,
@@ -185,7 +186,7 @@ const MessageLog: Component = () => {
       { defer: true },
     ),
   );
-  const [agentListRaw] = createResource(
+  const [agentListRaw] = createSafeResource(
     () => !params.agentName,
     async (isGlobal) => {
       if (!isGlobal) return [] as AgentFilterOption[];
@@ -344,7 +345,7 @@ const MessageLog: Component = () => {
     !!localStorage.getItem(`setup_completed_${params.agentName}`),
   );
 
-  const [routingStatus] = createResource(
+  const [routingStatus] = createSafeResource(
     () => params.agentName,
     (name) => getRoutingStatus(decodeURIComponent(name)),
   );
@@ -359,7 +360,7 @@ const MessageLog: Component = () => {
     return name;
   });
 
-  const [specificityAssignments] = createResource(
+  const [specificityAssignments] = createSafeResource(
     () => ({ agentName: tierMetadataAgentName() }),
     ({ agentName }) => (agentName ? getSpecificityAssignments(agentName) : Promise.resolve([])),
   );
@@ -463,7 +464,7 @@ const MessageLog: Component = () => {
     () => tagFilterState().error,
     () => JSON.stringify(messageFilters()),
   );
-  const [data, { refetch }] = createResource(
+  const [data, { refetch }] = createSafeResource(
     ...guard.args(
       () => ({
         filters: messageFilters(),
@@ -486,7 +487,7 @@ const MessageLog: Component = () => {
   );
 
   const countQueryKey = () => JSON.stringify(messageFilters());
-  const [messageCount] = createResource(
+  const [messageCount] = createSafeResource(
     ...guard.args(
       () => ({ key: countQueryKey(), _ping: analyticsPing() }),
       async (source: { key: string }) => ({
@@ -511,7 +512,7 @@ const MessageLog: Component = () => {
   });
   const messageQueryChanging = () => data.loading && loadedMessageQueryKey() !== messageQueryKey();
 
-  const [messageFilterOptions] = createResource(
+  const [messageFilterOptions] = createSafeResource(
     ...guard.args(
       () => ({
         agentName: params.agentName || agentFilter(),

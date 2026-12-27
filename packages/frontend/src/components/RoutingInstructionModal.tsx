@@ -1,8 +1,9 @@
-import { type Component, Show, createResource, createSignal } from 'solid-js';
+import { type Component, Show, createSignal } from 'solid-js';
 import CopyButton from './CopyButton.jsx';
 import ModelSelectDropdown from './ModelSelectDropdown.jsx';
 import SetupStepAddProvider from './SetupStepAddProvider.jsx';
 import { getAgentKey } from '../services/api.js';
+import { createSafeResource } from '../services/safe-resource.js';
 import { installOrigin } from '../services/install-endpoints.js';
 import { agentPlatform, agentCategory } from '../services/agent-platform-store.js';
 import { platformIcon } from 'manifest-shared';
@@ -21,7 +22,7 @@ const RoutingInstructionModal: Component<Props> = (props) => {
   const title = () => (isEnable() ? 'Activate routing' : 'Deactivate routing');
   const modelOrPlaceholder = () => selectedModel() ?? '<provider/model>';
 
-  const [apiKeyData] = createResource(
+  const [apiKeyData] = createSafeResource(
     () => (props.open && isEnable() ? props.agentName : null),
     (n) => getAgentKey(n),
   );

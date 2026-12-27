@@ -283,4 +283,16 @@ describe('ConnectProvider agent name URL encoding', () => {
     expect(match).not.toBeNull();
     expect(decodeURIComponent(match![1])).toBe(unsafeName);
   });
+
+  it('shows an error with a retry when the key list fails to load', async () => {
+    mockGetAgents.mockRejectedValueOnce(new Error('down'));
+    render(() => <ConnectProvider />);
+    const retry = await screen.findByText('Try again');
+    expect(screen.queryByRole('status')).toBeNull();
+
+    mockGetAgents.mockResolvedValue({ agents: [{ agent_name: 'a' }, { agent_name: 'b' }] });
+    fireEvent.click(retry);
+    expect(await screen.findByText('Select a key')).toBeDefined();
+    expect(screen.queryByText('Try again')).toBeNull();
+  });
 });

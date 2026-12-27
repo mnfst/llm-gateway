@@ -2018,4 +2018,28 @@ describe('ConnectionDetail (analytics)', () => {
     );
     expect(routerState.navigate).toHaveBeenCalledWith('/providers/subscriptions');
   });
+
+  it('keeps the connection on screen when its analytics fail, and retries the chart', async () => {
+    for (const mock of [
+      apiMocks.getProviderAnalytics,
+      apiMocks.getPerAgentTimeseries,
+      apiMocks.getPerAgentMessageTimeseries,
+      apiMocks.getPerAgentCostTimeseries,
+      apiMocks.getConnectionAttemptStatusTimeseries,
+      apiMocks.getConnectionAttemptsByAgentTimeseries,
+      apiMocks.getConnectionAttemptHttpStatusTimeseries,
+      apiMocks.getConnectionAttemptBreakdown,
+    ])
+      mock.mockRejectedValueOnce(new Error('down'));
+    render(() => <ConnectionDetail />);
+    const retry = await screen.findByText('Try again');
+    expect(screen.getByText('Could not load the usage chart')).toBeDefined();
+    expect(screen.getByText('Recent Requests')).toBeDefined();
+    // Not "0": the counts are unknown.
+    const succeeded = screen.getByText('Succeeded attempts').parentElement!;
+    expect(succeeded.querySelector('.overview-stat-card__value')!.textContent).toBe('—');
+
+    fireEvent.click(retry);
+    expect(await screen.findByText('Requests chart')).toBeDefined();
+  });
 });

@@ -1137,4 +1137,24 @@ describe('GlobalOverview platform', () => {
       '/messages?range=7d&status=ok&trigger=autofix,fallback&platform=codex',
     );
   });
+
+  it('shows the error state, then the page once a retry works', async () => {
+    apiMocks.getOverview.mockRejectedValueOnce(new Error('overview down'));
+    const { findByText, queryByText } = render(() => <GlobalOverview />);
+    const retry = await findByText('Try again');
+    expect(queryByText('overview down')).not.toBeNull();
+
+    fireEvent.click(retry);
+    expect(await findByText('Recent Requests')).toBeDefined();
+  });
+
+  it('shows an error in Recent Requests and Model usage when only they fail', async () => {
+    apiMocks.getRecentRequests.mockRejectedValue(new Error('requests down'));
+    apiMocks.getModelUsage.mockRejectedValue(new Error('usage down'));
+    apiMocks.getOverviewProviderUsage.mockRejectedValue(new Error('down'));
+    apiMocks.getOverviewAgentUsage.mockRejectedValue(new Error('down'));
+    const { findByText } = render(() => <GlobalOverview />);
+    expect(await findByText('requests down')).toBeDefined();
+    expect(await findByText('usage down')).toBeDefined();
+  });
 });

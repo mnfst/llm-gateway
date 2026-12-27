@@ -582,4 +582,17 @@ describe('Account', () => {
       expect(searchParamsState['upgraded']).toBeUndefined();
     });
   });
+
+  it('keeps the page and hides billing when the billing status fails to load', async () => {
+    mockGetBillingStatus.mockRejectedValue(new Error('down'));
+    mockListAccounts.mockRejectedValue(new Error('down'));
+    const { container } = render(() => <Account />);
+    await waitFor(() => expect(mockGetBillingStatus).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve));
+
+    // The theme choice still works, so the page is alive and not just left on screen.
+    fireEvent.click(screen.getByText('Dark'));
+    expect(localStorage.getItem('theme')).toBe('dark');
+    expect(container.querySelector('#billing')).toBeNull();
+  });
 });

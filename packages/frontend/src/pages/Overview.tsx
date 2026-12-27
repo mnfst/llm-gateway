@@ -22,6 +22,7 @@ import Select from '../components/Select.jsx';
 import KeyReadyModal from '../components/KeyReadyModal.jsx';
 import { type MessageRow } from '../components/message-table-types.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
+import { createSafeResource } from '../services/safe-resource.js';
 import { agentPlatform } from '../services/agent-platform-store.js';
 import { PROVIDERS } from '../services/providers.js';
 import { getOverview, getOverviewDetails } from '../services/api.js';
@@ -203,7 +204,7 @@ const Overview: Component = () => {
     filters: filtersKey(),
   }));
   const guard = createTagFilterGuard(() => tagFilterState().error, overviewScope);
-  const [overviewResult, { refetch }] = createResource(
+  const [overviewResult, { refetch }] = createSafeResource(
     ...guard.args(
       () => ({ scope: overviewScope(), _ping: analyticsPing() }),
       async (p) => ({
@@ -218,7 +219,7 @@ const Overview: Component = () => {
     ),
   );
   const data = () => overviewResult()?.data;
-  const [overviewDetailsResult] = createResource(
+  const [overviewDetailsResult] = createSafeResource(
     () => {
       const result = overviewResult();
       if (!result || result.scope !== overviewScope()) return false;
@@ -305,13 +306,13 @@ const Overview: Component = () => {
     filters: filtersKey(),
     _ping: analyticsPing(),
   });
-  const [providerTokenTs] = createResource(
+  const [providerTokenTs] = createSafeResource(
     ...guard.args(
       () => (tokenChartRequested() ? tsKey() : false),
       (p) => getPerProviderTimeseries(p.agent, p.range, tagFilters()) as Promise<PivotedTimeseries>,
     ),
   );
-  const [providerMessageTs] = createResource(
+  const [providerMessageTs] = createSafeResource(
     ...guard.args(
       () => tsKey(),
       (p) =>
@@ -322,7 +323,7 @@ const Overview: Component = () => {
         ) as Promise<PivotedTimeseries>,
     ),
   );
-  const [providerCostTs] = createResource(
+  const [providerCostTs] = createSafeResource(
     ...guard.args(
       () => (costChartRequested() ? tsKey() : false),
       (p) =>
@@ -336,7 +337,7 @@ const Overview: Component = () => {
     agent: decodeURIComponent(params.agentName),
     filters: filtersKey(),
   }));
-  const [autofixStatsResult] = createResource(
+  const [autofixStatsResult] = createSafeResource(
     ...guard.args(
       () => ({ scope: autofixScope(), _ping: analyticsPing() }),
       async (p) => ({
@@ -352,7 +353,7 @@ const Overview: Component = () => {
   // Disposition timeseries: the Requests chart's ONLY view on this page (an
   // agent is the key, and a request may touch several providers, so no
   // other grouping is meaningful) + the Healed requests tab subset.
-  const [statusTimeseries] = createResource(
+  const [statusTimeseries] = createSafeResource(
     ...guard.args(
       () => ({
         range: effectiveRange(),
@@ -363,7 +364,7 @@ const Overview: Component = () => {
       (p) => getAutofixTimeseries(p.range, 'disposition', p.agent, false, tagFilters()),
     ),
   );
-  const [modelReliability] = createResource(
+  const [modelReliability] = createSafeResource(
     ...guard.args(
       () => ({
         range: effectiveRange(),

@@ -1,4 +1,4 @@
-import { createResource, createSignal, Show, type Component, createEffect } from 'solid-js';
+import { createSignal, Show, type Component, createEffect } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import {
   duplicateAgent,
@@ -7,6 +7,7 @@ import {
 } from '../services/api.js';
 import { markAgentCreated } from '../services/recent-agents.js';
 import { toast } from '../services/toast-store.js';
+import { createSafeResource } from '../services/safe-resource.js';
 
 interface Props {
   open: boolean;
@@ -22,7 +23,10 @@ const DuplicateAgentModal: Component<Props> = (props) => {
   const [nameTouched, setNameTouched] = createSignal(false);
   let cancelledInFlight = false;
 
-  const [preview] = createResource<DuplicateAgentPreview | null, { open: boolean; source: string }>(
+  const [preview] = createSafeResource<
+    DuplicateAgentPreview | null,
+    { open: boolean; source: string }
+  >(
     () => ({ open: props.open, source: props.sourceName }),
     async ({ open, source }) => {
       if (!open || !source) return null;
@@ -152,7 +156,16 @@ const DuplicateAgentModal: Component<Props> = (props) => {
             </div>
             <Show
               when={preview()}
-              fallback={<div class="skeleton skeleton--rect" style="width: 100%; height: 80px;" />}
+              fallback={
+                <Show
+                  when={preview.error}
+                  fallback={
+                    <div class="skeleton skeleton--rect" style="width: 100%; height: 80px;" />
+                  }
+                >
+                  <p role="alert">Could not load what will be copied.</p>
+                </Show>
+              }
             >
               <ul class="duplicate-agent__list">
                 <li>

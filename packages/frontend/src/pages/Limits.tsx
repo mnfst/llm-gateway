@@ -2,6 +2,8 @@ import { createSignal, createResource, Show, onCleanup, type Component } from 's
 import { useParams } from '@solidjs/router';
 import { Title, Meta } from '@solidjs/meta';
 import { authClient } from '../services/auth-client.js';
+import { createSafeResource } from '../services/safe-resource.js';
+import ErrorState from '../components/ErrorState.jsx';
 import CloudEmailInfo from '../components/CloudEmailInfo.js';
 import EmailProviderModal from '../components/EmailProviderModal.js';
 import EmailProviderSection from '../components/EmailProviderSection.js';
@@ -29,11 +31,11 @@ const Limits: Component = () => {
   const params = useParams<{ agentName: string }>();
   const agentName = () => decodeURIComponent(params.agentName);
 
-  const [rules, { refetch: refetchRules }] = createResource(
+  const [rules, { refetch: refetchRules }] = createSafeResource(
     () => agentName(),
     (name) => getNotificationRules(name),
   );
-  const [logs] = createResource(
+  const [logs] = createSafeResource(
     () => agentName(),
     (name) => getNotificationLogs(name),
   );
@@ -252,12 +254,23 @@ const Limits: Component = () => {
         </Show>
       </Show>
 
-      <LimitRuleTable
-        rules={rules()}
-        loading={rules.loading}
-        hasProvider={hasProvider()}
-        onToggleMenu={toggleMenu}
-      />
+      <Show
+        when={!rules.error}
+        fallback={
+          <ErrorState
+            title="Could not load the limits"
+            error={rules.error}
+            onRetry={() => void refetchRules()}
+          />
+        }
+      >
+        <LimitRuleTable
+          rules={rules()}
+          loading={rules.loading}
+          hasProvider={hasProvider()}
+          onToggleMenu={toggleMenu}
+        />
+      </Show>
 
       <KeyTagLimitsPanel agentName={agentName()} />
 

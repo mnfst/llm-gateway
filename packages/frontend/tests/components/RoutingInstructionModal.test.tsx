@@ -329,4 +329,14 @@ describe("RoutingInstructionModal", () => {
       expect(el!.getAttribute("data-key-prefix")).toBe("");
     });
   });
+
+  it("still shows the setup steps when the key fails to load", async () => {
+    mockGetAgentKey.mockRejectedValue(new Error("down"));
+    const { container } = render(() => (
+      <RoutingInstructionModal open={true} mode="enable" agentName="test-agent" onClose={() => {}} />
+    ));
+    await new Promise((resolve) => setTimeout(resolve));
+    const step = container.ownerDocument.querySelector('[data-testid="setup-add-provider"]');
+    expect(step!.getAttribute("data-api-key")).toBe("");
+  });
 });

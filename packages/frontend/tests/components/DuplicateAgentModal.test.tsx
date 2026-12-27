@@ -327,4 +327,15 @@ describe('DuplicateAgentModal', () => {
     fireEvent.input(input, { target: { value: 'my-custom-name' } });
     expect(input.value).toBe('my-custom-name');
   });
+
+  it('says so when the preview fails to load, and still lets the user duplicate', async () => {
+    mockGetDuplicatePreview.mockRejectedValue(new Error('down'));
+    render(() => <DuplicateAgentModal open={true} sourceName="my-agent" onClose={() => {}} />);
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Could not load what will be copied.',
+    );
+    const input = q('input') as HTMLInputElement;
+    fireEvent.input(input, { target: { value: 'my-custom-name' } });
+    expect(input.value).toBe('my-custom-name');
+  });
 });

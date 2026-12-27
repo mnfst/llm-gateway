@@ -1,8 +1,9 @@
-import { type Component, createResource } from 'solid-js';
+import { type Component } from 'solid-js';
 import FrameworkSnippets from './FrameworkSnippets.jsx';
 import { getAgentKey } from '../services/api.js';
 import { installOrigin } from '../services/install-endpoints.js';
 import type { HeaderTier } from '../services/api/header-tiers.js';
+import { createSafeResource } from '../services/safe-resource.js';
 
 interface Props {
   agentName: string;
@@ -16,7 +17,7 @@ interface Props {
  * onboarding wizard) with `customHeaders` filled from the tier's rule.
  */
 const HeaderTierSnippetModal: Component<Props> = (props) => {
-  const [keyData] = createResource(
+  const [keyData] = createSafeResource(
     () => props.agentName,
     (n) => getAgentKey(n),
   );

@@ -1,5 +1,6 @@
 import { Title } from '@solidjs/meta';
 import { toggleScrollFade } from '../../services/scroll-fade.js';
+import { createSafeResource } from '../../services/safe-resource.js';
 import { A, useNavigate, useParams } from '@solidjs/router';
 import { getBillingStatus } from '../../services/api/billing.js';
 import {
@@ -30,6 +31,7 @@ import {
 import { normalizeProviderName } from 'manifest-shared';
 import { keyIcon } from '../../services/key-icon.js';
 import { PROVIDERS } from '../../services/providers.js';
+import ErrorState from '../../components/ErrorState.jsx';
 import { providerIcon } from '../../components/ProviderIcon.jsx';
 import FilterSelect from '../../components/FilterSelect.jsx';
 import {
@@ -284,7 +286,7 @@ const ConnectionDetail: Component = () => {
     }
   };
 
-  const [analytics] = createResource(
+  const [analytics, { refetch: refetchAnalytics }] = createSafeResource(
     () => {
       const c = conn();
       if (!c) return null;
@@ -314,7 +316,7 @@ const ConnectionDetail: Component = () => {
     },
   );
 
-  const [agentTimeseries] = createResource(
+  const [agentTimeseries] = createSafeResource(
     () => {
       const c = conn();
       if (!c) return null;
@@ -326,7 +328,7 @@ const ConnectionDetail: Component = () => {
     },
   );
 
-  const [agentMessageTimeseries] = createResource(
+  const [agentMessageTimeseries] = createSafeResource(
     () => {
       const c = conn();
       if (!c) return null;
@@ -347,7 +349,7 @@ const ConnectionDetail: Component = () => {
   // Attempt world: every provider call on this connection, by its own
   // outcome. Default view of the Attempts chart; the key view shares the
   // same universe so both stack to the same totals.
-  const [attemptStatusTs] = createResource(
+  const [attemptStatusTs] = createSafeResource(
     () => {
       const c = conn();
       if (!c) return null;
@@ -364,7 +366,7 @@ const ConnectionDetail: Component = () => {
       );
     },
   );
-  const [attemptsByAgentTs] = createResource(
+  const [attemptsByAgentTs] = createSafeResource(
     () => {
       const c = conn();
       if (!c) return null;
@@ -381,7 +383,7 @@ const ConnectionDetail: Component = () => {
       );
     },
   );
-  const [httpStatusTs] = createResource(
+  const [httpStatusTs] = createSafeResource(
     () => {
       const c = conn();
       if (!c) return null;
@@ -398,7 +400,7 @@ const ConnectionDetail: Component = () => {
       );
     },
   );
-  const [breakdown] = createResource(
+  const [breakdown] = createSafeResource(
     () => {
       const c = conn();
       if (!c) return null;
@@ -415,6 +417,10 @@ const ConnectionDetail: Component = () => {
       );
     },
   );
+
+  const attemptCount = (
+    key: 'succeeded' | 'failed' | 'fallback_retries' | 'autofix_attempts',
+  ): string => (breakdown.error ? '—' : formatNumber(breakdown()?.[key] ?? 0));
 
   const attemptTotals = () => {
     const ts = attemptStatusTs();
@@ -433,7 +439,7 @@ const ConnectionDetail: Component = () => {
 
   const isByok = () => conn()?.auth_type === 'api_key';
 
-  const [agentCostTimeseries] = createResource(
+  const [agentCostTimeseries] = createSafeResource(
     () => {
       const c = conn();
       if (!c || c.auth_type !== 'api_key') return null;
@@ -892,9 +898,7 @@ const ConnectionDetail: Component = () => {
                 >
                   <span class="overview-stat-card__label">Succeeded attempts</span>
                   <div class="overview-stat-card__value-row">
-                    <span class="overview-stat-card__value">
-                      {formatNumber(breakdown()?.succeeded ?? 0)}
-                    </span>
+                    <span class="overview-stat-card__value">{attemptCount('succeeded')}</span>
                     {viewMore()}
                   </div>
                 </A>
@@ -906,9 +910,7 @@ const ConnectionDetail: Component = () => {
                 >
                   <span class="overview-stat-card__label">Failed attempts</span>
                   <div class="overview-stat-card__value-row">
-                    <span class="overview-stat-card__value">
-                      {formatNumber(breakdown()?.failed ?? 0)}
-                    </span>
+                    <span class="overview-stat-card__value">{attemptCount('failed')}</span>
                     {viewMore()}
                   </div>
                 </A>
@@ -921,7 +923,7 @@ const ConnectionDetail: Component = () => {
                   <span class="overview-stat-card__label">Fallback retries</span>
                   <div class="overview-stat-card__value-row">
                     <span class="overview-stat-card__value">
-                      {formatNumber(breakdown()?.fallback_retries ?? 0)}
+                      {attemptCount('fallback_retries')}
                     </span>
                     <Show when={(breakdown()?.fallback_retries ?? 0) > 0}>
                       <span style="color: hsl(var(--muted-foreground)); font-size: var(--font-size-xs);">
@@ -940,7 +942,7 @@ const ConnectionDetail: Component = () => {
                   <span class="overview-stat-card__label">Autofixed attempts</span>
                   <div class="overview-stat-card__value-row">
                     <span class="overview-stat-card__value">
-                      {formatNumber(breakdown()?.autofix_attempts ?? 0)}
+                      {attemptCount('autofix_attempts')}
                     </span>
                     <Show when={(breakdown()?.autofix_attempts ?? 0) > 0}>
                       <span style="color: hsl(var(--muted-foreground)); font-size: var(--font-size-xs);">
@@ -953,7 +955,18 @@ const ConnectionDetail: Component = () => {
               </div>
 
               {/* Chart */}
-              <Show when={analytics()}>
+              <Show
+                when={analytics()}
+                fallback={
+                  <Show when={analytics.error}>
+                    <ErrorState
+                      title="Could not load the usage chart"
+                      error={analytics.error}
+                      onRetry={() => void refetchAnalytics()}
+                    />
+                  </Show>
+                }
+              >
                 {(() => {
                   const totalCost = createMemo(() => {
                     const ts = agentCostTimeseries();

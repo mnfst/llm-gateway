@@ -2112,4 +2112,23 @@ describe('Routing page', () => {
       });
     });
   });
+
+  it('shows an error with a retry when the routing setup fails to load', async () => {
+    const mocks = [
+      mockGetProviders,
+      mockGetTierAssignments,
+      mockGetSpecificityAssignments,
+      mockGetComplexityStatus,
+      mockGetAvailableModels,
+      mockGetCustomProviders,
+      mockGetPricingHealth,
+    ];
+    for (const mock of mocks) mock.mockRejectedValueOnce(new Error('routing down'));
+    render(() => <Routing />);
+    const retry = await screen.findByText('Try again');
+    expect(screen.queryByTestId('default-section')).toBeNull();
+
+    fireEvent.click(retry);
+    expect(await screen.findByTestId('default-section')).toBeDefined();
+  });
 });

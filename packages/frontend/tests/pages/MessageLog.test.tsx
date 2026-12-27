@@ -2701,4 +2701,19 @@ describe('MessageLog', () => {
       expect(container.textContent).not.toContain('project: website');
     });
   });
+
+  it('shows the error state when every request of the page fails', async () => {
+    mockAgentName = '';
+    for (const mock of [
+      mockGetMessages,
+      mockGetMessageCount,
+      mockGetMessageFilterOptions,
+      mockGetAgents,
+      mockGetSpecificityAssignments,
+    ])
+      mock.mockRejectedValue(new Error('down'));
+    const { container } = render(() => <MessageLog />);
+    expect(await screen.findByTestId('error-state')).toBeDefined();
+    expect(container.querySelector('.skeleton')).toBeNull();
+  });
 });
