@@ -66,8 +66,8 @@ jobs:
           file: docker/Dockerfile
           push: false
           platforms: linux/arm64
+          # Read only, like docker-smoke.yml: the release job below saves it.
           cache-from: type=gha,scope=arm64
-          cache-to: type=gha,mode=max,scope=arm64
 
   build:
     name: Build (${{ matrix.platform.arch }})

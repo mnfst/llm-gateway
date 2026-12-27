@@ -65,11 +65,9 @@ jobs:
           tags: manifestdotbuild/manifest:pr-candidate
           platforms: linux/amd64
           outputs: type=docker,dest=${{ runner.temp }}/image.tar
-          # `amd64` is what the last release saved on main.
-          cache-from: |
-            type=gha,scope=smoke-amd64
-            type=gha,scope=amd64
-          cache-to: type=gha,mode=max,scope=smoke-amd64
+          # Reads the layers the last release saved on main, and saves none: that
+          # took longer than it saved, and filled the 10 GB Actions cache.
+          cache-from: type=gha,scope=amd64
 
       - name: Share the image with the smoke jobs
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
