@@ -5,8 +5,8 @@ import { FirstEventInspector } from './stream-first-event';
 /**
  * Stream warm-up: peek at the start of a streaming response before
  * committing it to the client.  If the provider returned HTTP 200 but the
- * stream stalls, dies or reports an error before producing any output, we can
- * still fall back to another provider instead of sending the client a
+ * stream stalls, dies, reports an error or ends before producing any output, we
+ * can still fall back to another provider instead of sending the client a
  * truncated response.
  *
  * @see https://github.com/mnfst/llm-gateway/issues/1656
@@ -36,7 +36,7 @@ export interface WarmupFailure {
   ok: false;
   reason: 'timeout' | 'error' | 'empty' | 'provider_error';
   message: string;
-  /** Set for `provider_error`: the error the provider sent as its first event. */
+  /** Set for `provider_error`: the error the provider sent, or its reply had no output. */
   failure?: ProviderBodyFailure;
 }
 
@@ -86,13 +86,13 @@ function replay(
 }
 
 /**
- * Read `source` until its first event is known.  Return a new stream that
+ * Read `source` until the provider answers or fails.  Return a new stream that
  * replays what was read followed by the remaining data, or a failure the
- * caller can fall back from: the stream stalled, errored, ended with no data,
- * or its first event is a provider error.
+ * caller can fall back from: the stream stalled, errored, ended with no output,
+ * or sent a provider error before any output.
  *
- * Only a silent stream times out.  One that sent keep-alive comments but no
- * event within `timeoutMs` is alive, so it is passed on as is.
+ * Only a silent stream times out.  One that sent keep-alive comments or empty
+ * chunks but no output within `timeoutMs` is alive, so it is passed on as is.
  */
 export async function peekStream(
   source: ReadableStream<Uint8Array>,
