@@ -89,33 +89,5 @@
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "typescript": "^5.7.0"
-  },
-  "jest": {
-    "moduleFileExtensions": [
-      "js",
-      "json",
-      "ts",
-      "tsx"
-    ],
-    "rootDir": "src",
-    "testRegex": ".*\\.spec\\.ts$",
-    "transform": {
-      "^.+\\.tsx?$": "ts-jest"
-    },
-    "collectCoverageFrom": [
-      "**/*.ts",
-      "!**/*.spec.ts",
-      "!main.ts",
-      "!instrument.ts",
-      "!**/database/migrations/**",
-      "!**/database/datasource.ts",
-      "!**/database/data-source-definitions.ts",
-      "!**/database/migrate.ts",
-      "!**/*.module.ts",
-      "!**/otlp/interfaces/index.ts",
-      "!**/otlp/proto/**"
-    ],
-    "coverageDirectory": "../coverage",
-    "testEnvironment": "node"
   }
 }
