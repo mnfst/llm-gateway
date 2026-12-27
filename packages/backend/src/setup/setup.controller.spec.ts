@@ -164,9 +164,12 @@ describe('SetupController', () => {
       expect(result.emailConfigured).toBe(false);
     });
 
-    it('starts the Ollama probe before the user count, so a quick host is already known', async () => {
+    it('starts the Ollama probe before the user count and never waits for it', async () => {
       mockIsSelfHosted.mockReturnValue(true);
-      mockRefreshOllama.mockImplementation(() => mockLastKnownOllama.mockReturnValue(true));
+      mockRefreshOllama.mockImplementation(() => {
+        mockLastKnownOllama.mockReturnValue(true);
+        return new Promise(() => {}); // awaiting this would hang the request
+      });
       mockNeedsSetup.mockImplementation(async () => {
         expect(mockRefreshOllama).toHaveBeenCalledTimes(1);
         return false;
