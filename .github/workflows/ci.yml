@@ -8,15 +8,18 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  # Runs every suite once a week, in case a path filter misses a dependency.
+  schedule:
+    - cron: '0 3 * * 1'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Decides which suites a pull request needs. A push to main, a manual run, or
-  # a change to anything every package depends on (root manifests, the shared
-  # package, this workflow) runs everything.
+  # Decides which suites a pull request or a push to main needs. A manual run, the
+  # weekly run, or a change to anything every package depends on (root manifests,
+  # the shared package, this workflow) runs everything.
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -31,10 +34,16 @@ jobs:
           # the base branch, so two commits are enough to list what changes.
           fetch-depth: 2
           persist-credentials: false
+      # A push is compared with what main was before it. If that commit cannot be
+      # fetched, the diff fails and every suite runs.
+      - if: github.event_name == 'push'
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: git fetch --depth=1 origin "$BEFORE_SHA" || true
       - id: filter
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: node .github/scripts/ci-changes.cjs
 
   lint:
@@ -187,7 +196,6 @@ jobs:
         run: npm run migration:run --workspace=packages/backend
       # The replay specs of old migrations only exercise frozen migration code,
       # so a pull request runs them when that code (or the specs) changes.
-      # Pushes to main always run them.
       - name: Run e2e
         env:
           RUN_MIGRATION_REPLAYS: ${{ needs.changes.outputs.migrations }}
