@@ -456,12 +456,13 @@ function attemptDuration(attempt: ProviderAttemptRef): number {
 function failureColumns(status: number, errorBody: string, superseded: boolean) {
   const richStatus = superseded ? 'fallback_error' : status === 429 ? 'rate_limited' : 'error';
   const errorMessage = scrubSecrets(errorBody).trim().slice(0, 2000) || FAILED_WITHOUT_MESSAGE;
+  const errorCode = extractManifestErrorCode(errorMessage);
   return {
     status: normalizeStatus(richStatus),
     error_message: errorMessage,
-    error_code: extractManifestErrorCode(errorMessage),
+    error_code: errorCode,
     error_http_status: status,
-    ...classifyRow({ status: richStatus, error_http_status: status }),
+    ...classifyRow({ status: richStatus, error_http_status: status, error_code: errorCode }),
   };
 }
 

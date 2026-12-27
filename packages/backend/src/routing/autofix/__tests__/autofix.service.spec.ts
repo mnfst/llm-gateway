@@ -1181,6 +1181,18 @@ describe('AutofixService', () => {
         });
       });
 
+      it('stops when the caller leaves during a heal call that finds no patch', async () => {
+        const { client, service, caller } = setup();
+        client.heal.mockImplementation(async () => {
+          caller.abort();
+          return { status: 'no_patch', issueId: 'issue-1' };
+        });
+        const params = makeParams({ signal: caller.signal });
+
+        await expect(service.maybeHeal(params)).rejects.toMatchObject({ name: 'AbortError' });
+        expect(params.reforward).not.toHaveBeenCalled();
+      });
+
       it('rethrows the abort of the patched retry instead of the original error', async () => {
         const { client, service, caller } = setup();
         const reforward = jest.fn(async () => {

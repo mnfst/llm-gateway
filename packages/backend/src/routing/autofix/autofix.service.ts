@@ -25,7 +25,7 @@ import { scrubSecrets } from '../../common/utils/secret-scrub';
 import { scrubProviderUrl } from './observation-payload';
 import type { AutofixChainEntry, AutofixRecord } from './autofix.types';
 import type { HealOutcome, HealResponse } from './phoenix.types';
-import { recordingResponseFromText } from '../proxy/attempt-recording-capture';
+import { readFailedAttempt } from '../proxy/attempt-recording-capture';
 
 export interface MaybeHealParams {
   forward: ForwardResult;
@@ -303,14 +303,15 @@ export class AutofixService {
 
     // Read the original error once, then rebuild it so it stays readable
     // downstream (fallback / recorder) whether or not we heal.
-    const originalText = await forward.response.text();
-    await forward.attempt?.finishRecording?.(recordingResponseFromText(originalText));
+    const originalText = await readFailedAttempt(forward.response, forward.attempt);
     const originalForward = rebuildForward(forward, originalText, status);
-    if (forward.attempt) forward.attempt.failure = { status, errorBody: originalText };
     params.signal?.throwIfAborted();
 
     try {
-      return await this.runHealOnce(params, cfg, status, originalText, originalForward);
+      const healed = await this.runHealOnce(params, cfg, status, originalText, originalForward);
+      // The caller may have left during the heal call: do not move on to a fallback.
+      if (!healed.forward.response.ok) params.signal?.throwIfAborted();
+      return healed;
     } catch (err) {
       // The caller left: there is nobody to degrade to the original error for.
       if (params.signal?.aborted) throw err;
@@ -484,7 +485,7 @@ export class AutofixService {
     // The patch didn't clear the error. Preserve that retry as its own provider
     // attempt, report it to Phoenix, and continue with its rebuilt response so
     // fallback and terminal recording see what actually happened last.
-    const retryText = await next.response.text();
+    const retryText = await readFailedAttempt(next.response, next.attempt);
     const retryError = normalizeProviderError(retryText);
     chain.push({
       attempt: 1,

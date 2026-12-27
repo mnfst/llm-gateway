@@ -83,7 +83,7 @@ import {
 } from './openai-model-id';
 import { AutofixService } from '../autofix/autofix.service';
 import type { AutofixRecord } from '../autofix/autofix.types';
-import { recordingResponseFromText } from './attempt-recording-capture';
+import { readFailedAttempt } from './attempt-recording-capture';
 
 type ResolvedRouting = Awaited<ReturnType<ResolveService['resolve']>> & {
   explicit_model_override?: boolean;
@@ -1286,11 +1286,7 @@ export class ProxyService {
     const fallbackModels = fallbackRoutes.map((r) => r.model);
 
     const primaryStatus = forward.response.status;
-    const primaryErrorBody = await forward.response.text();
-    if (forward.attempt) {
-      forward.attempt.failure = { status: primaryStatus, errorBody: primaryErrorBody };
-    }
-    await forward.attempt?.finishRecording?.(recordingResponseFromText(primaryErrorBody));
+    const primaryErrorBody = await readFailedAttempt(forward.response, forward.attempt);
     const primaryProvider = resolved.route?.provider;
     const primaryAuth = resolved.route?.authType;
     const { success, failures } = await this.fallbackService.tryFallbacks(

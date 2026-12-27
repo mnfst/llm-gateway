@@ -22,8 +22,8 @@ const PROVIDER_HOST = 'api.deepseek.com';
 const PROVIDER_ROW = 'up-caller-left';
 const MODELS = ['first-model', 'second-model', 'third-model'];
 
-/** What the stubbed provider does with a model: stay silent, break the stream, or answer. */
-type Behaviour = 'silent' | 'broken' | 'answers';
+/** What the stubbed provider does. `slow-error` is a 500 whose body never ends. */
+type Behaviour = 'silent' | 'broken' | 'answers' | 'slow-error';
 
 let app: INestApplication;
 let ds: DataSource;
@@ -38,7 +38,7 @@ function providerStream(kind: Behaviour, signal: AbortSignal): ReadableStream<Ui
     start(controller) {
       // A real fetch body errors with the abort reason too.
       signal.addEventListener('abort', () => controller.error(signal.reason));
-      if (kind === 'silent') return;
+      if (kind === 'silent' || kind === 'slow-error') return;
       if (kind === 'broken') {
         controller.error(new TypeError('terminated'));
         return;
@@ -112,7 +112,7 @@ beforeAll(async () => {
     signal.throwIfAborted();
     calls.push({ model, signal });
     return new Response(providerStream(behaviour[model] ?? 'answers', signal), {
-      status: 200,
+      status: behaviour[model] === 'slow-error' ? 500 : 200,
       headers: { 'content-type': 'text/event-stream' },
     });
   }) as typeof fetch;
@@ -166,7 +166,7 @@ async function stream(path: Surface, leaveAt?: string): Promise<void> {
           'content-length': Buffer.byteLength(payload),
         },
       },
-      (res) => res.resume().on('end', resolve),
+      (res) => res.resume().on('end', resolve).on('close', resolve),
     );
     req.on('error', () => (leaveAt ? resolve() : reject(new Error('request failed'))));
     req.end(payload);
@@ -246,6 +246,19 @@ describe('caller leaves before the first token (e2e)', () => {
         attempts: [failed('first-model'), failed('second-model'), cancelled('third-model')],
       });
       expect(calls).toHaveLength(3);
+    });
+
+    it('keeps a provider error whose body was still loading', async () => {
+      await setFallbacks(['second-model']);
+      behaviour = { 'first-model': 'slow-error' };
+
+      await stream(path, 'first-model');
+
+      expect(await outcome()).toEqual({
+        request: 'cancelled',
+        attempts: [failed('first-model')],
+      });
+      expect(calls).toHaveLength(1);
     });
 
     it('still falls back from a broken stream while the caller waits', async () => {

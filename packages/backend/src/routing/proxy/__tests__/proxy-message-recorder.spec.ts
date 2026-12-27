@@ -188,6 +188,7 @@ describe('ProxyMessageRecorder', () => {
         expect.objectContaining({
           status: 'failed',
           error_code: 'M102',
+          error_origin: 'config',
           error_http_status: 401,
           superseded: true,
         }),

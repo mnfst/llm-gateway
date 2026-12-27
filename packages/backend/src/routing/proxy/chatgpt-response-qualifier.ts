@@ -374,8 +374,10 @@ export async function qualifyChatGptResponse(
       if (qualified) return qualified;
     }
   } catch (error) {
+    // Read before the cleanup: a caller who leaves during it did not cause this.
+    const callerLeft = options.signal?.aborted;
     await discard(reader);
-    if (options.signal?.aborted) throw error;
+    if (callerLeft) throw error;
     return errorResponse(
       response,
       502,
