@@ -134,14 +134,6 @@ export class ThinkingBlockCache {
     return entry.blocks;
   }
 
-  /** Clear all cached thinking blocks for a session. */
-  clearSession(sessionKey: string): void {
-    const prefix = `${sessionKey}:`;
-    for (const key of this.cache.keys()) {
-      if (key.startsWith(prefix)) this.cache.delete(key);
-    }
-  }
-
   /** Lazily evict expired entries to avoid unbounded growth. */
   private maybeCleanup(): void {
     const now = Date.now();

@@ -493,7 +493,7 @@ describe('ProxyMessageRecorder request parents', () => {
           fallbackIndex: 0,
         },
       ],
-      { requestId: 'request-3', markHandled: true, lastAsError: true },
+      { requestId: 'request-3', lastAsError: true },
     );
     await recorder.recordPrimaryFailure(
       ctx,

@@ -118,9 +118,6 @@ export class AnthropicOauthService {
 
     const pending = await this.pendingFlows.consume(PROVIDER, state, agentId, tenantId);
     if (!pending) throw new Error('Invalid or expired OAuth state');
-    if (pending.expiresAt < Date.now()) {
-      throw new Error('OAuth state expired');
-    }
 
     const tokenRequest = {
       grant_type: 'authorization_code',
@@ -128,7 +125,7 @@ export class AnthropicOauthService {
       state,
       client_id: ANTHROPIC_OAUTH.CLIENT_ID,
       redirect_uri: ANTHROPIC_OAUTH.REDIRECT_URI,
-      code_verifier: pending.verifier || state,
+      code_verifier: pending.verifier,
     };
     const response = await fetch(ANTHROPIC_OAUTH.TOKEN_URL, {
       method: 'POST',
@@ -238,14 +235,6 @@ export class AnthropicOauthService {
       this.logger.error(`Failed to refresh Anthropic token for agent=${agentId}: ${err}`);
       return null;
     }
-  }
-
-  getPendingCount(): Promise<number> {
-    return this.pendingFlows.count(PROVIDER);
-  }
-
-  async clearPendingState(state: string): Promise<void> {
-    await this.pendingFlows.clear(PROVIDER, state);
   }
 
   /**

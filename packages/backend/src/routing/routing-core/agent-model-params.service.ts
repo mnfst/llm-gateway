@@ -104,7 +104,6 @@ export class AgentModelParamsService {
         ['params', 'updated_at'],
         ['agent_id', 'scope_key', 'provider', 'model_name', 'auth_type'],
       )
-      .setParameter('updated_at', new Date().toISOString())
       .execute();
     this.cache.invalidateModelParams(agentId);
     // The QueryBuilder's INSERT … ON CONFLICT path doesn't return the row

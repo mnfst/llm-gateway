@@ -4825,25 +4825,6 @@ describe('ProviderClient', () => {
     });
   });
 
-  describe('convertAnthropicStreamChunk', () => {
-    it('delegates to transformAnthropicStreamChunk', () => {
-      const chunk =
-        'event: content_block_delta\n{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}';
-      const result = client.convertAnthropicStreamChunk(chunk, 'claude-sonnet-4-20250514');
-
-      expect(result).toContain('data: ');
-      expect(result).toContain('"chat.completion.chunk"');
-    });
-
-    it('returns null for ping chunk', () => {
-      const result = client.convertAnthropicStreamChunk(
-        'event: ping\n{"type":"ping"}',
-        'claude-sonnet-4-20250514',
-      );
-      expect(result).toBeNull();
-    });
-  });
-
   describe('createAnthropicStreamTransformer', () => {
     it('creates a stateful transformer that processes Anthropic stream events', () => {
       const transformer = client.createAnthropicStreamTransformer('claude-sonnet-4-20250514');

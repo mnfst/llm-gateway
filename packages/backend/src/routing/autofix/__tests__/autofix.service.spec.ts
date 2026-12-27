@@ -74,7 +74,6 @@ function makeParams(overrides: Partial<MaybeHealParams>): MaybeHealParams {
     authType: 'subscription',
     apiMode: 'chat_completions',
     requestBody: { model: 'gpt', max_tokens: 100 },
-    url: 'https://api.example.com/v1/chat/completions',
     reforward: jest.fn(),
     ...overrides,
   } as MaybeHealParams;
@@ -593,7 +592,6 @@ describe('AutofixService', () => {
           requestBody,
           provider: 'openai',
           apiMode: 'chat_completions',
-          url: 'u',
         }),
       );
 
@@ -602,7 +600,6 @@ describe('AutofixService', () => {
       expect(arg.provider).toBe('openai');
       expect(arg.authType).toBe('subscription');
       expect(arg.api).toBe('chat_completions');
-      expect(arg.url).toBe('u');
       expect(arg.request).toEqual(requestBody);
       expect(typeof arg.traceId).toBe('string');
       expect(arg.tenantId).toBe('tenant-1');

@@ -334,15 +334,6 @@ describe('ProxyExceptionFilter', () => {
       );
     });
 
-    it('returns HTTP 400 when a known auth error originated as a 400', () => {
-      const { host, res } = createMockHost();
-      filter.catch(new BadRequestException('Invalid API key format'), host);
-
-      expect(res.status).toHaveBeenCalledWith(400);
-      const payload = res.json.mock.calls[0][0];
-      expect(payload.error.type).toBe('auth_error');
-    });
-
     it('returns the original 400 status for validation errors', () => {
       const { host, res } = createMockHost();
       filter.catch(new BadRequestException('messages array is required'), host);

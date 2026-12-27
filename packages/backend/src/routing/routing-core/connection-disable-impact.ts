@@ -61,8 +61,7 @@ function canServeUnlabeledRoute(connection: TenantProvider, route: ModelRoute): 
 function labeledRouteMatches(route: ModelRoute, target: TenantProvider): boolean {
   if (route.provider.toLowerCase() !== target.provider.toLowerCase()) return false;
   if (route.authType && route.authType !== target.auth_type) return false;
-  const label = target.label?.toLowerCase();
-  return !label || route.keyLabel!.toLowerCase() === label;
+  return route.keyLabel!.toLowerCase() === target.label.toLowerCase();
 }
 
 /**

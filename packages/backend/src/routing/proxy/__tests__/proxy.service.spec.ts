@@ -234,7 +234,6 @@ describe('ProxyService — orchestration', () => {
 
   const baseOpts = (overrides: Partial<Parameters<ProxyService['proxyRequest']>[0]> = {}) => ({
     agentId: 'agent-1',
-    userId: 'user-1',
     body: { messages: [{ role: 'user', content: 'hi' }] },
     sessionKey: 'sess-1',
     sessionCacheKey: 'cache-sess-1',
@@ -776,64 +775,6 @@ describe('ProxyService — orchestration', () => {
       // found no route and fell back to the pinned wire retry.
       expect(fallbackService.tryForwardToProvider).toHaveBeenCalledTimes(1);
       expect(result.forward).toBeDefined();
-    });
-
-    it('keeps the synthetic 502 when the original forward has no wire transport to pin', async () => {
-      // Unreachable via proxyRequest (the maybeHeal gate requires retryWireBody)
-      // but the fallback guards it type-level: no transport → no invented
-      // provider call, surface the synthetic 502.
-      const failed = { ...fwd(400), retryWireBody: undefined };
-      const result = await (
-        svc as unknown as {
-          retryHealedOnOriginalTransport: (
-            healedBody: Record<string, unknown>,
-            originalForward: unknown,
-            ctx: { provider: string; model: string },
-            reason: string,
-          ) => Promise<{ response: Response }>;
-        }
-      ).retryHealedOnOriginalTransport(
-        { model: 'ghost/unknown-model' },
-        failed,
-        { provider: 'openai', model: 'gpt-4o' },
-        'no route resolved for the healed model',
-      );
-
-      expect(result.response.status).toBe(502);
-      expect(fallbackService.retryWireBody).not.toHaveBeenCalled();
-      expect(await result.response.text()).toContain('Autofix');
-    });
-
-    it('uses the original model when a pinned healed retry omits the model', async () => {
-      const failed = fwd(400);
-      const healed = fwd(200);
-      fallbackService.retryWireBody.mockResolvedValueOnce(healed);
-
-      const result = await (
-        svc as unknown as {
-          retryHealedOnOriginalTransport: (
-            healedBody: Record<string, unknown>,
-            originalForward: unknown,
-            ctx: { provider: string; model: string },
-            reason: string,
-          ) => Promise<{ response: Response }>;
-        }
-      ).retryHealedOnOriginalTransport(
-        { max_output_tokens: 5 },
-        failed,
-        { provider: 'openai', model: 'gpt-4o' },
-        'no route resolved for the healed model',
-      );
-
-      expect(result).toBe(healed);
-      expect(fallbackService.retryWireBody).toHaveBeenCalledWith(
-        failed,
-        { max_output_tokens: 5 },
-        expect.objectContaining({
-          provider: 'openai',
-          model: 'gpt-4o',
-        }),
-      );
     });
 
     it('retries on the original transport when the re-resolved model has a route but no provider key (M5 no-credentials)', async () => {

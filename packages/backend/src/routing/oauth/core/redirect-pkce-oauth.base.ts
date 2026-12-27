@@ -344,11 +344,6 @@ export abstract class RedirectPkceOauthBaseService {
     return this.pending.size();
   }
 
-  /** Remove a pending OAuth state. */
-  clearPendingState(state: string): void {
-    this.pending.delete(state);
-  }
-
   /** Path on the loopback callback server (relative). Subclasses can override. */
   protected get callbackPath(): string {
     return this.oauthConfig.callbackPath ?? '/auth/callback';

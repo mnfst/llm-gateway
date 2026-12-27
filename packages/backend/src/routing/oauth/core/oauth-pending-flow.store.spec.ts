@@ -46,14 +46,17 @@ describe('OAuthPendingFlowStore', () => {
   it('consumes a pending flow scoped to the provider, state, agent, and tenant', async () => {
     const { store, query } = buildStore();
     query.mockResolvedValue([
-      {
-        provider: 'anthropic',
-        state: 's1',
-        code_verifier: 'v1',
-        agent_id: 'agent-1',
-        tenant_id: 'tenant-1',
-        expires_at: new Date('2026-05-01T12:10:00Z'),
-      },
+      [
+        {
+          provider: 'anthropic',
+          state: 's1',
+          code_verifier: 'v1',
+          agent_id: 'agent-1',
+          tenant_id: 'tenant-1',
+          expires_at: new Date('2026-05-01T12:10:00Z'),
+        },
+      ],
+      1,
     ]);
 
     await expect(store.consume('anthropic', 's1', 'agent-1', 'tenant-1')).resolves.toEqual({
@@ -73,32 +76,9 @@ describe('OAuthPendingFlowStore', () => {
     expect(query.mock.calls[0][0]).toContain('AND "expires_at" > NOW()');
   });
 
-  it('unwraps Postgres DELETE RETURNING tuples when consuming a pending flow', async () => {
-    const { store, query } = buildStore();
-    query.mockResolvedValue([
-      [
-        {
-          provider: 'anthropic',
-          state: 's1',
-          code_verifier: 'v1',
-          agent_id: 'agent-1',
-          tenant_id: 'tenant-1',
-          expires_at: new Date('2026-05-01T12:10:00Z'),
-        },
-      ],
-      1,
-    ]);
-
-    await expect(store.consume('anthropic', 's1', 'agent-1', 'tenant-1')).resolves.toMatchObject({
-      agentId: 'agent-1',
-      tenantId: 'tenant-1',
-      verifier: 'v1',
-    });
-  });
-
   it('returns null when no pending flow matches', async () => {
     const { store, query } = buildStore();
-    query.mockResolvedValue([]);
+    query.mockResolvedValue([[], 0]);
 
     await expect(store.consume('anthropic', 'missing', 'agent-1', 'tenant-1')).resolves.toBeNull();
   });
@@ -128,31 +108,6 @@ describe('OAuthPendingFlowStore', () => {
     });
     expect(query.mock.calls[1][0]).toContain('AND "tenant_id" = $3');
     expect(query.mock.calls[1][1]).toEqual(['anthropic', 'agent-1', 'tenant-1']);
-  });
-
-  it('clears a flow by provider and state', async () => {
-    const { store, query } = buildStore();
-    query.mockResolvedValue([]);
-
-    await store.clear('anthropic', 's1');
-
-    expect(query).toHaveBeenCalledWith(expect.stringContaining('AND "state" = $2'), [
-      'anthropic',
-      's1',
-    ]);
-  });
-
-  it('counts active flows after provider-scoped cleanup', async () => {
-    const { store, query } = buildStore();
-    query.mockResolvedValueOnce([]);
-    query.mockResolvedValueOnce([{ count: '2' }]);
-
-    await expect(store.count('anthropic')).resolves.toBe(2);
-
-    expect(query.mock.calls[0][0]).toContain('"expires_at" <= NOW()');
-    expect(query.mock.calls[0][1]).toEqual(['anthropic']);
-    expect(query.mock.calls[1][0]).toContain('SELECT COUNT(*)::int AS "count"');
-    expect(query.mock.calls[1][1]).toEqual(['anthropic']);
   });
 
   it('cleans expired flows across providers when no provider is supplied', async () => {

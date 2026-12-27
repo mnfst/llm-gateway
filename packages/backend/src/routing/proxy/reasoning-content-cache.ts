@@ -58,12 +58,7 @@ export class ReasoningContentCache {
   private cacheBytes = 0;
   private lastCleanup = Date.now();
   private readonly pendingPersists = new Map<string, PendingPersistence>();
-  private readonly activePersists = new Map<
-    string,
-    { sessionKey: string; completion: Promise<void> }
-  >();
-  private readonly clearingSessions = new Set<string>();
-  private readonly activeReads = new Map<string, Set<{ invalidated: boolean }>>();
+  private readonly activePersists = new Set<string>();
   private warnedPersistenceQueueFull = false;
 
   constructor(
@@ -116,13 +111,7 @@ export class ReasoningContentCache {
         missing.push(id);
       }
     }
-
-    if (missing.length === 0 || !this.repo || this.clearingSessions.has(sessionKey)) return result;
-
-    const read = { invalidated: false };
-    const reads = this.activeReads.get(sessionKey) ?? new Set();
-    this.activeReads.set(sessionKey, reads);
-    reads.add(read);
+    if (missing.length === 0 || !this.repo) return result;
 
     let rows: ReasoningContentCacheEntry[] = [];
     try {
@@ -134,12 +123,8 @@ export class ReasoningContentCache {
       });
     } catch (err) {
       this.logger.warn(`Failed to read shared reasoning_content cache: ${String(err)}`);
-    } finally {
-      reads.delete(read);
-      if (reads.size === 0) this.activeReads.delete(sessionKey);
     }
 
-    if (read.invalidated) return new Map();
     const now = Date.now();
     const expired: string[] = [];
     for (const row of rows) {
@@ -205,33 +190,6 @@ export class ReasoningContentCache {
     });
 
     return changed ? { ...body, messages: nextMessages } : body;
-  }
-
-  /** Clear all cached reasoning_content for a session. */
-  clearSession(sessionKey: string): void {
-    for (const read of this.activeReads.get(sessionKey) ?? []) read.invalidated = true;
-    const prefix = `${sessionKey}:`;
-    for (const key of this.cache.keys()) {
-      if (key.startsWith(prefix)) this.deleteLocal(key);
-    }
-    for (const [key, pending] of this.pendingPersists) {
-      if (pending.sessionKey === sessionKey) this.pendingPersists.delete(key);
-    }
-    if (!this.repo || this.clearingSessions.has(sessionKey)) return;
-    // Flush in-flight writes before deletion and defer new writes until it finishes.
-    this.clearingSessions.add(sessionKey);
-    const active = [...this.activePersists.values()]
-      .filter((write) => write.sessionKey === sessionKey)
-      .map((write) => write.completion);
-    void Promise.all(active)
-      .then(() => this.writeShared((repo) => repo.delete({ session_key: sessionKey })))
-      .catch((err) => {
-        this.logger.warn(`Failed to clear shared reasoning_content cache: ${String(err)}`);
-      })
-      .finally(() => {
-        this.clearingSessions.delete(sessionKey);
-        this.drainPersistQueue();
-      });
   }
 
   private storeLocal(
@@ -300,13 +258,12 @@ export class ReasoningContentCache {
   private drainPersistQueue(): void {
     for (const [queueKey, entry] of this.pendingPersists) {
       if (this.activePersists.size >= MAX_PERSIST_CONCURRENCY) break;
-      if (this.activePersists.has(queueKey) || this.clearingSessions.has(entry.sessionKey))
-        continue;
+
+      if (this.activePersists.has(queueKey)) continue;
 
       this.pendingPersists.delete(queueKey);
-      const completion = this.persist(entry);
-      this.activePersists.set(queueKey, { sessionKey: entry.sessionKey, completion });
-      void completion.finally(() => {
+      this.activePersists.add(queueKey);
+      void this.persist(entry).finally(() => {
         this.activePersists.delete(queueKey);
         if (this.pendingPersists.size < MAX_PENDING_PERSIST_WRITES) {
           this.warnedPersistenceQueueFull = false;
@@ -348,9 +305,8 @@ export class ReasoningContentCache {
   }
 
   private async deleteExpired(sessionKey: string, firstToolCallIds: string[]): Promise<void> {
-    if (!this.repo || firstToolCallIds.length === 0) return;
     try {
-      await this.repo.delete({
+      await this.repo?.delete({
         session_key: sessionKey,
         first_tool_call_id: In(firstToolCallIds),
       });
@@ -360,10 +316,9 @@ export class ReasoningContentCache {
   }
 
   private async cleanupSharedExpired(now: number): Promise<void> {
-    if (!this.repo) return;
     try {
       await this.repo
-        .createQueryBuilder()
+        ?.createQueryBuilder()
         .delete()
         .where('expires_at < :now', { now: new Date(now).toISOString() })
         .execute();

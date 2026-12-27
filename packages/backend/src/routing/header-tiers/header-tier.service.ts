@@ -167,9 +167,6 @@ export class HeaderTierService {
   }
 
   async reorder(agentId: string, ids: string[]): Promise<void> {
-    if (!Array.isArray(ids)) {
-      throw new BadRequestException('reorder: ids must be an array');
-    }
     const rows = await this.repo.find({ where: { agent_id: agentId } });
     // Bound the loop by the DB-backed tier count, not the user-supplied array
     // length, so a pathological payload can't turn this into an O(user-input)

@@ -29,14 +29,13 @@ describe('AgentModelParamsService', () => {
   beforeEach(async () => {
     // QueryBuilder mock for the atomic INSERT … ON CONFLICT path. The
     // service builds a fluent chain (.insert().into().values().orUpdate()
-    // .setParameter().execute()), so every link returns the same object.
+    // .execute()), so every link returns the same object.
     qbExecute = jest.fn().mockResolvedValue(undefined);
     const qbChain: Record<string, jest.Mock> = {};
     qbChain.insert = jest.fn(() => qbChain);
     qbChain.into = jest.fn(() => qbChain);
     qbChain.values = jest.fn(() => qbChain);
     qbChain.orUpdate = jest.fn(() => qbChain);
-    qbChain.setParameter = jest.fn(() => qbChain);
     qbChain.execute = qbExecute;
 
     repo = {

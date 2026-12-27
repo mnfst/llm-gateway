@@ -401,14 +401,4 @@ describe('GeminiOauthService', () => {
       await expect(svc.revokeToken('x')).resolves.toBeUndefined();
     });
   });
-
-  describe('clearPendingState', () => {
-    it('removes a known pending state', async () => {
-      const url = await svc.generateAuthorizationUrl('a', 'u');
-      const state = new URL(url).searchParams.get('state')!;
-      expect(svc.getPendingCount()).toBe(1);
-      svc.clearPendingState(state);
-      expect(svc.getPendingCount()).toBe(0);
-    });
-  });
 });

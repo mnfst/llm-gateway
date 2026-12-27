@@ -161,11 +161,7 @@ export class ManagedFreeProviderService {
     tenantId: string,
     userEmail: string | null | undefined,
   ): Promise<string> {
-    const masterKey = getManagedFreeLiteLlmMasterKey();
-    if (!masterKey) {
-      throw new BadRequestException('LiteLLM master key is not configured');
-    }
-
+    const masterKey = getManagedFreeLiteLlmMasterKey()!;
     const body = {
       models: [...config.litellmModels],
       max_budget: getManagedFreeLiteLlmMaxBudgetUsd(config),

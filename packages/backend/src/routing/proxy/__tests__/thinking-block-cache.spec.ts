@@ -133,22 +133,6 @@ describe('ThinkingBlockCache', () => {
     expect(cache.retrieve('session-1', 'toolu_1')).toBeNull();
   });
 
-  it('clearSession removes all entries for a given session', () => {
-    cache.store('session-A', 'toolu_1', [{ type: 'thinking', thinking: 'a', signature: 's1' }]);
-    cache.store('session-A', 'toolu_2', [{ type: 'thinking', thinking: 'b', signature: 's2' }]);
-    cache.store('session-B', 'toolu_1', [{ type: 'thinking', thinking: 'c', signature: 's3' }]);
-
-    cache.clearSession('session-A');
-
-    expect(cache.retrieve('session-A', 'toolu_1')).toBeNull();
-    expect(cache.retrieve('session-A', 'toolu_2')).toBeNull();
-    expect(cache.retrieve('session-B', 'toolu_1')).not.toBeNull();
-  });
-
-  it('clearSession does not throw for a non-existent session', () => {
-    expect(() => cache.clearSession('unknown')).not.toThrow();
-  });
-
   it('stores entries for multiple sessions independently', () => {
     const b1: ThinkingBlock[] = [{ type: 'thinking', thinking: 'a', signature: 'x' }];
     const b2: ThinkingBlock[] = [{ type: 'thinking', thinking: 'b', signature: 'y' }];

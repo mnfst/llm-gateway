@@ -63,7 +63,6 @@ const SUBSCRIPTION_LOCK_TIMEOUT = '5s';
 const SUBSCRIPTION_REFRESH_IDLE_TIMEOUT = '20s';
 
 interface ProviderRouteReference {
-  agentId: string;
   agentName: string;
   surface: 'tier' | 'specificity' | 'header';
   name: string;
@@ -281,35 +280,6 @@ export class ProviderService {
     const enabledRepo = this.agentEnabledProviderRepo(manager);
     if (!enabledRepo || userProviderIds.length === 0) return;
     await enabledRepo.delete({ tenant_provider_id: In(userProviderIds) });
-  }
-
-  /**
-   * Read the freshest persisted subscription credential straight from the DB,
-   * decrypted, bypassing the routing cache. Prefer
-   * {@link withSubscriptionCredentialLock} for OAuth refresh — that path
-   * holds a row lock so multi-replica refreshes cannot collide.
-   */
-  async getFreshSubscriptionCredential(
-    tenantId: string,
-    provider: string,
-    label?: string,
-  ): Promise<string | null> {
-    // Match the label case-insensitively, consistent with the rest of the
-    // label handling and the unique index on (tenant_id, provider, auth_type,
-    // LOWER(label)). A pinned route may carry a different casing than the
-    // stored row; a case-sensitive lookup would miss it and refresh from the
-    // stale caller blob instead of the freshest DB row.
-    const wantedLabel = (label ?? DEFAULT_LABEL).toLowerCase();
-    const rows = await this.providerRepo.find({
-      where: { tenant_id: tenantId, provider, auth_type: 'subscription' },
-    });
-    const row = rows.find((r) => r.label.toLowerCase() === wantedLabel);
-    if (!row?.api_key_encrypted) return null;
-    try {
-      return decryptWithAny(row.api_key_encrypted, getDecryptionSecrets()).plaintext;
-    } catch {
-      return null;
-    }
   }
 
   /**
@@ -1011,7 +981,6 @@ export class ProviderService {
     const tiers = await this.tierRepo.find({ where: { agent_id: In(agentIds) } });
     for (const tier of tiers) {
       const match = this.findProviderRouteReferenceInRoutes(
-        tier.agent_id,
         agentName(tier.agent_id),
         'tier',
         tier.tier,
@@ -1026,9 +995,7 @@ export class ProviderService {
       where: { agent_id: In(agentIds), is_active: true },
     });
     for (const row of specificityRows) {
-      if (row.is_active === false) continue;
       const match = this.findProviderRouteReferenceInRoutes(
-        row.agent_id,
         agentName(row.agent_id),
         'specificity',
         row.category,
@@ -1043,9 +1010,7 @@ export class ProviderService {
       where: { agent_id: In(agentIds), enabled: true },
     });
     for (const tier of headerTiers) {
-      if (tier.enabled === false) continue;
       const match = this.findProviderRouteReferenceInRoutes(
-        tier.agent_id,
         agentName(tier.agent_id),
         'header',
         tier.name,
@@ -1074,7 +1039,6 @@ export class ProviderService {
   }
 
   private findProviderRouteReferenceInRoutes(
-    agentId: string,
     agentName: string,
     surface: ProviderRouteReference['surface'],
     name: string,
@@ -1085,7 +1049,6 @@ export class ProviderService {
     if (providerRows.length === 0) return null;
     if (this.routeBelongsToProviderRows(overrideRoute, providerRows)) {
       return {
-        agentId,
         agentName,
         surface,
         name,
@@ -1097,7 +1060,6 @@ export class ProviderService {
     for (const [i, fallback] of (fallbackRoutes ?? []).entries()) {
       if (!this.routeBelongsToProviderRows(fallback, providerRows)) continue;
       return {
-        agentId,
         agentName,
         surface,
         name,
@@ -1237,33 +1199,6 @@ export class ProviderService {
     }
     await this.providerRepo.save(unsupported);
 
-    const unsupportedIds = new Set(unsupported.map((record) => record.id));
-    const remainingActive = activeProviders.filter((record) => !unsupportedIds.has(record.id));
-    const usableProviders = remainingActive.filter(isManifestUsableProvider);
-
-    const removedProviders = Array.from(
-      new Set(
-        unsupported
-          .map((record) => record.provider)
-          .filter(
-            (provider) =>
-              !usableProviders.some(
-                (record) => record.provider.toLowerCase() === provider.toLowerCase(),
-              ),
-          ),
-      ),
-    );
-
-    if (removedProviders.length > 0) {
-      // TODO: tier cleanup for removed subscription providers is per-agent.
-      // With tenant-level providers, we need to clean up tiers across ALL agents
-      // that reference these providers. For now, the provider is deactivated
-      // and tier references will be cleaned up lazily on the next routing
-      // resolution attempt.
-      this.logger.debug(
-        `Deactivated unsupported subscription providers for tenant=${tenantId}: ${removedProviders.join(', ')}`,
-      );
-    }
     this.routingCache.invalidateTenant(tenantId);
   }
 

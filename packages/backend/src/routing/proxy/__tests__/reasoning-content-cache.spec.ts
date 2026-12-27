@@ -82,18 +82,6 @@ describe('ReasoningContentCache', () => {
     Date.now = realNow;
   });
 
-  it('clearSession removes all entries for a given session', () => {
-    cache.store('session-A', 'call_1', 'a');
-    cache.store('session-A', 'call_2', 'b');
-    cache.store('session-B', 'call_1', 'c');
-
-    cache.clearSession('session-A');
-
-    expect(cache.retrieve('session-A', 'call_1')).toBeNull();
-    expect(cache.retrieve('session-A', 'call_2')).toBeNull();
-    expect(cache.retrieve('session-B', 'call_1')).toBe('c');
-  });
-
   it('stores entries for multiple sessions independently', () => {
     cache.store('s1', 'call_1', 'a');
     cache.store('s2', 'call_1', 'b');
@@ -200,52 +188,11 @@ describe('ReasoningContentCache', () => {
     };
     expect(repo.upsert).toHaveBeenCalledTimes(MAX_PERSIST_CONCURRENCY);
     expect(state.pendingPersists.size).toBe(MAX_PENDING_PERSIST_WRITES);
-    sharedCache.clearSession('other-session');
-    expect(state.pendingPersists.size).toBe(MAX_PENDING_PERSIST_WRITES);
 
     finishWrite();
     await flushMicrotasks();
     expect(repo.upsert).toHaveBeenCalledTimes(MAX_PERSIST_CONCURRENCY + 1);
     expect(state.pendingPersists.size).toBe(MAX_PENDING_PERSIST_WRITES - 1);
-  });
-
-  it('discards pre-clear local and shared values even after deletion finishes', async () => {
-    const repo = makeRepo();
-    const settleReads: Array<(content: string) => void> = [];
-    repo.find.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          settleReads.push((content) =>
-            resolve([
-              {
-                session_key: 'session-1',
-                first_tool_call_id: 'shared',
-                content,
-                expires_at: new Date(Date.now() + 60_000).toISOString(),
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-              },
-            ]),
-          );
-        }),
-    );
-    const sharedCache = new ReasoningContentCache(repo);
-
-    sharedCache.store('session-1', 'local', 'old local value');
-    const beforeClear = sharedCache.retrieveMany('session-1', ['local', 'shared']);
-    sharedCache.clearSession('session-1');
-    await flushMicrotasks();
-    await flushMicrotasks();
-    expect(repo.delete).toHaveBeenCalledWith({ session_key: 'session-1' });
-
-    const afterClear = sharedCache.retrieveMany('session-1', ['shared']);
-    expect(repo.find).toHaveBeenCalledTimes(2);
-    settleReads[0]('stale shared value');
-    expect(await beforeClear).toEqual(new Map());
-
-    settleReads[1]('fresh shared value');
-    expect(await afterClear).toEqual(new Map([['shared', 'fresh shared value']]));
-    expect(sharedCache.retrieve('session-1', 'local')).toBeNull();
   });
 
   it('keeps local hits when a shared lookup fails without a session clear', async () => {
@@ -339,63 +286,6 @@ describe('ReasoningContentCache', () => {
 
     expect(repo.upsert).toHaveBeenCalledTimes(2);
     expect(repo.upsert).toHaveBeenLastCalledWith(expect.objectContaining({ content: 'latest' }), [
-      'session_key',
-      'first_tool_call_id',
-    ]);
-  });
-
-  it('finishes active writes before clearing shared rows and then persists new values', async () => {
-    const repo = makeRepo();
-    let finishWrite!: () => void;
-    repo.upsert.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finishWrite = () => resolve({} as never);
-        }),
-    );
-    const sharedCache = new ReasoningContentCache(repo);
-    sharedCache.store('session-1', 'call_1', 'before clear');
-    sharedCache.store('session-1', 'call_1', 'queued before clear');
-    await flushMicrotasks();
-
-    sharedCache.clearSession('session-1');
-    sharedCache.store('session-1', 'call_1', 'after clear');
-    await sharedCache.retrieveMany('session-1', ['uncached']);
-    await flushMicrotasks();
-
-    expect(repo.delete).not.toHaveBeenCalled();
-    expect(repo.upsert).toHaveBeenCalledTimes(1);
-    expect(repo.find).not.toHaveBeenCalled();
-
-    finishWrite();
-    await flushMicrotasks();
-    await flushMicrotasks();
-    expect(repo.delete).toHaveBeenCalledWith({ session_key: 'session-1' });
-    expect(repo.upsert).toHaveBeenCalledTimes(2);
-    expect(repo.upsert).toHaveBeenLastCalledWith(
-      expect.objectContaining({ content: 'after clear' }),
-      ['session_key', 'first_tool_call_id'],
-    );
-    expect(repo.delete.mock.invocationCallOrder[0]).toBeLessThan(
-      repo.upsert.mock.invocationCallOrder[1],
-    );
-  });
-
-  it('drops queued writes on a repeated clear and resumes after a failed shared delete', async () => {
-    const repo = makeRepo();
-    repo.delete.mockRejectedValueOnce(new Error('delete failed'));
-    const sharedCache = new ReasoningContentCache(repo);
-
-    sharedCache.clearSession('session-1');
-    sharedCache.store('session-1', 'call_1', 'discard me');
-    sharedCache.clearSession('session-1');
-    sharedCache.store('session-1', 'call_1', 'keep me');
-    await flushMicrotasks();
-    await flushMicrotasks();
-
-    expect(repo.delete).toHaveBeenCalledTimes(1);
-    expect(repo.upsert).toHaveBeenCalledTimes(1);
-    expect(repo.upsert).toHaveBeenCalledWith(expect.objectContaining({ content: 'keep me' }), [
       'session_key',
       'first_tool_call_id',
     ]);

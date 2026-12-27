@@ -343,12 +343,6 @@ describe('HeaderTierService', () => {
   });
 
   describe('reorder', () => {
-    it('rejects non-array input', async () => {
-      await expect(svc.reorder('agent-1', 'not-array' as unknown as string[])).rejects.toThrow(
-        /array/,
-      );
-    });
-
     it('rejects when length mismatches the existing tier count', async () => {
       repo.find.mockResolvedValue([{ id: 'a' }, { id: 'b' }] as HeaderTier[]);
       await expect(svc.reorder('agent-1', ['a'])).rejects.toThrow(/include every existing tier/);

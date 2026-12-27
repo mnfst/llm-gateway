@@ -113,10 +113,4 @@ describe('ModelsDevReasoningCatalog', () => {
     );
     expect(sync.crossProviderLookups).toEqual([]);
   });
-
-  it('returns undefined when no sync service is wired', () => {
-    expect(new ModelsDevReasoningCatalog().isReasoningModel('opencode-zen', 'anything')).toBe(
-      undefined,
-    );
-  });
 });

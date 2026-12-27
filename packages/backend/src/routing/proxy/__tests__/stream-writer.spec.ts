@@ -2,14 +2,12 @@ import {
   initSseHeaders,
   pipePassthrough,
   pipeStream,
-  UpstreamStreamError,
-  StreamFailure,
-  StreamIdleTimeoutError,
   DEFAULT_STREAM_IDLE_TIMEOUT_MS,
   parseStreamIdleTimeoutMs,
   extractUsageFromSse,
   parseUsageObject,
 } from '../stream-writer';
+import { StreamFailure, StreamIdleTimeoutError, UpstreamStreamError } from '../stream-protocol';
 import { createSsePayloadParser } from '../sse-parser';
 
 function mockResponse(): {

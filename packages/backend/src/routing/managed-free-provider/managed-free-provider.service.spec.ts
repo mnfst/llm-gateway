@@ -1,8 +1,4 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import {
-  getManagedFreeProviderConfig,
-  ManagedFreeProviderConfig,
-} from '../../common/constants/managed-free-providers';
 import { ManagedFreeProviderService } from './managed-free-provider.service';
 
 describe('ManagedFreeProviderService', () => {
@@ -183,21 +179,6 @@ describe('ManagedFreeProviderService', () => {
       source: 'none',
       auto_available: false,
     });
-  });
-
-  it('rejects direct key generation when the master key is missing', async () => {
-    delete process.env['CREDITS_MASTER_KEY'];
-    const privateService = service as unknown as {
-      mintVirtualKey(
-        config: ManagedFreeProviderConfig,
-        tenantId: string,
-        userEmail: string | null,
-      ): Promise<string>;
-    };
-
-    await expect(
-      privateService.mintVirtualKey(getManagedFreeProviderConfig('gemini-free')!, 't1', 'a@x.com'),
-    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('rejects a concurrent second connection', async () => {

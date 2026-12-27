@@ -75,12 +75,7 @@ function providerError(event: ParsedEvent, protocol: ProviderWireFormat): Stream
   const error = nestedRecord(event.data?.error);
   const response = nestedRecord(event.data?.response);
   const responseError = nestedRecord(response?.error);
-  const messageCandidates = [
-    error?.message,
-    responseError?.message,
-    event.data?.message,
-    response?.status_details,
-  ];
+  const messageCandidates = [error?.message, responseError?.message, event.data?.message];
   const message = messageCandidates.find(
     (candidate): candidate is string =>
       typeof candidate === 'string' && candidate.trim().length > 0,

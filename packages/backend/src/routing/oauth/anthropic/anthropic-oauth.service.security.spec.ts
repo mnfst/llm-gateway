@@ -86,15 +86,6 @@ function createPendingStore() {
       }
       return null;
     }),
-    clear: jest.fn(async (provider: string, state: string) => {
-      flows.delete(key(provider, state));
-    }),
-    count: jest.fn(async (provider: string) => {
-      cleanup();
-      let t = 0;
-      for (const f of flows.values()) if (f.provider === provider) t += 1;
-      return t;
-    }),
   } as unknown as OAuthPendingFlowStore;
   return { svc, flows };
 }
@@ -172,7 +163,6 @@ describe('AnthropicOauthService - security & edge cases', () => {
 
       await svc.exchangeCode(`first-code#${state}`, undefined, 'agent-1', 'tenant-1');
       expect(providerService.upsertProvider).toHaveBeenCalledTimes(1);
-      await expect(svc.getPendingCount()).resolves.toBe(0);
 
       // Replaying the same state with a different code must fail — one-time token.
       await expect(
@@ -203,7 +193,7 @@ describe('AnthropicOauthService - security & edge cases', () => {
       ).rejects.toBeInstanceOf(SyntaxError);
 
       // State is consumed before JSON parsing — no rollback path today.
-      await expect(svc.getPendingCount()).resolves.toBe(0);
+      await expect(svc.findPendingForAgent('agent-1', 'tenant-1')).resolves.toBeNull();
       expect(providerService.upsertProvider).not.toHaveBeenCalled();
     });
 
