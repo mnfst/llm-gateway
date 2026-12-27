@@ -6,7 +6,11 @@ const mockBetterAuth = jest.fn().mockReturnValue({
 });
 
 jest.mock('better-auth', () => ({ betterAuth: mockBetterAuth }));
-jest.mock('pg', () => ({ Pool: jest.fn() }));
+jest.mock('pg', () => ({
+  Pool: jest.fn(function (this: { on: jest.Mock }) {
+    this.on = jest.fn();
+  }),
+}));
 jest.mock('better-auth/api', () => ({
   APIError: class APIError extends Error {
     constructor(
