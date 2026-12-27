@@ -149,6 +149,7 @@ If you already have PostgreSQL running, replace `user`, `pass`, and `host` with 
 ```bash
 docker run -d \
   -p 2099:2099 \
+  -e PORT=2099 \
   -e DATABASE_URL=postgresql://user:pass@host:5432/manifest \
   -e BETTER_AUTH_SECRET=$(openssl rand -hex 32) \
   -e BETTER_AUTH_URL=http://localhost:2099 \
@@ -166,6 +167,7 @@ $secret = -join ((48..57 + 97..122) | Get-Random -Count 64 | ForEach-Object { [c
 
 docker run -d `
   -p 2099:2099 `
+  -e PORT=2099 `
   -e DATABASE_URL=postgresql://user:pass@host:5432/manifest `
   -e BETTER_AUTH_SECRET=$secret `
   -e BETTER_AUTH_URL=http://localhost:2099 `
@@ -183,6 +185,7 @@ Generate a 64-character hex secret with any tool you trust, then:
 ```cmd
 docker run -d ^
   -p 2099:2099 ^
+  -e PORT=2099 ^
   -e DATABASE_URL=postgresql://user:pass@host:5432/manifest ^
   -e BETTER_AUTH_SECRET=<your-64-char-secret> ^
   -e BETTER_AUTH_URL=http://localhost:2099 ^
@@ -250,11 +253,13 @@ the backend's internal listener, and `BETTER_AUTH_URL` defaults to
 The install script does this for you with `--port 8080`.
 
 **`docker run` installs** have no `.env`, so pass the mapping and the URL
-explicitly. Here the container keeps listening on 2099 and Docker remaps it:
+explicitly. Here the container listens on 2099 and Docker remaps it. Keep
+`PORT=2099`: without it the image listens on 3001.
 
 ```bash
 docker run -d \
   -p 8080:2099 \
+  -e PORT=2099 \
   -e BETTER_AUTH_URL=http://localhost:8080 \
   ...
 ```
@@ -395,7 +400,7 @@ sets this automatically).
 | `BETTER_AUTH_SECRET` | Yes | -- | Session signing secret (min 32 chars) |
 | `MANIFEST_ENCRYPTION_KEY` | Recommended | falls back to `BETTER_AUTH_SECRET` | Separate 32+ char key encrypting stored provider keys and OAuth tokens. The install script generates one; set it before first boot, since introducing it later means re-encrypting what is already stored. |
 | `BETTER_AUTH_URL` | No | `http://localhost:${PORT}` | Public URL. Must match the URL in the browser |
-| `PORT` | No | `2099` | Dashboard port — sets both the published host port and the internal listener |
+| `PORT` | No | `2099` in the bundled compose file, `3001` in the image | Dashboard port. With Compose it sets both the published host port and the internal listener; with `docker run` only the internal listener, so it must match the container side of `-p` |
 | `OLLAMA_HOST` | No | `http://host.docker.internal:11434` | Ollama endpoint for the built-in tile. Override to point at a LAN-hosted Ollama. |
 | `MANIFEST_MODE` | No | auto (Docker → selfhosted) | `selfhosted` or `cloud`. `local` is a legacy alias. Self-hosted mode allows private/http URLs for custom providers. |
 | `MANIFEST_DISABLE_HSTS` | No | unset | Set `1` to silence the boot warning about serving over plain HTTP on a LAN |
