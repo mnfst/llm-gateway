@@ -268,7 +268,11 @@ describe('SpecificityService', () => {
       repo.findOne.mockResolvedValue(existing);
       await svc.clearOverride('agent-1', 'coding');
       expect(repo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ override_route: null, fallback_routes: null }),
+        expect.objectContaining({
+          override_route: null,
+          fallback_routes: null,
+          response_mode: 'stream',
+        }),
       );
     });
   });

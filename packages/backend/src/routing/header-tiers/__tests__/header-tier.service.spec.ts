@@ -494,7 +494,11 @@ describe('HeaderTierService', () => {
       repo.findOne.mockResolvedValue(row);
       await svc.clearOverride('agent-1', 'h1');
       expect(repo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ override_route: null, fallback_routes: null }),
+        expect.objectContaining({
+          override_route: null,
+          fallback_routes: null,
+          response_mode: 'stream',
+        }),
       );
     });
   });
