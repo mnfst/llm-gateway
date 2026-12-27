@@ -37,7 +37,8 @@ RUN npx turbo build --filter=manifest-backend --filter=manifest-frontend --filte
 # platform-specific binaries that vite/rollup/esbuild ship as
 # optionalDependencies; without it, npm hoists @esbuild/linux-x64 (a Go
 # binary) into node_modules even though `--omit=dev` strips its parent,
-# and CVE scanners then flag the embedded Go stdlib.
+# and CVE scanners then flag the embedded Go stdlib. `-w` leaves out what only
+# the dashboard needs: Vite already bundled it.
 FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS prod-deps
 WORKDIR /app
 RUN mkdir -p /app/request-recordings
@@ -46,7 +47,8 @@ COPY packages/shared/package.json packages/shared/
 COPY packages/frontend/package.json packages/frontend/
 COPY packages/backend/package.json packages/backend/
 RUN \
-    npm ci --omit=dev --omit=optional --ignore-scripts \
+    npm ci -w packages/backend -w packages/shared \
+           --omit=dev --omit=optional --ignore-scripts \
            --prefer-offline --no-audit --no-fund --loglevel=error && \
     mkdir -p packages/backend/node_modules && \
     rm -rf node_modules/typescript node_modules/@types \
