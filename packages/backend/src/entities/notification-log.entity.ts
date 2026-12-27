@@ -35,4 +35,11 @@ export class NotificationLog {
 
   @Column(timestampType(), { default: timestampDefault() })
   sent_at!: string;
+
+  /** When to send the alert email again after a failure; null when there is nothing to send. */
+  @Column('timestamptz', { nullable: true })
+  email_retry_at!: Date | null;
+
+  @Column('smallint', { default: 0 })
+  email_failures!: number;
 }
