@@ -159,7 +159,39 @@ jobs:
             case "$r" in success|skipped) ;; *) exit 1 ;; esac
           done
 
-  frontend:
+  frontend-tests:
+    name: Frontend tests (${{ matrix.shard }})
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build --workspace=packages/shared
+      - run: npm test --workspace=packages/frontend -- --coverage --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      # Codecov adds up the reports of the shards. They stay in the formats Vitest
+      # writes by default: Codecov scores the same coverage lower from lcov.
+      - name: Upload frontend coverage to Codecov
+        if: always()
+        uses: codecov/codecov-action@5a1091511ad55cbe89839c7260b706298ca349f7 # v5.5.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          flags: frontend
+          directory: packages/frontend/coverage
+          fail_ci_if_error: false
+
+  frontend-build:
+    name: Frontend build
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
@@ -175,19 +207,25 @@ jobs:
       - run: npm run build --workspace=packages/shared
       - run: npx tsc --noEmit
         working-directory: packages/frontend
-      - run: npm test --workspace=packages/frontend -- --coverage
       - run: npx vite build
         working-directory: packages/frontend
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
-      - name: Upload frontend coverage to Codecov
-        if: always()
-        uses: codecov/codecov-action@5a1091511ad55cbe89839c7260b706298ca349f7 # v5.5.1
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          flags: frontend
-          directory: packages/frontend/coverage
-          fail_ci_if_error: false
+
+  # Required status check: keeps the name branch protection expects and passes
+  # only when the frontend jobs passed or were skipped for a change elsewhere.
+  frontend:
+    needs: [changes, frontend-tests, frontend-build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ needs.changes.result }} ${{ needs.frontend-tests.result }} ${{ needs.frontend-build.result }}
+        run: |
+          echo "changes / tests / build: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) exit 1 ;; esac
+          done
 
   # Always runs, even when nothing else does: it is the one coverage upload
   # every pull request has, which Codecov needs to post its required statuses.
