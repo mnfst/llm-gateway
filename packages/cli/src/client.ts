@@ -9,7 +9,8 @@ export interface ClientOptions {
 }
 
 export interface RequestOptions {
-  query?: Record<string, string | undefined>;
+  /** A list repeats the key: `tag.team=a&tag.team=b`. */
+  query?: Record<string, string | readonly string[] | undefined>;
   body?: unknown;
 }
 
@@ -26,7 +27,8 @@ export class ApiClient {
   async request(method: string, apiPath: string, options: RequestOptions = {}): Promise<unknown> {
     const url = new URL(`/api/v1${apiPath}`, this.opts.origin);
     for (const [key, value] of Object.entries(options.query ?? {})) {
-      if (value !== undefined) url.searchParams.set(key, value);
+      if (typeof value === 'string') url.searchParams.set(key, value);
+      else if (value !== undefined) for (const one of value) url.searchParams.append(key, one);
     }
 
     const controller = new AbortController();

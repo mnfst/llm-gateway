@@ -47,6 +47,7 @@ Manifest LLM Gateway is an open-source LLM gateway for AI agents and apps. Conne
 - 🔀 Custom Routing: API keys, Subscriptions, Local models, Custom providers
 - 💾 Full Body Logs for Success and Error Messages
 - 📊 Track every single dollar, setup notifications and limits
+- 🏷️ Tag your keys (`user`, `project`, `client`…) to split spend and cap budgets per tag
 - 🚑 Fallback on different models when queries fail, Self-heals your bad requests
 
 ## Quick start
@@ -131,7 +132,7 @@ Provider catalogs are discovered dynamically when credentials are connected. The
 - [n8n community node](integrations/n8n-nodes-manifest) — `n8n-nodes-manifest` on npm
 - [Discord](https://discord.com/invite/FepAked3W7)
 - [Discussions](https://github.com/mnfst/llm-gateway/discussions)
-- [Contributing](CONTRIBUTING.md)
+- [Contributing](.github/CONTRIBUTING.md)
 - [GitHub](https://github.com/mnfst/llm-gateway)
 
 ## License

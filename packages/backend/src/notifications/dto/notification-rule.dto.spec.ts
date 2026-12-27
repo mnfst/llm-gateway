@@ -102,9 +102,43 @@ describe('CreateNotificationRuleDto', () => {
     expect(periodError).toBeDefined();
     expect(periodError?.constraints).toHaveProperty('isIn');
   });
+
+  it.each(['agent_name', 'tag_name', 'tag_value'])('rejects %s sent as null', async (field) => {
+    const dto = plainToInstance(CreateNotificationRuleDto, {
+      tag_name: 'team',
+      tag_value: 'growth',
+      metric_type: 'cost',
+      threshold: 5,
+      period: 'day',
+      [field]: null,
+    });
+    const errors = await validate(dto);
+    const fieldError = errors.find((e) => e.property === field);
+    expect(fieldError?.constraints).toHaveProperty('isString');
+  });
+
+  it('accepts a tag target with agent_name left out', async () => {
+    const dto = plainToInstance(CreateNotificationRuleDto, {
+      tag_name: 'team',
+      tag_value: 'growth',
+      metric_type: 'cost',
+      threshold: 5,
+      period: 'day',
+    });
+    expect(await validate(dto)).toHaveLength(0);
+  });
 });
 
 describe('UpdateNotificationRuleDto', () => {
+  it.each(['metric_type', 'threshold', 'period', 'is_active', 'action'])(
+    'refuses %s sent as null, a NOT NULL column',
+    async (field) => {
+      const dto = plainToInstance(UpdateNotificationRuleDto, { [field]: null });
+      const errors = await validate(dto);
+      expect(errors.map((error) => error.property)).toEqual([field]);
+    },
+  );
+
   it('validates with only partial fields', async () => {
     const dto = plainToInstance(UpdateNotificationRuleDto, {
       threshold: 500,
@@ -152,13 +186,38 @@ describe('UpdateNotificationRuleDto', () => {
     expect(periodError?.constraints).toHaveProperty('isIn');
   });
 
-  it('transforms is_active via @Type(() => Boolean)', async () => {
-    const dto = plainToInstance(UpdateNotificationRuleDto, {
-      is_active: 'true',
+  it.each(['false', 'true', '0', ''])(
+    'refuses is_active sent as the string %p instead of turning it into a boolean',
+    async (value) => {
+      const dto = plainToInstance(UpdateNotificationRuleDto, { is_active: value });
+      const errors = await validate(dto);
+      expect(errors.map((error) => error.property)).toEqual(['is_active']);
+      expect(errors[0].constraints).toHaveProperty('isBoolean');
+    },
+  );
+
+  it.each([
+    ['UpdateNotificationRuleDto', UpdateNotificationRuleDto, { metric_type: 'tokens' }],
+    [
+      'CreateNotificationRuleDto',
+      CreateNotificationRuleDto,
+      { metric_type: 'tokens', period: 'month', agent_name: 'a' },
+    ],
+  ])('%s takes a threshold up to 1,000,000,000,000 and refuses more', async (_name, Dto, base) => {
+    // As the global pipe validates: an unknown field would be refused, not stripped.
+    const strict = { whitelist: true, forbidNonWhitelisted: true };
+    const max = plainToInstance(Dto as typeof CreateNotificationRuleDto, {
+      ...base,
+      threshold: 1_000_000_000_000,
     });
-    const errors = await validate(dto);
-    expect(errors).toHaveLength(0);
-    expect(dto.is_active).toBe(true);
+    expect(await validate(max, strict)).toHaveLength(0);
+    const over = plainToInstance(Dto as typeof CreateNotificationRuleDto, {
+      ...base,
+      threshold: 1_000_000_000_001,
+    });
+    const errors = await validate(over, strict);
+    expect(errors.map((error) => error.property)).toEqual(['threshold']);
+    expect(errors[0].constraints).toEqual({ max: 'A limit is at most 1,000,000,000,000.' });
   });
 
   it('validates is_active as boolean after transform', async () => {

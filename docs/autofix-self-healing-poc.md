@@ -317,7 +317,7 @@ invalidate the agent cache on write (same as `toggleComplexity`).
   status/response, and what changed (`patch_summary` / `changed_fields`).
 - **Message list** — small "Autofixed" badge on healed rows. If shown in the table,
   add the scalar columns to `selectMessageRowColumns()` + `MESSAGE_ROW_SELECT_ALIASES`
-  - `MessageRow` (keep the shared projection contract intact — CLAUDE.md).
+  - `MessageRow` (keep the shared projection contract intact — AGENTS.md).
 
 ---
 
@@ -394,7 +394,7 @@ the healer · track the full chain and label Autofix requests.)_
 4. Toggle + budget endpoints + Routing UI control.
 5. Message-detail "Autofix" timeline (+ optional list badge).
 6. `HttpHealingClient` once the real schema lands.
-7. Tests (100% line coverage — CLAUDE.md): loop paths (healed / exhausted / unfixable /
+7. Tests (100% line coverage — AGENTS.md): loop paths (healed / exhausted / unfixable /
    disabled / non-repairable / re-route-on-model-change), before-fallback ordering,
    classifier, endpoints, UI, recorder.
 

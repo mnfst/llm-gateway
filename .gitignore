@@ -1,5 +1,6 @@
 node_modules/
 .turbo/
+.cache/
 dist/
 build/
 *.log
@@ -25,6 +26,8 @@ coverage/
 .agents/
 .claude/*
 !.claude/skills/
+!.claude/settings.json
+!.claude/CLAUDE.md
 .continue/
 .cursor/
 .goose/

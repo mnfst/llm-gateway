@@ -3,7 +3,7 @@
  *
  * Hosts the class blocks that the ported GlobalOverview / ConnectionDetail
  * analytics surfaces depend on but that are not already defined in the base
- * stylesheets: the multi-harness chart tooltip, the harness filter
+ * stylesheets: the multi-key chart tooltip, the key filter
  * multi-select, the summary stat cards, the scrollable panels, and the
  * page-header title/subtitle. Imported by the analytics pages only.
  */
@@ -313,7 +313,7 @@
 .scroll-panel__body {
   max-height: 480px;
   overflow-y: auto;
-  /* Wide tables (the 7-column Harnesses breakdown) scroll inside the
+  /* Wide tables (the 7-column Keys breakdown) scroll inside the
      panel on narrow screens instead of widening the page. */
   overflow-x: auto;
   padding-bottom: 32px;

@@ -53,7 +53,7 @@ describe('formatManifestError', () => {
   it('renders M101 as a missing default model, not missing providers (#2942)', () => {
     const out = formatManifestError('M101', { dashboardUrl: 'https://dash.example/routing' });
     expect(out).toContain('[🦚 Manifest M101]');
-    expect(out).toContain('This harness has no model to route to yet. Pick a default model here');
+    expect(out).toContain('This key has no model to route to yet. Pick a default model here');
     expect(out).toContain('https://dash.example/routing');
   });
 

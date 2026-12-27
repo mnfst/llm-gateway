@@ -15,6 +15,15 @@ import { NotificationEmailService } from './notification-email.service';
 import { EmailProviderConfigService } from './email-provider-config.service';
 import { NotificationLogService } from './notification-log.service';
 import { ManifestRuntimeService } from '../../common/services/manifest-runtime.service';
+import { consumptionOf, type LimitTarget } from '../limit-target';
+import type { LimitConsumptionCacheService } from './limit-consumption-cache.service';
+
+/** The cache of LimitCheckService, reading straight through to the rules service. */
+const directConsumption = (rules: NotificationRulesService) =>
+  ({
+    read: (...args: [string, LimitTarget, 'tokens' | 'cost', string, string]) =>
+      consumptionOf(rules, ...args),
+  }) as unknown as LimitConsumptionCacheService;
 
 const TENANT = 'tenant-1';
 const AGENT = 'my-agent';
@@ -76,6 +85,7 @@ describe('LimitCheckService — edge cases', () => {
       emailProviderConfig,
       runtime,
       notificationLog,
+      directConsumption(rulesService),
     );
   });
 

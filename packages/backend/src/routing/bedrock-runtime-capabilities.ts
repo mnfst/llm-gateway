@@ -13,14 +13,33 @@ export interface BedrockRuntimeCapabilities {
   inferenceProfileScopes?: readonly string[];
   /**
    * Every entry must list both APIs: Manifest keeps the agent's API on Runtime,
-   * except for the GPT chat requests `bedrockRuntimeChatNeedsResponses` sends to
+   * except for the chat requests `bedrockRuntimeChatNeedsResponses` sends to
    * Responses.
    */
   apis: readonly BedrockRuntimeApi[];
-  /** Chat Completions output cap the model accepts; GPT models reject `max_tokens`. */
+  /**
+   * Chat Completions output cap the model accepts. The GPT models reject
+   * `max_tokens`; other `max_completion_tokens` entries follow their model card.
+   */
   chatTokenParameter: 'max_tokens' | 'max_completion_tokens';
-  /** Rejects effort `none`, the only one Runtime Chat Completions takes next to function tools. */
+  /**
+   * Rejects reasoning effort `none`. The chat path never sends it, and a Chat
+   * Completions request with function tools goes to Runtime Responses
+   * (`bedrockRuntimeChatNeedsResponses`) unless `chatAcceptsToolsWithReasoning`.
+   */
   rejectsReasoningNone?: true;
+  /**
+   * Chat Completions `reasoning_effort` values a non-GPT model accepts. Manifest
+   * forwards the caller's effort when it is listed and drops it otherwise, so the
+   * model falls back to its default instead of answering 400.
+   */
+  chatReasoningEfforts?: readonly string[];
+  /**
+   * Runtime Chat Completions takes function tools next to a reasoning effort,
+   * unlike the GPT profiles (mnfst/llm-gateway#3107), so chat requests with
+   * tools stay on Chat Completions.
+   */
+  chatAcceptsToolsWithReasoning?: true;
   /** AWS model card listing the model's Runtime APIs. */
   sourceUrl: string;
   /** Date the profile status or inference behavior was checked live with Bedrock. */
@@ -38,6 +57,19 @@ export const BEDROCK_RUNTIME_CAPABILITY_CATALOG: readonly BedrockRuntimeCapabili
     chatTokenParameter: 'max_tokens',
     sourceUrl: `${AWS_MODEL_CARDS}/model-card-moonshot-ai-kimi-k3.html`,
     verifiedAt: VERIFIED_AT,
+  },
+  // The model card lists Runtime Chat Completions and Responses (no Mantle) and
+  // only the US and Global profiles. Reasoning is always on (effort low, high or
+  // max). GetInferenceProfile returned ACTIVE for the Global profile; the test
+  // account got 403 entitlement on both APIs (an unknown ID gets 400).
+  {
+    modelId: 'zai.glm-5.4',
+    inferenceProfileScopes: ['us', 'global'],
+    apis: CHAT_AND_RESPONSES,
+    chatTokenParameter: 'max_tokens',
+    chatReasoningEfforts: ['low', 'high', 'max'],
+    sourceUrl: `${AWS_MODEL_CARDS}/model-card-zai-glm-5-4.html`,
+    verifiedAt: '2026-12-26',
   },
   {
     modelId: 'openai.gpt-6-astra',
@@ -105,6 +137,20 @@ export const BEDROCK_RUNTIME_CAPABILITY_CATALOG: readonly BedrockRuntimeCapabili
     sourceUrl: `${AWS_MODEL_CARDS}/model-card-openai-gpt-56-luna.html`,
     verifiedAt: VERIFIED_AT,
   },
+  // Both APIs, the US and Global profiles only (AWS model card). Checked live on
+  // global.amazon.ergo-1.0 (eu-north-1): Runtime Chat Completions returns 200
+  // with function tools and no effort or effort `low`, and 400 for effort `none`
+  // ("Supported values are: 'low', 'medium', 'high', 'xhigh', and 'max'").
+  {
+    modelId: 'amazon.ergo-1.0',
+    inferenceProfileScopes: ['us', 'global'],
+    apis: CHAT_AND_RESPONSES,
+    chatTokenParameter: 'max_completion_tokens',
+    rejectsReasoningNone: true,
+    chatAcceptsToolsWithReasoning: true,
+    sourceUrl: `${AWS_MODEL_CARDS}/model-card-amazon-ergo-1-0.html`,
+    verifiedAt: '2026-12-22',
+  },
 ];
 
 const CATALOG_BY_MODEL_ID = new Map(
@@ -143,6 +189,10 @@ export const BEDROCK_RUNTIME_CLAUDE_MESSAGES_MODELS: readonly {
   // Needs data retention aws_review; see above.
   { modelId: 'anthropic.claude-fable-5', verifiedAt: '2026-11-03' },
   { modelId: 'anthropic.claude-fable-5-1', verifiedAt: '2026-11-03' },
+  // The model cards list Runtime Messages and the us./global. profiles, and
+  // Runtime Messages recognises the IDs (403 entitlement, not 400). Not yet a 200.
+  { modelId: 'anthropic.claude-opus-5-6', verifiedAt: '2026-12-26' },
+  { modelId: 'anthropic.claude-sonnet-5-6', verifiedAt: '2026-12-26' },
 ];
 
 const CLAUDE_MESSAGES_MODEL_IDS = new Set(
@@ -173,11 +223,12 @@ export function getBedrockRuntimeCapabilities(model: string): BedrockRuntimeCapa
 }
 
 /**
- * True when a Chat Completions request for a catalogued GPT profile must go to
- * Runtime Responses: Runtime Chat Completions rejects function tools next to
- * any reasoning effort but `none` (mnfst/llm-gateway#3107). "GPT" is
- * `max_completion_tokens`, the same test the chat path uses for #3075, on
- * purpose: both fixes cover exactly the same models.
+ * True when a Chat Completions request for a catalogued `max_completion_tokens`
+ * profile must go to Runtime Responses. On the GPT profiles, Runtime Chat
+ * Completions rejects function tools next to any reasoning effort but `none`
+ * (mnfst/llm-gateway#3107), so models that reject effort `none` always go there
+ * with function tools. Models flagged `chatAcceptsToolsWithReasoning` never do. `max_completion_tokens` is the same test the chat path
+ * uses for #3075, on purpose: both fixes cover exactly the same models.
  */
 export function bedrockRuntimeChatNeedsResponses(
   model: string,
@@ -185,9 +236,19 @@ export function bedrockRuntimeChatNeedsResponses(
 ): boolean {
   const capabilities = getBedrockRuntimeCapabilities(model);
   if (capabilities?.chatTokenParameter !== 'max_completion_tokens') return false;
+  if (capabilities.chatAcceptsToolsWithReasoning) return false;
   if (!hasFunctionTools(body.tools)) return false;
   if (capabilities.rejectsReasoningNone) return true;
   return typeof body.reasoning_effort === 'string' && body.reasoning_effort !== 'none';
+}
+
+/**
+ * True when a Bedrock Runtime profile lists this Chat Completions reasoning
+ * effort among the values it accepts (`chatReasoningEfforts`).
+ */
+export function bedrockRuntimeAcceptsChatEffort(model: string, effort: unknown): boolean {
+  if (typeof effort !== 'string') return false;
+  return getBedrockRuntimeCapabilities(model)?.chatReasoningEfforts?.includes(effort) ?? false;
 }
 
 /**

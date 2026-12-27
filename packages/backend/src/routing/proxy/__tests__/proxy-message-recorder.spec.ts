@@ -34,6 +34,7 @@ const ctx: IngestionContext = {
   agentId: 'agent-1',
   agentName: 'test-agent',
   userId: 'user-1',
+  tags: {},
 };
 
 describe('ProxyMessageRecorder', () => {
@@ -948,7 +949,7 @@ describe('ProxyMessageRecorder', () => {
     it('keeps the failed row and stamps the decision when a heal did not clear the block', async () => {
       const before = Date.now();
       await recorder.recordManifestBlockedRequest(ctx, {
-        errorMessage: '[🦚 Manifest M302] Model "ghost" is not available for this agent.',
+        errorMessage: '[🦚 Manifest M302] Model "ghost" is not available for this key.',
         errorCode: 'M302',
         reason: 'model_not_available',
         autofix: {
@@ -989,7 +990,7 @@ describe('ProxyMessageRecorder', () => {
     it('finalizes the real provider retry when a patched M302 still fails', async () => {
       const completeFailure = jest.fn().mockResolvedValue(undefined);
       await recorder.recordManifestBlockedRequest(ctx, {
-        errorMessage: '[🦚 Manifest M302] Model "ghost" is not available for this agent.',
+        errorMessage: '[🦚 Manifest M302] Model "ghost" is not available for this key.',
         errorCode: 'M302',
         reason: 'model_not_available',
         attempt: {
@@ -2448,6 +2449,7 @@ describe('ProxyMessageRecorder', () => {
           agentId: `a-${i}`,
           agentName: 'test',
           userId: 'user-1',
+          tags: {},
         };
         await recorder.recordProviderError(agentCtx, 429, 'rate limited');
       }
@@ -2466,6 +2468,7 @@ describe('ProxyMessageRecorder', () => {
           agentId: 'a-overflow',
           agentName: 'test',
           userId: 'user-1',
+          tags: {},
         };
         await recorder.recordProviderError(overflowCtx, 429, 'rate limited');
         expect(insertMock).toHaveBeenCalledTimes(1);

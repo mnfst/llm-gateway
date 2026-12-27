@@ -28,6 +28,7 @@ import { renameProviderKey } from '../../services/api/routing.js';
 import type { AuthType, CustomProviderData, RoutingProvider } from '../../services/api.js';
 import type { CustomProviderPrefill, ProviderDeepLink } from '../../services/routing-params.js';
 import { PROVIDERS, subscriptionCatalog, type ProviderDef } from '../../services/providers.js';
+import { providerDisplayName } from '../../services/provider-utils.js';
 import {
   customProviderColor,
   formatCost,
@@ -37,8 +38,14 @@ import {
 import InfoTooltip from '../../components/InfoTooltip.jsx';
 import { providerIcon } from '../../components/ProviderIcon.jsx';
 import { toast } from '../../services/toast-store.js';
+import ProviderConnectionsSkeleton from '../../components/ProviderConnectionsSkeleton.jsx';
 import ProviderSelectModal from '../../components/ProviderSelectModal.jsx';
 import CustomProviderForm from '../../components/CustomProviderForm.jsx';
+import {
+  enableOnEveryKey,
+  newlyActiveConnections,
+  trackActiveConnections,
+} from '../../services/connection-access.js';
 import Sparkline from '../../components/Sparkline.jsx';
 import {
   attemptSuccessRate,
@@ -131,21 +138,6 @@ const providerListForKind = (
 
 const standardProviderName = (providerId: string): string | null =>
   PROVIDERS.find((provider) => provider.id === providerId)?.name ?? null;
-
-const customProviderName = (
-  providerId: string,
-  customProviders: readonly CustomProviderData[],
-): string | null => {
-  if (!providerId.startsWith('custom:')) return null;
-  const id = providerId.slice('custom:'.length);
-  return customProviders.find((provider) => provider.id === id)?.name ?? null;
-};
-
-const providerDisplayName = (
-  providerId: string,
-  customProviders: readonly CustomProviderData[],
-): string =>
-  customProviderName(providerId, customProviders) ?? standardProviderName(providerId) ?? providerId;
 
 /** Shimmer placeholder shown in usage cells while the usage fetch is in flight. */
 const UsageShimmer: Component<{ width?: number }> = (props) => (
@@ -314,6 +306,9 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
     }
   });
 
+  // First load only: a refetch keeps the list on screen (config() stays defined).
+  const configLoading = () => config.loading && config() === undefined;
+
   // USAGE resource — the expensive 30d aggregation, fetched independently. Its
   // source includes the SSE ping signals so coalesced message activity
   // (analyticsPing) or a provider connect/disconnect/rename (routingPing)
@@ -358,13 +353,16 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
   });
 
   const firstAgentName = () => agents()?.[0]?.agent_name ?? '';
+  const activeConnections = trackActiveConnections();
 
   const [modalProviders, { refetch: refetchModalProviders }] = createResource(
     () => firstAgentName(),
     async (agentName): Promise<RoutingProvider[]> => {
       if (!agentName) return [];
       try {
-        return await getAgentProviders(agentName);
+        const rows = await getAgentProviders(agentName);
+        activeConnections.observe(rows);
+        return rows;
       } catch {
         return [];
       }
@@ -565,11 +563,16 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
   };
 
   const handleModalUpdate = async () => {
+    const before = activeConnections.current();
     await Promise.all([
       refetchModalProviders(),
       refetchGlobalProviders(),
       refetchCustomProviders(),
     ]);
+    // This page connects through the first key, which alone would get the new
+    // connection: give it to every key, as a workspace-level connect should.
+    const added = newlyActiveConnections(before, activeConnections.current());
+    if (added.length > 0) await enableOnEveryKey(added);
   };
 
   return (
@@ -600,6 +603,13 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
           </button>
         </Show>
       </div>
+
+      <Show when={configLoading()}>
+        <ProviderConnectionsSkeleton
+          heading={copy().connectedHeading}
+          metricHeading={copy().rowMetricHeading}
+        />
+      </Show>
 
       <Show when={connectedRows().length > 0}>
         <div
@@ -649,9 +659,9 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
       </Show>
 
       <Show when={connectedRows().length > 0}>
-        <h3 style="font-size: var(--font-size-base); font-weight: 600; color: hsl(var(--foreground)); margin-bottom: 12px;">
+        <h2 style="font-size: var(--font-size-base); font-weight: 600; color: hsl(var(--foreground)); margin-bottom: 12px;">
           {copy().connectedHeading}
-        </h3>
+        </h2>
         <div
           class="panel connections-panel"
           classList={{ 'connections-panel--collapsed': connectionsCollapsed() }}
@@ -683,7 +693,9 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                       <InfoTooltip text={CONNECTION_SUCCESS_RATE_TOOLTIP_30D} />
                     </th>
                     <th>Last used</th>
-                    <th />
+                    <th>
+                      <span class="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -757,6 +769,11 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                             <div style="display: flex; align-items: center; gap: 6px;">
                               <input
                                 type="text"
+                                aria-label="Connection name"
+                                aria-invalid={renameError() ? 'true' : undefined}
+                                aria-describedby={
+                                  renameError() ? 'conn-row-rename-error' : undefined
+                                }
                                 class={`provider-detail__input${renameError() ? ' provider-detail__input--error' : ''}`}
                                 value={renameValue()}
                                 onInput={(e) => {
@@ -800,7 +817,11 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                               </button>
                             </div>
                             <Show when={renameError()}>
-                              <div style="color: hsl(var(--destructive)); font-size: var(--font-size-xs); margin-top: 2px;">
+                              <div
+                                id="conn-row-rename-error"
+                                role="alert"
+                                style="color: hsl(var(--destructive)); font-size: var(--font-size-xs); margin-top: 2px;"
+                              >
                                 {renameError()}
                               </div>
                             </Show>
@@ -925,9 +946,9 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
       </Show>
 
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;">
-        <h3 style="font-size: var(--font-size-base); font-weight: 600; color: hsl(var(--foreground)); margin: 0;">
+        <h2 style="font-size: var(--font-size-base); font-weight: 600; color: hsl(var(--foreground)); margin: 0;">
           {copy().supportedHeading}
-        </h3>
+        </h2>
         <div class="panel__tabs" role="tablist" style="height: 30px;">
           <button
             role="tab"
@@ -960,7 +981,9 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
             <thead>
               <tr>
                 <th>Provider</th>
-                <th />
+                <th>
+                  <span class="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>

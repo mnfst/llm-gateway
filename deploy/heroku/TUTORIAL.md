@@ -34,7 +34,7 @@ Also provide the recording bucket values:
 - `REQUEST_RECORDING_S3_ACCESS_KEY_ID`: limited access key.
 - `REQUEST_RECORDING_S3_SECRET_ACCESS_KEY`: matching secret key.
 
-Heroku generates the session and encryption secrets, provisions Postgres as `DATABASE_URL`, builds `Dockerfile.heroku`, and starts the web dyno.
+Heroku generates the session and encryption secrets, provisions Postgres as `DATABASE_URL`, builds `deploy/heroku/Dockerfile`, and starts the web dyno.
 
 ## What Gets Provisioned
 

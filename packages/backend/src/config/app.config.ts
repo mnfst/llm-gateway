@@ -42,20 +42,16 @@ export const appConfig = registerAs('app', () => ({
   dbTuneSession: process.env['DB_TUNE_SESSION'] !== 'false',
   // Run pending migrations on app boot. Default on (safe for single-instance dev
   // and self-hosted). Set RUN_MIGRATIONS_ON_BOOT=false on multi-replica deploys
-  // (Railway) where a pre-deploy step migrates once over a direct connection, so
+  // (Manifest Cloud's migrate job) where one step migrates over a direct connection, so
   // replicas never migrate concurrently over PgBouncer.
   runMigrationsOnBoot: process.env['RUN_MIGRATIONS_ON_BOOT'] !== 'false',
   // Graceful-shutdown drain window (ms). On a real termination signal in
   // production the server keeps accepting traffic for this long — while the
-  // health probe reports 503 — so the platform edge (Railway) deregisters this
+  // health probe reports 503 — so the platform edge deregisters this
   // replica before its socket closes, instead of refusing requests it is still
   // routing during the post-SIGTERM deregistration lag (the rolling-deploy 5xx
-  // spike). Must be shorter than Railway's `drainingSeconds`. 0 disables it.
+  // spike). Must be shorter than the platform's SIGTERM→SIGKILL grace. 0 disables it.
   shutdownDrainMs: Number(process.env['SHUTDOWN_DRAIN_MS'] ?? 10000),
-  // When true, /api/v1/public/error-pages serves the published error pages
-  // without auth. Off by default; only Manifest Cloud's marketing site uses it.
-  // The variable keeps its historical name so existing deployments stay on.
-  publicErrorPagesEnabled: process.env['MANIFEST_PUBLIC_STATS'] === 'true',
   // Self-hosted only: request recordings older than this many days are deleted.
   // Unset keeps them forever. Manifest Cloud ignores it and never deletes them.
   requestRecordingRetentionDays: optionalPositiveInteger(
@@ -72,17 +68,11 @@ export const appConfig = registerAs('app', () => ({
   requestRecordingS3AccessKeyId: process.env['REQUEST_RECORDING_S3_ACCESS_KEY_ID'] ?? '',
   requestRecordingS3SecretAccessKey: process.env['REQUEST_RECORDING_S3_SECRET_ACCESS_KEY'] ?? '',
   requestRecordingS3ForcePathStyle: process.env['REQUEST_RECORDING_S3_FORCE_PATH_STYLE'] === 'true',
-  // Shared secret guarding the internal error-page push endpoint
-  // (/api/v1/internal/error-pages). The Peacock CMS sends it in the
-  // `x-internal-secret` header to publish/unpublish curated error pages.
-  // Empty by default — the endpoint rejects all writes until it is set.
-  errorPagePushSecret: process.env['ERROR_PAGE_PUSH_SECRET'] ?? '',
   // Shared secret guarding the internal CRM metrics feed
   // (/api/v1/internal/crm-metrics), which the outreach CRM polls daily. Sent in
-  // the `x-internal-secret` header. Deliberately separate from
-  // errorPagePushSecret: different consumer, different credential. Empty by
-  // default, and anything shorter than 32 chars counts as unset — this route
-  // exports user email addresses across tenants.
+  // the `x-internal-secret` header. Empty by default, and anything shorter than
+  // 32 chars counts as unset — this route exports user email addresses across
+  // tenants.
   crmMetricsSecret: process.env['CRM_METRICS_SECRET'] ?? '',
   // Sliding lifetime (days) of a CLI-minted management PAT. Every successful
   // authentication pushes the key's `expires_at` this far into the future, so

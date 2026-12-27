@@ -286,8 +286,10 @@ describe('LocalServerDetailView', () => {
       if (list.length !== 2) throw new Error('waiting');
       return list;
     });
+    expect(toggles[0].getAttribute('aria-pressed')).toBe('true');
     // Toggle off the first ("alpha").
     fireEvent.click(toggles[0]);
+    expect(toggles[0].getAttribute('aria-pressed')).toBe('false');
 
     // Second probe returns an expanded list; "beta" stays (user still has it
     // on), "gamma" appears off, "alpha" is preserved as off.

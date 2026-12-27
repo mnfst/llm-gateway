@@ -11,6 +11,7 @@ import {
 import { toast } from '../services/toast-store.js';
 import { checkLocalLlmHost } from '../services/setup-status.js';
 import { providerIcon } from './ProviderIcon.js';
+import { copyText } from '../services/clipboard.js';
 
 interface Props {
   agentName: string;
@@ -40,7 +41,7 @@ const LocalServerDetailView: Component<Props> = (props) => {
 
   const [hostResource] = createResource(() => checkLocalLlmHost());
   // `defaultLocalPort` is the gate that routes the tile click here in
-  // the first place (see ProviderApiKeyTab), so it's always defined.
+  // the first place, so it's always defined.
   const resolvedBaseUrl = () => {
     if (props.editData) return props.editData.base_url;
     return `http://${hostResource() ?? 'localhost'}:${props.provider.defaultLocalPort!}/v1`;
@@ -335,6 +336,7 @@ const SuccessState: Component<{
               class="provider-toggle"
               style="display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 10px 0; border: none; background: transparent; cursor: pointer; border-bottom: 1px solid hsl(var(--border));"
               onClick={() => p.onToggle(name)}
+              aria-pressed={p.selected.has(name)}
             >
               <span style="font-size: var(--font-size-sm); color: hsl(var(--foreground));">
                 {name}
@@ -429,7 +431,7 @@ const FailureState: Component<{
   const copyCommand = async () => {
     if (!p.hint) return;
     try {
-      await navigator.clipboard.writeText(p.hint.setupCommand);
+      await copyText(p.hint.setupCommand);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -603,7 +605,7 @@ const DockerCaveat: Component<{ hint: LocalServerHint; errorMsg: string }> = (p)
   const [activeTab, setActiveTab] = createSignal<'gui' | 'cli'>('gui');
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(bindCommand());
+      await copyText(bindCommand());
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {

@@ -10,7 +10,7 @@ import {
 /**
  * Deprecated models of the workspace, fetched once and shared by every model
  * tag and by the notification bell. The bell refreshes it on its own cadence
- * (harness and routing changes, plus a slow poll), so tags stay current
+ * (key and routing changes, plus a slow poll), so tags stay current
  * without each of them fetching anything.
  */
 

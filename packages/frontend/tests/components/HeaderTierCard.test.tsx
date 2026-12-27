@@ -60,7 +60,8 @@ vi.mock('../../src/services/formatters.js', async (importOriginal) => ({
   customProviderColor: () => '#000',
 }));
 
-vi.mock('../../src/services/provider-utils.js', () => ({
+vi.mock('../../src/services/provider-utils.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/services/provider-utils.js')>()),
   getModelLabel: (_p: string, m: string) => m,
 }));
 
@@ -324,7 +325,9 @@ describe('HeaderTierCard', () => {
         onFallbacksUpdate={vi.fn()}
       />
     ));
-    expect(container.querySelector('.routing-card__main')?.textContent).toBe('GPT-4o');
+    const main = container.querySelector('.routing-card__main');
+    expect(main?.textContent).toBe('GPT-4o');
+    expect(main?.getAttribute('title')).toBe('GPT-4o (gpt-4o)');
   });
 
   it('marks a non-stream primary as skipped and passes stream mode to fallbacks', () => {
@@ -365,6 +368,9 @@ describe('HeaderTierCard', () => {
     expect(container.querySelector('.routing-card__model-chip--skipped')).not.toBeNull();
     expect(container.querySelector('.routing-card__skipped-badge')?.textContent).toContain(
       'Skipped in Stream',
+    );
+    expect(container.querySelector('.routing-card__main')?.getAttribute('title')).toBe(
+      'Legacy (legacy)\nSkipped while Stream mode is active',
     );
     expect(getByTestId('fb-response-mode').textContent).toBe('stream');
   });

@@ -527,12 +527,14 @@ const Playground: Component<PlaygroundProps & Partial<RouteSectionProps>> = (pro
               type="button"
               class="playground__add"
               onClick={() => setShowAddPicker(true)}
-              aria-label="Add model column"
+              aria-keyshortcuts="Meta+K Control+K"
               disabled={store().isAnyRunning()}
             >
-              <span class="playground__add-plus">+</span>
+              <span class="playground__add-plus" aria-hidden="true">
+                +
+              </span>
               <span>Add model</span>
-              <kbd class="playground__add-shortcut">
+              <kbd class="playground__add-shortcut" aria-hidden="true">
                 <span>{navigator.platform?.includes('Mac') ? '⌘' : 'Ctrl'}</span>
                 <span class="playground__add-shortcut-plus">+</span>
                 <span>K</span>

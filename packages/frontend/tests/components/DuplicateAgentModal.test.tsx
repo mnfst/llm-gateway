@@ -40,6 +40,7 @@ describe('DuplicateAgentModal', () => {
         tierAssignments: 4,
         specificityAssignments: 2,
         modelParams: 0,
+        tags: 1,
       },
       suggested_name: 'my-agent-copy',
     });
@@ -52,6 +53,7 @@ describe('DuplicateAgentModal', () => {
         tierAssignments: 4,
         specificityAssignments: 2,
         modelParams: 0,
+        tags: 0,
       },
     });
   });
@@ -86,6 +88,9 @@ describe('DuplicateAgentModal', () => {
     expect(list.some((t) => t?.includes('3') && t?.includes('provider credential'))).toBe(true);
     expect(list.some((t) => t?.includes('4') && t?.includes('tier override'))).toBe(true);
     expect(list.some((t) => t?.includes('2') && t?.includes('specificity override'))).toBe(true);
+    // The copy carries the source's tags, so its requests count against the same tag limits.
+    expect(screen.getByTestId('duplicate-copied-tags').textContent).toContain('1 tag (');
+    expect(screen.getByTestId('duplicate-copied-tags').textContent).toContain('same tag limits');
 
     // "What is not copied" items are always visible (no accordion)
     const headers = qa('.duplicate-agent__section-header').map((h) => h.textContent?.trim());
@@ -109,7 +114,7 @@ describe('DuplicateAgentModal', () => {
     });
 
     const btn = Array.from(document.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Duplicate harness',
+      (b) => b.textContent?.trim() === 'Duplicate key',
     ) as HTMLButtonElement;
     fireEvent.click(btn);
 
@@ -119,7 +124,7 @@ describe('DuplicateAgentModal', () => {
     await waitFor(() => {
       expect(mockToastSuccess).toHaveBeenCalled();
       expect(mockMarkAgentCreated).toHaveBeenCalledWith('my-agent-copy');
-      expect(mockNavigate).toHaveBeenCalledWith('/harnesses/my-agent-copy', {
+      expect(mockNavigate).toHaveBeenCalledWith('/keys/my-agent-copy', {
         state: { newApiKey: 'mnfst_xyz' },
       });
       expect(onClose).toHaveBeenCalled();
@@ -134,6 +139,7 @@ describe('DuplicateAgentModal', () => {
         tierAssignments: 0,
         specificityAssignments: 0,
         modelParams: 0,
+        tags: 0,
       },
       suggested_name: '',
     });
@@ -141,7 +147,7 @@ describe('DuplicateAgentModal', () => {
 
     await waitFor(() => {
       const btn = Array.from(document.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Duplicate harness',
+        (b) => b.textContent?.trim() === 'Duplicate key',
       ) as HTMLButtonElement;
       expect(btn.hasAttribute('disabled')).toBe(true);
     });
@@ -197,7 +203,7 @@ describe('DuplicateAgentModal', () => {
     });
 
     const btn = Array.from(document.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Duplicate harness',
+      (b) => b.textContent?.trim() === 'Duplicate key',
     ) as HTMLButtonElement;
     fireEvent.click(btn);
 
@@ -270,7 +276,7 @@ describe('DuplicateAgentModal', () => {
     });
 
     const duplicateBtn = Array.from(document.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Duplicate harness',
+      (b) => b.textContent?.trim() === 'Duplicate key',
     ) as HTMLButtonElement;
     fireEvent.click(duplicateBtn);
 
@@ -296,6 +302,7 @@ describe('DuplicateAgentModal', () => {
         tierAssignments: 0,
         specificityAssignments: 0,
         modelParams: 0,
+        tags: 0,
       },
     });
 

@@ -53,6 +53,15 @@ describe('sanitizeProviderError', () => {
     expect(sanitizeProviderError(504, '')).toBe('Upstream provider gateway timeout');
   });
 
+  it('says a 502 no-output reply had no output instead of bad gateway in production', () => {
+    const body = JSON.stringify({
+      error: { message: 'ignored', type: 'server_error', code: 'no_output' },
+    });
+    expect(sanitizeProviderError(502, body, 'production')).toBe(
+      'Upstream provider returned HTTP 200 with no output and no prompt tokens',
+    );
+  });
+
   it('reports an offline ngrok endpoint instead of a missing model', () => {
     const body =
       '<!DOCTYPE html><html><noscript>The endpoint example.ngrok-free.dev is offline. (ERR_NGROK_3200)</noscript></html>';

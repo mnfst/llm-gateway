@@ -89,6 +89,45 @@ describe('TenantProvidersController', () => {
     });
   });
 
+  describe('enabling one connection on every agent', () => {
+    const connection = makeProvider('connection-id', 'Shared');
+    const findOne = jest.fn();
+    const enableProviderForAllAgents = jest.fn();
+    const controller = new TenantProvidersController(
+      { findOne } as never,
+      {} as never,
+      {} as never,
+      { enableProviderForAllAgents } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      enableProviderForAllAgents.mockResolvedValue(undefined);
+    });
+
+    it("enables the tenant's active connection on every agent", async () => {
+      findOne.mockResolvedValueOnce(connection);
+      await expect(controller.enableConnectionForAllAgents(ctx, connection.id)).resolves.toEqual({
+        ok: true,
+      });
+      expect(findOne).toHaveBeenCalledWith({
+        where: { id: connection.id, tenant_id: ctx.tenantId, is_active: true },
+      });
+      expect(enableProviderForAllAgents).toHaveBeenCalledWith(ctx.tenantId, connection.id);
+    });
+
+    it('404s for a connection the tenant does not own', async () => {
+      findOne.mockResolvedValueOnce(null);
+      await expect(
+        controller.enableConnectionForAllAgents(ctx, 'other-tenant-id'),
+      ).rejects.toMatchObject({ status: 404 });
+      expect(enableProviderForAllAgents).not.toHaveBeenCalled();
+    });
+  });
+
   it('lists multiple provider rows without deleting them', async () => {
     const providerRepo = {
       find: jest

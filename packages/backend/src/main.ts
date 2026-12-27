@@ -1,7 +1,7 @@
 // Keep this first so opt-in Sentry error monitoring initializes before Nest.
 import './instrument';
 import { NestFactory } from '@nestjs/core';
-import { ConsoleLogger, Logger, ValidationPipe } from '@nestjs/common';
+import { ConsoleLogger, Logger } from '@nestjs/common';
 import helmet from 'helmet';
 import compression from 'compression';
 import * as express from 'express';
@@ -32,6 +32,8 @@ import {
 } from './cors-csp-config';
 import { createRateLimitReachedHandler } from './common/middleware/rate-limit-log';
 import { shouldCompress } from './routing/proxy/compression-filter';
+import { applyTagQueryParser } from './common/utils/tag-query-parser';
+import { createGlobalValidationPipe } from './common/pipes/global-validation.pipe';
 
 export async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -116,17 +118,11 @@ export async function bootstrap() {
   });
   app.enableCors(buildCorsOptions(corsAllowedOrigins));
 
-  app.useGlobalPipes(
-    new ValidationPipe({
-      transform: true,
-      whitelist: true,
-      // Reject requests carrying unknown fields with a 400 instead of silently
-      // stripping them. `whitelist` alone drops extras without a signal, which
-      // hides client/API misuse; forbidding them surfaces it and keeps the DTO
-      // contract strict.
-      forbidNonWhitelisted: true,
-    }),
-  );
+  // `tag.<name>=<value>` filters reach the DTOs as one `tag_filters` field
+  // (C14); every other parameter parses exactly as before.
+  applyTagQueryParser(app);
+
+  app.useGlobalPipes(createGlobalValidationPipe());
 
   const expressApp = app.getHttpAdapter().getInstance();
 

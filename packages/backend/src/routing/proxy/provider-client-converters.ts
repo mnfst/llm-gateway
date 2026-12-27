@@ -132,7 +132,7 @@ const OPENAI_ONLY_FIELDS = new Set([
 ]);
 
 /** Non-passthrough endpoints whose Chat Completions API implements `reasoning_effort`. */
-const CHAT_REASONING_EFFORT_ENDPOINTS = new Set(['xai', 'deepseek']);
+const CHAT_REASONING_EFFORT_ENDPOINTS = new Set(['xai', 'deepseek', 'ollama-cloud']);
 
 export function acceptsChatReasoningEffort(endpointKey: string): boolean {
   return CHAT_REASONING_EFFORT_ENDPOINTS.has(endpointKey);
@@ -239,7 +239,11 @@ export function createReasoningContentStreamTransformer(
   };
 }
 
-function normalizeOpenAiMessages(messages: unknown, endpointKey: string): unknown {
+function normalizeOpenAiMessages(
+  messages: unknown,
+  endpointKey: string,
+  nullEmptyToolCallContent = false,
+): unknown {
   if (!Array.isArray(messages)) return messages;
 
   const isMistral = endpointKey === 'mistral';
@@ -306,6 +310,16 @@ function normalizeOpenAiMessages(messages: unknown, endpointKey: string): unknow
 
     const normalized = { ...(message as Record<string, unknown>) };
 
+    if (
+      nullEmptyToolCallContent &&
+      normalized.role === 'assistant' &&
+      normalized.content === '' &&
+      Array.isArray(normalized.tool_calls) &&
+      normalized.tool_calls.length > 0
+    ) {
+      normalized.content = null;
+    }
+
     // OpenRouter dialect fields. Every other OpenAI-compatible host rejects them
     // as unknown message inputs, so their presence is a wire-protocol fact, not a
     // model-specific correction. `reasoning_content` is deliberately NOT touched:
@@ -350,6 +364,17 @@ export interface SanitizeOpenAiBodyOptions {
    */
   forwardReasoningEffort?: boolean;
   /**
+   * The upstream model rejects reasoning effort `none`: drop a caller's `none`
+   * so the model uses its default effort, and never inject one.
+   */
+  dropReasoningNone?: boolean;
+  /**
+   * The upstream can answer an empty completion after assistant tool-call turns
+   * whose content is an empty string (mnfst/llm-gateway#3213). Send `null`, the
+   * other valid value for a turn with tool calls and no text.
+   */
+  nullEmptyToolCallContent?: boolean;
+  /**
    * The provider implements `reasoning_effort` but is reached through an
    * endpoint key the allow-list cannot name (MiniMax CN uses a `custom`
    * override). Keep the caller's value; never inject one.
@@ -390,7 +415,7 @@ export function sanitizeOpenAiBody(
   const cleaned: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(body)) {
     if (key === 'messages') {
-      cleaned[key] = normalizeOpenAiMessages(value, endpointKey);
+      cleaned[key] = normalizeOpenAiMessages(value, endpointKey, options.nullEmptyToolCallContent);
       continue;
     }
     // Rewrite max_tokens → max_completion_tokens for OpenAI-backed endpoints that
@@ -412,7 +437,7 @@ export function sanitizeOpenAiBody(
       cleaned[key] = value;
       continue;
     }
-    // xAI, DeepSeek and MiniMax implement `reasoning_effort`; keep it there.
+    // xAI, DeepSeek, Ollama Cloud and MiniMax implement `reasoning_effort`; keep it there.
     // Every other non-passthrough provider gets the OpenAI-only field stripped
     // below. Models that reject a level are left to Autofix.
     if (
@@ -421,6 +446,7 @@ export function sanitizeOpenAiBody(
         options.keepReasoningEffort ||
         options.forwardReasoningEffort)
     ) {
+      if (options.dropReasoningNone && value === 'none') continue;
       cleaned[key] = value;
       continue;
     }
@@ -443,6 +469,7 @@ export function sanitizeOpenAiBody(
   }
   if (
     options.forwardReasoningEffort &&
+    !options.dropReasoningNone &&
     cleaned.reasoning_effort === undefined &&
     hasFunctionTools(cleaned.tools)
   ) {

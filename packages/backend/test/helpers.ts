@@ -5,7 +5,6 @@ import {
   INestApplication,
   Injectable,
   UnauthorizedException,
-  ValidationPipe,
 } from '@nestjs/common';
 import { APP_GUARD, Reflector } from '@nestjs/core';
 import { CacheModule } from '@nestjs/cache-manager';
@@ -38,11 +37,12 @@ import { PlaygroundColumn } from '../src/entities/playground-column.entity';
 import { ReasoningContentCacheEntry } from '../src/entities/reasoning-content-cache-entry.entity';
 import { AgentEnabledProvider } from '../src/entities/agent-enabled-provider.entity';
 import { BackfillState } from '../src/entities/backfill-state.entity';
-import { PublicErrorPage } from '../src/entities/public-error-page.entity';
 import { WaitlistClaim } from '../src/entities/waitlist-claim.entity';
 import { TenantRequestUsage } from '../src/entities/tenant-request-usage.entity';
 import { CliAuthCode } from '../src/entities/cli-auth-code.entity';
 import { CacheInvalidation } from '../src/entities/cache-invalidation.entity';
+import { TenantTag } from '../src/entities/tenant-tag.entity';
+import { ListView } from '../src/entities/list-view.entity';
 import { AuthModule } from '../src/auth/auth.module';
 import { HealthModule } from '../src/health/health.module';
 import { AnalyticsModule } from '../src/analytics/analytics.module';
@@ -57,6 +57,10 @@ import { SetupModule } from '../src/setup/setup.module';
 import { CrmMetricsModule } from '../src/crm-metrics/crm-metrics.module';
 import { ModelDeprecationsModule } from '../src/model-deprecations/model-deprecations.module';
 import { ProviderModelFetcherService } from '../src/model-discovery/provider-model-fetcher.service';
+import { TagsModule } from '../src/tags/tags.module';
+import { ListViewsModule } from '../src/list-views/list-views.module';
+import { applyTagQueryParser } from '../src/common/utils/tag-query-parser';
+import { createGlobalValidationPipe } from '../src/common/pipes/global-validation.pipe';
 
 export const TEST_USER_ID = 'test-user-001';
 export const TEST_API_KEY = 'test-api-key-001';
@@ -86,11 +90,12 @@ const entities = [
   ReasoningContentCacheEntry,
   AgentEnabledProvider,
   BackfillState,
-  PublicErrorPage,
   WaitlistClaim,
   TenantRequestUsage,
   CliAuthCode,
   CacheInvalidation,
+  TenantTag,
+  ListView,
 ];
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 const OPENROUTER_MODELS_FIXTURE = {
@@ -247,6 +252,8 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
         AuthModule,
         HealthModule,
         AnalyticsModule,
+        TagsModule,
+        ListViewsModule,
         OtlpModule,
         NotificationsModule,
         ModelPricesModule,
@@ -265,15 +272,9 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
       .compile();
 
     const app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({
-        transform: true,
-        whitelist: true,
-        // Mirror the global pipe in main.ts so E2E exercises the real
-        // strict-DTO behavior (unknown fields → 400, not silently stripped).
-        forbidNonWhitelisted: true,
-      }),
-    );
+    applyTagQueryParser(app);
+    // The same pipe as main.ts, so E2E exercises the real strict-DTO behavior.
+    app.useGlobalPipes(createGlobalValidationPipe());
     options.configureApp?.(app);
     await app.init();
 

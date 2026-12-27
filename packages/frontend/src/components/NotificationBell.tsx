@@ -56,7 +56,7 @@ const NotificationBell: Component = () => {
     onCleanup(() => document.removeEventListener('mousedown', handler));
   }
 
-  // Model deprecations are refetched when a harness or its routing changes
+  // Model deprecations are refetched when a key or its routing changes
   // (server events, plus this tab's own saves: a tier or fallback save emits
   // no event), and otherwise once an hour. The catalogue behind them changes
   // about once a day, so a faster poll would only load the database. The store

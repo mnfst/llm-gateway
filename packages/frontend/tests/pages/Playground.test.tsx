@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent, waitFor } from '@solidjs/testing-library';
+import { render, fireEvent, waitFor, screen } from '@solidjs/testing-library';
 import type { JSX } from 'solid-js';
 
 // ─── API mocks (incl. the streaming primitive the real store calls) ─────────
@@ -731,9 +731,7 @@ describe('Playground page', () => {
 
     it('opens the add-model picker via the Add button and adds a column', async () => {
       render(() => <Playground />);
-      const addBtn = (await find('add-or-toolbar').catch(
-        () => document.querySelector('[aria-label="Add model column"]') as HTMLElement,
-      )) as HTMLElement;
+      const addBtn = await screen.findByRole('button', { name: 'Add model' });
       fireEvent.click(addBtn);
       await find('picker-new');
       const before = document.querySelectorAll('[data-testid^="col-"]').length;
@@ -742,7 +740,7 @@ describe('Playground page', () => {
         expect(document.querySelectorAll('[data-testid^="col-"]').length).toBe(before + 1),
       );
       // Close path.
-      fireEvent.click(document.querySelector('[aria-label="Add model column"]') as HTMLElement);
+      fireEvent.click(screen.getByRole('button', { name: 'Add model' }));
       await find('picker-new');
       fireEvent.click(await find('picker-close'));
       await waitFor(() => expect(document.querySelector('[data-testid="picker-new"]')).toBeNull());

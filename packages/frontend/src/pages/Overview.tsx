@@ -1,5 +1,5 @@
 import { Meta, Title } from '@solidjs/meta';
-import { A, useLocation, useNavigate, useParams } from '@solidjs/router';
+import { A, useLocation, useNavigate, useParams, useSearchParams } from '@solidjs/router';
 import {
   createEffect,
   createMemo,
@@ -19,10 +19,10 @@ import ErrorState from '../components/ErrorState.jsx';
 import MessageTable from '../components/MessageTable.jsx';
 import OverviewSkeleton from '../components/OverviewSkeleton.jsx';
 import Select from '../components/Select.jsx';
-import SetupModal from '../components/SetupModal.jsx';
+import KeyReadyModal from '../components/KeyReadyModal.jsx';
 import { type MessageRow } from '../components/message-table-types.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
-import { agentPlatform, agentCategory } from '../services/agent-platform-store.js';
+import { agentPlatform } from '../services/agent-platform-store.js';
 import { PROVIDERS } from '../services/providers.js';
 import { getOverview, getOverviewDetails } from '../services/api.js';
 import {
@@ -33,8 +33,7 @@ import {
   getPerProviderCostTimeseries,
 } from '../services/api/analytics.js';
 import { preloadModelDisplayNames } from '../services/model-display.js';
-import { isRecentlyCreated, isSetupPending, clearSetupPending } from '../services/recent-agents.js';
-import { analyticsPing } from '../services/sse.js';
+import { agentPing, analyticsPing } from '../services/sse.js';
 import {
   RANGE_STORAGE_KEY,
   VALID_RANGES,
@@ -46,6 +45,18 @@ import '../styles/overview.css';
 import '../styles/charts.css';
 import '../styles/routing.css';
 import { getAutofixStats } from '../services/api/analytics.js';
+import type { TagFilters } from 'manifest-shared';
+import TagFilter, { tagFilterOptionsFrom } from '../components/TagFilter.jsx';
+import { getTags } from '../services/api/tags.js';
+import {
+  tagFilterSearchPatch,
+  tagFiltersKey,
+  tagFilterQuery,
+  clearTagFiltersPatch,
+  readTagFilterState,
+} from '../services/tag-filters.js';
+import { createTagFilterGuard } from '../services/tag-filter-guard.js';
+import TagFilterProblem from '../components/TagFilterProblem.jsx';
 
 const PRO_RANGES = new Set(['30d', '90d', '365d']);
 const AGENT_RANGE_OPTIONS = [
@@ -115,14 +126,34 @@ type PivotedTimeseries = {
 };
 
 type ProviderView = 'requests' | 'selfheal' | 'cost' | 'tokens';
-type TimeseriesKey = { range: string; agent: string; _ping: number };
+type TimeseriesKey = { range: string; agent: string; filters: string; _ping: number };
 
 const Overview: Component = () => {
   const params = useParams<{ agentName: string }>();
   const location = useLocation<{ newApiKey?: string }>();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   preloadModelDisplayNames();
   const { columns } = useOverviewColumns();
+  // Tag filters live in the URL as tag.<name>=<value>; every call sends them.
+  // An invalid URL filter makes no call and shows the validator's sentence (LEAD-D15).
+  const tagFilterState = createMemo(() => readTagFilterState({ ...searchParams }));
+  const tagFilters = (): TagFilters => tagFilterState().tagFilters;
+  const clearTagFilters = () => setSearchParams(clearTagFiltersPatch({ ...searchParams }));
+  const filtersKey = () => tagFiltersKey(tagFilters());
+  const setTagFilters = (next: TagFilters) =>
+    setSearchParams(tagFilterSearchPatch(tagFilters(), next));
+  // agentPing: a tag put on a key elsewhere (CLI, MCP) shows in the filter.
+  const [tagSummaries] = createResource(
+    () => ({ _agentPing: agentPing() }),
+    async () => {
+      try {
+        return await getTags();
+      } catch {
+        return [];
+      }
+    },
+  );
   // Only treat the stored value as a user selection when it is actually valid.
   // An invalid stored range falls through to the smart-range cascade.
   const [userSelectedRange, setUserSelectedRange] = createSignal(
@@ -153,19 +184,14 @@ const Overview: Component = () => {
     if (view === 'cost') setCostChartRequested(true);
     setActiveViewRaw(view);
   };
-  // Open gate keys off a persistent "setup pending" flag (localStorage) so the
-  // modal reliably reopens after a page refresh until the user dismisses or
-  // completes it; `isRecentlyCreated` is an in-session OR that need not survive
-  // reloads. The completed/dismissed flags are the backstop against re-opening.
-  const [setupOpen, setSetupOpen] = createSignal(
-    (isSetupPending(decodeURIComponent(params.agentName)) ||
-      isRecentlyCreated(decodeURIComponent(params.agentName))) &&
-      !localStorage.getItem(`setup_completed_${params.agentName}`) &&
-      !localStorage.getItem(`setup_dismissed_${params.agentName}`),
-  );
-  const [setupCompleted, setSetupCompleted] = createSignal(
-    !!localStorage.getItem(`setup_completed_${params.agentName}`),
-  );
+  // The secret POST /agents answered, when the New key dialog just created it.
+  const newApiKey = () =>
+    (location.state as { newApiKey?: string } | undefined)?.newApiKey ?? undefined;
+  // "Your key is ready" shows while the page still holds that secret. Closing
+  // it drops the secret from the history entry: a reload or the Back button
+  // does not open the dialog again. The instructions then live in Settings.
+  const closeKeyReady = () => navigate(location.pathname, { replace: true, state: {} });
+  const settingsPath = () => `/keys/${encodeURIComponent(params.agentName)}/settings`;
 
   // Never waits on billing/status: the plan-hint lock resolves the range
   // synchronously, so this fetches exactly once at the right range.
@@ -174,13 +200,22 @@ const Overview: Component = () => {
   const overviewScope = createMemo(() => ({
     range: effectiveRange(),
     agentName: params.agentName,
+    filters: filtersKey(),
   }));
+  const guard = createTagFilterGuard(() => tagFilterState().error, overviewScope);
   const [overviewResult, { refetch }] = createResource(
-    () => ({ scope: overviewScope(), _ping: analyticsPing() }),
-    async (p) => ({
-      scope: p.scope,
-      data: (await getOverview(p.scope.range, p.scope.agentName, true)) as OverviewData,
-    }),
+    ...guard.args(
+      () => ({ scope: overviewScope(), _ping: analyticsPing() }),
+      async (p) => ({
+        scope: p.scope,
+        data: (await getOverview(
+          p.scope.range,
+          p.scope.agentName,
+          true,
+          tagFilters(),
+        )) as OverviewData,
+      }),
+    ),
   );
   const data = () => overviewResult()?.data;
   const [overviewDetailsResult] = createResource(
@@ -189,10 +224,14 @@ const Overview: Component = () => {
       if (!result || result.scope !== overviewScope()) return false;
       return result.scope;
     },
-    async (scope) => ({
+    guard.fetcher(async (scope: ReturnType<typeof overviewScope>) => ({
       scope,
-      data: (await getOverviewDetails(scope.range, scope.agentName)) as OverviewDetails,
-    }),
+      data: (await getOverviewDetails(
+        scope.range,
+        scope.agentName,
+        tagFilters(),
+      )) as OverviewDetails,
+    })),
   );
   const overviewDetails = () => {
     const result = overviewDetailsResult();
@@ -219,14 +258,6 @@ const Overview: Component = () => {
   createEffect(() => {
     if (isFreePlan() && PRO_RANGES.has(range())) {
       handleRangeChange('7d');
-      return;
-    }
-    if (
-      showEmptyState() &&
-      !setupCompleted() &&
-      !localStorage.getItem(`setup_dismissed_${params.agentName}`)
-    ) {
-      setSetupOpen(true);
     }
   });
 
@@ -271,52 +302,77 @@ const Overview: Component = () => {
   const tsKey = (): TimeseriesKey => ({
     range: effectiveRange(),
     agent: params.agentName,
+    filters: filtersKey(),
     _ping: analyticsPing(),
   });
   const [providerTokenTs] = createResource(
-    () => (tokenChartRequested() ? tsKey() : false),
-    (p) => getPerProviderTimeseries(p.agent, p.range) as Promise<PivotedTimeseries>,
+    ...guard.args(
+      () => (tokenChartRequested() ? tsKey() : false),
+      (p) => getPerProviderTimeseries(p.agent, p.range, tagFilters()) as Promise<PivotedTimeseries>,
+    ),
   );
   const [providerMessageTs] = createResource(
-    () => tsKey(),
-    (p) => getPerProviderMessageTimeseries(p.agent, p.range) as Promise<PivotedTimeseries>,
+    ...guard.args(
+      () => tsKey(),
+      (p) =>
+        getPerProviderMessageTimeseries(
+          p.agent,
+          p.range,
+          tagFilters(),
+        ) as Promise<PivotedTimeseries>,
+    ),
   );
   const [providerCostTs] = createResource(
-    () => (costChartRequested() ? tsKey() : false),
-    (p) => getPerProviderCostTimeseries(p.agent, p.range) as Promise<PivotedTimeseries>,
+    ...guard.args(
+      () => (costChartRequested() ? tsKey() : false),
+      (p) =>
+        getPerProviderCostTimeseries(p.agent, p.range, tagFilters()) as Promise<PivotedTimeseries>,
+    ),
   );
 
   // ── Autofix resources ─────────────────────────────────
   const autofixScope = createMemo(() => ({
     range: effectiveRange(),
     agent: decodeURIComponent(params.agentName),
+    filters: filtersKey(),
   }));
   const [autofixStatsResult] = createResource(
-    () => ({ scope: autofixScope(), _ping: analyticsPing() }),
-    async (p) => ({ scope: p.scope, data: await getAutofixStats(p.scope.range, p.scope.agent) }),
+    ...guard.args(
+      () => ({ scope: autofixScope(), _ping: analyticsPing() }),
+      async (p) => ({
+        scope: p.scope,
+        data: await getAutofixStats(p.scope.range, p.scope.agent, tagFilters()),
+      }),
+    ),
   );
   const currentAutofixStats = () => {
     const result = autofixStatsResult();
     return result?.scope === autofixScope() ? result.data : undefined;
   };
   // Disposition timeseries: the Requests chart's ONLY view on this page (an
-  // agent is the harness, and a request may touch several providers, so no
+  // agent is the key, and a request may touch several providers, so no
   // other grouping is meaningful) + the Healed requests tab subset.
   const [statusTimeseries] = createResource(
-    () => ({
-      range: effectiveRange(),
-      agent: decodeURIComponent(params.agentName),
-      _ping: analyticsPing(),
-    }),
-    (p) => getAutofixTimeseries(p.range, 'disposition', p.agent),
+    ...guard.args(
+      () => ({
+        range: effectiveRange(),
+        agent: decodeURIComponent(params.agentName),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      (p) => getAutofixTimeseries(p.range, 'disposition', p.agent, false, tagFilters()),
+    ),
   );
   const [modelReliability] = createResource(
-    () => ({
-      range: effectiveRange(),
-      agent: decodeURIComponent(params.agentName),
-      _ping: analyticsPing(),
-    }),
-    (p) => getPerModelReliability(p.range, p.agent),
+    ...guard.args(
+      () => ({
+        range: effectiveRange(),
+        agent: decodeURIComponent(params.agentName),
+        filters: filtersKey(),
+        _ping: analyticsPing(),
+      }),
+      (p) => getPerModelReliability(p.range, p.agent, tagFilters()),
+    ),
   );
 
   createEffect(() => {
@@ -401,7 +457,6 @@ const Overview: Component = () => {
     };
   };
   const filteredTokenTs = createMemo(() => filterTs(providerTokenTs()));
-  const filteredMessageTs = createMemo(() => filterTs(providerMessageTs()));
   const filteredCostTs = createMemo(() => filterTs(providerCostTs()));
 
   const providerDisplayName = (provId: string): string =>
@@ -421,7 +476,12 @@ const Overview: Component = () => {
         style="justify-content: flex-end; border-bottom: none; padding-bottom: 0;"
       >
         <div class="header-controls">
-          <Show when={showDashboard()}>
+          <Show when={showDashboard() || guard.problem() !== null}>
+            <TagFilter
+              options={tagFilterOptionsFrom(tagSummaries())}
+              tagFilters={tagFilters()}
+              onChange={setTagFilters}
+            />
             <Select
               value={range()}
               onChange={(v) => {
@@ -431,71 +491,65 @@ const Overview: Component = () => {
               options={agentRangeOptions()}
             />
           </Show>
-          <Show when={showEmptyState() && !setupCompleted()}>
-            <button class="btn btn--primary btn--sm" onClick={() => setSetupOpen(true)}>
-              Set up harness
-            </button>
-          </Show>
         </div>
       </div>
 
+      <KeyReadyModal
+        apiKey={newApiKey()}
+        agentName={decodeURIComponent(params.agentName)}
+        platform={agentPlatform()}
+        onClose={closeKeyReady}
+      />
+
       <Show
-        when={(data() !== undefined || !overviewResult.loading) && !scopeChanging()}
-        fallback={<OverviewSkeleton />}
+        when={
+          guard.problem() === null &&
+          (data() !== undefined || !overviewResult.loading) &&
+          !scopeChanging()
+        }
+        fallback={
+          guard.problem() === null ? (
+            <OverviewSkeleton />
+          ) : (
+            <TagFilterProblem message={guard.problem()!} onClear={clearTagFilters} />
+          )
+        }
       >
         <Show
           when={!overviewResult.error}
           fallback={<ErrorState error={overviewResult.error} onRetry={refetch} />}
         >
           <Show when={showEmptyState()}>
-            <Show
-              when={setupCompleted()}
-              fallback={
-                <div class="empty-state">
-                  <div class="empty-state__title">No activity yet</div>
-                  <p>Set up your harness and send a message. Usage data shows up here.</p>
-                  <button
-                    class="btn btn--primary btn--sm"
-                    style="margin-top: var(--gap-md);"
-                    onClick={() => setSetupOpen(true)}
-                  >
-                    Set up harness
-                  </button>
-                  <div class="empty-state__img-wrapper">
-                    <img
-                      src="/example-overview.svg"
-                      alt="Example dashboard overview showing cost and token charts"
-                      class="empty-state__img"
-                      loading="lazy"
-                    />
-                  </div>
-                </div>
-              }
-            >
-              <div class="empty-state">
-                <div class="empty-state__title">No activity yet</div>
-                <p>Connect a provider to start routing LLM calls.</p>
-                <button
-                  class="btn btn--primary btn--sm"
-                  style="margin-top: var(--gap-md);"
-                  onClick={() =>
-                    navigate(`/harnesses/${encodeURIComponent(params.agentName)}/routing`, {
-                      state: { openProviders: true },
-                    })
-                  }
-                >
-                  Connect provider
-                </button>
-                <div class="empty-state__img-wrapper">
-                  <img
-                    src="/example-overview.svg"
-                    alt="Example dashboard overview showing cost and token charts"
-                    class="empty-state__img"
-                    loading="lazy"
-                  />
-                </div>
+            <div class="empty-state">
+              <div class="empty-state__title">No activity yet</div>
+              <p>
+                Connect a provider to start routing LLM calls. The connection instructions of this
+                key are in its{' '}
+                <A href={settingsPath()} class="waiting-banner__link">
+                  Settings
+                </A>
+                .
+              </p>
+              <button
+                class="btn btn--primary btn--sm"
+                style="margin-top: var(--gap-md);"
+                onClick={() =>
+                  navigate(`/keys/${encodeURIComponent(params.agentName)}/routing`, {
+                    state: { openProviders: true },
+                  })
+                }
+              >
+                Connect provider
+              </button>
+              <div class="empty-state__img-wrapper">
+                <img
+                  src="/example-overview.svg"
+                  alt="Example dashboard overview showing cost and token charts"
+                  class="empty-state__img"
+                  loading="lazy"
+                />
               </div>
-            </Show>
+            </div>
           </Show>
           <Show when={showDashboard()}>
             {(_summary) => {
@@ -506,7 +560,11 @@ const Overview: Component = () => {
                     <div class="waiting-banner">
                       <i class="bxd bx-florist" />
                       <p>
-                        No activity yet. Your dashboard updates seconds after the first LLM call.
+                        No activity yet. Your dashboard updates seconds after the first LLM call.{' '}
+                        <A href={settingsPath()} class="waiting-banner__link">
+                          Go to Settings to see the connection instructions
+                        </A>
+                        .
                       </p>
                     </div>
                   </Show>
@@ -514,6 +572,7 @@ const Overview: Component = () => {
                     stats={currentAutofixStats()}
                     agentName={decodeURIComponent(params.agentName)}
                     range={effectiveRange()}
+                    filterQuery={tagFilterQuery(tagFilters())}
                   />
                   {(() => {
                     return (
@@ -576,7 +635,10 @@ const Overview: Component = () => {
                       style="display: flex; justify-content: space-between; align-items: center;"
                     >
                       Recent Requests
-                      <A href={`/harnesses/${params.agentName}/messages`} class="view-more-link">
+                      <A
+                        href={`/keys/${params.agentName}/requests?range=${effectiveRange()}${tagFilterQuery(tagFilters())}`}
+                        class="view-more-link"
+                      >
                         View more
                       </A>
                     </div>
@@ -596,7 +658,7 @@ const Overview: Component = () => {
                       // Requests page.)
                       expandable
                       onRowSelect={(id) =>
-                        navigate(`/harnesses/${params.agentName}/messages?request=${id}`)
+                        navigate(`/keys/${params.agentName}/requests?request=${id}`)
                       }
                     />
                   </div>
@@ -612,29 +674,6 @@ const Overview: Component = () => {
           </Show>
         </Show>
       </Show>
-
-      <SetupModal
-        open={setupOpen()}
-        agentName={decodeURIComponent(params.agentName)}
-        apiKey={(location.state as { newApiKey?: string } | undefined)?.newApiKey ?? null}
-        agentPlatform={agentPlatform()}
-        agentCategory={agentCategory()}
-        onClose={() => {
-          localStorage.setItem(`setup_dismissed_${params.agentName}`, '1');
-          clearSetupPending(decodeURIComponent(params.agentName));
-          setSetupOpen(false);
-        }}
-        onDone={() => {
-          localStorage.setItem(`setup_completed_${params.agentName}`, '1');
-          clearSetupPending(decodeURIComponent(params.agentName));
-          setSetupCompleted(true);
-        }}
-        onGoToRouting={() => {
-          navigate(`/harnesses/${encodeURIComponent(params.agentName)}/routing`, {
-            state: { openProviders: true },
-          });
-        }}
-      />
     </div>
   );
 };

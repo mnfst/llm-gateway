@@ -3,12 +3,27 @@ import { render, screen, fireEvent } from "@solidjs/testing-library";
 
 let mockAgentName = "test-agent";
 const mockNavigate = vi.fn();
-vi.mock("@solidjs/router", () => ({
-  useParams: () => ({ agentName: mockAgentName }),
+vi.mock("@solidjs/router", async () => {
+  // A route tick makes the param reactive, so a test can switch keys in place
+  // like the router does when another key's settings open in-app.
+  const { createSignal } = await import("solid-js");
+  const [routeTick, setRouteTick] = createSignal(0);
+  (globalThis as any).__switchKey = (name: string) => {
+    mockAgentName = name;
+    setRouteTick((n) => n + 1);
+  };
+  return {
+  useParams: () => ({
+    get agentName() {
+      routeTick();
+      return mockAgentName;
+    },
+  }),
   useNavigate: () => mockNavigate,
-  useLocation: () => ({ pathname: `/harnesses/${mockAgentName}/settings`, state: null }),
+  useLocation: () => ({ pathname: `/keys/${mockAgentName}/settings`, state: null }),
   useSearchParams: () => [{}],
-}));
+  };
+});
 
 vi.mock("@solidjs/meta", () => ({
   Title: (props: any) => <title>{props.children}</title>,
@@ -54,26 +69,22 @@ vi.mock("../../src/components/CopyButton.jsx", () => ({
   default: () => <button>Copy</button>,
 }));
 
-vi.mock("../../src/components/AgentTypeGrid.jsx", () => ({
-  default: (props: any) => (
-    <div
-      data-testid="agent-type-picker"
-      data-category={props.category ?? ""}
-      data-platform={props.platform ?? ""}
-      data-disabled={String(!!props.disabled)}
-    >
-      <button data-testid="pick-app" onClick={() => { props.onCategoryChange("app"); }}>Pick App</button>
-      <button data-testid="pick-platform" onClick={() => { props.onPlatformChange("openai-sdk"); }}>Pick Platform</button>
-    </div>
-  ),
-}));
-
+// The Connect a platform block has its own tests (ConnectPlatformBlock.test.tsx). The
+// stub shows what Settings hands it.
 let mockSetupThrows = false;
-vi.mock("../../src/components/SetupStepAddProvider.jsx", () => ({
+vi.mock("../../src/components/ConnectPlatformBlock.jsx", () => ({
   default: (props: any) => {
     if (mockSetupThrows) throw new Error("render crash");
     return (
-      <div data-testid="setup-add-provider" data-base-url={props.baseUrl ?? ""} data-key={props.apiKey ?? ""} data-platform={props.platform ?? ""} data-key-prefix={props.keyPrefix ?? ""} />
+      <div
+        data-testid="connect-platform"
+        data-agent={props.agentName}
+        data-key={props.apiKey ?? ""}
+        data-platform={props.platform ?? ""}
+        data-hide={String(!!props.hideSecret)}
+        data-prefix={props.keyPrefix ?? ""}
+        data-variant={props.variant ?? ""}
+      />
     );
   },
 }));
@@ -81,6 +92,33 @@ vi.mock("../../src/components/SetupStepAddProvider.jsx", () => ({
 const mockMarkAgentCreated = vi.fn();
 vi.mock("../../src/services/recent-agents.js", () => ({
   markAgentCreated: (...args: unknown[]) => mockMarkAgentCreated(...args),
+}));
+
+// The Tags section has its own tests (SettingsTagsSection.test.tsx). The
+// stub shows what Settings hands it.
+vi.mock("../../src/pages/SettingsTagsSection.jsx", () => ({
+  default: (props: {
+    agentName: () => string;
+    tags: () => Record<string, string> | undefined;
+    loaded: () => boolean;
+    onSaved: () => unknown;
+    onDirtyChange: (dirty: boolean) => void;
+    platform: () => string | null;
+    onPlatformSaved: (platform: string) => unknown;
+  }) => (
+    <div
+      data-testid="tags-section"
+      data-agent={props.agentName()}
+      data-loaded={String(props.loaded())}
+      data-tags={JSON.stringify(props.tags() ?? null)}
+      data-platform={props.platform() ?? ""}
+    >
+      <button data-testid="tool-saved" onClick={() => props.onPlatformSaved("claude-code")} />
+      <button data-testid="tags-saved" onClick={() => props.onSaved()} />
+      <button data-testid="tags-dirty" onClick={() => props.onDirtyChange(true)} />
+      <button data-testid="tags-clean" onClick={() => props.onDirtyChange(false)} />
+    </div>
+  ),
 }));
 
 vi.mock("manifest-shared", () => ({
@@ -128,6 +166,14 @@ vi.mock("manifest-shared", () => ({
   },
 }));
 
+// agentPing is the SSE signal of a key changed elsewhere; a test can bump it.
+vi.mock("../../src/services/sse.js", async () => {
+  const { createSignal } = await import("solid-js");
+  const [agentPing, setAgentPing] = createSignal(0);
+  (globalThis as any).__pingAgents = () => setAgentPing((n) => n + 1);
+  return { agentPing };
+});
+
 vi.mock("../../src/services/agent-platform-store.js", () => ({
   setAgentPlatform: vi.fn(),
 }));
@@ -154,42 +200,13 @@ describe("Settings", () => {
 
   it("renders agent name input with value", () => {
     render(() => <Settings />);
-    const input = screen.getByLabelText("Harness name") as HTMLInputElement;
+    const input = screen.getByLabelText("Key name") as HTMLInputElement;
     expect(input.value).toBe("test-agent");
   });
 
-  it("renders Harness type label", () => {
+  it("renders Secret section", () => {
     render(() => <Settings />);
-    expect(screen.getByText("Harness type")).toBeDefined();
-  });
-
-  it("applies the platform-icon theming class to the harness type icon", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      expect(container.querySelector("img.settings-type__icon")).not.toBeNull();
-    });
-    const icon = container.querySelector("img.settings-type__icon");
-    expect(icon?.classList.contains("platform-icon")).toBe(true);
-  });
-
-  it("renders Change button for agent type", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const changeBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Change"),
-      );
-      expect(changeBtn).not.toBeUndefined();
-    });
-  });
-
-  it("renders API Key section", () => {
-    render(() => <Settings />);
-    expect(screen.getByText("Harness API key")).toBeDefined();
-  });
-
-  it("renders Setup section", () => {
-    render(() => <Settings />);
-    expect(screen.getByText("Setup")).toBeDefined();
+    expect(screen.getByText("Key secret")).toBeDefined();
   });
 
   it("renders Danger zone", () => {
@@ -197,9 +214,9 @@ describe("Settings", () => {
     expect(screen.getByText("Danger zone")).toBeDefined();
   });
 
-  it("renders Delete harness button", () => {
+  it("renders Delete key button", () => {
     render(() => <Settings />);
-    expect(screen.getByText("Delete harness")).toBeDefined();
+    expect(screen.getByText("Delete key")).toBeDefined();
   });
 
   it("shows key prefix after loading", async () => {
@@ -245,16 +262,16 @@ describe("Settings", () => {
     });
   });
 
-  it("opens delete modal on Delete harness click", () => {
+  it("opens delete modal on Delete key click", () => {
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
+    fireEvent.click(screen.getByText("Delete key"));
     expect(container.textContent).toContain("Delete test-agent");
   });
 
   it("has rotate key button", () => {
     const { container } = render(() => <Settings />);
     const rotateBtn = Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent?.includes("Rotate key"),
+      (b) => b.textContent?.includes("Rotate secret"),
     );
     expect(rotateBtn).not.toBeUndefined();
   });
@@ -270,7 +287,7 @@ describe("Settings", () => {
 
   it("save button enables when agent name changes", () => {
     render(() => <Settings />);
-    const input = screen.getByLabelText("Harness name") as HTMLInputElement;
+    const input = screen.getByLabelText("Key name") as HTMLInputElement;
     fireEvent.input(input, { target: { value: "new-name" } });
     const saveBtn = screen.getByText("Save") as HTMLButtonElement;
     expect(saveBtn.disabled).toBe(false);
@@ -281,26 +298,26 @@ describe("Settings", () => {
     const originalLocation = window.location;
     Object.defineProperty(window, "location", { value: { ...originalLocation, replace: replaceFn }, writable: true, configurable: true });
     render(() => <Settings />);
-    fireEvent.input(screen.getByLabelText("Harness name"), { target: { value: "new-name" } });
+    fireEvent.input(screen.getByLabelText("Key name"), { target: { value: "new-name" } });
     fireEvent.click(screen.getByText("Save"));
     await vi.waitFor(() => { expect(mockRenameAgent).toHaveBeenCalledWith("test-agent", "new-name"); });
-    await vi.waitFor(() => { expect(replaceFn).toHaveBeenCalledWith("/harnesses/new-name/settings"); });
+    await vi.waitFor(() => { expect(replaceFn).toHaveBeenCalledWith("/keys/new-name/settings"); });
     Object.defineProperty(window, "location", { value: originalLocation, writable: true, configurable: true });
   });
 
   it("resets name on rename error", async () => {
     mockRenameAgent.mockRejectedValueOnce(new Error("Conflict"));
     render(() => <Settings />);
-    const input = screen.getByLabelText("Harness name") as HTMLInputElement;
+    const input = screen.getByLabelText("Key name") as HTMLInputElement;
     fireEvent.input(input, { target: { value: "bad-name" } });
     fireEvent.click(screen.getByText("Save"));
     await vi.waitFor(() => { expect(input.value).toBe("test-agent"); });
   });
 
-  it("clicking Rotate key calls rotateAgentKey", async () => {
+  it("clicking Rotate secret calls rotateAgentKey", async () => {
     mockRotateAgentKey.mockResolvedValue({ apiKey: "mnfst_new_rotated_key" });
     const { container } = render(() => <Settings />);
-    const rotateBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Rotate key"))!;
+    const rotateBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Rotate secret"))!;
     fireEvent.click(rotateBtn);
     await vi.waitFor(() => { expect(mockRotateAgentKey).toHaveBeenCalledWith("test-agent"); });
   });
@@ -308,7 +325,7 @@ describe("Settings", () => {
   it("auto-reveals key after successful rotation", async () => {
     mockRotateAgentKey.mockResolvedValue({ apiKey: "mnfst_new_rotated_key" });
     const { container } = render(() => <Settings />);
-    const rotateBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Rotate key"))!;
+    const rotateBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Rotate secret"))!;
     fireEvent.click(rotateBtn);
     await vi.waitFor(() => {
       expect(container.querySelector('[aria-label="Hide API key"]')).not.toBeNull();
@@ -318,45 +335,36 @@ describe("Settings", () => {
 
   it("closes delete modal on Escape key", () => {
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
+    fireEvent.click(screen.getByText("Delete key"));
     fireEvent.keyDown(container.querySelector(".modal-overlay")!, { key: "Escape" });
     expect(container.querySelector(".modal-overlay")).toBeNull();
   });
 
   it("delete button is disabled until name matches", () => {
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
-    const deleteBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Delete this harness")) as HTMLButtonElement;
+    fireEvent.click(screen.getByText("Delete key"));
+    const deleteBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Delete this key")) as HTMLButtonElement;
     expect(deleteBtn.disabled).toBe(true);
   });
 
   it("calls deleteAgent when confirmed", async () => {
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
+    fireEvent.click(screen.getByText("Delete key"));
     fireEvent.input(container.querySelector('.modal-overlay input[type="text"]')!, { target: { value: "test-agent" } });
-    const deleteBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Delete this harness"))!;
+    const deleteBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Delete this key"))!;
     fireEvent.click(deleteBtn);
     await vi.waitFor(() => { expect(mockDeleteAgent).toHaveBeenCalledWith("test-agent"); });
   });
 
-  it("shows setup instructions with platform from agent info", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const el = container.querySelector('[data-testid="setup-add-provider"]');
-      expect(el).not.toBeNull();
-      expect(el!.getAttribute("data-platform")).toBe("openclaw");
-    });
-  });
-
   it("shows settings description without duplicating the agent heading", () => {
     const { container } = render(() => <Settings />);
-    expect(container.textContent).toContain("Rename your agent");
+    expect(container.textContent).toContain("Rename your key");
   });
 
   it("handles rotate key error gracefully", async () => {
     mockRotateAgentKey.mockRejectedValue(new Error("Rotate failed"));
     const { container } = render(() => <Settings />);
-    const rotateBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Rotate key"))!;
+    const rotateBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Rotate secret"))!;
     fireEvent.click(rotateBtn);
     await vi.waitFor(() => { expect(mockRotateAgentKey).toHaveBeenCalled(); });
   });
@@ -364,9 +372,9 @@ describe("Settings", () => {
   it("handles delete agent error gracefully", async () => {
     mockDeleteAgent.mockRejectedValue(new Error("Delete failed"));
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
+    fireEvent.click(screen.getByText("Delete key"));
     fireEvent.input(container.querySelector('.modal-overlay input[type="text"]')!, { target: { value: "test-agent" } });
-    const deleteBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Delete this harness"))!;
+    const deleteBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Delete this key"))!;
     fireEvent.click(deleteBtn);
     await vi.waitFor(() => { expect(mockDeleteAgent).toHaveBeenCalled(); });
   });
@@ -384,72 +392,9 @@ describe("Settings", () => {
     }
   });
 
-  it("calls updateAgent when type changed via modal Save", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const changeBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Change"),
-      );
-      expect(changeBtn).not.toBeUndefined();
-    });
-    // Open the type modal
-    const changeBtn = Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent?.includes("Change"),
-    )!;
-    fireEvent.click(changeBtn);
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).not.toBeNull();
-    });
-    // Change category via mock picker
-    fireEvent.click(container.querySelector('[data-testid="pick-app"]')!);
-    fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
-    // Click the Save button inside the modal
-    const modalSaveBtn = Array.from(container.querySelectorAll(".modal-card__footer button")).find(
-      (b) => b.textContent?.includes("Save"),
-    ) as HTMLButtonElement;
-    expect(modalSaveBtn).not.toBeUndefined();
-    fireEvent.click(modalSaveBtn);
-    await vi.waitFor(() => {
-      expect(mockUpdateAgent).toHaveBeenCalledWith("test-agent", expect.objectContaining({ agent_category: "app" }));
-    });
-  });
-
-  it("opens setup modal after type changed via modal save", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const changeBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Change"),
-      );
-      expect(changeBtn).not.toBeUndefined();
-    });
-    fireEvent.click(Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent?.includes("Change"),
-    )!);
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).not.toBeNull();
-    });
-    fireEvent.click(container.querySelector('[data-testid="pick-app"]')!);
-    fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
-    const modalSaveBtn = Array.from(container.querySelectorAll(".modal-card__footer button")).find(
-      (b) => b.textContent?.includes("Save"),
-    )!;
-    fireEvent.click(modalSaveBtn);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain("Set up harness");
-    });
-  });
-
-  it("shows current type display with platform label", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain("OpenClaw");
-      expect(container.textContent).toContain("AI agent");
-    });
-  });
-
   it("closes delete modal when clicking overlay", () => {
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
+    fireEvent.click(screen.getByText("Delete key"));
     const overlay = container.querySelector(".modal-overlay")!;
     // Click on the overlay itself (not the modal card inside)
     fireEvent.click(overlay);
@@ -458,83 +403,18 @@ describe("Settings", () => {
 
   it("closes delete modal when clicking close button", () => {
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
+    fireEvent.click(screen.getByText("Delete key"));
     const closeBtn = container.querySelector('[aria-label="Close"]');
     expect(closeBtn).not.toBeNull();
     fireEvent.click(closeBtn!);
     expect(container.querySelector(".modal-overlay")).toBeNull();
   });
 
-  it("opens type modal when Change button clicked", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const changeBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Change"),
-      );
-      expect(changeBtn).not.toBeUndefined();
-    });
-    fireEvent.click(Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent?.includes("Change"),
-    )!);
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).not.toBeNull();
-    });
-  });
-
-  it("passes keyPrefix to setup component", async () => {
-    mockGetAgentKey.mockResolvedValue({ keyPrefix: "mnfst_xyz_prefix" });
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const el = container.querySelector('[data-testid="setup-add-provider"]');
-      expect(el).not.toBeNull();
-      expect(el!.getAttribute("data-key-prefix")).toBe("mnfst_xyz_prefix");
-    });
-  });
-
-  it("disables AgentTypePicker during save in modal", async () => {
-    let resolveSave: (v: any) => void;
-    mockUpdateAgent.mockReturnValue(new Promise((r) => { resolveSave = r; }));
-    const { container } = render(() => <Settings />);
-    // Open type modal
-    await vi.waitFor(() => {
-      const changeBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Change"),
-      );
-      expect(changeBtn).not.toBeUndefined();
-    });
-    fireEvent.click(Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent?.includes("Change"),
-    )!);
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).not.toBeNull();
-    });
-    // Change type
-    fireEvent.click(container.querySelector('[data-testid="pick-app"]')!);
-    fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
-    // Click save in modal
-    const modalSaveBtn = Array.from(container.querySelectorAll(".modal-card__footer button")).find(
-      (b) => b.textContent?.includes("Save"),
-    )!;
-    fireEvent.click(modalSaveBtn);
-    // Verify save button shows spinner and picker is disabled
-    await vi.waitFor(() => {
-      const spinnerBtn = Array.from(container.querySelectorAll(".modal-card__footer button")).find(
-        (b) => b.querySelector(".spinner"),
-      );
-      expect(spinnerBtn).not.toBeUndefined();
-      expect(spinnerBtn!.hasAttribute("disabled")).toBe(true);
-      // Verify picker disabled prop is true during save
-      const picker = container.querySelector('[data-testid="agent-type-picker"]');
-      expect(picker!.getAttribute("data-disabled")).toBe("true");
-    });
-    resolveSave!({});
-  });
-
   it("shows error banner when API key fetch fails", async () => {
     mockGetAgentKey.mockRejectedValue(new Error("key fetch failed"));
     const { container } = render(() => <Settings />);
     await vi.waitFor(() => {
-      expect(container.textContent).toContain("Could not load your API key");
+      expect(container.textContent).toContain("Could not load your secret");
     });
   });
 
@@ -546,112 +426,9 @@ describe("Settings", () => {
     });
   });
 
-  it("handles updateAgent rejection in type modal save without crashing", async () => {
-    mockUpdateAgent.mockRejectedValueOnce(new Error("type update failed"));
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const changeBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Change"),
-      );
-      expect(changeBtn).not.toBeUndefined();
-    });
-    fireEvent.click(
-      Array.from(container.querySelectorAll("button")).find((b) =>
-        b.textContent?.includes("Change"),
-      )!,
-    );
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).not.toBeNull();
-    });
-    fireEvent.click(container.querySelector('[data-testid="pick-app"]')!);
-    fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
-    const modalSaveBtn = Array.from(
-      container.querySelectorAll(".modal-card__footer button"),
-    ).find((b) => b.textContent?.includes("Save")) as HTMLButtonElement;
-    fireEvent.click(modalSaveBtn);
-    await vi.waitFor(() => {
-      expect(mockUpdateAgent).toHaveBeenCalled();
-    });
-    // After the rejection, the modal should still be visible (not advanced to setup modal)
-    // and the Save button should be re-enabled (savingType back to false).
-    await vi.waitFor(() => {
-      const stillThere = container.querySelector(".modal-card__footer button");
-      expect(stillThere!.hasAttribute("disabled")).toBe(false);
-    });
-  });
-
-  it("closes the Change type modal when Escape is pressed", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const changeBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Change"),
-      );
-      expect(changeBtn).not.toBeUndefined();
-    });
-    fireEvent.click(
-      Array.from(container.querySelectorAll("button")).find((b) =>
-        b.textContent?.includes("Change"),
-      )!,
-    );
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).not.toBeNull();
-    });
-    // The change-type modal is the second overlay — find the one hosting the picker
-    const pickerModal = container
-      .querySelector('[data-testid="agent-type-picker"]')!
-      .closest(".modal-overlay") as HTMLElement;
-    expect(pickerModal).not.toBeNull();
-    fireEvent.keyDown(pickerModal, { key: "Escape" });
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).toBeNull();
-    });
-  });
-
-  it("closes the Change type modal when clicking the overlay backdrop", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const changeBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Change"),
-      );
-      expect(changeBtn).not.toBeUndefined();
-    });
-    fireEvent.click(
-      Array.from(container.querySelectorAll("button")).find((b) =>
-        b.textContent?.includes("Change"),
-      )!,
-    );
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).not.toBeNull();
-    });
-    const pickerModal = container
-      .querySelector('[data-testid="agent-type-picker"]')!
-      .closest(".modal-overlay") as HTMLElement;
-    fireEvent.click(pickerModal);
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="agent-type-picker"]')).toBeNull();
-    });
-  });
-
-  it("uses app.manifest.build in setup on the gateway host", async () => {
-    const originalLocation = window.location;
-    Object.defineProperty(window, "location", {
-      value: { ...originalLocation, hostname: "app.manifest.build", origin: "https://app.manifest.build" },
-      writable: true,
-      configurable: true,
-    });
-    mockGetAgentKey.mockResolvedValue({ keyPrefix: "mnfst_abc" });
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      const el = container.querySelector('[data-testid="setup-add-provider"]');
-      expect(el).not.toBeNull();
-      expect(el!.getAttribute("data-base-url")).toBe("https://app.manifest.build/v1");
-    });
-    Object.defineProperty(window, "location", { value: originalLocation, writable: true, configurable: true });
-  });
-
   it("submits delete via Enter key on confirm input", async () => {
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
+    fireEvent.click(screen.getByText("Delete key"));
     const input = container.querySelector('.modal-overlay input[type="text"]') as HTMLInputElement;
     fireEvent.input(input, { target: { value: "test-agent" } });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -660,23 +437,208 @@ describe("Settings", () => {
 
   it("does not delete via Enter when name does not match", async () => {
     const { container } = render(() => <Settings />);
-    fireEvent.click(screen.getByText("Delete harness"));
+    fireEvent.click(screen.getByText("Delete key"));
     const input = container.querySelector('.modal-overlay input[type="text"]') as HTMLInputElement;
     fireEvent.input(input, { target: { value: "wrong-name" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(mockDeleteAgent).not.toHaveBeenCalled();
   });
 
-  it("shows raw platform value when platform is not in PLATFORM_LABELS", async () => {
-    mockGetAgentInfo.mockResolvedValue({
-      agent_name: "test-agent",
-      agent_category: "personal",
-      agent_platform: "custom_platform",
+
+  describe("Tags section", () => {
+    it("hands the key's tags to the Tags section once the details load", async () => {
+      mockGetAgentInfo.mockResolvedValue({
+        agent_name: "test-agent",
+        agent_category: "personal",
+        agent_platform: "openclaw",
+        tags: { project: "weflayr" },
+      });
+      render(() => <Settings />);
+      const section = screen.getByTestId("tags-section");
+      expect(section.getAttribute("data-agent")).toBe("test-agent");
+      await vi.waitFor(() => expect(section.getAttribute("data-loaded")).toBe("true"));
+      expect(section.getAttribute("data-tags")).toBe(JSON.stringify({ project: "weflayr" }));
     });
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain("custom_platform");
+
+    it("keeps the Tags section loading while the details belong to another key", async () => {
+      // In-app navigation between two keys' settings: the resource still holds
+      // the previous key until the new one answers.
+      mockGetAgentInfo.mockResolvedValue({
+        agent_name: "previous-key",
+        agent_category: "personal",
+        agent_platform: "openclaw",
+        tags: { team: "other" },
+      });
+      render(() => <Settings />);
+      await vi.waitFor(() => expect(mockGetAgentInfo).toHaveBeenCalled());
+      await Promise.resolve();
+      expect(screen.getByTestId("tags-section").getAttribute("data-loaded")).toBe("false");
+    });
+
+    it("resets the key name field when another key's settings open in-app", async () => {
+      render(() => <Settings />);
+      const input = (await screen.findByDisplayValue("test-agent")) as HTMLInputElement;
+      (globalThis as any).__switchKey("other-key");
+      await vi.waitFor(() => expect(input.value).toBe("other-key"));
+      (globalThis as any).__switchKey("test-agent");
+    });
+
+    it("hands Connect a platform the secret prefix and the settings layout", async () => {
+      mockGetAgentKey.mockResolvedValue({ keyPrefix: "mnfst_abc123" });
+      render(() => <Settings />);
+      const block = await screen.findByTestId("connect-platform");
+      await vi.waitFor(() => expect(block.getAttribute("data-prefix")).toBe("mnfst_abc123"));
+      expect(block.getAttribute("data-variant")).toBe("settings");
+    });
+
+    it("forgets the previous key's unsaved tag edits when another key opens in-app", async () => {
+      render(() => <Settings />);
+      fireEvent.click(screen.getByTestId("tags-dirty"));
+      (globalThis as any).__switchKey("other-key");
+      const input = (await screen.findByDisplayValue("other-key")) as HTMLInputElement;
+      fireEvent.input(input, { target: { value: "renamed" } });
+      expect((screen.getByText("Save") as HTMLButtonElement).disabled).toBe(false);
+      (globalThis as any).__switchKey("test-agent");
+    });
+
+    it("blocks a rename while the tags hold unsaved edits, and says why", () => {
+      render(() => <Settings />);
+      fireEvent.click(screen.getByTestId("tags-dirty"));
+      const saveBtn = screen.getByText("Save") as HTMLButtonElement;
+      expect(screen.queryByText("Save or discard your tag changes first.")).toBeNull();
+      fireEvent.input(screen.getByLabelText("Key name"), { target: { value: "new-name" } });
+      expect(saveBtn.disabled).toBe(true);
+      const hint = screen.getByText("Save or discard your tag changes first.");
+      expect(saveBtn.getAttribute("aria-describedby")).toBe(hint.id);
+      fireEvent.click(saveBtn);
+      expect(mockRenameAgent).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId("tags-clean"));
+      expect(saveBtn.disabled).toBe(false);
+      expect(saveBtn.getAttribute("aria-describedby")).toBeNull();
+      expect(screen.queryByText("Save or discard your tag changes first.")).toBeNull();
+    });
+
+    it("reloads the key's details after the tags are saved", async () => {
+      render(() => <Settings />);
+      await vi.waitFor(() =>
+        expect(screen.getByTestId("tags-section").getAttribute("data-loaded")).toBe("true"),
+      );
+      const calls = mockGetAgentInfo.mock.calls.length;
+      fireEvent.click(screen.getByTestId("tags-saved"));
+      await vi.waitFor(() => expect(mockGetAgentInfo.mock.calls.length).toBeGreaterThan(calls));
     });
   });
 
+  describe("Connect a platform", () => {
+    it("shows the block below the secret with the key's tool, its secret hidden", async () => {
+      mockGetAgentKey.mockResolvedValue({ keyPrefix: "mnfst_abc", apiKey: "mnfst_full_key_123" });
+      render(() => <Settings />);
+      const block = await screen.findByTestId("connect-platform");
+      await vi.waitFor(() => expect(block.getAttribute("data-key")).toBe("mnfst_full_key_123"));
+      expect(block.getAttribute("data-agent")).toBe("test-agent");
+      expect(block.getAttribute("data-platform")).toBe("openclaw");
+      expect(block.getAttribute("data-hide")).toBe("true");
+      expect(screen.getByText("Key secret").compareDocumentPosition(block)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    });
+
+    it("hands a key with no tool and no readable secret over as such", async () => {
+      mockGetAgentInfo.mockResolvedValue({ agent_name: "test-agent", agent_platform: null });
+      render(() => <Settings />);
+      const block = await screen.findByTestId("connect-platform");
+      expect(block.getAttribute("data-platform")).toBe("");
+      expect(block.getAttribute("data-key")).toBe("");
+    });
+
+    it("hands over the rotated secret", async () => {
+      mockRotateAgentKey.mockResolvedValue({ apiKey: "mnfst_new_rotated_key" });
+      const { container } = render(() => <Settings />);
+      await screen.findByTestId("connect-platform");
+      const rotateBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("Rotate secret"),
+      )!;
+      fireEvent.click(rotateBtn);
+      await vi.waitFor(() =>
+        expect(screen.getByTestId("connect-platform").getAttribute("data-key")).toBe(
+          "mnfst_new_rotated_key",
+        ),
+      );
+    });
+
+    it("reloads the key's details once a platform is saved in the Tags section", async () => {
+      render(() => <Settings />);
+      await screen.findByTestId("connect-platform");
+      // The section and the instructions block read the same saved platform.
+      expect(screen.getByTestId("tags-section").getAttribute("data-platform")).toBe(
+        screen.getByTestId("connect-platform").getAttribute("data-platform"),
+      );
+      const calls = mockGetAgentInfo.mock.calls.length;
+      fireEvent.click(screen.getByTestId("tool-saved"));
+      await vi.waitFor(() => expect(mockGetAgentInfo.mock.calls.length).toBeGreaterThan(calls));
+    });
+  });
+
+  describe("another key, or the same key changed elsewhere", () => {
+    const rotateButton = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("Rotate secret"),
+      )!;
+
+    it("reloads the key's details when the key changes elsewhere", async () => {
+      render(() => <Settings />);
+      await vi.waitFor(() =>
+        expect(screen.getByTestId("tags-section").getAttribute("data-loaded")).toBe("true"),
+      );
+      const calls = mockGetAgentInfo.mock.calls.length;
+      (globalThis as any).__pingAgents();
+      await vi.waitFor(() => expect(mockGetAgentInfo.mock.calls.length).toBeGreaterThan(calls));
+      expect(mockGetAgentInfo).toHaveBeenLastCalledWith("test-agent");
+    });
+
+    it("shows nothing of the previous key's secret while the next key loads", async () => {
+      mockGetAgentKey.mockResolvedValue({ keyPrefix: "mnfst_aaa", apiKey: "mnfst_secret_a" });
+      const { container } = render(() => <Settings />);
+      fireEvent.click(rotateButton(container));
+      await vi.waitFor(() => expect(container.textContent).toContain("new-key"));
+      expect(container.querySelector('[aria-label="Hide API key"]')).not.toBeNull();
+
+      mockGetAgentKey.mockReturnValue(new Promise(() => {}));
+      mockGetAgentInfo.mockReturnValue(new Promise(() => {}));
+      (globalThis as any).__switchKey("other-key");
+      await vi.waitFor(() => expect(container.textContent).not.toContain("new-key"));
+      expect(container.textContent).not.toContain("mnfst_aaa");
+      expect(container.textContent).not.toContain("mnfst_secret_a");
+      expect(container.querySelector('[aria-label="Reveal API key"]')).toBeNull();
+      expect(container.querySelector('[aria-label="Hide API key"]')).toBeNull();
+      expect(screen.queryByTestId("connect-platform")).toBeNull();
+      (globalThis as any).__switchKey("test-agent");
+    });
+
+    it("ignores a rotation answer for a key the user already left", async () => {
+      let answer: (value: unknown) => void = () => {};
+      mockRotateAgentKey.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      const { container } = render(() => <Settings />);
+      fireEvent.click(rotateButton(container));
+      await vi.waitFor(() => expect(mockRotateAgentKey).toHaveBeenCalledWith("test-agent"));
+      (globalThis as any).__switchKey("other-key");
+      answer({ apiKey: "mnfst_rotated_for_test_agent" });
+      await vi.waitFor(() => expect(container.querySelector(".spinner")).toBeNull());
+      expect(container.textContent).not.toContain("mnfst_rotated_for_test_agent");
+      (globalThis as any).__switchKey("test-agent");
+    });
+
+    it("closes the delete dialog when another key opens", async () => {
+      const { container } = render(() => <Settings />);
+      fireEvent.click(screen.getByText("Delete key"));
+      fireEvent.input(container.querySelector("#delete-confirm-input")!, {
+        target: { value: "test-agent" },
+      });
+      (globalThis as any).__switchKey("other-key");
+      await vi.waitFor(() => expect(container.querySelector(".modal-overlay")).toBeNull());
+      fireEvent.click(screen.getByText("Delete key"));
+      expect((container.querySelector("#delete-confirm-input") as HTMLInputElement).value).toBe("");
+      (globalThis as any).__switchKey("test-agent");
+    });
+  });
 });

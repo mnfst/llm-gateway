@@ -288,6 +288,11 @@
   letter-spacing: -0.025em;
   color: hsl(var(--foreground));
   text-decoration: none;
+  /* The wordmark sits 3px below the middle of the logotype image (the mascot
+     is taller than the letters). Raising the image puts the lettering on the
+     header's center line, where the self-hosted badge and the breadcrumb sit. */
+  position: relative;
+  top: -3px;
 }
 
 .header__logo-img {

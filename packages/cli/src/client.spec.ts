@@ -26,6 +26,16 @@ describe('ApiClient', () => {
     expect(calls[0].headers['Content-Type']).toBeUndefined();
   });
 
+  it('repeats a query key for each value of a list', async () => {
+    const { client, calls } = makeClient([{ status: 200, body: {} }]);
+    await client.request('GET', '/messages', {
+      query: { 'tag.project': ['website', 'docs'], 'tag.team': 'growth', none: [] },
+    });
+    expect(calls[0].url).toBe(
+      'http://localhost:2099/api/v1/messages?tag.project=website&tag.project=docs&tag.team=growth',
+    );
+  });
+
   it('serializes JSON bodies with a content type', async () => {
     const { client, calls } = makeClient([{ status: 201, body: {} }]);
     await client.request('POST', '/agents', { body: { name: 'a' } });

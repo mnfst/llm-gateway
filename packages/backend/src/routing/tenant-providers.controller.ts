@@ -108,6 +108,24 @@ export class TenantProvidersController {
     return { ok: true };
   }
 
+  /**
+   * Enable one connection on every agent of the tenant (inactive ones and the
+   * Playground included). A new connection is enabled only on the agent it was
+   * connected through; the workspace Providers page and the CLI without
+   * --agent call this to make theirs tenant-wide, which also covers OAuth
+   * sign-ins whose flow cannot carry that choice.
+   */
+  @Post('connections/:id/enable-all-agents')
+  async enableConnectionForAllAgents(@TenantCtx() ctx: TenantContext, @Param('id') id: string) {
+    const tenantId = this.requireTenant(ctx);
+    const connection = await this.providerRepo.findOne({
+      where: { id, tenant_id: tenantId, is_active: true },
+    });
+    if (!connection) throw new NotFoundException('Connection not found');
+    await this.providerService.enableProviderForAllAgents(tenantId, connection.id);
+    return { ok: true };
+  }
+
   @Patch(':provider/keys/:label')
   async renameProviderKey(
     @TenantCtx() ctx: TenantContext,

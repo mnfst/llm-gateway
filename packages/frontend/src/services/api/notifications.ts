@@ -2,7 +2,12 @@ import { fetchJson, fetchMutate } from './core.js';
 
 export interface NotificationRule {
   id: string;
-  agent_name: string;
+  /** 'agent' limits one key; 'tag' limits every request that carried one pair. */
+  target_type?: 'agent' | 'tag';
+  /** The key of a key rule; null for a tag rule. */
+  agent_name: string | null;
+  tag_name?: string | null;
+  tag_value?: string | null;
   metric_type: 'tokens' | 'cost';
   threshold: number;
   period: 'hour' | 'day' | 'week' | 'month';
@@ -20,24 +25,47 @@ export interface NotificationLog {
   metric_type: 'tokens' | 'cost';
   period_start: string;
   period_end: string;
-  agent_name: string;
+  /** The key of a key rule; null for a tag rule. */
+  agent_name: string | null;
+  /** "name: value" of a tag rule; null for a key rule. */
+  target_tag?: string | null;
 }
 
-export function getNotificationLogs(agentName: string) {
-  return fetchJson<NotificationLog[]>('/notifications/logs', { agent_name: agentName });
+/** One tag pair a limit targets. */
+export interface LimitTagPair {
+  tagName: string;
+  tagValue: string;
 }
 
-export function getNotificationRules(agentName: string) {
-  return fetchJson<NotificationRule[]>('/notifications', { agent_name: agentName });
+/** A key name, or a tag pair: the target of a list, a log or a new rule. */
+export type LimitTargetRef = string | LimitTagPair;
+
+function targetQuery(target: LimitTargetRef): Record<string, string> {
+  if (typeof target === 'string') return { agent_name: target };
+  return { tag_name: target.tagName, tag_value: target.tagValue };
 }
 
-export function createNotificationRule(data: {
-  agent_name: string;
-  metric_type: string;
-  threshold: number;
-  period: string;
-  action?: string;
-}) {
+export function getNotificationLogs(target: LimitTargetRef) {
+  return fetchJson<NotificationLog[]>('/notifications/logs', targetQuery(target));
+}
+
+export function getNotificationRules(target: LimitTargetRef) {
+  return fetchJson<NotificationRule[]>('/notifications', targetQuery(target));
+}
+
+/** The tag limits that can block a key's requests, shown read-only on its Limits tab. */
+export function getKeyTagRules(agentName: string) {
+  return fetchJson<NotificationRule[]>('/notifications/tag-rules', { agent_name: agentName });
+}
+
+export function createNotificationRule(
+  data: {
+    metric_type: string;
+    threshold: number;
+    period: string;
+    action?: string;
+  } & ({ agent_name: string } | { tag_name: string; tag_value: string }),
+) {
   return fetchMutate('/notifications', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

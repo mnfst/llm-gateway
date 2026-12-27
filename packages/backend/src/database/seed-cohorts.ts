@@ -2,6 +2,7 @@ import { DataSource, Repository } from 'typeorm';
 import { Logger } from '@nestjs/common';
 import type { ModelRoute } from 'manifest-shared';
 import { auth } from '../auth/auth.instance';
+import { runAsDemoSeeder } from '../auth/signup-policy';
 import { Tenant } from '../entities/tenant.entity';
 import { Agent } from '../entities/agent.entity';
 import { AgentApiKey } from '../entities/agent-api-key.entity';
@@ -96,17 +97,24 @@ async function seedCleanCohort(deps: CohortSeedDeps): Promise<void> {
   }
 }
 
+/** Creates the legacy demo login, verified; returns its user id (null if missing). */
+async function signUpOldUser(dataSource: DataSource): Promise<string | null> {
+  // Self-hosted closes sign-ups after the first user; the seeder's own demo
+  // login is exempt, nobody else is.
+  await runAsDemoSeeder(() =>
+    auth.api.signUpEmail({
+      body: { email: OLD_USER_EMAIL, password: OLD_USER_PASSWORD, name: 'Old User' },
+    }),
+  );
+  await dataSource.query(`UPDATE "user" SET "emailVerified" = true WHERE email = $1`, [
+    OLD_USER_EMAIL,
+  ]);
+  const rows = await dataSource.query(`SELECT id FROM "user" WHERE email = $1`, [OLD_USER_EMAIL]);
+  return rows.length > 0 ? String(rows[0].id) : null;
+}
+
 async function seedLegacyCohort(deps: CohortSeedDeps): Promise<void> {
-  await auth.api.signUpEmail({
-    body: { email: OLD_USER_EMAIL, password: OLD_USER_PASSWORD, name: 'Old User' },
-  });
-  await deps.dataSource.query(`UPDATE "user" SET "emailVerified" = true WHERE email = $1`, [
-    OLD_USER_EMAIL,
-  ]);
-  const rows = await deps.dataSource.query(`SELECT id FROM "user" WHERE email = $1`, [
-    OLD_USER_EMAIL,
-  ]);
-  const userId = rows.length > 0 ? String(rows[0].id) : null;
+  const userId = await signUpOldUser(deps.dataSource);
   if (!userId) return;
 
   await deps.tenantRepo.insert({

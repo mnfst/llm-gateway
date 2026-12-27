@@ -43,11 +43,11 @@ export class ResolveAgentService {
       }),
       this.cacheSync.catchUp(),
     ]);
-    if (!agent) throw new NotFoundException(`Agent "${agentName}" not found`);
+    if (!agent) throw new NotFoundException(`Key "${agentName}" not found`);
 
     // Reject playground agents unless the caller explicitly opted in.
     if (agent.is_playground && !options.allowPlayground) {
-      throw new NotFoundException(`Agent "${agentName}" not found`);
+      throw new NotFoundException(`Key "${agentName}" not found`);
     }
     return agent;
   }

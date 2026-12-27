@@ -84,7 +84,7 @@ const CliAuth: Component = () => {
   };
 
   return (
-    <div class="auth-layout">
+    <div class="auth-layout" role="main">
       <Title>Authorize CLI - Manifest</Title>
       <div class="auth-card" style="text-align: center;">
         <div class="auth-logo">

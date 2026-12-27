@@ -74,7 +74,9 @@ export default defineConfig(({ command }) => ({
   },
   plugins: [
     solidPlugin(),
-    wingmanDevProxy({ port: wingmanPort, upstream: wingmanUpstream }),
+    // Vitest runs Vite in serve mode too, and never closes the proxy: the test
+    // run then waits 10 seconds for it before it exits.
+    !process.env.VITEST && wingmanDevProxy({ port: wingmanPort, upstream: wingmanUpstream }),
     codecovVitePlugin({
       enableBundleAnalysis: process.env.CODECOV_TOKEN !== undefined,
       bundleName: 'manifest-frontend',
@@ -130,6 +132,11 @@ export default defineConfig(({ command }) => ({
   },
   test: {
     environment: 'jsdom',
+    // About a quarter less CPU than the default `forks` pool. `vmThreads` costs
+    // even less, but breaks the tests that stub `window`.
+    pool: 'threads',
+    // Leaves room for whatever else runs on a developer machine.
+    ...(process.env.CI ? {} : { maxWorkers: '50%' }),
     globals: true,
     setupFiles: ['./tests/setup.ts'],
     transformMode: { web: [/\.[jt]sx?$/] },

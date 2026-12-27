@@ -1036,36 +1036,31 @@ describe('fillDailyGaps', () => {
     expect(fillDailyGaps(data, 'unknown', 'date', zeroCost)).toBe(data);
   });
 
-  it('fills 31 days for 30d range', () => {
+  it('fills 30 days for 30d range', () => {
     const result = fillDailyGaps([], '30d', 'date', zeroCost);
-    expect(result).toHaveLength(31);
+    expect(result).toHaveLength(30);
   });
 
-  it('fills 91 days for 90d range', () => {
+  it('fills 90 days for 90d range', () => {
     const result = fillDailyGaps([], '90d', 'date', zeroCost);
-    expect(result).toHaveLength(91);
+    expect(result).toHaveLength(90);
   });
 
-  it('fills 366 days for 365d range', () => {
+  it('fills 365 days for 365d range', () => {
     const result = fillDailyGaps([], '365d', 'date', zeroCost);
-    expect(result).toHaveLength(366);
+    expect(result).toHaveLength(365);
   });
 
-  it('fills 8 days for 7d range', () => {
+  it('fills 7 days for 7d range', () => {
     const result = fillDailyGaps([], '7d', 'date', zeroToken);
-    expect(result).toHaveLength(8);
+    expect(result).toHaveLength(7);
   });
 
   it('preserves existing data and fills gaps with zeros', () => {
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    const y = now.getFullYear();
-    const mo = String(now.getMonth() + 1).padStart(2, '0');
-    const da = String(now.getDate()).padStart(2, '0');
-    const todayStr = `${y}-${mo}-${da}`;
+    const todayStr = new Date().toISOString().slice(0, 10);
     const data = [{ date: todayStr, cost: 42 }];
     const result = fillDailyGaps(data, '7d', 'date', zeroCost);
-    expect(result).toHaveLength(8);
+    expect(result).toHaveLength(7);
     const todayEntry = result.find((r) => r.date === todayStr);
     expect(todayEntry?.cost).toBe(42);
     // All other entries should have zero cost
@@ -1083,15 +1078,37 @@ describe('fillDailyGaps', () => {
   it('ignores data outside the range window', () => {
     const data = [{ date: '2000-01-01', cost: 99 }];
     const result = fillDailyGaps(data, '7d', 'date', zeroCost);
-    expect(result).toHaveLength(8);
+    expect(result).toHaveLength(7);
     expect(result.every((r) => r.cost === 0)).toBe(true);
   });
 
   it('works with custom date field name', () => {
     const data = [{ time: '2000-01-01', value: 10 }];
     const result = fillDailyGaps(data, '7d', 'time', (d) => ({ time: d, value: 0 }));
-    expect(result).toHaveLength(8);
+    expect(result).toHaveLength(7);
     expect(result.every((r) => typeof r.time === 'string')).toBe(true);
+  });
+
+  it('builds exactly the UTC days the API returns, today included (LEAD-D19)', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-15T23:30:00Z'));
+      expect(fillDailyGaps([], '7d', 'date', zeroCost).map((r) => r.date)).toEqual([
+        '2026-12-09',
+        '2026-12-10',
+        '2026-12-11',
+        '2026-12-12',
+        '2026-12-13',
+        '2026-12-14',
+        '2026-12-15',
+      ]);
+      vi.setSystemTime(new Date('2026-03-01T00:10:00Z'));
+      const days = fillDailyGaps([], '7d', 'date', zeroCost).map((r) => r.date);
+      expect(days[0]).toBe('2026-02-23');
+      expect(days.at(-1)).toBe('2026-03-01');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('generates valid YYYY-MM-DD date strings', () => {

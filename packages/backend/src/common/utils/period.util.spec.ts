@@ -1,4 +1,4 @@
-import { computePeriodBoundaries, computePeriodResetDate } from './period.util';
+import { computePeriodBoundaries } from './period.util';
 
 // Parse a local-time `YYYY-MM-DD HH:MM:SS` string (no tz suffix) back into a
 // Date using the same local-timezone interpretation the formatter used.
@@ -6,14 +6,23 @@ const parseLocal = (s: string) => new Date(s.replace(' ', 'T'));
 
 describe('computePeriodBoundaries', () => {
   it('returns periodStart and periodEnd as formatted strings', () => {
-    const { periodStart, periodEnd } = computePeriodBoundaries('day');
+    const { periodStart, periodEnd } = computePeriodBoundaries('day', 'current');
     expect(periodStart).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
     expect(periodEnd).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
   });
 
-  it('hour: start is 1 hour before the current local hour', () => {
+  it('hour, current window: start is the top of the current local hour', () => {
     const now = new Date();
-    const { periodStart } = computePeriodBoundaries('hour');
+    const { periodStart } = computePeriodBoundaries('hour', 'current');
+    const start = parseLocal(periodStart);
+    expect(start.getHours()).toBe(now.getHours());
+    expect(start.getMinutes()).toBe(0);
+    expect(start.getSeconds()).toBe(0);
+  });
+
+  it('hour, previous window: start is 1 hour before the current local hour', () => {
+    const now = new Date();
+    const { periodStart } = computePeriodBoundaries('hour', 'previous');
     const start = parseLocal(periodStart);
     const expectedHour = now.getHours() - 1;
     expect(start.getHours()).toBe(expectedHour < 0 ? expectedHour + 24 : expectedHour);
@@ -23,7 +32,7 @@ describe('computePeriodBoundaries', () => {
 
   it('day: start is local midnight today', () => {
     const now = new Date();
-    const { periodStart } = computePeriodBoundaries('day');
+    const { periodStart } = computePeriodBoundaries('day', 'current');
     const start = parseLocal(periodStart);
     expect(start.getHours()).toBe(0);
     expect(start.getMinutes()).toBe(0);
@@ -31,7 +40,7 @@ describe('computePeriodBoundaries', () => {
   });
 
   it('week: start is Monday at local midnight', () => {
-    const { periodStart } = computePeriodBoundaries('week');
+    const { periodStart } = computePeriodBoundaries('week', 'current');
     const start = parseLocal(periodStart);
     expect(start.getHours()).toBe(0);
     expect(start.getMinutes()).toBe(0);
@@ -41,21 +50,25 @@ describe('computePeriodBoundaries', () => {
 
   it('month: start is first of month at local midnight', () => {
     const now = new Date();
-    const { periodStart } = computePeriodBoundaries('month');
+    const { periodStart } = computePeriodBoundaries('month', 'current');
     const start = parseLocal(periodStart);
     expect(start.getDate()).toBe(1);
     expect(start.getHours()).toBe(0);
     expect(start.getMonth()).toBe(now.getMonth());
   });
 
-  it('unknown period: defaults to hour-like behavior', () => {
-    const { periodStart } = computePeriodBoundaries('unknown');
-    expect(periodStart).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+  it('unknown period: follows the hour window like an hour', () => {
+    jest.useFakeTimers().setSystemTime(new Date(2026, 2, 2, 14, 25, 0));
+    expect(computePeriodBoundaries('unknown', 'current')).toEqual(
+      computePeriodBoundaries('hour', 'current'),
+    );
+    expect(computePeriodBoundaries('unknown', 'previous').periodStart).toBe('2026-03-02 13:00:00');
+    jest.useRealTimers();
   });
 
   it('periodEnd is close to now', () => {
     const before = Date.now();
-    const { periodEnd } = computePeriodBoundaries('day');
+    const { periodEnd } = computePeriodBoundaries('day', 'current');
     const after = Date.now();
     const end = parseLocal(periodEnd).getTime();
     expect(end).toBeGreaterThanOrEqual(before - 1000);
@@ -75,77 +88,70 @@ describe('computePeriodBoundaries', () => {
     const instant = new Date('2026-06-10T11:16:00.000Z');
     jest.useFakeTimers().setSystemTime(instant);
 
-    const { periodEnd } = computePeriodBoundaries('day');
+    const { periodEnd } = computePeriodBoundaries('day', 'current');
     expect(parseLocal(periodEnd).getTime()).toBe(instant.getTime());
 
     jest.useRealTimers();
   });
 });
 
-describe('computePeriodResetDate', () => {
-  it('returns a formatted datetime string', () => {
-    const result = computePeriodResetDate('day');
-    expect(result).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
-  });
-
-  it('hour: returns start of the next local hour', () => {
-    const now = new Date();
-    const reset = parseLocal(computePeriodResetDate('hour'));
-    const expectedHour = (now.getHours() + 1) % 24;
-    expect(reset.getHours()).toBe(expectedHour);
-    expect(reset.getMinutes()).toBe(0);
-    expect(reset.getSeconds()).toBe(0);
-  });
-
-  it('day: returns local midnight next day', () => {
-    const now = new Date();
-    const reset = parseLocal(computePeriodResetDate('day'));
-    expect(reset.getHours()).toBe(0);
-    expect(reset.getMinutes()).toBe(0);
-    const expectedDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    expect(reset.getDate()).toBe(expectedDate.getDate());
-  });
-
-  it('week: returns next Monday at local midnight', () => {
-    const reset = parseLocal(computePeriodResetDate('week'));
-    expect(reset.getDay()).toBe(1); // Monday
-    expect(reset.getHours()).toBe(0);
-    expect(reset.getMinutes()).toBe(0);
-    expect(reset.getTime()).toBeGreaterThan(Date.now());
-  });
-
-  it('month: returns first of next month', () => {
-    const now = new Date();
-    const reset = parseLocal(computePeriodResetDate('month'));
-    expect(reset.getDate()).toBe(1);
-    expect(reset.getHours()).toBe(0);
-    const expectedMonth = (now.getMonth() + 1) % 12;
-    expect(reset.getMonth()).toBe(expectedMonth);
-  });
-
-  it('week on a Monday: daysUntilMonday falls back to 7', () => {
-    // 2026-03-02 is a Monday — pin local noon so the local day is Monday.
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date(2026, 2, 2, 12, 0, 0));
-
-    const reset = parseLocal(computePeriodResetDate('week'));
-
-    // Should be next Monday, exactly 7 days later
-    expect(reset.getDay()).toBe(1);
-    expect(reset.getDate()).toBe(9);
-
+describe('computePeriodBoundaries periodResetAt', () => {
+  // Wednesday 2026-03-04 14:25 local.
+  const reset = (period: string, window: 'current' | 'previous' = 'current') => {
+    jest.useFakeTimers().setSystemTime(new Date(2026, 2, 4, 14, 25, 0));
+    const { periodResetAt } = computePeriodBoundaries(period, window);
     jest.useRealTimers();
+    return periodResetAt;
+  };
+
+  it('hour: the top of the next hour, or of this hour for the previous window', () => {
+    expect(reset('hour')).toBe('2026-03-04 15:00:00');
+    expect(reset('hour', 'previous')).toBe('2026-03-04 14:00:00');
+    expect(reset('unknown')).toBe('2026-03-04 15:00:00');
   });
 
-  it('unknown period: defaults to hour-like behavior', () => {
-    const result = computePeriodResetDate('unknown');
-    expect(result).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+  it('day: the next local midnight', () => {
+    expect(reset('day')).toBe('2026-03-05 00:00:00');
   });
 
-  it('reset date is always in the future', () => {
+  it('previous hour read late: ends at the top of this hour, not now', () => {
+    jest.useFakeTimers().setSystemTime(new Date(2026, 2, 4, 14, 40, 0));
+    try {
+      expect(computePeriodBoundaries('hour', 'previous')).toEqual({
+        periodStart: '2026-03-04 13:00:00',
+        periodEnd: '2026-03-04 14:00:00',
+        periodResetAt: '2026-03-04 14:00:00',
+      });
+      expect(computePeriodBoundaries('hour', 'current').periodEnd).toBe('2026-03-04 14:40:00');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('week: the next Monday at local midnight', () => {
+    expect(reset('week')).toBe('2026-03-09 00:00:00');
+  });
+
+  it('week on a Monday: a full week later', () => {
+    jest.useFakeTimers().setSystemTime(new Date(2026, 2, 2, 12, 0, 0));
+    const { periodStart, periodResetAt } = computePeriodBoundaries('week', 'current');
+    jest.useRealTimers();
+    expect(periodStart).toBe('2026-03-02 00:00:00');
+    expect(periodResetAt).toBe('2026-03-09 00:00:00');
+  });
+
+  it('month: the first of the next month, across a year end', () => {
+    expect(reset('month')).toBe('2026-04-01 00:00:00');
+    jest.useFakeTimers().setSystemTime(new Date(2026, 11, 31, 23, 59, 0));
+    const { periodResetAt } = computePeriodBoundaries('month', 'current');
+    jest.useRealTimers();
+    expect(periodResetAt).toBe('2027-01-01 00:00:00');
+  });
+
+  it('is always in the future for the current window', () => {
     for (const period of ['hour', 'day', 'week', 'month']) {
-      const reset = parseLocal(computePeriodResetDate(period));
-      expect(reset.getTime()).toBeGreaterThan(Date.now() - 1000);
+      const { periodResetAt } = computePeriodBoundaries(period, 'current');
+      expect(parseLocal(periodResetAt).getTime()).toBeGreaterThan(Date.now());
     }
   });
 });

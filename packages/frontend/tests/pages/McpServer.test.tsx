@@ -83,7 +83,7 @@ describe('MCP server page', () => {
     const tabs = Array.from(container.querySelectorAll('.panel__tab')).map((t) =>
       t.textContent?.trim(),
     );
-    expect(tabs).toEqual(['Claude Code', 'Codex', 'OpenCode', 'Vibe Code', 'Other']);
+    expect(tabs).toEqual(['Claude Code', 'Codex', 'OpenCode', 'Vibe', 'Other']);
     const active = container.querySelector('.panel__tab--active');
     expect(active?.textContent?.trim()).toBe('Claude Code');
     expect(container.textContent).toContain('claude mcp add --transport http manifest');
@@ -104,7 +104,7 @@ describe('MCP server page', () => {
     fireEvent.click(byLabel('OpenCode'));
     expect(container.textContent).toContain('opencode.ai/config.json');
 
-    fireEvent.click(byLabel('Vibe Code'));
+    fireEvent.click(byLabel('Vibe'));
     expect(container.textContent).toContain(
       `vibe mcp add manifest --url ${window.location.origin}/api/v1/mcp`,
     );

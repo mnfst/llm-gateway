@@ -124,6 +124,7 @@ describe('MessageDetailsService', () => {
       id: 'msg-1',
       timestamp: '2026-02-16 10:00:00',
       agent_name: 'my-agent',
+      tags: {},
       model: 'gpt-4o',
       status: 'ok',
       autofix_status: null,
@@ -490,6 +491,28 @@ describe('MessageDetailsService', () => {
       'attempt-1',
       'attempt-2',
     ]);
+  });
+
+  it('returns the tags the request carried, else the attempt tags (S4)', async () => {
+    const request = {
+      id: 'request-1',
+      tenant_id: 't1',
+      timestamp: baseMessage.timestamp,
+      agent_name: baseMessage.agent_name,
+      requested_model: baseMessage.model,
+      status: 'success',
+      tags: { project: 'website', team: 'growth' },
+    };
+    const requestAware = new MessageDetailsService(
+      { find: jest.fn().mockResolvedValue([]) } as never,
+      { findOne: jest.fn().mockResolvedValue(request) } as never,
+    );
+    const fromRequest = await requestAware.getDetails('request-1', 't1');
+    expect(fromRequest.message.tags).toEqual({ project: 'website', team: 'growth' });
+
+    msgQb.getOne.mockResolvedValue({ ...baseMessage, tags: { team: 'data' } });
+    const fromAttempt = await service.getDetails('msg-1', 't1');
+    expect(fromAttempt.message.tags).toEqual({ team: 'data' });
   });
 
   it('returns a zero-attempt request with request-level fallbacks', async () => {

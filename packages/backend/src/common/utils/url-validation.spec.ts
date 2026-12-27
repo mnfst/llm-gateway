@@ -73,6 +73,18 @@ describe('isPrivateIp', () => {
     expect(isPrivateIp('fe80::1')).toBe(true);
   });
 
+  it('detects the rest of fe80::/10 as link-local, not just fe80::', () => {
+    expect(isPrivateIp('fe90::1')).toBe(true);
+    expect(isPrivateIp('febf:1::1')).toBe(true);
+    expect(isPrivateIp('fec0::1')).toBe(false);
+    // A short first hextet (0fe8) is not link-local.
+    expect(isPrivateIp('fe8::1')).toBe(false);
+  });
+
+  it('detects the unspecified address :: as private (it reaches the local host)', () => {
+    expect(isPrivateIp('::')).toBe(true);
+  });
+
   it('detects ::ffff:127.0.0.1 as private (mapped IPv4)', () => {
     expect(isPrivateIp('::ffff:127.0.0.1')).toBe(true);
   });

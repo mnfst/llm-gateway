@@ -5,8 +5,7 @@ import { Repository } from 'typeorm';
 import { ERROR_ORIGINS, MANIFEST_ERROR_ORIGINS } from 'manifest-shared';
 import { AgentMessage } from '../../entities/agent-message.entity';
 import { ManifestRequest } from '../../entities/request.entity';
-import { rangeToInterval } from '../../common/utils/range.util';
-import { computeCutoff } from '../../common/utils/postgres-sql';
+import { rangeCutoff } from '../../common/utils/range.util';
 import { addTenantFilter, excludePlaygroundAgents, sqlIsSuccessStatus } from './query-helpers';
 
 export interface ErrorBreakdownResponse {
@@ -53,7 +52,7 @@ export class ErrorBreakdownService {
     agentScope?: AgentScope;
   }): Promise<ErrorBreakdownResponse> {
     const range = params.range ?? '30d';
-    const cutoff = computeCutoff(rangeToInterval(range));
+    const cutoff = rangeCutoff(range);
 
     const [groups, successful, autoFixed] = await Promise.all([
       this.queryErrorGroups(cutoff, params.tenantId, params.agentScope),

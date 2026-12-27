@@ -6,6 +6,7 @@ node_modules/
 .husky/
 .vscode/
 .turbo/
+**/.cache/
 dist/
 build/
 coverage/
@@ -15,12 +16,7 @@ coverage/
 *.tsbuildinfo
 *.tmp
 *.swp
-railway.toml
-codecov.yml
-CODE_OF_CONDUCT.md
-CONTRIBUTING.md
-SECURITY.md
-CLAUDE.md
+AGENTS.md
 LICENSE
 
 # Test files

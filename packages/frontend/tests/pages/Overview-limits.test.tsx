@@ -4,8 +4,9 @@ import { render } from '@solidjs/testing-library';
 let mockAgentName = 'test-agent';
 vi.mock('@solidjs/router', () => ({
   useParams: () => ({ agentName: mockAgentName }),
-  useLocation: () => ({ pathname: `/harnesses/${mockAgentName}`, state: null }),
+  useLocation: () => ({ pathname: `/keys/${mockAgentName}`, state: null }),
   useNavigate: () => vi.fn(),
+  useSearchParams: () => [{}, vi.fn()],
   A: (props: any) => (
     <a href={props.href} class={props.class}>
       {props.children}
@@ -75,10 +76,10 @@ vi.mock('../../src/services/api/analytics.js', () => ({
   CONNECTION_SUCCESS_RATE_TOOLTIP:
     'Successful attempts over all attempts for this connection, on the filtered period.',
   CONNECTION_HARNESS_SUCCESS_RATE_TOOLTIP:
-    'Successful attempts over all attempts for this harness on this connection.',
-  HARNESS_SUCCESS_RATE_TOOLTIP: 'Successful requests over all requests for this harness.',
+    'Successful attempts over all attempts for this key on this connection.',
+  HARNESS_SUCCESS_RATE_TOOLTIP: 'Successful requests over all requests for this key.',
   HARNESS_TOTAL_REQUESTS_TOOLTIP:
-    'Logical requests from this harness, one per call, whatever the number of attempts.',
+    'Logical requests from this key, one per call, whatever the number of attempts.',
   attemptSuccessRate: (row: { attempts: number; succeeded?: number }) =>
     !row.attempts || row.succeeded == null ? null : row.succeeded / row.attempts,
   getPerProviderTimeseries: () => Promise.resolve({ agents: [], timeseries: [] }),
@@ -107,11 +108,6 @@ vi.mock('../../src/components/MultiAgentTokenChart.jsx', () => ({
   AGENT_COLORS: ['#111111', '#222222'],
   default: () => <div data-testid="multi-agent-chart" />,
 }));
-vi.mock('../../src/components/SetupModal.jsx', () => ({
-  default: (props: any) => (
-    <div data-testid="setup-modal" data-open={props.open ? 'true' : 'false'} />
-  ),
-}));
 vi.mock('../../src/components/InfoTooltip.jsx', () => ({
   default: () => <span data-testid="info-tooltip" />,
 }));
@@ -127,12 +123,6 @@ vi.mock('../../src/components/Select.jsx', () => ({
       ))}
     </select>
   ),
-}));
-
-vi.mock('../../src/services/recent-agents.js', () => ({
-  isRecentlyCreated: () => false,
-  isSetupPending: () => false,
-  clearSetupPending: vi.fn(),
 }));
 
 import Overview from '../../src/pages/Overview';

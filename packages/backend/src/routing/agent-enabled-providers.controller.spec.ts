@@ -18,8 +18,10 @@ const ctx: TenantContext = { tenantId: TENANT_ID, userId: USER_ID };
 function makeController(overrides: Record<string, unknown> = {}) {
   const agent = { id: AGENT_ID, name: 'my-agent', tenant_id: TENANT_ID };
 
+  // By default the provider under test is the only connection enabled on the
+  // agent, so an unlabeled route has no other key to fall back to.
   const enabledProviderRepo = {
-    find: jest.fn().mockResolvedValue([]),
+    find: jest.fn().mockResolvedValue([{ agent_id: AGENT_ID, tenant_provider_id: PROVIDER_ID }]),
     delete: jest.fn().mockResolvedValue(undefined),
     createQueryBuilder: jest.fn().mockReturnValue({
       insert: jest.fn().mockReturnThis(),
@@ -36,8 +38,12 @@ function makeController(overrides: Record<string, unknown> = {}) {
     ...((overrides.agentRepo as object) ?? {}),
   };
 
-  const tenantProviderRepo = {
+  const tenantProviderRepo: Record<string, jest.Mock> = {
     findOne: jest.fn().mockResolvedValue(null),
+    find: jest.fn(async () => {
+      const target = await tenantProviderRepo.findOne();
+      return target ? [{ ...target, api_key_encrypted: 'enc' }] : [];
+    }),
     ...((overrides.tenantProviderRepo as object) ?? {}),
   };
 
@@ -450,7 +456,9 @@ describe('AgentEnabledProvidersController', () => {
       ]);
     });
 
-    it('excludes a no-keyLabel route when the provider is a non-default secondary key', async () => {
+    it('reports a no-keyLabel route on a secondary key when it is the only key enabled on the agent', async () => {
+      // Runtime resolves an unlabeled route among the keys enabled on the agent,
+      // so a priority-1 key is the one serving it when the agent has no other.
       const { controller } = makeController({
         tenantProviderRepo: {
           findOne: jest.fn().mockResolvedValue({
@@ -475,7 +483,9 @@ describe('AgentEnabledProvidersController', () => {
         },
       });
       const result = await controller.getDisableImpact(ctx, 'my-agent', PROVIDER_ID);
-      expect(result.affected_tiers).toEqual([]);
+      expect(result.affected_tiers).toEqual([
+        { tier: 'standard', model: 'gpt-4o', position: 'primary' },
+      ]);
     });
   });
 
@@ -573,7 +583,7 @@ describe('AgentEnabledProvidersController', () => {
       });
 
       await expect(controller.disable(ctx, 'my-agent', PROVIDER_ID)).rejects.toThrow(
-        /assigned to this harness/,
+        /assigned to this key/,
       );
 
       expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
@@ -639,7 +649,7 @@ describe('AgentEnabledProvidersController', () => {
       });
 
       await expect(controller.disable(ctx, 'my-agent', PROVIDER_ID)).rejects.toThrow(
-        /assigned to this harness/,
+        /assigned to this key/,
       );
 
       expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
@@ -728,7 +738,7 @@ describe('AgentEnabledProvidersController', () => {
       });
 
       await expect(controller.disable(ctx, 'my-agent', PROVIDER_ID)).rejects.toThrow(
-        /assigned to this harness/,
+        /assigned to this key/,
       );
 
       expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
@@ -796,11 +806,98 @@ describe('AgentEnabledProvidersController', () => {
       });
 
       await expect(controller.disable(ctx, 'my-agent', PROVIDER_ID)).rejects.toThrow(
-        /assigned to this harness/,
+        /assigned to this key/,
       );
 
       expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
       expect(tier.fallback_routes).toHaveLength(2);
+    });
+
+    describe('unlabeled routes with several keys of one provider (#3219)', () => {
+      const MINE_ID = 'prov-mine';
+      const defaultKey = {
+        id: PROVIDER_ID,
+        tenant_id: TENANT_ID,
+        provider: 'gemini',
+        auth_type: 'api_key',
+        label: 'Default',
+        priority: 0,
+        is_active: true,
+        api_key_encrypted: 'enc',
+        cached_models: [],
+      } as Partial<TenantProvider>;
+      const mineKey = { ...defaultKey, id: MINE_ID, label: 'mine', priority: 1 };
+      const tier: Partial<TierAssignment> = {
+        tier: 'default',
+        override_route: {
+          provider: 'gemini',
+          authType: 'api_key',
+          model: 'gemini-pro',
+          keyLabel: 'mine',
+        },
+        auto_assigned_route: null,
+        fallback_routes: [{ provider: 'gemini', authType: 'api_key', model: 'gemini-flash' }],
+      };
+
+      function setup(target: Partial<TenantProvider>, enabled: Partial<TenantProvider>[]) {
+        return makeController({
+          enabledProviderRepo: {
+            find: jest
+              .fn()
+              .mockResolvedValue(
+                enabled.map((p) => ({ agent_id: AGENT_ID, tenant_provider_id: p.id })),
+              ),
+          },
+          tenantProviderRepo: {
+            findOne: jest.fn().mockResolvedValue(target),
+            find: jest.fn().mockResolvedValue(enabled),
+          },
+          tierRepo: { find: jest.fn().mockResolvedValue([tier]) },
+        });
+      }
+
+      it('disables the priority-0 key while another key of the provider stays enabled', async () => {
+        const { controller, enabledProviderRepo } = setup(defaultKey, [defaultKey, mineKey]);
+
+        await expect(controller.getDisableImpact(ctx, 'my-agent', PROVIDER_ID)).resolves.toEqual({
+          affected_tiers: [],
+        });
+        await expect(controller.disable(ctx, 'my-agent', PROVIDER_ID)).resolves.toEqual({
+          ok: true,
+        });
+        expect(enabledProviderRepo.delete).toHaveBeenCalledWith({
+          agent_id: AGENT_ID,
+          tenant_provider_id: PROVIDER_ID,
+        });
+      });
+
+      it('refuses to disable the only key left to serve the unlabeled fallback', async () => {
+        const { controller, enabledProviderRepo } = setup(mineKey, [mineKey]);
+
+        // The pinned primary names this key too, so both slots are reported.
+        await expect(controller.getDisableImpact(ctx, 'my-agent', MINE_ID)).resolves.toEqual({
+          affected_tiers: [
+            { tier: 'default', model: 'gemini-pro', position: 'primary' },
+            { tier: 'default', model: 'gemini-flash', position: 'fallback 1' },
+          ],
+        });
+        await expect(controller.disable(ctx, 'my-agent', MINE_ID)).rejects.toThrow(
+          /assigned to this key/,
+        );
+        expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
+      });
+
+      it('still refuses to disable the key a labeled route is pinned to', async () => {
+        const { controller, enabledProviderRepo } = setup(mineKey, [defaultKey, mineKey]);
+
+        await expect(controller.getDisableImpact(ctx, 'my-agent', MINE_ID)).resolves.toEqual({
+          affected_tiers: [{ tier: 'default', model: 'gemini-pro', position: 'primary' }],
+        });
+        await expect(controller.disable(ctx, 'my-agent', MINE_ID)).rejects.toThrow(
+          /assigned to this key/,
+        );
+        expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
+      });
     });
   });
 });

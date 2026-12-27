@@ -185,7 +185,7 @@ const RegisterForm: Component = () => {
       <Title>Sign Up - Manifest</Title>
       <Meta
         name="description"
-        content="Create a Manifest account to start monitoring your AI harnesses."
+        content="Create a Manifest account to start monitoring your AI agents."
       />
       <Show
         when={!emailSent()}
@@ -232,7 +232,7 @@ const RegisterForm: Component = () => {
             <>
               <div class="auth-header">
                 <h1 class="auth-header__title">Create an account</h1>
-                <p class="auth-header__subtitle">Monitor your AI harnesses' costs and usage</p>
+                <p class="auth-header__subtitle">Monitor your AI costs and usage</p>
               </div>
 
               <SocialButtons
@@ -350,7 +350,7 @@ const RegisterForm: Component = () => {
             <p class="auth-header__subtitle">
               {searchParams.context === 'login'
                 ? `Manifest Cloud is $19/month${PRICE_TAX_SUFFIX}. The self-hosted gateway is free.`
-                : "Monitor your AI harnesses' costs and usage"}
+                : 'Monitor your AI costs and usage'}
             </p>
           </div>
 

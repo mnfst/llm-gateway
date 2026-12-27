@@ -257,7 +257,7 @@ describe('ModelParamsDialog', () => {
     render(() => (
       <ModelParamsDialog {...baseProps} specs={anthropicSpecs} slotLabel="claude-sonnet-4-6" />
     ));
-    expect(screen.getByLabelText('Thinking mode')).toBeTruthy();
+    expect(screen.getByLabelText(/^Thinking mode:/)).toBeTruthy();
     expect(screen.getByRole('slider', { name: 'Temperature' })).toBeTruthy();
     expect(screen.getByLabelText('Max tokens')).toBeTruthy();
   });
@@ -274,9 +274,9 @@ describe('ModelParamsDialog', () => {
       />
     ));
 
-    fireEvent.click(screen.getByLabelText('Thinking mode'));
+    fireEvent.click(screen.getByLabelText(/^Thinking mode:/));
     fireEvent.click(screen.getByRole('option', { name: 'None' }));
-    expect((screen.getByLabelText('Thinking display') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText(/^Thinking display:/) as HTMLButtonElement).disabled).toBe(true);
 
     fireEvent.click(screen.getByText('Save'));
 
@@ -294,7 +294,7 @@ describe('ModelParamsDialog', () => {
       />
     ));
 
-    fireEvent.click(screen.getByLabelText('Thinking mode'));
+    fireEvent.click(screen.getByLabelText(/^Thinking mode:/));
     expect(screen.getByRole('option', { name: 'None' })).toBeTruthy();
     fireEvent.click(screen.getByRole('option', { name: 'adaptive' }));
     fireEvent.click(screen.getByText('Save'));
@@ -603,7 +603,7 @@ describe('ModelParamsDialog', () => {
       />
     ));
 
-    fireEvent.click(screen.getByLabelText('Thinking mode'));
+    fireEvent.click(screen.getByLabelText(/^Thinking mode:/));
     fireEvent.click(screen.getByRole('option', { name: 'enabled' }));
     fireEvent.click(screen.getByText('Save'));
 

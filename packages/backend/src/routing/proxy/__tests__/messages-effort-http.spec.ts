@@ -10,7 +10,7 @@ describe('Messages effort on Chat upstreams (HTTP boundary)', () => {
   let received: Record<string, unknown>[];
   const client = new ProviderClient();
   const previousMode = process.env.MANIFEST_MODE;
-  const endpoints = ['xai', 'deepseek', 'groq'];
+  const endpoints = ['xai', 'deepseek', 'groq', 'ollama-cloud'];
   const originals = new Map(endpoints.map((key) => [key, PROVIDER_ENDPOINTS[key]]));
 
   beforeAll(async () => {
@@ -71,6 +71,7 @@ describe('Messages effort on Chat upstreams (HTTP boundary)', () => {
     ['xai', 'high'],
     ['deepseek', 'high'],
     ['deepseek', 'max'],
+    ['ollama-cloud', 'low'],
   ])('forwards %s effort %s as reasoning_effort', async (provider, effort) => {
     await forward(provider, {
       messages: [{ role: 'user', content: 'hello' }],
@@ -80,14 +81,17 @@ describe('Messages effort on Chat upstreams (HTTP boundary)', () => {
     expect(received[0]).not.toHaveProperty('output_config');
   });
 
-  it.each(['xai', 'deepseek'])('keeps a resolved reasoning_effort on %s', async (provider) => {
-    await forward(
-      provider,
-      { messages: [{ role: 'user', content: 'hello' }], output_config: { effort: 'high' } },
-      { reasoning_effort: 'low' },
-    );
-    expect(received[0].reasoning_effort).toBe('low');
-  });
+  it.each(['xai', 'deepseek', 'ollama-cloud'])(
+    'keeps a resolved reasoning_effort on %s',
+    async (provider) => {
+      await forward(
+        provider,
+        { messages: [{ role: 'user', content: 'hello' }], output_config: { effort: 'high' } },
+        { reasoning_effort: 'low' },
+      );
+      expect(received[0].reasoning_effort).toBe('low');
+    },
+  );
 
   it.each([
     ['xai', { messages: [{ role: 'user', content: 'hello' }] }],

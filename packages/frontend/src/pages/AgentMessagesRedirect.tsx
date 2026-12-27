@@ -1,19 +1,19 @@
 import { Navigate, useLocation, useParams } from '@solidjs/router';
 import type { Component } from 'solid-js';
+import { safeDecodeURIComponent } from '../services/routing.js';
 
 /**
- * Redirects /harnesses/:agentName/messages → /messages?agent=<name> so the
- * global message log opens pre-filtered to the harness the user came from
- * (e.g. via a Recent Requests "View more" link). Extra query params (like the
- * `?request=` drawer deep-link) are carried through.
+ * Redirects the former /keys/:agentName/messages to the key's Requests tab,
+ * /keys/:agentName/requests. Query params (like the `?request=` drawer
+ * deep-link) are carried through.
  */
 const AgentMessagesRedirect: Component = () => {
   const params = useParams<{ agentName: string }>();
   const location = useLocation();
   const target = () => {
-    const search = new URLSearchParams(location.search);
-    search.set('agent', decodeURIComponent(params.agentName));
-    return `/messages?${search.toString()}`;
+    const query = location.search.startsWith('?') ? location.search : '';
+    const name = safeDecodeURIComponent(params.agentName);
+    return `/keys/${encodeURIComponent(name)}/requests${query}`;
   };
   return <Navigate href={target()} />;
 };

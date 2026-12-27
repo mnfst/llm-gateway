@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render } from "@solidjs/testing-library";
 
 // Hoisted mutable state so individual tests can override pathname
-let mockPathname = "/harnesses/my-agent";
+let mockPathname = "/keys/my-agent";
 const mockParams = { agentName: "my-agent" };
 
 vi.mock("@solidjs/router", () => ({
@@ -40,7 +40,7 @@ import AgentDetail from "../../src/pages/AgentDetail";
 
 describe("AgentDetail", () => {
   beforeEach(() => {
-    mockPathname = "/harnesses/my-agent";
+    mockPathname = "/keys/my-agent";
     mockParams.agentName = "my-agent";
     mockAgentDisplayName = null;
   });
@@ -50,11 +50,11 @@ describe("AgentDetail", () => {
     expect(container.querySelector("title")?.textContent).toBe("my-agent | Manifest");
   });
 
-  it("renders a back-link to /harnesses", () => {
+  it("renders a back-link to /keys", () => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
-    const backLink = container.querySelector('a[href="/harnesses"]') as HTMLAnchorElement;
+    const backLink = container.querySelector('a[href="/keys"]') as HTMLAnchorElement;
     expect(backLink).not.toBeNull();
-    expect(backLink.textContent).toContain("Harnesses");
+    expect(backLink.textContent).toContain("Keys");
   });
 
   it("renders an H1 with the agent name", () => {
@@ -62,96 +62,105 @@ describe("AgentDetail", () => {
     expect(container.querySelector("h1")?.textContent?.trim()).toBe("my-agent");
   });
 
-  it("renders a tablist with exactly 5 tabs", () => {
+  it("renders a tablist with exactly 6 tabs", () => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tablist = container.querySelector('[role="tablist"]');
     expect(tablist).not.toBeNull();
     const tabs = tablist!.querySelectorAll('[role="tab"]');
-    expect(tabs.length).toBe(5);
+    expect(tabs.length).toBe(6);
   });
 
-  it("renders tabs labeled Overview, Routing, Providers, Limits, Settings in order", () => {
+  it("renders tabs labeled Overview, Requests, Routing, Providers, Limits, Settings in order", () => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]');
     const labels = Array.from(tabs).map((t) => t.textContent);
-    expect(labels).toEqual(["Overview", "Routing", "Providers", "Limits", "Settings"]);
+    expect(labels).toEqual(["Overview", "Requests", "Routing", "Providers", "Limits", "Settings"]);
   });
 
   it("Overview tab links to the agent root path", () => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]') as NodeListOf<HTMLAnchorElement>;
-    expect(tabs[0].getAttribute("href")).toBe("/harnesses/my-agent");
+    expect(tabs[0].getAttribute("href")).toBe("/keys/my-agent");
   });
 
-  it("Routing tab links to /harnesses/:name/routing", () => {
+  it("Requests tab links to /keys/:name/requests and is active there", () => {
+    mockPathname = "/keys/my-agent/requests";
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
-    const tabs = container.querySelectorAll('[role="tab"]') as NodeListOf<HTMLAnchorElement>;
-    expect(tabs[1].getAttribute("href")).toBe("/harnesses/my-agent/routing");
+    const tabs = container.querySelectorAll('[role="tab"]');
+    expect(tabs[1].getAttribute("href")).toBe("/keys/my-agent/requests");
+    expect(tabs[1].getAttribute("aria-selected")).toBe("true");
+    expect(tabs[0].getAttribute("aria-selected")).toBe("false");
   });
 
-  it("Providers tab links to /harnesses/:name/providers", () => {
+  it("Routing tab links to /keys/:name/routing", () => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]') as NodeListOf<HTMLAnchorElement>;
-    expect(tabs[2].getAttribute("href")).toBe("/harnesses/my-agent/providers");
+    expect(tabs[2].getAttribute("href")).toBe("/keys/my-agent/routing");
   });
 
-  it("Limits tab links to /harnesses/:name/guardrails", () => {
+  it("Providers tab links to /keys/:name/providers", () => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]') as NodeListOf<HTMLAnchorElement>;
-    expect(tabs[3].getAttribute("href")).toBe("/harnesses/my-agent/guardrails");
+    expect(tabs[3].getAttribute("href")).toBe("/keys/my-agent/providers");
   });
 
-  it("Settings tab links to /harnesses/:name/settings", () => {
+  it("Limits tab links to /keys/:name/guardrails", () => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]') as NodeListOf<HTMLAnchorElement>;
-    expect(tabs[4].getAttribute("href")).toBe("/harnesses/my-agent/settings");
+    expect(tabs[4].getAttribute("href")).toBe("/keys/my-agent/guardrails");
+  });
+
+  it("Settings tab links to /keys/:name/settings", () => {
+    const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
+    const tabs = container.querySelectorAll('[role="tab"]') as NodeListOf<HTMLAnchorElement>;
+    expect(tabs[5].getAttribute("href")).toBe("/keys/my-agent/settings");
   });
 
   it("marks Overview tab active when pathname is the agent root", () => {
-    mockPathname = "/harnesses/my-agent";
+    mockPathname = "/keys/my-agent";
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]') as NodeListOf<HTMLAnchorElement>;
     expect(tabs[0].getAttribute("aria-selected")).toBe("true");
-    expect(tabs[1].getAttribute("aria-selected")).toBe("false");
     expect(tabs[2].getAttribute("aria-selected")).toBe("false");
     expect(tabs[3].getAttribute("aria-selected")).toBe("false");
     expect(tabs[4].getAttribute("aria-selected")).toBe("false");
+    expect(tabs[5].getAttribute("aria-selected")).toBe("false");
   });
 
   it("marks Overview tab active when pathname is /overview", () => {
-    mockPathname = "/harnesses/my-agent/overview";
+    mockPathname = "/keys/my-agent/overview";
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]');
     expect(tabs[0].getAttribute("aria-selected")).toBe("true");
   });
 
   it("marks Routing tab active when pathname is /routing", () => {
-    mockPathname = "/harnesses/my-agent/routing";
+    mockPathname = "/keys/my-agent/routing";
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]');
     expect(tabs[0].getAttribute("aria-selected")).toBe("false");
-    expect(tabs[1].getAttribute("aria-selected")).toBe("true");
+    expect(tabs[2].getAttribute("aria-selected")).toBe("true");
   });
 
   it("marks Limits tab active when pathname is /guardrails", () => {
-    mockPathname = "/harnesses/my-agent/guardrails";
+    mockPathname = "/keys/my-agent/guardrails";
+    const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
+    const tabs = container.querySelectorAll('[role="tab"]');
+    expect(tabs[4].getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("marks Providers tab active when pathname is /providers", () => {
+    mockPathname = "/keys/my-agent/providers";
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]');
     expect(tabs[3].getAttribute("aria-selected")).toBe("true");
   });
 
-  it("marks Providers tab active when pathname is /providers", () => {
-    mockPathname = "/harnesses/my-agent/providers";
-    const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
-    const tabs = container.querySelectorAll('[role="tab"]');
-    expect(tabs[2].getAttribute("aria-selected")).toBe("true");
-  });
-
   it("marks Settings tab active when pathname starts with /settings", () => {
-    mockPathname = "/harnesses/my-agent/settings/advanced";
+    mockPathname = "/keys/my-agent/settings/advanced";
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]');
-    expect(tabs[4].getAttribute("aria-selected")).toBe("true");
+    expect(tabs[5].getAttribute("aria-selected")).toBe("true");
   });
 
   it("renders children inside the shell", () => {
@@ -165,7 +174,7 @@ describe("AgentDetail", () => {
 
   it("decodes URL-encoded agent names in title", () => {
     mockParams.agentName = "my%20agent";
-    mockPathname = "/harnesses/my%20agent";
+    mockPathname = "/keys/my%20agent";
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     expect(container.querySelector("title")?.textContent).toBe("my agent | Manifest");
     expect(container.querySelector("h1")?.textContent?.trim()).toBe("my agent");
@@ -177,10 +186,10 @@ describe("AgentDetail", () => {
   });
 
   it("applies panel__tab--active class to the active tab", () => {
-    mockPathname = "/harnesses/my-agent/routing";
+    mockPathname = "/keys/my-agent/routing";
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tab"]');
-    expect(tabs[1].className).toContain("panel__tab--active");
+    expect(tabs[2].className).toContain("panel__tab--active");
     expect(tabs[0].className).not.toContain("panel__tab--active");
   });
 
@@ -223,7 +232,7 @@ describe("AgentDetail with platform icon", () => {
     }));
     vi.doMock("@solidjs/router", () => ({
       useParams: () => ({ agentName: "my-agent" }),
-      useLocation: () => ({ pathname: "/harnesses/my-agent" }),
+      useLocation: () => ({ pathname: "/keys/my-agent" }),
       A: (props: any) => <a href={props.href} role={props.role}>{props.children}</a>,
     }));
     vi.doMock("@solidjs/meta", () => ({

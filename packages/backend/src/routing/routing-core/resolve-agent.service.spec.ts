@@ -75,7 +75,7 @@ describe('ResolveAgentService', () => {
 
     // Same not-found shape, so callers cannot tell a playground agent from a missing one.
     await expect(svc.resolve('tenant-1', 'Playground')).rejects.toThrow(
-      'Agent "Playground" not found',
+      'Key "Playground" not found',
     );
     await expect(svc.resolve('tenant-1', 'Playground', { allowPlayground: true })).resolves.toBe(
       playgroundAgent,

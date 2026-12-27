@@ -1,4 +1,5 @@
 import { scrubSecrets } from '../../common/utils/secret-scrub';
+import { noOutputErrorMessage } from './empty-completion-qualifier';
 
 const KNOWN_ERROR_MESSAGES: Record<number, string> = {
   400: 'Bad request to upstream provider',
@@ -226,6 +227,8 @@ export function sanitizeProviderError(status: number, rawBody: string, nodeEnv?:
   if (classified) return classified.message;
   const structured = parseStructuredProviderError(status, rawBody);
   if (structured) return structured.message;
+  const noOutput = noOutputErrorMessage(rawBody);
+  if (noOutput) return noOutput;
 
   // In production, unstructured and 5xx responses stay generic to avoid leaking internals.
   if ((nodeEnv ?? 'production') === 'production') return generic;

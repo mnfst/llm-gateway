@@ -69,7 +69,7 @@ const RoutingInstructionModal: Component<Props> = (props) => {
                 </Show>
               </Show>
               <Show when={isEnable()} fallback={<>Deactivate routing</>}>
-                Set up harness: <em>{props.agentName}</em>
+                Connect a platform to <em>{props.agentName}</em>
               </Show>
             </div>
             <button class="modal__close" onClick={() => props.onClose()} aria-label="Close">
@@ -91,7 +91,7 @@ const RoutingInstructionModal: Component<Props> = (props) => {
           </div>
           <Show when={isEnable()}>
             <p class="modal-card__desc">
-              Connect your harness to Manifest to start routing requests.
+              Connect your platform to Manifest to start routing requests.
             </p>
           </Show>
 
@@ -101,17 +101,17 @@ const RoutingInstructionModal: Component<Props> = (props) => {
               <>
                 <p style="margin: 0 0 14px; font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); line-height: 1.5;">
                   This will stop routing requests through Manifest and restore direct model access
-                  in your OpenClaw harness.
+                  in OpenClaw.
                 </p>
 
                 <p style="margin: 0 0 8px; font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); line-height: 1.5;">
-                  1. Pick the model your harness should use directly:
+                  1. Pick the model your platform should use directly:
                 </p>
 
                 <ModelSelectDropdown selectedValue={selectedModel()} onSelect={handleModelSelect} />
 
                 <p style="margin: 14px 0; font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); line-height: 1.5;">
-                  2. Run these commands in your harness's terminal to restore direct model access:
+                  2. Run these commands in your platform's terminal to restore direct model access:
                 </p>
 
                 <div class="modal-terminal">

@@ -134,7 +134,7 @@ describe('auth.instance', () => {
 
   it('caches the session in a signed cookie so validation skips the database', () => {
     // Every authenticated request validates the session. In production the
-    // database round trip behind that costs ~0.5 s per call on the Railway
+    // database round trip behind that costs ~0.5 s per call on the hosted
     // path even though the statements themselves take 0.3 ms, and it is paid
     // by the browser's get-session probe and by every SessionGuard cache miss.
     // The cookie cache answers from the signed cookie until maxAge, so a

@@ -11,7 +11,7 @@ import { agentUsageDailyReadsEnabled } from '../utils/agent-usage-daily-flags';
 /**
  * Cache interceptor for GET /agents. Unlike the generic URL-keyed
  * UserCacheInterceptor, it collapses every query-string variant (no param,
- * ?includePlayground=true, ?includePlayground=false, anything else) onto one of two
+ * ?includePlayground=true, ?includePlayground=false, any other value) onto one of two
  * canonical keys based on the normalized `includePlayground` boolean. That keeps the
  * cached key set bounded to exactly two entries per tenant, so mutation handlers
  * can invalidate it exhaustively (see AgentListCacheService) without a stray URL
@@ -33,8 +33,12 @@ export class AgentListCacheInterceptor extends UserCacheInterceptor {
     if (agentUsageDailyReadsEnabled(tenantId)) return undefined;
 
     const request = context.switchToHttp().getRequest<Request>();
-    const includePlayground =
-      (request.query as { includePlayground?: string } | undefined)?.includePlayground === 'true';
-    return this.keys.key(tenantId, includePlayground);
+    const query = (request.query ?? {}) as { includePlayground?: unknown };
+    // The validation pipe runs after this interceptor and refuses any other
+    // parameter, or a repeated / nested includePlayground: never cache those.
+    const playground = query.includePlayground;
+    if (playground !== undefined && typeof playground !== 'string') return undefined;
+    if (Object.keys(query).some((name) => name !== 'includePlayground')) return undefined;
+    return this.keys.key(tenantId, playground === 'true');
   }
 }

@@ -224,8 +224,9 @@ export const INVALIDATION_GROUPS = {
   ],
   // A routing/provider change moves provider lists and routing config.
   routing: ['/routing', '/providers', '/provider-analytics'],
-  // An agent create/rename/delete moves the agent list and per-agent views.
-  agent: ['/agents', '/agent/'],
+  // An agent create/rename/delete moves the agent list and per-agent views. A
+  // key's tags changing (dashboard, CLI, MCP) moves the Tags filter's names and values.
+  agent: ['/agents', '/agent/', '/tags'],
 } as const;
 
 /** Invalidate every cached key belonging to one of the {@link INVALIDATION_GROUPS}. */
