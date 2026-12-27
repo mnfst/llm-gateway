@@ -831,12 +831,14 @@ describe('ProxyFallbackService', () => {
 
       it('rethrows a body-read failure when the client already aborted', async () => {
         const controller = new AbortController();
-        controller.abort();
-        providerClient.forward.mockResolvedValue({
-          response: new Response(failingBody(timeoutError()), { status: 200 }),
-          isGoogle: false,
-          isAnthropic: false,
-          isChatGpt: false,
+        providerClient.forward.mockImplementation(async () => {
+          controller.abort();
+          return {
+            response: new Response(failingBody(timeoutError()), { status: 200 }),
+            isGoogle: false,
+            isAnthropic: false,
+            isChatGpt: false,
+          };
         });
 
         await expect(
@@ -1218,8 +1220,10 @@ describe('ProxyFallbackService', () => {
 
     it('rethrows when signal is aborted', async () => {
       const ac = new AbortController();
-      ac.abort();
-      providerClient.forward.mockRejectedValue(new Error('aborted'));
+      providerClient.forward.mockImplementation(async () => {
+        ac.abort();
+        throw new Error('aborted');
+      });
 
       await expect(
         service.tryForwardToProvider({
@@ -1232,6 +1236,41 @@ describe('ProxyFallbackService', () => {
           signal: ac.signal,
         }),
       ).rejects.toThrow('aborted');
+    });
+
+    it('opens no attempt once the caller has left', async () => {
+      const ac = new AbortController();
+      ac.abort();
+      const startProviderAttempt = jest.fn();
+      const retryWireBody = jest.fn();
+      const forward = {
+        response: new Response('{}', { status: 400 }),
+        retryWireBody,
+        isGoogle: false,
+        isAnthropic: false,
+        isChatGpt: false,
+      };
+      const route = {
+        provider: 'OpenAI',
+        model: 'gpt-4o',
+        signal: ac.signal,
+        startProviderAttempt,
+      };
+
+      await expect(
+        service.tryForwardToProvider({
+          ...route,
+          apiKey: 'sk-test',
+          body,
+          stream: true,
+          sessionKey: 'sess-1',
+        }),
+      ).rejects.toBe(ac.signal.reason);
+      await expect(service.retryWireBody(forward, {}, route)).rejects.toBe(ac.signal.reason);
+
+      expect(startProviderAttempt).not.toHaveBeenCalled();
+      expect(providerClient.forward).not.toHaveBeenCalled();
+      expect(retryWireBody).not.toHaveBeenCalled();
     });
 
     it('returns timeout response for TimeoutError', async () => {

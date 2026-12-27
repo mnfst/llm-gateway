@@ -40,6 +40,8 @@ export interface MaybeHealParams {
   requestBody: Record<string, unknown>;
   /** Optional endpoint URL, forwarded to Phoenix as readability context. */
   url?: string;
+  /** Fires when the caller leaves: no heal call and no retry starts after that. */
+  signal?: AbortSignal;
   /** Re-send a patched body to the provider and return the fresh forward. */
   reforward: (healedBody: Record<string, unknown>) => Promise<ForwardResult>;
 }
@@ -304,10 +306,14 @@ export class AutofixService {
     const originalText = await forward.response.text();
     await forward.attempt?.finishRecording?.(recordingResponseFromText(originalText));
     const originalForward = rebuildForward(forward, originalText, status);
+    if (forward.attempt) forward.attempt.failure = { status, errorBody: originalText };
+    params.signal?.throwIfAborted();
 
     try {
       return await this.runHealOnce(params, cfg, status, originalText, originalForward);
     } catch (err) {
+      // The caller left: there is nobody to degrade to the original error for.
+      if (params.signal?.aborted) throw err;
       // Defensive backstop: the common reforward failure is handled inside
       // runHealOnce (which preserves the chain), so this only fires on a truly
       // unexpected throw (e.g. reading the failed retry body). Degrade to the
@@ -451,6 +457,7 @@ export class AutofixService {
         },
         config.harness,
       );
+      if (params.signal?.aborted) throw err;
       return {
         forward: originalForward,
         record: { groupId, outcome: 'unfixable', original_http_status: status, chain },

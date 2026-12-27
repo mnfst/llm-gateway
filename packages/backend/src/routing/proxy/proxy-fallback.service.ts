@@ -372,7 +372,7 @@ export class ProxyFallbackService {
           tenantProviderId,
           startProviderAttempt,
         }),
-        { stream, provider, model, agentId, authType, providerKeyLabel },
+        { stream, signal, provider, model, agentId, authType, providerKeyLabel },
       );
 
       // Autofix runs on a failed fallback hop too, not just the primary: a
@@ -457,6 +457,9 @@ export class ProxyFallbackService {
       }
 
       const errorBody = await finalForward.response.text();
+      if (finalForward.attempt) {
+        finalForward.attempt.failure = { status: finalForward.response.status, errorBody };
+      }
       await finalForward.attempt?.finishRecording?.(recordingResponseFromText(errorBody));
       // A failed patched retry is a second provider attempt: record the original
       // hop too, so Autofix never leaves it dangling `pending`.
@@ -526,6 +529,7 @@ export class ProxyFallbackService {
       authType: input.authType,
       apiMode: input.apiMode,
       requestBody: input.requestBody,
+      signal: input.signal,
       // Warm up the patched retry before Autofix sees it, so a retry whose
       // stream stalls counts as a failed patch rather than a healed request.
       reforward: async (healedBody) =>
@@ -554,11 +558,11 @@ export class ProxyFallbackService {
    */
   private async warmUpStreamBody(
     forward: ForwardResult,
-    opts: { stream: boolean } & RateLimitedRoute,
+    opts: { stream: boolean; signal?: AbortSignal } & RateLimitedRoute,
   ): Promise<ForwardResult> {
     const { response, attempt } = forward;
     if (!opts.stream || !response.ok || !response.body) return forward;
-    const warmup = await peekStream(response.body, STREAM_WARMUP_MS);
+    const warmup = await peekStream(response.body, STREAM_WARMUP_MS, opts.signal);
     if (warmup.ok) {
       return {
         ...forward,
@@ -710,6 +714,7 @@ export class ProxyFallbackService {
       throw new Error('Provider forward does not support wire-body retry');
     }
     if (!opts) return forward.retryWireBody(healedBody);
+    opts.signal?.throwIfAborted();
     const attempt = opts.startProviderAttempt?.({
       provider: opts.provider,
       model: opts.model,
@@ -1082,6 +1087,9 @@ export class ProxyFallbackService {
     const providerResource =
       authType === 'subscription' && provider.toLowerCase() === 'gemini' ? resourceUrl : undefined;
 
+    // The caller may have left while the previous attempt failed or while the
+    // credentials were loading. Never open an attempt nobody is waiting for.
+    signal?.throwIfAborted();
     const attempt = opts.startProviderAttempt?.({
       provider,
       model: opts.model,

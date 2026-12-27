@@ -526,6 +526,7 @@ export class ProviderClient {
               ...result,
               response: await qualifyChatGptResponse(response, {
                 downstreamFormat: isResponses ? 'responses' : 'chat-completions',
+                signal,
               }),
             }
           : { ...result, response };

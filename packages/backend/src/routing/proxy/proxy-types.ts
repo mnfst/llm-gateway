@@ -67,6 +67,12 @@ export interface ProviderAttemptRef {
   startedAt: string;
   completedAtMs?: number;
   pendingWrite: Promise<boolean>;
+  /**
+   * The provider's failure, set while the request goes on to another attempt.
+   * If the caller leaves before the chain is recorded, this attempt is still
+   * stored as failed and not as cancelled.
+   */
+  failure?: { status: number; errorBody: string };
   completeFailure?: (failure: {
     status: number;
     errorBody: string;

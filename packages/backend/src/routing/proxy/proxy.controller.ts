@@ -274,6 +274,8 @@ export class ProxyController {
 
     const clientAbort = new AbortController();
     res.once('close', () => clientAbort.abort());
+    // The caller can leave while the guards run, before anyone listens for it.
+    if (res.closed) clientAbort.abort();
     const startTime = Date.now();
 
     // The Request exists as pending from ingress, before Manifest routes it or
@@ -599,7 +601,8 @@ export class ProxyController {
       if (clientAbort.signal.aborted) {
         // recordCancelledRequest completes only the last attempt. Earlier ones
         // (a failed primary, failed fallback hops, an Autofix retry) were
-        // carried in the chain's local state, which the abort threw away. The
+        // carried in the chain's local state, which the abort threw away: the
+        // ones the provider failed end as failed, the others as cancelled. The
         // last one is included too: the pending guard makes it a no-op unless
         // recordCancelledRequest failed to write it.
         await this.recorder.cancelPendingProviderAttempts(startedAttempts);
