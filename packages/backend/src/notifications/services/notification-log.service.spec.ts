@@ -69,6 +69,33 @@ describe('NotificationLogService', () => {
     });
   });
 
+  describe('the retries of an alert email', () => {
+    it.each([
+      [1, 'trying again in 15 minutes'],
+      [2, 'trying again in 360 minutes'],
+      [3, 'giving up'],
+    ])('plans the next try after failure %i, or gives up', async (failures, message) => {
+      const warn = jest.spyOn(service['logger'], 'warn').mockImplementation();
+      mockQuery.mockResolvedValue([[{ email_failures: failures }], 1]);
+      await service.recordFailedEmail('log-1', 'r1');
+      expect(mockQuery.mock.calls[0][1]).toEqual(['log-1', [15, 360]]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(`try ${failures} of 3`));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(message));
+    });
+
+    it('reads the emails that are due', async () => {
+      mockQuery.mockResolvedValue([{ id: 'log-1' }]);
+      expect(await service.getDueEmails()).toEqual([{ id: 'log-1' }]);
+      expect(mockQuery.mock.calls[0][0]).toContain('WHERE email_retry_at <= NOW()');
+    });
+
+    it('claims a due email once', async () => {
+      mockQuery.mockResolvedValueOnce([[{ id: 'log-1' }], 1]).mockResolvedValueOnce([[], 0]);
+      expect(await service.claimDueEmail('log-1')).toBe(true);
+      expect(await service.claimDueEmail('log-1')).toBe(false);
+    });
+  });
+
   describe('getLogsForTag', () => {
     it('reads the logs of the tag rules of one pair', async () => {
       mockQuery.mockResolvedValue([]);
