@@ -4,6 +4,7 @@ import { authIssuer, authOrigin, mcpResource } from '../../auth/auth.instance';
 import { McpOperator } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { ok, result } from '../tool-result';
+import { runAsDashboardRead } from '../../database/dashboard-capped-pool';
 
 interface Check {
   name: string;
@@ -78,7 +79,9 @@ export function registerIdentityTools(
             },
           });
 
-          const agents = await deps.timeseries.getAgentList(operator.tenantId);
+          const agents = await runAsDashboardRead(() =>
+            deps.timeseries.getAgentList(operator.tenantId),
+          );
           checks.push({
             name: 'agents',
             status: agents.length === 0 ? 'warn' : 'ok',

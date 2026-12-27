@@ -17,6 +17,7 @@ import { AutofixStatsService } from '../services/autofix-stats.service';
 import { TenantCtx, TenantContext } from '../../common/decorators/tenant-context.decorator';
 import { UserCacheInterceptor } from '../../common/interceptors/user-cache.interceptor';
 import { DASHBOARD_CACHE_TTL_MS } from '../../common/constants/cache.constants';
+import { DashboardReadInterceptor } from '../../common/interceptors/dashboard-read.interceptor';
 
 class AutofixTimeseriesQueryDto extends TagRangeQueryDto {
   @IsOptional()
@@ -30,7 +31,7 @@ class AutofixTimeseriesQueryDto extends TagRangeQueryDto {
 }
 
 @Controller('api/v1')
-@UseInterceptors(UserCacheInterceptor)
+@UseInterceptors(DashboardReadInterceptor, UserCacheInterceptor)
 @CacheTTL(DASHBOARD_CACHE_TTL_MS)
 export class AutofixAnalyticsController {
   constructor(

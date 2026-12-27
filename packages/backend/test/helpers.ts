@@ -14,6 +14,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { DataSource } from 'typeorm';
 import { RequestWithTenantContext } from '../src/common/decorators/tenant-context.decorator';
 import { appConfig } from '../src/config/app.config';
+import { DashboardCappedPool } from '../src/database/dashboard-capped-pool';
 import { IS_PUBLIC_KEY } from '../src/common/decorators/public.decorator';
 import { hashKey, keyPrefix } from '../src/common/utils/hash.util';
 import { AgentMessage } from '../src/entities/agent-message.entity';
@@ -159,6 +160,8 @@ export interface CreateTestAppOptions {
   configureApp?: (app: INestApplication) => void;
   dropSchema?: boolean;
   seed?: boolean;
+  /** Run on production's capped pool, with this many connections. */
+  poolMax?: number;
 }
 
 function buildTypeOrmConfig(options: CreateTestAppOptions): TypeOrmModuleOptions {
@@ -169,6 +172,10 @@ function buildTypeOrmConfig(options: CreateTestAppOptions): TypeOrmModuleOptions
     synchronize: true,
     dropSchema: options.dropSchema ?? true,
     logging: false,
+    ...(options.poolMax && {
+      driver: { Pool: DashboardCappedPool },
+      extra: { max: options.poolMax },
+    }),
   };
 }
 

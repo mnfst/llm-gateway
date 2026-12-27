@@ -1,5 +1,5 @@
 import { AnalyticsScopeService, type AgentScope } from '../services/analytics-scope.service';
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Query, UseInterceptors } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TenantCtx, TenantContext } from '../../common/decorators/tenant-context.decorator';
@@ -22,8 +22,10 @@ import {
 import { computeCutoff } from '../../common/utils/postgres-sql';
 import { sqlCastFloat, sqlSanitizeCost } from '../../common/utils/postgres-sql';
 import { rangeCutoff } from '../../common/utils/range.util';
+import { DashboardReadInterceptor } from '../../common/interceptors/dashboard-read.interceptor';
 
 @Controller('api/v1/provider-analytics')
+@UseInterceptors(DashboardReadInterceptor)
 export class ProviderAnalyticsController {
   constructor(
     private readonly analyticsScope: AnalyticsScopeService,

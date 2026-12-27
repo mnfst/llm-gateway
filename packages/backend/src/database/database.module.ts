@@ -25,6 +25,7 @@ import { ModelPricesModule } from '../model-prices/model-prices.module';
 import { shouldRetryDbConnection } from '../common/utils/db-retry';
 import { RequestRecordingRetentionService } from './request-recording-retention.service';
 import { SecretReencryptionService } from './secret-reencryption.service';
+import { DashboardCappedPool } from './dashboard-capped-pool';
 
 @Module({
   imports: [
@@ -58,6 +59,9 @@ import { SecretReencryptionService } from './secret-reencryption.service';
         // connectivity failures (DB not ready yet) still retry.
         toRetry: shouldRetryDbConnection,
         logging: false,
+        // Same pool, but dashboard reads can only hold part of it, so a slow page
+        // never leaves agent traffic without a connection.
+        driver: { Pool: DashboardCappedPool },
         extra: {
           // app.config.ts always resolves dbPoolMax (default 10), so there is no
           // undefined case to fall back from — keep that file the single source
