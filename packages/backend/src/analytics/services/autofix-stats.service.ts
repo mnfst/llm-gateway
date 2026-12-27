@@ -262,12 +262,11 @@ export class AutofixStatsService {
   > {
     const range = params.range ?? '7d';
     const cutoff = rangeCutoff(range);
-    const providerExpr = "CASE WHEN at.provider LIKE 'custom:%' THEN 'custom' ELSE at.provider END";
     const authExpr = "COALESCE(at.auth_type, 'api_key')";
     const labelExpr = "COALESCE(at.provider_key_label, 'Default')";
     const qb = this.messageRepo
       .createQueryBuilder('at')
-      .select(providerExpr, 'provider')
+      .select('at.provider', 'provider')
       .addSelect(authExpr, 'auth_type')
       .addSelect(labelExpr, 'key_label')
       .addSelect('COUNT(*)', 'attempts')
@@ -275,7 +274,7 @@ export class AutofixStatsService {
       .addSelect(`COUNT(*) FILTER (WHERE ${sqlIsFailedStatus('at.status')})`, 'failed')
       .where('at.timestamp >= :cutoff', { cutoff })
       .andWhere(sqlIsCompletedStatus('at.status'))
-      .groupBy(providerExpr)
+      .groupBy('at.provider')
       .addGroupBy(authExpr)
       .addGroupBy(labelExpr);
     addTenantFilter(qb, params.tenantId, params.agentScope);
