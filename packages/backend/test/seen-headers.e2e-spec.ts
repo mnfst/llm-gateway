@@ -110,18 +110,23 @@ describe('GET /api/v1/routing/:agentName/seen-headers', () => {
   });
 
   it('never reads another tenant, by name or tenant-wide', async () => {
-    const foreign = await addAgent('sh-main', { tenantId: foreignTenant });
-    await addAttempts(foreign, 'sh-main', { 'x-foreign': '1' }, { tenantId: foreignTenant });
-    const keys = (await seen('sh-main', '?scope=all')).map((h) => h.key);
-    expect(keys).toEqual(expect.arrayContaining(['x-app', 'x-first', 'x-second']));
+    // A name no other test reads: the service caches each answer for 5 minutes.
+    const own = await addAgent('sh-shared');
+    await addAttempts(own, 'sh-shared', { 'x-own': '1' });
+    const foreign = await addAgent('sh-shared', { tenantId: foreignTenant });
+    await addAttempts(foreign, 'sh-shared', { 'x-foreign': '1' }, { tenantId: foreignTenant });
+
+    expect((await seen('sh-shared')).map((h) => h.key)).toEqual(['x-own']);
+    const keys = (await seen('sh-shared', '?scope=all')).map((h) => h.key);
+    expect(keys).toEqual(expect.arrayContaining(['x-own', 'x-app', 'x-first', 'x-second']));
     expect(keys).not.toContain('x-foreign');
     expect(keys).not.toContain('x-old');
-    expect((await seen('sh-main')).map((h) => h.key)).not.toContain('x-foreign');
   });
 
-  it('reads the latest 20,000 attempts of a very busy agent', async () => {
+  it('reads the latest 20,000 attempts with headers of a very busy agent', async () => {
     const id = await addAgent('sh-busy');
     await addAttempts(id, 'sh-busy', { 'x-new': '1' }, { count: 20_000 });
+    await addAttempts(id, 'sh-busy', null, { count: 5 });
     await addAttempts(id, 'sh-busy', { 'x-older': '1' }, { age: '3 days' });
     expect(await seen('sh-busy')).toEqual([
       { key: 'x-new', count: 20_000, top_values: ['1'], sdks: [] },

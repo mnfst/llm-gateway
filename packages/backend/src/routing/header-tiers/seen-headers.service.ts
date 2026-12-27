@@ -20,7 +20,8 @@ const MAX_ENTRIES = 200;
 const WINDOW_DAYS = 7;
 const MAX_KEYS = 50;
 const MAX_VALUES_PER_KEY = 3;
-// Only a very busy key reaches this: below it every attempt of the window counts.
+// Attempts with headers, newest first. Only a very busy agent has more in the
+// window: below this, every one of them counts.
 const MAX_ATTEMPTS_PER_AGENT = 20_000;
 
 /**
