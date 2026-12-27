@@ -132,6 +132,11 @@ export default defineConfig(({ command }) => ({
   },
   test: {
     environment: 'jsdom',
+    // About a quarter less CPU than the default `forks` pool. `vmThreads` costs
+    // even less, but breaks the tests that stub `window`.
+    pool: 'threads',
+    // Leaves room for whatever else runs on a developer machine.
+    ...(process.env.CI ? {} : { maxWorkers: '50%' }),
     globals: true,
     setupFiles: ['./tests/setup.ts'],
     transformMode: { web: [/\.[jt]sx?$/] },
