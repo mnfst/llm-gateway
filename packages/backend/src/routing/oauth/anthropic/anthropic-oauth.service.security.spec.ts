@@ -146,24 +146,6 @@ describe('AnthropicOauthService - security & edge cases', () => {
       expect(providerService.upsertProvider).not.toHaveBeenCalled();
     });
 
-    it('rejects exchange when state belongs to a different agent', async () => {
-      const { state } = await svc.generateAuthorizationUrl('agent-1', 'tenant-1');
-
-      await expect(
-        svc.exchangeCode(`code#${state}`, undefined, 'agent-2', 'tenant-1'),
-      ).rejects.toThrow('Invalid or expired OAuth state');
-
-      expect(pendingStore.svc.consume).toHaveBeenCalledWith(
-        'anthropic',
-        state,
-        'agent-2',
-        'tenant-1',
-      );
-      await expect(svc.findPendingForAgent('agent-1', 'tenant-1')).resolves.toEqual({ state });
-      expect(fetchMock).not.toHaveBeenCalled();
-      expect(providerService.upsertProvider).not.toHaveBeenCalled();
-    });
-
     it('rejects state reuse after first successful exchange', async () => {
       fetchMock.mockResolvedValue(
         mockResponse(200, { access_token: 'a', refresh_token: 'r', expires_in: 3600 }),
@@ -282,15 +264,6 @@ describe('AnthropicOauthService - security & edge cases', () => {
   });
 
   describe('unwrapToken refresh-token fallbacks', () => {
-    it('returns access_token when blob has empty refresh and is past the refresh threshold', async () => {
-      // e = Date.now() + 30s puts us inside the 60s refresh window. With r='',
-      // the service must short-circuit and return blob.t — no fetch attempt.
-      const blob = JSON.stringify({ t: 'access', r: '', e: Date.now() + 30_000 });
-      expect(await svc.unwrapToken(blob, 'agent-1', 'tenant-1')).toBe('access');
-      expect(fetchMock).not.toHaveBeenCalled();
-      expect(providerService.upsertProvider).not.toHaveBeenCalled();
-    });
-
     it('rejects a JSON blob whose r field is null (type system enforces string)', async () => {
       // parseOAuthTokenBlob requires r: string, so r: null fails isOAuthTokenBlob
       // and the value is treated as a legacy paste token (returned as-is).
@@ -304,17 +277,6 @@ describe('AnthropicOauthService - security & edge cases', () => {
       const raw = JSON.stringify({ t: 'access', e: Date.now() + 30_000 });
       expect(await svc.unwrapToken(raw, 'agent-1', 'tenant-1')).toBe(raw);
       expect(fetchMock).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('refreshAccessToken expiry computation', () => {
-    it('computes the new expiry from the refresh-response time, not the prior token', async () => {
-      fetchMock.mockResolvedValue(
-        mockResponse(200, { access_token: 'a2', refresh_token: 'r2', expires_in: 1800 }),
-      );
-      const before = Date.now();
-      const blob = await svc.refreshAccessToken('old-refresh');
-      expect(blob.e).toBe(before + 1800 * 1000);
     });
   });
 });

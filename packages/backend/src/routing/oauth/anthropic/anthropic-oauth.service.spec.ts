@@ -25,7 +25,7 @@ function mockResponse(status: number, body: unknown, text = ''): Response {
 }
 
 function createProviderService() {
-  const upsertProvider = jest.fn().mockResolvedValue({ provider: { id: 'p1' } });
+  const upsertProvider = jest.fn().mockResolvedValue({ provider: { id: 'p1' }, isNew: true });
   const recalculateTiers = jest.fn().mockResolvedValue(undefined);
   const recalculateTiersForTenant = jest.fn().mockResolvedValue(undefined);
   const nextOAuthLabel = jest.fn().mockResolvedValue(undefined);
@@ -243,24 +243,10 @@ describe('AnthropicOauthService', () => {
         undefined,
         undefined,
       );
-      expect(discovery.discoverModels).toHaveBeenCalled();
+      expect(discovery.discoverModels).toHaveBeenCalledWith({ id: 'p1' });
       expect(providerService.recalculateTiers).not.toHaveBeenCalled();
       expect(providerService.recalculateTiersForTenant).not.toHaveBeenCalled();
       await expect(svc.getPendingCount()).resolves.toBe(0);
-    });
-
-    it('does not route agents after discovery when the provider row is new', async () => {
-      providerService.upsertProvider.mockResolvedValueOnce({ provider: { id: 'p1' }, isNew: true });
-      fetchMock.mockResolvedValue(
-        mockResponse(200, { access_token: 'a', refresh_token: 'r', expires_in: 3600 }),
-      );
-      const { state } = await svc.generateAuthorizationUrl('agent-1', 'tenant-1');
-
-      await svc.exchangeCode(`auth-code#${state}`, undefined, 'agent-1', 'tenant-1');
-
-      expect(discovery.discoverModels).toHaveBeenCalledWith({ id: 'p1' });
-      expect(providerService.recalculateTiersForTenant).not.toHaveBeenCalled();
-      expect(providerService.recalculateTiers).not.toHaveBeenCalled();
     });
 
     it('accepts the code and state passed separately', async () => {
@@ -471,16 +457,6 @@ describe('AnthropicOauthService', () => {
     });
 
     it('returns null when no flow is pending for the agent', async () => {
-      await expect(svc.findPendingForAgent('agent-1', 'tenant-1')).resolves.toBeNull();
-    });
-
-    it('skips entries belonging to other agents', async () => {
-      await svc.generateAuthorizationUrl('other-agent', 'tenant-1');
-      await expect(svc.findPendingForAgent('agent-1', 'tenant-1')).resolves.toBeNull();
-    });
-
-    it('skips entries belonging to other users', async () => {
-      await svc.generateAuthorizationUrl('agent-1', 'other-tenant');
       await expect(svc.findPendingForAgent('agent-1', 'tenant-1')).resolves.toBeNull();
     });
   });

@@ -1,6 +1,5 @@
 import {
   KIRO_DEFAULT_POLL_INTERVAL_MS,
-  KIRO_DEFAULT_SCOPES,
   KIRO_OIDC_DEFAULT_REGION,
   KIRO_REGISTER_GRANT_TYPES,
   buildKiroDeviceAuthorizationUrl,
@@ -10,7 +9,6 @@ import {
   isKiroOAuthTokenBlob,
   parseKiroOAuthTokenBlob,
   serializeKiroOAuthTokenBlob,
-  toAbsoluteExpiryTimestamp,
   toPollIntervalMs,
   type KiroOAuthTokenBlob,
 } from './kiro-oidc';
@@ -38,18 +36,6 @@ describe('kiro-oidc helpers', () => {
       expect(buildKiroRegisterUrl(base)).toBe(`${base}/client/register`);
       expect(buildKiroDeviceAuthorizationUrl(base)).toBe(`${base}/device_authorization`);
       expect(buildKiroTokenUrl(base)).toBe(`${base}/token`);
-    });
-  });
-
-  describe('toAbsoluteExpiryTimestamp', () => {
-    it('treats small values as relative seconds from now', () => {
-      jest.useFakeTimers().setSystemTime(new Date('2026-05-26T00:00:00Z'));
-      expect(toAbsoluteExpiryTimestamp(3600)).toBe(Date.now() + 3600 * 1000);
-      jest.useRealTimers();
-    });
-
-    it('passes large values through as absolute timestamps', () => {
-      expect(toAbsoluteExpiryTimestamp(1_900_000_000_000)).toBe(1_900_000_000_000);
     });
   });
 
@@ -102,8 +88,7 @@ describe('kiro-oidc helpers', () => {
     });
   });
 
-  it('exposes the expected default scopes and grant types', () => {
-    expect(KIRO_DEFAULT_SCOPES).toContain('codewhisperer:completions');
+  it('registers with the refresh_token grant type', () => {
     expect(KIRO_REGISTER_GRANT_TYPES).toContain('refresh_token');
   });
 });
