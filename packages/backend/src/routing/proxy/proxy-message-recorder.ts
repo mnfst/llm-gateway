@@ -946,7 +946,7 @@ export class ProxyMessageRecorder implements OnModuleDestroy {
     const row = buildMessageRow(ctx, {
       request_id: requestId,
       trace_id: traceId ?? null,
-      session_key: sessionKey ?? null,
+      session_key: normalizeSessionKey(sessionKey),
       timestamp: new Date().toISOString(),
       duration_ms: durationMs ?? null,
       status: httpStatus === 429 ? 'rate_limited' : 'error',

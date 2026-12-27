@@ -344,15 +344,25 @@ describe('ProxyMessageRecorder request parents', () => {
   });
 
   it('stores no session when the caller names none', async () => {
-    const { recorder, requestValues } = setup();
+    const { recorder, insert, requestValues } = setup();
 
     await recorder.recordPendingRequest(ctx, {
       requestId: 'request-no-session',
       timestamp: '2026-07-16T12:00:00.000Z',
       sessionKey: 'default',
     });
+    await recorder.recordManifestBlockedRequest(ctx, {
+      requestId: 'request-no-session',
+      httpStatus: 400,
+      errorMessage: 'no provider',
+      reason: 'no_provider',
+      sessionKey: 'default',
+    });
 
-    expect(requestValues).toHaveBeenCalledWith(expect.objectContaining({ session_key: null }));
+    for (const [row] of [...requestValues.mock.calls, ...insert.mock.calls]) {
+      expect(row).toMatchObject({ session_key: null });
+    }
+    expect(insert).toHaveBeenCalledTimes(1);
     recorder.onModuleDestroy();
   });
 
