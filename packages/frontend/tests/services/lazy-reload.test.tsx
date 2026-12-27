@@ -58,7 +58,7 @@ describe('lazyReload', () => {
   });
 
   // Last: a failed stylesheet is remembered as long as the document lives.
-  it('asks for a new document for later pages once a stylesheet failed', async () => {
+  it('shows the load error for later pages once a stylesheet failed', async () => {
     const css = new Error('Unable to preload CSS for /assets/overview.css');
     await lazyReload(() => Promise.reject(css)).preload();
     mount(lazyReload(loads));

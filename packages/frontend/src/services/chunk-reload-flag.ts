@@ -9,8 +9,9 @@ export function hasReloaded(chunk: string): boolean {
   }
 }
 
-/** Record the automatic reload. False when it cannot be recorded: reloading would then loop. */
+/** Claim the automatic reload. False when it is taken, or cannot be recorded: reloading would then loop. */
 export function rememberReload(chunk: string): boolean {
+  if (hasReloaded(chunk)) return false;
   try {
     sessionStorage.setItem(key(chunk), '1');
     return true;
