@@ -20,12 +20,15 @@ export class SetupController {
     signupsEnabled: boolean;
   }> {
     const selfHosted = this.setupService.isSelfHosted();
-    const ollamaAvailable = selfHosted ? await this.setupService.isOllamaAvailable() : false;
+    // Not awaited: the login page waits for this response, and an Ollama host
+    // that drops packets would hold it for the whole probe timeout.
+    if (selfHosted) this.setupService.refreshOllamaAvailability();
+    const needsSetup = await this.setupService.needsSetup();
     return {
-      needsSetup: await this.setupService.needsSetup(),
+      needsSetup,
       socialProviders: this.setupService.getEnabledSocialProviders(),
       isSelfHosted: selfHosted,
-      ollamaAvailable,
+      ollamaAvailable: selfHosted && this.setupService.lastKnownOllamaAvailable(),
       localLlmHost: this.setupService.getLocalLlmHost(),
       emailConfigured: this.setupService.isEmailConfigured(),
       mcpEnabled: this.setupService.isMcpEnabled(),
