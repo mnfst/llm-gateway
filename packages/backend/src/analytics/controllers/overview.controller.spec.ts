@@ -494,12 +494,6 @@ describe('OverviewController', () => {
     expect(result.summary.services_hit).toEqual({ total: 0, healthy: 0, issues: 0 });
   });
 
-  it('includes has_data boolean in response', async () => {
-    const result = await controller.getOverview({ range: '24h' }, ctx as never);
-
-    expect(result.has_data).toBe(true);
-  });
-
   it('returns has_data false when no data exists', async () => {
     agg.hasAnyData.mockResolvedValueOnce(false);
     const result = await controller.getOverview({ range: '24h' }, ctx as never);
@@ -584,7 +578,8 @@ describe('OverviewController', () => {
   });
 
   it('returns has_providers false when all providers are inactive', async () => {
-    mockGetProviders.mockResolvedValueOnce([{ is_active: false }, { is_active: false }]);
+    mockGetProviders.mockResolvedValueOnce([{ id: 'provider-1', is_active: false }]);
+    mockAccessFind.mockResolvedValueOnce([{ agent_id: 'bot-1', tenant_provider_id: 'provider-1' }]);
     const result = await controller.getOverview(
       { range: '24h', agent_name: 'bot-1' },
       ctx as never,

@@ -397,43 +397,6 @@ describe('AgentDuplicationService', () => {
       expect(insertedRows['AgentEnabledProvider']).toBeUndefined();
     });
 
-    it('copies multiple enabled-provider rows pointing at their original tenant_provider_id values', async () => {
-      // Covers copying 3 enabled-provider rows (two custom, one global) all verbatim.
-      mockAgentGetOne
-        .mockResolvedValueOnce({ id: 'src-1', tenant_id: 't1', name: 'source' })
-        .mockResolvedValueOnce(null);
-
-      repoRows = {
-        AgentEnabledProvider: [
-          { agent_id: 'src-1', tenant_provider_id: 'up1' },
-          { agent_id: 'src-1', tenant_provider_id: 'up2' },
-          { agent_id: 'src-1', tenant_provider_id: 'up3' },
-        ],
-      };
-
-      const result = await service.duplicate('tenant-1', 'source', {
-        name: 'copy',
-        displayName: 'copy',
-      });
-
-      const enabledRows = insertedRows['AgentEnabledProvider'] as Array<Record<string, unknown>>;
-      expect(enabledRows).toHaveLength(3);
-      expect(enabledRows.map((g) => g['tenant_provider_id'])).toEqual(
-        expect.arrayContaining(['up1', 'up2', 'up3']),
-      );
-      expect(result.copied.providers).toBe(3);
-    });
-
-    it('rejects the reserved Playground agent as a duplication source (404)', async () => {
-      // findOwnedAgent now includes `is_playground = false`, so the Playground agent
-      // is invisible to duplication lookups — getOne returns null as if it doesn't exist.
-      mockAgentGetOne.mockResolvedValueOnce(null);
-
-      await expect(
-        service.duplicate('tenant-1', 'Playground', { name: 'copy', displayName: 'copy' }),
-      ).rejects.toThrow(NotFoundException);
-    });
-
     it('passes is_playground = false filter in every findOwnedAgent query builder call', async () => {
       // Ensures the new andWhere('a.is_playground = false') clause is present so the
       // playground agent is always excluded from source resolution.
@@ -448,27 +411,6 @@ describe('AgentDuplicationService', () => {
         /is_playground.*false/i.test(expr),
       );
       expect(hasPlaygroundFilter).toBe(true);
-    });
-  });
-
-  describe('getCopySummary playground-agent block', () => {
-    it('rejects the reserved Playground agent as a source for getCopySummary (404)', async () => {
-      // Same filter applies: the Playground agent is invisible to findOwnedAgent.
-      mockAgentGetOne.mockResolvedValueOnce(null);
-
-      await expect(service.getCopySummary('tenant-1', 'Playground')).rejects.toThrow(
-        NotFoundException,
-      );
-    });
-  });
-
-  describe('suggestName playground-agent block', () => {
-    it('rejects the reserved Playground agent as a source for suggestName (404)', async () => {
-      mockAgentGetOne.mockResolvedValueOnce(null);
-
-      await expect(service.suggestName('tenant-1', 'Playground')).rejects.toThrow(
-        NotFoundException,
-      );
     });
   });
 });

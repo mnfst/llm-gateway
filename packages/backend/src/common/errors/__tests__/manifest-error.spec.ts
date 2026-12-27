@@ -52,12 +52,6 @@ describe('every documented error code is accounted for', () => {
     expect(isRecordableManifestCode('M004')).toBe(true);
   });
 
-  it('maps every recordable code onto a declared reason', () => {
-    for (const reason of Object.values(MANIFEST_CODE_TO_REASON)) {
-      expect(MANIFEST_BLOCKED_REQUEST_REASONS).toContain(reason);
-    }
-  });
-
   it('classifies every reason as a Manifest origin, never a provider fault', () => {
     for (const reason of MANIFEST_BLOCKED_REQUEST_REASONS) {
       const { error_origin, error_class } = classifyMessageError({

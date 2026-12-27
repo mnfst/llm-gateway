@@ -113,6 +113,7 @@ describe('FreeModelsSyncService', () => {
       const count = await service.refreshCache();
       expect(count).toBe(0);
       expect(service.getAll()).toHaveLength(0);
+      expect(service.getLastFetchedAt()).toBeNull();
     });
 
     it('returns 0 when fetch throws', async () => {
@@ -121,6 +122,7 @@ describe('FreeModelsSyncService', () => {
       const count = await service.refreshCache();
       expect(count).toBe(0);
       expect(service.getAll()).toHaveLength(0);
+      expect(service.getLastFetchedAt()).toBeNull();
     });
 
     it('returns 0 when providers array is missing', async () => {
@@ -261,30 +263,6 @@ describe('FreeModelsSyncService', () => {
       });
       await service.refreshCache();
       expect(service.getAll()).toHaveLength(1);
-    });
-  });
-
-  describe('getAll', () => {
-    it('returns empty array initially', () => {
-      expect(service.getAll()).toEqual([]);
-    });
-  });
-
-  describe('getLastFetchedAt', () => {
-    it('returns null before any refresh', () => {
-      expect(service.getLastFetchedAt()).toBeNull();
-    });
-
-    it('does not update when fetch fails', async () => {
-      fetchSpy.mockRejectedValue(new Error('fail'));
-      await service.refreshCache();
-      expect(service.getLastFetchedAt()).toBeNull();
-    });
-
-    it('does not update when API returns non-OK', async () => {
-      fetchSpy.mockResolvedValue({ ok: false, status: 500 });
-      await service.refreshCache();
-      expect(service.getLastFetchedAt()).toBeNull();
     });
   });
 });

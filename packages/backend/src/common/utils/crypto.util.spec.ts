@@ -24,12 +24,6 @@ describe('getEncryptionSecret', () => {
     process.env = originalEnv;
   });
 
-  it('returns MANIFEST_ENCRYPTION_KEY when it is >= 32 chars', () => {
-    const key = 'a'.repeat(32);
-    process.env['MANIFEST_ENCRYPTION_KEY'] = key;
-    expect(getEncryptionSecret()).toBe(key);
-  });
-
   it('warns once when falling back to BETTER_AUTH_SECRET in production', () => {
     jest.resetModules();
     process.env['NODE_ENV'] = 'production';

@@ -1,7 +1,6 @@
 import { selectedAgent } from '../__tests__/scope.fixture';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Brackets } from 'typeorm';
 import { AggregationService } from './aggregation.service';
 import { AgentMessage } from '../../entities/agent-message.entity';
 import {
@@ -22,39 +21,12 @@ describe('AggregationService', () => {
       addSelect: jest.fn(),
       where: jest.fn(),
       andWhere: jest.fn(),
-      orWhere: jest.fn(),
-      groupBy: jest.fn(),
-      orderBy: jest.fn(),
-      addOrderBy: jest.fn(),
       limit: jest.fn(),
-      clone: jest.fn(),
       leftJoin: jest.fn(),
       getRawOne: mockGetRawOne,
-      getRawMany: jest.fn().mockResolvedValue([]),
-      getMany: jest.fn().mockResolvedValue([]),
-      getOne: jest.fn().mockResolvedValue(null),
     };
-    const chainableMethods = [
-      'select',
-      'addSelect',
-      'where',
-      'andWhere',
-      'orWhere',
-      'groupBy',
-      'orderBy',
-      'addOrderBy',
-      'limit',
-      'clone',
-      'leftJoin',
-    ];
-    for (const method of chainableMethods) {
-      mockQb[method].mockImplementation((...args: unknown[]) => {
-        const arg = args[0];
-        if (arg instanceof Brackets && typeof (arg as any).whereFactory === 'function') {
-          (arg as any).whereFactory(mockQb);
-        }
-        return mockQb;
-      });
+    for (const method of ['select', 'addSelect', 'where', 'andWhere', 'limit', 'leftJoin']) {
+      mockQb[method].mockReturnValue(mockQb);
     }
 
     const module: TestingModule = await Test.createTestingModule({
@@ -87,12 +59,6 @@ describe('AggregationService', () => {
       mockGetRawOne.mockResolvedValueOnce(undefined);
       const result = await service.hasAnyData('test-user');
       expect(result).toBe(false);
-    });
-
-    it('passes agentName to tenant filter when provided', async () => {
-      mockGetRawOne.mockResolvedValueOnce({ '?column?': 1 });
-      const result = await service.hasAnyData('test-user', selectedAgent('test-user', 'my-agent'));
-      expect(result).toBe(true);
     });
 
     it('excludes Playground traffic when excludePlayground=true', async () => {
@@ -190,16 +156,6 @@ describe('AggregationService', () => {
       const result = await service.getPreviousTokenTotal('24h', 'test-user');
       expect(result).toBe(0);
     });
-
-    it('passes agentName to tenant filter', async () => {
-      mockGetRawOne.mockResolvedValueOnce({ total: 500 });
-      const result = await service.getPreviousTokenTotal(
-        '7d',
-        'test-user',
-        selectedAgent('test-user', 'my-agent'),
-      );
-      expect(result).toBe(500);
-    });
   });
 
   describe('getPreviousCostTotal', () => {
@@ -213,16 +169,6 @@ describe('AggregationService', () => {
       mockGetRawOne.mockResolvedValueOnce(null);
       const result = await service.getPreviousCostTotal('7d', 'test-user');
       expect(result).toBe(0);
-    });
-
-    it('passes agentName to tenant filter', async () => {
-      mockGetRawOne.mockResolvedValueOnce({ total: 1.0 });
-      const result = await service.getPreviousCostTotal(
-        '30d',
-        'test-user',
-        selectedAgent('test-user', 'my-agent'),
-      );
-      expect(result).toBe(1.0);
     });
   });
 
@@ -266,6 +212,10 @@ describe('AggregationService', () => {
         selectedAgent('tenant-123', 'bot-1'),
       );
       expect(result.messages.value).toBe(10);
+      const agentFilters = mockQb.andWhere.mock.calls.filter(
+        ([clause]: [unknown]) => clause === 'at.agent_id = :liveAgentId',
+      );
+      expect(agentFilters).toHaveLength(2);
     });
 
     it('returns zero trends when no previous data', async () => {

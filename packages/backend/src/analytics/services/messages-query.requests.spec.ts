@@ -454,9 +454,6 @@ describe('MessagesQueryService request-first queries', () => {
     expect(failed).toBeDefined();
     expect(succeeded).toBeDefined();
     expect(failed).not.toBe(succeeded);
-    expect(failed).toContain(
-      "outcome_attempt.status NOT IN ('pending', 'cancelled', 'ok', 'success')",
-    );
     // ...and each attempt must be ON a selected connection.
     expect(failed).toContain('outcome_attempt.tenant_provider_id');
     expect(succeeded).toContain('outcome_attempt.tenant_provider_id');

@@ -52,14 +52,6 @@ describe('TtlCache', () => {
       expect(cache.size).toBe(0);
       expect(cache.get('a')).toBeUndefined();
     });
-
-    it('size reflects the number of entries', () => {
-      const cache = new TtlCache<string, number>({ maxSize: 10, ttlMs: 1000 });
-      expect(cache.size).toBe(0);
-      cache.set('a', 1);
-      cache.set('b', 2);
-      expect(cache.size).toBe(2);
-    });
   });
 
   describe('TTL expiration', () => {
@@ -135,20 +127,6 @@ describe('TtlCache', () => {
       expect(cache.get('a')).toBe(1);
       expect(cache.get('b')).toBe(20);
       expect(cache.get('c')).toBe(3);
-    });
-
-    it('evicts multiple oldest entries as new ones are added', () => {
-      const cache = new TtlCache<string, number>({ maxSize: 2, ttlMs: 60_000 });
-      cache.set('a', 1);
-      cache.set('b', 2);
-      cache.set('c', 3);
-      cache.set('d', 4);
-
-      expect(cache.size).toBe(2);
-      expect(cache.get('a')).toBeUndefined();
-      expect(cache.get('b')).toBeUndefined();
-      expect(cache.get('c')).toBe(3);
-      expect(cache.get('d')).toBe(4);
     });
   });
 

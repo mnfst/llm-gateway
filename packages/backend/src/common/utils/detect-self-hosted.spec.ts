@@ -27,12 +27,6 @@ describe('isSelfHosted', () => {
     expect(isSelfHosted()).toBe(true);
   });
 
-  it('returns false when MANIFEST_MODE is "cloud"', () => {
-    process.env['MANIFEST_MODE'] = 'cloud';
-    delete process.env['KUBERNETES_SERVICE_HOST'];
-    expect(isSelfHosted()).toBe(false);
-  });
-
   it('returns false when MANIFEST_MODE is "cloud" even inside Docker', () => {
     process.env['MANIFEST_MODE'] = 'cloud';
     delete process.env['KUBERNETES_SERVICE_HOST'];

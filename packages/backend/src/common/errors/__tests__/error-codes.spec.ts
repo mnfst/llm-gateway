@@ -18,11 +18,6 @@ describe('MANIFEST_ERRORS registry', () => {
       expect(code).toMatch(/^M\d{3}$/);
     }
   });
-
-  it('every code is unique', () => {
-    const codes = Object.keys(MANIFEST_ERRORS);
-    expect(new Set(codes).size).toBe(codes.length);
-  });
 });
 
 describe('formatManifestError', () => {

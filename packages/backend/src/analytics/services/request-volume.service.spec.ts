@@ -230,20 +230,6 @@ describe('RequestVolumeService (#2511 request-level volume)', () => {
     await expect(service.getVolumeByDimension('model', { tenantId: null })).resolves.toEqual([]);
     expect(messageRepo.query).not.toHaveBeenCalled();
   });
-});
-
-describe('RequestVolumeService tag filters and tag grouping (S4)', () => {
-  const messageRepo = { query: jest.fn() };
-  let service: RequestVolumeService;
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    messageRepo.query.mockResolvedValue([]);
-    service = new RequestVolumeService(messageRepo as never);
-  });
-
-  const lastSql = (): string => messageRepo.query.mock.calls.at(-1)![0] as string;
-  const lastParams = (): unknown[] => messageRepo.query.mock.calls.at(-1)![1] as unknown[];
   const PAIR = '{"team":"growth"}';
 
   it('filters both branches of the disposition totals after the split parameter', async () => {
