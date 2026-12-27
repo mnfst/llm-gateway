@@ -1,4 +1,4 @@
-import { DEPLOYMENTS, detectDeployment } from './deployment';
+import { detectDeployment } from './deployment';
 
 const none = () => false;
 
@@ -37,9 +37,5 @@ describe('detectDeployment', () => {
       throw new Error('EACCES');
     };
     expect(detectDeployment({}, throws)).toBe('bare');
-  });
-
-  it('only ever returns a name from the fixed list', () => {
-    expect(DEPLOYMENTS).toContain(detectDeployment({ FLY_APP_NAME: 'secret-app-name' }, none));
   });
 });

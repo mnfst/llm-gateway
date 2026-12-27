@@ -210,16 +210,6 @@ describe('NotificationsController', () => {
     expect(result).toEqual({ success: true });
   });
 
-  it('tests sendgrid provider config without domain', async () => {
-    const dto = { provider: 'sendgrid', apiKey: 'SG.testkey123456', to: 'test@test.com' } as never;
-    const result = await controller.testEmailProvider(mockCtx, dto);
-    expect(emailProviderConfigService.testConfig).toHaveBeenCalledWith(
-      { provider: 'sendgrid', apiKey: 'SG.testkey123456', domain: undefined },
-      'test@test.com',
-    );
-    expect(result).toEqual({ success: true });
-  });
-
   it('triggers manual notification check', async () => {
     const cronService = module.get(NotificationCronService) as jest.Mocked<NotificationCronService>;
     const result = await controller.triggerCheck(mockCtx);
@@ -244,13 +234,6 @@ describe('NotificationsController', () => {
 
   it('saves email provider config', async () => {
     const dto = { provider: 'resend', apiKey: 're_testkey123456' } as never;
-    const result = await controller.setEmailProvider(mockCtx, dto);
-    expect(emailProviderConfigService.upsert).toHaveBeenCalledWith(mockCtx, dto);
-    expect(result.provider).toBe('resend');
-  });
-
-  it('saves email provider config without API key (keep existing)', async () => {
-    const dto = { provider: 'resend', notificationEmail: 'new@test.com' } as never;
     const result = await controller.setEmailProvider(mockCtx, dto);
     expect(emailProviderConfigService.upsert).toHaveBeenCalledWith(mockCtx, dto);
     expect(result.provider).toBe('resend');

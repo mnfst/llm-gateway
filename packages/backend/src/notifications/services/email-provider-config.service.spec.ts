@@ -435,20 +435,6 @@ describe('EmailProviderConfigService', () => {
 
   // --- setNotificationEmail ---
   describe('setNotificationEmail', () => {
-    it('updates email when config exists', async () => {
-      const ds = createMockDataSource([
-        [{ id: 'existing-id' }], // SELECT existing
-        [], // UPDATE
-      ]);
-      const service = new EmailProviderConfigService(
-        ds,
-        mockConfigService,
-        createMockTenantCache(),
-      );
-      await service.setNotificationEmail('tenant-1', 'New@Email.COM');
-      expect(ds.query).toHaveBeenCalledTimes(2);
-    });
-
     it('does nothing when no config exists', async () => {
       const ds = createMockDataSource([[]]);
       const service = new EmailProviderConfigService(

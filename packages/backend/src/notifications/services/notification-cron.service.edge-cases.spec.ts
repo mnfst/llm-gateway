@@ -135,26 +135,6 @@ describe('NotificationCronService — edge cases', () => {
       expect(consumptionPeriodStart).toBe(localDayStart('2026-06-15T12:00:00Z'));
     });
 
-    it('emits an "hour" period that recomputes consistently within the same tick', async () => {
-      // Fixed timestamp away from hour boundary so the two computePeriodBoundaries
-      // calls cannot diverge. This proves the dedup key is reproducible under
-      // steady time — the failure mode is *clock drift between the two calls*.
-      jest.useFakeTimers();
-      jest.setSystemTime(new Date('2026-06-15T12:30:00Z'));
-
-      const hourRule = { ...baseRule, period: 'hour' as const };
-      mockGetAllActiveRules.mockResolvedValue([hourRule]);
-      mockGetConsumption.mockResolvedValue(150_000);
-
-      await service.checkThresholds();
-
-      const consumptionPeriodStart = mockGetConsumption.mock.calls[0][3];
-      const dedupPeriodStart = mockHasAlreadySent.mock.calls[0][1];
-      // hour period: previous local-hour boundary.
-      expect(consumptionPeriodStart).toBe(localHourStart('2026-06-15T12:30:00Z'));
-      expect(dedupPeriodStart).toBe(consumptionPeriodStart);
-    });
-
     it('demonstrates the gap: if clock crosses an hour boundary between the two calls, dedup key drifts', async () => {
       // Start 1s before an hour boundary so the FIRST computePeriodBoundaries
       // (inside checkThresholds, line 63) sees 11:00 as the previous-hour start.

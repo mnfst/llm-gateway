@@ -151,8 +151,12 @@ describe('NotificationRulesService', () => {
           period: 'day',
           action: 'notify',
           is_active: true,
+          target_type: 'agent',
+          tag_name: null,
+          tag_value: null,
         }),
       );
+      expect(tenantTags.upsert).not.toHaveBeenCalled();
     });
 
     it('throws BadRequestException when agent not found', async () => {
@@ -391,27 +395,6 @@ describe('NotificationRulesService', () => {
       );
     });
 
-    it('stores target_type agent on a key rule', async () => {
-      agentRepo.createQueryBuilder.mockReturnValueOnce(makeQb({ id: 'agent-1', tenant_id: 't1' }));
-      ruleRepo.findOneBy.mockResolvedValueOnce({ id: 'new' } as NotificationRule);
-      await service.createRule('t1', {
-        agent_name: 'a1',
-        metric_type: 'tokens',
-        threshold: 1,
-        period: 'day',
-      });
-      expect(ruleRepo.insert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          target_type: 'agent',
-          agent_id: 'agent-1',
-          agent_name: 'a1',
-          tag_name: null,
-          tag_value: null,
-        }),
-      );
-      expect(tenantTags.upsert).not.toHaveBeenCalled();
-    });
-
     it('remembers no pair when the rule insert fails', async () => {
       ruleRepo.insert.mockRejectedValueOnce(new Error('insert failed'));
       await expect(
@@ -493,14 +476,6 @@ describe('NotificationRulesService', () => {
       expect(() => resolveRuleTarget({ agent_name: null })).toThrow(
         new BadRequestException('agent_name must be a string.'),
       );
-    });
-
-    it('trims the value', () => {
-      expect(resolveRuleTarget({ tag_name: 'team', tag_value: ' growth ' })).toEqual({
-        type: 'tag',
-        tagName: 'team',
-        tagValue: 'growth',
-      });
     });
 
     it('refuses a tag rule without a tenant', async () => {

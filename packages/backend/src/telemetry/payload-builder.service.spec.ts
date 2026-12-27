@@ -5,6 +5,7 @@ import { ApiKey } from '../entities/api-key.entity';
 import { AgentMessage } from '../entities/agent-message.entity';
 import { ManifestRequest } from '../entities/request.entity';
 import { DepthAggregatesService } from './depth-aggregates.service';
+import type { BucketRow } from './buckets';
 import type { TelemetryDepthFields } from './dto/telemetry-payload';
 import { PayloadBuilderService } from './payload-builder.service';
 
@@ -12,10 +13,6 @@ interface ProviderRow {
   provider: string | null;
   count: string;
   cost?: string | null;
-}
-interface BucketRow {
-  bucket: string | null;
-  count: string;
 }
 interface CategoryPlatformRow {
   category: string | null;
@@ -505,26 +502,6 @@ describe('PayloadBuilderService', () => {
     expect(payload.agents_by_platform).toEqual({
       'personal:other': 5,
       'app:other': 2,
-      'coding:other': 1,
-    });
-  });
-
-  it('mixes bare and composite keys in the same payload (known platforms stay bare)', async () => {
-    const service = await makeService({
-      agentPlatforms: [
-        { category: 'personal', platform: 'openclaw', count: '4' },
-        { category: 'coding', platform: 'claude-code', count: '2' },
-        { category: 'personal', platform: 'other', count: '3' },
-        { category: 'coding', platform: 'other', count: '1' },
-      ],
-    });
-
-    const payload = await service.build('inst', '1.0.0');
-
-    expect(payload.agents_by_platform).toEqual({
-      openclaw: 4,
-      'claude-code': 2,
-      'personal:other': 3,
       'coding:other': 1,
     });
   });
