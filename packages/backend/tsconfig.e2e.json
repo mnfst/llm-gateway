@@ -4,7 +4,7 @@
     "noEmit": true,
     "rootDir": ".",
     "incremental": true,
-    "tsBuildInfoFile": "./node_modules/.cache/tsc/e2e.tsbuildinfo"
+    "tsBuildInfoFile": "./.cache/tsc/e2e.tsbuildinfo"
   },
   "include": ["src/**/*", "test/**/*"],
   "exclude": ["node_modules", "dist"]
