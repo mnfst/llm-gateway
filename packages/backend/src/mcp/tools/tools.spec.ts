@@ -1529,13 +1529,19 @@ describe('MCP tools', () => {
         const stored = [
           route('gpt-4o-mini', 'openai', 'api_key', 'Work'),
           route('gone', 'mistral', 'api_key', 'Old'),
+          route('claude-sonnet-4', 'anthropic', 'subscription', 'Team'),
         ];
-        const deps = withModels([model('gpt-4o', 'openai'), model('gpt-4o-mini', 'openai')], {
-          fallback_routes: stored,
-        });
+        const deps = withModels(
+          [
+            model('gpt-4o', 'openai'),
+            model('gpt-4o-mini', 'openai'),
+            model('claude-sonnet-4', 'anthropic', 'subscription'),
+          ],
+          { fallback_routes: stored },
+        );
         await call(registerAll(deps), 'manifest_agent_configure', {
           agent: 'demo',
-          models: ['gpt-4o', 'gpt-4o-mini', 'gone'],
+          models: ['gpt-4o', 'gpt-4o-mini', 'gone', 'anthropic/claude-sonnet-4-subscription'],
           provider: 'openai',
           force: true,
         });
@@ -1543,7 +1549,7 @@ describe('MCP tools', () => {
       });
 
       it.each([
-        ['is offered by two connections', ['claude-x', 'gpt-4o'], {}, {}],
+        ['is offered with two auth types', ['claude-x', 'gpt-4o'], {}, {}],
         ['is unknown and force is on', ['claude-x', 'nope'], { force: true }, {}],
         [
           'leaves a streaming tier without a model that streams',

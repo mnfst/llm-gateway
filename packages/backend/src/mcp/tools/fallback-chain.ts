@@ -8,8 +8,9 @@ import {
 /**
  * The routes `manifest_agent_configure` stores as fallbacks, worked out before
  * it writes anything. A model the named provider offers stays on that provider,
- * and on the named connection. Without a connection, an entry that is already
- * stored keeps its own. Any other model must belong to one connected provider.
+ * and on the named connection. Any other model must belong to one connected
+ * provider. A fallback the named connection does not apply to keeps the one it
+ * is already stored with.
  */
 export function resolveFallbackChain(
   names: readonly string[],
@@ -23,6 +24,12 @@ export function resolveFallbackChain(
     return index >= 0 ? pool.splice(index, 1)[0] : undefined;
   };
 
+  const keepStored = (route: ModelRoute): ModelRoute =>
+    takeStored(
+      (s) =>
+        s.provider === route.provider && s.authType === route.authType && s.model === route.model,
+    ) ?? route;
+
   return names.map((name) => {
     for (const authType of [scope.authType, undefined]) {
       const resolution = resolveModelRoute(name, available, {
@@ -30,22 +37,12 @@ export function resolveFallbackChain(
         authType,
         keyLabel: scope.connection,
       });
-      if (!resolution.ok) continue;
-      const { route } = resolution;
-      if (scope.connection) return route;
-      return (
-        takeStored(
-          (s) =>
-            s.provider === route.provider &&
-            s.authType === route.authType &&
-            s.model === route.model,
-        ) ?? route
-      );
+      if (resolution.ok) return scope.connection ? resolution.route : keepStored(resolution.route);
     }
     const kept = takeStored((s) => s.model === name);
     if (kept) return kept;
     const resolution = resolveModelRoute(name, available);
     if (!resolution.ok) throw new Error(describeUnresolvedFallback(name));
-    return resolution.route;
+    return keepStored(resolution.route);
   });
 }
