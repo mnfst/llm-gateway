@@ -1710,6 +1710,29 @@ describe('Google Adapter', () => {
       expect(usage.completion_tokens_details).toEqual({ reasoning_tokens: 120 });
     });
 
+    it('counts tool-use prompt tokens as prompt tokens', () => {
+      const google = {
+        candidates: [
+          {
+            content: { parts: [{ text: 'Grounded answer' }] },
+            finishReason: 'STOP',
+          },
+        ],
+        usageMetadata: {
+          promptTokenCount: 100,
+          toolUsePromptTokenCount: 250,
+          candidatesTokenCount: 50,
+          totalTokenCount: 400,
+        },
+      };
+
+      const result = fromGoogleResponse(google, 'gemini-2.5-flash');
+      const usage = result.usage as Record<string, unknown>;
+      expect(usage.prompt_tokens).toBe(350);
+      expect(usage.completion_tokens).toBe(50);
+      expect(usage.total_tokens).toBe(400);
+    });
+
     it('handles function call response', () => {
       const google = {
         candidates: [
@@ -2325,6 +2348,22 @@ describe('Google Adapter', () => {
       expect(result).toContain('"completion_tokens":350');
       expect(result).toContain('"total_tokens":450');
       expect(result).toContain('"reasoning_tokens":300');
+    });
+
+    it('counts tool-use prompt tokens as prompt tokens in stream usage', () => {
+      const chunk = JSON.stringify({
+        candidates: [{ content: { parts: [{ text: 'done' }] }, finishReason: 'STOP' }],
+        usageMetadata: {
+          promptTokenCount: 100,
+          toolUsePromptTokenCount: 250,
+          candidatesTokenCount: 50,
+          totalTokenCount: 400,
+        },
+      });
+      const result = transformGoogleStreamChunk(chunk, 'gemini-2.5-flash');
+      expect(result).toContain('"prompt_tokens":350');
+      expect(result).toContain('"completion_tokens":50');
+      expect(result).toContain('"total_tokens":400');
     });
 
     it('emits finish_reason stop for STOP without tool calls in stream with usage', () => {

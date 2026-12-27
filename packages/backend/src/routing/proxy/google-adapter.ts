@@ -540,16 +540,18 @@ export function fromGoogleResponse(
 }
 
 /**
- * Gemini counts thinking tokens in `thoughtsTokenCount`, apart from
- * `candidatesTokenCount`, and bills them as output. Fold them into
- * `completion_tokens` (and report them as `reasoning_tokens`, like OpenAI) so
- * thinking models are not under-counted and under-priced.
+ * Gemini counts thinking tokens in `thoughtsTokenCount` (apart from
+ * `candidatesTokenCount`, billed as output) and built-in tool-use prompt tokens
+ * in `toolUsePromptTokenCount` (apart from `promptTokenCount`, billed as
+ * input). Fold them into `completion_tokens` and `prompt_tokens` respectively
+ * so thinking and tool-use requests are not under-counted and under-priced.
  */
 function toChatUsage(usage: Record<string, number>): Record<string, unknown> {
   const reasoningTokens = usage.thoughtsTokenCount ?? 0;
   const cachedTokens = usage.cachedContentTokenCount ?? 0;
+  const toolUsePromptTokens = usage.toolUsePromptTokenCount ?? 0;
   return {
-    prompt_tokens: usage.promptTokenCount ?? 0,
+    prompt_tokens: (usage.promptTokenCount ?? 0) + toolUsePromptTokens,
     completion_tokens: (usage.candidatesTokenCount ?? 0) + reasoningTokens,
     total_tokens: usage.totalTokenCount ?? 0,
     prompt_tokens_details: { cached_tokens: cachedTokens },
