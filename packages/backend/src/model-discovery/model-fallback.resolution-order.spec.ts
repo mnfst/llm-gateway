@@ -3,8 +3,8 @@ import { lookupWithVariants } from './model-fallback';
 /**
  * Pin down the *resolution order* of lookupWithVariants — i.e. which variant
  * is tried first, second, third, and that null is only returned after every
- * transformation has been exhausted. The chained tests in
- * `model-fallback.spec.ts` exercise each step in isolation; these tests
+ * transformation has been exhausted. `model-fallback.spec.ts` covers the
+ * steps that have no competing variant; these tests
  * exercise the *chain* by populating the cache so that multiple steps could
  * resolve, then asserting which one wins.
  */
