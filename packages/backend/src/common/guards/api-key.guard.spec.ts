@@ -271,6 +271,15 @@ describe('ApiKeyGuard', () => {
       await expect(guard.canActivate(ctx)).rejects.toThrow('API key expired');
     });
 
+    it('rejects a cached key past its absolute ceiling', async () => {
+      const valid = row('cached-key-5', { expires_at: '2999-01-01T00:00:00' });
+      mockFind.mockResolvedValueOnce([valid]);
+      const ctx = makeContext({ 'x-api-key': 'cached-key-5' });
+      await guard.canActivate(ctx);
+      mockFind.mockResolvedValueOnce([{ ...valid, absolute_expires_at: '2020-01-01T00:00:00' }]);
+      await expect(guard.canActivate(ctx)).rejects.toThrow('API key expired');
+    });
+
     it('verifies again when the hash of the row changed', async () => {
       mockFind.mockResolvedValueOnce([row('cached-key-4')]);
       const ctx = makeContext({ 'x-api-key': 'cached-key-4' });
