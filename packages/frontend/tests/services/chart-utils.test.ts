@@ -999,28 +999,20 @@ describe('fillDailyGaps', () => {
     expect(result).toHaveLength(7);
   });
 
-  it('preserves existing hourly data for 24h range', () => {
-    const now = new Date();
-    now.setMinutes(0, 0, 0);
-    const y = now.getFullYear();
-    const mo = String(now.getMonth() + 1).padStart(2, '0');
-    const da = String(now.getDate()).padStart(2, '0');
-    const hh = String(now.getHours()).padStart(2, '0');
-    const key = `${y}-${mo}-${da}T${hh}:00:00`;
+  it('puts an hour from the API in its slot, whatever the timezone of the browser', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-27T09:30:00Z') });
     const zeroHour = (hour: string) => ({ hour, cost: 0 });
-    const data = [{ hour: key, cost: 42 }];
-    const result = fillDailyGaps(data, '24h', 'hour', zeroHour);
+    const result = fillDailyGaps(
+      [{ hour: '2026-12-27T09:00:00Z', cost: 42 }],
+      '24h',
+      'hour',
+      zeroHour,
+    );
+    vi.useRealTimers();
     expect(result).toHaveLength(25);
-    const match = result.find((r) => r.hour === key);
-    expect(match?.cost).toBe(42);
-  });
-
-  it('generates valid YYYY-MM-DDTHH:00:00 keys for 24h range', () => {
-    const zeroHour = (hour: string) => ({ hour, cost: 0 });
-    const result = fillDailyGaps([], '24h', 'hour', zeroHour);
-    for (const row of result) {
-      expect(row.hour).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:00:00$/);
-    }
+    expect(result[0]).toEqual({ hour: '2026-12-26T09:00:00Z', cost: 0 });
+    expect(result[24]).toEqual({ hour: '2026-12-27T09:00:00Z', cost: 42 });
+    expect(parseTimestamps(result)[24]).toBe(Date.UTC(2026, 11, 27, 9) / 1000);
   });
 
   it('hourly results are sorted chronologically for 24h', () => {

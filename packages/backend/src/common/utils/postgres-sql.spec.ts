@@ -77,9 +77,10 @@ describe('postgres-sql', () => {
   });
 
   describe('SQL expression helpers', () => {
-    it('sqlHourBucket wraps the column in date_trunc + to_char for hour granularity', () => {
+    it('sqlHourBucket reads the column in the process timezone and formats its UTC hour', () => {
+      const zone = storageTimeZone();
       expect(sqlHourBucket('ts')).toBe(
-        `to_char(date_trunc('hour', ts), 'YYYY-MM-DD"T"HH24:MI:SS')`,
+        `to_char(date_trunc('hour', ((ts AT TIME ZONE '${zone}') AT TIME ZONE 'UTC')), 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`,
       );
     });
 
