@@ -123,6 +123,7 @@ describe('Direction 2 – a NEW connection is enabled only where it was asked fo
     await auth(api().delete('/api/v1/agents/created-while-disconnected')).expect(200);
 
     expect(createdRows).toEqual([]);
+    expect(enabledRows.map((g) => g.agent_id)).not.toContain(created.body.agent.id);
     expect(enabledRows).toHaveLength(2); // agent A + the Playground
     expect(enabledRows.map((g) => g.agent_id)).toContain(playgroundId);
   });

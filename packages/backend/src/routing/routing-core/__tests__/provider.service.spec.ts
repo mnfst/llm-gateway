@@ -1887,10 +1887,32 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
 
         await svc.upsertProvider('agent-1', 'user-1', 'openai', 'sk', 'api_key', undefined, label);
 
-        expect(enabledProviderRepo.delete).toHaveBeenCalledTimes(1);
+        expect(enabledProviderRepo.delete.mock.calls).toEqual([
+          [{ tenant_provider_id: In(['p-dead']) }],
+        ]);
         expect(enabledProviderRepo.delete.mock.invocationCallOrder[0]).toBeLessThan(
           providerRepo.save.mock.invocationCallOrder[0],
         );
+      },
+    );
+
+    it.each([undefined, 'Work'])(
+      'keeps every access row when the key of an active connection changes (label %s)',
+      async (label) => {
+        const { svc, providerRepo, enabledProviderRepo } = build(['agent-1'], []);
+        const row = {
+          id: 'p-live',
+          provider: 'openai',
+          auth_type: 'api_key',
+          label: label ?? 'Default',
+          is_active: true,
+        } as TenantProvider;
+        providerRepo.findOne.mockResolvedValue(row);
+        providerRepo.find.mockResolvedValue([row]);
+
+        await svc.upsertProvider('agent-1', 'user-1', 'openai', 'sk', 'api_key', undefined, label);
+
+        expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
       },
     );
 
