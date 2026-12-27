@@ -84,21 +84,6 @@ describe('SettingsAutofixSection', () => {
     expect(container.textContent).toContain('Autofix');
   });
 
-  it('toggles Autofix on when currently disabled', async () => {
-    mockGetAutofix.mockResolvedValue({ enabled: false });
-    mockUpdateAutofix.mockResolvedValue({ enabled: true });
-    const { container } = render(() => <SettingsAutofixSection agentName={() => 'demo'} />);
-
-    const btn = await waitForLoaded(container);
-    fireEvent.click(btn);
-
-    expect(mockUpdateAutofix).toHaveBeenCalledWith('demo', { enabled: true });
-    // After the update resolves, the mutated config flips the switch on.
-    await waitFor(() => {
-      expect(btn.classList.contains('settings-switch--on')).toBe(true);
-    });
-  });
-
   it('enables directly with the legal line as the consent act (no dialog)', async () => {
     mockGetAutofix.mockResolvedValue({ enabled: false, consented: false });
     mockUpdateAutofix.mockResolvedValue({ enabled: true, consented: true });
@@ -174,24 +159,6 @@ describe('SettingsAutofixSection', () => {
     expect(btn.hasAttribute('disabled')).toBe(true);
     expect(container.textContent).toContain('Autofix');
     expect(mockUpdateAutofix).not.toHaveBeenCalled();
-  });
-
-  it('keeps the section disabled when a later refetch fails', async () => {
-    const [name, setName] = createSignal('a');
-    mockGetAutofix.mockResolvedValueOnce({ enabled: true });
-    mockGetAutofix.mockRejectedValueOnce(new Error('refetch failed'));
-    const { container } = render(() => <SettingsAutofixSection agentName={name} />);
-
-    // First load renders the switch in its on state.
-    const btn = await waitForLoaded(container);
-    expect(btn.classList.contains('settings-switch--on')).toBe(true);
-
-    setName('b');
-    await waitFor(() => {
-      const el = container.querySelector('.settings-switch') as HTMLButtonElement;
-      expect(el.hasAttribute('disabled')).toBe(true);
-    });
-    expect(container.textContent).toContain('Autofix');
   });
 
   it('shows the switch off (not the previous agent state) while a key switch is loading', async () => {

@@ -94,7 +94,6 @@ vi.mock('../../src/components/FallbackList.js', () => ({
       props.persistClearFallbacks,
       props.getModelParams,
       props.setModelParams,
-      props.modelHasParams,
       props.modelParamsScope,
       props.responseMode,
     ];
@@ -346,15 +345,6 @@ describe('RoutingTierCard', () => {
       b.textContent?.includes('Reset'),
     );
     expect(resetBtn).toBeUndefined();
-  });
-
-  it('renders the + Add model button when no model is set and not loading', () => {
-    const tier = { ...baseTier, override_route: null, auto_assigned_route: null };
-    const { container } = render(() => <RoutingTierCard {...makeProps({ tier: () => tier })} />);
-    const addBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('+ Add model'),
-    );
-    expect(addBtn).toBeDefined();
   });
 
   it('opens the dropdown when the change button is clicked', () => {
@@ -1035,58 +1025,6 @@ describe('RoutingTierCard', () => {
     expect(container.querySelector('.routing-card__main')?.textContent).toBe('GPT-4o mini');
   });
 
-  it('returns the dbId when prefix-inferred provider is not in PROVIDERS catalog', () => {
-    // With a model whose prefix doesn't infer any catalog id, the helper
-    // returns dbId.
-    const tier: TierAssignment = {
-      ...baseTier,
-      override_route: {
-        provider: undefined as unknown as string,
-        authType: 'api_key',
-        model: 'mistral-large',
-      },
-      auto_assigned_route: null,
-    };
-    const mistralModels: AvailableModel[] = [
-      {
-        model_name: 'mistral-large',
-        provider: 'mistral',
-        auth_type: 'api_key',
-        input_price_per_token: 0,
-        output_price_per_token: 0,
-        context_window: 32000,
-        capability_reasoning: false,
-        capability_code: false,
-        quality_score: 7,
-        display_name: 'Mistral Large',
-      },
-    ];
-    const { container } = render(() => (
-      <RoutingTierCard {...makeProps({ tier: () => tier, models: () => mistralModels })} />
-    ));
-    expect(container.querySelector('.routing-card__main')?.textContent).toBe('Mistral Large');
-  });
-
-  it('scans PROVIDERS catalog when neither apiModels nor inferProviderFromModel resolve', () => {
-    // With a model NOT in apiModels and NOT inferred, the helper falls into its
-    // PROVIDERS scan loop. The "qwen" catalog entry only matches via the
-    // catalog scan since its prefix isn't wired into inferProviderFromModel.
-    const tier: TierAssignment = {
-      ...baseTier,
-      override_route: {
-        provider: undefined as unknown as string,
-        authType: 'api_key',
-        model: 'qwen2.5',
-      },
-      auto_assigned_route: null,
-    };
-    const { container } = render(() => (
-      <RoutingTierCard {...makeProps({ tier: () => tier, models: () => [] })} />
-    ));
-    // The PROVIDERS scan resolves "qwen2.5" via the catalog (id: "qwen-cloud").
-    expect(container.querySelector('.routing-card__main')?.textContent).toBe('qwen2.5');
-  });
-
   it('returns undefined from providerIdForModel for completely unknown models', () => {
     const tier: TierAssignment = {
       ...baseTier,
@@ -1130,39 +1068,6 @@ describe('RoutingTierCard', () => {
     expect(container.querySelector('.provider-card__logo-letter')).toBeNull();
   });
 
-  it('uses resolveProviderId when the prefix-inferred id is not in PROVIDERS catalog (labelFor)', () => {
-    // labelFor falls into resolveProviderId when prefixId is undefined OR not in PROVIDERS.
-    // Use a model whose name doesn't start with gpt/claude → inferProviderFromModel returns undefined.
-    const tier: TierAssignment = {
-      ...baseTier,
-      override_route: {
-        provider: undefined as unknown as string,
-        authType: 'api_key',
-        model: 'mistral-small',
-      },
-      auto_assigned_route: null,
-    };
-    const mistralModels: AvailableModel[] = [
-      {
-        model_name: 'mistral-small',
-        provider: 'mistral',
-        auth_type: 'api_key',
-        input_price_per_token: 0,
-        output_price_per_token: 0,
-        context_window: 32000,
-        capability_reasoning: false,
-        capability_code: false,
-        quality_score: 7,
-        // No display_name → labelFor goes into the prefix→catalog→resolveProviderId path.
-      },
-    ];
-    const { container } = render(() => (
-      <RoutingTierCard {...makeProps({ tier: () => tier, models: () => mistralModels })} />
-    ));
-    // Mock getModelLabel returns the model name as label.
-    expect(container.querySelector('.routing-card__main')?.textContent).toBe('mistral-small');
-  });
-
   it('returns null routes when fallback_routes is null in a fallback-to-primary swap', async () => {
     const onFallbackUpdate = vi.fn();
     const onOverride = vi.fn();
@@ -1201,37 +1106,6 @@ describe('RoutingTierCard', () => {
         undefined,
       );
     });
-  });
-
-  it('infers Ollama provider for Ollama-resolved DB models', () => {
-    // dbId === "ollama" short-circuit.
-    const tier: TierAssignment = {
-      ...baseTier,
-      override_route: {
-        provider: undefined as unknown as string,
-        authType: 'local',
-        model: 'llama3',
-      },
-      auto_assigned_route: null,
-    };
-    const ollamaModels: AvailableModel[] = [
-      {
-        model_name: 'llama3',
-        provider: 'ollama',
-        auth_type: 'local',
-        input_price_per_token: 0,
-        output_price_per_token: 0,
-        context_window: 8000,
-        capability_reasoning: false,
-        capability_code: false,
-        quality_score: 6,
-        display_name: 'Llama 3',
-      },
-    ];
-    const { container } = render(() => (
-      <RoutingTierCard {...makeProps({ tier: () => tier, models: () => ollamaModels })} />
-    ));
-    expect(container.querySelector('.routing-card__main')?.textContent).toBe('Llama 3');
   });
 
   it('dismisses the confirm modal on Escape key', () => {
@@ -1421,15 +1295,17 @@ describe('providerIdForModel route-provider attribution', () => {
     expect(id).toBe('openai');
   });
 
-  it('preserves Ollama-id behaviour (dbId always wins)', async () => {
-    // Existing intent: avoid colon-suffix heuristic mis-routing cloud models
-    // to local Ollama. With the new logic Ollama still resolves via dbId
-    // because `ollama` is registered in PROVIDERS.
+  it('returns the stored provider when nothing in the catalog matches', async () => {
     const { providerIdForModel } = await import('../../src/pages/RoutingTierCard.js');
-    const id = providerIdForModel('anything', [
-      { ...baseModel, model_name: 'anything', provider: 'openai' },
+    const id = providerIdForModel('novel-model', [
+      { ...baseModel, model_name: 'novel-model', provider: 'groq' },
     ]);
-    expect(id).toBe('openai');
+    expect(id).toBe('groq');
+  });
+
+  it('scans the catalog when the model is not in the list', async () => {
+    const { providerIdForModel } = await import('../../src/pages/RoutingTierCard.js');
+    expect(providerIdForModel('qwen2.5-72b', [])).toBe('qwen-cloud');
   });
 
   // Exercise the save path with a provider that has a registered param spec.

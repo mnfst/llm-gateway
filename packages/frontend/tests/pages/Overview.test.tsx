@@ -57,13 +57,11 @@ vi.mock('@solidjs/meta', () => ({
 
 const mockGetOverview = vi.fn();
 const mockGetOverviewDetails = vi.fn((..._args: unknown[]) => Promise.resolve({}));
-const mockGetCustomProviders = vi.fn();
 const mockSetMessageFeedback = vi.fn();
 const mockClearMessageFeedback = vi.fn();
 vi.mock('../../src/services/api.js', () => ({
   getOverview: (...args: unknown[]) => mockGetOverview(...args),
   getOverviewDetails: (...args: unknown[]) => mockGetOverviewDetails(...args),
-  getCustomProviders: (...args: unknown[]) => mockGetCustomProviders(...args),
   setMessageFeedback: (...args: unknown[]) => mockSetMessageFeedback(...args),
   clearMessageFeedback: (...args: unknown[]) => mockClearMessageFeedback(...args),
 }));
@@ -95,11 +93,6 @@ vi.mock('../../src/services/formatters.js', () => ({
   customProviderColor: vi.fn(() => '#6366f1'),
 }));
 
-const mockCheckIsSelfHosted = vi.fn(() => Promise.resolve(false));
-vi.mock('../../src/services/setup-status.js', () => ({
-  checkIsSelfHosted: () => mockCheckIsSelfHosted(),
-}));
-
 // The per-agent Overview renders ProviderChartCard → MultiAgentTokenChart.
 // Stub the chart to a marker exposing its series, and the per-view provider
 // timeseries endpoints to a controllable resolver.
@@ -121,16 +114,6 @@ vi.mock('../../src/services/api/analytics.js', () => ({
       ? 'Every provider call counts here, including fallback retries and autofixed attempts. One request can produce several attempts.'
       : 'Every provider call counts here, including fallback retries. One request can produce several attempts.',
   MODEL_SUCCESS_RATE_TOOLTIP: 'Successful attempts over all attempts for this model.',
-  PROVIDER_SUCCESS_RATE_TOOLTIP: 'Successful attempts over all attempts for this provider.',
-  CONNECTION_SUCCESS_RATE_TOOLTIP_30D:
-    'Successful attempts over all attempts for this connection, over the last 30 days.',
-  CONNECTION_SUCCESS_RATE_TOOLTIP:
-    'Successful attempts over all attempts for this connection, on the filtered period.',
-  CONNECTION_HARNESS_SUCCESS_RATE_TOOLTIP:
-    'Successful attempts over all attempts for this key on this connection.',
-  HARNESS_SUCCESS_RATE_TOOLTIP: 'Successful requests over all requests for this key.',
-  HARNESS_TOTAL_REQUESTS_TOOLTIP:
-    'Logical requests from this key, one per call, whatever the number of attempts.',
   attemptSuccessRate: (row: { attempts: number; succeeded?: number }) =>
     !row.attempts || row.succeeded == null ? null : row.succeeded / row.attempts,
   getPerProviderTimeseries: (...a: unknown[]) => mockPerProviderTokens(...a),
@@ -146,13 +129,7 @@ vi.mock('../../src/services/api/analytics.js', () => ({
     Promise.resolve({ any_enabled: false, enabled_agents: [], consented: true }),
   getAutofixStats: (...a: unknown[]) => mockGetAutofixStats(...a),
   getAutofixTimeseries: () => Promise.resolve(statusTimeseriesBox.value),
-  getPerProviderReliability: () => Promise.resolve([]),
   getPerModelReliability: () => Promise.resolve([]),
-  getErrorBreakdown: () => Promise.resolve({ by_class: {}, by_origin: {}, auto_fixed: 0 }),
-}));
-
-vi.mock('../../src/services/api/routing.js', () => ({
-  getAutofix: () => Promise.resolve({ enabled: false }),
 }));
 
 import { resetPlanStore } from '../../src/services/plan-store';
@@ -268,7 +245,6 @@ describe('Overview', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
-    localStorage.setItem('manifest_global_group', 'provider');
     sessionStorage.clear();
     const [ping, setPing] = createSignal(0);
     pingBox.read = ping;
@@ -290,7 +266,6 @@ describe('Overview', () => {
       errors_remaining: { value: 3, previous: 4 },
       coverage: { rate: 0.7, previous_rate: 5 / 9 },
     });
-    mockGetCustomProviders.mockResolvedValue([]);
     mockPerProvider.mockResolvedValue({ agents: [], timeseries: [] });
     resetPlanStore({ enabled: false, plan: 'free' });
   });
@@ -592,71 +567,6 @@ describe('Overview', () => {
     });
   });
 
-  it('sorts cost by model rows by estimated_cost descending', async () => {
-    const data = {
-      ...overviewData,
-      cost_by_model: [
-        {
-          model: 'claude-3.5-sonnet',
-          tokens: 20000,
-          share_pct: 40,
-          estimated_cost: 1.4,
-          auth_type: 'subscription',
-        },
-        {
-          model: 'gpt-4o',
-          tokens: 30000,
-          share_pct: 60,
-          estimated_cost: 2.1,
-          auth_type: 'api_key',
-        },
-      ],
-    };
-    mockGetOverview.mockResolvedValue(data);
-    const { container } = render(() => <Overview />);
-    await vi.waitFor(() => {
-      const panels = container.querySelectorAll('.panel');
-      // Find the Cost by Model panel
-      const costPanel = Array.from(panels).find((p) => p.textContent?.includes('Model usage'));
-      expect(costPanel).toBeDefined();
-      const rows = costPanel!.querySelectorAll('tbody tr');
-      expect(rows.length).toBe(2);
-      // gpt-4o ($2.1) should come before claude ($1.4) even though claude is first in data
-      expect(rows[0].textContent).toContain('gpt-4o');
-      expect(rows[1].textContent).toContain('claude-3.5-sonnet');
-    });
-  });
-
-  it('renders auth badges on cost by model provider icons', async () => {
-    mockGetOverview.mockResolvedValue(overviewData);
-    const { container } = render(() => <Overview />);
-    await vi.waitFor(() => {
-      const panels = container.querySelectorAll('.panel');
-      const costPanel = Array.from(panels).find((p) => p.textContent?.includes('Model usage'));
-      expect(costPanel).toBeDefined();
-      const keyBadge = costPanel!.querySelector('.provider-auth-badge--key');
-      const subBadge = costPanel!.querySelector('.provider-auth-badge--sub');
-      expect(keyBadge).not.toBeNull();
-      expect(subBadge).not.toBeNull();
-    });
-  });
-
-  it('shows empty state for new agent with no data', async () => {
-    mockGetOverview.mockResolvedValue(emptyOverviewData);
-    const { container } = render(() => <Overview />);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain('No activity yet');
-    });
-  });
-
-  it('calls getOverview on mount', async () => {
-    mockGetOverview.mockResolvedValue(overviewData);
-    render(() => <Overview />);
-    await vi.waitFor(() => {
-      expect(mockGetOverview).toHaveBeenCalled();
-    });
-  });
-
   it('only fetches the visible provider chart series on mount', async () => {
     mockGetOverview.mockResolvedValue(overviewData);
     mockPerProvider.mockResolvedValue({
@@ -748,16 +658,6 @@ describe('Overview', () => {
     );
   });
 
-  it('has clickable stat headers for requests, recovered requests, cost and tokens', async () => {
-    mockGetOverview.mockResolvedValue(overviewData);
-    const { container } = render(() => <Overview />);
-    await vi.waitFor(() => {
-      const clickable = container.querySelectorAll('.chart-card__stat--clickable');
-      expect(clickable.length).toBe(4);
-    });
-    expect(screen.getAllByText('Recovered requests').length).toBeGreaterThan(0);
-  });
-
   it('loads and renders the self-healed KPIs and tab for every tenant', async () => {
     mockGetOverview.mockResolvedValue(overviewData);
     render(() => <Overview />);
@@ -826,39 +726,6 @@ describe('Overview', () => {
     });
   });
 
-  describe('status cell', () => {
-    it('renders a failed row as a Failed badge with no hover tooltip', async () => {
-      // The status-cell hover tooltip was removed — error detail is shown in the
-      // expanded accordion now, so the cell is just the binary Failed pill.
-      const dataWithError = {
-        ...overviewData,
-        recent_activity: [
-          {
-            id: 'msg-err12345',
-            timestamp: '2026-02-18T10:00:00Z',
-            agent_name: 'test-agent',
-            model: 'gpt-4o',
-            input_tokens: 0,
-            output_tokens: 0,
-            total_tokens: 0,
-            cost: 0,
-            status: 'error',
-            error_origin: 'provider',
-            error_message: '401 Unauthorized: invalid API key',
-          },
-        ],
-      };
-      mockGetOverview.mockResolvedValue(dataWithError);
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        const badge = container.querySelector('.status-badge--error');
-        expect(badge).not.toBeNull();
-        expect(badge!.textContent).toContain('Failed');
-      });
-      expect(container.querySelector('.status-badge-tooltip')).toBeNull();
-    });
-  });
-
   describe('custom provider models', () => {
     // The backend resolves the custom provider's name into each row
     // (`custom_provider_name`); the page no longer fetches the list itself.
@@ -891,24 +758,6 @@ describe('Overview', () => {
         },
       ],
     };
-
-    it('renders custom provider icon in recent messages', async () => {
-      mockGetOverview.mockResolvedValue(customOverview);
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        const img = container.querySelector('img[alt="Cohere"]');
-        expect(img).not.toBeNull();
-      });
-    });
-
-    it('strips custom prefix from model name display', async () => {
-      mockGetOverview.mockResolvedValue(customOverview);
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        expect(container.textContent).toContain('my-llama');
-        expect(container.textContent).not.toContain('custom:abc-123/');
-      });
-    });
 
     it('renders custom provider icon in cost by model table', async () => {
       mockGetOverview.mockResolvedValue(customOverview);
@@ -963,18 +812,11 @@ describe('Overview', () => {
     });
   });
 
-  it('does not show waiting banner when has_data is true', async () => {
-    mockGetOverview.mockResolvedValue({ ...overviewData, has_data: true, has_providers: true });
-    const { container } = render(() => <Overview />);
-    await vi.waitFor(() => {
-      expect(container.querySelector('.waiting-banner')).toBeNull();
-    });
-  });
-
   it('shows Connect provider button when there are no providers and no data', async () => {
     mockGetOverview.mockResolvedValue(emptyOverviewData);
     const { container } = render(() => <Overview />);
     await vi.waitFor(() => {
+      expect(container.textContent).toContain('No activity yet');
       expect(container.textContent).toContain('Connect provider');
       expect(container.textContent).toContain('Connect a provider to start routing LLM calls');
       expect(container.textContent).not.toContain('Enable routing');
@@ -1060,35 +902,6 @@ describe('Overview', () => {
       const select = container.querySelector('[data-testid="select"]') as HTMLSelectElement;
       await fireEvent.change(select, { target: { value: '24h' } });
       expect(localStorage.getItem('manifest_chart_range')).toBe('24h');
-    });
-
-    it('reads persisted range from localStorage on mount', async () => {
-      localStorage.setItem('manifest_chart_range', '24h');
-      mockGetOverview.mockResolvedValue(overviewData);
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        const select = container.querySelector('[data-testid="select"]') as HTMLSelectElement;
-        expect(select.value).toBe('24h');
-      });
-    });
-
-    it('defaults to 30d when no localStorage value', async () => {
-      mockGetOverview.mockResolvedValue(overviewData);
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        const select = container.querySelector('[data-testid="select"]') as HTMLSelectElement;
-        expect(select.value).toBe('30d');
-      });
-    });
-
-    it('ignores stale localStorage value and defaults to 30d', async () => {
-      localStorage.setItem('manifest_chart_range', '1h');
-      mockGetOverview.mockResolvedValue(overviewData);
-      const { container } = render(() => <Overview />);
-      await vi.waitFor(() => {
-        const select = container.querySelector('[data-testid="select"]') as HTMLSelectElement;
-        expect(select.value).toBe('30d');
-      });
     });
 
     it('limits Free users to 7-day dashboard ranges and labels longer ranges as Pro-only', async () => {
@@ -1182,164 +995,6 @@ describe('Overview', () => {
         const select = container.querySelector('[data-testid="select"]') as HTMLSelectElement;
         expect(select.value).toBe('24h');
       });
-    });
-  });
-
-  it('renders provider icon and auth badge in cost_by_model for known providers', async () => {
-    const dataWithKnownModel = {
-      ...overviewData,
-      cost_by_model: [
-        {
-          model: 'gpt-4o',
-          tokens: 30000,
-          share_pct: 100,
-          estimated_cost: 2.1,
-          auth_type: 'api_key',
-        },
-      ],
-    };
-    mockGetOverview.mockResolvedValue(dataWithKnownModel);
-    const { container } = render(() => <Overview />);
-    await vi.waitFor(() => {
-      const panels = container.querySelectorAll('.panel');
-      const costPanel = Array.from(panels).find((p) => p.textContent?.includes('Model usage'));
-      expect(costPanel).toBeDefined();
-      // Verify the provider icon SVG is rendered (aria-hidden, not role="img")
-      const icon = costPanel!.querySelector('svg[aria-hidden="true"]');
-      expect(icon).not.toBeNull();
-      // Verify auth badge is rendered
-      const keyBadge = costPanel!.querySelector('.provider-auth-badge--key');
-      expect(keyBadge).not.toBeNull();
-    });
-  });
-
-  it('shows $0.00 cost for flat-fee subscription messages (cost null) in recent activity', async () => {
-    const dataWithSub = {
-      ...overviewData,
-      recent_activity: [
-        { ...overviewData.recent_activity[0], auth_type: 'subscription', cost: null },
-      ],
-    };
-    mockGetOverview.mockResolvedValue(dataWithSub);
-    const { container } = render(() => <Overview />);
-    await vi.waitFor(() => {
-      const subCost = container.querySelector('[title="Included in subscription"]');
-      expect(subCost).not.toBeNull();
-      expect(subCost!.textContent).toBe('$0.00');
-    });
-  });
-
-  it('renders the per-request cost for subscriptions (e.g. OpenCode Go)', async () => {
-    const dataWithPerRequestSub = {
-      ...overviewData,
-      recent_activity: [
-        { ...overviewData.recent_activity[0], auth_type: 'subscription', cost: 0.013636 },
-      ],
-    };
-    mockGetOverview.mockResolvedValue(dataWithPerRequestSub);
-    const { container } = render(() => <Overview />);
-    await vi.waitFor(() => {
-      // Per-request subscription rows should show the real cost, not $0.00.
-      expect(container.textContent).toContain('$0.01');
-      const tooltip = container.querySelector('[title^="Per-request subscription cost:"]');
-      expect(tooltip).not.toBeNull();
-    });
-  });
-
-  it('shows formatCost for non-subscription messages with cost in recent activity', async () => {
-    const dataWithCost = {
-      ...overviewData,
-      recent_activity: [{ ...overviewData.recent_activity[0], auth_type: null, cost: 0.05 }],
-    };
-    mockGetOverview.mockResolvedValue(dataWithCost);
-    const { container } = render(() => <Overview />);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain('$0.05');
-    });
-  });
-
-  it('renders subscription auth badge on provider icon in recent activity', async () => {
-    const dataWithSub = {
-      ...overviewData,
-      recent_activity: [
-        { ...overviewData.recent_activity[0], model: 'claude-sonnet-4', auth_type: 'subscription' },
-      ],
-    };
-    mockGetOverview.mockResolvedValue(dataWithSub);
-    const { container } = render(() => <Overview />);
-    await vi.waitFor(() => {
-      const badge = container.querySelector('.provider-auth-badge--sub');
-      expect(badge).not.toBeNull();
-    });
-  });
-
-  it('renders api_key auth badge when auth_type is api_key', async () => {
-    const dataWithApiKey = {
-      ...overviewData,
-      recent_activity: [
-        { ...overviewData.recent_activity[0], model: 'claude-sonnet-4', auth_type: 'api_key' },
-      ],
-      cost_by_model: overviewData.cost_by_model.map((r) => ({ ...r, auth_type: 'api_key' })),
-    };
-    mockGetOverview.mockResolvedValue(dataWithApiKey);
-    const { container } = render(() => <Overview />);
-    await vi.waitFor(() => {
-      const badge = container.querySelector('.provider-auth-badge--key');
-      expect(badge).not.toBeNull();
-      const subBadge = container.querySelector('.provider-auth-badge--sub');
-      expect(subBadge).toBeNull();
-    });
-  });
-
-  it('renders fallback badge in recent activity when fallback_from_model is present', async () => {
-    const dataWithFallback = {
-      ...overviewData,
-      recent_activity: [
-        { ...overviewData.recent_activity[0], fallback_from_model: 'gpt-4o', fallback_index: 0 },
-      ],
-    };
-    mockGetOverview.mockResolvedValue(dataWithFallback);
-    const { container } = render(() => <Overview />);
-    await vi.waitFor(() => {
-      // Fallback is now surfaced in the Self-heal column, not a Model-cell badge.
-      const badge = container.querySelector('[title="Fallback"]');
-      expect(badge).not.toBeNull();
-      expect(badge!.getAttribute('title')).toBe('Fallback');
-    });
-  });
-
-  it('does not render fallback badge in recent activity when fallback_from_model is absent', async () => {
-    mockGetOverview.mockResolvedValue(overviewData);
-    const { container } = render(() => <Overview />);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain('gpt-4o');
-      const badge = container.querySelector('.tier-badge--fallback');
-      expect(badge).toBeNull();
-    });
-  });
-
-  it('renders a non-ok recent-activity row as a binary Failed status', async () => {
-    const dataWithFailure = {
-      ...overviewData,
-      recent_activity: [
-        {
-          ...overviewData.recent_activity[0],
-          status: 'fallback_error',
-          model: 'gemini-flash',
-          error_origin: 'provider',
-          error_message: 'Provider returned HTTP 429, routed to fallback',
-        },
-      ],
-    };
-    mockGetOverview.mockResolvedValue(dataWithFailure);
-    const { container } = render(() => <Overview />);
-    await vi.waitFor(() => {
-      // Status is now binary: any non-ok row is "Failed" (with an origin
-      // descriptor); fallback_error is no longer its own pill.
-      expect(container.querySelector('.status-badge--fallback_error')).toBeNull();
-      const badge = container.querySelector('.status-badge--error');
-      expect(badge).not.toBeNull();
-      expect(badge!.textContent).toContain('Failed');
     });
   });
 

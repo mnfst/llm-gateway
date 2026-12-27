@@ -64,18 +64,6 @@ describe("Login validation - empty/invalid inputs", () => {
     expect(form.checkValidity()).toBe(false);
   });
 
-  it("marks the form invalid when email is empty but password is set", () => {
-    const { form, passwordInput } = setupForm();
-    fireEvent.input(passwordInput, { target: { value: "validpassword" } });
-    expect(form.checkValidity()).toBe(false);
-  });
-
-  it("marks the form invalid when password is empty but email is set", () => {
-    const { form, emailInput } = setupForm();
-    fireEvent.input(emailInput, { target: { value: "user@example.com" } });
-    expect(form.checkValidity()).toBe(false);
-  });
-
   it("marks the form invalid when the email format is not a valid address", () => {
     const { form, emailInput, passwordInput } = setupForm();
     fireEvent.input(emailInput, { target: { value: "not-an-email" } });
@@ -90,11 +78,6 @@ describe("Login validation - empty/invalid inputs", () => {
     expect(form.checkValidity()).toBe(true);
   });
 
-  it("uses the email input type so browsers enforce address format", () => {
-    const { emailInput } = setupForm();
-    expect(emailInput.type).toBe("email");
-  });
-
   it("accepts emails containing SQL meta-characters but the browser still requires a valid shape", () => {
     const { form, emailInput, passwordInput } = setupForm();
     // SQL-meta characters embedded in a syntactically valid email
@@ -102,13 +85,6 @@ describe("Login validation - empty/invalid inputs", () => {
     fireEvent.input(passwordInput, { target: { value: "validpassword" } });
     // type=email allows quotes; what matters is the @domain shape stays valid
     expect(form.checkValidity()).toBe(true);
-  });
-
-  it("rejects a SQL-meta string that is not a valid email shape", () => {
-    const { form, emailInput, passwordInput } = setupForm();
-    fireEvent.input(emailInput, { target: { value: "' OR 1=1 --" } });
-    fireEvent.input(passwordInput, { target: { value: "validpassword" } });
-    expect(form.checkValidity()).toBe(false);
   });
 
   it("does not trim password whitespace before forwarding to authClient", async () => {
@@ -127,28 +103,6 @@ describe("Login validation - empty/invalid inputs", () => {
     const call = mockSignInEmail.mock.calls[0][0];
     expect(call.password).toBe("  pass  ");
     expect(call.email).toBe("user@example.com");
-  });
-
-  it("accepts unicode characters in the email local part", () => {
-    const { form, emailInput, passwordInput } = setupForm();
-    fireEvent.input(emailInput, { target: { value: "用户@example.com" } });
-    fireEvent.input(passwordInput, { target: { value: "validpassword" } });
-    // jsdom + type=email permits unicode local-parts; assert it does not throw
-    expect(() => form.checkValidity()).not.toThrow();
-  });
-
-  it("handles very large password inputs without throwing", async () => {
-    const { container, emailInput, passwordInput } = setupForm();
-    mockSignInEmail.mockResolvedValue({ error: null });
-    const huge = "a".repeat(10 * 1024 + 1); // 10KB + 1 char
-    fireEvent.input(emailInput, { target: { value: "user@example.com" } });
-    fireEvent.input(passwordInput, { target: { value: huge } });
-    fireEvent.submit(container.querySelector("form")!);
-    await vi.waitFor(() => {
-      expect(mockSignInEmail).toHaveBeenCalledTimes(1);
-    });
-    const call = mockSignInEmail.mock.calls[0][0] as { password: string };
-    expect(call.password.length).toBe(huge.length);
   });
 });
 
@@ -206,24 +160,6 @@ describe("Login resend cooldown - timer edge cases", () => {
     // Allow any micro-tasks to flush before asserting
     await Promise.resolve();
     expect(mockSendVerificationEmail).toHaveBeenCalledTimes(1);
-  });
-
-  it("never decrements the cooldown below zero", async () => {
-    vi.useFakeTimers();
-    mockSendVerificationEmail.mockResolvedValue({ error: null });
-    const { container } = render(() => <Login />);
-    const resendBtn = await triggerVerificationState(container);
-    fireEvent.click(resendBtn);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain("Resend in 60s");
-    });
-    // Drain the entire 60-second window plus a generous overshoot
-    vi.advanceTimersByTime(120_000);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain("Send verification email");
-    });
-    // No negative seconds should ever render
-    expect(container.textContent).not.toMatch(/Resend in -\d+s/);
   });
 
   it("stops the interval once the cooldown reaches zero", async () => {

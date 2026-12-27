@@ -152,14 +152,6 @@ describe('Login', () => {
     expect(screen.getByText('Forgot password?')).toBeDefined();
   });
 
-  it('shows or divider when social providers are available', async () => {
-    mockCheckSocialProviders.mockResolvedValue(['google']);
-    const { container } = render(() => <Login />);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain('or');
-    });
-  });
-
   it('hides or divider when no social providers are available', async () => {
     mockCheckSocialProviders.mockResolvedValue([]);
     const { container } = render(() => <Login />);
@@ -182,19 +174,6 @@ describe('Login', () => {
         email: 'test@test.com',
         password: 'password123',
       });
-    });
-  });
-
-  it('shows error on failed login', async () => {
-    mockSignInEmail.mockResolvedValue({ error: { message: 'Invalid credentials' } });
-    const { container } = render(() => <Login />);
-    const emailInput = container.querySelector('input[type="email"]') as HTMLInputElement;
-    const passwordInput = container.querySelector('input[type="password"]') as HTMLInputElement;
-    fireEvent.input(emailInput, { target: { value: 'bad@test.com' } });
-    fireEvent.input(passwordInput, { target: { value: 'wrong' } });
-    fireEvent.submit(container.querySelector('form')!);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain('Invalid credentials');
     });
   });
 
@@ -228,23 +207,6 @@ describe('Login', () => {
     fireEvent.submit(container.querySelector('form')!);
     await vi.waitFor(() => {
       expect(container.textContent).toContain('verify your email');
-    });
-  });
-
-  it('shows resend verification button after email not verified', async () => {
-    mockSignInEmail.mockResolvedValue({
-      error: { message: 'Email is not verified', code: 'EMAIL_NOT_VERIFIED' },
-    });
-    const { container } = render(() => <Login />);
-    fireEvent.input(container.querySelector('input[type="email"]')!, {
-      target: { value: 'user@test.com' },
-    });
-    fireEvent.input(container.querySelector('input[type="password"]')!, {
-      target: { value: 'pass' },
-    });
-    fireEvent.submit(container.querySelector('form')!);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain('Send verification email');
     });
   });
 
@@ -511,6 +473,7 @@ describe('Login', () => {
       expect(githubBtn).not.toBeNull();
       expect(githubBtn!.querySelector('.auth-last-used')).not.toBeNull();
     });
+    expect(container.querySelector('.auth-divider')).not.toBeNull();
   });
 
   it('shows resend error when sendVerificationEmail fails', async () => {

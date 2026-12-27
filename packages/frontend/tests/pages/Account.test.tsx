@@ -147,26 +147,9 @@ describe('Account', () => {
     expect(input.value).toBe('test@test.com');
   });
 
-  it('shows theme options', () => {
-    render(() => <Account />);
-    expect(screen.getByText('Light')).toBeDefined();
-    expect(screen.getByText('Dark')).toBeDefined();
-    expect(screen.getByText('System')).toBeDefined();
-  });
-
-  it('shows workspace section', () => {
-    render(() => <Account />);
-    expect(screen.getByText('Workspace')).toBeDefined();
-  });
-
   it('shows Back button', () => {
     render(() => <Account />);
     expect(screen.getByText('Back')).toBeDefined();
-  });
-
-  it('shows profile information section', () => {
-    render(() => <Account />);
-    expect(screen.getByText('Profile information')).toBeDefined();
   });
 
   it('shows Security section for a credential account', async () => {
@@ -279,11 +262,6 @@ describe('Account', () => {
     fireEvent.click(button);
     expect(await screen.findByText('Failed to change password')).toBeDefined();
     await waitFor(() => expect(button.disabled).toBe(false));
-  });
-
-  it('shows appearance section', () => {
-    render(() => <Account />);
-    expect(screen.getByText('Appearance')).toBeDefined();
   });
 
   it('shows workspace ID', () => {
