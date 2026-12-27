@@ -1,5 +1,13 @@
 # manifest
 
+## 6.35.4
+
+### Patch Changes
+
+- 7bbc7c1: Recover Claude requests that Anthropic or Bedrock rejects with "The block is bound to a different conversation" after the system prompt, tools or history changed: Manifest resends the request once without the outdated thinking blocks, and keeps doing so for that conversation
+- dca2ec9: `mnfst agent configure --connection <name>` now pins the fallback models to that connection too, not only the first model. Before, a fallback had no connection and ran on the provider's first key.
+- 2788c85: Keep hosted tools such as web search on the Responses API for custom OpenAI-compatible providers when they are required or the only tools available. Warn when optional hosted tools are omitted to keep function calls working on Chat Completions.
+
 ## 6.35.3
 
 ### Patch Changes
