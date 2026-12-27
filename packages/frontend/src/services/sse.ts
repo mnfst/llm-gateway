@@ -24,6 +24,21 @@ export function connectSse(): () => void {
 
   const bumpPing = () => setPingCount((n) => n + 1);
 
+  // Nobody looks at a hidden tab, so its request-driven refreshes wait. Each
+  // kind runs once, as soon as the tab is shown again.
+  const waiting = new Map<string, () => void>();
+  const runWhenVisible = (kind: string, refresh: () => void) => {
+    if (document.hidden) waiting.set(kind, refresh);
+    else refresh();
+  };
+  const onVisibilityChange = () => {
+    if (document.hidden) return;
+    const refreshes = [...waiting.values()];
+    waiting.clear();
+    for (const refresh of refreshes) refresh();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
   // Coalesce message-class bumps. A chatty agent emits one SSE `message` event
   // per ingested record. The recent-message feed refreshes every 500ms while
   // aggregate dashboard resources use the slower analytics bump below.
@@ -36,8 +51,10 @@ export function connectSse(): () => void {
     if (!analyticsBumpTimer) {
       analyticsBumpTimer = setTimeout(() => {
         analyticsBumpTimer = null;
-        invalidateGroup('analytics');
-        setAnalyticsPing((n) => n + 1);
+        runWhenVisible('analytics', () => {
+          invalidateGroup('analytics');
+          setAnalyticsPing((n) => n + 1);
+        });
       }, DEFAULT_TTL_MS);
     }
     if (messageBumpTimer) return;
@@ -47,8 +64,10 @@ export function connectSse(): () => void {
       // resource refetch; if stale message entries were still
       // cached, that refetch would read them and the dashboard wouldn't update
       // live. Dropping them first guarantees the refetch hits the network.
-      invalidateGroup('message');
-      setMessagePing((n) => n + 1);
+      runWhenVisible('message', () => {
+        invalidateGroup('message');
+        setMessagePing((n) => n + 1);
+      });
     }, 500);
   };
 
@@ -87,6 +106,7 @@ export function connectSse(): () => void {
     if (analyticsBumpTimer) clearTimeout(analyticsBumpTimer);
     messageBumpTimer = null;
     analyticsBumpTimer = null;
+    document.removeEventListener('visibilitychange', onVisibilityChange);
     es.close();
   };
 }
