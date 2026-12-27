@@ -74,7 +74,9 @@ export default defineConfig(({ command }) => ({
   },
   plugins: [
     solidPlugin(),
-    wingmanDevProxy({ port: wingmanPort, upstream: wingmanUpstream }),
+    // Vitest runs Vite in serve mode too, and never closes the proxy: the test
+    // run then waits 10 seconds for it before it exits.
+    !process.env.VITEST && wingmanDevProxy({ port: wingmanPort, upstream: wingmanUpstream }),
     codecovVitePlugin({
       enableBundleAnalysis: process.env.CODECOV_TOKEN !== undefined,
       bundleName: 'manifest-frontend',
