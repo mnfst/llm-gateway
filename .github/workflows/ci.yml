@@ -61,14 +61,15 @@ jobs:
           node-version: 24
       # Every job restores the installed node_modules instead of running `npm ci`.
       # The key covers the lockfile and every manifest, with no partial match, so a
-      # job never runs on the dependencies of another lockfile.
+      # job never runs on the dependencies of another lockfile. packages/manifest is
+      # left out: it has no dependencies, and every release changes its version.
       - id: deps
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             node_modules
             packages/*/node_modules
-          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json') }}
+          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json', '!packages/manifest/package.json') }}
       - if: steps.deps.outputs.cache-hit != 'true'
         run: npm ci
       - run: npm run lint
@@ -76,6 +77,23 @@ jobs:
         run: node .github/scripts/db-diagram/smoke-test.cjs
       - name: Coverage merge test
         run: node --test .github/scripts/merge-lcov.test.cjs
+      # The shared package is small, so its tests run here, not in a job that spends
+      # longer on its setup. They run on every pull request, even when no other suite
+      # does: Codecov needs one coverage upload to post its required statuses.
+      - name: Build the shared package
+        if: ${{ !cancelled() }}
+        run: npm run build --workspace=packages/shared
+      - name: Test the shared package
+        if: ${{ !cancelled() }}
+        run: npm test --workspace=packages/shared -- --coverage --coverageReporters=lcov
+      - name: Upload shared coverage to Codecov
+        if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@5a1091511ad55cbe89839c7260b706298ca349f7 # v5.5.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          flags: shared
+          directory: packages/shared/coverage
+          fail_ci_if_error: false
 
   backend-unit:
     name: Backend unit (${{ matrix.shard }})
@@ -102,7 +120,7 @@ jobs:
           path: |
             node_modules
             packages/*/node_modules
-          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json') }}
+          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json', '!packages/manifest/package.json') }}
       - if: steps.deps.outputs.cache-hit != 'true'
         run: npm ci
       - run: npm run build --workspace=packages/shared
@@ -135,13 +153,18 @@ jobs:
           path: |
             node_modules
             packages/*/node_modules
-          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json') }}
+          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json', '!packages/manifest/package.json') }}
       - if: steps.deps.outputs.cache-hit != 'true'
         run: npm ci
       - run: npm run build --workspace=packages/shared
-      - run: npx tsc -p tsconfig.e2e.json
+      # Side by side: neither needs the other. `wait` fails the step if one fails.
+      - name: Type check and build
         working-directory: packages/backend
-      - run: npm run build --workspace=packages/backend
+        run: |
+          npx tsc -p tsconfig.e2e.json & types=$!
+          npm run build & build=$!
+          wait "$types"
+          wait "$build"
 
   backend-e2e:
     name: Backend e2e (${{ matrix.shard }})
@@ -187,7 +210,7 @@ jobs:
           path: |
             node_modules
             packages/*/node_modules
-          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json') }}
+          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json', '!packages/manifest/package.json') }}
       - if: steps.deps.outputs.cache-hit != 'true'
         run: npm ci
       - run: npm run build --workspace=packages/shared
@@ -273,7 +296,7 @@ jobs:
           path: |
             node_modules
             packages/*/node_modules
-          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json') }}
+          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json', '!packages/manifest/package.json') }}
       - if: steps.deps.outputs.cache-hit != 'true'
         run: npm ci
       - run: npm run build --workspace=packages/shared
@@ -306,14 +329,18 @@ jobs:
           path: |
             node_modules
             packages/*/node_modules
-          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json') }}
+          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json', '!packages/manifest/package.json') }}
       - if: steps.deps.outputs.cache-hit != 'true'
         run: npm ci
       - run: npm run build --workspace=packages/shared
-      - run: npx tsc --noEmit
+      # Side by side: neither needs the other. `wait` fails the step if one fails.
+      - name: Type check and build
         working-directory: packages/frontend
-      - run: npx vite build
-        working-directory: packages/frontend
+        run: |
+          npx tsc --noEmit & types=$!
+          npx vite build & build=$!
+          wait "$types"
+          wait "$build"
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
@@ -352,37 +379,6 @@ jobs:
           directory: shards
           fail_ci_if_error: false
 
-  # Always runs, even when nothing else does: it is the one coverage upload
-  # every pull request has, which Codecov needs to post its required statuses.
-  shared:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-      - id: deps
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            node_modules
-            packages/*/node_modules
-          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json') }}
-      - if: steps.deps.outputs.cache-hit != 'true'
-        run: npm ci
-      - run: npm run build --workspace=packages/shared
-      - run: npm test --workspace=packages/shared -- --coverage --coverageReporters=lcov
-      - name: Upload shared coverage to Codecov
-        if: always()
-        uses: codecov/codecov-action@5a1091511ad55cbe89839c7260b706298ca349f7 # v5.5.1
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          flags: shared
-          directory: packages/shared/coverage
-          fail_ci_if_error: false
-
   cli:
     needs: changes
     if: needs.changes.outputs.cli == 'true'
@@ -400,7 +396,7 @@ jobs:
           path: |
             node_modules
             packages/*/node_modules
-          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json') }}
+          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json', '!packages/manifest/package.json') }}
       - if: steps.deps.outputs.cache-hit != 'true'
         run: npm ci
       # manifest-shared must be built first: the CLI's gen step and its
@@ -420,7 +416,8 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          fetch-depth: 0
+          # The merge commit and its first parent, the base branch, are enough.
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -431,11 +428,11 @@ jobs:
           path: |
             node_modules
             packages/*/node_modules
-          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json') }}
+          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json', '!packages/manifest/package.json') }}
       - if: steps.deps.outputs.cache-hit != 'true'
         run: npm ci
       - name: Check changeset status
-        run: npx changeset status --since=origin/main
+        run: npx changeset status --since=HEAD^1
         continue-on-error: true
       - name: Check changesets target a releasable package
         run: node scripts/check-changesets.js
