@@ -10,9 +10,12 @@ import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import request from 'supertest';
 import { createTestApp, TEST_API_KEY, TEST_TENANT_ID } from './helpers';
+import { settlePendingWork } from '../src/common/utils/pending-work';
 import { toLocalSqlTimestamp } from '../src/common/utils/postgres-sql';
 import { ManifestRuntimeService } from '../src/common/services/manifest-runtime.service';
 import { EmailProviderConfigService } from '../src/notifications/services/email-provider-config.service';
+import { LimitCheckService } from '../src/notifications/services/limit-check.service';
+import { LimitConsumptionCacheService } from '../src/notifications/services/limit-consumption-cache.service';
 import { NotificationCronService } from '../src/notifications/services/notification-cron.service';
 import { NotificationEmailService } from '../src/notifications/services/notification-email.service';
 import { NotificationLogService } from '../src/notifications/services/notification-log.service';
@@ -30,6 +33,8 @@ let asked: string[];
 let accepted: string[];
 /** Two backend replicas: each has its own services over the same database. */
 let replicas: NotificationCronService[];
+/** Lets a provider that hangs accept the email at last. */
+let answer: () => void;
 let restoreFetch: () => void;
 const env = { ...process.env };
 
@@ -43,7 +48,7 @@ function stubEmailProvider(): () => void {
     const { subject } = JSON.parse(init!.body as string) as { subject: string };
     asked.push(subject);
     if (provider === 'refuses') return new Response('down', { status: 500 });
-    if (provider === 'hangs') return new Promise<Response>(() => undefined);
+    if (provider === 'hangs') await new Promise<void>((resolve) => (answer = resolve));
     accepted.push(subject);
     if (provider === 'loses the answer') throw new TypeError('fetch failed');
     return new Response('{}');
@@ -90,6 +95,9 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  // A refused request does not wait for its alert: one still on its way would
+  // find the tables cleared, and send its email during the next case.
+  expect(await settlePendingWork(10_000)).toBe(0);
   await ds.query(`DELETE FROM notification_logs`);
   await ds.query(`DELETE FROM notification_rules`);
   await ds.query(`DELETE FROM agent_messages`);
@@ -265,5 +273,64 @@ describe('a block limit whose email fails', () => {
     const expected = subject.replace('KEY', keyName);
     expect(asked).toEqual([expected, expected]);
     expect(accepted).toEqual([expected]);
+  });
+
+  it.each([
+    ['a key', { agent_name: 'test-agent' }],
+    ['a tag', { agent_name: undefined, tag_name: 'project', tag_value: 'retry' }],
+  ])('emails once for %s when every sender meets at the same moment', async (_case, target) => {
+    const id = await exceededLimit({ action: 'both', ...target });
+    const log = app.get(NotificationLogService);
+    const checks = [0, 1].map(
+      () =>
+        new LimitCheckService(
+          app.get(NotificationRulesService),
+          app.get(NotificationEmailService),
+          app.get(EmailProviderConfigService),
+          app.get(ManifestRuntimeService),
+          log,
+          app.get(LimitConsumptionCacheService),
+        ),
+    );
+    const refusedRequests = () =>
+      Promise.all(
+        Array.from({ length: 40 }, (_, i) =>
+          checks[i % 2].checkLimits(TEST_TENANT_ID, 'test-agent', { project: 'retry' }),
+        ),
+      );
+
+    // Nobody goes on until all 42 senders have read that no alert was logged.
+    const { hasAlreadySent } = NotificationLogService.prototype;
+    let readers = 0;
+    let release!: () => void;
+    const allHaveRead = new Promise<void>((resolve) => (release = resolve));
+    const read = jest.spyOn(log, 'hasAlreadySent').mockImplementation(async (...args) => {
+      expect(await hasAlreadySent.apply(log, args)).toBe(false);
+      if (++readers === 42) release();
+      await allHaveRead;
+      return false;
+    });
+    const insert = jest.spyOn(log, 'insertLog');
+    provider = 'hangs';
+    const hourly = Promise.all(replicas.map((cron) => cron.checkThresholds()));
+    expect(await refusedRequests()).not.toContain(null);
+    while (asked.length === 0) await new Promise((r) => setTimeout(r, 10));
+    read.mockRestore();
+
+    // The first email is still on its way: more requests, both crons, an edited limit.
+    await admin(api().patch(`/api/v1/notifications/${id}`))
+      .send({ threshold: 200 })
+      .expect(200);
+    expect(await refusedRequests()).not.toContain(null);
+    await twoDays();
+    answer();
+    await hourly;
+    expect(await settlePendingWork(10_000)).toBe(0);
+    await twoDays();
+
+    expect(insert).toHaveBeenCalledTimes(42);
+    insert.mockRestore();
+    expect(asked).toHaveLength(1);
+    expect(accepted).toHaveLength(1);
   });
 });

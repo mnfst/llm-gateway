@@ -1,4 +1,5 @@
 import { LimitCheckService } from './limit-check.service';
+import { settlePendingWork } from '../../common/utils/pending-work';
 import { toSqlTimestamp } from '../../common/utils/postgres-sql';
 import { NotificationRulesService } from './notification-rules.service';
 import { NotificationEmailService } from './notification-email.service';
@@ -99,6 +100,21 @@ describe('LimitCheckService', () => {
       expect(mockRecordFailedEmail.mock.calls).toEqual(calls);
     },
   );
+
+  it('answers without waiting for the email, and lets a stop wait for it', async () => {
+    mockGetActiveBlockRules.mockResolvedValue([
+      { id: 'r1', tenant_id: 't', agent_name: 'a', metric_type: 'tokens', threshold: 1 },
+    ]);
+    mockGetConsumption.mockResolvedValue(2);
+    mockResolveRecipientEmail.mockResolvedValue('user@test.com');
+    let answer!: (sent: boolean) => void;
+    mockSendThresholdAlert.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+    expect(await service.checkLimits('t', 'a')).not.toBeNull();
+    expect(await settlePendingWork(20)).toBe(1);
+    answer(true);
+    expect(await settlePendingWork(1_000)).toBe(0);
+  });
 
   it('returns null when no block rules exist', async () => {
     const result = await service.checkLimits('tenant-1', 'my-agent');
