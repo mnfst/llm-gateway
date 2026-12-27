@@ -1,14 +1,12 @@
 import {
   classifyHttpErrorClass,
   classifyMessageError,
-  isManifestErrorOrigin,
   ERROR_CLASSES,
   ERROR_ORIGINS,
   MANIFEST_ERROR_ORIGINS,
   TRANSPORT_NETWORK_HTTP_STATUS,
   TRANSPORT_TIMEOUT_HTTP_STATUS,
   REQUEST_STATUSES,
-  ATTEMPT_STATUSES,
   CANCELLED_STATUS,
   PENDING_STATUS,
   SUCCESS_STATUS,
@@ -298,31 +296,9 @@ describe('isAnthropicExtraUsageError', () => {
   });
 });
 
-describe('isManifestErrorOrigin', () => {
-  it.each(['config', 'policy', 'internal'])('returns true for the manifest origin %s', (origin) => {
-    expect(isManifestErrorOrigin(origin)).toBe(true);
-  });
-
-  it.each(['provider', 'transport'])('returns false for the provider-side origin %s', (origin) => {
-    expect(isManifestErrorOrigin(origin)).toBe(false);
-  });
-
-  it('returns false for null / undefined / unknown', () => {
-    expect(isManifestErrorOrigin(null)).toBe(false);
-    expect(isManifestErrorOrigin(undefined)).toBe(false);
-    expect(isManifestErrorOrigin('nonsense')).toBe(false);
-  });
-});
-
 describe('canonical status vocabulary', () => {
-  it('pins the canonical request and attempt statuses', () => {
+  it('pins the canonical request statuses', () => {
     expect(REQUEST_STATUSES).toEqual([
-      PENDING_STATUS,
-      CANCELLED_STATUS,
-      SUCCESS_STATUS,
-      FAILED_STATUS,
-    ]);
-    expect(ATTEMPT_STATUSES).toEqual([
       PENDING_STATUS,
       CANCELLED_STATUS,
       SUCCESS_STATUS,

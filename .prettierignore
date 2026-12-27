@@ -1,6 +1,3 @@
 dist/
 node_modules/
 coverage/
-
-# Generated point-in-time data snapshot (kept compact on one line)
-packages/backend/src/routing/routing-core/mps-catalog-snapshot.ts

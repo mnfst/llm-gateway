@@ -1,4 +1,4 @@
-import { TIERS, TIER_LABELS, TIER_DESCRIPTIONS, Tier } from '../src/tiers';
+import { TIERS, TIER_LABELS, Tier } from '../src/tiers';
 
 describe('TIERS', () => {
   it('contains exactly four tier values', () => {
@@ -21,15 +21,6 @@ describe('TIER_LABELS', () => {
   it('has an entry for every tier', () => {
     for (const tier of TIERS) {
       expect(TIER_LABELS[tier]).toBeDefined();
-    }
-  });
-});
-
-describe('TIER_DESCRIPTIONS', () => {
-  it('has a non-empty description for every tier', () => {
-    for (const tier of TIERS) {
-      expect(TIER_DESCRIPTIONS[tier]).toBeDefined();
-      expect(TIER_DESCRIPTIONS[tier].length).toBeGreaterThan(0);
     }
   });
 });

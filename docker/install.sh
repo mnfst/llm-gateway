@@ -285,8 +285,6 @@ else
 
   log "Generating BETTER_AUTH_SECRET and MANIFEST_ENCRYPTION_KEY"
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    SECRET="<generated-at-install-time>"
-    ENCRYPTION_KEY="<generated-at-install-time>"
     printf '    \033[2m$ openssl rand -hex 32   # BETTER_AUTH_SECRET\033[0m\n'
     printf '    \033[2m$ openssl rand -hex 32   # MANIFEST_ENCRYPTION_KEY\033[0m\n'
   else

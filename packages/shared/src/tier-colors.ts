@@ -25,5 +25,3 @@ export const TIER_COLORS = [
   'navy',
 ] as const;
 export type TierColor = (typeof TIER_COLORS)[number];
-
-export const DEFAULT_TIER_COLOR: TierColor = 'indigo';
