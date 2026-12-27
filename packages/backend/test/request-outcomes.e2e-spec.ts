@@ -272,7 +272,9 @@ beforeAll(async () => {
     for (const [j, second] of shapes.entries()) {
       const target: Target = { agentName: 'pairs', tags: j % 2 ? { team: 'growth' } : {} };
       const row = { attempts: [first, { ...second, after: (i + j) % 3 }] };
-      await insertRequest(now - (3 + ((i + j) % 40)) * HOUR, row, target);
+      // On the half hour, so no row sits on the edge of the 24h window: two
+      // queries a second apart would disagree about it.
+      await insertRequest(now - (3.5 + ((i + j) % 40)) * HOUR, row, target);
     }
   }
 });
