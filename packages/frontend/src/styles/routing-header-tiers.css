@@ -91,14 +91,6 @@
   white-space: nowrap;
 }
 
-.header-tier-card__ordinal {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  color: hsl(var(--foreground));
-  font-weight: 600;
-  flex-shrink: 0;
-}
-
 .header-tier-card__name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -158,39 +150,9 @@
   align-self: flex-start;
 }
 
-/* Kebab trigger styled like the generalist card's reset button so the row
-   stays visually balanced. */
 .header-tier-card__kebab {
   position: relative;
   display: inline-flex;
-}
-
-.header-tier-card__kebab-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  font-size: 16px;
-  line-height: 1;
-  background: transparent;
-  border: none;
-  color: hsl(var(--muted-foreground));
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  font-family: var(--font-family);
-  transition:
-    color var(--transition-fast),
-    background var(--transition-fast);
-}
-.header-tier-card__kebab-btn:hover {
-  background: hsl(var(--muted) / 0.5);
-  color: hsl(var(--foreground));
-}
-.header-tier-card__kebab-btn:focus-visible {
-  outline: 2px solid hsl(var(--ring));
-  outline-offset: 2px;
 }
 
 .header-tier-card__menu {
@@ -251,27 +213,6 @@
 
 .modal-card.header-tier-modal {
   max-width: 480px;
-}
-
-.header-tier-modal__back {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  background: transparent;
-  border: none;
-  color: hsl(var(--muted-foreground));
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  margin-bottom: 8px;
-  transition:
-    background var(--transition-fast),
-    color var(--transition-fast);
-}
-.header-tier-modal__back:hover {
-  background: hsl(var(--muted) / 0.6);
-  color: hsl(var(--foreground));
 }
 
 .header-tier-modal__close {
