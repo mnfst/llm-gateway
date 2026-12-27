@@ -20,7 +20,10 @@ class FakeClient extends EventEmitter {
 
 const createPool = (max: number) =>
   new DashboardCappedPool({ max, idleTimeoutMillis: 0, Client: FakeClient } as never);
-const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+/** Enough event loop turns for every queued connect, failed or not, to finish. */
+const settle = async () => {
+  for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setImmediate(resolve));
+};
 
 /** Ask for `count` connections and collect the ones handed out so far. */
 function take(pool: DashboardCappedPool, count: number, dashboard: boolean) {

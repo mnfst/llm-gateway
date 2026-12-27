@@ -4,10 +4,9 @@ import { Observable } from 'rxjs';
 import { runAsDashboardRead } from '../../database/dashboard-capped-pool';
 
 /**
- * Put this on every GET route that scans the request tables, before any cache
- * interceptor: its queries then share the dashboard's part of the connection
- * pool and cannot hold up agent traffic. Leave quick lookups without it, so they
- * do not queue behind the scans.
+ * Put this on every GET route that scans the request tables: its queries then
+ * share the dashboard's part of the connection pool and cannot hold up agent
+ * traffic. Leave quick lookups without it, so they do not queue behind the scans.
  */
 @Injectable()
 export class DashboardReadInterceptor implements NestInterceptor {

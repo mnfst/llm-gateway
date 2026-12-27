@@ -31,7 +31,7 @@ class AutofixTimeseriesQueryDto extends TagRangeQueryDto {
 }
 
 @Controller('api/v1')
-@UseInterceptors(DashboardReadInterceptor, UserCacheInterceptor)
+@UseInterceptors(UserCacheInterceptor)
 @CacheTTL(DASHBOARD_CACHE_TTL_MS)
 export class AutofixAnalyticsController {
   constructor(
@@ -60,6 +60,7 @@ export class AutofixAnalyticsController {
   }
 
   @Get('overview/autofix-stats')
+  @UseInterceptors(DashboardReadInterceptor)
   async getStats(@Query() query: TagRangeQueryDto, @TenantCtx() ctx: TenantContext) {
     return this.autofixStats.getStats({
       tenantId: ctx.tenantId,
@@ -70,6 +71,7 @@ export class AutofixAnalyticsController {
   }
 
   @Get('overview/autofix-timeseries')
+  @UseInterceptors(DashboardReadInterceptor)
   async getTimeseries(@Query() query: AutofixTimeseriesQueryDto, @TenantCtx() ctx: TenantContext) {
     return this.autofixStats.getTimeseries({
       tenantId: ctx.tenantId,
@@ -82,6 +84,7 @@ export class AutofixAnalyticsController {
   }
 
   @Get('overview/autofix-per-agent')
+  @UseInterceptors(DashboardReadInterceptor)
   async getPerAgent(@Query() query: TagRangeQueryDto, @TenantCtx() ctx: TenantContext) {
     return this.autofixStats.getPerAgentStats({
       tenantId: ctx.tenantId,
@@ -91,6 +94,7 @@ export class AutofixAnalyticsController {
   }
 
   @Get('overview/autofix-per-provider')
+  @UseInterceptors(DashboardReadInterceptor)
   async getPerProvider(@Query() query: TagRangeQueryDto, @TenantCtx() ctx: TenantContext) {
     return this.autofixStats.getPerProviderStats({
       tenantId: ctx.tenantId,
@@ -101,6 +105,7 @@ export class AutofixAnalyticsController {
   }
 
   @Get('overview/autofix-per-model')
+  @UseInterceptors(DashboardReadInterceptor)
   async getPerModel(@Query() query: TagRangeQueryDto, @TenantCtx() ctx: TenantContext) {
     return this.autofixStats.getPerModelStats({
       tenantId: ctx.tenantId,
