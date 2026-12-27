@@ -1,6 +1,7 @@
 import { EventEmitter } from 'events';
 import { runCmd } from './run';
 import { CliError } from '../errors';
+import { saveAgentKey } from '../keystore';
 import { fetchStub, makeIo, storeLiveKey } from '../../test/helpers';
 
 const HOST = 'http://localhost:2099';
@@ -23,19 +24,22 @@ function authedIo(
 }
 
 describe('runCmd', () => {
-  it('injects the cached agent key into the child environment', async () => {
+  it('injects the cached agent key, once checked, into the child environment', async () => {
     const spawned: Array<{ cmd: string; args: string[]; env: Record<string, string | undefined> }> =
       [];
-    const { io, calls } = authedIo([], async (cmd, args, env) => {
-      spawned.push({ cmd, args, env });
-      return 0;
-    });
-    storeLiveKey(io, HOST, 'my-bot', 'mnfst_run_secret');
+    const { io, calls } = authedIo(
+      [{ status: 200, body: { keyPrefix: 'mnfst_run_se', apiKey: 'mnfst_run_secret' } }],
+      async (cmd, args, env) => {
+        spawned.push({ cmd, args, env });
+        return 0;
+      },
+    );
+    saveAgentKey(io.env, HOST, 'my-bot', 'mnfst_run_secret');
 
     await expect(
       runCmd(io, ['--agent', 'my-bot', '--', 'some-tool', '--flag', 'value']),
     ).resolves.toBe(0);
-    expect(calls).toHaveLength(0);
+    expect(calls.map((c) => c.url)).toEqual([`${HOST}/api/v1/agents/my-bot/key`]);
     expect(spawned).toEqual([
       {
         cmd: 'some-tool',
