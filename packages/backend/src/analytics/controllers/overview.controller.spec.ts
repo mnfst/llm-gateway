@@ -254,6 +254,23 @@ describe('OverviewController', () => {
     );
   });
 
+  it('skips the details no dashboard panel shows when asked for the fast response', async () => {
+    const recent = [{ id: 'attempt-1' }];
+    ts.getCostByModel.mockResolvedValueOnce([{ model: 'gpt-5', tokens: 10 }]);
+    ts.getRecentActivity.mockResolvedValueOnce(recent);
+
+    await expect(
+      controller.getOverviewDetails({ range: '30d', fast: 'true' }, ctx as never),
+    ).resolves.toEqual({
+      cost_by_model: [{ model: 'gpt-5', tokens: 10 }],
+      recent_activity: recent,
+      request_reliability: null,
+      active_skills: [],
+    });
+    expect(agg.getRequestReliability).not.toHaveBeenCalled();
+    expect(ts.getActiveSkills).not.toHaveBeenCalled();
+  });
+
   it('serves model usage on its own endpoint', async () => {
     ts.getCostByModel.mockResolvedValueOnce([{ model: 'gpt-5', tokens: 10 }]);
 

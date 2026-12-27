@@ -230,6 +230,14 @@ describe('tag filters (C9)', () => {
     expect(details.body.request_reliability.total).toBe(8);
     expect(details.body.recent_activity).toHaveLength(5);
     for (const row of details.body.recent_activity) expect(row.tags).toEqual({ team: 'data' });
+    const fastDetails = await get(
+      '/api/v1/overview/details?range=7d&fast=true&tag.team=data',
+    ).expect(200);
+    expect(fastDetails.body).toEqual({
+      ...details.body,
+      request_reliability: null,
+      active_skills: [],
+    });
   });
 
   it('filters a key overview', async () => {
