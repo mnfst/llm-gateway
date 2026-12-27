@@ -49,7 +49,7 @@ export class AgentEnabledProvidersController {
     // and without this filter both rows match and findOne may return the dead one.
     return this.agentRepo.findOne({
       where: {
-        name: decodeURIComponent(agentName),
+        name: agentName,
         tenant_id: tenantId,
         is_playground: false,
         deleted_at: IsNull(),
