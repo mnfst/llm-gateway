@@ -96,7 +96,9 @@ describe('openEventStream', () => {
     expect(worker().port.sent).toEqual(['hello', 'bye']);
     expect(worker().port.closed).toBe(true);
     showTab('visible');
-    vi.advanceTimersByTime(TIMEOUT_MS * 2);
+    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new Event('pageshow'));
+    vi.advanceTimersByTime(120_000);
     expect(worker().port.sent).toEqual(['hello', 'bye']);
     expect(FakeEventSource.all).toHaveLength(0);
   });
@@ -148,8 +150,11 @@ describe('openEventStream', () => {
   it('starts the worker again when one that worked goes away', () => {
     stop = open(onEvent);
     worker().port.receive('ready');
-    vi.advanceTimersByTime(TIMEOUT_MS + 1);
-    worker().port.dispatchEvent(new Event('close'));
+    // No answer to the check a visible tab makes every 30 s.
+    vi.advanceTimersByTime(30_000);
+    expect(worker().port.sent).toEqual(['hello', 'hello']);
+    expect(FakeWorker.all).toHaveLength(1);
+    vi.advanceTimersByTime(TIMEOUT_MS);
     expect(FakeWorker.all).toHaveLength(2);
     expect(FakeEventSource.all).toHaveLength(0);
     worker(1).port.receive('agent');
@@ -159,9 +164,18 @@ describe('openEventStream', () => {
   it('gives up on a worker that dies right after it starts', () => {
     stop = open(onEvent);
     worker().port.receive('ready');
-    worker().port.dispatchEvent(new Event('close'));
+    worker().dispatchEvent(new Event('error'));
     expect(FakeWorker.all).toHaveLength(1);
     expect(FakeEventSource.all).toHaveLength(1);
+  });
+
+  it('leaves while the page is in the back/forward cache and rejoins after', () => {
+    stop = open(onEvent);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(worker().port.sent).toEqual(['hello', 'bye']);
+    expect(worker().port.closed).toBe(false);
+    window.dispatchEvent(new Event('pageshow'));
+    expect(worker().port.sent).toEqual(['hello', 'bye', 'hello']);
   });
 
   it('checks the worker when the tab comes back, and restarts a dead one', () => {

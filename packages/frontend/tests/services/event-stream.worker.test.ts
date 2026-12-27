@@ -81,7 +81,7 @@ describe('event stream worker', () => {
     last().dispatchEvent(new Event('agent'));
     expect(first.received).toEqual(['ready']);
     expect(second.received).toEqual(['ready', 'agent']);
-    second.dispatchEvent(new Event('close'));
+    second.send('bye');
     expect(last().readyState).toBe(FakeEventSource.CLOSED);
     openTab();
     expect(sources).toHaveLength(2);

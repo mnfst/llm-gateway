@@ -12,6 +12,7 @@ export interface EventStream {
 
 /** How long the worker may take to answer before the tab stops relying on it. */
 const READY_TIMEOUT_MS = 10_000;
+const CHECK_EVERY_MS = 30_000;
 
 function openOwnStream(onEvent: OnEvent): () => void {
   const es = new EventSource(EVENTS_URL);
@@ -43,15 +44,22 @@ function joinSharedStream(
     timer = setTimeout(lost, READY_TIMEOUT_MS);
     send('hello');
   };
-  // A phone can kill the worker while every tab is in the background.
-  const onVisible = () => {
+  // Nothing tells a tab that the worker died (a crash, or a phone that killed it
+  // in the background), so the tab on screen asks from time to time.
+  const checkIfVisible = () => {
     if (document.visibilityState === 'visible') checkAlive();
   };
+  const interval = setInterval(checkIfVisible, CHECK_EVERY_MS);
+  // Nor does anything tell the worker that a tab is gone. `pageshow` rejoins
+  // when the browser restores the page from its back/forward cache.
+  const onPageHide = () => send('bye');
   const leave = () => {
     clearTimeout(timer);
-    document.removeEventListener('visibilitychange', onVisible);
+    clearInterval(interval);
+    document.removeEventListener('visibilitychange', checkIfVisible);
+    window.removeEventListener('pagehide', onPageHide);
+    window.removeEventListener('pageshow', checkAlive);
     worker.removeEventListener('error', lost);
-    port.removeEventListener('close', lost);
     send('bye');
     port.close();
   };
@@ -66,8 +74,9 @@ function joinSharedStream(
     clearTimeout(timer);
   });
   worker.addEventListener('error', lost);
-  port.addEventListener('close', lost);
-  document.addEventListener('visibilitychange', onVisible);
+  document.addEventListener('visibilitychange', checkIfVisible);
+  window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('pageshow', checkAlive);
   port.start();
   checkAlive();
   return leave;

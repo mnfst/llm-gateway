@@ -60,8 +60,5 @@ self.addEventListener('connect', (event) => {
     if (e.data === 'hello') join(tab);
     else leave(tab);
   });
-  // Fired when the tab is gone, in browsers that support it. Elsewhere a closed
-  // tab's port stays in the set, where posting to it does nothing.
-  tab.addEventListener('close', () => leave(tab));
   tab.start();
 });
