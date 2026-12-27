@@ -79,8 +79,8 @@ services:
       # OAuth callback and session cookie follow the request host, so set this
       # when the same instance answers on more than one domain.
       - BETTER_AUTH_ALLOWED_HOSTS=${BETTER_AUTH_ALLOWED_HOSTS:-}
-      # Reverse proxy, extra trusted dashboard origin, and sites that may embed
-      # the dashboard in a frame.
+      # Trusted reverse proxies, another origin trusted for sign-in, and sites
+      # that may embed the dashboard in a frame.
       - TRUST_PROXY
       - CORS_ORIGIN
       - FRAME_ANCESTORS
