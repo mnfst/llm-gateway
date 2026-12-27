@@ -144,9 +144,10 @@ services:
       - RUN_MIGRATIONS_ON_BOOT=${RUN_MIGRATIONS_ON_BOOT:-true}
       # How long (ms) to keep accepting new requests after SIGTERM, so a load
       # balancer can move traffic to another replica. This file runs a single
-      # container, so there is nothing to wait for: answers in flight are
-      # finished either way. Behind a load balancer, set it (10000 is the image
-      # default) and give `docker stop` more than its default 10 s.
+      # container, so there is nothing to wait for: answers in flight can
+      # still finish, until Docker's 10 s stop timeout. Behind a load balancer,
+      # set 10000 (the image default) and `stop_grace_period: 30s`, which leaves
+      # time after the drain for answers and their records.
       - SHUTDOWN_DRAIN_MS=${SHUTDOWN_DRAIN_MS:-0}
       # Suppresses the boot warning about HSTS on plain-HTTP deployments. Set
       # to 1 for HTTP-only LAN installs; prefer a real https:// BETTER_AUTH_URL
