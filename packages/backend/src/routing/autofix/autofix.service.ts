@@ -20,11 +20,12 @@ import {
   type HealingRequestContext,
 } from './healing-client';
 import { normalizeProviderError } from './provider-error-normalizer';
+import { trackPendingWork } from '../../common/utils/pending-work';
 import { scrubSecrets } from '../../common/utils/secret-scrub';
 import { scrubProviderUrl } from './observation-payload';
 import type { AutofixChainEntry, AutofixRecord } from './autofix.types';
 import type { HealOutcome, HealResponse } from './phoenix.types';
-import { recordingResponseFromText } from '../proxy/attempt-recording-capture';
+import { readFailedAttempt } from '../proxy/attempt-recording-capture';
 
 export interface MaybeHealParams {
   forward: ForwardResult;
@@ -39,6 +40,8 @@ export interface MaybeHealParams {
   requestBody: Record<string, unknown>;
   /** Optional endpoint URL, forwarded to Phoenix as readability context. */
   url?: string;
+  /** Fires when the caller leaves: no heal call and no retry starts after that. */
+  signal?: AbortSignal;
   /** Re-send a patched body to the provider and return the fresh forward. */
   reforward: (healedBody: Record<string, unknown>) => Promise<ForwardResult>;
 }
@@ -300,13 +303,18 @@ export class AutofixService {
 
     // Read the original error once, then rebuild it so it stays readable
     // downstream (fallback / recorder) whether or not we heal.
-    const originalText = await forward.response.text();
-    await forward.attempt?.finishRecording?.(recordingResponseFromText(originalText));
+    const originalText = await readFailedAttempt(forward.response, forward.attempt);
     const originalForward = rebuildForward(forward, originalText, status);
+    params.signal?.throwIfAborted();
 
     try {
-      return await this.runHealOnce(params, cfg, status, originalText, originalForward);
+      const healed = await this.runHealOnce(params, cfg, status, originalText, originalForward);
+      // The caller may have left during the heal call: do not move on to a fallback.
+      if (!healed.forward.response.ok) params.signal?.throwIfAborted();
+      return healed;
     } catch (err) {
+      // The caller left: there is nobody to degrade to the original error for.
+      if (params.signal?.aborted) throw err;
       // Defensive backstop: the common reforward failure is handled inside
       // runHealOnce (which preserves the chain), so this only fires on a truly
       // unexpected throw (e.g. reading the failed retry body). Degrade to the
@@ -450,6 +458,7 @@ export class AutofixService {
         },
         config.harness,
       );
+      if (params.signal?.aborted) throw err;
       return {
         forward: originalForward,
         record: { groupId, outcome: 'unfixable', original_http_status: status, chain },
@@ -476,7 +485,7 @@ export class AutofixService {
     // The patch didn't clear the error. Preserve that retry as its own provider
     // attempt, report it to Phoenix, and continue with its rebuilt response so
     // fallback and terminal recording see what actually happened last.
-    const retryText = await next.response.text();
+    const retryText = await readFailedAttempt(next.response, next.attempt);
     const retryError = normalizeProviderError(retryText);
     chain.push({
       attempt: 1,
@@ -562,7 +571,7 @@ export class AutofixService {
 
   /** Fire-and-forget the learning signal so it never delays the client. */
   private reportOutcome(healAttemptId: string, outcome: HealOutcome, harness: AgentPlatform): void {
-    void this.deliverOutcome(healAttemptId, outcome, harness);
+    void trackPendingWork(this.deliverOutcome(healAttemptId, outcome, harness));
   }
 
   /**

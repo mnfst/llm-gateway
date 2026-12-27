@@ -1,11 +1,12 @@
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ManifestError } from '../../common/errors/manifest-error';
 import { createHash } from 'crypto';
 import { IsNull } from 'typeorm';
-import { AgentKeyAuthGuard, agentKeyCacheKey } from './agent-key-auth.guard';
-import { hashKey } from '../../common/utils/hash.util';
+import { AgentKeyAuthGuard } from './agent-key-auth.guard';
+import { hashKey, tokenCacheKey } from '../../common/utils/hash.util';
 
-const testCacheKey = agentKeyCacheKey;
+const testCacheKey = tokenCacheKey;
 
 function makeContext(headers: Record<string, string | undefined>, ip = '203.0.113.1') {
   // The guard reads request.socket.remoteAddress for its loopback decision
@@ -30,6 +31,14 @@ function createMockConfig(overrides: Record<string, string> = {}): ConfigService
   return {
     get: (key: string, fallback?: string) => values[key] ?? fallback,
   } as unknown as ConfigService;
+}
+
+/** What a caller gets when the database cannot say whether the key is good. */
+async function expectRefusedAsTemporary(attempt: Promise<boolean>) {
+  const error = await attempt.catch((err: unknown) => err);
+  expect(error).toBeInstanceOf(ManifestError);
+  expect((error as ManifestError).code).toBe('M500');
+  expect((error as ManifestError).getStatus()).toBe(503);
 }
 
 describe('AgentKeyAuthGuard', () => {
@@ -444,30 +453,63 @@ describe('AgentKeyAuthGuard', () => {
     expect(internalCache.has(testCacheKey(token))).toBe(false);
   });
 
-  it('fails closed when the cached-key activity recheck cannot reach the database', async () => {
-    const token = 'mnfst_cached-key-db-error';
-    mockGetMany.mockResolvedValue([
-      {
-        id: 'key-db-error',
-        tenant_id: 'tenant-1',
-        agent_id: 'agent-1',
-        key_hash: hashKey(token),
-        expires_at: null,
-        agent: { name: 'test-agent' },
-        tenant: { owner_user_id: 'user-1' },
-      },
-    ]);
+  describe('when the database cannot check the key', () => {
+    const token = 'mnfst_key-during-db-outage';
+    const row = {
+      id: 'key-db-error',
+      tenant_id: 'tenant-1',
+      agent_id: 'agent-1',
+      key_hash: hashKey(token),
+      expires_at: null,
+      agent: { name: 'test-agent' },
+      tenant: { owner_user_id: 'user-1' },
+    };
+    const contextOf = () => makeContext({ authorization: `Bearer ${token}` });
 
-    const { ctx: first } = makeContext({ authorization: `Bearer ${token}` });
-    await expect(guard.canActivate(first)).resolves.toBe(true);
+    it('refuses a cached key as a temporary fault, then accepts it again', async () => {
+      mockGetMany.mockResolvedValue([row]);
+      await expect(guard.canActivate(contextOf().ctx)).resolves.toBe(true);
 
-    mockGetRawOne.mockRejectedValueOnce(new Error('database unavailable'));
-    const { ctx: duringOutage } = makeContext({ authorization: `Bearer ${token}` });
-    await expect(guard.canActivate(duringOutage)).rejects.toThrow(UnauthorizedException);
-    await expect(guard.canActivate(duringOutage)).resolves.toBe(true);
+      mockGetRawOne.mockRejectedValueOnce(new Error('database unavailable'));
+      const { ctx, req } = contextOf();
+      await expectRefusedAsTemporary(guard.canActivate(ctx));
+      expect(req.ingestionContext).toBeUndefined();
 
-    expect(mockGetMany).toHaveBeenCalledTimes(1);
-    expect(mockGetRawOne).toHaveBeenCalledTimes(2);
+      await expect(guard.canActivate(contextOf().ctx)).resolves.toBe(true);
+      expect(mockGetMany).toHaveBeenCalledTimes(1);
+      expect(mockGetRawOne).toHaveBeenCalledTimes(2);
+    });
+
+    it('refuses an uncached key as a temporary fault, then accepts it again', async () => {
+      mockGetMany.mockRejectedValueOnce(new Error('database unavailable'));
+      const { ctx, req } = contextOf();
+      await expectRefusedAsTemporary(guard.canActivate(ctx));
+      expect(req.ingestionContext).toBeUndefined();
+
+      mockGetMany.mockResolvedValue([row]);
+      await expect(guard.canActivate(contextOf().ctx)).resolves.toBe(true);
+    });
+
+    it('still says "Invalid API key" for a key revoked during the outage', async () => {
+      mockGetMany.mockResolvedValue([row]);
+      await expect(guard.canActivate(contextOf().ctx)).resolves.toBe(true);
+
+      mockGetRawOne.mockRejectedValueOnce(new Error('database unavailable'));
+      await expectRefusedAsTemporary(guard.canActivate(contextOf().ctx));
+
+      mockGetRawOne.mockResolvedValueOnce(undefined);
+      await expect(guard.canActivate(contextOf().ctx)).rejects.toThrow(
+        new UnauthorizedException('Invalid API key'),
+      );
+    });
+
+    it('logs the cause without the key', async () => {
+      const warn = jest.spyOn(guard['logger'], 'warn').mockImplementation();
+      mockGetMany.mockRejectedValueOnce(new Error('database unavailable'));
+      await expectRefusedAsTemporary(guard.canActivate(contextOf().ctx));
+
+      expect(warn.mock.calls).toEqual([['Agent-key lookup failed: database unavailable']]);
+    });
   });
 
   it('stops authenticating from cache once the key own expiry passes within the cache TTL', async () => {
@@ -931,10 +973,10 @@ describe('AgentKeyAuthGuard', () => {
   it('keys the caches with a salted HMAC, not a plain digest of the token', () => {
     const token = 'mnfst_cache-key-derivation';
 
-    expect(agentKeyCacheKey(token)).toBe(agentKeyCacheKey(token));
-    expect(agentKeyCacheKey(token)).toMatch(/^[0-9a-f]{64}$/);
-    expect(agentKeyCacheKey(token)).not.toBe(createHash('sha256').update(token).digest('hex'));
-    expect(agentKeyCacheKey(token)).not.toBe(agentKeyCacheKey(`${token}x`));
+    expect(tokenCacheKey(token)).toBe(tokenCacheKey(token));
+    expect(tokenCacheKey(token)).toMatch(/^[0-9a-f]{64}$/);
+    expect(tokenCacheKey(token)).not.toBe(createHash('sha256').update(token).digest('hex'));
+    expect(tokenCacheKey(token)).not.toBe(tokenCacheKey(`${token}x`));
   });
 
   it('caches entries for the configured 5 minute TTL', async () => {

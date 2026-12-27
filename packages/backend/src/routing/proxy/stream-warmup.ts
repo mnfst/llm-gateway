@@ -91,12 +91,16 @@ function replay(
  * caller can fall back from: the stream stalled, errored, ended with no output,
  * or sent a provider error before any output.
  *
+ * When `signal` fires, the caller left and the read is aborted. That is not a
+ * provider failure, so the abort is thrown and the request ends as cancelled.
+ *
  * Only a silent stream times out.  One that sent keep-alive comments or empty
  * chunks but no output within `timeoutMs` is alive, so it is passed on as is.
  */
 export async function peekStream(
   source: ReadableStream<Uint8Array>,
   timeoutMs: number = STREAM_WARMUP_MS,
+  signal?: AbortSignal,
 ): Promise<WarmupResult> {
   const reader = source.getReader();
   const inspector = new FirstEventInspector();
@@ -135,6 +139,7 @@ export async function peekStream(
     }
   } catch (err) {
     release(reader);
+    if (signal?.aborted) throw err;
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, reason: 'error', message };
   } finally {

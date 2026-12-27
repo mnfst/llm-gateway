@@ -2,6 +2,7 @@ import { UnauthorizedException, BadRequestException, HttpException } from '@nest
 import { ConfigService } from '@nestjs/config';
 import { ArgumentsHost } from '@nestjs/common';
 import { ProxyExceptionFilter } from '../proxy-exception.filter';
+import { ManifestError } from '../../../common/errors/manifest-error';
 import type { ProxyMessageRecorder } from '../proxy-message-recorder';
 
 function createMockHost(body: Record<string, unknown> = {}, headers: Record<string, string> = {}) {
@@ -257,6 +258,31 @@ describe('ProxyExceptionFilter', () => {
 
       expect(res.status).toHaveBeenCalledWith(429);
       expect(res.json).toHaveBeenCalledWith(errorBody);
+    });
+  });
+
+  describe('a key the database could not check', () => {
+    it.each([
+      ['a streaming caller', { stream: true }, {}],
+      ['a caller that accepts SSE', {}, { accept: 'text/event-stream' }],
+      ['a non-streaming caller', {}, {}],
+    ])('answers a real 503 to %s, so its SDK retries', (_caller, body, headers) => {
+      const { host, res } = createMockHost(body, headers);
+      filter.catch(new ManifestError('M500', 503), host);
+
+      expect(res.status.mock.calls).toEqual([[503]]);
+      expect(res.json.mock.calls).toEqual([
+        [
+          {
+            error: {
+              message: 'Manifest encountered an internal error. Try again shortly.',
+              type: 'server_error',
+            },
+          },
+        ],
+      ]);
+      expect(res.send).not.toHaveBeenCalled();
+      expect(recordManifestBlockedRequest).not.toHaveBeenCalled();
     });
   });
 

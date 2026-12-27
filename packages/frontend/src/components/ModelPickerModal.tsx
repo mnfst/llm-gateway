@@ -266,6 +266,7 @@ const ModelPickerModal: Component<Props> = (props) => {
     const providerIds = providerIdSet();
     const cpNames = customProviderNameMap();
     const tab = activeTab();
+    const tabbed = showTabs();
     const hasConnectedProviders = (props.connectedProviders ?? []).length > 0;
 
     const groupMap = new Map<string, { provId: string; name: string; models: ModalModel[] }>();
@@ -278,7 +279,7 @@ const ModelPickerModal: Component<Props> = (props) => {
       // from leaking into the API Keys tab and vice versa (e.g. when the
       // same provider is connected with both auth types and they have
       // different model access levels).
-      if (showTabs() && m.auth_type && m.auth_type !== tab) continue;
+      if (tabbed && m.auth_type && m.auth_type !== tab) continue;
       if (freeOnly && !isFreeModel(m)) continue;
       const required = requiredCapabilities();
       if (required.size > 0) {

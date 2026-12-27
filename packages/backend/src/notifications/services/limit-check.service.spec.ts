@@ -25,6 +25,7 @@ describe('LimitCheckService', () => {
   let mockHasAlreadySent: jest.Mock;
   let mockInsertLog: jest.Mock;
   let mockResolveRecipientEmail: jest.Mock;
+  let mockRecordFailedEmail: jest.Mock;
   let mockRuntime: { getAuthBaseUrl: jest.Mock };
 
   beforeEach(() => {
@@ -52,11 +53,13 @@ describe('LimitCheckService', () => {
     };
 
     mockHasAlreadySent = jest.fn().mockResolvedValue(false);
-    mockInsertLog = jest.fn().mockResolvedValue(undefined);
+    mockInsertLog = jest.fn().mockResolvedValue('log-1');
+    mockRecordFailedEmail = jest.fn().mockResolvedValue(undefined);
     mockResolveRecipientEmail = jest.fn().mockResolvedValue(null);
     const notificationLog = {
       hasAlreadySent: mockHasAlreadySent,
       insertLog: mockInsertLog,
+      recordFailedEmail: mockRecordFailedEmail,
       resolveRecipientEmail: mockResolveRecipientEmail,
     } as unknown as NotificationLogService;
 
@@ -69,6 +72,33 @@ describe('LimitCheckService', () => {
       directConsumption(rulesService),
     );
   });
+
+  it.each([
+    [false, [['log-1', 'r1']]],
+    [true, []],
+  ])(
+    'blocks whether or not the email is sent (%s), and plans a retry if not',
+    async (sent, calls) => {
+      mockGetActiveBlockRules.mockResolvedValue([
+        {
+          id: 'r1',
+          tenant_id: 'tenant-1',
+          agent_name: 'my-agent',
+          metric_type: 'tokens',
+          threshold: 50000,
+          period: 'day',
+        },
+      ]);
+      mockGetConsumption.mockResolvedValue(60000);
+      mockResolveRecipientEmail.mockResolvedValue('user@test.com');
+      mockSendThresholdAlert.mockResolvedValue(sent);
+
+      expect(await service.checkLimits('tenant-1', 'my-agent')).not.toBeNull();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(mockSendThresholdAlert).toHaveBeenCalledTimes(1);
+      expect(mockRecordFailedEmail.mock.calls).toEqual(calls);
+    },
+  );
 
   it('returns null when no block rules exist', async () => {
     const result = await service.checkLimits('tenant-1', 'my-agent');

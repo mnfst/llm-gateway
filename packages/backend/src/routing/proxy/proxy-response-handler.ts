@@ -22,6 +22,7 @@ import {
   parseStructuredProviderError,
   sanitizeProviderError,
 } from './proxy-error-sanitizer';
+import { trackPendingWork } from '../../common/utils/pending-work';
 import { scrubSecrets } from '../../common/utils/secret-scrub';
 import {
   collectResponsesSseResponse,
@@ -107,7 +108,7 @@ export function nextResponsesSequenceNumber(res: ExpressResponse): number {
 }
 
 function recordSafely(promise: Promise<unknown>, label: string): void {
-  promise.catch((e) => logger.warn(`Failed to record ${label}: ${e}`));
+  void trackPendingWork(promise.catch((e) => logger.warn(`Failed to record ${label}: ${e}`)));
 }
 
 function recordAutofixOriginalIfRetried(

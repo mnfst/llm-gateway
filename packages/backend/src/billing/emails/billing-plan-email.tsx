@@ -12,7 +12,7 @@ import {
   Hr,
   Link,
   Img,
-} from '@react-email/components';
+} from '../../common/utils/react-email';
 
 type SubscriptionEmailKind = 'subscription_confirmed' | 'plan_changed' | 'cancellation_confirmed';
 type UsageEmailKind = 'requests_warning' | 'requests_limit_reached';

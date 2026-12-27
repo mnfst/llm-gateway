@@ -172,6 +172,7 @@ Only `retry_succeeded` means the Request was recovered by Autofix.
 | ---------------------------------------------- | ---------------: | ---------------: | -------------- | ----------------------------- | -------- |
 | Request or Attempt is still in progress        |                0 |                0 | `pending`      | `pending` where applicable    | Excluded |
 | Caller disconnects before an outcome           |                0 |                0 | `cancelled`    | `cancelled` where applicable  | Excluded |
+| Primary fails, caller leaves during fallback   |                0 |                1 | `cancelled`    | `failed`, `cancelled`         | Excluded |
 | Primary Provider succeeds                      |                1 |                1 | `success`      | `success`                     | None     |
 | Manifest rejects before contacting a Provider  |                1 |                0 | `failed`       | None                          | None     |
 | Primary Attempt fails, fallback succeeds       |                1 |                2 | `success`      | `failed`, `success`           | Fallback |
