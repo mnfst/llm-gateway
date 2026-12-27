@@ -108,6 +108,29 @@ describe('ResolveController', () => {
       );
     });
 
+    it('uses the agentId from ingestionContext, not the body', async () => {
+      const body: ResolveRequestDto = {
+        messages: [{ role: 'user', content: 'cross-tenant attempt' }],
+      };
+      // Even if body somehow carried an agent reference, only ingestionContext
+      // wins — the guard is the only authority on tenancy. This pins that
+      // contract so a regression that reads agent from the body fails loudly.
+      const req = mockReq({ agentId: 'agent-from-context' });
+
+      await controller.resolve(body, req);
+
+      expect(resolveService.resolve).toHaveBeenCalledWith(
+        'agent-from-context',
+        'tenant-1',
+        body.messages,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+      );
+    });
+
     it('propagates errors thrown by ResolveService', async () => {
       resolveService.resolve.mockRejectedValueOnce(new Error('boom'));
       const body: ResolveRequestDto = {
@@ -212,6 +235,27 @@ describe('ResolveController', () => {
         'user-1',
       );
       expect(result).toEqual({ registered: 1 });
+    });
+
+    it('uses agentId and userId from the ingestionContext', async () => {
+      // Pin tenancy: the controller must use the guard-attached context, not
+      // any body field, for both agent and user scope.
+      providerService.registerSubscriptionProvider.mockResolvedValueOnce({ isNew: true });
+      const body: RegisterSubscriptionsDto = {
+        providers: [{ provider: 'anthropic' }],
+      };
+
+      await controller.registerSubscriptions(
+        body,
+        mockReq({ agentId: 'agent-X', userId: 'user-Y' }),
+      );
+
+      expect(providerService.registerSubscriptionProvider).toHaveBeenCalledWith(
+        'agent-X',
+        'tenant-1',
+        'anthropic',
+        'user-Y',
+      );
     });
 
     it('propagates errors from the provider service (both paths)', async () => {
