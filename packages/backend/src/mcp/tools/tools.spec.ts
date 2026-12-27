@@ -1684,6 +1684,24 @@ describe('MCP tools', () => {
         ok: false,
       });
     });
+
+    it('doctor counts the models entered on a custom provider', async () => {
+      const deps = makeDeps();
+      (deps.providers.getProviders as jest.Mock).mockResolvedValue([
+        { ...CONNECTION, provider: 'custom:c1', cached_models: null },
+        { ...CONNECTION, provider: 'custom:c2', label: 'empty', cached_models: null },
+      ]);
+      (deps.customProviders.list as jest.Mock).mockResolvedValue([
+        { id: 'c1', name: 'cp', models: [{ model_name: 'a' }] },
+        { id: 'c2', name: 'empty', models: [] },
+      ]);
+      const { data } = await call(registerAll(deps), 'manifest_doctor');
+      const { checks } = data as { checks: { name: string; detail: unknown }[] };
+      expect(checks.find((c) => c.name === 'providers')?.detail).toEqual({
+        connections: 2,
+        hollow_connections: ['custom:c2/api_key/empty'],
+      });
+    });
   });
 
   describe('environment tools', () => {
