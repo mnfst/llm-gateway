@@ -451,12 +451,16 @@ describe('HeaderTierService', () => {
       expect(result.override_route).toEqual(route('openai', 'api_key', 'gpt-4o'));
     });
 
-    it('persists null when discovery cannot resolve unambiguously', async () => {
-      const row = { id: 'h1', agent_id: 'agent-1', override_route: null } as HeaderTier;
+    it('refuses a model it cannot resolve and keeps the stored route', async () => {
+      const stored = route('openai', 'api_key', 'gpt-4o-mini');
+      const row = { id: 'h1', agent_id: 'agent-1', override_route: stored } as HeaderTier;
       repo.findOne.mockResolvedValue(row);
       discoveryService.getModelsForAgent.mockResolvedValue([]);
-      const result = await svc.setOverride('agent-1', 'tenant-1', 'h1', 'gpt-4o');
-      expect(result.override_route).toBeNull();
+      await expect(svc.setOverride('agent-1', 'tenant-1', 'h1', 'gpt-4o')).rejects.toThrow(
+        'Model "gpt-4o" is not in this agent\'s discovered model list',
+      );
+      expect(row.override_route).toEqual(stored);
+      expect(repo.save).not.toHaveBeenCalled();
     });
 
     it('throws NotFound when row missing', async () => {
