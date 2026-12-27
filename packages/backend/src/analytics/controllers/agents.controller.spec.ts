@@ -63,7 +63,7 @@ describe('AgentsController', () => {
     mockUpdateKey = jest.fn().mockResolvedValue({ tags: {} });
     mockTenantResolve = jest.fn().mockResolvedValue('tenant-123');
     // Mirrors the real DuplicateAgentSummary shape (agent-duplication.service.ts):
-    // exactly { providers, tierAssignments, specificityAssignments, headerTiers, modelParams } —
+    // exactly { providers, tierAssignments, specificityAssignments, headerTiers, modelParams, tags } —
     // there is no `customProviders` field (custom providers are tenant-global and
     // counted under `providers` via the enabled-provider junction).
     mockDuplicate = jest.fn().mockResolvedValue({
@@ -77,6 +77,7 @@ describe('AgentsController', () => {
         specificityAssignments: 0,
         headerTiers: 0,
         modelParams: 0,
+        tags: 0,
       },
     });
     mockGetCopySummary = jest.fn().mockResolvedValue({
@@ -85,6 +86,7 @@ describe('AgentsController', () => {
       specificityAssignments: 0,
       headerTiers: 0,
       modelParams: 0,
+      tags: 0,
     });
     mockSuggestName = jest.fn().mockResolvedValue('bot-copy');
 
@@ -780,6 +782,7 @@ describe('AgentsController', () => {
         specificityAssignments: 0,
         headerTiers: 0,
         modelParams: 0,
+        tags: 0,
       },
       suggested_name: 'bot-copy',
     });
@@ -827,6 +830,7 @@ describe('AgentsController', () => {
     await expect(
       controller.duplicateAgent(ctx as never, 'bot-1', { name: 'bot-copy' } as never),
     ).rejects.toThrow('boom');
+    expect(cacheManager.del).toHaveBeenCalledWith('tenant-123:/api/v1/autofix/status');
   });
 
   // P1-B: duplicate must honor the reserved name
