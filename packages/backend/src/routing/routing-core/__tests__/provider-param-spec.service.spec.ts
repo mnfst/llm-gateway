@@ -299,6 +299,14 @@ describe('ProviderParamSpecService API refresh', () => {
     expect(init.headers).toBeUndefined();
   });
 
+  it('reads the default catalog when MODELPARAMS_API_URL is blank', async () => {
+    process.env.MODELPARAMS_API_URL = '';
+    fetchSpy.mockResolvedValue(jsonResponse(CATALOG_BODY));
+
+    await new ProviderParamSpecService().refreshCatalog();
+    expect(fetchSpy.mock.calls[0][0]).toBe('https://modelparams.dev/api/v1/models.json');
+  });
+
   it('does nothing when MODELPARAMS_API_DISABLED is set', async () => {
     process.env.MODELPARAMS_API_DISABLED = 'true';
     const service = new ProviderParamSpecService();
