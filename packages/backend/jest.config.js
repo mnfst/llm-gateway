@@ -18,8 +18,9 @@ module.exports = {
       : ['ts-jest', { tsconfig: '<rootDir>/../tsconfig.spec.json' }],
   },
   // Inside the checkout, not the system temp dir: that one is often RAM-backed
-  // and keeps the cache of every deleted worktree.
-  cacheDirectory: '<rootDir>/../node_modules/.cache/jest',
+  // and keeps the cache of every deleted worktree. Not in node_modules either,
+  // because CI saves that folder and shares it between jobs.
+  cacheDirectory: '<rootDir>/../.cache/jest',
   // Leaves room for whatever else runs on a developer machine.
   ...(isCI ? {} : { maxWorkers: '50%' }),
   collectCoverageFrom: [
