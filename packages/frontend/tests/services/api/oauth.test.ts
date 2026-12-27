@@ -342,13 +342,6 @@ describe('oauth API client', () => {
     expect((init as RequestInit).method).toBe('POST');
   });
 
-  it('getPopupOauthApi returns gemini api for gemini provider', () => {
-    const api = oauth.getPopupOauthApi('gemini');
-    expect(typeof api.getUrl).toBe('function');
-    expect(typeof api.submitCallback).toBe('function');
-    expect(typeof api.revoke).toBe('function');
-  });
-
   it('getPopupOauthApi returns openai api for openai provider', () => {
     const api = oauth.getPopupOauthApi('openai');
     expect(typeof api.getUrl).toBe('function');

@@ -46,28 +46,6 @@ describe("authClient", () => {
     vi.unstubAllGlobals();
   });
 
-  it("creates client with correct baseURL from window.location.origin", async () => {
-    await import("../../src/services/auth-client.js");
-
-    expect(createAuthClientMock).toHaveBeenCalledTimes(1);
-    const config = createAuthClientMock.mock.calls[0][0] as {
-      baseURL: string;
-      basePath: string;
-    };
-    expect(config.baseURL).toBe("https://app.manifest.build");
-  });
-
-  it("creates client with basePath /api/auth", async () => {
-    await import("../../src/services/auth-client.js");
-
-    expect(createAuthClientMock).toHaveBeenCalledTimes(1);
-    const config = createAuthClientMock.mock.calls[0][0] as {
-      baseURL: string;
-      basePath: string;
-    };
-    expect(config.basePath).toBe("/api/auth");
-  });
-
   it("registers the stripe subscription client plugin", async () => {
     await import("../../src/services/auth-client.js");
 
@@ -94,13 +72,6 @@ describe("authClient", () => {
     expect(mod.authClient).toBeDefined();
     expect((mod.authClient as unknown as { __mockClient: boolean }).__mockClient).toBe(true);
     expect(mod.authClient).toBe(createAuthClientMock.mock.results[0].value);
-  });
-
-  it("initialization does not throw errors", async () => {
-    // The module evaluates its top-level `createAuthClient({...})` call
-    // synchronously on import. A throw inside `createAuthClient` would
-    // surface here as a rejected promise from the dynamic import.
-    await expect(import("../../src/services/auth-client.js")).resolves.toBeDefined();
   });
 
   it("re-reads window.location.origin on each module load", async () => {

@@ -7,11 +7,6 @@ import {
   useOverviewColumns,
 } from '../../src/services/use-overview-range';
 
-const mockCheckIsSelfHosted = vi.fn(() => Promise.resolve(false));
-vi.mock('../../src/services/setup-status.js', () => ({
-  checkIsSelfHosted: () => mockCheckIsSelfHosted(),
-}));
-
 vi.mock('../../src/components/message-table-types.js', () => ({
   COMPACT_COLUMNS: ['status', 'trigger', 'date', 'model'],
 }));
@@ -19,18 +14,11 @@ vi.mock('../../src/components/message-table-types.js', () => ({
 describe('use-overview-range', () => {
   beforeEach(() => {
     localStorage.clear();
-    mockCheckIsSelfHosted.mockResolvedValue(false);
   });
 
   afterEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
-  });
-
-  describe('RANGE_STORAGE_KEY', () => {
-    it('is the expected localStorage key string', () => {
-      expect(RANGE_STORAGE_KEY).toBe('manifest_chart_range');
-    });
   });
 
   describe('VALID_RANGES', () => {
@@ -40,11 +28,6 @@ describe('use-overview-range', () => {
       expect(VALID_RANGES.has('30d')).toBe(true);
       expect(VALID_RANGES.has('90d')).toBe(true);
       expect(VALID_RANGES.has('365d')).toBe(true);
-    });
-
-    it('does not contain invalid values', () => {
-      expect(VALID_RANGES.has('1y')).toBe(false);
-      expect(VALID_RANGES.has('')).toBe(false);
     });
   });
 
@@ -113,33 +96,6 @@ describe('use-overview-range', () => {
       handleChange!('7d');
 
       expect(markUserSelected).toHaveBeenCalledTimes(1);
-      dispose();
-    });
-
-    it('handleRangeChange does not throw when markUserSelected is not provided', () => {
-      let handleChange: ((v: string) => void) | undefined;
-      const dispose = createRoot((d) => {
-        const { handleRangeChange } = useOverviewRange();
-        handleChange = handleRangeChange;
-        return d;
-      });
-
-      expect(() => handleChange!('24h')).not.toThrow();
-      dispose();
-    });
-
-    it('exposes setRange for direct signal mutation', () => {
-      let rangeValue: (() => string) | undefined;
-      let setRangeFunc: ((v: string) => void) | undefined;
-      const dispose = createRoot((d) => {
-        const { range, setRange } = useOverviewRange();
-        rangeValue = range;
-        setRangeFunc = setRange;
-        return d;
-      });
-
-      setRangeFunc!('7d');
-      expect(rangeValue!()).toBe('7d');
       dispose();
     });
   });

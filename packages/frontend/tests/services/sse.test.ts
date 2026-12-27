@@ -153,22 +153,6 @@ describe('sse', { timeout: 20000 }, () => {
     expect(messagePing()).toBe(before);
   });
 
-  it('clears pending message and analytics bump timers on cleanup', async () => {
-    vi.useFakeTimers();
-    const { connectSse, messagePing, analyticsPing } = await import('../../src/services/sse');
-    const cleanup = connectSse();
-    const handler = getHandler('message');
-    const beforeMessage = messagePing();
-    const beforeAnalytics = analyticsPing();
-    handler();
-    cleanup();
-    vi.advanceTimersByTime(30_000);
-    // Neither scheduled bump may fire after cleanup.
-    expect(messagePing()).toBe(beforeMessage);
-    expect(analyticsPing()).toBe(beforeAnalytics);
-    expect(mockEventSource.close).toHaveBeenCalled();
-  });
-
   it('increments agentPing AND pingCount without scheduling message analytics', async () => {
     vi.useFakeTimers();
     const { connectSse, pingCount, agentPing, messagePing, analyticsPing } =

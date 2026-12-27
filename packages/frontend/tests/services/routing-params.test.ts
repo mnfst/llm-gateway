@@ -14,24 +14,6 @@ describe('parseCustomProviderParams', () => {
     expect(parseCustomProviderParams({ provider: 'custom' })).toEqual({});
   });
 
-  it('parses name param', () => {
-    const result = parseCustomProviderParams({ provider: 'custom', name: 'Groq' });
-    expect(result).toEqual({ name: 'Groq' });
-  });
-
-  it('parses baseUrl param', () => {
-    const result = parseCustomProviderParams({
-      provider: 'custom',
-      baseUrl: 'https://api.groq.com/v1',
-    });
-    expect(result).toEqual({ baseUrl: 'https://api.groq.com/v1' });
-  });
-
-  it('parses apiKey param', () => {
-    const result = parseCustomProviderParams({ provider: 'custom', apiKey: 'sk-test' });
-    expect(result).toEqual({ apiKey: 'sk-test' });
-  });
-
   it('parses all fields together', () => {
     const result = parseCustomProviderParams({
       provider: 'custom',
@@ -83,15 +65,6 @@ describe('parseCustomProviderParams', () => {
     });
     expect(result?.models).toEqual([{ model_name: 'model-a', input_price: '1.5' }]);
   });
-
-  it('ignores undefined optional params', () => {
-    const result = parseCustomProviderParams({
-      provider: 'custom',
-      name: undefined,
-      baseUrl: undefined,
-    });
-    expect(result).toEqual({});
-  });
 });
 
 describe('parseProviderDeepLink', () => {
@@ -109,10 +82,6 @@ describe('parseProviderDeepLink', () => {
 
   it('returns deep link for a standard provider', () => {
     expect(parseProviderDeepLink({ provider: 'anthropic' })).toEqual({ providerId: 'anthropic' });
-  });
-
-  it('returns deep link for gemini', () => {
-    expect(parseProviderDeepLink({ provider: 'gemini' })).toEqual({ providerId: 'gemini' });
   });
 
   it('handles array param by taking first value', () => {

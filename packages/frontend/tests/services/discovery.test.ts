@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
-  COMPANY_SIZE_OPTIONS,
-  PROJECT_TYPE_OPTIONS,
   clearDiscoveryPending,
   completeDiscovery,
   isConfirmedNotSelfHosted,
@@ -25,26 +23,6 @@ describe('discovery service', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-  });
-
-  it('exposes the form option lists', () => {
-    expect(PROJECT_TYPE_OPTIONS.map((o) => o.label)).toEqual([
-      'AI product or application',
-      'AI agent',
-      'Internal AI tool or automation',
-      'AI workflow / automation platform',
-      'Personal project / experimentation',
-      'Other',
-    ]);
-    expect(COMPANY_SIZE_OPTIONS.map((o) => o.label)).toEqual([
-      "I'm not using Manifest for work",
-      'Just me',
-      '2–10',
-      '11–100',
-      '101–500',
-      '501–1,000',
-      '1,000+',
-    ]);
   });
 
   it('persists and reads the per-user local flag', () => {

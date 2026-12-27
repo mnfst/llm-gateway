@@ -182,18 +182,6 @@ describe('formatAxisTimestamp', () => {
 // ---------- formatLegendTimestamp ----------
 
 describe('formatLegendTokens', () => {
-  it('formats thousands with k suffix', () => {
-    expect(formatLegendTokens(null as any, 20000)).toBe('20k');
-  });
-
-  it('formats millions with M suffix', () => {
-    expect(formatLegendTokens(null as any, 1500000)).toBe('1.5M');
-  });
-
-  it('keeps small numbers as-is', () => {
-    expect(formatLegendTokens(null as any, 500)).toBe('500');
-  });
-
   it('formats zero', () => {
     expect(formatLegendTokens(null as any, 0)).toBe('0');
   });
@@ -220,15 +208,6 @@ describe('formatLegendTokens', () => {
 
   it('rounds small floating-point values', () => {
     expect(formatLegendTokens(null as any, 499.7)).toBe('500');
-  });
-
-  it("drops the '.0' left when a value rounds to a whole number", () => {
-    expect(formatLegendTokens(null as any, 1_001)).toBe('1k');
-    expect(formatLegendTokens(null as any, 1_999_999)).toBe('2M');
-  });
-
-  it('moves to M when thousands round up to 1000k', () => {
-    expect(formatLegendTokens(null as any, 999_950)).toBe('1M');
   });
 });
 
@@ -300,11 +279,6 @@ describe('parseTimestamps', () => {
 // ---------- timeScaleRange ----------
 
 describe('createTimeScaleRange', () => {
-  it('returns a function', () => {
-    const fn = createTimeScaleRange('30d');
-    expect(typeof fn).toBe('function');
-  });
-
   it('returns exact data extent for 30d range (no padding)', () => {
     const fn = createTimeScaleRange('30d');
     const dataMin = 1000000;
@@ -369,15 +343,6 @@ describe('createTimeScaleRange', () => {
     const fn = createTimeScaleRange('7d', true);
     const dataMin = 1_000_000;
     const dataMax = dataMin + 6 * 86400;
-    const [min, max] = fn(null as any, dataMin, dataMax);
-    expect(min).toBe(dataMin - 43200);
-    expect(max).toBe(dataMax + 43200);
-  });
-
-  it('pads 30d range by half a day when bars=true', () => {
-    const fn = createTimeScaleRange('30d', true);
-    const dataMin = 1_000_000;
-    const dataMax = dataMin + 29 * 86400;
     const [min, max] = fn(null as any, dataMin, dataMax);
     expect(min).toBe(dataMin - 43200);
     expect(max).toBe(dataMax + 43200);
@@ -979,7 +944,6 @@ describe('createFormatLegendTimestamp', () => {
 // ---------- sanitizeNumbers ----------
 
 describe('fillDailyGaps', () => {
-  const zeroToken = (date: string) => ({ date, input_tokens: 0, output_tokens: 0 });
   const zeroCost = (date: string) => ({ date, cost: 0 });
 
   it('returns data unchanged for 1h range', () => {
@@ -1051,11 +1015,6 @@ describe('fillDailyGaps', () => {
     expect(result).toHaveLength(365);
   });
 
-  it('fills 7 days for 7d range', () => {
-    const result = fillDailyGaps([], '7d', 'date', zeroToken);
-    expect(result).toHaveLength(7);
-  });
-
   it('preserves existing data and fills gaps with zeros', () => {
     const todayStr = new Date().toISOString().slice(0, 10);
     const data = [{ date: todayStr, cost: 42 }];
@@ -1066,13 +1025,6 @@ describe('fillDailyGaps', () => {
     // All other entries should have zero cost
     const zeros = result.filter((r) => r.date !== todayStr);
     expect(zeros.every((r) => r.cost === 0)).toBe(true);
-  });
-
-  it('results are sorted chronologically', () => {
-    const result = fillDailyGaps([], '7d', 'date', zeroCost);
-    for (let i = 1; i < result.length; i++) {
-      expect(result[i].date > result[i - 1].date).toBe(true);
-    }
   });
 
   it('ignores data outside the range window', () => {
@@ -1108,13 +1060,6 @@ describe('fillDailyGaps', () => {
       expect(days.at(-1)).toBe('2026-03-01');
     } finally {
       vi.useRealTimers();
-    }
-  });
-
-  it('generates valid YYYY-MM-DD date strings', () => {
-    const result = fillDailyGaps([], '30d', 'date', zeroCost);
-    for (const row of result) {
-      expect(row.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
   });
 });

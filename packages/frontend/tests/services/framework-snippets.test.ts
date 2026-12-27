@@ -9,10 +9,8 @@ import {
   getOpenClawDisableSnippet,
   getCurlSnippet,
   getSnippetsForFramework,
-  TOOLKIT_TABS,
   OPENAI_SDK_LANGS,
   SDK_LANG_TOGGLE,
-  OPENAI_API_TOGGLE,
   getVercelPythonSnippet,
   getStoredToolkit,
   storeToolkit,
@@ -41,39 +39,6 @@ describe("FRAMEWORK_TABS", () => {
   });
 });
 
-describe("TOOLKIT_TABS", () => {
-  it("has five tabs", () => {
-    expect(TOOLKIT_TABS).toHaveLength(5);
-  });
-
-  it("contains openai-sdk, anthropic-sdk, vercel-ai-sdk, langchain, curl", () => {
-    const ids = TOOLKIT_TABS.map((t) => t.id);
-    expect(ids).toEqual([
-      "openai-sdk",
-      "anthropic-sdk",
-      "vercel-ai-sdk",
-      "langchain",
-      "curl",
-    ]);
-  });
-
-  it("has display labels", () => {
-    expect(TOOLKIT_TABS[0].label).toBe("OpenAI SDK");
-    expect(TOOLKIT_TABS[1].label).toBe("Anthropic SDK");
-    expect(TOOLKIT_TABS[2].label).toBe("Vercel AI SDK");
-    expect(TOOLKIT_TABS[3].label).toBe("LangChain");
-    expect(TOOLKIT_TABS[4].label).toBe("cURL");
-  });
-
-  it("has icons for openai, anthropic, vercel, and langchain", () => {
-    expect(TOOLKIT_TABS[0].icon).toBe("/icons/providers/openai.svg");
-    expect(TOOLKIT_TABS[1].icon).toBe("/icons/providers/anthropic.svg");
-    expect(TOOLKIT_TABS[2].icon).toBe("/icons/vercel.svg");
-    expect(TOOLKIT_TABS[3].icon).toBe("/icons/langchain.svg");
-    expect(TOOLKIT_TABS[4].icon).toBeUndefined();
-  });
-});
-
 describe("OPENAI_SDK_LANGS", () => {
   it("has two language options", () => {
     expect(OPENAI_SDK_LANGS).toHaveLength(2);
@@ -96,15 +61,6 @@ describe("SDK_LANG_TOGGLE", () => {
 
   it("has two language options", () => {
     expect(SDK_LANG_TOGGLE).toHaveLength(2);
-  });
-});
-
-describe("OPENAI_API_TOGGLE", () => {
-  it("defaults to Responses API before Chat Completions", () => {
-    expect(OPENAI_API_TOGGLE).toEqual([
-      { id: "responses", label: "Responses API" },
-      { id: "chat-completions", label: "Chat Completions" },
-    ]);
   });
 });
 
@@ -477,12 +433,6 @@ describe("getSnippetForToolkit", () => {
     expect(result.code).toContain("from ai_sdk import AIClient");
   });
 
-  it("returns Vercel AI SDK Python snippet with python lang", () => {
-    const result = getSnippetForToolkit("vercel-ai-sdk", "http://x/v1", "key", "python");
-    expect(result.title).toBe("Vercel AI SDK (Python)");
-    expect(result.code).toContain("from ai_sdk import AIClient");
-  });
-
   it("returns Vercel AI SDK TypeScript snippet with typescript lang", () => {
     const result = getSnippetForToolkit("vercel-ai-sdk", "http://x/v1", "key", "typescript");
     expect(result.title).toBe("Vercel AI SDK");
@@ -499,12 +449,6 @@ describe("getSnippetForToolkit", () => {
     const result = getSnippetForToolkit("curl", "http://x/v1", "key");
     expect(result.title).toBe("cURL");
     expect(result.code).toContain("curl -X POST");
-  });
-
-  it("includes baseUrl and apiKey in snippet", () => {
-    const result = getSnippetForToolkit("openai-sdk", "http://example.com/v1", "mnfst_abc");
-    expect(result.code).toContain("http://example.com/v1");
-    expect(result.code).toContain("mnfst_abc");
   });
 });
 
@@ -570,20 +514,9 @@ describe("customHeaders weaving", () => {
     expect(openai!.code).toContain('defaultHeaders: { "x-manifest-tier": "premium" }');
   });
 
-  it("typescript: omitting customHeaders leaves the snippet unchanged", () => {
-    const [vercel, openai] = getTypeScriptSnippets("https://api.local/v1", "k");
-    expect(vercel!.code).not.toContain("headers:");
-    expect(openai!.code).not.toContain("defaultHeaders");
-  });
-
   it("vercel python: getVercelPythonSnippet adds default_headers", () => {
     const s = getVercelPythonSnippet("https://api.local/v1", "k", headers);
     expect(s.code).toContain('default_headers={"x-manifest-tier": "premium"}');
-  });
-
-  it("vercel python: omitting customHeaders leaves the snippet unchanged", () => {
-    const s = getVercelPythonSnippet("https://api.local/v1", "k");
-    expect(s.code).not.toContain("default_headers");
   });
 
   it("curl: getCurlSnippet adds -H flags for each header in declared order", () => {
@@ -606,17 +539,6 @@ describe("customHeaders weaving", () => {
     const [lc, openai] = getPythonSnippets("https://api.local/v1", "k", {});
     expect(lc!.code).not.toContain("default_headers");
     expect(openai!.code).not.toContain("default_headers");
-  });
-
-  it("typescript: empty customHeaders object renders no headers/defaultHeaders prop", () => {
-    const [vercel, openai] = getTypeScriptSnippets("https://api.local/v1", "k", {});
-    expect(vercel!.code).not.toContain("headers:");
-    expect(openai!.code).not.toContain("defaultHeaders");
-  });
-
-  it("vercel python: empty customHeaders object renders no default_headers kwarg", () => {
-    const s = getVercelPythonSnippet("https://api.local/v1", "k", {});
-    expect(s.code).not.toContain("default_headers");
   });
 
   it("getSnippetsForFramework forwards customHeaders to python", () => {

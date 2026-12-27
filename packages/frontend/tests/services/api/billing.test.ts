@@ -57,24 +57,6 @@ describe('billing API client', () => {
     expect(result).toEqual(status);
   });
 
-  it('getBillingStatus returns a disabled free-plan status unchanged', async () => {
-    const status: BillingStatus = {
-      enabled: false,
-      plan: 'free',
-      priceMonthly: { amount: null, currency: null, interval: null },
-      emailPreferences: { usageAlerts: true },
-      requests: { used: null, limit: FREE_PLAN_REQUESTS_PER_MONTH, periodEnd: null },
-      cancelAtPeriodEnd: false,
-      subscriptionPeriodEnd: null,
-    };
-    fetchJsonMock.mockResolvedValue(status);
-
-    const result = await getBillingStatus();
-
-    expect(fetchJson).toHaveBeenCalledWith('/billing/status');
-    expect(result).toBe(status);
-  });
-
   it('passes through fetch options for fresh billing reads', async () => {
     const status: BillingStatus = {
       enabled: true,

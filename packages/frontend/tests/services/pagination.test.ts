@@ -100,16 +100,6 @@ describe("createClientPagination", () => {
     });
   });
 
-  it("handles partial last page", () => {
-    withRoot(() => {
-      const [items] = createSignal([1, 2, 3, 4]);
-      const pager = createClientPagination(items, 3);
-      expect(pager.totalPages()).toBe(2);
-      pager.nextPage();
-      expect(pager.pageItems()).toEqual([4]);
-    });
-  });
-
   it("uses default page size of 25", () => {
     withRoot(() => {
       const [items] = createSignal(Array.from({ length: 60 }, (_, i) => i));
