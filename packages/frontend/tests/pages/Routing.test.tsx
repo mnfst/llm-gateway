@@ -655,9 +655,19 @@ vi.mock('../../src/components/ResponseModeModal.js', () => ({
         </button>
         <button
           data-testid="response-mode-modal-replace"
-          onClick={() => (props.onReplace as (tierId: string) => void)('simple')}
+          onClick={() =>
+            (props.onReplace as (tierId: string, position: 'primary') => void)('simple', 'primary')
+          }
         >
           replace
+        </button>
+        <button
+          data-testid="response-mode-modal-replace-fallback"
+          onClick={() =>
+            (props.onReplace as (tierId: string, position: number) => void)('simple', 1)
+          }
+        >
+          replace fallback
         </button>
       </div>
     );
@@ -700,7 +710,8 @@ const mockActionHandleResetAll = vi.fn();
 const mockActionHandleReset = vi.fn();
 const mockActionHandleAddFallback = vi.fn();
 const mockActionHandleFallbackUpdate = vi.fn();
-vi.mock('../../src/pages/RoutingActions.js', () => ({
+vi.mock('../../src/pages/RoutingActions.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/pages/RoutingActions.js')>()),
   createRoutingActions: () => ({
     changingTier: () => null,
     resettingAll: () => false,
@@ -1327,7 +1338,7 @@ describe('Routing page', () => {
     });
   });
 
-  it('omits the routes payload when the spec fallback caller has no authType', async () => {
+  it('uses an API key route when the spec fallback caller has no authType', async () => {
     mockGetSpecificityAssignments.mockResolvedValue([
       {
         id: 's1',
@@ -1351,7 +1362,7 @@ describe('Routing page', () => {
         'demo',
         'coding',
         ['spec-fb'],
-        undefined,
+        [{ provider: 'openai', authType: 'api_key', model: 'spec-fb' }],
       );
     });
   });
@@ -1381,6 +1392,43 @@ describe('Routing page', () => {
         'coding',
         ['spec-fb'],
         [{ provider: 'openai', authType: 'api_key', model: 'spec-fb' }],
+      );
+    });
+  });
+
+  it('keeps the picked key and accepts a model already used on another key on a specificity tier', async () => {
+    const work = { provider: 'openai', authType: 'api_key', model: 'spec-fb', keyLabel: 'Work' };
+    mockGetSpecificityAssignments.mockResolvedValue([
+      {
+        id: 's1',
+        agent_id: 'a',
+        category: 'coding',
+        is_active: true,
+        override_route: null,
+        auto_assigned_route: null,
+        fallback_routes: [work],
+        updated_at: '2025-01-01',
+      },
+    ]);
+    mockSetSpecificityFallbacks.mockResolvedValue(undefined);
+    render(() => <Routing />);
+    await waitFor(() => expect(screen.getByTestId('modals')).toBeDefined());
+    await waitFor(() =>
+      expect((lastModalsProps!.getTier as (id: string) => unknown)('coding')).toBeDefined(),
+    );
+    (lastModalsProps!.onAddFallback as (...args: unknown[]) => void)(
+      'coding',
+      'spec-fb',
+      'openai',
+      'api_key',
+      'Personal',
+    );
+    await waitFor(() => {
+      expect(mockSetSpecificityFallbacks).toHaveBeenCalledWith(
+        'demo',
+        'coding',
+        ['spec-fb', 'spec-fb'],
+        [work, { ...work, keyLabel: 'Personal' }],
       );
     });
   });
@@ -1582,6 +1630,7 @@ describe('Routing page', () => {
         'fb-new',
         'openai',
         'api_key',
+        undefined,
         undefined,
       );
     });
@@ -1897,6 +1946,33 @@ describe('Routing page', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('response-mode-modal')).toBeNull();
     });
+    expect((lastModalsProps!.dropdownTier as () => unknown)()).toBe('simple');
+    expect((lastModalsProps!.streamOnly as () => unknown)()).toBe(true);
+  });
+
+  it('replaces the fallback that blocks Stream mode and leaves the primary alone', async () => {
+    const { container } = render(() => <Routing />);
+    await waitFor(() => {
+      expect(container.querySelector('.response-mode-btn')).not.toBeNull();
+    });
+    fireEvent.click(container.querySelector('.response-mode-btn') as HTMLButtonElement);
+    fireEvent.click(await screen.findByTestId('response-mode-modal-replace-fallback'));
+    expect((lastModalsProps!.dropdownTier as () => unknown)()).toBeNull();
+    expect((lastModalsProps!.fallbackPickerTier as () => unknown)()).toBe('simple');
+    expect((lastModalsProps!.streamOnly as () => unknown)()).toBe(true);
+
+    fireEvent.click(screen.getByTestId('modal-trigger-add-fallback'));
+    await waitFor(() => {
+      expect(mockActionHandleAddFallback).toHaveBeenCalledWith(
+        'simple',
+        'fb-new',
+        'openai',
+        'api_key',
+        undefined,
+        1,
+      );
+    });
+    expect(mockActionHandleOverride).not.toHaveBeenCalled();
   });
 
   it('opens the help modal and closes it via Got it button (lines 665-705)', async () => {

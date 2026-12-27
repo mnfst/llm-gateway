@@ -21,7 +21,7 @@ import RoutingHeaderTiersSection from './RoutingHeaderTiersSection.js';
 import RoutingTierCard from './RoutingTierCard.js';
 import HeaderTierCard from '../components/HeaderTierCard.js';
 import { RoutingLoadingSkeleton, ActiveProviderIcons, RoutingFooter } from './RoutingPanels.js';
-import { createRoutingActions } from './RoutingActions.js';
+import { createRoutingActions, withFallbackRoute } from './RoutingActions.js';
 import {
   listHeaderTiers,
   overrideHeaderTier,
@@ -310,6 +310,18 @@ const Routing: Component = () => {
   const [instructionModal, setInstructionModal] = createSignal<'enable' | 'disable' | null>(null);
   const [instructionProvider, setInstructionProvider] = createSignal<string | null>(null);
   const [fallbackPickerTier, setFallbackPickerTier] = createSignal<string | null>(null);
+  // Set when a picker was opened to change a model that blocks Stream mode.
+  const [pickingForStream, setPickingForStream] = createSignal(false);
+  const [replacedFallback, setReplacedFallback] = createSignal<number | undefined>();
+  const openPrimaryPicker = (tierId: string, forStream = false) => {
+    setPickingForStream(forStream);
+    setDropdownTier(tierId);
+  };
+  const openFallbackPicker = (tierId: string, replaceIndex?: number) => {
+    setPickingForStream(replaceIndex !== undefined);
+    setReplacedFallback(replaceIndex);
+    setFallbackPickerTier(tierId);
+  };
   const [refreshingModels, setRefreshingModels] = createSignal(false);
   const [pricingHealth] = createResource(getPricingHealth);
   const [pricingWarningShown, setPricingWarningShown] = createSignal(false);
@@ -368,18 +380,15 @@ const Routing: Component = () => {
     setFallbackPickerTier(null);
     if (isSpecificityTier(tierId)) {
       const sa = specificityAssignments()?.find((a) => a.category === tierId);
-      const currentRoutes = sa?.fallback_routes ?? [];
-      const current = currentRoutes.map((r) => r.model);
-      if (current.includes(modelName)) return;
-      const updated = [...current, modelName];
-      // Pass explicit (provider, authType, model) routes so the backend can
-      // disambiguate when the same model id is offered by multiple connected
-      // providers (e.g. OpenAI subscription + OpenAI API key both expose
-      // gpt-4o). Without this the backend silently stores nothing.
-      const updatedRoutes =
-        authType !== undefined
-          ? [...currentRoutes, { provider: providerId, authType, model: modelName }]
-          : undefined;
+      const updatedRoutes = withFallbackRoute(
+        sa?.fallback_routes ?? [],
+        modelName,
+        providerId,
+        authType,
+        providerKeyLabel,
+      );
+      if (!updatedRoutes) return;
+      const updated = updatedRoutes.map((r) => r.model);
       try {
         const { setSpecificityFallbacks } = await import('../services/api.js');
         await setSpecificityFallbacks(agentName(), tierId, updated, updatedRoutes);
@@ -390,7 +399,14 @@ const Routing: Component = () => {
       }
       return;
     }
-    return actions.handleAddFallback(tierId, modelName, providerId, authType, providerKeyLabel);
+    return actions.handleAddFallback(
+      tierId,
+      modelName,
+      providerId,
+      authType,
+      providerKeyLabel,
+      replacedFallback(),
+    );
   };
 
   // Memos, not plain functions: the model picker reads the connected providers
@@ -602,12 +618,12 @@ const Routing: Component = () => {
                     resettingAll={actions.resettingAll}
                     addingFallback={actions.addingFallback}
                     agentName={agentName}
-                    onDropdownOpen={(tierId) => setDropdownTier(tierId)}
+                    onDropdownOpen={(tierId) => openPrimaryPicker(tierId)}
                     onOverride={handleOverride}
                     onPinKey={actions.handlePinKey}
                     onReset={actions.handleReset}
                     onFallbackUpdate={actions.handleFallbackUpdate}
-                    onAddFallback={(tierId) => setFallbackPickerTier(tierId)}
+                    onAddFallback={(tierId) => openFallbackPicker(tierId)}
                     getFallbacksFor={actions.getFallbacksFor}
                     connectedProviders={enabledConnectedProviders}
                     getModelParams={getModelParamsFor}
@@ -729,12 +745,12 @@ const Routing: Component = () => {
                     resettingTier={actions.resettingTier}
                     resettingAll={actions.resettingAll}
                     addingFallback={actions.addingFallback}
-                    onDropdownOpen={(tierId) => setDropdownTier(tierId)}
+                    onDropdownOpen={(tierId) => openPrimaryPicker(tierId)}
                     onOverride={handleOverride}
                     onPinKey={actions.handlePinKey}
                     onReset={actions.handleReset}
                     onFallbackUpdate={actions.handleFallbackUpdate}
-                    onAddFallback={(tierId) => setFallbackPickerTier(tierId)}
+                    onAddFallback={(tierId) => openFallbackPicker(tierId)}
                     getFallbacksFor={actions.getFallbacksFor}
                     getTier={actions.getTier}
                     complexityEnabled={complexityEnabled}
@@ -783,7 +799,7 @@ const Routing: Component = () => {
                         ),
                       );
                     }}
-                    onAddFallback={(category) => setFallbackPickerTier(category)}
+                    onAddFallback={(category) => openFallbackPicker(category)}
                     responseMode={specificityResponseMode}
                     changingResponseMode={changingSpecificityResponseMode}
                     onResponseModeChange={handleSpecificityResponseModeChange}
@@ -873,9 +889,10 @@ const Routing: Component = () => {
           tiers={tiers() ?? []}
           models={models() ?? []}
           onClose={() => setResponseModeModalOpen(false)}
-          onReplace={(tierId) => {
+          onReplace={(tierId, position) => {
             setResponseModeModalOpen(false);
-            setDropdownTier(tierId);
+            if (position === 'primary') openPrimaryPicker(tierId, true);
+            else openFallbackPicker(tierId, position);
           }}
         />
       </Show>
@@ -891,6 +908,7 @@ const Routing: Component = () => {
           void handleSpecificityOverride(category, model, provider, authType);
         }}
         fallbackPickerTier={fallbackPickerTier}
+        streamOnly={pickingForStream}
         onFallbackPickerClose={() => setFallbackPickerTier(null)}
         showProviderModal={showProviderModal}
         onProviderModalClose={closeProviderModal}

@@ -283,6 +283,14 @@ describe('RoutingModals', () => {
     expect(pickerCalls[0].requiredCapability).toBe('stream');
   });
 
+  it('requires stream-capable models on a buffered tier when streamOnly is set', async () => {
+    render(() => (
+      <RoutingModals {...makeProps({ dropdownTier: () => 'simple', streamOnly: () => true })} />
+    ));
+    await waitForPicker();
+    expect(pickerCalls[0].requiredCapability).toBe('stream');
+  });
+
   it('requires stream-capable models for stream-mode specificity pickers', async () => {
     render(() => (
       <RoutingModals
