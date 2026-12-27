@@ -219,6 +219,16 @@ describe('MinimaxOauthService', () => {
       expect(providerService.upsertProvider).toHaveBeenCalled();
     });
 
+    it.each([
+      ['access', { t: '', r: 'refresh' }],
+      ['refresh', { t: 'access', r: '' }],
+    ])('returns null when the stored %s token is empty', async (_name, tokens) => {
+      const raw = JSON.stringify({ ...tokens, e: REJECTED_TOKEN_EXPIRY });
+
+      expect(await service.unwrapToken(raw, 'agent-1', 'user-1')).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('refreshes a token MiniMax rejected before its stored expiry', async () => {
       const stored = { t: 'old-access', r: 'old-refresh', e: now + 3_600_000 };
       (providerService.getFreshSubscriptionCredential as jest.Mock).mockResolvedValue(
