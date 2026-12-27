@@ -131,7 +131,9 @@ export default defineConfig(({ command }) => ({
     },
   },
   test: {
-    environment: 'jsdom',
+    // About 45% less CPU than jsdom, which each test file loads again. The files
+    // happy-dom cannot run ask for jsdom in their first line.
+    environment: 'happy-dom',
     // About a quarter less CPU than the default `forks` pool. `vmThreads` costs
     // even less, but breaks the tests that stub `window`.
     pool: 'threads',

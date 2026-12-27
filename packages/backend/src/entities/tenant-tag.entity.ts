@@ -1,4 +1,5 @@
 import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
+import type { Relation } from 'typeorm';
 import { Tenant } from './tenant.entity';
 import { timestampDefault, timestampType } from '../common/utils/postgres-sql';
 
@@ -26,5 +27,5 @@ export class TenantTag {
 
   @ManyToOne(() => Tenant, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'tenant_id' })
-  tenant?: Tenant;
+  tenant?: Relation<Tenant>;
 }

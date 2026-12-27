@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.e2e.json",
+  "compilerOptions": {
+    "baseUrl": null,
+    "types": ["jest", "node"],
+    "declaration": false,
+    "declarationMap": false,
+    "incremental": false,
+    "tsBuildInfoFile": null
+  }
+}

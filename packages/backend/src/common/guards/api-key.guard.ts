@@ -14,12 +14,20 @@ import { timingSafeEqual } from 'crypto';
 import { ApiKey } from '../../entities/api-key.entity';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { RequestWithTenantContext } from '../decorators/tenant-context.decorator';
-import { verifyKey, keyPrefix as computePrefix } from '../utils/hash.util';
+import { verifyKey, keyPrefix as computePrefix, tokenCacheKey } from '../utils/hash.util';
 import { toLocalSqlTimestamp } from '../utils/postgres-sql';
+import { TtlCache } from '../utils/ttl-cache';
 
 @Injectable()
 export class ApiKeyGuard implements CanActivate {
   private readonly logger = new Logger(ApiKeyGuard.name);
+  // Which row a key was verified against. scrypt blocks the event loop for tens
+  // of milliseconds, so a key goes through it once, not on every request. The
+  // row itself is still read each time: revocation and expiry apply at once.
+  private readonly verified = new TtlCache<string, { id: string; keyHash: string }>({
+    maxSize: 1_000,
+    ttlMs: 5 * 60 * 1000,
+  });
 
   constructor(
     private readonly reflector: Reflector,
@@ -50,7 +58,7 @@ export class ApiKeyGuard implements CanActivate {
     // Try DB-based API key lookup first (multi-tenant)
     const prefix = computePrefix(apiKey);
     const candidates = await this.apiKeyRepo.find({ where: { key_prefix: prefix } });
-    const found = candidates.find((c) => verifyKey(apiKey, c.key_hash));
+    const found = this.findMatch(apiKey, candidates);
 
     if (found) {
       const now = Date.now();
@@ -127,6 +135,19 @@ export class ApiKeyGuard implements CanActivate {
 
     this.logger.warn(`Rejected invalid API key from ${request.ip}`);
     throw new UnauthorizedException('Invalid API key');
+  }
+
+  private findMatch(apiKey: string, candidates: ApiKey[]): ApiKey | undefined {
+    if (candidates.length === 0) return undefined;
+    const cacheKey = tokenCacheKey(apiKey);
+    const known = this.verified.get(cacheKey);
+    const cached =
+      known && candidates.find((c) => c.id === known.id && c.key_hash === known.keyHash);
+    if (cached) return cached;
+
+    const match = candidates.find((c) => verifyKey(apiKey, c.key_hash));
+    if (match) this.verified.set(cacheKey, { id: match.id, keyHash: match.key_hash });
+    return match;
   }
 
   private safeCompare(a: string, b: string): boolean {

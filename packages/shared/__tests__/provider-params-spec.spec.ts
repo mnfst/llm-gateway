@@ -222,6 +222,48 @@ describe('provider-params-spec', () => {
     });
   });
 
+  describe('catalog lookup', () => {
+    const entry = (over: Partial<ProviderParamSpecCatalog[number]>) =>
+      ({
+        provider: 'openai',
+        authType: 'api_key',
+        model: 'm',
+        capabilities: ['text'],
+        params: [],
+        ...over,
+      }) as ProviderParamSpecCatalog[number];
+    const capabilities = (list: ProviderParamSpecCatalog, model: string, provider = 'openai') =>
+      getProviderModelCapabilities(list, provider, 'api_key', model);
+
+    it('prefers a slug over the wire id of an earlier entry', () => {
+      const list = [
+        entry({ model: 'a', wireId: 'b', capabilities: ['image'] }),
+        entry({ model: 'b', capabilities: ['tools'] }),
+      ];
+      expect(capabilities(list, 'b')).toEqual(['tools']);
+    });
+
+    it('keeps the first of two entries with the same slug or wire id', () => {
+      const list = [
+        entry({ wireId: 'w', capabilities: ['image'] }),
+        entry({ wireId: 'w', capabilities: ['tools'] }),
+      ];
+      expect(capabilities(list, 'm')).toEqual(['image']);
+      expect(capabilities(list, 'w')).toEqual(['image']);
+    });
+
+    it('matches provider aliases on both sides', () => {
+      const list = [entry({ provider: 'google', capabilities: ['audio'] })];
+      expect(capabilities(list, 'm', 'gemini')).toEqual(['audio']);
+    });
+
+    it('reads a refreshed catalog, not the index of the previous one', () => {
+      expect(capabilities([entry({ capabilities: ['image'] })], 'm')).toEqual(['image']);
+      expect(capabilities([entry({ capabilities: ['tools'] })], 'm')).toEqual(['tools']);
+      expect(capabilities([], 'm')).toBeNull();
+    });
+  });
+
   describe('getProviderModelCapabilities', () => {
     it('returns the matched model capabilities case-insensitively', () => {
       expect(

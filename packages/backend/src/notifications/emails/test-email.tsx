@@ -11,7 +11,7 @@ import {
   Hr,
   Img,
   Link,
-} from '@react-email/components';
+} from '../../common/utils/react-email';
 
 interface TestEmailProps {
   logoUrl?: string;

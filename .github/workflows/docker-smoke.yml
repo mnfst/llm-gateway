@@ -20,6 +20,11 @@ on:
       - "packages/backend/**"
       - "packages/frontend/**"
       - "packages/shared/**"
+      # Tests are not part of the image (see .dockerignore).
+      - "!packages/backend/test/**"
+      - "!packages/backend/src/**/*.spec.ts"
+      - "!packages/frontend/tests/**"
+      - "!packages/shared/__tests__/**"
       - "package.json"
       - "package-lock.json"
       - "turbo.json"
@@ -55,6 +60,9 @@ jobs:
           persist-credentials: false
 
       - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
+        with:
+          # The runner is thrown away after the job, so is the builder.
+          cleanup: false
 
       - name: Build the PR image as manifestdotbuild/manifest:pr-candidate
         uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
@@ -65,11 +73,9 @@ jobs:
           tags: manifestdotbuild/manifest:pr-candidate
           platforms: linux/amd64
           outputs: type=docker,dest=${{ runner.temp }}/image.tar
-          # `amd64` is what the last release saved on main.
-          cache-from: |
-            type=gha,scope=smoke-amd64
-            type=gha,scope=amd64
-          cache-to: type=gha,mode=max,scope=smoke-amd64
+          # Reads the layers the last release saved on main, and saves none: that
+          # took longer than it saved, and filled the 10 GB Actions cache.
+          cache-from: type=gha,scope=amd64
 
       - name: Share the image with the smoke jobs
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -364,8 +370,9 @@ jobs:
       - name: Tear down
         if: always()
         working-directory: docker
+        # `-t 1`: nothing is left to drain, and the app waits 10 s for it.
         run: |
-          docker compose down -v
+          docker compose down -v -t 1
           if [[ -f /tmp/mock-openai-provider.pid ]]; then
             kill "$(cat /tmp/mock-openai-provider.pid)" || true
           fi
@@ -518,7 +525,7 @@ jobs:
       - name: Tear down
         if: always()
         working-directory: docker
-        run: docker compose down -v
+        run: docker compose down -v -t 1
 
   install-script:
     name: install.sh end-to-end
@@ -675,5 +682,5 @@ jobs:
         run: |
           install_dir="$RUNNER_TEMP/install-smoke"
           if [ -d "$install_dir" ]; then
-            (cd "$install_dir" && docker compose down -v) || true
+            (cd "$install_dir" && docker compose down -v -t 1) || true
           fi
