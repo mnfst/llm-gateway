@@ -16,7 +16,7 @@ export interface MessageTableProps {
   rowIdPrefix?: string;
   showHeaderTooltips?: boolean;
   expandable?: boolean;
-  /** When set, clicking a row calls this (drawer mode). */
+  /** With `expandable`, clicking a row calls this (drawer mode). Without it rows are plain. */
   onRowSelect?: (id: string) => void;
   /** The currently selected row ID (for focus highlight in drawer mode). */
   selectedRowId?: string | null;
@@ -48,24 +48,20 @@ function ExpandableRow(props: {
     },
   };
 
-  const useDrawer = () => !!props.tableProps.onRowSelect;
-
   const handleRowClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement;
     if (target.closest('button, a, [role="button"]')) return;
-    if (useDrawer()) {
-      props.tableProps.onRowSelect!(props.item.id);
-    }
+    props.tableProps.onRowSelect!(props.item.id);
   };
 
   return (
     <tr
       id={props.rowId}
-      class={`msg-row--clickable${useDrawer() && props.tableProps.selectedRowId === props.item.id ? ' msg-row--selected' : ''}`}
+      class={`msg-row--clickable${props.tableProps.selectedRowId === props.item.id ? ' msg-row--selected' : ''}`}
       onClick={handleRowClick}
-      tabindex={useDrawer() ? 0 : undefined}
+      tabindex={0}
       onKeyDown={(e) => {
-        if (!useDrawer() || e.target !== e.currentTarget) return;
+        if (e.target !== e.currentTarget) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           props.tableProps.onRowSelect!(props.item.id);
@@ -124,7 +120,7 @@ export default function MessageTable(props: MessageTableProps): JSX.Element {
       <tbody>
         <For each={props.items}>
           {(item) =>
-            props.expandable ? (
+            props.expandable && props.onRowSelect ? (
               <ExpandableRow
                 item={item}
                 columns={props.columns}
