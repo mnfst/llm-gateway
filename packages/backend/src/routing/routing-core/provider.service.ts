@@ -192,6 +192,7 @@ export class ProviderService {
     manager?: EntityManager,
   ): Promise<void> {
     for (const provider of await this.getProviders(tenantId)) {
+      if (!provider.is_active) continue;
       await this.enableProviderForAgent(agentId, provider.id, manager);
     }
     this.routingCache.invalidateAgent(agentId);
@@ -263,6 +264,8 @@ export class ProviderService {
     manager?: EntityManager,
   ): Promise<void> {
     if (!wasInactive) return;
+    // Access rows written while it was disconnected must not come back with it.
+    await this.deleteProviderAccess([userProviderId], manager);
     await this.grantNewConnection(agentId, tenantId, userProviderId, access, manager);
   }
 

@@ -1638,6 +1638,24 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
       expect(routingCache.invalidateTenant).toHaveBeenCalledWith('tenant-1');
     });
 
+    it('does not enable a disconnected provider', async () => {
+      const enabled: Array<{ agent: string; provider: string }> = [];
+      const { svc, providerRepo } = build(['agent-x'], enabled);
+      providerRepo.find.mockResolvedValue([
+        { id: 'p1', provider: 'openai', auth_type: 'api_key', is_active: false } as TenantProvider,
+        {
+          id: 'p2',
+          provider: 'anthropic',
+          auth_type: 'api_key',
+          is_active: true,
+        } as TenantProvider,
+      ]);
+
+      await svc.enableAllProvidersForAgent('new-agent', 'tenant-1');
+
+      expect(enabled).toEqual([{ agent: 'new-agent', provider: 'p2' }]);
+    });
+
     it('is a no-op when the user has no usable providers', async () => {
       const enabled: Array<{ agent: string; provider: string }> = [];
       const { svc, providerRepo, routingCache } = build(['agent-x'], enabled);
