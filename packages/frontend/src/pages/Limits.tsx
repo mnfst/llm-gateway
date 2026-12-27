@@ -1,4 +1,11 @@
-import { createSignal, createResource, Show, onCleanup, type Component } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  createResource,
+  Show,
+  onCleanup,
+  type Component,
+} from 'solid-js';
 import { useParams } from '@solidjs/router';
 import { Title, Meta } from '@solidjs/meta';
 import { authClient } from '../services/auth-client.js';
@@ -93,7 +100,15 @@ const Limits: Component = () => {
   };
 
   const closeMenu = () => setOpenMenuId(null);
-  const handleDocClick = () => closeMenu();
+  // The button of a rule opens and closes its own menu.
+  const handleClickOutside = (e: MouseEvent) => {
+    if (!(e.target as Element).closest('.rule-menu__btn')) closeMenu();
+  };
+  createEffect(() => {
+    if (openMenuId() === null) return;
+    document.addEventListener('click', handleClickOutside);
+    onCleanup(() => document.removeEventListener('click', handleClickOutside));
+  });
 
   const toggleMenu = (ruleId: string, e: MouseEvent) => {
     e.stopPropagation();
@@ -104,11 +119,8 @@ const Limits: Component = () => {
       const rect = btn.getBoundingClientRect();
       setMenuPos({ top: rect.bottom + 4, left: rect.right });
       setOpenMenuId(ruleId);
-      setTimeout(() => document.addEventListener('click', handleDocClick, { once: true }), 0);
     }
   };
-
-  onCleanup(() => document.removeEventListener('click', handleDocClick));
 
   const handleEdit = (rule: NotificationRule) => {
     closeMenu();

@@ -1,4 +1,11 @@
-import { createResource, createSignal, onCleanup, Show, type Component } from 'solid-js';
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  onCleanup,
+  Show,
+  type Component,
+} from 'solid-js';
 import { formatTag } from 'manifest-shared';
 import LimitRuleModal, { type LimitRuleData } from './LimitRuleModal.js';
 import LimitRuleTable from './LimitRuleTable.js';
@@ -56,8 +63,15 @@ const TagLimitsSection: Component<Props> = (props) => {
   const [deleting, setDeleting] = createSignal(false);
 
   const closeMenu = () => setOpenMenuId(null);
-  const handleDocClick = () => closeMenu();
-  onCleanup(() => document.removeEventListener('click', handleDocClick));
+  // The button of a rule opens and closes its own menu.
+  const handleClickOutside = (e: MouseEvent) => {
+    if (!(e.target as Element).closest('.rule-menu__btn')) closeMenu();
+  };
+  createEffect(() => {
+    if (openMenuId() === null) return;
+    document.addEventListener('click', handleClickOutside);
+    onCleanup(() => document.removeEventListener('click', handleClickOutside));
+  });
 
   const toggleMenu = (ruleId: string, e: MouseEvent) => {
     e.stopPropagation();
@@ -68,7 +82,6 @@ const TagLimitsSection: Component<Props> = (props) => {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setMenuPos({ top: rect.bottom + 4, left: rect.right });
     setOpenMenuId(ruleId);
-    setTimeout(() => document.addEventListener('click', handleDocClick, { once: true }), 0);
   };
 
   const handleSave = async (data: LimitRuleData) => {
