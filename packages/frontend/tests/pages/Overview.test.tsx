@@ -1486,9 +1486,9 @@ describe('Overview', () => {
     mockPerProvider.mockRejectedValue(new Error('down'));
     render(() => <Overview />);
     const tab = (name: string) => screen.findByRole('button', { name: new RegExp(`^${name}`) });
-    fireEvent.click(await tab('Requests'));
-    expect(screen.queryByText('Could not load this chart')).toBeNull();
     fireEvent.click(await tab('Token usage'));
     expect(await screen.findByText('Could not load this chart')).toBeDefined();
+    fireEvent.click(await tab('Requests'));
+    expect(screen.queryByText('Could not load this chart')).toBeNull();
   });
 });
