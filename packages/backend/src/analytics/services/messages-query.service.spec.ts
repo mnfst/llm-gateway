@@ -702,6 +702,25 @@ describe('MessagesQueryService', () => {
     expect(mockGetRawOne).toHaveBeenCalledTimes(1);
   });
 
+  it('count_only answers the total without reading a page', async () => {
+    mockGetRawOne.mockResolvedValueOnce({ total: 42 });
+
+    const result = await service.getMessages({
+      range: '24h',
+      tenantId: 'test-user',
+      limit: 20,
+      count_only: true,
+    });
+
+    expect(result).toMatchObject({
+      items: [],
+      next_cursor: null,
+      total_count: 42,
+      total_count_exact: true,
+    });
+    expect(mockGetRawMany).not.toHaveBeenCalled();
+  });
+
   it('first page always runs a fresh count even when one is cached', async () => {
     // First call — populates the count cache.
     mockGetRawOne.mockResolvedValueOnce({ total: 42 });
