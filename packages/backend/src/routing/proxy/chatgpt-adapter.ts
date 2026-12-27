@@ -299,6 +299,7 @@ export function fromResponsesResponse(
 ): Record<string, unknown> {
   const output = (data.output ?? []) as Record<string, unknown>[];
   let text = '';
+  let refusal = '';
   const reasoningParts: string[] = [];
   const toolCalls: { id: string; type: string; function: { name: string; arguments: string } }[] =
     [];
@@ -311,10 +312,12 @@ export function fromResponsesResponse(
     }
 
     if (item.type === 'message') {
-      const content = item.content as { type?: string; text?: string }[] | undefined;
+      const content = item.content as
+        { type?: string; text?: string; refusal?: string }[] | undefined;
       if (!content) continue;
       for (const part of content) {
         if (part.type === 'output_text' && part.text) text += part.text;
+        else if (part.type === 'refusal' && part.refusal) refusal += part.refusal;
       }
       continue;
     }
@@ -338,6 +341,7 @@ export function fromResponsesResponse(
     role: 'assistant',
     content: text || null,
   };
+  if (refusal) message.refusal = refusal;
   const reasoningContent = reasoningParts.join('\n\n');
   if (reasoningContent) message.reasoning_content = reasoningContent;
 
@@ -439,6 +443,13 @@ export function transformResponsesStreamChunk(
     if (!data) return null;
     const delta = typeof data.delta === 'string' ? data.delta : '';
     return formatSSE({ delta: { content: delta }, finish_reason: null }, model);
+  }
+
+  if (eventType === 'response.refusal.delta') {
+    const data = safeParse(dataStr);
+    if (!data) return null;
+    const delta = typeof data.delta === 'string' ? data.delta : '';
+    return formatSSE({ delta: { refusal: delta }, finish_reason: null }, model);
   }
 
   if (isReasoningDeltaEvent(eventType)) {
@@ -626,8 +637,24 @@ function handleStreamErrorEvent(dataStr: string): string {
  * This function consumes the SSE text and builds a non-streaming
  * OpenAI Chat Completion response from the collected events.
  */
+function refusalFromOutput(output: Record<string, unknown>[]): string {
+  let refusal = '';
+  for (const item of output) {
+    if (item.type !== 'message') continue;
+    const content = item.content as { type?: string; refusal?: string }[] | undefined;
+    if (!content) continue;
+    for (const part of content) {
+      if (part.type === 'refusal' && typeof part.refusal === 'string') {
+        refusal += part.refusal;
+      }
+    }
+  }
+  return refusal;
+}
+
 export function collectChatGptSseResponse(sseText: string, model: string): Record<string, unknown> {
   let text = '';
+  let refusal = '';
   // Map output_index → tool call to handle mixed output items correctly.
   // The output_index from the API refers to position in the full output array
   // (which can include non-function items like messages), so we cannot use a
@@ -659,6 +686,8 @@ export function collectChatGptSseResponse(sseText: string, model: string): Recor
       throw buildResponsesSseError(data);
     } else if (eventType === 'response.output_text.delta') {
       text += typeof data.delta === 'string' ? data.delta : '';
+    } else if (eventType === 'response.refusal.delta') {
+      refusal += typeof data.delta === 'string' ? data.delta : '';
     } else if (isReasoningDeltaEvent(eventType)) {
       reasoningContent += reasoningDeltaText(data);
     } else if (eventType === 'response.output_item.added') {
@@ -690,19 +719,23 @@ export function collectChatGptSseResponse(sseText: string, model: string): Recor
       hasFunctionCalls = output.some((item) => item.type === 'function_call');
       if (hasResponseOutput(response)) {
         reasoningContent = reasoningContentFromOutput(output);
+        if (!refusal) refusal = refusalFromOutput(output);
       }
     } else if (eventType === 'response.incomplete') {
       const response = isObjectRecord(data.response) ? data.response : undefined;
       usage = extractResponseUsage(response) ?? usage;
       finishReasonOverride = incompleteFinishReason(response);
       if (hasResponseOutput(response)) {
-        reasoningContent = reasoningContentFromOutput(responseOutputItems(response));
+        const output = responseOutputItems(response);
+        reasoningContent = reasoningContentFromOutput(output);
+        if (!refusal) refusal = refusalFromOutput(output);
       }
     }
   }
 
   const toolCalls = [...toolCallMap.values()];
   const message: Record<string, unknown> = { role: 'assistant', content: text || null };
+  if (refusal) message.refusal = refusal;
   if (reasoningContent) message.reasoning_content = reasoningContent;
   if (toolCalls.length > 0) message.tool_calls = toolCalls;
 
