@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint src/"
+    "lint": "eslint src/",
+    "typecheck": "node ../../node_modules/typescript7/bin/tsc --noEmit --singleThreaded --incremental false --tsBuildInfoFile null"
   },
   "dependencies": {
     "@better-auth/stripe": "1.7.30",

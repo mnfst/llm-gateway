@@ -317,13 +317,13 @@ cd packages/backend && npx jest --findRelatedTests src/routing/x.ts --coverage -
 cd packages/frontend && npx vitest related src/path/Changed.tsx --run
 # Backend e2e: only the specs of the area you changed (each file boots the whole backend)
 cd packages/backend && npx jest --config ./test/jest-e2e.json test/tags
-# Type check (e2e Jest transpiles without type-checking): sources + unit + e2e specs
-cd packages/backend && npx tsc -p tsconfig.e2e.json
-# Type check the frontend sources
-cd packages/frontend && npx tsc --noEmit
+# Type check backend and frontend (e2e Jest transpiles without type-checking): sources + unit + e2e specs
+npm run typecheck
+# Or one of them
+npm run typecheck --workspace=packages/backend
 ```
 
-Both type checks are incremental: the first run in a checkout is a full one, the next ones only re-check what changed. The state lives in each package's `.cache/tsc/`.
+`npm run typecheck` uses the native TypeScript 7 compiler (`typescript7` in the root manifest), which checks everything from scratch for less CPU than an incremental `tsc` run. CI and the builds stay on TypeScript 5 and have the last word: if the two disagree, run `npx tsc -p tsconfig.e2e.json` in `packages/backend` or `npx tsc --noEmit` in `packages/frontend`.
 
 Run a full suite locally only when you changed the test infrastructure itself (Jest config, `test/helpers.ts`, a shared fixture) or when CI fails in a way you cannot reproduce with a targeted run.
 

@@ -25,7 +25,8 @@
     "billing:migrate-stripe-account": "ts-node -T src/billing/stripe-account-migration.cli.ts",
     "billing:migrate-stripe-account:prod": "node dist/billing/stripe-account-migration.cli.js",
     "billing:transfer-subscriptions": "ts-node -T src/billing/subscription-transfer.cli.ts",
-    "billing:transfer-subscriptions:prod": "node dist/billing/subscription-transfer.cli.js"
+    "billing:transfer-subscriptions:prod": "node dist/billing/subscription-transfer.cli.js",
+    "typecheck": "node ../../node_modules/typescript7/bin/tsc -p tsconfig.typecheck.json --singleThreaded"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
