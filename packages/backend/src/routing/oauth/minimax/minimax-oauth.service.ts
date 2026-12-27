@@ -297,7 +297,8 @@ export class MinimaxOauthService {
     } catch {
       return null;
     }
-    if (!blob.t || !blob.r || !blob.e) return null;
+    // An expiry of 0 is a token MiniMax rejected (REJECTED_TOKEN_EXPIRY): refresh it.
+    if (!blob.t || !blob.r) return null;
     if (Date.now() < blob.e - 60_000) return blob;
     try {
       return await coordinateOAuthRefresh<OAuthTokenBlob>({

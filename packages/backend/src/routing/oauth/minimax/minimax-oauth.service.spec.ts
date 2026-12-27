@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { MinimaxOauthService } from './minimax-oauth.service';
 import { ProviderService } from '../../routing-core/provider.service';
+import { REJECTED_TOKEN_EXPIRY } from '../core';
 import { mockSubscriptionCredentialLock } from '../__tests__/mock-subscription-lock';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -215,6 +216,30 @@ describe('MinimaxOauthService', () => {
           u: 'https://api.minimax.io/anthropic/v1',
         }),
       );
+      expect(providerService.upsertProvider).toHaveBeenCalled();
+    });
+
+    it('refreshes a token MiniMax rejected before its stored expiry', async () => {
+      const stored = { t: 'old-access', r: 'old-refresh', e: now + 3_600_000 };
+      (providerService.getFreshSubscriptionCredential as jest.Mock).mockResolvedValue(
+        JSON.stringify(stored),
+      );
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          access_token: 'new-access',
+          refresh_token: 'new-refresh',
+          expired_in: 7200,
+        }),
+      });
+
+      const result = await service.unwrapToken(
+        JSON.stringify({ ...stored, e: REJECTED_TOKEN_EXPIRY }),
+        'agent-1',
+        'user-1',
+      );
+
+      expect(result?.t).toBe('new-access');
       expect(providerService.upsertProvider).toHaveBeenCalled();
     });
 
