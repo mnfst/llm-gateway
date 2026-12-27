@@ -54,6 +54,7 @@ describe('analytics API client', () => {
     url = fetchMock.mock.calls[0][0] as string;
     expect(url).toContain('/api/v1/overview/details');
     expect(url).toContain('range=365d');
+    expect(url).toContain('fast=true');
     expect(url).toContain('agent_name=demo');
   });
 
