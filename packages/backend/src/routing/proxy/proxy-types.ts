@@ -104,6 +104,8 @@ export interface ForwardOptions {
   apiMode?: ProxyApiMode;
   /** Legacy caller session identifier. Provider cache affinity must use providerCacheKey. */
   sessionKey?: string;
+  /** Fixed-length tenant/agent/session key for internal per-conversation state. */
+  sessionCacheKey?: string;
   /** Opaque, tenant/agent/session-scoped provider prompt-cache affinity key. */
   providerCacheKey?: string;
   stream: boolean;

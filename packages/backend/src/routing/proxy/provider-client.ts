@@ -13,6 +13,12 @@ import { validatePublicUrl } from '../../common/utils/url-validation';
 import { isSelfHosted } from '../../common/utils/detect-self-hosted';
 import { resolveSubscriptionEndpointKey } from './provider-hooks';
 import { isAnthropicHost, mergeAnthropicBeta } from './anthropic-beta';
+import {
+  ThinkingBindingMemory,
+  dropOutdatedThinking,
+  isThinkingBindingError,
+  withThinkingBindingBeta,
+} from './thinking-binding';
 import { injectOpenAiMessageCacheControl, injectOpenRouterCacheControl } from './cache-injection';
 import {
   applyAnthropicAutomaticCacheControl,
@@ -317,6 +323,7 @@ function stripModelPrefix(model: string, endpointKey: string): string {
 export class ProviderClient {
   private readonly logger = new Logger(ProviderClient.name);
   private readonly codexAffinity: CodexSessionAffinity;
+  private readonly thinkingBinding = new ThinkingBindingMemory();
 
   constructor(
     @Optional()
@@ -437,9 +444,9 @@ export class ProviderClient {
     const finalHeaders =
       affinity || extraHeaders ? { ...headers, ...extraHeaders, ...affinity?.headers } : headers;
 
-    const retryWireBody = async (
+    const send = async (
       wireRequestBody: Record<string, unknown>,
-      attempt: ProviderAttemptRef | undefined = opts.attempt,
+      attempt: ProviderAttemptRef | undefined,
     ): Promise<ForwardResult> => {
       if (resolvedWireFormat) {
         attempt?.startRecording?.({
@@ -461,7 +468,10 @@ export class ProviderClient {
         }
       }
 
-      const result = await this.executeFetch(url, finalHeaders, wireRequestBody, signal, stream, {
+      const wireHeaders = isAnthropic
+        ? withThinkingBindingBeta(finalHeaders, wireRequestBody)
+        : finalHeaders;
+      const result = await this.executeFetch(url, wireHeaders, wireRequestBody, signal, stream, {
         isGoogle,
         isAnthropic,
         isChatGpt,
@@ -503,7 +513,30 @@ export class ProviderClient {
       };
     };
 
-    return retryWireBody(requestBody);
+    const conversationKey = opts.sessionCacheKey
+      ? [endpoint.baseUrl, bareModel, opts.sessionCacheKey].join('\0')
+      : undefined;
+    const retryWireBody = async (
+      wireRequestBody: Record<string, unknown>,
+      attempt: ProviderAttemptRef | undefined = opts.attempt,
+    ): Promise<ForwardResult> => {
+      const result = await send(wireRequestBody, attempt);
+      if (!isAnthropic || !(await isThinkingBindingError(result.response))) return result;
+      const recoveredBody = dropOutdatedThinking(wireRequestBody);
+      if (!recoveredBody) return result;
+
+      this.logger.log(`Resending to ${endpointKey} without outdated thinking blocks`);
+      if (conversationKey) this.thinkingBinding.remember(conversationKey);
+      // The attempt keeps its first capture; record the body that gets answered.
+      if (attempt) attempt.recordingCapture = undefined;
+      return send(recoveredBody, attempt);
+    };
+
+    const knownOutdated =
+      isAnthropic && conversationKey !== undefined && this.thinkingBinding.has(conversationKey);
+    return retryWireBody(
+      knownOutdated ? (dropOutdatedThinking(requestBody) ?? requestBody) : requestBody,
+    );
   }
 
   private async resolveEndpoint(
