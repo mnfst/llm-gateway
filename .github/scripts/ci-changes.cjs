@@ -6,7 +6,7 @@
 //   node ci-changes.cjs --replay-pattern  prints the Jest path pattern of the
 //                                         migration replay e2e specs
 //
-// Env: EVENT_NAME (github.event_name), BASE_SHA (pull request base sha).
+// Env: EVENT_NAME (github.event_name), BASE_SHA (the commit to compare HEAD to).
 // Anything but a pull request runs everything. So does a diff that fails.
 'use strict';
 
