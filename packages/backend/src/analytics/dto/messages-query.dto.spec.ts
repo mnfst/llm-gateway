@@ -112,14 +112,22 @@ describe('MessagesQueryDto', () => {
       include_total: 'false',
       cache_total: 'true',
       include_filter_options: '1',
-      count_only: 'true',
     });
     const errors = await validate(dto);
     expect(errors).toHaveLength(0);
     expect(dto.include_total).toBe(false);
     expect(dto.cache_total).toBe(true);
     expect(dto.include_filter_options).toBe(true);
-    expect(dto.count_only).toBe(true);
+  });
+
+  it.each([
+    ['true', true],
+    ['1', true],
+    ['false', false],
+  ])('coerces count_only=%s', async (value, expected) => {
+    const dto = plainToInstance(MessagesQueryDto, { count_only: value });
+    expect(await validate(dto)).toHaveLength(0);
+    expect(dto.count_only).toBe(expected);
   });
 
   it('accepts each known routing_tier value including direct and playground', async () => {
