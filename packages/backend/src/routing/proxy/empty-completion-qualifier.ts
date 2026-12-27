@@ -57,7 +57,7 @@ export function inBodyError(error: Record<string, unknown>): ProviderBodyFailure
 }
 
 /** Any field besides `role` with a value counts: text, tool calls, reasoning, audio... */
-function hasOutput(message: unknown): boolean {
+export function hasOutput(message: unknown): boolean {
   if (!isRecord(message)) return false;
   return Object.entries(message).some(([key, value]) => {
     if (key === 'role' || value == null) return false;
@@ -82,6 +82,13 @@ function isNoOutputReply(choices: unknown[], usage: unknown): boolean {
   return finishReasons.every((reason) => reason == null);
 }
 
+/** The failure to report for a finished reply with no output, or null when it may pass. */
+export function noOutputFailure(choices: unknown[], usage: unknown): ProviderBodyFailure | null {
+  return isNoOutputReply(choices, usage)
+    ? failure(NO_OUTPUT_ERROR_MESSAGE, NO_OUTPUT_ERROR_CODE)
+    : null;
+}
+
 /**
  * Decides whether a non-streaming HTTP 200 Chat Completions body is a provider
  * failure. Returns null when the body passes through to the caller unchanged.
@@ -90,9 +97,7 @@ export function qualifyChatCompletionBody(body: unknown): ProviderBodyFailure | 
   if (!isRecord(body)) return null;
   if (!Array.isArray(body.choices)) return isRecord(body.error) ? inBodyError(body.error) : null;
   if (body.choices.length === 0) return failure(CHOICELESS_ERROR_MESSAGE, 'malformed_response');
-  return isNoOutputReply(body.choices, body.usage)
-    ? failure(NO_OUTPUT_ERROR_MESSAGE, NO_OUTPUT_ERROR_CODE)
-    : null;
+  return noOutputFailure(body.choices, body.usage);
 }
 
 /**

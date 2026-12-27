@@ -300,14 +300,17 @@ describe('peekStream', () => {
         'comments before the first token',
         [': ping\n\n', 'data: {"choices":[]}\n\n', 'data: x\n\n'],
       ],
-      ['a null error field', ['data: {"error":null,"choices":[]}\n\n']],
+      ['a null error field', ['data: {"error":null,"choices":[{"delta":{"content":"a"}}]}\n\n']],
       ['a JSON value that is not an object', ['data: 1\n\n']],
       ['text that only starts like an SSE field', ['data from provider']],
       ['text after a line that looks like SSE', [': note\nplain text\n']],
       ['a body that is not an event stream', ['{"error":{"message":"not SSE"}}']],
       [
         'an error after the first token',
-        ['data: {"choices":[]}\n\n', 'data: {"error":{"message":"late"}}\n\n'],
+        [
+          'data: {"choices":[{"delta":{"content":"a"}}]}\n\n',
+          'data: {"error":{"message":"late"}}\n\n',
+        ],
       ],
       ['a first event too large to hold back', [`data: ${'x'.repeat(70_000)}`, '\n\n']],
     ])('passes %s through untouched', async (_name, texts) => {
@@ -315,6 +318,107 @@ describe('peekStream', () => {
 
       if (!result.ok) throw new Error('expected success');
       expect(await collectStream(result.stream)).toBe(texts.join(''));
+    });
+
+    describe('Chat Completions reply without output', () => {
+      const DONE = 'data: [DONE]\n\n';
+      const event = (data: unknown) => `data: ${JSON.stringify(data)}\n\n`;
+      const delta = (value: unknown, finish_reason: string | null = null) =>
+        event({ choices: [{ index: 0, delta: value, finish_reason }] });
+      const usage = (prompt_tokens: number) =>
+        event({ choices: [], usage: { prompt_tokens, completion_tokens: 0 } });
+      const ROLE = delta({ role: 'assistant', content: '', reasoning: null, tool_calls: [] });
+
+      it.each([
+        ['ends with zero prompt tokens', [ROLE, delta({}, 'stop'), usage(0), DONE]],
+        ['ends with zero prompt tokens and no [DONE]', [ROLE, delta({}, 'stop'), usage(0)]],
+        ['ends with no finish reason and no usage', [ROLE, DONE]],
+        ['stops after a role', [': ping\n\n', ROLE]],
+        ['only reports empty usage', [usage(0), DONE]],
+      ])('fails when it %s', async (_name, texts) => {
+        const result = await peekStream(chunks(...texts), 5000);
+
+        if (result.ok) throw new Error('expected a failure');
+        const response = warmupFailureResponse(result);
+        expect(response.status).toBe(502);
+        expect(await response.json()).toMatchObject({ error: { code: 'no_output' } });
+      });
+
+      it('fails on the error sent after empty chunks', async () => {
+        const texts = [ROLE, event({ error: { code: 429, message: 'Busy' } })];
+        const result = await peekStream(chunks(...texts), 5000);
+
+        if (result.ok) throw new Error('expected a failure');
+        expect(warmupFailureResponse(result).status).toBe(429);
+      });
+
+      it.each([
+        ['has read the prompt', [ROLE, delta({}, 'stop'), usage(12), DONE]],
+        ['finished and reports no usage', [ROLE, delta({}, 'stop'), DONE]],
+        ['was blocked by a content filter', [ROLE, delta({}, 'content_filter'), usage(0), DONE]],
+        ['has text', [ROLE, delta({ content: 'hi' }), usage(0), DONE]],
+        ['has reasoning', [ROLE, delta({ reasoning: 'hm' }), usage(0), DONE]],
+        ['has a tool call', [ROLE, delta({ tool_calls: [{ index: 0 }] }), usage(0), DONE]],
+        ['has a whole message', [event({ choices: [{ message: { content: 'hi' } }] }), usage(0)]],
+        ['has a choice we do not know', [event({ choices: ['hi'] }), usage(0)]],
+        ['goes on with another kind of event', [ROLE, 'data: 1\n\n']],
+        ['is only a [DONE]', [DONE]],
+      ])('passes a reply that %s', async (_name, texts) => {
+        const result = await peekStream(chunks(...texts), 5000);
+
+        if (!result.ok) throw new Error('expected success');
+        expect(await collectStream(result.stream)).toBe(texts.join(''));
+      });
+
+      describe('on a stream that stays open', () => {
+        const open = () => {
+          let controller!: ReadableStreamDefaultController<Uint8Array>;
+          const cancelled = jest.fn();
+          const source = new ReadableStream<Uint8Array>({
+            start: (c) => void (controller = c),
+            cancel: cancelled,
+          });
+          return {
+            source,
+            cancelled,
+            send: (text: string) => controller.enqueue(enc.encode(text)),
+          };
+        };
+        const isHeld = async (peek: Promise<unknown>) => {
+          const wait = new Promise((resolve) => setTimeout(resolve, 30, 'held'));
+          return (await Promise.race([peek, wait])) === 'held';
+        };
+
+        it('holds the reply until its first output, then lets it through', async () => {
+          const { source, cancelled, send } = open();
+          send(ROLE);
+          const peek = peekStream(source, 5000);
+          expect(await isHeld(peek)).toBe(true);
+
+          send(delta({ content: 'hi' }));
+          const result = await peek;
+
+          if (!result.ok) throw new Error('expected success');
+          await result.stream.cancel();
+          expect(cancelled).toHaveBeenCalledTimes(1);
+        });
+
+        it('holds a silent model for the whole window, then passes it on', async () => {
+          const { source, cancelled, send } = open();
+          send(ROLE);
+          const started = Date.now();
+          const peek = peekStream(source, 300);
+          expect(await isHeld(peek)).toBe(true);
+
+          const result = await peek;
+
+          // Timers may fire a few ms early.
+          expect(Date.now() - started).toBeGreaterThanOrEqual(290);
+          if (!result.ok) throw new Error('expected success');
+          await result.stream.cancel();
+          expect(cancelled).toHaveBeenCalledTimes(1);
+        });
+      });
     });
 
     it('fails when the stream ends after comments only', async () => {
