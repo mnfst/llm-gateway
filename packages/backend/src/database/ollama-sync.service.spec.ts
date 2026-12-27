@@ -1,4 +1,5 @@
 import { OllamaSyncService } from './ollama-sync.service';
+import { ModelListUnavailableError } from '../model-discovery/provider-model-fetcher.service';
 
 /* ── Helpers ── */
 
@@ -257,6 +258,15 @@ describe('OllamaSyncService', () => {
       expect(mockProviderRepo.find).toHaveBeenCalledWith({
         where: { provider: 'ollama', is_active: true },
       });
+    });
+
+    it('counts no model for a connection whose Ollama cannot be reached', async () => {
+      mockProviderRepo.find.mockResolvedValue([{ id: 'p1' }, { id: 'p2' }]);
+      mockDiscovery.discoverModels
+        .mockRejectedValueOnce(new ModelListUnavailableError('unreachable'))
+        .mockResolvedValueOnce([{ id: 'llama3' }]);
+
+      await expect(service.sync()).resolves.toEqual({ count: 1 });
     });
 
     it('should query with exact where shape (toStrictEqual)', async () => {

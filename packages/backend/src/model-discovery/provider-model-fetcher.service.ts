@@ -1113,10 +1113,24 @@ const OPENCODE_GO_CONTEXT_WINDOW = 200000;
 export interface ProviderModelFetchOptions {
   forceRefresh?: boolean;
   /**
-   * Bedrock only: the connection's last discovered models. Their CRIS profiles
-   * are kept when the control plane can't be reached.
+   * The connection's last discovered models. With some, a provider that can't
+   * be asked right now throws ModelListUnavailableError instead of answering an
+   * empty list. Bedrock also keeps their CRIS profiles when its control plane
+   * can't be reached.
    */
   previousModels?: readonly DiscoveredModel[];
+}
+
+/** The provider's model list could not be read this time, so the last one still stands. */
+export class ModelListUnavailableError extends Error {}
+
+/**
+ * Whether a refused /models call is a passing failure. The other statuses (403,
+ * 404…) are how a provider without a readable list answers every time: it keeps
+ * its catalog fallback, or its models would never be updated.
+ */
+function isPassingFailure(status: number): boolean {
+  return status === 401 || status === 408 || status === 429 || (status >= 500 && status !== 501);
 }
 
 @Injectable()
@@ -1130,6 +1144,36 @@ export class ProviderModelFetcherService {
   ) {}
 
   async fetch(
+    providerId: string,
+    apiKey: string,
+    authType?: string,
+    endpointOverride?: string,
+    options?: ProviderModelFetchOptions,
+  ): Promise<DiscoveredModel[]> {
+    try {
+      return await this.fetchLive(providerId, apiKey, authType, endpointOverride, options);
+    } catch (err) {
+      if (err instanceof ModelListUnavailableError && !options?.previousModels?.length) return [];
+      throw err;
+    }
+  }
+
+  /** The answer to a refused /models call: empty when the provider has no list to give. */
+  private refused(providerId: string, status: number): DiscoveredModel[] {
+    if (isPassingFailure(status)) {
+      throw new ModelListUnavailableError(`${providerId} returned ${status} for its model list`);
+    }
+    return [];
+  }
+
+  private unavailable(providerId: string, err: unknown): ModelListUnavailableError {
+    if (err instanceof ModelListUnavailableError) return err;
+    const message = err instanceof Error ? err.message : String(err);
+    this.logger.warn(`Failed to fetch models from ${providerId}: ${message}`);
+    return new ModelListUnavailableError(`Could not fetch models from ${providerId}: ${message}`);
+  }
+
+  private async fetchLive(
     providerId: string,
     apiKey: string,
     authType?: string,
@@ -1268,15 +1312,13 @@ export class ProviderModelFetcherService {
         this.logger.warn(
           `Provider ${providerId} returned ${res.status} from ${url.replace(apiKey, '***')}`,
         );
-        return [];
+        return this.refused(providerId, res.status);
       }
 
       const body = await res.json();
       return filterNonChatModels(config.parse(body, providerId), configKey);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      this.logger.warn(`Failed to fetch models from ${providerId}: ${message}`);
-      return [];
+      throw this.unavailable(providerId, err);
     }
   }
 
@@ -1349,7 +1391,7 @@ export class ProviderModelFetcherService {
 
         if (!res.ok) {
           this.logger.warn(`Provider ${providerId} returned ${res.status} from ${url}`);
-          return [];
+          return this.refused(providerId, res.status);
         }
 
         const body = await res.json();
@@ -1367,9 +1409,7 @@ export class ProviderModelFetcherService {
 
       return filterNonChatModels(all, 'fireworks');
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      this.logger.warn(`Failed to fetch models from ${providerId}: ${message}`);
-      return [];
+      throw this.unavailable(providerId, err);
     }
   }
 
@@ -1412,6 +1452,7 @@ export class ProviderModelFetcherService {
 
         if (!res.ok) {
           this.logger.warn(`Provider ${providerId} returned ${res.status} from Gemini models API`);
+          if (entries.length === 0) return this.refused(providerId, res.status);
           break;
         }
 
@@ -1428,8 +1469,9 @@ export class ProviderModelFetcherService {
         }
       } while (pageToken);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      this.logger.warn(`Failed to fetch models from ${providerId}: ${message}`);
+      // Pages read before the failure are still used.
+      const unavailable = this.unavailable(providerId, err);
+      if (entries.length === 0) throw unavailable;
     }
 
     if (entries.length === 0) return [];
@@ -1466,16 +1508,14 @@ export class ProviderModelFetcherService {
         this.logger.warn(
           `Provider ${providerId} returned ${res.status} from ${PIONEER_MODELS_URL}`,
         );
-        return [];
+        return this.refused(providerId, res.status);
       }
 
       const models = config.parse(await res.json(), providerId);
       const catalog = await this.fetchPioneerBaseCatalog();
       return filterNonChatModels(enrichPioneerModels(models, catalog), 'pioneer');
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      this.logger.warn(`Failed to fetch models from ${providerId}: ${message}`);
-      return [];
+      throw this.unavailable(providerId, err);
     }
   }
 
@@ -1589,7 +1629,7 @@ export class ProviderModelFetcherService {
 
         if (!res.ok) {
           this.logger.warn(`Provider kiro returned ${res.status} from ${KIRO_BASE_URL}`);
-          return [];
+          return this.refused('kiro', res.status);
         }
 
         const body = await res.json();
@@ -1607,9 +1647,7 @@ export class ProviderModelFetcherService {
 
       return filterNonChatModels(models, 'kiro');
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      this.logger.warn(`Failed to fetch models from kiro: ${message}`);
-      return [];
+      throw this.unavailable('kiro', err);
     }
   }
 

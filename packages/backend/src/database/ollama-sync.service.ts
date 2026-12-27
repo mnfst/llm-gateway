@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TenantProvider } from '../entities/tenant-provider.entity';
 import { ModelDiscoveryService } from '../model-discovery/model-discovery.service';
+import { ModelListUnavailableError } from '../model-discovery/provider-model-fetcher.service';
 import { OLLAMA_HOST } from '../common/constants/ollama';
 
 @Injectable()
@@ -43,8 +44,14 @@ export class OllamaSyncService {
 
     let totalCount = 0;
     for (const provider of ollamaProviders) {
-      const models = await this.discoveryService.discoverModels(provider);
-      totalCount += models.length;
+      try {
+        const models = await this.discoveryService.discoverModels(provider);
+        totalCount += models.length;
+      } catch (err) {
+        // Connecting Ollama runs this first: it must work while Ollama is down.
+        if (!(err instanceof ModelListUnavailableError)) throw err;
+        this.logger.warn(`Ollama models not synced: ${err.message}`);
+      }
     }
 
     this.logger.log(`Synced ${totalCount} models from Ollama`);
