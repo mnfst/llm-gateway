@@ -1,6 +1,7 @@
 import { createSignal } from 'solid-js';
 import { invalidateCustomProvidersCache } from './api/routing.js';
 import { DEFAULT_TTL_MS, invalidateGroup } from './api/cache.js';
+import { openEventStream } from './event-stream.js';
 
 // pingCount counts ANY event from the bus (legacy back-compat for callers that
 // don't care which kind fired). New code should depend on the targeted
@@ -19,8 +20,9 @@ export function refreshAgents(): void {
   setAgentPing((n) => n + 1);
 }
 
-export function connectSse(): () => void {
-  const es = new EventSource('/api/v1/events');
+/** `sessionId` keeps the tabs of different logins on separate streams. */
+export function connectSse(sessionId: string): () => void {
+  const es = openEventStream(sessionId);
 
   const bumpPing = () => setPingCount((n) => n + 1);
 
