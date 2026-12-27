@@ -38,6 +38,8 @@ describe('AddRequestsAndProviderAttempts1801000000000', () => {
     expect(sql).not.toMatch(/CREATE\s+VIEW/i);
     expect(sql).not.toMatch(/RENAME\s+COLUMN/i);
     expect(sql).not.toContain('DROP TABLE "agent_messages"');
+    expect(sql).not.toContain('autofix_phoenix');
+    expect(sql).not.toContain('autofix_decision');
     expect(sql).toContain('ADD COLUMN IF NOT EXISTS "request_id"');
     expect(sql).toContain('IF NOT EXISTS (');
     expect(sql).toContain('NOT VALID');

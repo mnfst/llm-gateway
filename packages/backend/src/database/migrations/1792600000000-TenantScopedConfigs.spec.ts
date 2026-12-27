@@ -35,6 +35,31 @@ describe('TenantScopedConfigs1792600000000', () => {
     else process.env.MANIFEST_MIGRATION_FORCE = originalForce;
   });
 
+  describe('up — no orphans', () => {
+    it('moves email_provider_configs uniqueness to the tenant', async () => {
+      const { runner, queries } = makeRunner(0);
+      await migration.up(runner);
+      expect(
+        queries.some((q) =>
+          q.includes('DROP INDEX IF EXISTS "IDX_email_provider_configs_user_id"'),
+        ),
+      ).toBe(true);
+      const idx = queries.find((q) => q.includes('"uq_email_provider_configs_tenant"'));
+      expect(idx).toBeDefined();
+      expect(idx).toContain('ON "email_provider_configs" ("tenant_id")');
+    });
+
+    it('adds a tenant index on api_keys', async () => {
+      const { runner, queries } = makeRunner(0);
+      await migration.up(runner);
+      expect(
+        queries.some(
+          (q) => q.includes('"idx_api_keys_tenant"') && q.includes('ON "api_keys" ("tenant_id")'),
+        ),
+      ).toBe(true);
+    });
+  });
+
   describe('up — orphan rows', () => {
     it('throws on the first table with orphans (no force) and names the table', async () => {
       const { runner } = makeRunner(5);
