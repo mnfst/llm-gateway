@@ -3,7 +3,8 @@
   "compilerOptions": {
     "noEmit": true,
     "rootDir": ".",
-    "incremental": false
+    "incremental": true,
+    "tsBuildInfoFile": "./.cache/tsc/e2e.tsbuildinfo"
   },
   "include": ["src/**/*", "test/**/*"],
   "exclude": ["node_modules", "dist"]
