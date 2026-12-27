@@ -1065,7 +1065,7 @@ This applies to:
 | ---------- | ------------------------ | -------------------- |
 | `backend`  | `packages/backend/src/`  | Backend (PostgreSQL) |
 | `frontend` | `packages/frontend/src/` | frontend             |
-| `shared`   | `packages/shared/src/`   | shared               |
+| `shared`   | `packages/shared/src/`   | lint                 |
 
 ### E2E Test Entities
 
