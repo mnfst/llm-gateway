@@ -46,6 +46,9 @@ name: mnfst
 services:
   manifest:
     image: manifestdotbuild/manifest:${MANIFEST_VERSION:-latest}
+    # Come back after a crash or a host reboot. `docker compose stop` and `down`
+    # still keep it stopped.
+    restart: unless-stopped
     ports:
       - "${HOST_BIND_ADDRESS:-127.0.0.1}:${HOST_PORT:-${PORT:-2099}}:${PORT:-2099}"
     # Lets the container reach LLM servers running on the host (Ollama,
@@ -224,6 +227,7 @@ services:
 
   postgres:
     image: postgres:16-alpine@sha256:20edbde7749f822887a1a022ad526fde0a47d6b2be9a8364433605cf65099416
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=manifest
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-manifest}
