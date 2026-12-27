@@ -140,7 +140,11 @@ const PlaygroundColumn: Component<Props> = (props) => {
             (props.column.status === 'loading' && props.column.response)
           }
         >
-          <MarkdownContent class="playground-column__response" text={props.column.response ?? ''} />
+          <MarkdownContent
+            class="playground-column__response"
+            text={props.column.response ?? ''}
+            streaming={props.column.status === 'loading'}
+          />
         </Show>
         <Show when={props.column.status === 'error'}>
           <div class="playground-column__error" role="alert">

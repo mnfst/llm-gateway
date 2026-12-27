@@ -180,10 +180,16 @@ export class OverviewController {
     };
   }
 
+  /**
+   * `fast=true` skips the two fields no dashboard panel shows, as on `overview`:
+   * request reliability reads every request of two windows, and the visible
+   * panels would wait for it.
+   */
   @Get('overview/details')
-  async getOverviewDetails(@Query() query: TagRangeQueryDto, @TenantCtx() ctx: TenantContext) {
+  async getOverviewDetails(@Query() query: OverviewQueryDto, @TenantCtx() ctx: TenantContext) {
     const range = query.range ?? '24h';
     const agentScope = await this.analyticsScope.resolve(ctx.tenantId, query.agent_name);
+    const fast = query.fast === 'true';
     const excludeDirect = EXCLUDE_DIRECT;
     const tagFilters = query.tag_filters;
     const [costByModel, recentActivity, requestReliability, activeSkills] = await Promise.all([
@@ -196,22 +202,26 @@ export class OverviewController {
         tagFilters,
       ),
       this.getRecentActivity(range, ctx.tenantId, agentScope, excludeDirect, tagFilters),
-      this.aggregation.getRequestReliability(
-        range,
-        ctx.tenantId,
-        agentScope,
-        true,
-        excludeDirect,
-        tagFilters,
-      ),
-      this.timeseries.getActiveSkills(
-        range,
-        ctx.tenantId,
-        agentScope,
-        true,
-        excludeDirect,
-        tagFilters,
-      ),
+      fast
+        ? Promise.resolve(null)
+        : this.aggregation.getRequestReliability(
+            range,
+            ctx.tenantId,
+            agentScope,
+            true,
+            excludeDirect,
+            tagFilters,
+          ),
+      fast
+        ? Promise.resolve([])
+        : this.timeseries.getActiveSkills(
+            range,
+            ctx.tenantId,
+            agentScope,
+            true,
+            excludeDirect,
+            tagFilters,
+          ),
     ]);
     return {
       cost_by_model: costByModel,

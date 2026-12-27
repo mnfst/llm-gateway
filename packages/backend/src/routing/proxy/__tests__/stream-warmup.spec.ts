@@ -136,6 +136,32 @@ describe('peekStream', () => {
     }
   });
 
+  describe('caller signal', () => {
+    it('throws the abort when the caller left, instead of reporting a failure', async () => {
+      const caller = new AbortController();
+      const source = new ReadableStream<Uint8Array>({
+        start(controller) {
+          caller.signal.addEventListener('abort', () => controller.error(caller.signal.reason));
+        },
+      });
+
+      const peeked = peekStream(source, 5000, caller.signal);
+      caller.abort();
+
+      await expect(peeked).rejects.toBe(caller.signal.reason);
+    });
+
+    it('still reports a provider error while the caller is there', async () => {
+      const { signal } = new AbortController();
+
+      await expect(peekStream(errorStream('provider died'), 5000, signal)).resolves.toMatchObject({
+        ok: false,
+        reason: 'error',
+        message: 'provider died',
+      });
+    });
+  });
+
   it('replays buffered chunk before remaining data', async () => {
     const chunk1 = new TextEncoder().encode('chunk1');
     const chunk2 = new TextEncoder().encode('chunk2');

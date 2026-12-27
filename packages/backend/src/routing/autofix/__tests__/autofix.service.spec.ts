@@ -1154,6 +1154,65 @@ describe('AutofixService', () => {
       await expect(result!.forward.response.text()).resolves.toBe(originalBody);
     });
 
+    describe('when the caller leaves', () => {
+      const setup = () => {
+        const client = makeHealingClient();
+        client.heal.mockResolvedValue(patchedHeal());
+        const { repo } = makeAgentRepo(() => ({ autofix_enabled: true }));
+        jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+        const service = makeService({ client: client as unknown as HealingClient, repo });
+        return { client, service, caller: new AbortController() };
+      };
+
+      it('makes no heal call once the caller is gone, and keeps the provider failure', async () => {
+        const { client, service, caller } = setup();
+        caller.abort();
+        const forward = makeForward('{"error":{"message":"boom"}}', 400);
+        forward.attempt = { id: 'attempt-1' } as ForwardResult['attempt'];
+        const params = makeParams({ forward, signal: caller.signal });
+
+        await expect(service.maybeHeal(params)).rejects.toBe(caller.signal.reason);
+
+        expect(client.heal).not.toHaveBeenCalled();
+        expect(params.reforward).not.toHaveBeenCalled();
+        expect(forward.attempt!.failure).toEqual({
+          status: 400,
+          errorBody: '{"error":{"message":"boom"}}',
+        });
+      });
+
+      it('stops when the caller leaves during a heal call that finds no patch', async () => {
+        const { client, service, caller } = setup();
+        client.heal.mockImplementation(async () => {
+          caller.abort();
+          return { status: 'no_patch', issueId: 'issue-1' };
+        });
+        const params = makeParams({ signal: caller.signal });
+
+        await expect(service.maybeHeal(params)).rejects.toMatchObject({ name: 'AbortError' });
+        expect(params.reforward).not.toHaveBeenCalled();
+      });
+
+      it('rethrows the abort of the patched retry instead of the original error', async () => {
+        const { client, service, caller } = setup();
+        const reforward = jest.fn(async () => {
+          caller.abort();
+          throw caller.signal.reason;
+        });
+
+        await expect(
+          service.maybeHeal(makeParams({ signal: caller.signal, reforward })),
+        ).rejects.toMatchObject({ name: 'AbortError' });
+
+        // Phoenix still learns that the attempt it handed out never completed.
+        expect(client.reportOutcome).toHaveBeenCalledWith(
+          'heal-1',
+          expect.objectContaining({ retryStatusCode: 499 }),
+          { harness: 'other' },
+        );
+      });
+    });
+
     it('degrades via the outer backstop (exhausted, empty chain) on an unexpected throw', async () => {
       const client = makeHealingClient();
       client.heal.mockResolvedValue(patchedHeal());

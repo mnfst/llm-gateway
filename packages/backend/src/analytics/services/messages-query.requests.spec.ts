@@ -140,6 +140,78 @@ describe('MessagesQueryService request-first queries', () => {
     expect(fresh.total_count).toBe(9);
   });
 
+  describe('count_only', () => {
+    function countOnlyService() {
+      const requestQb = makeQb([{ id: 'request-1', timestamp: '2026-07-14T10:00:00Z' }]);
+      requestQb.clone.mockImplementation(() => makeQb());
+      const legacyCountQb = makeQb();
+      legacyCountQb.getRawOne.mockResolvedValue({ total: '2' });
+      const legacyDataQb = makeQb([{ id: 'attempt-1', timestamp: '2026-07-14T09:00:00Z' }]);
+      const legacyBase = makeQb();
+      legacyBase.clone.mockReturnValueOnce(legacyCountQb).mockReturnValueOnce(legacyDataQb);
+      const runner = {
+        connect: jest.fn().mockResolvedValue(undefined),
+        startTransaction: jest.fn().mockResolvedValue(undefined),
+        commitTransaction: jest.fn().mockResolvedValue(undefined),
+        rollbackTransaction: jest.fn().mockResolvedValue(undefined),
+        release: jest.fn().mockResolvedValue(undefined),
+        query: jest.fn().mockResolvedValue([{ total: '7' }]),
+      };
+      const createQueryRunner = jest.fn(() => runner);
+      const service = new MessagesQueryService(
+        mockScopeResolver(),
+        { createQueryBuilder: jest.fn(() => legacyBase), query: jest.fn() } as never,
+        { find: jest.fn() } as never,
+        { createQueryBuilder: jest.fn(() => requestQb), query: jest.fn() } as never,
+        undefined,
+        { createQueryRunner } as never,
+      );
+      return { service, requestQb, legacyCountQb, legacyDataQb, runner, createQueryRunner };
+    }
+
+    const countOnly = { tenantId: 'tenant-1', limit: 50, count_only: true, cache_total: true };
+    const answer = {
+      items: [],
+      next_cursor: null,
+      total_count: 9,
+      total_count_exact: true,
+      providers: [],
+      provider_labels: {},
+      header_tiers: [],
+      models: [],
+    };
+
+    it('runs both counts in one snapshot and no page statement', async () => {
+      const { service, requestQb, legacyCountQb, legacyDataQb, runner } = countOnlyService();
+      const filterOptions = jest.spyOn(service, 'getMessageFilterOptions');
+
+      // The flags that would ask for less or more than the total are ignored.
+      const result = await service.getMessages({
+        ...countOnly,
+        include_total: false,
+        include_filter_options: true,
+      });
+
+      expect(result).toEqual(answer);
+      expect(runner.startTransaction).toHaveBeenCalledWith('REPEATABLE READ');
+      expect(legacyCountQb.setQueryRunner).toHaveBeenCalledWith(runner);
+      expect(legacyCountQb.getRawOne).toHaveBeenCalledTimes(1);
+      expect(requestQb.getRawMany).not.toHaveBeenCalled();
+      expect(legacyDataQb.getRawMany).not.toHaveBeenCalled();
+      expect(filterOptions).not.toHaveBeenCalled();
+    });
+
+    it('answers a cached total without opening a transaction', async () => {
+      const { service, createQueryRunner } = countOnlyService();
+
+      await service.getMessages(countOnly);
+      const cached = await service.getMessages(countOnly);
+
+      expect(cached).toEqual(answer);
+      expect(createQueryRunner).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('reads request parents and unlinked attempts from one repeatable snapshot', async () => {
     const requestQb = makeQb();
     requestQb.clone.mockReturnValue(makeQb());

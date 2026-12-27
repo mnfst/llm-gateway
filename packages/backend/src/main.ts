@@ -42,7 +42,10 @@ export async function bootstrap() {
     bodyParser: false,
     logger: new ConsoleLogger({ prefix: 'Manifest' }),
   });
-  app.enableShutdownHooks();
+  // Exit instead of re-sending the signal, Nest's default: Node is PID 1 in the
+  // container, where the kernel ignores a signal nobody handles, so the process
+  // stayed up until Docker killed it.
+  app.enableShutdownHooks(undefined, { useProcessExit: true });
   app.useGlobalFilters(new SpaFallbackFilter(process.env['BETTER_AUTH_URL']));
 
   const betterAuthUrl = process.env['BETTER_AUTH_URL'] || '';

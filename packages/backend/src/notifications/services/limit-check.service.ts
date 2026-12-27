@@ -117,7 +117,7 @@ export class LimitCheckService {
       rule.tenant_id,
       providerConfig?.notificationEmail,
     );
-    await this.notificationLog.insertLog({
+    const logId = await this.notificationLog.insertLog({
       ruleId: rule.id,
       periodStart,
       periodEnd: periodResetAt,
@@ -130,7 +130,7 @@ export class LimitCheckService {
     });
 
     if (email) {
-      await this.emailService.sendThresholdAlert(
+      const emailSent = await this.emailService.sendThresholdAlert(
         email,
         {
           target,
@@ -145,6 +145,7 @@ export class LimitCheckService {
         },
         providerConfig ?? undefined,
       );
+      if (!emailSent) await this.notificationLog.recordFailedEmail(logId, rule.id);
     }
   }
 }

@@ -188,6 +188,7 @@ describe('ProxyMessageRecorder', () => {
         expect.objectContaining({
           status: 'failed',
           error_code: 'M102',
+          error_origin: 'config',
           error_http_status: 401,
           superseded: true,
         }),
@@ -280,6 +281,49 @@ describe('ProxyMessageRecorder', () => {
       expect(updateMock).toHaveBeenCalledWith(
         { id: 'attempt-in-flight', status: 'pending' },
         expect.objectContaining({ status: 'cancelled', duration_ms: expect.any(Number) }),
+      );
+    });
+
+    it('stores an Attempt the provider failed before the caller left as that failure', async () => {
+      const attempt = (
+        id: string,
+        failure?: ProviderAttemptRef['failure'],
+      ): ProviderAttemptRef => ({
+        id,
+        attemptNumber: 1,
+        startedAtMs: 1_000,
+        startedAt: '1970-01-01T00:00:01.000Z',
+        completedAtMs: 1_100,
+        pendingWrite: Promise.resolve(true),
+        failure,
+      });
+      const primary = attempt('primary', { status: 502, errorBody: 'stream died' });
+      const last = attempt('last', { status: 429, errorBody: 'slow down' });
+      updateMock.mockResolvedValue({});
+
+      await recorder.recordCancelledRequest(ctx, { requestId: 'request-1', attempt: last });
+      expect(updateMock).not.toHaveBeenCalled();
+      await recorder.cancelPendingProviderAttempts([primary, last]);
+
+      expect(updateMock).toHaveBeenCalledWith(
+        { id: 'primary', status: 'pending' },
+        expect.objectContaining({
+          status: 'failed',
+          error_message: 'stream died',
+          error_http_status: 502,
+          error_origin: 'provider',
+          superseded: true,
+          duration_ms: 100,
+        }),
+      );
+      expect(updateMock).toHaveBeenCalledWith(
+        { id: 'last', status: 'pending' },
+        expect.objectContaining({
+          status: 'failed',
+          error_http_status: 429,
+          error_origin: 'provider',
+          superseded: false,
+        }),
       );
     });
 
