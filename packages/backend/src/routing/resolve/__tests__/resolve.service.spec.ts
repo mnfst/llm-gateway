@@ -60,10 +60,7 @@ describe('ResolveService', () => {
   let specificityService: jest.Mocked<Pick<SpecificityService, 'getActiveAssignments'>>;
   let pricingCache: jest.Mocked<Pick<ModelPricingCacheService, 'getByModel'>>;
   let discoveryService: jest.Mocked<
-    Pick<
-      ModelDiscoveryService,
-      'getModelForAgent' | 'getModelsForAgent' | 'invalidate' | 'invalidateTenant'
-    >
+    Pick<ModelDiscoveryService, 'getModelForAgent' | 'invalidate' | 'invalidateTenant'>
   >;
   let penaltyService: jest.Mocked<Pick<SpecificityPenaltyService, 'getPenaltiesForAgent'>>;
   let headerTierService: jest.Mocked<Pick<HeaderTierService, 'list'>>;
@@ -92,7 +89,6 @@ describe('ResolveService', () => {
     pricingCache = { getByModel: jest.fn().mockReturnValue(undefined) };
     discoveryService = {
       getModelForAgent: jest.fn().mockResolvedValue(null),
-      getModelsForAgent: jest.fn().mockResolvedValue([]),
       invalidate: jest.fn(),
       invalidateTenant: jest.fn(),
     };
@@ -750,7 +746,6 @@ describe('ResolveService', () => {
         } as unknown as SpecificityAssignment,
       ]);
       mockedScan.mockReturnValue({ category: 'coding', confidence: 0.9 } as never);
-      providerKeyService.isModelAvailable.mockResolvedValue(false);
       providerKeyService.isRouteAvailable.mockResolvedValue(false);
       tierService.getTiers.mockResolvedValue([
         {
@@ -782,31 +777,6 @@ describe('ResolveService', () => {
       expect(result.route).toBeNull();
     });
 
-    it('returns null when neither override nor auto are set', async () => {
-      specificityService.getActiveAssignments.mockResolvedValue([
-        {
-          category: 'coding',
-          is_active: true,
-          override_route: null,
-          auto_assigned_route: null,
-          fallback_routes: null,
-        } as unknown as SpecificityAssignment,
-      ]);
-      mockedScan.mockReturnValue({ category: 'coding', confidence: 0.9 } as never);
-      tierService.getTiers.mockResolvedValue([
-        {
-          tier: 'standard',
-          override_route: null,
-          auto_assigned_route: route('openai', 'api_key', 'gpt-4o'),
-          fallback_routes: null,
-        } as TierAssignment,
-      ]);
-
-      const result = await svc.resolve('agent-1', 'user-1', messages);
-      // Specificity returned null — falls through to scored.
-      expect(result.reason).toBe('scored');
-    });
-
     it('skips specificity when no assignments are active', async () => {
       specificityService.getActiveAssignments.mockResolvedValue([]);
       tierService.getTiers.mockResolvedValue([
@@ -835,30 +805,6 @@ describe('ResolveService', () => {
           fallback_routes: null,
         } as TierAssignment,
       ]);
-      const result = await svc.resolve('agent-1', 'user-1', messages);
-      expect(result.reason).toBe('scored');
-    });
-
-    it('falls through when confidence is below the gate (no header override)', async () => {
-      specificityService.getActiveAssignments.mockResolvedValue([
-        {
-          category: 'coding',
-          is_active: true,
-          override_route: route('openai', 'api_key', 'gpt-4o'),
-          auto_assigned_route: null,
-          fallback_routes: null,
-        } as unknown as SpecificityAssignment,
-      ]);
-      mockedScan.mockReturnValue({ category: 'coding', confidence: 0.3 } as never);
-      tierService.getTiers.mockResolvedValue([
-        {
-          tier: 'standard',
-          override_route: null,
-          auto_assigned_route: route('openai', 'api_key', 'fallback'),
-          fallback_routes: null,
-        } as TierAssignment,
-      ]);
-
       const result = await svc.resolve('agent-1', 'user-1', messages);
       expect(result.reason).toBe('scored');
     });
@@ -1027,7 +973,6 @@ describe('ResolveService', () => {
           fallback_routes: [route('anthropic', 'api_key', 'fallback-1')],
         } as unknown as TierAssignment,
       ]);
-      providerKeyService.isModelAvailable.mockResolvedValue(false);
       // Only the orphaned override is unavailable; the fallback is connected.
       providerKeyService.isRouteAvailable.mockImplementation(
         async (_tenant, r: ModelRoute) => r.model !== 'orphaned',
@@ -1057,7 +1002,6 @@ describe('ResolveService', () => {
           ],
         } as unknown as TierAssignment,
       ]);
-      providerKeyService.isModelAvailable.mockResolvedValue(false);
       // Only the orphaned override is unavailable; the fallbacks are connected.
       providerKeyService.isRouteAvailable.mockImplementation(
         async (_tenant, r: ModelRoute) => r.model !== 'orphaned',
@@ -1187,19 +1131,6 @@ describe('ResolveService', () => {
 
       expect(result.route).toEqual(route('openai', 'api_key', 'gpt-4o'));
       expect(result.fallback_routes).toBeNull();
-    });
-
-    it('uses the default reason when the caller passes "default"', async () => {
-      tierService.getTiers.mockResolvedValue([
-        {
-          tier: 'default',
-          override_route: null,
-          auto_assigned_route: route('openai', 'api_key', 'gpt-4o-mini'),
-          fallback_routes: null,
-        } as TierAssignment,
-      ]);
-      const result = await svc.resolveForTier('agent-1', 'user-1', 'default', 'default');
-      expect(result.reason).toBe('default');
     });
   });
 

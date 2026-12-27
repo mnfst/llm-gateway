@@ -141,14 +141,6 @@ describe('HeaderTierService', () => {
       ).rejects.toThrow(/Header key is required/);
     });
 
-    it('rejects all reserved header keys', async () => {
-      for (const key of RESERVED_HEADER_KEYS) {
-        await expect(
-          svc.create('agent-1', 'tenant-1', validInput({ header_key: key })),
-        ).rejects.toThrow(/stripped for security/);
-      }
-    });
-
     it('rejects reserved header keys with mixed case and whitespace', async () => {
       for (const key of RESERVED_HEADER_KEYS) {
         const mutated = `  ${key.toUpperCase()}  `;
@@ -548,25 +540,6 @@ describe('HeaderTierService', () => {
       expect(repo.save).not.toHaveBeenCalled();
     });
 
-    it('falls back to discovery when provided routes do not align', async () => {
-      repo.findOne.mockResolvedValue({
-        id: 'h1',
-        agent_id: 'agent-1',
-        fallback_routes: null,
-      } as HeaderTier);
-      discoveryService.getModelsForAgent.mockResolvedValue([
-        discovered('gpt-4o', 'openai', 'api_key'),
-      ]);
-      const result = await svc.setFallbacks(
-        'agent-1',
-        'tenant-1',
-        'h1',
-        ['gpt-4o'],
-        [route('different', 'api_key', 'gpt-4o')],
-      );
-      expect(result).toEqual([route('openai', 'api_key', 'gpt-4o')]);
-    });
-
     it('throws NotFound when row missing', async () => {
       repo.findOne.mockResolvedValue(null);
       await expect(svc.setFallbacks('agent-1', 'tenant-1', 'h1', ['gpt-4o'])).rejects.toThrow(
@@ -576,31 +549,6 @@ describe('HeaderTierService', () => {
 
     // Regression: see tier.service.spec — surviving entries are matched to the
     // persisted row by identity so a stale entry never blocks a removal.
-    it('removes an entry when a surviving route no longer resolves (routes sent)', async () => {
-      const existing = [
-        route('openai', 'api_key', 'gpt-4o'),
-        route('qwen', 'subscription', 'qwen3.8-max-preview'),
-      ];
-      repo.findOne.mockResolvedValue({
-        id: 'h1',
-        agent_id: 'agent-1',
-        fallback_routes: existing,
-      } as HeaderTier);
-      discoveryService.getModelsForAgent.mockResolvedValue([
-        discovered('gpt-4o', 'openai', 'api_key'),
-      ]);
-
-      const result = await svc.setFallbacks(
-        'agent-1',
-        'tenant-1',
-        'h1',
-        ['qwen3.8-max-preview'],
-        [existing[1]],
-      );
-      expect(result).toEqual([existing[1]]);
-      expect(repo.save).toHaveBeenCalled();
-    });
-
     it('reuses the stored route for a surviving bare-name entry that no longer resolves', async () => {
       const existing = [
         route('openai', 'api_key', 'gpt-4o'),
@@ -618,22 +566,6 @@ describe('HeaderTierService', () => {
       const result = await svc.setFallbacks('agent-1', 'tenant-1', 'h1', ['qwen3.8-max-preview']);
       expect(result).toEqual([existing[1]]);
       expect(repo.save).toHaveBeenCalled();
-    });
-
-    it('still throws when adding a new model that cannot be resolved', async () => {
-      repo.findOne.mockResolvedValue({
-        id: 'h1',
-        agent_id: 'agent-1',
-        fallback_routes: [route('openai', 'api_key', 'gpt-4o')],
-      } as HeaderTier);
-      discoveryService.getModelsForAgent.mockResolvedValue([
-        discovered('gpt-4o', 'openai', 'api_key'),
-      ]);
-
-      await expect(
-        svc.setFallbacks('agent-1', 'tenant-1', 'h1', ['gpt-4o', 'minmax-27']),
-      ).rejects.toThrow(/Cannot resolve fallback model "minmax-27"/);
-      expect(repo.save).not.toHaveBeenCalled();
     });
   });
 

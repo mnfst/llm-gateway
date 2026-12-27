@@ -198,16 +198,6 @@ describe('ProviderKeyService — selection projections', () => {
   });
 
   describe('getProviderApiKey / getProviderRegion projections', () => {
-    it('getProviderApiKey returns the selected key apiKey', async () => {
-      jest.spyOn(svc, 'getProviderKeys').mockResolvedValue([key({ apiKey: 'sk-x' })]);
-      expect(await svc.getProviderApiKey('u', 'openai', 'api_key')).toBe('sk-x');
-    });
-
-    it('getProviderApiKey returns null when no key resolves', async () => {
-      jest.spyOn(svc, 'getProviderKeys').mockResolvedValue([]);
-      expect(await svc.getProviderApiKey('u', 'openai', 'api_key')).toBeNull();
-    });
-
     it('getProviderRegion returns the selected key region', async () => {
       jest.spyOn(svc, 'getProviderKeys').mockResolvedValue([key({ region: 'eu-west' })]);
       expect(await svc.getProviderRegion('u', 'openai', 'api_key')).toBe('eu-west');

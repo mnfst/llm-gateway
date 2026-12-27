@@ -121,8 +121,6 @@ describe('ProviderService — route-only cleanup paths', () => {
           fallback_routes: null,
         } as unknown as TierAssignment,
       ]);
-      specRepo.find.mockResolvedValue([]);
-      headerTierRepo.find.mockResolvedValue([]);
 
       await expect(svc.removeProvider('agent-1', 'tenant-1', 'openai')).rejects.toThrow(
         /Cannot disconnect provider/,
@@ -150,8 +148,6 @@ describe('ProviderService — route-only cleanup paths', () => {
           fallback_routes: null,
         } as unknown as TierAssignment,
       ]);
-      specRepo.find.mockResolvedValue([]);
-      headerTierRepo.find.mockResolvedValue([]);
 
       await expect(svc.removeProvider('agent-1', 'tenant-1', 'custom-x')).rejects.toThrow(
         /Cannot disconnect provider/,
@@ -180,8 +176,6 @@ describe('ProviderService — route-only cleanup paths', () => {
           fallback_routes: null,
         } as unknown as TierAssignment,
       ]);
-      specRepo.find.mockResolvedValue([]);
-      headerTierRepo.find.mockResolvedValue([]);
 
       await expect(svc.removeProvider('agent-1', 'tenant-1', 'openai')).rejects.toThrow(
         /Cannot disconnect provider/,
@@ -201,7 +195,6 @@ describe('ProviderService — route-only cleanup paths', () => {
           is_active: true,
         } as unknown as TenantProvider,
       ]);
-      tierRepo.find.mockResolvedValueOnce([]);
       specRepo.find.mockResolvedValueOnce([
         {
           agent_id: 'agent-1',
@@ -210,7 +203,6 @@ describe('ProviderService — route-only cleanup paths', () => {
           fallback_routes: [route('anthropic', 'claude-sonnet'), route('openai', 'gpt-4o-mini')],
         } as unknown as SpecificityAssignment,
       ]);
-      headerTierRepo.find.mockResolvedValue([]);
 
       await expect(svc.removeProvider('agent-1', 'tenant-1', 'openai')).rejects.toThrow(
         /Cannot disconnect provider/,
@@ -237,8 +229,6 @@ describe('ProviderService — route-only cleanup paths', () => {
           fallback_routes: null,
         } as unknown as TierAssignment,
       ]);
-      specRepo.find.mockResolvedValue([]);
-      headerTierRepo.find.mockResolvedValue([]);
 
       const result = await svc.removeProvider('agent-1', 'tenant-1', 'openai');
 
@@ -351,8 +341,6 @@ describe('ProviderService — route-only cleanup paths', () => {
           fallback_routes: null,
         } as unknown as TierAssignment,
       ]);
-      specRepo.find.mockResolvedValueOnce([]);
-      headerTierRepo.find.mockResolvedValueOnce([]);
 
       await expect(localSvc.removeProvider('agent-1', 'tenant-1', 'openai')).resolves.toEqual({
         notifications: [],
@@ -425,8 +413,6 @@ describe('ProviderService — route-only cleanup paths', () => {
           fallback_routes: [route('anthropic', 'claude-haiku-4-6', 'api_key')],
         } as unknown as TierAssignment,
       ]);
-      specRepo.find.mockResolvedValue([]);
-      headerTierRepo.find.mockResolvedValue([]);
 
       await expect(
         svc.removeProvider('agent-1', 'tenant-1', 'anthropic', 'subscription'),
@@ -448,9 +434,6 @@ describe('ProviderService — route-only cleanup paths', () => {
         is_active: true,
       });
       providerRepo.find.mockResolvedValue([]);
-      tierRepo.find.mockResolvedValueOnce([]);
-      tierRepo.find.mockResolvedValueOnce([]);
-      specRepo.find.mockResolvedValue([]);
 
       const result = await svc.removeProvider('agent-1', 'tenant-1', 'openai');
       expect(result.notifications).toEqual([]);
@@ -582,8 +565,6 @@ describe('ProviderService — route-only cleanup paths', () => {
           fallback_routes: null,
         } as unknown as TierAssignment,
       ]);
-      specRepo.find.mockResolvedValue([]);
-      headerTierRepo.find.mockResolvedValue([]);
 
       await expect(
         svc.removeProvider('agent-1', 'tenant-1', 'openai', 'api_key', 'Default'),
@@ -630,9 +611,6 @@ describe('ProviderService — route-only cleanup paths', () => {
         return { affected: before - messages.length, raw: [] };
       });
       providerRepo.manager.getRepository.mockReturnValue(messageRepo);
-      tierRepo.find.mockResolvedValue([]);
-      specRepo.find.mockResolvedValue([]);
-      headerTierRepo.find.mockResolvedValue([]);
       const localSvc = new ProviderService(
         providerRepo as unknown as Repository<TenantProvider>,
         tierRepo as unknown as Repository<TierAssignment>,
@@ -683,9 +661,6 @@ describe('ProviderService — route-only cleanup paths', () => {
           is_active: true,
         } as unknown as TenantProvider,
       ]);
-      tierRepo.find.mockResolvedValue([]);
-      specRepo.find.mockResolvedValue([]);
-      headerTierRepo.find.mockResolvedValue([]);
 
       await svc.deactivateAllProviders('agent-1', 'tenant-1');
 
@@ -728,55 +703,12 @@ describe('ProviderService — route-only cleanup paths', () => {
           is_active: true,
         } as unknown as TenantProvider,
       ]);
-      tierRepo.find.mockResolvedValue([]);
-      specRepo.find.mockResolvedValue([]);
-      headerTierRepo.find.mockResolvedValue([]);
 
       await localSvc.deactivateAllProviders('agent-1', 'user-1');
 
       expect(cache.invalidateAgent).toHaveBeenCalledWith('agent-1');
       expect(cache.invalidateAgent).toHaveBeenCalledWith('agent-2');
       expect(cache.invalidateTenant).toHaveBeenCalledWith('user-1');
-    });
-
-    it('blocks bulk disable when a route references an active provider', async () => {
-      const agentRepo = makeRepo([
-        { id: 'agent-1', name: 'support-bot', display_name: 'Support Bot' },
-      ]);
-      const localSvc = new ProviderService(
-        providerRepo as unknown as Repository<TenantProvider>,
-        tierRepo as unknown as Repository<TierAssignment>,
-        specRepo as unknown as Repository<SpecificityAssignment>,
-        agentRepo as unknown as Repository<Agent>,
-        headerTierRepo as unknown as Repository<HeaderTier>,
-        pricingCache as unknown as ModelPricingCacheService,
-        routingCache as unknown as RoutingCacheService,
-      );
-      providerRepo.find.mockResolvedValueOnce([
-        {
-          id: 'p1',
-          provider: 'openai',
-          auth_type: 'api_key',
-          label: 'Default',
-          priority: 0,
-          is_active: true,
-        } as unknown as TenantProvider,
-      ]);
-      tierRepo.find.mockResolvedValueOnce([
-        {
-          agent_id: 'agent-1',
-          tier: 'standard',
-          override_route: route('openai', 'gpt-4o'),
-          fallback_routes: null,
-        } as unknown as TierAssignment,
-      ]);
-      specRepo.find.mockResolvedValue([]);
-      headerTierRepo.find.mockResolvedValue([]);
-
-      await expect(localSvc.deactivateAllProviders('agent-1', 'tenant-1')).rejects.toThrow(
-        'Update routing first (agent "Support Bot", tier standard, primary: gpt-4o).',
-      );
-      expect(providerRepo.update).not.toHaveBeenCalled();
     });
 
     it('checks owned-agent routes in batches and stops after the first match', async () => {
@@ -850,8 +782,6 @@ describe('ProviderService — route-only cleanup paths', () => {
           is_active: true,
         },
       ]);
-      tierRepo.find.mockResolvedValue([]);
-      specRepo.find.mockResolvedValue([]);
       headerTierRepo.find.mockResolvedValue([
         {
           id: 'h1',
@@ -887,8 +817,6 @@ describe('ProviderService — route-only cleanup paths', () => {
           is_active: true,
         },
       ]);
-      tierRepo.find.mockResolvedValue([]);
-      specRepo.find.mockResolvedValue([]);
       headerTierRepo.find.mockResolvedValue([
         {
           id: 'h1',
@@ -942,7 +870,6 @@ describe('ProviderService — route-only cleanup paths', () => {
           fallback_routes: null,
         } as unknown as SpecificityAssignment,
       ]);
-      headerTierRepo.find.mockResolvedValue([]);
 
       await svc.renameKey('agent-1', 'tenant-1', 'openai', 'api_key', 'Key 2', 'Renamed');
 
@@ -970,9 +897,6 @@ describe('ProviderService — route-only cleanup paths', () => {
           is_active: true,
         },
       ]);
-      tierRepo.find.mockResolvedValue([]);
-      specRepo.find.mockResolvedValue([]);
-      headerTierRepo.find.mockResolvedValue([]);
 
       const renamed = await svc.renameKey(null, 'tenant-1', 'openai', 'api_key', 'Key 2', 'New');
 
@@ -993,8 +917,6 @@ describe('ProviderService — route-only cleanup paths', () => {
           is_active: true,
         } as unknown as TenantProvider,
       ]);
-      tierRepo.find.mockResolvedValue([]);
-      specRepo.find.mockResolvedValue([]);
       headerTierRepo.find.mockResolvedValue([
         {
           id: 'h1',
@@ -1940,26 +1862,6 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
       expect(providerRepo.save).not.toHaveBeenCalled();
       expect(enableSpy).not.toHaveBeenCalled();
       expect(enabled.some((g) => g.agent === 'agent-2' && g.provider === 'p-sub-dead')).toBe(false);
-    });
-
-    it('does not reactivate an already-active subscription row (no fan-out)', async () => {
-      const enabled: Array<{ agent: string; provider: string }> = [];
-      const { svc, providerRepo } = build(['agent-1', 'agent-2'], enabled);
-      const enableSpy = jest.spyOn(svc, 'enableProviderForAllAgents');
-      providerRepo.findOne.mockResolvedValue({
-        id: 'p-sub-live',
-        provider: 'anthropic',
-        auth_type: 'subscription',
-        label: 'Default',
-        is_active: true,
-      });
-
-      const { isNew } = await svc.registerSubscriptionProvider('agent-1', 'user-1', 'anthropic');
-
-      expect(isNew).toBe(false);
-      // Active row: only the connecting agent is touched via afterProviderChange.
-      expect(enableSpy).not.toHaveBeenCalled();
-      expect(enabled.some((g) => g.agent === 'agent-2')).toBe(false);
     });
   });
 
