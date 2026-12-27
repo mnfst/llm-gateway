@@ -2849,12 +2849,11 @@ describe('Anthropic Adapter', () => {
     });
 
     it('adds no tool breakpoint when every tool is deferred', () => {
-      const tools = [{ name: 'late', defer_loading: true }];
       const result = applyAnthropicMessagesMutations({
         messages: [{ role: 'user', content: 'hi' }],
-        tools,
+        tools: [{ name: 'late', defer_loading: true }],
       });
-      expect(result.tools).toEqual(tools);
+      expect(result.tools).toEqual([{ name: 'late', defer_loading: true }]);
     });
 
     it('caps Manifest cache_control injection when Claude Code already supplies three breakpoints', () => {
