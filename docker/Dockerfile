@@ -101,8 +101,10 @@ EXPOSE 2099
 # the healthcheck follows whatever port the backend is actually using —
 # the default is 3001 to match the backend's own fallback, which keeps
 # legacy installs (no PORT env) working without a compose-file update.
+# `http.get`, not `fetch`: loading fetch doubles the CPU of a check that runs
+# every 30 seconds.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
-  CMD ["node", "-e", "const p=process.env.PORT||'3001';fetch(`http://127.0.0.1:${p}/api/v1/health`).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+  CMD ["node", "-e", "const p=process.env.PORT||'3001';require('http').get(`http://127.0.0.1:${p}/api/v1/health`,r=>process.exit(r.statusCode>=200&&r.statusCode<300?0:1)).on('error',()=>process.exit(1))"]
 
 # The distroless image's ENTRYPOINT is already ["/nodejs/bin/node"],
 # so CMD only needs the script path.
