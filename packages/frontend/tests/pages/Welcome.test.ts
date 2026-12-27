@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AvailableModel } from '../../src/services/api.js';
 import {
   findResumableAgent,
+  isLocalServerSaved,
   isSuccessfulAgentMessage,
   loadOnboardingStart,
   proposeChain,
@@ -24,6 +25,17 @@ const model = (
   context_window: 128_000,
   capability_reasoning: false,
   capability_code: false,
+});
+
+describe('isLocalServerSaved', () => {
+  it('finds the server by the name of its tile', () => {
+    expect(isLocalServerSaved('lmstudio', [{ name: 'lm studio' }])).toBe(true);
+    expect(isLocalServerSaved('llamacpp', [{ name: 'LM Studio' }])).toBe(false);
+  });
+
+  it('ignores a provider that is not a local server', () => {
+    expect(isLocalServerSaved('openai', [{ name: 'OpenAI' }])).toBe(false);
+  });
 });
 
 describe('proposeChain', () => {

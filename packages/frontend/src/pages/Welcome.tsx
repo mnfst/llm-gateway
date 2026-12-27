@@ -24,6 +24,7 @@ import RoutingModals from '../components/RoutingModals.js';
 import RoutingDefaultTierSection from './RoutingDefaultTierSection.js';
 import Playground from './Playground.jsx';
 import {
+  isLocalServerSaved,
   isSuccessfulAgentMessage,
   loadOnboardingStart,
   plainRequestError,
@@ -208,7 +209,7 @@ const Welcome: Component = () => {
   const connectedCount = createMemo(() => {
     const ids = new Set<string>();
     for (const p of providers() ?? []) {
-      const active = p.auth_type === 'subscription' ? p.is_active : p.is_active && p.has_api_key;
+      const active = p.auth_type === 'api_key' ? p.is_active && p.has_api_key : p.is_active;
       if (active) ids.add(p.provider);
     }
     for (const c of customProviders() ?? []) ids.add(`custom:${c.id}`);
@@ -266,16 +267,15 @@ const Welcome: Component = () => {
     return [...popular, ...all.filter((p) => !POPULAR.includes(p.id))];
   };
 
-  const isConnected = (id: string, authType: 'subscription' | 'api_key' | 'local') => {
-    const resolvedType = authType === 'local' ? 'api_key' : authType;
-    return (providers() ?? []).some(
+  const isConnected = (id: string, authType: 'subscription' | 'api_key' | 'local') =>
+    (authType === 'local' && isLocalServerSaved(id, customProviders() ?? [])) ||
+    (providers() ?? []).some(
       (p) =>
         p.provider === id &&
-        p.auth_type === resolvedType &&
+        p.auth_type === authType &&
         p.is_active &&
-        (resolvedType === 'subscription' || p.has_api_key),
+        (authType !== 'api_key' || p.has_api_key),
     );
-  };
 
   // ── Step: key ────────────────────────────────────────────────────
   const [harnessKey, setHarnessKey] = createSignal<string | null>(null);
@@ -1459,7 +1459,7 @@ const Welcome: Component = () => {
           customProviders={customProviders() ?? []}
           providerDeepLink={{
             providerId: connectTarget()!,
-            authType: tab() === 'local' ? 'api_key' : tab(),
+            authType: tab(),
           }}
           onClose={() => {
             setConnectTarget(null);
