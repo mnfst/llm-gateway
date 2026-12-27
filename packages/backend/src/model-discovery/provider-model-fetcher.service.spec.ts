@@ -2516,6 +2516,30 @@ describe('ProviderModelFetcherService', () => {
       }
     });
 
+    it.each([
+      ['a non-OK status', () => Promise.resolve({ ok: false, status: 503 })],
+      ['a refusal', () => Promise.resolve({ ok: false, status: 403 })],
+      ['a network error', () => Promise.reject(new Error('reset'))],
+    ])('should not replace a known list with part of it after %s', async (_name, secondPage) => {
+      fetchSpy
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            models: [
+              { name: 'models/gemini-2.5-pro', supportedGenerationMethods: ['generateContent'] },
+            ],
+            nextPageToken: 'page-2',
+          }),
+        })
+        .mockImplementationOnce(secondPage);
+
+      await expect(
+        service.fetch('gemini', 'gemini-key', 'api_key', undefined, {
+          previousModels: [{ id: 'gemini-2.5-pro' }, { id: 'gemini-2.5-flash' }] as never,
+        }),
+      ).rejects.toThrow(ModelListUnavailableError);
+    });
+
     it('should clear the timeout and return [] when Gemini fetch rejects', async () => {
       const clearTimeoutSpy = jest.spyOn(global, 'clearTimeout');
       const warnSpy = jest

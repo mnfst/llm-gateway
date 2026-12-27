@@ -1225,7 +1225,13 @@ export class ProviderModelFetcherService {
 
     let url = typeof config.endpoint === 'function' ? config.endpoint(apiKey) : config.endpoint;
     if (configKey === 'gemini') {
-      return this.fetchGeminiModels(url, config, apiKey, providerId);
+      return this.fetchGeminiModels(
+        url,
+        config,
+        apiKey,
+        providerId,
+        !options?.previousModels?.length,
+      );
     }
     if (endpointOverride && configKey === 'minimax') {
       const minimaxBaseUrl = normalizeProviderBaseUrl(endpointOverride);
@@ -1418,6 +1424,7 @@ export class ProviderModelFetcherService {
     config: FetcherConfig,
     apiKey: string,
     providerId: string,
+    acceptPartialList: boolean,
   ): Promise<DiscoveredModel[]> {
     const headers = config.buildHeaders(apiKey);
     // Collect raw entries from every page and parse them once, so the
@@ -1453,7 +1460,8 @@ export class ProviderModelFetcherService {
         if (!res.ok) {
           this.logger.warn(`Provider ${providerId} returned ${res.status} from Gemini models API`);
           if (entries.length === 0) return this.refused(providerId, res.status);
-          break;
+          if (acceptPartialList) break;
+          throw new ModelListUnavailableError(`${providerId} returned only part of its model list`);
         }
 
         const body = (await res.json()) as { models?: unknown; nextPageToken?: unknown };
@@ -1469,9 +1477,8 @@ export class ProviderModelFetcherService {
         }
       } while (pageToken);
     } catch (err) {
-      // Pages read before the failure are still used.
       const unavailable = this.unavailable(providerId, err);
-      if (entries.length === 0) throw unavailable;
+      if (entries.length === 0 || !acceptPartialList) throw unavailable;
     }
 
     if (entries.length === 0) return [];

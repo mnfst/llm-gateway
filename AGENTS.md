@@ -957,7 +957,7 @@ The `specificity_assignments` table and UI components handle new categories auto
 
 ### Model Discovery
 
-Each provider's model list is fetched from **that provider's own API first**. If the native API fails or returns no models (some providers like MiniMax don't have a `/models` endpoint), the system falls back to building a model list from the OpenRouter pricing cache for that provider. A connection that already has a list keeps it when a refresh fails (network error, timeout, 401, 408, 429, 5xx): `fetch()` then throws `ModelListUnavailableError` and the refresh is reported as failed. A 403 or 404 still uses the fallback, because a provider without a readable list answers that every time.
+Each provider's model list is fetched from **that provider's own API first**. If the native API fails or returns no models (some providers like MiniMax don't have a `/models` endpoint), the system falls back to building a model list from the OpenRouter pricing cache for that provider. A connection that already has a list keeps it when a refresh fails (network error, timeout, 401, 408, 429, 5xx except 501): `fetch()` then throws `ModelListUnavailableError`. The refresh of one connection answers with an error; a refresh of every connection logs it and goes on. A 403 or 404 still uses the fallback, because a provider without a readable list answers that every time.
 
 ```
 User connects provider (POST /routing/:agent/providers)
