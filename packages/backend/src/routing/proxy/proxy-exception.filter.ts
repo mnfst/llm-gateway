@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Request, Response as ExpressResponse } from 'express';
 import { formatManifestError, ManifestErrorCode } from '../../common/errors/error-codes';
 import { MANIFEST_CODE_TO_REASON } from '../../common/errors/manifest-error';
+import { trackPendingWork } from '../../common/utils/pending-work';
 import type { RequestWithManifestErrorContext } from '../../otlp/interfaces/ingestion-context.interface';
 import { ProxyMessageRecorder } from './proxy-message-recorder';
 import { sanitizeRequestHeaders } from './request-headers';
@@ -65,7 +66,7 @@ export class ProxyExceptionFilter implements ExceptionFilter {
     if (!ctx) return;
     const body = req.body as Record<string, unknown> | undefined;
     const model = typeof body?.model === 'string' ? body.model : undefined;
-    this.recorder
+    const recorded = this.recorder
       .recordManifestBlockedRequest(ctx, {
         httpStatus: 401,
         errorMessage: content,
@@ -75,6 +76,7 @@ export class ProxyExceptionFilter implements ExceptionFilter {
         requestHeaders: sanitizeRequestHeaders(req.headers),
       })
       .catch(() => undefined);
+    void trackPendingWork(recorded);
   }
 
   catch(exception: HttpException, host: ArgumentsHost): void {

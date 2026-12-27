@@ -150,6 +150,7 @@ docker run -d \
   -e DATABASE_URL=postgresql://user:pass@host:5432/manifest \
   -e BETTER_AUTH_SECRET=$(openssl rand -hex 32) \
   -e BETTER_AUTH_URL=http://localhost:2099 \
+  -e SHUTDOWN_DRAIN_MS=0 \
   manifestdotbuild/manifest
 ```
 
@@ -166,6 +167,7 @@ docker run -d `
   -e DATABASE_URL=postgresql://user:pass@host:5432/manifest `
   -e BETTER_AUTH_SECRET=$secret `
   -e BETTER_AUTH_URL=http://localhost:2099 `
+  -e SHUTDOWN_DRAIN_MS=0 `
   manifestdotbuild/manifest
 ```
 
@@ -182,6 +184,7 @@ docker run -d ^
   -e DATABASE_URL=postgresql://user:pass@host:5432/manifest ^
   -e BETTER_AUTH_SECRET=<your-64-char-secret> ^
   -e BETTER_AUTH_URL=http://localhost:2099 ^
+  -e SHUTDOWN_DRAIN_MS=0 ^
   manifestdotbuild/manifest
 ```
 
@@ -396,6 +399,7 @@ sets this automatically).
 | `MANIFEST_DISABLE_HSTS` | No | unset | Set `1` to silence the boot warning about serving over plain HTTP on a LAN |
 | `THROTTLE_LIMIT` / `THROTTLE_TTL` | No | `100` / `60000` | Rate limit: requests per window, window in ms |
 | `DB_POOL_MAX` / `AUTH_DB_POOL_MAX` | No | `10` / `5` | PostgreSQL pool sizes (app pool, Better Auth pool) |
+| `SHUTDOWN_DRAIN_MS` | No | `0` in the bundled compose file, `10000` in the image | How long to keep accepting new requests after a stop signal, so a load balancer can move traffic to another replica. Keep it below the stop timeout (`docker stop` waits 10 s). A single container needs `0`: answers in flight are finished either way |
 | `SENTRY_DSN` | No | unset | Opt-in error monitoring. Sentry is not initialised unless set |
 | `MANIFEST_TELEMETRY_DISABLED` | No | `0` | Set `1` to disable anonymous usage telemetry |
 | `TELEMETRY_ENDPOINT` | No | `https://telemetry.manifest.build/v1/report` | Send the usage report to your own collector instead |

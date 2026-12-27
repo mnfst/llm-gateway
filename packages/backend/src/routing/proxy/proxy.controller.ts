@@ -63,6 +63,7 @@ import type {
 import { ResponsesSseError } from './chatgpt-adapter';
 import { ANTHROPIC_ERROR_TYPE_BY_STATUS } from './anthropic-messages-adapter';
 import { redactInlineImageDataUrls } from './inline-image-redaction';
+import { trackPendingWork } from '../../common/utils/pending-work';
 import { scrubSecrets } from '../../common/utils/secret-scrub';
 import { openAiModelId, subscriptionOpenAiModelId } from './openai-model-id';
 import { openAiModelCapabilities, type OpenAiModelCapabilities } from './openai-model-capabilities';
@@ -230,7 +231,7 @@ export class ProxyController {
     @Req() req: Request & { ingestionContext: IngestionContext },
     @Res() res: ExpressResponse,
   ): Promise<void> {
-    await this.handleProxyRequest(req, res, 'chat_completions');
+    await trackPendingWork(this.handleProxyRequest(req, res, 'chat_completions'));
   }
 
   @Post('responses')
@@ -238,7 +239,7 @@ export class ProxyController {
     @Req() req: Request & { ingestionContext: IngestionContext },
     @Res() res: ExpressResponse,
   ): Promise<void> {
-    await this.handleProxyRequest(req, res, 'responses');
+    await trackPendingWork(this.handleProxyRequest(req, res, 'responses'));
   }
 
   @Post('messages')
@@ -246,7 +247,7 @@ export class ProxyController {
     @Req() req: Request & { ingestionContext: IngestionContext },
     @Res() res: ExpressResponse,
   ): Promise<void> {
-    await this.handleProxyRequest(req, res, 'messages');
+    await trackPendingWork(this.handleProxyRequest(req, res, 'messages'));
   }
 
   private async handleProxyRequest(
@@ -646,7 +647,7 @@ export class ProxyController {
   ): void {
     const code = meta.manifest_error_code;
     if (!code || !isRecordableManifestCode(code)) return;
-    this.recorder
+    const recorded = this.recorder
       .recordManifestBlockedRequest(req.ingestionContext, {
         requestId,
         errorMessage: meta.manifest_error_message ?? formatManifestError(code),
@@ -664,6 +665,7 @@ export class ProxyController {
         apiMode,
       })
       .catch((e) => this.logger.warn(`Failed to record Manifest stub: ${e}`));
+    void trackPendingWork(recorded);
   }
 
   private async handleProxyError(
@@ -758,7 +760,7 @@ export class ProxyController {
         meta,
       );
     } else {
-      this.recorder
+      const recorded = this.recorder
         .recordProviderError(req.ingestionContext, status, providerErrorBody, {
           requestId,
           ...(meta
@@ -789,6 +791,7 @@ export class ProxyController {
           apiMode,
         })
         .catch((e) => this.logger.warn(`Failed to record provider error: ${e}`));
+      void trackPendingWork(recorded);
     }
 
     if (headersSent) {
@@ -965,7 +968,7 @@ export class ProxyController {
     meta?: RoutingMeta,
   ): void {
     const body = req.body as Record<string, unknown> | undefined;
-    this.recorder
+    const recorded = this.recorder
       .recordManifestBlockedRequest(req.ingestionContext, {
         requestId,
         httpStatus: httpStatus ?? (err instanceof HttpException ? err.getStatus() : 500),
@@ -996,6 +999,7 @@ export class ProxyController {
           : {}),
       })
       .catch((e) => this.logger.warn(`Failed to record Manifest-blocked request: ${e}`));
+    void trackPendingWork(recorded);
   }
 
   private trackFirstProxyRequest(tenantId: string): void {

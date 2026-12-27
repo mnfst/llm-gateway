@@ -142,10 +142,12 @@ services:
       # Set false for multi-replica deploys where only one instance should run
       # migrations. A single-container compose install wants the default.
       - RUN_MIGRATIONS_ON_BOOT=${RUN_MIGRATIONS_ON_BOOT:-true}
-      # Grace period (ms) to finish in-flight requests on SIGTERM. Spelled with
-      # a real default rather than `:-` because the app reads it as
-      # `Number(env ?? 10000)` — an empty string would coerce to 0, not 10000.
-      - SHUTDOWN_DRAIN_MS=${SHUTDOWN_DRAIN_MS:-10000}
+      # How long (ms) to keep accepting new requests after SIGTERM, so a load
+      # balancer can move traffic to another replica. This file runs a single
+      # container, so there is nothing to wait for: answers in flight are
+      # finished either way. Behind a load balancer, set it (10000 is the image
+      # default) and give `docker stop` more than its default 10 s.
+      - SHUTDOWN_DRAIN_MS=${SHUTDOWN_DRAIN_MS:-0}
       # Suppresses the boot warning about HSTS on plain-HTTP deployments. Set
       # to 1 for HTTP-only LAN installs; prefer a real https:// BETTER_AUTH_URL
       # anywhere reachable from the internet.
