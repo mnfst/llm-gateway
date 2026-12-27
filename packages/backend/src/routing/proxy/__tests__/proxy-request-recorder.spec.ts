@@ -303,6 +303,59 @@ describe('ProxyMessageRecorder request parents', () => {
     recorder.onModuleDestroy();
   });
 
+  it('keeps the session, trace, caller and headers of ingress when the outcome has none', async () => {
+    const { recorder, requestQb } = setup();
+
+    await recorder.recordProviderError(ctx, 503, 'upstream down', { requestId: 'request-failed' });
+    await recorder.recordCancelledRequest(ctx, { requestId: 'request-cancelled' });
+
+    expect(requestQb.orUpdate).toHaveBeenCalledTimes(2);
+    for (const [columns] of requestQb.orUpdate.mock.calls) {
+      expect(columns).toEqual([
+        'user_id',
+        'agent_name',
+        'duration_ms',
+        'status',
+        'autofix_status',
+        'error_message',
+        'error_http_status',
+        'error_code',
+        'error_origin',
+        'error_class',
+      ]);
+    }
+    recorder.onModuleDestroy();
+  });
+
+  it('writes the trace, caller and headers a terminal writer knows', async () => {
+    const { recorder, requestQb } = setup();
+
+    await recorder.recordProviderError(ctx, 503, 'upstream down', {
+      requestId: 'request-known',
+      traceId: 'trace-1',
+      callerAttribution: { sdk: 'openai-js' },
+      requestHeaders: { 'user-agent': 'x' },
+    });
+
+    expect(requestQb.orUpdate.mock.calls[0][0]).toEqual(
+      expect.arrayContaining(['trace_id', 'caller_attribution', 'request_headers']),
+    );
+    recorder.onModuleDestroy();
+  });
+
+  it('stores no session when the caller names none', async () => {
+    const { recorder, requestValues } = setup();
+
+    await recorder.recordPendingRequest(ctx, {
+      requestId: 'request-no-session',
+      timestamp: '2026-07-16T12:00:00.000Z',
+      sessionKey: 'default',
+    });
+
+    expect(requestValues).toHaveBeenCalledWith(expect.objectContaining({ session_key: null }));
+    recorder.onModuleDestroy();
+  });
+
   it('stamps api_mode when cancellation creates the Request', async () => {
     const { recorder, requestValues } = setup();
 
