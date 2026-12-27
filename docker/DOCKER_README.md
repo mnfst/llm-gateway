@@ -137,7 +137,7 @@ docker compose down       # keeps data
 docker compose down -v    # deletes everything
 ```
 
-Both containers restart by themselves after a crash or a host reboot, unless you stopped them.
+Both containers restart by themselves after a crash or a host reboot, unless you stopped them. Installed before this was added? Upgrading the image keeps your old `docker-compose.yml`: add `restart: unless-stopped` under `manifest:` and under `postgres:`, then run `docker compose up -d`.
 
 ### Option 3: Docker Run (bring your own PostgreSQL)
 
