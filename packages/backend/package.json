@@ -5,7 +5,7 @@
   "scripts": {
     "build": "rm -f tsconfig.build.tsbuildinfo && nest build",
     "start": "node dist/main",
-    "start:dev": "nest start --watch",
+    "start:dev": "node --watch --watch-preserve-output --enable-source-maps -r dotenv/config -r ./scripts/swc-register.cjs src/main.ts",
     "start:prod": "node dist/main",
     "test": "jest",
     "test:watch": "jest --watch",
@@ -71,6 +71,7 @@
     "@nestjs/cli": "^11.0.24",
     "@nestjs/schematics": "^11.0.0",
     "@nestjs/testing": "^11.2.12",
+    "@swc/core": "^1.16.32",
     "@types/compression": "^1.8.1",
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",

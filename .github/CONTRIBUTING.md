@@ -100,9 +100,9 @@ docker rm -f manifest-postgres   # remove the container
 4. Start the development servers (in separate terminals):
 
 ```bash
-# Backend (must preload dotenv — needs to start separately because nest's
-# CLI watcher doesn't compose with turbo's parallel runner)
-cd packages/backend && NODE_OPTIONS='-r dotenv/config' npx nest start --watch
+# Backend. Preloads dotenv, because auth.instance.ts reads process.env at import time.
+# Only transpiles: run the type check for type errors.
+cd packages/backend && npm run start:dev
 
 # Frontend
 npm run dev
