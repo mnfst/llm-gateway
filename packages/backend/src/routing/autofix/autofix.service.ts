@@ -20,6 +20,7 @@ import {
   type HealingRequestContext,
 } from './healing-client';
 import { normalizeProviderError } from './provider-error-normalizer';
+import { trackPendingWork } from '../../common/utils/pending-work';
 import { scrubSecrets } from '../../common/utils/secret-scrub';
 import { scrubProviderUrl } from './observation-payload';
 import type { AutofixChainEntry, AutofixRecord } from './autofix.types';
@@ -562,7 +563,7 @@ export class AutofixService {
 
   /** Fire-and-forget the learning signal so it never delays the client. */
   private reportOutcome(healAttemptId: string, outcome: HealOutcome, harness: AgentPlatform): void {
-    void this.deliverOutcome(healAttemptId, outcome, harness);
+    void trackPendingWork(this.deliverOutcome(healAttemptId, outcome, harness));
   }
 
   /**
