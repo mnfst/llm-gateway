@@ -342,12 +342,22 @@ const STOP_REASON_MAP: Record<string, string> = {
   content_filter: 'refusal',
 };
 
-function toAnthropicStopReason(finishReason: unknown, hasToolCalls: boolean): string {
+function toAnthropicStopReason(
+  finishReason: unknown,
+  hasToolCalls: boolean,
+  hasRefusal = false,
+): string {
   // Some OpenAI-compatible providers finish a tool-calling turn with
   // `stop` (or no reason at all); the client must still see `tool_use`
   // or it treats the turn as finished and never runs the tools.
   if (hasToolCalls && (finishReason === 'stop' || typeof finishReason !== 'string')) {
     return 'tool_use';
+  }
+  // OpenAI Chat Completions reports model refusals via `message.refusal` /
+  // `delta.refusal` with `finish_reason: "stop"`. Map them to Anthropic's
+  // `refusal` stop_reason so clients don't treat a refusal as a normal turn.
+  if (hasRefusal && (finishReason === 'stop' || typeof finishReason !== 'string')) {
+    return 'refusal';
   }
   if (typeof finishReason !== 'string') return 'end_turn';
   return STOP_REASON_MAP[finishReason] ?? 'end_turn';
@@ -473,6 +483,9 @@ export function chatCompletionsResponseToMessages(body: JsonRecord, model: strin
         : '';
   if (text) content.push({ type: 'text', text });
 
+  const refusal = typeof message.refusal === 'string' ? message.refusal : '';
+  if (refusal) content.push({ type: 'text', text: refusal });
+
   if (Array.isArray(message.tool_calls)) {
     for (const call of message.tool_calls) {
       if (!isRecord(call) || !isRecord(call.function)) continue;
@@ -491,6 +504,7 @@ export function chatCompletionsResponseToMessages(body: JsonRecord, model: strin
   const stopReason = toAnthropicStopReason(
     firstChoice.finish_reason,
     content.some((b) => b.type === 'tool_use'),
+    Boolean(refusal),
   );
 
   return {
@@ -536,6 +550,7 @@ interface StreamState {
   nextBlockIndexCounter: number;
   finalUsage: JsonRecord | null;
   stopReason: string | null;
+  hasRefusal: boolean;
   receivedDone: boolean;
   endedMessage: boolean;
 }
@@ -559,6 +574,7 @@ export function createMessagesStreamTransformer(model: string): MessagesStreamTr
     nextBlockIndexCounter: 0,
     finalUsage: null,
     stopReason: null,
+    hasRefusal: false,
     receivedDone: false,
     endedMessage: false,
   };
@@ -649,28 +665,16 @@ function transformStreamChunk(chunk: string, state: StreamState): string | null 
     }
 
     if (typeof delta.content === 'string' && delta.content.length > 0) {
-      closeThinkingBlock(state, events);
-      const interrupted =
-        choice.finish_reason === 'length' || choice.finish_reason === 'content_filter';
-      if (closeOpenToolCalls(state, events, !interrupted)) return events.join('');
-      if (!state.textOpened) {
-        state.textIndex = nextBlockIndex(state);
-        events.push(
-          formatMessagesEvent('content_block_start', {
-            type: 'content_block_start',
-            index: state.textIndex,
-            content_block: { type: 'text', text: '' },
-          }),
-        );
-        state.textOpened = true;
+      if (emitTextDelta(state, events, delta.content, choice.finish_reason)) {
+        return events.join('');
       }
-      events.push(
-        formatMessagesEvent('content_block_delta', {
-          type: 'content_block_delta',
-          index: state.textIndex,
-          delta: { type: 'text_delta', text: delta.content },
-        }),
-      );
+    }
+
+    if (typeof delta.refusal === 'string' && delta.refusal.length > 0) {
+      state.hasRefusal = true;
+      if (emitTextDelta(state, events, delta.refusal, choice.finish_reason)) {
+        return events.join('');
+      }
     }
 
     if (Array.isArray(delta.tool_calls)) {
@@ -735,7 +739,11 @@ function transformStreamChunk(chunk: string, state: StreamState): string | null 
     }
 
     if (choice.finish_reason) {
-      state.stopReason = toAnthropicStopReason(choice.finish_reason, state.toolCalls.size > 0);
+      state.stopReason = toAnthropicStopReason(
+        choice.finish_reason,
+        state.toolCalls.size > 0,
+        state.hasRefusal,
+      );
       if (isRecord(data.usage) && !state.finalUsage) {
         state.finalUsage = toAnthropicUsage(data.usage);
       }
@@ -743,6 +751,36 @@ function transformStreamChunk(chunk: string, state: StreamState): string | null 
   }
 
   return events.length > 0 ? events.join('') : null;
+}
+
+function emitTextDelta(
+  state: StreamState,
+  events: string[],
+  text: string,
+  finishReason: unknown,
+): boolean {
+  closeThinkingBlock(state, events);
+  const interrupted = finishReason === 'length' || finishReason === 'content_filter';
+  if (closeOpenToolCalls(state, events, !interrupted)) return true;
+  if (!state.textOpened) {
+    state.textIndex = nextBlockIndex(state);
+    events.push(
+      formatMessagesEvent('content_block_start', {
+        type: 'content_block_start',
+        index: state.textIndex,
+        content_block: { type: 'text', text: '' },
+      }),
+    );
+    state.textOpened = true;
+  }
+  events.push(
+    formatMessagesEvent('content_block_delta', {
+      type: 'content_block_delta',
+      index: state.textIndex,
+      delta: { type: 'text_delta', text },
+    }),
+  );
+  return false;
 }
 
 // Monotonic — every kind of block (thinking/text/tool_use) consumes one slot
@@ -874,7 +912,9 @@ function closeStream(state: StreamState): string[] {
     formatMessagesEvent('message_delta', {
       type: 'message_delta',
       delta: {
-        stop_reason: state.stopReason ?? toAnthropicStopReason(undefined, state.toolCalls.size > 0),
+        stop_reason:
+          state.stopReason ??
+          toAnthropicStopReason(undefined, state.toolCalls.size > 0, state.hasRefusal),
         stop_sequence: null,
       },
       usage: state.finalUsage ?? toAnthropicUsage({}),

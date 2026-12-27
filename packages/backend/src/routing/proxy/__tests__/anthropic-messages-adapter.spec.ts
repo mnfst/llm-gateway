@@ -2049,3 +2049,108 @@ describe('empty upstream tool_call ids', () => {
     expect(data.content_block.id).toMatch(/^toolu_[0-9a-f]{32}$/);
   });
 });
+
+describe('OpenAI refusal preservation', () => {
+  it('surfaces message.refusal as text content and maps stop to refusal', () => {
+    const result = chatCompletionsResponseToMessages(
+      {
+        id: 'chatcmpl-refusal',
+        model: 'gpt-4o',
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              refusal: 'I cannot assist with that request.',
+            },
+            finish_reason: 'stop',
+          },
+        ],
+      },
+      'gpt-4o',
+    );
+    expect(result.content).toEqual([{ type: 'text', text: 'I cannot assist with that request.' }]);
+    expect(result.stop_reason).toBe('refusal');
+  });
+
+  it('preserves both message.content and message.refusal when both are present', () => {
+    const result = chatCompletionsResponseToMessages(
+      {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: 'Partial answer. ',
+              refusal: 'Cannot continue.',
+            },
+            finish_reason: 'stop',
+          },
+        ],
+      },
+      'gpt-4o',
+    );
+    expect(result.content).toEqual([
+      { type: 'text', text: 'Partial answer. ' },
+      { type: 'text', text: 'Cannot continue.' },
+    ]);
+    expect(result.stop_reason).toBe('refusal');
+  });
+
+  it('keeps max_tokens when finish_reason is length on a refusal response', () => {
+    const result = chatCompletionsResponseToMessages(
+      {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              refusal: 'I cannot assist',
+            },
+            finish_reason: 'length',
+          },
+        ],
+      },
+      'gpt-4o',
+    );
+    expect(result.content).toEqual([{ type: 'text', text: 'I cannot assist' }]);
+    expect(result.stop_reason).toBe('max_tokens');
+  });
+
+  it('streams delta.refusal as text_delta and maps stop to refusal', () => {
+    const t = createMessagesStreamTransformer('gpt-4o');
+    const out =
+      [
+        'data: {"id":"chatcmpl-1","choices":[{"delta":{"role":"assistant","refusal":"I cannot "}}]}\n\n',
+        'data: {"id":"chatcmpl-1","choices":[{"delta":{"refusal":"help with that."}}]}\n\n',
+        'data: {"id":"chatcmpl-1","choices":[{"delta":{},"finish_reason":"stop"}]}\n\n',
+        'data: [DONE]\n\n',
+      ]
+        .map((c) => t.transform(c) ?? '')
+        .join('') + (t.finalize() ?? '');
+
+    const blocks = out.split('\n\n').filter(Boolean);
+    const deltas = blocks
+      .filter((b) => b.startsWith('event: content_block_delta'))
+      .map((b) => JSON.parse(b.split('\n')[1].replace('data: ', '')).delta);
+    expect(deltas).toEqual([
+      { type: 'text_delta', text: 'I cannot ' },
+      { type: 'text_delta', text: 'help with that.' },
+    ]);
+
+    const messageDelta = blocks.find((b) => b.startsWith('event: message_delta'))!;
+    const messageDeltaData = JSON.parse(messageDelta.split('\n')[1].replace('data: ', ''));
+    expect(messageDeltaData.delta.stop_reason).toBe('refusal');
+  });
+
+  it('reports stop_reason refusal when stream ends without finish_reason after delta.refusal', () => {
+    const t = createMessagesStreamTransformer('gpt-4o');
+    const out =
+      ['data: {"id":"chatcmpl-2","choices":[{"delta":{"refusal":"Policy refusal."}}]}\n\n']
+        .map((c) => t.transform(c) ?? '')
+        .join('') + (t.finalize() ?? '');
+
+    const messageDelta = out.split('\n\n').find((b) => b.startsWith('event: message_delta'))!;
+    const messageDeltaData = JSON.parse(messageDelta.split('\n')[1].replace('data: ', ''));
+    expect(messageDeltaData.delta.stop_reason).toBe('refusal');
+  });
+});
