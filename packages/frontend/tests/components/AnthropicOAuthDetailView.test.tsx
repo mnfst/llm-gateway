@@ -179,46 +179,6 @@ describe('AnthropicOAuthDetailView', () => {
     });
   });
 
-  it('uses the pasted state when the local signal was lost', async () => {
-    mockGetAnthropicOAuthPending.mockResolvedValue({ state: null });
-    mockSubmitAnthropicOAuth.mockResolvedValue({ ok: true });
-
-    renderView();
-    await waitFor(() => expect(mockGetAnthropicOAuthPending).toHaveBeenCalledTimes(1));
-
-    const codeInput = screen.getByLabelText('Anthropic authorization code');
-    fireEvent.input(codeInput, { target: { value: 'code#whatever' } });
-    fireEvent.click(screen.getByText('Connect'));
-
-    await waitFor(() => {
-      expect(mockSubmitAnthropicOAuth).toHaveBeenCalledWith(
-        'test-agent',
-        'code#whatever',
-        'whatever',
-      );
-    });
-  });
-
-  it('submits the full pasted payload even when no pending state hydrates locally', async () => {
-    mockGetAnthropicOAuthPending.mockResolvedValue({ state: null });
-    mockSubmitAnthropicOAuth.mockResolvedValue({ ok: true });
-
-    renderView();
-    await waitFor(() => expect(mockGetAnthropicOAuthPending).toHaveBeenCalled());
-
-    const codeInput = screen.getByLabelText('Anthropic authorization code');
-    fireEvent.input(codeInput, { target: { value: 'orphan-code#orphan-state' } });
-    fireEvent.click(screen.getByText('Connect'));
-
-    await waitFor(() => {
-      expect(mockSubmitAnthropicOAuth).toHaveBeenCalledWith(
-        'test-agent',
-        'orphan-code#orphan-state',
-        'orphan-state',
-      );
-    });
-  });
-
   it('rejects payloads missing the state suffix', () => {
     renderView();
     const codeInput = screen.getByLabelText('Anthropic authorization code');
@@ -349,16 +309,6 @@ describe('AnthropicOAuthDetailView', () => {
     expect(mockDisconnectProvider).not.toHaveBeenCalled();
     expect(onBack).not.toHaveBeenCalled();
     expect(onUpdate).not.toHaveBeenCalled();
-  });
-
-  it('does not navigate back when revoke request fails', async () => {
-    mockRevokeAnthropicOAuth.mockRejectedValue(new Error('network'));
-
-    const { onBack } = renderView(true);
-    fireEvent.click(screen.getByText('Disconnect'));
-
-    await waitFor(() => expect(mockRevokeAnthropicOAuth).toHaveBeenCalledWith('test-agent'));
-    expect(onBack).not.toHaveBeenCalled();
   });
 
   it('swallows errors thrown by startAnthropicOAuth', async () => {

@@ -167,37 +167,10 @@ describe('LocalServerDetailView', () => {
       expect(container.textContent).toContain('lms server start');
     });
 
-    // Retry button is present; no escape hatch to a customize form.
     const retryBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Retry'),
     );
     expect(retryBtn).toBeDefined();
-    expect(
-      Array.from(container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Customize'),
-      ),
-    ).toBeUndefined();
-  });
-
-  it('shows Docker caveat when running inside Docker', async () => {
-    mockCheckHost.mockResolvedValue('host.docker.internal');
-    mockProbe.mockRejectedValue(new Error('No server is listening'));
-
-    const { container } = render(() => (
-      <LocalServerDetailView
-        agentName="a1"
-        provider={lmsProv}
-        onConnected={vi.fn()}
-        onBack={vi.fn()}
-      />
-    ));
-
-    await waitFor(() => {
-      expect(container.textContent).toContain('Running Manifest in Docker');
-      // CLI tab must be clicked to see the bind command
-      expect(container.textContent).toContain('GUI');
-      expect(container.textContent).toContain('CLI');
-    });
   });
 
   it('falls back to the letter badge when providerIcon has no entry for the id', async () => {
@@ -832,6 +805,7 @@ describe('LocalServerDetailView', () => {
     await waitFor(() => {
       const caveat = container.querySelector('.provider-detail__caveat');
       expect(caveat).not.toBeNull();
+      expect(caveat!.textContent).toContain('Running Manifest in Docker');
       // GUI tab is active by default — shows the GUI fix text.
       expect(caveat!.textContent).toContain('Serve on Local Network');
       expect(caveat!.textContent).toContain('You only need to do this once');

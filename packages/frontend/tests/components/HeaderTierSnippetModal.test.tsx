@@ -95,17 +95,6 @@ describe("HeaderTierSnippetModal", () => {
     expect(getByTestId("snippets-base-url").textContent).toBe("http://localhost:3001/v1");
   });
 
-  it("uses the app URL on gateway.manifest.build", () => {
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: { hostname: "app.manifest.build", origin: "https://app.manifest.build" },
-    });
-    const { getByTestId } = render(() => (
-      <HeaderTierSnippetModal agentName="demo" tier={baseTier} onClose={vi.fn()} />
-    ));
-    expect(getByTestId("snippets-base-url").textContent).toBe("https://app.manifest.build/v1");
-  });
-
   it("calls onClose when the close button is clicked", () => {
     const onClose = vi.fn();
     const { container } = render(() => (

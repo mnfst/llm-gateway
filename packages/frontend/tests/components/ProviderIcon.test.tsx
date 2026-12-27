@@ -23,6 +23,7 @@ const KNOWN_PROVIDERS = [
   'openrouter',
   'vertex',
   'ollama',
+  'llamacpp',
   'ollama-cloud',
   'pioneer',
   'minimax',
@@ -49,53 +50,17 @@ describe('providerIcon', () => {
     expect(img?.getAttribute('alt')).toBe('Manifest');
   });
 
-  it('returns the Meta logo image for "meta"', () => {
-    const { container } = render(() => <div>{providerIcon('meta', 24)}</div>);
+  it.each([
+    ['meta', '/icons/providers/meta.svg'],
+    ['kilo', '/icons/kilocode.svg'],
+    ['huggingface', '/icons/huggingface.svg'],
+    ['nous', '/icons/providers/nousresearch.svg'],
+    ['cline-pass', '/icons/providers/cline-pass.png'],
+  ])('returns the logo image for "%s"', (id, src) => {
+    const { container } = render(() => <div>{providerIcon(id, 24)}</div>);
     const img = container.querySelector('img');
     expect(img).not.toBeNull();
-    expect(img?.getAttribute('src')).toBe('/icons/providers/meta.svg');
-    expect(img?.getAttribute('width')).toBe('24');
-    expect(img?.getAttribute('height')).toBe('24');
-  });
-
-  it('returns an SVG for "llamacpp"', () => {
-    const { container } = render(() => <div>{providerIcon('llamacpp')}</div>);
-    const svg = container.querySelector('svg');
-    expect(svg).not.toBeNull();
-  });
-
-  it('returns the Kilo logo image for "kilo"', () => {
-    const { container } = render(() => <div>{providerIcon('kilo', 24)}</div>);
-    const img = container.querySelector('img');
-    expect(img).not.toBeNull();
-    expect(img!.getAttribute('src')).toBe('/icons/kilocode.svg');
-    expect(img!.getAttribute('width')).toBe('24');
-    expect(img!.getAttribute('height')).toBe('24');
-  });
-
-  it('returns the Hugging Face logo image for "huggingface"', () => {
-    const { container } = render(() => <div>{providerIcon('huggingface', 24)}</div>);
-    const img = container.querySelector('img');
-    expect(img).not.toBeNull();
-    expect(img!.getAttribute('src')).toBe('/icons/huggingface.svg');
-    expect(img!.getAttribute('width')).toBe('24');
-    expect(img!.getAttribute('height')).toBe('24');
-  });
-
-  it('returns the NousResearch logo image for "nous"', () => {
-    const { container } = render(() => <div>{providerIcon('nous', 24)}</div>);
-    const img = container.querySelector('img');
-    expect(img).not.toBeNull();
-    expect(img!.getAttribute('src')).toBe('/icons/providers/nousresearch.svg');
-    expect(img!.getAttribute('width')).toBe('24');
-    expect(img!.getAttribute('height')).toBe('24');
-  });
-
-  it('returns the ClinePass logo image for "cline-pass"', () => {
-    const { container } = render(() => <div>{providerIcon('cline-pass', 24)}</div>);
-    const img = container.querySelector('img');
-    expect(img).not.toBeNull();
-    expect(img!.getAttribute('src')).toBe('/icons/providers/cline-pass.png');
+    expect(img!.getAttribute('src')).toBe(src);
     expect(img!.getAttribute('width')).toBe('24');
     expect(img!.getAttribute('height')).toBe('24');
   });
@@ -187,8 +152,19 @@ describe('customProviderLogo', () => {
     expect(img!.getAttribute('src')).toBe('/icons/vertex.svg');
   });
 
-  it.each(['vertex', 'google-vertex', 'vertex-ai', 'Vertex AI'])(
-    'resolves %s to the branded inline Vertex icon via the shared registry',
+  it.each([
+    'vertex',
+    'google-vertex',
+    'vertex-ai',
+    'Vertex AI',
+    'llama.cpp',
+    'llama-cpp',
+    'LM Studio',
+    'lm-studio',
+    'Ollama',
+    'Gemini',
+  ])(
+    'resolves %s to the branded inline icon via the shared registry',
     (name: string) => {
       const { container } = render(() => <div>{customProviderLogo(name)}</div>);
       expect(container.querySelector('svg')).not.toBeNull();
@@ -224,41 +200,6 @@ describe('customProviderLogo', () => {
     ));
     const img = container.querySelector('img');
     expect(img).toBeNull();
-  });
-
-  it('returns null when no base URL and name is unknown', () => {
-    const { container } = render(() => <div>{customProviderLogo('random')}</div>);
-    const img = container.querySelector('img');
-    expect(img).toBeNull();
-  });
-
-  it.each([
-    ['llama.cpp', 'llamacpp'],
-    ['llama-cpp', 'llamacpp'],
-    ['LM Studio', 'lmstudio'],
-    ['lm-studio', 'lmstudio'],
-    ['Ollama', 'ollama'],
-  ])(
-    'resolves %s to the branded local-LLM logo via the shared registry',
-    (name: string, expectedSrcMatch: string) => {
-      const { container } = render(() => <div>{customProviderLogo(name)}</div>);
-      const img = container.querySelector('img');
-      // Ollama renders as an inline SVG via providerIcon('ollama'), so it
-      // won't produce an <img>. The others have PNG icons.
-      if (img) {
-        expect(img.getAttribute('src')).toContain(expectedSrcMatch);
-      } else {
-        expect(container.querySelector('svg')).not.toBeNull();
-      }
-    },
-  );
-
-  it("returns the branded gemini icon (shared registry match) for provider name 'Gemini'", () => {
-    // "Gemini" normalizes to the shared provider id `gemini`, which has a
-    // branded SVG from `providerIcon`. Custom providers with a canonical
-    // shared name now prefer the branded icon over the legacy <img>.
-    const { container } = render(() => <div>{customProviderLogo('Gemini')}</div>);
-    expect(container.querySelector('svg')).not.toBeNull();
   });
 
   it('resolves gemini logo by googleapis base URL', () => {

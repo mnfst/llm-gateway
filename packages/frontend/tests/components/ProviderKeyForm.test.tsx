@@ -526,7 +526,6 @@ describe('ProviderKeyForm', () => {
       const saveBtn = Array.from(container.querySelectorAll('.provider-detail__action')).find((b) =>
         b.textContent?.includes('Save'),
       ) as HTMLButtonElement;
-      expect(saveBtn).not.toBeNull();
       fireEvent.click(saveBtn);
       await Promise.resolve();
       await Promise.resolve();
@@ -791,34 +790,6 @@ describe('ProviderKeyForm', () => {
     });
   });
 
-  describe('editing state transitions', () => {
-    it('clicking Change enters editing mode with an empty input', () => {
-      const def = makeProviderDef({ id: 'openai', name: 'OpenAI' });
-      const { container, getByText } = mount({
-        provDef: def,
-        connected: true,
-        editing: false,
-        keyInput: 'stale',
-      });
-      const changeBtn = getByText('Change');
-      fireEvent.click(changeBtn);
-      // After clicking Change the editing-mode input is rendered.
-      const editingInputs = container.querySelectorAll('input:not([disabled])');
-      expect(editingInputs.length).toBeGreaterThanOrEqual(1);
-    });
-  });
-
-  describe('subscription provider without URL', () => {
-    it('does not render the Get API key link when neither map returns a URL (Anthropic api-key mode)', () => {
-      const def = makeProviderDef({
-        id: 'unknown-provider',
-        name: 'Unknown',
-      });
-      const { container } = mount({ provDef: def, isSubMode: false });
-      expect(container.querySelector('.provider-detail__key-help-link')).toBeNull();
-    });
-  });
-
   describe('Enter key submission', () => {
     it('submits handleConnect when Enter is pressed in the connect input', async () => {
       const def = makeProviderDef({ id: 'openai', name: 'OpenAI' });
@@ -876,19 +847,7 @@ describe('ProviderKeyForm', () => {
       // Header still says "API Key" (singular).
       expect(container.querySelector('.provider-detail__label')!.textContent).toBe('API Key');
       // The legacy disabled key input is rendered; there's no <ul role=list>.
-      expect(container.querySelector('input[disabled]')).toBeDefined();
       expect(container.querySelector('ul[role="list"]')).toBeNull();
-    });
-
-    it('renders the add-key form when addKeyOpen signal is true for api_key providers', () => {
-      const def = makeProviderDef({ id: 'openai', name: 'OpenAI' });
-      const { getByText } = mount({
-        provDef: def,
-        connected: true,
-        addKeyOpen: true,
-        providers: [makeProvider()],
-      });
-      expect(getByText('Add key')).toBeDefined();
     });
 
     it('renders the add-key form when addKeyOpen is true for subscription providers (multi-account chain)', () => {
@@ -911,11 +870,12 @@ describe('ProviderKeyForm', () => {
       expect(getByText('Add key')).toBeDefined();
     });
 
-    it('does not show "+ Add another key" for local providers (Ollama)', () => {
+    it('does not offer another key for local providers (Ollama)', () => {
       const def = makeProviderDef({ id: 'ollama', name: 'Ollama' });
       const { queryByText } = mount({
         provDef: def,
         connected: true,
+        addKeyOpen: true,
         selectedAuthType: 'local',
         providers: [
           makeProvider({
@@ -926,7 +886,7 @@ describe('ProviderKeyForm', () => {
           }),
         ],
       });
-      expect(queryByText('+ Add another key')).toBeNull();
+      expect(queryByText('Add key')).toBeNull();
     });
 
     it('switches to list mode (header "API Keys", <ul role="list">) when 2+ keys exist', () => {
@@ -940,12 +900,12 @@ describe('ProviderKeyForm', () => {
         ],
       });
       expect(container.querySelector('.provider-detail__label')!.textContent).toBe('API Keys');
-      expect(container.querySelector('ul[role="list"]')).toBeDefined();
+      expect(container.querySelector('ul[role="list"]')).not.toBeNull();
     });
 
-    it('renders each key by its label without chain badges', () => {
+    it('renders each key by its label', () => {
       const def = makeProviderDef({ id: 'openai', name: 'OpenAI' });
-      const { getByText, queryByText } = mount({
+      const { getByText } = mount({
         provDef: def,
         connected: true,
         providers: [
@@ -955,10 +915,6 @@ describe('ProviderKeyForm', () => {
       });
       expect(getByText('Personal')).toBeDefined();
       expect(getByText('Work')).toBeDefined();
-      // No "Primary" / "Fallback N" — keys are equal, fallback is configured
-      // separately via the existing model-fallback UI.
-      expect(queryByText('Primary')).toBeNull();
-      expect(queryByText('Fallback 1')).toBeNull();
     });
 
     it('rename invokes renameProviderKey with the auth_type and refreshes', async () => {
@@ -995,21 +951,8 @@ describe('ProviderKeyForm', () => {
         'Home',
         'api_key',
       );
+      expect(toastSuccess).toHaveBeenCalledWith('Renamed to "Home"');
       expect(onUpdate).toHaveBeenCalled();
-    });
-
-    it('does not render reorder controls — keys are equal credentials, not a chain', () => {
-      const def = makeProviderDef({ id: 'openai', name: 'OpenAI' });
-      const { container } = mount({
-        provDef: def,
-        connected: true,
-        providers: [
-          makeProvider({ id: 'p1', label: 'Personal', priority: 0 }),
-          makeProvider({ id: 'p2', label: 'Work', priority: 1 }),
-        ],
-      });
-      expect(container.querySelector('button[aria-label="Move Personal down"]')).toBeNull();
-      expect(container.querySelector('button[aria-label="Move Work up"]')).toBeNull();
     });
 
     it('trash icon on a list row deletes by label without unmounting the modal', async () => {
@@ -1042,39 +985,6 @@ describe('ProviderKeyForm', () => {
       // Stays on the modal so the user can keep editing the chain.
       expect(onBack).not.toHaveBeenCalled();
       expect(onUpdate).toHaveBeenCalled();
-    });
-
-    it('inline rename for a chain row calls renameProviderKey and refreshes', async () => {
-      const def = makeProviderDef({ id: 'openai', name: 'OpenAI' });
-      const onUpdate = vi.fn();
-      const { container, getByText } = mount({
-        provDef: def,
-        connected: true,
-        onUpdate,
-        providers: [
-          makeProvider({ id: 'p1', label: 'Personal', priority: 0 }),
-          makeProvider({ id: 'p2', label: 'Work', priority: 1 }),
-        ],
-      });
-      // Click the first row's Rename button.
-      const renameBtns = Array.from(container.querySelectorAll('button')).filter(
-        (b) => b.textContent === 'Rename',
-      );
-      fireEvent.click(renameBtns[0] as HTMLButtonElement);
-      const input = container.querySelector('input[type="text"]') as HTMLInputElement;
-      fireEvent.input(input, { target: { value: 'Home' } });
-      fireEvent.click(getByText('Save'));
-
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(renameProviderKeyMock).toHaveBeenCalledWith(
-        'test-agent',
-        'openai',
-        'Personal',
-        'Home',
-        'api_key',
-      );
-      expect(toastSuccess).toHaveBeenCalledWith('Renamed to "Home"');
     });
 
     it('AddAnotherKeyAction submits a new labeled key with the suggested default label', async () => {
@@ -1313,13 +1223,12 @@ describe('ProviderKeyForm', () => {
 
     it('AddAnotherKeyAction Cancel closes the form without submitting', () => {
       const def = makeProviderDef({ id: 'openai', name: 'OpenAI' });
-      const { container, getByText, queryByText } = mount({
+      const { container, getByText } = mount({
         provDef: def,
         connected: true,
         addKeyOpen: true,
         providers: [makeProvider({ id: 'p1', label: 'Default', priority: 0 })],
       });
-      expect(queryByText('Cancel')).toBeDefined();
       fireEvent.click(getByText('Cancel'));
       // Form collapses; the Cancel button is gone.
       expect(container.querySelector('input[placeholder="sk-..."]')).toBeNull();

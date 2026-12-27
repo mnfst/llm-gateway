@@ -93,24 +93,6 @@ describe('CopilotDeviceLogin', () => {
     expect(link!.getAttribute('target')).toBe('_blank');
   });
 
-  it('shows copy button for device code', async () => {
-    mockCopilotDeviceCode.mockResolvedValue({
-      device_code: 'dc_test',
-      user_code: 'ABCD-1234',
-      verification_uri: 'https://github.com/login/device',
-      expires_in: 900,
-      interval: 5,
-    });
-    mockCopilotPollToken.mockReturnValue(new Promise(() => {}));
-
-    renderComponent();
-    await fireEvent.click(screen.getByText('Sign in with GitHub'));
-
-    await waitFor(() => {
-      expect(screen.getByLabelText('Copy device code')).toBeDefined();
-    });
-  });
-
   it('shows error when device code request fails', async () => {
     mockCopilotDeviceCode.mockRejectedValue(new Error('Network error'));
 
@@ -147,7 +129,10 @@ describe('CopilotDeviceLogin', () => {
     expect(props.onConnected).toHaveBeenCalled();
   });
 
-  it('shows error when poll returns expired', async () => {
+  it.each([
+    ['expired', 'Device code expired. Please try again.'],
+    ['denied', 'Authorization was denied.'],
+  ])('shows error when poll returns %s', async (status, message) => {
     mockCopilotDeviceCode.mockResolvedValue({
       device_code: 'dc_test',
       user_code: 'ABCD-1234',
@@ -155,33 +140,14 @@ describe('CopilotDeviceLogin', () => {
       expires_in: 900,
       interval: 5,
     });
-    mockCopilotPollToken.mockResolvedValue({ status: 'expired' });
+    mockCopilotPollToken.mockResolvedValue({ status });
 
     renderComponent();
     await fireEvent.click(screen.getByText('Sign in with GitHub'));
     await vi.advanceTimersByTimeAsync(5000);
 
     await waitFor(() => {
-      expect(screen.getByText('Device code expired. Please try again.')).toBeDefined();
-    });
-  });
-
-  it('shows error when poll returns denied', async () => {
-    mockCopilotDeviceCode.mockResolvedValue({
-      device_code: 'dc_test',
-      user_code: 'ABCD-1234',
-      verification_uri: 'https://github.com/login/device',
-      expires_in: 900,
-      interval: 5,
-    });
-    mockCopilotPollToken.mockResolvedValue({ status: 'denied' });
-
-    renderComponent();
-    await fireEvent.click(screen.getByText('Sign in with GitHub'));
-    await vi.advanceTimersByTimeAsync(5000);
-
-    await waitFor(() => {
-      expect(screen.getByText('Authorization was denied.')).toBeDefined();
+      expect(screen.getByText(message)).toBeDefined();
     });
   });
 
@@ -465,9 +431,8 @@ describe('CopilotDeviceLogin', () => {
     await fireEvent.click(screen.getByLabelText('Copy device code'));
 
     // Should not crash — label stays "Copy device code" (not "Copied")
-    await waitFor(() => {
-      expect(screen.getByLabelText('Copy device code')).toBeDefined();
-    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.queryByLabelText('Copied')).toBeNull();
   });
 
   it('increases poll delay on slow_down status', async () => {
@@ -532,7 +497,6 @@ describe('CopilotDeviceLogin', () => {
   });
 
   it("clears the pending poll timeout on unmount", async () => {
-    const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
     mockCopilotDeviceCode.mockResolvedValue({
       device_code: "dc_test",
       user_code: "ABCD-1234",
@@ -550,7 +514,6 @@ describe('CopilotDeviceLogin', () => {
     });
 
     unmount();
-    expect(clearTimeoutSpy).toHaveBeenCalled();
-    clearTimeoutSpy.mockRestore();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

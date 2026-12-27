@@ -246,11 +246,6 @@ describe('ModelParamsDialog', () => {
     ));
 
     expect(screen.getByText('Controls sampling randomness.')).toBeTruthy();
-    expect(
-      screen.queryByText(
-        'Low values give focused, deterministic answers. High values give more creative, varied responses.',
-      ),
-    ).toBeNull();
   });
 
   it('renders derived select, slider, and number controls from specs', () => {

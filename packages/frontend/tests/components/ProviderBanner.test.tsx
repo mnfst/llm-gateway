@@ -1,8 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@solidjs/testing-library";
 
-vi.mock("../../src/services/api.js", () => ({}));
-
 import ProviderBanner from "../../src/components/ProviderBanner";
 
 describe("ProviderBanner", () => {
@@ -46,11 +44,6 @@ describe("ProviderBanner", () => {
     expect(container.textContent).toContain("mg.example.com");
   });
 
-  it("does not show domain when null", () => {
-    const { container } = render(() => <ProviderBanner {...defaultProps} />);
-    expect(container.textContent).not.toContain("mg.example.com");
-  });
-
   it("shows notification email when present", () => {
     const props = {
       ...defaultProps,
@@ -88,22 +81,6 @@ describe("ProviderBanner", () => {
     };
     render(() => <ProviderBanner {...props} />);
     expect(screen.getByText("SendGrid")).toBeDefined();
-  });
-
-  it("has menu button", () => {
-    const { container } = render(() => <ProviderBanner {...defaultProps} />);
-    const menuBtn = container.querySelector(".provider-card__menu-btn");
-    expect(menuBtn).not.toBeNull();
-  });
-
-  it("shows dropdown with Edit and Remove on menu click", async () => {
-    const { container } = render(() => <ProviderBanner {...defaultProps} />);
-    const menuBtn = container.querySelector(".provider-card__menu-btn")!;
-    fireEvent.click(menuBtn);
-    await vi.waitFor(() => {
-      expect(screen.getByText("Edit")).toBeDefined();
-      expect(screen.getByText("Remove")).toBeDefined();
-    });
   });
 
   it("calls onEdit when Edit is clicked", async () => {

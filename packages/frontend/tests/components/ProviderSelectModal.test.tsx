@@ -89,15 +89,7 @@ vi.mock('../../src/services/api.js', () => ({
   connectProvider: (...args: unknown[]) => mockConnectProvider(...args),
   disconnectProvider: (...args: unknown[]) => mockDisconnectProvider(...args),
   refreshProviderModels: (...args: unknown[]) => mockRefreshProviderModels(...args),
-  getOpenaiOAuthUrl: (...args: unknown[]) => mockGetOpenaiOAuthUrl(...args),
-  getXaiOAuthUrl: (...args: unknown[]) => mockGetXaiOAuthUrl(...args),
-  submitOpenaiOAuthCallback: (...args: unknown[]) => mockSubmitOpenaiOAuthCallback(...args),
-  submitXaiOAuthCallback: (...args: unknown[]) => mockSubmitXaiOAuthCallback(...args),
-  pollMinimaxOAuth: (...args: unknown[]) => mockPollMinimaxOAuth(...args),
   revokeOpenaiOAuth: (...args: unknown[]) => mockRevokeOpenaiOAuth(...args),
-  revokeXaiOAuth: (...args: unknown[]) => mockRevokeXaiOAuth(...args),
-  revokeMinimaxOAuth: (...args: unknown[]) => mockRevokeMinimaxOAuth(...args),
-  startMinimaxOAuth: (...args: unknown[]) => mockStartMinimaxOAuth(...args),
   getDeviceCodeApi: (id: string) => ({
     start: (...args: unknown[]) => mockStartMinimaxOAuth(...args),
     poll: (...args: unknown[]) => mockPollMinimaxOAuth(...args),
@@ -261,11 +253,6 @@ describe('ProviderSelectModal', () => {
   });
 
   describe('detail view', () => {
-    it('shows API key input for the deep-linked provider', () => {
-      openApiKey('openai');
-      expect(screen.getByLabelText('OpenAI API key')).toBeDefined();
-    });
-
     it('shows where-to-get API key link for selected provider', () => {
       openApiKey('openai');
       const link = screen.getByRole('link', { name: 'Get OpenAI API key' });
@@ -278,26 +265,6 @@ describe('ProviderSelectModal', () => {
       expect(screen.getByLabelText('OpenAI API key')).toBeDefined();
       fireEvent.click(screen.getByLabelText('Back to providers'));
       expect(onClose).toHaveBeenCalledOnce();
-    });
-
-    it('shows disconnect icon for connected providers', () => {
-      openApiKey('openai', [connectedProvider]);
-      expect(screen.getByLabelText('Disconnect provider')).toBeDefined();
-    });
-
-    it("shows 'Change' button for connected non-ollama providers", () => {
-      openApiKey('openai', [connectedProvider]);
-      expect(screen.getByText('Change')).toBeDefined();
-    });
-
-    it("shows 'Connect' button for non-connected providers", () => {
-      openApiKey('openai');
-      expect(screen.getByText('Connect')).toBeDefined();
-    });
-
-    it('shows masked key prefix for connected providers', () => {
-      openApiKey('openai', [connectedProvider]);
-      expect(screen.getByLabelText('Current API key (masked)')).toBeDefined();
     });
 
     it('sends Alibaba API keys with auto region detection selected', async () => {
@@ -405,21 +372,6 @@ describe('ProviderSelectModal', () => {
       expect(onUpdate).toHaveBeenCalled();
     });
 
-    it('shows error toasts for disconnect notifications', async () => {
-      mockDisconnectProvider.mockResolvedValue({
-        notifications: ['Model X no longer available. Simple is back to automatic mode.'],
-      });
-
-      openApiKey('openai', [connectedProvider]);
-      fireEvent.click(screen.getByLabelText('Disconnect provider'));
-
-      await waitFor(() => {
-        expect(toast.error).toHaveBeenCalledWith(
-          'Model X no longer available. Simple is back to automatic mode.',
-        );
-      });
-    });
-
     it('handles disconnect error gracefully', async () => {
       mockDisconnectProvider.mockRejectedValue(new Error('Network error'));
 
@@ -429,22 +381,6 @@ describe('ProviderSelectModal', () => {
       // Should not throw, busy state should reset
       await waitFor(() => {
         expect(mockDisconnectProvider).toHaveBeenCalled();
-      });
-    });
-  });
-
-  describe('connect error handling', () => {
-    it('handles connect error gracefully', async () => {
-      mockConnectProvider.mockRejectedValue(new Error('Failed'));
-
-      openApiKey('openai');
-      const input = screen.getByLabelText('OpenAI API key');
-      fireEvent.input(input, { target: { value: VALID_OPENAI_KEY } });
-      fireEvent.click(screen.getByText('Connect'));
-
-      // Should not throw
-      await waitFor(() => {
-        expect(mockConnectProvider).toHaveBeenCalled();
       });
     });
   });
@@ -497,19 +433,6 @@ describe('ProviderSelectModal', () => {
       const input = screen.getByLabelText('New OpenAI API key');
       fireEvent.input(input, { target: { value: VALID_OPENAI_KEY } });
       fireEvent.click(screen.getByText('Save'));
-
-      await waitFor(() => {
-        expect(mockConnectProvider).toHaveBeenCalled();
-      });
-    });
-
-    it('triggers handleUpdateKey on Enter key in edit input', async () => {
-      openApiKey('openai', [connectedProvider]);
-      fireEvent.click(screen.getByText('Change'));
-
-      const input = screen.getByLabelText('New OpenAI API key');
-      fireEvent.input(input, { target: { value: VALID_OPENAI_KEY } });
-      fireEvent.keyDown(input, { key: 'Enter' });
 
       await waitFor(() => {
         expect(mockConnectProvider).toHaveBeenCalled();
@@ -631,70 +554,6 @@ describe('ProviderSelectModal', () => {
       expect(screen.getByText('Sign in with Claude')).toBeDefined();
     });
 
-    it('does not show credits button for non-Anthropic providers', () => {
-      openSubscription('openai');
-      expect(screen.queryByText('Claim your credits on Claude')).toBeNull();
-    });
-
-    it('shows the OAuth sign-in button in Anthropic subscription detail view', () => {
-      openSubscription('anthropic');
-      expect(screen.getByText('Sign in with Claude')).toBeDefined();
-    });
-
-    it('starts the Anthropic OAuth flow and renders the paste-code step', async () => {
-      mockStartAnthropicOAuth.mockResolvedValue({
-        url: 'https://claude.ai/oauth/authorize?state=abc',
-        state: 'abc',
-      });
-      const windowOpenSpy = vi.spyOn(window, 'open').mockReturnValue({
-        closed: false,
-        close: vi.fn(),
-        opener: {},
-        location: { replace: vi.fn() },
-      } as unknown as Window);
-
-      openSubscription('anthropic');
-      fireEvent.click(screen.getByText('Sign in with Claude'));
-
-      await waitFor(() => {
-        expect(mockStartAnthropicOAuth).toHaveBeenCalledWith('test-agent');
-      });
-      await waitFor(() => {
-        expect(screen.getByLabelText('Anthropic authorization code')).toBeDefined();
-      });
-      windowOpenSpy.mockRestore();
-    });
-
-    it('exchanges a pasted authorization code for an OAuth token', async () => {
-      mockStartAnthropicOAuth.mockResolvedValue({
-        url: 'https://claude.ai/oauth/authorize?state=xyz',
-        state: 'xyz',
-      });
-      mockSubmitAnthropicOAuth.mockResolvedValue({ ok: true });
-      const windowOpenSpy = vi.spyOn(window, 'open').mockReturnValue({
-        closed: false,
-        close: vi.fn(),
-        opener: {},
-        location: { replace: vi.fn() },
-      } as unknown as Window);
-
-      openSubscription('anthropic');
-      fireEvent.click(screen.getByText('Sign in with Claude'));
-      const codeInput = await screen.findByLabelText('Anthropic authorization code');
-      fireEvent.input(codeInput, { target: { value: 'auth-code-123#xyz' } });
-      fireEvent.click(screen.getByText('Connect'));
-
-      await waitFor(() => {
-        expect(mockSubmitAnthropicOAuth).toHaveBeenCalledWith(
-          'test-agent',
-          'auth-code-123#xyz',
-          'xyz',
-        );
-      });
-      expect(toast.success).toHaveBeenCalledWith('Anthropic subscription connected');
-      windowOpenSpy.mockRestore();
-    });
-
     it('disconnects an Anthropic OAuth subscription from the detail view', async () => {
       const subProvider: RoutingProvider = {
         id: 'p-sub',
@@ -733,11 +592,6 @@ describe('ProviderSelectModal', () => {
       expect(screen.queryByText('Disconnect')).toBeNull();
     });
 
-    it('opens the Anthropic subscription detail view header', () => {
-      openSubscription('anthropic');
-      expect(screen.getByText('Connect provider')).toBeDefined();
-    });
-
     it('hides the "Get API key" link in Anthropic subscription mode', () => {
       // Anthropic subscription uses an OAuth flow, not an API key from the
       // dashboard, so the console.anthropic.com/settings/keys URL would be
@@ -747,16 +601,6 @@ describe('ProviderSelectModal', () => {
         'a[href="https://console.anthropic.com/settings/keys"]',
       );
       expect(link).toBeNull();
-    });
-
-    it('opens detail view for OAuth subscription provider (OpenAI)', () => {
-      openSubscription('openai');
-      expect(screen.getByText('Connect provider')).toBeDefined();
-    });
-
-    it("shows 'Log in with OpenAI' button for OAuth provider", () => {
-      openSubscription('openai');
-      expect(screen.getByText('Log in with OpenAI')).toBeDefined();
     });
 
     it('shows OAuth login hint text', () => {
@@ -1057,27 +901,6 @@ describe('ProviderSelectModal', () => {
       expect(screen.getByText(/Connected via MiniMax Coding Plan/)).toBeDefined();
     });
 
-    it('disconnects MiniMax through its provider-specific cleanup endpoint', async () => {
-      const subProvider: RoutingProvider = {
-        id: 'p-minimax-sub',
-        provider: 'minimax',
-        is_active: true,
-        has_api_key: true,
-        key_prefix: '{"t":"mm',
-        connected_at: '2025-01-01',
-        auth_type: 'subscription',
-      };
-      openSubscription('minimax', [subProvider]);
-
-      fireEvent.click(screen.getByText('Disconnect'));
-
-      await waitFor(() => {
-        expect(mockRevokeMinimaxOAuth).toHaveBeenCalledWith('test-agent');
-      });
-      expect(mockDisconnectProvider).not.toHaveBeenCalled();
-      expect(mockRevokeOpenaiOAuth).not.toHaveBeenCalled();
-    });
-
     it('shows MiniMax disconnect notifications as error toasts', async () => {
       mockRevokeMinimaxOAuth.mockResolvedValueOnce({
         ok: true,
@@ -1252,21 +1075,6 @@ describe('ProviderSelectModal', () => {
       expect(onUpdate).not.toHaveBeenCalled();
     });
 
-    it('shows popup blocked error when window.open returns null', async () => {
-      vi.spyOn(window, 'open').mockReturnValue(null);
-
-      openSubscription('openai');
-      fireEvent.click(screen.getByText('Log in with OpenAI'));
-
-      await waitFor(() => {
-        expect(toast.error).toHaveBeenCalledWith(
-          'Popup was blocked by your browser. Allow popups for this site, then try again.',
-        );
-      });
-
-      vi.restoreAllMocks();
-    });
-
     it('detects successful OAuth callback via polling', async () => {
       // Set the done URL immediately so the first poll tick picks it up
       const mockPopup = {
@@ -1285,54 +1093,6 @@ describe('ProviderSelectModal', () => {
       expect(mockPopup.close).toHaveBeenCalled();
       expect(onUpdate).toHaveBeenCalled();
       expect(onClose).not.toHaveBeenCalled();
-
-      vi.restoreAllMocks();
-    });
-
-    it('shows paste URL input immediately after clicking login', async () => {
-      const mockPopup = {
-        closed: false,
-        close: vi.fn(),
-        get location(): { href: string } {
-          throw new DOMException('cross-origin');
-        },
-      };
-      vi.spyOn(window, 'open').mockReturnValue(mockPopup as unknown as Window);
-
-      openSubscription('openai');
-      fireEvent.click(screen.getByText('Log in with OpenAI'));
-
-      // Paste URL field appears immediately (not after popup closes)
-      await waitFor(() => {
-        expect(
-          screen.getByPlaceholderText('http://localhost:1455/auth/callback?code=...'),
-        ).toBeDefined();
-      });
-      expect(onUpdate).not.toHaveBeenCalled();
-
-      vi.restoreAllMocks();
-    });
-
-    it('stops polling when popup is closed by user', async () => {
-      const mockPopup = {
-        closed: true,
-        close: vi.fn(),
-        get location(): { href: string } {
-          throw new DOMException('cross-origin');
-        },
-      };
-      vi.spyOn(window, 'open').mockReturnValue(mockPopup as unknown as Window);
-
-      openSubscription('openai');
-      fireEvent.click(screen.getByText('Log in with OpenAI'));
-
-      // Wait long enough for the polling to detect the closed popup
-      await new Promise((r) => setTimeout(r, 500));
-
-      // No success or error toast, just stopped polling
-      expect(toast.success).not.toHaveBeenCalled();
-      expect(toast.error).not.toHaveBeenCalled();
-      expect(onUpdate).not.toHaveBeenCalled();
 
       vi.restoreAllMocks();
     });

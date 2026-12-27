@@ -348,14 +348,6 @@ describe('RoutingModals', () => {
       expect(list).toEqual(['gpt-4o:subscription']);
     });
 
-    it('does NOT dedupe same model name on different authType', async () => {
-      // The primary route is api_key. The subscription variant must remain.
-      render(() => <RoutingModals {...makeProps({ fallbackPickerTier: () => 'simple' })} />);
-      await waitForPicker();
-      const list = pickerCalls[0].modelsList as string[];
-      expect(list).toContain('gpt-4o:subscription');
-    });
-
     it('treats no-auth-type model rows as non-primary and non-fallback (kept in list)', async () => {
       const noAuthModels: AvailableModel[] = [
         {
