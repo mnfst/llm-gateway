@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus } from '@nestjs/common';
+import { ConflictException, HttpException, HttpStatus } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OpenaiOauthController } from './openai-oauth.controller';
 import { OpenaiOauthService } from './openai-oauth.service';
@@ -283,6 +283,29 @@ describe('OpenaiOauthController', () => {
         undefined,
       );
       expect(result).toEqual({ ok: true, notifications: [] });
+    });
+
+    it('keeps the tokens valid when the disconnect is refused', async () => {
+      resolveAgent.resolve.mockResolvedValue({ id: 'agent-id-1', tenant_id: 'tenant-1' } as never);
+      providerKeyService.getProviderKeys.mockResolvedValue([
+        {
+          id: 'key-1',
+          label: 'Default',
+          priority: 0,
+          apiKey: JSON.stringify({ t: 'access-tok', r: 'refresh-tok', e: Date.now() + 3600000 }),
+          region: null,
+        },
+      ]);
+      providerService.removeProvider.mockRejectedValue(new ConflictException('still routed'));
+
+      await expect(
+        controller.revoke('my-agent', undefined, {
+          tenantId: 'tenant-1',
+          userId: 'user-1',
+        } as never),
+      ).rejects.toThrow('still routed');
+
+      expect(oauthService.revokeToken).not.toHaveBeenCalled();
     });
 
     it('returns ok when token blob is not valid JSON', async () => {
