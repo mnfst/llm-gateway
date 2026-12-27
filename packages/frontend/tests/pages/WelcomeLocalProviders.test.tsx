@@ -81,10 +81,14 @@ describe('Welcome, Local tab', () => {
     expect(h.modalProps).toHaveBeenCalledWith({ providerId, authType: 'local' });
   });
 
-  it('shows a saved local server and a keyless Ollama as connected', async () => {
-    h.customProviders = [{ id: 'c1', name: 'LM Studio' }];
+  it('shows active local servers as connected, without a key', async () => {
+    h.customProviders = [
+      { id: 'c1', name: 'LM Studio' },
+      { id: 'c2', name: 'llama.cpp' },
+    ];
     h.providers = [
       { provider: 'custom:c1', auth_type: 'local', is_active: true, has_api_key: false },
+      { provider: 'custom:c2', auth_type: 'local', is_active: false, has_api_key: false },
       { provider: 'ollama', auth_type: 'local', is_active: true, has_api_key: false },
     ];
     render(() => <Welcome />);

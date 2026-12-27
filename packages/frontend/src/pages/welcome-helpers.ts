@@ -1,5 +1,5 @@
 import { normalizeProviderName } from 'manifest-shared';
-import type { AvailableModel, CustomProviderData } from '../services/api.js';
+import type { AvailableModel, CustomProviderData, RoutingProvider } from '../services/api.js';
 import type { EnsureDefaultKeyResult } from '../services/api/agents.js';
 import { PROVIDERS } from '../services/providers.js';
 
@@ -76,17 +76,23 @@ export async function loadOnboardingStart(deps: {
 }
 
 /**
- * Whether the local server of this tile (LM Studio, llama.cpp) is set up. It is
- * saved as a custom provider that carries the name of the tile.
+ * Whether the local server of this tile (LM Studio, llama.cpp) is connected. It
+ * is saved as a custom provider that carries the name of the tile, and turning
+ * it off keeps that provider: only its connection says whether it is active.
  */
-export function isLocalServerSaved(
+export function isLocalServerConnected(
   providerId: string,
-  customProviders: Pick<CustomProviderData, 'name'>[],
+  customProviders: Pick<CustomProviderData, 'id' | 'name'>[],
+  connections: Pick<RoutingProvider, 'provider' | 'is_active'>[],
 ): boolean {
   const tile = PROVIDERS.find((p) => p.id === providerId && p.defaultLocalPort);
   if (!tile) return false;
   const name = normalizeProviderName(tile.name);
-  return customProviders.some((custom) => normalizeProviderName(custom.name) === name);
+  return customProviders.some(
+    (custom) =>
+      normalizeProviderName(custom.name) === name &&
+      connections.some((c) => c.provider === `custom:${custom.id}` && c.is_active),
+  );
 }
 
 export function isSuccessfulAgentMessage(
