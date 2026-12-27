@@ -1480,4 +1480,15 @@ describe('Overview', () => {
     render(() => <Overview />);
     expect(await screen.findByText('Recent Requests')).toBeDefined();
   });
+
+  it('says so when the chart of the open tab fails to load, and only there', async () => {
+    mockGetOverview.mockResolvedValue(overviewData);
+    mockPerProvider.mockRejectedValue(new Error('down'));
+    render(() => <Overview />);
+    const tab = (name: string) => screen.findByRole('button', { name: new RegExp(`^${name}`) });
+    fireEvent.click(await tab('Requests'));
+    expect(screen.queryByText('Could not load this chart')).toBeNull();
+    fireEvent.click(await tab('Token usage'));
+    expect(await screen.findByText('Could not load this chart')).toBeDefined();
+  });
 });

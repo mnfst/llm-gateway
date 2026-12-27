@@ -2046,5 +2046,7 @@ describe('ConnectionDetail (analytics)', () => {
     // The other series still failed, so the card must not show them as zero.
     expect(screen.getByTestId('requests-value').textContent).toBe('null');
     expect(screen.getByTestId('load-error').textContent).toBe('failed');
+    fireEvent.click(screen.getByText('Tokens chart'));
+    expect(screen.getByTestId('load-error').textContent).toBe('failed');
   });
 });

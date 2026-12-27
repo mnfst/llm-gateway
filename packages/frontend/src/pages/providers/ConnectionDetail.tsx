@@ -1012,11 +1012,15 @@ const ConnectionDetail: Component = () => {
                       }
                       colorMap={agentColorMap()}
                       loadError={
-                        attemptStatusTs.error ??
-                        httpStatusTs.error ??
-                        attemptsByAgentTs.error ??
-                        agentTimeseries.error ??
-                        agentCostTimeseries.error
+                        chartView() === 'tokens'
+                          ? agentTimeseries.error
+                          : chartView() === 'cost'
+                            ? agentCostTimeseries.error
+                            : groupBy() === 'status'
+                              ? attemptStatusTs.error
+                              : groupBy() === 'http'
+                                ? httpStatusTs.error
+                                : attemptsByAgentTs.error
                       }
                       seriesFilters={
                         <>
