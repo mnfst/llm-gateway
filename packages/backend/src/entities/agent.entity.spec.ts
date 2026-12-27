@@ -94,6 +94,16 @@ describe('Agent entity', () => {
       // Required columns: name, tenant_id (and the boolean flags above).
       expect(byName('name')!.options.nullable).toBeFalsy();
       expect(byName('tenant_id')!.options.nullable).toBeFalsy();
+
+      // Nullable columns — these may legitimately be missing on legacy rows.
+      expect(byName('display_name')!.options.nullable).toBe(true);
+      expect(byName('description')!.options.nullable).toBe(true);
+      expect(byName('agent_category')!.options.nullable).toBe(true);
+      expect(byName('agent_platform')!.options.nullable).toBe(true);
+
+      // Soft-delete column: NULL for live rows, set on delete.
+      expect(byName('deleted_at')!.options.nullable).toBe(true);
+      expect(byName('deleted_at')!.options.default).toBeNull();
     });
   });
 
