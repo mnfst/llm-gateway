@@ -306,7 +306,7 @@ npm test --workspace=packages/cli              # Jest unit tests (mnfst CLI)
 
 ### Testing: run what you touched, CI runs everything
 
-Do **not** run the full suites locally before a PR. Several agents share one small machine, so a full local run takes 10–15 min per suite and blocks the others. CI runs every suite the PR needs and is the gate; `/commit-push-pr` waits for it. Locally, run the tests related to your change:
+Do **not** run the full suites locally before a PR. Several agents share one small machine, so a full local run slows everyone down. CI runs every suite the PR needs and is the gate; `/commit-push-pr` waits for it. Locally, run the tests related to your change:
 
 ```bash
 # Backend unit: specs that import the changed files (follows the import graph)
@@ -319,13 +319,17 @@ cd packages/frontend && npx vitest related src/path/Changed.tsx --run
 cd packages/backend && npx jest --config ./test/jest-e2e.json test/tags
 # Type check (e2e Jest transpiles without type-checking): sources + unit + e2e specs
 cd packages/backend && npx tsc -p tsconfig.e2e.json
+# Type check the frontend sources
+cd packages/frontend && npx tsc --noEmit
 ```
+
+Both type checks are incremental: the first run in a checkout is a full one, the next ones only re-check what changed. The state lives in each package's `.cache/tsc/`.
 
 Run a full suite locally only when you changed the test infrastructure itself (Jest config, `test/helpers.ts`, a shared fixture) or when CI fails in a way you cannot reproduce with a targeted run.
 
 How the suites are set up, and why:
 
-- **e2e transpiles without type-checking** (`ts-jest` with `tsconfig.spec.json`, `isolatedModules`): each file boots the whole backend, and type-checking that graph in every worker was most of its cost. `tsc -p tsconfig.e2e.json` type-checks `src/` and `test/` once in CI instead. The unit suite keeps type-checking `ts-jest`: transpile-only emits `typeof X === "function" ? X : Object` decorator metadata, which Codecov counts as ~650 partial lines (project coverage −1.5%).
+- **e2e transpiles without type-checking** (`ts-jest` with `tsconfig.spec.json`, `isolatedModules`): each file boots the whole backend, and type-checking that graph in every worker was most of its cost. `tsc -p tsconfig.e2e.json` type-checks `src/` and `test/` once in CI instead. The unit suite type-checks in `ts-jest` only in CI and with `--coverage`: transpile-only emits `typeof X === "function" ? X : Object` decorator metadata, which Codecov counts as ~650 partial lines (project coverage −1.5%). Any other local unit run only transpiles (`packages/backend/jest.config.js`), for about a quarter of the CPU and a third of the memory, so run the type check above as well: a passing local test does not prove the types are right. Local unit runs also use half the cores and keep their cache in `packages/backend/.cache/jest`, so it is on disk and goes away with the worktree.
 - **Frontend tests run in 3 shards.** The required `frontend` check is a gate over the `Frontend tests` shards and `Frontend build` (type check and `vite build`). The gate uploads the coverage of all shards at once: Codecov fails `codecov/project` when it scores one shard alone.
 - **e2e runs in parallel, one database per worker.** `test/global-setup.ts` creates `<db>_e2e_<run>_w<n>` from `DATABASE_URL` (default `mydatabase`, never read from `.env`), each worker points at its own, and `test/global-teardown.ts` drops them. Do not reintroduce `--runInBand`. Never hardcode a database name in a spec: read `process.env.DATABASE_URL`.
 - **CI only runs the suites a PR touches** (`.github/scripts/ci-changes.cjs`): a frontend-only PR skips the backend jobs and the reverse; root manifests, `packages/shared/` and `ci.yml` run everything; a push to `main` runs everything. The required `Backend (PostgreSQL)` check is a gate over the `Backend unit` (3 shards), `Backend e2e` (2 shards) and `Backend build` (type check and `nest build`) jobs, which run in parallel. It merges the unit shards into one coverage report (`.github/scripts/merge-lcov.cjs`) before it uploads it. Codecov flags use `carryforward`, so a skipped suite keeps its last coverage.
@@ -1026,7 +1030,7 @@ Merging the `chore: version packages` PR to `main` automatically publishes a new
 
 | Trigger                                         | What happens                                                                                                                                                                                    |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PR opened/updated (runtime files)               | `ci.yml` runs tests, lint, typecheck, coverage. `docker.yml` validates the Docker build (no push). `changeset-check` warns softly if no changeset is present.                                   |
+| PR opened/updated (runtime files)               | `ci.yml` runs tests, lint, typecheck, coverage. `docker-smoke.yml` builds the amd64 image once and boots it in three smoke jobs; `docker.yml` validates the arm64 build (no push). `changeset-check` warns softly if no changeset is present.                                   |
 | Merge to `main`                                 | `release.yml` runs `changesets/action` to open or update the `chore: version packages` PR. No publish — the version on `main` hasn't changed yet.                                               |
 | Merge of `chore: version packages` PR           | `release.yml` runs again, detects the version bump in `packages/manifest/package.json`, and calls `docker.yml` as a reusable workflow. This pushes a new image tag to Docker Hub automatically. |
 | Manual `workflow_dispatch` on `Docker` workflow | Reads `packages/manifest/package.json` (or the `version` input override) and pushes a new image tag to Docker Hub. Used for hotfixes and retags.                                                |

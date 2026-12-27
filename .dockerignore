@@ -6,6 +6,7 @@ node_modules/
 .husky/
 .vscode/
 .turbo/
+**/.cache/
 dist/
 build/
 coverage/
