@@ -2946,7 +2946,10 @@ describe('ProxyService — orchestration', () => {
       expect(call[14]).toEqual([route('anthropic', 'api_key', 'claude')]);
       // When every eligible fallback fails before invoking a provider, the
       // terminal response still records the primary provider call.
-      expect(result.meta.attempt).toEqual({ id: 'primary-attempt' });
+      expect(result.meta.attempt).toEqual({
+        id: 'primary-attempt',
+        failure: { status: 500, errorBody: 'boom' },
+      });
       expect(result.meta.providerCallStarted).toBe(true);
     });
 
@@ -3053,7 +3056,7 @@ describe('ProxyService — orchestration', () => {
       });
       expect(result.forward.response.status).toBe(200);
       expect(result.forward.attempt).toBe(attempt);
-      expect(mockedPeek).toHaveBeenCalledWith(streamRes.body, 15_000);
+      expect(mockedPeek).toHaveBeenCalledWith(streamRes.body, 15_000, undefined);
       expect(momentum.recordTier).toHaveBeenCalled();
     });
 

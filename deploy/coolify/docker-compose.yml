@@ -13,6 +13,7 @@ services:
       - NODE_ENV=production
       - DB_POOL_MAX=10
       - AUTH_DB_POOL_MAX=5
+      - SHUTDOWN_DRAIN_MS=${SHUTDOWN_DRAIN_MS:-0}
       - REQUEST_RECORDING_STORAGE=filesystem
       - REQUEST_RECORDING_FILESYSTEM_PATH=/data/request-recordings
     volumes:

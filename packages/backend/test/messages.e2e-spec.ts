@@ -94,6 +94,34 @@ describe('GET /api/v1/messages', () => {
     expect(res.body.items.length).toBeLessThanOrEqual(1);
   });
 
+  it.each([
+    '',
+    '&status=failed',
+    '&provider=openai',
+    '&model=gpt-4o',
+    '&cost_min=0',
+    '&model=none',
+  ])('count_only answers the same total as a page, without rows (filter "%s")', async (filter) => {
+    const get = (query: string) =>
+      request(app.getHttpServer())
+        .get(`/api/v1/messages?range=24h${filter}${query}`)
+        .set('x-api-key', TEST_API_KEY)
+        .expect(200);
+    const page = await get('&limit=1');
+    const count = await get('&count_only=true');
+
+    expect(count.body).toEqual({
+      items: [],
+      next_cursor: null,
+      total_count: page.body.total_count,
+      total_count_exact: true,
+      providers: [],
+      provider_labels: {},
+      header_tiers: [],
+      models: [],
+    });
+  });
+
   it('supports cursor-based pagination without page overlap', async () => {
     const res1 = await request(app.getHttpServer())
       .get('/api/v1/messages?range=24h&limit=1')

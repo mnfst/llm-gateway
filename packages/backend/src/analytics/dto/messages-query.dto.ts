@@ -188,6 +188,12 @@ export class MessagesQueryDto {
   @Transform(({ value }) => value === true || value === 'true' || value === '1')
   include_filter_options?: boolean;
 
+  /** Only the exact total: no rows and no filter options, whatever `limit` says. */
+  @IsOptional()
+  @IsBoolean()
+  @Transform(({ value }) => value === true || value === 'true' || value === '1')
+  count_only?: boolean;
+
   /** Hide Playground harnesses (the dashboard's Recent Requests panel). */
   @IsOptional()
   @IsBoolean()

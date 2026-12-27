@@ -174,6 +174,73 @@ describe('SetupService', () => {
     });
   });
 
+  describe('refreshOllamaAvailability', () => {
+    const originalFetch = global.fetch;
+    let now: number;
+    let nowSpy: jest.SpyInstance;
+
+    // Lets the settled probe store its result.
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+    beforeEach(() => {
+      now = 10_000;
+      nowSpy = jest.spyOn(performance, 'now').mockImplementation(() => now);
+    });
+
+    afterEach(() => {
+      nowSpy.mockRestore();
+      global.fetch = originalFetch;
+    });
+
+    it('reports false until the first probe has finished, then its result', async () => {
+      global.fetch = jest.fn().mockResolvedValue({ ok: true }) as unknown as typeof fetch;
+      service.refreshOllamaAvailability();
+      expect(service.lastKnownOllamaAvailable()).toBe(false);
+      await settle();
+      expect(service.lastKnownOllamaAvailable()).toBe(true);
+    });
+
+    it('shares one probe between concurrent callers, even past the interval', async () => {
+      let answer!: (value: { ok: boolean }) => void;
+      const fetchMock = jest.fn().mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      global.fetch = fetchMock as unknown as typeof fetch;
+
+      for (let i = 0; i < 50; i++) service.refreshOllamaAvailability();
+      now += 2_000;
+      service.refreshOllamaAvailability();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      answer({ ok: true });
+      await settle();
+      expect(service.lastKnownOllamaAvailable()).toBe(true);
+    });
+
+    it('follows the host as it comes up and goes away, one probe per interval', async () => {
+      const fetchMock = jest.fn().mockRejectedValue(new Error('ECONNREFUSED'));
+      global.fetch = fetchMock as unknown as typeof fetch;
+      service.refreshOllamaAvailability();
+      await settle();
+      expect(service.lastKnownOllamaAvailable()).toBe(false);
+
+      fetchMock.mockResolvedValue({ ok: true });
+      now += 999;
+      service.refreshOllamaAvailability();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      now += 1;
+      service.refreshOllamaAvailability();
+      await settle();
+      expect(service.lastKnownOllamaAvailable()).toBe(true);
+
+      fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
+      now += 1_000;
+      service.refreshOllamaAvailability();
+      await settle();
+      expect(service.lastKnownOllamaAvailable()).toBe(false);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+  });
+
   describe('getEnabledSocialProviders', () => {
     const envKeys = [
       'GOOGLE_CLIENT_ID',
