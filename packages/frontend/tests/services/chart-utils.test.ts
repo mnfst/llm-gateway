@@ -1001,6 +1001,12 @@ describe('fillDailyGaps', () => {
 
   it('puts an hour from the API in its slot, whatever the timezone of the browser', () => {
     vi.useFakeTimers({ now: new Date('2026-12-27T09:30:00Z') });
+    // CI runs in UTC, so give the browser a local clock 5 hours behind it.
+    const localHours = vi.spyOn(Date.prototype, 'getHours').mockImplementation(function (
+      this: Date,
+    ) {
+      return (this.getUTCHours() + 19) % 24;
+    });
     const zeroHour = (hour: string) => ({ hour, cost: 0 });
     const result = fillDailyGaps(
       [{ hour: '2026-12-27T09:00:00Z', cost: 42 }],
@@ -1008,6 +1014,7 @@ describe('fillDailyGaps', () => {
       'hour',
       zeroHour,
     );
+    localHours.mockRestore();
     vi.useRealTimers();
     expect(result).toHaveLength(25);
     expect(result[0]).toEqual({ hour: '2026-12-26T09:00:00Z', cost: 0 });
