@@ -92,6 +92,7 @@ describe('event stream worker', () => {
     last().fail(0);
     vi.advanceTimersByTime(120_000);
     expect(sources).toHaveLength(1);
+    expect(last().readyState).not.toBe(FakeEventSource.CLOSED);
   });
 
   it('retries with a growing delay after an HTTP error, and starts over once connected', () => {
@@ -126,6 +127,11 @@ describe('event stream worker', () => {
     tab.send('bye');
     vi.advanceTimersByTime(120_000);
     expect(sources).toHaveLength(1);
+    // The next tab starts from the short delay again.
+    openTab();
+    last().fail(2);
+    vi.advanceTimersByTime(3_000);
+    expect(sources).toHaveLength(3);
   });
 
   it('ignores an error of a connection it already closed', () => {

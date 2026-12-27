@@ -50,6 +50,7 @@ function leave(tab: MessagePort): void {
   tabs.delete(tab);
   if (tabs.size > 0) return;
   clearTimeout(retryTimer);
+  retryMs = RETRY_MIN_MS;
   source?.close();
   source = null;
 }
