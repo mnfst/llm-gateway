@@ -172,7 +172,7 @@ const TagLimitsSection: Component<Props> = (props) => {
 
       <Show when={logList().length > 0}>
         <div style="margin-top: var(--gap-lg);">
-          <LimitHistoryTable logs={logList()} loading={false} />
+          <LimitHistoryTable logs={logList()} />
         </div>
       </Show>
 

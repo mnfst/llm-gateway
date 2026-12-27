@@ -96,22 +96,22 @@ describe('providers API client', () => {
     await ensureManagedFreeProvider('gemini-free');
   });
 
-  it('pastes a manually provisioned Gemini Free virtual key', async () => {
+  it('returns the connection provisioned for Gemini Free', async () => {
     const response = {
       connected: true,
       connection_id: 'conn-1',
-      source: 'manual',
+      source: 'auto',
       auto_available: false,
     };
     const fetchMock = setupFetch(response);
 
-    await expect(ensureManagedFreeProvider('gemini-free', 'sk-virtual')).resolves.toEqual(response);
+    await expect(ensureManagedFreeProvider('gemini-free')).resolves.toEqual(response);
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/providers/gemini-free/ensure',
       expect.objectContaining({
         method: 'POST',
         credentials: 'include',
-        body: JSON.stringify({ apiKey: 'sk-virtual' }),
+        body: JSON.stringify({}),
       }),
     );
   });
@@ -126,9 +126,7 @@ describe('providers API client', () => {
       }),
     );
 
-    await expect(ensureManagedFreeProvider('gemini-free', 'bad-key')).rejects.toThrow(
-      'Invalid gifted key',
-    );
+    await expect(ensureManagedFreeProvider('gemini-free')).rejects.toThrow('Invalid gifted key');
   });
 
   it('GETs provider USAGE from the dedicated endpoint', async () => {

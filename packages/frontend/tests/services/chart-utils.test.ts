@@ -27,7 +27,6 @@ import {
   rangeToSeconds,
   binWidthSeconds,
   formatAxisTimestamp,
-  createFormatLegendTimestamp,
   formatLegendTokens,
   isMultiDayRange,
   parseTimestamps,
@@ -49,10 +48,6 @@ function localHHMM(epochSec: number): string {
 function localMonDay(epochSec: number): string {
   const d = new Date(epochSec * 1000);
   return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
-}
-
-function localMonDayHHMM(epochSec: number): string {
-  return `${localMonDay(epochSec)}, ${localHHMM(epochSec)}`;
 }
 
 beforeEach(() => {
@@ -924,55 +919,6 @@ describe('useChartLifecycle', () => {
     expect(mockChart.destroy).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(0);
     expect(buildChart).toHaveBeenCalledTimes(2);
-  });
-});
-
-// ---------- createFormatLegendTimestamp ----------
-
-describe('createFormatLegendTimestamp', () => {
-  it('returns a formatter function', () => {
-    const fmt = createFormatLegendTimestamp('7d');
-    expect(typeof fmt).toBe('function');
-  });
-
-  it('omits time for 7d range', () => {
-    const fmt = createFormatLegendTimestamp('7d');
-    const epoch = Date.UTC(2024, 0, 15, 10, 30) / 1000;
-    expect(fmt(null as any, epoch)).toBe(localMonDay(epoch));
-  });
-
-  it('omits time for 30d range', () => {
-    const fmt = createFormatLegendTimestamp('30d');
-    const epoch = Date.UTC(2024, 5, 15, 14, 0) / 1000;
-    expect(fmt(null as any, epoch)).toBe(localMonDay(epoch));
-  });
-
-  it('shows time for 24h range', () => {
-    const fmt = createFormatLegendTimestamp('24h');
-    const epoch = Date.UTC(2024, 0, 15, 10, 30) / 1000;
-    expect(fmt(null as any, epoch)).toBe(localMonDayHHMM(epoch));
-  });
-
-  it('shows time for 1h range', () => {
-    const fmt = createFormatLegendTimestamp('1h');
-    const epoch = Date.UTC(2024, 0, 15, 10, 30) / 1000;
-    expect(fmt(null as any, epoch)).toBe(localMonDayHHMM(epoch));
-  });
-
-  it('shows time when no range provided', () => {
-    const fmt = createFormatLegendTimestamp();
-    const epoch = Date.UTC(2024, 0, 15, 10, 30) / 1000;
-    expect(fmt(null as any, epoch)).toBe(localMonDayHHMM(epoch));
-  });
-
-  it('returns dash for null value', () => {
-    const fmt = createFormatLegendTimestamp('7d');
-    expect(fmt(null as any, null as any)).toBe('');
-  });
-
-  it('returns dash for NaN value', () => {
-    const fmt = createFormatLegendTimestamp('24h');
-    expect(fmt(null as any, NaN)).toBe('');
   });
 });
 

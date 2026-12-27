@@ -123,9 +123,6 @@ function findWinners(columns: readonly ColumnData[]): {
 }
 
 interface PlaygroundProps {
-  onBestModelChange?: (
-    selection: { model: string; provider: string; authType: AuthType } | null,
-  ) => void;
   /**
    * Rendered inside another page (onboarding wizard): no document title,
    * no page header, and no run-history sidebar.
@@ -193,14 +190,8 @@ const Playground: Component<PlaygroundProps & Partial<RouteSectionProps>> = (pro
   const effectiveBestId = () => (viewingHistory() ? overlayBestId() : store().bestColumnId());
 
   const handleMarkBest = (col: ColumnData) => {
-    if (viewingHistory()) return; // read-only overlay
-    const next =
-      col.columnDbId != null && col.columnDbId !== store().bestColumnId()
-        ? { model: col.model, provider: col.provider, authType: col.authType }
-        : null;
     void store()
       .markBest(col)
-      .then(() => props.onBestModelChange?.(next))
       .catch((err) =>
         toast.error(err instanceof Error ? err.message : 'Failed to set best answer'),
       );

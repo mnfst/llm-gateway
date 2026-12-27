@@ -414,8 +414,6 @@ export function createPlaygroundStore(agentName: string): PlaygroundStore {
       picks.push(...orderedPool.slice(0, 2));
     }
 
-    if (picks.length === 0) return;
-
     setColumns(
       picks.map((m) => ({
         id: nextColumnId(),

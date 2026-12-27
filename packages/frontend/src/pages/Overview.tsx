@@ -72,20 +72,10 @@ interface OverviewData {
     tokens_today: {
       value: number;
       trend_pct: number;
-      sub_values?: { input: number; output: number };
     };
     cost_today: { value: number; trend_pct: number };
     messages: { value: number; trend_pct: number };
-    services_hit: { total: number; healthy: number; issues: number };
   };
-  request_reliability: {
-    total: number;
-    successful: number;
-    success_rate: number;
-    attempt_success_rate: number;
-    manifest_lift_pct: number;
-    recovered: number;
-  } | null;
   token_usage: Array<{
     hour?: string;
     date?: string;
@@ -115,10 +105,7 @@ interface OverviewData {
   has_providers?: boolean;
 }
 
-type OverviewDetails = Pick<
-  OverviewData,
-  'cost_by_model' | 'recent_activity' | 'request_reliability' | 'active_skills'
->;
+type OverviewDetails = Pick<OverviewData, 'cost_by_model' | 'recent_activity'>;
 
 type PivotedTimeseries = {
   agents: string[];

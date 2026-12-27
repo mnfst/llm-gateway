@@ -168,15 +168,13 @@ const Workspace: Component = () => {
 
   const keyCell = (agent: Agent): JSX.Element => (
     <A href={`/keys/${encodeURIComponent(agent.agent_name)}`} class="workspace-table__name">
-      <Show when={keyIcon(agent.agent_platform, agent.agent_category)}>
-        <img
-          src={keyIcon(agent.agent_platform, agent.agent_category)}
-          alt=""
-          width="16"
-          height="16"
-          class="platform-icon workspace-table__icon"
-        />
-      </Show>
+      <img
+        src={keyIcon(agent.agent_platform, agent.agent_category)}
+        alt=""
+        width="16"
+        height="16"
+        class="platform-icon workspace-table__icon"
+      />
       {agent.display_name ?? agent.agent_name}
     </A>
   );
@@ -583,15 +581,13 @@ const Workspace: Component = () => {
                           onClick={(e) => selectInsteadOfOpen(e, agent.agent_name)}
                         >
                           <div class="agent-card__top">
-                            <Show when={keyIcon(agent.agent_platform, agent.agent_category)}>
-                              <img
-                                src={keyIcon(agent.agent_platform, agent.agent_category)}
-                                alt=""
-                                width="18"
-                                height="18"
-                                class="platform-icon agent-card__platform-icon"
-                              />
-                            </Show>
+                            <img
+                              src={keyIcon(agent.agent_platform, agent.agent_category)}
+                              alt=""
+                              width="18"
+                              height="18"
+                              class="platform-icon agent-card__platform-icon"
+                            />
                             <span class="agent-card__name">
                               {agent.display_name ?? agent.agent_name}
                             </span>

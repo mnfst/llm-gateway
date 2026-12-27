@@ -11,7 +11,6 @@ describe("CraftAgentSetup", () => {
   const baseProps = {
     apiKey: null as string | null,
     keyPrefix: null as string | null,
-    baseUrl: "http://localhost:3001/v1",
   };
 
   beforeEach(() => {

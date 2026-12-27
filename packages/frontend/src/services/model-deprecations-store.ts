@@ -19,8 +19,6 @@ const [response, setResponse] = createSignal<ModelDeprecationsResponse | null>(n
 let inflight: Promise<void> | null = null;
 /** Set when a refresh is asked for while one is in flight: one more follows it. */
 let again = false;
-/** Bumped by every reset so a fetch started before it cannot write back. */
-let generation = 0;
 
 /** Registry id of a provider id or alias, so `google` and `gemini` share one key. */
 function providerKey(provider: string): string {
@@ -55,14 +53,12 @@ export function refreshModelDeprecations(): Promise<void> {
     again = true;
     return inflight;
   }
-  const owner = generation;
   const request: Promise<void> = getModelDeprecations()
     .then((next) => {
-      if (generation === owner) setResponse(next);
+      setResponse(next);
     })
     .catch(() => undefined)
     .finally(() => {
-      if (inflight !== request) return;
       inflight = null;
       if (again) {
         again = false;
@@ -91,10 +87,9 @@ export function routedDeprecations(): RoutedModelDeprecation[] {
   return response()?.routed ?? [];
 }
 
-/** Reset the store (tests, or signing out). */
+/** Reset the store (tests). */
 export function resetModelDeprecationsStore(next: ModelDeprecationsResponse | null = null): void {
   setResponse(next);
   inflight = null;
   again = false;
-  generation += 1;
 }

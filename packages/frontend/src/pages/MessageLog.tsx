@@ -66,8 +66,6 @@ interface MessagesData {
   next_cursor: string | null;
   total_count: number;
   total_count_exact?: boolean;
-  providers: string[];
-  provider_labels?: Record<string, string>;
 }
 
 interface HeaderTierFilterOption {
@@ -77,7 +75,6 @@ interface HeaderTierFilterOption {
 }
 
 interface MessageFilterOptionsData {
-  providers: string[];
   provider_labels?: Record<string, string>;
   header_tiers?: HeaderTierFilterOption[];
   /** Every model this tenant has used in range — the Model filter's options. */
@@ -571,10 +568,6 @@ const MessageLog: Component = () => {
     return merged.map((model) => ({ value: model, label: getModelDisplayName(model) }));
   });
 
-  const displayedItems = createMemo<MessageRow[]>(() => {
-    return data()?.items ?? [];
-  });
-
   createEffect(
     on(
       () => data(),
@@ -806,10 +799,6 @@ const MessageLog: Component = () => {
   const closeDrawer = () => {
     setSelectedMessageId(null);
     if (searchParams.request) setSearchParams({ request: undefined });
-  };
-  const handleOpenMessageInDrawer = (id: string) => {
-    closeDrawer();
-    setTimeout(() => openDrawer(id), 100);
   };
 
   // Close drawer when clicking outside the table (not on a message row)
@@ -1136,7 +1125,7 @@ const MessageLog: Component = () => {
               </div>
               <div class="data-table-scroll">
                 <MessageTable
-                  items={displayedItems()}
+                  items={data()?.items ?? []}
                   columns={columns()}
                   agentName={params.agentName}
                   customProviderName={() => undefined}
@@ -1179,11 +1168,7 @@ const MessageLog: Component = () => {
         </Show>
       </Show>
 
-      <RequestDrawer
-        messageId={selectedMessageId()}
-        onClose={closeDrawer}
-        onOpenMessage={handleOpenMessageInDrawer}
-      />
+      <RequestDrawer messageId={selectedMessageId()} onClose={closeDrawer} />
     </div>
   );
 };

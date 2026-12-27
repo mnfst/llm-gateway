@@ -41,8 +41,6 @@ vi.mock('../../src/services/api.js', () => ({
   setSpecificityResponseMode: (...args: unknown[]) => mockSetSpecificityResponseMode(...args),
   setSpecificityFallbacks: (...args: unknown[]) => mockSetSpecificityFallbacks(...args),
   clearSpecificityFallbacks: (...args: unknown[]) => mockClearSpecificityFallbacks(...args),
-  listModelParamSpecIndex: () =>
-    Promise.resolve([{ provider: 'openai', authType: 'api_key', model: 'gpt-4o' }]),
   listModelParams: (...args: unknown[]) => mockListModelParams(...args),
   setModelParams: (...args: unknown[]) => mockSetModelParams(...args),
   deleteModelParams: (...args: unknown[]) => mockDeleteModelParams(...args),

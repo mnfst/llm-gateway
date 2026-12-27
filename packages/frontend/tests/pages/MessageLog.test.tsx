@@ -208,15 +208,11 @@ vi.mock('../../src/services/model-display.js', () => ({
 vi.mock('../../src/services/formatters.js', () => ({
   formatCost: (v: number) => `$${v.toFixed(2)}`,
   formatNumber: (v: number) => String(v),
-  formatStatus: (s: string) => s,
   formatErrorOrigin: (o: string | null | undefined) => o ?? null,
   formatErrorClass: (c: string | null | undefined) => c ?? null,
   formatTime: (t: string) => t,
   formatDuration: (ms: number) => (ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`),
-  formatErrorMessage: (s: string) => s,
   customProviderColor: vi.fn(() => '#6366f1'),
-  sortedHeaderEntries: (h: Record<string, string> | null | undefined) =>
-    Object.entries(h ?? {}).sort(([a], [b]) => a.localeCompare(b)),
 }));
 
 const mockCheckIsSelfHosted = vi.fn(() => Promise.resolve(false));
@@ -229,14 +225,9 @@ vi.mock('../../src/components/InfoTooltip.jsx', () => ({
 }));
 
 vi.mock('../../src/components/RequestDrawer.jsx', () => ({
-  default: (props: {
-    messageId: string | null;
-    onClose: () => void;
-    onOpenMessage: (id: string) => void;
-  }) => (
+  default: (props: { messageId: string | null; onClose: () => void }) => (
     <div class="drawer" data-testid="request-drawer" data-message-id={props.messageId ?? ''}>
       <button data-testid="drawer-close" onClick={() => props.onClose()} />
-      <button data-testid="drawer-open-sibling" onClick={() => props.onOpenMessage('sibling-1')} />
     </div>
   ),
 }));
@@ -2393,22 +2384,6 @@ describe('MessageLog', () => {
       fireEvent.click(screen.getByTestId('drawer-close'));
       expect(drawer.getAttribute('data-message-id')).toBe('');
       expect(mockSetSearchParams).toHaveBeenCalledWith({ request: undefined });
-    });
-
-    it('opens a sibling request in the drawer after closing the current one', async () => {
-      vi.useFakeTimers();
-      try {
-        mockSearchParams = { request: 'req-1' };
-        mockGetMessages.mockResolvedValue(messagesData);
-        render(() => <MessageLog />);
-        const drawer = screen.getByTestId('request-drawer');
-        fireEvent.click(screen.getByTestId('drawer-open-sibling'));
-        expect(drawer.getAttribute('data-message-id')).toBe('');
-        vi.advanceTimersByTime(100);
-        expect(drawer.getAttribute('data-message-id')).toBe('sibling-1');
-      } finally {
-        vi.useRealTimers();
-      }
     });
 
     it('closes the drawer on a page click outside it and outside the rows', async () => {

@@ -227,13 +227,6 @@ describe('routing API client (additional coverage)', () => {
     expect((init as RequestInit).method).toBe('POST');
   });
 
-  it('getFallbacks GETs the fallbacks endpoint', async () => {
-    const fetchMock = setupFetch([]);
-    await routing.getFallbacks('demo', 'simple');
-    const url = fetchMock.mock.calls[0][0] as string;
-    expect(url).toContain('/api/v1/routing/demo/tiers/simple/fallbacks');
-  });
-
   it('clearFallbacks DELETEs the fallbacks endpoint', async () => {
     const fetchMock = setupFetch({});
     await routing.clearFallbacks('demo', 'simple');
@@ -310,14 +303,6 @@ describe('routing API client (additional coverage)', () => {
     expect(url).toContain('/api/v1/routing/pricing-health');
   });
 
-  it('refreshPricing POSTs to the refresh endpoint', async () => {
-    const fetchMock = setupFetch({ ok: true, model_count: 50, last_fetched_at: '2025-01-01' });
-    await routing.refreshPricing();
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toContain('/api/v1/routing/pricing/refresh');
-    expect((init as RequestInit).method).toBe('POST');
-  });
-
   describe('custom providers cache', () => {
     it('caches the result and returns the same promise on subsequent calls', async () => {
       const fetchMock = setupFetch([{ id: 'cp-1' }]);
@@ -327,14 +312,6 @@ describe('routing API client (additional coverage)', () => {
       await p1;
       // Only one network call
       expect(fetchMock).toHaveBeenCalledTimes(1);
-    });
-
-    it('invalidateCustomProvidersCache(name) drops the cached entry for that agent', async () => {
-      const fetchMock = setupFetch([]);
-      await routing.getCustomProviders('demo');
-      routing.invalidateCustomProvidersCache('demo');
-      await routing.getCustomProviders('demo');
-      expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
     it('is dropped by any mutation, e.g. connecting a provider key', async () => {

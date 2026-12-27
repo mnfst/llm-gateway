@@ -118,14 +118,6 @@ vi.mock('../../src/services/api/analytics.js', () => ({
   getModelUsage: (...args: unknown[]) => apiMocks.getModelUsage(...args),
   getOverviewAgentUsage: (...args: unknown[]) => apiMocks.getOverviewAgentUsage(...args),
   getOverviewProviderUsage: (...args: unknown[]) => apiMocks.getOverviewProviderUsage(...args),
-  getAttemptStats: () =>
-    Promise.resolve({
-      total_attempts: { value: 20, previous: 10 },
-      fallbacked_attempts: { value: 2, previous: 1 },
-    }),
-  getAttemptTimeseries: () => Promise.resolve({ range: '7d', by: 'metric', keys: [], buckets: [] }),
-  getWorkspaceAutofixStatus: () =>
-    Promise.resolve({ any_enabled: false, enabled_agents: [], consented: true }),
   getAutofixStats: (...args: unknown[]) =>
     Promise.resolve(apiMocks.getAutofixStats(...args) ?? null),
   getAutofixTimeseries: (...args: unknown[]) =>

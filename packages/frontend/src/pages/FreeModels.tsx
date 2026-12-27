@@ -68,7 +68,6 @@ const CopyButton: Component<{ text: string }> = (props) => {
  * provider modal instead of the custom-provider form.
  */
 const FREE_TO_BUILTIN: Record<string, string> = {
-  Cohere: 'custom',
   'Google Gemini': 'gemini',
   'Mistral AI': 'mistral',
   'Z AI': 'zai',
@@ -78,11 +77,7 @@ const FREE_TO_BUILTIN: Record<string, string> = {
   'NVIDIA NIM': 'nvidia',
   'Ollama Cloud': 'ollama',
   OpenRouter: 'openrouter',
-  SiliconFlow: 'custom',
   Cerebras: 'custom',
-  'Cloudflare Workers AI': 'custom',
-  'GitHub Models': 'custom',
-  'LLM7.io': 'custom',
 };
 
 const ConnectButton: Component<{ provider: FreeProviderDto }> = (props) => {

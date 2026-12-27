@@ -16,10 +16,4 @@ export {
   getProviders as getGlobalProviders,
   getProviderUsage as getGlobalProviderUsage,
   mergeUsage,
-  type ProvidersResponse,
-  type ProviderUsageResponse,
-  type TenantProviderConnection,
-  type TenantProviderConfig,
-  type TenantProviderUsage,
-  type TenantProviderSummary,
 } from './api/providers.js';

@@ -1,4 +1,4 @@
-import { A, useLocation, useNavigate } from '@solidjs/router';
+import { A, useLocation } from '@solidjs/router';
 import {
   Show,
   createSignal,
@@ -50,7 +50,6 @@ const Header: Component<HeaderProps> = (props) => {
   );
   const [isSelfHosted, setIsSelfHosted] = createSignal(false);
   const session = authClient.useSession();
-  const navigate = useNavigate();
   const [billing] = createResource(async () => {
     try {
       return await getBillingStatus();

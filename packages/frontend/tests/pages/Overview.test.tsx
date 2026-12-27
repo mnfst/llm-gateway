@@ -88,10 +88,8 @@ vi.mock('../../src/services/model-display.js', () => ({
 vi.mock('../../src/services/formatters.js', () => ({
   formatCost: (v: number) => `$${v.toFixed(2)}`,
   formatNumber: (v: number) => String(v),
-  formatStatus: (s: string) => s,
   formatErrorOrigin: (o: string | null | undefined) => o ?? null,
   formatTime: (t: string) => t,
-  formatErrorMessage: (s: string) => s,
   customProviderColor: vi.fn(() => '#6366f1'),
 }));
 
@@ -136,14 +134,6 @@ vi.mock('../../src/services/api/analytics.js', () => ({
   getPerProviderTimeseries: (...a: unknown[]) => mockPerProviderTokens(...a),
   getPerProviderMessageTimeseries: (...a: unknown[]) => mockPerProviderMessages(...a),
   getPerProviderCostTimeseries: (...a: unknown[]) => mockPerProviderCosts(...a),
-  getAttemptStats: () =>
-    Promise.resolve({
-      total_attempts: { value: 50, previous: 40 },
-      fallbacked_attempts: { value: 5, previous: 4 },
-    }),
-  getAttemptTimeseries: () => Promise.resolve({ range: '7d', by: 'metric', keys: [], buckets: [] }),
-  getWorkspaceAutofixStatus: () =>
-    Promise.resolve({ any_enabled: false, enabled_agents: [], consented: true }),
   getAutofixStats: (...a: unknown[]) => mockGetAutofixStats(...a),
   getAutofixTimeseries: () => Promise.resolve(statusTimeseriesBox.value),
   getPerProviderReliability: () => Promise.resolve([]),

@@ -248,11 +248,6 @@ describe("AgentTypeGrid", () => {
     }
   });
 
-  it("has inline modifier class", () => {
-    const { container } = render(() => <AgentTypeGrid {...defaultProps} />);
-    expect(container.querySelector(".agent-type-select__dropdown--inline")).not.toBeNull();
-  });
-
   it("sets aria-selected on selected option", () => {
     const { container } = render(() => <AgentTypeGrid {...defaultProps} />);
     const options = container.querySelectorAll('[role="option"]');

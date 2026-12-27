@@ -14,7 +14,6 @@ import {
   createBaseAxes,
   parseTimestamps,
   createTimeScaleRange,
-  createFormatLegendTimestamp,
   formatLegendTokens,
   isMultiDayRange,
   fillDailyGaps,
@@ -114,7 +113,7 @@ const MultiAgentTokenChart: Component<MultiAgentTokenChartProps> = (props) => {
       };
 
       const series: uPlot.Series[] = [
-        { value: createFormatLegendTimestamp(props.range) },
+        {},
         ...reversedAgents.map((agent) => ({
           label: agent,
           scale: 'y' as const,
@@ -123,7 +122,6 @@ const MultiAgentTokenChart: Component<MultiAgentTokenChartProps> = (props) => {
           width: 0,
           paths: bars,
           points: { show: false },
-          value: formatLegendTokens,
         })),
       ];
 

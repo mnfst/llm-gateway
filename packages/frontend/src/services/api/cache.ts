@@ -168,14 +168,6 @@ export function cachedFetch<T>(
   return inflight;
 }
 
-/** Drop every cached entry whose URL starts with `prefix`. */
-export function invalidate(prefix: string): void {
-  generation++;
-  for (const key of cache.keys()) {
-    if (key.startsWith(prefix)) cache.delete(key);
-  }
-}
-
 /** Drop every cached entry whose URL matches `predicate`. */
 export function invalidatePredicate(predicate: (url: string) => boolean): void {
   generation++;

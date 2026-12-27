@@ -3,7 +3,6 @@ import {
   checkNeedsSetup,
   checkSocialProviders,
   checkIsSelfHosted,
-  checkIsOllamaAvailable,
   checkLocalLlmHost,
   checkEmailConfigured,
   checkMcpEnabled,
@@ -164,63 +163,20 @@ describe('setup-status service', () => {
           needsSetup: true,
           isSelfHosted: true,
           socialProviders: ['google'],
-          ollamaAvailable: true,
         }),
       });
       vi.stubGlobal('fetch', fetchMock);
 
-      const [needs, selfHosted, social, ollama] = await Promise.all([
+      const [needs, selfHosted, social] = await Promise.all([
         checkNeedsSetup(),
         checkIsSelfHosted(),
         checkSocialProviders(),
-        checkIsOllamaAvailable(),
       ]);
 
       expect(needs).toBe(true);
       expect(selfHosted).toBe(true);
       expect(social).toEqual(['google']);
-      expect(ollama).toBe(true);
       expect(fetchMock).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe('checkIsOllamaAvailable', () => {
-    it('returns true when backend reports ollamaAvailable=true', async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn().mockResolvedValue({
-          ok: true,
-          json: async () => ({ needsSetup: false, ollamaAvailable: true }),
-        }),
-      );
-      expect(await checkIsOllamaAvailable()).toBe(true);
-    });
-
-    it('returns false when backend reports ollamaAvailable=false', async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn().mockResolvedValue({
-          ok: true,
-          json: async () => ({ needsSetup: false, ollamaAvailable: false }),
-        }),
-      );
-      expect(await checkIsOllamaAvailable()).toBe(false);
-    });
-
-    it('returns false when backend omits ollamaAvailable', async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn().mockResolvedValue({
-          ok: true,
-          json: async () => ({ needsSetup: false }),
-        }),
-      );
-      expect(await checkIsOllamaAvailable()).toBe(false);
-    });
-
-    it('returns false on fetch failure', async () => {
-      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
-      expect(await checkIsOllamaAvailable()).toBe(false);
     });
   });
 

@@ -5,7 +5,6 @@ import CodeBlock from './CodeBlock.jsx';
 interface Props {
   apiKey: string | null;
   keyPrefix: string | null;
-  baseUrl: string;
 }
 
 const EyeIcon: Component<{ open: boolean }> = (props) => (

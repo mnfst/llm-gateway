@@ -80,7 +80,6 @@ const PAGE_COPY: Record<
     /** Cost metric (stat card + per-row column) — BYOK only. Subscriptions and
      *  local providers have no real cost figure to show. */
     metricLabel?: string;
-    metricTooltip?: string;
     rowMetricHeading?: string;
     activeSingular: string;
     activePlural: string;
@@ -107,7 +106,6 @@ const PAGE_COPY: Record<
     supportedHeading: 'Supported usage-based providers',
     authType: 'api_key',
     metricLabel: 'Total API cost (30d)',
-    metricTooltip: 'Sum of all API key usage costs across your connected providers.',
     rowMetricHeading: 'Cost (30d)',
     activeSingular: 'key',
     activePlural: 'keys',

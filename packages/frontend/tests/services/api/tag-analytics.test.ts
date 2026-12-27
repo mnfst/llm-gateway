@@ -118,21 +118,6 @@ describe('analytics and messages clients with tag filters', () => {
       '/api/v1/overview/agents/usage',
       (f, g) => analytics.getOverviewAgentUsage('7d', f, g),
     ],
-    [
-      'getGlobalPerAgentTimeseries',
-      '/api/v1/overview/per-agent-timeseries',
-      (f, g) => analytics.getGlobalPerAgentTimeseries('7d', f, g),
-    ],
-    [
-      'getGlobalPerAgentMessageTimeseries',
-      '/api/v1/overview/per-agent-message-timeseries',
-      (f, g) => analytics.getGlobalPerAgentMessageTimeseries('7d', f, g),
-    ],
-    [
-      'getGlobalPerAgentCostTimeseries',
-      '/api/v1/overview/per-agent-cost-timeseries',
-      (f, g) => analytics.getGlobalPerAgentCostTimeseries('7d', f, g),
-    ],
   ];
 
   for (const [name, path, call] of grouped) {

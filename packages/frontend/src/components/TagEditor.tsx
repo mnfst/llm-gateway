@@ -169,7 +169,6 @@ const TagEditor: Component<Props> = (props) => {
   const updateRow = (index: number, patch: Partial<TagRow>) =>
     setRows((current) => current.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   const addRow = () => {
-    if (atLimit()) return;
     setRows((current) => [...current, { name: '', value: '' }]);
   };
   // Each row's fields carry its number, so a screen reader tells the rows apart.

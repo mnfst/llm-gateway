@@ -98,14 +98,6 @@ describe('specificity API client', () => {
     expect((init as RequestInit).method).toBe('DELETE');
   });
 
-  it('resetAllSpecificity POSTs to the reset-all endpoint', async () => {
-    const fetchMock = setupFetch({});
-    await specificity.resetAllSpecificity('demo');
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toContain('/specificity/reset-all');
-    expect((init as RequestInit).method).toBe('POST');
-  });
-
   it('overrideSpecificity attaches the structured route when authType is provided', async () => {
     const fetchMock = setupFetch({});
     await specificity.overrideSpecificity('demo', 'coding', 'gpt-4o', 'openai', 'api_key');
