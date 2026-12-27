@@ -30,6 +30,11 @@ on:
       - "packages/backend/**"
       - "packages/frontend/**"
       - "packages/shared/**"
+      # Tests are not part of the image (see .dockerignore).
+      - "!packages/backend/test/**"
+      - "!packages/backend/src/**/*.spec.ts"
+      - "!packages/frontend/tests/**"
+      - "!packages/shared/__tests__/**"
       - "package.json"
       - "package-lock.json"
       - "turbo.json"
