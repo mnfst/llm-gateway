@@ -1,11 +1,4 @@
 /* ── Agent type select (icon-button + grouped dropdown) ── */
-.agent-type-select-row {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  position: relative;
-}
-
 .agent-type-select {
   position: static;
   flex-shrink: 0;
@@ -173,16 +166,6 @@
 }
 
 @media (max-width: 768px) {
-  .agent-type-select-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--gap-sm);
-  }
-
-  .agent-type-select-row > div {
-    width: 100%;
-  }
-
   .agent-type-select {
     width: 100%;
   }

@@ -1,6 +1,6 @@
 /* ---------------------------------------------------------------------------
  * Reliability card — chart legend styles.
- * The card itself uses chart-card__* classes (shared with ProviderChartCard).
+ * The card itself uses chart-card__* classes (shared with UnifiedChartCard).
  * Only the legend below the chart needs custom styles.
  * Route-scoped: imported from ReliabilityChart.tsx.
  * --------------------------------------------------------------------------- */

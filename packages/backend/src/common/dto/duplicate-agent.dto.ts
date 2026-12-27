@@ -6,7 +6,7 @@ export class DuplicateAgentDto {
   @MinLength(1)
   @MaxLength(100)
   @Matches(/^[a-zA-Z0-9 _-]+$/, {
-    message: 'Agent name must contain only letters, numbers, spaces, dashes, and underscores',
+    message: 'Key name must contain only letters, numbers, spaces, dashes, and underscores',
   })
   name!: string;
 }

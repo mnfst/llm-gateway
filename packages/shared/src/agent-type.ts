@@ -112,3 +112,16 @@ export function platformIcon(
   if (!Object.hasOwn(PLATFORM_ICONS, platform)) return undefined;
   return PLATFORM_ICONS[platform as AgentPlatform];
 }
+
+/**
+ * The category a platform belongs to, for keys that pick a platform without a
+ * category: the first category that lists it. cURL sits in no category list
+ * and is a toolkit, so it reads as an app SDK. Unknown values return null.
+ */
+export function categoryForPlatform(platform: string | null | undefined): AgentCategory | null {
+  if (!platform || !AGENT_PLATFORM_SET.has(platform)) return null;
+  for (const category of AGENT_CATEGORIES) {
+    if ((PLATFORMS_BY_CATEGORY[category] as readonly string[]).includes(platform)) return category;
+  }
+  return 'app';
+}

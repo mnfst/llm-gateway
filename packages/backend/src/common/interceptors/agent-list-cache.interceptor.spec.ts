@@ -121,6 +121,21 @@ describe('AgentListCacheInterceptor', () => {
       expect(key).toBe('t1:/api/v1/agents:playground=false:g0');
     });
 
+    it('never caches a query with another parameter, which the validation pipe refuses', () => {
+      const queries: Array<Record<string, unknown>> = [
+        { foo: 'bar' },
+        { includePlayground: 'true', tag_filters: 'x' },
+        { includePlayground: ['true', 'true'] },
+        { includePlayground: { a: 'b' } },
+      ];
+      for (const query of queries) {
+        const key = interceptor['trackBy'](
+          createMockContext({ tenantId: 't1' }, query as Record<string, string>),
+        );
+        expect(key).toBeUndefined();
+      }
+    });
+
     it('returns undefined for non-GET requests', () => {
       const key = interceptor['trackBy'](
         createMockContext({ tenantId: 't1' }, { includePlayground: 'true' }, 'POST'),

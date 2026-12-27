@@ -1,6 +1,6 @@
 # Manifest CLI
 
-`mnfst` manages a Manifest gateway from your terminal. Use it to create agents, connect AI providers, configure model routing, and inspect requests. The dashboard calls agents **Harnesses**; CLI commands use `agent`.
+`mnfst` manages a Manifest gateway from your terminal. Use it to create agents, connect AI providers, configure model routing, and inspect requests. The dashboard calls agents **Keys**; CLI commands use `agent`.
 
 The npm package is `mnfst-gateway-cli`. The command it installs is `mnfst`. Node.js 20 or later is required.
 
@@ -43,15 +43,50 @@ The CLI uses that gateway for later commands. You can select another gateway wit
 
 ## Useful commands
 
-| Task                           | Command                                        |
-| ------------------------------ | ---------------------------------------------- |
-| Check your connection          | `mnfst doctor`                                 |
-| List available agent platforms | `mnfst agent platforms`                        |
-| List connectable providers     | `mnfst provider catalog`                       |
-| Review an agent's routing      | `mnfst routing status my-app`                  |
-| Read or set model params       | `mnfst routing params get my-app`              |
-| Read recent requests           | `mnfst requests get --agent my-app --range 7d` |
-| See all commands and options   | `mnfst --help`                                 |
+| Task                           | Command                                                 |
+| ------------------------------ | ------------------------------------------------------- |
+| Check your connection          | `mnfst doctor`                                          |
+| List available agent platforms | `mnfst agent platforms`                                 |
+| List connectable providers     | `mnfst provider catalog`                                |
+| Review an agent's routing      | `mnfst routing status my-app`                           |
+| Read or set model params       | `mnfst routing params get my-app`                       |
+| Read recent requests           | `mnfst requests get --agent my-app --range 7d`          |
+| Read the requests of one tag | `mnfst requests get --tag project=website --range 7d` |
+| See all commands and options   | `mnfst --help`                                          |
+
+## Tags
+
+A key carries tags, `name: value` pairs such as `project: weflayr`. Set them when you create a key, change them later, and list the ones your workspace uses:
+
+```bash
+mnfst agent create --name website-bot --tag project=weflayr --tag team=growth
+mnfst agent update website-bot --tag client=acme        # add or change one tag
+mnfst agent update website-bot --unset-tag team         # remove one tag
+mnfst agent list                                          # tags_display is the TAGS column
+mnfst tags list                                         # every name, its values, how many keys carry each
+mnfst requests get --tag project=weflayr --tag project=acme   # either project
+```
+
+`--tag` and `--unset-tag` repeat, once per tag; a name uses lowercase letters, digits, `-` and `_`. A value is stored in one spelling (Unicode NFC, spaces folded, trimmed); a value with an invisible character, or a value of `.` or `..`, is refused. One call removes at most 20 tags with `--unset-tag`. When `agent update` also changes `--name`, `--category` or `--platform`, the tags and the other fields apply in one write: a refused rename leaves the tags as they were. Every request of a key carries the key's tags, so the key alone decides which tag budgets its traffic counts against. On `requests get`, a name given twice matches either value and different names must all match.
+
+### Columns of the dashboard lists
+
+The Keys list and the Requests log show one column per tag name, and one for the key's platform, unless the workspace hid it. `mnfst view` reads and changes those columns, for the whole workspace:
+
+```bash
+mnfst view show keys                          # the columns shown, in order, and the hidden ones
+mnfst view hide keys workflow                 # a tag name, a column id (tag:workflow, cost) or a heading
+mnfst view unhide keys workflow
+mnfst view rename keys team Squad             # the heading only; no heading restores the default one
+mnfst view move requests team --after status  # or --before <column>, --first, --last
+mnfst view reset keys                         # back to every tag name shown
+```
+
+Hiding or renaming a column never changes a tag: the tag stays on its keys under its name. A tag name that appears later gets its column by itself, also in a list that was already arranged.
+
+## Provider connection names
+
+When a provider has several connections, `--connection <name>` picks one on `mnfst provider connect`, `disconnect` and `refresh`, on `mnfst agent provider enable` and `disable`, and on `mnfst agent configure`. The former flags `--label` and `--key-label` still work and print one line on stderr, such as `--label is now --connection.`
 
 Most commands write JSON to stdout for scripts and coding agents. `mnfst agent env` and `mnfst skill show` write text. `mnfst routing test` sends a real provider request, which may incur provider charges. Destructive commands require `--yes`.
 
@@ -67,7 +102,7 @@ mnfst login --token-env MY_KEY
 
 The CLI stores login credentials for each gateway host in `~/.config/manifest/config.json` with file mode `0600`. A stored credential is only sent to the host where it was saved. `MANIFEST_API_KEY` overrides the stored credential for the selected host.
 
-Agent keys are separate from management credentials. The CLI stores a newly created agent key in its local keystore and does not print it in `mnfst agent setup` unless you pass `--reveal`. Use `mnfst agent env my-app` to get the key and URL for your application; its output contains the key, so handle it as a secret.
+An agent key is the `mnfst_` secret of an agent, shown as the Secret of a Key in the dashboard. Agent keys are separate from management credentials. The CLI stores a newly created agent key in its local keystore and does not print it in `mnfst agent setup` unless you pass `--reveal`. Use `mnfst agent env my-app` to get the key and URL for your application; its output contains the key, so handle it as a secret.
 
 ## Usage telemetry
 

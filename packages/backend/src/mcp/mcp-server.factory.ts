@@ -4,6 +4,8 @@ import { McpToolDeps } from './tool-deps';
 import { registerAgentTools } from './tools/agents.tools';
 import { registerEnvironmentTools, registerGuideTool } from './tools/environment.tools';
 import { registerIdentityTools } from './tools/identity.tools';
+import { registerTagTools } from './tools/tags.tools';
+import { registerListViewTools } from './tools/list-views.tools';
 import { registerModelTools } from './tools/models.tools';
 import { registerProviderTools } from './tools/providers.tools';
 import { registerRequestTools } from './tools/requests.tools';
@@ -29,7 +31,7 @@ export function buildMcpServer(deps: McpToolDeps, operator: McpOperator): McpSer
       // bit on by default as soon as a tool is registered, so say no here.
       capabilities: { tools: { listChanged: false } },
       instructions:
-        'Manifest is an LLM gateway control plane. Use these tools to manage harnesses ' +
+        'Manifest is an LLM gateway control plane. Use these tools to manage keys ' +
         '(agents), provider connections, routing, model catalogs, and to read the request ' +
         'ledger. ' +
         (canWrite
@@ -40,6 +42,8 @@ export function buildMcpServer(deps: McpToolDeps, operator: McpOperator): McpSer
 
   registerIdentityTools(server, deps, operator);
   registerAgentTools(server, deps, operator);
+  registerTagTools(server, deps, operator);
+  registerListViewTools(server, deps, operator);
   registerEnvironmentTools(server, deps, operator);
   registerProviderTools(server, deps, operator);
   registerRoutingTools(server, deps, operator);

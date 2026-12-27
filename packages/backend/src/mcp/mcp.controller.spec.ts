@@ -123,6 +123,22 @@ describe('McpController', () => {
     );
   });
 
+  it('hands the tools the injected route test and list view services', () => {
+    const args: unknown[] = new Array(29).fill(undefined);
+    const routeTest = { run: jest.fn() };
+    const listViews = { get: jest.fn() };
+    args[27] = routeTest;
+    args[28] = listViews;
+    const controller = new (McpController as unknown as new (...a: unknown[]) => McpController)(
+      ...args,
+    );
+    const deps = (
+      controller as unknown as { deps: () => { routeTest: unknown; listViews: unknown } }
+    ).deps();
+    expect(deps.routeTest).toBe(routeTest);
+    expect(deps.listViews).toBe(listViews);
+  });
+
   it('serves a tool call with an explicit issuer when auth has a dynamic base URL', async () => {
     createMcpHandler.mockReturnValue({
       fetch: jest.fn().mockResolvedValue(new Response('OK', { status: 200 })),

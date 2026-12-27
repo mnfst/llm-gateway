@@ -1,0 +1,50 @@
+name: Key features lock
+
+# Goes red when a pull request changes the workflows that run the key feature tests.
+# `workflow_run` always runs the version of this file that is on main, so a pull request cannot
+# change the lock either. It follows CI because the merge rules require CI on every pull request.
+# Never check out or run the pull request's code here: this job can write commit statuses.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [requested]
+
+permissions:
+  pull-requests: read
+  statuses: write
+
+jobs:
+  lock:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Look for changes to the key features workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ github.event.workflow_run.head_repository.owner.login }}:${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          pr=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open -f base=main -f head="$HEAD" \
+            --jq '.[] | select(.head.sha == env.SHA) | .number')
+          if [ -z "$pr" ]; then
+            echo "No open pull request ends with commit $SHA: nothing to report."
+            exit 0
+          fi
+
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$pr/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          if grep -E '^\.github/workflows/key-features(-lock)?\.yml$' <<< "$files"; then
+            state=failure
+            text='Changes how the key features are checked: only a maintainer can merge it'
+          else
+            state=success
+            text='The workflows that check the key features are unchanged'
+          fi
+
+          # A status, because the result of this job shows on main and not on the pull request.
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f context='Key features lock' \
+            -f state="$state" -f description="$text" -f target_url="$RUN_URL"

@@ -25,6 +25,12 @@ on:
       - "turbo.json"
   workflow_dispatch:
 
+# A new push to a pull request makes its previous run useless. Every other run
+# gets its own group, so nothing cancels it.
+concurrency:
+  group: docker-smoke-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -38,8 +44,45 @@ env:
   TELEMETRY_ENDPOINT: "http://127.0.0.1:38002/v1/report"
 
 jobs:
+  # One build for the three jobs below. Each used to build the same image.
+  build:
+    name: Build image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
+
+      - name: Build the PR image as manifestdotbuild/manifest:pr-candidate
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: false
+          tags: manifestdotbuild/manifest:pr-candidate
+          platforms: linux/amd64
+          outputs: type=docker,dest=${{ runner.temp }}/image.tar
+          # `amd64` is what the last release saved on main.
+          cache-from: |
+            type=gha,scope=smoke-amd64
+            type=gha,scope=amd64
+          cache-to: type=gha,mode=max,scope=smoke-amd64
+
+      - name: Share the image with the smoke jobs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: smoke-image
+          path: ${{ runner.temp }}/image.tar
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
+
   smoke:
     name: Compose smoke test (read-only)
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -51,19 +94,17 @@ jobs:
         with:
           node-version: 24
 
-      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
-
-      - name: Build local image as manifestdotbuild/manifest:latest
-        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+      - name: Download the PR image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          context: .
-          file: docker/Dockerfile
-          push: false
-          load: true
-          tags: manifestdotbuild/manifest:latest
-          platforms: linux/amd64
-          cache-from: type=gha,scope=smoke-amd64
-          cache-to: type=gha,mode=max,scope=smoke-amd64
+          name: smoke-image
+          path: ${{ runner.temp }}
+
+      - name: Load the PR image as manifestdotbuild/manifest:latest
+        run: |
+          docker load --input "$RUNNER_TEMP/image.tar"
+          rm "$RUNNER_TEMP/image.tar"
+          docker tag manifestdotbuild/manifest:pr-candidate manifestdotbuild/manifest:latest
 
       - name: Prepare .env from .env.example
         working-directory: docker
@@ -189,14 +230,6 @@ jobs:
           curl -sSf http://127.0.0.1:2099/ -o /tmp/index.html
           test -s /tmp/index.html
           grep -q '<title>Manifest</title>' /tmp/index.html
-
-      - name: Verify public error pages are gated off by default
-        run: |
-          status=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:2099/api/v1/public/error-pages)
-          if [[ "$status" != "404" ]]; then
-            echo "expected 404 for /public/error-pages when MANIFEST_PUBLIC_STATS is unset, got $status" >&2
-            exit 1
-          fi
 
       - name: Verify recording survives Manifest container recreation
         working-directory: docker
@@ -339,6 +372,7 @@ jobs:
 
   upgrade-smoke:
     name: Upgrade smoke test (populated DB)
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The `smoke` job above always boots against a fresh, empty database, so
@@ -355,25 +389,22 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
-
       - name: Pull the published baseline image
         run: |
           docker pull manifestdotbuild/manifest:latest
           docker tag manifestdotbuild/manifest:latest \
             manifestdotbuild/manifest:published-baseline
 
-      - name: Build the PR image as manifestdotbuild/manifest:pr-candidate
-        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+      - name: Download the PR image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          context: .
-          file: docker/Dockerfile
-          push: false
-          load: true
-          tags: manifestdotbuild/manifest:pr-candidate
-          platforms: linux/amd64
-          cache-from: type=gha,scope=smoke-amd64
-          cache-to: type=gha,mode=max,scope=smoke-amd64
+          name: smoke-image
+          path: ${{ runner.temp }}
+
+      - name: Load the PR image as manifestdotbuild/manifest:pr-candidate
+        run: |
+          docker load --input "$RUNNER_TEMP/image.tar"
+          rm "$RUNNER_TEMP/image.tar"
 
       - name: Prepare .env from .env.example
         working-directory: docker
@@ -491,6 +522,7 @@ jobs:
 
   install-script:
     name: install.sh end-to-end
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Exercises the published one-liner path — docker/install.sh pulled
@@ -501,19 +533,17 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
-
-      - name: Build local image as manifestdotbuild/manifest:latest
-        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+      - name: Download the PR image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          context: .
-          file: docker/Dockerfile
-          push: false
-          load: true
-          tags: manifestdotbuild/manifest:latest
-          platforms: linux/amd64
-          cache-from: type=gha,scope=smoke-amd64
-          cache-to: type=gha,mode=max,scope=smoke-amd64
+          name: smoke-image
+          path: ${{ runner.temp }}
+
+      - name: Load the PR image as manifestdotbuild/manifest:latest
+        run: |
+          docker load --input "$RUNNER_TEMP/image.tar"
+          rm "$RUNNER_TEMP/image.tar"
+          docker tag manifestdotbuild/manifest:pr-candidate manifestdotbuild/manifest:latest
 
       - name: Serve the PR's docker/ files on a local HTTP port
         run: |

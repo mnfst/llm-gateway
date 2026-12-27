@@ -17,19 +17,19 @@ describe('proxy-friendly-response', () => {
 
     it('returns agent Overview URL when agentName provided without section', () => {
       expect(getDashboardUrl(prodConfig, 'my-agent')).toBe(
-        'https://app.manifest.build/agents/my-agent',
+        'https://app.manifest.build/keys/my-agent',
       );
     });
 
     it('returns agent Routing URL when section is "routing"', () => {
       expect(getDashboardUrl(prodConfig, 'my-agent', 'routing')).toBe(
-        'https://app.manifest.build/agents/my-agent/routing',
+        'https://app.manifest.build/keys/my-agent/routing',
       );
     });
 
-    it('returns agent Limits URL when section is "limits"', () => {
-      expect(getDashboardUrl(prodConfig, 'my-agent', 'limits')).toBe(
-        'https://app.manifest.build/agents/my-agent/limits',
+    it('returns the key Guardrails URL when section is "guardrails"', () => {
+      expect(getDashboardUrl(prodConfig, 'my-agent', 'guardrails')).toBe(
+        'https://app.manifest.build/keys/my-agent/guardrails',
       );
     });
 
@@ -51,7 +51,7 @@ describe('proxy-friendly-response', () => {
       } as unknown as ConfigService;
 
       expect(getDashboardUrl(config, 'demo', 'routing')).toBe(
-        'http://localhost:4000/agents/demo/routing',
+        'http://localhost:4000/keys/demo/routing',
       );
     });
 
@@ -63,8 +63,8 @@ describe('proxy-friendly-response', () => {
         }),
       } as unknown as ConfigService;
 
-      expect(getDashboardUrl(config, 'my agent', 'limits')).toBe(
-        'http://localhost:3001/agents/my%20agent/limits',
+      expect(getDashboardUrl(config, 'my agent', 'guardrails')).toBe(
+        'http://localhost:3001/keys/my%20agent/guardrails',
       );
     });
   });

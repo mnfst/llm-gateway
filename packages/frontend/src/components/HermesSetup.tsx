@@ -1,5 +1,6 @@
 import { createSignal, Show, type Component } from 'solid-js';
 import CopyButton from './CopyButton.jsx';
+import SubAgentHint from './SubAgentHint.jsx';
 import CodeBlock from './CodeBlock.jsx';
 import { highlight } from '../services/syntax-highlight.js';
 
@@ -184,6 +185,8 @@ const HermesSetup: Component<Props> = (props) => {
           <OnboardField label="Model name" value="auto" copyable />
         </div>
       </Show>
+
+      <SubAgentHint />
     </div>
   );
 };

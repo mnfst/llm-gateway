@@ -87,7 +87,6 @@ vi.mock('../../src/services/api/analytics.js', () => ({
 
 import GlobalOverviewSkeleton from '../../src/components/GlobalOverviewSkeleton';
 import MultiAgentTokenChart, { AGENT_COLORS } from '../../src/components/MultiAgentTokenChart';
-import ProviderChartCard from '../../src/components/ProviderChartCard';
 import UnifiedChartCard from '../../src/components/UnifiedChartCard';
 import AutofixKpiCards from '../../src/components/AutofixKpiCards';
 import ErrorClassCard from '../../src/components/ErrorClassCard';
@@ -106,7 +105,7 @@ const buildCapturedChart = () => {
   capturedLifecycleOpts.buildChart();
 };
 
-// ProviderChartCard lazy-loads MultiAgentTokenChart (uPlot stays out of the
+// The chart cards lazy-load MultiAgentTokenChart (uPlot stays out of the
 // initial bundle), so its lifecycle hook is registered asynchronously. Wait for
 // the lazy chart to mount before driving buildChart().
 const buildLazyChart = async () => {
@@ -144,6 +143,12 @@ describe('analytics chart surface components', () => {
         .closest('button')
         ?.classList.contains('chart-card__stat--active'),
     ).toBe(true);
+    expect(
+      screen.getAllByText('Recovered requests')[0]!.closest('button')!.getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(
+      screen.getAllByText('Requests')[0]!.closest('button')!.getAttribute('aria-pressed'),
+    ).toBe('false');
     expect(screen.getByText('15')).toBeDefined();
     expect(screen.getByText('+20%')).toBeDefined();
     fireEvent.click(screen.getAllByText('Requests')[0]!);
@@ -389,20 +394,18 @@ describe('analytics chart surface components', () => {
       />
     ));
     fireEvent.click(screen.getByText('Failed requests').closest('.overview-stat-card')!);
-    expect(routerNavigate).toHaveBeenCalledWith(
-      '/messages?agent=demo-agent&range=7d&status=failed',
-    );
+    expect(routerNavigate).toHaveBeenCalledWith('/keys/demo-agent/requests?range=7d&status=failed');
     fireEvent.click(screen.getByText('Recovered by Autofix').closest('.overview-stat-card')!);
     expect(routerNavigate).toHaveBeenCalledWith(
-      '/messages?agent=demo-agent&range=7d&status=ok&trigger=autofix',
+      '/keys/demo-agent/requests?range=7d&status=ok&trigger=autofix',
     );
     fireEvent.click(screen.getByText('Recovered by Fallback').closest('.overview-stat-card')!);
     expect(routerNavigate).toHaveBeenCalledWith(
-      '/messages?agent=demo-agent&range=7d&status=ok&trigger=fallback',
+      '/keys/demo-agent/requests?range=7d&status=ok&trigger=fallback',
     );
     fireEvent.click(screen.getByText('Recovered requests').closest('.overview-stat-card')!);
     expect(routerNavigate).toHaveBeenCalledWith(
-      '/messages?agent=demo-agent&range=7d&status=ok&trigger=autofix,fallback',
+      '/keys/demo-agent/requests?range=7d&status=ok&trigger=autofix,fallback',
     );
 
     const failedCard = screen.getByText('Failed requests').closest('.overview-stat-card')!;
@@ -410,7 +413,7 @@ describe('analytics chart surface components', () => {
     expect((failedCard as HTMLElement).tabIndex).toBe(0);
     fireEvent.keyDown(failedCard, { key: 'Enter' });
     expect(routerNavigate).toHaveBeenLastCalledWith(
-      '/messages?agent=demo-agent&range=7d&status=failed',
+      '/keys/demo-agent/requests?range=7d&status=failed',
     );
 
     const recoveredCard = screen.getByText('Recovered requests').closest('.overview-stat-card')!;
@@ -421,7 +424,36 @@ describe('analytics chart surface components', () => {
     expect(routerNavigate).toHaveBeenCalledTimes(navigationCount);
   });
 
-  it('describes global KPI links as covering all harnesses', () => {
+  it('carries the page filters on the deep links, global or scoped to a key', () => {
+    const stats = {
+      success_rate: { value: 0.8, previous: 0.7 },
+      errors_remaining: { value: 2, previous: 1 },
+      autofix_saves: { value: 5, previous: 0 },
+      fallback_saves: { value: 3, previous: 0 },
+      total_requests: { value: 100, previous: 0 },
+      coverage: { rate: 0.5, previous_rate: 0.4 },
+      dispositions: { healed: 5, no_fix_found: 2, resolving: 1, ineffective: 0 },
+      needs_attention: [],
+    };
+    const { unmount } = render(() => (
+      <AutofixKpiCards stats={stats} range="24h" filterQuery="&tag.team=growth&platform=codex" />
+    ));
+    fireEvent.click(screen.getByText('Failed requests').closest('.overview-stat-card')!);
+    expect(routerNavigate).toHaveBeenLastCalledWith(
+      '/messages?range=24h&status=failed&tag.team=growth&platform=codex',
+    );
+    unmount();
+
+    render(() => (
+      <AutofixKpiCards stats={stats} agentName="my key" filterQuery="&tag.team=growth" />
+    ));
+    fireEvent.click(screen.getByText('Recovered by Autofix').closest('.overview-stat-card')!);
+    expect(routerNavigate).toHaveBeenLastCalledWith(
+      '/keys/my%20key/requests?status=ok&trigger=autofix&tag.team=growth',
+    );
+  });
+
+  it('describes global KPI links as covering all keys', () => {
     render(() => (
       <AutofixKpiCards
         stats={{
@@ -439,10 +471,10 @@ describe('analytics chart surface components', () => {
 
     expect(
       screen.getByText('Recovered requests').closest('.overview-stat-card')?.getAttribute('title'),
-    ).toBe('View recovered requests across all harnesses');
+    ).toBe('View recovered requests across all keys');
     expect(
       screen.getByText('Failed requests').closest('.overview-stat-card')?.getAttribute('title'),
-    ).toBe('View failed requests across all harnesses');
+    ).toBe('View failed requests across all keys');
   });
 
   it('renders and sorts error classes, then renders the empty state', async () => {
@@ -466,204 +498,6 @@ describe('analytics chart surface components', () => {
     const { container } = render(() => <GlobalOverviewSkeleton />);
     expect(container.querySelectorAll('.overview-stat-card')).toHaveLength(4);
     expect(container.querySelectorAll('.skeleton').length).toBeGreaterThan(10);
-  });
-
-  it('renders ProviderChartCard views and changes active view on click', async () => {
-    const onViewChange = vi.fn();
-
-    render(() => (
-      <ProviderChartCard
-        activeView="tokens"
-        onViewChange={onViewChange}
-        messagesValue={12}
-        messagesTrendPct={10}
-        tokensValue={1234}
-        tokensTrendPct={5}
-        costValue={4.56}
-        costTrendPct={-2}
-        costInfoTooltip="API key cost only"
-        range="24h"
-        agentTimeseries={{
-          agents: ['openai'],
-          timeseries: [{ hour: '2026-06-04 10:00:00', openai: 1200 }],
-        }}
-        agentMessageTimeseries={{
-          agents: ['openai'],
-          timeseries: [{ hour: '2026-06-04 10:00:00', openai: 12 }],
-        }}
-        agentCostTimeseries={{
-          agents: ['openai'],
-          timeseries: [{ hour: '2026-06-04 10:00:00', openai: 4.56 }],
-        }}
-        colorMap={{ openai: '#111111' }}
-      />
-    ));
-
-    expect(screen.getByText('Cost')).toBeDefined();
-    expect(screen.getByText('Requests')).toBeDefined();
-    expect(screen.getByText('Token usage')).toBeDefined();
-    expect(screen.getByTestId('info-tooltip')).toBeDefined();
-    await buildLazyChart();
-
-    // Tab controls are semantic <button>s (keyboard/a11y).
-    const messagesTab = screen.getByText('Requests').closest('button');
-    expect(messagesTab).not.toBeNull();
-    fireEvent.click(screen.getByText('Requests'));
-    expect(onViewChange).toHaveBeenCalledWith('messages');
-    fireEvent.click(screen.getByText('Token usage'));
-    expect(onViewChange).toHaveBeenCalledWith('tokens');
-    fireEvent.click(screen.getByText('Cost'));
-    expect(onViewChange).toHaveBeenCalledWith('cost');
-  });
-
-  it('explains provider-attempt reliability and Manifest recovery', () => {
-    const { unmount } = render(() => (
-      <ProviderChartCard
-        activeView="messages"
-        onViewChange={vi.fn()}
-        messagesValue={20}
-        messagesTrendPct={0}
-        requestSuccessRate={95}
-        attemptSuccessRate={80}
-        tokensValue={0}
-        tokensTrendPct={0}
-        range="24h"
-      />
-    ));
-
-    expect(screen.getByTestId('info-tooltip').textContent).toBe(
-      'Caller success: 95.0%. Provider-attempt success: 80.0%. The gap is recovery from fallbacks and Autofix.',
-    );
-    unmount();
-
-    render(() => (
-      <ProviderChartCard
-        activeView="messages"
-        onViewChange={vi.fn()}
-        messagesValue={20}
-        messagesTrendPct={0}
-        attemptSuccessRate={80}
-        tokensValue={0}
-        tokensTrendPct={0}
-        range="24h"
-      />
-    ));
-    expect(screen.getByTestId('info-tooltip').textContent).toBe('Provider-attempt success: 80.0%.');
-  });
-
-  it('renders ProviderChartCard message and cost chart branches', async () => {
-    const onViewChange = vi.fn();
-
-    const { unmount } = render(() => (
-      <ProviderChartCard
-        activeView="messages"
-        onViewChange={onViewChange}
-        messagesValue={12}
-        messagesTrendPct={0}
-        tokensValue={1234}
-        tokensTrendPct={0}
-        costValue={4.56}
-        costTrendPct={0}
-        range="24h"
-        agentTimeseries={{ agents: ['openai'], timeseries: [] }}
-        agentMessageTimeseries={{
-          agents: ['openai'],
-          timeseries: [{ hour: '2026-06-04 10:00:00', openai: 12 }],
-        }}
-        agentCostTimeseries={{
-          agents: ['openai'],
-          timeseries: [{ hour: '2026-06-04 10:00:00', openai: 4.56 }],
-        }}
-        colorMap={{ openai: '#111111' }}
-      />
-    ));
-
-    expect(screen.getByText('Requests')).toBeDefined();
-    await buildLazyChart();
-    unmount();
-    capturedLifecycleOpts = null;
-
-    render(() => (
-      <ProviderChartCard
-        activeView="cost"
-        onViewChange={onViewChange}
-        messagesValue={12}
-        messagesTrendPct={0}
-        tokensValue={1234}
-        tokensTrendPct={0}
-        costValue={4.56}
-        costTrendPct={0}
-        range="24h"
-        agentTimeseries={{ agents: ['openai'], timeseries: [] }}
-        agentMessageTimeseries={{ agents: ['openai'], timeseries: [] }}
-        agentCostTimeseries={{
-          agents: ['openai'],
-          timeseries: [{ hour: '2026-06-04 10:00:00', openai: 4.56 }],
-        }}
-        colorMap={{ openai: '#111111' }}
-      />
-    ));
-
-    expect(screen.getByText('Cost')).toBeDefined();
-    await buildLazyChart();
-  });
-
-  it('renders ProviderChartCard empty states and hides cost when missing', () => {
-    const { unmount } = render(() => (
-      <ProviderChartCard
-        activeView="messages"
-        onViewChange={vi.fn()}
-        messagesValue={0}
-        messagesTrendPct={0}
-        tokensValue={0}
-        tokensTrendPct={0}
-        range="24h"
-        agentTimeseries={{ agents: [], timeseries: [] }}
-        agentMessageTimeseries={{ agents: [], timeseries: [] }}
-        agentCostTimeseries={{ agents: [], timeseries: [] }}
-      />
-    ));
-
-    expect(screen.getByText('No request data for this time range')).toBeDefined();
-    expect(screen.queryByText('Cost')).toBeNull();
-    unmount();
-
-    const tokenEmpty = render(() => (
-      <ProviderChartCard
-        activeView="tokens"
-        onViewChange={vi.fn()}
-        messagesValue={0}
-        messagesTrendPct={0}
-        tokensValue={0}
-        tokensTrendPct={0}
-        range="24h"
-        agentTimeseries={{ agents: [], timeseries: [] }}
-        agentMessageTimeseries={{ agents: [], timeseries: [] }}
-        agentCostTimeseries={{ agents: [], timeseries: [] }}
-      />
-    ));
-
-    expect(screen.getByText('No token data for this time range')).toBeDefined();
-    tokenEmpty.unmount();
-
-    render(() => (
-      <ProviderChartCard
-        activeView="cost"
-        onViewChange={vi.fn()}
-        messagesValue={0}
-        messagesTrendPct={0}
-        tokensValue={0}
-        tokensTrendPct={0}
-        costValue={0}
-        costTrendPct={0}
-        range="24h"
-        agentTimeseries={{ agents: [], timeseries: [] }}
-        agentMessageTimeseries={{ agents: [], timeseries: [] }}
-        agentCostTimeseries={{ agents: [], timeseries: [] }}
-      />
-    ));
-
-    expect(screen.getByText('No cost data for this time range')).toBeDefined();
   });
 
   it('builds stacked data for the multi-agent token chart', () => {

@@ -2,6 +2,7 @@ import { CliIo, clientFromFlags, printJson } from '../context';
 import { CliError } from '../errors';
 import { parseArgs } from '../args';
 import { slugifyAgentName } from '../slug';
+import { parseTagFilterFlags } from '../tags';
 
 /**
  * Paginated read of the Requests log, mirroring the real API contract
@@ -10,6 +11,9 @@ import { slugifyAgentName } from '../slug';
  *
  *   mnfst requests get --agent john --limit 50
  *   mnfst requests get --agent john --cursor <next_cursor from last page>
+ *   mnfst requests get --tag project=website --tag team=growth
+ *
+ * Each --tag keeps the requests that carry that tag; several combine with AND.
  */
 /** Always present on a trimmed row. */
 const CORE_FIELDS = [
@@ -44,6 +48,8 @@ function trimRow(row: unknown): unknown {
   for (const f of CORE_FIELDS) if (f in r) out[f] = r[f];
   for (const f of WHEN_SET_FIELDS) if (r[f] !== null && r[f] !== undefined) out[f] = r[f];
   if (r['autofix_applied'] === true) out['autofix_applied'] = true;
+  const tags = r['tags'];
+  if (tags && typeof tags === 'object' && Object.keys(tags).length > 0) out['tags'] = tags;
   return out;
 }
 
@@ -53,8 +59,10 @@ export async function requestsGet(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, {
     strings: ['url', 'agent', 'range', 'status', 'provider', 'limit', 'cursor', 'origin'],
     booleans: ['full'],
+    repeatables: ['tag'],
     maxPositionals: 0,
   });
+  const tagFilters = parseTagFilterFlags(args.lists['tag']);
   let limit: number | undefined;
   if (args.strings['limit'] !== undefined) {
     // Digits only: parseInt would silently truncate "2.5" or accept "2abc".
@@ -83,6 +91,9 @@ export async function requestsGet(io: CliIo, argv: string[]): Promise<void> {
       origin: args.strings['origin'],
       limit: limit !== undefined ? String(limit) : undefined,
       cursor: args.strings['cursor'],
+      ...Object.fromEntries(
+        Object.entries(tagFilters).map(([name, value]) => [`tag.${name}`, value]),
+      ),
     },
   })) as {
     items?: unknown[];
@@ -94,6 +105,7 @@ export async function requestsGet(io: CliIo, argv: string[]): Promise<void> {
   const items = Array.isArray(result?.items) ? result.items : [];
   printJson(io, {
     ...(agent ? { agent } : {}),
+    ...(Object.keys(tagFilters).length ? { tags: tagFilters } : {}),
     count: items.length,
     // Faithful pagination: hand back the API's cursor; null means last page.
     next_cursor: result?.next_cursor ?? null,

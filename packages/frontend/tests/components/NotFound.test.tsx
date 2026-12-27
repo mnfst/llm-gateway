@@ -31,6 +31,16 @@ describe("NotFound", () => {
     expect(screen.getByText(/doesn't exist or has been moved/)).toBeDefined();
   });
 
+  it("is not a main landmark by default", () => {
+    render(() => <NotFound />);
+    expect(screen.queryByRole("main")).toBeNull();
+  });
+
+  it("is the main landmark when asked to be", () => {
+    render(() => <NotFound landmark />);
+    expect(screen.getByRole("main").textContent).toContain("Page not found");
+  });
+
   it("has a link back to dashboard", () => {
     render(() => <NotFound />);
     expect(screen.getByText("Back to dashboard")).toBeDefined();

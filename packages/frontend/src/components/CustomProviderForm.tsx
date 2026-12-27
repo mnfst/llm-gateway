@@ -19,6 +19,14 @@ import type { CustomProviderPrefill } from '../services/routing-params.js';
 import { useFocusTrap } from '../services/use-focus-trap.js';
 import InfoTooltip from './InfoTooltip.jsx';
 import ProviderKeyForm, { MAX_KEYS_PER_PROVIDER } from './ProviderKeyForm.jsx';
+import CustomProviderModelRow, {
+  contextWindowField,
+  emptyRow,
+  parseContextWindow,
+  toModelRows,
+  type ModelRow,
+  type ModelRowField,
+} from './CustomProviderModelRow.jsx';
 
 const BASE_URL_PLACEHOLDERS: Record<CustomProviderApiKind, string> = {
   openai: 'https://api.example.com/v1',
@@ -34,33 +42,7 @@ interface Props {
   onDeleted?: () => void;
 }
 
-interface ModelRow {
-  model_name: string;
-  input_price: string;
-  output_price: string;
-  price_estimated: boolean;
-  runtime_context_window?: number;
-}
-
 const ESTIMATED_PRICE_TOOLTIP = 'Estimated price. This may not be accurate.';
-
-const emptyRow = (): ModelRow => ({
-  model_name: '',
-  input_price: '',
-  output_price: '',
-  price_estimated: false,
-});
-
-const toModelRows = (models: CustomProviderModel[] | undefined): ModelRow[] =>
-  (models ?? []).map((m) => ({
-    model_name: m.model_name,
-    input_price:
-      m.input_price_per_million_tokens != null ? String(m.input_price_per_million_tokens) : '',
-    output_price:
-      m.output_price_per_million_tokens != null ? String(m.output_price_per_million_tokens) : '',
-    price_estimated: m.price_estimated === true,
-    runtime_context_window: m.runtime_context_window,
-  }));
 
 const CustomProviderForm: Component<Props> = (props) => {
   const isEdit = () => !!props.initialData;
@@ -68,10 +50,10 @@ const CustomProviderForm: Component<Props> = (props) => {
   const prefillRows = (): ModelRow[] => {
     if (!props.prefill?.models?.length) return [emptyRow()];
     return props.prefill.models.map((m) => ({
+      ...emptyRow(),
       model_name: m.model_name,
       input_price: m.input_price ?? '',
       output_price: m.output_price ?? '',
-      price_estimated: false,
     }));
   };
 
@@ -205,19 +187,19 @@ const CustomProviderForm: Component<Props> = (props) => {
     }
   };
 
-  const updateRow = (
-    index: number,
-    field: 'model_name' | 'input_price' | 'output_price',
-    value: string,
-  ) => {
+  const updateRow = (index: number, field: ModelRowField, value: string) => {
     setRows((prev) =>
       prev.map((row, i) =>
         i === index
           ? {
               ...row,
               [field]: value,
-              price_estimated: false,
-              ...(field === 'model_name' && value.trim() !== row.model_name.trim()
+              // A context window edit says nothing about the prices.
+              price_estimated: field === 'context_window' && row.price_estimated,
+              // A detected llama.cpp window outranks context_window when
+              // routing, so a typed window or another model must drop it.
+              ...(field === 'context_window' ||
+              (field === 'model_name' && value.trim() !== row.model_name.trim())
                 ? { runtime_context_window: undefined }
                 : {}),
             }
@@ -239,9 +221,13 @@ const CustomProviderForm: Component<Props> = (props) => {
 
   const parsePrice = (v: string): number => Number(v.replace(',', '.'));
 
+  const invalidContextRow = () =>
+    validModels().find((r) => parseContextWindow(r.context_window) === null);
+
   const buildModels = (): CustomProviderModel[] =>
     validModels().map((r) => ({
       model_name: r.model_name.trim(),
+      ...contextWindowField(r.context_window),
       ...(r.runtime_context_window != null &&
       apiKind() === 'openai' &&
       baseUrl().trim() === runtimeContextUrl()
@@ -318,6 +304,13 @@ const CustomProviderForm: Component<Props> = (props) => {
   };
 
   const handleSubmit = () => {
+    const invalid = invalidContextRow();
+    if (invalid) {
+      setError(
+        `Context window of ${invalid.model_name.trim()} must be a whole number of tokens above 0`,
+      );
+      return;
+    }
     if (isEdit()) handleUpdate();
     else handleCreate();
   };
@@ -552,61 +545,20 @@ const CustomProviderForm: Component<Props> = (props) => {
               <span class="custom-provider-models__column custom-provider-models__column--price">
                 Output / 1M tokens
               </span>
+              <span class="custom-provider-models__column custom-provider-models__column--price">
+                Context window (tokens)
+              </span>
               <span class="custom-provider-models__column-spacer" />
             </div>
             <Index each={rows()}>
               {(row, i) => (
-                <div class="custom-provider-model-row">
-                  <input
-                    class="provider-detail__input custom-provider-model-row__name"
-                    type="text"
-                    placeholder="Model name"
-                    aria-label={`Model ${i + 1} name`}
-                    value={row().model_name}
-                    onInput={(e) => updateRow(i, 'model_name', e.currentTarget.value)}
-                  />
-                  <input
-                    class="provider-detail__input custom-provider-model-row__price"
-                    type="text"
-                    inputmode="decimal"
-                    placeholder="$/M in"
-                    aria-label={`Model ${i + 1} input price per million tokens`}
-                    value={row().input_price}
-                    onInput={(e) => updateRow(i, 'input_price', e.currentTarget.value)}
-                  />
-                  <input
-                    class="provider-detail__input custom-provider-model-row__price"
-                    type="text"
-                    inputmode="decimal"
-                    placeholder="$/M out"
-                    aria-label={`Model ${i + 1} output price per million tokens`}
-                    value={row().output_price}
-                    onInput={(e) => updateRow(i, 'output_price', e.currentTarget.value)}
-                  />
-                  <button
-                    type="button"
-                    class="custom-provider-model-row__remove"
-                    onClick={() => removeRow(i)}
-                    disabled={rows().length <= 1}
-                    aria-label={`Remove model ${i + 1}`}
-                    title="Remove"
-                  >
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M18 6 6 18" />
-                      <path d="m6 6 12 12" />
-                    </svg>
-                  </button>
-                </div>
+                <CustomProviderModelRow
+                  row={row()}
+                  index={i}
+                  canRemove={rows().length > 1}
+                  onInput={(field, value) => updateRow(i, field, value)}
+                  onRemove={() => removeRow(i)}
+                />
               )}
             </Index>
             <button

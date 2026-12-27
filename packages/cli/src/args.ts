@@ -13,6 +13,11 @@ export interface FlagSpec {
    * past the last positional is then a hard error, not a silent no-op.
    */
   maxPositionals?: number;
+  /**
+   * Hidden former names of renamed flags (former -> current), C16. The value
+   * lands under the current name, and the former name never shows in a hint.
+   */
+  aliases?: Readonly<Record<string, string>>;
 }
 
 export interface ParsedArgs {
@@ -20,6 +25,8 @@ export interface ParsedArgs {
   strings: Record<string, string>;
   booleans: Record<string, boolean>;
   lists: Record<string, string[]>;
+  /** Former flag names the caller used, in order. See {@link warnRenamedFlags}. */
+  renamed?: Array<{ former: string; current: string }>;
 }
 
 /**
@@ -31,7 +38,10 @@ export function parseArgs(argv: readonly string[], spec: FlagSpec): ParsedArgs {
   const strings = new Set(spec.strings ?? []);
   const booleans = new Set(spec.booleans ?? []);
   const repeatables = new Set(spec.repeatables ?? []);
+  const aliases = spec.aliases ?? {};
   const out: ParsedArgs = { positionals: [], strings: {}, booleans: {}, lists: {} };
+  const viaAlias = new Map<string, string>(); // current -> former
+  const direct = new Set<string>();
 
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
@@ -40,7 +50,21 @@ export function parseArgs(argv: readonly string[], spec: FlagSpec): ParsedArgs {
       continue;
     }
     const eq = token.indexOf('=');
-    const name = eq === -1 ? token.slice(2) : token.slice(2, eq);
+    const given = eq === -1 ? token.slice(2) : token.slice(2, eq);
+    const former = Object.prototype.hasOwnProperty.call(aliases, given) ? given : null;
+    const name = former === null ? given : aliases[former];
+    if (former === null) direct.add(name);
+    else if (!viaAlias.has(name)) {
+      viaAlias.set(name, former);
+      (out.renamed ??= []).push({ former, current: name });
+    }
+    if (viaAlias.has(name) && direct.has(name)) {
+      throw new CliError(
+        'invalid_flag',
+        `--${viaAlias.get(name)} is the former name of --${name}`,
+        `Pass --${name} only`,
+      );
+    }
     if (booleans.has(name)) {
       if (eq !== -1) {
         throw new CliError('invalid_flag', `--${name} does not take a value`);
@@ -80,6 +104,17 @@ function usageHint(spec: FlagSpec): string {
     (f) => `--${f}`,
   );
   return all.length ? `Supported flags: ${all.join(', ')}` : 'This command takes no flags';
+}
+
+/**
+ * Print one stderr line per former flag name used ("--label is now
+ * --connection."), so scripts keep working while their authors learn the new
+ * name. stdout stays JSON-only.
+ */
+export function warnRenamedFlags(io: { stderr: (line: string) => void }, args: ParsedArgs): void {
+  for (const { former, current } of args.renamed ?? []) {
+    io.stderr(`--${former} is now --${current}.`);
+  }
 }
 
 export function requireString(args: ParsedArgs, name: string): string {

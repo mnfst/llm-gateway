@@ -7,6 +7,7 @@ import { getFreeModels, type FreeProviderDto } from '../services/api.js';
 import { PROVIDERS } from '../services/providers.js';
 import { checkIsSelfHosted } from '../services/setup-status.js';
 import { toast } from '../services/toast-store.js';
+import { copyText } from '../services/clipboard.js';
 
 /** Logos that have a `-dark-mode` variant in /icons/ */
 const DARK_MODE_LOGOS = new Set([
@@ -40,7 +41,7 @@ const CopyButton: Component<{ text: string }> = (props) => {
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(props.text);
+      await copyText(props.text);
       setCopied(true);
       toast.success('Copied to clipboard');
       setTimeout(() => setCopied(false), 2000);
@@ -104,9 +105,9 @@ const ConnectButton: Component<{ provider: FreeProviderDto }> = (props) => {
   const href = () => {
     const b = builtin();
     if (b) {
-      return `/harnesses/${encodeURIComponent(agentName())}/routing?provider=${b.id}`;
+      return `/keys/${encodeURIComponent(agentName())}/routing?provider=${b.id}`;
     }
-    const base = `/harnesses/${encodeURIComponent(agentName())}/routing?provider=custom&name=${encodeURIComponent(props.provider.name)}&baseUrl=${encodeURIComponent(props.provider.base_url!)}`;
+    const base = `/keys/${encodeURIComponent(agentName())}/routing?provider=custom&name=${encodeURIComponent(props.provider.name)}&baseUrl=${encodeURIComponent(props.provider.base_url!)}`;
     const m = models();
     return m ? `${base}&models=${encodeURIComponent(m)}` : base;
   };
@@ -150,7 +151,7 @@ const FreeModels: Component = () => {
         <div>
           <h1>Free Models</h1>
           <span class="breadcrumb">
-            Cloud providers offering free API access for {agentDisplayName() ?? 'your harness'}
+            Cloud providers offering free API access for {agentDisplayName() ?? 'your key'}
           </span>
         </div>
       </div>

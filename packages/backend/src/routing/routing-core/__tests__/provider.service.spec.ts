@@ -1603,7 +1603,7 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
       routingCache as unknown as RoutingCacheService,
       enabledProviderRepo as unknown as Repository<AgentEnabledProvider>,
     );
-    return { svc, providerRepo, routingCache };
+    return { svc, providerRepo, agentRepo, routingCache };
   };
 
   beforeAll(() => {
@@ -1681,10 +1681,10 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
     });
   });
 
-  describe('upsertProvider — new provider connect fans out to all agents', () => {
-    it('enables a brand-new api_key provider for every owned agent (Default label path)', async () => {
+  describe('upsertProvider — who a new connection is enabled on', () => {
+    it('enables a brand-new api_key provider on the connecting agent only (Default label path)', async () => {
       const enabled: Array<{ agent: string; provider: string }> = [];
-      const { svc, providerRepo } = build(['agent-1', 'agent-2'], enabled);
+      const { svc, providerRepo, routingCache } = build(['agent-1', 'agent-2'], enabled);
       // No existing row → new-row branch.
       providerRepo.findOne.mockResolvedValue(null);
 
@@ -1697,14 +1697,13 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
       );
 
       expect(isNew).toBe(true);
-      // Every owned agent (not just the connecting one) gets the provider enabled.
-      expect(enabled).toEqual([
-        { agent: 'agent-1', provider: provider.id },
-        { agent: 'agent-2', provider: provider.id },
-      ]);
+      // Sibling agent-2 does not get a key connected for agent-1 (#3220).
+      expect(enabled).toEqual([{ agent: 'agent-1', provider: provider.id }]);
+      expect(routingCache.invalidateAgent).toHaveBeenCalledWith('agent-1');
+      expect(routingCache.invalidateTenant).toHaveBeenCalledWith('tenant-1');
     });
 
-    it('enables a brand-new labeled provider for every owned agent', async () => {
+    it('enables a brand-new labeled provider on the connecting agent only', async () => {
       const enabled: Array<{ agent: string; provider: string }> = [];
       const { svc, providerRepo } = build(['agent-1', 'agent-2'], enabled);
       // upsertProviderWithLabel: no existing rows → new-row branch.
@@ -1721,6 +1720,69 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
       );
 
       expect(isNew).toBe(true);
+      expect(enabled).toEqual([{ agent: 'agent-1', provider: provider.id }]);
+    });
+
+    it('also enables it on the Playground agent, whose pool is every connection', async () => {
+      const enabled: Array<{ agent: string; provider: string }> = [];
+      const { svc, providerRepo, agentRepo } = build(['agent-1', 'agent-2'], enabled);
+      providerRepo.findOne.mockResolvedValue(null);
+      agentRepo.find.mockResolvedValue([{ id: 'playground-1' }]);
+
+      const { provider } = await svc.upsertProvider('agent-1', 'tenant-1', 'openai', 'sk-new');
+
+      expect(agentRepo.find).toHaveBeenCalledWith({
+        where: { tenant_id: 'tenant-1', is_playground: true, deleted_at: expect.anything() },
+        select: { id: true },
+      });
+      expect(enabled).toEqual([
+        { agent: 'agent-1', provider: provider.id },
+        { agent: 'playground-1', provider: provider.id },
+      ]);
+    });
+
+    it('enables it once when the connecting agent is the Playground itself', async () => {
+      const enabled: Array<{ agent: string; provider: string }> = [];
+      const { svc, providerRepo, agentRepo } = build(['agent-1'], enabled);
+      providerRepo.findOne.mockResolvedValue(null);
+      agentRepo.find.mockResolvedValue([{ id: 'playground-1' }]);
+
+      const { provider } = await svc.upsertProvider('playground-1', 'tenant-1', 'openai', 'sk');
+
+      expect(enabled).toEqual([{ agent: 'playground-1', provider: provider.id }]);
+    });
+
+    it('enables it on every owned agent when the caller asks for it', async () => {
+      const enabled: Array<{ agent: string; provider: string }> = [];
+      const { svc, providerRepo } = build(['agent-1', 'agent-2'], enabled);
+      providerRepo.find.mockResolvedValue([]);
+
+      const { provider } = await svc.upsertProvider(
+        'agent-1',
+        'tenant-1',
+        'openai',
+        'sk-shared-key',
+        'api_key',
+        undefined,
+        'Shared',
+        null,
+        undefined,
+        { enableForAllAgents: true },
+      );
+
+      expect(enabled).toEqual([
+        { agent: 'agent-1', provider: provider.id },
+        { agent: 'agent-2', provider: provider.id },
+      ]);
+    });
+
+    it('enables it on every owned agent when no agent is in context (tenant-level connect)', async () => {
+      const enabled: Array<{ agent: string; provider: string }> = [];
+      const { svc, providerRepo } = build(['agent-1', 'agent-2'], enabled);
+      providerRepo.findOne.mockResolvedValue(null);
+
+      const { provider } = await svc.upsertProvider(null, 'tenant-1', 'custom:cp-1', 'sk-gw');
+
       expect(enabled).toEqual([
         { agent: 'agent-1', provider: provider.id },
         { agent: 'agent-2', provider: provider.id },
@@ -1755,7 +1817,7 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
       expect(providerRepo.insert).not.toHaveBeenCalled();
     });
 
-    it('enables a brand-new tokenless subscription provider for every owned agent', async () => {
+    it('enables a brand-new tokenless subscription provider on the reporting agent only', async () => {
       const enabled: Array<{ agent: string; provider: string }> = [];
       const { svc, providerRepo } = build(['agent-1', 'agent-2'], enabled);
       // registerSubscriptionProvider new-row branch: no existing sub/api_key row.
@@ -1764,17 +1826,17 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
       const { isNew } = await svc.registerSubscriptionProvider('agent-1', 'tenant-1', 'anthropic');
 
       expect(isNew).toBe(true);
-      expect(enabled.map((g) => g.agent)).toEqual(['agent-1', 'agent-2']);
+      expect(enabled.map((g) => g.agent)).toEqual(['agent-1']);
     });
   });
 
-  describe('reconnect of a DISCONNECTED provider fans back out to all agents', () => {
-    it('re-enables every owned agent when reconnecting an inactive Default-label row', async () => {
+  describe('reconnect of a DISCONNECTED provider is granted like a new connection', () => {
+    it('re-enables only the connecting agent when reconnecting an inactive Default-label row', async () => {
       const enabled: Array<{ agent: string; provider: string }> = [];
       const { svc, providerRepo } = build(['agent-1', 'agent-2'], enabled);
       const enableSpy = jest.spyOn(svc, 'enableProviderForAllAgents');
-      // removeProvider left this row is_active=false; reconnecting must restore
-      // the global ON-by-default invariant for EVERY agent.
+      // removeProvider left this row is_active=false with no access rows left;
+      // reconnecting it from agent-1 grants it like a brand-new connection.
       providerRepo.findOne.mockResolvedValue({
         id: 'p-dead',
         provider: 'openai',
@@ -1786,13 +1848,41 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
       const { isNew } = await svc.upsertProvider('agent-1', 'user-1', 'openai', 'sk-reconnect');
 
       expect(isNew).toBe(false);
-      // Fan-out IS taken on reactivation of a disconnected row.
-      expect(enableSpy).toHaveBeenCalledWith('user-1', 'p-dead', undefined);
+      expect(enableSpy).not.toHaveBeenCalled();
       expect(enabled.some((g) => g.agent === 'agent-1' && g.provider === 'p-dead')).toBe(true);
+      expect(enabled.some((g) => g.agent === 'agent-2')).toBe(false);
+    });
+
+    it('re-enables every owned agent when the reconnect asks for all agents', async () => {
+      const enabled: Array<{ agent: string; provider: string }> = [];
+      const { svc, providerRepo } = build(['agent-1', 'agent-2'], enabled);
+      const enableSpy = jest.spyOn(svc, 'enableProviderForAllAgents');
+      providerRepo.findOne.mockResolvedValue({
+        id: 'p-dead',
+        provider: 'openai',
+        auth_type: 'api_key',
+        label: 'Default',
+        is_active: false,
+      });
+
+      await svc.upsertProvider(
+        'agent-1',
+        'user-1',
+        'openai',
+        'sk-reconnect',
+        undefined,
+        undefined,
+        undefined,
+        null,
+        undefined,
+        { enableForAllAgents: true },
+      );
+
+      expect(enableSpy).toHaveBeenCalledWith('user-1', 'p-dead', undefined);
       expect(enabled.some((g) => g.agent === 'agent-2' && g.provider === 'p-dead')).toBe(true);
     });
 
-    it('re-enables every owned agent when reconnecting an inactive same-key row', async () => {
+    it('re-enables only the connecting agent when reconnecting an inactive same-key row', async () => {
       const enabled: Array<{ agent: string; provider: string }> = [];
       const { svc, providerRepo } = build(['agent-1', 'agent-2'], enabled);
       const enableSpy = jest.spyOn(svc, 'enableProviderForAllAgents');
@@ -1820,8 +1910,9 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
       );
 
       expect(isNew).toBe(false);
-      expect(enableSpy).toHaveBeenCalledWith('user-1', 'p-same-dead', undefined);
-      expect(enabled.some((g) => g.agent === 'agent-2' && g.provider === 'p-same-dead')).toBe(true);
+      expect(enableSpy).not.toHaveBeenCalled();
+      expect(enabled.some((g) => g.agent === 'agent-1' && g.provider === 'p-same-dead')).toBe(true);
+      expect(enabled.some((g) => g.agent === 'agent-2')).toBe(false);
     });
 
     it('does NOT resurrect a user-removed (inactive) subscription on background re-registration', async () => {

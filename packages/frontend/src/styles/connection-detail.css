@@ -1,6 +1,6 @@
 /* ── Provider connection detail (/providers/connections/:id) ──────────
    Layout for the page header block: provider identity on the left,
-   range/harness filters + Manage on the right, and the metadata row
+   range/key filters + Manage on the right, and the metadata row
    underneath the title. Desktop keeps the one-row side-by-side header;
    the shared 768px breakpoint stacks it so nothing overflows a phone
    viewport. Imported by ConnectionDetail.tsx only. */
@@ -110,7 +110,7 @@
     flex-wrap: wrap;
   }
 
-  /* The range picker becomes the row's flexible item; the harness filter
+  /* The range picker becomes the row's flexible item; the key filter
      and Manage keep their natural width beside or below it. */
   .connection-detail__controls > .custom-select {
     flex: 1 1 160px;

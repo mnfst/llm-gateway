@@ -266,6 +266,60 @@ describe('ProxyFallbackService.tryFallbacks — failure chain by status code', (
     }
   });
 
+  it('advances after a fallback returns HTTP 200 with no output and no usage (#2781)', async () => {
+    const realClient = new ProviderClient();
+    const originalFetch = global.fetch;
+    const fetchMock = jest.fn(async (input: string | URL | Request) => {
+      const hostname = new URL(typeof input === 'string' ? input : input.toString()).hostname;
+      const message =
+        hostname === 'openrouter.ai'
+          ? { role: 'assistant', content: '' }
+          : { role: 'assistant', content: 'Recovered' };
+      return new Response(
+        JSON.stringify({
+          id: 'chatcmpl-1',
+          choices: [
+            { index: 0, message, finish_reason: hostname === 'openrouter.ai' ? null : 'stop' },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+    global.fetch = fetchMock as typeof fetch;
+    providerClient.forward.mockImplementation((options) => realClient.forward(options));
+
+    try {
+      const routes: ModelRoute[] = [
+        route('openrouter', 'nvidia/nemotron-3-ultra-550b-a55b:free'),
+        route('deepseek', 'deepseek-chat'),
+      ];
+      const result = await runFallbacks(
+        ['nvidia/nemotron-3-ultra-550b-a55b:free', 'deepseek-chat'],
+        routes,
+        'primary-model',
+        'chat_completions',
+      );
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(result.success).toMatchObject({
+        fallbackIndex: 1,
+        provider: 'deepseek',
+        model: 'deepseek-chat',
+      });
+      expect(result.failures).toHaveLength(1);
+      expect(result.failures[0]).toMatchObject({
+        fallbackIndex: 0,
+        provider: 'openrouter',
+        status: 502,
+      });
+      expect(JSON.parse(result.failures[0].errorBody)).toMatchObject({
+        error: { code: 'no_output' },
+      });
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
   it('cooldowns repeated 429 attempts for the same provider key and model', async () => {
     providerClient.forward.mockResolvedValueOnce({
       response: new Response('rate limit', {

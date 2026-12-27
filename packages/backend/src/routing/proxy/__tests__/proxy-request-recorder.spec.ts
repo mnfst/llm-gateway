@@ -7,6 +7,7 @@ describe('ProxyMessageRecorder request parents', () => {
     agentId: 'agent-1',
     agentName: 'agent',
     userId: 'user-1',
+    tags: {},
   };
 
   function setup() {
@@ -123,6 +124,66 @@ describe('ProxyMessageRecorder request parents', () => {
         routing_reason: 'provider_cooldown',
       }),
     );
+    recorder.onModuleDestroy();
+  });
+
+  it("writes the key's tags on the request and its attempt, and never updates them", async () => {
+    const { recorder, insert, requestValues, requestQb } = setup();
+    const tagged = { ...ctx, tags: { team: 'growth', project: 'weflayr' } };
+
+    await recorder.recordPendingRequest(tagged, {
+      requestId: 'request-tagged',
+      timestamp: '2026-07-16T12:00:00.000Z',
+    });
+    await recorder.recordProviderError(tagged, 503, 'upstream down', {
+      requestId: 'request-tagged',
+      provider: 'openai',
+      model: 'gpt-4o',
+    });
+
+    for (const call of requestValues.mock.calls) {
+      expect(call[0]).toMatchObject({ tags: { team: 'growth', project: 'weflayr' } });
+    }
+    expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        request_id: 'request-tagged',
+        tags: { team: 'growth', project: 'weflayr' },
+      }),
+    );
+    // Tags written at ingress are final: a terminal write never rewrites them.
+    const updatedColumns = requestQb.orUpdate.mock.calls[0][0] as string[];
+    expect(updatedColumns).not.toContain('tags');
+    recorder.onModuleDestroy();
+  });
+
+  it("writes the key's tags on a Manifest-blocked request (M004 path)", async () => {
+    const { recorder, insert, requestValues } = setup();
+    const keyOnly = { ...ctx, tags: { team: 'growth' } };
+    await recorder.recordManifestBlockedRequest(keyOnly, {
+      requestId: 'request-expired',
+      httpStatus: 401,
+      errorMessage: 'key expired',
+      errorCode: 'M004',
+      reason: 'key_expired',
+    } as never);
+    expect(requestValues).toHaveBeenCalledWith(
+      expect.objectContaining({ tags: { team: 'growth' } }),
+    );
+    for (const call of insert.mock.calls) {
+      expect(call[0]).toMatchObject({ tags: { team: 'growth' } });
+    }
+    recorder.onModuleDestroy();
+  });
+
+  it('writes empty tags when the context carries none', async () => {
+    const { recorder, insert, requestValues } = setup();
+    await recorder.recordProviderError(ctx, 503, 'upstream down', {
+      requestId: 'request-untagged',
+      provider: 'openai',
+      model: 'gpt-4o',
+    });
+    expect(requestValues).toHaveBeenCalledWith(expect.objectContaining({ tags: {} }));
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ tags: {} }));
     recorder.onModuleDestroy();
   });
 

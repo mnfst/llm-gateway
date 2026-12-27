@@ -8,65 +8,60 @@ import {
 } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import AgentTypeSelect from './AgentTypeSelect.jsx';
-import { createAgent, getGlobalProviders } from '../services/api.js';
+import AddAgentSettings from './AddAgentSettings.jsx';
+import TagEditor, { type TagEditorState } from './TagEditor.jsx';
+import { createAgent } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
-import { markAgentCreated, markSetupPending } from '../services/recent-agents.js';
+import { markAgentCreated } from '../services/recent-agents.js';
 import { checkIsSelfHosted } from '../services/setup-status.js';
 import { refreshAgents } from '../services/sse.js';
-import { type AgentCategory, type AgentPlatform, PLATFORMS_BY_CATEGORY } from 'manifest-shared';
+import { createTakenKeyNames, uniqueKeyName } from '../services/key-name.js';
+import { useFocusTrap } from '../services/use-focus-trap.js';
+import { PLATFORM_LABELS, type AgentCategory, type AgentPlatform } from 'manifest-shared';
 
 /**
- * "Connect Harness" modal extracted from Workspace so it can be reused by other
- * onboarding surfaces (e.g. an empty-state CTA or a deep-link).
- *
- * Onboarding navigation: a freshly created agent inherits access to every
- * connected provider, so Routing is the most useful first stop.
- * If the tenant has *no* providers yet, we additionally pass
- * `state.openProviders` so Routing opens the provider-connect flow immediately —
- * the new user's very next action is to connect their first provider.
+ * The "New key" dialog. A key needs a name; its platform is optional and comes
+ * second. Tags and the Autofix and logs switches sit in a closed "Advanced
+ * settings" section. After creation the browser opens the key's page (Connect a
+ * platform block).
  */
 const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props) => {
   const navigate = useNavigate();
   const [name, setName] = createSignal('');
-  const [category, setCategory] = createSignal<AgentCategory | null>('personal');
-  const [platform, setPlatform] = createSignal<AgentPlatform | null>(
-    PLATFORMS_BY_CATEGORY['personal'][0] ?? null,
-  );
+  const [category, setCategory] = createSignal<AgentCategory | null>(null);
+  const [platform, setPlatform] = createSignal<AgentPlatform | null>(null);
   const [creating, setCreating] = createSignal(false);
-  // Both default ON — explicit so create always sends a choice rather than
-  // relying on the server-side inherit path (which is OFF for Autofix on
-  // self-hosted).
+  const [pickerOpen, setPickerOpen] = createSignal(false);
+  // Both default ON, sent explicitly: the server default is OFF for Autofix on self-hosted.
   const [autofixEnabled, setAutofixEnabled] = createSignal(true);
   const [recordingEnabled, setRecordingEnabled] = createSignal(true);
+  // A new key starts with no tag. The editor reports its tags and whether
+  // every row is valid; an invalid row keeps Create disabled.
+  const [tagState, setTagState] = createSignal<TagEditorState>({ tags: {}, valid: true });
   // Where the logs live depends on the deployment: self-hosted keeps them in
   // the operator's own database, cloud in the Manifest workspace.
   const [selfHosted] = createResource(checkIsSelfHosted);
+  // The section stays open while a tag row is invalid: a disabled Create
+  // button always has its cause on screen.
+  const [advancedChosen, setAdvancedChosen] = createSignal(false);
+  const advancedOpen = () => advancedChosen() || !tagState().valid;
 
-  // Tracks whether the user dismissed the modal (overlay click / Escape) while a
-  // create request was still in flight. A dismissed create must NOT run its
-  // post-success side effects (toast, markAgentCreated) or navigate afterwards —
-  // otherwise closing the modal mid-request still yanks the user to Routing once
-  // the request resolves.
+  // The user dismissed the modal (overlay click / Escape) while a create was in
+  // flight: that create must not toast, mark the key, or navigate afterwards.
   let cancelled = false;
-  // Monotonic id of the current create attempt. Each async hop re-checks the
-  // token it started with, so a dismissed or superseded attempt drops its
-  // result instead of acting on it.
+  // Id of the current create attempt: a dismissed or superseded attempt drops its result.
   let attemptToken = 0;
   const beginAttempt = (): number => {
     cancelled = false;
     return ++attemptToken;
   };
   const isStale = (token: number): boolean => cancelled || token !== attemptToken;
-  // Reopening invalidates whatever the previous session left in flight. The
-  // success path closes the modal *before* awaiting the providers lookup, and
-  // closing is not a dismissal — so a user who immediately reopens to add a
-  // second harness would otherwise be yanked to the first one the moment that
-  // lookup lands, mid-typing.
+  // Reopening invalidates whatever the previous session left in flight, so a
+  // user adding a second key is never yanked to the first one mid-typing.
   createEffect(() => {
     if (props.open) attemptToken++;
   });
-  // If the component unmounts mid-request, treat it like a dismissal so we never
-  // navigate from a disposed modal.
+  // Unmounted mid-request: a dismissal, so a disposed modal never navigates.
   onCleanup(() => {
     cancelled = true;
   });
@@ -77,10 +72,20 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
     resetForm();
   };
 
-  const handleCategoryChange = (c: AgentCategory) => {
-    setCategory(c);
-    setPlatform(PLATFORMS_BY_CATEGORY[c][0] ?? null);
+  // Picking a platform names a key that has no name yet ("Claude Code 2" when
+  // "Claude Code" is taken), and renames a key still named by the previous pick.
+  // A name the user typed is never replaced.
+  const takenNames = createTakenKeyNames(() => props.open);
+  const [autoName, setAutoName] = createSignal('');
+  const handlePlatformChange = (next: AgentPlatform) => {
+    const current = name().trim();
+    if (!current || current === autoName()) {
+      setAutoName(uniqueKeyName(PLATFORM_LABELS[next], takenNames()));
+      setName(autoName());
+    }
+    setPlatform(next);
   };
+  const keyTags = () => tagState().tags;
 
   /**
    * @param token attempt id from {@link beginAttempt}, re-checked after every await.
@@ -97,44 +102,20 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
         ...(platform() ? { agent_platform: platform()! } : {}),
         autofix_enabled: autofixChoice,
         record_messages: recordingEnabled(),
+        ...(Object.keys(keyTags()).length > 0 ? { tags: keyTags() } : {}),
       });
-      // Local creates do not wait for the asynchronous server-sent event. This
-      // immediately reruns the sidebar's harness-list resource with fresh data.
+      // Refresh the sidebar's key list now rather than waiting for the SSE event.
       refreshAgents();
       // The user dismissed the modal while the request was in flight — honour
       // that dismissal and skip every success side effect + the navigation.
       if (isStale(token)) return;
-      toast.success(`Harness "${agentName}" connected`);
+      toast.success(`Key "${agentName}" created`);
       props.onClose();
       resetForm();
       const slug = result?.agent?.name ?? agentName;
       markAgentCreated(slug);
-      // Persistent flag so the setup modal reopens after a page refresh until
-      // the user dismisses or completes it (the in-memory mark above is dropped
-      // on reload / cleared by AgentGuard once the agent appears in the list).
-      markSetupPending(slug);
-
-      // Decide whether to nudge the user into connecting a provider. A brand-new
-      // tenant has nothing routed yet, so we open the provider flow on landing.
-      // A failed lookup must not block the redirect — fall back to "has none".
-      let hasProviders = false;
-      try {
-        const res = await getGlobalProviders();
-        hasProviders = (res?.providers?.length ?? 0) > 0;
-      } catch {
-        // Treat a failed providers lookup as "no providers" so onboarding still
-        // surfaces the connect flow rather than silently skipping it.
-      }
-
-      // A dismissal during the providers lookup must also skip the redirect.
-      if (isStale(token)) return;
-
-      // Land on Routing either way; the new agent's API key is surfaced there.
-      navigate(`/harnesses/${encodeURIComponent(slug)}/routing`, {
-        state: {
-          newApiKey: result?.apiKey,
-          ...(hasProviders ? {} : { openProviders: true }),
-        },
+      navigate(`/keys/${encodeURIComponent(slug)}`, {
+        state: { newApiKey: result?.apiKey },
       });
     } catch {
       // error toast already shown by fetchMutate
@@ -144,7 +125,7 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
   };
 
   const handleCreate = async () => {
-    if (!name().trim()) return;
+    if (!name().trim() || !tagState().valid) return;
     // A second submit while the create is already running would issue a
     // duplicate agent-creation request.
     if (creating()) return;
@@ -155,21 +136,39 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
 
   const resetForm = () => {
     setName('');
-    setCategory('personal');
-    setPlatform(PLATFORMS_BY_CATEGORY['personal'][0] ?? null);
+    setCategory(null);
+    setPlatform(null);
     setAutofixEnabled(true);
     setRecordingEnabled(true);
+    setTagState({ tags: {}, valid: true });
+    setAdvancedChosen(false);
+    setAutoName('');
   };
 
+  // Focus moves to the name field on open and back to the opener on close.
+  let card: HTMLDivElement | undefined;
+  let nameInput: HTMLInputElement | undefined;
+  useFocusTrap(
+    () => props.open,
+    () => card,
+    { initialFocus: () => nameInput },
+  );
+
   const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Enter' && e.target instanceof HTMLInputElement) handleCreate();
-    if (e.key === 'Escape') dismiss();
+    // A combobox that picks a suggestion on Enter prevents the default: that
+    // Enter chooses a tag, it does not submit the dialog.
+    if (e.key === 'Enter' && e.target instanceof HTMLInputElement && !e.defaultPrevented) {
+      handleCreate();
+    }
+    // Escape with the platform menu open closes only the menu (AgentTypeSelect).
+    if (e.key === 'Escape' && !pickerOpen() && !e.defaultPrevented) dismiss();
   };
 
   return (
     <Show when={props.open}>
       <div class="modal-overlay" onClick={dismiss}>
         <div
+          ref={card}
           class="modal-card"
           style="max-width: 540px;"
           role="dialog"
@@ -179,110 +178,99 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
           onKeyDown={handleKeyDown}
         >
           <h2 class="modal-card__title" id="add-agent-title">
-            Connect Harness
+            New key
           </h2>
           <p class="modal-card__desc">
-            Name your harness to start tracking its LLM usage, costs, and messages in real time.
+            Name your key to start tracking its LLM usage, costs, and requests in real time.
           </p>
 
-          <div class="agent-type-select-row">
-            <div>
-              <label class="modal-card__field-label">Type</label>
-              <AgentTypeSelect
-                category={category()}
-                platform={platform()}
-                onCategoryChange={handleCategoryChange}
-                onPlatformChange={setPlatform}
-                disabled={creating()}
-              />
-            </div>
-            <div style="flex: 1;">
-              <label class="modal-card__field-label" for="agent-name-input">
-                Harness name
-              </label>
-              <input
-                ref={(el) => requestAnimationFrame(() => el.focus())}
-                id="agent-name-input"
-                class="modal-card__input modal-card__input--lg"
-                type="text"
-                placeholder="e.g. My Cool Harness"
-                value={name()}
-                onInput={(e) => setName(e.currentTarget.value)}
-                disabled={creating()}
-              />
-            </div>
+          <label class="modal-card__field-label" for="agent-name-input">
+            Key name
+          </label>
+          <input
+            ref={nameInput}
+            id="agent-name-input"
+            class="modal-card__input modal-card__input--lg"
+            type="text"
+            placeholder="e.g. My App"
+            value={name()}
+            onInput={(e) => setName(e.currentTarget.value)}
+            disabled={creating()}
+          />
+
+          <div class="add-agent-platform">
+            <label class="modal-card__field-label" for="new-key-platform">
+              Platform
+            </label>
+            <p class="tag-editor__hint">Optional. Shows the setup steps for this platform.</p>
+            <AgentTypeSelect
+              id="new-key-platform"
+              onOpenChange={setPickerOpen}
+              category={category()}
+              platform={platform()}
+              onCategoryChange={setCategory}
+              onPlatformChange={handlePlatformChange}
+              disabled={creating()}
+            />
           </div>
 
-          <div class="add-agent-toggles">
-            <div class="model-params__group">
-              {/* Same label treatment as the Type / Harness name field labels,
-                  not the larger Model-params group header. */}
-              <div class="modal-card__field-label add-agent-toggles__header">Settings</div>
-              <div class="model-params__group-card">
-                <div class="model-params__row">
-                  <div class="model-params__row-text">
-                    <div class="model-params__label-title">
-                      <span>Autofix</span>
-                    </div>
-                    <div class="model-params__label-hint">
-                      Repair eligible failing requests before falling back.
-                    </div>
-                  </div>
-                  <div class="model-params__row-control">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={autofixEnabled()}
-                      aria-label="Autofix"
-                      class="settings-switch"
-                      classList={{ 'settings-switch--on': autofixEnabled() }}
-                      disabled={creating()}
-                      onClick={() => setAutofixEnabled(!autofixEnabled())}
-                    >
-                      <span class="settings-switch__track">
-                        <span class="settings-switch__thumb" />
-                      </span>
-                    </button>
-                  </div>
-                </div>
-                <div class="model-params__separator" />
-                <div class="model-params__row">
-                  <div class="model-params__row-text">
-                    <div class="model-params__label-title">
-                      <span>Enable logs</span>
-                    </div>
-                    <div class="model-params__label-hint">
-                      See exactly what your agent sends on every attempt, and debug it faster.{' '}
-                      {selfHosted.state === 'ready' &&
-                        (selfHosted()
-                          ? 'Logs stay in your own database.'
-                          : 'Logs are stored in your Manifest workspace.')}
-                    </div>
-                  </div>
-                  <div class="model-params__row-control">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={recordingEnabled()}
-                      aria-label="Enable logs"
-                      class="settings-switch"
-                      classList={{ 'settings-switch--on': recordingEnabled() }}
-                      disabled={creating()}
-                      onClick={() => setRecordingEnabled(!recordingEnabled())}
-                    >
-                      <span class="settings-switch__track">
-                        <span class="settings-switch__thumb" />
-                      </span>
-                    </button>
-                  </div>
-                </div>
-              </div>
+          <button
+            type="button"
+            class="add-agent-advanced__toggle"
+            aria-expanded={advancedOpen()}
+            aria-controls="add-agent-advanced"
+            onClick={() => setAdvancedChosen(!advancedOpen())}
+          >
+            <svg
+              class="add-agent-advanced__caret"
+              classList={{ 'add-agent-advanced__caret--open': advancedOpen() }}
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+            Advanced settings
+          </button>
+
+          {/* Hidden, not unmounted: the tag rows survive a close. */}
+          <div id="add-agent-advanced" class="add-agent-advanced" hidden={!advancedOpen()}>
+            <div class="add-agent-tags">
+              <div class="modal-card__field-label">Tags</div>
+              <p class="tag-editor__hint">
+                Optional. Tags let you see the total cost of all keys of one project, client or
+                team.
+              </p>
+              <TagEditor
+                idPrefix="new-key-tags"
+                onChange={setTagState}
+                disabled={creating()}
+                namePlaceholder="e.g. project"
+                valuePlaceholder="e.g. website"
+              />
             </div>
+
+            <AddAgentSettings
+              autofix={autofixEnabled()}
+              recording={recordingEnabled()}
+              disabled={creating()}
+              selfHosted={selfHosted.state === 'ready' ? selfHosted() : undefined}
+              onAutofixChange={setAutofixEnabled}
+              onRecordingChange={setRecordingEnabled}
+            />
           </div>
 
+          {/* Outside the section on purpose: this line is the consent act, so it
+              stays on screen while the Autofix switch is folded away. */}
           <Show when={autofixEnabled()}>
             <p class="autofix-consent__legal add-agent-legal">
-              By enabling Autofix, you agree to Manifest&apos;s{' '}
+              Autofix is on. By enabling Autofix, you agree to Manifest&apos;s{' '}
               <a href="https://manifest.build/terms" target="_blank" rel="noopener noreferrer">
                 Terms
               </a>{' '}
@@ -298,7 +286,7 @@ const AddAgentModal: Component<{ open: boolean; onClose: () => void }> = (props)
             <button
               class="btn btn--primary btn--sm"
               onClick={handleCreate}
-              disabled={!name().trim() || creating()}
+              disabled={!name().trim() || !tagState().valid || creating()}
             >
               {creating() ? <span class="spinner" /> : 'Create'}
             </button>

@@ -257,6 +257,8 @@ describe('resolveBedrockEndpointKey', () => {
     'global.anthropic.claude-opus-5',
     'bedrock/us.anthropic.claude-sonnet-5-5',
     'bedrock/global.anthropic.claude-sonnet-5-5',
+    'global.anthropic.claude-opus-5-6',
+    'global.anthropic.claude-sonnet-5-6',
   ])('routes the Claude CRIS profile %s to Runtime Messages on every API mode', (model) => {
     expect(resolveBedrockEndpointKey(model)).toBe('bedrock-runtime-anthropic');
     expect(resolveBedrockEndpointKey(model, 'chat_completions')).toBe('bedrock-runtime-anthropic');
@@ -276,6 +278,10 @@ describe('resolveBedrockEndpointKey', () => {
     'global.openai.gpt-6-luna',
     'global.moonshotai.kimi-k3',
     'bedrock/us.moonshotai.kimi-k3',
+    'global.zai.glm-5.4',
+    'us.zai.glm-5.4',
+    'global.amazon.ergo-1.0',
+    'bedrock/us.amazon.ergo-1.0',
   ])('routes the catalogued CRIS profile %s to Runtime on the API the agent called', (model) => {
     expect(resolveBedrockEndpointKey(model)).toBe('bedrock-runtime');
     expect(resolveBedrockEndpointKey(model, 'chat_completions')).toBe('bedrock-runtime');
@@ -286,6 +292,9 @@ describe('resolveBedrockEndpointKey', () => {
   it('keeps uncatalogued CRIS profiles on their Mantle route', () => {
     expect(resolveBedrockEndpointKey('global.openai.gpt-7', 'responses')).toBe('bedrock-responses');
     expect(resolveBedrockEndpointKey('eu.mistral.pixtral-large-2502-v1:0')).toBe('bedrock');
+    // AWS lists Amazon Ergo only under the US and Global profiles.
+    expect(resolveBedrockEndpointKey('eu.amazon.ergo-1.0')).toBe('bedrock');
+    expect(resolveBedrockEndpointKey('amazon.ergo-1.0')).toBe('bedrock');
   });
 });
 
@@ -1137,5 +1146,38 @@ describe('buildProviderExtraHeaders', () => {
   it('returns undefined for opencode without any key', () => {
     expect(buildProviderExtraHeaders('opencode-go')).toBeUndefined();
     expect(buildProviderExtraHeaders('opencode-zen')).toBeUndefined();
+  });
+
+  it('returns CommandCode-Session-Id for commandcode with a session key', () => {
+    expect(buildProviderExtraHeaders('commandcode', 'v1:scoped-session')).toEqual({
+      'CommandCode-Session-Id': expect.stringMatching(/^manifest-[a-f0-9]{32}$/),
+    });
+  });
+
+  it('falls back to the agent scope key for commandcode when no session key exists', () => {
+    expect(buildProviderExtraHeaders('commandcode', undefined, 'tenant-1\u0000agent-1')).toEqual({
+      'CommandCode-Session-Id': expect.stringMatching(/^manifest-[a-f0-9]{32}$/),
+    });
+  });
+
+  it('prefers the per-conversation key over the agent scope fallback for commandcode', () => {
+    const withSession = buildProviderExtraHeaders(
+      'commandcode',
+      'v1:scoped-session',
+      'tenant-1\u0000agent-1',
+    );
+    const fallbackOnly = buildProviderExtraHeaders(
+      'commandcode',
+      undefined,
+      'tenant-1\u0000agent-1',
+    );
+    expect(withSession!['CommandCode-Session-Id']).not.toBe(
+      fallbackOnly!['CommandCode-Session-Id'],
+    );
+    expect(withSession).toEqual(buildProviderExtraHeaders('commandcode', 'v1:scoped-session'));
+  });
+
+  it('returns undefined for commandcode without any key', () => {
+    expect(buildProviderExtraHeaders('commandcode')).toBeUndefined();
   });
 });

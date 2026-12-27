@@ -124,6 +124,8 @@ describe('ProviderController', () => {
         'https://workspace-123.eu-central-1.maas.aliyuncs.com/compatible-mode/v1',
         undefined,
         'user-1',
+        undefined,
+        { enableForAllAgents: false },
       );
     });
 
@@ -178,6 +180,8 @@ describe('ProviderController', () => {
         'https://workspace-123.eu-central-1.maas.aliyuncs.com/compatible-mode/v1',
         undefined,
         'user-1',
+        undefined,
+        { enableForAllAgents: false },
       );
     });
   });
@@ -365,6 +369,8 @@ describe('ProviderController', () => {
         undefined,
         undefined,
         'user-1',
+        undefined,
+        { enableForAllAgents: false },
       );
       expect(result).toEqual({
         id: 'p1',
@@ -374,6 +380,45 @@ describe('ProviderController', () => {
         label: undefined,
         priority: undefined,
         region: null,
+      });
+    });
+
+    it('enables the new connection on every agent when the body asks for it', async () => {
+      mockProviderService.upsertProvider.mockResolvedValue({
+        provider: { id: 'p1', provider: 'openai', is_active: true },
+        isNew: true,
+      });
+
+      await controller.upsertProvider(mockCtx, mockAgentName, {
+        provider: 'openai',
+        apiKey: 'sk-shared',
+        enableForAllAgents: true,
+      });
+
+      expect(mockProviderService.upsertProvider.mock.calls[0][9]).toEqual({
+        enableForAllAgents: true,
+      });
+    });
+
+    it('treats a connect from the Playground agent as tenant-level', async () => {
+      mockResolveAgent.resolve.mockResolvedValue({
+        id: 'playground-id',
+        name: 'Playground',
+        tenant_id: TEST_TENANT_ID,
+        is_playground: true,
+      } as Agent);
+      mockProviderService.upsertProvider.mockResolvedValue({
+        provider: { id: 'p1', provider: 'openai', is_active: true },
+        isNew: true,
+      });
+
+      await controller.upsertProvider(mockCtx, mockAgentName, {
+        provider: 'openai',
+        apiKey: 'sk-playground',
+      });
+
+      expect(mockProviderService.upsertProvider.mock.calls[0][9]).toEqual({
+        enableForAllAgents: true,
       });
     });
 
@@ -396,6 +441,8 @@ describe('ProviderController', () => {
         undefined,
         undefined,
         'user-1',
+        undefined,
+        { enableForAllAgents: false },
       );
       expect(result).toEqual({
         id: 'p1',
@@ -581,6 +628,8 @@ describe('ProviderController', () => {
         'cn',
         undefined,
         'user-1',
+        undefined,
+        { enableForAllAgents: false },
       );
       expect(result.region).toBe('cn');
     });
@@ -624,6 +673,8 @@ describe('ProviderController', () => {
         'ams',
         undefined,
         'user-1',
+        undefined,
+        { enableForAllAgents: false },
       );
       expect(result.region).toBe('ams');
     });
@@ -667,6 +718,8 @@ describe('ProviderController', () => {
         'cn',
         undefined,
         'user-1',
+        undefined,
+        { enableForAllAgents: false },
       );
       expect(result.region).toBe('cn');
     });
@@ -699,6 +752,8 @@ describe('ProviderController', () => {
         'cn',
         undefined,
         'user-1',
+        undefined,
+        { enableForAllAgents: false },
       );
       expect(result.region).toBe('cn');
     });
@@ -742,6 +797,8 @@ describe('ProviderController', () => {
         'eu-west-1',
         undefined,
         'user-1',
+        undefined,
+        { enableForAllAgents: false },
       );
       expect(result.region).toBe('eu-west-1');
     });
@@ -810,6 +867,8 @@ describe('ProviderController', () => {
         'cn',
         undefined,
         'user-1',
+        undefined,
+        { enableForAllAgents: false },
       );
       expect(result.region).toBe('cn');
     });
@@ -853,6 +912,8 @@ describe('ProviderController', () => {
         undefined,
         'Account B',
         'user-1',
+        undefined,
+        { enableForAllAgents: false },
       );
       expect(mockCustomProviderService.primaryConnection).not.toHaveBeenCalled();
       expect(mockDiscoveryService.discoverModels).not.toHaveBeenCalled();
@@ -880,6 +941,8 @@ describe('ProviderController', () => {
         undefined,
         'Main account',
         'user-1',
+        undefined,
+        { enableForAllAgents: false },
       );
     });
 
@@ -986,7 +1049,7 @@ describe('ProviderController', () => {
 
     it('should throw NotFoundException when agent is not found', async () => {
       mockResolveAgent.resolve.mockRejectedValue(
-        new NotFoundException('Agent "nonexistent" not found'),
+        new NotFoundException('Key "nonexistent" not found'),
       );
 
       await expect(
@@ -1043,7 +1106,7 @@ describe('ProviderController', () => {
 
     it('should propagate NotFoundException through removeProvider', async () => {
       mockResolveAgent.resolve.mockRejectedValue(
-        new NotFoundException('Agent "missing-agent" not found'),
+        new NotFoundException('Key "missing-agent" not found'),
       );
 
       await expect(

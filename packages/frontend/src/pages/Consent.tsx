@@ -9,8 +9,8 @@ interface ClientSummary {
 }
 
 const SCOPE_COPY: Record<string, string> = {
-  'mcp:read': 'Read your harnesses, providers, routing, models, and request ledger',
-  'mcp:write': 'Create, change, and delete harnesses, providers, and routing',
+  'mcp:read': 'Read your keys, providers, routing, models, and request ledger',
+  'mcp:write': 'Create, change, and delete keys, providers, and routing',
   offline_access: 'Stay connected by refreshing access after the short-lived token expires',
 };
 
@@ -103,7 +103,7 @@ const Consent: Component = () => {
   };
 
   return (
-    <div class="auth-layout">
+    <div class="auth-layout" role="main">
       <Title>Authorize MCP client - Manifest</Title>
       <div class="auth-card" style="text-align: center;">
         <div class="auth-logo">

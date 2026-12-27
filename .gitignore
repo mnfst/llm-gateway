@@ -1,5 +1,6 @@
 node_modules/
 .turbo/
+.cache/
 dist/
 build/
 *.log

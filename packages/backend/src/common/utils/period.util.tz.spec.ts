@@ -12,11 +12,13 @@ import * as path from 'path';
  * env var, so we evaluate period.util there with a frozen clock and assert
  * hardcoded America/Chicago (UTC-5 in June) wall-clock strings.
  */
-const runInChicago = (): Record<string, { periodStart: string; periodEnd: string } | string> => {
+type Boundaries = { periodStart: string; periodEnd: string; periodResetAt: string };
+
+const runInChicago = (instant = '2026-06-10T03:30:00.000Z'): Record<string, Boundaries> => {
   const utilPath = path.resolve(__dirname, 'period.util.ts');
   const script = `
     const RealDate = Date;
-    const INSTANT = new RealDate('2026-06-10T03:30:00.000Z').getTime();
+    const INSTANT = new RealDate(${JSON.stringify(instant)}).getTime();
     global.Date = class extends RealDate {
       constructor(...args) {
         if (args.length === 0) { super(INSTANT); } else { super(...args); }
@@ -25,12 +27,11 @@ const runInChicago = (): Record<string, { periodStart: string; periodEnd: string
     };
     const u = require(${JSON.stringify(utilPath)});
     process.stdout.write(JSON.stringify({
-      day: u.computePeriodBoundaries('day'),
-      hour: u.computePeriodBoundaries('hour'),
-      week: u.computePeriodBoundaries('week'),
-      month: u.computePeriodBoundaries('month'),
-      resetDay: u.computePeriodResetDate('day'),
-      resetHour: u.computePeriodResetDate('hour'),
+      day: u.computePeriodBoundaries('day', 'current'),
+      hour: u.computePeriodBoundaries('hour', 'current'),
+      previousHour: u.computePeriodBoundaries('hour', 'previous'),
+      week: u.computePeriodBoundaries('week', 'current'),
+      month: u.computePeriodBoundaries('month', 'current'),
     }));
   `;
   const out = execFileSync(
@@ -46,7 +47,7 @@ const runInChicago = (): Record<string, { periodStart: string; periodEnd: string
       encoding: 'utf8',
     },
   );
-  return JSON.parse(out) as Record<string, { periodStart: string; periodEnd: string } | string>;
+  return JSON.parse(out) as Record<string, Boundaries>;
 };
 
 describe('period.util under a non-UTC timezone (America/Chicago)', () => {
@@ -64,24 +65,39 @@ describe('period.util under a non-UTC timezone (America/Chicago)', () => {
     expect(result.day).toEqual({
       periodStart: '2026-06-09 00:00:00',
       periodEnd: '2026-06-09 22:30:00',
+      periodResetAt: '2026-06-10 00:00:00',
     });
   });
 
-  it('hour boundary starts at the previous local hour', () => {
-    expect((result.hour as { periodStart: string }).periodStart).toBe('2026-06-09 21:00:00');
+  it('hour boundary starts at the current local hour, or the previous one for the cron', () => {
+    expect(result.hour.periodStart).toBe('2026-06-09 22:00:00');
+    expect(result.previousHour.periodStart).toBe('2026-06-09 21:00:00');
   });
 
   it('week boundary starts on the local Monday', () => {
-    expect((result.week as { periodStart: string }).periodStart).toBe('2026-06-08 00:00:00');
+    expect(result.week.periodStart).toBe('2026-06-08 00:00:00');
   });
 
   it('month boundary starts on the first of the local month', () => {
-    expect((result.month as { periodStart: string }).periodStart).toBe('2026-06-01 00:00:00');
+    expect(result.month.periodStart).toBe('2026-06-01 00:00:00');
   });
 
   it('resets land on the next local midnight / next local hour', () => {
     // A UTC computation would land on 2026-06-11 00:00 / 2026-06-10 04:00.
-    expect(result.resetDay).toBe('2026-06-10 00:00:00');
-    expect(result.resetHour).toBe('2026-06-09 23:00:00');
+    expect(result.day.periodResetAt).toBe('2026-06-10 00:00:00');
+    expect(result.hour.periodResetAt).toBe('2026-06-09 23:00:00');
   });
+
+  it('reads the full previous hour across a spring-forward night', () => {
+    // 2026-03-08T08:30Z is 03:30 CDT, half an hour after clocks jumped from 02:00
+    // CST to 03:00 CDT. The hour before is 01:00 CST up to the jump; a local
+    // `getHours() - 1` would name 02:00, which does not exist, and collapse it.
+    const dst = runInChicago('2026-03-08T08:30:00.000Z');
+    expect(dst.previousHour).toEqual({
+      periodStart: '2026-03-08 01:00:00',
+      periodEnd: '2026-03-08 03:00:00',
+      periodResetAt: '2026-03-08 03:00:00',
+    });
+    expect(dst.hour.periodStart).toBe('2026-03-08 03:00:00');
+  }, 30000);
 });

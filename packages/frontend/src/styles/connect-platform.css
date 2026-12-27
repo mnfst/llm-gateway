@@ -1,0 +1,162 @@
+/* ── Connect a platform (Spec 01, S7) ───────────────────── */
+.connect-platform {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+  padding: var(--gap-lg);
+  margin-bottom: var(--gap-lg);
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+.connect-platform__title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.connect-platform__desc {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+}
+
+.connect-platform__values {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+}
+
+.connect-platform__value .settings-card__key-row {
+  margin-top: 4px;
+}
+
+.connect-platform__value-tag {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: hsl(var(--foreground));
+}
+
+/* A value's copy button carries its name ("Copy URL"): it must not be missed. */
+.copy-button--labelled {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+/* "Agent instructions": one row (title, platform, Copy, Show) and, when
+   shown, the text that Copy puts on the clipboard. */
+.connect-platform__agent {
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+.connect-platform__agent-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-sm) var(--gap-md);
+  padding: 12px 14px;
+}
+
+.connect-platform__agent-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.connect-platform__agent-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.connect-platform__agent-hint {
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+
+.connect-platform__agent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+
+.connect-platform__agent-text {
+  margin: 0;
+  padding: 12px 14px;
+  border-top: 1px solid hsl(var(--border));
+  background: hsl(var(--muted) / 0.5);
+  border-radius: 0 0 var(--radius) var(--radius);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+  color: hsl(var(--foreground));
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+/* The by-hand steps are the side path: a small link, closed by default. */
+.connect-platform__manual-link {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.connect-platform__manual-link:hover {
+  color: hsl(var(--foreground));
+}
+
+.connect-platform__manual-link:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* In Settings: the title sits above the card like every other section, and the
+   card keeps the settings card padding */
+.connect-platform--settings {
+  padding: var(--gap-md) var(--gap-lg);
+}
+
+/* In a dialog: the dialog is the card and carries the title */
+.connect-platform--plain {
+  padding: 0;
+  margin-bottom: 0;
+  background: none;
+  border: none;
+}
+
+/* "Your key is ready": wide enough for the key and its copy button on one line */
+.key-ready {
+  max-width: 680px;
+}
+
+.connect-platform__steps {
+  min-width: 0;
+}
+
+/* Both logos are black on transparent. */
+.dark .connect-platform__agent-title img {
+  filter: invert(1);
+}

@@ -42,7 +42,7 @@ const ProviderSelectContent: Component<ProviderSelectContentProps> = (props) => 
   const deepLinkLocalProvider =
     deepLink?.authType === 'local' && deepLinkProv?.defaultLocalPort ? deepLinkProv : null;
   // A `custom:<id>` deep link can't resolve to a standard PROVIDERS entry; it
-  // targets a custom provider whose editor we open directly (see onMount below).
+  // targets a custom provider whose editor we open directly (see the effect below openLocalServer).
   const deepLinkCustomId = deepLink?.providerId.startsWith('custom:')
     ? deepLink.providerId.slice('custom:'.length)
     : null;
@@ -54,21 +54,6 @@ const ProviderSelectContent: Component<ProviderSelectContentProps> = (props) => 
   onMount(async () => {
     setIsSelfHosted(await checkIsSelfHosted());
   });
-  // Custom-provider deep link: open the custom editor for the matching id
-  // instead of leaving the modal on the provider list (which can't resolve a
-  // `custom:` id). An effect (not onMount) covers custom providers that load
-  // asynchronously after the modal opens; the guard fires it at most once.
-  let customDeepLinkOpened = false;
-  if (deepLinkCustomId) {
-    createEffect(() => {
-      if (customDeepLinkOpened) return;
-      const cp = (props.customProviders ?? []).find((c) => c.id === deepLinkCustomId);
-      if (cp) {
-        customDeepLinkOpened = true;
-        openEditCustom(cp);
-      }
-    });
-  }
   const [selectedProvider, setSelectedProvider] = createSignal<string | null>(
     deepLinkLocalProvider ? null : (deepLinkProv?.id ?? null),
   );
@@ -219,6 +204,24 @@ const ProviderSelectContent: Component<ProviderSelectContentProps> = (props) => 
     setDirection('forward');
     setLocalServerProvider(prov);
   };
+
+  // Custom-provider deep link: open the custom editor for the matching id
+  // instead of leaving the modal on the provider list (which can't resolve a
+  // `custom:` id). An effect (not onMount) covers custom providers that load
+  // asynchronously after the modal opens; the guard fires it at most once.
+  // Declared after openEditCustom and the signals it sets: the effect can run
+  // synchronously at creation, which would otherwise hit them in their TDZ.
+  let customDeepLinkOpened = false;
+  if (deepLinkCustomId) {
+    createEffect(() => {
+      if (customDeepLinkOpened) return;
+      const cp = (props.customProviders ?? []).find((c) => c.id === deepLinkCustomId);
+      if (cp) {
+        customDeepLinkOpened = true;
+        openEditCustom(cp);
+      }
+    });
+  }
 
   const handleLocalToggle = async (providerKey: string) => {
     // The Local tab's toggle-off action deactivates the tenant_providers row

@@ -1,6 +1,21 @@
-import { Controller, Get, Post, Patch, Delete, Query, Param, Body, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Query,
+  Param,
+  Body,
+  Logger,
+} from '@nestjs/common';
+import { normalizeTagValue } from 'manifest-shared';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
-import { NotificationRulesService } from './services/notification-rules.service';
+import {
+  NotificationRulesService,
+  type RuleTargetFilter,
+} from './services/notification-rules.service';
 import { NotificationLogService } from './services/notification-log.service';
 import { EmailProviderConfigService } from './services/email-provider-config.service';
 import { NotificationCronService } from './services/notification-cron.service';
@@ -79,13 +94,37 @@ export class NotificationsController {
   }
 
   @Get('logs')
-  async getLogs(@Query('agent_name') agentName: string, @TenantCtx() ctx: TenantContext) {
-    return this.notificationLog.getLogsForAgent(ctx.tenantId, agentName);
+  async getLogs(
+    @TenantCtx() ctx: TenantContext,
+    @Query('agent_name') agentName?: string,
+    @Query('tag_name') tagName?: string,
+    @Query('tag_value') tagValue?: string,
+  ) {
+    const target = readTargetQuery(agentName, tagName, tagValue);
+    if (target.tagName !== undefined) {
+      return this.notificationLog.getLogsForTag(ctx.tenantId, target.tagName, target.tagValue!);
+    }
+    return this.notificationLog.getLogsForAgent(ctx.tenantId, target.agentName as string);
+  }
+
+  /** The tag limits that can block a key's requests, shown read-only on its Limits tab. */
+  @Get('tag-rules')
+  async listTagRulesForKey(
+    @TenantCtx() ctx: TenantContext,
+    @Query('agent_name') agentName?: string,
+  ) {
+    if (!agentName) throw new BadRequestException('Send agent_name.');
+    return this.rulesService.listTagRulesForKey(ctx.tenantId, agentName);
   }
 
   @Get()
-  async listRules(@Query('agent_name') agentName: string, @TenantCtx() ctx: TenantContext) {
-    return this.rulesService.listRules(ctx.tenantId, agentName);
+  async listRules(
+    @TenantCtx() ctx: TenantContext,
+    @Query('agent_name') agentName?: string,
+    @Query('tag_name') tagName?: string,
+    @Query('tag_value') tagValue?: string,
+  ) {
+    return this.rulesService.listRules(ctx.tenantId, readTargetQuery(agentName, tagName, tagValue));
   }
 
   @Post()
@@ -107,4 +146,36 @@ export class NotificationsController {
     await this.rulesService.deleteRule(ctx.tenantId, id);
     return { deleted: true };
   }
+}
+
+/** One query parameter: a repeated one arrives as an array, which no target takes. */
+function singleParam(name: string, value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') throw new BadRequestException(`Send ${name} once.`);
+  return value;
+}
+
+/**
+ * The target of a list or log query: ?agent_name=, or ?tag_name= with
+ * ?tag_value=. Mixing them, or half a tag pair, is a 400.
+ */
+function readTargetQuery(
+  rawAgentName: unknown,
+  rawTagName: unknown,
+  rawTagValue: unknown,
+): RuleTargetFilter {
+  const agentName = singleParam('agent_name', rawAgentName);
+  const tagName = singleParam('tag_name', rawTagName);
+  // Stored tag values are normalized (createRule normalizes before it saves).
+  const rawValue = singleParam('tag_value', rawTagValue);
+  const tagValue = rawValue === undefined ? undefined : normalizeTagValue(rawValue);
+  const hasTag = tagName !== undefined || tagValue !== undefined;
+  if (agentName !== undefined && hasTag) {
+    throw new BadRequestException('Send agent_name, or tag_name with tag_value, not both.');
+  }
+  if (!hasTag) return { agentName };
+  if (tagName === undefined || tagValue === undefined) {
+    throw new BadRequestException('Send tag_name with tag_value.');
+  }
+  return { tagName, tagValue };
 }

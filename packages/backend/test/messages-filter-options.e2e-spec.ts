@@ -166,3 +166,37 @@ describe('GET /api/v1/messages — custom tier filter', () => {
     expect(ids).not.toContain(BETA_MESSAGE);
   });
 });
+
+describe('GET /api/v1/messages/filter-options — built-in tiers', () => {
+  it('offers only the routing tiers the requests in range carry, old complexity ones included', async () => {
+    const now = new Date().toISOString().replace('T', ' ').replace('Z', '').slice(0, 19);
+    const old = new Date(Date.now() - 2 * 86_400_000)
+      .toISOString()
+      .replace('T', ' ')
+      .replace('Z', '')
+      .slice(0, 19);
+    await insertMessage('msg-tier-default', TEST_AGENT_ID, 'test-agent', null, now);
+    await insertMessage('msg-tier-simple', TEST_AGENT_ID, 'test-agent', null, old);
+    await ds.query(`UPDATE agent_messages SET routing_tier = 'default' WHERE id = $1`, [
+      'msg-tier-default',
+    ]);
+    await ds.query(`UPDATE agent_messages SET routing_tier = 'simple' WHERE id = $1`, [
+      'msg-tier-simple',
+    ]);
+
+    const week = await request(app.getHttpServer())
+      .get('/api/v1/messages/filter-options?range=7d')
+      .set('x-api-key', TEST_API_KEY)
+      .expect(200);
+    expect(week.body.tiers).toEqual(['default', 'simple']);
+
+    // The old complexity request is out of a 24h range: its tier is not offered
+    // there. (Scoped to the key so the lookup is not the one the tests above
+    // already cached for the whole tenant.)
+    const day = await request(app.getHttpServer())
+      .get('/api/v1/messages/filter-options?range=24h&agent_name=test-agent')
+      .set('x-api-key', TEST_API_KEY)
+      .expect(200);
+    expect(day.body.tiers).toEqual(['default']);
+  });
+});

@@ -123,6 +123,9 @@ const ResponseModeModal: Component<Props> = (props) => {
             <span class="response-mode-modal__field-title">Stream mode</span>
             <button
               class="routing-switch"
+              role="switch"
+              aria-checked={isStream()}
+              aria-label="Stream mode"
               classList={{
                 'routing-switch--on': isStream(),
                 'routing-switch--disabled': !isStream() && !canEnableStream(),

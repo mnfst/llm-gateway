@@ -8,7 +8,8 @@ import {
   IsIn,
   IsBoolean,
 } from 'class-validator';
-import { AGENT_CATEGORIES, AGENT_PLATFORMS } from 'manifest-shared';
+import { AGENT_CATEGORIES, AGENT_PLATFORMS, type Tags } from 'manifest-shared';
+import { IsTags, IsOptionalNotNull } from '../validators/tags.validator';
 
 export class CreateAgentDto {
   @IsString()
@@ -16,7 +17,7 @@ export class CreateAgentDto {
   @MinLength(1)
   @MaxLength(100)
   @Matches(/^[a-zA-Z0-9 _-]+$/, {
-    message: 'Agent name must contain only letters, numbers, spaces, dashes, and underscores',
+    message: 'Key name must contain only letters, numbers, spaces, dashes, and underscores',
   })
   name!: string;
 
@@ -39,4 +40,9 @@ export class CreateAgentDto {
   @IsOptional()
   @IsBoolean()
   record_messages?: boolean;
+
+  /** Tags the new key carries from its first request. */
+  @IsOptionalNotNull()
+  @IsTags()
+  tags?: Tags;
 }

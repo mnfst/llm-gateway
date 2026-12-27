@@ -95,7 +95,7 @@ const Discovery: Component = () => {
   };
 
   return (
-    <div class="auth-layout">
+    <div class="auth-layout" role="main">
       <Title>Welcome - Manifest</Title>
       <Meta name="description" content="Tell us a little about how you use Manifest." />
       <Show when={!checking()} fallback={<div class="auth-header__subtitle">Loading...</div>}>

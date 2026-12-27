@@ -7,7 +7,7 @@ import KeyPickerModal from './KeyPickerModal.js';
 // open). Lazy-load them so the heavy model picker and the ~130 kB
 // provider-select chunk stay out of the Routing route's initial bundle.
 const ModelPickerModal = lazy(() => import('./ModelPickerModal.js'));
-import { PROVIDERS } from '../services/providers.js';
+import { providerDisplayName } from '../services/provider-utils.js';
 import type {
   TierAssignment,
   AuthType,
@@ -80,15 +80,6 @@ interface PendingOverride {
   isFallback?: boolean;
 }
 
-function providerDisplayName(providerId: string, customProviders: CustomProviderData[]): string {
-  if (providerId.startsWith('custom:')) {
-    const id = providerId.slice('custom:'.length);
-    const cp = customProviders.find((c) => c.id === id);
-    if (cp) return cp.name;
-  }
-  return PROVIDERS.find((p) => p.id === providerId)?.name ?? providerId;
-}
-
 const RoutingModals: Component<RoutingModalsProps> = (props) => {
   const navigate = useNavigate();
   const [pendingOverride, setPendingOverride] = createSignal<PendingOverride | null>(null);
@@ -107,7 +98,7 @@ const RoutingModals: Component<RoutingModalsProps> = (props) => {
       props.onOpenProviderModal();
       return;
     }
-    navigate(`/harnesses/${encodeURIComponent(props.agentName())}/providers`);
+    navigate(`/keys/${encodeURIComponent(props.agentName())}/providers`);
   };
 
   const handleSelect = (

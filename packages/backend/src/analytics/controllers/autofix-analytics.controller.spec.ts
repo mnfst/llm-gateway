@@ -9,6 +9,7 @@ describe('AutofixAnalyticsController', () => {
     getTimeseries: jest.fn(),
     getPerAgentStats: jest.fn(),
     getPerProviderStats: jest.fn(),
+    getPerModelStats: jest.fn(),
   };
   const cache = { del: jest.fn().mockResolvedValue(undefined) };
   const controller = new AutofixAnalyticsController(
@@ -59,6 +60,20 @@ describe('AutofixAnalyticsController', () => {
       tenantId: 'tenant',
       range: '90d',
       agentScope: selectedAgent('tenant', 'demo'),
+    });
+  });
+
+  it('delegates the per-model panel with its tag and platform filters', async () => {
+    service.getPerModelStats.mockResolvedValue([]);
+    await controller.getPerModel(
+      { range: '7d', agent_name: 'demo', tag_filters: { team: 'a', '@platform': ['hermes'] } },
+      ctx,
+    );
+    expect(service.getPerModelStats).toHaveBeenCalledWith({
+      tenantId: 'tenant',
+      range: '7d',
+      agentScope: selectedAgent('tenant', 'demo'),
+      tagFilters: { team: 'a', '@platform': ['hermes'] },
     });
   });
 

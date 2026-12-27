@@ -1,4 +1,4 @@
-import { canCreateUser, signupsEnabled } from './signup-policy';
+import { canCreateUser, runAsDemoSeeder, signupsEnabled } from './signup-policy';
 
 describe('signupsEnabled', () => {
   const cloud = () => false;
@@ -62,6 +62,21 @@ describe('canCreateUser', () => {
   });
 
   it('refuses another user when sign-ups are closed', async () => {
+    await expect(canCreateUser(db(true), false)).resolves.toBe(false);
+  });
+
+  it('lets the demo seeder create its users when sign-ups are closed, without a query', async () => {
+    const conn = db(true);
+    await expect(runAsDemoSeeder(() => canCreateUser(conn, false))).resolves.toBe(true);
+    expect(conn.query).not.toHaveBeenCalled();
+  });
+
+  it('keeps sign-ups closed outside the demo seeder scope, even while it runs', async () => {
+    let release!: () => void;
+    const seeding = runAsDemoSeeder(() => new Promise<void>((resolve) => (release = resolve)));
+    await expect(canCreateUser(db(true), false)).resolves.toBe(false);
+    release();
+    await seeding;
     await expect(canCreateUser(db(true), false)).resolves.toBe(false);
   });
 });

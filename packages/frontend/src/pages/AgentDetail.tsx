@@ -8,8 +8,8 @@ import { agentPlatformIcon } from '../services/agent-platform-store.js';
 /**
  * AgentDetail — horizontal-tabbed shell for the agent detail view.
  *
- * Renders a header (back-link to /harnesses + platform icon + agent display name)
- * and a horizontal tab bar (Overview / Routing / Providers / Limits / Settings).
+ * Renders a header (back-link to /keys + platform icon + agent display name)
+ * and a horizontal tab bar (Overview / Requests / Routing / Providers / Limits / Settings).
  * Child routes render in the body via props.children (SolidJS nested <Route>).
  */
 const AgentDetail: ParentComponent = (props) => {
@@ -36,10 +36,10 @@ const AgentDetail: ParentComponent = (props) => {
 
       <div style="margin-bottom: 8px;">
         <A
-          href="/harnesses"
+          href="/keys"
           style="color: hsl(var(--muted-foreground)); font-size: var(--font-size-sm); text-decoration: none;"
         >
-          ← Harnesses
+          ← Keys
         </A>
       </div>
 
@@ -69,6 +69,15 @@ const AgentDetail: ParentComponent = (props) => {
           classList={{ 'panel__tab--active': isActive('/overview') }}
         >
           Overview
+        </A>
+        <A
+          href={path('/requests')}
+          role="tab"
+          aria-selected={isActive('/requests')}
+          class="panel__tab"
+          classList={{ 'panel__tab--active': isActive('/requests') }}
+        >
+          Requests
         </A>
         <A
           href={path('/routing')}

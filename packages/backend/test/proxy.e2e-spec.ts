@@ -16,6 +16,10 @@ import { ModelPricingCacheService } from '../src/model-prices/model-pricing-cach
 import { RoutingCacheService } from '../src/routing/routing-core/routing-cache.service';
 import { ModelDiscoveryService } from '../src/model-discovery/model-discovery.service';
 import { ProxyMessageRecorder } from '../src/routing/proxy/proxy-message-recorder';
+import {
+  ModelsDevSyncService,
+  type ModelsDevModelEntry,
+} from '../src/database/models-dev-sync.service';
 
 let app: INestApplication;
 let ds: DataSource;
@@ -99,16 +103,14 @@ const bearer = (r: request.Test) => r.set('Authorization', `Bearer ${TEST_OTLP_K
 describe('Harness Overview during the provider attempt lifecycle', () => {
   const directModel = 'openai/gpt-4o-mini';
 
-  async function expectVisibility(id: string, range: string, status: string, visible: boolean) {
+  async function expectVisible(id: string, range: string, status: string) {
     const query = { agent_name: 'test-agent', range };
     const [overview, requests] = await Promise.all([
       api().get('/api/v1/overview/details').query(query).set('x-api-key', TEST_API_KEY).expect(200),
       api().get('/api/v1/messages').query(query).set('x-api-key', TEST_API_KEY).expect(200),
     ]);
     expect(requests.body.items).toContainEqual(expect.objectContaining({ id, status }));
-    expect(overview.body.recent_activity.some((row: { id: string }) => row.id === id)).toBe(
-      visible,
-    );
+    expect(overview.body.recent_activity.some((row: { id: string }) => row.id === id)).toBe(true);
   }
 
   beforeAll(async () => {
@@ -121,7 +123,7 @@ describe('Harness Overview during the provider attempt lifecycle', () => {
     { model: directModel, outcome: 'cancelled', pendingRange: '30d', terminalRange: '365d' },
     { model: 'auto', outcome: 'success', pendingRange: '6h', terminalRange: undefined },
   ])(
-    'sets visibility for $model until $outcome',
+    'shows $model on the key Overview until $outcome',
     async ({ model, outcome, pendingRange, terminalRange }) => {
       let finishUpstream!: () => void;
       const upstream = new Promise<void>((resolve) => {
@@ -181,7 +183,7 @@ describe('Harness Overview during the provider attempt lifecycle', () => {
             throw new Error(`Proxy finished early: HTTP ${status}`);
           }),
         ]);
-        await expectVisibility(id, pendingRange, 'pending', model === 'auto');
+        await expectVisible(id, pendingRange, 'pending');
 
         if (outcome === 'cancelled') {
           client.abort();
@@ -202,7 +204,7 @@ describe('Harness Overview during the provider attempt lifecycle', () => {
             await delay(10);
           }
           expect(row).toEqual({ status: outcome, routing_reason: 'direct' });
-          await expectVisibility(id, terminalRange, outcome, false);
+          await expectVisible(id, terminalRange, outcome);
         }
       } finally {
         if (outcome === 'cancelled') client.abort();
@@ -223,16 +225,70 @@ describe('Proxy E2E — /v1/models', () => {
     expect(res.body.error.message).toContain('Missing the Authorization header');
   });
 
-  it('lists the authenticated agent models using the OpenAI-compatible shape', async () => {
-    const res = await bearer(api().get('/v1/models')).expect(200);
+  it('accepts the agent key in the x-api-key header', async () => {
+    const res = await api().get('/v1/models').set('x-api-key', TEST_OTLP_KEY).expect(200);
 
-    expect(res.body).toEqual({
-      object: 'list',
-      data: [
-        { id: 'auto', object: 'model', created: 0, owned_by: 'manifest' },
-        { id: 'openai/gpt-4o-mini', object: 'model', created: 0, owned_by: 'openai' },
-      ],
-    });
+    expect(res.body.object).toBe('list');
+  });
+
+  it('lists the authenticated agent models using the OpenAI-compatible shape', async () => {
+    // The models.dev catalogue loads from the network in the background, so pin
+    // its answer: the seeded model has no stated window of its own, and a value
+    // no default uses proves both entries read models.dev, auto as the floor.
+    const lookup = jest
+      .spyOn(app.get(ModelsDevSyncService), 'lookupModelCapabilities')
+      .mockImplementation((provider, model) =>
+        provider === 'openai' && model === 'gpt-4o-mini'
+          ? ({ contextWindow: 111000 } as ModelsDevModelEntry)
+          : null,
+      );
+    try {
+      const res = await bearer(api().get('/v1/models')).expect(200);
+
+      expect(res.body).toEqual({
+        object: 'list',
+        data: [
+          { id: 'auto', object: 'model', created: 0, owned_by: 'manifest', context_length: 111000 },
+          {
+            id: 'openai/gpt-4o-mini',
+            object: 'model',
+            created: 0,
+            owned_by: 'openai',
+            context_length: 111000,
+          },
+        ],
+      });
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+});
+
+describe('Proxy E2E — /v1/messages', () => {
+  it('rejects a request without a key with HTTP 401', async () => {
+    const res = await api().post('/v1/messages').send({}).expect(401);
+
+    expect(res.body.error.message).toContain('x-api-key');
+  });
+
+  it('authenticates the x-api-key header and never records its value', async () => {
+    const marker = `x-api-key-${Date.now()}`;
+    const res = await api()
+      .post('/v1/messages')
+      .set('x-api-key', TEST_OTLP_KEY)
+      .set('x-test-marker', marker)
+      .send({})
+      .expect(400);
+
+    expect(res.body.error.message).toContain('messages');
+    // simple-json column: stored as text, so match the marker as a substring.
+    const rows: { request_headers: string }[] = await ds.query(
+      `SELECT request_headers FROM requests WHERE request_headers LIKE $1`,
+      [`%${marker}%`],
+    );
+    expect(rows).toHaveLength(1);
+    expect(JSON.parse(rows[0].request_headers)).not.toHaveProperty('x-api-key');
+    expect(rows[0].request_headers).not.toContain(TEST_OTLP_KEY);
   });
 });
 

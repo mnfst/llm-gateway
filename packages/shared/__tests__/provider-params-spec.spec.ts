@@ -136,6 +136,27 @@ describe('provider-params-spec', () => {
       expect(getProviderParamSpecs(catalog, 'openai', 'api_key', undefined)).toEqual([]);
     });
 
+    it('matches an entry by its wire id when no slug matches', () => {
+      const wired = [
+        ...catalog,
+        {
+          provider: 'moonshot',
+          authType: 'subscription' as const,
+          model: 'kimi-k3.1-pro',
+          wireId: 'k3.1-pro',
+          capabilities: ['text' as const],
+          params: catalog[0].params,
+        },
+      ];
+      expect(getProviderParamSpecs(wired, 'moonshot', 'subscription', 'k3.1-pro')).toHaveLength(
+        catalog[0].params.length,
+      );
+      expect(getProviderModelCapabilities(wired, 'moonshot', 'subscription', 'k3.1-pro')).toEqual([
+        'text',
+      ]);
+      expect(getProviderParamSpecs(wired, 'moonshot', 'api_key', 'k3.1-pro')).toEqual([]);
+    });
+
     it('is provider-case-insensitive and keeps nested model ids literal', () => {
       expect(
         getProviderParamSpecs(catalog, 'Anthropic', 'api_key', 'claude-sonnet-4-6'),

@@ -9,6 +9,8 @@ describe('MessagesController', () => {
   let controller: MessagesController;
   let mockGetMessages: jest.Mock;
   let mockGetMessageFilterOptions: jest.Mock;
+  let mockGetTagFilterOptions: jest.Mock;
+  let mockGetTierFilterOptions: jest.Mock;
   let mockGetDetails: jest.Mock;
   let mockSetFeedback: jest.Mock;
   let mockClearFeedback: jest.Mock;
@@ -23,6 +25,10 @@ describe('MessagesController', () => {
       providers: [],
     });
     mockGetMessageFilterOptions = jest.fn().mockResolvedValue({ providers: [] });
+    mockGetTierFilterOptions = jest.fn().mockResolvedValue(['default', 'simple']);
+    mockGetTagFilterOptions = jest
+      .fn()
+      .mockResolvedValue([{ name: 'project', values: ['website'] }]);
 
     mockGetDetails = jest.fn().mockResolvedValue({
       message: { id: 'msg-1', status: 'ok' },
@@ -41,6 +47,8 @@ describe('MessagesController', () => {
           useValue: {
             getMessages: mockGetMessages,
             getMessageFilterOptions: mockGetMessageFilterOptions,
+            getTagFilterOptions: mockGetTagFilterOptions,
+            getTierFilterOptions: mockGetTierFilterOptions,
           },
         },
         {
@@ -156,7 +164,7 @@ describe('MessagesController', () => {
   });
 
   it('delegates message filter options lookup', async () => {
-    await controller.getMessageFilterOptions(
+    const result = await controller.getMessageFilterOptions(
       { range: '30d', agent_name: 'bot-1' } as never,
       ctx as never,
     );
@@ -166,6 +174,25 @@ describe('MessagesController', () => {
       tenantId: 'tenant-1',
       agent_name: 'bot-1',
     });
+    expect(result).toEqual({
+      providers: [],
+      tags: [{ name: 'project', values: ['website'] }],
+      tiers: ['default', 'simple'],
+    });
+    expect(mockGetTierFilterOptions).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: 'tenant-1', range: '30d', agent_name: 'bot-1' }),
+    );
+  });
+
+  it('passes the tag filters to the requests and to the filter options', async () => {
+    const tagFilters = { project: 'website', team: 'growth' };
+    await controller.getMessages({ tag_filters: tagFilters } as never, ctx as never);
+    expect(mockGetMessages.mock.calls[0][0].tagFilters).toEqual(tagFilters);
+
+    await controller.getMessageFilterOptions({ tag_filters: tagFilters } as never, ctx as never);
+    expect(mockGetTagFilterOptions).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: 'tenant-1', tagFilters }),
+    );
   });
 
   it('caps limit at 200', async () => {

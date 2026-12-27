@@ -55,7 +55,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * added or reactivated active connection — not any fingerprint change, which
  * removal or deactivation would also produce.
  */
-function activeSubscriptionConnectionIds(payload: unknown, providerId: string): Set<string> {
+export function activeSubscriptionConnectionIds(payload: unknown, providerId: string): Set<string> {
   const providers = (payload as { providers?: unknown })?.providers;
   const ids = new Set<string>();
   if (!Array.isArray(providers)) return ids;

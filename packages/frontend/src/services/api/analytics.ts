@@ -1,4 +1,6 @@
+import type { TagFilters } from 'manifest-shared';
 import { fetchJson } from './core.js';
+import { tagFilterParams } from '../tag-filters.js';
 
 export type PivotedTimeseries = Promise<{
   agents: string[];
@@ -118,7 +120,7 @@ export function getConnectionAttemptBreakdown(
   }) as Promise<ConnectionAttemptBreakdown>;
 }
 
-/** Attempts per harness over time for ONE connection (By harness view). */
+/** Attempts per key over time for ONE connection (By key view). */
 export function getConnectionAttemptsByAgentTimeseries(
   authType: string,
   provider: string,
@@ -171,20 +173,56 @@ export function getConnectionDetail(connectionId: string) {
   return fetchJson('/provider-analytics/connection-detail', { connection_id: connectionId });
 }
 
-export function getGlobalPerAgentTimeseries(range = '24h'): PivotedTimeseries {
-  return fetchJson('/overview/per-agent-timeseries', { range }) as PivotedTimeseries;
+export function getGlobalPerAgentTimeseries(
+  range = '24h',
+  tagFilters?: TagFilters,
+  groupBy?: string,
+): PivotedTimeseries {
+  return fetchJson('/overview/per-agent-timeseries', {
+    range,
+    ...(groupBy ? { group_by: groupBy } : {}),
+    ...tagFilterParams(tagFilters),
+  }) as PivotedTimeseries;
 }
 
-export function getGlobalPerAgentMessageTimeseries(range = '24h'): PivotedTimeseries {
-  return fetchJson('/overview/per-agent-message-timeseries', { range }) as PivotedTimeseries;
+export function getGlobalPerAgentMessageTimeseries(
+  range = '24h',
+  tagFilters?: TagFilters,
+  groupBy?: string,
+): PivotedTimeseries {
+  return fetchJson('/overview/per-agent-message-timeseries', {
+    range,
+    ...(groupBy ? { group_by: groupBy } : {}),
+    ...tagFilterParams(tagFilters),
+  }) as PivotedTimeseries;
 }
 
-export function getGlobalPerAgentCostTimeseries(range = '24h'): PivotedTimeseries {
-  return fetchJson('/overview/per-agent-cost-timeseries', { range }) as PivotedTimeseries;
+export function getGlobalPerAgentCostTimeseries(
+  range = '24h',
+  tagFilters?: TagFilters,
+  groupBy?: string,
+): PivotedTimeseries {
+  return fetchJson('/overview/per-agent-cost-timeseries', {
+    range,
+    ...(groupBy ? { group_by: groupBy } : {}),
+    ...tagFilterParams(tagFilters),
+  }) as PivotedTimeseries;
 }
 
-export function getOverviewAgentUsage(range = '24h'): UsageTimeseries {
-  return fetchJson('/overview/agents/usage', { range }) as UsageTimeseries;
+/**
+ * Usage per key, or per value of one tag name with `groupBy` "tag.<name>"
+ * ("__none__": no value; "__other__": the values past the 20 largest, summed).
+ */
+export function getOverviewAgentUsage(
+  range = '24h',
+  tagFilters?: TagFilters,
+  groupBy?: string,
+): UsageTimeseries {
+  return fetchJson('/overview/agents/usage', {
+    range,
+    ...(groupBy ? { group_by: groupBy } : {}),
+    ...tagFilterParams(tagFilters),
+  }) as UsageTimeseries;
 }
 
 export function getGlobalPerProviderTimeseries(range = '24h'): PivotedTimeseries {
@@ -199,8 +237,11 @@ export function getGlobalPerProviderCostTimeseries(range = '24h'): PivotedTimese
   return fetchJson('/overview/per-provider-cost-timeseries', { range }) as PivotedTimeseries;
 }
 
-export function getOverviewProviderUsage(range = '24h'): UsageTimeseries {
-  return fetchJson('/overview/providers/usage', { range }) as UsageTimeseries;
+export function getOverviewProviderUsage(range = '24h', tagFilters?: TagFilters): UsageTimeseries {
+  return fetchJson('/overview/providers/usage', {
+    range,
+    ...tagFilterParams(tagFilters),
+  }) as UsageTimeseries;
 }
 
 export function getGlobalPerModelTimeseries(range = '24h'): PivotedTimeseries {
@@ -215,49 +256,69 @@ export function getGlobalPerModelCostTimeseries(range = '24h'): PivotedTimeserie
   return fetchJson('/overview/per-model-cost-timeseries', { range }) as PivotedTimeseries;
 }
 
-export function getPerProviderTimeseries(agentName: string, range = '24h'): PivotedTimeseries {
+export function getPerProviderTimeseries(
+  agentName: string,
+  range = '24h',
+  tagFilters?: TagFilters,
+): PivotedTimeseries {
   return fetchJson('/overview/per-provider-timeseries', {
     agent_name: agentName,
     range,
+    ...tagFilterParams(tagFilters),
   }) as PivotedTimeseries;
 }
 
 export function getPerProviderMessageTimeseries(
   agentName: string,
   range = '24h',
+  tagFilters?: TagFilters,
 ): PivotedTimeseries {
   return fetchJson('/overview/per-provider-message-timeseries', {
     agent_name: agentName,
     range,
+    ...tagFilterParams(tagFilters),
   }) as PivotedTimeseries;
 }
 
-export function getPerProviderCostTimeseries(agentName: string, range = '24h'): PivotedTimeseries {
+export function getPerProviderCostTimeseries(
+  agentName: string,
+  range = '24h',
+  tagFilters?: TagFilters,
+): PivotedTimeseries {
   return fetchJson('/overview/per-provider-cost-timeseries', {
     agent_name: agentName,
     range,
+    ...tagFilterParams(tagFilters),
   }) as PivotedTimeseries;
 }
 
-export function getOverview(range = '24h', agentName?: string, fast = false) {
+export function getOverview(
+  range = '24h',
+  agentName?: string,
+  fast = false,
+  tagFilters?: TagFilters,
+) {
   return fetchJson('/overview', {
     range,
     ...(agentName ? { agent_name: agentName } : {}),
     ...(fast ? { fast: 'true' } : {}),
+    ...tagFilterParams(tagFilters),
   });
 }
 
-export function getModelUsage(range = '24h', agentName?: string) {
+export function getModelUsage(range = '24h', agentName?: string, tagFilters?: TagFilters) {
   return fetchJson('/overview/model-usage', {
     range,
     ...(agentName ? { agent_name: agentName } : {}),
+    ...tagFilterParams(tagFilters),
   });
 }
 
-export function getOverviewDetails(range = '24h', agentName?: string) {
+export function getOverviewDetails(range = '24h', agentName?: string, tagFilters?: TagFilters) {
   return fetchJson('/overview/details', {
     range,
     ...(agentName ? { agent_name: agentName } : {}),
+    ...tagFilterParams(tagFilters),
   });
 }
 
@@ -344,10 +405,15 @@ export function getWorkspaceAutofixStatus(): Promise<AutofixStatus> {
   return fetchJson('/autofix/status') as Promise<AutofixStatus>;
 }
 
-export function getAutofixStats(range = '7d', agentName?: string): Promise<AutofixStats> {
+export function getAutofixStats(
+  range = '7d',
+  agentName?: string,
+  tagFilters?: TagFilters,
+): Promise<AutofixStats> {
   return fetchJson('/overview/autofix-stats', {
     range,
     ...(agentName ? { agent_name: agentName } : {}),
+    ...tagFilterParams(tagFilters),
   }) as Promise<AutofixStats>;
 }
 
@@ -356,12 +422,14 @@ export function getAutofixTimeseries(
   by = 'disposition',
   agentName?: string,
   failedOnly?: boolean,
+  tagFilters?: TagFilters,
 ): Promise<AutofixTimeseries> {
   return fetchJson('/overview/autofix-timeseries', {
     range,
     by,
     ...(agentName ? { agent_name: agentName } : {}),
     ...(failedOnly ? { failed_only: 'true' } : {}),
+    ...tagFilterParams(tagFilters),
   }) as Promise<AutofixTimeseries>;
 }
 
@@ -421,21 +489,22 @@ export const CONNECTION_SUCCESS_RATE_TOOLTIP_30D =
 export const CONNECTION_SUCCESS_RATE_TOOLTIP =
   'Successful attempts over all attempts for this connection, on the filtered period.';
 export const CONNECTION_HARNESS_SUCCESS_RATE_TOOLTIP =
-  'Successful attempts over all attempts for this harness on this connection.';
-export const HARNESS_SUCCESS_RATE_TOOLTIP =
-  'Successful requests over all requests for this harness.';
+  'Successful attempts over all attempts for this key on this connection.';
+export const HARNESS_SUCCESS_RATE_TOOLTIP = 'Successful requests over all requests for this key.';
 export const HARNESS_TOTAL_REQUESTS_TOOLTIP =
-  'Logical requests from this harness, one per call, whatever the number of attempts.';
+  'Logical requests from this key, one per call, whatever the number of attempts.';
 export const REQUEST_SUCCESS_RATE_TOOLTIP =
   'Successful requests over all requests. Recovered requests count as successful.';
 
 export function getPerProviderReliability(
   range = '7d',
   agentName?: string,
+  tagFilters?: TagFilters,
 ): Promise<ProviderReliabilityRow[]> {
   return fetchJson('/overview/autofix-per-provider', {
     range,
     ...(agentName ? { agent_name: agentName } : {}),
+    ...tagFilterParams(tagFilters),
   }) as Promise<ProviderReliabilityRow[]>;
 }
 
@@ -450,8 +519,14 @@ export interface AgentReliabilityRow {
   succeeded: number;
 }
 
-export function getPerAgentReliability(range = '7d'): Promise<AgentReliabilityRow[]> {
-  return fetchJson('/overview/autofix-per-agent', { range }) as Promise<AgentReliabilityRow[]>;
+export function getPerAgentReliability(
+  range = '7d',
+  tagFilters?: TagFilters,
+): Promise<AgentReliabilityRow[]> {
+  return fetchJson('/overview/autofix-per-agent', {
+    range,
+    ...tagFilterParams(tagFilters),
+  }) as Promise<AgentReliabilityRow[]>;
 }
 
 /** Attempt-world reliability for a model: a model is not healed, it acts. */
@@ -465,10 +540,12 @@ export interface ModelReliabilityRow {
 export function getPerModelReliability(
   range = '7d',
   agentName?: string,
+  tagFilters?: TagFilters,
 ): Promise<ModelReliabilityRow[]> {
   return fetchJson('/overview/autofix-per-model', {
     range,
     ...(agentName ? { agent_name: agentName } : {}),
+    ...tagFilterParams(tagFilters),
   }) as Promise<ModelReliabilityRow[]>;
 }
 

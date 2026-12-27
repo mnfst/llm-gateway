@@ -8,10 +8,10 @@ vi.mock('@solidjs/router', () => ({
 }));
 
 const mockCreateAgent = vi.fn();
-const mockGetGlobalProviders = vi.fn();
+const mockGetAgents = vi.fn();
 vi.mock('../../src/services/api.js', () => ({
   createAgent: (...args: unknown[]) => mockCreateAgent(...args),
-  getGlobalProviders: (...args: unknown[]) => mockGetGlobalProviders(...args),
+  getAgents: (...args: unknown[]) => mockGetAgents(...args),
 }));
 
 vi.mock('../../src/services/toast-store.js', () => ({
@@ -19,10 +19,8 @@ vi.mock('../../src/services/toast-store.js', () => ({
 }));
 
 const mockMarkAgentCreated = vi.fn();
-const mockMarkSetupPending = vi.fn();
 vi.mock('../../src/services/recent-agents.js', () => ({
   markAgentCreated: (...args: unknown[]) => mockMarkAgentCreated(...args),
-  markSetupPending: (...args: unknown[]) => mockMarkSetupPending(...args),
 }));
 
 const mockRefreshAgents = vi.fn();
@@ -50,11 +48,52 @@ vi.mock('../../src/components/AgentTypeSelect.jsx', () => ({
       <button data-testid="pick-platform" onClick={() => props.onPlatformChange('langchain')}>
         P
       </button>
+      <button data-testid="pick-claude-code" onClick={() => props.onPlatformChange('claude-code')}>
+        C
+      </button>
+      <button id={props.id} data-testid="picker-trigger" onClick={() => props.onOpenChange(true)}>
+        Platform menu
+      </button>
+      <button data-testid="picker-close" onClick={() => props.onOpenChange(false)}>
+        close menu
+      </button>
+      <input
+        data-testid="picker-escape-owner"
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') e.preventDefault();
+        }}
+      />
     </div>
   ),
 }));
 
-vi.mock('manifest-shared', () => ({
+// The Tags field has its own tests (TagEditor.test.tsx). The stub starts
+// valid and empty, like a new key, and lets a test report tags or an error.
+vi.mock('../../src/components/TagEditor.jsx', () => ({
+  default: (props: {
+    onChange: (s: { tags: Record<string, string>; valid: boolean }) => void;
+    disabled?: boolean;
+  }) => {
+    props.onChange({ tags: {}, valid: true });
+    return (
+      <div data-testid="tag-editor" data-disabled={String(!!props.disabled)}>
+        <button
+          data-testid="tags-valid"
+          onClick={() =>
+            props.onChange({ tags: { project: 'weflayr', client: 'Acme Corp' }, valid: true })
+          }
+        />
+        <button
+          data-testid="tags-invalid"
+          onClick={() => props.onChange({ tags: {}, valid: false })}
+        />
+      </div>
+    );
+  },
+}));
+
+vi.mock('manifest-shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('manifest-shared')>()),
   PLATFORMS_BY_CATEGORY: {
     personal: ['openclaw', 'hermes', 'other'],
     app: ['openai-sdk', 'vercel-ai-sdk', 'langchain', 'other'],
@@ -63,6 +102,7 @@ vi.mock('manifest-shared', () => ({
 }));
 
 import AddAgentModal from '../../src/components/AddAgentModal';
+import { toast } from '../../src/services/toast-store.js';
 
 const renderOpen = () => {
   const onClose = vi.fn();
@@ -76,8 +116,8 @@ describe('AddAgentModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockIsSelfHosted = false;
+    mockGetAgents.mockResolvedValue({ agents: [] });
     mockCreateAgent.mockResolvedValue({ agent: { name: 'new-agent' }, apiKey: 'key-1' });
-    mockGetGlobalProviders.mockResolvedValue({ providers: [{ provider: 'openai' }] });
   });
 
   it('renders nothing when closed', () => {
@@ -87,8 +127,8 @@ describe('AddAgentModal', () => {
 
   it('renders the dialog title and description when open', () => {
     const { container } = renderOpen();
-    expect(container.textContent).toContain('Connect Harness');
-    expect(container.textContent).toContain('Name your harness to start tracking');
+    expect(container.textContent).toContain('New key');
+    expect(container.textContent).toContain('Name your key to start tracking');
   });
 
   it('creates directly with the legal line as the consent act (no dialog)', async () => {
@@ -133,33 +173,6 @@ describe('AddAgentModal', () => {
       await vi.waitFor(() => expect(mockCreateAgent).toHaveBeenCalled());
       expect(mockCreateAgent).toHaveBeenCalledTimes(1);
     });
-
-    it('does not navigate to the created harness if the modal is reopened mid-provider-lookup', async () => {
-      // Models the real parent: <AddAgentModal open={signal()} onClose={...}>,
-      // where closing does not unmount. The success path closes the modal and
-      // *then* awaits getGlobalProviders, so a user who reopens to add a second
-      // harness used to get redirected to the first one when that lookup landed.
-      let resolveProviders!: (v: { providers: unknown[] }) => void;
-      mockGetGlobalProviders.mockReturnValue(
-        new Promise<{ providers: unknown[] }>((r) => (resolveProviders = r)),
-      );
-      const [open, setOpen] = createSignal(true);
-      const { container } = render(() => (
-        <AddAgentModal open={open()} onClose={() => setOpen(false)} />
-      ));
-      const input = container.querySelector('.modal-card__input') as HTMLInputElement;
-      fireEvent.input(input, { target: { value: 'first-harness' } });
-      fireEvent.click(screen.getByText('Create'));
-
-      await vi.waitFor(() => expect(open()).toBe(false));
-      setOpen(true); // user reopens to add another harness
-      resolveProviders({ providers: [] });
-      await Promise.resolve();
-      await Promise.resolve();
-
-      expect(mockNavigate).not.toHaveBeenCalled();
-    });
-
   });
 
   it('keeps Create disabled until a non-blank name is entered', () => {
@@ -178,65 +191,26 @@ describe('AddAgentModal', () => {
     expect(mockCreateAgent).not.toHaveBeenCalled();
   });
 
-  it('navigates with newApiKey only when the tenant already has providers', async () => {
-    mockGetGlobalProviders.mockResolvedValue({ providers: [{ provider: 'openai' }] });
+  it("opens the key's page with its secret, where Connect a platform shows it", async () => {
     const { input, createBtn, onClose } = renderOpen();
     fireEvent.input(input, { target: { value: 'agent-a' } });
     fireEvent.click(createBtn);
     await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/harnesses/new-agent/routing', {
+      expect(mockNavigate).toHaveBeenCalledWith('/keys/new-agent', {
         state: { newApiKey: 'key-1' },
       });
     });
     expect(mockMarkAgentCreated).toHaveBeenCalledWith('new-agent');
-    // Persistent flag set so the setup modal survives a refresh on landing.
-    expect(mockMarkSetupPending).toHaveBeenCalledWith('new-agent');
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('refreshes the harness list as soon as creation succeeds', async () => {
+  it('refreshes the key list as soon as creation succeeds', async () => {
     const { input, createBtn } = renderOpen();
     fireEvent.input(input, { target: { value: 'agent-a' } });
     fireEvent.click(createBtn);
 
     await vi.waitFor(() => {
       expect(mockRefreshAgents).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  it('adds openProviders when the tenant has no providers yet', async () => {
-    mockGetGlobalProviders.mockResolvedValue({ providers: [] });
-    const { input, createBtn } = renderOpen();
-    fireEvent.input(input, { target: { value: 'agent-b' } });
-    fireEvent.click(createBtn);
-    await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/harnesses/new-agent/routing', {
-        state: { newApiKey: 'key-1', openProviders: true },
-      });
-    });
-  });
-
-  it('treats a missing providers array as no providers', async () => {
-    mockGetGlobalProviders.mockResolvedValue({});
-    const { input, createBtn } = renderOpen();
-    fireEvent.input(input, { target: { value: 'agent-c' } });
-    fireEvent.click(createBtn);
-    await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/harnesses/new-agent/routing', {
-        state: { newApiKey: 'key-1', openProviders: true },
-      });
-    });
-  });
-
-  it('falls back to openProviders when the providers lookup throws', async () => {
-    mockGetGlobalProviders.mockRejectedValue(new Error('network'));
-    const { input, createBtn } = renderOpen();
-    fireEvent.input(input, { target: { value: 'agent-d' } });
-    fireEvent.click(createBtn);
-    await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/harnesses/new-agent/routing', {
-        state: { newApiKey: 'key-1', openProviders: true },
-      });
     });
   });
 
@@ -247,9 +221,8 @@ describe('AddAgentModal', () => {
     fireEvent.click(createBtn);
     await vi.waitFor(() => {
       expect(mockMarkAgentCreated).toHaveBeenCalledWith('Typed Name');
-      expect(mockMarkSetupPending).toHaveBeenCalledWith('Typed Name');
       expect(mockNavigate).toHaveBeenCalledWith(
-        `/harnesses/${encodeURIComponent('Typed Name')}/routing`,
+        `/keys/${encodeURIComponent('Typed Name')}`,
         expect.anything(),
       );
     });
@@ -287,8 +260,6 @@ describe('AddAgentModal', () => {
     await vi.waitFor(() => {
       expect(mockCreateAgent).toHaveBeenCalledWith({
         name: 'typed',
-        agent_category: 'personal',
-        agent_platform: expect.any(String),
         autofix_enabled: false,
         record_messages: false,
       });
@@ -309,15 +280,6 @@ describe('AddAgentModal', () => {
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain('Logs stay in your own database.'),
     );
-  });
-
-  it('resets the category/platform to defaults when a category changes', () => {
-    const { container } = renderOpen();
-    // Switch to app (platform becomes openai-sdk, first of app list).
-    fireEvent.click(container.querySelector('[data-testid="pick-app"]')!);
-    const picker = container.querySelector('[data-testid="agent-type-picker"]')!;
-    expect(picker.getAttribute('data-category')).toBe('app');
-    expect(picker.getAttribute('data-platform')).toBe('openai-sdk');
   });
 
   it('disables the input and shows a spinner while creating', async () => {
@@ -360,8 +322,6 @@ describe('AddAgentModal', () => {
 
     expect(mockNavigate).not.toHaveBeenCalled();
     expect(mockMarkAgentCreated).not.toHaveBeenCalled();
-    expect(mockMarkSetupPending).not.toHaveBeenCalled();
-    expect(mockGetGlobalProviders).not.toHaveBeenCalled();
   });
 
   it('does not navigate after the create resolves if the modal was dismissed mid-request (Escape)', async () => {
@@ -385,32 +345,6 @@ describe('AddAgentModal', () => {
 
     expect(mockNavigate).not.toHaveBeenCalled();
     expect(mockMarkAgentCreated).not.toHaveBeenCalled();
-    expect(mockMarkSetupPending).not.toHaveBeenCalled();
-  });
-
-  it('does not navigate if dismissed during the providers lookup', async () => {
-    let resolveProviders: (v: unknown) => void;
-    mockGetGlobalProviders.mockReturnValue(
-      new Promise((r) => {
-        resolveProviders = r;
-      }),
-    );
-    const { container, input } = renderOpen();
-    fireEvent.input(input, { target: { value: 'late-dismiss' } });
-    fireEvent.click(screen.getByText('Create'));
-
-    // createAgent resolves first (it ran the success side effects), then the
-    // providers lookup is in flight when the user dismisses the modal.
-    await vi.waitFor(() => expect(mockGetGlobalProviders).toHaveBeenCalled());
-    // Default mock returns agent.name "new-agent" as the slug.
-    expect(mockMarkAgentCreated).toHaveBeenCalledWith('new-agent');
-
-    fireEvent.click(container.querySelector('.modal-overlay')!);
-    resolveProviders!({ providers: [{ provider: 'openai' }] });
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   it('still navigates on a normal (non-dismissed) successful create', async () => {
@@ -422,7 +356,7 @@ describe('AddAgentModal', () => {
     fireEvent.input(input, { target: { value: 'clean' } });
     fireEvent.click(screen.getByText('Create'));
     await vi.waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/harnesses/new-agent/routing', {
+      expect(mockNavigate).toHaveBeenCalledWith('/keys/new-agent', {
         state: { newApiKey: 'key-1' },
       });
     });
@@ -437,7 +371,6 @@ describe('AddAgentModal', () => {
       expect(mockCreateAgent).toHaveBeenCalled();
     });
     expect(mockMarkAgentCreated).not.toHaveBeenCalled();
-    expect(mockMarkSetupPending).not.toHaveBeenCalled();
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
@@ -467,6 +400,29 @@ describe('AddAgentModal', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('names the platform picker with its Platform label', () => {
+    const { container } = renderOpen();
+    const label = container.querySelector('label[for="new-key-platform"]')!;
+    expect(label.textContent?.trim()).toBe('Platform');
+    expect(screen.getByLabelText('Platform')).toBe(screen.getByTestId('picker-trigger'));
+  });
+
+  it('leaves Escape to the platform menu while it is open', () => {
+    const { input, onClose } = renderOpen();
+    fireEvent.click(screen.getByTestId('picker-trigger'));
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('picker-close'));
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the dialog open when the picker already handled the Escape', () => {
+    const { onClose } = renderOpen();
+    fireEvent.keyDown(screen.getByTestId('picker-escape-owner'), { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('closes and resets the form on overlay click', () => {
     const { container, onClose } = renderOpen();
     const overlay = container.querySelector('.modal-overlay')!;
@@ -478,5 +434,187 @@ describe('AddAgentModal', () => {
     const { container, onClose } = renderOpen();
     fireEvent.click(container.querySelector('.modal-card')!);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  describe('layout', () => {
+    it('puts the key name first and the platform second', () => {
+      const { container, input } = renderOpen();
+      const picker = container.querySelector('[data-testid="agent-type-picker"]')!;
+      expect(input.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('keeps tags and switches in a closed Advanced settings section', () => {
+      const { container } = renderOpen();
+      const toggle = screen.getByRole('button', { name: 'Advanced settings' });
+      const panel = container.querySelector('#add-agent-advanced') as HTMLElement;
+      expect(toggle.getAttribute('aria-controls')).toBe('add-agent-advanced');
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(panel.hidden).toBe(true);
+      expect(panel.contains(screen.getByTestId('tag-editor'))).toBe(true);
+      expect(panel.querySelector('.settings-switch')).not.toBeNull();
+
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(panel.hidden).toBe(false);
+      expect(container.querySelector('.add-agent-advanced__caret--open')).not.toBeNull();
+      expect(panel.textContent).toContain(
+        'Optional. Tags let you see the total cost of all keys of one project, client or team.',
+      );
+
+      fireEvent.click(toggle);
+      expect(panel.hidden).toBe(true);
+    });
+
+    it('keeps the consent line on screen while the Autofix switch is folded away', () => {
+      const { container } = renderOpen();
+      const panel = container.querySelector('#add-agent-advanced') as HTMLElement;
+      const legal = container.querySelector('.add-agent-legal')!;
+      expect(panel.hidden).toBe(true);
+      expect(panel.contains(legal)).toBe(false);
+      expect(legal.textContent).toContain('Autofix is on.');
+    });
+
+    it('holds the section open while a tag row is invalid', () => {
+      const { container } = renderOpen();
+      const toggle = screen.getByRole('button', { name: 'Advanced settings' });
+      const panel = container.querySelector('#add-agent-advanced') as HTMLElement;
+      fireEvent.click(screen.getByTestId('tags-invalid'));
+      expect(panel.hidden).toBe(false);
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      // The cause of the disabled Create button cannot be folded away.
+      fireEvent.click(toggle);
+      expect(panel.hidden).toBe(false);
+      fireEvent.click(screen.getByTestId('tags-valid'));
+      expect(panel.hidden).toBe(true);
+    });
+
+    it('closes the section again after a dismissal', () => {
+      const { container } = renderOpen();
+      fireEvent.click(screen.getByRole('button', { name: 'Advanced settings' }));
+      fireEvent.click(container.querySelector('.modal-overlay')!);
+      expect((container.querySelector('#add-agent-advanced') as HTMLElement).hidden).toBe(true);
+    });
+  });
+
+  describe('tags', () => {
+    it('shows a Tags field and sends no tags by default', async () => {
+      const { input, createBtn } = renderOpen();
+      expect(document.body.textContent).toContain('Tags');
+      expect(screen.getByTestId('tag-editor')).toBeTruthy();
+      fireEvent.input(input, { target: { value: 'plain' } });
+      fireEvent.click(createBtn);
+      await vi.waitFor(() => expect(mockCreateAgent).toHaveBeenCalled());
+      expect(mockCreateAgent.mock.calls[0]![0]).not.toHaveProperty('tags');
+    });
+
+    it('sends the tags the editor reports', async () => {
+      const { input, createBtn } = renderOpen();
+      fireEvent.input(input, { target: { value: 'tagged' } });
+      fireEvent.click(screen.getByTestId('tags-valid'));
+      fireEvent.click(createBtn);
+      await vi.waitFor(() => expect(mockCreateAgent).toHaveBeenCalled());
+      expect(mockCreateAgent).toHaveBeenCalledWith(
+        expect.objectContaining({ tags: { project: 'weflayr', client: 'Acme Corp' } }),
+      );
+    });
+
+    it('keeps Create disabled while a tag row is invalid, and Enter does nothing', () => {
+      const { input, createBtn } = renderOpen();
+      fireEvent.input(input, { target: { value: 'tagged' } });
+      fireEvent.click(screen.getByTestId('tags-invalid'));
+      expect((createBtn as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(mockCreateAgent).not.toHaveBeenCalled();
+    });
+
+    it('does not create on an Enter that a combobox already used to pick a suggestion', () => {
+      const { container, input } = renderOpen();
+      fireEvent.input(input, { target: { value: 'tagged' } });
+      const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      event.preventDefault();
+      input.dispatchEvent(event);
+      expect(mockCreateAgent).not.toHaveBeenCalled();
+      expect(container.querySelector('.modal-card')).not.toBeNull();
+    });
+  });
+
+  describe('platform (optional)', () => {
+    it('starts with no platform and creates a key with a name only', async () => {
+      const { container, input, createBtn } = renderOpen();
+      const picker = container.querySelector('[data-testid="agent-type-picker"]')!;
+      expect(picker.getAttribute('data-category')).toBe('');
+      expect(picker.getAttribute('data-platform')).toBe('');
+      // The hint under the label says the field is optional and what it changes.
+      expect(document.body.textContent).toContain('Platform');
+      expect(document.body.textContent).toContain(
+        'Optional. Shows the setup steps for this platform.',
+      );
+      fireEvent.input(input, { target: { value: 'no-platform' } });
+      fireEvent.click(createBtn);
+      await vi.waitFor(() => expect(mockCreateAgent).toHaveBeenCalled());
+      const payload = mockCreateAgent.mock.calls[0]![0];
+      expect(payload).not.toHaveProperty('agent_platform');
+      expect(payload).not.toHaveProperty('agent_category');
+      expect(payload).not.toHaveProperty('tags');
+    });
+
+    it('names an unnamed key after the platform, and follows a second pick', () => {
+      const { container, input } = renderOpen();
+      fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
+      expect(input.value).toBe('LangChain');
+      fireEvent.click(container.querySelector('[data-testid="pick-claude-code"]')!);
+      expect(input.value).toBe('Claude Code');
+    });
+
+    it('suggests a name no key holds yet when a key already has the platform name', async () => {
+      mockGetAgents.mockResolvedValue({
+        agents: [{ agent_name: 'claude-code' }, { agent_name: 'claude-code-2' }],
+      });
+      const { container, input } = renderOpen();
+      await vi.waitFor(() => expect(mockGetAgents).toHaveBeenCalled());
+      await Promise.resolve();
+      fireEvent.click(container.querySelector('[data-testid="pick-claude-code"]')!);
+      expect(input.value).toBe('Claude Code 3');
+      // A second pick still renames the key it named.
+      fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
+      expect(input.value).toBe('LangChain');
+    });
+
+    it('keeps suggesting the plain platform name when the key list cannot be read', async () => {
+      mockGetAgents.mockRejectedValue(new Error('down'));
+      const { container, input } = renderOpen();
+      await vi.waitFor(() => expect(mockGetAgents).toHaveBeenCalled());
+      fireEvent.click(container.querySelector('[data-testid="pick-claude-code"]')!);
+      expect(input.value).toBe('Claude Code');
+    });
+
+    it('keeps a name the user typed when a platform is picked', () => {
+      const { container, input } = renderOpen();
+      fireEvent.input(input, { target: { value: 'my-app' } });
+      fireEvent.click(container.querySelector('[data-testid="pick-platform"]')!);
+      expect(input.value).toBe('my-app');
+      fireEvent.click(container.querySelector('[data-testid="pick-claude-code"]')!);
+      expect(input.value).toBe('my-app');
+    });
+
+    it('sends the platform as its own field, never as a tag, and shows no notice', async () => {
+      mockCreateAgent.mockResolvedValue({ agent: { name: 'coder' }, apiKey: 'k' });
+      const { container, input, createBtn } = renderOpen();
+      fireEvent.click(container.querySelector('[data-testid="pick-claude-code"]')!);
+      expect(screen.queryByTestId('new-key-tool-tag')).toBeNull();
+      fireEvent.click(screen.getByTestId('tags-valid'));
+      fireEvent.input(input, { target: { value: 'coder' } });
+      fireEvent.click(createBtn);
+      await vi.waitFor(() =>
+        expect(mockCreateAgent).toHaveBeenCalledWith(
+          expect.objectContaining({
+            agent_platform: 'claude-code',
+            tags: { project: 'weflayr', client: 'Acme Corp' },
+          }),
+        ),
+      );
+      await vi.waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+      expect(toast.warning).not.toHaveBeenCalled();
+    });
   });
 });

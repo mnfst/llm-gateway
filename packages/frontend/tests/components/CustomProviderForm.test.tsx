@@ -1009,7 +1009,7 @@ describe("CustomProviderForm — edit mode", () => {
     });
   });
 
-  it("edits a workspace provider without looking up harness connections", async () => {
+  it("edits a workspace provider without looking up key connections", async () => {
     render(() => (
       <CustomProviderForm
         agentName=""

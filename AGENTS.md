@@ -2,15 +2,15 @@
 
 This is the agent guide for every coding agent. Claude Code loads it through `.claude/CLAUDE.md`, which imports this file; edit this file, not the stub.
 
-Last updated: 2026-12-15
+Last updated: 2026-12-18
 
 ## What Manifest Is
 
 Manifest is the **Manifest LLM Gateway**, an open-source LLM gateway for **AI agents** and apps. It connects API keys, subscriptions and local models to one OpenAI-compatible endpoint, with routing, fallbacks and Autofix, and works with 700+ models. Routing means **default routing** (one model + up to 5 fallbacks) and **custom header routing**; complexity and specificity (task-type) routing are being retired (see [Routing deprecation](#routing-deprecation-legacy-vs-clean-cohorts)). The dashboard tracks logical requests and their provider attempts, costs, and tokens across any agent that speaks OpenAI-compatible HTTP. The repo is [`mnfst/llm-gateway`](https://github.com/mnfst/llm-gateway) (formerly `mnfst/manifest`).
 
-**"Harness" is the dashboard word for an agent.** The UI now labels agents **Harnesses** (nav item "Harnesses", routes under `/harnesses`, categories `AI agent` / `Automation` / `App AI SDK` / `Coding Assistant` from `CATEGORY_LABELS` in `packages/shared/src/agent-type.ts`). This is a **copy-level rename only**: backend code, database tables (`agents`, `agent_messages`, …), API routes (`/api/v1/agents/*`), and entity/service names all still say _agent_. Legacy `/agents/*` dashboard URLs redirect to `/harnesses/*`. When writing UI copy say "harness"; when writing code or API docs keep "agent".
+**"Key" is the dashboard word for an agent.** The UI labels agents **Keys** (nav item "Keys", routes under `/keys`, categories `AI agent` / `Automation` / `App AI SDK` / `Coding Assistant` from `CATEGORY_LABELS` in `packages/shared/src/agent-type.ts`). This is a **copy-level rename only**: backend code, database tables (`agents`, `agent_messages`, …), API routes (`/api/v1/agents/*`), and entity/service names all still say _agent_. Legacy `/agents/*` and `/harnesses/*` dashboard URLs redirect to `/keys/*` in one hop. "Harness" is the former dashboard name. When writing UI copy say "key"; when writing code or API docs keep "agent".
 
-**Product note:** this repo is **Manifest LLM Gateway**, the open-source LLM gateway of Manifest, available and maintained. The dashboard and the READMEs carry no promotion of any other Manifest product: not the self-healing layer at `dashboard.manifest.build` (on hold), and no API Bot banner or sidebar card (removed). The sidebar's "Custom development" button opens `ServicesContactModal`, which posts to `POST /api/v1/services/contact`; the backend relays it to `https://manifest.build/api/contact` (mnfst/website `api/contact.js`), which stores it as a lead in Peacock, emails it to hello@manifest.build and posts it to the #_contact Slack channel.
+**Product note:** this repo is **Manifest LLM Gateway**, the open-source LLM gateway of Manifest, available and maintained. The dashboard and the READMEs carry no promotion of any other Manifest product: not the self-healing layer at `dashboard.manifest.build` (on hold), and no API Bot banner or sidebar card (removed). The sidebar carries no "Custom development" button either (removed with its contact dialog). The backend route `POST /api/v1/services/contact`, which relays to `https://manifest.build/api/contact`, is still there but no dashboard surface calls it.
 
 **Supported agents**: see `AGENT_PLATFORMS` in `packages/shared/src/agent-type.ts` for the current list (OpenClaw, Hermes, Claude Code, OpenCode, generic OpenAI/Anthropic SDK slots, and others — don't duplicate the list here, it grows independently of this doc). OpenClaw remains the deepest integration, but no new code or copy should frame Manifest as OpenClaw-only. When adding examples, prefer "AI agent" as the noun and pick OpenClaw as the worked example rather than the sole target. Manifest is consumed as a generic OpenAI-compatible HTTP endpoint — there are no first-party OpenClaw plugins in this repo anymore.
 
@@ -20,9 +20,9 @@ Wingman — the gateway tester for sending requests against a Manifest backend w
 
 **Three management surfaces share one REST API.** The dashboard, the `mnfst` CLI (`packages/cli/`), and the remote MCP server (`packages/backend/src/mcp/`) all drive the same `/api/v1/*` services with the same tenant scoping. Add a capability to the service layer once, then expose it on whichever surfaces need it; never fork logic per surface. See [CLI login](#cli-login-mnfst-login) and [Remote MCP server](#remote-mcp-server) below.
 
-## IMPORTANT: Cloud Mode Always
+## IMPORTANT: Self-Hosted First
 
-When starting the app for development or testing (e.g. `/serve`), **always use `MANIFEST_MODE=cloud`** (the default). Every dev session must use a **fresh PostgreSQL database** via Docker — multiple concurrent dev instances sharing one DB cause cross-run data pollution and intermittent test failures:
+Self-hosted is the primary target. When starting the app for development or testing (e.g. `/serve`), **set `MANIFEST_MODE=selfhosted`** in `packages/backend/.env` (the code still defaults to `cloud` outside a container, so set it explicitly). Use `MANIFEST_MODE=cloud` only when working on cloud-only behavior. Every dev session must use a **fresh PostgreSQL database** via Docker — multiple concurrent dev instances sharing one DB cause cross-run data pollution and intermittent test failures:
 
 ```bash
 # 1. Ensure the postgres_db container is running
@@ -36,7 +36,7 @@ docker exec postgres_db psql -U myuser -d postgres -c "CREATE DATABASE $DB_NAME;
 # 3. Update DATABASE_URL in packages/backend/.env to use the new database
 # DATABASE_URL=postgresql://myuser:mypassword@localhost:5432/$DB_NAME
 
-# 4. Ensure SEED_DATA=true in .env so the database is populated on startup
+# 4. Ensure MANIFEST_MODE=selfhosted and SEED_DATA=true in .env so the database is populated on startup
 ```
 
 This guarantees each session starts with a clean, isolated database and avoids all cross-instance conflicts.
@@ -46,13 +46,13 @@ This guarantees each session starts with a clean, isolated database and avoids a
 To test routing from an OpenClaw agent against a local Manifest dev server, point OpenClaw at the dev server's OpenAI-compatible proxy directly — there is no plugin anymore:
 
 ```bash
-# 1. Build and start the backend in cloud mode
+# 1. Build and start the backend in self-hosted mode
 npm run build
-PORT=38238 BIND_ADDRESS=127.0.0.1 \
+MANIFEST_MODE=selfhosted PORT=38238 BIND_ADDRESS=127.0.0.1 \
   node -r dotenv/config packages/backend/dist/main.js
 
 # 2. Configure OpenClaw to use the dev server as a generic OpenAI-compatible provider
-openclaw config set models.providers.manifest '{"baseUrl":"http://localhost:38238/v1","api":"openai-completions","apiKey":"mnfst_YOUR_KEY","models":[{"id":"auto","name":"Manifest Auto"}]}'
+openclaw config set models.providers.manifest '{"baseUrl":"http://localhost:38238/v1","api":"openai-completions","apiKey":"local-dev-key","models":[{"id":"auto","name":"Manifest Auto"}]}'
 openclaw config set agents.defaults.model.primary manifest/auto
 
 # 3. Restart the gateway
@@ -95,11 +95,12 @@ packages/
 │   │   │   ├── ollama-sync.service.ts       # Ollama model sync
 │   │   │   ├── quality-score.util.ts        # Model quality scoring
 │   │   │   └── seed-messages.ts             # Demo request/provider-attempt seed data
-│   │   ├── entities/                        # TypeORM entities (25 entities)
+│   │   ├── entities/                        # TypeORM entities (28 entities)
 │   │   │   ├── tenant.entity.ts             # Multi-tenant root
 │   │   │   ├── agent.entity.ts              # Agent (belongs to tenant)
 │   │   │   ├── agent-api-key.entity.ts      # OTLP ingest keys (mnfst_*)
 │   │   │   ├── cli-auth-code.entity.ts      # Short-lived PKCE codes for `mnfst login`
+│   │   │   ├── tenant-tag.entity.ts         # Tag pairs a tenant uses (tag list, suggestions, tag pages)
 │   │   │   └── ...                          # request, agent-message (provider attempt), tenant-provider, tier-assignment, header-tier, etc.
 │   │   ├── common/
 │   │   │   ├── guards/api-key.guard.ts      # X-API-Key header auth (timing-safe)
@@ -124,6 +125,7 @@ packages/
 │   │   │   ├── resolve/                     # Scoring-based tier + specificity resolution
 │   │   │   ├── custom-provider/             # Custom provider CRUD (+ `alias`, the public model-id prefix in /v1/models)
 │   │   │   ├── header-tiers/               # Header-based tier overrides
+│   │   │   ├── route-test/                  # One real request through a key (MCP `manifest_routing_test` + dashboard test-request)
 │   │   │   ├── oauth/                       # OAuth flows (Gemini, OpenAI, Kiro, MiniMax)
 │   │   │   └── specificity.controller.ts   # Specificity routing CRUD endpoints
 │   │   ├── scoring/                         # Request complexity scoring engine
@@ -132,6 +134,8 @@ packages/
 │   │   │   └── scan-messages.ts            # Message scanner for specificity detection
 │   │   ├── model-prices/                    # Model pricing management + sync
 │   │   ├── notifications/                   # Alert rules, email providers, cron
+│   │   ├── tags/                            # Tags on keys: GET /tags, tag pages, bulk set/unset, tenant_tags upserts
+│   │   ├── list-views/                      # Columns of the Keys list and the Requests log: arrangement + actions (list_views table)
 │   │   ├── playground/                      # Prompt playground (runs, columns, starred/best)
 │   │   ├── github/                          # GitHub stars endpoint
 │   │   ├── sse/                             # Server-Sent Events for real-time updates
@@ -139,7 +143,6 @@ packages/
 │   │   ├── free-models/                     # Free LLM model catalog
 │   │   ├── model-discovery/                 # Per-provider model fetching + fallback
 │   │   ├── billing/                         # Stripe billing status + plan limits
-│   │   ├── error-pages/                     # Custom error-page config (internal + public)
 │   │   ├── discovery/                       # Self-hosted discovery onboarding (forwarded to Peacock)
 │   │   ├── crm-metrics/                     # Cloud-only internal feed: Autofix-healed cohort + waitlist claims + corporate signups (secret-gated)
 │   │   ├── cors-csp-config.ts               # Wingman CORS/CSP origin allowlists
@@ -163,14 +166,15 @@ packages/
 │   │   ├── pages/
 │   │   │   ├── Login.tsx, Register.tsx       # Auth pages
 │   │   │   ├── ResetPassword.tsx            # Password reset flow
-│   │   │   ├── Workspace.tsx                # Harness grid/table at /harnesses + create harness
-│   │   │   ├── GlobalOverview.tsx, AgentOverview.tsx # Cross-harness + per-harness dashboards (split from one Overview.tsx)
-│   │   │   ├── AgentDetail.tsx, AgentProviders.tsx   # Per-harness detail shell (tabs) + provider connections
+│   │   │   ├── Workspace.tsx                # Key grid/table at /keys + create key
+│   │   │   ├── GlobalOverview.tsx, AgentOverview.tsx # Cross-key + per-key dashboards (split from one Overview.tsx)
+│   │   │   ├── AgentDetail.tsx, AgentProviders.tsx   # Per-key detail shell (tabs) + provider connections
 │   │   │   ├── MessageLog.tsx               # Paginated Requests log (legacy filename)
 │   │   │   ├── Account.tsx                  # User profile (session data)
-│   │   │   ├── Settings.tsx, SettingsAutofixSection.tsx, SettingsRecordingSection.tsx # Harness settings + Autofix + request-recording toggles
+│   │   │   ├── Settings.tsx, SettingsAutofixSection.tsx, SettingsRecordingSection.tsx # Key settings + Autofix + request-recording toggles
 │   │   │   ├── Routing.tsx, RoutingPanels.tsx, RoutingActions.tsx, RoutingDefaultTierSection.tsx, RoutingHeaderTiersSection.tsx, RoutingSpecificitySection.tsx, RoutingTierCard.tsx # LLM routing config (split by concern)
-│   │   │   ├── Limits.tsx                   # Alert rule management — mounted at /harnesses/:agentName/guardrails ("Guardrails" tab)
+│   │   │   ├── Limits.tsx                   # Alert rule management — mounted at /keys/:agentName/guardrails ("Limits" tab)
+│   │   │   ├── TagPage.tsx                  # /tags/:tagName/:tagValue — one tag pair: its keys, usage and tag limits
 │   │   │   ├── ModelPrices.tsx              # Model pricing table
 │   │   │   ├── Playground.tsx               # Prompt playground
 │   │   │   ├── ConnectProvider.tsx          # Provider connection flow
@@ -181,7 +185,7 @@ packages/
 │   │   │   ├── Setup.tsx                    # First-run setup wizard
 │   │   │   ├── Upgrade.tsx                  # Billing/plan upgrade page
 │   │   │   ├── Help.tsx                     # Help page
-│   │   │   ├── AgentLimitsRedirect.tsx, AgentMessagesRedirect.tsx # Legacy per-harness URL redirects
+│   │   │   ├── AgentLimitsRedirect.tsx, AgentMessagesRedirect.tsx # Legacy per-key URL redirects
 │   │   │   ├── CliAuth.tsx                  # /cli/auth — approve a `mnfst login` browser request
 │   │   │   ├── Consent.tsx                  # /consent — OAuth consent screen for MCP clients
 │   │   │   └── NotFound.tsx                 # 404 page
@@ -225,7 +229,7 @@ npm start         # node packages/backend/dist/main.js — serves frontend + API
 
 - API routes (`/api/*`, `/otlp/*`) are excluded from static file serving.
 - Dev mode: Vite on `:3000` proxies `/api` and `/otlp` to backend on `:3001`.
-- **Manifest Cloud** runs on Cloud Run (`manifest`, project `manifest-platform-457808`, `us-east4`) behind the shared Google HTTPS load balancer, with Cloud SQL Postgres on a private IP. Every push to `main` deploys through `.github/workflows/deploy.yml` (keyless Workload Identity Federation; `mnfst/*` on `main` only): it builds `docker/Dockerfile.cloud` (the self-hosted `docker/Dockerfile` minus `VITE_MANIFEST_SELFHOSTED`, keep both in step), runs the `manifest-migrate` job, then swaps the service image. Env vars, secrets (Secret Manager) and scaling live on the service; it sets `MANIFEST_MODE=cloud`, `RUN_MIGRATIONS_ON_BOOT=false`, `TRUST_PROXY=2` (load balancer + Cloud Run hops) and `SHUTDOWN_DRAIN_MS=0`.
+- **Manifest Cloud** runs on Cloud Run (`manifest`, project `manifest-platform-457808`, `us-east4`) behind the shared Google HTTPS load balancer, with Cloud SQL Postgres on a private IP. Deploys are manual: run `.github/workflows/deploy.yml` from Actions → Deploy → Run workflow (keyless Workload Identity Federation; `mnfst/*` on `main` only). It builds `docker/Dockerfile.cloud` (the self-hosted `docker/Dockerfile` minus `VITE_MANIFEST_SELFHOSTED`, keep both in step), runs the `manifest-migrate` job, then swaps the service image. Env vars, secrets (Secret Manager) and scaling live on the service; it sets `MANIFEST_MODE=cloud`, `RUN_MIGRATIONS_ON_BOOT=false`, `TRUST_PROXY=2` (load balancer + Cloud Run hops) and `SHUTDOWN_DRAIN_MS=0`.
 
 ## Commands
 
@@ -274,6 +278,7 @@ NODE_ENV=development
 BETTER_AUTH_SECRET=<random-hex-64-chars>
 DATABASE_URL=postgresql://myuser:mypassword@localhost:5432/mydatabase
 API_KEY=dev-api-key-12345
+MANIFEST_MODE=selfhosted
 SEED_DATA=true
 ```
 
@@ -299,6 +304,39 @@ npm test --workspace=packages/shared           # Jest unit tests
 npm test --workspace=packages/cli              # Jest unit tests (mnfst CLI)
 ```
 
+### Testing: run what you touched, CI runs everything
+
+Do **not** run the full suites locally before a PR. Several agents share one small machine, so a full local run slows everyone down. CI runs every suite the PR needs and is the gate; `/commit-push-pr` waits for it. Locally, run the tests related to your change:
+
+```bash
+# Backend unit: specs that import the changed files (follows the import graph)
+cd packages/backend && npx jest --findRelatedTests src/path/changed.ts src/path/other.ts
+# Coverage for the files you changed only (collectCoverageFrom is relative to Jest's rootDir, src/)
+cd packages/backend && npx jest --findRelatedTests src/routing/x.ts --coverage --collectCoverageFrom=routing/x.ts
+# Frontend: tests that import the changed files
+cd packages/frontend && npx vitest related src/path/Changed.tsx --run
+# Backend e2e: only the specs of the area you changed (each file boots the whole backend)
+cd packages/backend && npx jest --config ./test/jest-e2e.json test/tags
+# Type check (e2e Jest transpiles without type-checking): sources + unit + e2e specs
+cd packages/backend && npx tsc -p tsconfig.e2e.json
+# Type check the frontend sources
+cd packages/frontend && npx tsc --noEmit
+```
+
+Both type checks are incremental: the first run in a checkout is a full one, the next ones only re-check what changed. The state lives in each package's `.cache/tsc/`.
+
+Run a full suite locally only when you changed the test infrastructure itself (Jest config, `test/helpers.ts`, a shared fixture) or when CI fails in a way you cannot reproduce with a targeted run.
+
+How the suites are set up, and why:
+
+- **e2e transpiles without type-checking** (`ts-jest` with `tsconfig.spec.json`, `isolatedModules`): each file boots the whole backend, and type-checking that graph in every worker was most of its cost. `tsc -p tsconfig.e2e.json` type-checks `src/` and `test/` once in CI instead. The unit suite type-checks in `ts-jest` only in CI and with `--coverage`: transpile-only emits `typeof X === "function" ? X : Object` decorator metadata, which Codecov counts as ~650 partial lines (project coverage −1.5%). Any other local unit run only transpiles (`packages/backend/jest.config.js`), for about a quarter of the CPU and a third of the memory, so run the type check above as well: a passing local test does not prove the types are right. Local unit runs also use half the cores and keep their cache in `packages/backend/.cache/jest`, so it is on disk and goes away with the worktree.
+- **Frontend tests run in 3 shards.** The required `frontend` check is a gate over the `Frontend tests` shards and `Frontend build` (type check and `vite build`). The gate uploads the coverage of all shards at once: Codecov fails `codecov/project` when it scores one shard alone.
+- **e2e runs in parallel, one database per worker.** `test/global-setup.ts` creates `<db>_e2e_<run>_w<n>` from `DATABASE_URL` (default `mydatabase`, never read from `.env`), each worker points at its own, and `test/global-teardown.ts` drops them. Do not reintroduce `--runInBand`. Never hardcode a database name in a spec: read `process.env.DATABASE_URL`.
+- **CI only runs the suites a PR touches** (`.github/scripts/ci-changes.cjs`): a frontend-only PR skips the backend jobs and the reverse; root manifests, `packages/shared/` and `ci.yml` run everything; a push to `main` runs everything. The required `Backend (PostgreSQL)` check is a gate over the `Backend unit` (3 shards), `Backend e2e` (2 shards) and `Backend build` (type check and `nest build`) jobs, which run in parallel. It merges the unit shards into one coverage report (`.github/scripts/merge-lcov.cjs`) before it uploads it. Codecov flags use `carryforward`, so a skipped suite keeps its last coverage.
+- **Migration replay e2e specs run only when they can break**: the 8 specs listed in `MIGRATION_REPLAY_SPECS` (`ci-changes.cjs`) replay frozen migrations, so a PR runs them when `src/database/`, `src/entities/`, the e2e harness, those specs or any file they import (followed transitively) change. A new spec that only replays migrations belongs in that list; one that imports live services does not.
+- **The jobs in `ci.yml` restore `node_modules` from the Actions cache** and run `npm ci` only when there is no cache for the current lockfile and `package.json` files.
+- **Key features are tested from outside this repo** ([`mnfst/gateway-guard`](https://github.com/mnfst/gateway-guard)): the `Key features` check builds the PR's Docker image and runs black-box tests on it, from sign-up to budgets. They live there so that a PR here cannot remove a feature and its test together. When it is red, its summary page names the broken feature: fix the gateway. If the feature changed on purpose, say so in the PR and let the maintainer change the test there first. Never edit `key-features.yml` or `key-features-lock.yml` in a PR: the `Key features lock` check fails.
+
 ### Database Migrations
 
 TypeORM migrations run automatically on app startup by default (gated by `RUN_MIGRATIONS_ON_BOOT`, default `true`). Schema sync (`synchronize`) is permanently disabled — all schema changes must go through migrations.
@@ -317,7 +355,7 @@ npm run migration:show      # Show migration status ([X] = applied)
 npm run migration:create -- src/database/migrations/Name  # Create empty migration
 ```
 
-New migrations must be imported in `database.module.ts` and added to the `migrations` array.
+New migrations must be imported in `database/data-source-definitions.ts` and added to its `migrations` array.
 
 **Important**: Always use unique timestamps for new migrations. Never reuse a timestamp from an existing migration file.
 
@@ -378,7 +416,7 @@ The CLI refuses HTTP redirects (so the key cannot leak cross-origin) and strips 
 - **Discovery**: `mcp-discovery.ts` (mounted in `main.ts`) serves the OAuth documents at the well-known **root** paths (`/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource[/api/v1/mcp]`) in addition to Better Auth's `/api/auth/.well-known/…`, because clients start from the MCP origin's root.
 - **Consent**: `pages/Consent.tsx` at `/consent` is the OAuth consent screen.
 - **Scopes**: `mcp:read` is required for every token; each `register*Tools()` returns before registering its write tools unless `operator.scopes` has `mcp:write`, so a read-only client never sees them (the server `instructions` string tells it to reconnect with the write scope). Revealing an ingest key also requires `mcp:write` because it is a live secret.
-- **Tools** (`mcp/tools/*.tools.ts`): identity, agents, environment (+ a `doctor` that walks dependencies in order), providers (including custom providers), routing (status, fallbacks, Autofix, recording, custom/header tiers, per-tier model params), models/pricing, and the request ledger. They call the same services as the REST controllers through `McpToolDeps` (`tool-deps.ts`); `tool-result.ts` is the shared result envelope.
+- **Tools** (`mcp/tools/*.tools.ts`): identity, agents (with their tags), tags (`manifest_tag_list`), the columns of the dashboard lists (`manifest_list_view_*`), environment (+ a `doctor` that walks dependencies in order), providers (including custom providers), routing (status, fallbacks, Autofix, recording, custom/header tiers, per-tier model params), models/pricing, and the request ledger. The agent, tag and request tools declare a strict input schema (`z.strictObject`), so an unknown argument is an invalid-params error that names it, never silently dropped; the other tools still drop unknown arguments. They call the same services as the REST controllers through `McpToolDeps` (`tool-deps.ts`); `tool-result.ts` is the shared result envelope.
 - **Testing**: `auth.instance.ts` is ESM-only and cannot load under Jest on Node 22, which is why the scope constants live in the leaf module `auth/mcp-scopes.ts` — import from there in guards, tools, and specs.
 
 ## Multi-Tenancy Model
@@ -399,6 +437,15 @@ User (Better Auth) ──→ Tenant ──→ Agent ──→ AgentApiKey (mnfst
 
 Every resource belongs to a tenant; users only authenticate and (optionally) appear as `created_by_user_id` audit metadata. Guards (SessionGuard/ApiKeyGuard) resolve the tenant once per request and attach a `TenantContext` (`{ tenantId, userId }`), injected in controllers via `@TenantCtx()`. All analytics queries filter by tenant via `addTenantFilter(qb, tenantId)` from `query-helpers.ts`. Never scope, key, cache, or authorize by user id.
 
+### Provider access per key
+
+Provider connections (`tenant_providers`) belong to the tenant; an agent routes only through the ones enabled for it (`agent_enabled_providers`, `GET/PUT/DELETE /api/v1/agents/:agentName/enabled-providers/:id`). Who gets a connection is decided once, when it becomes usable (`ProviderService.grantNewConnection`; issue #3220):
+
+- **Connected for an agent** (`POST /api/v1/routing/:agentName/providers`, OAuth/device sign-ins, `mnfst provider connect --agent`, the MCP connect tool, an agent's own subscription report): that agent plus the reserved Playground agent only. A sibling agent's routes never reach a key added for another app.
+- **Every agent**: `enableForAllAgents: true` on the connect body (MCP `all_agents`), a connect made through the Playground agent, `mnfst provider connect` without `--agent`, and tenant-level writes with no agent (`agentId = null`: custom provider definitions, the managed free provider). `POST /api/v1/providers/connections/:id/enable-all-agents` enables an existing connection on every agent (inactive ones and the Playground too): the workspace Providers page connects through the first key and calls it for what it added (`services/connection-access.ts`), and so does the CLI after a subscription sign-in without `--agent` (`commands/subscription-all-agents.ts`), since OAuth flows cannot carry the choice.
+- **Reconnecting a disconnected row** is granted the same way (a disconnect deletes its access rows). Rotating or relabelling an active row keeps every agent's current access.
+- **A new agent** starts with every usable connection the tenant already has (`enableAllProvidersForAgent`); turn off the ones it must not use on the key's Providers tab.
+
 ## API Endpoints
 
 | Method                    | Route                                                                                           | Auth                                      | Purpose                                                                                                                                                                                                                                           |
@@ -415,7 +462,13 @@ Every resource belongs to a tenant; users only authenticate and (optionally) app
 | DELETE                    | `/api/v1/agents/:agentName`                                                                     | Session/API Key                           | Delete agent                                                                                                                                                                                                                                      |
 | GET                       | `/api/v1/agents/:agentName/key`                                                                 | Session/API Key                           | Get agent API key                                                                                                                                                                                                                                 |
 | POST                      | `/api/v1/agents/:agentName/rotate-key`                                                          | Session/API Key                           | Rotate API key                                                                                                                                                                                                                                    |
-| PATCH                     | `/api/v1/agents/:agentName`                                                                     | Session/API Key                           | Rename agent                                                                                                                                                                                                                                      |
+| POST                      | `/api/v1/agents/ensure-default`                                                                 | Session/API Key                           | Give a new account its `default` key (creates the tenant if needed); `{ agent: null }` when it already has, or had, a key                                                                                                                         |
+| POST                      | `/api/v1/agents/:agentName/test-request`                                                        | Session/API Key                           | Send one real request through the key (same as `manifest_routing_test`); a failure answers `{ ok: false, error }`                                                                                                                                 |
+| PATCH                     | `/api/v1/agents/:agentName`                                                                     | Session/API Key                           | Rename, set category/platform, replace tags (`tags`) or change them (`set_tags` / `unset_tags`)                                                                                                                                                   |
+| GET                       | `/api/v1/tags`                                                                                  | Session/API Key                           | Every tag name of the tenant with its values, key counts and `last_seen_at` (when a key was last given the pair)                                                                                                                                  |
+| GET                       | `/api/v1/tags/:name/:value`                                                                     | Session/API Key                           | One tag pair: the keys that carry it, first/last seen; 404 when no key or request ever used it                                                                                                                                                    |
+| POST                      | `/api/v1/agent-tags/bulk`                                                                       | Session/API Key                           | Set and unset tags on up to 500 keys in one transaction (`unset` at most 20 names)                                                                                                                                                                |
+| GET/PATCH/DELETE          | `/api/v1/list-views/:list`                                                                      | Session/API Key                           | The columns of a dashboard list (`keys` or `requests`): GET answers the columns shown and hidden, PATCH applies one action (`hide`, `show`, `rename`, `move`), DELETE resets. Every tag name is a column unless hidden                                                                                                |
 | GET                       | `/api/v1/messages`                                                                              | Session/API Key                           | Paginated Requests log (legacy route name)                                                                                                                                                                                                        |
 | GET/PATCH/DELETE          | `/api/v1/messages/:id/*`                                                                        | Session/API Key                           | Request details, feedback, miscategorized flag (legacy route name)                                                                                                                                                                                |
 | GET                       | `/api/v1/security`                                                                              | Session/API Key                           | Security score + events                                                                                                                                                                                                                           |
@@ -431,10 +484,10 @@ Every resource belongs to a tenant; users only authenticate and (optionally) app
 | GET/POST                  | `/api/v1/autofix/status` / `.../enable-all`                                                     | Session/API Key                           | Workspace Autofix coverage + API-only fleet enable (no dashboard caller)                                                                                                                                                                          |
 | GET                       | `/api/v1/overview/autofix-*`                                                                    | Session/API Key                           | Autofix analytics (stats, timeseries, per-agent/provider/model)                                                                                                                                                                                   |
 | POST                      | `/api/v1/discovery/complete`                                                                    | Session/API Key                           | Best-effort self-hosted discovery submission forwarded to Peacock, with the telemetry `install_id` when telemetry is on                                                                                                                           |
-| GET/POST/DELETE           | `/api/v1/internal/error-pages*`                                                                 | Public (`x-internal-secret` header)       | Custom error-page config (Peacock CMS push API)                                                                                                                                                                                                   |
 | GET                       | `/api/v1/internal/crm-metrics*`                                                                 | Public (`x-internal-secret` header)       | **Cloud only.** Autofix-healed user cohort, pivot waitlist claims, and corporate signups, for the outreach CRM (`CRM_METRICS_SECRET`)                                                                                                             |
 | GET/PUT/DELETE            | `/api/v1/agents/:agentName/enabled-providers*`                                                  | Session/API Key                           | Per-agent provider enable/disable + impact preview                                                                                                                                                                                                |
 | GET/POST/PATCH/DELETE     | `/api/v1/notifications/*`                                                                       | Session/API Key                           | Notification rules CRUD + email provider config                                                                                                                                                                                                   |
+| GET                       | `/api/v1/notifications/tag-rules`                                                               | Session/API Key                           | Tag limits that can block a key's requests (`?agent_name=` required), read-only on its Limits tab                                                                                                                                                 |
 | GET/POST/PUT/PATCH/DELETE | `/api/v1/routing/:agentName/*`                                                                  | Session/API Key                           | Routing config (tiers, providers, model-params, header-tiers, custom-providers, specificity, autofix, recording, etc.)                                                                                                                            |
 | GET/PATCH                 | `/api/v1/routing/:agentName/tiers/:tier/model-params`                                           | Session/API Key                           | Model params addressed by tier (`default` or a custom tier name) + `?model=` (defaults to the tier primary); backs `mnfst routing params` and the MCP `manifest_routing_params_*` tools. Writes the same rows as the scope-keyed `…/model-params` |
 | POST                      | `/api/v1/routing/ollama/sync`                                                                   | Session/API Key                           | Sync Ollama models                                                                                                                                                                                                                                |
@@ -445,7 +498,6 @@ Every resource belongs to a tenant; users only authenticate and (optionally) app
 | POST                      | `/api/v1/routing/subscription-providers`                                                        | Bearer (mnfst\_\*)                        | Subscription provider config                                                                                                                                                                                                                      |
 | GET                       | `/api/v1/setup/status`                                                                          | Public                                    | First-run setup status                                                                                                                                                                                                                            |
 | POST                      | `/api/v1/setup/admin`                                                                           | Public                                    | Create initial admin user                                                                                                                                                                                                                         |
-| GET                       | `/api/v1/public/error-pages*`                                                                   | Public (opt-in)                           | Published error pages for the marketing site (controlled by `MANIFEST_PUBLIC_STATS`)                                                                                                                                                              |
 | GET                       | `/v1/models`                                                                                    | Bearer (mnfst\_\*)                        | Available model list (proxy)                                                                                                                                                                                                                      |
 | POST                      | `/v1/chat/completions`                                                                          | Bearer (mnfst\_\*)                        | LLM proxy (OpenAI-compatible)                                                                                                                                                                                                                     |
 | POST                      | `/v1/responses`                                                                                 | Bearer (mnfst\_\*)                        | LLM proxy (OpenAI Responses API)                                                                                                                                                                                                                  |
@@ -494,7 +546,7 @@ See `packages/backend/.env.example` for all variables. Key ones:
 - `ANNOUNCE_APP_URL` / `DOCTOR_TUTORIAL_URL` — Inputs to the release-announcement React Email template only; the sending tool lives outside this repo. Not read by the server.
 - `MIGRATION_DATABASE_URL` / `BACKFILL_DATABASE_URL` — Cloud-only direct (non-PgBouncer) database URLs used for migrations and backfills; unset on self-hosted (falls back to `DATABASE_URL`).
 - `PROVIDER_TIMEOUT_MS` — Per-attempt timeout (ms) for upstream provider requests. Default: `180000`
-- `STREAM_WARMUP_MS` — Timeout (ms) to wait for the first chunk of a streaming response before trying a fallback. Default: `15000`
+- `STREAM_WARMUP_MS` — Timeout (ms) to wait for a streaming response to start before trying a fallback. A stream that sends a provider error before any output falls back too, and so does a Chat Completions stream that ends without output and either reports zero prompt tokens, or reports neither prompt tokens nor a finish reason (the rule of `empty-completion-qualifier.ts`; a `content_filter` finish always passes). One that only sent keep-alive comments or empty chunks by then is passed on. Default: `15000`
 - `STREAM_IDLE_TIMEOUT_MS` — Max silence (ms) between upstream streaming events before the attempt is failed with HTTP 504. Default: `180000`
 - `CODEX_SEMANTIC_OUTPUT_TIMEOUT_MS` — Timeout (ms) to wait for deliverable ChatGPT Codex text or tool output. Default: `60000`
 - `BEDROCK_RUNTIME_CHAT_VIA_RESPONSES` — Serve Chat Completions requests with function tools and reasoning for Bedrock GPT cross-Region inference profiles, and GPT-6 Astra requests with function tools whatever the effort, through the Bedrock Runtime Responses API (Runtime Chat Completions rejects them). Only the exact value `false` turns it off; anything else (unset included) leaves it on. Default: on.
@@ -512,8 +564,7 @@ See `packages/backend/.env.example` for all variables. Key ones:
 - `MANIFEST_MODE` — `selfhosted` or `cloud` (default: `cloud`; auto-detected as `selfhosted` inside Docker via `/.dockerenv` or Podman via `/run/.containerenv`). Self-hosted mode allows custom-provider URLs with `http://` / private IPs. `local` is accepted as a legacy alias for `selfhosted`.
 - `MANIFEST_TELEMETRY_DISABLED` — Set `1` to opt out of anonymous telemetry (self-hosted only).
 - `MANIFEST_UPDATE_CHECK_DISABLED` — Set `1` to stop the self-hosted dashboard's daily "new version available" check against GitHub Releases (`GET /api/v1/version`, `version/` module). Separate from the telemetry opt-out: air-gapped installs want no outbound calls at all. Never runs in cloud mode.
-- `MANIFEST_PUBLIC_STATS` — Set `true` to serve the published error pages at `/api/v1/public/error-pages*` without auth (cloud-only marketing use). The name predates the removal of the aggregate usage endpoints; it is kept so existing deployments stay on.
-- `CRM_METRICS_SECRET` — Cloud only. Shared secret for `GET /api/v1/internal/crm-metrics*` (healed-user cohort; the response carries counts only, no provider breakdown — that join cost 1.1s against the route's 1.5s `statement_timeout` at a wide window), sent in the `x-internal-secret` header. Empty by default and anything under 32 chars counts as unset, because this is the only route that exports user email addresses across tenants. Separate from `ERROR_PAGE_PUSH_SECRET` on purpose: different consumer, different credential. Self-hosted installs never register the module and migration `1802200000000` skips its index there, so the feature leaves no trace on their schema or routes.
+- `CRM_METRICS_SECRET` — Cloud only. Shared secret for `GET /api/v1/internal/crm-metrics*` (healed-user cohort; the response carries counts only, no provider breakdown — that join cost 1.1s against the route's 1.5s `statement_timeout` at a wide window), sent in the `x-internal-secret` header. Empty by default and anything under 32 chars counts as unset, because this is the only route that exports user email addresses across tenants. Self-hosted installs never register the module and migration `1802200000000` skips its index there, so the feature leaves no trace on their schema or routes.
 - `TELEMETRY_ENDPOINT` — Where self-hosted installs POST the anonymous usage report. Default: `https://telemetry.manifest.build/v1/report`. See [Telemetry](#anonymous-usage-telemetry-self-hosted).
 - `DISCOVERY_ENDPOINT` — Optional override for the discovery submission endpoint. Default: `https://blue.manifest.build/v1/self-hosted/discovery`.
 - `SENTRY_DSN` / `SENTRY_ENVIRONMENT` / `SENTRY_RELEASE` — Opt-in Sentry error monitoring. Unset `SENTRY_DSN` disables Sentry entirely; `SENTRY_ENVIRONMENT` defaults to `NODE_ENV`. See [Error Monitoring](#error-monitoring-sentry-opt-in).
@@ -536,7 +587,7 @@ Manifest terminology is directional:
 - A **Manifest Request** is one logical request from an agent to Manifest and lives in `requests`.
 - A **Provider Attempt** is one request from Manifest to an AI provider and lives in `agent_messages`.
 - A **Tenant** is a user's data boundary. It is created from `user.id` on first agent creation.
-- An **Agent** is an AI agent owned by a tenant. It has a unique OTLP ingest key. The dashboard labels agents **Harnesses** (UI copy only — code, DB, and API keep "agent").
+- An **Agent** is an AI agent owned by a tenant. It has a unique OTLP ingest key. The dashboard labels agents **Keys** (UI copy only — code, DB, and API keep "agent"). "Harness" is the former dashboard name.
 
 [`docs/glossary.md`](docs/glossary.md) is the canonical contract for statuses, ordering, recovery, database mapping, and counting rules. Do not duplicate those definitions in agent guides.
 
@@ -550,6 +601,37 @@ Any backend endpoint that returns provider-attempt fields rendered by the fronte
 - A `query-helpers.spec.ts` test pins the required alias set — it fails loudly if anyone drops a field from the helper. Don't bypass it by hand-rolling a new SELECT chain.
 
 This rule exists because the Overview and Messages pages previously drifted and the Recent Messages badge read `STANDARD` instead of the specificity category (`CODING` etc.) — the frontend already shares the rendering code, so the divergence was purely backend projection drift.
+
+## Tags on keys
+
+A key carries free `name: value` tags (`agents.tags`, jsonb), set only by whoever manages the key (dashboard, `mnfst agent create/update --tag`, MCP `manifest_agent_*`, `POST /api/v1/agent-tags/bulk`). Every Manifest Request and Provider Attempt copies its key's tags at ingress (`requests.tags`, `agent_messages.tags`); changing a key's tags never rewrites past requests. Rules live in `packages/shared/src/tags.ts`.
+
+- **Change tags with the delta form.** `PATCH /api/v1/agents/:agentName` takes `tags` (replaces the whole map) or `set_tags` / `unset_tags` (add or change pairs, remove names; set first, then unset), not both. The delta is applied on the key row locked `FOR UPDATE`, so two writers that each add a tag both keep theirs; a read-then-replace loses one. The CLI and the MCP `manifest_agent_update` tool send the delta form; the answer carries `tags` and `tags_changed`.
+- **`tenant_tags` remembers a pair while something uses it**: a live, non-Playground key carries it, a request carried it (its history stays reachable), or a tag limit targets it. When a write drops a pair (key update, bulk, key delete, tag limit delete), `TenantTagsService.forgetUnusedAfterWrite()` forgets it once the write has committed if none of the three holds, so a typo fixed seconds later leaves no trace in the tag list, the filters or the suggestions. Creating a tag limit remembers its pair, so its tag page (where the limit is edited) answers even before any key carries it.
+- **One spelling per value.** Values are normalized (`normalizeTagValue`: Unicode NFC, every space character folded to a plain space, trimmed) wherever they are stored or compared, and a value with an invisible character (Unicode `Cf` except the zero-width non-joiner U+200C, which Persian and Indic spelling need; the Hangul fillers; U+2028, U+2029) or a value of `.` or `..` is refused.
+
+- **There is no request header and no restriction list, on purpose.** A request cannot add or change tags: the API key alone decides which tags, and so which tag budgets (limits with `target_type = 'tag'`), its traffic counts against. Do not reintroduce an `x-manifest-*` tag header or per-key "allowed values".
+- **The key's platform is not a tag.** `agents.agent_platform` ("Platform" in the UI) is its own field. Analytics filter it with `platform=<id>` (repeatable) and group with `group_by=platform`, through the same plumbing as tags: the query parser moves `platform` into `tag_filters` under `PLATFORM_FILTER_KEY` (`@platform`, a key no tag name can take), and `query-helpers.ts` turns it into an `agent_id IN (…)` predicate. Both read the key's *current* platform.
+- **Limits**: `MAX_TAGS_PER_KEY` (100) is a technical ceiling, not a product limit. A filter holds at most `MAX_TAG_FILTERS` (20) names and `MAX_TAG_FILTER_VALUES` (20) values per name; values of one name combine with OR, names with AND (`tag.project=a&tag.project=b&tag.team=x`).
+
+## Columns of the Keys list and the Requests log
+
+The Keys list (table view) and the global Requests log show **one column per tag name** (`tag:<name>`), plus one for the key's platform (`platform`) when a key has one. A tag name gets its column by itself, also in a list the account already arranged; a column goes only when the account hides it. The account can also move a column and rename a heading. **In the dashboard, a list is arranged from its headings, as in Twenty**: a click on a heading opens a menu (Move left, Move right, Hide), and the last heading is a "+" that lists the hidden columns, with a search box, and brings the picked one back as the last column. There is no Columns button, no rename and no reset in the dashboard: an agent (MCP) or the CLI does those, and everything else too.
+
+- **No cap on the number of columns.** A wide table scrolls sideways. Do not add a threshold ("at least N keys", "the N most used names") that decides which tag names deserve a column.
+- **The rules live once, in `packages/shared/src/list-views.ts`**: the built-in columns of each list (`LIST_VIEW_DEFINITIONS`: order, headings, `locked`, `tagsAfter`), `resolveListView()` (what the list shows and hides), `resolveColumnRef()` and `applyListViewAction()`. The backend, the dashboard, the CLI and the MCP tools all use them; never redo them per surface.
+- **What is saved is an arrangement, not a list of visible columns**: one row per tenant and list in `list_views`, with `columns` (the order and the renamed headings, `{ id, label? }`) and `hidden` (the ids the account hid). The view is worked out from it and the tag names in use, which is how a new tag name shows up in an arranged list. No row means nobody arranged the list. A column that is in neither is new: a tag or platform column goes after the last tag or platform column, a built-in one after the built-in column before it. A tag or platform column the account arranged stays in `columns` while no key carries the tag: it is not shown, and it comes back at its place and under its heading when the tag does.
+- **There is no column for all the tags at once.** Every tag has its own column, so a Tags column would repeat them; a tag whose column is hidden is not shown in the list. `key` and `status` are locked and cannot be hidden.
+- **Tag names in use**: the Keys list takes the names its live, non-Playground keys carry; the Requests log adds the names `tenant_tags` remembers, since past requests still carry them.
+- **API** (`list-views/`): `GET /api/v1/list-views/:list` answers `{ list, customized, columns, hidden, saved }` (`columns` and `hidden` resolved, each `{ id, label }`; `saved` is the raw arrangement or null). `PATCH` takes one action: `{ action: hide | show | rename | move, column, label?, before?, after?, position?: first | last }`. `column`, `before` and `after` accept a column id, a tag name or a heading, the renamed one included (`matchColumnRef`); an unknown one is a 400 whose message lists the columns, and one several columns answer to is a 400 that names them. `DELETE` resets. A change and a reset run in a transaction under an advisory lock per tenant and list, so two writers never lose each other's change. There is no "replace the whole view" route on purpose: a client would write a view worked out from stale tags.
+- **CLI**: `mnfst view show|hide|unhide|rename|move|reset <keys|requests> …` (`packages/cli/src/commands/view.ts`). **MCP**: `manifest_list_view_get` (read) and `manifest_list_view_update` (`mcp:write`; actions `hide`, `show`, `rename`, `move`, `reset`) in `mcp/tools/list-views.tools.ts`. This is how an agent removes or brings back a column when asked.
+- **Renaming a column changes its heading, never the tag.** Tags are renamed on keys, and past requests keep the name they carried. Hiding a column leaves the tag on the keys.
+- **Filters**: every tag or platform column shows one `MultiSelect` with its values (`ColumnFilters` in `components/ListViewControls.tsx`), written to the URL as `tag.<name>=<value>` like everywhere else. The Keys list loads every key, so it filters in the browser (`keyMatchesFilters`); the Requests log sends the filters to the API, and its Tags filter lists only the names whose column is hidden.
+- **A key's own Requests tab keeps fixed columns.** The arranged view belongs to the global log.
+- **The dashboard applies a change at once and sends it as one action**, the same the CLI sends, one request at a time and in order (`createListView()` in `services/list-view.ts`); bringing a column back sends `show`, then `move` to the last position. A list is read-only until its saved view has loaded (`ListView.editable`): while it loads, and after a failed load, the headings are plain text and the "+" is empty. It reads the view again when the page comes back to the front, so a change an agent made shows without a reload.
+- **The Keys table stays mounted while the key list refreshes** (every ping): the skeleton is for the first load only, or an open menu or filter would close every time.
+- **The selection of the Keys list only holds keys the list shows.** A key a filter hides drops out of it, so the count and the bulk tag actions cover exactly the rows on screen. A column filter stops at the caps of a tag filter (`valueDisabled`), and an invalid filter in the URL replaces the keys with `TagFilterProblem`.
+- **Frontend**: `ColumnHeader` (the heading and its menu), `AddColumnHeader` (the "+") and `ColumnFilters` render the view; their menus are fixed to the viewport and close when a scroll moves their heading. `services/list-view-model.ts` holds what only the dashboard needs (filters, cells). `MessageTable` takes `tag:<name>` and `platform` column ids, an optional `headerCell` and an optional `trailingHeader` (the last heading, above the row chevrons).
 
 ## Manifest's own errors (`M###`)
 
@@ -577,9 +659,9 @@ When the primary and every fallback fail, the response **says what the provider 
 
 ## Request Recording (Provider Attempt bodies)
 
-Opt-in, **per-harness** recording of Provider Attempt request/response bodies, browsable from the Requests log.
+Opt-in, **per-key** recording of Provider Attempt request/response bodies, browsable from the Requests log.
 
-- **Toggle**: `GET/PATCH /api/v1/routing/:agentName/recording` (in `tier.controller.ts`); UI in `pages/SettingsRecordingSection.tsx`. **Default ON for newly created harnesses only** — enabling the feature never changed existing harnesses' settings. Setting changes apply immediately across replicas.
+- **Toggle**: `GET/PATCH /api/v1/routing/:agentName/recording` (in `tier.controller.ts`); UI in `pages/SettingsRecordingSection.tsx`. **Default ON for newly created keys only** — enabling the feature never changed existing keys' settings. Setting changes apply immediately across replicas.
 - **Storage selection** (`REQUEST_RECORDING_STORAGE=auto|s3|filesystem|disabled`, default `auto`): complete S3 credentials win; otherwise self-hosted falls back to the filesystem path (`REQUEST_RECORDING_FILESYSTEM_PATH`, default `/data/request-recordings`). Managed Cloud never silently falls back to ephemeral local disk. S3 config: `REQUEST_RECORDING_S3_BUCKET/ENDPOINT/REGION/ACCESS_KEY_ID/SECRET_ACCESS_KEY/FORCE_PATH_STYLE`.
 - **Encryption at rest**: `MANIFEST_ENCRYPTION_KEY` protects stored provider API keys, OAuth tokens and request recordings, not the rest of the database. Recordings use the **current** key only: the `MANIFEST_ENCRYPTION_KEY_PREVIOUS` re-encryption pass does **not** rewrite them, so after a key change older recordings stay unreadable (on self-hosted, a configured `REQUEST_RECORDING_RETENTION_DAYS` eventually deletes them). Pre-encryption gzip-only recordings stay readable.
 - **Retention**: Manifest Cloud **never deletes recordings** — no plan, trial or subscription status has a retention window, and `REQUEST_RECORDING_RETENTION_DAYS` is ignored there (a boot warning says so). Do not add one back: the recordings are kept on purpose. Self-hosted installs keep them forever too, unless the operator sets `REQUEST_RECORDING_RETENTION_DAYS`; then the nightly cron in `database/request-recording-retention.service.ts` deletes older ones.
@@ -682,8 +764,10 @@ so above its fields.
 minute after boot (a one-off timer in `TelemetryService`, armed again on
 each boot until a report goes through), so short-lived installs are still
 counted. The cron stands down while that timer is pending. After that, `@Cron(CronExpression.EVERY_HOUR)`
-fires once an hour but short-circuits unless the last send was ≥24h ago.
-Hourly tick + timestamp check beats a daily cron because it survives
+fires once an hour but short-circuits unless the last send was ≥23.5h ago.
+Half an hour short of a day on purpose: a 24h check skipped the next day's
+same-hour tick whenever it fired a few ms early, so the send slipped an hour
+a day. Hourly tick + timestamp check beats a daily cron because it survives
 restarts without missing windows. `install_metadata.first_send_at` is a
 legacy column: it is no longer written or read.
 
@@ -739,7 +823,7 @@ configuration simply leaves it unset by default.
   - **Complexity tiers** (_being retired_ — see [Routing deprecation](#routing-deprecation-legacy-vs-clean-cohorts)): 4 tiers (simple/standard/complex/reasoning) based on request content scoring with 31 weighted keyword dimensions. Per-agent, gated by `complexity_routing_enabled`; agents with it off route everything to the `default` tier.
   - **Specificity routing** (opt-in; _being retired_): 9 task-type categories (coding, web_browsing, data_analysis, image_generation, video_generation, social_media, email_management, calendar_management, trading). When enabled, overrides complexity tiers. Detection uses keyword analysis on the last user message + tool name heuristics. Categories defined in `shared/src/specificity.ts`, keywords in `scoring/keywords.ts`, detection in `scoring/specificity-detector.ts`.
   - **Resolution order**: header tier (if a rule matches) → explicit `model` from the request body → specificity check (if any category active) → complexity scoring → tier assignment → provider/model resolution → proxy forward.
-  - **Explicit `model` in the body** (OpenAI-compatible surfaces only — on the Anthropic Messages API too, `auto` routes normally and a concrete model is an explicit route): `auto` means "route me". Any other value first resolves against the agent's discovered models. If the model is not catalogued, a provider-qualified ID (`openai/gpt-new`) may still route through that provider when its credentials are enabled on the harness; a bare ID may do the same only when its provider and auth route are unambiguous. The provider then decides whether the model exists, and real provider errors can reach Auto-fix. Otherwise the request returns M302. A matching **header tier outranks it** — that rule is an override the operator configured on purpose, and the `model` field is mandatory in every OpenAI SDK, so most agents send a name they cannot change.
+  - **Explicit `model` in the body** (OpenAI-compatible surfaces only — on the Anthropic Messages API too, `auto` routes normally and a concrete model is an explicit route): `auto` means "route me". Any other value first resolves against the agent's discovered models. If the model is not catalogued, a provider-qualified ID (`openai/gpt-new`) may still route through that provider when its credentials are enabled on the key; a bare ID may do the same only when its provider and auth route are unambiguous. The provider then decides whether the model exists, and real provider errors can reach Auto-fix. Otherwise the request returns M302. A matching **header tier outranks it** — that rule is an override the operator configured on purpose, and the `model` field is mandatory in every OpenAI SDK, so most agents send a name they cannot change.
   - **Kept long-term**: **default routing** (one model + up to 5 fallbacks) and **custom routing** (header-triggered tiers).
 
 ### Routing deprecation: legacy vs clean cohorts
@@ -780,7 +864,7 @@ Still to come (not in this phase): a migration assistant (task-specific → head
 
 **Scope:** non-streaming responses + streaming that fails before the first byte (a repairable 4xx makes `providerResponse.ok=false` before any client bytes are sent). **One attempt per hop — there is no retry budget.** If the single patched retry still fails, Manifest reports the outcome to Phoenix and hands off to the next fallback.
 
-**Explicit models use provider passthrough.** A concrete model that is missing from Manifest's discovered catalog still routes when its provider can be identified and the matching credential is enabled on the harness. The provider—not the cached catalog—is authoritative on whether the model exists. A real provider `model_not_found` response follows the standard `maybeHeal` path, so Phoenix receives the actual provider/auth/protocol/error and any renamed model is re-resolved through the same passthrough logic. M302 remains for requests with no unambiguous connected provider route (for example, an unknown bare ID or a bare ID spanning multiple auth connections); those requests never contacted a provider and are not synthesized into Autofix failures.
+**Explicit models use provider passthrough.** A concrete model that is missing from Manifest's discovered catalog still routes when its provider can be identified and the matching credential is enabled on the key. The provider—not the cached catalog—is authoritative on whether the model exists. A real provider `model_not_found` response follows the standard `maybeHeal` path, so Phoenix receives the actual provider/auth/protocol/error and any renamed model is re-resolved through the same passthrough logic. M302 remains for requests with no unambiguous connected provider route (for example, an unknown bare ID or a bare ID spanning multiple auth connections); those requests never contacted a provider and are not synthesized into Autofix failures.
 
 **Code:** `packages/backend/src/routing/autofix/`
 
@@ -791,7 +875,7 @@ Still to come (not in this phase): a migration assistant (task-specific → head
 - **Contract guardrail (anti-drift):** `phoenix.types.ts` is kept in lockstep with Phoenix's OpenAPI, vendored at `contract/phoenix-openapi.yaml`. `__tests__/phoenix-contract.spec.ts` (ajv) fails CI if the status enums or required fields drift — the status unions live as `as const` arrays (`HEAL_STATUSES`/`ISSUE_STATUSES`/`OUTCOME_STATUSES`) so they're compared to the spec at runtime. Refresh with `npm run contract:refresh --workspace=packages/backend` (uses `gh`; needs read access to the private `mnfst/phoenix`). `.github/workflows/phoenix-contract-drift.yml` flags weekly when the vendored copy falls behind Phoenix `main` (needs a `PHOENIX_CONTRACT_TOKEN` secret).
 - **Hooks:** `proxy.service.ts`, after the primary forward and _before_ `shouldTriggerFallback`; and `proxy-fallback.service.ts` (`maybeHealFallback()`), after each failed fallback forward, when the hop carries a wire body and a `retryWireBody` hook. `ProxyResult.autofix` threads the primary record to the recorder; a healed fallback hop records the original failure as its own terminal provider attempt plus the patched retry.
 
-**Self-hosted identity is an identifier, not a credential.** A self-hosted install with no `AUTOFIX_HEALING_API_KEY` announces `X-Manifest-Instance: <install_id>` on every Phoenix call, alongside `X-Manifest-Version` and `X-Manifest-Harness`. That id is the **same anonymous `install_metadata.install_id` the telemetry sender uses** — one identity per install, so Phoenix heal history and Peacock telemetry can be correlated on it. It is deliberately not secret and there is **no registration handshake**: Phoenix creates the instance row the first time it sees an id. A handshake would only have carried `version`, which already rides on every request.
+**Self-hosted identity is an identifier, not a credential.** A self-hosted install with no `AUTOFIX_HEALING_API_KEY` announces `X-Manifest-Instance: <install_id>` on every Phoenix call, alongside `X-Manifest-Version` and `X-Manifest-Harness` (the header keeps its name on purpose: it is a contract with Phoenix, where "harness" means the tool platform). That id is the **same anonymous `install_metadata.install_id` the telemetry sender uses** — one identity per install, so Phoenix heal history and Peacock telemetry can be correlated on it. It is deliberately not secret and there is **no registration handshake**: Phoenix creates the instance row the first time it sees an id. A handshake would only have carried `version`, which already rides on every request.
 
 The id is minted lazily by `InstallIdService.getOrCreate()` (exported from `TelemetryModule`), so an install that never enables Autofix and never reports telemetry never creates one. Creating the row does **not** start telemetry: `TelemetryService` gates every send on `MANIFEST_TELEMETRY_DISABLED` independently, so the opt-out still holds. Consequence to keep in mind: because there is no secret, `PATCH /api/heal-attempts/{healAttemptId}` is spoofable by anyone who learns an install id, and those outcomes feed Phoenix's patch adjudication — that path wants server-side sanity checks rather than trusting the reported outcome.
 
@@ -807,7 +891,7 @@ The id is minted lazily by `InstallIdService.getOrCreate()` (exported from `Tele
 
 **Self-hosted consent is once, and rides on the per-agent enable.** On self-hosted, consent is remembered via `install_metadata.autofix_consented_at` — a single nullable column on the existing telemetry singleton. Consent is recorded by **any** enable path: the per-agent `PATCH …/autofix` with `enabled: true` (a disable never mints it), the enable-all endpoint, and the Autofix switch on first agent creation. The singleton row is upserted, minting an `install_id` if telemetry never did — so consent alone never starts telemetry.
 
-**The sidebar carries no Autofix card, and the notification bell carries no "Autofix is inactive" items.** Neither surface nags about Autofix, and the cards promoting the self-healing product are gone. The sidebar carries no announcement card at all. The per-harness **Settings** toggle (`SettingsAutofixSection.tsx`) is the enablement path in the dashboard.
+**The sidebar carries no Autofix card, and the notification bell carries no "Autofix is inactive" items.** Neither surface nags about Autofix, and the cards promoting the self-healing product are gone. The sidebar carries no announcement card at all. The per-key **Settings** toggle (`SettingsAutofixSection.tsx`) is the enablement path in the dashboard.
 
 `POST /api/v1/autofix/enable-all` remains as an API-level fleet backfill (no dashboard caller): it runs `UPDATE agents SET autofix_enabled = true` for every live, non-playground agent in the tenant (**including any previously turned off**), invalidates the per-tenant config cache, records consent, and returns the refreshed workspace status. Soft-deleted agents are left alone so resurrecting one doesn't silently arrive with Autofix on.
 
@@ -819,7 +903,7 @@ The id is minted lazily by `InstallIdService.getOrCreate()` (exported from `Tele
 
 ## Model deprecation notes
 
-When a provider deprecates a model or schedules its shutdown, the dashboard shows a small tag next to the model's name, and the header bell lists the models a harness still routes to once the shutdown is imminent or has passed. In-app only: no email, no database table, no migration.
+When a provider deprecates a model or schedules its shutdown, the dashboard shows a small tag next to the model's name, and the header bell lists the models a key still routes to once the shutdown is imminent or has passed. In-app only: no email, no database table, no migration.
 
 - **Data**: a public JSON catalogue, `https://manifest.build/models/catalog.json` (version 1: `{ version, generated_at, imminent_days, providers[{ slug, name, aliases, url }], models[{ provider, model, outcome, announced_on, shutdown_on, replacement, url }] }`). `ModelDeprecationCatalogService` (`model-deprecations/`) keeps it in memory: fetched at boot without blocking startup, then on an hourly tick that only refetches a copy older than 23 hours (so a failed fetch is retried within the hour), one shared in-flight request, `If-None-Match` with a 304 short-circuit, 10 s timeout, 4 MB cap enforced while streaming. The document is parsed and validated before the swap; an unknown `version` or an invalid document is rejected, the last good copy is kept, and one warning is logged per outage. There is **no bundled seed**: with no catalogue every lookup answers null and the feature shows nothing. The request is a plain GET that sends nothing about the install. Env: `MODEL_DEPRECATIONS_URL`, `MODEL_DEPRECATIONS_DISABLED`.
 - **Matching** (`model-deprecation-matcher.ts`): the gateway provider id is resolved through the registry (`PROVIDER_BY_ID_OR_ALIAS`, then `normalizeProviderName`), and its id and aliases are looked up in the catalogue's `providers[].aliases`. **No provider mapping is hard-coded in the gateway.** Model ids are compared whole, case-insensitively, after stripping only what the gateway adds: the `-subscription` suffix, and for OpenRouter a `:free` / `:nitro` style variant when the exact id is not listed. Never across providers, never on a stripped date or version: a wrong warning is worse than a missing one.
@@ -881,6 +965,7 @@ User connects provider (POST /routing/:agent/providers)
 
 - `ProviderModelFetcherService` — config-driven fetcher with parsers for each provider API format (OpenAI-compatible, Anthropic, Gemini, OpenRouter, Ollama)
 - `ModelDiscoveryService` — orchestrator that decrypts keys, fetches, enriches with pricing, caches results. Falls back to OpenRouter cache when native API is unavailable.
+- **Subscription plans** — the curated `knownModels` in `SUBSCRIPTION_PROVIDER_CONFIGS` are joined by the active subscription entries modelparams.dev lists for that provider (`listSubscriptionCatalogModels` in `routing/routing-core/modelparams-model-listing.ts`, read through `ProviderParamSpecService`, which lives in its own `ProviderParamSpecModule` so discovery can import it). An entry's `wireId` is the id sent upstream (`k3.1-pro` for `kimi-k3.1-pro`), and its `contextWindow` / `modalities` fill the model row. Retired and deprecated entries and `PROVIDER_BLOCKLIST` ids are skipped; the curated list keeps priority. Add new plan models to modelparams.dev, not to the configs.
 - `cached_models` — per-provider JSONB column on `tenant_providers` table
 - Discovery runs synchronously on provider connect (user sees models immediately)
 - "Refresh models" button triggers `POST /routing/:agent/refresh-models`
@@ -916,7 +1001,7 @@ The one npm-published artifact in the repo is the **n8n community node** `n8n-no
 
 `packages/manifest/` is a **code-free shell package** that exists only to hold the canonical "Manifest version". It has no `src/`, no tests, no dependencies — just `package.json`, `README.md`, and (after the first release) a `CHANGELOG.md`. The real backend and frontend live under `packages/backend/` and `packages/frontend/` as before.
 
-`.changeset/config.json` has `"ignore": ["manifest-backend", "manifest-frontend", "manifest-shared", "mnfst-cli"]`, so when a contributor runs `npx changeset`, **only `manifest` is a selectable target**. Bumps to `manifest-backend` / `manifest-frontend` / `manifest-shared` / `mnfst-cli` are silently discarded. Always target `manifest` regardless of which files you actually changed. A CI check (`scripts/check-changesets.js`, wired into the `changeset-check` job) enforces this: a changeset that targets an ignored package fails the PR, because it makes `changeset version` a no-op and breaks the Release workflow with "No commits between main and changeset-release/main".
+`.changeset/config.json` has `"ignore": ["manifest-backend", "manifest-frontend", "manifest-shared", "mnfst-gateway-cli"]`, so when a contributor runs `npx changeset`, **only `manifest` is a selectable target**. Bumps to `manifest-backend` / `manifest-frontend` / `manifest-shared` / `mnfst-gateway-cli` are silently discarded. Always target `manifest` regardless of which files you actually changed. A CI check (`scripts/check-changesets.js`, wired into the `changeset-check` job) enforces this: a changeset that targets an ignored package fails the PR, because it makes `changeset version` a no-op and breaks the Release workflow with "No commits between main and changeset-release/main".
 
 ### Adding a changeset
 
@@ -945,7 +1030,7 @@ Merging the `chore: version packages` PR to `main` automatically publishes a new
 
 | Trigger                                         | What happens                                                                                                                                                                                    |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PR opened/updated (runtime files)               | `ci.yml` runs tests, lint, typecheck, coverage. `docker.yml` validates the Docker build (no push). `changeset-check` warns softly if no changeset is present.                                   |
+| PR opened/updated (runtime files)               | `ci.yml` runs tests, lint, typecheck, coverage. `docker-smoke.yml` builds the amd64 image once and boots it in three smoke jobs; `docker.yml` validates the arm64 build (no push). `changeset-check` warns softly if no changeset is present.                                   |
 | Merge to `main`                                 | `release.yml` runs `changesets/action` to open or update the `chore: version packages` PR. No publish — the version on `main` hasn't changed yet.                                               |
 | Merge of `chore: version packages` PR           | `release.yml` runs again, detects the version bump in `packages/manifest/package.json`, and calls `docker.yml` as a reusable workflow. This pushes a new image tag to Docker Hub automatically. |
 | Manual `workflow_dispatch` on `Docker` workflow | Reads `packages/manifest/package.json` (or the `version` input override) and pushes a new image tag to Docker Hub. Used for hotfixes and retags.                                                |
@@ -966,10 +1051,7 @@ Codecov runs on every PR via the `codecov/patch` and `codecov/project` checks. C
 - All new source files must have corresponding tests with 100% line coverage
 - All modified functions must have tests covering every line, including error paths
 - **Patch coverage must be 100%** — no new uncovered lines allowed
-- Run coverage locally before creating a PR:
-  - `cd packages/backend && npx jest --coverage`
-  - `cd packages/frontend && npx vitest run --coverage`
-  - `cd packages/shared && npx jest --coverage`
+- Check coverage of the files you changed locally (`--findRelatedTests … --coverage --collectCoverageFrom=<path under src/>`, see [Testing](#testing-run-what-you-touched-ci-runs-everything)); CI computes the full coverage
 
 This applies to:
 

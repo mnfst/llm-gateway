@@ -68,3 +68,10 @@ updates:
       # (#1706 broke CI this way). Revisit if the backend migrates to ESM.
       - dependency-name: "uuid"
         update-types: ["version-update:semver-major"]
+      # Nest majors move as one framework upgrade (@nestjs/serve-static 12
+      # alone needs @nestjs/core 12, #3014 broke CI). Do it as a planned PR.
+      - dependency-name: "@nestjs/*"
+        update-types: ["version-update:semver-major"]
+      # Changesets majors change how releases are cut (#3013). Upgrade by hand.
+      - dependency-name: "@changesets/*"
+        update-types: ["version-update:semver-major"]

@@ -1,5 +1,5 @@
 import type { IncomingHttpHeaders } from 'http';
-import type { RequestParamDefaults } from 'manifest-shared';
+import type { Tags, RequestParamDefaults } from 'manifest-shared';
 import type { RecordingResponseBody } from './attempt-recording.types';
 import { ProviderEndpoint } from './provider-endpoints';
 import type { AttemptRecordingCapture } from './attempt-recording-capture';
@@ -104,6 +104,8 @@ export interface ForwardOptions {
   apiMode?: ProxyApiMode;
   /** Legacy caller session identifier. Provider cache affinity must use providerCacheKey. */
   sessionKey?: string;
+  /** Fixed-length tenant/agent/session key for internal per-conversation state. */
+  sessionCacheKey?: string;
   /** Opaque, tenant/agent/session-scoped provider prompt-cache affinity key. */
   providerCacheKey?: string;
   stream: boolean;
@@ -159,6 +161,8 @@ export interface ProxyRequestOptions {
   /** Scoped routing-momentum key; absent when the caller omitted x-session-key. */
   sessionMomentumKey?: string;
   agentName?: string;
+  /** Tags of the request, copied from its key: the limits of each pair apply to it (C6). */
+  tags?: Tags;
   signal?: AbortSignal;
   specificityOverride?: string;
   callerAttribution?: CallerAttribution | null;

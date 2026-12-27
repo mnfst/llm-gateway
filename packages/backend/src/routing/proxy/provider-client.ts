@@ -13,6 +13,12 @@ import { validatePublicUrl } from '../../common/utils/url-validation';
 import { isSelfHosted } from '../../common/utils/detect-self-hosted';
 import { resolveSubscriptionEndpointKey } from './provider-hooks';
 import { isAnthropicHost, mergeAnthropicBeta } from './anthropic-beta';
+import {
+  ThinkingBindingMemory,
+  dropOutdatedThinking,
+  isThinkingBindingError,
+  withThinkingBindingBeta,
+} from './thinking-binding';
 import { injectOpenAiMessageCacheControl, injectOpenRouterCacheControl } from './cache-injection';
 import {
   applyAnthropicAutomaticCacheControl,
@@ -53,7 +59,9 @@ import { isProviderAvailableForDeployment } from '../../common/utils/provider-av
 import { ManifestError } from '../../common/errors/manifest-error';
 import { MANAGED_FREE_PROVIDER_BY_ID } from '../../common/constants/managed-free-providers';
 import { isBedrockProvider } from '../bedrock-region';
+import { qualifyChatCompletionResponse } from './empty-completion-qualifier';
 import {
+  bedrockRuntimeAcceptsChatEffort,
   bedrockRuntimeChatNeedsResponses,
   getBedrockRuntimeCapabilities,
 } from '../bedrock-runtime-capabilities';
@@ -147,6 +155,38 @@ const PROVIDER_TIMEOUT_MS =
 const QWEN_TOKEN_PLAN_RESPONSES_RE = /^qwen3\.7-max$/i;
 const COPILOT_CHAT_COMPLETIONS_ENDPOINT = '/chat/completions';
 const COPILOT_RESPONSES_ENDPOINTS = new Set(['/responses', 'ws:/responses']);
+const HOSTED_TOOL_WARN_INTERVAL_MS = 60_000;
+const HOSTED_RESPONSES_TOOLS = new Set([
+  'web_search',
+  'web_search_2025_08_26',
+  'web_search_preview',
+  'web_search_preview_2025_03_11',
+  'file_search',
+  'code_interpreter',
+  'image_generation',
+  'computer_use_preview',
+  'mcp',
+]);
+
+function isHostedTool(type: unknown): boolean {
+  return typeof type === 'string' && HOSTED_RESPONSES_TOOLS.has(type);
+}
+
+function hostedToolRoute({
+  tools,
+  tool_choice: choice,
+}: Record<string, unknown>): 'chat' | 'mixed' | 'responses' {
+  if (!Array.isArray(tools) || choice === 'none') return 'chat';
+  const types = tools.filter(isRecord).map((tool) => tool.type);
+  if (!types.some(isHostedTool)) return 'chat';
+  if (isRecord(choice)) {
+    if (choice.type === 'function') return 'chat';
+    // Let the provider validate the choice, including dated search variants.
+    if (choice.type === 'allowed_tools' || isHostedTool(choice.type)) return 'responses';
+  }
+  // Codex advertises optional search alongside functions even on Chat-only providers.
+  return types.includes('function') || types.includes('namespace') ? 'mixed' : 'responses';
+}
 
 /**
  * Narrower than `isAnthropicHost` on purpose, and the two are meant to
@@ -188,40 +228,6 @@ function shouldAddConversationCacheBreakpoint(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
-/**
- * A Chat Completions reply with no choice at all carries no answer and breaks
- * SDKs that read `choices[0]`, so it fails like a provider error. A choice with
- * empty content is a valid answer and passes through (#3128).
- */
-async function rejectChoicelessChatCompletion(
-  response: Response,
-  attempt?: ProviderAttemptRef,
-): Promise<Response> {
-  if (response.status !== HttpStatus.OK) return response;
-
-  let body: unknown;
-  try {
-    body = await response.clone().json();
-  } catch {
-    return response;
-  }
-  if (!isRecord(body) || !Array.isArray(body.choices) || body.choices.length > 0) {
-    return response;
-  }
-  await attempt?.finishRecording?.({ type: 'json', body });
-
-  return new Response(
-    JSON.stringify({
-      error: {
-        message: 'Upstream provider returned a Chat Completions response without choices',
-        type: 'server_error',
-        code: 'malformed_response',
-      },
-    }),
-    { status: HttpStatus.BAD_GATEWAY, headers: { 'content-type': 'application/json' } },
-  );
 }
 
 function responsesTextFormat(
@@ -348,7 +354,9 @@ function stripModelPrefix(model: string, endpointKey: string): string {
 @Injectable()
 export class ProviderClient {
   private readonly logger = new Logger(ProviderClient.name);
+  private nextHostedToolWarningAt = 0;
   private readonly codexAffinity: CodexSessionAffinity;
+  private readonly thinkingBinding = new ThinkingBindingMemory();
 
   constructor(
     @Optional()
@@ -469,9 +477,9 @@ export class ProviderClient {
     const finalHeaders =
       affinity || extraHeaders ? { ...headers, ...extraHeaders, ...affinity?.headers } : headers;
 
-    const retryWireBody = async (
+    const send = async (
       wireRequestBody: Record<string, unknown>,
-      attempt: ProviderAttemptRef | undefined = opts.attempt,
+      attempt: ProviderAttemptRef | undefined,
     ): Promise<ForwardResult> => {
       if (resolvedWireFormat) {
         attempt?.startRecording?.({
@@ -493,7 +501,10 @@ export class ProviderClient {
         }
       }
 
-      const result = await this.executeFetch(url, finalHeaders, wireRequestBody, signal, stream, {
+      const wireHeaders = isAnthropic
+        ? withThinkingBindingBeta(finalHeaders, wireRequestBody)
+        : finalHeaders;
+      const result = await this.executeFetch(url, wireHeaders, wireRequestBody, signal, stream, {
         isGoogle,
         isAnthropic,
         isChatGpt,
@@ -507,7 +518,7 @@ export class ProviderClient {
         !stream &&
         endpoint.format === 'openai' &&
         (opts.apiMode === undefined || opts.apiMode === 'chat_completions')
-          ? await rejectChoicelessChatCompletion(result.response, attempt)
+          ? await qualifyChatCompletionResponse(result.response, attempt)
           : result.response;
       const qualifiedResult =
         endpointKey === 'openai-subscription'
@@ -535,7 +546,39 @@ export class ProviderClient {
       };
     };
 
-    return retryWireBody(requestBody);
+    const conversationKey = opts.sessionCacheKey
+      ? [endpoint.baseUrl, bareModel, opts.sessionCacheKey].join('\0')
+      : undefined;
+    const retryWireBody = async (
+      wireRequestBody: Record<string, unknown>,
+      attempt: ProviderAttemptRef | undefined = opts.attempt,
+    ): Promise<ForwardResult> => {
+      const result = await send(wireRequestBody, attempt);
+      if (!isAnthropic || !(await isThinkingBindingError(result.response))) return result;
+      const recoveredBody = dropOutdatedThinking(wireRequestBody);
+      if (!recoveredBody) return result;
+
+      this.logger.log(`Resending to ${endpointKey} without outdated thinking blocks`);
+      if (conversationKey) this.thinkingBinding.remember(conversationKey);
+      // The attempt keeps its first capture; record the body that gets answered.
+      if (attempt) attempt.recordingCapture = undefined;
+      return send(recoveredBody, attempt);
+    };
+
+    const knownOutdated =
+      isAnthropic && conversationKey !== undefined && this.thinkingBinding.has(conversationKey);
+    return retryWireBody(
+      knownOutdated ? (dropOutdatedThinking(requestBody) ?? requestBody) : requestBody,
+    );
+  }
+
+  private warnSkippedHostedTools(): void {
+    const now = Date.now();
+    if (now < this.nextHostedToolWarningAt) return;
+    this.nextHostedToolWarningAt = now + HOSTED_TOOL_WARN_INTERVAL_MS;
+    this.logger.warn(
+      'Skipping optional hosted tools on custom Chat Completions requests with function tools (logged at most once per minute).',
+    );
   }
 
   private async resolveEndpoint(
@@ -555,6 +598,20 @@ export class ProviderClient {
       process.env.BEDROCK_RUNTIME_CHAT_VIA_RESPONSES !== 'false' &&
       bedrockRuntimeChatNeedsResponses(model, body);
     if (customEndpoint) {
+      if (
+        apiMode === 'responses' &&
+        provider.startsWith('custom:') &&
+        customEndpoint.format === 'openai'
+      ) {
+        const route = hostedToolRoute(body);
+        if (route === 'responses') {
+          return {
+            endpoint: buildEndpointOverride(customEndpoint.baseUrl, 'openai-responses'),
+            endpointKey: 'custom',
+          };
+        }
+        if (route === 'mixed') this.warnSkippedHostedTools();
+      }
       // A stored-region connection arrives as the Runtime chat override.
       return {
         endpoint:
@@ -921,25 +978,35 @@ export class ProviderClient {
     }
 
     // OpenAI-compatible path (default)
-    const isBedrockRuntimeGpt =
-      isBedrockProvider(ctx.provider) &&
-      getBedrockRuntimeCapabilities(ctx.model)?.chatTokenParameter === 'max_completion_tokens';
+    const runtimeCapabilities = isBedrockProvider(ctx.provider)
+      ? getBedrockRuntimeCapabilities(ctx.model)
+      : null;
+    const isBedrockRuntimeGpt = runtimeCapabilities?.chatTokenParameter === 'max_completion_tokens';
     // GPT models on Bedrock Runtime reject `max_tokens`, and reject function
     // tools next to their default reasoning effort (mnfst/llm-gateway#3065).
+    // They also get `null` instead of an empty string on assistant tool-call
+    // turns (mnfst/llm-gateway#3213).
+    // Other Bedrock Runtime models keep only the efforts their catalog entry lists.
+    const bedrockAcceptsEffort = (effort: unknown) =>
+      isBedrockProvider(ctx.provider) && bedrockRuntimeAcceptsChatEffort(ctx.model, effort);
     const sanitized = sanitizeOpenAiBody(requestSource, endpointKey, ctx.model, {
       requireMaxCompletionTokens: isBedrockRuntimeGpt,
       forwardReasoningEffort: isBedrockRuntimeGpt,
-      keepReasoningEffort: isMinimax,
+      dropReasoningNone: runtimeCapabilities?.rejectsReasoningNone === true,
+      nullEmptyToolCallContent: isBedrockRuntimeGpt,
+      keepReasoningEffort: isMinimax || bedrockAcceptsEffort(requestSource.reasoning_effort),
     });
     // The translated Chat body no longer carries the native Messages output_config.
     // Restore its effort only where the Chat API implements `reasoning_effort`.
     // Bedrock Runtime GPT is left out: its Chat API rejects function tools next to
     // reasoning, and only Chat callers get rerouted to Responses for that.
     if (
-      (isMinimax || acceptsChatReasoningEffort(endpointKey)) &&
       ctx.apiMode === 'messages' &&
       isRecord(body.output_config) &&
-      typeof body.output_config.effort === 'string'
+      typeof body.output_config.effort === 'string' &&
+      (isMinimax ||
+        acceptsChatReasoningEffort(endpointKey) ||
+        bedrockAcceptsEffort(body.output_config.effort))
     ) {
       sanitized.reasoning_effort ??= body.output_config.effort;
     }

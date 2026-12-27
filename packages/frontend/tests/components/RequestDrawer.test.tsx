@@ -194,6 +194,38 @@ describe('RequestDrawer', () => {
     expect(container.querySelector('.drawer-kv:nth-child(2)')?.textContent).toContain(type);
   });
 
+  it('shows the key name and its tags in the header', async () => {
+    mockGetMessageDetails.mockResolvedValue({
+      message: { ...fullMessage, agent_name: 'support-bot', tags: { team: 'growth' } },
+    });
+    render(() => <RequestDrawer messageId="request-1234567890" onClose={vi.fn()} />);
+
+    const row = await waitFor(() => screen.getByTestId('drawer-tags'));
+    expect(row.textContent).toContain('Key support-bot');
+    expect(row.querySelector('.tag-chip')?.textContent).toBe('team: growth');
+    expect(row.querySelector('a.tag-chip')?.getAttribute('href')).toBe('/tags/team/growth');
+  });
+
+  it('shows the tags without a key name when the request has none', async () => {
+    mockGetMessageDetails.mockResolvedValue({
+      message: { ...fullMessage, agent_name: null, tags: { team: 'growth' } },
+    });
+    render(() => <RequestDrawer messageId="request-1234567890" onClose={vi.fn()} />);
+
+    const row = await waitFor(() => screen.getByTestId('drawer-tags'));
+    expect(row.textContent).not.toContain('Key');
+  });
+
+  it('leaves the tags row out when the request has no key name and no tag', async () => {
+    mockGetMessageDetails.mockResolvedValue({
+      message: { ...fullMessage, agent_name: null, tags: {} },
+    });
+    render(() => <RequestDrawer messageId="request-1234567890" onClose={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByText('Request request-1234')).toBeDefined());
+    expect(screen.queryByTestId('drawer-tags')).toBeNull();
+  });
+
   it('treats a present empty attempts array as an authoritative zero-attempt request', async () => {
     mockGetMessageDetails.mockResolvedValue({
       message: {
@@ -414,5 +446,38 @@ describe('RequestDrawer', () => {
     fireEvent.click(attempts[1]!);
     await waitFor(() => expect(container.textContent).toContain('Fell back from deepseek-chat'));
     expect(screen.queryByText('Error')).toBeNull();
+  });
+
+  describe('a request that cannot be loaded (LEAD-D4)', () => {
+    it('says "Request not found" for an unknown id instead of loading forever', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      mockGetMessageDetails.mockRejectedValueOnce(
+        new Error('{"message":"Message not found","error":"Not Found","statusCode":404}'),
+      );
+      const onClose = vi.fn();
+      const { container } = render(() => (
+        <RequestDrawer messageId="00000000-0000-0000-0000-000000000000" onClose={onClose} />
+      ));
+      await waitFor(() =>
+        expect(container.querySelector('.drawer__title')?.textContent).toBe('Request not found'),
+      );
+      expect(container.textContent).toContain('It may have been deleted');
+      expect(container.textContent).not.toContain('Loading...');
+      expect(consoleError).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByLabelText('Close'));
+      expect(onClose).toHaveBeenCalled();
+      consoleError.mockRestore();
+    });
+
+    it('says the request could not be loaded on any other failure', async () => {
+      mockGetMessageDetails.mockRejectedValueOnce(
+        new Error('API error: 500 Internal Server Error'),
+      );
+      const { container } = render(() => <RequestDrawer messageId="msg-err" onClose={() => {}} />);
+      await waitFor(() =>
+        expect(container.querySelector('.drawer__title')?.textContent).toBe('Request unavailable'),
+      );
+      expect(container.textContent).toContain('This request could not be loaded.');
+    });
   });
 });

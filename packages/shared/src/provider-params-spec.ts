@@ -37,9 +37,7 @@ export interface ParamApplicabilityCondition {
  * Keep this in sync with docs/model-parameters-schema.md.
  */
 export type ParamApplicabilityValue =
-  | JsonPrimitive
-  | readonly JsonPrimitive[]
-  | ParamApplicabilityCondition;
+  JsonPrimitive | readonly JsonPrimitive[] | ParamApplicabilityCondition;
 
 export type ParamApplicabilityMatch = Record<string, ParamApplicabilityValue>;
 export type ParamApplicabilityRule = ParamApplicabilityMatch | readonly ParamApplicabilityMatch[];
@@ -75,6 +73,13 @@ export interface ProviderModelParamSpec {
   authType: AuthType;
   model: string;
   capabilities?: readonly ModelCapability[];
+  /** The id the host expects in the request, when it differs from `model`. */
+  wireId?: string;
+  status?: 'active' | 'deprecated' | 'retired';
+  /** Maximum context window in tokens, as documented for this host and auth type. */
+  contextWindow?: number;
+  inputModalities?: readonly ModelModality[];
+  outputModalities?: readonly ModelModality[];
   params: readonly ModelParamDefinition[];
 }
 
@@ -127,6 +132,25 @@ function paramLookupIdentity(
   return { providerId: resolved.provider, authType: 'api_key', model: resolved.model };
 }
 
+/**
+ * The catalog entry for a route. The model matches the entry's slug first, then
+ * its `wireId`, the id the host expects on the wire (the Kimi Coding Plan
+ * routes `k3.1-pro`, whose entry is `kimi-k3.1-pro`).
+ */
+function findCatalogEntry(
+  catalog: ProviderParamSpecCatalog,
+  providerId: string,
+  authType: AuthType,
+  model: string,
+): ProviderModelParamSpec | undefined {
+  const provider = normalizeProviderParamProviderId(providerId);
+  const route = catalog.filter(
+    (spec) =>
+      normalizeProviderParamProviderId(spec.provider) === provider && spec.authType === authType,
+  );
+  return route.find((spec) => spec.model === model) ?? route.find((spec) => spec.wireId === model);
+}
+
 export function getProviderParamSpecs(
   catalog: ProviderParamSpecCatalog,
   providerId: string | undefined,
@@ -135,13 +159,7 @@ export function getProviderParamSpecs(
 ): readonly ProviderParamSpec[] {
   const id = paramLookupIdentity(providerId, authType, model);
   if (!id.providerId || !id.authType || !id.model) return [];
-  const provider = normalizeProviderParamProviderId(id.providerId);
-  const entry = catalog.find(
-    (spec) =>
-      normalizeProviderParamProviderId(spec.provider) === provider &&
-      spec.authType === id.authType &&
-      spec.model === id.model,
-  );
+  const entry = findCatalogEntry(catalog, id.providerId, id.authType, id.model);
   if (!entry) return [];
   return entry.params
     .map((param) => {
@@ -164,13 +182,7 @@ export function getProviderModelCapabilities(
 ): readonly ModelCapability[] | null {
   const id = paramLookupIdentity(providerId, authType, model);
   if (!id.providerId || !id.authType || !id.model) return null;
-  const provider = normalizeProviderParamProviderId(id.providerId);
-  const entry = catalog.find(
-    (spec) =>
-      normalizeProviderParamProviderId(spec.provider) === provider &&
-      spec.authType === id.authType &&
-      spec.model === id.model,
-  );
+  const entry = findCatalogEntry(catalog, id.providerId, id.authType, id.model);
   return entry?.capabilities ?? null;
 }
 

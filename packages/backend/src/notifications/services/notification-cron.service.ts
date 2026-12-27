@@ -6,15 +6,22 @@ import { EmailProviderConfigService } from './email-provider-config.service';
 import { NotificationLogService, formatNotificationTimestamp } from './notification-log.service';
 import { ManifestRuntimeService } from '../../common/services/manifest-runtime.service';
 import { computePeriodBoundaries } from '../../common/utils/period.util';
+import { formatTag } from 'manifest-shared';
+import { NotificationRule } from '../../entities/notification-rule.entity';
+import { consumptionOf, limitTargetKey, limitTargetUrl, ruleLimitTarget } from '../limit-target';
 
-interface ActiveRule {
-  id: string;
-  tenant_id: string;
-  agent_name: string;
-  metric_type: 'tokens' | 'cost';
-  threshold: number;
-  period: 'hour' | 'day' | 'week' | 'month';
-}
+type ActiveRule = Pick<
+  NotificationRule,
+  | 'id'
+  | 'tenant_id'
+  | 'target_type'
+  | 'agent_name'
+  | 'tag_name'
+  | 'tag_value'
+  | 'metric_type'
+  | 'threshold'
+  | 'period'
+>;
 
 @Injectable()
 export class NotificationCronService implements OnModuleInit {
@@ -48,10 +55,11 @@ export class NotificationCronService implements OnModuleInit {
 
     this.logger.log(`Checking ${rules.length} notification rules...`);
 
-    // Group rules by (tenant_id, agent_name, period) to deduplicate consumption queries
+    // Group rules by (tenant_id, target, period) to deduplicate consumption
+    // queries. The target is "agent:<name>" or "tag:<name>=<value>".
     const groups = new Map<string, { rules: ActiveRule[]; consumption: Map<string, number> }>();
     for (const rule of rules) {
-      const key = `${rule.tenant_id}|${rule.agent_name}|${rule.period}`;
+      const key = `${rule.tenant_id}|${limitTargetKey(ruleLimitTarget(rule))}|${rule.period}`;
       if (!groups.has(key)) groups.set(key, { rules: [], consumption: new Map() });
       groups.get(key)!.rules.push(rule);
     }
@@ -59,13 +67,15 @@ export class NotificationCronService implements OnModuleInit {
     // Fetch consumption once per group+metric combination
     for (const [, group] of groups) {
       const sample = group.rules[0];
-      const { periodStart, periodEnd } = computePeriodBoundaries(sample.period);
+      // The cron runs at the top of the hour: an hourly rule reads the hour that just ended.
+      const { periodStart, periodEnd } = computePeriodBoundaries(sample.period, 'previous');
       const metrics = new Set(group.rules.map((r) => r.metric_type));
       for (const metric of metrics) {
         try {
-          const value = await this.rulesService.getConsumption(
+          const value = await consumptionOf(
+            this.rulesService,
             sample.tenant_id,
-            sample.agent_name,
+            ruleLimitTarget(sample),
             metric,
             periodStart,
             periodEnd,
@@ -73,7 +83,7 @@ export class NotificationCronService implements OnModuleInit {
           group.consumption.set(metric, value);
         } catch (err) {
           this.logger.error(
-            `Error fetching consumption for ${sample.agent_name}/${metric}: ${err}`,
+            `Error fetching consumption for ${limitTargetKey(ruleLimitTarget(sample))}/${metric}: ${err}`,
           );
         }
       }
@@ -101,11 +111,12 @@ export class NotificationCronService implements OnModuleInit {
   }
 
   private async evaluateRule(rule: ActiveRule, actual: number): Promise<boolean> {
-    const { periodStart, periodEnd } = computePeriodBoundaries(rule.period);
+    const { periodStart, periodResetAt } = computePeriodBoundaries(rule.period, 'previous');
 
     if (await this.notificationLog.hasAlreadySent(rule.id, periodStart)) return false;
     if (actual < rule.threshold) return false;
 
+    const target = ruleLimitTarget(rule);
     const now = formatNotificationTimestamp();
     const fullConfig = await this.emailProviderConfigService.getFullConfig(rule.tenant_id);
     const email = await this.notificationLog.resolveRecipientEmail(
@@ -115,11 +126,12 @@ export class NotificationCronService implements OnModuleInit {
     await this.notificationLog.insertLog({
       ruleId: rule.id,
       periodStart,
-      periodEnd,
+      periodEnd: periodResetAt,
       actualValue: actual,
       thresholdValue: rule.threshold,
       metricType: rule.metric_type,
       agentName: rule.agent_name,
+      targetTag: target.type === 'tag' ? formatTag(target.tagName, target.tagValue) : null,
       sentAt: now,
     });
 
@@ -127,13 +139,13 @@ export class NotificationCronService implements OnModuleInit {
       const emailSent = await this.emailService.sendThresholdAlert(
         email,
         {
-          agentName: rule.agent_name,
+          target,
           metricType: rule.metric_type,
           threshold: rule.threshold,
           actualValue: actual,
           period: rule.period,
           timestamp: now,
-          agentUrl: `${this.runtime.getAuthBaseUrl()}/agents/${encodeURIComponent(rule.agent_name)}`,
+          targetUrl: limitTargetUrl(this.runtime.getAuthBaseUrl(), target),
           alertType: 'soft',
         },
         fullConfig ?? undefined,

@@ -25,6 +25,7 @@ import { customProviderColor, formatPerRequestCost } from '../services/formatter
 import { inferProviderFromModel, pricePerM, resolveProviderId } from '../services/routing-utils.js';
 import { providerIcon, customProviderLogo } from './ProviderIcon.js';
 import { toast } from '../services/toast-store.js';
+import { modelNameTitle } from '../services/model-name-title.js';
 import ModelCapabilityBadges, {
   CAPABILITY_ICONS,
   CAPABILITY_LABELS,
@@ -769,7 +770,10 @@ const ModelPickerModal: Component<Props> = (props) => {
                       }
                     >
                       <span class="routing-modal__model-left">
-                        <span class="routing-modal__model-label">
+                        <span
+                          class="routing-modal__model-label"
+                          title={modelNameTitle(model.label, model.value, disabledReason())}
+                        >
                           {model.label}
                           <Show when={modelRole(model.value, item.provId, activeTab())}>
                             {(role) => <span class="routing-modal__role-tag">{role()}</span>}

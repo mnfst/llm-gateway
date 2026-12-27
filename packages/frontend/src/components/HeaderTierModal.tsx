@@ -269,7 +269,9 @@ const HeaderTierModal: Component<Props> = (props) => {
           onInput={(e) => setName(e.currentTarget.value)}
         />
         <Show when={nameError()}>
-          <div class="header-tier-modal__error">{nameError()}</div>
+          <div class="header-tier-modal__error" role="alert">
+            {nameError()}
+          </div>
         </Show>
 
         <label class="modal-card__field-label" for="header-tier-key">
@@ -325,6 +327,9 @@ const HeaderTierModal: Component<Props> = (props) => {
           <span class="response-mode-modal__field-title">Stream mode</span>
           <button
             class="routing-switch"
+            role="switch"
+            aria-checked={streamMode()}
+            aria-label="Stream mode"
             classList={{
               'routing-switch--on': streamMode(),
               'routing-switch--disabled': !streamMode() && !canEnableStream(),

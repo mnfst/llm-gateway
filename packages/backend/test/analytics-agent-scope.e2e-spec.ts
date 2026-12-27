@@ -270,7 +270,7 @@ it('refreshes filters when a harness name is reused while its old models are cac
   expect(body.models).toEqual([`${newId}-model`]);
 });
 
-it('preserves scope and direct-traffic exclusions when Overview uses daily rollups', async () => {
+it('preserves scope and keeps pinned-model traffic when Overview uses daily rollups', async () => {
   const ds = app.get(DataSource);
   const runner = ds.createQueryRunner();
   await runner.connect();
@@ -297,9 +297,10 @@ it('preserves scope and direct-traffic exclusions when Overview uses daily rollu
       .query({ agent_name: harness })
       .set('x-api-key', TEST_API_KEY)
       .expect(200);
-    expect(scoped.body.summary.tokens_today.value).toBe(40);
-    expect(scoped.body.summary.messages.value).toBe(2);
-    expect(scoped.body.summary.cost_today.value).toBeCloseTo(0.4);
+    // The unlinked attempt pinned its model (direct): it still counts on the key.
+    expect(scoped.body.summary.tokens_today.value).toBe(90);
+    expect(scoped.body.summary.messages.value).toBe(3);
+    expect(scoped.body.summary.cost_today.value).toBeCloseTo(0.9);
     const missing = await request(app.getHttpServer())
       .get('/api/v1/overview?range=7d&agent_name=scope-rollup-missing')
       .set('x-api-key', TEST_API_KEY)

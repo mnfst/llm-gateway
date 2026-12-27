@@ -11,6 +11,7 @@
  * cannot load that ESM-only package) covers it, and `setup.service.ts` can
  * report the same answer to the dashboard.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { isSelfHosted } from '../common/utils/detect-self-hosted';
 
 const TRUTHY = new Set(['true', '1', 'yes', 'on']);
@@ -29,16 +30,29 @@ export function signupsEnabled(
   return !selfHosted();
 }
 
+/**
+ * Marks the async call chain of the dev/test demo seeder (`SEED_DATA=true`),
+ * which creates its fixed demo logins through `auth.api.signUpEmail()`. Only
+ * code that runs inside `runAsDemoSeeder()` is exempt from closed sign-ups: an
+ * HTTP sign-up never enters this scope, even while the seeder is running.
+ */
+const demoSeederScope = new AsyncLocalStorage<true>();
+
+export function runAsDemoSeeder<T>(fn: () => Promise<T>): Promise<T> {
+  return demoSeederScope.run(true, fn);
+}
+
 interface Queryable {
   query(sql: string): Promise<{ rows: Array<{ exists: boolean }> }>;
 }
 
 /**
- * True when a new user row may be inserted: sign-ups are open, or no user
- * exists yet (the first-run setup wizard creating the admin).
+ * True when a new user row may be inserted: sign-ups are open, the demo
+ * seeder is creating its logins, or no user exists yet (the first-run setup
+ * wizard creating the admin).
  */
 export async function canCreateUser(db: Queryable, enabled: boolean): Promise<boolean> {
-  if (enabled) return true;
+  if (enabled || demoSeederScope.getStore() === true) return true;
   const { rows } = await db.query('SELECT EXISTS (SELECT 1 FROM "user") AS "exists"');
   return rows[0]?.exists !== true;
 }

@@ -24,10 +24,9 @@ import type { CrmCorporateSignup, CrmHealedUser, CrmWaitlistClaim } from './crm-
  * fallback never shadows it.
  *
  * This is the first Manifest endpoint that exports user email addresses across
- * tenants, so it is deliberately stricter than the error-pages sibling it is
- * modelled on: the comparison is constant-time, and a secret too short to be
- * worth anything counts as unconfigured rather than as a weak guard on a full
- * user list. Nothing here logs the payload.
+ * tenants, so it is deliberately strict: the comparison is constant-time, and a
+ * secret too short to be worth anything counts as unconfigured rather than as a
+ * weak guard on a full user list. Nothing here logs the payload.
  *
  * Cloud only. app.module.ts already leaves the module unregistered on
  * self-hosted, but that check runs at import time, before ConfigModule reads

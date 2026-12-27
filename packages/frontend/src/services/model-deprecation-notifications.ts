@@ -3,11 +3,11 @@ import type { RoutedModelDeprecation } from './api/model-deprecations.js';
 import { daysPhrase, formatShortDay } from './model-deprecation-copy.js';
 import { SPECIFICITY_STAGES } from './providers.js';
 
-/** One line of the notification bell about a model a harness still routes to. */
+/** One line of the notification bell about a model a key still routes to. */
 export interface DeprecationNotification {
-  /** Read-state key: harness, provider, model and level, so a new level reads as new. */
+  /** Read-state key: key, provider, model and level, so a new level reads as new. */
   key: string;
-  /** The harness's routing page. */
+  /** The key's routing page. */
   href: string;
   model: string;
   /** What follows the model name, starting with a space. */
@@ -64,8 +64,8 @@ function urgency(entry: RoutedModelDeprecation): number {
 
 /**
  * Bell lines for the routed models that are retired or about to be. One line
- * per (harness, provider, model, level): a model used in several places of the
- * same harness is described by its primary use, with the others counted.
+ * per (key, provider, model, level): a model used in several places of the
+ * same key is described by its primary use, with the others counted.
  */
 export function buildDeprecationNotifications(
   routed: RoutedModelDeprecation[],
@@ -86,7 +86,7 @@ export function buildDeprecationNotifications(
     .sort(([, a], [, b]) => urgency(a.lead) - urgency(b.lead))
     .map(([key, { lead, places }]) => ({
       key,
-      href: `/harnesses/${encodeURIComponent(lead.agent)}/routing`,
+      href: `/keys/${encodeURIComponent(lead.agent)}/routing`,
       model: lead.model,
       text: ` ${statusPhrase(lead)}. ${usagePhrase(lead, places - 1)}`,
     }));

@@ -1,5 +1,6 @@
 import {
   BEDROCK_RUNTIME_CAPABILITY_CATALOG,
+  bedrockRuntimeAcceptsChatEffort,
   getBedrockRuntimeCapabilities,
   getBedrockRuntimeSupportedEndpoints,
   BEDROCK_RUNTIME_CLAUDE_MESSAGES_MODELS,
@@ -57,10 +58,63 @@ describe('Bedrock Runtime capability catalog', () => {
     },
   );
 
+  it.each(['us.zai.glm-5.4', 'global.zai.glm-5.4', 'bedrock/global.zai.glm-5.4'])(
+    'serves the GLM 5.4 profile %s on both Runtime APIs with max_tokens',
+    (profile) => {
+      expect(getBedrockRuntimeCapabilities(profile)).toMatchObject({
+        modelId: 'zai.glm-5.4',
+        chatTokenParameter: 'max_tokens',
+      });
+      expect(getBedrockRuntimeSupportedEndpoints(profile)).toEqual([
+        '/v1/chat/completions',
+        '/v1/responses',
+      ]);
+    },
+  );
+
+  it('accepts only the reasoning efforts a profile lists', () => {
+    expect(bedrockRuntimeAcceptsChatEffort('global.zai.glm-5.4', 'low')).toBe(true);
+    expect(bedrockRuntimeAcceptsChatEffort('us.zai.glm-5.4', 'max')).toBe(true);
+    expect(bedrockRuntimeAcceptsChatEffort('global.zai.glm-5.4', 'medium')).toBe(false);
+    expect(bedrockRuntimeAcceptsChatEffort('global.zai.glm-5.4', undefined)).toBe(false);
+    expect(bedrockRuntimeAcceptsChatEffort('global.moonshotai.kimi-k3', 'high')).toBe(false);
+    expect(bedrockRuntimeAcceptsChatEffort('eu.zai.glm-5.4', 'high')).toBe(false);
+  });
+
+  it.each(['zai.glm-5.4', 'eu.zai.glm-5.4', 'apac.zai.glm-5.4'])(
+    'rejects %s, which AWS does not offer as a GLM 5.4 profile',
+    (model) => {
+      expect(getBedrockRuntimeCapabilities(model)).toBeNull();
+      expect(getBedrockRuntimeSupportedEndpoints(model)).toEqual([]);
+    },
+  );
+
+  it.each(['global.amazon.ergo-1.0', 'bedrock/us.amazon.ergo-1.0'])(
+    'recognises %s as an Amazon Ergo profile that rejects effort none but takes tools with reasoning on chat',
+    (profile) => {
+      expect(getBedrockRuntimeCapabilities(profile)).toMatchObject({
+        modelId: 'amazon.ergo-1.0',
+        chatTokenParameter: 'max_completion_tokens',
+        rejectsReasoningNone: true,
+        chatAcceptsToolsWithReasoning: true,
+      });
+    },
+  );
+
+  it.each(['eu.amazon.ergo-1.0', 'bedrock/apac.amazon.ergo-1.0'])(
+    'rejects the unsupported Amazon Ergo profile %s',
+    (profile) => {
+      expect(getBedrockRuntimeCapabilities(profile)).toBeNull();
+      expect(getBedrockRuntimeSupportedEndpoints(profile)).toEqual([]);
+    },
+  );
+
   it('matches nothing but exact CRIS profiles of catalogued models', () => {
     // Base model IDs are served by Mantle.
     expect(getBedrockRuntimeCapabilities('openai.gpt-6-sol')).toBeNull();
     expect(getBedrockRuntimeCapabilities('openai.gpt-6.1-sol')).toBeNull();
+    expect(getBedrockRuntimeCapabilities('amazon.ergo-1.0')).toBeNull();
+    expect(getBedrockRuntimeCapabilities('us.amazon.nova-pro-v1:0')).toBeNull();
     expect(getBedrockRuntimeCapabilities('us.anthropic.claude-sonnet-5')).toBeNull();
     expect(getBedrockRuntimeCapabilities('us.OpenAI.GPT-6-Sol')).toBeNull();
     expect(getBedrockRuntimeCapabilities('ca.openai.gpt-6-sol')).toBeNull();
@@ -72,6 +126,10 @@ describe('Bedrock Runtime capability catalog', () => {
       '/v1/responses',
     ]);
     expect(getBedrockRuntimeSupportedEndpoints('global.openai.gpt-6.1-sol')).toEqual([
+      '/v1/chat/completions',
+      '/v1/responses',
+    ]);
+    expect(getBedrockRuntimeSupportedEndpoints('global.amazon.ergo-1.0')).toEqual([
       '/v1/chat/completions',
       '/v1/responses',
     ]);
@@ -99,6 +157,8 @@ describe('Bedrock Runtime Claude Messages list', () => {
     'anthropic.claude-haiku-5-5',
     'anthropic.claude-fable-5',
     'anthropic.claude-fable-5-1',
+    'anthropic.claude-opus-5-6',
+    'anthropic.claude-sonnet-5-6',
   ];
   const UNSUPPORTED_IDS = [
     'anthropic.claude-opus-4-1-20250805-v1:0',

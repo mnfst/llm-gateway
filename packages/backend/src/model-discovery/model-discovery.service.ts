@@ -36,6 +36,8 @@ import {
 } from '../routing/xiaomi-region';
 import { getZaiCodingPlanBaseUrl } from '../routing/zai-region';
 import { CopilotTokenService } from '../routing/proxy/copilot-token.service';
+import { ProviderParamSpecService } from '../routing/routing-core/provider-param-spec.service';
+import type { SubscriptionCatalogModel } from '../routing/routing-core/modelparams-model-listing';
 import {
   findOpenRouterPrefix,
   lookupWithVariants,
@@ -134,7 +136,21 @@ export class ModelDiscoveryService {
     @Optional()
     @InjectRepository(AgentEnabledProvider)
     private readonly enabledProviderRepo: Repository<AgentEnabledProvider> | null = null,
+    @Optional()
+    @Inject(ProviderParamSpecService)
+    private readonly paramSpecs: ProviderParamSpecService | null = null,
   ) {}
+
+  /**
+   * Subscription models modelparams.dev lists for this provider, minus the ids
+   * the provider is known to refuse on a subscription (PROVIDER_BLOCKLIST).
+   */
+  private subscriptionCatalogModels(providerId: string): SubscriptionCatalogModel[] {
+    const blocked = PROVIDER_BLOCKLIST[`${providerId.toLowerCase()}-subscription`];
+    return (this.paramSpecs?.listSubscriptionModels(providerId) ?? []).filter(
+      (model) => !blocked?.has(model.id),
+    );
+  }
 
   async discoverModels(
     provider: TenantProvider,
@@ -269,7 +285,11 @@ export class ModelDiscoveryService {
     // subscription discovery is also static so connecting Claude Code does
     // not spend live /models or /messages calls before the first real request.
     if (useCuratedSubscriptionModels) {
-      raw = buildSubscriptionFallbackModels(provider.provider, subscriptionRegion);
+      raw = buildSubscriptionFallbackModels(
+        provider.provider,
+        subscriptionRegion,
+        this.subscriptionCatalogModels(provider.provider),
+      );
       if (raw.length > 0) {
         this.logger.log(
           `Subscription provider ${provider.provider} — using ${raw.length} curated models`,
@@ -298,7 +318,11 @@ export class ModelDiscoveryService {
       // actually grants must use the curated `knownModels` list — otherwise
       // the routing UI offers models that 404 at chat time.
       if (raw.length === 0 && provider.auth_type === 'subscription') {
-        raw = buildSubscriptionFallbackModels(provider.provider, subscriptionRegion);
+        raw = buildSubscriptionFallbackModels(
+          provider.provider,
+          subscriptionRegion,
+          this.subscriptionCatalogModels(provider.provider),
+        );
         if (raw.length > 0) {
           this.logger.log(
             `Subscription provider ${provider.provider} — using ${raw.length} curated models`,
@@ -336,7 +360,12 @@ export class ModelDiscoveryService {
     // For subscription providers, supplement live discovery with the explicit
     // curated list so users can always select known supported models.
     if (provider.auth_type === 'subscription') {
-      raw = supplementWithKnownModels(raw, provider.provider, subscriptionRegion);
+      raw = supplementWithKnownModels(
+        raw,
+        provider.provider,
+        subscriptionRegion,
+        this.subscriptionCatalogModels(provider.provider),
+      );
     }
 
     // Preserve the full AuthType union (api_key / subscription / local) —

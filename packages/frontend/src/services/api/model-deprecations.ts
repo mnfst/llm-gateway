@@ -23,9 +23,9 @@ export interface ModelDeprecation {
   provider_name: string;
 }
 
-/** A deprecated model that one harness currently routes to. */
+/** A deprecated model that one key currently routes to. */
 export interface RoutedModelDeprecation extends ModelDeprecation {
-  /** Harness slug, as used in dashboard URLs. */
+  /** Key slug, as used in dashboard URLs. */
   agent: string;
   agent_display_name: string;
   where: 'tier' | 'specificity' | 'header';

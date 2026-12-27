@@ -126,6 +126,18 @@ describe("App with authenticated paths", () => {
     expect(container.querySelector(".app-body--with-sidebar")).not.toBeNull();
   });
 
+  it("shows sidebar on /keys path (key list)", () => {
+    routerState.pathname = "/keys";
+    const { container } = render(() => <App />);
+    expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
+  });
+
+  it("shows sidebar on /keys/:name/guardrails", () => {
+    routerState.pathname = "/keys/demo-agent/guardrails";
+    const { container } = render(() => <App />);
+    expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
+  });
+
   it("shows sidebar on /account path", () => {
     routerState.pathname = "/account";
     const { container } = render(() => <App />);
