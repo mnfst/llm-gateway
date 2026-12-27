@@ -155,7 +155,9 @@ export function createRoutingActions(input: RoutingActionsInput) {
     try {
       await resetTier(input.agentName(), tierId);
       input.mutateTiers((prev) =>
-        prev?.map((t) => (t.tier === tierId ? { ...t, override_route: null } : t)),
+        prev?.map((t) =>
+          t.tier === tierId ? { ...t, override_route: null, fallback_routes: null } : t,
+        ),
       );
       toast.success('Tier route cleared');
     } catch {
