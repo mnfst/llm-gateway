@@ -241,7 +241,7 @@ The backend requires a `.env` file at `packages/backend/.env` with at least `BET
 
 ```bash
 # Backend. Preloads dotenv, because auth.instance.ts reads process.env at import time.
-# Only transpiles: run the type check for type errors.
+# Only transpiles: run `npx tsc -p tsconfig.e2e.json` for type errors.
 cd packages/backend && npm run start:dev
 
 # Frontend
