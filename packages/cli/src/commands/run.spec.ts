@@ -1,8 +1,7 @@
 import { EventEmitter } from 'events';
 import { runCmd } from './run';
 import { CliError } from '../errors';
-import { saveAgentKey } from '../keystore';
-import { fetchStub, makeIo } from '../../test/helpers';
+import { fetchStub, makeIo, storeLiveKey } from '../../test/helpers';
 
 const HOST = 'http://localhost:2099';
 
@@ -31,7 +30,7 @@ describe('runCmd', () => {
       spawned.push({ cmd, args, env });
       return 0;
     });
-    saveAgentKey(io.env, HOST, 'my-bot', 'mnfst_run_secret');
+    storeLiveKey(io, HOST, 'my-bot', 'mnfst_run_secret');
 
     await expect(
       runCmd(io, ['--agent', 'my-bot', '--', 'some-tool', '--flag', 'value']),
@@ -71,7 +70,7 @@ describe('runCmd', () => {
       env = e;
       return 0;
     });
-    saveAgentKey(io.env, HOST, 'my-bot', 'k');
+    storeLiveKey(io, HOST, 'my-bot', 'k');
     await runCmd(io, ['--agent', 'my-bot', '--env', 'OPENAI_API_KEY', '--', 'tool']);
     expect(env['OPENAI_API_KEY']).toBe('k');
     expect(env['MANIFEST_AGENT_KEY']).toBeUndefined();
@@ -79,7 +78,7 @@ describe('runCmd', () => {
 
   it('propagates the child exit code', async () => {
     const { io } = authedIo([], async () => 42);
-    saveAgentKey(io.env, HOST, 'my-bot', 'k');
+    storeLiveKey(io, HOST, 'my-bot', 'k');
     await expect(runCmd(io, ['--agent', 'my-bot', '--', 'failing-tool'])).resolves.toBe(42);
   });
 
@@ -91,7 +90,7 @@ describe('runCmd', () => {
     });
     io.env['MANIFEST_AGENT_KEY'] = 'stale-parent-key';
     io.env['manifest_api_key'] = 'lower-case-patched';
-    saveAgentKey(io.env, HOST, 'my-bot', 'fresh');
+    storeLiveKey(io, HOST, 'my-bot', 'fresh');
     await runCmd(io, ['--agent', 'my-bot', '--env', 'ROLE_KEY', '--', 'tool']);
     expect(env['ROLE_KEY']).toBe('fresh');
     expect(env['MANIFEST_AGENT_KEY']).toBeUndefined();
@@ -108,17 +107,17 @@ describe('runCmd', () => {
 
   it('rejects a reserved --env name', async () => {
     const { io } = authedIo([]);
-    saveAgentKey(io.env, HOST, 'my-bot', 'k');
+    storeLiveKey(io, HOST, 'my-bot', 'k');
     for (const name of ['MANIFEST_API_KEY', 'manifest_agent_key', 'MANIFEST_AGENT_URL']) {
-      await expect(
-        runCmd(io, ['--agent', 'my-bot', '--env', name, '--', 'tool']),
-      ).rejects.toThrow(expect.objectContaining({ code: 'invalid_env_name' }));
+      await expect(runCmd(io, ['--agent', 'my-bot', '--env', name, '--', 'tool'])).rejects.toThrow(
+        expect.objectContaining({ code: 'invalid_env_name' }),
+      );
     }
   });
 
   it('rejects an invalid --env variable name', async () => {
     const { io } = authedIo([]);
-    saveAgentKey(io.env, HOST, 'my-bot', 'k');
+    storeLiveKey(io, HOST, 'my-bot', 'k');
     await expect(
       runCmd(io, ['--agent', 'my-bot', '--env', 'BAD-NAME', '--', 'tool']),
     ).rejects.toThrow(expect.objectContaining({ code: 'invalid_env_name' }));
@@ -135,7 +134,7 @@ describe('runCmd default spawn fallback', () => {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const mod = require('./run') as typeof import('./run');
       const { io } = authedIo([]);
-      saveAgentKey(io.env, HOST, 'my-bot', 'k');
+      storeLiveKey(io, HOST, 'my-bot', 'k');
       const promise = mod.runCmd(io, ['--agent', 'my-bot', '--', 'tool']);
       // give resolveAgentKey a tick before the child exits
       await new Promise((r) => setTimeout(r, 20));
