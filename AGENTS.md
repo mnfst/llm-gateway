@@ -311,8 +311,8 @@ Do **not** run the full suites locally before a PR. Several agents share one sma
 ```bash
 # Backend unit: specs that import the changed files (follows the import graph)
 cd packages/backend && npx jest --findRelatedTests src/path/changed.ts src/path/other.ts
-# Coverage for the files you changed only (collectCoverageFrom is relative to Jest's rootDir, src/)
-cd packages/backend && npx jest --findRelatedTests src/routing/x.ts --coverage --collectCoverageFrom=routing/x.ts
+# Coverage of a file you changed, from its own spec (collectCoverageFrom is relative to Jest's rootDir, src/)
+cd packages/backend && npx jest src/routing/x.spec.ts --coverage --collectCoverageFrom=routing/x.ts
 # Frontend: tests that import the changed files
 cd packages/frontend && npx vitest related src/path/Changed.tsx --run
 # Backend e2e: only the specs of the area you changed (each file boots the whole backend)
@@ -323,13 +323,19 @@ cd packages/backend && npx tsc -p tsconfig.e2e.json
 cd packages/frontend && npx tsc --noEmit
 ```
 
+To keep a run cheap:
+
+- Work with the specs you are changing, and run the "related" command once, at the end, without coverage. A widely imported file pulls in dozens of suites.
+- Save the output of a long run to a file and search that file. Do not run the tests again with another `grep` or `tail`.
+- Build the shared package with `npx turbo build --filter=manifest-shared`. Turbo shares its cache between the git worktrees of a checkout, so it is often already built.
+
 Both type checks are incremental: the first run in a checkout is a full one, the next ones only re-check what changed. The state lives in each package's `.cache/tsc/`.
 
 Run a full suite locally only when you changed the test infrastructure itself (Jest config, `test/helpers.ts`, a shared fixture) or when CI fails in a way you cannot reproduce with a targeted run.
 
 How the suites are set up, and why:
 
-- **e2e transpiles without type-checking** (`ts-jest` with `tsconfig.spec.json`, `isolatedModules`): each file boots the whole backend, and type-checking that graph in every worker was most of its cost. `tsc -p tsconfig.e2e.json` type-checks `src/` and `test/` once in CI instead. The unit suite type-checks in `ts-jest` only in CI and with `--coverage`: transpile-only emits `typeof X === "function" ? X : Object` decorator metadata, which Codecov counts as ~650 partial lines (project coverage −1.5%). Any other local unit run only transpiles (`packages/backend/jest.config.js`), for about a quarter of the CPU and a third of the memory, so run the type check above as well: a passing local test does not prove the types are right. Local unit runs also use half the cores and keep their cache in `packages/backend/.cache/jest`, so it is on disk and goes away with the worktree.
+- **e2e transpiles without type-checking** (`ts-jest` with `tsconfig.spec.json`, `isolatedModules`): each file boots the whole backend, and type-checking that graph in every worker was most of its cost. `tsc -p tsconfig.e2e.json` type-checks `src/` and `test/` once in CI instead. The unit suite type-checks in `ts-jest` only in CI: transpile-only emits `typeof X === "function" ? X : Object` decorator metadata, which Codecov counts as ~650 partial lines (project coverage −1.5%). A local unit run only transpiles (`packages/backend/jest.config.js`), `--coverage` included (same line coverage, slightly lower branch numbers), for about a quarter of the CPU and a third of the memory, so run the type check above as well: a passing local test does not prove the types are right. Local unit runs also use half the cores and keep their cache in `packages/backend/.cache/jest`, so it is on disk and goes away with the worktree.
 - **Frontend tests run in 3 shards.** The required `frontend` check is a gate over the `Frontend tests` shards and `Frontend build` (type check and `vite build`). The gate uploads the coverage of all shards at once: Codecov fails `codecov/project` when it scores one shard alone.
 - **e2e runs in parallel, one database per worker.** `test/global-setup.ts` creates `<db>_e2e_<run>_w<n>` from `DATABASE_URL` (default `mydatabase`, never read from `.env`), each worker points at its own, and `test/global-teardown.ts` drops them. Do not reintroduce `--runInBand`. Never hardcode a database name in a spec: read `process.env.DATABASE_URL`.
 - **CI only runs the suites a PR touches** (`.github/scripts/ci-changes.cjs`): a frontend-only PR skips the backend jobs and the reverse; root manifests, `packages/shared/` and `ci.yml` run everything. A push to `main` is filtered the same way, against the commit before it; a weekly scheduled run and manual runs run everything. The required `Backend (PostgreSQL)` check is a gate over the `Backend unit` (3 shards), `Backend e2e` (2 shards) and `Backend build` (type check and `nest build`) jobs, which run in parallel. It merges the unit shards into one coverage report (`.github/scripts/merge-lcov.cjs`) before it uploads it. Codecov flags use `carryforward`, so a skipped suite keeps its last coverage.
@@ -1052,7 +1058,7 @@ Codecov runs on every PR via the `codecov/patch` and `codecov/project` checks. C
 - All new source files must have corresponding tests with 100% line coverage
 - All modified functions must have tests covering every line, including error paths
 - **Patch coverage must be 100%** — no new uncovered lines allowed
-- Check coverage of the files you changed locally (`--findRelatedTests … --coverage --collectCoverageFrom=<path under src/>`, see [Testing](#testing-run-what-you-touched-ci-runs-everything)); CI computes the full coverage
+- Check coverage of the files you changed locally (`npx jest <its spec> --coverage --collectCoverageFrom=<path under src/>`, see [Testing](#testing-run-what-you-touched-ci-runs-everything)); CI computes the full coverage
 
 This applies to:
 
