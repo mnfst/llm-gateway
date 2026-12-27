@@ -137,6 +137,8 @@ docker compose down       # keeps data
 docker compose down -v    # deletes everything
 ```
 
+Both containers restart by themselves after a crash or a host reboot, unless you stopped them.
+
 ### Option 3: Docker Run (bring your own PostgreSQL)
 
 If you already have PostgreSQL running, replace `user`, `pass`, and `host` with your actual database credentials, then run this in your terminal:
