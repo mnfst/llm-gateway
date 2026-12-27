@@ -121,6 +121,7 @@ describe('sse', { timeout: 20000 }, () => {
       handler();
       vi.advanceTimersByTime(30_000);
     }
+    handler(); // Starts timers that the catch-up below makes useless.
     expect(messagePing()).toBe(beforeMessage);
     expect(analyticsPing()).toBe(beforeAnalytics);
 
@@ -130,7 +131,9 @@ describe('sse', { timeout: 20000 }, () => {
 
     // Nothing is left waiting, and a visible tab is live again.
     setHidden(false);
+    vi.advanceTimersByTime(30_000);
     expect(messagePing()).toBe(beforeMessage + 1);
+    expect(analyticsPing()).toBe(beforeAnalytics + 1);
     handler();
     vi.advanceTimersByTime(500);
     expect(messagePing()).toBe(beforeMessage + 2);

@@ -25,7 +25,8 @@ export function connectSse(): () => void {
   const bumpPing = () => setPingCount((n) => n + 1);
 
   // Nobody looks at a hidden tab, so its request-driven refreshes wait. Each
-  // kind runs once, as soon as the tab is shown again.
+  // kind runs once, as soon as the tab is shown again, and drops the timer a
+  // later request started: that refresh already covers it.
   const waiting = new Map<string, () => void>();
   const runWhenVisible = (kind: string, refresh: () => void) => {
     if (document.hidden) waiting.set(kind, refresh);
@@ -52,6 +53,8 @@ export function connectSse(): () => void {
       analyticsBumpTimer = setTimeout(() => {
         analyticsBumpTimer = null;
         runWhenVisible('analytics', () => {
+          if (analyticsBumpTimer) clearTimeout(analyticsBumpTimer);
+          analyticsBumpTimer = null;
           invalidateGroup('analytics');
           setAnalyticsPing((n) => n + 1);
         });
@@ -65,6 +68,8 @@ export function connectSse(): () => void {
       // cached, that refetch would read them and the dashboard wouldn't update
       // live. Dropping them first guarantees the refetch hits the network.
       runWhenVisible('message', () => {
+        if (messageBumpTimer) clearTimeout(messageBumpTimer);
+        messageBumpTimer = null;
         invalidateGroup('message');
         setMessagePing((n) => n + 1);
       });
