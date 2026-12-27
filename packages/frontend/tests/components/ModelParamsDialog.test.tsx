@@ -443,12 +443,13 @@ describe('ModelParamsDialog', () => {
       expect(screen.getByLabelText('Stop').getAttribute('placeholder')).toBe('END');
     });
 
-    it('does not take a text for a param that must be a list', () => {
-      renderWith(
-        param({ path: 'generationConfig.stopSequences', type: 'string', label: 'Stop sequences' }),
-      );
-      expect((screen.getByLabelText('Stop sequences') as HTMLInputElement).disabled).toBe(true);
-    });
+    it.each(['generationConfig.stopSequences', 'stop_sequences', 'search_domain_filter'])(
+      'does not take a text for %s, which must be a list',
+      (path) => {
+        renderWith(param({ path, type: 'string', label: 'List param' }));
+        expect((screen.getByLabelText('List param') as HTMLInputElement).disabled).toBe(true);
+      },
+    );
 
     it('saves a string param as text, and unsets it when cleared', async () => {
       const onSave = renderWith(param({ path: 'stop', type: 'string', label: 'Stop' }));
