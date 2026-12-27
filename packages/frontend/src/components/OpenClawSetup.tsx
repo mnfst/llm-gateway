@@ -1,5 +1,6 @@
 import { createSignal, Show, type Component } from 'solid-js';
 import CopyButton from './CopyButton.jsx';
+import SubAgentHint from './SubAgentHint.jsx';
 import CodeBlock from './CodeBlock.jsx';
 import { getOpenClawSnippet, getOpenClawWizardSnippet } from '../services/framework-snippets.js';
 
@@ -151,6 +152,8 @@ const OpenClawSetup: Component<Props> = (props) => {
           <OnboardField label="Endpoint ID" value="manifest" copyable />
         </div>
       </Show>
+
+      <SubAgentHint />
     </div>
   );
 };

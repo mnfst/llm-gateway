@@ -16,6 +16,12 @@ const SNIPPET_INTRO: Readonly<Record<string, string>> = {
     'Merge this into ~/.nanobot/config.json. Update the existing agents.defaults values, then add the custom provider:',
 };
 
+/** Platforms where one config serves an agent and the sub-agents it starts. */
+const SHARED_WITH_SUB_AGENTS: ReadonlySet<string> = new Set(['openclaw', 'hermes']);
+
+const MAIN_AGENT_ONLY =
+  'Set this up once, on the main agent only. Its sub-agents use the same connection, and running the setup again with another key replaces the first one.';
+
 /**
  * The text "Copy instructions" puts on the clipboard, written for an AI agent
  * to act on: what the gateway is, the two values, how to authenticate, the
@@ -53,6 +59,7 @@ export function agentInstructions(
     const intro = Object.hasOwn(SNIPPET_INTRO, platform!) ? ` ${SNIPPET_INTRO[platform!]}` : '';
     lines.push('', `To set up ${name}:${intro}`, snippet);
   }
+  if (platform && SHARED_WITH_SUB_AGENTS.has(platform)) lines.push('', MAIN_AGENT_ONLY);
   lines.push(
     '',
     'After the setup, send one short request to check the connection.',
