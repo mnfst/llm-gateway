@@ -1,5 +1,13 @@
 # manifest
 
+## 6.35.7
+
+### Patch Changes
+
+- 0a62336: The bundled Docker Compose file now restarts the gateway and its database after a crash or a host reboot. They stay stopped when you stop them yourself. Existing installs keep their old file: add `restart: unless-stopped` to both services, then run `docker compose up -d`.
+- 957be89: The header suggestions in "Create custom tier" load much faster for a key with a long history. For a key with more than 20,000 attempts with headers in the last 7 days, they come from the latest 20,000 only: a header that only older requests carried is no longer suggested, but you can still type it.
+- 01cc650: A gateway that stops now waits for the email of a limit that just blocked a request, within the same 5 seconds it already gives to request records. Before, a stop at that moment could lose the email.
+
 ## 6.35.6
 
 ### Patch Changes
