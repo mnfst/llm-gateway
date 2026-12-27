@@ -265,16 +265,15 @@ jobs:
         run: npm ci
       - run: npm run build --workspace=packages/shared
       - run: npm test --workspace=packages/frontend -- --coverage --shard=${{ matrix.shard }}/${{ strategy.job-total }}
-      # Codecov adds up the reports of the shards. They stay in the formats Vitest
-      # writes by default: Codecov scores the same coverage lower from lcov.
-      - name: Upload frontend coverage to Codecov
-        if: always()
-        uses: codecov/codecov-action@5a1091511ad55cbe89839c7260b706298ca349f7 # v5.5.1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          flags: frontend
-          directory: packages/frontend/coverage
-          fail_ci_if_error: false
+          name: frontend-coverage-${{ matrix.shard }}
+          path: |
+            packages/frontend/coverage/clover.xml
+            packages/frontend/coverage/coverage-final.json
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
 
   frontend-build:
     name: Frontend build
@@ -319,6 +318,26 @@ jobs:
           for r in $RESULTS; do
             case "$r" in success|skipped) ;; *) exit 1 ;; esac
           done
+      # One upload for all shards: with one each, Codecov scored the first ones alone
+      # and failed `codecov/project` until the last one arrived. The reports stay in
+      # the formats Vitest writes: Codecov scores the same coverage lower from lcov.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        if: needs.frontend-tests.result == 'success'
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.frontend-tests.result == 'success'
+        with:
+          pattern: frontend-coverage-*
+          path: shards
+      - name: Upload frontend coverage to Codecov
+        if: needs.frontend-tests.result == 'success'
+        uses: codecov/codecov-action@5a1091511ad55cbe89839c7260b706298ca349f7 # v5.5.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          flags: frontend
+          directory: shards
+          fail_ci_if_error: false
 
   # Always runs, even when nothing else does: it is the one coverage upload
   # every pull request has, which Codecov needs to post its required statuses.
