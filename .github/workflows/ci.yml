@@ -80,12 +80,12 @@ jobs:
           key: eslint-${{ hashFiles('package-lock.json', 'eslint.config.*') }}-${{ github.run_id }}
           restore-keys: eslint-${{ hashFiles('package-lock.json', 'eslint.config.*') }}-
       - run: npm run lint
+      - name: Docker tag rules test
+        run: node --test .github/scripts/docker-moving-tags.test.cjs
       - name: DB diagram renderer smoke test
         run: node .github/scripts/db-diagram/smoke-test.cjs
       - name: Coverage merge test
         run: node --test .github/scripts/merge-lcov.test.cjs
-      - name: Docker tag rules test
-        run: node --test .github/scripts/docker-moving-tags.test.cjs
       # The shared package is small, so its tests run here, not in a job that spends
       # longer on its setup. They run on every pull request, even when no other suite
       # does: Codecov needs one coverage upload to post its required statuses.
