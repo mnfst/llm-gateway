@@ -553,17 +553,19 @@ export function collectResponsesSseResponse(sseText: string): JsonRecord {
   // so dropping these events causes the SDK to see no tool call at all.
   const functionCalls = new Map<number, JsonRecord>();
 
-  for (const event of sseText.split('\n\n')) {
+  for (const event of sseText.replace(/\r\n/g, '\n').split('\n\n')) {
     const parsed = parseSseEvent(event);
-    if (!parsed) continue;
-    if (parsed.event === 'response.output_text.delta') {
-      const data = safeParse(parsed.data);
-      if (typeof data?.delta === 'string') text += data.delta;
-    } else if (parsed.event === 'response.output_item.added') {
-      const data = safeParse(parsed.data);
-      const item = isRecord(data?.item) ? (data.item as JsonRecord) : null;
+    if (!parsed || !parsed.data) continue;
+    const data = safeParse(parsed.data);
+    if (!data) continue;
+    const eventType = parsed.event || (typeof data.type === 'string' ? data.type : '');
+    if (!eventType) continue;
+    if (eventType === 'response.output_text.delta') {
+      if (typeof data.delta === 'string') text += data.delta;
+    } else if (eventType === 'response.output_item.added') {
+      const item = isRecord(data.item) ? (data.item as JsonRecord) : null;
       if (item && item.type === 'function_call') {
-        const idx = typeof data?.output_index === 'number' ? data.output_index : functionCalls.size;
+        const idx = typeof data.output_index === 'number' ? data.output_index : functionCalls.size;
         functionCalls.set(idx, {
           type: 'function_call',
           id: typeof item.id === 'string' ? item.id : '',
@@ -573,22 +575,18 @@ export function collectResponsesSseResponse(sseText: string): JsonRecord {
           ...(typeof item.status === 'string' ? { status: item.status } : {}),
         });
       }
-    } else if (parsed.event === 'response.function_call_arguments.delta') {
-      const data = safeParse(parsed.data);
-      if (!data) continue;
+    } else if (eventType === 'response.function_call_arguments.delta') {
       const idx = typeof data.output_index === 'number' ? data.output_index : 0;
       const fc = functionCalls.get(idx);
       if (fc && typeof data.delta === 'string') {
         const prev = typeof fc.arguments === 'string' ? fc.arguments : '';
         fc.arguments = prev + data.delta;
       }
-    } else if (parsed.event === 'response.function_call_arguments.done') {
+    } else if (eventType === 'response.function_call_arguments.done') {
       // Some streams (e.g. no-argument calls) skip deltas and only ship the
       // final argument string here. Two shapes are documented: top-level
       // `arguments` and a nested `item.arguments`. Treat either as
       // authoritative.
-      const data = safeParse(parsed.data);
-      if (!data) continue;
       const idx = typeof data.output_index === 'number' ? data.output_index : 0;
       const fc = functionCalls.get(idx);
       const nestedItem = isRecord(data.item) ? (data.item as JsonRecord) : null;
@@ -601,18 +599,16 @@ export function collectResponsesSseResponse(sseText: string): JsonRecord {
       if (fc && finalArgs !== null) {
         fc.arguments = finalArgs;
       }
-    } else if (parsed.event === 'response.output_item.done') {
-      const data = safeParse(parsed.data);
-      const item = isRecord(data?.item) ? (data.item as JsonRecord) : null;
+    } else if (eventType === 'response.output_item.done') {
+      const item = isRecord(data.item) ? (data.item as JsonRecord) : null;
       if (item && item.type === 'function_call') {
-        const idx = typeof data?.output_index === 'number' ? data.output_index : functionCalls.size;
+        const idx = typeof data.output_index === 'number' ? data.output_index : functionCalls.size;
         // The `done` event carries the authoritative final item — replace any
         // partial state we accumulated from `added` + delta events.
         functionCalls.set(idx, item);
       }
-    } else if (RESPONSES_TERMINAL_EVENTS.has(parsed.event)) {
-      const data = safeParse(parsed.data);
-      terminal = isRecord(data?.response) ? data.response : null;
+    } else if (RESPONSES_TERMINAL_EVENTS.has(eventType)) {
+      terminal = isRecord(data.response) ? data.response : null;
     }
   }
 
@@ -687,11 +683,16 @@ function withCollectedTextOutput(response: JsonRecord, text: string): JsonRecord
 
 function parseSseEvent(raw: string): { event: string; data: string } | null {
   let event = '';
-  let data = '';
-  for (const line of raw.split('\n')) {
-    if (line.startsWith('event: ')) event = line.slice(7).trim();
-    if (line.startsWith('data: ')) data += line.slice(6);
+  const dataLines: string[] = [];
+  for (const rawLine of raw.split('\n')) {
+    const line = rawLine.replace(/\r$/, '');
+    if (line.startsWith('event:')) event = line.slice(6).trim();
+    else if (line.startsWith('data:')) {
+      const value = line.slice(5);
+      dataLines.push(value.startsWith(' ') ? value.slice(1) : value);
+    }
   }
+  const data = dataLines.join('\n');
   return event || data ? { event, data } : null;
 }
 

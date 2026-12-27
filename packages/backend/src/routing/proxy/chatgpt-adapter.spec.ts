@@ -1052,5 +1052,37 @@ describe('chatgpt-adapter', () => {
       expect((choices[0].message as Record<string, unknown>).tool_calls).toBeUndefined();
       expect(choices[0].finish_reason).toBe('stop');
     });
+
+    it('collects CRLF-delimited SSE events without losing text or usage', () => {
+      const sse = [
+        'event: response.output_text.delta\r\ndata: {"delta":"Hello "}',
+        'event: response.output_text.delta\r\ndata: {"delta":"world"}',
+        'event: response.completed\r\ndata: {"response":{"output":[],"usage":{"input_tokens":5,"output_tokens":2,"total_tokens":7}}}',
+      ].join('\r\n\r\n');
+      const out = collectChatGptSseResponse(sse, 'gpt-5');
+      const choices = out.choices as Array<Record<string, unknown>>;
+      expect((choices[0].message as Record<string, unknown>).content).toBe('Hello world');
+      expect(out.usage).toMatchObject({
+        prompt_tokens: 5,
+        completion_tokens: 2,
+        total_tokens: 7,
+      });
+    });
+
+    it('falls back to data.type when SSE blocks omit the event: header', () => {
+      const sse = [
+        'data: {"type":"response.output_text.delta","delta":"Fallback "}',
+        'data:{"type":"response.output_text.delta","delta":"text"}',
+        'data: {"type":"response.completed","response":{"output":[],"usage":{"input_tokens":3,"output_tokens":2,"total_tokens":5}}}',
+      ].join('\n\n');
+      const out = collectChatGptSseResponse(sse, 'gpt-5');
+      const choices = out.choices as Array<Record<string, unknown>>;
+      expect((choices[0].message as Record<string, unknown>).content).toBe('Fallback text');
+      expect(out.usage).toMatchObject({
+        prompt_tokens: 3,
+        completion_tokens: 2,
+        total_tokens: 5,
+      });
+    });
   });
 });

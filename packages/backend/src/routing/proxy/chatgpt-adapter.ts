@@ -641,19 +641,28 @@ export function collectChatGptSseResponse(sseText: string, model: string): Recor
   let finishReasonOverride: string | undefined;
   let reasoningContent = '';
 
-  const events = sseText.split('\n\n');
+  const events = sseText.replace(/\r\n/g, '\n').split('\n\n');
   for (const event of events) {
     const lines = event.split('\n');
     let eventType = '';
-    let dataStr = '';
-    for (const line of lines) {
-      if (line.startsWith('event: ')) eventType = line.slice(7).trim();
-      else if (line.startsWith('data: ')) dataStr = line.slice(6);
+    const dataLines: string[] = [];
+    for (const rawLine of lines) {
+      const line = rawLine.replace(/\r$/, '');
+      if (line.startsWith('event:')) eventType = line.slice(6).trim();
+      else if (line.startsWith('data:')) {
+        const value = line.slice(5);
+        dataLines.push(value.startsWith(' ') ? value.slice(1) : value);
+      }
     }
-    if (!eventType || !dataStr) continue;
+    if (dataLines.length === 0) continue;
 
-    const data = safeParse(dataStr);
+    const data = safeParse(dataLines.join('\n'));
     if (!data) continue;
+
+    if (!eventType && typeof data.type === 'string') {
+      eventType = data.type;
+    }
+    if (!eventType) continue;
 
     if (eventType === 'error' || eventType === 'response.failed') {
       throw buildResponsesSseError(data);

@@ -164,4 +164,32 @@ describe('Responses streaming tool calls', () => {
       arguments: '{"q":"Paris"}',
     });
   });
+
+  it('collects CRLF-delimited SSE responses without dropping events', () => {
+    const sse = [
+      'event: response.output_text.delta\r\ndata: {"delta":"Hi "}',
+      'event: response.output_text.delta\r\ndata: {"delta":"there"}',
+      'event: response.completed\r\ndata: {"response":{"id":"resp_crlf","status":"completed","output":[]}}',
+    ].join('\r\n\r\n');
+    const out = collectResponsesSseResponse(sse);
+    expect(out.id).toBe('resp_crlf');
+    expect(out.status).toBe('completed');
+    const output = out.output as any[];
+    expect(output).toHaveLength(1);
+    expect(output[0].content[0].text).toBe('Hi there');
+  });
+
+  it('falls back to data.type when SSE blocks omit the event: header', () => {
+    const sse = [
+      'data: {"type":"response.output_text.delta","delta":"Data "}',
+      'data:{"type":"response.output_text.delta","delta":"only"}',
+      'data: {"type":"response.completed","response":{"id":"resp_data_only","status":"completed","output":[]}}',
+    ].join('\n\n');
+    const out = collectResponsesSseResponse(sse);
+    expect(out.id).toBe('resp_data_only');
+    expect(out.status).toBe('completed');
+    const output = out.output as any[];
+    expect(output).toHaveLength(1);
+    expect(output[0].content[0].text).toBe('Data only');
+  });
 });
