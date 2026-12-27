@@ -7,8 +7,12 @@ type ConnectCallback = (
   done: (release?: boolean | Error) => void,
 ) => void;
 
-/** Share of the pool dashboard reads may hold at once; the rest stays free for `/v1`. */
-const DASHBOARD_SHARE = 0.6;
+/**
+ * Share of the pool dashboard reads may hold at once; the rest stays free for
+ * `/v1`, whose queries take milliseconds. A smaller share makes the quick parts
+ * of a page wait behind its slow ones.
+ */
+const DASHBOARD_SHARE = 0.8;
 
 const dashboardReads = new AsyncLocalStorage<true>();
 
@@ -17,7 +21,7 @@ export function runAsDashboardRead<T>(read: () => T): T {
   return dashboardReads.run(true, read);
 }
 
-/** 10 -> 6, 5 -> 3, 2 -> 1. A pool of one has nothing to reserve. */
+/** 10 -> 8, 5 -> 4, 2 -> 1. A pool of one has nothing to reserve. */
 export function dashboardConnectionLimit(poolMax: number): number {
   return Math.max(1, Math.floor(poolMax * DASHBOARD_SHARE));
 }

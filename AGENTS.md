@@ -537,7 +537,7 @@ See `packages/backend/.env.example` for all variables. Key ones:
 - `CLI_TOKEN_ABSOLUTE_TTL_DAYS` — Hard ceiling in days from issuance for CLI-minted tokens; the sliding TTL never outlives it. Default: `90`
 - `THROTTLE_TTL` — Rate limit window in ms. Default: `60000`
 - `THROTTLE_LIMIT` — Max requests per window. Default: `100`
-- `DB_POOL_MAX` — PostgreSQL connection pool size. Default: `10`. Dashboard reads hold at most 60% of it (`database/dashboard-capped-pool.ts`), so slow pages cannot starve `/v1`. A new GET route that scans `requests` or `agent_messages` needs `@UseInterceptors(DashboardReadInterceptor)`.
+- `DB_POOL_MAX` — PostgreSQL connection pool size. Default: `10`. Dashboard reads hold at most 80% of it (`database/dashboard-capped-pool.ts`), so slow pages cannot starve `/v1`. A new GET route that scans `requests` or `agent_messages` needs `@UseInterceptors(DashboardReadInterceptor)`.
 - `RUN_MIGRATIONS_ON_BOOT` — Whether the app runs pending migrations at startup. Default: `true`; set `false` for multi-replica deploys where only one instance should migrate.
 - `MANIFEST_MIGRATION_FORCE` — Set `1` to let the tenant-scoping migrations (`1792500000000`, `1792600000000`) delete pre-tenant rows with a NULL `tenant_id` instead of aborting boot with instructions. One-off upgrade escape hatch; never set it permanently.
 - `MODELPARAMS_API_URL` / `MODELPARAMS_API_DISABLED` — Live refresh of the modelparams provider-parameter catalog (`routing-core/provider-param-spec.service.ts`) from `https://modelparams.dev/api/v1/models.json`, fire-and-forget on boot. Override the URL, or set `DISABLED=true` to stay on the vendored `modelparams` package data (air-gapped installs).

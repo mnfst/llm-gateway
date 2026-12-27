@@ -47,9 +47,9 @@ describe('DashboardCappedPool', () => {
   it.each([
     [1, 1],
     [2, 1],
-    [5, 3],
-    [10, 6],
-    [40, 24],
+    [5, 4],
+    [10, 8],
+    [40, 32],
   ])('lets dashboard reads hold part of a pool of %i: %i', (max, limit) => {
     expect(dashboardConnectionLimit(max)).toBe(limit);
   });
@@ -58,11 +58,11 @@ describe('DashboardCappedPool', () => {
     const pool = createPool(10);
     const dashboard = take(pool, 30, true);
     await settle();
-    expect(dashboard.taken).toHaveLength(6);
+    expect(dashboard.taken).toHaveLength(8);
 
-    const agents = take(pool, 4, false);
+    const agents = take(pool, 2, false);
     await settle();
-    expect(agents.taken).toHaveLength(4);
+    expect(agents.taken).toHaveLength(2);
     expect(pool.totalCount).toBe(10);
   });
 
@@ -78,16 +78,16 @@ describe('DashboardCappedPool', () => {
     const dashboard = take(pool, 20, true);
     for (let released = 0; released < 20; released++) {
       await settle();
-      expect(dashboard.taken.length).toBe(Math.min(20, released + 6));
+      expect(dashboard.taken.length).toBe(Math.min(20, released + 8));
       dashboard.taken[released].release();
     }
     await settle();
-    expect(pool.totalCount).toBe(6);
+    expect(pool.totalCount).toBe(8);
 
     // Nothing leaked: the full share is available again, and no more than that.
-    const next = take(pool, 7, true);
+    const next = take(pool, 9, true);
     await settle();
-    expect(next.taken).toHaveLength(6);
+    expect(next.taken).toHaveLength(8);
   });
 
   it('frees the slot of a connection that broke while in use', async () => {
@@ -110,16 +110,16 @@ describe('DashboardCappedPool', () => {
     failConnect = false;
     const up = take(pool, 20, true);
     await settle();
-    expect(up.taken).toHaveLength(6);
+    expect(up.taken).toHaveLength(8);
   });
 
   it('does not count agent connections against the dashboard', async () => {
     const pool = createPool(10);
-    const agents = take(pool, 4, false);
+    const agents = take(pool, 2, false);
     await settle();
     agents.taken.forEach((client) => client.release());
     const dashboard = take(pool, 10, true);
     await settle();
-    expect(dashboard.taken).toHaveLength(6);
+    expect(dashboard.taken).toHaveLength(8);
   });
 });
