@@ -41,10 +41,10 @@ export class EmailProviderConfigService {
     private readonly configService: ConfigService,
     private readonly tenantCache: TenantCacheService,
   ) {
-    this.fromEmail = this.configService.get<string>(
-      'app.notificationFromEmail',
-      'noreply@manifest.build',
-    );
+    // The sender NotificationEmailService uses, so a test proves what alerts do.
+    this.fromEmail =
+      this.configService.get<string>('app.emailFrom') ||
+      this.configService.get<string>('app.notificationFromEmail', 'noreply@manifest.build');
   }
 
   private decryptKey(stored: string): string {
@@ -217,16 +217,22 @@ export class EmailProviderConfigService {
     }
   }
 
+  /** Tests the stored key, with `domain` in place of the stored one when given. */
   async testSavedConfig(
     tenantId: string | null,
     toEmail: string,
+    domain?: string,
   ): Promise<{ success: boolean; error?: string }> {
     const config = await this.getFullConfig(tenantId);
     if (!config) {
       return { success: false, error: 'No email provider configured' };
     }
     return this.testConfig(
-      { provider: config.provider, apiKey: config.apiKey, domain: config.domain ?? undefined },
+      {
+        provider: config.provider,
+        apiKey: config.apiKey,
+        domain: domain ?? config.domain ?? undefined,
+      },
       toEmail,
     );
   }
