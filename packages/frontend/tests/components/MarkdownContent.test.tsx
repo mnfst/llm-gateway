@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
 import { render, waitFor } from '@solidjs/testing-library';
 import MarkdownContent from '../../src/components/playground/MarkdownContent';

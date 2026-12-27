@@ -46,7 +46,8 @@
     "changeset": "changeset",
     "version-packages": "changeset version",
     "release": "changeset publish",
-    "prepare": "husky"
+    "prepare": "husky",
+    "typecheck": "npm run typecheck --workspace=packages/backend --workspace=packages/frontend"
   },
   "lint-staged": {
     "packages/*/src/**/*.{ts,tsx}": [
@@ -91,6 +92,7 @@
     "husky": "^9.1.7",
     "lint-staged": "^17.7.0",
     "prettier": "^3.10.2",
-    "turbo": "^2.11.14"
+    "turbo": "^2.11.14",
+    "typescript7": "npm:typescript@7.1.2"
   }
 }

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
 import { createSignal } from 'solid-js';
 import { render, fireEvent } from '@solidjs/testing-library';

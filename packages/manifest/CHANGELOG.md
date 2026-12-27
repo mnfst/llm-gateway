@@ -1,5 +1,17 @@
 # manifest
 
+## 6.35.6
+
+### Patch Changes
+
+- 5a59693: Dashboard API and `mnfst` CLI calls answer faster: an API key is hashed once every five minutes instead of on every request. Revoked and expired keys are still refused at once.
+- cffa2d0: The model picker opens faster for providers with many models, such as OpenRouter.
+- 9d0cb63: The gateway no longer loads email components it does not use. Loading the email templates takes about a second of CPU and 35 MB less.
+- 25986fa: The Docker healthcheck uses about half the CPU it did. It runs every 30 seconds, and cost more than the idle gateway itself.
+- a18f5fe: Streaming answers use about half the CPU in the gateway: events that carry no token usage are no longer parsed again to look for it.
+- 27fc1c5: A dashboard tab in the background no longer refreshes with every request. It catches up as soon as you open it again.
+- 735564b: The Docker image is about 16 MB smaller: it no longer carries packages that only the dashboard build needs.
+
 ## 6.35.5
 
 ### Patch Changes
