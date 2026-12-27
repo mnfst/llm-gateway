@@ -21,25 +21,6 @@ import { render, screen, waitFor } from '@solidjs/testing-library';
 
 const breakdown = vi.fn();
 vi.mock('../../src/services/api/analytics.js', () => ({
-  RECOVERED_REQUESTS_TOOLTIP: 'Successful requests that were recovered by Autofix or fallback.',
-  REQUEST_SUCCESS_RATE_TOOLTIP: 'Successful requests over all requests. Recovered requests count as successful.',
-  totalAttemptsTooltip: (doctor: boolean) =>
-    doctor
-      ? 'Every provider call counts here, including fallback retries and autofixed attempts. One request can produce several attempts.'
-      : 'Every provider call counts here, including fallback retries. One request can produce several attempts.',
-  MODEL_SUCCESS_RATE_TOOLTIP: 'Successful attempts over all attempts for this model.',
-  PROVIDER_SUCCESS_RATE_TOOLTIP: 'Successful attempts over all attempts for this provider.',
-  CONNECTION_SUCCESS_RATE_TOOLTIP_30D:
-    'Successful attempts over all attempts for this connection, over the last 30 days.',
-  CONNECTION_SUCCESS_RATE_TOOLTIP:
-    'Successful attempts over all attempts for this connection, on the filtered period.',
-  CONNECTION_HARNESS_SUCCESS_RATE_TOOLTIP:
-    'Successful attempts over all attempts for this key on this connection.',
-  HARNESS_SUCCESS_RATE_TOOLTIP: 'Successful requests over all requests for this key.',
-  HARNESS_TOTAL_REQUESTS_TOOLTIP:
-    'Logical requests from this key, one per call, whatever the number of attempts.',
-  attemptSuccessRate: (row: { attempts: number; succeeded?: number }) =>
-    !row.attempts || row.succeeded == null ? null : row.succeeded / row.attempts,
   getErrorBreakdown: (...args: unknown[]) => breakdown(...args),
 }));
 vi.mock('../../src/services/sse.js', () => ({ messagePing: () => 0 }));

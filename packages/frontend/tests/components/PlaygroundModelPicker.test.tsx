@@ -15,11 +15,7 @@ vi.mock('../../src/components/ModelPickerModal.jsx', () => ({
   default: (props: CapturedProps) => {
     captured = props;
     return (
-      <div
-        data-models={props.models.length}
-        data-custom={props.customProviders?.length ?? -1}
-        data-connected={props.connectedProviders?.length ?? -1}
-      >
+      <div>
         <button
           data-testid="pick"
           onClick={() => props.onSelect(props.tierId, 'gpt-4o', 'openai', 'api_key')}

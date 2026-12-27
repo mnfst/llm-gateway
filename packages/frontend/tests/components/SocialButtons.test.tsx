@@ -46,22 +46,14 @@ describe('SocialButtons', () => {
     expect(container.querySelector('.auth-social-group')).toBeNull();
   });
 
-  it('calls signIn.social on Google click', async () => {
+  it.each([
+    ['Google', 'google'],
+    ['GitHub', 'github'],
+    ['Discord', 'discord'],
+  ])('calls signIn.social on %s click', async (label, provider) => {
     render(() => <SocialButtons />);
-    await fireEvent.click(screen.getByText('Continue with Google'));
-    expect(mockSignInSocial).toHaveBeenCalledWith(expect.objectContaining({ provider: 'google' }));
-  });
-
-  it('calls signIn.social on GitHub click', async () => {
-    render(() => <SocialButtons />);
-    await fireEvent.click(screen.getByText('Continue with GitHub'));
-    expect(mockSignInSocial).toHaveBeenCalledWith(expect.objectContaining({ provider: 'github' }));
-  });
-
-  it('calls signIn.social on Discord click', async () => {
-    render(() => <SocialButtons />);
-    await fireEvent.click(screen.getByText('Continue with Discord'));
-    expect(mockSignInSocial).toHaveBeenCalledWith(expect.objectContaining({ provider: 'discord' }));
+    await fireEvent.click(screen.getByText(`Continue with ${label}`));
+    expect(mockSignInSocial).toHaveBeenCalledWith(expect.objectContaining({ provider }));
   });
 
   it('renders the Last used badge only on the matching provider', () => {

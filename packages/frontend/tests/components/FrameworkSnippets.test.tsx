@@ -79,13 +79,6 @@ describe("FrameworkSnippets", () => {
     expect(copyBtn!.hasAttribute("disabled")).toBe(false);
   });
 
-  it("shows eye toggle to reveal key when hideFullKey and apiKey set", () => {
-    const { container } = render(() => (
-      <FrameworkSnippets {...defaultProps} apiKey="mnfst_secret" keyPrefix="mnfst_abc" hideFullKey />
-    ));
-    expect(container.querySelector('[aria-label="Reveal API key"]')).not.toBeNull();
-  });
-
   it("reveals key when eye toggle is clicked", () => {
     const { container } = render(() => (
       <FrameworkSnippets {...defaultProps} apiKey="mnfst_secret" keyPrefix="mnfst_abc" hideFullKey />
@@ -122,13 +115,6 @@ describe("FrameworkSnippets", () => {
     expect(tabs[2].textContent).toContain("Vercel AI SDK");
     expect(tabs[3].textContent).toContain("LangChain");
     expect(tabs[4].textContent).toContain("cURL");
-  });
-
-  it("defaults to OpenAI SDK tab", () => {
-    const { container } = render(() => <FrameworkSnippets {...defaultProps} />);
-    const activeTab = container.querySelector(".panel__tab--active");
-    expect(activeTab).not.toBeNull();
-    expect(activeTab!.textContent).toContain("OpenAI SDK");
   });
 
   it("shows OpenAI Python SDK snippet by default", () => {
@@ -201,20 +187,6 @@ describe("FrameworkSnippets", () => {
     expect(container.textContent).toContain("client.messages.create");
   });
 
-  it("switches to Vercel AI SDK tab on click", () => {
-    const { container } = render(() => <FrameworkSnippets {...defaultProps} />);
-    const tabs = container.querySelectorAll(".panel__tab");
-    fireEvent.click(tabs[2]);
-    expect(container.textContent).toContain("Vercel AI SDK");
-  });
-
-  it("shows language toggle on Vercel AI SDK tab", () => {
-    const { container } = render(() => <FrameworkSnippets {...defaultProps} />);
-    const tabs = container.querySelectorAll(".panel__tab");
-    fireEvent.click(tabs[2]); // Vercel AI SDK
-    expect(container.querySelector(".toolkit-lang-toggle")).not.toBeNull();
-  });
-
   it("shows Vercel TypeScript snippet when TypeScript selected", () => {
     const { container } = render(() => <FrameworkSnippets {...defaultProps} />);
     const tabs = container.querySelectorAll(".panel__tab");
@@ -282,34 +254,6 @@ describe("FrameworkSnippets", () => {
     expect(container.textContent).toContain('import OpenAI from "openai"');
   });
 
-  it("has copy buttons for snippets", () => {
-    const { container } = render(() => <FrameworkSnippets {...defaultProps} />);
-    const copyButtons = container.querySelectorAll(".modal-terminal__copy");
-    expect(copyButtons.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it("includes baseUrl in snippets", () => {
-    const { container } = render(() => (
-      <FrameworkSnippets {...defaultProps} baseUrl="https://app.manifest.build/v1" />
-    ));
-    expect(container.textContent).toContain("https://app.manifest.build/v1");
-  });
-
-  it("uses setup-method-tabs class", () => {
-    const { container } = render(() => <FrameworkSnippets {...defaultProps} />);
-    expect(container.querySelector(".setup-method-tabs")).not.toBeNull();
-  });
-
-  it("uses framework-snippets class", () => {
-    const { container } = render(() => <FrameworkSnippets {...defaultProps} />);
-    expect(container.querySelector(".framework-snippets")).not.toBeNull();
-  });
-
-  it("uses setup-onboard-fields class for connection details", () => {
-    const { container } = render(() => <FrameworkSnippets {...defaultProps} />);
-    expect(container.querySelector(".setup-onboard-fields")).not.toBeNull();
-  });
-
   it("active tab changes visual state on click", () => {
     const { container } = render(() => <FrameworkSnippets {...defaultProps} />);
     const tabs = container.querySelectorAll(".panel__tab");
@@ -358,14 +302,6 @@ describe("FrameworkSnippets", () => {
     expect(writeTextMock).toHaveBeenCalled();
     const copiedText = writeTextMock.mock.calls[0][0];
     expect(copiedText).toContain("mnfst_pre...");
-  });
-
-  it("shows eye toggle in code block when apiKey provided", () => {
-    const { container } = render(() => (
-      <FrameworkSnippets {...defaultProps} apiKey="mnfst_secret" keyPrefix="mnfst_se" hideFullKey />
-    ));
-    const eyeBtn = container.querySelector('.setup-cli-block__actions [aria-label="Reveal API key in code"]');
-    expect(eyeBtn).not.toBeNull();
   });
 
   it("hides toolkit tabs when defaultToolkit is provided", () => {

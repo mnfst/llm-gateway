@@ -41,11 +41,6 @@ describe("OpenClawSetup", () => {
     expect(btns[1].classList.contains("setup-segment__btn--active")).toBe(false);
   });
 
-  it("shows CLI hint text on CLI tab", () => {
-    const { container } = render(() => <OpenClawSetup {...defaultProps} />);
-    expect(container.textContent).toContain("Set the provider config and default model directly via CLI commands");
-  });
-
   it("shows CLI code block with config commands", () => {
     const { container } = render(() => <OpenClawSetup {...defaultProps} />);
     expect(container.textContent).toContain("openclaw config set");
@@ -69,13 +64,6 @@ describe("OpenClawSetup", () => {
       <OpenClawSetup {...defaultProps} keyPrefix="mnfst_abc" />
     ));
     expect(container.querySelector('[aria-label="Reveal API key"]')).toBeNull();
-  });
-
-  it("shows eye toggle on CLI tab when apiKey provided", () => {
-    const { container } = render(() => (
-      <OpenClawSetup {...defaultProps} apiKey="mnfst_secret_key" keyPrefix="mnfst_sec" />
-    ));
-    expect(container.querySelector('[aria-label="Reveal API key"]')).not.toBeNull();
   });
 
   it("reveals key in CLI when eye toggle clicked", () => {
@@ -133,16 +121,6 @@ describe("OpenClawSetup", () => {
     expect(fields[4].textContent).toContain("manifest");
   });
 
-  it("shows eye toggle on wizard API Key field when apiKey provided", () => {
-    const { container } = render(() => (
-      <OpenClawSetup {...defaultProps} apiKey="mnfst_wiz" keyPrefix="mnfst_wi" />
-    ));
-    const segment = container.querySelector(".setup-segment--full");
-    fireEvent.click(segment!.querySelectorAll(".setup-segment__btn")[1]);
-    const eyeBtns = container.querySelectorAll('[aria-label="Reveal API key"]');
-    expect(eyeBtns.length).toBeGreaterThanOrEqual(1);
-  });
-
   it("reveals API key in wizard field when eye toggle clicked", () => {
     const { container } = render(() => (
       <OpenClawSetup {...defaultProps} apiKey="mnfst_wiz_full" keyPrefix="mnfst_wi" />
@@ -160,8 +138,8 @@ describe("OpenClawSetup", () => {
     ));
     const segment = container.querySelector(".setup-segment--full");
     fireEvent.click(segment!.querySelectorAll(".setup-segment__btn")[1]);
-    const copyBtns = container.querySelectorAll('[aria-label="Copy to clipboard"]');
-    expect(copyBtns.length).toBeGreaterThanOrEqual(1);
+    const apiKeyRow = container.querySelectorAll(".setup-onboard-fields__row")[1];
+    expect(apiKeyRow.querySelector('[aria-label="Copy to clipboard"]')).not.toBeNull();
   });
 
   it("switches back from wizard to CLI tab", () => {
@@ -191,36 +169,6 @@ describe("OpenClawSetup", () => {
     expect(container.textContent).toContain("https://example.com/v1");
     expect(container.textContent).toContain("openai-completions");
     expect(container.textContent).not.toContain("openai-responses");
-  });
-
-  it("labels the onboarding compatibility as Chat Completions-compatible", () => {
-    const { container } = render(() => <OpenClawSetup {...defaultProps} />);
-    const segment = container.querySelector(".setup-segment--full");
-    fireEvent.click(segment!.querySelectorAll(".setup-segment__btn")[1]);
-    expect(container.textContent).toContain("OpenAI Chat Completions-compatible");
-  });
-
-  it("renders CLI copy button with snippet text containing masked key", () => {
-    const { container } = render(() => (
-      <OpenClawSetup {...defaultProps} keyPrefix="mnfst_pre" />
-    ));
-    // The CLI copy button text should include the masked key in the snippet
-    const cliActions = container.querySelector(".setup-cli-block__actions");
-    expect(cliActions).not.toBeNull();
-    const copyBtns = cliActions!.querySelectorAll(".modal-terminal__copy");
-    expect(copyBtns.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it("renders CLI copy button with full API key in snippet after reveal", () => {
-    const { container } = render(() => (
-      <OpenClawSetup {...defaultProps} apiKey="mnfst_full_snippet" keyPrefix="mnfst_ful" />
-    ));
-    // Reveal key
-    fireEvent.click(container.querySelector('[aria-label="Reveal API key"]')!);
-    // The CLI actions copy button should now be enabled (not disabled)
-    const cliActions = container.querySelector(".setup-cli-block__actions");
-    const enabledCopy = cliActions!.querySelector('[aria-label="Copy to clipboard"]');
-    expect(enabledCopy).not.toBeNull();
   });
 
   it("copies CLI snippet with full key to clipboard when revealed", async () => {

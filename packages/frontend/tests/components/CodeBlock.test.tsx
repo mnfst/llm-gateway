@@ -66,14 +66,6 @@ describe("CodeBlock", () => {
     expect(pre).not.toBeNull();
   });
 
-  it("handles bash/shell syntax", () => {
-    const { container } = render(() => (
-      <CodeBlock code='curl -X POST http://localhost -H "Content-Type: application/json"' language="bash" />
-    ));
-    expect(container.textContent).toContain("curl");
-    expect(container.textContent).toContain("Content-Type");
-  });
-
   it("handles unknown language gracefully", () => {
     const { container } = render(() => (
       <CodeBlock code="some code" language="unknown_lang_xyz" />

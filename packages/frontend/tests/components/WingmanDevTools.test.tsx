@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { render, fireEvent } from "@solidjs/testing-library";
 import WingmanDevTools from "../../src/components/WingmanDevTools.jsx";
 
@@ -7,22 +7,15 @@ import WingmanDevTools from "../../src/components/WingmanDevTools.jsx";
 declare global {
   // eslint-disable-next-line no-var
   var __WINGMAN_URL__: string;
-  // eslint-disable-next-line no-var
-  var __DEV_MODE__: boolean;
 }
 
 const STORAGE_OPEN = "manifest:wingman:open";
 const STORAGE_HEIGHT = "manifest:wingman:height";
 
 describe("WingmanDevTools", () => {
-  let originalOpen: typeof window.open;
-
   beforeEach(() => {
     globalThis.__WINGMAN_URL__ = "";
-    globalThis.__DEV_MODE__ = true;
     localStorage.clear();
-    originalOpen = window.open;
-    window.open = (() => null) as typeof window.open;
     Object.defineProperty(window, "location", {
       value: {
         ...window.location,
@@ -33,10 +26,6 @@ describe("WingmanDevTools", () => {
       },
       writable: true,
     });
-  });
-
-  afterEach(() => {
-    window.open = originalOpen;
   });
 
   it("renders the FAB by default and not the drawer", () => {
@@ -148,12 +137,7 @@ describe("WingmanDevTools", () => {
     expect(container.querySelector(".wingman-fab")).not.toBeNull();
   });
 
-  it("opens a new tab when the external link is clicked", async () => {
-    let opened: string | undefined;
-    window.open = ((url?: string | URL) => {
-      opened = typeof url === "string" ? url : url?.toString();
-      return null;
-    }) as typeof window.open;
+  it("links to Wingman in a new tab", () => {
     localStorage.setItem(STORAGE_OPEN, "1");
     const { container } = render(() => <WingmanDevTools />);
     const link = container.querySelector(

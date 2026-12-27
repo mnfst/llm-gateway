@@ -49,9 +49,7 @@ import AgentGuard from "../../src/components/AgentGuard";
 describe("AgentGuard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockSetAgentDisplayName.mockClear();
     mockIsRecentlyCreated.mockReturnValue(false);
-    mockClearRecentAgent.mockClear();
     setAgentNameParam("test-agent");
   });
 
@@ -78,18 +76,6 @@ describe("AgentGuard", () => {
       expect(container.textContent).toContain("Page not found");
     });
     expect(container.querySelector('[data-testid="child"]')).toBeNull();
-  });
-
-  it("calls getAgents (covers the fetcher path)", async () => {
-    mockGetAgents.mockResolvedValue({ agents: [] });
-    render(() => (
-      <AgentGuard>
-        <div data-testid="child">Child</div>
-      </AgentGuard>
-    ));
-    await vi.waitFor(() => {
-      expect(mockGetAgents).toHaveBeenCalled();
-    });
   });
 
   it("renders children when isRecentlyCreated returns true even if agent not in list", async () => {

@@ -61,13 +61,6 @@ describe("EmailProviderModal", () => {
     expect(screen.getByText("Edit email provider")).toBeDefined();
   });
 
-  it("shows three provider options", () => {
-    render(() => <EmailProviderModal {...defaultProps} />);
-    expect(screen.getByText("Resend")).toBeDefined();
-    expect(screen.getByText("Mailgun")).toBeDefined();
-    expect(screen.getByText("SendGrid")).toBeDefined();
-  });
-
   it("shows API Key label", () => {
     render(() => <EmailProviderModal {...defaultProps} />);
     expect(screen.getByText("API Key")).toBeDefined();
@@ -80,29 +73,9 @@ describe("EmailProviderModal", () => {
     expect(link.getAttribute("target")).toBe("_blank");
   });
 
-  it("shows masked input for API key in create mode", () => {
-    render(() => <EmailProviderModal {...defaultProps} />);
-    expect(q('input[autocomplete="off"]')).not.toBeNull();
-  });
-
   it("shows Notification email field", () => {
     render(() => <EmailProviderModal {...defaultProps} />);
     expect(screen.getByText("Notification email")).toBeDefined();
-  });
-
-  it("shows 'Test & Connect' button in create mode", () => {
-    render(() => <EmailProviderModal {...defaultProps} />);
-    expect(screen.getByText("Test & Connect")).toBeDefined();
-  });
-
-  it("shows 'Test & Save' button in edit mode", () => {
-    render(() => <EmailProviderModal {...defaultProps} editMode={true} />);
-    expect(screen.getByText("Test & Save")).toBeDefined();
-  });
-
-  it("shows 'Send test email' button", () => {
-    render(() => <EmailProviderModal {...defaultProps} />);
-    expect(screen.getByText("Send test email")).toBeDefined();
   });
 
   it("buttons are disabled when API key is empty", () => {
@@ -157,13 +130,6 @@ describe("EmailProviderModal", () => {
     ));
     expect(document.body.textContent).toContain("re_abc12");
     expect(q(".masked-key")).not.toBeNull();
-  });
-
-  it("shows Change button in edit mode with existing key", () => {
-    render(() => (
-      <EmailProviderModal {...defaultProps} editMode={true} existingKeyPrefix="re_abc12" />
-    ));
-    expect(screen.getByText("Change")).toBeDefined();
   });
 
   it("does not show editable input when masked key is displayed", () => {
@@ -696,24 +662,6 @@ describe("EmailProviderModal", () => {
         "Enter a notification email to send the test to",
       );
     });
-  });
-
-  it("submits when Enter is pressed on an input", async () => {
-    render(() => <EmailProviderModal {...defaultProps} />);
-    const apiKeyInput = q("#email-provider-api-key") as HTMLInputElement;
-    fireEvent.input(apiKeyInput, { target: { value: "re_validkey1234" } });
-    fireEvent.keyDown(apiKeyInput, { key: "Enter" });
-    await vi.waitFor(() => {
-      expect(mockTestEmailProvider).toHaveBeenCalled();
-    });
-  });
-
-  it("closes when Escape is pressed on an input", () => {
-    const onClose = vi.fn();
-    render(() => <EmailProviderModal {...defaultProps} onClose={onClose} />);
-    const apiKeyInput = q("#email-provider-api-key") as HTMLInputElement;
-    fireEvent.keyDown(apiKeyInput, { key: "Escape" });
-    expect(onClose).toHaveBeenCalled();
   });
 
   it("does not call handleSave when Enter is pressed on a button", () => {

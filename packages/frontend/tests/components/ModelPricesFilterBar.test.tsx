@@ -57,23 +57,15 @@ describe("ModelPricesFilterBar", () => {
     expect(container.querySelector(".model-filter__dropdown")).not.toBeNull();
   });
 
-  it("navigates dropdown with ArrowUp key", async () => {
-    const { container } = render(() => <ModelPricesFilterBar {...baseProps} />);
-    const input = container.querySelector<HTMLInputElement>(".model-filter__search")!;
-    await fireEvent.input(input, { target: { value: "gpt" } });
-    // ArrowDown twice, then ArrowUp
-    await fireEvent.keyDown(input, { key: "ArrowDown" });
-    await fireEvent.keyDown(input, { key: "ArrowDown" });
-    await fireEvent.keyDown(input, { key: "ArrowUp" });
-    const highlighted = container.querySelector(".model-filter__dropdown-item--highlighted");
-    expect(highlighted).not.toBeNull();
-  });
-
   it("selects suggestion with Enter key", async () => {
     const { container } = render(() => <ModelPricesFilterBar {...baseProps} />);
     const input = container.querySelector<HTMLInputElement>(".model-filter__search")!;
     await fireEvent.input(input, { target: { value: "gpt" } });
     await fireEvent.keyDown(input, { key: "ArrowDown" });
+    await fireEvent.keyDown(input, { key: "ArrowDown" });
+    await fireEvent.keyDown(input, { key: "ArrowUp" });
+    const highlighted = container.querySelector(".model-filter__dropdown-item--highlighted");
+    expect(highlighted).not.toBeNull();
     await fireEvent.keyDown(input, { key: "Enter" });
     expect(baseProps.onAddModel).toHaveBeenCalledWith("gpt-4o");
   });

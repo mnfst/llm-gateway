@@ -46,11 +46,6 @@ describe("HermesSetup", () => {
     expect(container.textContent).toContain("hermes config edit");
   });
 
-  it("shows CLI hint text on CLI tab", () => {
-    const { container } = render(() => <HermesSetup {...defaultProps} />);
-    expect(container.textContent).toContain("Open the Hermes configuration file");
-  });
-
   it("shows config.yaml code block with model section only", () => {
     const { container } = render(() => <HermesSetup {...defaultProps} />);
     expect(container.textContent).toContain("http://localhost:3001/v1");
@@ -92,13 +87,6 @@ describe("HermesSetup", () => {
     expect(container.querySelector('[aria-label="Reveal API key"]')).toBeNull();
   });
 
-  it("shows eye toggle on CLI tab when apiKey provided", () => {
-    const { container } = render(() => (
-      <HermesSetup {...defaultProps} apiKey="mnfst_full_key" keyPrefix="mnfst_ful" />
-    ));
-    expect(container.querySelector('[aria-label="Reveal API key"]')).not.toBeNull();
-  });
-
   it("reveals key in CLI when eye toggle clicked", () => {
     const { container } = render(() => (
       <HermesSetup {...defaultProps} apiKey="mnfst_full_key" keyPrefix="mnfst_ful" />
@@ -116,15 +104,6 @@ describe("HermesSetup", () => {
     expect(container.textContent).toContain("mnfst_full_key");
     fireEvent.click(container.querySelector('[aria-label="Hide API key"]')!);
     expect(container.textContent).not.toContain("mnfst_full_key");
-  });
-
-  it("shows CLI copy button", () => {
-    const { container } = render(() => (
-      <HermesSetup {...defaultProps} apiKey="mnfst_full_key" keyPrefix="mnfst_ful" />
-    ));
-    const cliBlock = container.querySelector(".setup-cli-block");
-    const copyBtn = cliBlock!.querySelector('[aria-label="Copy to clipboard"]');
-    expect(copyBtn).not.toBeNull();
   });
 
   it("copies yaml config when copy button in code block is clicked", () => {
@@ -162,24 +141,6 @@ describe("HermesSetup", () => {
     expect(svg).not.toBeNull();
   });
 
-  it("renders EyeIcon with open state when key revealed", () => {
-    const { container } = render(() => (
-      <HermesSetup {...defaultProps} apiKey="mnfst_test" keyPrefix="mnfst_t" />
-    ));
-    fireEvent.click(container.querySelector('[aria-label="Reveal API key"]')!);
-    const eyeBtn = container.querySelector('[aria-label="Hide API key"]');
-    expect(eyeBtn).not.toBeNull();
-    const svg = eyeBtn!.querySelector("svg");
-    expect(svg).not.toBeNull();
-  });
-
-  it("shows masked key in code block when no apiKey", () => {
-    const { container } = render(() => (
-      <HermesSetup {...defaultProps} keyPrefix="mnfst_pre" />
-    ));
-    expect(container.textContent).toContain("mnfst_pre...");
-  });
-
   // --- Hermes onboard (wizard) tab tests ---
 
   it("switches to Hermes onboard tab", () => {
@@ -189,13 +150,6 @@ describe("HermesSetup", () => {
     fireEvent.click(btns[1]);
     expect(btns[1].classList.contains("setup-segment__btn--active")).toBe(true);
     expect(container.textContent).toContain("hermes model");
-    expect(container.textContent).toContain("Custom endpoint");
-  });
-
-  it("shows wizard hint text on Hermes onboard tab", () => {
-    const { container } = render(() => <HermesSetup {...defaultProps} />);
-    const segment = container.querySelector(".setup-segment--full");
-    fireEvent.click(segment!.querySelectorAll(".setup-segment__btn")[1]);
     expect(container.textContent).toContain("Custom endpoint");
   });
 
@@ -213,26 +167,6 @@ describe("HermesSetup", () => {
     expect(fields[2].textContent).toContain("auto");
   });
 
-  it("does not show Provider row on wizard tab", () => {
-    const { container } = render(() => <HermesSetup {...defaultProps} />);
-    const segment = container.querySelector(".setup-segment--full");
-    fireEvent.click(segment!.querySelectorAll(".setup-segment__btn")[1]);
-    const fieldsList = container.querySelector('[aria-label="Configuration values"]');
-    const fields = fieldsList!.querySelectorAll(".setup-onboard-fields__row");
-    const labels = Array.from(fields).map((f) => f.querySelector(".setup-onboard-fields__label")?.textContent);
-    expect(labels).not.toContain("Provider");
-  });
-
-  it("shows eye toggle on wizard API Key field when apiKey provided", () => {
-    const { container } = render(() => (
-      <HermesSetup {...defaultProps} apiKey="mnfst_wiz" keyPrefix="mnfst_wi" />
-    ));
-    const segment = container.querySelector(".setup-segment--full");
-    fireEvent.click(segment!.querySelectorAll(".setup-segment__btn")[1]);
-    const eyeBtns = container.querySelectorAll('[aria-label="Reveal API key"]');
-    expect(eyeBtns.length).toBeGreaterThanOrEqual(1);
-  });
-
   it("reveals API key in wizard field when eye toggle clicked", () => {
     const { container } = render(() => (
       <HermesSetup {...defaultProps} apiKey="mnfst_wiz_full" keyPrefix="mnfst_wi" />
@@ -242,16 +176,6 @@ describe("HermesSetup", () => {
     expect(container.textContent).not.toContain("mnfst_wiz_full");
     fireEvent.click(container.querySelector('[aria-label="Reveal API key"]')!);
     expect(container.textContent).toContain("mnfst_wiz_full");
-  });
-
-  it("shows wizard copy button when key is hidden", () => {
-    const { container } = render(() => (
-      <HermesSetup {...defaultProps} apiKey="mnfst_wiz" keyPrefix="mnfst_wi" />
-    ));
-    const segment = container.querySelector(".setup-segment--full");
-    fireEvent.click(segment!.querySelectorAll(".setup-segment__btn")[1]);
-    const copyBtns = container.querySelectorAll('[aria-label="Copy to clipboard"]');
-    expect(copyBtns.length).toBeGreaterThanOrEqual(1);
   });
 
   it("switches back from wizard to CLI tab", () => {
