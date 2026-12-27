@@ -6,6 +6,7 @@ const crypto = require('crypto');
 if (!crypto.scryptSync.isCheap) {
   const scryptSync = crypto.scryptSync;
   crypto.scryptSync = (password, salt, keylen, options) =>
-    scryptSync(password, salt, keylen, options ?? { N: 2 });
+    scryptSync(password, salt, keylen, options ?? { N: 2, r: 1 });
   crypto.scryptSync.isCheap = true;
+  crypto.scryptSync.original = scryptSync;
 }

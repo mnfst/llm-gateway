@@ -59,6 +59,35 @@ describe('verifyKey', () => {
   });
 });
 
+// Hashes made with Node's default scrypt cost, as they are in the database. The
+// unit setup makes scrypt cheap (jest-fast-scrypt.js), so this restores the real one.
+describe('verifyKey on stored hashes', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const crypto = require('crypto');
+  const cheap = crypto.scryptSync;
+
+  beforeAll(() => {
+    crypto.scryptSync = cheap.original;
+  });
+
+  afterAll(() => {
+    crypto.scryptSync = cheap;
+  });
+
+  it('accepts a legacy hash', () => {
+    const stored = '33fe53109d6906cc0f5b6b742cb450f6c5555b44417f3a430a227ad3970f995e';
+    expect(verifyKey('legacy-key', stored)).toBe(true);
+    expect(verifyKey('wrong-key', stored)).toBe(false);
+  });
+
+  it('accepts a salted hash', () => {
+    const stored =
+      '000102030405060708090a0b0c0d0e0f:25e7116b3a229b365753437cf1f8aa72baeeb45abe7fc00a3accdf39dc266fae';
+    expect(verifyKey('stored-key', stored)).toBe(true);
+    expect(verifyKey('wrong-key', stored)).toBe(false);
+  });
+});
+
 describe('keyPrefix', () => {
   it('returns first 12 characters', () => {
     expect(keyPrefix('mnfst_abcdefghij')).toBe('mnfst_abcdef');
