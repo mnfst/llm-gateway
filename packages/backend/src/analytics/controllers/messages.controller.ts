@@ -47,7 +47,7 @@ export class MessagesController {
       service_type: query.service_type,
       cost_min: query.cost_min,
       cost_max: query.cost_max,
-      limit: Math.min(query.limit ?? 50, 200),
+      limit: query.limit ?? 50,
       cursor: query.cursor,
       agent_name: query.agent_name,
       status: query.status,

@@ -122,20 +122,6 @@ const MANIFEST_ORIGIN_SQL_LIST = MANIFEST_ERROR_ORIGINS.map((o) => `'${o}'`).joi
  */
 export const MANIFEST_ORIGIN_PREDICATE = `at.error_origin IN (${MANIFEST_ORIGIN_SQL_LIST})`;
 
-export function downsample(data: number[], targetLen: number): number[] {
-  if (data.length <= targetLen) return data;
-  const result: number[] = [];
-  const bucketSize = data.length / targetLen;
-  for (let i = 0; i < targetLen; i++) {
-    const start = Math.floor(i * bucketSize);
-    const end = Math.floor((i + 1) * bucketSize);
-    let sum = 0;
-    for (let j = start; j < end; j++) sum += data[j] ?? 0;
-    result.push(sum);
-  }
-  return result;
-}
-
 /** Scope any analytics table by tenant and the already-resolved live harness. */
 export function addTenantFilter<T extends ObjectLiteral>(
   qb: SelectQueryBuilder<T>,
@@ -338,42 +324,6 @@ export function excludePlaygroundAgents<T extends ObjectLiteral>(
   qb: SelectQueryBuilder<T>,
 ): SelectQueryBuilder<T> {
   return qb.andWhere(EXCLUDE_PLAYGROUND_AGENTS_PREDICATE);
-}
-
-/**
- * Exclude `direct` traffic — the requests where the caller pinned an explicit
- * model in the request body, so the agent's configured routing never chose
- * anything (the proxy stamps `routing_tier`/`routing_reason` = `direct` on the
- * attempt, see `buildBaseMeta` in `proxy.service.ts`).
- *
- * A harness's own Overview answers "what did MY routing do", and a client-pinned
- * model is not that harness's routing — it bypassed it. The global Overview and
- * the Messages log stay complete, so those requests are still visible and total
- * spend still reconciles there; these predicates are only for agent-scoped
- * Overview widgets.
- *
- * `routing_reason` lives on the ATTEMPT (`agent_messages`), never on the parent
- * request, so there are two predicates:
- *
- *  - `EXCLUDE_DIRECT_ATTEMPTS_PREDICATE` filters an attempt-level aggregate
- *    directly. `IS DISTINCT FROM` also keeps rows with no recorded routing
- *    reason, for example a cancelled request that did not reach a provider.
- *  - `sqlExcludeDirectRequests(alias)` filters a request-level aggregate via
- *    `NOT EXISTS` on its attempts — mirroring how `getRequests` applies every
- *    other attempt-level facet. A request with no attempts at all (recorded
- *    before any provider was contacted) has nothing claiming `direct`, so it
- *    correctly survives.
- */
-export const EXCLUDE_DIRECT_ATTEMPTS_PREDICATE = "at.routing_reason IS DISTINCT FROM 'direct'";
-
-export function excludeDirectAttempts<T extends ObjectLiteral>(
-  qb: SelectQueryBuilder<T>,
-): SelectQueryBuilder<T> {
-  return qb.andWhere(EXCLUDE_DIRECT_ATTEMPTS_PREDICATE);
-}
-
-export function sqlExcludeDirectRequests(alias: string): string {
-  return `NOT EXISTS (SELECT 1 FROM agent_messages direct_attempt WHERE direct_attempt.request_id = ${alias}.id AND direct_attempt.routing_reason = 'direct')`;
 }
 
 /**

@@ -147,8 +147,6 @@ function getStringArray(value: unknown): string[] | undefined {
 
 interface OpenAIModelEntry {
   id: string;
-  object?: string;
-  owned_by?: string;
   supported_endpoints?: unknown;
   /** Non-standard, but sent by some OpenAI-compatible providers (e.g. Groq). */
   input_modalities?: unknown;
@@ -166,7 +164,6 @@ interface PioneerBaseModelEntry {
   context_window?: number;
   input_price_per_million?: number | null;
   output_price_per_million?: number | null;
-  supports_inference?: boolean;
   is_chat_model?: boolean;
   supports_image_input?: boolean;
 }
@@ -539,8 +536,6 @@ function pioneerHeaders(key: string): Record<string, string> {
 
 interface MistralModelEntry {
   id: string;
-  object?: string;
-  owned_by?: string;
   capabilities?: {
     completion_chat?: boolean;
   };
@@ -739,7 +734,6 @@ function parseKilo(body: unknown, provider: string): DiscoveredModel[] {
 
 interface OllamaModelEntry {
   name: string;
-  details?: { family?: string; parameter_size?: string };
 }
 
 const parseOllama = createModelParser<OllamaModelEntry>({
@@ -759,7 +753,6 @@ interface OpenAISubscriptionModelEntry {
   display_name?: string;
   context_window?: number;
   visibility?: string;
-  supported_in_api?: boolean;
 }
 
 const parseOpenaiSubscription = createModelParser<OpenAISubscriptionModelEntry>({

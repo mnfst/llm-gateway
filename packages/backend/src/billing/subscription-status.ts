@@ -20,7 +20,7 @@ export const PAID_SUBSCRIPTION_STATUS_SQL_LIST = PAID_SUBSCRIPTION_STATUSES.map(
 
 /**
  * Status of a subscription that came from the former Stripe account (MNFST,
- * Inc.) and was detached by `migrate-stripe-account`. better-auth's Stripe
+ * Inc.) and was detached by migration 1803300000000. better-auth's Stripe
  * plugin ignores it (it only reuses active, trialing and incomplete rows), so
  * the tenant can subscribe again on the current account. `PlanService` keeps
  * the tenant on Pro until the row's `periodEnd`, the end of the period it

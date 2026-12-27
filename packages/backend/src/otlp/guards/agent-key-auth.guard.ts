@@ -39,7 +39,6 @@ interface CachedKey {
   keyId: string;
   tenantId: string;
   agentId: string;
-  agentName: string;
   userId: string | null;
   // When this cache entry stops being trusted (the 5-min cache TTL).
   expiresAt: number;
@@ -326,7 +325,6 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
       keyId: keyRecord.id,
       tenantId: keyRecord.tenant_id,
       agentId: keyRecord.agent_id,
-      agentName: keyRecord.agent.name,
       userId: keyRecord.tenant.owner_user_id,
       expiresAt: Date.now() + this.CACHE_TTL_MS,
       keyExpiresAt: keyRecord.expires_at ? new Date(keyRecord.expires_at).getTime() : null,

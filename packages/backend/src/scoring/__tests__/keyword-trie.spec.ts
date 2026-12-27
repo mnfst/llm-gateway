@@ -1,16 +1,6 @@
 import { KeywordTrie, isWordCharCode } from '../keyword-trie';
 
 describe('KeywordTrie', () => {
-  it('builds from empty config with size 0', () => {
-    const trie = new KeywordTrie([]);
-    expect(trie.size).toBe(0);
-  });
-
-  it('builds from single dimension with 3 keywords', () => {
-    const trie = new KeywordTrie([{ name: 'test', keywords: ['alpha', 'beta', 'gamma'] }]);
-    expect(trie.size).toBe(3);
-  });
-
   it('returns empty array when text has no matches', () => {
     const trie = new KeywordTrie([{ name: 'logic', keywords: ['prove', 'theorem'] }]);
     expect(trie.scan('hello world')).toEqual([]);
@@ -119,14 +109,6 @@ describe('KeywordTrie', () => {
   it('matches hyphenated multi-word keyword like "trade-offs"', () => {
     const trie = new KeywordTrie([{ name: 'test', keywords: ['trade-offs'] }]);
     expect(trie.scan('discuss trade-offs')).toHaveLength(1);
-  });
-
-  it('counts keywords from multiple dimensions in size', () => {
-    const trie = new KeywordTrie([
-      { name: 'a', keywords: ['one', 'two'] },
-      { name: 'b', keywords: ['three'] },
-    ]);
-    expect(trie.size).toBe(3);
   });
 
   it('matches keyword preceded by punctuation', () => {

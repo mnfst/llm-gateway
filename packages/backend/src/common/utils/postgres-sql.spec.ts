@@ -1,7 +1,6 @@
 import {
   computeCutoff,
   sqlCastFloat,
-  sqlCastInterval,
   sqlDateBucket,
   sqlHourBucket,
   sqlNow,
@@ -130,10 +129,6 @@ describe('postgres-sql', () => {
 
     it('sqlSanitizeCost returns NULL for negative costs', () => {
       expect(sqlSanitizeCost('cost')).toBe('CASE WHEN cost >= 0 THEN cost ELSE NULL END');
-    });
-
-    it('sqlCastInterval wraps a named parameter in CAST(... AS interval)', () => {
-      expect(sqlCastInterval('since')).toBe('CAST(:since AS interval)');
     });
   });
 

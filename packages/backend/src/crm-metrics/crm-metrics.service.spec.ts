@@ -16,7 +16,6 @@ function cohortRow(over: Record<string, unknown> = {}) {
   return {
     email: 'matheus@example.com',
     user_name: 'Matheus Vitorio',
-    tenant_id: 'tenant-a',
     healed_recent: '260',
     healed_all: '1241',
     first_heal_at: '2026-07-30T15:17:31.000Z',

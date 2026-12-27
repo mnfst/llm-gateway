@@ -363,39 +363,6 @@ describe('SessionGuard', () => {
       expect(auth.api.getSession).toHaveBeenCalledTimes(2);
     });
 
-    it('invalidateCache clears entries for a cookie', async () => {
-      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
-      const mockSession = {
-        user: { id: 'u1', name: 'A', email: 'a@b.c' },
-        session: { id: 's1' },
-      };
-      (auth.api.getSession as jest.Mock).mockResolvedValue(mockSession);
-      const headers = { cookie: 'session=abc' };
-
-      await guard.canActivate(createMockContext({ headers }).context);
-      guard.invalidateCache('session=abc');
-      await guard.canActivate(createMockContext({ headers }).context);
-
-      expect(auth.api.getSession).toHaveBeenCalledTimes(2);
-    });
-
-    it('invalidateCache without arg clears the entire cache', async () => {
-      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
-      const mockSession = {
-        user: { id: 'u1', name: 'A', email: 'a@b.c' },
-        session: { id: 's1' },
-      };
-      (auth.api.getSession as jest.Mock).mockResolvedValue(mockSession);
-
-      await guard.canActivate(createMockContext({ headers: { cookie: 'session=a' } }).context);
-      await guard.canActivate(createMockContext({ headers: { cookie: 'session=b' } }).context);
-      guard.invalidateCache();
-      await guard.canActivate(createMockContext({ headers: { cookie: 'session=a' } }).context);
-      await guard.canActivate(createMockContext({ headers: { cookie: 'session=b' } }).context);
-
-      expect(auth.api.getSession).toHaveBeenCalledTimes(4);
-    });
-
     it('expires cache entries past the TTL', async () => {
       jest.useFakeTimers();
       try {

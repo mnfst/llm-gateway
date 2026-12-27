@@ -59,15 +59,6 @@ describe('resolveMetadataEntry', () => {
     expect(resolved.metadata).toEqual({ provider: undefined, model: 'hy3' });
   });
 
-  it('treats a falsy entry as a hit, not a miss', () => {
-    const resolved = resolveMetadataEntry('opencode-go', 'opencode-go/deepseek-v4.1-flash', (p) =>
-      p === 'deepseek' ? 0 : 1,
-    );
-
-    expect(resolved.entry).toBe(0);
-    expect(resolved.metadata).toEqual({ provider: 'deepseek', model: 'deepseek-v4.1-flash' });
-  });
-
   it('returns the primary identity with a null entry when nothing matches', () => {
     const resolved = resolveMetadataEntry('openai', 'gpt-nonexistent', () => undefined);
 

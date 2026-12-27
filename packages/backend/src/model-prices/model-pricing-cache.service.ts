@@ -314,10 +314,6 @@ export class ModelPricingCacheService implements OnApplicationBootstrap {
     }
 
     const slashIdx = openRouterId.indexOf('/');
-    if (slashIdx <= 0) {
-      return { provider: 'OpenRouter', canonical: openRouterId, providerId: null };
-    }
-
     const prefix = openRouterId.substring(0, slashIdx);
     const providerDisplayName = OPENROUTER_PREFIX_TO_PROVIDER.get(prefix);
     if (providerDisplayName) {
@@ -384,17 +380,6 @@ export class ModelPricingCacheService implements OnApplicationBootstrap {
           (model.inputPricePerToken ?? 0) === 0 && (model.outputPricePerToken ?? 0) === 0;
         if (!hasRealPricing || !isZeroPricing) {
           this.cache.set(model.id, pricingEntry);
-        }
-        // The OpenRouter-prefixed key keeps OpenRouter's own entry: pricing
-        // follows transport, and OpenRouter bills its flat rate regardless of
-        // the lab's peak-hour schedule — so only make sure no time tiers ride
-        // along, never overwrite the OR prices with the lab's.
-        for (const prefix of registryEntry.openRouterPrefixes) {
-          const prefixedKey = `${prefix}/${model.id}`;
-          const orEntry = this.cache.get(prefixedKey);
-          if (orEntry) {
-            this.cache.set(prefixedKey, { ...orEntry, time_tiers: null });
-          }
         }
         count++;
       }

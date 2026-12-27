@@ -44,7 +44,6 @@ export function resolveMetadataEntry<T>(
   const candidates = metadataIdentities(provider, modelId);
   for (const metadata of candidates) {
     const entry = lookup(metadata.provider ?? provider, metadata.model);
-    // Only absence counts as a miss: `T` may legitimately be falsy.
     if (entry != null) return { metadata, entry };
   }
   return { metadata: candidates[0], entry: null };

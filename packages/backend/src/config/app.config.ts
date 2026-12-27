@@ -14,23 +14,11 @@ export const appConfig = registerAs('app', () => ({
   nodeEnv: process.env['NODE_ENV'] ?? 'development',
   databaseUrl: resolveDatabaseUrl(),
 
-  corsOrigin: process.env['CORS_ORIGIN'] ?? 'http://localhost:3000',
   betterAuthUrl: process.env['BETTER_AUTH_URL'] ?? '',
-  throttleTtl: Number(process.env['THROTTLE_TTL'] ?? 60000),
-  throttleLimit: Number(process.env['THROTTLE_LIMIT'] ?? 100),
   apiKey: process.env['API_KEY'] ?? '',
   bindAddress: process.env['BIND_ADDRESS'] ?? '127.0.0.1',
-  // Unified email provider (used for BOTH Better Auth transactional emails
-  // and threshold alerts when no per-user config exists). Supports mailgun,
-  // resend, sendgrid.
-  emailProvider: process.env['EMAIL_PROVIDER'] ?? '',
-  emailApiKey: process.env['EMAIL_API_KEY'] ?? '',
-  emailDomain: process.env['EMAIL_DOMAIN'] ?? '',
   emailFrom:
     process.env['EMAIL_FROM'] ?? process.env['NOTIFICATION_FROM_EMAIL'] ?? 'noreply@manifest.build',
-  // Legacy Mailgun-only (backward compat with older deployments).
-  mailgunApiKey: process.env['MAILGUN_API_KEY'] ?? '',
-  mailgunDomain: process.env['MAILGUN_DOMAIN'] ?? '',
   notificationFromEmail: process.env['NOTIFICATION_FROM_EMAIL'] ?? 'noreply@manifest.build',
   // Keep the per-process pool conservative by default. Multi-replica installs
   // multiply this value, and large analytics queries can otherwise saturate a

@@ -13,8 +13,6 @@ import {
   sqlTagFilterFor,
   sqlAgentScope,
   excludePlaygroundAgents,
-  excludeDirectAttempts,
-  sqlExcludeDirectRequests,
   scopeToConnection,
   sqlCountMessages,
   sqlExcludePlayground,
@@ -26,8 +24,6 @@ import { sqlSanitizeCost } from '../../common/utils/postgres-sql';
 import { ManifestRequest } from '../../entities/request.entity';
 import { AgentUsageDailyService } from './agent-usage-daily.service';
 import { keepRollupPlatforms, rollupServesFilters } from './rollup-filters';
-
-export { MetricWithTrend };
 
 interface RangeWindow {
   cutoff: string;
@@ -50,7 +46,6 @@ export class AggregationService {
     tenantId: string | null,
     agentScope?: AgentScope,
     excludePlayground = false,
-    excludeDirect = false,
   ): Promise<boolean> {
     const attemptQb = this.turnRepo.createQueryBuilder('at').select('1').limit(1);
     addTenantFilter(attemptQb, tenantId, agentScope);
@@ -58,16 +53,12 @@ export class AggregationService {
     // must read as empty, or has_data=true paints a non-empty state over cards
     // and charts that all dropped Playground and so render blank.
     if (excludePlayground) excludePlaygroundAgents(attemptQb);
-    // Same reasoning for client-pinned (direct) traffic on a harness Overview:
-    // a harness whose only traffic bypassed its routing must read as empty.
-    if (excludeDirect) excludeDirectAttempts(attemptQb);
 
     let requestRow: Promise<unknown> = Promise.resolve(null);
     if (this.requestRepo) {
       const requestQb = this.requestRepo.createQueryBuilder('r').select('1').limit(1);
       addTenantFilter(requestQb, tenantId, agentScope, 'r');
       if (excludePlayground) requestQb.andWhere(sqlExcludePlayground('r'));
-      if (excludeDirect) requestQb.andWhere(sqlExcludeDirectRequests('r'));
       requestRow = requestQb.getRawOne();
     }
 
@@ -180,7 +171,6 @@ export class AggregationService {
     tenantId: string | null,
     agentScope?: AgentScope,
     excludePlayground = false,
-    excludeDirect = false,
     tagFilters?: TagFilters,
   ): Promise<{ tokens: number; cost: number; messages: number }> {
     // No tag dimension in the rollup, but its rows carry the key's platform.
@@ -193,7 +183,6 @@ export class AggregationService {
       const rows = await this.agentUsageDaily.getRangeRows(tenantId, range, {
         agentScope,
         previous: true,
-        excludeDirect,
       });
       return keepRollupPlatforms(rows, tagFilters).reduce(
         (totals, row) => {
@@ -218,7 +207,6 @@ export class AggregationService {
       excludePlayground,
       undefined,
       undefined,
-      excludeDirect,
       tagFilters,
     )
       .select(sqlCountMessages(), 'msg_count')
@@ -238,7 +226,6 @@ export class AggregationService {
     tenantId: string | null,
     agentScope?: AgentScope,
     excludePlayground = false,
-    excludeDirect = false,
     tagFilters?: TagFilters,
   ): Promise<{
     total: number;
@@ -267,14 +254,6 @@ export class AggregationService {
     const unlinkedPlaygroundPredicate = excludePlayground
       ? `AND ${sqlExcludePlayground('pa')}`
       : '';
-    // `routing_reason` lives on the attempt, so a linked request is dropped via
-    // NOT EXISTS over its attempts while an unlinked legacy attempt is tested
-    // directly. This feeds the Overview's *messages* card, so it has to drop the
-    // same traffic as the token/cost cards beside it.
-    const directPredicate = excludeDirect ? `AND ${sqlExcludeDirectRequests('r')}` : '';
-    const unlinkedDirectPredicate = excludeDirect
-      ? `AND pa.routing_reason IS DISTINCT FROM 'direct'`
-      : '';
     const queryParams: unknown[] = agentScope
       ? [tenantId, prevCutoff, cutoff, agentScope.agentId]
       : [tenantId, prevCutoff, cutoff];
@@ -289,7 +268,6 @@ export class AggregationService {
            AND ${sqlIsCompletedStatus('r.status')}
            ${agentPredicate}
            ${playgroundPredicate}
-           ${directPredicate}
            ${tagPredicate('r')}
          UNION ALL
          SELECT 'unlinked:' || pa.id, pa.timestamp, pa.status
@@ -300,7 +278,6 @@ export class AggregationService {
            AND ${sqlIsCompletedStatus('pa.status')}
            ${unlinkedAgentPredicate}
            ${unlinkedPlaygroundPredicate}
-           ${unlinkedDirectPredicate}
            ${tagPredicate('pa')}
        ), attempt_stats AS (
          SELECT pa.request_id,
@@ -404,7 +381,6 @@ export class AggregationService {
     excludePlayground = false,
     label?: string,
     tenantProviderId?: string,
-    excludeDirect = false,
     tagFilters?: TagFilters,
   ): SelectQueryBuilder<AgentMessage> {
     const qb = this.turnRepo
@@ -415,7 +391,6 @@ export class AggregationService {
     if (authType) qb.andWhere('at.auth_type = :authType', { authType });
     if (provider) qb.andWhere('at.provider = :provider', { provider });
     if (excludePlayground) excludePlaygroundAgents(qb);
-    if (excludeDirect) excludeDirectAttempts(qb);
     scopeToConnection(qb, tenantProviderId, label);
     addTagFilter(qb, tagFilters);
     return qb;

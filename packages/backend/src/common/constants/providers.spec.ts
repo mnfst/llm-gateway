@@ -3,7 +3,6 @@ import {
   PROVIDER_BY_ID,
   PROVIDER_BY_ID_OR_ALIAS,
   OPENROUTER_PREFIX_TO_PROVIDER,
-  ALL_PROVIDER_IDS,
   expandProviderNames,
   ProviderRegistryEntry,
 } from './providers';
@@ -311,27 +310,6 @@ describe('OPENROUTER_PREFIX_TO_PROVIDER', () => {
 
   it('returns undefined for an unknown prefix', () => {
     expect(OPENROUTER_PREFIX_TO_PROVIDER.get('unknown-vendor')).toBeUndefined();
-  });
-});
-
-describe('ALL_PROVIDER_IDS', () => {
-  it('includes all provider IDs', () => {
-    for (const entry of PROVIDER_REGISTRY) {
-      expect(ALL_PROVIDER_IDS.has(entry.id)).toBe(true);
-    }
-  });
-
-  it('includes all aliases', () => {
-    for (const entry of PROVIDER_REGISTRY) {
-      for (const alias of entry.aliases) {
-        expect(ALL_PROVIDER_IDS.has(alias)).toBe(true);
-      }
-    }
-  });
-
-  it('has size equal to the count of all IDs plus aliases', () => {
-    const expected = PROVIDER_REGISTRY.reduce((sum, p) => sum + 1 + p.aliases.length, 0);
-    expect(ALL_PROVIDER_IDS.size).toBe(expected);
   });
 });
 

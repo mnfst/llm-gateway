@@ -331,7 +331,6 @@ describe('RequestBackfillBootService', () => {
       expect.objectContaining({ log: expect.any(Function) }),
       expect.objectContaining({
         analyze: true,
-        finalize: true,
         before: expect.any(String),
         fallbackBefore: expect.any(String),
       }),
@@ -464,7 +463,6 @@ describe('RequestBackfillBootService', () => {
         _logger: Pick<Logger, 'log'>,
         _options: {
           analyze?: boolean;
-          finalize?: boolean;
           before?: string;
           fallbackBefore?: string;
         },
@@ -484,7 +482,6 @@ describe('RequestBackfillBootService', () => {
     expect(options).toEqual(
       expect.objectContaining({
         analyze: false,
-        finalize: true,
         before: expect.any(String),
         fallbackBefore: expect.any(String),
       }),

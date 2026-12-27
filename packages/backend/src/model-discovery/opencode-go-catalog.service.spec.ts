@@ -390,18 +390,6 @@ describe('OpencodeGoCatalogService', () => {
       expect(again).toBe(cost);
       expect(fetchSpy).toHaveBeenCalledTimes(1);
     });
-
-    it('is cleared by resetCache()', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        status: 200,
-        text: async () => SAMPLE_MDX,
-      } as Response);
-      await service.list();
-      expect(service.getCostPerRequest('glm-5.1')).not.toBeNull();
-      service.resetCache();
-      expect(service.getCostPerRequest('glm-5.1')).toBeNull();
-    });
   });
 
   describe('list', () => {

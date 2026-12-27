@@ -11,9 +11,8 @@ describe('MANIFEST_ERRORS registry', () => {
     expect(MANIFEST_ERRORS_DOCS_BASE).toBe('https://manifest.build/llm-gateway/docs/errors');
   });
 
-  it('every code has a non-empty title and template', () => {
+  it('every code has a non-empty template', () => {
     for (const [code, entry] of Object.entries(MANIFEST_ERRORS)) {
-      expect(entry.title).toBeTruthy();
       expect(entry.template).toBeTruthy();
       expect(code).toMatch(/^M\d{3}$/);
     }

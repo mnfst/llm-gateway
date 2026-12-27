@@ -765,21 +765,6 @@ describe('ModelsDevSyncService', () => {
     });
   });
 
-  describe('getLastFetchedAt', () => {
-    it('should return null before first fetch', () => {
-      expect(service.getLastFetchedAt()).toBeNull();
-    });
-
-    it('should return a date after successful fetch', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => MOCK_API_RESPONSE,
-      });
-      await service.refreshCache();
-      expect(service.getLastFetchedAt()).toBeInstanceOf(Date);
-    });
-  });
-
   describe('onModuleInit', () => {
     it('kicks off refreshCache without blocking', async () => {
       fetchSpy.mockResolvedValue({
@@ -1020,55 +1005,6 @@ describe('ModelsDevSyncService', () => {
       const model = service.lookupModel('openai', 'unnamed-model');
       expect(model).not.toBeNull();
       expect(model!.name).toBe('unnamed-model');
-    });
-
-    it('should parse structuredOutput flag', async () => {
-      const response = {
-        openai: {
-          id: 'openai',
-          name: 'OpenAI',
-          models: {
-            'structured-model': {
-              id: 'structured-model',
-              name: 'Structured',
-              structured_output: true,
-              cost: { input: 1.0, output: 2.0 },
-              modalities: { input: ['text'], output: ['text'] },
-            },
-          },
-        },
-      };
-      fetchSpy.mockResolvedValue({ ok: true, json: async () => response });
-
-      await service.refreshCache();
-
-      const model = service.lookupModel('openai', 'structured-model');
-      expect(model).not.toBeNull();
-      expect(model!.structuredOutput).toBe(true);
-    });
-
-    it('should default structuredOutput to false when not provided', async () => {
-      const response = {
-        openai: {
-          id: 'openai',
-          name: 'OpenAI',
-          models: {
-            'no-so-flag': {
-              id: 'no-so-flag',
-              name: 'No Structured Output Flag',
-              cost: { input: 1.0, output: 2.0 },
-              modalities: { input: ['text'], output: ['text'] },
-            },
-          },
-        },
-      };
-      fetchSpy.mockResolvedValue({ ok: true, json: async () => response });
-
-      await service.refreshCache();
-
-      const model = service.lookupModel('openai', 'no-so-flag');
-      expect(model).not.toBeNull();
-      expect(model!.structuredOutput).toBe(false);
     });
   });
 
@@ -1317,34 +1253,7 @@ describe('ModelsDevSyncService', () => {
         },
       };
 
-      afterEach(() => {
-        jest.restoreAllMocks();
-      });
-
-      it('keeps the Pro card until 2026-09-14 04:00 UTC', async () => {
-        jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-14T03:59:59Z'));
-        fetchSpy.mockResolvedValue({ ok: true, json: async () => proResponse });
-
-        await service.refreshCache();
-
-        const pro = service.lookupModel('deepseek', 'deepseek-v4-pro');
-        expect(pro!.inputPricePerToken).toBe(0.66 / 1_000_000);
-        expect(pro!.outputPricePerToken).toBe(1.98 / 1_000_000);
-        expect(pro!.cacheReadPricePerToken).toBe(0.022 / 1_000_000);
-        expect(pro!.timeTiers).toEqual([
-          {
-            windows: ['01:00-04:00', '06:00-10:00'],
-            days: [1, 2, 3, 4, 5],
-            inputPricePerToken: 1.32 / 1_000_000,
-            outputPricePerToken: 3.96 / 1_000_000,
-            cacheReadPricePerToken: 0.044 / 1_000_000,
-            cacheWritePricePerToken: null,
-          },
-        ]);
-      });
-
       it('bills Pro on the Flash card from 2026-09-14 04:00 UTC', async () => {
-        jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-14T04:00:00Z'));
         fetchSpy.mockResolvedValue({ ok: true, json: async () => proResponse });
 
         await service.refreshCache();

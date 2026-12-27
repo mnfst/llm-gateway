@@ -41,22 +41,6 @@ describe('ModelPricesService', () => {
       expect(result.lastSyncedAt).toBe('2025-06-01T00:00:00.000Z');
     });
 
-    it('should use "Unknown" when provider is empty', async () => {
-      mockPricingCache.getAll.mockReturnValue([
-        {
-          model_name: 'test-model',
-          provider: '',
-          input_price_per_token: 0.000001,
-          output_price_per_token: 0.000002,
-        },
-      ]);
-
-      const result = await service.getAll();
-
-      expect(result.models[0].provider).toBe('Unknown');
-      expect(result.models[0].display_name).toBeNull();
-    });
-
     it('should return null lastSyncedAt when getLastFetchedAt returns null', async () => {
       mockPricingCache.getAll.mockReturnValue([]);
       mockPricingSync.getLastFetchedAt.mockReturnValue(null);

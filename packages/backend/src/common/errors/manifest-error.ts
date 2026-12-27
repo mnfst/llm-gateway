@@ -1,5 +1,5 @@
 import { HttpException } from '@nestjs/common';
-import { formatManifestError, MANIFEST_ERRORS, type ManifestErrorCode } from './error-codes';
+import { formatManifestError, type ManifestErrorCode } from './error-codes';
 
 /**
  * `routing_reason` values the proxy stamps on a Manifest-originated row. Each
@@ -79,10 +79,5 @@ export class ManifestError extends HttpException {
     vars: Record<string, string | number> = {},
   ) {
     super(formatManifestError(code, vars), status);
-  }
-
-  /** Human title from the catalogue, e.g. "Missing messages array". */
-  get title(): string {
-    return MANIFEST_ERRORS[this.code].title;
   }
 }

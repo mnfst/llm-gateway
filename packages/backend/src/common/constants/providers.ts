@@ -40,11 +40,6 @@ export const OPENROUTER_PREFIX_TO_PROVIDER: ReadonlyMap<string, string> = new Ma
   ),
 );
 
-/** Set of all provider IDs (including aliases) for alias expansion. */
-export const ALL_PROVIDER_IDS: ReadonlySet<string> = new Set(
-  PROVIDER_REGISTRY.flatMap((p) => [p.id, ...p.aliases]),
-);
-
 /** Expand a set of provider names to include known aliases. */
 export function expandProviderNames(names: Iterable<string>): Set<string> {
   const expanded = new Set<string>();
