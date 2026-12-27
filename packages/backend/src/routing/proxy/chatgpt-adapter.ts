@@ -312,12 +312,14 @@ export function fromResponsesResponse(
     }
 
     if (item.type === 'message') {
-      const content = item.content as
-        { type?: string; text?: string; refusal?: string }[] | undefined;
-      if (!content) continue;
-      for (const part of content) {
-        if (part.type === 'output_text' && part.text) text += part.text;
-        else if (part.type === 'refusal' && part.refusal) refusal += part.refusal;
+      if (!Array.isArray(item.content)) continue;
+      for (const part of item.content) {
+        if (!isObjectRecord(part)) continue;
+        if (part.type === 'output_text' && typeof part.text === 'string' && part.text) {
+          text += part.text;
+        } else if (part.type === 'refusal' && typeof part.refusal === 'string' && part.refusal) {
+          refusal += part.refusal;
+        }
       }
       continue;
     }
@@ -641,10 +643,9 @@ function refusalFromOutput(output: Record<string, unknown>[]): string {
   let refusal = '';
   for (const item of output) {
     if (item.type !== 'message') continue;
-    const content = item.content as { type?: string; refusal?: string }[] | undefined;
-    if (!content) continue;
-    for (const part of content) {
-      if (part.type === 'refusal' && typeof part.refusal === 'string') {
+    if (!Array.isArray(item.content)) continue;
+    for (const part of item.content) {
+      if (isObjectRecord(part) && part.type === 'refusal' && typeof part.refusal === 'string') {
         refusal += part.refusal;
       }
     }

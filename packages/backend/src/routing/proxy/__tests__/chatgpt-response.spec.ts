@@ -288,4 +288,24 @@ describe('ChatGPT Adapter – collectChatGptSseResponse', () => {
     expect(choices[0].message.content).toBeNull();
     expect(choices[0].message.refusal).toBe('Cannot help with that.');
   });
+
+  it('ignores null and malformed content parts when extracting text and refusal', () => {
+    const result = fromResponsesResponse(
+      {
+        output: [
+          {
+            type: 'message',
+            content: [null, 'bad-part', { type: 'refusal', refusal: 'Nope.' }],
+          },
+        ],
+      },
+      'gpt-5',
+    );
+    const choices = result.choices as {
+      message: { content: string | null; refusal?: string };
+    }[];
+
+    expect(choices[0].message.content).toBeNull();
+    expect(choices[0].message.refusal).toBe('Nope.');
+  });
 });
