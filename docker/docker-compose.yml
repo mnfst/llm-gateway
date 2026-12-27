@@ -225,10 +225,6 @@ services:
       - POSTGRES_USER=manifest
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-manifest}
       - POSTGRES_DB=manifest
-    # Parallel queries share memory through /dev/shm. Docker's default of 64 MB
-    # makes analytics over a long range fail on a large install ("could not
-    # resize shared memory segment").
-    shm_size: 256mb
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

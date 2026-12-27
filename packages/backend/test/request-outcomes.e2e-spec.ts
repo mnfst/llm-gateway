@@ -281,7 +281,11 @@ afterAll(async () => {
   await app.close();
 });
 
-const scope = (name: string) => ({ tenantId: TEST_TENANT_ID, agentId: agentIds[name]! });
+const scope = (name: string) => ({
+  tenantId: TEST_TENANT_ID,
+  agentName: name,
+  agentId: agentIds[name]!,
+});
 
 describe('request outcomes', () => {
   it('counts each request once, by how it concluded', async () => {

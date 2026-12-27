@@ -29,6 +29,10 @@ describe('RequestVolumeService (#2511 request-level volume)', () => {
     expect(sql).toContain('c.fallback_from_model IS NOT NULL');
     expect(sql).toContain("c.timestamp >= $2::timestamp - INTERVAL '1 day'");
     expect(sql).not.toContain('c.timestamp <');
+    // The lookup only runs for a successful request among them.
+    expect(sql).toMatch(
+      /CASE WHEN fb\.request_id IS NOT NULL AND \(r\.status IS NULL OR r\.status IN \('ok', 'success'\)\) THEN \(\s*SELECT pa\.fallback_from_model/,
+    );
     // The Requests list's ranking: canonical/legacy success wins, else the terminal failure.
     expect(sql).toContain("pa.status IN ('ok', 'success')");
     expect(sql).toContain("pa.status NOT IN ('fallback_error', 'auto_fixed') THEN 2");
