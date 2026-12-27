@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { batch, createSignal } from 'solid-js';
 import { render, waitFor } from '@solidjs/testing-library';

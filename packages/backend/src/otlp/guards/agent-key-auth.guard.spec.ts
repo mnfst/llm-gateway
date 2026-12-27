@@ -3,10 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { ManifestError } from '../../common/errors/manifest-error';
 import { createHash } from 'crypto';
 import { IsNull } from 'typeorm';
-import { AgentKeyAuthGuard, agentKeyCacheKey } from './agent-key-auth.guard';
-import { hashKey } from '../../common/utils/hash.util';
+import { AgentKeyAuthGuard } from './agent-key-auth.guard';
+import { hashKey, tokenCacheKey } from '../../common/utils/hash.util';
 
-const testCacheKey = agentKeyCacheKey;
+const testCacheKey = tokenCacheKey;
 
 function makeContext(headers: Record<string, string | undefined>, ip = '203.0.113.1') {
   // The guard reads request.socket.remoteAddress for its loopback decision
@@ -973,10 +973,10 @@ describe('AgentKeyAuthGuard', () => {
   it('keys the caches with a salted HMAC, not a plain digest of the token', () => {
     const token = 'mnfst_cache-key-derivation';
 
-    expect(agentKeyCacheKey(token)).toBe(agentKeyCacheKey(token));
-    expect(agentKeyCacheKey(token)).toMatch(/^[0-9a-f]{64}$/);
-    expect(agentKeyCacheKey(token)).not.toBe(createHash('sha256').update(token).digest('hex'));
-    expect(agentKeyCacheKey(token)).not.toBe(agentKeyCacheKey(`${token}x`));
+    expect(tokenCacheKey(token)).toBe(tokenCacheKey(token));
+    expect(tokenCacheKey(token)).toMatch(/^[0-9a-f]{64}$/);
+    expect(tokenCacheKey(token)).not.toBe(createHash('sha256').update(token).digest('hex'));
+    expect(tokenCacheKey(token)).not.toBe(tokenCacheKey(`${token}x`));
   });
 
   it('caches entries for the configured 5 minute TTL', async () => {

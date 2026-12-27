@@ -41,12 +41,13 @@
     "design:registry": "node design-system/generate-registry.mjs",
     "design:registry:check": "node design-system/generate-registry.mjs --check",
     "test:scripts": "node --test scripts/*.test.js",
-    "lint": "eslint packages/shared/src packages/backend/src packages/frontend/src packages/cli/src",
+    "lint": "eslint --cache --cache-strategy content --cache-location .cache/eslint/ packages/shared/src packages/backend/src packages/frontend/src packages/cli/src",
     "format": "prettier --write 'packages/*/src/**/*.{ts,tsx,css}'",
     "changeset": "changeset",
     "version-packages": "changeset version",
     "release": "changeset publish",
-    "prepare": "husky"
+    "prepare": "husky",
+    "typecheck": "npm run typecheck --workspace=packages/backend --workspace=packages/frontend"
   },
   "lint-staged": {
     "packages/*/src/**/*.{ts,tsx}": [
@@ -91,6 +92,7 @@
     "husky": "^9.1.7",
     "lint-staged": "^17.7.0",
     "prettier": "^3.10.2",
-    "turbo": "^2.11.14"
+    "turbo": "^2.11.14",
+    "typescript7": "npm:typescript@7.1.2"
   }
 }

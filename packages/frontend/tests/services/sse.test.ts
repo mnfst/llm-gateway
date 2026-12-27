@@ -28,6 +28,7 @@ describe('sse', { timeout: 20000 }, () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('creates EventSource with correct URL', async () => {
@@ -101,6 +102,55 @@ describe('sse', { timeout: 20000 }, () => {
     expect(analyticsPing()).toBe(beforeAnalytics);
     vi.advanceTimersByTime(29_000);
     expect(analyticsPing()).toBe(beforeAnalytics + 1);
+  });
+
+  function setHidden(hidden: boolean) {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+
+  it('holds message and analytics refreshes while the tab is hidden', async () => {
+    vi.useFakeTimers();
+    const { connectSse, messagePing, analyticsPing } = await import('../../src/services/sse');
+    const cleanup = connectSse();
+    const handler = getHandler('message');
+    const beforeMessage = messagePing();
+    const beforeAnalytics = analyticsPing();
+    setHidden(true);
+    for (let i = 0; i < 3; i++) {
+      handler();
+      vi.advanceTimersByTime(30_000);
+    }
+    handler(); // Starts timers that the catch-up below makes useless.
+    expect(messagePing()).toBe(beforeMessage);
+    expect(analyticsPing()).toBe(beforeAnalytics);
+
+    setHidden(false);
+    expect(messagePing()).toBe(beforeMessage + 1);
+    expect(analyticsPing()).toBe(beforeAnalytics + 1);
+
+    // Nothing is left waiting, and a visible tab is live again.
+    setHidden(false);
+    vi.advanceTimersByTime(30_000);
+    expect(messagePing()).toBe(beforeMessage + 1);
+    expect(analyticsPing()).toBe(beforeAnalytics + 1);
+    handler();
+    vi.advanceTimersByTime(500);
+    expect(messagePing()).toBe(beforeMessage + 2);
+    cleanup();
+  });
+
+  it('drops the held refreshes on cleanup', async () => {
+    vi.useFakeTimers();
+    const { connectSse, messagePing } = await import('../../src/services/sse');
+    const cleanup = connectSse();
+    const before = messagePing();
+    setHidden(true);
+    getHandler('message')();
+    vi.advanceTimersByTime(500);
+    cleanup();
+    setHidden(false);
+    expect(messagePing()).toBe(before);
   });
 
   it('clears pending message and analytics bump timers on cleanup', async () => {

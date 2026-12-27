@@ -2,13 +2,14 @@
   "moduleFileExtensions": ["js", "json", "ts", "tsx"],
   "rootDir": "..",
   "coverageDirectory": "coverage/e2e",
+  "cacheDirectory": "<rootDir>/.cache/jest-e2e",
   "testEnvironment": "node",
   "testRegex": ".e2e-spec.ts$",
   "maxWorkers": 3,
   "testTimeout": 30000,
   "globalSetup": "<rootDir>/test/global-setup.ts",
   "globalTeardown": "<rootDir>/test/global-teardown.ts",
-  "setupFiles": ["<rootDir>/test/setup-worker-database.ts"],
+  "setupFiles": ["<rootDir>/test/setup-worker-database.ts", "<rootDir>/jest-fast-scrypt.js"],
   "transform": {
     "^.+\\.tsx?$": [
       "ts-jest",

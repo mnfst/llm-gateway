@@ -1414,6 +1414,31 @@ describe('extractUsageFromSse', () => {
     expect(extractUsageFromSse(sseText)).toBeNull();
   });
 
+  it.each(['"usage":null', '"usage": null'])(
+    'should not parse an event that carries %s',
+    (usage) => {
+      const parse = jest.spyOn(JSON, 'parse');
+      try {
+        expect(
+          extractUsageFromSse(`data: {"choices":[{"delta":{"content":"hi"}}],${usage}}\n\n`),
+        ).toBeNull();
+        expect(parse).not.toHaveBeenCalled();
+      } finally {
+        parse.mockRestore();
+      }
+    },
+  );
+
+  it('should find usage next to a null usage', () => {
+    const sseText = 'data: {"usage": null, "response": {"usage": {"input_tokens": 7}}}\n\n';
+    expect(extractUsageFromSse(sseText)?.prompt_tokens).toBe(7);
+  });
+
+  it('should extract usage from a payload split over several data lines', () => {
+    const sseText = 'data: {"usage":\ndata: {"prompt_tokens": 9, "completion_tokens": 2}}\n\n';
+    expect(extractUsageFromSse(sseText)).toMatchObject({ prompt_tokens: 9, completion_tokens: 2 });
+  });
+
   it('should return null for [DONE] event', () => {
     expect(extractUsageFromSse('data: [DONE]\n\n')).toBeNull();
   });

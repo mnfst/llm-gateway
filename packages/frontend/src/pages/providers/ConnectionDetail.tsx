@@ -243,7 +243,7 @@ const ConnectionDetail: Component = () => {
     }
     return 'tokens' as const;
   };
-  const [chartRange, setChartRangeRaw] = createSignal(savedRange());
+  const [chartRange, setChartRangeRaw] = createSignal<string>(savedRange());
   const setChartRange = (v: string) => {
     setChartRangeRaw(v);
     try {

@@ -6,11 +6,15 @@ on:
     paths-ignore:
       - "**.md"
       - ".changeset/**"
+      # Holds the version number and the changelog, no code.
+      - "packages/manifest/**"
   pull_request:
     branches: [main]
     paths-ignore:
       - "**.md"
       - ".changeset/**"
+      # Holds the version number and the changelog, no code.
+      - "packages/manifest/**"
   schedule:
     - cron: "30 1 * * 0"
 

@@ -1,4 +1,5 @@
 import { Entity, Column, PrimaryColumn, ManyToOne, OneToOne, JoinColumn, Index } from 'typeorm';
+import type { Relation } from 'typeorm';
 import { Tenant } from './tenant.entity';
 import { Agent } from './agent.entity';
 import { timestampType, timestampDefault } from '../common/utils/postgres-sql';
@@ -23,14 +24,14 @@ export class AgentApiKey {
 
   @ManyToOne(() => Tenant, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'tenant_id' })
-  tenant!: Tenant;
+  tenant!: Relation<Tenant>;
 
   @Column('varchar')
   tenant_id!: string;
 
   @OneToOne(() => Agent, (a) => a.apiKey, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'agent_id' })
-  agent!: Agent;
+  agent!: Relation<Agent>;
 
   @Column('varchar')
   agent_id!: string;

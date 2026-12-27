@@ -11,34 +11,18 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { createHmac, randomBytes } from 'crypto';
 import { Request } from 'express';
 import { AgentApiKey } from '../../entities/agent-api-key.entity';
 import {
   IngestionContext,
   RequestWithManifestErrorContext,
 } from '../interfaces/ingestion-context.interface';
-import { verifyKey, keyPrefix as computePrefix } from '../../common/utils/hash.util';
+import { verifyKey, keyPrefix as computePrefix, tokenCacheKey } from '../../common/utils/hash.util';
 import { API_KEY_PREFIX } from '../../common/constants/api-key.constants';
 import { isLoopbackPeer } from '../../common/utils/local-ip';
 import { ManifestError } from '../../common/errors/manifest-error';
 import { CurrentKeyRow, DevLoopbackContext } from './dev-loopback-key';
 const MIN_TOKEN_LENGTH = 12;
-
-// The auth caches live in this process only, so a salt drawn at boot is
-// enough: entries are never compared across processes or restarts.
-const CACHE_KEY_SALT = randomBytes(32);
-
-/**
- * The in-memory cache key for an agent key: HMAC-SHA256 keyed by the token
- * over a per-process salt. Deterministic within the process, so
- * invalidateCache(token) finds the entry, and never the token itself. Agent
- * keys are random high-entropy strings, so a fast keyed hash is enough here
- * (no password KDF on the hot path); the stored `key_hash` stays scrypt.
- */
-export function agentKeyCacheKey(token: string): string {
-  return createHmac('sha256', token).update(CACHE_KEY_SALT).digest('hex');
-}
 
 /**
  * The caller's credential: `Authorization` first, then `x-api-key`, which is
@@ -176,7 +160,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
   }
 
   invalidateCache(key: string) {
-    const hashed = agentKeyCacheKey(key);
+    const hashed = tokenCacheKey(key);
     AgentKeyAuthGuard.cache.delete(hashed);
     // Drop any negative entry too, so re-creating or rotating a key that was
     // briefly rejected (e.g. a client raced ahead of key creation) takes
@@ -202,7 +186,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
   }
 
   private async validateMnfstToken(request: Request, token: string): Promise<boolean> {
-    const hashed = agentKeyCacheKey(token);
+    const hashed = tokenCacheKey(token);
     const now = Date.now();
 
     // Negative cache first: a recently-rejected token short-circuits here
