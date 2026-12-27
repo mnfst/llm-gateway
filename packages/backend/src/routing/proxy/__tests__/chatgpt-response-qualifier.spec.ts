@@ -453,6 +453,41 @@ describe('qualifyChatGptResponse', () => {
     });
   });
 
+  it('throws the abort when the caller left before any output', async () => {
+    const caller = new AbortController();
+    const source = new ReadableStream<Uint8Array>({
+      start(controller) {
+        caller.signal.addEventListener('abort', () => controller.error(caller.signal.reason));
+      },
+    });
+
+    const qualified = qualifyChatGptResponse(new Response(source, { status: 200 }), {
+      downstreamFormat: 'responses',
+      signal: caller.signal,
+    });
+    caller.abort();
+
+    await expect(qualified).rejects.toBe(caller.signal.reason);
+  });
+
+  it('keeps a stream error when the caller leaves during the cleanup', async () => {
+    const caller = new AbortController();
+    const reader = {
+      read: jest.fn().mockRejectedValue(new Error('socket closed')),
+      cancel: jest.fn(async () => caller.abort()),
+      releaseLock: jest.fn(),
+    };
+    const failed = { ok: true, headers: new Headers(), body: { getReader: () => reader } };
+
+    const response = await qualifyChatGptResponse(failed as unknown as Response, {
+      downstreamFormat: 'responses',
+      signal: caller.signal,
+    });
+
+    expect(caller.signal.aborted).toBe(true);
+    expect(response.status).toBe(502);
+  });
+
   it('maps source stream errors to an HTTP failure', async () => {
     const failed = new Response(
       new ReadableStream<Uint8Array>({

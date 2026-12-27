@@ -2,10 +2,17 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { NotificationRulesService } from './notification-rules.service';
 import { NotificationEmailService } from './notification-email.service';
-import { EmailProviderConfigService } from './email-provider-config.service';
-import { NotificationLogService, formatNotificationTimestamp } from './notification-log.service';
+import {
+  EmailProviderConfigService,
+  type EmailProviderFullConfig,
+} from './email-provider-config.service';
+import {
+  NotificationLogService,
+  formatNotificationTimestamp,
+  type DueAlertEmail,
+} from './notification-log.service';
 import { ManifestRuntimeService } from '../../common/services/manifest-runtime.service';
-import { computePeriodBoundaries } from '../../common/utils/period.util';
+import { computePeriodBoundaries, type PeriodBoundaries } from '../../common/utils/period.util';
 import { formatTag } from 'manifest-shared';
 import { NotificationRule } from '../../entities/notification-rule.entity';
 import { consumptionOf, limitTargetKey, limitTargetUrl, ruleLimitTarget } from '../limit-target';
@@ -22,6 +29,12 @@ type ActiveRule = Pick<
   | 'threshold'
   | 'period'
 >;
+
+interface LimitAlert {
+  period: PeriodBoundaries;
+  /** 'soft' warns that a limit was passed, 'hard' says that requests are blocked. */
+  type: 'soft' | 'hard';
+}
 
 @Injectable()
 export class NotificationCronService implements OnModuleInit {
@@ -111,19 +124,19 @@ export class NotificationCronService implements OnModuleInit {
   }
 
   private async evaluateRule(rule: ActiveRule, actual: number): Promise<boolean> {
-    const { periodStart, periodResetAt } = computePeriodBoundaries(rule.period, 'previous');
+    const period = computePeriodBoundaries(rule.period, 'previous');
+    const { periodStart, periodResetAt } = period;
 
     if (await this.notificationLog.hasAlreadySent(rule.id, periodStart)) return false;
     if (actual < rule.threshold) return false;
 
     const target = ruleLimitTarget(rule);
-    const now = formatNotificationTimestamp();
     const fullConfig = await this.emailProviderConfigService.getFullConfig(rule.tenant_id);
     const email = await this.notificationLog.resolveRecipientEmail(
       rule.tenant_id,
       fullConfig?.notificationEmail,
     );
-    await this.notificationLog.insertLog({
+    const logId = await this.notificationLog.insertLog({
       ruleId: rule.id,
       periodStart,
       periodEnd: periodResetAt,
@@ -132,27 +145,11 @@ export class NotificationCronService implements OnModuleInit {
       metricType: rule.metric_type,
       agentName: rule.agent_name,
       targetTag: target.type === 'tag' ? formatTag(target.tagName, target.tagValue) : null,
-      sentAt: now,
+      sentAt: formatNotificationTimestamp(),
     });
 
     if (email) {
-      const emailSent = await this.emailService.sendThresholdAlert(
-        email,
-        {
-          target,
-          metricType: rule.metric_type,
-          threshold: rule.threshold,
-          actualValue: actual,
-          period: rule.period,
-          timestamp: now,
-          targetUrl: limitTargetUrl(this.runtime.getAuthBaseUrl(), target),
-          alertType: 'soft',
-        },
-        fullConfig ?? undefined,
-      );
-      if (!emailSent) {
-        this.logger.warn(`Failed to send alert for rule ${rule.id}, will retry next cron run`);
-      }
+      await this.sendAlert(logId, rule, actual, { period, type: 'soft' }, email, fullConfig);
     } else {
       this.logger.warn(
         `No email found for tenant ${rule.tenant_id}, skipping alert for rule ${rule.id}`,
@@ -161,4 +158,90 @@ export class NotificationCronService implements OnModuleInit {
 
     return true;
   }
+
+  /** Sends again the alert emails that failed, from the hourly check and from block limits alike. */
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  async retryFailedEmails(): Promise<void> {
+    for (const due of await this.notificationLog.getDueEmails()) {
+      try {
+        await this.retryEmail(due);
+      } catch (err) {
+        this.logger.error(`Error retrying the alert email of rule ${due.rule_id}: ${err}`);
+      }
+    }
+  }
+
+  private async retryEmail(due: DueAlertEmail): Promise<void> {
+    const rule = await this.rulesService.getRule(due.rule_id);
+    const alert = rule && currentAlert(rule, due.period_start);
+    if (!rule || !alert) {
+      await this.notificationLog.claimDueEmail(due.id);
+      this.logger.log(`Dropped the late alert email of rule ${due.rule_id}: no longer relevant`);
+      return;
+    }
+    // Paused, or raised above the usage: the email stays due until its period
+    // ends, so the rule still alerts if it is exceeded again.
+    if (!rule.is_active) return;
+    const actual = await consumptionOf(
+      this.rulesService,
+      rule.tenant_id,
+      ruleLimitTarget(rule),
+      rule.metric_type,
+      alert.period.periodStart,
+      alert.period.periodEnd,
+    );
+    if (actual < rule.threshold) return;
+
+    const config = await this.emailProviderConfigService.getFullConfig(rule.tenant_id);
+    const email = await this.notificationLog.resolveRecipientEmail(
+      rule.tenant_id,
+      config?.notificationEmail,
+    );
+    if (!email || !(await this.notificationLog.claimDueEmail(due.id))) return;
+    await this.sendAlert(due.id, rule, actual, alert, email, config);
+  }
+
+  private async sendAlert(
+    logId: string,
+    rule: ActiveRule,
+    actual: number,
+    { period, type }: LimitAlert,
+    email: string,
+    config: EmailProviderFullConfig | null,
+  ): Promise<void> {
+    const target = ruleLimitTarget(rule);
+    const emailSent = await this.emailService.sendThresholdAlert(
+      email,
+      {
+        target,
+        metricType: rule.metric_type,
+        threshold: rule.threshold,
+        actualValue: actual,
+        period: rule.period,
+        timestamp: formatNotificationTimestamp(),
+        targetUrl: limitTargetUrl(this.runtime.getAuthBaseUrl(), target),
+        alertType: type,
+        ...(type === 'hard' ? { periodResetDate: period.periodResetAt } : {}),
+      },
+      config ?? undefined,
+    );
+    if (!emailSent) await this.notificationLog.recordFailedEmail(logId, rule.id);
+  }
+}
+
+/**
+ * The alert a rule still gives about a logged period, or null once that period
+ * is over for the rule. A block limit counts the current hour, an hourly alert
+ * the hour that just ended.
+ */
+function currentAlert(rule: NotificationRule, periodStart: string): LimitAlert | null {
+  if (rule.action !== 'notify') {
+    const period = computePeriodBoundaries(rule.period, 'current');
+    if (period.periodStart === periodStart) return { period, type: 'hard' };
+  }
+  if (rule.action !== 'block') {
+    const period = computePeriodBoundaries(rule.period, 'previous');
+    if (period.periodStart === periodStart) return { period, type: 'soft' };
+  }
+  return null;
 }

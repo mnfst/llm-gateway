@@ -8,6 +8,8 @@ export interface ChatGptResponseQualifierOptions {
   downstreamFormat: DownstreamFormat;
   timeoutMs?: number;
   maxBufferSize?: number;
+  /** Fires when the caller leaves: the aborted read is thrown, not reported as a failure. */
+  signal?: AbortSignal;
 }
 
 interface ParsedEvent {
@@ -371,8 +373,11 @@ export async function qualifyChatGptResponse(
       );
       if (qualified) return qualified;
     }
-  } catch {
+  } catch (error) {
+    // Read before the cleanup: a caller who leaves during it did not cause this.
+    const callerLeft = options.signal?.aborted;
     await discard(reader);
+    if (callerLeft) throw error;
     return errorResponse(
       response,
       502,

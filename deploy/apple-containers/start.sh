@@ -294,6 +294,7 @@ cmd_up() {
     --env PROVIDER_TIMEOUT_MS="$PROVIDER_TIMEOUT_MS" \
     --env STREAM_WARMUP_MS="$STREAM_WARMUP_MS" \
     --env CODEX_SEMANTIC_OUTPUT_TIMEOUT_MS="$CODEX_SEMANTIC_OUTPUT_TIMEOUT_MS" \
+    --env SHUTDOWN_DRAIN_MS="${SHUTDOWN_DRAIN_MS:-0}" \
     --env SEED_DATA=false \
     --env NODE_ENV=production \
     --env MANIFEST_MODE="${MANIFEST_MODE:-selfhosted}" \

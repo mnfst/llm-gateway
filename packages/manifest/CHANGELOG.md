@@ -1,5 +1,25 @@
 # manifest
 
+## 6.35.5
+
+### Patch Changes
+
+- cd04ef4: A caller who disconnects before the first token of a streaming answer is now recorded as cancelled, not as a provider failure, and nothing more is sent to a provider for that request.
+- 07db44b: When the database cannot be reached, requests with a valid key get HTTP 503 with a "try again shortly" message. Before, they were told the key might have been rotated or deleted, and streaming requests got that text as a normal HTTP 200 answer.
+- 7336ef6: Streaming requests now fall back when the provider ends an HTTP 200 stream without any output and reports no prompt tokens, as non-streaming requests already do. Before, the client got an empty answer and the request was counted as a success.
+- c00025a: `docker stop` and `docker compose down` take a second or two when the gateway is idle, instead of 10 seconds and a forced kill. The gateway now exits by itself once running answers are finished, after waiting up to 5 seconds for their logs and recordings. Docker still cuts an answer that outlasts its stop timeout. The bundled compose file sets `SHUTDOWN_DRAIN_MS=0`, because a single container has no replica to hand traffic to; the image default stays at 10000 for installs behind a load balancer.
+- e184b16: Recent Requests and Model usage show sooner on a key's Overview page. The page no longer waits for request totals it does not display.
+- 992e99d: The Requests page shows the total for a filter faster on accounts with many requests. The dashboard now asks only for the total, instead of also reading a page of requests it did not use.
+- 1dceb63: The Overview loads faster on accounts with a lot of traffic: its request outcomes (success, healed, fallback, error) and per-key request counts no longer join and sort every provider attempt of the period. These widgets also no longer fail on long ranges when Postgres runs with Docker's default shared memory.
+- 33ee910: Self-hosted: the login page no longer waits up to 3 seconds when the Ollama host does not answer.
+- 92dc543: The routing model picker opens and searches much faster on accounts with many provider connections. Before, it rebuilt the list of enabled connections for every model in the catalog.
+- be89b5d: Fix the dashboard hanging when it is open in more than six tabs over plain HTTP. Tabs now share one live-update connection in browsers with SharedWorker support.
+- 85af6b0: When a dashboard page fails to load, it reloads by itself at most once, then shows an error with a "Try again" button instead of reloading forever. Hovering a sidebar link while offline no longer loses the page.
+- 63be52a: The Playground stays responsive while long answers stream. It used to redraw the whole answer for every token, so a long answer could freeze the page and finish long after the model did.
+- a6a6016: A limit alert email that fails to send is now sent again later, up to two more times, while the limit is still exceeded. Before, one failed try and the alert was lost for the whole period.
+- 44b0ec4: The OpenClaw and Hermes setup instructions now say to connect the main agent only, since its sub-agents use the same connection.
+- 6268206: Keep the gateway running when Postgres restarts. It used to exit when its sign-in connections were closed, and now it reconnects on its own.
+
 ## 6.35.4
 
 ### Patch Changes

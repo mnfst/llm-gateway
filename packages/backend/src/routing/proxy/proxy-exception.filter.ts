@@ -1,8 +1,16 @@
-import { ExceptionFilter, Catch, ArgumentsHost, HttpException, Injectable } from '@nestjs/common';
+import {
+  ExceptionFilter,
+  Catch,
+  ArgumentsHost,
+  HttpException,
+  HttpStatus,
+  Injectable,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Request, Response as ExpressResponse } from 'express';
 import { formatManifestError, ManifestErrorCode } from '../../common/errors/error-codes';
 import { MANIFEST_CODE_TO_REASON } from '../../common/errors/manifest-error';
+import { trackPendingWork } from '../../common/utils/pending-work';
 import type { RequestWithManifestErrorContext } from '../../otlp/interfaces/ingestion-context.interface';
 import { ProxyMessageRecorder } from './proxy-message-recorder';
 import { sanitizeRequestHeaders } from './request-headers';
@@ -65,7 +73,7 @@ export class ProxyExceptionFilter implements ExceptionFilter {
     if (!ctx) return;
     const body = req.body as Record<string, unknown> | undefined;
     const model = typeof body?.model === 'string' ? body.model : undefined;
-    this.recorder
+    const recorded = this.recorder
       .recordManifestBlockedRequest(ctx, {
         httpStatus: 401,
         errorMessage: content,
@@ -75,6 +83,7 @@ export class ProxyExceptionFilter implements ExceptionFilter {
         requestHeaders: sanitizeRequestHeaders(req.headers),
       })
       .catch(() => undefined);
+    void trackPendingWork(recorded);
   }
 
   catch(exception: HttpException, host: ArgumentsHost): void {
@@ -126,7 +135,10 @@ export class ProxyExceptionFilter implements ExceptionFilter {
     }
 
     const isStream = (req.body as Record<string, unknown>)?.stream === true;
-    const isChatClient = isChatRenderingClient(req);
+    // A 503 (the database could not check the key) is over in a moment, so it
+    // keeps its status for streaming callers too: SDKs retry it by themselves,
+    // while an HTTP 200 would pass for the model's answer.
+    const isChatClient = status !== HttpStatus.SERVICE_UNAVAILABLE && isChatRenderingClient(req);
 
     const errorCode = AUTH_ERROR_CODES[message];
     if (errorCode) {

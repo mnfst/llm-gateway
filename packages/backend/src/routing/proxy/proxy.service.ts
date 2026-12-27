@@ -83,7 +83,7 @@ import {
 } from './openai-model-id';
 import { AutofixService } from '../autofix/autofix.service';
 import type { AutofixRecord } from '../autofix/autofix.types';
-import { recordingResponseFromText } from './attempt-recording-capture';
+import { readFailedAttempt } from './attempt-recording-capture';
 
 type ResolvedRouting = Awaited<ReturnType<ResolveService['resolve']>> & {
   explicit_model_override?: boolean;
@@ -511,6 +511,7 @@ export class ProxyService {
             authType: route.authType,
             apiMode: autofixApiMode,
             requestBody: wireRequestBody,
+            signal,
             reforward: (healedBody) =>
               this.reforwardHealed(healedBody, forward, {
                 agentId,
@@ -592,7 +593,7 @@ export class ProxyService {
     // actually starts delivering data before committing to the client.
     // If the stream stalls or dies, we can still try fallback providers.
     if (forward.response.ok && stream && forward.response.body) {
-      const warmup = await peekStream(forward.response.body, STREAM_WARMUP_MS);
+      const warmup = await peekStream(forward.response.body, STREAM_WARMUP_MS, signal);
       if (warmup.ok) {
         const peeked: ForwardResult = {
           response: new Response(warmup.stream, {
@@ -760,7 +761,7 @@ export class ProxyService {
     // verdict and the outcome reported to Phoenix see the stall, and the
     // fallback chain runs from a failed retry instead of a "healed" one.
     if (!ctx.stream || !retry.response.ok || !retry.response.body) return retry;
-    const warmup = await peekStream(retry.response.body, STREAM_WARMUP_MS);
+    const warmup = await peekStream(retry.response.body, STREAM_WARMUP_MS, ctx.signal);
     if (!warmup.ok) {
       this.logger.warn(
         `Autofix retry stream warmup failed: provider=${ctx.provider} model=${ctx.model} ` +
@@ -1285,8 +1286,7 @@ export class ProxyService {
     const fallbackModels = fallbackRoutes.map((r) => r.model);
 
     const primaryStatus = forward.response.status;
-    const primaryErrorBody = await forward.response.text();
-    await forward.attempt?.finishRecording?.(recordingResponseFromText(primaryErrorBody));
+    const primaryErrorBody = await readFailedAttempt(forward.response, forward.attempt);
     const primaryProvider = resolved.route?.provider;
     const primaryAuth = resolved.route?.authType;
     const { success, failures } = await this.fallbackService.tryFallbacks(

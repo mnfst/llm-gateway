@@ -172,6 +172,7 @@ export function getRecentRequests(range = '24h', tagFilters?: TagFilters) {
   });
 }
 
+/** The exact total for these filters, without any row. */
 export function getMessageCount(
   params: Omit<
     MessageListParams,
@@ -180,10 +181,8 @@ export function getMessageCount(
 ) {
   return fetchJson('/messages', {
     ...params,
-    limit: '1',
-    include_total: 'true',
+    count_only: 'true',
     cache_total: 'true',
-    include_filter_options: 'false',
   });
 }
 

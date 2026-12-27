@@ -809,6 +809,33 @@ describe('Routing page', () => {
     expect(pickerProviders.map((provider) => provider.id)).toEqual(['p1']);
   });
 
+  it('reuses the enabled provider list between reads and updates it when one is disabled', async () => {
+    const second = { ...baseProvider, id: 'p2', provider: 'anthropic' };
+    mockGetProviders.mockResolvedValue([baseProvider, second]);
+    mockGetEnabledProviders.mockResolvedValue({ enabled: ['p1', 'p2'] });
+    render(() => <Routing />);
+    await waitFor(() => {
+      expect(screen.getByTestId('default-section')).toBeDefined();
+    });
+
+    // The picker reads this once per model, so a read must not rebuild the list.
+    const read = lastModalsProps!.connectedProviders as () => (typeof baseProvider)[];
+    expect(read().map((provider) => provider.id)).toEqual(['p1', 'p2']);
+    expect(read()).toBe(read());
+
+    mockGetEnabledProviders.mockResolvedValue({ enabled: ['p2'] });
+    fireEvent.click(screen.getByTestId('modal-trigger-provider-update'));
+    await waitFor(() => {
+      expect(read().map((provider) => provider.id)).toEqual(['p2']);
+    });
+
+    mockGetEnabledProviders.mockResolvedValue({ enabled: ['p1', 'p2'] });
+    fireEvent.click(screen.getByTestId('modal-trigger-provider-update'));
+    await waitFor(() => {
+      expect(read().map((provider) => provider.id)).toEqual(['p1', 'p2']);
+    });
+  });
+
   it('shows the Refresh models button when at least one provider is active', async () => {
     render(() => <Routing />);
     await waitFor(() => {
