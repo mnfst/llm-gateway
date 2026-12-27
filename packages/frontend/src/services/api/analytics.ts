@@ -317,6 +317,7 @@ export function getModelUsage(range = '24h', agentName?: string, tagFilters?: Ta
 export function getOverviewDetails(range = '24h', agentName?: string, tagFilters?: TagFilters) {
   return fetchJson('/overview/details', {
     range,
+    fast: 'true',
     ...(agentName ? { agent_name: agentName } : {}),
     ...tagFilterParams(tagFilters),
   });

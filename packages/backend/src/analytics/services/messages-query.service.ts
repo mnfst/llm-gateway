@@ -153,6 +153,13 @@ interface MessageQueryParams extends MessageFilterParams {
   /** Allow a recent exact total to be reused instead of forcing a fresh first-page count. */
   cache_total?: boolean;
   include_filter_options?: boolean;
+  /**
+   * Answer the exact total and nothing else: no page of rows, no filter options.
+   * A page of one row is not a cheap way to ask for a total: with a tiny LIMIT
+   * Postgres walks the requests by time until enough of them match, which reads
+   * the whole history when the filter matches few of them.
+   */
+  count_only?: boolean;
   exclude_playground?: boolean;
   /**
    * Drop requests whose model the caller pinned in the request body, so the
@@ -290,6 +297,7 @@ export class MessagesQueryService {
       agentScope:
         params.agentScope ??
         (await this.analyticsScope.resolve(params.tenantId, params.agent_name)),
+      ...(params.count_only ? { include_total: true, include_filter_options: false } : {}),
     };
     if (this.requestRepo) return this.getRequests(params);
     const baseQb = await this.buildBaseMessageQuery(params);
@@ -320,11 +328,13 @@ export class MessagesQueryService {
     const countHit = cachedCount !== undefined;
     const [countResult, rows, filterOptions] = await Promise.all([
       includeTotal ? (countHit ? null : countQb.getRawOne()) : null,
-      dataQb
-        .orderBy('at.timestamp', 'DESC')
-        .addOrderBy('at.id', 'DESC')
-        .limit(params.limit + 1)
-        .getRawMany(),
+      params.count_only
+        ? []
+        : dataQb
+            .orderBy('at.timestamp', 'DESC')
+            .addOrderBy('at.id', 'DESC')
+            .limit(params.limit + 1)
+            .getRawMany(),
       includeFilterOptions
         ? this.getMessageFilterOptions(params)
         : Promise.resolve(emptyFilterOptions()),
@@ -543,6 +553,15 @@ export class MessagesQueryService {
       includeTotal && (params.cursor || params.cache_total)
         ? this.countCache.get(countCacheKey)
         : undefined;
+    if (params.count_only && cachedCount !== undefined) {
+      return {
+        items: [],
+        next_cursor: null,
+        total_count: cachedCount,
+        total_count_exact: true,
+        ...emptyFilterOptions(),
+      };
+    }
     const needsCount = includeTotal && cachedCount === undefined;
     const canPageFirst = params.cost_min === undefined && params.cost_max === undefined;
     let requestCountQuery: { sql: string; parameters: unknown[] } | null = null;
@@ -716,6 +735,7 @@ export class MessagesQueryService {
       // statements still share this transaction snapshot.
       const requestCountRows = await requestCountPromise;
       const legacyCount = needsCount ? await legacyCountQb.getRawOne() : null;
+      if (params.count_only) return [requestCountRows, legacyCount, [], []] as const;
       const requestRows = await qb
         .orderBy('r.timestamp', 'DESC')
         .addOrderBy('r.id', 'DESC')

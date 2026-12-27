@@ -1613,6 +1613,55 @@ describe('ModelPickerModal', () => {
       expect(container.textContent).not.toContain('GPT-4o 000');
     });
 
+    it('reads the connected providers a fixed number of times, whatever the catalog size', () => {
+      const readsFor = (models: AvailableModel[]) => {
+        let reads = 0;
+        const { unmount } = render(() => (
+          <ModelPickerModal
+            tierId="simple"
+            models={models}
+            tiers={tiers}
+            connectedProviders={(() => {
+              reads += 1;
+              return subAndApi;
+            })()}
+            onSelect={vi.fn()}
+            onClose={vi.fn()}
+          />
+        ));
+        unmount();
+        return reads;
+      };
+
+      // Both lists fill the window, so the same number of rows is mounted.
+      expect(readsFor(manyModels)).toBe(readsFor(manyModels.slice(0, 100)));
+    });
+
+    it('updates tabs and rows while open when a provider is disabled, then enabled again', () => {
+      const [providers, setProviders] = createSignal(subAndApi);
+      const { container } = render(() => (
+        <ModelPickerModal
+          tierId="simple"
+          models={[...manyModels, baseModels[2]!]}
+          tiers={tiers}
+          connectedProviders={providers()}
+          onSelect={vi.fn()}
+          onClose={vi.fn()}
+        />
+      ));
+      expect(container.querySelectorAll('[role="tab"]').length).toBe(2);
+      expect(container.textContent).toContain('Claude Opus');
+
+      setProviders(apiKeyOnly);
+      expect(container.querySelectorAll('[role="tab"]').length).toBe(0);
+      expect(container.textContent).not.toContain('Claude Opus');
+      expect(container.textContent).toContain('GPT-4o 000');
+
+      setProviders(subAndApi);
+      expect(container.querySelectorAll('[role="tab"]').length).toBe(2);
+      expect(container.textContent).toContain('Claude Opus');
+    });
+
     it('search still brings a late model into the window', () => {
       const { container } = render(() => (
         <ModelPickerModal

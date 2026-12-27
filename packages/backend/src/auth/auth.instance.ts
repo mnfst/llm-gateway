@@ -12,13 +12,13 @@ import { sendEmail } from '../notifications/services/email-providers/send-email'
 import { isBillingEnabled, getStripeClient } from '../billing/billing.config';
 import { getCheckoutSessionParams } from '../billing/checkout-session-params';
 import { isAccountTransferSubscription } from '../billing/subscription-transfer';
-import { optionalPositiveInteger } from '../config/env.util';
 import {
   previousPlanFromEvent,
   sendPlanChangedEmail,
   sendSubscriptionCanceledEmail,
   sendSubscriptionConfirmedEmail,
 } from '../billing/subscription-webhook-emails';
+import { createAuthDatabasePool } from './auth-database-pool';
 import { fetchClientMetadataResource } from './cimd-client-metadata-fetch';
 import { authOriginFromEnv, mcpAvailability } from './mcp-availability';
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE, MCP_SCOPES } from './mcp-scopes';
@@ -130,20 +130,7 @@ function buildAuthBaseURL():
 
 export const authBaseURL = buildAuthBaseURL();
 
-function createDatabaseConnection() {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { Pool } = require('pg');
-  const databaseUrl =
-    process.env['DATABASE_URL'] ?? 'postgresql://myuser:mypassword@localhost:5432/mydatabase';
-  // Cap Better Auth's own pool (separate from the TypeORM pool) so the two
-  // connection pools don't jointly exhaust Postgres's max_connections. Auth
-  // traffic is light relative to ingest, hence a smaller default than the app
-  // pool. Idle connections are reaped after 30s to free server-side slots.
-  const max = optionalPositiveInteger(process.env['AUTH_DB_POOL_MAX']) ?? 5;
-  return new Pool({ connectionString: databaseUrl, max, idleTimeoutMillis: 30000 });
-}
-
-const database = createDatabaseConnection();
+const database = createAuthDatabasePool();
 
 /**
  * Closed sign-ups are enforced on the user insert itself, so email sign-up,
