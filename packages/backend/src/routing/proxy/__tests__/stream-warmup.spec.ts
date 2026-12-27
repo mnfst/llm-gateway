@@ -370,26 +370,54 @@ describe('peekStream', () => {
         expect(await collectStream(result.stream)).toBe(texts.join(''));
       });
 
-      it('lets the reply through at its first output, not at its end', async () => {
-        let open!: ReadableStreamDefaultController<Uint8Array>;
-        const source = new ReadableStream<Uint8Array>({
-          start(controller) {
-            open = controller;
-            controller.enqueue(enc.encode(ROLE));
-            controller.enqueue(enc.encode(delta({ content: 'hi' })));
-          },
+      describe('on a stream that stays open', () => {
+        const open = () => {
+          let controller!: ReadableStreamDefaultController<Uint8Array>;
+          const cancelled = jest.fn();
+          const source = new ReadableStream<Uint8Array>({
+            start: (c) => void (controller = c),
+            cancel: cancelled,
+          });
+          return {
+            source,
+            cancelled,
+            send: (text: string) => controller.enqueue(enc.encode(text)),
+          };
+        };
+        const isHeld = async (peek: Promise<unknown>) => {
+          const wait = new Promise((resolve) => setTimeout(resolve, 30, 'held'));
+          return (await Promise.race([peek, wait])) === 'held';
+        };
+
+        it('holds the reply until its first output, then lets it through', async () => {
+          const { source, cancelled, send } = open();
+          send(ROLE);
+          const peek = peekStream(source, 5000);
+          expect(await isHeld(peek)).toBe(true);
+
+          send(delta({ content: 'hi' }));
+          const result = await peek;
+
+          if (!result.ok) throw new Error('expected success');
+          await result.stream.cancel();
+          expect(cancelled).toHaveBeenCalledTimes(1);
         });
 
-        expect(await peekStream(source, 5000)).toMatchObject({ ok: true });
-        open.close();
-      });
+        it('holds a silent model for the whole window, then passes it on', async () => {
+          const { source, cancelled, send } = open();
+          send(ROLE);
+          const started = Date.now();
+          const peek = peekStream(source, 300);
+          expect(await isHeld(peek)).toBe(true);
 
-      it('passes a model that is silent for the whole window on', async () => {
-        const source = new ReadableStream<Uint8Array>({
-          start: (controller) => controller.enqueue(enc.encode(ROLE)),
+          const result = await peek;
+
+          // Timers may fire a few ms early.
+          expect(Date.now() - started).toBeGreaterThanOrEqual(290);
+          if (!result.ok) throw new Error('expected success');
+          await result.stream.cancel();
+          expect(cancelled).toHaveBeenCalledTimes(1);
         });
-
-        expect(await peekStream(source, 30)).toMatchObject({ ok: true });
       });
     });
 
