@@ -13,7 +13,7 @@ import {
   Link,
   Img,
   Button,
-} from '@react-email/components';
+} from '../../common/utils/react-email';
 
 export interface ThresholdAlertProps {
   /** The key or the tag pair the rule targets. */
