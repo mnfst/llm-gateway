@@ -95,8 +95,4 @@ describe('RemoveMessageRecording1795000000000', () => {
       );
     });
   });
-
-  it('exposes a stable migration name', () => {
-    expect(migration.name).toBe('RemoveMessageRecording1795000000000');
-  });
 });

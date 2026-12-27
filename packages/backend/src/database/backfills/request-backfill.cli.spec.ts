@@ -61,24 +61,14 @@ describe('createRequestBackfillDataSource', () => {
 });
 
 describe('main', () => {
-  function fakeDataSource(): DataSource & {
-    initialize: jest.Mock;
-    destroy: jest.Mock;
-    getRepository: jest.Mock;
-    query: jest.Mock;
-  } {
+  function fakeDataSource(): DataSource {
     return {
       initialize: jest.fn(async () => undefined),
       destroy: jest.fn(async () => undefined),
       getRepository: jest.fn(() => ({ countBy: jest.fn(async () => 1) })),
       query: jest.fn(async () => [{ pending: false }]),
       createQueryRunner: jest.fn(),
-    } as unknown as DataSource & {
-      initialize: jest.Mock;
-      destroy: jest.Mock;
-      getRepository: jest.Mock;
-      query: jest.Mock;
-    };
+    } as unknown as DataSource;
   }
 
   it('runs the initial pass, waits through grace, retries the lock, and catches up', async () => {

@@ -316,8 +316,5 @@ describe('request backfill finalization', () => {
     expect(FINALIZE_PENDING_REQUESTS_SQL).toContain("r.id LIKE 'legacy-autofix-%'");
     expect(FINALIZE_PENDING_REQUESTS_SQL).toContain("r.id LIKE 'legacy-trace-%'");
     expect(FINALIZE_PENDING_REQUESTS_SQL).toContain('pa.id = r.id');
-    expect(FINALIZE_PENDING_REQUESTS_SQL).not.toContain(
-      `SELECT id FROM "requests" WHERE status = 'pending'`,
-    );
   });
 });

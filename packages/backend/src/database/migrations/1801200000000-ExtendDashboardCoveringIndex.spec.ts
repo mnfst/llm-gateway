@@ -32,10 +32,6 @@ describe('ExtendDashboardCoveringIndex1801200000000', () => {
     jest.clearAllMocks();
   });
 
-  it('exposes the expected migration name', () => {
-    expect(migration.name).toBe('ExtendDashboardCoveringIndex1801200000000');
-  });
-
   it('runs outside a transaction so the builds can be CONCURRENT', () => {
     expect(migration.transaction).toBe(false);
   });

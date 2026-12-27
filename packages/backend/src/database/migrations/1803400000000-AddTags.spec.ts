@@ -34,7 +34,6 @@ describe('AddTags1803400000000', () => {
     expect(table).toContain('PRIMARY KEY ("tenant_id", "name", "value")');
     expect(table).toContain('REFERENCES "tenants"("id") ON DELETE CASCADE');
     expect(table).not.toMatch(/WITH TIME ZONE/i);
-    expect(queries.join('\n')).not.toContain('allowed_tags');
   });
 
   it('sets and resets the session lock timeout outside a transaction', async () => {

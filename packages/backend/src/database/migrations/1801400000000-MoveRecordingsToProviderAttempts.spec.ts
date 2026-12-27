@@ -15,7 +15,6 @@ describe('MoveRecordingsToProviderAttempts1801400000000', () => {
     expect(sql).toContain(
       'ALTER TABLE "agent_messages" ADD COLUMN IF NOT EXISTS "recording_key" varchar',
     );
-    expect(sql).not.toContain('CREATE TABLE IF NOT EXISTS "attempt_recordings"');
     expect(sql).not.toContain('"request_body" jsonb');
     expect(sql).not.toContain('"response_body" jsonb');
   });

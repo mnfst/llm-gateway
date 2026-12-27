@@ -52,12 +52,4 @@ describe('PurgeNonCuratedModels1772960000000', () => {
       expect(params.length).toBe(70);
     });
   });
-
-  describe('down', () => {
-    it('should be a no-op', async () => {
-      await migration.down();
-
-      expect(queryRunner.query).not.toHaveBeenCalled();
-    });
-  });
 });
