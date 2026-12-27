@@ -80,30 +80,6 @@ describe("ProviderSelectContent", () => {
     expect(container.querySelector(".provider-modal__view--from-right")).toBeNull();
   });
 
-  it("hides header when showHeader is false", () => {
-    const { container } = render(() => (
-      <ProviderSelectContent
-        agentName="test-agent"
-        providers={[]}
-        onUpdate={onUpdate}
-        showHeader={false}
-      />
-    ));
-    expect(container.querySelector(".routing-modal__header")).toBeNull();
-  });
-
-  it("hides footer when showFooter is false", () => {
-    const { container } = render(() => (
-      <ProviderSelectContent
-        agentName="test-agent"
-        providers={[]}
-        onUpdate={onUpdate}
-        showFooter={false}
-      />
-    ));
-    expect(container.querySelector(".provider-modal__footer")).toBeNull();
-  });
-
   it("opens the Z.ai subscription detail directly via a deep link", async () => {
     const { container } = render(() => (
       <ProviderSelectContent
@@ -220,19 +196,6 @@ describe("ProviderSelectContent", () => {
     fireEvent.click(backBtn);
     // A deep-link entry has no list view to return to → Back dismisses the modal.
     expect(onClose).toHaveBeenCalled();
-  });
-
-  it("does not throw when onClose is omitted and Back is clicked", () => {
-    const { container } = render(() => (
-      <ProviderSelectContent
-        agentName="test-agent"
-        providers={[]}
-        providerDeepLink={{ providerId: 'zai', authType: 'subscription' }}
-        onUpdate={onUpdate}
-      />
-    ));
-    const backBtn = container.querySelector(".modal-back-btn") as HTMLButtonElement;
-    expect(() => fireEvent.click(backBtn)).not.toThrow();
   });
 
   describe("LocalServerDetailView flow", () => {

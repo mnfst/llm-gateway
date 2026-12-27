@@ -414,16 +414,7 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
                 isStreamMode() && !(modelCapabilities(modelName())?.includes('stream') ?? false);
               const effectiveAuth = (): AuthType | null => {
                 const t = props.tier();
-                const route = t ? effectiveRoute(t) : null;
-                if (route?.authType) return route.authType;
-                const id = provId();
-                if (!id) return null;
-                const provs = props
-                  .activeProviders()
-                  .filter((p) => p.provider.toLowerCase() === id.toLowerCase());
-                if (provs.some((p) => p.auth_type === 'subscription')) return 'subscription';
-                if (provs.some((p) => p.auth_type === 'api_key')) return 'api_key';
-                return null;
+                return (t && effectiveRoute(t)?.authType) || null;
               };
               const isSwapping = () =>
                 swappingFbIndex() !== null || props.changingTier() === props.stage.id;

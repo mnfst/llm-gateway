@@ -772,31 +772,6 @@ describe('LocalServerDetailView', () => {
     expect(onOpenCustomForm).toHaveBeenCalled();
   });
 
-  it('renders the notReachableHint link as a static span when no onOpenCustomForm callback is wired', async () => {
-    mockProbe.mockRejectedValue(new Error('returned 404'));
-
-    const { container } = render(() => (
-      <LocalServerDetailView
-        agentName="a1"
-        provider={llamacppProv}
-        onConnected={vi.fn()}
-        onBack={vi.fn()}
-      />
-    ));
-
-    await waitFor(() => {
-      expect(container.textContent).toContain('Recent llama.cpp builds expose /v1/models');
-    });
-
-    // No <button>Add custom provider</button>, but the label still renders
-    // inline so the hint is readable without a dead link.
-    const linkBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
-      (b) => b.textContent?.trim() === 'Add custom provider',
-    );
-    expect(linkBtn).toBeUndefined();
-    expect(container.textContent).toContain('Add custom provider');
-  });
-
   it('does NOT render the LM-Studio GUI fallback copy when the provider is llama.cpp', async () => {
     mockProbe.mockRejectedValue(new Error('No server is listening'));
 

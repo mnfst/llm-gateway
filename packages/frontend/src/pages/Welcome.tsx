@@ -1090,7 +1090,6 @@ const Welcome: Component = () => {
                   responseMode={() => actions.getTier('default')?.response_mode ?? 'buffered'}
                   changingResponseMode={() => false}
                   onResponseModeChange={() => {}}
-                  embedded
                   getModelParams={getModelParamsFor}
                   setModelParams={setModelParamsFor}
                 />
@@ -1484,7 +1483,6 @@ const Welcome: Component = () => {
           showProviderModal={() => false}
           onProviderModalClose={() => {}}
           instructionModal={instructionModal}
-          instructionProvider={() => null}
           onInstructionClose={() => {
             setInstructionModal(null);
           }}

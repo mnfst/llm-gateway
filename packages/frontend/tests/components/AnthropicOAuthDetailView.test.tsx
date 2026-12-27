@@ -50,7 +50,6 @@ function renderView(connectedValue = false) {
   const [busy, setBusy] = createSignal(false);
   const onBack = vi.fn();
   const onUpdate = vi.fn();
-  const onClose = vi.fn();
   const result = render(() => (
     <AnthropicOAuthDetailView
       provDef={provDef}
@@ -62,10 +61,9 @@ function renderView(connectedValue = false) {
       setBusy={setBusy}
       onBack={onBack}
       onUpdate={onUpdate}
-      onClose={onClose}
     />
   ));
-  return { ...result, onBack, onUpdate, onClose };
+  return { ...result, onBack, onUpdate };
 }
 
 const OAUTH_PAYLOAD = 'auth-code-123#state-xyz';
@@ -129,7 +127,7 @@ describe('AnthropicOAuthDetailView', () => {
     mockSubmitAnthropicOAuth.mockResolvedValue({ ok: true });
     mockOpenPopup();
 
-    const { onClose, onUpdate } = renderView();
+    const { onUpdate } = renderView();
     fireEvent.click(screen.getByText('Sign in with Claude'));
     await waitFor(() => expect(mockStartAnthropicOAuth).toHaveBeenCalled());
 
@@ -146,7 +144,6 @@ describe('AnthropicOAuthDetailView', () => {
     });
     expect(mockToastSuccess).toHaveBeenCalledWith('Anthropic subscription connected');
     expect(onUpdate).toHaveBeenCalled();
-    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('rejects input that does not look like an authorization code', () => {
@@ -392,7 +389,6 @@ function renderMultiKeyView(keys: RoutingProvider[]) {
   const [busy, setBusy] = createSignal(false);
   const onBack = vi.fn();
   const onUpdate = vi.fn();
-  const onClose = vi.fn();
   const result = render(() => (
     <AnthropicOAuthDetailView
       provDef={provDef}
@@ -404,11 +400,10 @@ function renderMultiKeyView(keys: RoutingProvider[]) {
       setBusy={setBusy}
       onBack={onBack}
       onUpdate={onUpdate}
-      onClose={onClose}
       activeKeys={() => keys}
     />
   ));
-  return { ...result, onBack, onUpdate, onClose };
+  return { ...result, onBack, onUpdate };
 }
 
 describe('AnthropicOAuthDetailView — multi-key', () => {
@@ -543,7 +538,6 @@ function renderViewWithAddKeyOpen() {
   const [addKeyOpen, setAddKeyOpen] = createSignal(true);
   const onBack = vi.fn();
   const onUpdate = vi.fn();
-  const onClose = vi.fn();
   const keys = [makeKey()];
   const result = render(() => (
     <AnthropicOAuthDetailView
@@ -556,13 +550,12 @@ function renderViewWithAddKeyOpen() {
       setBusy={setBusy}
       onBack={onBack}
       onUpdate={onUpdate}
-      onClose={onClose}
       addKeyOpen={addKeyOpen}
       setAddKeyOpen={setAddKeyOpen}
       activeKeys={() => keys}
     />
   ));
-  return { ...result, onBack, onUpdate, onClose, setAddKeyOpen };
+  return { ...result, onBack, onUpdate, setAddKeyOpen };
 }
 
 describe('AnthropicOAuthDetailView — addKeyOpen effect', () => {

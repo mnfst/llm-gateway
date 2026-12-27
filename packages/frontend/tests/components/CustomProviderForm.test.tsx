@@ -1333,37 +1333,6 @@ describe("CustomProviderForm — probe edge cases and model-row interactions", (
     mockCheckIsSelfHosted.mockResolvedValue(true);
   });
 
-  it("shows an error when Fetch models runs with an empty base URL", async () => {
-    // Cover the defensive `if (!url)` early-exit inside handleProbe. We
-    // type a URL so the Fetch button enables, clear the input, then
-    // remove the disabled attribute from the DOM so jsdom dispatches the
-    // click — the guard then reads '' from baseUrl() and short-circuits.
-    render(() => (
-      <CustomProviderForm agentName="test-agent" onCreated={onCreated} onBack={onBack} />
-    ));
-
-    fireEvent.input(screen.getByPlaceholderText("https://api.example.com/v1"), {
-      target: { value: "http://x" },
-    });
-    const btn = screen.getByText("Fetch models") as HTMLButtonElement;
-    await waitFor(() => expect(btn.hasAttribute("disabled")).toBe(false));
-
-    fireEvent.input(screen.getByPlaceholderText("https://api.example.com/v1"), {
-      target: { value: "" },
-    });
-
-    // Force-remove the disabled attribute so jsdom delivers the click to
-    // our handler. (Solid will re-apply it on the next render tick.)
-    btn.removeAttribute("disabled");
-    btn.disabled = false;
-    fireEvent.click(btn);
-
-    await waitFor(() => {
-      expect(screen.getByText("Enter a base URL first")).toBeDefined();
-    });
-    expect(mockProbeCustomProvider).not.toHaveBeenCalled();
-  });
-
   it("shows a non-Error probe rejection as 'Probe failed'", async () => {
     // Rejecting with a non-Error value exercises the string-error ternary
     // branch in handleProbe's catch block.
@@ -1381,23 +1350,6 @@ describe("CustomProviderForm — probe edge cases and model-row interactions", (
     await waitFor(() => {
       expect(screen.getByText("Probe failed")).toBeDefined();
     });
-  });
-
-  it("leaves the rows untouched if removeRow is invoked while only one row exists", async () => {
-    // Solid sets `disabled` on the remove button when only one row exists,
-    // so jsdom won't deliver the click to the handler. We temporarily
-    // strip `disabled` and fire the click to exercise the defensive
-    // `prev.length <= 1 ? prev : prev.filter(...)` short-circuit.
-    render(() => (
-      <CustomProviderForm agentName="test-agent" onCreated={onCreated} onBack={onBack} />
-    ));
-
-    const removeBtn = screen.getByLabelText("Remove model 1") as HTMLButtonElement;
-    removeBtn.removeAttribute("disabled");
-    removeBtn.disabled = false;
-    fireEvent.click(removeBtn);
-
-    expect(screen.getAllByPlaceholderText("Model name")).toHaveLength(1);
   });
 
   it("updates only the targeted row when multiple rows exist", async () => {

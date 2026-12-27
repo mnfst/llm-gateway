@@ -154,10 +154,6 @@ const CustomProviderForm: Component<Props> = (props) => {
 
   const handleProbe = async () => {
     const url = baseUrl().trim();
-    if (!url) {
-      setProbeError('Enter a base URL first');
-      return;
-    }
     setProbeBusy(true);
     setProbeError(null);
     try {
@@ -211,7 +207,7 @@ const CustomProviderForm: Component<Props> = (props) => {
   const addRow = () => setRows((prev) => [...prev, emptyRow()]);
 
   const removeRow = (index: number) => {
-    setRows((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== index)));
+    setRows((prev) => prev.filter((_, i) => i !== index));
   };
 
   const validModels = () => rows().filter((r) => r.model_name.trim());

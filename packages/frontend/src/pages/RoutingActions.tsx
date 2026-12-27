@@ -51,42 +51,8 @@ export function createRoutingActions(input: RoutingActionsInput) {
         authType,
         providerKeyLabel,
       );
-      // Commit the primary update to local state immediately so the UI reflects
-      // the new model even if the fallback cleanup below fails.
       input.mutateTiers((prev) => prev?.map((t) => (t.tier === tierId ? updated : t)));
       toast.success('Routing updated');
-      // Auto-remove any fallback that conflicts with the new primary's full
-      // (model, provider, authType, keyLabel) tuple. Same model on a different
-      // (provider, authType, keyLabel) is intentionally preserved — those are
-      // distinct routing slots. The backend also dedupes via routeMatches, but
-      // we mirror it locally so the optimistic UI doesn't flash a stale row.
-      const routes = updated.fallback_routes ?? [];
-      if (routes.length > 0) {
-        const primary = updated.override_route ?? null;
-        const cleanedRoutes = primary
-          ? routes.filter(
-              (r) =>
-                !(
-                  r.model === primary.model &&
-                  r.provider.toLowerCase() === primary.provider.toLowerCase() &&
-                  r.authType === primary.authType &&
-                  (r.keyLabel ?? null) === (primary.keyLabel ?? null)
-                ),
-            )
-          : routes;
-        if (cleanedRoutes.length < routes.length) {
-          const cleanedModels = cleanedRoutes.map((r) => r.model);
-          const persistedRoutes = await setFallbacks(
-            input.agentName(),
-            tierId,
-            cleanedModels,
-            cleanedRoutes,
-          );
-          input.mutateTiers((prev) =>
-            prev?.map((t) => (t.tier === tierId ? { ...t, fallback_routes: persistedRoutes } : t)),
-          );
-        }
-      }
     } catch {
       // error toast from fetchMutate
     } finally {
@@ -217,11 +183,6 @@ export function createRoutingActions(input: RoutingActionsInput) {
       toast.success('Fallback added');
     } catch {
       // error toast from fetchMutate
-      setFallbackOverrides((prev) => {
-        const next = { ...prev };
-        delete next[tierId];
-        return next;
-      });
     } finally {
       setAddingFallback(null);
       setFallbackOverrides((prev) => {

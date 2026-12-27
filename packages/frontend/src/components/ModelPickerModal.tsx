@@ -339,17 +339,13 @@ const ModelPickerModal: Component<Props> = (props) => {
           (minimaxTextModelRank(b.pricing.provider, b.value) ?? 2);
         return minimaxOrder || a.label.localeCompare(b.label);
       });
-      if (q) {
-        const nameMatch = group.name.toLowerCase().includes(q);
-        const filtered = nameMatch
-          ? group.models
-          : group.models.filter(
-              (m) => m.label.toLowerCase().includes(q) || m.value.toLowerCase().includes(q),
-            );
-        if (filtered.length > 0) groups.push({ ...group, models: filtered });
-      } else if (group.models.length > 0) {
-        groups.push(group);
-      }
+      const nameMatch = group.name.toLowerCase().includes(q);
+      const filtered = nameMatch
+        ? group.models
+        : group.models.filter(
+            (m) => m.label.toLowerCase().includes(q) || m.value.toLowerCase().includes(q),
+          );
+      if (filtered.length > 0) groups.push({ ...group, models: filtered });
     }
     groups.sort((a, b) => a.name.localeCompare(b.name));
     return groups;

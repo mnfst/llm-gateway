@@ -113,12 +113,10 @@ vi.mock('@solidjs/router', () => ({
 // Component / section mocks — keep them minimal so we exercise Routing.tsx logic.
 vi.mock('../../src/components/RoutingTabs.js', () => ({
   default: (props: Record<string, unknown>) => {
-    // Read every prop incl. the pipelineHelp accessor so its line counts.
     const _read = [
       props.specificityEnabled,
       props.customEnabled,
       (props.showSpecificity as () => unknown)?.(),
-      (props.pipelineHelp as () => unknown)?.(),
     ];
     void _read;
     const children = props.children as {
@@ -128,8 +126,6 @@ vi.mock('../../src/components/RoutingTabs.js', () => ({
     };
     return (
       <div data-testid="routing-tabs">
-        {/* Render headerRight so lines 538-556 (response-mode-btn JSX) are covered */}
-        <div data-testid="tab-header-right">{props.headerRight as unknown as Element}</div>
         <div data-testid="tab-default">{children.default as unknown as Element}</div>
         <div data-testid="tab-specificity">{children.specificity as unknown as Element}</div>
         <div data-testid="tab-custom">{children.custom as unknown as Element}</div>
@@ -156,7 +152,6 @@ vi.mock('../../src/components/RoutingModals.js', () => ({
       props.customProviderPrefill,
       props.providerDeepLink,
       props.instructionModal,
-      props.instructionProvider,
       props.models,
       props.tiers,
       props.specificityAssignments,
@@ -1449,11 +1444,10 @@ describe('Routing page', () => {
     await waitFor(() => {
       expect((lastModalsProps?.instructionModal as () => string | null)()).toBe('enable');
     });
-    // Close it — both instructionModal and instructionProvider reset to null.
+    // Close it: instructionModal resets to null.
     fireEvent.click(screen.getByTestId('modal-trigger-instruction-close'));
     await waitFor(() => {
       expect((lastModalsProps?.instructionModal as () => string | null)()).toBeNull();
-      expect((lastModalsProps?.instructionProvider as () => string | null)()).toBeNull();
     });
   });
 

@@ -1,13 +1,4 @@
-import {
-  createResource,
-  createSignal,
-  For,
-  lazy,
-  Show,
-  Suspense,
-  type Accessor,
-  type Component,
-} from 'solid-js';
+import { createSignal, For, lazy, Show, Suspense, type Accessor, type Component } from 'solid-js';
 import HeaderTierCard from '../components/HeaderTierCard.js';
 import HeaderTierSnippetModal from '../components/HeaderTierSnippetModal.js';
 
@@ -15,10 +6,8 @@ import HeaderTierSnippetModal from '../components/HeaderTierSnippetModal.js';
 // Lazy-load it so the Routing route's custom-tiers section stays lean.
 const HeaderTierModal = lazy(() => import('../components/HeaderTierModal.js'));
 import {
-  listHeaderTiers,
   deleteHeaderTier,
   overrideHeaderTier,
-  setHeaderTierResponseMode,
   toggleHeaderTier,
   type HeaderTier,
 } from '../services/api/header-tiers.js';
@@ -28,7 +17,6 @@ import type {
   CustomProviderData,
   ModelRoute,
   RequestParamDefaults,
-  ResponseMode,
   RoutingProvider,
 } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
@@ -39,10 +27,9 @@ export interface RoutingHeaderTiersSectionProps {
   models: Accessor<AvailableModel[]>;
   customProviders: Accessor<CustomProviderData[]>;
   connectedProviders: Accessor<RoutingProvider[]>;
-  externalTiers?: Accessor<HeaderTier[] | undefined>;
-  externalRefetch?: () => void;
-  externalMutate?: (mutator: (prev: HeaderTier[] | undefined) => HeaderTier[] | undefined) => void;
-  embedded?: boolean;
+  externalTiers: Accessor<HeaderTier[] | undefined>;
+  externalRefetch: () => void;
+  externalMutate: (mutator: (prev: HeaderTier[] | undefined) => HeaderTier[] | undefined) => void;
   /**
    * When true, the section renders only its modals (manage, create/edit,
    * snippet) without the card grid or header. The parent is responsible for
@@ -80,23 +67,7 @@ export interface RoutingHeaderTiersSectionProps {
   ) => Promise<unknown>;
 }
 
-type Props = RoutingHeaderTiersSectionProps;
-
-const RoutingHeaderTiersSection: Component<Props> = (props) => {
-  const [internalTiersRes, { refetch: internalRefetch, mutate: internalMutate }] = createResource(
-    () => (props.externalTiers ? false : props.agentName()),
-    (name) =>
-      listHeaderTiers(name as string).catch((err) => {
-        toast.error(err instanceof Error ? err.message : 'Failed to load custom tiers');
-        return [] as HeaderTier[];
-      }),
-  );
-
-  const refetch = () => {
-    if (props.externalRefetch) props.externalRefetch();
-    else void internalRefetch();
-  };
-
+const RoutingHeaderTiersSection: Component<RoutingHeaderTiersSectionProps> = (props) => {
   // Apply an optimistic update to the resource so the UI reflects fallback
   // changes immediately, mirroring the tier path. Without this the refetch
   // races the persist call and shows stale data on first click.
@@ -107,13 +78,12 @@ const RoutingHeaderTiersSection: Component<Props> = (props) => {
     updatedRoutes: ModelRoute[] | null | undefined,
   ): void => {
     if (updatedRoutes === undefined) {
-      refetch();
+      props.externalRefetch();
       return;
     }
     const update = (prev: HeaderTier[] | undefined): HeaderTier[] | undefined =>
       prev?.map((t) => (t.id === tierId ? { ...t, fallback_routes: updatedRoutes } : t));
-    if (props.externalMutate) props.externalMutate(update);
-    else internalMutate(update);
+    props.externalMutate(update);
   };
 
   // Manage modal: lists all tiers. `null` = closed.
@@ -124,10 +94,8 @@ const RoutingHeaderTiersSection: Component<Props> = (props) => {
   const [snippetTier, setSnippetTier] = createSignal<HeaderTier | null>(null);
   // Which tier is currently being toggled (loading state).
   const [toggling, setToggling] = createSignal<string | null>(null);
-  const [changingResponseMode, setChangingResponseMode] = createSignal<string | null>(null);
 
-  const tiers = (): HeaderTier[] =>
-    (props.externalTiers ? props.externalTiers() : internalTiersRes()) ?? [];
+  const tiers = (): HeaderTier[] => props.externalTiers() ?? [];
   const enabledTiers = (): HeaderTier[] => tiers().filter((t) => t.enabled);
 
   const handleOverride = async (
@@ -139,7 +107,7 @@ const RoutingHeaderTiersSection: Component<Props> = (props) => {
   ): Promise<void> => {
     try {
       await overrideHeaderTier(props.agentName(), id, model, provider, authType, providerKeyLabel);
-      await refetch();
+      props.externalRefetch();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to update tier');
     }
@@ -148,7 +116,7 @@ const RoutingHeaderTiersSection: Component<Props> = (props) => {
   const handleDelete = async (id: string): Promise<void> => {
     try {
       await deleteHeaderTier(props.agentName(), id);
-      await refetch();
+      props.externalRefetch();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to delete tier');
     }
@@ -158,31 +126,11 @@ const RoutingHeaderTiersSection: Component<Props> = (props) => {
     setToggling(id);
     try {
       await toggleHeaderTier(props.agentName(), id, enabled);
-      await refetch();
+      props.externalRefetch();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to toggle tier');
     } finally {
       setToggling(null);
-    }
-  };
-
-  const handleResponseModeChange = async (id: string, responseMode: ResponseMode) => {
-    setChangingResponseMode(id);
-    try {
-      const updated = await setHeaderTierResponseMode(props.agentName(), id, responseMode);
-      const update = (prev: HeaderTier[] | undefined): HeaderTier[] | undefined =>
-        prev?.map((t) => (t.id === id ? updated : t));
-      if (props.externalMutate) props.externalMutate(update);
-      else internalMutate(update);
-      toast.success(
-        responseMode === 'stream'
-          ? 'Streaming response mode enabled'
-          : 'Buffered response mode enabled',
-      );
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update response mode');
-    } finally {
-      setChangingResponseMode(null);
     }
   };
 
@@ -334,7 +282,7 @@ const RoutingHeaderTiersSection: Component<Props> = (props) => {
               onSaved={(saved) => {
                 const wasCreate = state === 'new';
                 setModalTier(null);
-                refetch();
+                props.externalRefetch();
                 if (wasCreate) setSnippetTier(saved);
               }}
               onDelete={state !== 'new' ? handleDeleteFromEdit : undefined}
@@ -386,8 +334,6 @@ const RoutingHeaderTiersSection: Component<Props> = (props) => {
                 }
                 onEdit={() => setModalTier(tier)}
                 onDisable={() => handleToggle(tier.id, false)}
-                changingResponseMode={changingResponseMode() === tier.id}
-                onResponseModeChange={(mode) => handleResponseModeChange(tier.id, mode)}
                 getModelParams={props.getModelParams}
                 setModelParams={props.setModelParams}
               />
@@ -406,35 +352,17 @@ const RoutingHeaderTiersSection: Component<Props> = (props) => {
     return <>{modals()}</>;
   }
 
-  if (props.embedded) {
-    return (
-      <div>
-        <div
-          class="routing-section__header routing-section__header--header-tiers"
-          style="margin-bottom: 16px;"
-        >
-          <div>
-            <span class="routing-section__subtitle">
-              Assign requests to tiers based on their HTTP headers. Custom routing is evaluated
-              before any other routing method.
-            </span>
-          </div>
-          {manageButton()}
-        </div>
-        {content()}
-      </div>
-    );
-  }
-
   return (
-    <div class="routing-section routing-section--header-tiers">
-      <div class="routing-section__header routing-section__header--header-tiers">
+    <div>
+      <div
+        class="routing-section__header routing-section__header--header-tiers"
+        style="margin-bottom: 16px;"
+      >
         <div>
-          <h2 class="routing-section__title">Custom routing</h2>
-          <p class="routing-section__subtitle">
+          <span class="routing-section__subtitle">
             Assign requests to tiers based on their HTTP headers. Custom routing is evaluated before
             any other routing method.
-          </p>
+          </span>
         </div>
         {manageButton()}
       </div>

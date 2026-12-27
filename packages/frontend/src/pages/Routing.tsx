@@ -25,9 +25,7 @@ import { createRoutingActions } from './RoutingActions.js';
 import {
   listHeaderTiers,
   overrideHeaderTier,
-  deleteHeaderTier,
   toggleHeaderTier,
-  setHeaderTierResponseMode,
   type HeaderTier,
 } from '../services/api/header-tiers.js';
 import {
@@ -308,7 +306,6 @@ const Routing: Component = () => {
   const [helpOpen, setHelpOpen] = createSignal(false);
   const [responseModeModalOpen, setResponseModeModalOpen] = createSignal(false);
   const [instructionModal, setInstructionModal] = createSignal<'enable' | 'disable' | null>(null);
-  const [instructionProvider, setInstructionProvider] = createSignal<string | null>(null);
   const [fallbackPickerTier, setFallbackPickerTier] = createSignal<string | null>(null);
   const [refreshingModels, setRefreshingModels] = createSignal(false);
   const [pricingHealth] = createResource(getPricingHealth);
@@ -707,13 +704,6 @@ const Routing: Component = () => {
               specificityEnabled={hasAnySpecificityActive}
               customEnabled={hasCustomTiersEnabled}
               showSpecificity={legacySpecificityVisible}
-              pipelineHelp={() =>
-                buildPipelineHelp(
-                  hasAnySpecificityActive(),
-                  hasCustomTiersEnabled(),
-                  complexityEnabled(),
-                )
-              }
             >
               {{
                 default: (
@@ -744,7 +734,6 @@ const Routing: Component = () => {
                     responseMode={defaultResponseMode}
                     changingResponseMode={changingDefaultResponseMode}
                     onResponseModeChange={handleDefaultResponseModeChange}
-                    embedded
                     getModelParams={getModelParamsFor}
                     setModelParams={setModelParamsFor}
                   />
@@ -759,8 +748,6 @@ const Routing: Component = () => {
                     connectedProviders={enabledConnectedProviders}
                     changingTier={changingSpecificity}
                     resettingTier={resettingSpecificity}
-                    resettingAll={() => false}
-                    addingFallback={() => null}
                     onDropdownOpen={(category) => setSpecificityDropdown(category)}
                     onOverride={handleSpecificityOverride}
                     onPinKey={handleSpecificityPinKey}
@@ -787,9 +774,7 @@ const Routing: Component = () => {
                     responseMode={specificityResponseMode}
                     changingResponseMode={changingSpecificityResponseMode}
                     onResponseModeChange={handleSpecificityResponseModeChange}
-                    refetchAll={refetchAll}
                     refetchSpecificity={() => refetchSpecificity() as unknown as Promise<void>}
-                    embedded
                     getModelParams={getModelParamsFor}
                     setModelParams={setModelParamsFor}
                   />
@@ -803,7 +788,6 @@ const Routing: Component = () => {
                     externalTiers={() => headerTiers()}
                     externalRefetch={() => void refetchHeaderTiers()}
                     externalMutate={mutateHeaderTiers}
-                    embedded
                     getModelParams={getModelParamsFor}
                     setModelParams={setModelParamsFor}
                   />
@@ -897,11 +881,7 @@ const Routing: Component = () => {
         customProviderPrefill={customProviderPrefill()}
         providerDeepLink={providerDeepLink()}
         instructionModal={instructionModal}
-        instructionProvider={instructionProvider}
-        onInstructionClose={() => {
-          setInstructionModal(null);
-          setInstructionProvider(null);
-        }}
+        onInstructionClose={() => setInstructionModal(null)}
         models={() => models() ?? []}
         tiers={() => tiers() ?? []}
         specificityAssignments={() => specificityAssignments() ?? []}
