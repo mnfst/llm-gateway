@@ -1011,6 +1011,7 @@ const GlobalOverview: Component = () => {
               agentTimeseries={filteredAgentTimeseries() ?? undefined}
               agentCostTimeseries={filteredAgentCostTimeseries() ?? undefined}
               colorMap={agentColorMap()}
+              loadError={requestStatusTs.error ?? usageTimeseries.error}
               seriesFilters={
                 <>
                   <Show when={chartView() === 'requests'}>

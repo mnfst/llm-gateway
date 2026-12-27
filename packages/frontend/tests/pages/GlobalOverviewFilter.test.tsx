@@ -1151,8 +1151,6 @@ describe('GlobalOverview platform', () => {
   it('shows an error in Recent Requests and Model usage when only they fail', async () => {
     apiMocks.getRecentRequests.mockRejectedValue(new Error('requests down'));
     apiMocks.getModelUsage.mockRejectedValue(new Error('usage down'));
-    apiMocks.getOverviewProviderUsage.mockRejectedValue(new Error('down'));
-    apiMocks.getOverviewAgentUsage.mockRejectedValue(new Error('down'));
     const { findByText } = render(() => <GlobalOverview />);
     expect(await findByText('requests down')).toBeDefined();
     expect(await findByText('usage down')).toBeDefined();

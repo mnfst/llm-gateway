@@ -119,13 +119,16 @@ describe("Limits page", () => {
   it("shows an error with a retry when the rules and logs fail to load", async () => {
     mockLimitsFetchFails = true;
     render(() => <Limits />);
-    const retry = await screen.findByText("Try again");
+    const [retryRules, retryLogs] = await screen.findAllByText("Try again");
     expect(screen.getByText("Could not load the limits")).toBeDefined();
+    expect(screen.getByText("Could not load the alert history")).toBeDefined();
     expect(screen.getByText("Create rule")).toBeDefined();
 
     mockLimitsFetchFails = false;
-    fireEvent.click(retry);
+    fireEvent.click(retryRules);
+    fireEvent.click(retryLogs);
     await waitFor(() => expect(screen.queryByText("Could not load the limits")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Could not load the alert history")).toBeNull());
   });
 
   it("does not render a duplicate page heading", () => {

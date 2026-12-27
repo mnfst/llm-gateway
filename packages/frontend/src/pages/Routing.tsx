@@ -345,7 +345,9 @@ const Routing: Component = () => {
     connectedProviders.error ??
     tiers.error ??
     specificityAssignments.error ??
-    complexityStatus.error;
+    complexityStatus.error ??
+    models.error ??
+    customProviders.error;
   const retryLoad = () => void Promise.all([refetchAll(), refetchComplexityStatus()]);
 
   const actions = createRoutingActions({

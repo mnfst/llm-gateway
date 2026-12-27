@@ -997,5 +997,6 @@ describe('Playground page', () => {
     fireEvent.click(await screen.findByText('Try again'));
     await waitFor(() => expect(lastColProps.length).toBeGreaterThan(0));
     expect(mockGetPlaygroundAgent).toHaveBeenCalledTimes(1);
+    expect(mockGetCustomProviders).toHaveBeenCalledTimes(2);
   });
 });

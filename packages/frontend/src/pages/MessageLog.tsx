@@ -365,7 +365,8 @@ const MessageLog: Component = () => {
     ({ agentName }) => (agentName ? getSpecificityAssignments(agentName) : Promise.resolve([])),
   );
 
-  const hasProviders = () => routingStatus()?.enabled === true;
+  // When the status is unknown, don't tell the user to connect a provider.
+  const hasProviders = () => !!routingStatus.error || routingStatus()?.enabled === true;
 
   const pager = createCursorPagination(50);
 

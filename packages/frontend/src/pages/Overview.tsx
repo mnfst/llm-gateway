@@ -608,6 +608,7 @@ const Overview: Component = () => {
                         agentTimeseries={filteredTokenTs() ?? undefined}
                         agentCostTimeseries={filteredCostTs() ?? undefined}
                         colorMap={providerColorMap()}
+                        loadError={statusTimeseries.error}
                         seriesFilters={
                           <Show when={activeView() !== 'requests' && allProviders().length > 1}>
                             <FilterSelect

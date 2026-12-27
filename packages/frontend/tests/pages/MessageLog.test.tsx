@@ -2716,4 +2716,11 @@ describe('MessageLog', () => {
     expect(await screen.findByTestId('error-state')).toBeDefined();
     expect(container.querySelector('.skeleton')).toBeNull();
   });
+
+  it('does not ask to connect a provider when the routing status fails to load', async () => {
+    mockGetMessages.mockResolvedValue({ items: [], next_cursor: null, total_count: 0 });
+    mockGetRoutingStatus.mockRejectedValue(new Error('down'));
+    const { container } = render(() => <MessageLog />);
+    await vi.waitFor(() => expect(container.querySelector('.waiting-banner')).not.toBeNull());
+  });
 });

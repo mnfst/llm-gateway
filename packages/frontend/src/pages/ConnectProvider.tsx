@@ -44,7 +44,7 @@ const ConnectProvider: Component = () => {
       const slug = result?.agent?.name ?? 'my-agent';
       markAgentCreated(slug);
       navigate(buildTarget(slug), { replace: true });
-    } catch {
+    } finally {
       setCreating(false);
     }
   };

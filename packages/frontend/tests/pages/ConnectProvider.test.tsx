@@ -122,15 +122,14 @@ describe('ConnectProvider', () => {
     });
   });
 
-  it('recovers from auto-create failure by showing spinner then stopping', async () => {
+  it('shows an error with a retry when the key cannot be created', async () => {
     mockGetAgents.mockResolvedValue({ agents: [] });
     mockCreateAgent.mockRejectedValue(new Error('fail'));
 
     const { container } = render(() => <ConnectProvider />);
 
-    await waitFor(() => {
-      expect(mockCreateAgent).toHaveBeenCalled();
-    });
+    expect(await screen.findByText('Try again')).toBeDefined();
+    expect(container.querySelector('.spinner')).toBeNull();
   });
 
   it('falls back to agent_name when display_name is missing', async () => {

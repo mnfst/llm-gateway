@@ -336,6 +336,9 @@ describe('DuplicateAgentModal', () => {
     );
     const input = q('input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'my-custom-name' } });
-    expect(input.value).toBe('my-custom-name');
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate key' }));
+    await waitFor(() =>
+      expect(mockDuplicateAgent).toHaveBeenCalledWith('my-agent', 'my-custom-name'),
+    );
   });
 });

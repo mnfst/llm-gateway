@@ -35,7 +35,7 @@ const Limits: Component = () => {
     () => agentName(),
     (name) => getNotificationRules(name),
   );
-  const [logs] = createSafeResource(
+  const [logs, { refetch: refetchLogs }] = createSafeResource(
     () => agentName(),
     (name) => getNotificationLogs(name),
   );
@@ -274,6 +274,13 @@ const Limits: Component = () => {
 
       <KeyTagLimitsPanel agentName={agentName()} />
 
+      <Show when={logs.error}>
+        <ErrorState
+          title="Could not load the alert history"
+          error={logs.error}
+          onRetry={() => void refetchLogs()}
+        />
+      </Show>
       <Show when={!logs.loading && (logs() ?? []).length > 0}>
         <div style="margin-top: var(--gap-lg);">
           <LimitHistoryTable logs={logs()} loading={false} />

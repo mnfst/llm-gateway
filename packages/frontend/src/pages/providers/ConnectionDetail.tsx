@@ -983,11 +983,17 @@ const ConnectionDetail: Component = () => {
                       onTabChange={setChartView}
                       requestsLabel="Attempts"
                       requestsInfoTooltip={totalAttemptsTooltip(true)}
-                      requestsValue={attemptTotals().attempts}
+                      requestsValue={attemptStatusTs.error ? null : attemptTotals().attempts}
                       requestsTrendPct={0}
                       tokensValue={analytics()!.summary.tokens.value}
                       tokensTrendPct={analytics()!.summary.tokens.trend_pct}
-                      costValue={isByok() ? (totalCost() ?? 0) : undefined}
+                      costValue={
+                        !isByok()
+                          ? undefined
+                          : agentCostTimeseries.error
+                            ? null
+                            : (totalCost() ?? 0)
+                      }
                       range={chartRange()}
                       agentTimeseries={filteredAgentTimeseries() ?? undefined}
                       agentRequestTimeseries={
@@ -1005,6 +1011,13 @@ const ConnectionDetail: Component = () => {
                         isByok() ? (filteredAgentCostTimeseries() ?? undefined) : undefined
                       }
                       colorMap={agentColorMap()}
+                      loadError={
+                        attemptStatusTs.error ??
+                        httpStatusTs.error ??
+                        attemptsByAgentTs.error ??
+                        agentTimeseries.error ??
+                        agentCostTimeseries.error
+                      }
                       seriesFilters={
                         <>
                           {/* Status/key grouping only applies to the

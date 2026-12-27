@@ -461,10 +461,13 @@ const Playground: Component<PlaygroundProps & Partial<RouteSectionProps>> = (pro
   });
   onCleanup(() => setRightSidebar(null));
 
-  const loadError = () => agent.error ?? available.error ?? providers.error;
+  const loadError = () =>
+    agent.error ?? available.error ?? providers.error ?? customProviders.error;
   // The models and providers load once the agent is known.
   const retryLoad = () =>
-    agent.error ? refetchAgent() : Promise.all([refetchAvailable(), refetchProviders()]);
+    agent.error
+      ? refetchAgent()
+      : Promise.all([refetchAvailable(), refetchProviders(), refetchCustomProviders()]);
   const hasConnectedProviders = () => (providers() ?? []).some((p) => p.is_active);
   // Compute winners from whatever set is actually rendered — when a history
   // run is open its columns drive the badges, not the live store.

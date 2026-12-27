@@ -191,6 +191,7 @@ vi.mock('../../src/components/UnifiedChartCard.jsx', () => ({
     selfHealedValue?: number;
     seriesFilters?: unknown;
     colorMap?: Record<string, string>;
+    loadError?: unknown;
   }) => (
     <div data-active-view={props.activeTab} data-testid="provider-chart-card">
       <button onClick={() => props.onTabChange('requests')}>Requests chart</button>
@@ -199,11 +200,12 @@ vi.mock('../../src/components/UnifiedChartCard.jsx', () => ({
       <button onClick={() => props.onTabChange('cost')}>Cost chart</button>
       <span>{props.tokensValue}</span>
       <span>{props.tokensTrendPct ?? 0}</span>
-      <span>{props.requestsValue}</span>
+      <span data-testid="requests-value">{String(props.requestsValue)}</span>
       <span>{props.requestsTrendPct ?? 0}</span>
       <span>{props.failedValue ?? 0}</span>
       <span>{props.failedTrendPct ?? 0}</span>
-      <span>{props.costValue ?? 0}</span>
+      <span data-testid="cost-value">{String(props.costValue)}</span>
+      <span data-testid="load-error">{props.loadError ? 'failed' : ''}</span>
       <span>{props.costTrendPct ?? 0}</span>
       <span>{props.costInfoTooltip ?? ''}</span>
       <span>{props.range}</span>
@@ -2041,5 +2043,8 @@ describe('ConnectionDetail (analytics)', () => {
 
     fireEvent.click(retry);
     expect(await screen.findByText('Requests chart')).toBeDefined();
+    // The other series still failed, so the card must not show them as zero.
+    expect(screen.getByTestId('requests-value').textContent).toBe('null');
+    expect(screen.getByTestId('load-error').textContent).toBe('failed');
   });
 });
