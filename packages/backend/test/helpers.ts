@@ -98,6 +98,12 @@ const entities = [
   ListView,
 ];
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
+// Catalogs the backend downloads while it boots. No spec reads them, and
+// models.dev alone is several megabytes to download and parse for each file.
+const SKIPPED_CATALOG_URLS = [
+  'https://models.dev/api.json',
+  'https://raw.githubusercontent.com/anomalyco/opencode/',
+];
 const OPENROUTER_MODELS_FIXTURE = {
   data: [
     {
@@ -238,7 +244,9 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
   // No e2e run should download the public model deprecation catalogue. A spec
   // that needs one clears this and loads a fixture through the service.
   process.env['MODEL_DEPRECATIONS_DISABLED'] = process.env['MODEL_DEPRECATIONS_DISABLED'] || 'true';
-  const restoreFetch = stubOpenRouterPricingFetch();
+  // Same for the provider-parameter catalog: the vendored copy is enough.
+  process.env['MODELPARAMS_API_DISABLED'] = process.env['MODELPARAMS_API_DISABLED'] || 'true';
+  const restoreFetch = stubCatalogFetches();
 
   try {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -363,7 +371,7 @@ export function stubProviderDiscoveryFetch(): () => void {
   };
 }
 
-function stubOpenRouterPricingFetch(): () => void {
+function stubCatalogFetches(): () => void {
   const originalFetch = global.fetch;
 
   global.fetch = (async (
@@ -376,6 +384,9 @@ function stubOpenRouterPricingFetch(): () => void {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       });
+    }
+    if (SKIPPED_CATALOG_URLS.some((prefix) => url.startsWith(prefix))) {
+      return new Response('', { status: 503 });
     }
     return originalFetch(input, init);
   }) as typeof fetch;

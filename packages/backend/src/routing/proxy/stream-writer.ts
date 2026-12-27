@@ -232,8 +232,14 @@ function extractJsonPayloadFromParsedEvent(eventText: string): string {
     .trim();
 }
 
+// Runs on every streamed event, and most carry no usage or `"usage": null`.
+// Only an event that can hold a usage object is worth parsing.
+const USAGE_VALUE_RE = /"usage"\s*:(?!\s*null)/;
+
 /** Extract usage data from SSE text, parsed SSE event text, or raw JSON. */
 export function extractUsageFromSse(sseText: string): StreamUsage | null {
+  if (!USAGE_VALUE_RE.test(sseText)) return null;
+
   for (const line of sseText.split('\n')) {
     const trimmed = line.trim();
     if (!trimmed.startsWith('data:')) continue;

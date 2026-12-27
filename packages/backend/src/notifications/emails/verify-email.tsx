@@ -12,7 +12,7 @@ import {
   Hr,
   Img,
   Link,
-} from '@react-email/components';
+} from '../../common/utils/react-email';
 
 export interface VerifyEmailProps {
   userName: string;

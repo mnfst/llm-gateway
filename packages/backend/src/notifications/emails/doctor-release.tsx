@@ -12,7 +12,7 @@ import {
   Link,
   Img,
   Button,
-} from '@react-email/components';
+} from '../../common/utils/react-email';
 
 export interface DoctorReleaseProps {
   /** The dashboard the reader lands on. */
