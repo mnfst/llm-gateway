@@ -1950,7 +1950,7 @@ describe('Routing page', () => {
     expect((lastModalsProps!.streamOnly as () => unknown)()).toBe(true);
   });
 
-  it('replaces the fallback that blocks Stream mode and leaves the primary alone', async () => {
+  it('opens the fallback picker for a fallback to change, and passes its position on', async () => {
     const { container } = render(() => <Routing />);
     await waitFor(() => {
       expect(container.querySelector('.response-mode-btn')).not.toBeNull();

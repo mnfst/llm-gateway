@@ -286,6 +286,7 @@ describe("createRoutingActions", () => {
       const { actions } = setupActions();
       await actions.handleAddFallback("simple", "fb-new", "openai", "api_key", undefined, 0);
       expect(mockSetFallbacks).toHaveBeenCalledWith("demo", "simple", ["fb-new", "fb-2"], routes);
+      expect(actions.getFallbacksFor("simple")).toEqual(["fb-new", "fb-2"]);
       expect(mockToastSuccess).toHaveBeenCalledWith("Fallback updated");
     });
 
