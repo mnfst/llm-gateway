@@ -1,6 +1,7 @@
 import {
   CanActivate,
   ExecutionContext,
+  HttpStatus,
   Injectable,
   Logger,
   OnModuleDestroy,
@@ -20,6 +21,7 @@ import {
 import { verifyKey, keyPrefix as computePrefix } from '../../common/utils/hash.util';
 import { API_KEY_PREFIX } from '../../common/constants/api-key.constants';
 import { isLoopbackPeer } from '../../common/utils/local-ip';
+import { ManifestError } from '../../common/errors/manifest-error';
 import { CurrentKeyRow, DevLoopbackContext } from './dev-loopback-key';
 const MIN_TOKEN_LENGTH = 12;
 
@@ -234,8 +236,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
       try {
         current = await this.readCurrentKey(cached.keyId);
       } catch (err) {
-        this.logger.warn(`Agent-key activity recheck failed: ${(err as Error).message}`);
-        throw new UnauthorizedException('Invalid API key');
+        throw this.keyCheckFailed('activity recheck', err);
       }
       if (!current) {
         AgentKeyAuthGuard.cache.delete(hashed);
@@ -274,7 +275,10 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
       .where('k.key_prefix = :prefix', { prefix })
       .andWhere('k.is_active = true')
       .andWhere('a.deleted_at IS NULL')
-      .getMany();
+      .getMany()
+      .catch((err: unknown) => {
+        throw this.keyCheckFailed('lookup', err);
+      });
 
     const keyRecord = candidates.find((c) => verifyKey(token, c.key_hash));
 
@@ -353,6 +357,17 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
     });
 
     return true;
+  }
+
+  /**
+   * The query that checks the key failed, so nothing is known about the key.
+   * The request is still refused, but as a temporary fault on our side (M500):
+   * "Invalid API key" would tell the caller to replace a key that works. The
+   * caches are left alone, so the key works again as soon as the database does.
+   */
+  private keyCheckFailed(step: string, err: unknown): ManifestError {
+    this.logger.warn(`Agent-key ${step} failed: ${(err as Error).message}`);
+    return new ManifestError('M500', HttpStatus.SERVICE_UNAVAILABLE);
   }
 
   /** The current name and tags of an active key of a live agent, by key id. */
