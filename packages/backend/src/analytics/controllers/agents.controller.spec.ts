@@ -63,7 +63,7 @@ describe('AgentsController', () => {
     mockUpdateKey = jest.fn().mockResolvedValue({ tags: {} });
     mockTenantResolve = jest.fn().mockResolvedValue('tenant-123');
     // Mirrors the real DuplicateAgentSummary shape (agent-duplication.service.ts):
-    // exactly { providers, tierAssignments, specificityAssignments, modelParams } —
+    // exactly { providers, tierAssignments, specificityAssignments, headerTiers, modelParams } —
     // there is no `customProviders` field (custom providers are tenant-global and
     // counted under `providers` via the enabled-provider junction).
     mockDuplicate = jest.fn().mockResolvedValue({
@@ -75,6 +75,7 @@ describe('AgentsController', () => {
         providers: 1,
         tierAssignments: 2,
         specificityAssignments: 0,
+        headerTiers: 0,
         modelParams: 0,
       },
     });
@@ -82,6 +83,7 @@ describe('AgentsController', () => {
       providers: 1,
       tierAssignments: 2,
       specificityAssignments: 0,
+      headerTiers: 0,
       modelParams: 0,
     });
     mockSuggestName = jest.fn().mockResolvedValue('bot-copy');
@@ -776,6 +778,7 @@ describe('AgentsController', () => {
         providers: 1,
         tierAssignments: 2,
         specificityAssignments: 0,
+        headerTiers: 0,
         modelParams: 0,
       },
       suggested_name: 'bot-copy',
@@ -800,6 +803,8 @@ describe('AgentsController', () => {
     // The Messages-filter variant (playground agents included) is a distinct cache
     // entry and must also be cleared so it never goes stale after a duplicate.
     expect(cacheManager.del).toHaveBeenCalledWith('tenant-123:/api/v1/agents:playground=true:g0');
+    // The copy keeps its source's Autofix choice, so the workspace status changes too.
+    expect(cacheManager.del).toHaveBeenCalledWith('tenant-123:/api/v1/autofix/status');
   });
 
   it('rejects duplicateAgent with empty slug', async () => {

@@ -243,7 +243,10 @@ export class AgentsController {
       }
       throw error;
     }
-    await this.invalidateAgentListCache(ctx.tenantId);
+    await Promise.all([
+      this.invalidateAgentListCache(ctx.tenantId),
+      this.invalidateAutofixStatusCache(ctx.tenantId),
+    ]);
     this.emitAgentEvent(ctx.tenantId, ctx.userId);
     return {
       agent: {

@@ -8,7 +8,7 @@ import { AgentApiKey } from '../../entities/agent-api-key.entity';
 import { AgentEnabledProvider } from '../../entities/agent-enabled-provider.entity';
 import { TierAssignment } from '../../entities/tier-assignment.entity';
 import { SpecificityAssignment } from '../../entities/specificity-assignment.entity';
-import { AgentModelParams } from '../../entities/agent-model-params.entity';
+import { HeaderTier } from '../../entities/header-tier.entity';
 import { hashKey, keyPrefix } from '../../common/utils/hash.util';
 import { encrypt, getEncryptionSecret } from '../../common/utils/crypto.util';
 import { sqlNow } from '../../common/utils/postgres-sql';
@@ -16,17 +16,21 @@ import { API_KEY_PREFIX } from '../../common/constants/api-key.constants';
 import { RoutingCacheService } from '../../routing/routing-core/routing-cache.service';
 import { TenantTagsService } from '../../tags/tenant-tags.service';
 import type { Tags } from 'manifest-shared';
+import { AutofixStatsService } from './autofix-stats.service';
 import {
   copyEnabledProviders,
+  copyHeaderTiers,
   copyModelParams,
   copySpecificity,
   copyTierAssignments,
+  findCopyableModelParams,
 } from './agent-duplication-copies';
 
 export interface DuplicateAgentSummary {
   providers: number;
   tierAssignments: number;
   specificityAssignments: number;
+  headerTiers: number;
   modelParams: number;
   /** The key's tags: the copy's requests count against the same tag limits. */
   tags: number;
@@ -47,6 +51,7 @@ export class AgentDuplicationService {
     private readonly dataSource: DataSource,
     private readonly routingCache: RoutingCacheService,
     private readonly tenantTags: TenantTagsService,
+    private readonly autofixStats: AutofixStatsService,
   ) {}
 
   private generateOtlpKey(): string {
@@ -76,7 +81,7 @@ export class AgentDuplicationService {
     const source = await this.findOwnedAgent(tenantId, sourceName);
     if (!source) throw new NotFoundException(`Key "${sourceName}" not found`);
 
-    const [providers, tierAssignments, specificityAssignments, modelParams] = await Promise.all([
+    const [providers, tierAssignments, specificityAssignments, headerTiers] = await Promise.all([
       // Providers (including custom providers) are tenant-global; access is the
       // agent_enabled_providers row, so the copyable unit is the enabled-provider count,
       // not the credential rows.
@@ -85,14 +90,22 @@ export class AgentDuplicationService {
       this.dataSource
         .getRepository(SpecificityAssignment)
         .count({ where: { agent_id: source.id } }),
-      this.dataSource.getRepository(AgentModelParams).count({ where: { agent_id: source.id } }),
+      this.dataSource
+        .getRepository(HeaderTier)
+        .find({ where: { agent_id: source.id }, select: { id: true } }),
     ]);
+    const modelParams = await findCopyableModelParams(
+      this.dataSource,
+      source.id,
+      headerTiers.map((t) => t.id),
+    );
 
     return {
       providers,
       tierAssignments,
       specificityAssignments,
-      modelParams,
+      headerTiers: headerTiers.length,
+      modelParams: modelParams.length,
       tags: Object.keys(source.tags ?? {}).length,
     };
   }
@@ -129,6 +142,9 @@ export class AgentDuplicationService {
     const clash = await this.findOwnedAgent(tenantId, params.name);
     if (clash) throw new ConflictException(`Key "${params.name}" already exists`);
 
+    // Copying an enabled key enables Autofix on a new one, like the create dialog.
+    if (source.autofix_enabled === true) await this.autofixStats.recordAutofixConsent();
+
     const rawKey = this.generateOtlpKey();
     const secret = getEncryptionSecret();
     const newAgentId = uuidv4();
@@ -140,11 +156,13 @@ export class AgentDuplicationService {
       const providers = await copyEnabledProviders(manager, source.id, newAgentId);
       const tierAssignments = await copyTierAssignments(manager, source.id, newAgentId, now);
       const specificityAssignments = await copySpecificity(manager, source.id, newAgentId, now);
-      const modelParams = await copyModelParams(manager, source.id, newAgentId, now);
+      const headerTierIds = await copyHeaderTiers(manager, source.id, newAgentId, now);
+      const modelParams = await copyModelParams(manager, source.id, newAgentId, now, headerTierIds);
       return {
         providers,
         tierAssignments,
         specificityAssignments,
+        headerTiers: headerTierIds.size,
         modelParams,
         tags: Object.keys(tags).length,
       };
@@ -177,6 +195,8 @@ export class AgentDuplicationService {
       agent_category: source.agent_category,
       agent_platform: source.agent_platform,
       complexity_routing_enabled: source.complexity_routing_enabled,
+      autofix_enabled: source.autofix_enabled,
+      record_messages: source.record_messages,
       tags,
       is_active: true,
       tenant_id: source.tenant_id,

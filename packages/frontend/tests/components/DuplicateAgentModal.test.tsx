@@ -39,7 +39,8 @@ describe('DuplicateAgentModal', () => {
         customProviders: 1,
         tierAssignments: 4,
         specificityAssignments: 2,
-        modelParams: 0,
+        headerTiers: 5,
+        modelParams: 6,
         tags: 1,
       },
       suggested_name: 'my-agent-copy',
@@ -52,7 +53,8 @@ describe('DuplicateAgentModal', () => {
         customProviders: 1,
         tierAssignments: 4,
         specificityAssignments: 2,
-        modelParams: 0,
+        headerTiers: 5,
+        modelParams: 6,
         tags: 0,
       },
     });
@@ -88,6 +90,10 @@ describe('DuplicateAgentModal', () => {
     expect(list.some((t) => t?.includes('3') && t?.includes('provider credential'))).toBe(true);
     expect(list.some((t) => t?.includes('4') && t?.includes('tier override'))).toBe(true);
     expect(list.some((t) => t?.includes('2') && t?.includes('specificity override'))).toBe(true);
+    expect(list.some((t) => t === '5 custom tiers')).toBe(true);
+    expect(list.some((t) => t === '6 model parameter overrides')).toBe(true);
+    // 3 providers + 4 tiers + 2 specificity + 5 custom tiers + 6 params + 1 tag
+    expect(q('.duplicate-agent__badge')?.textContent).toBe('21');
     // The copy carries the source's tags, so its requests count against the same tag limits.
     expect(screen.getByTestId('duplicate-copied-tags').textContent).toContain('1 tag (');
     expect(screen.getByTestId('duplicate-copied-tags').textContent).toContain('same tag limits');
@@ -138,6 +144,7 @@ describe('DuplicateAgentModal', () => {
         customProviders: 0,
         tierAssignments: 0,
         specificityAssignments: 0,
+        headerTiers: 0,
         modelParams: 0,
         tags: 0,
       },
@@ -301,6 +308,7 @@ describe('DuplicateAgentModal', () => {
         customProviders: 0,
         tierAssignments: 0,
         specificityAssignments: 0,
+        headerTiers: 0,
         modelParams: 0,
         tags: 0,
       },
