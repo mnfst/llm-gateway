@@ -84,9 +84,12 @@ describe('NotificationLogService', () => {
     });
 
     it('reads the emails that are due', async () => {
-      mockQuery.mockResolvedValue([{ id: 'log-1' }]);
-      expect(await service.getDueEmails()).toEqual([{ id: 'log-1' }]);
-      expect(mockQuery.mock.calls[0][0]).toContain('WHERE email_retry_at <= NOW()');
+      const due = { id: 'log-1', rule_id: 'r1', period_start: '2026-01-01 00:00:00' };
+      mockQuery.mockResolvedValue([due]);
+      expect(await service.getDueEmails()).toEqual([due]);
+      const [sql] = mockQuery.mock.calls[0];
+      expect(sql).toMatch(/^SELECT id, rule_id, to_char\(period_start, .*\) AS period_start/);
+      expect(sql).toContain('WHERE email_retry_at <= NOW()');
     });
 
     it('claims a due email once', async () => {

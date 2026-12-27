@@ -8,8 +8,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * notification_logs, so lock_timeout makes the migration fail fast rather than
  * queue behind a long query.
  */
-export class AddAlertEmailRetry1804000000000 implements MigrationInterface {
-  name = 'AddAlertEmailRetry1804000000000';
+export class AddAlertEmailRetry1804100000000 implements MigrationInterface {
+  name = 'AddAlertEmailRetry1804100000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await this.alter(
