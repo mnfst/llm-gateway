@@ -1,4 +1,5 @@
 import { Entity, Column, PrimaryColumn, ManyToOne, JoinColumn, Index } from 'typeorm';
+import type { Relation } from 'typeorm';
 import { timestampType, timestampDefault } from '../common/utils/postgres-sql';
 import { PlaygroundRun } from './playground-run.entity';
 
@@ -13,7 +14,7 @@ export class PlaygroundColumn {
 
   @ManyToOne(() => PlaygroundRun, (r) => r.columns, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'playground_run_id' })
-  run!: PlaygroundRun;
+  run!: Relation<PlaygroundRun>;
 
   @Column('varchar')
   model!: string;
