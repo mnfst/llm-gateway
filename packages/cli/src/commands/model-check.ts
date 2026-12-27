@@ -2,7 +2,8 @@ import { ApiClient } from '../client';
 import { CliError } from '../errors';
 import { resolveProviderId } from './provider';
 
-interface DiscoveredModel {
+/** A model as discovery spells it, with the connection it comes from when known. */
+export interface DiscoveredModel {
   model: string;
   provider?: string;
   authType?: string;
@@ -48,8 +49,8 @@ export async function assertModelsDiscovered(
   force: boolean,
   provider?: string,
   authType?: string,
-): Promise<string[]> {
-  if (force || models.length === 0) return [...models];
+): Promise<DiscoveredModel[]> {
+  if (force || models.length === 0) return models.map((model) => ({ model }));
   const rows = await discoveredModels(client, agent);
 
   let providerId: string | null = null;
@@ -77,10 +78,10 @@ export async function assertModelsDiscovered(
   const missing: string[] = [];
   const ambiguous: string[] = [];
   const authTypeMismatch: Array<{ model: string; discovered: string[] }> = [];
-  // The discovered spelling to write for each model (bare id normally, or the
-  // provider-qualified form when that is what discovery actually exposes), so
-  // the backend's exact-id fallback matching accepts it.
-  const normalized: string[] = [...models];
+  // The discovered row to write for each model. Its spelling (bare id normally,
+  // or the provider-qualified form when that is what discovery actually exposes)
+  // is the one the backend's exact-id fallback matching accepts.
+  const normalized: DiscoveredModel[] = models.map((model) => ({ model }));
 
   models.forEach((m, index) => {
     if (enforceProvider && providerId !== null && index === 0) {
@@ -92,9 +93,7 @@ export async function assertModelsDiscovered(
         (r) =>
           r.provider === pid &&
           (r.model === m || r.model === qualified) &&
-          (authType === undefined ||
-            !rowsCarryAuthType ||
-            (r.authType ?? 'api_key') === authType),
+          (authType === undefined || !rowsCarryAuthType || (r.authType ?? 'api_key') === authType),
       );
       if (!hit) {
         // The model may exist under a different auth type; name that instead of
@@ -112,7 +111,7 @@ export async function assertModelsDiscovered(
           missing.push(m);
         }
       } else {
-        normalized[index] = hit.model;
+        normalized[index] = hit;
       }
       return;
     }
@@ -141,10 +140,12 @@ export async function assertModelsDiscovered(
         }
       }
       if (!names.has(m)) missing.push(m);
+      else if (identitiesFor(m).size === 1) normalized[index] = withProvider(m)[0];
       return;
     }
     if (names.has(m)) {
       if (identitiesFor(m).size > 1) ambiguous.push(m);
+      else normalized[index] = withProvider(m)[0] ?? normalized[index];
       return;
     }
     // Accept a provider-qualified fallback (`provider/model`) whose bare id is
@@ -160,7 +161,7 @@ export async function assertModelsDiscovered(
       }
       const ids = new Set(prefixRows.map((r) => `${r.provider}|${r.authType ?? ''}`));
       if (ids.size > 1) ambiguous.push(m);
-      else normalized[index] = bare;
+      else normalized[index] = prefixRows[0];
       return;
     }
     missing.push(m);
