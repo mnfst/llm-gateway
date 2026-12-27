@@ -23,8 +23,8 @@ a.model-deprecation-tag:focus-visible {
   text-decoration: underline;
 }
 
-/* Shutdown is close: the amber of .status-badge--retry, with the text kept in
- * the foreground colour because amber on amber is hard to read at this size. */
+/* Shutdown is close: amber, with the text kept in the foreground colour
+ * because amber on amber is hard to read at this size. */
 .model-deprecation-tag--warning {
   border-color: hsl(var(--chart-5) / 0.5);
   background: hsl(var(--chart-5) / 0.15);
