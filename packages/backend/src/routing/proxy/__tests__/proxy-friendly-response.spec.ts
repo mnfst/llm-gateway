@@ -142,7 +142,7 @@ describe('proxy-friendly-response', () => {
     });
 
     it('sends non-streaming JSON response', () => {
-      sendFriendlyResponse(res, 'Test message', false);
+      sendFriendlyResponse(res, 'Test message', false, 'chat_completions');
 
       expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'application/json');
       expect(res.status).toHaveBeenCalledWith(200);
@@ -158,8 +158,37 @@ describe('proxy-friendly-response', () => {
       );
     });
 
+    it('sends an Anthropic message to a Messages caller', () => {
+      sendFriendlyResponse(res, 'Test message', false, 'messages');
+
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'message',
+          content: [{ type: 'text', text: 'Test message' }],
+          stop_reason: 'end_turn',
+        }),
+      );
+    });
+
+    it('sends a response object to a Responses caller', () => {
+      sendFriendlyResponse(res, 'Test message', false, 'responses');
+
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          object: 'response',
+          status: 'completed',
+          output: [
+            expect.objectContaining({
+              type: 'message',
+              content: [expect.objectContaining({ type: 'output_text', text: 'Test message' })],
+            }),
+          ],
+        }),
+      );
+    });
+
     it('sends streaming SSE response', () => {
-      sendFriendlyResponse(res, 'Stream msg', true);
+      sendFriendlyResponse(res, 'Stream msg', true, 'chat_completions');
 
       expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'text/event-stream');
       expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-cache');

@@ -58,7 +58,9 @@ describe('ResolveService', () => {
     >
   >;
   let specificityService: jest.Mocked<Pick<SpecificityService, 'getActiveAssignments'>>;
-  let pricingCache: jest.Mocked<Pick<ModelPricingCacheService, 'getByModel'>>;
+  let pricingCache: jest.Mocked<
+    Pick<ModelPricingCacheService, 'getByModel' | 'reloadCustomPrices'>
+  >;
   let discoveryService: jest.Mocked<
     Pick<
       ModelDiscoveryService,
@@ -89,7 +91,10 @@ describe('ResolveService', () => {
       hasRouteCredentials: jest.fn().mockResolvedValue(true),
     };
     specificityService = { getActiveAssignments: jest.fn().mockResolvedValue([]) };
-    pricingCache = { getByModel: jest.fn().mockReturnValue(undefined) };
+    pricingCache = {
+      getByModel: jest.fn().mockReturnValue(undefined),
+      reloadCustomPrices: jest.fn().mockResolvedValue(undefined),
+    };
     discoveryService = {
       getModelForAgent: jest.fn().mockResolvedValue(null),
       getModelsForAgent: jest.fn().mockResolvedValue([]),
@@ -140,7 +145,7 @@ describe('ResolveService', () => {
       expect(discoveryService.invalidate).toHaveBeenCalledWith('agent-42');
     });
 
-    it('registers a tenant listener that drops the discovery cache tenant-wide', () => {
+    it('registers a tenant listener that drops the discovery cache and re-reads custom prices', () => {
       expect(routingCache.addTenantInvalidationListener).toHaveBeenCalledTimes(1);
       const listener = routingCache.addTenantInvalidationListener.mock.calls[0][0] as (
         tenantId: string,
@@ -149,6 +154,7 @@ describe('ResolveService', () => {
       listener('tenant-42');
 
       expect(discoveryService.invalidateTenant).toHaveBeenCalledWith('tenant-42');
+      expect(pricingCache.reloadCustomPrices).toHaveBeenCalledWith('tenant-42');
     });
   });
 

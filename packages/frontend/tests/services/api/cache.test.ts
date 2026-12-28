@@ -260,6 +260,8 @@ describe('api SWR cache', () => {
 
     it('denies always-fresh/sensitive endpoints', () => {
       expect(isCacheable('/api/auth/get-session')).toBe(false);
+      expect(isCacheable('/api/v1/oauth/openai/authorize?agentName=demo')).toBe(false);
+      expect(isCacheable('/api/v1/oauth/kiro/poll?flowId=f')).toBe(false);
       expect(isCacheable('/api/v1/agents/demo/key')).toBe(false);
       expect(isCacheable('/api/v1/agents/demo/rotate-key')).toBe(false);
       expect(isCacheable('/api/v1/events')).toBe(false);

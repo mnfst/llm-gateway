@@ -5,6 +5,7 @@ import { NotificationEmailService } from './notification-email.service';
 import { EmailProviderConfigService } from './email-provider-config.service';
 import { NotificationLogService, formatNotificationTimestamp } from './notification-log.service';
 import { ManifestRuntimeService } from '../../common/services/manifest-runtime.service';
+import { trackPendingWork } from '../../common/utils/pending-work';
 import { computePeriodBoundaries, type PeriodBoundaries } from '../../common/utils/period.util';
 import { LimitConsumptionCacheService } from './limit-consumption-cache.service';
 import { limitTargetKey, limitTargetUrl, ruleLimitTarget, type LimitTarget } from '../limit-target';
@@ -62,9 +63,11 @@ export class LimitCheckService {
       );
 
       if (actual >= rule.threshold) {
-        this.notifyLimitExceeded(rule, target, actual, period).catch((err) => {
-          this.logger.error(`Failed to send block notification for rule ${rule.id}: ${err}`);
-        });
+        void trackPendingWork(
+          this.notifyLimitExceeded(rule, target, actual, period).catch((err) => {
+            this.logger.error(`Failed to send block notification for rule ${rule.id}: ${err}`);
+          }),
+        );
 
         return {
           ruleId: rule.id,

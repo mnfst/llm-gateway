@@ -936,5 +936,57 @@ describe('ModelPricingCacheService', () => {
       await svc.reload();
       expect(svc.getByModel('custom:cp-uuid-1/gemini-3-flash')).toBeUndefined();
     });
+
+    describe('reloadCustomPrices', () => {
+      const priced = (model_name: string, input: number) => ({
+        model_name,
+        input_price_per_million_tokens: input,
+        output_price_per_million_tokens: input,
+      });
+
+      it("replaces one tenant's prices and leaves every other entry alone", async () => {
+        mockGetAll.mockReturnValue(new Map([['openai/gpt-4o', makeEntry(0.001, 0.002)]]));
+        const mine = makeCp({ tenant_id: 'tenant-1', models: [priced('a', 1), priced('b', 1)] });
+        const other = makeCp({ id: 'cp-other', tenant_id: 'tenant-2', models: [priced('a', 9)] });
+        const find = jest
+          .fn()
+          .mockResolvedValueOnce([mine, other])
+          .mockResolvedValueOnce([{ ...mine, models: [priced('a', 3)] }]);
+        const svc = new ModelPricingCacheService(
+          { getAll: mockGetAll } as unknown as PricingSyncService,
+          mockModelsDevSync as unknown as ModelsDevSyncService,
+          mockRegistry as unknown as ProviderModelRegistryService,
+          { find } as unknown as Repository<CustomProvider>,
+        );
+        await svc.reload();
+
+        await svc.reloadCustomPrices('tenant-1');
+
+        expect(find).toHaveBeenLastCalledWith({ where: { tenant_id: 'tenant-1' } });
+        expect(svc.getByModel('custom:cp-uuid-1/a')!.input_price_per_token).toBe(3 / 1_000_000);
+        expect(svc.getByModel('custom:cp-uuid-1/b')).toBeUndefined();
+        expect(svc.getByModel('custom:cp-other/a')!.input_price_per_token).toBe(9 / 1_000_000);
+        expect(svc.getByModel('openai/gpt-4o')).toBeDefined();
+      });
+
+      it('does nothing for a tenant without custom providers', async () => {
+        const svc = makeServiceWithCustom([]);
+        await expect(svc.reloadCustomPrices('tenant-1')).resolves.toBeUndefined();
+      });
+
+      it('never rejects when the read fails', async () => {
+        const svc = makeServiceWithCustom(new Error('db down'));
+        await expect(svc.reloadCustomPrices('tenant-1')).resolves.toBeUndefined();
+      });
+
+      it('is a no-op when no custom provider repo is injected', async () => {
+        const svc = new ModelPricingCacheService(
+          { getAll: mockGetAll } as unknown as PricingSyncService,
+          mockModelsDevSync as unknown as ModelsDevSyncService,
+          mockRegistry as unknown as ProviderModelRegistryService,
+        );
+        await expect(svc.reloadCustomPrices('tenant-1')).resolves.toBeUndefined();
+      });
+    });
   });
 });

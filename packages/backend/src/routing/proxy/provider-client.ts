@@ -1041,7 +1041,8 @@ export class ProviderClient {
     if (endpointKey === 'fireworks') {
       applyHashedPromptCacheKey(requestBody, ctx.providerCacheKey);
     }
-    if (endpointKey === 'qwen' || endpointKey === 'qwen-subscription') {
+    // By provider: a stored region arrives as a `custom` endpoint override.
+    if (resolveEndpointKey(ctx.provider) === 'qwen') {
       injectOpenAiMessageCacheControl(requestBody);
     }
     if (endpointKey === 'openrouter') {

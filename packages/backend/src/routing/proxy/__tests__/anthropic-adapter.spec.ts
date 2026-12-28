@@ -87,6 +87,41 @@ describe('Anthropic Adapter', () => {
       expect(system[1].cache_control).toEqual({ type: 'ephemeral' });
     });
 
+    it('skips empty system text and caches the last block that has some', () => {
+      const result = toAnthropicRequest(
+        {
+          messages: [
+            {
+              role: 'system',
+              content: [
+                { type: 'text', text: 'Be brief.' },
+                { type: 'text', text: '' },
+              ],
+            },
+            { role: 'developer', content: '' },
+            { role: 'user', content: 'Hi' },
+          ],
+        },
+        'claude-sonnet-4-20250514',
+      );
+      expect(result.system).toEqual([
+        { type: 'text', text: 'Be brief.', cache_control: { type: 'ephemeral' } },
+      ]);
+    });
+
+    it('sends no system when the only system message is empty', () => {
+      const result = toAnthropicRequest(
+        {
+          messages: [
+            { role: 'system', content: '' },
+            { role: 'user', content: 'Hi' },
+          ],
+        },
+        'claude-sonnet-4-20250514',
+      );
+      expect(result).not.toHaveProperty('system');
+    });
+
     it('does not include top-level cache_control', () => {
       const body = {
         messages: [{ role: 'user', content: 'Hello' }],
@@ -101,6 +136,17 @@ describe('Anthropic Adapter', () => {
       };
       const result = toAnthropicRequest(body, 'claude-sonnet-4-20250514');
       expect(result.max_tokens).toBe(4096);
+    });
+
+    it('adds the thinking budget to the default max_tokens', () => {
+      const messages = [{ role: 'user', content: 'Hi' }];
+      const thinking = { type: 'enabled', budget_tokens: 8192 };
+      const maxTokens = (body: Record<string, unknown>) =>
+        toAnthropicRequest({ messages, ...body }, 'claude-haiku-4-5').max_tokens;
+
+      expect(maxTokens({ thinking })).toBe(12288);
+      expect(maxTokens({ thinking, max_tokens: 9000 })).toBe(9000);
+      expect(maxTokens({ thinking: { type: 'adaptive' } })).toBe(4096);
     });
 
     it('uses provided max_tokens', () => {
@@ -2778,6 +2824,36 @@ describe('Anthropic Adapter', () => {
       expect(system[0].cache_control).toEqual({ type: 'ephemeral' });
       const tools = result.tools as Array<Record<string, unknown>>;
       expect(tools[0].cache_control).toEqual({ type: 'ephemeral' });
+    });
+
+    it.each([
+      ['a deferred tool', { name: 'late', defer_loading: true }],
+      [
+        'a toolset deferred by default',
+        { type: 'mcp_toolset', mcp_server_name: 'm', default_config: { defer_loading: true } },
+      ],
+      [
+        'a toolset with deferred members',
+        { type: 'browser_toolset_20260801', configs: { navigate: { defer_loading: true } } },
+      ],
+    ])('puts the tool breakpoint before %s', (_label, deferred) => {
+      const result = applyAnthropicMessagesMutations({
+        messages: [{ role: 'user', content: 'hi' }],
+        tools: [{ name: 'first' }, { name: 'second' }, deferred],
+      });
+      expect(result.tools).toEqual([
+        { name: 'first' },
+        { name: 'second', cache_control: { type: 'ephemeral' } },
+        deferred,
+      ]);
+    });
+
+    it('adds no tool breakpoint when every tool is deferred', () => {
+      const result = applyAnthropicMessagesMutations({
+        messages: [{ role: 'user', content: 'hi' }],
+        tools: [{ name: 'late', defer_loading: true }],
+      });
+      expect(result.tools).toEqual([{ name: 'late', defer_loading: true }]);
     });
 
     it('caps Manifest cache_control injection when Claude Code already supplies three breakpoints', () => {

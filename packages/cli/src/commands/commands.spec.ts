@@ -6,7 +6,7 @@ import { run } from '../index';
 import { CLI_AGENT_PLATFORMS } from './agent';
 import { agentKeyPath, saveAgentKey } from '../keystore';
 import { OAUTH_POLL } from './oauth-connect';
-import { fetchStub, makeIo, writeConfig } from '../../test/helpers';
+import { fetchStub, makeIo, storeLiveKey, writeConfig } from '../../test/helpers';
 import { SKILL_MD, SKILL_VERSION } from '../skill-content.gen';
 import { SKILL_NUDGE } from './skill';
 import { detectAgentRuntime, resolveHomePath } from '../agent-runtime';
@@ -1015,16 +1015,57 @@ describe('agent commands', () => {
     expect(io.lastJson()).toEqual({ rotated: true, keyPrefix: 'mnfst_fres', keyPath: expected });
   });
 
-  it('agent key path serves the cached keystore entry without the network', async () => {
-    const { io, calls } = authedIo([]);
+  it('agent key path serves the stored key when the gateway confirms it', async () => {
+    // A gateway that cannot recover the key still answers its prefix.
+    for (const body of [
+      { keyPrefix: 'mnfst_cached', apiKey: 'mnfst_cached_key' },
+      { keyPrefix: 'mnfst_cached' },
+    ]) {
+      const { io } = authedIo([{ status: 200, body }]);
+      const stored = saveAgentKey(io.env, HOST, 'my-bot', 'mnfst_cached_key');
+      expect(await run(io, ['agent', 'key', 'path', 'my-bot'])).toBe(0);
+      expect(io.lastJson()).toEqual({ agent: 'my-bot', path: stored, source: 'keystore' });
+      expect(io.errLines).toEqual([]);
+    }
+  });
+
+  it('a key rotated elsewhere replaces the stored one in every command that uses it', async () => {
+    const agent = { status: 200, body: { agent: { agent_name: 'bot' } } };
+    const key = { status: 200, body: { keyPrefix: 'mnfst_new_ke', apiKey: 'mnfst_new_key' } };
+    const exists = { status: 409, body: { message: 'exists', error: 'Conflict' } };
+    const cases: Array<[string[], Array<{ status: number; body: unknown }>, string]> = [
+      [['agent', 'key', 'show', 'bot'], [key], 'mnfst_new_key'],
+      [['agent', 'env', 'bot'], [key], 'MANIFEST_AGENT_KEY=mnfst_new_key'],
+      [['agent', 'setup', 'bot', '--reveal'], [agent, key], 'mnfst_new_key'],
+      [['agent', 'create', '--name', 'bot', '--if-absent'], [exists, agent, key], 'mnfst_new_'],
+    ];
+    for (const [argv, replies, printed] of cases) {
+      const { io } = authedIo(replies);
+      const file = saveAgentKey(io.env, HOST, 'bot', 'mnfst_old_key');
+      expect(await run(io, argv)).toBe(0);
+      expect(io.lines.join('\n')).toContain(printed);
+      expect(io.lines.join('\n')).not.toContain('mnfst_old');
+      expect(fs.readFileSync(file, 'utf8')).toBe('mnfst_new_key');
+    }
+  });
+
+  it('agent key show uses the stored key, with a warning, when it cannot be checked', async () => {
+    for (const status of [401, 503]) {
+      const { io } = authedIo([{ status, body: { message: 'try later' } }]);
+      saveAgentKey(io.env, HOST, 'my-bot', 'mnfst_cached');
+      expect(await run(io, ['agent', 'key', 'show', 'my-bot', '--raw'])).toBe(0);
+      expect(io.lines).toEqual(['mnfst_cached']);
+      expect(io.errLines).toEqual([
+        'Using the stored key of "my-bot", which could not be checked: try later',
+      ]);
+    }
+  });
+
+  it('agent key show refuses the stored key of an agent that is gone', async () => {
+    const { io } = authedIo([{ status: 404, body: { message: 'Key "my-bot" not found' } }]);
     saveAgentKey(io.env, HOST, 'my-bot', 'mnfst_cached');
-    expect(await run(io, ['agent', 'key', 'path', 'my-bot'])).toBe(0);
-    expect(io.lastJson()).toEqual({
-      agent: 'my-bot',
-      path: agentKeyPath(io.env, HOST, 'my-bot'),
-      source: 'keystore',
-    });
-    expect(calls).toHaveLength(0);
+    expect(await run(io, ['agent', 'key', 'show', 'my-bot'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ status: 404, message: 'Key "my-bot" not found' });
   });
 
   it('agent key path self-heals from the server when the cache is missing', async () => {
@@ -1064,7 +1105,7 @@ describe('agent commands', () => {
     const { io: io2 } = authedIo([
       { status: 200, body: { agent: { agent_name: 'bot', agent_platform: 'openclaw' } } },
     ]);
-    saveAgentKey(io2.env, HOST, 'bot', 'mnfst_real_key');
+    storeLiveKey(io2, HOST, 'bot', 'mnfst_real_key');
     expect(await run(io2, ['agent', 'setup', 'bot', '--reveal'])).toBe(0);
     expect((io2.lastJson() as { setup: string }).setup).toContain('mnfst_real_key');
   });
@@ -1087,7 +1128,7 @@ describe('agent commands', () => {
 
   it('agent env emits dotenv lines, and --export shell lines', async () => {
     const { io, calls } = authedIo([]);
-    saveAgentKey(io.env, HOST, 'my-bot', 'mnfst_env_secret');
+    storeLiveKey(io, HOST, 'my-bot', 'mnfst_env_secret');
     expect(await run(io, ['agent', 'env', 'My Bot'])).toBe(0);
     expect(io.lines.slice(-2)).toEqual([
       'MANIFEST_AGENT_KEY=mnfst_env_secret',
@@ -1096,14 +1137,14 @@ describe('agent commands', () => {
     expect(calls).toHaveLength(0);
 
     const { io: io2 } = authedIo([]);
-    saveAgentKey(io2.env, HOST, 'my-bot', 'k2');
+    storeLiveKey(io2, HOST, 'my-bot', 'k2');
     expect(await run(io2, ['agent', 'env', 'my-bot', '--export'])).toBe(0);
     expect(io2.lines.slice(-2)[0]).toBe('export MANIFEST_AGENT_KEY=k2');
   });
 
   it('agent key show prints the raw key as a deliberate act', async () => {
     const { io, calls } = authedIo([]);
-    saveAgentKey(io.env, HOST, 'my-bot', 'mnfst_cached_secret');
+    storeLiveKey(io, HOST, 'my-bot', 'mnfst_cached_secret');
     expect(await run(io, ['agent', 'key', 'show', 'my-bot'])).toBe(0);
     expect(io.lastJson()).toEqual({ agent: 'my-bot', apiKey: 'mnfst_cached_secret' });
     expect(calls).toHaveLength(0);
@@ -1111,7 +1152,7 @@ describe('agent commands', () => {
 
   it('agent key show --raw prints the bare key with no JSON envelope', async () => {
     const { io } = authedIo([]);
-    saveAgentKey(io.env, HOST, 'my-bot', 'mnfst_cached_secret');
+    storeLiveKey(io, HOST, 'my-bot', 'mnfst_cached_secret');
     expect(await run(io, ['agent', 'key', 'show', 'my-bot', '--raw'])).toBe(0);
     // exactly the key — substitutable into a config file, pipeable
     expect(io.lines).toEqual(['mnfst_cached_secret']);
@@ -1133,7 +1174,7 @@ describe('agent commands', () => {
     expect(calls[0].url).toContain('/routing/john/');
 
     const { io: io2 } = authedIo([]);
-    saveAgentKey(io2.env, HOST, 'john', 'k');
+    storeLiveKey(io2, HOST, 'john', 'k');
     io2.spawnImpl = async () => 0;
     expect(await run(io2, ['run', '--agent', 'John', '--', 'tool'])).toBe(0);
   });
@@ -2354,7 +2395,7 @@ describe('routing test', () => {
 
   it('sends one canned request through the route and reports facts', async () => {
     const { io, calls } = authedIo([completion('OK')]);
-    saveAgentKey(io.env, HOST, 'john', 'mnfst_test_key');
+    storeLiveKey(io, HOST, 'john', 'mnfst_test_key');
     expect(await run(io, ['routing', 'test', 'John', '--as', 'openclaw'])).toBe(0);
     expect(calls[0].url).toBe(`${HOST}/v1/chat/completions`);
     expect(calls[0].headers['Authorization']).toBe('Bearer mnfst_test_key');
@@ -2375,7 +2416,7 @@ describe('routing test', () => {
 
   it('proves tier escalation and explicit models, with a custom prompt', async () => {
     const { io, calls } = authedIo([completion('pong', 'grok-4.5')]);
-    saveAgentKey(io.env, HOST, 'john', 'k');
+    storeLiveKey(io, HOST, 'john', 'k');
     expect(
       await run(io, [
         'routing',
@@ -2410,7 +2451,7 @@ describe('routing test', () => {
         },
       },
     ]);
-    saveAgentKey(io.env, HOST, 'john', 'k');
+    storeLiveKey(io, HOST, 'john', 'k');
     expect(await run(io, ['routing', 'test', 'john'])).toBe(0);
     // platform discovered from the agent record, then the messages surface used
     expect(calls[0].url).toBe(`${HOST}/api/v1/agents/john`);
@@ -2439,7 +2480,7 @@ describe('routing test', () => {
         body: { model: 'claude-opus-5', content: [{ type: 'text', text: 'OK' }] },
       },
     ]);
-    saveAgentKey(io.env, HOST, 'john', 'k');
+    storeLiveKey(io, HOST, 'john', 'k');
     expect(
       await run(io, ['routing', 'test', 'john', '--as', 'claude-code', '--model', 'claude-opus-5']),
     ).toBe(0);
@@ -2459,7 +2500,7 @@ describe('routing test', () => {
         },
       },
     ]);
-    saveAgentKey(io.env, HOST, 'john', 'mnfst_test_key');
+    storeLiveKey(io, HOST, 'john', 'mnfst_test_key');
     expect(await run(io, ['routing', 'test', 'john', '--as', 'codex'])).toBe(0);
     expect(calls[0].url).toBe(`${HOST}/v1/responses`);
     const body = JSON.parse(calls[0].body!);
@@ -2477,7 +2518,7 @@ describe('routing test', () => {
 
   it('rejects an unknown --as before any network call', async () => {
     const { io, calls } = authedIo([{ status: 200, body: {} }]);
-    saveAgentKey(io.env, HOST, 'john', 'k');
+    storeLiveKey(io, HOST, 'john', 'k');
     expect(await run(io, ['routing', 'test', 'john', '--as', 'skynet'])).toBe(1);
     expect(io.lastJson()).toMatchObject({
       error: 'invalid_platform',
@@ -2489,7 +2530,7 @@ describe('routing test', () => {
 
   it('unmasks fake-200 Manifest errors as loud failures', async () => {
     const { io } = authedIo([completion('[🦚 Manifest M101] No providers configured. docs')]);
-    saveAgentKey(io.env, HOST, 'john', 'k');
+    storeLiveKey(io, HOST, 'john', 'k');
     expect(await run(io, ['routing', 'test', 'john', '--as', 'openclaw'])).toBe(1);
     expect(io.lastJson()).toMatchObject({
       error: 'route_test_failed',
@@ -2500,7 +2541,7 @@ describe('routing test', () => {
 
   it('rejects a 2xx whose surface payload is empty', async () => {
     const { io } = authedIo([{ status: 200, body: { choices: [] } }]);
-    saveAgentKey(io.env, HOST, 'john', 'k');
+    storeLiveKey(io, HOST, 'john', 'k');
     expect(await run(io, ['routing', 'test', 'john', '--as', 'openclaw'])).toBe(1);
     expect(io.lastJson()).toMatchObject({
       error: 'route_test_failed',
@@ -2536,7 +2577,7 @@ describe('routing test', () => {
 
   it('surfaces real HTTP errors and transport failures', async () => {
     const { io } = authedIo([{ status: 429, body: { error: { message: 'rate limited' } } }]);
-    saveAgentKey(io.env, HOST, 'john', 'k');
+    storeLiveKey(io, HOST, 'john', 'k');
     expect(await run(io, ['routing', 'test', 'john', '--as', 'openclaw'])).toBe(1);
     expect(io.lastJson()).toMatchObject({ error: 'route_test_failed', status: 429 });
 
@@ -2546,14 +2587,14 @@ describe('routing test', () => {
         throw new Error('ECONNREFUSED');
       }) as typeof fetch,
     });
-    saveAgentKey(io2.env, HOST, 'john', 'k');
+    storeLiveKey(io2, HOST, 'john', 'k');
     expect(await run(io2, ['routing', 'test', 'john', '--as', 'openclaw'])).toBe(1);
     expect(io2.lastJson()).toMatchObject({ error: 'network_error' });
   });
 
   it('tolerates a non-JSON success body as a loud failure', async () => {
     const { io } = authedIo([{ status: 502, body: null }]);
-    saveAgentKey(io.env, HOST, 'john', 'k');
+    storeLiveKey(io, HOST, 'john', 'k');
     expect(await run(io, ['routing', 'test', 'john', '--as', 'openclaw'])).toBe(1);
     expect(io.lastJson()).toMatchObject({ error: 'route_test_failed', status: 502 });
   });
@@ -3006,6 +3047,41 @@ describe('routing commands', () => {
       ]);
     },
   );
+
+  it('agent configure --connection skips only the fallbacks of another provider', async () => {
+    const discovered = [
+      { model_name: 'gpt-4o', provider: 'openai', auth_type: 'api_key' },
+      { model_name: 'gpt-4o-mini', provider: 'openai', auth_type: 'api_key' },
+      { model_name: 'gpt-5.4', provider: 'openai', auth_type: 'subscription' },
+      { model_name: 'claude-sonnet-4', provider: 'anthropic', auth_type: 'subscription' },
+      { model_name: 'llama', provider: 'custom:abc', auth_type: 'api_key' },
+    ];
+    const routesFor = async (provider: string, models: string) => {
+      const { io, calls } = authedIo([
+        { status: 200, body: discovered },
+        { status: 200, body: { ok: true } },
+        { status: 200, body: { ok: true } },
+      ]);
+      const flags = ['--models', models, '--provider', provider, '--connection', 'Work'];
+      expect(await run(io, ['agent', 'configure', 'john', ...flags])).toBe(0);
+      return JSON.parse(calls[2].body!).routes;
+    };
+
+    const mini = { model: 'gpt-4o-mini', provider: 'openai', authType: 'api_key' };
+    const claude = { model: 'claude-sonnet-4', provider: 'anthropic', authType: 'subscription' };
+    expect(
+      await routesFor('openai', 'gpt-4o,gpt-4o-mini,gpt-5.4,anthropic/claude-sonnet-4,llama'),
+    ).toEqual([
+      { ...mini, keyLabel: 'Work' },
+      { model: 'gpt-5.4', provider: 'openai', authType: 'subscription', keyLabel: 'Work' },
+      claude,
+      { model: 'llama', provider: 'custom:abc', authType: 'api_key' },
+    ]);
+    expect(await routesFor('custom:abc', 'llama,gpt-4o-mini,claude-sonnet-4')).toEqual([
+      mini,
+      claude,
+    ]);
+  });
 
   it('agent configure --key-label still works and says it is now --connection', async () => {
     const { io, calls } = authedIo([

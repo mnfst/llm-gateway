@@ -125,7 +125,7 @@ export class ProviderParamSpecService implements OnModuleInit {
   }
 
   private async fetchAndSwapCatalog(): Promise<boolean> {
-    const url = process.env.MODELPARAMS_API_URL ?? MODELPARAMS_API_DEFAULT_URL;
+    const url = process.env.MODELPARAMS_API_URL || MODELPARAMS_API_DEFAULT_URL;
     let response: Response;
     try {
       response = await fetch(url, {

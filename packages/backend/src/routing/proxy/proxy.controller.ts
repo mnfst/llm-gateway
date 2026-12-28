@@ -842,7 +842,7 @@ export class ProxyController {
     const isStream = (req.body as Record<string, unknown>)?.stream === true;
     if (isChatRenderingClient(req)) {
       const clientMessage = status >= 500 ? formatManifestError('M500') : message;
-      sendFriendlyResponse(res, clientMessage, isStream);
+      sendFriendlyResponse(res, clientMessage, isStream, apiMode);
       return;
     }
 

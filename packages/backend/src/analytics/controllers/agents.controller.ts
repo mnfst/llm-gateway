@@ -239,12 +239,17 @@ export class AgentsController {
         displayName,
       });
     } catch (error) {
+      // The self-hosted Autofix consent may be recorded even when the copy fails.
+      await this.invalidateAutofixStatusCache(ctx.tenantId);
       if (error instanceof QueryFailedError && /unique|duplicate/i.test(error.message)) {
         throw new ConflictException(`Key "${slug}" already exists`);
       }
       throw error;
     }
-    await this.invalidateAgentListCache(ctx.tenantId);
+    await Promise.all([
+      this.invalidateAgentListCache(ctx.tenantId),
+      this.invalidateAutofixStatusCache(ctx.tenantId),
+    ]);
     this.emitAgentEvent(ctx.tenantId, ctx.userId);
     return {
       agent: {
