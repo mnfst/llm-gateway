@@ -3007,6 +3007,41 @@ describe('routing commands', () => {
     },
   );
 
+  it('agent configure --connection skips only the fallbacks of another provider', async () => {
+    const discovered = [
+      { model_name: 'gpt-4o', provider: 'openai', auth_type: 'api_key' },
+      { model_name: 'gpt-4o-mini', provider: 'openai', auth_type: 'api_key' },
+      { model_name: 'gpt-5.4', provider: 'openai', auth_type: 'subscription' },
+      { model_name: 'claude-sonnet-4', provider: 'anthropic', auth_type: 'subscription' },
+      { model_name: 'llama', provider: 'custom:abc', auth_type: 'api_key' },
+    ];
+    const routesFor = async (provider: string, models: string) => {
+      const { io, calls } = authedIo([
+        { status: 200, body: discovered },
+        { status: 200, body: { ok: true } },
+        { status: 200, body: { ok: true } },
+      ]);
+      const flags = ['--models', models, '--provider', provider, '--connection', 'Work'];
+      expect(await run(io, ['agent', 'configure', 'john', ...flags])).toBe(0);
+      return JSON.parse(calls[2].body!).routes;
+    };
+
+    const mini = { model: 'gpt-4o-mini', provider: 'openai', authType: 'api_key' };
+    const claude = { model: 'claude-sonnet-4', provider: 'anthropic', authType: 'subscription' };
+    expect(
+      await routesFor('openai', 'gpt-4o,gpt-4o-mini,gpt-5.4,anthropic/claude-sonnet-4,llama'),
+    ).toEqual([
+      { ...mini, keyLabel: 'Work' },
+      { model: 'gpt-5.4', provider: 'openai', authType: 'subscription', keyLabel: 'Work' },
+      claude,
+      { model: 'llama', provider: 'custom:abc', authType: 'api_key' },
+    ]);
+    expect(await routesFor('custom:abc', 'llama,gpt-4o-mini,claude-sonnet-4')).toEqual([
+      mini,
+      claude,
+    ]);
+  });
+
   it('agent configure --key-label still works and says it is now --connection', async () => {
     const { io, calls } = authedIo([
       { status: 200, body: { ok: true } },
