@@ -25,19 +25,12 @@ const ToList = () =>
     value === undefined || Array.isArray(value) ? value : [value],
   );
 
-/** The query of `GET /api/v1/models`; every parameter narrows the list. */
-export class ListModelsQueryDto {
+/** The query of the public catalogue: every parameter narrows the list, none is about an account. */
+export class PublicModelsQueryDto {
   @IsOptional()
   @IsString()
   @MaxLength(200)
   search?: string;
-
-  @IsOptional()
-  @Transform(({ value }: { value: unknown }) =>
-    value === 'true' ? true : value === 'false' ? false : value,
-  )
-  @IsBoolean()
-  active?: boolean;
 
   @IsOptional()
   @ToList()
@@ -56,12 +49,6 @@ export class ListModelsQueryDto {
   @IsArray()
   @IsIn(AUTH_TYPES, { each: true })
   auth_type?: AuthType[];
-
-  @IsOptional()
-  @ToList()
-  @IsArray()
-  @IsString({ each: true })
-  connection?: string[];
 
   @IsOptional()
   @ToList()
@@ -86,6 +73,22 @@ export class ListModelsQueryDto {
   @IsNumber()
   @Min(0)
   max_input_price?: number;
+}
+
+/** The query of `GET /api/v1/models`; every parameter narrows the list. */
+export class ListModelsQueryDto extends PublicModelsQueryDto {
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  active?: boolean;
+
+  @IsOptional()
+  @ToList()
+  @IsArray()
+  @IsString({ each: true })
+  connection?: string[];
 }
 
 export function toModelFilter(query: ListModelsQueryDto): ModelFilter {

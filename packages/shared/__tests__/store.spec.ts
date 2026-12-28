@@ -1,5 +1,7 @@
 import {
   filterModels,
+  getModelPath,
+  toPublicModel,
   lowestInputPrice,
   makerDisplayName,
   modelItemId,
@@ -149,5 +151,64 @@ describe('model filters', () => {
   it('reads the lowest known price', () => {
     expect(lowestInputPrice(gpt)).toBe(5);
     expect(lowestInputPrice(opus45)).toBeNull();
+  });
+});
+
+describe('public catalogue', () => {
+  const item: ModelItem = {
+    kind: 'model',
+    id: 'anthropic/claude-opus-4-6',
+    name: 'Claude Opus 4.6',
+    maker: 'anthropic',
+    maker_name: 'Anthropic',
+    active: true,
+    context_window: 200000,
+    input_modalities: ['text'],
+    output_modalities: ['text'],
+    features: ['reasoning'],
+    offers: [
+      {
+        provider: 'anthropic',
+        provider_name: 'Anthropic',
+        auth_type: 'api_key',
+        model: 'claude-opus-4-6',
+        request_model: 'anthropic/claude-opus-4-6',
+        input_price: 15,
+        output_price: 75,
+        context_window: 200000,
+        connections: [{ id: 'conn-1', label: 'Work', active: true }],
+      },
+    ],
+  };
+
+  it('keeps the published facts and drops what an account adds', () => {
+    const published = toPublicModel(item);
+    expect(published).toEqual({
+      kind: 'model',
+      id: 'anthropic/claude-opus-4-6',
+      name: 'Claude Opus 4.6',
+      maker: 'anthropic',
+      maker_name: 'Anthropic',
+      context_window: 200000,
+      input_modalities: ['text'],
+      output_modalities: ['text'],
+      features: ['reasoning'],
+      offers: [
+        {
+          provider: 'anthropic',
+          provider_name: 'Anthropic',
+          auth_type: 'api_key',
+          model: 'claude-opus-4-6',
+          input_price: 15,
+          output_price: 75,
+          context_window: 200000,
+        },
+      ],
+    });
+    expect(JSON.stringify(published)).not.toMatch(/conn-1|Work|request_model|active/);
+  });
+
+  it('opens a model through the dashboard address that survives sign-up', () => {
+    expect(getModelPath('anthropic/claude-opus-4-6')).toBe('/get/model/anthropic/claude-opus-4-6');
   });
 });

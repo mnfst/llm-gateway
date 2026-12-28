@@ -115,6 +115,27 @@ describe('store', () => {
     await get('?max_input_price=-1').expect(400);
   });
 
+  it('gives the catalogue to anyone, with nothing of an account in it', async () => {
+    const res = await api().get('/api/v1/public/store/models').expect(200);
+    expect(res.headers['cache-control']).toBe('public, max-age=300');
+    const ids = res.body.models.map((model: { id: string }) => model.id);
+    expect(ids).toEqual(expect.arrayContaining(['openai/gpt-4o', 'openai/gpt-4o-mini']));
+    expect(JSON.stringify(res.body)).not.toMatch(/store-conn|store-other|request_model|"active"/);
+
+    const one = await api().get('/api/v1/public/store/models/openai/gpt-4o').expect(200);
+    // The public sources (here OpenRouter), never the caller's own connection list.
+    expect(one.body.offers.map((offer: { provider: string }) => offer.provider)).toEqual(
+      expect.arrayContaining(['openrouter']),
+    );
+    await api().get('/api/v1/public/store/models/openai/nope').expect(404);
+
+    const filtered = await api().get('/api/v1/public/store/models?maker=zai&provider=openrouter');
+    expect(filtered.body.models.map((model: { id: string }) => model.id)).toEqual(['zai/glm-5']);
+    // The account filters do not exist here.
+    await api().get('/api/v1/public/store/models?active=true').expect(400);
+    await api().get('/api/v1/public/store/models?connection=store-conn').expect(400);
+  });
+
   it('reads one model, or says there is none', async () => {
     expect((await get('/openai/gpt-4o').expect(200)).body.name).toBe('GPT-4o');
     await get('/openai/nope').expect(404);

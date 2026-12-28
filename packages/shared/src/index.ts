@@ -89,7 +89,9 @@ export {
   MODEL_FEATURES,
   MODEL_OUTPUTS,
   modelItemId,
+  getModelPath,
   resolveModelIdentity,
+  toPublicModel,
   SUBSCRIPTION_ONLY_PROVIDERS,
 } from './store';
 export { keyUsesModel, ROUTE_PLACES } from './model-keys';
@@ -126,6 +128,8 @@ export type {
   ModelIdentity,
   ModelItem,
   ModelUsage,
+  PublicModelItem,
+  PublicStoreOffer,
   StoreItem,
   StoreItemBase,
   StoreItemKind,

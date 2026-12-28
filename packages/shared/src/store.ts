@@ -128,6 +128,43 @@ export interface StoreUsage {
 
 export type StoreItem = ModelItem;
 
+/** One way to get a model, as anyone can read it: nothing about an account. */
+export type PublicStoreOffer = Omit<StoreOffer, 'request_model' | 'connections'>;
+
+/** A model of the public catalogue: what the site and a visitor without an account read. */
+export type PublicModelItem = Omit<ModelItem, 'active' | 'offers'> & {
+  offers: PublicStoreOffer[];
+};
+
+/** Keeps the published facts of a model and drops everything an account adds to it. */
+export function toPublicModel(item: ModelItem): PublicModelItem {
+  return {
+    kind: item.kind,
+    id: item.id,
+    name: item.name,
+    maker: item.maker,
+    maker_name: item.maker_name,
+    context_window: item.context_window,
+    input_modalities: item.input_modalities,
+    output_modalities: item.output_modalities,
+    features: item.features,
+    offers: item.offers.map((offer) => ({
+      provider: offer.provider,
+      provider_name: offer.provider_name,
+      auth_type: offer.auth_type,
+      model: offer.model,
+      input_price: offer.input_price,
+      output_price: offer.output_price,
+      context_window: offer.context_window,
+    })),
+  };
+}
+
+/** The dashboard address that opens a model's page, through sign-up or sign-in first. */
+export function getModelPath(id: string): string {
+  return `/get/model/${id}`;
+}
+
 /** Routing variants of one same model, not models of their own. */
 const VARIANT_SUFFIX = /:(free|nitro|floor|exacto|extended)$/;
 

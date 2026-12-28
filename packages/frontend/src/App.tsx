@@ -1,4 +1,4 @@
-import { useLocation } from '@solidjs/router';
+import { useLocation, useNavigate } from '@solidjs/router';
 import {
   createEffect,
   createMemo,
@@ -17,6 +17,7 @@ import UsageLimitBanner from './components/UsageLimitBanner.jsx';
 import SubscriptionRequiredModal from './components/SubscriptionRequiredModal.jsx';
 import { authClient } from './services/auth-client.js';
 import { connectSse } from './services/sse.js';
+import { takeDestination } from './services/pending-destination.js';
 import { RightSidebarProvider, useRightSidebar } from './services/right-sidebar.jsx';
 
 // Dev-only gateway tester. Gating the dynamic import behind the compile-time
@@ -48,6 +49,16 @@ const AppInner: ParentComponent = (props) => {
   // immediately and needs no nav chrome.
   const showSidebar = () => location.pathname !== '/';
   const { content: rightSidebar } = useRightSidebar();
+
+  const navigate = useNavigate();
+  // A page asked for before sign-up (a model's "Get" link) opens once the
+  // person reaches the dashboard. "/" only redirects, maybe to the welcome
+  // steps, so the page waits for the next one.
+  createEffect(() => {
+    if (location.pathname === '/') return;
+    const destination = takeDestination();
+    if (destination && destination !== location.pathname) navigate(destination, { replace: true });
+  });
 
   createEffect<string | undefined>((previousPath) => {
     const currentPath = location.pathname;

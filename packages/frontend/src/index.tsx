@@ -3,6 +3,7 @@ import { render } from 'solid-js/web';
 import { Router, Route } from '@solidjs/router';
 import { MetaProvider, Title } from '@solidjs/meta';
 import App from './App.jsx';
+import GetModel from './pages/GetModel.jsx';
 import AuthLayout from './layouts/AuthLayout.jsx';
 import Workspace from './pages/Workspace.jsx';
 import LegacyKeyRedirect from './pages/LegacyKeyRedirect.jsx';
@@ -164,6 +165,7 @@ render(
         <Route path="/discovery" component={DiscoveryLayout}>
           <Route path="/" component={Discovery} />
         </Route>
+        <Route path="/get/model/:maker/:slug" component={GetModel} />
         <Route path="/welcome" component={WelcomeLayout}>
           <Route path="/" component={Welcome} />
         </Route>

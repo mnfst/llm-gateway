@@ -14,6 +14,7 @@ import { ModelUsesService } from './model-uses.service';
 import { StoreCatalogService } from './store-catalog.service';
 import { StoreKeysService } from './store-keys.service';
 import { StoreUsageService } from './store-usage.service';
+import { PublicStoreController } from './public-store.controller';
 import { StoreController } from './store.controller';
 
 const STORE_SERVICES = [
@@ -36,6 +37,7 @@ const STORE_SERVICES = [
     StoreController,
     ConnectionModelsController,
     KeyLimitsController,
+    PublicStoreController,
   ],
   providers: STORE_SERVICES,
   exports: STORE_SERVICES,
