@@ -427,17 +427,34 @@ describe('TierService', () => {
       expect(routingCache.invalidateAgent).not.toHaveBeenCalled();
     });
 
-    it('clears override_route and saves when a row exists', async () => {
+    it('clears the override and the fallbacks when a row exists', async () => {
       const existing = {
         agent_id: 'agent-1',
         tier: 'standard',
         override_route: route('openai', 'api_key', 'gpt-4o'),
+        fallback_routes: [route('openai', 'api_key', 'gpt-4o-mini')],
       } as unknown as TierAssignment;
       tierRepo.findOne.mockResolvedValue(existing);
       await svc.clearOverride('agent-1', 'standard');
       expect(existing.override_route).toBeNull();
+      expect(existing.fallback_routes).toBeNull();
       expect(tierRepo.save).toHaveBeenCalledWith(existing);
       expect(routingCache.invalidateAgent).toHaveBeenCalledWith('agent-1');
+    });
+
+    it('resets a tier that is in stream mode', async () => {
+      const existing = {
+        agent_id: 'agent-1',
+        tier: 'standard',
+        override_route: route('openai', 'api_key', 'gpt-4o'),
+        fallback_routes: [route('openai', 'api_key', 'gpt-4o-mini')],
+        response_mode: 'stream',
+      } as unknown as TierAssignment;
+      tierRepo.findOne.mockResolvedValue(existing);
+      await svc.clearOverride('agent-1', 'standard');
+      expect(tierRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ override_route: null, fallback_routes: null }),
+      );
     });
   });
 

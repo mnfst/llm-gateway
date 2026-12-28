@@ -356,7 +356,11 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
           <button
             class="routing-card__header-action routing-card__header-action--danger"
             onClick={() => setConfirmReset(true)}
-            disabled={props.resettingTier() === props.stage.id || props.resettingAll()}
+            disabled={
+              props.resettingTier() === props.stage.id ||
+              props.resettingAll() ||
+              props.addingFallback() === props.stage.id
+            }
           >
             {props.resettingTier() === props.stage.id ? (
               <span class="spinner" style="width: 12px; height: 12px;" />

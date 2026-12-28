@@ -195,7 +195,7 @@ describe("createRoutingActions", () => {
   });
 
   describe("handleReset", () => {
-    it("clears the override_route on success", async () => {
+    it("clears the override and the fallbacks on success", async () => {
       mockResetTier.mockResolvedValue(undefined);
       const tier = {
         ...baseTier,
@@ -205,6 +205,7 @@ describe("createRoutingActions", () => {
       await actions.handleReset("simple");
       expect(mockResetTier).toHaveBeenCalledWith("demo", "simple");
       expect(actions.getTier("simple")?.override_route).toBeNull();
+      expect(actions.getFallbacksFor("simple")).toEqual([]);
       expect(mockToastSuccess).toHaveBeenCalledWith("Tier route cleared");
     });
 
