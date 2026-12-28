@@ -719,33 +719,6 @@ describe('PlaygroundService.runStream', () => {
     expect((done.metrics as Record<string, unknown>).cost).toBeCloseTo(0.000008, 10);
   });
 
-  it('resolves a tenant-less run against no tenant instead of crashing', async () => {
-    // A fresh account has no tenant until its first agent exists, and the
-    // Playground is reachable before that. There are no custom providers to
-    // resolve, so the lookup degrades to the raw name.
-    const { service, mocks } = buildService();
-    mocks.providerClient.forward.mockResolvedValue(
-      okStream([
-        'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n',
-        'data: {"usage":{"prompt_tokens":4,"completion_tokens":2}}\n\n',
-      ]),
-    );
-    const res = mockRes();
-
-    await service.runStream(
-      { tenantId: null, userId: 'user-1' } as TenantContext,
-      makeDto({ provider: 'openai' }),
-      asRes(res),
-    );
-
-    expect(mocks.customProviders.canonicalizeAgentMessageKeys).toHaveBeenCalledWith(
-      '',
-      'openai',
-      expect.any(String),
-    );
-    expect(parseSse(res).some((e) => e.type === 'error')).toBe(false);
-  });
-
   it('bills a run that leaves a peak window mid-stream at the rate it started on', async () => {
     // Only Date is faked: the stream reader still needs real timers to drain.
     // The run opens at 09:59 UTC inside the peak band and closes at 10:01

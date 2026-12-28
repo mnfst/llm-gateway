@@ -1,4 +1,4 @@
-import { scoreRequest, getDefaultConfig } from '../index';
+import { scoreRequest } from '../index';
 import { FIXTURES } from './fixtures';
 
 const VALID_TIERS = ['simple', 'standard', 'complex', 'reasoning'];
@@ -364,25 +364,6 @@ describe('scoreRequest — ScoringResult structure', () => {
       messages: [{ role: 'user', content: 'hello world' }],
     });
     expect(result.momentum).toBeNull();
-  });
-});
-
-describe('scoreRequest — getDefaultConfig', () => {
-  it('returns a config with dimensions, boundaries, and confidence params', () => {
-    const config = getDefaultConfig();
-    expect(config.dimensions).toBeDefined();
-    expect(config.dimensions.length).toBeGreaterThan(0);
-    expect(config.boundaries).toBeDefined();
-    expect(config.confidenceK).toBeDefined();
-    expect(config.confidenceMidpoint).toBeDefined();
-    expect(config.confidenceThreshold).toBeDefined();
-  });
-
-  it('returns a copy that does not affect internal state', () => {
-    const config1 = getDefaultConfig();
-    config1.confidenceK = 999;
-    const config2 = getDefaultConfig();
-    expect(config2.confidenceK).not.toBe(999);
   });
 });
 

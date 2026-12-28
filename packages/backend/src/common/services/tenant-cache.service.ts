@@ -53,21 +53,14 @@ export class TenantCacheService {
     const id = randomUUID();
     try {
       await this.tenantRepo.insert({ id, name: userId, owner_user_id: userId, is_active: true });
-      this.cache.invalidate(userId);
       return id;
     } catch (err) {
       // Unique index on owner_user_id: a concurrent request may have created
       // it first — reuse the winner's row. Any other failure is a real error
       // (not a race): re-throw it rather than masking it.
-      this.cache.invalidate(userId);
       const raced = await this.tenantRepo.findOne({ where: { owner_user_id: userId } });
       if (raced) return raced.id;
       throw err;
     }
-  }
-
-  /** Remove a cached entry so the next resolve() re-hits the DB. */
-  invalidate(userId: string): void {
-    this.cache.invalidate(userId);
   }
 }

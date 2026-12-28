@@ -7,7 +7,6 @@ const logger = {
 };
 
 export class ResendProvider implements EmailProvider {
-  readonly name = 'resend';
   private readonly apiKey: string;
   private readonly defaultFrom: string;
 

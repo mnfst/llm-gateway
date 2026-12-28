@@ -50,11 +50,6 @@ describe('ProviderAnalyticsController', () => {
     getAgentNamesByAuthType: jest.Mock;
   };
   let providerRepo: { findOne: jest.Mock };
-  let autofixStats: { getConnectionTimeseries: jest.Mock };
-  let attemptStats: {
-    getConnectionStatusTimeseries: jest.Mock;
-    getConnectionAttemptsByAgentTimeseries: jest.Mock;
-  };
   let messageRepo: { createQueryBuilder: jest.Mock };
   let controller: ProviderAnalyticsController;
 
@@ -75,19 +70,6 @@ describe('ProviderAnalyticsController', () => {
       getAgentNamesByAuthType: jest.fn().mockResolvedValue(['agent-1']),
     };
     providerRepo = { findOne: jest.fn() };
-    autofixStats = {
-      getConnectionTimeseries: jest
-        .fn()
-        .mockResolvedValue({ range: '7d', by: 'disposition', keys: [], buckets: [] }),
-    };
-    attemptStats = {
-      getConnectionStatusTimeseries: jest
-        .fn()
-        .mockResolvedValue({ range: '7d', by: 'metric', keys: ['success', 'error'], buckets: [] }),
-      getConnectionAttemptsByAgentTimeseries: jest
-        .fn()
-        .mockResolvedValue({ agents: [], timeseries: [] }),
-    };
     messageRepo = {
       createQueryBuilder: jest
         .fn()
@@ -98,8 +80,7 @@ describe('ProviderAnalyticsController', () => {
       mockScopeResolver(),
       aggregation as unknown as AggregationService,
       timeseries as unknown as TimeseriesQueriesService,
-      autofixStats as never,
-      attemptStats as never,
+      {} as never,
       providerRepo as unknown as Repository<TenantProvider>,
       messageRepo as unknown as Repository<AgentMessage>,
     );

@@ -44,7 +44,6 @@ export function usageEmailSubject(kind: PlanUsageEmailProps['kind']) {
 export async function sendSubscriptionPlanEmail(
   to: string,
   props: SubscriptionPlanEmailProps,
-  fromEmail?: string | null,
 ): Promise<boolean> {
   const element = SubscriptionPlanEmail(props);
   const html = await render(element);
@@ -54,7 +53,7 @@ export async function sendSubscriptionPlanEmail(
     subject: subscriptionEmailSubject(props.kind, props.planName),
     html,
     text,
-    from: `Manifest <${getBillingEmailFrom(fromEmail)}>`,
+    from: `Manifest <${getBillingEmailFrom()}>`,
   });
 }
 

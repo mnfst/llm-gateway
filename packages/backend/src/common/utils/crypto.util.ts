@@ -175,15 +175,11 @@ export function decryptWithAny(
 export function isEncrypted(value: string): boolean {
   const parts = value.split(':');
   if (parts.length !== 4) return false;
-  try {
-    for (const part of parts) {
-      const buf = Buffer.from(part, 'base64');
-      if (buf.toString('base64') !== part) return false;
-    }
-    return true;
-  } catch {
-    return false;
+  for (const part of parts) {
+    const buf = Buffer.from(part, 'base64');
+    if (buf.toString('base64') !== part) return false;
   }
+  return true;
 }
 
 // Binary envelope for blobs that are not text (compressed request recordings).

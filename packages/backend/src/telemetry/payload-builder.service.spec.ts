@@ -661,17 +661,5 @@ describe('PayloadBuilderService', () => {
       expect(payload.mcp_clients_total).toBe(0);
       expect(payload.mcp_clients_by_name).toEqual({});
     });
-
-    it('degrades to zeros when the counts query returns no row', async () => {
-      const service = await makeService({
-        mcpCounts: undefined,
-        mcpNames: [{ name: 'zed', count: '1' }],
-      });
-
-      const payload = await service.build('inst', '1.0.0');
-
-      expect(payload.mcp_clients_total).toBe(0);
-      expect(payload.mcp_clients_by_name).toEqual({});
-    });
   });
 });

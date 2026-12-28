@@ -100,10 +100,6 @@ export function sqlSanitizeCost(col: string): string {
   return `CASE WHEN ${col} >= 0 THEN ${col} ELSE NULL END`;
 }
 
-export function sqlCastInterval(paramName: string): string {
-  return `CAST(:${paramName} AS interval)`;
-}
-
 /**
  * Format a Date as a Postgres-friendly timestamp string
  * (`YYYY-MM-DD HH:MM:SS` — space-separated, no timezone suffix).

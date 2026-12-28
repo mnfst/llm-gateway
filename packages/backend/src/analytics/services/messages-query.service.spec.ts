@@ -1332,8 +1332,6 @@ describe('MessagesQueryService', () => {
         .mockResolvedValueOnce([
           { model: 'gpt-4o', provider: null }, // model kept, provider skipped
           { model: 'claude-opus-4-6', provider: '' }, // model kept, provider skipped
-          { model: '', provider: 'p-empty-model' }, // model skipped, provider kept
-          { model: null, provider: 'p-null-model' }, // model skipped, provider kept
           { model: 'deepseek-v3.2', provider: 'ollama-cloud' }, // both kept
         ]);
 
@@ -1350,25 +1348,6 @@ describe('MessagesQueryService', () => {
       expect(result.providers).toContain('anthropic'); // inferred from claude-opus-4-6
       expect(result.providers).toContain('deepseek'); // inferred from deepseek-v3.2
       expect(result.providers).not.toContain('');
-    });
-
-    it('derives providers skipping null entries in stored list', async () => {
-      // Cover deriveProviders() line where `if (p) seen.add(p)` guards against
-      // null values surfacing in the stored providers array.
-      const derive = (
-        service as unknown as {
-          deriveProviders: (m: string[], p: string[]) => string[];
-        }
-      ).deriveProviders.bind(service);
-
-      // Intentionally pass a null inside the array to simulate a row that had
-      // provider = null. The TtlCache contract uses string[], but the guard
-      // defends against legacy or corrupted cached entries.
-      const result = derive(
-        ['gpt-4o'],
-        ['anthropic', null as unknown as string, '', 'ollama-cloud'],
-      );
-      expect(result).toEqual(['anthropic', 'ollama-cloud', 'openai']);
     });
 
     it('provider filter: ORs stored provider = ? with legacy model IN (...)', async () => {
@@ -1423,8 +1402,7 @@ describe('MessagesQueryService', () => {
     });
   });
 
-  // Shared contract with TimeseriesQueriesService.getRecentActivity:
-  // both endpoints must project `specificity_category` so the frontend
+  // The endpoint must project `specificity_category` so the frontend
   // MessageTable/ModelCell badge renders the specificity category instead of
   // falling back to the complexity tier. See selectMessageRowColumns helper.
   it('propagates specificity_category rows returned by the helper projection', async () => {

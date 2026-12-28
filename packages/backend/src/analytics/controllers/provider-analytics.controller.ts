@@ -4,7 +4,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TenantCtx, TenantContext } from '../../common/decorators/tenant-context.decorator';
 import { AggregationService } from '../services/aggregation.service';
-import { AutofixStatsService } from '../services/autofix-stats.service';
 import { AttemptStatsService } from '../services/attempt-stats.service';
 import { TimeseriesQueriesService } from '../services/timeseries-queries.service';
 import { TenantProvider } from '../../entities/tenant-provider.entity';
@@ -29,7 +28,6 @@ export class ProviderAnalyticsController {
     private readonly analyticsScope: AnalyticsScopeService,
     private readonly aggregation: AggregationService,
     private readonly timeseries: TimeseriesQueriesService,
-    private readonly autofixStats: AutofixStatsService,
     private readonly attemptStats: AttemptStatsService,
     @InjectRepository(TenantProvider)
     private readonly providerRepo: Repository<TenantProvider>,

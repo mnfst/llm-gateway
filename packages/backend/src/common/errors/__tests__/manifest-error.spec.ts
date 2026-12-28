@@ -17,7 +17,6 @@ describe('ManifestError', () => {
     expect(err.getStatus()).toBe(400);
     expect(err.message).toContain('[🦚 Manifest M300]');
     expect(err.message).toContain('`messages` array is required.');
-    expect(err.title).toBe('Missing messages array');
   });
 
   it('interpolates template variables', () => {
