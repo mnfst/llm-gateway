@@ -36,6 +36,9 @@ export const PanelShell: Component<PanelShellProps> = (props) => {
     on(
       () => props.open,
       (open, wasOpen) => {
+        // `open` is often read from the address, which changes while the panel
+        // stays open: only an opening takes focus.
+        if (open === !!wasOpen) return;
         if (open) {
           opener = document.activeElement as HTMLElement | null;
           panel.focus({ preventScroll: true });
@@ -48,15 +51,15 @@ export const PanelShell: Component<PanelShellProps> = (props) => {
     ),
   );
 
-  createEffect(
-    on(
-      () => props.contentKey,
-      () => {
-        if (props.open) panel.focus({ preventScroll: true });
-      },
-      { defer: true },
-    ),
-  );
+  // The key is often read from the address, which also changes when the page
+  // behind filters its list: focus then stays where the person types.
+  let shownKey = props.contentKey;
+  createEffect(() => {
+    const key = props.contentKey;
+    if (key === shownKey) return;
+    shownKey = key;
+    if (props.open) panel.focus({ preventScroll: true });
+  });
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || !props.open || isTakenElsewhere(event, panel)) return;

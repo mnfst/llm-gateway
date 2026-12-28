@@ -77,6 +77,20 @@ describe('panel address', () => {
 });
 
 describe('SidePanel', () => {
+  it('leaves focus on the page when its address changes and the panel shows the same thing', async () => {
+    const history = open('/models?panel=model:a/b');
+    await waitFor(() => expect(document.activeElement).toBe(dialog()));
+    const row = screen.getByText('row');
+    row.focus();
+    history.set({ value: '/models?q=g&panel=model:a/b' });
+    await waitFor(() => expect(screen.getByText('Title a/b')).toBeDefined());
+    await new Promise((done) => setTimeout(done, 0));
+    expect(document.activeElement).toBe(row);
+    // Something else in the panel still takes focus.
+    history.set({ value: '/models?q=g&panel=model:c/d' });
+    await waitFor(() => expect(document.activeElement).toBe(dialog()));
+  });
+
   it('takes focus on open, closes on Escape and gives focus back', async () => {
     const history = open();
     expect(isOpen()).toBe(false);
