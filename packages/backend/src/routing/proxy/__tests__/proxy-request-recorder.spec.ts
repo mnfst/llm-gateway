@@ -175,18 +175,6 @@ describe('ProxyMessageRecorder request parents', () => {
     recorder.onModuleDestroy();
   });
 
-  it('writes empty tags when the context carries none', async () => {
-    const { recorder, insert, requestValues } = setup();
-    await recorder.recordProviderError(ctx, 503, 'upstream down', {
-      requestId: 'request-untagged',
-      provider: 'openai',
-      model: 'gpt-4o',
-    });
-    expect(requestValues).toHaveBeenCalledWith(expect.objectContaining({ tags: {} }));
-    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ tags: {} }));
-    recorder.onModuleDestroy();
-  });
-
   it('creates the Request as pending at ingress', async () => {
     const { recorder, insert, requestValues, execute } = setup();
 

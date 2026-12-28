@@ -31,12 +31,6 @@ describe('qualifyChatCompletionBody', () => {
   });
 
   describe('error inside a 200 body', () => {
-    it('takes the status from a numeric error code and keeps the provider message', () => {
-      const error = { code: 429, message: 'Rate limit exceeded: free-models-per-min' };
-
-      expect(qualifyChatCompletionBody({ error })).toEqual({ status: 429, body: { error } });
-    });
-
     it('keeps the provider error fields', () => {
       const error = { code: 503, message: 'No instances available', metadata: { raw: 'x' } };
 

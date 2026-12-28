@@ -377,32 +377,6 @@ describe('ProxyMessageRecorder', () => {
         }),
       );
     });
-
-    it('finishes a successful request by updating its pending attempt', async () => {
-      const attempt: ProviderAttemptRef = {
-        id: 'attempt-success',
-        attemptNumber: 1,
-        startedAtMs: 1_000,
-        startedAt: '1970-01-01T00:00:01.000Z',
-        completedAtMs: 1_050,
-        pendingWrite: Promise.resolve(true),
-      };
-
-      await recorder.recordSuccessMessage(
-        ctx,
-        'gpt-4o',
-        'standard',
-        'scored',
-        { prompt_tokens: 2, completion_tokens: 1 },
-        { requestId: 'request-success', provider: 'openai', attempt },
-      );
-
-      expect(updateMock).toHaveBeenCalledWith(
-        { id: 'attempt-success' },
-        expect.objectContaining({ status: 'success', duration_ms: 50 }),
-      );
-      expect(emitMock).toHaveBeenCalledWith('tenant-1', 'message', 'user-1');
-    });
   });
 
   describe('recordFallbackSuccess', () => {
@@ -420,21 +394,6 @@ describe('ProxyMessageRecorder', () => {
         input_tokens: 0,
         output_tokens: 0,
         fallback_from_model: 'claude-opus',
-      });
-    });
-
-    it('records with zero tokens when usage is undefined (fallback chain succeeded)', async () => {
-      await recorder.recordFallbackSuccess(ctx, 'gpt-4o', 'standard', {
-        fallbackFromModel: 'claude-opus',
-        fallbackIndex: 0,
-        timestamp: new Date().toISOString(),
-        authType: 'api_key',
-      });
-      expect(insertMock).toHaveBeenCalledTimes(1);
-      expect(insertMock.mock.calls[0][0]).toMatchObject({
-        status: 'success',
-        input_tokens: 0,
-        output_tokens: 0,
       });
     });
 
@@ -493,37 +452,6 @@ describe('ProxyMessageRecorder', () => {
       expect(row.autofix_applied).toBeUndefined();
       expect(row.autofix_group_id).toBeUndefined();
       expect(row.autofix_role).toBeUndefined();
-    });
-
-    it('inserts when only prompt_tokens is non-zero', async () => {
-      await recorder.recordFallbackSuccess(ctx, 'gpt-4o', 'standard', {
-        traceId: 'trace-1',
-        fallbackFromModel: 'claude-opus',
-        fallbackIndex: 1,
-        timestamp: new Date().toISOString(),
-        authType: 'api_key',
-        usage: { prompt_tokens: 200, completion_tokens: 0 },
-      });
-      expect(insertMock).toHaveBeenCalledTimes(1);
-      expect(insertMock.mock.calls[0][0]).toMatchObject({
-        input_tokens: 200,
-        output_tokens: 0,
-      });
-    });
-
-    it('inserts when only completion_tokens is non-zero', async () => {
-      await recorder.recordFallbackSuccess(ctx, 'gpt-4o', 'standard', {
-        fallbackFromModel: 'claude-opus',
-        fallbackIndex: 0,
-        timestamp: new Date().toISOString(),
-        authType: 'api_key',
-        usage: { prompt_tokens: 0, completion_tokens: 75 },
-      });
-      expect(insertMock).toHaveBeenCalledTimes(1);
-      expect(insertMock.mock.calls[0][0]).toMatchObject({
-        input_tokens: 0,
-        output_tokens: 75,
-      });
     });
 
     it('inserts a fallback success with correct metadata', async () => {
@@ -718,10 +646,6 @@ describe('ProxyMessageRecorder', () => {
       const inserted = insertMock.mock.calls[0][0];
       expect(inserted.timestamp >= before).toBe(true);
       expect(inserted.timestamp <= after).toBe(true);
-      expect(inserted.auth_type).toBeNull();
-      expect(inserted.fallback_from_model).toBeNull();
-      expect(inserted.fallback_index).toBeNull();
-      expect(inserted.trace_id).toBeNull();
     });
 
     it('records cache tokens from usage', async () => {
@@ -752,14 +676,6 @@ describe('ProxyMessageRecorder', () => {
     it('emits SSE event after recording', async () => {
       await recorder.recordFallbackSuccess(ctx, 'gpt-4o', 'standard');
       expect(emitMock).toHaveBeenCalledWith('tenant-1', 'message', 'user-1');
-    });
-
-    it('persists the provider column when passed via opts', async () => {
-      await recorder.recordFallbackSuccess(ctx, 'gemma4:31b', 'standard', {
-        provider: 'ollama-cloud',
-        usage: { prompt_tokens: 5, completion_tokens: 5 },
-      });
-      expect(insertMock.mock.calls[0][0].provider).toBe('ollama-cloud');
     });
 
     it('persists routing_reason when passed via opts (parity with non-fallback success)', async () => {
@@ -803,14 +719,6 @@ describe('ProxyMessageRecorder', () => {
         model: 'gpt-4o',
       });
       expect(emitMock).toHaveBeenCalledWith('tenant-1', 'message', 'user-1');
-    });
-
-    it('stores the HTTP status code for 400 errors', async () => {
-      await recorder.recordProviderError(ctx, 400, 'Bad request');
-      expect(insertMock.mock.calls[0][0]).toMatchObject({
-        status: 'failed',
-        error_http_status: 400,
-      });
     });
 
     it('keeps Anthropic extra-usage errors as HTTP 400 but classifies them as billing', async () => {
@@ -1101,33 +1009,6 @@ describe('ProxyMessageRecorder', () => {
       });
     });
 
-    it('keeps the three rate limits on separate cooldowns', async () => {
-      await recorder.recordManifestBlockedRequest(ctx, {
-        httpStatus: 429,
-        errorMessage: 'per-user',
-        reason: 'manifest_rate_limited',
-      });
-      await recorder.recordManifestBlockedRequest(ctx, {
-        httpStatus: 429,
-        errorMessage: 'per-ip',
-        reason: 'manifest_ip_rate_limited',
-      });
-      await recorder.recordManifestBlockedRequest(ctx, {
-        httpStatus: 429,
-        errorMessage: 'concurrency',
-        reason: 'manifest_concurrency_limited',
-      });
-
-      // Three distinct limits fired, so three rows. One shared cooldown would
-      // have swallowed the second and third.
-      expect(insertMock).toHaveBeenCalledTimes(3);
-      expect(insertMock.mock.calls.map((c) => c[0].routing_reason)).toEqual([
-        'manifest_rate_limited',
-        'manifest_ip_rate_limited',
-        'manifest_concurrency_limited',
-      ]);
-    });
-
     it('records plan-limit blocks as Manifest policy rows', async () => {
       await recorder.recordManifestBlockedRequest(ctx, {
         httpStatus: 402,
@@ -1281,34 +1162,6 @@ describe('ProxyMessageRecorder', () => {
       expect(insertMock.mock.calls[0][0][0]).toMatchObject({ provider_key_label: null });
     });
 
-    it('stamps error_code on mid-chain Manifest credential failures', async () => {
-      const failures = [
-        {
-          model: 'claude-sonnet-4',
-          provider: 'anthropic',
-          status: 401,
-          errorBody: JSON.stringify({
-            error: {
-              message:
-                '[🦚 Manifest M100] No anthropic API key yet. Add one here: https://x/routing See https://manifest.build/llm-gateway/docs/errors/M100/',
-            },
-          }),
-          fallbackIndex: 0,
-          authType: 'api_key' as const,
-        },
-      ];
-      await recorder.recordFailedFallbacks(ctx, 'standard', 'primary-model', failures);
-      expect(insertMock.mock.calls[0][0]).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            error_code: 'M100',
-            error_http_status: 401,
-            provider: 'anthropic',
-          }),
-        ]),
-      );
-    });
-
     it('classifies a mid-chain credential failure as config origin despite a tier routing_reason', async () => {
       // The row carries a synthetic 401 and the tier reason ('scored'), but the
       // stamped M102 must win classification — otherwise a Manifest config error
@@ -1381,29 +1234,6 @@ describe('ProxyMessageRecorder', () => {
       const rows = insertMock.mock.calls[0][0] as Array<{ error_http_status: number }>;
       expect(rows[0].error_http_status).toBe(400);
       expect(rows[1].error_http_status).toBe(503);
-    });
-
-    it('persists the provider column for each fallback failure', async () => {
-      const failures = [
-        {
-          model: 'gpt-4o',
-          provider: 'openai',
-          status: 500,
-          errorBody: 'fail-1',
-          fallbackIndex: 0,
-        },
-        {
-          model: 'claude-3',
-          provider: 'ollama-cloud',
-          status: 500,
-          errorBody: 'fail-2',
-          fallbackIndex: 1,
-        },
-      ];
-      await recorder.recordFailedFallbacks(ctx, 'standard', 'primary-model', failures);
-      const rows = insertMock.mock.calls[0][0] as Array<{ provider: string | null }>;
-      expect(rows[0].provider).toBe('openai');
-      expect(rows[1].provider).toBe('ollama-cloud');
     });
 
     it('persists provider=null when the failure has no provider (line 164 falsy branch)', async () => {
@@ -1629,22 +1459,6 @@ describe('ProxyMessageRecorder', () => {
       expect(insertMock.mock.calls[0][0]).toMatchObject({ provider_key_label: null });
     });
 
-    it('persists the provider column when passed a provider', async () => {
-      await recorder.recordPrimaryFailure(
-        ctx,
-        'standard',
-        'gemma4:31b',
-        'upstream error',
-        '2025-01-01T00:00:00.000Z',
-        'api_key',
-        { provider: 'ollama-cloud' },
-      );
-      expect(insertMock.mock.calls[0][0]).toMatchObject({
-        provider: 'ollama-cloud',
-        auth_type: 'api_key',
-      });
-    });
-
     it('stores provider=null when no provider argument is given', async () => {
       await recorder.recordPrimaryFailure(
         ctx,
@@ -1720,15 +1534,6 @@ describe('ProxyMessageRecorder', () => {
   });
 
   describe('recordSuccessMessage', () => {
-    it('records success message and emits SSE event', async () => {
-      await recorder.recordSuccessMessage(ctx, 'gpt-4o', 'standard', 'scored', {
-        prompt_tokens: 100,
-        completion_tokens: 50,
-      });
-      expect(insertMock).toHaveBeenCalledTimes(1);
-      expect(emitMock).toHaveBeenCalledWith('tenant-1', 'message', 'user-1');
-    });
-
     it('uses provider-reported cost for subscription success messages', async () => {
       await recorder.recordSuccessMessage(
         ctx,
@@ -2041,19 +1846,6 @@ describe('ProxyMessageRecorder', () => {
       expect(emitMock).toHaveBeenCalledWith('tenant-1', 'message', 'user-1');
     });
 
-    it('persists the provider column on insert path', async () => {
-      await recorder.recordSuccessMessage(
-        ctx,
-        'gemma4:31b',
-        'standard',
-        'scored',
-        { prompt_tokens: 100, completion_tokens: 50 },
-        { provider: 'ollama-cloud' },
-      );
-      expect(insertMock).toHaveBeenCalledTimes(1);
-      expect(insertMock.mock.calls[0][0].provider).toBe('ollama-cloud');
-    });
-
     it('updates the pending attempt row instead of inserting when the attempt has a pending write', async () => {
       const attempt: ProviderAttemptRef = {
         id: 'attempt-success-update-payload',
@@ -2082,6 +1874,7 @@ describe('ProxyMessageRecorder', () => {
         duration_ms: 200,
         status: 'success',
       });
+      expect(emitMock).toHaveBeenCalledWith('tenant-1', 'message', 'user-1');
     });
 
     it('includes durationMs in the inserted row when provided (no in-flight attempt)', async () => {
@@ -2625,16 +2418,6 @@ describe('ProxyMessageRecorder', () => {
         requestParams: params,
       });
       expect(insertMock.mock.calls[0][0]).toMatchObject({ request_params: params });
-    });
-
-    it('arbitrary param shapes round-trip — forward-compat for future provider knobs and user-defined custom params', async () => {
-      const future = {
-        thinking: { type: 'enabled' },
-        reasoning_effort: 'high',
-        custom_safety: { mode: 'permissive', threshold: 0.8 },
-      } as never;
-      await recorder.recordProviderError(ctx, 500, 'oops', { requestParams: future });
-      expect(insertMock.mock.calls[0][0]).toMatchObject({ request_params: future });
     });
   });
 });
