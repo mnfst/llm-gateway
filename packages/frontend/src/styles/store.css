@@ -80,25 +80,52 @@
   display: none;
 }
 
+/*
+ * ── The page, edge to edge ──
+ * The page takes the padding of the main area back, so every separator runs
+ * from the sidebar to the edge of the window. The padding is on what the
+ * separators enclose: the header, each group of filters, the list.
+ */
+.store-page {
+  --page-top: var(--gap-xl);
+  --page-side: var(--gap-xl);
+  --page-bottom: var(--gap-2xl);
+  margin: calc(-1 * var(--page-top)) calc(-1 * var(--page-side)) calc(-1 * var(--page-bottom));
+}
+/* Wider than its parent's content box, which `container--full` caps. */
+.container--full.store-page {
+  max-width: none;
+}
+.store-page > .page-header {
+  margin-bottom: 0;
+  padding: var(--page-top) var(--page-side) var(--gap-lg);
+}
+/* What stands in for the list when it cannot load. */
+.store-page > :not(.page-header, .store-page__body) {
+  margin: var(--gap-lg) var(--page-side);
+}
+
 /* ── List and filters ── */
 .store-page__body {
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
-  gap: var(--gap-lg);
+  grid-template-columns: 256px minmax(0, 1fr);
   align-items: start;
 }
 .store-page__list {
+  align-self: stretch;
   min-width: 0;
+  /* As tall as the window at least, so its left border reaches the bottom. */
+  min-height: calc(100dvh - var(--header-height));
+  padding: var(--gap-lg) var(--page-side) var(--page-bottom);
+  border-left: 1px solid hsl(var(--border));
 }
 .store-page__empty .btn {
   margin-top: var(--gap-md);
 }
 .store-page__filters {
   position: sticky;
-  top: calc(var(--header-height) + var(--gap-md));
-  max-height: calc(100dvh - var(--header-height) - var(--gap-xl));
-  /* The rows reach into this padding on hover: nothing ever scrolls sideways. */
-  padding: 0 var(--gap-sm);
+  top: var(--header-height);
+  max-height: calc(100dvh - var(--header-height));
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -106,7 +133,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 40px;
+  height: 48px;
+  padding: 0 var(--gap-lg);
 }
 .store-page__filters-head h2 {
   margin: 0;
@@ -118,7 +146,7 @@
 .store-filters__group {
   min-width: 0;
   margin: 0;
-  padding: var(--gap-md) 0;
+  padding: var(--gap-md) var(--gap-lg);
   border: none;
   border-top: 1px solid hsl(var(--border));
 }
@@ -642,6 +670,13 @@
   .store-page__body {
     grid-template-columns: minmax(0, 1fr);
   }
+  .store-page__list {
+    min-height: 0;
+    border-left: none;
+  }
+  .store-page__filters {
+    border-bottom: 1px solid hsl(var(--border));
+  }
   .btn.store-page__filters-toggle {
     display: inline-flex;
     flex-shrink: 0;
@@ -657,7 +692,20 @@
   }
 }
 
+@media (max-width: 1024px) {
+  .store-page {
+    --page-top: var(--gap-lg);
+    --page-side: var(--gap-md);
+    --page-bottom: var(--gap-xl);
+  }
+}
+
 @media (max-width: 768px) {
+  .store-page {
+    --page-top: var(--gap-md);
+    --page-side: var(--gap-md);
+    --page-bottom: var(--gap-md);
+  }
   .provider-choices__list {
     grid-template-columns: minmax(0, 1fr);
   }

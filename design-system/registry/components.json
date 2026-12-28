@@ -894,6 +894,7 @@
       "files": [
         "layout.css",
         "routing.css",
+        "store.css",
         "theme.css"
       ]
     },
@@ -2382,6 +2383,7 @@
         "analytics-overview.css",
         "connection-detail.css",
         "layout.css",
+        "store.css",
         "theme.css"
       ]
     },
@@ -3600,6 +3602,7 @@
     },
     "store-page": {
       "classes": [
+        "store-page",
         "store-page__body",
         "store-page__count",
         "store-page__empty",
@@ -4219,28 +4222,28 @@
       "prop": "width",
       "value": "calc(100% + 2 * var(--gap-sm))",
       "file": "store.css",
-      "line": 207
+      "line": 235
     },
     {
       "selector": ".connection-band__rename",
       "prop": "flex-wrap",
       "value": "nowrap",
       "file": "store.css",
-      "line": 271
+      "line": 299
     },
     {
       "selector": ".connection-band__head",
       "prop": "flex-wrap",
       "value": "nowrap",
       "file": "store.css",
-      "line": 274
+      "line": 302
     },
     {
       "selector": ".provider-choices__row",
       "prop": "min-height",
       "value": "40px",
       "file": "store.css",
-      "line": 314
+      "line": 342
     },
     {
       "selector": ".hljs-attr",
@@ -4417,32 +4420,32 @@
       "prop": "width",
       "value": "100%",
       "file": "store.css",
-      "line": 194,
-      "losesTo": "store.css:207"
+      "line": 222,
+      "losesTo": "store.css:235"
     },
     {
       "selector": ".provider-choices__row",
       "prop": "min-height",
       "value": "32px",
       "file": "store.css",
-      "line": 195,
-      "losesTo": "store.css:314"
+      "line": 223,
+      "losesTo": "store.css:342"
     },
     {
       "selector": ".connection-band__head",
       "prop": "flex-wrap",
       "value": "wrap",
       "file": "store.css",
-      "line": 258,
-      "losesTo": "store.css:274"
+      "line": 286,
+      "losesTo": "store.css:302"
     },
     {
       "selector": ".connection-band__rename",
       "prop": "flex-wrap",
       "value": "wrap",
       "file": "store.css",
-      "line": 258,
-      "losesTo": "store.css:271"
+      "line": 286,
+      "losesTo": "store.css:299"
     },
     {
       "selector": ".welcome__progress-header span",
@@ -4572,7 +4575,7 @@
     "tokens": 72,
     "darkOverrides": 30,
     "blocks": 313,
-    "classes": 1590,
+    "classes": 1591,
     "canonicalRules": 19,
     "ghostRules": 19
   }
