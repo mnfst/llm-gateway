@@ -214,7 +214,16 @@ describe('Get', () => {
     expect(api.changeModelSelection).toHaveBeenCalledWith([
       { connection_id: 'c1', activate: ['gpt'] },
     ]);
-    await waitFor(() => expect(api.success).toHaveBeenCalledWith('GPT is active', undefined));
+    await waitFor(() =>
+      expect(api.success).toHaveBeenCalledWith('GPT is active', undefined, {
+        label: 'Undo',
+        run: expect.any(Function),
+      }),
+    );
+    api.success.mock.calls[0]![2].run();
+    expect(api.changeModelSelection).toHaveBeenLastCalledWith([
+      { connection_id: 'c1', deactivate: ['gpt'] },
+    ]);
   });
 
   it('can be clicked again after a failure', async () => {

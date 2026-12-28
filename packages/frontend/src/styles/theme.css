@@ -172,7 +172,7 @@ h6 {
   max-width: 200px;
   padding: 2px 8px;
   border: 1px solid hsl(var(--border));
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: hsl(var(--muted) / 0.5);
   color: hsl(var(--muted-foreground));
   font-size: var(--font-size-xs);
@@ -216,7 +216,7 @@ h6 {
   position: absolute;
   top: 100%;
   right: 0;
-  z-index: 10;
+  z-index: var(--z-raised);
   display: flex;
   flex-direction: column;
   gap: 2px;

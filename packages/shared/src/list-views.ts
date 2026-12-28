@@ -9,7 +9,7 @@
  * change a view through these functions.
  */
 
-export const LIST_VIEW_IDS = ['keys', 'requests'] as const;
+export const LIST_VIEW_IDS = ['keys', 'requests', 'models'] as const;
 export type ListViewId = (typeof LIST_VIEW_IDS)[number];
 
 export function isListViewId(value: unknown): value is ListViewId {
@@ -102,6 +102,22 @@ export const LIST_VIEW_DEFINITIONS: Record<ListViewId, ListViewDefinition> = {
     },
     locked: ['status'],
     tagsAfter: 'agent',
+  },
+  // One line per model and provider on the Models page. Models carry no tags,
+  // so no tag column ever joins this list.
+  models: {
+    base: ['model', 'provider', 'payment', 'price', 'context', 'features', 'action'],
+    labels: {
+      model: 'Model',
+      provider: 'Provider',
+      payment: 'Paid by',
+      price: 'Price / 1M',
+      context: 'Context',
+      features: 'Features',
+      action: 'Active',
+    },
+    locked: ['model', 'action'],
+    tagsAfter: 'action',
   },
 };
 

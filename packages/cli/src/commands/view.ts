@@ -3,7 +3,7 @@ import { CliError } from '../errors';
 import { ParsedArgs, parseArgs, requirePositional } from '../args';
 
 /** The dashboard lists whose columns can be arranged (LIST_VIEW_IDS in manifest-shared). */
-export const VIEW_LISTS = ['keys', 'requests'] as const;
+export const VIEW_LISTS = ['keys', 'requests', 'models'] as const;
 
 function requireList(args: ParsedArgs): string {
   const list = requirePositional(args, 0, 'list');

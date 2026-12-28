@@ -178,6 +178,25 @@ describe('ChooseModelsPanel', () => {
     await waitFor(() => expect(history.get()).toBe('/models'));
   });
 
+  it('opens with the model unticked when it was asked to turn it off', async () => {
+    show('/models?panel=models:c1~off:a');
+    await waitFor(() => expect(box(/^A/).checked).toBe(false));
+    expect(screen.getByRole('heading').textContent).toContain('Models of OpenAI');
+    expect(screen.queryByText(/is active/)).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('+0 added · −1 removed');
+    // Ticked again by hand, it stays ticked: the turn-off is done once.
+    fireEvent.click(box(/^A/));
+    expect(box(/^A/).checked).toBe(true);
+    click('Done');
+  });
+
+  it('leaves a model that is already off as it is', async () => {
+    show('/models?panel=models:c1~off:b');
+    await screen.findByRole('button', { name: 'Selected (1)' });
+    expect(box(/^B/).checked).toBe(false);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('says when the account does not have it, and when the list cannot be read', async () => {
     known = [];
     api.getConnectionModels.mockRejectedValueOnce(new Error('down'));

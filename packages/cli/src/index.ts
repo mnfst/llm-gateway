@@ -157,7 +157,7 @@ Tags
   mnfst tags list                                    (every tag name of the workspace, its values, how many keys carry each)
 
 Dashboard list columns
-  mnfst view show <keys|requests>                      (the columns a list shows, in order, and the hidden ones; every tag name is a column)
+  mnfst view show <keys|requests|models>               (the columns a list shows, in order, and the hidden ones; every tag name is a column)
   mnfst view hide <list> <column> | mnfst view unhide <list> <column>
     (<column> is an id from view show, such as tag:team or cost, a tag name, or a heading;
      hiding a tag column leaves the tag on its keys)

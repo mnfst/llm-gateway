@@ -1,7 +1,7 @@
 import { Title } from '@solidjs/meta';
 import { useSearchParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show, type Component } from 'solid-js';
-import { filterModels } from 'manifest-shared';
+import { filterModelOffers, isOfferActive, type ModelOfferRow } from 'manifest-shared';
 import ErrorState from '../components/ErrorState.jsx';
 import ChooseModelsPanel from '../components/store/ChooseModelsPanel.jsx';
 import RemoveConnectionPanel from '../components/store/RemoveConnectionPanel.jsx';
@@ -15,14 +15,16 @@ import MyConnections from '../components/store/MyConnections.jsx';
 import ProviderLogo from '../components/store/ProviderLogo.jsx';
 import StoreFilters from '../components/store/StoreFilters.jsx';
 import { connectionTitle, findConnections } from '../services/connections.js';
+import { createListView } from '../services/list-view.js';
+import { turnOffOffer, turnOnOffer } from '../services/offer-switch.js';
 import { usePanel } from '../services/panel.js';
 import { createStoreData } from '../services/store-data.js';
+import { sortRows } from '../services/store-rows.js';
 import {
   countStoreFilters,
   queryList,
   readStoreFilter,
   readStoreSort,
-  sortModels,
   STORE_FILTER_PARAMS,
   type StoreFilterParam,
   type StoreSort,
@@ -39,35 +41,29 @@ const Models: Component = () => {
   const [filtersOpen, setFiltersOpen] = createSignal(false);
   const store = createStoreData();
   const { models, all, connections, usageByConnection, usageLoading } = store;
-  const active = createMemo(() => all().filter((model) => model.active));
-  /** Of one connection when the list is filtered on it, of all of them otherwise. */
-  const usageByModel = createMemo(() => {
-    const picked = queryList(query['connection']);
-    return new Map(
-      store
-        .usage()
-        .map((model) => [
-          model.id,
-          picked.length > 0
-            ? model.usage.filter((row) => picked.includes(row.connection_id ?? ''))
-            : model.usage,
-        ]),
-    );
-  });
   const panel = usePanel();
+  const listView = createListView({ list: 'models', keys: () => [] });
 
   /** An account that uses no model yet lands on the catalogue, not on an empty list. */
   const tab = (): Tab => {
     if (query['tab'] === 'all' || query['tab'] === 'active') return query['tab'];
-    return active().length > 0 ? 'active' : 'all';
+    return all().some((item) => item.offers.some(isOfferActive)) ? 'active' : 'all';
   };
   const filter = createMemo(() => readStoreFilter(query));
   const sort = () => readStoreSort(query);
-  const matching = createMemo(() => ({
-    all: filterModels(all(), filter()),
-    active: filterModels(active(), filter()),
-  }));
-  const shown = createMemo(() => sortModels(matching()[tab()], sort(), usageByModel()));
+  const matching = createMemo(() => {
+    const lines = filterModelOffers(all(), filter());
+    return { all: lines, active: lines.filter(({ offer }) => isOfferActive(offer)) };
+  });
+  const shown = createMemo(() => sortRows(matching()[tab()], sort()));
+  const get = ({ offer }: ModelOfferRow) =>
+    panel.show('get', `${offer.auth_type}:${offer.provider}:${offer.model}`);
+  const flip = async ({ item, offer }: ModelOfferRow, on: boolean) => {
+    const done = on
+      ? (await turnOnOffer(item, offer, panel), true)
+      : await turnOffOffer(item, offer, panel);
+    if (done) store.reload();
+  };
 
   const change = (params: Record<string, string | string[] | undefined>) =>
     setQuery(params, { replace: true, scroll: false });
@@ -266,13 +262,14 @@ const Models: Component = () => {
             <Show when={models.latest} fallback={<ModelTableSkeleton rows={ROWS_WHILE_LOADING} />}>
               <Show when={shown().length > 0} fallback={<Empty />}>
                 <ModelTable
-                  items={shown()}
-                  usage={usageByModel()}
-                  usageLoading={usageLoading()}
+                  rows={shown()}
+                  listView={listView}
                   sort={sort()}
                   onSort={changeSort}
                   opened={panel.view()?.kind === 'model' ? panel.view()!.id : undefined}
                   onOpen={(id) => panel.show('model', id)}
+                  onGet={get}
+                  onSwitch={flip}
                   resetKey={JSON.stringify([tab(), sort(), filter()])}
                 />
               </Show>

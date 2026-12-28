@@ -1,4 +1,11 @@
-import { createMemo, createResource, createSignal, Show, type Component } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  Show,
+  type Component,
+} from 'solid-js';
 import { withModelsOff } from 'manifest-shared';
 import {
   getConnectionModels,
@@ -10,6 +17,7 @@ import { connectionTitle } from '../../services/connections.js';
 import { announceModels } from '../../services/key-limits.js';
 import { choiceRows, createModelChoice } from '../../services/model-choice.js';
 import { createModelImpact, issuesLabel } from '../../services/model-impact.js';
+import { TURN_OFF } from '../../services/offer-switch.js';
 import type { Panel } from '../../services/panel.js';
 import type { StoreData } from '../../services/store-data.js';
 import { createUnsavedGuard } from '../../services/unsaved-guard.js';
@@ -28,9 +36,13 @@ const ChooseModelsPanel: Component<{ store: StoreData; panel: Panel }> = (props)
     const current = props.panel.view();
     if (current?.kind !== 'models') return null;
     const cut = current.id.indexOf(':');
-    return cut < 0
-      ? { connectionId: current.id, model: undefined }
-      : { connectionId: current.id.slice(0, cut), model: current.id.slice(cut + 1) };
+    const head = cut < 0 ? current.id : current.id.slice(0, cut);
+    const turnOff = head.endsWith(TURN_OFF);
+    return {
+      connectionId: turnOff ? head.slice(0, -TURN_OFF.length) : head,
+      model: cut < 0 ? undefined : current.id.slice(cut + 1),
+      turnOff,
+    };
   };
   const [saved, { refetch }] = createResource(() => view()?.connectionId, getConnectionModels);
   const loaded = () => (saved.error || !view() ? undefined : saved());
@@ -51,8 +63,19 @@ const ChooseModelsPanel: Component<{ store: StoreData; panel: Panel }> = (props)
     const model = view()?.model;
     if (!model || !loaded()) return undefined;
     const row = rows().find(({ id }) => id === model);
-    return !row || choice()!.isOn(model) ? { model, row } : undefined;
+    return !view()?.turnOff && (!row || choice()!.isOn(model)) ? { model, row } : undefined;
   };
+  // Asked to turn one model off: the draft starts with it unticked, once.
+  let unticked: string | undefined;
+  createEffect(() => {
+    const [current, wanted] = [choice(), view()];
+    if (!current || !wanted?.turnOff || !wanted.model) return;
+    const key = `${wanted.connectionId}:${wanted.model}`;
+    const row = rows().find(({ id }) => id === wanted.model);
+    if (unticked === key || !row) return;
+    unticked = key;
+    if (current.isOn(row.id)) current.toggle(row);
+  });
   const dirty = () => choice()?.dirty() ?? false;
 
   // Every use of the account, to see what the draft takes away from a route.

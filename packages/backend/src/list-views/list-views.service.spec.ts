@@ -58,6 +58,23 @@ describe('ListViewsService', () => {
     expect(ids((await service.get('t1', 'keys')).columns)).not.toContain('tag:old');
   });
 
+  it('gives the Models page its built-in columns only, with no tag to read', async () => {
+    const { service, manager } = setup();
+    const view = await service.get('t1', 'models');
+    expect(ids(view.columns)).toEqual([
+      'model',
+      'provider',
+      'payment',
+      'price',
+      'context',
+      'features',
+      'action',
+    ]);
+    expect(manager.query).not.toHaveBeenCalledWith(expect.stringContaining('"tenant_tags"'), [
+      't1',
+    ]);
+  });
+
   it('reads the saved arrangement with its headings', async () => {
     const saved = { columns: [{ id: 'tag:team', label: 'Team' }, { id: 'key' }], hidden: ['cost'] };
     const { service } = setup(saved);

@@ -1,5 +1,7 @@
 import {
+  filterModelOffers,
   filterModels,
+  isOfferActive,
   getModelPath,
   toPublicModel,
   lowestInputPrice,
@@ -147,6 +149,32 @@ describe('model filters', () => {
     expect(ids({ authTypes: ['subscription'] })).toEqual([gpt.id]);
     expect(ids({ connections: ['c1'] })).toEqual([opus45.id, opus55.id]);
     expect(ids({ maxInputPrice: 100 })).toEqual([gpt.id]);
+  });
+
+  it('gives one line per offer, each holding the filter on its own', () => {
+    const lines = (filter: Parameters<typeof filterModelOffers>[1]) =>
+      filterModelOffers(all, filter).map(
+        ({ item, offer }) => `${item.id} ${offer.provider} ${offer.auth_type}`,
+      );
+    expect(lines({})).toEqual([
+      'openai/gpt-5-5 openai api_key',
+      'openai/gpt-5-5 openrouter api_key',
+      'openai/gpt-5-5 openai subscription',
+      'anthropic/claude-opus-4-5 anthropic api_key',
+      'anthropic/claude-opus-5-5 anthropic api_key',
+    ]);
+    expect(lines({ providers: ['openrouter'] })).toEqual(['openai/gpt-5-5 openrouter api_key']);
+    expect(lines({ authTypes: ['subscription'] })).toEqual(['openai/gpt-5-5 openai subscription']);
+    // Active is said of the offer: the model is on with this provider.
+    expect(lines({ active: true })).toEqual([
+      'anthropic/claude-opus-4-5 anthropic api_key',
+      'anthropic/claude-opus-5-5 anthropic api_key',
+    ]);
+    expect(lines({ active: false })).toHaveLength(3);
+    // A word that names a provider keeps that provider's lines only.
+    expect(lines({ search: 'gpt openrouter' })).toEqual(['openai/gpt-5-5 openrouter api_key']);
+    expect(lines({ search: 'opus 5.5' })[0]).toBe('anthropic/claude-opus-5-5 anthropic api_key');
+    expect(isOfferActive(opus45.offers[0]!)).toBe(true);
   });
 
   it('reads the lowest known price', () => {

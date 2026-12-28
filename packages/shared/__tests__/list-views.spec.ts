@@ -35,7 +35,8 @@ const error = (saved: SavedListView | null, action: ListViewAction) =>
 describe('list view ids and columns', () => {
   it('knows the lists and the tag columns', () => {
     expect(isListViewId('keys')).toBe(true);
-    expect(isListViewId('models')).toBe(false);
+    expect(isListViewId('models')).toBe(true);
+    expect(isListViewId('providers')).toBe(false);
     expect(tagColumnId('team')).toBe('tag:team');
     expect(tagNameOfColumn('tag:team')).toBe('team');
     expect(tagNameOfColumn('cost')).toBeNull();

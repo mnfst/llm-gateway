@@ -1,6 +1,5 @@
 import {
   AUTH_TYPES,
-  lowestInputPrice,
   MODEL_FEATURES,
   MODEL_OUTPUTS,
   type AuthType,
@@ -38,7 +37,7 @@ export const OUTPUT_LABELS: Record<(typeof MODEL_OUTPUTS)[number], string> = {
 export const PRICE_STEPS = [0, 0.5, 1, 5] as const;
 export const CONTEXT_STEPS = [128_000, 200_000, 1_000_000] as const;
 
-export const STORE_SORTS = ['name', 'price', 'context', 'usage'] as const;
+export const STORE_SORTS = ['name', 'price', 'context'] as const;
 export type StoreSort = (typeof STORE_SORTS)[number];
 
 export type QueryValue = string | string[] | undefined;
@@ -173,30 +172,6 @@ export function usageSummary(
     parts.push(`${formatNumber(included.reduce((total, row) => total + row.tokens, 0))} tokens`);
   }
   return parts.join(' · ');
-}
-
-export type UsageByModel = ReadonlyMap<string, readonly ModelConnectionUsage[]>;
-
-function rankOf(item: ModelItem, sort: StoreSort, usage: UsageByModel): number {
-  if (sort === 'price') return lowestInputPrice(item) ?? Number.MAX_VALUE;
-  if (sort === 'context') return -(item.context_window ?? 0);
-  return -(usage.get(item.id) ?? []).reduce((total, row) => total + row.attempts, 0);
-}
-
-/**
- * Cheapest, largest or most used first; an unknown value goes last. By name,
- * the order received stays: the server sorts by name, and a search ranks it.
- */
-export function sortModels(
-  items: readonly ModelItem[],
-  sort: StoreSort,
-  usage: UsageByModel,
-): ModelItem[] {
-  if (sort === 'name') return [...items];
-  return items
-    .map((item) => ({ item, rank: rankOf(item, sort, usage) }))
-    .sort((a, b) => a.rank - b.rank)
-    .map(({ item }) => item);
 }
 
 export interface FilterOption {

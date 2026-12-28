@@ -1,14 +1,14 @@
 import { createSignal, For, Show, type Component } from 'solid-js';
 import { keyUsesModel, type ModelItem, type StoreOffer } from 'manifest-shared';
-import { changeModelSelection, getModelKeys } from '../../services/api/store.js';
+import { getModelKeys } from '../../services/api/store.js';
 import { connectionTitle } from '../../services/connections.js';
-import { announceModels } from '../../services/key-limits.js';
 import {
   describeModel,
   offerState,
   sortOffers,
   type OfferState,
 } from '../../services/model-product.js';
+import { turnOnOffer } from '../../services/offer-switch.js';
 import { createSafeResource } from '../../services/safe-resource.js';
 import {
   FEATURE_LABELS,
@@ -60,15 +60,7 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
     const turnOn = async (offer: StoreOffer) => {
       setBusy(true);
       try {
-        await changeModelSelection(
-          offer.connections.map(({ id }) => ({ connection_id: id, activate: [offer.model] })),
-        );
-        void announceModels({
-          message: `${item().name} is active`,
-          itemId: item().id,
-          share: { connectionId: offer.connections[0]!.id, models: [offer.model] },
-          panel,
-        });
+        await turnOnOffer(item(), offer, panel);
         store.reload();
         void refetchKeys();
       } catch {

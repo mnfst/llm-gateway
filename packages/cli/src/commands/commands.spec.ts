@@ -3868,7 +3868,7 @@ describe('view', () => {
 
   it('refuses an unknown list, a missing list and a missing column before any call', async () => {
     const { io, calls } = authedIo([]);
-    expect(await run(io, ['view', 'show', 'models'])).toBe(1);
+    expect(await run(io, ['view', 'show', 'providers'])).toBe(1);
     expect(io.lastJson()).toMatchObject({ error: 'invalid_list' });
     expect(await run(io, ['view', 'reset'])).toBe(1);
     expect(io.lastJson()).toMatchObject({ error: 'missing_argument' });

@@ -14,6 +14,17 @@ vi.mock('../../src/services/api/store.js', () => ({
   getModelKeys: async () => [],
 }));
 vi.mock('../../src/services/api/providers.js', () => ({ getProviders: () => getProviders() }));
+const changeListView = vi.fn();
+vi.mock('../../src/services/api/list-views.js', () => ({
+  getListView: async () => null,
+  changeListView: (...args: unknown[]) => changeListView(...args),
+}));
+const turnOnOffer = vi.fn();
+const turnOffOffer = vi.fn();
+vi.mock('../../src/services/offer-switch.js', () => ({
+  turnOnOffer: (...args: unknown[]) => turnOnOffer(...args),
+  turnOffOffer: (...args: unknown[]) => turnOffOffer(...args),
+}));
 vi.mock('../../src/components/store/ConnectPanel.jsx', () => ({
   default: (props: any) => (
     <button
@@ -85,11 +96,9 @@ const servedByFive = model('Everywhere', {
     input_price: 0.2,
   })),
 });
-const MODELS = [
-  model('Used', { active: true, maker: 'openai', maker_name: 'OpenAI', features: [] }),
-  model('Unused'),
-  servedByFive,
-];
+const used = model('Used', { active: true, maker: 'openai', maker_name: 'OpenAI', features: [] });
+used.offers[0]!.connections = [{ id: 'c1', label: 'Default', active: true }];
+const MODELS = [used, model('Unused'), servedByFive];
 
 function open(address = '/models') {
   const history = createMemoryHistory();
@@ -108,28 +117,52 @@ const rows = () =>
     .getAllByRole('row')
     .slice(1)
     .map((row) => row.querySelector('.model-table__name')!.textContent);
+/** Each model once, in the order of its first line. */
+const names = () => [...new Set(rows())];
 const tab = (name: RegExp) => screen.getByRole('tab', { name });
+const sortBy = async (column: string) => {
+  fireEvent.click(await screen.findByRole('button', { name: `${column} column options` }));
+  fireEvent.click(screen.getByText('Sort by this column'));
+};
 
 beforeEach(() => {
   getStoreModels.mockReset().mockResolvedValue(MODELS);
   getStoreUsage.mockReset().mockResolvedValue({ models: [], connections: [] });
+  changeListView.mockReset().mockResolvedValue({ list: 'models', saved: null });
+  turnOnOffer.mockReset().mockResolvedValue(undefined);
+  turnOffOffer.mockReset().mockResolvedValue(true);
   getProviders.mockReset().mockResolvedValue({ providers: [], model_counts: {} });
   checkIsSelfHosted.mockReset().mockResolvedValue(true);
 });
 
 describe('Models page', () => {
-  it('opens on the models in use, with the size of each tab', async () => {
-    getStoreUsage.mockResolvedValue({
-      models: [
-        { id: 'acme/Used', usage: [{ tokens: 1, attempts: 1, auth_type: 'api_key', cost_usd: 3 }] },
-      ],
-      connections: [],
-    });
+  it('opens on the lines in use, one per model and provider, with the size of each tab', async () => {
     open();
     await waitFor(() => expect(rows()).toEqual(['Used']));
     expect(tab(/Active 1/).getAttribute('aria-selected')).toBe('true');
-    expect(tab(/All 3/)).toBeTruthy();
-    expect(await screen.findByText('$3.00')).toBeTruthy();
+    // Everywhere is served by five providers: five lines.
+    expect(tab(/All 7/)).toBeTruthy();
+  });
+
+  it('gives each provider of a model its own line, with how it is paid and its price', async () => {
+    open('/models?tab=all&q=everywhere');
+    await waitFor(() => expect(rows()).toHaveLength(5));
+    const line = screen.getAllByRole('row')[1]!;
+    expect(line.textContent).toContain('openai');
+    expect(line.textContent).toContain('Pay per use');
+    expect(line.textContent).toContain('$0.20 / $2');
+    expect(line.textContent).toContain('200k');
+  });
+
+  it('says Included for a plan and Local for a local model', async () => {
+    getStoreModels.mockResolvedValue([
+      model('Plan', { offers: [{ ...model('x').offers[0]!, auth_type: 'subscription' }] }),
+      model('Box', { offers: [{ ...model('x').offers[0]!, auth_type: 'local' }] }),
+    ]);
+    open('/models?tab=all');
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(screen.getByText('Included')).toBeTruthy();
+    expect(screen.getAllByText('Local').length).toBeGreaterThan(0);
   });
 
   it('opens on All for an account that uses no model', async () => {
@@ -145,14 +178,14 @@ describe('Models page', () => {
 
   it('adds up filters, keeps them in the address, and clears them', async () => {
     const history = open('/models?tab=all');
-    await waitFor(() => expect(rows()).toHaveLength(3));
+    await waitFor(() => expect(rows()).toHaveLength(7));
     fireEvent.click(screen.getByLabelText('Tools'));
-    await waitFor(() => expect(rows()).toEqual(['Unused', 'Everywhere']));
+    await waitFor(() => expect(names()).toEqual(['Unused', 'Everywhere']));
     fireEvent.click(screen.getByLabelText('Up to $0.50 / 1M'));
-    await waitFor(() => expect(rows()).toEqual(['Everywhere']));
+    await waitFor(() => expect(names()).toEqual(['Everywhere']));
     // One price at a time.
     fireEvent.click(screen.getByLabelText('Up to $1 / 1M'));
-    await waitFor(() => expect(rows()).toEqual(['Unused', 'Everywhere']));
+    await waitFor(() => expect(names()).toEqual(['Unused', 'Everywhere']));
     expect(history.get()).toBe('/models?tab=all&feature=tools&price=1');
     expect(screen.getByText('Filters (2)')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Up to $1 / 1M'));
@@ -169,7 +202,7 @@ describe('Models page', () => {
     fireEvent.input(search, { target: { value: 'router' } });
     expect(within(group).queryByLabelText('groq')).toBeNull();
     fireEvent.click(within(group).getByLabelText('OpenRouter'));
-    await waitFor(() => expect(rows()).toEqual(['Used', 'Unused']));
+    await waitFor(() => expect(names()).toEqual(['Used', 'Unused']));
     fireEvent.input(search, { target: { value: 'nobody' } });
     expect(within(group).getByText('Nothing with this name')).toBeTruthy();
   });
@@ -186,19 +219,70 @@ describe('Models page', () => {
     await waitFor(() => expect(history.get()).toBe('/models?tab=all'));
   });
 
-  it('sorts from the headings', async () => {
+  it('sorts from the menu of a heading', async () => {
     const history = open('/models?tab=all');
-    await waitFor(() => expect(rows()).toHaveLength(3));
-    fireEvent.click(screen.getByRole('button', { name: 'Price / 1M' }));
+    await waitFor(() => expect(rows()).toHaveLength(7));
+    await sortBy('Price / 1M');
     await waitFor(() => expect(rows()[0]).toBe('Everywhere'));
     expect(history.get()).toContain('sort=price');
-    fireEvent.click(screen.getByRole('button', { name: 'Model' }));
+    await sortBy('Context');
+    await waitFor(() => expect(history.get()).toContain('sort=context'));
+    await sortBy('Model');
     await waitFor(() => expect(history.get()).toBe('/models?tab=all'));
   });
 
-  it('shows four providers and counts the rest', async () => {
-    open('/models?tab=all&q=everywhere');
-    expect(await screen.findByText('+1')).toBeTruthy();
+  it('arranges its columns from the headings, as the account saves them', async () => {
+    open('/models?tab=all');
+    fireEvent.click(await screen.findByRole('button', { name: 'Features column options' }));
+    fireEvent.click(screen.getByText('Hide'));
+    await waitFor(() =>
+      expect(changeListView).toHaveBeenCalledWith('models', { action: 'hide', column: 'features' }),
+    );
+    expect(screen.queryByRole('button', { name: 'Features column options' })).toBeNull();
+  });
+
+  it('gets a model from a provider not connected yet', async () => {
+    const history = open('/models?tab=all&q=unused');
+    fireEvent.click(await screen.findByRole('button', { name: 'Get Unused with OpenRouter' }));
+    await waitFor(() => expect(history.get()).toContain('panel=get:api_key:openrouter:Unused'));
+    // The click is the button's, not the line's.
+    expect(history.get()).not.toContain('panel=model');
+  });
+
+  it('turns a model on and off with its provider, and reads the list again', async () => {
+    const ready = model('Ready');
+    ready.offers[0]!.connections = [{ id: 'c1', label: 'Default', active: false }];
+    getStoreModels.mockResolvedValue([used, ready]);
+    open('/models?tab=all');
+    const on = await screen.findByRole('switch', { name: 'Use Ready with OpenRouter' });
+    expect(on.getAttribute('aria-checked')).toBe('false');
+    const reads = getStoreModels.mock.calls.length;
+    fireEvent.click(on);
+    await waitFor(() =>
+      expect(turnOnOffer).toHaveBeenCalledWith(ready, ready.offers[0], expect.anything()),
+    );
+    await waitFor(() => expect(getStoreModels.mock.calls.length).toBeGreaterThan(reads));
+    const off = screen.getByRole('switch', { name: 'Use Used with OpenRouter' });
+    expect(off.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(off);
+    await waitFor(() =>
+      expect(turnOffOffer).toHaveBeenCalledWith(used, used.offers[0], expect.anything()),
+    );
+    // Not turned off here (the choice of models opened): nothing to read again.
+    turnOffOffer.mockResolvedValueOnce(false);
+    await waitFor(() =>
+      expect(
+        screen.getByRole('switch', { name: 'Use Used with OpenRouter' }).hasAttribute('disabled'),
+      ).toBe(false),
+    );
+    const before = getStoreModels.mock.calls.length;
+    fireEvent.click(screen.getByRole('switch', { name: 'Use Used with OpenRouter' }));
+    await waitFor(() => expect(turnOffOffer).toHaveBeenCalledTimes(2));
+    expect(getStoreModels.mock.calls.length).toBe(before);
+    // A refused change leaves the switch as it was.
+    turnOnOffer.mockRejectedValueOnce(new Error('refused'));
+    fireEvent.click(screen.getByRole('switch', { name: 'Use Ready with OpenRouter' }));
+    await waitFor(() => expect(turnOnOffer).toHaveBeenCalledTimes(2));
   });
 
   it('opens the filters on a small screen, without local servers in cloud', async () => {
@@ -300,16 +384,14 @@ describe('Models page: connections', () => {
     });
   });
 
-  it('filters the list and its usage on a connection, then shows everything again', async () => {
+  it('filters the list on a connection, then shows everything again', async () => {
     const history = open();
     await waitFor(() => expect(rows()).toEqual(['By key', 'By plan']));
-    expect(await screen.findByText('$7.00')).toBeTruthy();
     const paid = await screen.findByRole('group', { name: 'Pay per use' });
     fireEvent.click(within(paid).getByRole('button', { name: /OpenAI · Default/ }));
     await waitFor(() => expect(rows()).toEqual(['By key']));
     expect(history.get()).toBe('/models?connection=key');
     expect((await band()).textContent).toContain('key 7');
-    expect(screen.queryByText('$7.00')).toBeNull();
     fireEvent.click(screen.getByText('show all'));
     await waitFor(() => expect(rows()).toHaveLength(2));
     fireEvent.click(within(paid).getByRole('button', { name: /OpenAI · Default/ }));

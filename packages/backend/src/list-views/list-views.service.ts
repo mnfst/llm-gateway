@@ -199,6 +199,8 @@ export class ListViewsService {
     tenantId: string,
     list: ListViewId,
   ): Promise<ListViewContext> {
+    // Models carry no tags and no platform: their list has its built-in columns only.
+    if (list === 'models') return { tagNames: [], hasPlatform: false };
     const [row]: ContextRow[] = await manager.query(
       `SELECT
          ARRAY(

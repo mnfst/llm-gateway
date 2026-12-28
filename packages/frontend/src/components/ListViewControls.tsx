@@ -7,7 +7,7 @@ import {
   type Component,
   type JSX,
 } from 'solid-js';
-import { Portal } from 'solid-js/web';
+import { Dynamic, Portal } from 'solid-js/web';
 import { PLATFORM_FILTER_KEY, type TagFilters } from 'manifest-shared';
 import MultiSelect from './MultiSelect.jsx';
 import InfoTooltip from './InfoTooltip.jsx';
@@ -89,6 +89,10 @@ interface ColumnHeaderProps {
   tooltip?: string;
   /** Extra class for the `<th>` (column sizing of the host table). */
   class?: string;
+  /** `span` for a table drawn as a grid of rows (role="columnheader"). */
+  cell?: 'th' | 'span';
+  /** The list sorts on this column: the menu offers it, and the heading says when it is on. */
+  sort?: { on: boolean; run: () => void };
 }
 
 /**
@@ -110,12 +114,21 @@ export const ColumnHeader: Component<ColumnHeaderProps> = (props) => {
   };
 
   return (
-    <th class={props.class} data-col={id()}>
+    <Dynamic
+      component={props.cell ?? 'th'}
+      class={props.class}
+      role={props.cell === 'span' ? 'columnheader' : undefined}
+      aria-sort={props.sort?.on ? 'ascending' : undefined}
+      data-col={id()}
+    >
       <Show when={props.listView.editable()} fallback={label()}>
         <button
           type="button"
           class="list-view-th__trigger"
-          classList={{ 'list-view-th__trigger--open': menu.open() }}
+          classList={{
+            'list-view-th__trigger--open': menu.open(),
+            'list-view-th__trigger--sorted': props.sort?.on,
+          }}
           ref={menu.setTrigger}
           aria-expanded={menu.open()}
           aria-label={`${label()} column options`}
@@ -129,6 +142,18 @@ export const ColumnHeader: Component<ColumnHeaderProps> = (props) => {
       <Show when={menu.open()}>
         <Portal>
           <div class="action-menu__dropdown list-view-menu" style={menu.style()} ref={menu.setMenu}>
+            <Show when={props.sort}>
+              {(sort) => (
+                <button
+                  type="button"
+                  class="action-menu__item"
+                  disabled={sort().on}
+                  onClick={() => act(sort().run)}
+                >
+                  Sort by this column
+                </button>
+              )}
+            </Show>
             <button
               type="button"
               class="action-menu__item"
@@ -157,7 +182,7 @@ export const ColumnHeader: Component<ColumnHeaderProps> = (props) => {
           </div>
         </Portal>
       </Show>
-    </th>
+    </Dynamic>
   );
 };
 
@@ -166,7 +191,11 @@ export const ColumnHeader: Component<ColumnHeaderProps> = (props) => {
  * and brings the picked one back, as the last column. Empty until the list is
  * editable.
  */
-export const AddColumnHeader: Component<{ listView: ListView; class?: string }> = (props) => {
+export const AddColumnHeader: Component<{
+  listView: ListView;
+  class?: string;
+  cell?: 'th' | 'span';
+}> = (props) => {
   const menu = createMenu();
   const [query, setQuery] = createSignal('');
   const hidden = () => props.listView.hidden();
@@ -180,7 +209,12 @@ export const AddColumnHeader: Component<{ listView: ListView; class?: string }> 
   };
 
   return (
-    <th class={props.class} classList={{ 'list-view-add': true }}>
+    <Dynamic
+      component={props.cell ?? 'th'}
+      class={props.class}
+      classList={{ 'list-view-add': true }}
+      role={props.cell === 'span' ? 'columnheader' : undefined}
+    >
       <Show when={props.listView.editable()}>
         <button
           type="button"
@@ -245,7 +279,7 @@ export const AddColumnHeader: Component<{ listView: ListView; class?: string }> 
           </div>
         </Portal>
       </Show>
-    </th>
+    </Dynamic>
   );
 };
 

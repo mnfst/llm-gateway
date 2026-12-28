@@ -97,7 +97,7 @@ Prices are dollars per million tokens. Filters add up; a name given twice matche
 
 ### Columns of the dashboard lists
 
-The Keys list and the Requests log show one column per tag name, and one for the key's platform, unless the workspace hid it. `mnfst view` reads and changes those columns, for the whole workspace:
+The Keys list and the Requests log show one column per tag name, and one for the key's platform, unless the workspace hid it. The Models page (`models`) has its own columns and no tag column. `mnfst view` reads and changes those columns, for the whole workspace:
 
 ```bash
 mnfst view show keys                          # the columns shown, in order, and the hidden ones
@@ -106,6 +106,7 @@ mnfst view unhide keys workflow
 mnfst view rename keys team Squad             # the heading only; no heading restores the default one
 mnfst view move requests team --after status  # or --before <column>, --first, --last
 mnfst view reset keys                         # back to every tag name shown
+mnfst view hide models features               # the Models page: model, provider, payment, price, context, features, action
 ```
 
 Hiding or renaming a column never changes a tag: the tag stays on its keys under its name. A tag name that appears later gets its column by itself, also in a list that was already arranged.

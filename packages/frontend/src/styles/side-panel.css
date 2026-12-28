@@ -84,7 +84,7 @@
 }
 /* Over the panel it is asked from (the panel sits at z-index 200). */
 .modal-overlay:has(> .unsaved-modal) {
-  z-index: 210;
+  z-index: var(--z-modal);
 }
 .unsaved-modal__footer {
   align-items: center;

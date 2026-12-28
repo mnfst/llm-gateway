@@ -89,6 +89,48 @@ export function filterModels(items: readonly ModelItem[], filter: ModelFilter): 
   return [...matches.filter(inName), ...matches.filter((item) => !inName(item))];
 }
 
+/** True when one connection of the account has the model on. */
+export function isOfferActive(offer: StoreOffer): boolean {
+  return offer.connections.some((connection) => connection.active);
+}
+
+/** One line of the list: a model as one provider serves it, one way to pay. */
+export interface ModelOfferRow {
+  item: ModelItem;
+  offer: StoreOffer;
+}
+
+/**
+ * Every offer that matches, one line each. Each line holds the filter on its
+ * own: "OpenRouter" keeps the OpenRouter lines of a model and not its other
+ * ones, "active" keeps the offers turned on, and a search word may name the
+ * model, its maker or that line's provider.
+ */
+export function filterModelOffers(
+  items: readonly ModelItem[],
+  filter: ModelFilter,
+): ModelOfferRow[] {
+  const { active, search, ...rest } = filter;
+  return filterModels(items, { ...rest, search }).flatMap((item) =>
+    item.offers
+      .filter(
+        (offer) =>
+          offerMatches(offer, rest) &&
+          (active === undefined || isOfferActive(offer) === active) &&
+          (search === undefined || offerSearchMatches(item, offer, search)),
+      )
+      .map((offer) => ({ item, offer })),
+  );
+}
+
+function offerSearchMatches(item: ModelItem, offer: StoreOffer, search: string): boolean {
+  const words = normalize(search).split(' ').filter(Boolean);
+  const text = ` ${normalize(
+    [item.name, item.id, item.maker_name, offer.model, offer.provider_name].join(' '),
+  )}`;
+  return words.every((word) => text.includes(` ${word}`));
+}
+
 /** The lowest known price among the offers, or null when the model is only sold in plans. */
 export function lowestInputPrice(item: ModelItem): number | null {
   const prices = item.offers.map((offer) => offer.input_price).filter((price) => price !== null);

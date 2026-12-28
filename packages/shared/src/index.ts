@@ -120,8 +120,14 @@ export type {
   ReplacingKey,
   RuleRoutes,
 } from './model-replace';
-export { filterModels, lowestInputPrice, matchesModelFilter } from './store-filters';
-export type { ModelFilter } from './store-filters';
+export {
+  filterModelOffers,
+  filterModels,
+  isOfferActive,
+  lowestInputPrice,
+  matchesModelFilter,
+} from './store-filters';
+export type { ModelFilter, ModelOfferRow } from './store-filters';
 export type {
   ConnectionUsage,
   ModelConnectionUsage,

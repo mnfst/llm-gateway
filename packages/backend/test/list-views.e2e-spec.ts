@@ -117,9 +117,26 @@ describe('list views', () => {
   });
 
   it('refuses a list that does not exist', async () => {
-    await get('models').expect(404);
-    await patch('models', { action: 'hide', column: 'cost' }).expect(404);
-    await reset('models').expect(404);
+    await get('providers').expect(404);
+    await patch('providers', { action: 'hide', column: 'cost' }).expect(404);
+    await reset('providers').expect(404);
+  });
+
+  it('arranges the Models page, whose columns no tag joins', async () => {
+    const { body } = await get('models').expect(200);
+    expect(ids(body.columns)).toEqual([
+      'model',
+      'provider',
+      'payment',
+      'price',
+      'context',
+      'features',
+      'action',
+    ]);
+    const hidden = await patch('models', { action: 'hide', column: 'Features' }).expect(200);
+    expect(ids(hidden.body.hidden)).toEqual(['features']);
+    await patch('models', { action: 'hide', column: 'action' }).expect(400);
+    await reset('models').expect(200);
   });
 
   it.each([

@@ -12,9 +12,9 @@ import {
   providerOptions,
   readStoreFilter,
   readStoreSort,
-  sortModels,
   usageSummary,
 } from '../../src/services/store-view';
+import { sortRows } from '../../src/services/store-rows';
 
 const offer = (over: Partial<StoreOffer> = {}): StoreOffer => ({
   provider: 'openai',
@@ -139,14 +139,19 @@ describe('list', () => {
   const large = item([offer({ input_price: null })], { id: 'large', context_window: 99 });
   const plain = item([offer()], { id: 'plain' });
   const all = [plain, large, cheap];
-  const order = (sort: Parameters<typeof sortModels>[1]) =>
-    sortModels(all, sort, new Map([['plain', [usage({})]]])).map((model) => model.id);
+  const order = (sort: Parameters<typeof sortRows>[1]) =>
+    sortRows(
+      all.map((model) => ({ item: model, offer: model.offers[0]! })),
+      sort,
+    ).map(({ item: model }) => model.id);
 
-  it('sorts, unknown values last', () => {
+  it('sorts lines, unknown values last', () => {
     expect(order('name')).toEqual(['plain', 'large', 'cheap']);
     expect(order('price')).toEqual(['cheap', 'plain', 'large']);
     expect(order('context')).toEqual(['large', 'cheap', 'plain']);
-    expect(order('usage')).toEqual(['plain', 'large', 'cheap']);
+    // The window the provider gives wins over the model's.
+    const wide = { item: cheap, offer: offer({ context_window: 500 }) };
+    expect(sortRows([{ item: large, offer: large.offers[0]! }, wide], 'context')[0]).toBe(wide);
   });
 
   it('names each provider and maker once', () => {
