@@ -39,6 +39,8 @@ interface RoutingModalsProps {
   ) => void;
   fallbackPickerTier: Accessor<string | null>;
   onFallbackPickerClose: () => void;
+  /** Only offer models that can stream, whatever the tier's response mode. */
+  streamOnly?: Accessor<boolean>;
   showProviderModal: Accessor<boolean>;
   onProviderModalClose: () => void;
   customProviderPrefill?: CustomProviderPrefill | null;
@@ -87,7 +89,9 @@ const RoutingModals: Component<RoutingModalsProps> = (props) => {
     responseMode: ResponseMode | undefined,
   ): ModelCapability | undefined => (responseMode === 'stream' ? 'stream' : undefined);
   const requiredCapabilityForTier = (tierId: string): ModelCapability | undefined =>
-    requiredCapabilityForResponseMode(props.getTier(tierId)?.response_mode);
+    props.streamOnly?.()
+      ? 'stream'
+      : requiredCapabilityForResponseMode(props.getTier(tierId)?.response_mode);
   const requiredCapabilityForSpecificity = (category: string): ModelCapability | undefined =>
     requiredCapabilityForResponseMode(
       props.specificityAssignments?.().find((assignment) => assignment.category === category)

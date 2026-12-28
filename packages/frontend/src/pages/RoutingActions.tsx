@@ -18,6 +18,42 @@ interface RoutingActionsInput {
   setInstructionModal: Setter<'enable' | 'disable' | null>;
 }
 
+/**
+ * The fallback routes with one more added at the end, or put in the place of
+ * the one at `replaceIndex`. Null when the same route is already there.
+ *
+ * The full (provider, authType, model[, keyLabel]) tuple goes onto the route:
+ * without it the backend can't tell which connection is meant when two of them
+ * offer the same model id. For the same reason only the full tuple makes a
+ * duplicate, so one model can be a fallback on several connections.
+ */
+export function withFallbackRoute(
+  routes: ModelRoute[],
+  modelName: string,
+  providerId: string,
+  authType: AuthType = 'api_key',
+  providerKeyLabel?: string,
+  replaceIndex?: number,
+): ModelRoute[] | null {
+  const newRoute: ModelRoute = {
+    provider: providerId,
+    authType,
+    model: modelName,
+    ...(providerKeyLabel ? { keyLabel: providerKeyLabel } : {}),
+  };
+  const isDuplicate = routes.some(
+    (r) =>
+      r.provider.toLowerCase() === providerId.toLowerCase() &&
+      r.authType === authType &&
+      r.model === modelName &&
+      (r.keyLabel ?? null) === (newRoute.keyLabel ?? null),
+  );
+  if (isDuplicate) return null;
+  return replaceIndex === undefined
+    ? [...routes, newRoute]
+    : routes.map((r, i) => (i === replaceIndex ? newRoute : r));
+}
+
 export function createRoutingActions(input: RoutingActionsInput) {
   const [changingTier, setChangingTier] = createSignal<string | null>(null);
   const [resettingAll, setResettingAll] = createSignal(false);
@@ -173,41 +209,20 @@ export function createRoutingActions(input: RoutingActionsInput) {
     providerId: string,
     authType?: AuthType,
     providerKeyLabel?: string,
+    replaceIndex?: number,
   ) => {
-    const tier = getTier(tierId);
-    const currentRoutes = tier?.fallback_routes ?? [];
-    // Build the new fallback route. keyLabel comes from the explicit pick
-    // in the key picker — we do NOT inherit the primary's pin so the user
-    // can keep adding the same model under different keys until all are
-    // exhausted (SebConejo's first review point).
-    //
-    // The full (provider, authType, model[, keyLabel]) tuple goes onto the
-    // route alongside the model name. Without the tuple, the backend can't
-    // disambiguate when the same model id is offered by two of the user's
-    // connected providers (e.g. OpenAI subscription + OpenAI API key both
-    // expose gpt-4o), which causes unambiguousRoute() to return null and
-    // silently drop the save.
-    const effectiveAuth = authType ?? 'api_key';
-    const newRoute: ModelRoute = providerKeyLabel
-      ? {
-          provider: providerId,
-          authType: effectiveAuth,
-          model: modelName,
-          keyLabel: providerKeyLabel,
-        }
-      : { provider: providerId, authType: effectiveAuth, model: modelName };
-    // Dedupe against existing fallbacks on the full route tuple. Same model
-    // on a different (provider, authType, keyLabel) is intentionally still
-    // allowed — the primary blocks one slot, fallbacks can fill the rest.
-    const isDuplicate = currentRoutes.some(
-      (r) =>
-        r.provider.toLowerCase() === newRoute.provider.toLowerCase() &&
-        r.authType === newRoute.authType &&
-        r.model === newRoute.model &&
-        (r.keyLabel ?? null) === (newRoute.keyLabel ?? null),
+    // The key label comes from the explicit pick in the key picker. The
+    // primary's pin is not inherited, so the same model can be added under
+    // each key in turn.
+    const updatedRoutes = withFallbackRoute(
+      getTier(tierId)?.fallback_routes ?? [],
+      modelName,
+      providerId,
+      authType,
+      providerKeyLabel,
+      replaceIndex,
     );
-    if (isDuplicate) return;
-    const updatedRoutes = [...currentRoutes, newRoute];
+    if (!updatedRoutes) return;
     const updated = updatedRoutes.map((r) => r.model);
     setFallbackOverrides((prev) => ({ ...prev, [tierId]: updated }));
     setAddingFallback(tierId);
@@ -216,7 +231,7 @@ export function createRoutingActions(input: RoutingActionsInput) {
       input.mutateTiers((prev) =>
         prev?.map((t) => (t.tier === tierId ? { ...t, fallback_routes: persistedRoutes } : t)),
       );
-      toast.success('Fallback added');
+      toast.success(replaceIndex === undefined ? 'Fallback added' : 'Fallback updated');
     } catch {
       // error toast from fetchMutate
       setFallbackOverrides((prev) => {
