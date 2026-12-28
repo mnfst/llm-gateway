@@ -24,14 +24,10 @@
  * Beside a name and a line under it, a logo sits on the middle of the first
  * line, never of the whole block. Each place says how tall its first line is.
  */
-.model-product__head {
-  --first-line: calc(var(--font-size-xl) * 1.6);
-}
 .connection-band__head,
 .model-offers__row {
   --first-line: calc(var(--font-size-sm) * 1.6);
 }
-.model-product__head > .provider-logo,
 .connection-band__head > .provider-logo,
 .model-offers__row > .provider-logo {
   align-self: flex-start;
@@ -542,28 +538,67 @@
   font-size: var(--font-size-sm);
   color: hsl(var(--foreground));
 }
-.model-product__head {
+/* The head of the page, as in a store: a card of the opposite colour with the
+   logo on a tile, the name, what the item is and its button. */
+.model-product__hero {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap-lg);
+  padding: var(--gap-lg);
+  border-radius: var(--radius-lg, var(--radius));
+  background: hsl(var(--foreground));
+  color: hsl(var(--background));
+}
+.model-product__logo {
   display: flex;
   align-items: center;
-  gap: var(--gap-md);
+  justify-content: center;
+  flex-shrink: 0;
+  width: 88px;
+  height: 88px;
+  border-radius: 20px;
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
 }
 .model-product__title {
   display: flex;
   flex: 1;
   flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap-xs);
   min-width: 0;
-  color: hsl(var(--muted-foreground));
 }
 .model-product__title strong {
   font-family: var(--font-display);
   font-size: var(--font-size-xl);
-  color: hsl(var(--foreground));
+  line-height: 1.2;
   overflow-wrap: anywhere;
 }
 .model-product__what,
 .model-product__none,
-.model-product__source {
+.model-product__source,
+.model-product__copy {
   margin: 0;
+}
+.model-product__what {
+  opacity: 0.85;
+}
+.model-product__by {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-xs);
+  opacity: 0.7;
+}
+.btn.model-product__cta {
+  margin-top: var(--gap-sm);
+  border-color: hsl(var(--background));
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-weight: 600;
+}
+.btn.model-product__cta:hover:not(:disabled) {
+  opacity: 0.9;
 }
 .model-product__none,
 .model-product__source {
@@ -573,14 +608,26 @@
   margin-top: var(--gap-sm);
   font-size: var(--font-size-xs);
 }
+/* The facts side by side, a line between two of them. */
 .model-product__facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--gap-md);
+  display: flex;
+  flex-wrap: wrap;
   margin: 0;
-  padding: var(--gap-md);
-  border: 1px solid hsl(var(--border));
-  border-radius: var(--radius);
+  row-gap: var(--gap-md);
+}
+.model-product__facts > div {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 110px;
+  padding: 0 var(--gap-md);
+  border-left: 1px solid hsl(var(--border));
+  text-align: center;
+}
+.model-product__facts > div:first-child {
+  border-left: none;
 }
 .model-product__facts dt {
   font-size: var(--font-size-xs);
@@ -588,7 +635,22 @@
 }
 .model-product__facts dd {
   margin: 0;
-  font-weight: 500;
+  font-size: var(--font-size-base, 15px);
+  font-weight: 600;
+}
+.model-product__copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+.model-product__copy > span {
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+.model-product__copy > code {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
 }
 /* The other ways to get the model are another subject: a line sets them apart. */
 .model-product__others {

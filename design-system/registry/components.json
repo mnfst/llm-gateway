@@ -2146,9 +2146,13 @@
     "model-product": {
       "classes": [
         "model-product",
+        "model-product__by",
+        "model-product__copy",
+        "model-product__cta",
         "model-product__facts",
-        "model-product__head",
         "model-product__heading",
+        "model-product__hero",
+        "model-product__logo",
         "model-product__none",
         "model-product__others",
         "model-product__source",
@@ -4218,21 +4222,21 @@
       "prop": "flex-wrap",
       "value": "nowrap",
       "file": "store.css",
-      "line": 327
+      "line": 323
     },
     {
       "selector": ".connection-band__head",
       "prop": "flex-wrap",
       "value": "nowrap",
       "file": "store.css",
-      "line": 330
+      "line": 326
     },
     {
       "selector": ".provider-choices__row",
       "prop": "min-height",
       "value": "40px",
       "file": "store.css",
-      "line": 379
+      "line": 375
     },
     {
       "selector": ".hljs-attr",
@@ -4400,24 +4404,24 @@
       "prop": "min-height",
       "value": "32px",
       "file": "store.css",
-      "line": 276,
-      "losesTo": "store.css:379"
+      "line": 272,
+      "losesTo": "store.css:375"
     },
     {
       "selector": ".connection-band__head",
       "prop": "flex-wrap",
       "value": "wrap",
       "file": "store.css",
-      "line": 316,
-      "losesTo": "store.css:330"
+      "line": 312,
+      "losesTo": "store.css:326"
     },
     {
       "selector": ".connection-band__rename",
       "prop": "flex-wrap",
       "value": "wrap",
       "file": "store.css",
-      "line": 316,
-      "losesTo": "store.css:327"
+      "line": 312,
+      "losesTo": "store.css:323"
     },
     {
       "selector": "input[type='radio']",
@@ -4555,7 +4559,7 @@
     "tokens": 72,
     "darkOverrides": 30,
     "blocks": 314,
-    "classes": 1593,
+    "classes": 1597,
     "canonicalRules": 17,
     "ghostRules": 17
   }

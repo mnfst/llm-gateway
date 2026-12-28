@@ -123,12 +123,12 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
       <>
         <section aria-labelledby="model-offers">
           <h3 class="model-product__heading" id="model-offers">
-            {focus() ? `From ${focus()!.provider_name}` : 'Get it from'}
+            {focus() ? 'Your access' : 'Get it from'}
           </h3>
           <div
             class="model-offers model-offers--table"
             role="table"
-            aria-label={focus() ? `From ${focus()!.provider_name}` : 'Get it from'}
+            aria-label={focus() ? 'Your access' : 'Get it from'}
           >
             <div class="model-offers__row model-offers__row--head" role="row">
               <span role="columnheader">Provider</span>
@@ -294,6 +294,7 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
     return {
       description: () => describeModel(item()),
       subtitle: () => focus() && `${offerName(focus()!)} · ${PAYMENT_LABELS[focus()!.auth_type]}`,
+      provider: () => focus() && { id: focus()!.provider, name: focus()!.provider_name },
       facts: () => {
         const offer = focus();
         const summary = priceSummary(item());
@@ -328,14 +329,14 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
       action: () => {
         const offer = focus();
         if (offer && offerState(offer) !== 'active') {
-          return { label: 'Get', run: () => getFrom(offer) };
+          return { label: 'Get this model', run: () => getFrom(offer) };
         }
         if (!item().active) {
           const chosen = chooseOffer(item());
-          return chosen ? { label: 'Get', run: () => getFrom(chosen) } : null;
+          return chosen ? { label: 'Get this model', run: () => getFrom(chosen) } : null;
         }
         if (!keys.latest || using().length > 0) return null;
-        return { label: 'Use', run: () => open('route', item().id) };
+        return { label: 'Use this model', run: () => open('route', item().id) };
       },
       busy,
       tabs: () => {

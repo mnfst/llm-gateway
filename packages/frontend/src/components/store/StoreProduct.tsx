@@ -33,6 +33,8 @@ export interface StoreProductParts {
   description: () => string;
   /** Under the name, in place of the maker: what this page is about. */
   subtitle?: () => string | undefined;
+  /** The provider the subtitle names: its logo goes before it, small. */
+  provider?: () => { id: string; name: string } | undefined;
   facts: () => StoreFact[];
   /** The button at the top, or none when there is nothing left to do. */
   action: () => StoreAction | null;
@@ -61,9 +63,10 @@ export interface StoreKindDefinition<T extends StoreItemBase> {
 }
 
 /**
- * The page of one item of the store, whatever its kind: its name and maker,
- * the button its kind says (Get, Use or none), what it is, its facts, and what
- * its kind adds. The same in the right panel and on a page of its own.
+ * The page of one item of the store, whatever its kind. It opens like the
+ * page of an app in a store: a card with the logo, the name, what the item is
+ * and the button its kind says (or none), then its facts side by side, then
+ * what its kind adds. The same in the right panel and on a page of its own.
  */
 function StoreProduct<T extends StoreItemBase>(props: {
   item: T;
@@ -100,30 +103,58 @@ function StoreProduct<T extends StoreItemBase>(props: {
 
   return (
     <article class="model-product" aria-label={props.item.name}>
-      <header class="model-product__head">
-        <ProviderLogo
-          id={props.item.maker}
-          name={props.item.maker_name}
-          size={48}
-          model={modelLogoKey(props.item)}
-        />
+      <header class="model-product__hero">
+        <span class="model-product__logo">
+          <ProviderLogo
+            id={props.item.maker}
+            name={props.item.maker_name}
+            size={48}
+            model={modelLogoKey(props.item)}
+          />
+        </span>
         <div class="model-product__title">
           <strong>{props.item.name}</strong>
-          <span>{parts.subtitle?.() ?? props.item.maker_name}</span>
+          <p class="model-product__what">{parts.description()}</p>
+          <span class="model-product__by">
+            <Show when={parts.provider?.()}>
+              {(provider) => <ProviderLogo id={provider().id} name={provider().name} size={14} />}
+            </Show>
+            {parts.subtitle?.() ?? props.item.maker_name}
+          </span>
+          <Show when={parts.action()}>
+            {(action) => (
+              <button
+                type="button"
+                class="btn btn--sm model-product__cta"
+                disabled={parts.busy?.() ?? false}
+                onClick={() => action().run()}
+              >
+                {action().label}
+              </button>
+            )}
+          </Show>
         </div>
-        <Show when={parts.action()}>
-          {(action) => (
-            <button
-              type="button"
-              class="btn btn--primary btn--sm"
-              disabled={parts.busy?.() ?? false}
-              onClick={() => action().run()}
-            >
-              {action().label}
-            </button>
-          )}
-        </Show>
       </header>
+
+      <dl class="model-product__facts">
+        <For each={parts.facts().filter((fact) => !fact.copy)}>
+          {(fact) => (
+            <div>
+              <dt>{fact.label}</dt>
+              <dd title={fact.hint}>{fact.value}</dd>
+            </div>
+          )}
+        </For>
+      </dl>
+      <For each={parts.facts().filter((fact) => fact.copy)}>
+        {(fact) => (
+          <p class="model-product__copy">
+            <span>{fact.label}</span>
+            <code>{fact.value}</code>
+            <CopyButton text={fact.value} label="Copy" />
+          </p>
+        )}
+      </For>
 
       <Show when={tabs().length > 0}>
         <div class="panel__tabs" role="tablist" aria-label={props.item.name}>
@@ -136,22 +167,6 @@ function StoreProduct<T extends StoreItemBase>(props: {
         when={shownView() === 'about'}
         fallback={<Dynamic component={parts.Tab} id={shownView()} />}
       >
-        <p class="model-product__what">{parts.description()}</p>
-        <dl class="model-product__facts">
-          <For each={parts.facts()}>
-            {(fact) => (
-              <div>
-                <dt>{fact.label}</dt>
-                <dd title={fact.hint}>
-                  {fact.value}
-                  <Show when={fact.copy}>
-                    <CopyButton text={fact.value} label="Copy" />
-                  </Show>
-                </dd>
-              </div>
-            )}
-          </For>
-        </dl>
         <Dynamic component={parts.About} />
       </Show>
     </article>

@@ -201,7 +201,7 @@ describe('product page of a model', () => {
 describe('Get', () => {
   it('opens the provider when it is the only one', async () => {
     const history = open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Get' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Get this model' }));
     await waitFor(() => expect(history.get()).toContain('panel=get:api_key:openai:gpt'));
   });
 
@@ -212,7 +212,7 @@ describe('Get', () => {
       }),
     ]);
     const history = open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Get' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Get this model' }));
     await waitFor(() => expect(history.get()).toContain('panel=get:api_key:openai:gpt'));
     document.body.innerHTML = '';
     api.getStoreModels.mockResolvedValue([
@@ -225,7 +225,7 @@ describe('Get', () => {
       }),
     ]);
     const other = open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Get' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Get this model' }));
     await waitFor(() => expect(other.get()).toContain('panel=get:api_key:vertex:gpt'));
   });
 
@@ -247,8 +247,8 @@ describe('Get', () => {
     const offers = within(await screen.findByRole('table', { name: 'Get it from' }));
     expect(offers.getAllByRole('row')[1]!.textContent).toContain('Connected');
     expect(offers.getAllByRole('row')[2]!.textContent).toContain('Not connected');
-    fireEvent.click(screen.getByRole('button', { name: 'Get' }));
-    expect(await screen.findByRole('button', { name: 'Use' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Get this model' }));
+    expect(await screen.findByRole('button', { name: 'Use this model' })).toBeTruthy();
     expect(api.changeModelSelection).toHaveBeenCalledWith([
       { connection_id: 'c1', activate: ['gpt'] },
     ]);
@@ -268,7 +268,7 @@ describe('Get', () => {
     api.getStoreModels.mockResolvedValue([item({ offers: [] })]);
     open();
     await product();
-    expect(screen.queryByRole('button', { name: 'Get' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Get this model' })).toBeNull();
   });
 
   it('can be clicked again after a failure', async () => {
@@ -277,7 +277,7 @@ describe('Get', () => {
     ]);
     api.changeModelSelection.mockRejectedValue(new Error('no'));
     open();
-    const get = (await screen.findByRole('button', { name: 'Get' })) as HTMLButtonElement;
+    const get = (await screen.findByRole('button', { name: 'Get this model' })) as HTMLButtonElement;
     fireEvent.click(get);
     expect(get.disabled).toBe(true);
     await waitFor(() => expect(get.disabled).toBe(false));
@@ -291,7 +291,7 @@ describe('Connect, from the page of a model', () => {
     open();
     await product();
     fireEvent.click(screen.getByTestId('connect'));
-    expect(await screen.findByRole('button', { name: 'Use' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Use this model' })).toBeTruthy();
     expect(screen.getByTestId('connect').textContent).toBe('0');
     expect(screen.getByTestId('connect').getAttribute('data-local')).toBe('true');
   });
@@ -391,7 +391,7 @@ describe('page of a model from one provider', () => {
     expect(page.textContent).toContain('Name to sendopenai/gpt');
     expect(within(page).getByRole('button', { name: 'Copy' })).toBeDefined();
 
-    const offers = within(await screen.findByRole('table', { name: 'From OPENAI' }));
+    const offers = within(await screen.findByRole('table', { name: 'Your access' }));
     expect(offers.getAllByRole('row')).toHaveLength(2);
     expect(screen.queryByRole('table', { name: 'Get it from' })).toBeNull();
 
@@ -435,7 +435,7 @@ describe('page of a model from one provider', () => {
     expect(page.textContent).toContain('PriceNot published');
     expect(page.textContent).not.toContain('Name to send');
     expect(screen.queryByRole('tab')).toBeNull();
-    fireEvent.click(within(page).getAllByRole('button', { name: 'Get' })[0]);
+    fireEvent.click(within(page).getAllByRole('button', { name: 'Get this model' })[0]);
     await waitFor(() => expect(history.get()).toContain('panel=get:api_key:mistral:gpt'));
   });
 
@@ -458,7 +458,7 @@ describe('page of a model from one provider', () => {
   it('has no Usage tab for a provider no key goes through', async () => {
     api.getModelKeys.mockResolvedValue([key('hermes', { routes: [route('openai', 'api_key')] })]);
     open(FROM_ANTHROPIC);
-    fireEvent.click(await screen.findByRole('button', { name: 'Use' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use this model' }));
     expect(screen.queryByRole('tab')).toBeNull();
   });
 });
@@ -479,7 +479,7 @@ describe('Usage', () => {
     const history = open();
     fireEvent.click(await screen.findByRole('tab', { name: 'Usage' }));
     const usage = await screen.findByTestId('usage');
-    expect(screen.queryByRole('button', { name: 'Use' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Use this model' })).toBeNull();
     expect(usage.dataset.keys).toBe('3');
     expect(usage.dataset.item).toBe('openai/gpt');
     expect(usage.dataset.connection).toBe('');
@@ -492,7 +492,7 @@ describe('Usage', () => {
   it('has no Usage tab while no key uses it, and says Use', async () => {
     api.getModelKeys.mockResolvedValue([key('hermes')]);
     const history = open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Use' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use this model' }));
     await waitFor(() => expect(history.get()).toContain('panel=route:openai/gpt'));
     expect(screen.queryByRole('tab')).toBeNull();
   });
@@ -519,14 +519,14 @@ describe('Usage', () => {
     });
     open();
     fireEvent.click(await screen.findByRole('tab', { name: 'Usage' }));
-    expect(screen.queryByRole('button', { name: 'Use' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Use this model' })).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
     expect(await screen.findByTestId('usage')).toBeDefined();
   });
 
   it('opens Use deeper in the panel', async () => {
     const history = open('/models?panel=model:openai/gpt');
-    fireEvent.click(await screen.findByRole('button', { name: 'Use' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use this model' }));
     await waitFor(() => expect(history.get()).toContain('panel=route:openai/gpt'));
     expect(history.get()).not.toContain('panel=model');
   });
