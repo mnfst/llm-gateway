@@ -89,7 +89,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (298 BEM blocks, 1469 classes)
+## Blocks (300 BEM blocks, 1481 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -161,7 +161,7 @@ discovery-actions (discovery.css): discovery-actions
 discovery-card (discovery.css): discovery-card discovery-card__desc discovery-card__form discovery-card__intro discovery-card__logo discovery-card__title
 discovery-form (discovery.css): discovery-form
 discovery-select (discovery.css): discovery-select--empty
-drawer (request-drawer.css): drawer drawer--open drawer__body drawer__close drawer__content drawer__header drawer__messages-pane drawer__meta-row drawer__meta-sep drawer__meta-text drawer__sidebar drawer__sidebar-title drawer__split drawer__tabs-full drawer__title drawer__title-row
+drawer (request-drawer.css, side-panel.css): drawer drawer--open drawer__body drawer__close drawer__content drawer__header drawer__messages-pane drawer__meta-row drawer__meta-sep drawer__meta-text drawer__sidebar drawer__sidebar-title drawer__split drawer__tabs-full drawer__title drawer__title-row
 drawer-context-card (request-drawer.css): drawer-context-card drawer-context-card--autofix drawer-context-card--error drawer-context-card--fallback
 drawer-kv (request-drawer.css): drawer-kv drawer-kv__key
 drawer-metadata (request-drawer.css): drawer-metadata
@@ -331,6 +331,7 @@ setup-model-hint (wizard.css): setup-model-hint__code
 setup-onboard-fields (wizard.css): setup-onboard-fields setup-onboard-fields__eye setup-onboard-fields__label setup-onboard-fields__row setup-onboard-fields__value
 setup-segment (wizard.css): setup-segment setup-segment--full setup-segment__btn setup-segment__btn--active
 setup-step (wizard.css): setup-step__desc setup-step__heading
+side-panel (side-panel.css): side-panel side-panel__actions side-panel__back side-panel__body side-panel__footer side-panel__header side-panel__icon side-panel__title side-panel__title-row
 sidebar (theme.css): sidebar sidebar--mobile-open sidebar__link sidebar__section-label sidebar__spacer
 sidebar-upgrade (modals.css): sidebar-upgrade
 sidebar-usage (modals.css): sidebar-usage sidebar-usage__alert sidebar-usage__bar sidebar-usage__count sidebar-usage__count--danger sidebar-usage__fill sidebar-usage__fill--danger sidebar-usage__fill--warning sidebar-usage__title
@@ -369,6 +370,7 @@ trigger-badge (data.css): trigger-badge
 u-cursor-x (charts.css): u-cursor-x
 u-cursor-y (charts.css): u-cursor-y
 u-wrap (cards.css, charts.css, theme.css): u-wrap
+unsaved (side-panel.css): unsaved unsaved__actions unsaved__card
 upgrade-back (agents.css): upgrade-back
 upgrade-limit-notice (agents.css): upgrade-limit-notice
 upgrade-page-header (agents.css): upgrade-page-header upgrade-page-header--centered upgrade-page-header__copy
@@ -430,7 +432,7 @@ SidePanel: src/components/ui/SidePanel.tsx
 .hljs-attr { color: hsl(187 60% 38%) }  at request-drawer.css:1015 loses to syntax-highlight.css:41
 .welcome__progress-header span { letter-spacing: 0.09em }  at welcome.css:149 loses to welcome.css:155
 
-## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (27)
+## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (28)
 agent-chart-tooltip.css ← components/ChartHoverTooltip.tsx
 analytics-overview.css ← components/AutofixKpiCards.tsx, pages/GlobalOverview.tsx, pages/TagPage.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
 connection-detail.css ← pages/providers/ConnectionDetail.tsx
@@ -452,6 +454,7 @@ routing-providers.css ← pages/Welcome.tsx
 routing-specificity.css ← pages/RoutingSpecificitySection.tsx
 routing-tabs.css ← (via @import)
 routing.css ← pages/AgentProviders.tsx, pages/GlobalOverview.tsx, pages/MessageLog.tsx, pages/Overview.tsx, pages/Playground.tsx, pages/Routing.tsx, pages/TagPage.tsx, pages/Welcome.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
+side-panel.css ← components/ui/SidePanel.tsx
 store.css ← pages/Models.tsx
 syntax-highlight.css ← services/syntax-highlight.ts
 tag-filter.css ← components/TagFilter.tsx, components/TagFilterProblem.tsx, components/TagPageParts.tsx

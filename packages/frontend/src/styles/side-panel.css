@@ -1,0 +1,108 @@
+/* ── Right panel: list → panel → full page ── */
+@import './request-drawer.css';
+
+.side-panel {
+  width: 560px;
+  min-width: 0;
+  max-width: 100vw;
+}
+.drawer:focus {
+  outline: none;
+}
+
+.side-panel__header {
+  flex-shrink: 0;
+  padding: var(--gap-md) var(--gap-lg);
+  border-bottom: 1px solid hsl(var(--border));
+}
+.side-panel__back {
+  padding: 0;
+  margin-bottom: var(--gap-sm);
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+}
+.side-panel__back:hover {
+  color: hsl(var(--foreground));
+}
+.side-panel__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-md);
+}
+.side-panel__title {
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  color: hsl(var(--foreground));
+}
+.side-panel__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--gap-xs);
+}
+.side-panel__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+  color: hsl(var(--muted-foreground));
+}
+.side-panel__icon:hover {
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+}
+.side-panel__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--gap-lg);
+}
+.side-panel__footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--gap-sm);
+  padding: var(--gap-md) var(--gap-lg);
+  border-top: 1px solid hsl(var(--border));
+}
+
+.unsaved {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  background: hsl(var(--foreground) / 0.2);
+}
+.unsaved__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+  width: 100%;
+  padding: var(--gap-lg);
+  border-top: 1px solid hsl(var(--border));
+  background: hsl(var(--card));
+}
+.unsaved__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-sm);
+}
+
+@media (max-width: 768px) {
+  .side-panel {
+    width: 100vw;
+  }
+}

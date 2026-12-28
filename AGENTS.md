@@ -467,6 +467,10 @@ The Models page (`/models`) shows every model Manifest can serve, one line per m
 - **The list** (`store/store-catalog.service.ts`) comes from models.dev, OpenRouter and the subscription lists. For a connected provider, the connection's own list replaces the public one.
 - **Usage** (`GET /api/v1/models/usage`) is a separate, slower read. It has dollars for API keys and tokens for subscriptions and local models; never add the two.
 
+### Right panel
+
+A detail opens in a panel on the right of its list, and has a page of its own (the ⤢ link). `components/ui/SidePanel.tsx` is the only panel: `PanelShell` is the frame (dialog role, focus, Escape; `RequestDrawer` uses it with its own content), `SidePanel` adds the header, body and footer. What it shows lives in the address (`usePanel()` in `services/panel.ts`, `?panel=model:<id>`), so the browser's back button goes back through its views and closes it. Go deeper inside the panel (`panel.push`), never open a dialog over it. A bulk change is a draft: `createUnsavedGuard()` asks before it is lost, whatever the way out. A small change saves at once.
+
 ### Model access
 
 Which model a request may use is decided at two levels. The rules live once, in `packages/shared/src/model-access.ts`; use its helpers, never redo them.

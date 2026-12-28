@@ -5,7 +5,6 @@ import {
   createEffect,
   Show,
   For,
-  onCleanup,
   type Component,
 } from 'solid-js';
 import {
@@ -25,6 +24,7 @@ import { AutofixIcon, FallbackIcon } from './message-table-cells.jsx';
 import { authBadgeFor } from './AuthBadge.js';
 import RequestMessages, { type RecordingView } from './RequestMessages.jsx';
 import { TagChips } from './TagChip.jsx';
+import { PanelShell } from './ui/SidePanel.jsx';
 import '../styles/request-drawer.css';
 
 export interface RequestDrawerProps {
@@ -274,15 +274,6 @@ const RequestDrawer: Component<RequestDrawerProps> = (props) => {
     }
   });
 
-  // Close on Escape
-  if (typeof document !== 'undefined') {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && open()) props.onClose();
-    };
-    document.addEventListener('keydown', handler);
-    onCleanup(() => document.removeEventListener('keydown', handler));
-  }
-
   const requestStatus = () => {
     const msg = m();
     if (!msg) return 'error';
@@ -296,7 +287,12 @@ const RequestDrawer: Component<RequestDrawerProps> = (props) => {
 
   return (
     <>
-      <div class="drawer" classList={{ 'drawer--open': open() }}>
+      <PanelShell
+        open={open()}
+        label="Request"
+        onClose={props.onClose}
+        contentKey={props.messageId ?? undefined}
+      >
         <Show when={m()}>
           {(msg) => (
             <>
@@ -855,7 +851,7 @@ const RequestDrawer: Component<RequestDrawerProps> = (props) => {
             Loading...
           </div>
         </Show>
-      </div>
+      </PanelShell>
     </>
   );
 };

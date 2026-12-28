@@ -1115,7 +1115,8 @@
         "drawer__title-row"
       ],
       "files": [
-        "request-drawer.css"
+        "request-drawer.css",
+        "side-panel.css"
       ]
     },
     "drawer-context-card": {
@@ -3215,6 +3216,22 @@
         "wizard.css"
       ]
     },
+    "side-panel": {
+      "classes": [
+        "side-panel",
+        "side-panel__actions",
+        "side-panel__back",
+        "side-panel__body",
+        "side-panel__footer",
+        "side-panel__header",
+        "side-panel__icon",
+        "side-panel__title",
+        "side-panel__title-row"
+      ],
+      "files": [
+        "side-panel.css"
+      ]
+    },
     "sidebar": {
       "classes": [
         "sidebar",
@@ -3659,6 +3676,16 @@
         "cards.css",
         "charts.css",
         "theme.css"
+      ]
+    },
+    "unsaved": {
+      "classes": [
+        "unsaved",
+        "unsaved__actions",
+        "unsaved__card"
+      ],
+      "files": [
+        "side-panel.css"
       ]
     },
     "upgrade-back": {
@@ -4240,6 +4267,9 @@
       "pages/providers/ConnectionDetail.tsx",
       "pages/providers/ProviderConnectionsPage.tsx"
     ],
+    "side-panel.css": [
+      "components/ui/SidePanel.tsx"
+    ],
     "store.css": [
       "pages/Models.tsx"
     ],
@@ -4270,8 +4300,8 @@
   "stats": {
     "tokens": 72,
     "darkOverrides": 30,
-    "blocks": 298,
-    "classes": 1469,
+    "blocks": 300,
+    "classes": 1481,
     "canonicalRules": 15,
     "ghostRules": 15
   }

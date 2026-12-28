@@ -1,0 +1,174 @@
+import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { createMemoryHistory, MemoryRouter, Route, Router } from '@solidjs/router';
+import { createSignal, Show } from 'solid-js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import SidePanel from '../../../src/components/ui/SidePanel';
+import { panelHref, readPanel, usePanel, type Panel } from '../../../src/services/panel';
+import { createUnsavedGuard } from '../../../src/services/unsaved-guard';
+
+const save = vi.fn(async () => true);
+let panel: Panel;
+const [dirty, setDirty] = createSignal(false);
+const [fixable, setFixable] = createSignal(false);
+
+const Page = () => {
+  panel = usePanel();
+  const guard = createUnsavedGuard({
+    dirty,
+    save,
+    discard: () => setDirty(false),
+    canSave: () => !fixable(),
+    keeps: (to) => to.includes('panel=key:'),
+  });
+  return (
+    <>
+      <button onClick={() => panel.show('model', 'a/b')}>row</button>
+      <SidePanel
+        open={panel.view() !== null}
+        label="Model"
+        title={<>Title {panel.view()?.id}</>}
+        contentKey={panel.view()?.id}
+        pageHref="/models/a/b"
+        onBack={panel.canGoBack() ? panel.back : undefined}
+        backLabel="Opus"
+        onClose={panel.close}
+        guard={guard}
+        footer={<Show when={dirty()}>draft</Show>}
+      >
+        <button onClick={() => panel.push('key', 'hermes')}>Open hermes</button>
+        <div role="dialog" aria-label="On top">
+          <input aria-label="inside" />
+        </div>
+      </SidePanel>
+    </>
+  );
+};
+
+function open(address = '/models?q=x') {
+  const history = createMemoryHistory();
+  history.set({ value: address });
+  render(() => (
+    <MemoryRouter history={history}>
+      <Route path="*" component={Page} />
+    </MemoryRouter>
+  ));
+  return history;
+}
+const dialog = () => document.querySelector<HTMLElement>('.side-panel')!;
+const isOpen = () => dialog().classList.contains('drawer--open');
+
+afterEach(() => {
+  setDirty(false);
+  setFixable(false);
+  save.mockClear();
+});
+
+describe('panel address', () => {
+  it('reads and writes a view, and keeps the rest of the address', () => {
+    expect(readPanel('?q=x')).toBeNull();
+    expect(readPanel('?panel=add')).toEqual({ kind: 'add', id: '' });
+    expect(readPanel('?panel=model:a/b:c')).toEqual({ kind: 'model', id: 'a/b:c' });
+    expect(panelHref('/models', '?q=x', { kind: 'model', id: 'a/b' })).toBe(
+      '/models?q=x&panel=model:a/b',
+    );
+    expect(panelHref('/models', '', { kind: 'add', id: '' })).toBe('/models?panel=add');
+    expect(panelHref('/models', '?panel=add', null)).toBe('/models');
+  });
+});
+
+describe('SidePanel', () => {
+  it('takes focus on open, closes on Escape and gives focus back', async () => {
+    const history = open();
+    expect(isOpen()).toBe(false);
+    expect(dialog().getAttribute('aria-hidden')).toBe('true');
+    const row = screen.getByText('row');
+    row.focus();
+    fireEvent.click(row);
+    await waitFor(() => expect(isOpen()).toBe(true));
+    expect(history.get()).toBe('/models?q=x&panel=model:a/b');
+    expect(document.activeElement).toBe(dialog());
+    expect(screen.getByLabelText('Open as a page').getAttribute('href')).toBe('/models/a/b');
+    // Escape in a dialog over the panel is for that dialog.
+    fireEvent.keyDown(screen.getByLabelText('inside'), { key: 'Escape' });
+    expect(isOpen()).toBe(true);
+    const handled = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    handled.preventDefault();
+    document.dispatchEvent(handled);
+    expect(isOpen()).toBe(true);
+    fireEvent.keyDown(dialog(), { key: 'Escape' });
+    await waitFor(() => expect(isOpen()).toBe(false));
+    expect(history.get()).toBe('/models?q=x');
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('goes further inside the panel, and back', async () => {
+    const history = open();
+    fireEvent.click(screen.getByText('row'));
+    expect(screen.queryByText('← Opus')).toBeNull();
+    fireEvent.click(await screen.findByText('Open hermes'));
+    await waitFor(() => expect(history.get()).toContain('panel=key:hermes'));
+    fireEvent.click(screen.getByText('← Opus'));
+    await waitFor(() => expect(history.get()).toContain('panel=model:a/b'));
+    fireEvent.click(screen.getByLabelText('Close'));
+    await waitFor(() => expect(isOpen()).toBe(false));
+  });
+
+  it('asks before a draft is lost', async () => {
+    open('/models?panel=model:a/b');
+    setDirty(true);
+    // Another view of the panel keeps the draft.
+    fireEvent.click(screen.getByText('Open hermes'));
+    await waitFor(() => expect(panel.view()?.kind).toBe('key'));
+    fireEvent.click(screen.getByLabelText('Close'));
+    fireEvent.click(await screen.findByText('Keep editing'));
+    expect(isOpen()).toBe(true);
+    expect(screen.queryByText('You have unsaved changes')).toBeNull();
+
+    setFixable(true);
+    fireEvent.click(screen.getByLabelText('Close'));
+    await screen.findByText('Discard');
+    expect(screen.queryByText('Save')).toBeNull();
+    fireEvent.click(screen.getByText('Discard'));
+    await waitFor(() => expect(isOpen()).toBe(false));
+    expect(dirty()).toBe(false);
+  });
+
+  it('asks on the back button of the browser too, and saves on the way out', async () => {
+    // The real history: only it can take back a step the browser already made.
+    window.history.replaceState({ _depth: window.history.length - 1 }, '', '/models?q=x');
+    render(() => (
+      <Router>
+        <Route path="*" component={Page} />
+      </Router>
+    ));
+    fireEvent.click(screen.getByText('row'));
+    await waitFor(() => expect(isOpen()).toBe(true));
+    setDirty(true);
+    save.mockResolvedValueOnce(false);
+    panel.back();
+    fireEvent.click(await screen.findByText('Save'));
+    // The save failed: nothing is lost, the panel stays.
+    await waitFor(() => expect(screen.queryByText('You have unsaved changes')).toBeNull());
+    expect(isOpen()).toBe(true);
+    save.mockImplementationOnce(async () => {
+      setDirty(false);
+      return true;
+    });
+    panel.back();
+    fireEvent.click(await screen.findByText('Save'));
+    await waitFor(() => expect(isOpen()).toBe(false));
+    expect(window.location.search).toBe('?q=x');
+  });
+
+  it('lets the browser ask when the tab closes with a draft', () => {
+    open();
+    const event = () => new Event('beforeunload', { cancelable: true });
+    const clean = event();
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+    setDirty(true);
+    const lost = event();
+    window.dispatchEvent(lost);
+    expect(lost.defaultPrevented).toBe(true);
+  });
+});
