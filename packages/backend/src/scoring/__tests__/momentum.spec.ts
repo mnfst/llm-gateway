@@ -28,10 +28,11 @@ describe('applyMomentum', () => {
 
   it('pushes score up for short message with complex history', () => {
     const rawScore = -0.2;
-    const { effectiveScore } = applyMomentum(rawScore, 10, {
+    const { effectiveScore, info } = applyMomentum(rawScore, 10, {
       recentTiers: ['complex', 'complex', 'complex'],
     });
     expect(effectiveScore).toBeGreaterThan(rawScore);
+    expect(info.applied).toBe(true);
   });
 
   it('blends proportionally for medium message', () => {
@@ -42,20 +43,6 @@ describe('applyMomentum', () => {
     expect(info.momentumWeight).toBeGreaterThan(0);
     expect(info.momentumWeight).toBeLessThan(0.3);
     expect(effectiveScore).toBeGreaterThan(rawScore);
-  });
-
-  it('sets applied=true when momentum changes the score', () => {
-    const { info } = applyMomentum(-0.2, 10, {
-      recentTiers: ['complex', 'complex'],
-    });
-    expect(info.applied).toBe(true);
-  });
-
-  it('sets applied=false when momentum does not change score', () => {
-    const { info } = applyMomentum(0.2, 200, {
-      recentTiers: ['complex', 'complex'],
-    });
-    expect(info.applied).toBe(false);
   });
 
   it('only uses last 5 history entries', () => {

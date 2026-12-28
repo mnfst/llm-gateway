@@ -45,7 +45,7 @@ const connectionParam = () => z.string().min(1).optional().describe(CONNECTION_D
  * row (entered by hand) and never fills the connection's discovery cache, so
  * its count comes from there instead of reading as an empty catalog.
  */
-async function modelCounter(
+export async function modelCounter(
   deps: McpToolDeps,
   tenantId: string,
 ): Promise<(p: { provider: string; cached_models?: unknown[] | null }) => number> {

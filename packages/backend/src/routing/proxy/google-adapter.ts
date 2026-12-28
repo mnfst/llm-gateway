@@ -154,7 +154,6 @@ function cloneRecord(value: Record<string, unknown>): Record<string, unknown> {
 
 function mapRole(role: string): string {
   if (role === 'assistant') return 'model';
-  if (role === 'system') return 'user'; // Gemini treats system as user
   return 'user';
 }
 

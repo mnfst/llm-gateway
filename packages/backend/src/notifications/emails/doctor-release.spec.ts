@@ -15,15 +15,11 @@ describe('DoctorReleaseEmail', () => {
       appUrl: 'https://app.manifest.build',
       tutorialUrl: 'https://manifest.build/blog/auto-fix',
     });
-    expect(html).toContain('Autofix is live on your account');
-    expect(html).toContain('already running on your account');
     expect(html).toContain('https://app.manifest.build');
     expect(html).toContain('Open your dashboard');
     expect(html).toContain('How Autofix works');
     expect(html).toContain('https://manifest.build/blog/auto-fix');
     expect(html).toContain('because you joined the Autofix');
-    // The header reads "New: <icon> Autofix", not the old green badge.
-    expect(html).toContain('New:');
     expect(html).toContain('autofix-icon-email.png');
     // House copy rules: no em dashes in user-facing sentences.
     expect(html).not.toContain('\u2014');

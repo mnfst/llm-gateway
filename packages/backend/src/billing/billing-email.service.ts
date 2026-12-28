@@ -1,11 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { PlanUsageEmailProps, SubscriptionPlanEmailProps } from './emails/billing-plan-email';
-import {
-  getBillingAppUrl,
-  sendPlanUsageEmail,
-  sendSubscriptionPlanEmail,
-} from './billing-email-sender';
+import { getBillingAppUrl, sendPlanUsageEmail } from './billing-email-sender';
+import type { PlanUsageEmailProps } from './emails/billing-plan-email';
 
 @Injectable()
 export class BillingEmailService {
@@ -20,24 +16,6 @@ export class BillingEmailService {
 
   getAppUrl(): string {
     return getBillingAppUrl(this.configService.get<string>('app.betterAuthUrl', ''));
-  }
-
-  async sendSubscriptionPlanEmail(
-    to: string,
-    props: Omit<SubscriptionPlanEmailProps, 'appUrl' | 'manageBillingUrl'>,
-  ): Promise<boolean> {
-    const appUrl = this.getAppUrl();
-    const sent = await sendSubscriptionPlanEmail(
-      to,
-      {
-        ...props,
-        appUrl,
-        manageBillingUrl: `${appUrl}/account`,
-      },
-      this.fromEmail,
-    );
-    if (!sent) this.logger.warn(`Failed to send billing lifecycle email to ${to}`);
-    return sent;
   }
 
   async sendPlanUsageEmail(

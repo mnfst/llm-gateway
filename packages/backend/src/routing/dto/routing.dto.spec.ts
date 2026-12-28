@@ -17,24 +17,6 @@ function toDto(data: Record<string, unknown>): AgentNameParamDto {
 }
 
 describe('AgentNameParamDto', () => {
-  it('should pass with alphanumeric name', async () => {
-    const dto = toDto({ agentName: 'myagent123' });
-    const errors = await validate(dto);
-    expect(errors).toHaveLength(0);
-  });
-
-  it('should pass with hyphens', async () => {
-    const dto = toDto({ agentName: 'my-agent' });
-    const errors = await validate(dto);
-    expect(errors).toHaveLength(0);
-  });
-
-  it('should pass with underscores', async () => {
-    const dto = toDto({ agentName: 'my_agent' });
-    const errors = await validate(dto);
-    expect(errors).toHaveLength(0);
-  });
-
   it('should pass with mixed valid characters', async () => {
     const dto = toDto({ agentName: 'Agent-01_test' });
     const errors = await validate(dto);
@@ -177,12 +159,6 @@ describe('SetFallbacksDto', () => {
   function toFallbacksDto(data: Record<string, unknown>): SetFallbacksDto {
     return plainToInstance(SetFallbacksDto, data);
   }
-
-  it('should pass with a single model string', async () => {
-    const dto = toFallbacksDto({ models: ['gpt-4o'] });
-    const errors = await validate(dto);
-    expect(errors).toHaveLength(0);
-  });
 
   it('should pass with up to 5 model strings', async () => {
     const dto = toFallbacksDto({

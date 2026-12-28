@@ -41,12 +41,15 @@ describe('ChatGPT Adapter – toResponsesRequest (tool calls)', () => {
     });
   });
 
-  it('emits text content before function_call items when assistant has both', () => {
+  it.each([
+    ['string', 'Let me search for that.'],
+    ['array', [{ type: 'text', text: 'Let me search for that.' }]],
+  ])('emits %s text content before function_call items', (_label, content) => {
     const body = {
       messages: [
         {
           role: 'assistant',
-          content: 'Let me search for that.',
+          content,
           tool_calls: [
             { id: 'call_1', type: 'function', function: { name: 'search', arguments: '{}' } },
           ],
@@ -61,39 +64,6 @@ describe('ChatGPT Adapter – toResponsesRequest (tool calls)', () => {
       content: [{ type: 'output_text', text: 'Let me search for that.' }],
     });
     expect(input[1]).toEqual(expect.objectContaining({ type: 'function_call', name: 'search' }));
-  });
-
-  it('preserves array-form assistant text before function_call items', () => {
-    const body = {
-      messages: [
-        {
-          role: 'assistant',
-          content: [{ type: 'text', text: 'Let me search for that.' }],
-          tool_calls: [
-            { id: 'call_1', type: 'function', function: { name: 'search', arguments: '{}' } },
-          ],
-        },
-      ],
-    };
-    const result = toResponsesRequest(body, 'gpt-5');
-    const input = result.input as Record<string, unknown>[];
-
-    expect(input[0]).toEqual({
-      role: 'assistant',
-      content: [{ type: 'output_text', text: 'Let me search for that.' }],
-    });
-    expect(input[1]).toEqual(expect.objectContaining({ type: 'function_call', name: 'search' }));
-  });
-
-  it('converts tool message to function_call_output', () => {
-    const body = {
-      messages: [{ role: 'tool', tool_call_id: 'call_1', content: 'result data' }],
-    };
-    const result = toResponsesRequest(body, 'gpt-5');
-
-    expect(result.input).toEqual([
-      { type: 'function_call_output', call_id: 'call_1', output: 'result data' },
-    ]);
   });
 
   it('extracts text from array-form tool message content', () => {
@@ -119,43 +89,6 @@ describe('ChatGPT Adapter – toResponsesRequest (tool calls)', () => {
     expect((result.input as Record<string, unknown>[])[0]).toEqual(
       expect.objectContaining({ type: 'function_call_output', output: '{"temp":72}' }),
     );
-  });
-
-  it('converts Chat Completions tools to Responses API format', () => {
-    const body = {
-      messages: [{ role: 'user', content: 'Hi' }],
-      tools: [
-        {
-          type: 'function',
-          function: {
-            name: 'get_weather',
-            description: 'Get weather for a location',
-            parameters: { type: 'object', properties: { location: { type: 'string' } } },
-          },
-        },
-      ],
-    };
-    const result = toResponsesRequest(body, 'gpt-5');
-
-    expect(result.tools).toEqual([
-      {
-        type: 'function',
-        name: 'get_weather',
-        description: 'Get weather for a location',
-        parameters: { type: 'object', properties: { location: { type: 'string' } } },
-        strict: false,
-      },
-    ]);
-  });
-
-  it('passes through non-function tool types unchanged', () => {
-    const body = {
-      messages: [{ role: 'user', content: 'Hi' }],
-      tools: [{ type: 'code_interpreter' }],
-    };
-    const result = toResponsesRequest(body, 'gpt-5');
-
-    expect(result.tools).toEqual([{ type: 'code_interpreter' }]);
   });
 
   describe('duplicate call_id normalization', () => {

@@ -1,5 +1,6 @@
 import { Show, type Component } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { CheckIcon } from './icons.jsx';
 
 interface UpgradeSuccessModalProps {
   open: boolean;
@@ -32,16 +33,7 @@ const UpgradeSuccessModal: Component<UpgradeSuccessModalProps> = (props) => {
           >
             <div class="upgrade-success-modal__body">
               <div class="upgrade-success-modal__icon">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="20"
-                  height="20"
-                  fill="#2632EF"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <path d="M9 15.59 4.71 11.3 3.3 12.71l5 5c.2.2.45.29.71.29s.51-.1.71-.29l11-11-1.41-1.41L9.02 15.59Z" />
-                </svg>
+                <CheckIcon size={20} />
               </div>
               <h2 class="upgrade-success-modal__title">You're now on the Pro plan</h2>
               <p class="upgrade-success-modal__subtitle">
@@ -50,16 +42,7 @@ const UpgradeSuccessModal: Component<UpgradeSuccessModalProps> = (props) => {
               <ul class="upgrade-success-modal__features">
                 {features.map((f) => (
                   <li>
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="16"
-                      height="16"
-                      fill="#2632EF"
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                    >
-                      <path d="M9 15.59 4.71 11.3 3.3 12.71l5 5c.2.2.45.29.71.29s.51-.1.71-.29l11-11-1.41-1.41L9.02 15.59Z" />
-                    </svg>
+                    <CheckIcon />
                     <span>{f}</span>
                   </li>
                 ))}

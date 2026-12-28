@@ -247,17 +247,6 @@ export function matchColumnRef(
     .map((column) => column.id);
 }
 
-/** The one column a reference names, or null when none or several answer to it. */
-export function resolveColumnRef(
-  definition: ListViewDefinition,
-  context: ListViewContext,
-  ref: string,
-  saved: SavedListView | null = null,
-): string | null {
-  const matches = matchColumnRef(definition, context, ref, saved);
-  return matches.length === 1 ? matches[0]! : null;
-}
-
 export const LIST_VIEW_ACTIONS = ['hide', 'show', 'rename', 'move'] as const;
 export const LIST_VIEW_POSITIONS = ['first', 'last'] as const;
 
@@ -298,7 +287,7 @@ function moveTarget(
 
 /**
  * The saved view once an action is applied to it. Column ids are exact here:
- * resolve what a person typed with `resolveColumnRef` first. `changed` is false
+ * resolve what a person typed with `matchColumnRef` first. `changed` is false
  * when the action leaves the view as it is, and then nothing needs saving.
  */
 export function applyListViewAction(

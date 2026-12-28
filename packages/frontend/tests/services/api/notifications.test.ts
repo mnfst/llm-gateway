@@ -192,13 +192,16 @@ describe('notifications API client', () => {
     expect((init as RequestInit).method).toBe('POST');
   });
 
-  it('testSavedEmailProvider POSTs to /test-saved with the recipient', async () => {
+  it('testSavedEmailProvider POSTs to /test-saved with the recipient and the domain', async () => {
     const fetchMock = setupFetch({ success: false, error: 'no-config' });
-    const out = await notifications.testSavedEmailProvider('foo@bar.com');
+    const out = await notifications.testSavedEmailProvider('foo@bar.com', 'mg.bar.com');
     expect(out).toEqual({ success: false, error: 'no-config' });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toContain('/api/v1/notifications/email-provider/test-saved');
     expect((init as RequestInit).method).toBe('POST');
-    expect(JSON.parse((init as RequestInit).body as string)).toEqual({ to: 'foo@bar.com' });
+    expect(JSON.parse((init as RequestInit).body as string)).toEqual({
+      to: 'foo@bar.com',
+      domain: 'mg.bar.com',
+    });
   });
 });

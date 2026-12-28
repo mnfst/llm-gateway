@@ -38,12 +38,6 @@ export interface TagPairDetail {
   last_seen_at: string | null;
 }
 
-interface PairKeyRow {
-  agent_name: string;
-  display_name: string | null;
-  tags: Tags | null;
-}
-
 interface SeenRow {
   first_seen_at: Date | string | null;
   last_seen_at: Date | string | null;
@@ -244,7 +238,7 @@ export class TenantTagsService {
   ): Promise<TagPairDetail | null> {
     if (!tenantId) return null;
     const tagPair = JSON.stringify({ [tagName]: tagValue });
-    const keyRows: PairKeyRow[] = await this.dataSource.query(
+    const keys: TagPairKey[] = await this.dataSource.query(
       `SELECT a."name" AS agent_name, a."display_name" AS display_name, a."tags" AS tags
        FROM "agents" a
        WHERE a."tenant_id" = $1
@@ -263,7 +257,7 @@ export class TenantTagsService {
       [tenantId, tagName, tagValue],
     );
     let seen: SeenRow | undefined = seenRows[0];
-    if (!seen && keyRows.length === 0) {
+    if (!seen && keys.length === 0) {
       const requestRows: SeenRow[] = await this.dataSource.query(
         `SELECT MIN(r."timestamp") AS first_seen_at, MAX(r."timestamp") AS last_seen_at
          FROM "requests" r
@@ -278,12 +272,8 @@ export class TenantTagsService {
     return {
       name: tagName,
       value: tagValue,
-      key_count: keyRows.length,
-      keys: keyRows.map((row) => ({
-        agent_name: row.agent_name,
-        display_name: row.display_name,
-        tags: row.tags ?? {},
-      })),
+      key_count: keys.length,
+      keys,
       first_seen_at: toIso(seen?.first_seen_at ?? null),
       last_seen_at: toIso(seen?.last_seen_at ?? null),
     };

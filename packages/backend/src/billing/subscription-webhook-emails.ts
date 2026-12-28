@@ -3,7 +3,6 @@ import type { Subscription } from '@better-auth/stripe';
 import {
   formatPlanName,
   getBillingAppUrl,
-  getBillingEmailFrom,
   sendSubscriptionPlanEmail,
 } from './billing-email-sender';
 import {
@@ -57,19 +56,15 @@ async function sendLifecycleEmail(
     if (!recipient?.email) return false;
 
     const appUrl = getBillingAppUrl();
-    const sent = await sendSubscriptionPlanEmail(
-      recipient.email,
-      {
-        kind: params.kind,
-        userName: recipient.name,
-        planName: formatPlanName(params.subscription.plan),
-        previousPlanName: params.previousPlanName,
-        periodEnd: params.periodEnd ?? null,
-        appUrl,
-        manageBillingUrl: `${appUrl}/account`,
-      },
-      getBillingEmailFrom(),
-    );
+    const sent = await sendSubscriptionPlanEmail(recipient.email, {
+      kind: params.kind,
+      userName: recipient.name,
+      planName: formatPlanName(params.subscription.plan),
+      previousPlanName: params.previousPlanName,
+      periodEnd: params.periodEnd ?? null,
+      appUrl,
+      manageBillingUrl: `${appUrl}/account`,
+    });
     if (!sent) return false;
 
     await tryInsertBillingEmailLog(db, {

@@ -1,9 +1,11 @@
 import type { EntityManager } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
+import { modelParamsScopeForHeaderTier } from 'manifest-shared';
 import { AgentEnabledProvider } from '../../entities/agent-enabled-provider.entity';
 import { TierAssignment } from '../../entities/tier-assignment.entity';
 import { SpecificityAssignment } from '../../entities/specificity-assignment.entity';
 import { AgentModelParams } from '../../entities/agent-model-params.entity';
+import { HeaderTier } from '../../entities/header-tier.entity';
 
 // The routing configuration a duplicated key copies from its source, one table
 // per function. Each runs inside the duplication transaction and returns the
@@ -91,6 +93,58 @@ export async function copySpecificity(
   return specificity.length;
 }
 
+/** Returns the id of each copied tier, keyed by the id of its source tier. */
+export async function copyHeaderTiers(
+  manager: EntityManager,
+  sourceAgentId: string,
+  newAgentId: string,
+  now: string,
+): Promise<Map<string, string>> {
+  const headerTiers = await manager
+    .getRepository(HeaderTier)
+    .find({ where: { agent_id: sourceAgentId } });
+  const newIds = new Map(headerTiers.map((t) => [t.id, uuidv4()]));
+  if (headerTiers.length > 0) {
+    await manager.getRepository(HeaderTier).insert(
+      headerTiers.map((t) => ({
+        id: newIds.get(t.id),
+        tenant_id: t.tenant_id,
+        agent_id: newAgentId,
+        name: t.name,
+        header_key: t.header_key,
+        header_value: t.header_value,
+        badge_color: t.badge_color,
+        sort_order: t.sort_order,
+        enabled: t.enabled,
+        override_route: t.override_route,
+        fallback_routes: t.fallback_routes,
+        output_modality: t.output_modality,
+        response_mode: t.response_mode,
+        created_at: now,
+        updated_at: now,
+      })),
+    );
+  }
+  return newIds;
+}
+
+/**
+ * The model params a copy can use. A deleted custom tier leaves its params
+ * behind, and no request can reach those.
+ */
+export async function findCopyableModelParams(
+  db: Pick<EntityManager, 'getRepository'>,
+  sourceAgentId: string,
+  headerTierIds: string[],
+): Promise<AgentModelParams[]> {
+  const headerScope = modelParamsScopeForHeaderTier('');
+  const liveScopes = new Set(headerTierIds.map(modelParamsScopeForHeaderTier));
+  const rows = await db
+    .getRepository(AgentModelParams)
+    .find({ where: { agent_id: sourceAgentId } });
+  return rows.filter((p) => !p.scope_key.startsWith(headerScope) || liveScopes.has(p.scope_key));
+}
+
 /**
  * Per-route model params travel with the agent — duplicating an agent
  * without copying these would silently reset the new agent's DeepSeek
@@ -102,10 +156,18 @@ export async function copyModelParams(
   sourceAgentId: string,
   newAgentId: string,
   now: string,
+  headerTierIds: Map<string, string>,
 ): Promise<number> {
-  const modelParams = await manager
-    .getRepository(AgentModelParams)
-    .find({ where: { agent_id: sourceAgentId } });
+  // A custom tier's params are keyed by its id, and the copied tier has its own.
+  const headerScopes = new Map(
+    [...headerTierIds].map(([sourceId, newId]) => [
+      modelParamsScopeForHeaderTier(sourceId),
+      modelParamsScopeForHeaderTier(newId),
+    ]),
+  );
+  const modelParams = await findCopyableModelParams(manager, sourceAgentId, [
+    ...headerTierIds.keys(),
+  ]);
   for (const p of modelParams) {
     await manager.query(
       `
@@ -118,7 +180,7 @@ export async function copyModelParams(
       [
         uuidv4(),
         newAgentId,
-        p.scope_key,
+        headerScopes.get(p.scope_key) ?? p.scope_key,
         // Custom providers are tenant-global and shared by the duplicate, so
         // any `custom:<id>` provider reference is copied verbatim.
         p.provider,

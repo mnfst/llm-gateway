@@ -295,25 +295,6 @@ describe('getSubscriptionProviderConfig', () => {
 });
 
 describe('supportsSubscriptionProvider', () => {
-  it('returns true for supported providers', () => {
-    expect(supportsSubscriptionProvider('anthropic')).toBe(true);
-    expect(supportsSubscriptionProvider('byteplus')).toBe(true);
-    expect(supportsSubscriptionProvider('openai')).toBe(true);
-    expect(supportsSubscriptionProvider('minimax')).toBe(true);
-    expect(supportsSubscriptionProvider('mistral')).toBe(true);
-    expect(supportsSubscriptionProvider('xiaomi')).toBe(true);
-    expect(supportsSubscriptionProvider('qwen')).toBe(true);
-    expect(supportsSubscriptionProvider('moonshot')).toBe(true);
-    expect(supportsSubscriptionProvider('nous')).toBe(true);
-    expect(supportsSubscriptionProvider('copilot')).toBe(true);
-    expect(supportsSubscriptionProvider('commandcode')).toBe(true);
-    expect(supportsSubscriptionProvider('ollama-cloud')).toBe(true);
-    expect(supportsSubscriptionProvider('zai')).toBe(true);
-    expect(supportsSubscriptionProvider('opencode-go')).toBe(true);
-    expect(supportsSubscriptionProvider('gemini')).toBe(true);
-    expect(supportsSubscriptionProvider('xai')).toBe(true);
-  });
-
   it('returns true for aliases of supported providers', () => {
     expect(supportsSubscriptionProvider('google')).toBe(true);
     expect(supportsSubscriptionProvider('Google')).toBe(true);

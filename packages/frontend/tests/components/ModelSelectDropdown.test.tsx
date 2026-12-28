@@ -205,4 +205,14 @@ describe("labelForModel", () => {
   it("returns bare name for unknown slash-prefixed models", () => {
     expect(labelForModel("vendor/unknown-xyz")).toBe("unknown-xyz");
   });
+
+  it("says so when the models fail to load, and retries", async () => {
+    mockGetModelPrices.mockRejectedValueOnce(new Error("down"));
+    render(() => <ModelSelectDropdown selectedValue={null} onSelect={() => {}} />);
+    expect((await screen.findByRole("alert")).textContent).toContain("Could not load the models.");
+
+    fireEvent.click(screen.getByText("Try again"));
+    await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(mockGetModelPrices).toHaveBeenCalledTimes(2);
+  });
 });

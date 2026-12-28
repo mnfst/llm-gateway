@@ -625,6 +625,16 @@ describe('RoutingTierCard', () => {
     expect(reset.disabled).toBe(true);
   });
 
+  it('disables the Reset button while a fallback is being saved', () => {
+    const { container } = render(() => (
+      <RoutingTierCard {...makeProps({ addingFallback: () => 'simple' })} />
+    ));
+    const reset = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Reset'),
+    ) as HTMLButtonElement;
+    expect(reset.disabled).toBe(true);
+  });
+
   it('renders the auth badge from the override route when available', () => {
     const { container } = render(() => <RoutingTierCard {...makeProps()} />);
     expect(container.querySelector('[data-testid="auth-api_key"]')).not.toBeNull();

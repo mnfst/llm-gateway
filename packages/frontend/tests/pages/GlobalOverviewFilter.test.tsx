@@ -137,18 +137,18 @@ vi.mock('../../src/services/api/analytics.js', () => ({
         buckets: [],
       },
     ),
-  getPerProviderReliability: (...args: unknown[]) => {
-    apiMocks.getPerProviderReliability(...args);
-    return Promise.resolve([
-      {
-        provider: 'openai',
-        auth_type: 'api_key',
-        key_label: 'Default',
-        attempts: 10,
-        succeeded: 7,
-      },
-    ]);
-  },
+  getPerProviderReliability: (...args: unknown[]) =>
+    Promise.resolve(
+      apiMocks.getPerProviderReliability(...args) ?? [
+        {
+          provider: 'openai',
+          auth_type: 'api_key',
+          key_label: 'Default',
+          attempts: 10,
+          succeeded: 7,
+        },
+      ],
+    ),
   getPerModelReliability: (...args: unknown[]) => {
     apiMocks.getPerModelReliability(...args);
     return Promise.resolve([]);
@@ -1115,6 +1115,33 @@ describe('GlobalOverview platform', () => {
     expect(apiMocks.navigate).toHaveBeenCalledWith(keyLink);
   });
 
+  it('shows the attempts of each custom provider on its own row', async () => {
+    const [openai] = providersResponse.providers;
+    const custom = (id: string, name: string) => ({
+      ...openai,
+      provider: `custom:${id}`,
+      display_name: name,
+      connections: [{ id: `conn-${id}`, label: 'Default', is_active: true }],
+    });
+    apiMocks.getGlobalProviders.mockResolvedValue({
+      ...providersResponse,
+      providers: [custom('good', 'Good gateway'), custom('bad', 'Bad gateway')],
+    });
+    const row = { auth_type: 'api_key', key_label: 'Default' };
+    apiMocks.getPerProviderReliability.mockReturnValueOnce([
+      { ...row, provider: 'custom:good', attempts: 100, succeeded: 100 },
+      { ...row, provider: 'custom:bad', attempts: 10, succeeded: 0 },
+    ]);
+    const { findByText } = render(() => <GlobalOverview />);
+
+    const cells = async (name: string) =>
+      [...(await findByText(name)).closest('tr')!.querySelectorAll('.rel-col')].map(
+        (cell) => cell.textContent,
+      );
+    await waitFor(async () => expect(await cells('Good gateway')).toEqual(['100', '0', '100.0%']));
+    expect(await cells('Bad gateway')).toEqual(['10', '10', '0.0%']);
+  });
+
   it('carries the filters on the recovered-requests KPI card', async () => {
     mockSearchParams = { platform: 'codex' };
     apiMocks.getAutofixStats.mockReturnValue({
@@ -1136,5 +1163,23 @@ describe('GlobalOverview platform', () => {
     expect(apiMocks.navigate).toHaveBeenCalledWith(
       '/messages?range=7d&status=ok&trigger=autofix,fallback&platform=codex',
     );
+  });
+
+  it('shows the error state, then the page once a retry works', async () => {
+    apiMocks.getOverview.mockRejectedValueOnce(new Error('overview down'));
+    const { findByText, queryByText } = render(() => <GlobalOverview />);
+    const retry = await findByText('Try again');
+    expect(queryByText('overview down')).not.toBeNull();
+
+    fireEvent.click(retry);
+    expect(await findByText('Recent Requests')).toBeDefined();
+  });
+
+  it('shows an error in Recent Requests and Model usage when only they fail', async () => {
+    apiMocks.getRecentRequests.mockRejectedValue(new Error('requests down'));
+    apiMocks.getModelUsage.mockRejectedValue(new Error('usage down'));
+    const { findByText } = render(() => <GlobalOverview />);
+    expect(await findByText('requests down')).toBeDefined();
+    expect(await findByText('usage down')).toBeDefined();
   });
 });

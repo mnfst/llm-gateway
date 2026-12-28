@@ -16,10 +16,6 @@ describe('WidenApiKeyColumn1774896789000', () => {
     jest.clearAllMocks();
   });
 
-  it('has the correct migration name', () => {
-    expect(migration.name).toBe('WidenApiKeyColumn1774896789000');
-  });
-
   it('widens key column to varchar(255)', async () => {
     await migration.up(mockQueryRunner);
     expect(queries).toHaveLength(1);

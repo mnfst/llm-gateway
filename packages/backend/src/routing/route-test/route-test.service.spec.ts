@@ -113,24 +113,15 @@ describe('RouteTestService', () => {
     global.fetch = jest
       .fn()
       .mockResolvedValue(completion('[🦚 Manifest M101] No provider is connected yet.'));
-    await expect(service.run('tenant-1', key, {}, 'http://gw')).rejects.toThrow(
-      '[🦚 Manifest M101] No provider is connected yet.',
-    );
+    const outcome = service.run('tenant-1', key, {}, 'http://gw');
+    await expect(outcome).rejects.toThrow('[🦚 Manifest M101] No provider is connected yet.');
+    await expect(outcome).rejects.toBeInstanceOf(RouteTestRefusal);
   });
 
   it('throws when the key has no readable secret', async () => {
     getKeyForAgent.mockResolvedValueOnce({ keyPrefix: 'mnfst_ab' });
     await expect(service.run('tenant-1', key, {}, 'http://gw')).rejects.toThrow(
       'No active key for this agent',
-    );
-  });
-
-  it('answers a refusal as a RouteTestRefusal', async () => {
-    global.fetch = jest
-      .fn()
-      .mockResolvedValue(completion('[🦚 Manifest M101] No provider is connected yet.'));
-    await expect(service.run('tenant-1', key, {}, 'http://gw')).rejects.toBeInstanceOf(
-      RouteTestRefusal,
     );
   });
 

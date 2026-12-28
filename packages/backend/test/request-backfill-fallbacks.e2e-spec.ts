@@ -124,7 +124,6 @@ describe('request backfill legacy fallback reconstruction (e2e)', () => {
       batchSize?: number;
       before?: string;
       fallbackBefore?: string;
-      finalize?: boolean;
     } = {},
   ): Promise<void> {
     await runRequestBackfill(new TypeOrmRequestBackfillGateway(dataSource), {
@@ -132,7 +131,6 @@ describe('request backfill legacy fallback reconstruction (e2e)', () => {
       throttleMs: 0,
       before: options.before,
       fallbackBefore: options.fallbackBefore,
-      finalize: options.finalize,
     });
   }
 
@@ -618,7 +616,6 @@ describe('request backfill legacy fallback reconstruction (e2e)', () => {
     await backfill({
       before: '2026-01-01 00:07:00.000',
       fallbackBefore: '2026-01-01 00:07:00.000',
-      finalize: true,
     });
 
     const [request] = await dataSource.query(`SELECT status FROM requests`);

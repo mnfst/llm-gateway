@@ -435,20 +435,6 @@ describe('EmailProviderConfigService', () => {
 
   // --- setNotificationEmail ---
   describe('setNotificationEmail', () => {
-    it('updates email when config exists', async () => {
-      const ds = createMockDataSource([
-        [{ id: 'existing-id' }], // SELECT existing
-        [], // UPDATE
-      ]);
-      const service = new EmailProviderConfigService(
-        ds,
-        mockConfigService,
-        createMockTenantCache(),
-      );
-      await service.setNotificationEmail('tenant-1', 'New@Email.COM');
-      expect(ds.query).toHaveBeenCalledTimes(2);
-    });
-
     it('does nothing when no config exists', async () => {
       const ds = createMockDataSource([[]]);
       const service = new EmailProviderConfigService(
@@ -494,10 +480,51 @@ describe('EmailProviderConfigService', () => {
       expect(result).toEqual({ success: true });
       expect(createProvider).toHaveBeenCalled();
     });
+
+    it.each([
+      ['the given domain', 'mg.new.com', 'Manifest <noreply@mg.new.com>'],
+      ['the saved domain when none is given', undefined, 'Manifest <noreply@mg.saved.com>'],
+    ])('sends from %s', async (_case, domain, from) => {
+      const send = jest.fn().mockResolvedValue(true);
+      (createProvider as jest.Mock).mockReturnValue({ send });
+      const saved = {
+        provider: 'mailgun',
+        api_key_encrypted: 'ENC:key-savedkey12345678',
+        domain: 'mg.saved.com',
+      };
+      const service = new EmailProviderConfigService(
+        createMockDataSource([[saved]]),
+        mockConfigService,
+        createMockTenantCache(),
+      );
+      await service.testSavedConfig('tenant-1', 'test@test.com', domain);
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ from }));
+    });
   });
 
   // --- testConfig ---
   describe('testConfig', () => {
+    it('sends from EMAIL_FROM without a domain, as alerts do', async () => {
+      const send = jest.fn().mockResolvedValue(true);
+      (createProvider as jest.Mock).mockReturnValue({ send });
+      const config = {
+        get: (key: string, fallback?: string) =>
+          ({
+            'app.emailFrom': 'alerts@acme.com',
+            'app.notificationFromEmail': 'noreply@manifest.build',
+          })[key] ?? fallback,
+      } as unknown as ConfigService;
+      const service = new EmailProviderConfigService(
+        createMockDataSource(),
+        config,
+        createMockTenantCache(),
+      );
+      await service.testConfig({ provider: 'resend', apiKey: 're_testkey123' }, 'test@test.com');
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ from: 'Manifest <alerts@acme.com>' }),
+      );
+    });
+
     it('returns success when provider sends', async () => {
       const ds = createMockDataSource();
       const service = new EmailProviderConfigService(

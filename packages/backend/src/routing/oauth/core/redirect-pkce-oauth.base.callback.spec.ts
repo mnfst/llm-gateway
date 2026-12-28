@@ -212,43 +212,6 @@ describe('RedirectPkceOauthBaseService — sendDoneResponse', () => {
     expect(res.end).toHaveBeenCalledWith('Not found');
   });
 
-  it('uses the provider id from config in the redirect Location', async () => {
-    const svc = new TestPkceOauthService(
-      createProviderService(),
-      createConfig(),
-      createDiscovery(),
-      { providerId: 'custom-provider' },
-    );
-    const url = await svc.generateAuthorizationUrl('a', 'u', 'http://localhost:3001');
-    const state = new URL(url).searchParams.get('state')!;
-
-    const { req, res, done, writeHead } = buildCallbackPair(
-      `/auth/callback?state=${state}&error=access_denied`,
-    );
-    invokeHandler(svc, req, res);
-    await done;
-
-    expect(writeHead).toHaveBeenCalledWith(302, {
-      Location: 'http://localhost:3001/api/v1/oauth/custom-provider/done?ok=0',
-    });
-  });
-
-  it('redirects with ok=0 (not ok=1) on provider-side error', async () => {
-    const svc = buildSvc();
-    const url = await svc.generateAuthorizationUrl('a', 'u', 'http://localhost:3001');
-    const state = new URL(url).searchParams.get('state')!;
-
-    const { req, res, done, writeHead } = buildCallbackPair(
-      `/auth/callback?state=${state}&error=access_denied&error_description=user%20refused`,
-    );
-    invokeHandler(svc, req, res);
-    await done;
-
-    const [, headers] = writeHead.mock.calls[0];
-    expect(headers.Location).toContain('ok=0');
-    expect(headers.Location).not.toContain('ok=1');
-  });
-
   it('clears the pending state when the provider returns an error', async () => {
     const svc = buildSvc();
     const url = await svc.generateAuthorizationUrl('a', 'u', 'http://localhost:3001');

@@ -10,10 +10,8 @@ import {
   applyAnthropicLastMessageCacheControl,
   applyAnthropicMessagesMutations,
   hasMessageCacheControl,
-  extractThinkingBlocksFromMessagesResponse,
   toAnthropicRequest,
   fromAnthropicResponse,
-  transformAnthropicStreamChunk,
   createAnthropicStreamTransformer,
   type ThinkingBlocksCallback,
 } from './anthropic-adapter';
@@ -71,11 +69,6 @@ export function convertAnthropicResponse(
   return fromAnthropicResponse(anthropicBody, model);
 }
 
-/** Convert an Anthropic SSE chunk to OpenAI SSE format. */
-export function convertAnthropicStreamChunk(chunk: string, model: string): string | null {
-  return transformAnthropicStreamChunk(chunk, model);
-}
-
 /** Create a stateful Anthropic stream transformer that tracks usage across events. */
 export function createAnthropicTransformer(
   model: string,
@@ -90,15 +83,11 @@ export {
   applyAnthropicLastMessageCacheControl,
   applyAnthropicMessagesMutations,
   hasMessageCacheControl,
-  extractThinkingBlocksFromMessagesResponse,
   toGoogleRequest,
   toAnthropicRequest,
   toResponsesRequest,
   collectChatGptSseResponse,
 };
-export type { GoogleStreamChunkResult } from './google-adapter';
-export type { ThinkingBlocksCallback } from './anthropic-adapter';
-export type { SignatureLookup, ThinkingBlockLookup } from './proxy-types';
 
 // ─── OpenAI wire normalization (used by ProviderClient.forward) ─────────────
 
@@ -229,8 +218,6 @@ export function createReasoningContentStreamTransformer(
           storeIfReady();
         }
       }
-
-      if (choice?.finish_reason === 'tool_calls') storeIfReady();
     } catch {
       // Pass malformed/non-JSON chunks through unchanged.
     }
@@ -292,14 +279,11 @@ function normalizeOpenAiMessages(
     if (existing) return existing;
 
     if (MISTRAL_TOOL_CALL_ID_REGEX.test(toolCallId)) {
-      mistralIdMap.set(toolCallId, toolCallId);
-      reservedMistralIds.add(toolCallId);
       return toolCallId;
     }
 
     const rewritten = nextGeneratedMistralId();
     mistralIdMap.set(toolCallId, rewritten);
-    reservedMistralIds.add(rewritten);
     return rewritten;
   };
 

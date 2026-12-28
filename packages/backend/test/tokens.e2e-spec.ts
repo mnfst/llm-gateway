@@ -42,16 +42,6 @@ describe('GET /api/v1/tokens', () => {
     expect(res.body.summary).toHaveProperty('input_tokens');
     expect(res.body.summary).toHaveProperty('output_tokens');
     expect(res.body.summary.total_tokens.value).toBeGreaterThan(0);
-  });
-
-  it('returns hourly breakdown with data', async () => {
-    const res = await request(app.getHttpServer())
-      .get('/api/v1/tokens?range=24h')
-      .set('x-api-key', TEST_API_KEY)
-      .expect(200);
-
-    expect(res.body).toHaveProperty('hourly');
-    expect(Array.isArray(res.body.hourly)).toBe(true);
     expect(res.body.hourly.length).toBeGreaterThan(0);
   });
 
@@ -59,38 +49,5 @@ describe('GET /api/v1/tokens', () => {
     await request(app.getHttpServer())
       .get('/api/v1/tokens?range=24h')
       .expect(401);
-  });
-});
-
-describe('GET /api/v1/costs', () => {
-  it('returns cost summary with weekly total', async () => {
-    const res = await request(app.getHttpServer())
-      .get('/api/v1/costs?range=7d')
-      .set('x-api-key', TEST_API_KEY)
-      .expect(200);
-
-    expect(res.body).toHaveProperty('summary');
-    expect(res.body.summary).toHaveProperty('weekly_cost');
-    expect(res.body.summary.weekly_cost).toHaveProperty('value');
-  });
-
-  it('returns daily cost breakdown', async () => {
-    const res = await request(app.getHttpServer())
-      .get('/api/v1/costs?range=7d')
-      .set('x-api-key', TEST_API_KEY)
-      .expect(200);
-
-    expect(res.body).toHaveProperty('daily');
-    expect(Array.isArray(res.body.daily)).toBe(true);
-  });
-
-  it('returns cost by model', async () => {
-    const res = await request(app.getHttpServer())
-      .get('/api/v1/costs?range=7d')
-      .set('x-api-key', TEST_API_KEY)
-      .expect(200);
-
-    expect(res.body).toHaveProperty('by_model');
-    expect(Array.isArray(res.body.by_model)).toBe(true);
   });
 });

@@ -21,7 +21,8 @@ export interface UnifiedChartCardProps {
   requestsLabel?: string;
   /** Optional ⓘ next to the requests/attempts tab label. */
   requestsInfoTooltip?: string;
-  requestsValue: number;
+  /** Null when the value could not be loaded. */
+  requestsValue: number | null;
   requestsTrendPct: number;
   agentRequestTimeseries?: AgentTimeseries;
   /** When set, the Requests tab shows this (disposition) instead of agentRequestTimeseries */
@@ -33,8 +34,8 @@ export interface UnifiedChartCardProps {
   selfHealedValue?: number;
   selfHealedTrendPct?: number;
   selfHealedTimeseries?: AutofixTimeseries;
-  // Cost tab
-  costValue?: number;
+  // Cost tab, shown unless undefined. Null when the value could not be loaded.
+  costValue?: number | null;
   costTrendPct?: number;
   costInfoTooltip?: string;
   agentCostTimeseries?: AgentTimeseries;
@@ -43,6 +44,8 @@ export interface UnifiedChartCardProps {
   tokensTrendPct: number;
   agentTimeseries?: AgentTimeseries;
   // Shared
+  /** Set when a timeseries failed to load, so a chart without data says so. */
+  loadError?: unknown;
   range: string;
   colorMap?: Record<string, string>;
   /** Filter controls rendered in the subtitle bar */
@@ -69,7 +72,8 @@ const EMPTY = (msg: string) => (
 );
 
 const UnifiedChartCard: Component<UnifiedChartCardProps> = (props) => {
-  const showCost = () => props.costValue != null;
+  const showCost = () => props.costValue !== undefined;
+  const noData = (msg: string) => EMPTY(props.loadError ? 'Could not load this chart' : msg);
 
   const tabTitle = (): string => {
     switch (props.activeTab) {
@@ -102,7 +106,9 @@ const UnifiedChartCard: Component<UnifiedChartCardProps> = (props) => {
             </Show>
           </span>
           <div class="chart-card__value-row">
-            <span class="chart-card__value">{formatNumber(props.requestsValue)}</span>
+            <span class="chart-card__value">
+              {props.requestsValue === null ? '—' : formatNumber(props.requestsValue)}
+            </span>
             {trendBadge(props.requestsTrendPct)}
           </div>
         </button>
@@ -139,7 +145,9 @@ const UnifiedChartCard: Component<UnifiedChartCardProps> = (props) => {
               </Show>
             </span>
             <div class="chart-card__value-row">
-              <span class="chart-card__value">{formatCost(props.costValue!) ?? '$0.00'}</span>
+              <span class="chart-card__value">
+                {props.costValue === null ? '—' : (formatCost(props.costValue!) ?? '$0.00')}
+              </span>
               {trendBadge(props.costTrendPct ?? 0)}
             </div>
           </button>
@@ -178,7 +186,7 @@ const UnifiedChartCard: Component<UnifiedChartCardProps> = (props) => {
               fallback={
                 <Show
                   when={props.agentRequestTimeseries?.agents.length}
-                  fallback={EMPTY('No request data for this time range')}
+                  fallback={noData('No request data for this time range')}
                 >
                   <MultiAgentTokenChart
                     agents={props.agentRequestTimeseries!.agents}
@@ -192,7 +200,7 @@ const UnifiedChartCard: Component<UnifiedChartCardProps> = (props) => {
             >
               <Show
                 when={props.requestStatusTimeseries!.buckets.length > 0}
-                fallback={EMPTY('No request data for this time range')}
+                fallback={noData('No request data for this time range')}
               >
                 <ReliabilityChart
                   timeseries={props.requestStatusTimeseries!}
@@ -205,7 +213,7 @@ const UnifiedChartCard: Component<UnifiedChartCardProps> = (props) => {
           <Show when={props.activeTab === 'selfheal'}>
             <Show
               when={props.selfHealedTimeseries && props.selfHealedTimeseries.buckets.length > 0}
-              fallback={EMPTY('No recovered requests in this time range')}
+              fallback={noData('No recovered requests in this time range')}
             >
               <ReliabilityChart
                 timeseries={props.selfHealedTimeseries!}
@@ -217,7 +225,7 @@ const UnifiedChartCard: Component<UnifiedChartCardProps> = (props) => {
           <Show when={props.activeTab === 'cost'}>
             <Show
               when={props.agentCostTimeseries?.agents.length}
-              fallback={EMPTY('No cost data for this time range')}
+              fallback={noData('No cost data for this time range')}
             >
               <MultiAgentTokenChart
                 agents={props.agentCostTimeseries!.agents}
@@ -231,7 +239,7 @@ const UnifiedChartCard: Component<UnifiedChartCardProps> = (props) => {
           <Show when={props.activeTab === 'tokens'}>
             <Show
               when={props.agentTimeseries?.agents.length}
-              fallback={EMPTY('No token data for this time range')}
+              fallback={noData('No token data for this time range')}
             >
               <MultiAgentTokenChart
                 agents={props.agentTimeseries!.agents}

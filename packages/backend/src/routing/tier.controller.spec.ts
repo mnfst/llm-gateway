@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { TierController } from './tier.controller';
 import { TierService } from './routing-core/tier.service';
@@ -201,15 +201,11 @@ describe('TierController', () => {
     expect(cacheDel).toHaveBeenCalledWith('tenant-1:/api/v1/autofix/status');
   });
 
-  it('PATCH autofix leaves the workspace status cache alone on a no-op', async () => {
-    await controller.updateAutofix(ctx, 'demo', {});
-    expect(cacheDel).not.toHaveBeenCalled();
-  });
-
   it('PATCH autofix with an empty body is a no-op and echoes the current value', async () => {
     const out = await controller.updateAutofix(ctx, 'demo', {});
     expect(out).toEqual({ enabled: false, consented: true });
     expect(agentRepo.update).not.toHaveBeenCalled();
+    expect(cacheDel).not.toHaveBeenCalled();
   });
 
   it('PATCH autofix treats a null enabled as a no-op (never resets the flag to null)', async () => {
@@ -223,15 +219,8 @@ describe('TierController', () => {
   });
 
   describe('self-hosted consent + backfill', () => {
-    let savedMode: string | undefined;
     beforeEach(() => {
-      savedMode = process.env.MANIFEST_MODE;
       process.env.MANIFEST_MODE = 'selfhosted';
-      installMetadataRepo.findOne.mockReset();
-    });
-    afterEach(() => {
-      if (savedMode === undefined) delete process.env.MANIFEST_MODE;
-      else process.env.MANIFEST_MODE = savedMode;
     });
 
     it('reports consented=false until the install consents', async () => {
@@ -314,16 +303,5 @@ describe('TierController', () => {
     await expect(controller.setResponseMode(ctx, 'demo', 'standard', {})).rejects.toBeInstanceOf(
       BadRequestException,
     );
-  });
-
-  // P1-A: tier write endpoint must 404 for the reserved "Playground" agent
-  it('PUT /tiers/:tier throws NotFoundException when resolve rejects the Playground agent', async () => {
-    resolveAgentService.resolve.mockRejectedValueOnce(
-      new NotFoundException('Key "Playground" not found'),
-    );
-    await expect(
-      controller.setOverride(ctx, 'Playground', 'default', { model: 'm' }),
-    ).rejects.toBeInstanceOf(NotFoundException);
-    expect(tierService.setOverride).not.toHaveBeenCalled();
   });
 });

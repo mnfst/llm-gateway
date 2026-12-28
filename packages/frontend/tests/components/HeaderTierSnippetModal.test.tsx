@@ -185,4 +185,16 @@ describe("HeaderTierSnippetModal", () => {
     expect((await findByTestId("snippets-api-key")).textContent).toBe("null");
     expect((await findByTestId("snippets-key-prefix")).textContent).toBe("null");
   });
+
+  it("shows an error instead of snippets when the key fails to load, and retries", async () => {
+    mockGetAgentKey.mockRejectedValueOnce(new Error("down"));
+    const { findByText, findByTestId, queryByTestId } = render(() => (
+      <HeaderTierSnippetModal agentName="demo" tier={baseTier} onClose={vi.fn()} />
+    ));
+    const retry = await findByText("Try again");
+    expect(queryByTestId("framework-snippets")).toBeNull();
+
+    fireEvent.click(retry);
+    expect((await findByTestId("snippets-api-key")).textContent).toBe("mnfst_abc");
+  });
 });

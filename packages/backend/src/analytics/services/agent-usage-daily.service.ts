@@ -150,13 +150,13 @@ export class AgentUsageDailyService implements OnModuleInit {
   async getRangeRows(
     tenantId: string,
     range: string,
-    options: { agentScope?: AgentScope; previous?: boolean; excludeDirect?: boolean } = {},
+    options: { agentScope?: AgentScope; previous?: boolean } = {},
   ): Promise<AgentUsageDailyRow[]> {
     // The same helper gives the raw queries their lower bound (LEAD-D14).
     const startDay = rangeStartDay(range, options.previous ? 2 : 1);
     if (startDay === undefined) return [];
     const endDay = options.previous ? rangeStartDay(range) : null;
-    const rows = (await this.dataSource.query(
+    return (await this.dataSource.query(
       `SELECT
          u."agent_id",
          a."name" AS "agent_name",
@@ -179,115 +179,6 @@ export class AgentUsageDailyService implements OnModuleInit {
        ORDER BY u."day" ASC, a."name" ASC`,
       [tenantId, startDay, endDay, ...(options.agentScope ? [options.agentScope.agentId] : [])],
     )) as AgentUsageDailyRow[];
-
-    if (!options.excludeDirect || !options.agentScope || rows.length === 0) return rows;
-
-    const storageTimeZone = readStorageTimeZone();
-
-    const directRows = (await this.dataSource.query(
-      `WITH direct_attempts AS (
-         SELECT
-           (((pa."timestamp" AT TIME ZONE $5) AT TIME ZONE 'UTC')::date) AS "day",
-           COUNT(*) FILTER (WHERE pa."request_id" IS NULL)::bigint AS "request_count",
-           COUNT(*) FILTER (
-             WHERE pa."request_id" IS NULL
-               AND (pa."status" IS NULL OR pa."status" IN ('ok', 'success'))
-           )::bigint AS "successful_request_count",
-           COUNT(*) FILTER (
-             WHERE pa."request_id" IS NULL
-               AND pa."status" IS NOT NULL
-               AND pa."status" NOT IN ('ok', 'success')
-           )::bigint AS "failed_request_count",
-           COALESCE(SUM(pa."input_tokens"), 0)::bigint AS "input_tokens",
-           COALESCE(SUM(pa."output_tokens"), 0)::bigint AS "output_tokens",
-           COALESCE(SUM(CASE WHEN pa."cost_usd" >= 0 THEN pa."cost_usd" ELSE 0 END), 0)::numeric AS "cost_usd"
-         FROM "agent_messages" pa
-         WHERE pa."tenant_id" = $1
-           AND pa."agent_id" = $4
-           AND pa."routing_reason" = 'direct'
-           AND pa."agent_usage_rolled_up_at" IS NOT NULL
-           AND pa."timestamp" >= (($2::date::timestamp AT TIME ZONE 'UTC') AT TIME ZONE $5)
-           AND (
-             $3::date IS NULL
-             OR pa."timestamp" < (($3::date::timestamp AT TIME ZONE 'UTC') AT TIME ZONE $5)
-           )
-         GROUP BY "day"
-       ), direct_requests AS (
-         SELECT
-           (((r."timestamp" AT TIME ZONE $5) AT TIME ZONE 'UTC')::date) AS "day",
-           COUNT(*)::bigint AS "request_count",
-           COUNT(*) FILTER (WHERE r."status" IS NULL OR r."status" IN ('ok', 'success'))::bigint AS "successful_request_count",
-           COUNT(*) FILTER (
-             WHERE r."status" IS NOT NULL AND r."status" NOT IN ('ok', 'success')
-           )::bigint AS "failed_request_count"
-         FROM "requests" r
-         WHERE r."tenant_id" = $1
-           AND r."agent_id" = $4
-           AND r."agent_usage_rolled_up_at" IS NOT NULL
-           AND r."timestamp" >= (($2::date::timestamp AT TIME ZONE 'UTC') AT TIME ZONE $5)
-           AND (
-             $3::date IS NULL
-             OR r."timestamp" < (($3::date::timestamp AT TIME ZONE 'UTC') AT TIME ZONE $5)
-           )
-           AND EXISTS (
-             SELECT 1
-             FROM "agent_messages" pa
-             WHERE pa."request_id" = r."id"
-               AND pa."tenant_id" = $1
-               AND pa."agent_id" = $4
-               AND pa."routing_reason" = 'direct'
-           )
-         GROUP BY "day"
-       )
-       SELECT
-         "day"::text AS "day",
-         SUM("request_count")::text AS "request_count",
-         SUM("successful_request_count")::text AS "successful_request_count",
-         SUM("failed_request_count")::text AS "failed_request_count",
-         SUM("input_tokens")::text AS "input_tokens",
-         SUM("output_tokens")::text AS "output_tokens",
-         SUM("cost_usd")::text AS "cost_usd"
-       FROM (
-         SELECT * FROM direct_attempts
-         UNION ALL
-         SELECT
-           "day", "request_count", "successful_request_count", "failed_request_count",
-           0::bigint, 0::bigint, 0::numeric
-         FROM direct_requests
-       ) direct_usage
-       GROUP BY "day"`,
-      [tenantId, startDay, endDay, options.agentScope.agentId, storageTimeZone],
-    )) as AgentUsageDailyRow[];
-    const directByDay = new Map(directRows.map((row) => [row.day, row]));
-
-    return rows.map((row) => {
-      const direct = directByDay.get(row.day);
-      if (!direct) return row;
-      return {
-        ...row,
-        request_count: String(
-          Math.max(0, Number(row.request_count) - Number(direct.request_count)),
-        ),
-        successful_request_count: String(
-          Math.max(
-            0,
-            Number(row.successful_request_count ?? 0) -
-              Number(direct.successful_request_count ?? 0),
-          ),
-        ),
-        failed_request_count: String(
-          Math.max(
-            0,
-            Number(row.failed_request_count ?? 0) - Number(direct.failed_request_count ?? 0),
-          ),
-        ),
-        input_tokens: String(Math.max(0, Number(row.input_tokens) - Number(direct.input_tokens))),
-        output_tokens: String(
-          Math.max(0, Number(row.output_tokens) - Number(direct.output_tokens)),
-        ),
-        cost_usd: String(Math.max(0, Number(row.cost_usd) - Number(direct.cost_usd))),
-      };
-    });
   }
 
   @Cron(CronExpression.EVERY_MINUTE)

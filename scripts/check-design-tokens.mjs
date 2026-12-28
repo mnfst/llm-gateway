@@ -30,15 +30,9 @@ if (!base) {
   }
 }
 
-// Only frontend source is checked.
-const INCLUDED = /^packages\/frontend\/src\//;
-
 const EXCLUDED_PATHS = [
   /^packages\/frontend\/src\/styles\/tokens\.css$/, // the tokens live here
   /ProviderIcon\.tsx$/, // provider BRAND colors (data, not design) — sole color allowlist
-  /provider-icons\//, // future brand-icon library (same rationale)
-  /\.svg$/,
-  /\.md$/,
 ];
 
 const CHECKED_EXT = /\.(css|tsx|ts)$/;
@@ -121,8 +115,7 @@ let lineNo = 0;
 for (const raw of diff.split('\n')) {
   if (raw.startsWith('+++ b/')) {
     file = raw.slice(6);
-    skip =
-      !INCLUDED.test(file) || !CHECKED_EXT.test(file) || EXCLUDED_PATHS.some((re) => re.test(file));
+    skip = !CHECKED_EXT.test(file) || EXCLUDED_PATHS.some((re) => re.test(file));
     continue;
   }
   if (raw.startsWith('@@')) {

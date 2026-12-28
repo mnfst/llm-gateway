@@ -13,11 +13,7 @@ import { ManifestRequest } from '../entities/request.entity';
 import { ApiKey } from '../entities/api-key.entity';
 import { TenantProvider } from '../entities/tenant-provider.entity';
 import { TierAssignment } from '../entities/tier-assignment.entity';
-import { CustomProvider } from '../entities/custom-provider.entity';
 import { SpecificityAssignment } from '../entities/specificity-assignment.entity';
-import { HeaderTier } from '../entities/header-tier.entity';
-import { AgentModelParams } from '../entities/agent-model-params.entity';
-import { ReasoningContentCacheEntry } from '../entities/reasoning-content-cache-entry.entity';
 import { AgentEnabledProvider } from '../entities/agent-enabled-provider.entity';
 import { DatabaseSeederService } from './database-seeder.service';
 import { DbTuningService } from './db-tuning.service';
@@ -25,6 +21,7 @@ import { ModelPricesModule } from '../model-prices/model-prices.module';
 import { shouldRetryDbConnection } from '../common/utils/db-retry';
 import { RequestRecordingRetentionService } from './request-recording-retention.service';
 import { SecretReencryptionService } from './secret-reencryption.service';
+import { DashboardCappedPool } from './dashboard-capped-pool';
 
 @Module({
   imports: [
@@ -58,6 +55,9 @@ import { SecretReencryptionService } from './secret-reencryption.service';
         // connectivity failures (DB not ready yet) still retry.
         toRetry: shouldRetryDbConnection,
         logging: false,
+        // Same pool, but dashboard reads can only hold part of it, so a slow page
+        // never leaves agent traffic without a connection.
+        driver: { Pool: DashboardCappedPool },
         extra: {
           // app.config.ts always resolves dbPoolMax (default 10), so there is no
           // undefined case to fall back from — keep that file the single source
@@ -82,11 +82,7 @@ import { SecretReencryptionService } from './secret-reencryption.service';
       ApiKey,
       TenantProvider,
       TierAssignment,
-      CustomProvider,
       SpecificityAssignment,
-      HeaderTier,
-      AgentModelParams,
-      ReasoningContentCacheEntry,
       AgentEnabledProvider,
     ]),
     ModelPricesModule,
@@ -97,6 +93,5 @@ import { SecretReencryptionService } from './secret-reencryption.service';
     RequestRecordingRetentionService,
     SecretReencryptionService,
   ],
-  exports: [DatabaseSeederService],
 })
 export class DatabaseModule {}

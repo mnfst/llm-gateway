@@ -16,7 +16,6 @@ import { ProviderService } from './provider.service';
 import { TierService } from './tier.service';
 import { ProviderKeyService } from './provider-key.service';
 import { RoutingCacheService } from './routing-cache.service';
-import { RoutingInvalidationService } from './routing-invalidation.service';
 import { RoutingCacheSyncService } from './routing-cache-sync.service';
 import { RoutingCacheFlushInterceptor } from './routing-cache-flush.interceptor';
 import { ResolveAgentService } from './resolve-agent.service';
@@ -49,7 +48,6 @@ import { ProviderParamSpecModule } from './provider-param-spec.module';
     RoutingCacheService,
     RoutingCacheSyncService,
     { provide: APP_INTERCEPTOR, useClass: RoutingCacheFlushInterceptor },
-    RoutingInvalidationService,
     ResolveAgentService,
     SpecificityService,
     SpecificityPenaltyService,
@@ -62,7 +60,6 @@ import { ProviderParamSpecModule } from './provider-param-spec.module';
     ProviderKeyService,
     RoutingCacheService,
     RoutingCacheSyncService,
-    RoutingInvalidationService,
     ResolveAgentService,
     SpecificityService,
     SpecificityPenaltyService,

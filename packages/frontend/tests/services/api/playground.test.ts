@@ -428,6 +428,17 @@ describe('playground API client', () => {
       expect(url).toContain('/playground/runs/a%2Fb');
       expect(url).not.toContain('agentName');
     });
+
+    it('reads the runs again on every call, so a new run or a new pick shows', async () => {
+      const fetchMock = setupFetch([]);
+      await playground.listPlaygroundRuns();
+      await playground.listPlaygroundRuns();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      await playground.getPlaygroundRun('r1');
+      await playground.getPlaygroundRun('r1');
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+    });
   });
 
   describe('togglePlaygroundRunStar', () => {

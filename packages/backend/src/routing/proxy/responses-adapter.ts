@@ -617,11 +617,7 @@ export function collectResponsesSseResponse(sseText: string): JsonRecord {
   }
 
   if (terminal) {
-    let result = withCollectedTextOutput(terminal, text);
-    if (functionCalls.size > 0) {
-      result = withCollectedFunctionCalls(result, functionCalls);
-    }
-    return result;
+    return withCollectedFunctionCalls(withCollectedTextOutput(terminal, text), functionCalls);
   }
   return fromChatCompletionResponse(
     {
@@ -636,7 +632,6 @@ function withCollectedFunctionCalls(
   response: JsonRecord,
   collected: Map<number, JsonRecord>,
 ): JsonRecord {
-  if (collected.size === 0) return response;
   const existing = Array.isArray(response.output) ? (response.output as JsonRecord[]) : [];
   const existingIds = new Set<string>();
   const existingCallIds = new Set<string>();
@@ -860,7 +855,6 @@ function emitPartOpen(
 }
 
 function emitOutputTextDelta(state: ResponsesStreamState, delta: string): string[] {
-  if (!delta) return [];
   const opened = emitPartOpen(state, state.textPartIndex, {
     type: 'output_text',
     text: '',

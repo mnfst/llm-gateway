@@ -23,7 +23,6 @@ describe('DbTuningService', () => {
 
   beforeEach(() => {
     configValue = undefined;
-    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   });
 
   afterEach(() => jest.restoreAllMocks());

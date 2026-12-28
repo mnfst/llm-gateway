@@ -29,8 +29,6 @@
     "!src/main.ts",
     "!src/**/database/migrations/**",
     "!src/**/database/datasource.ts",
-    "!src/**/*.module.ts",
-    "!src/**/otlp/interfaces/index.ts",
-    "!src/**/otlp/proto/**"
+    "!src/**/*.module.ts"
   ]
 }

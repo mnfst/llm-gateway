@@ -48,9 +48,6 @@ export class SessionGuard implements CanActivate, OnModuleDestroy {
     // Let API-key authenticated requests be handled by ApiKeyGuard
     if (request.headers['x-api-key']) return true;
 
-    // In the self-hosted version without Better Auth, skip session lookup
-    if (!auth) return true;
-
     const cookieHeader = request.headers['cookie'];
     const cacheKey =
       typeof cookieHeader === 'string' && cookieHeader.length > 0
@@ -111,14 +108,6 @@ export class SessionGuard implements CanActivate, OnModuleDestroy {
       this.logger.warn(`Tenant resolution failed for session user: ${(err as Error).message}`);
       (request as RequestWithTenantContext).tenantContext = { tenantId: null, userId };
     }
-  }
-
-  invalidateCache(cookieHeader?: string): void {
-    if (cookieHeader) {
-      this.cache.delete(this.hashCookie(cookieHeader));
-      return;
-    }
-    this.cache.clear();
   }
 
   private hashCookie(cookieHeader: string): string {

@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { MinimaxOauthService } from './minimax-oauth.service';
 import { ProviderService } from '../../routing-core/provider.service';
+import { REJECTED_TOKEN_EXPIRY } from '../core';
 import { mockSubscriptionCredentialLock } from '../__tests__/mock-subscription-lock';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -10,6 +11,7 @@ global.fetch = fetchMock;
 describe('MinimaxOauthService', () => {
   let service: MinimaxOauthService;
   let providerService: jest.Mocked<ProviderService>;
+  let storedCredential: jest.Mock;
   let configService: jest.Mocked<ConfigService>;
   let discoveryService: { discoverModels: jest.Mock };
   let dateNowSpy: jest.SpyInstance<number, []>;
@@ -19,6 +21,7 @@ describe('MinimaxOauthService', () => {
     dateNowSpy = jest.spyOn(Date, 'now').mockReturnValue(now);
     const upsertProvider = jest.fn().mockResolvedValue({ provider: {}, isNew: true });
     const getFreshSubscriptionCredential = jest.fn().mockResolvedValue(null);
+    storedCredential = getFreshSubscriptionCredential;
     providerService = {
       upsertProvider,
       recalculateTiers: jest.fn().mockResolvedValue(undefined),
@@ -72,6 +75,17 @@ describe('MinimaxOauthService', () => {
       expect(service.getPendingCount()).toBe(1);
     });
 
+    it('uses the built-in client id when MINIMAX_OAUTH_CLIENT_ID is blank', async () => {
+      configService.get.mockReturnValue('');
+      service = new MinimaxOauthService(providerService, configService, discoveryService as never);
+      fetchMock.mockResolvedValueOnce({ ok: false, status: 500, text: async () => '' });
+
+      await service.startAuthorization('agent-1', 'user-1').catch(() => undefined);
+
+      const params = new URLSearchParams(fetchMock.mock.calls[0][1].body as string);
+      expect(params.get('client_id')).toBe('78257093-7e40-4613-99e0-527b14b39113');
+    });
+
     it('uses the CN OAuth host when the region is cn', async () => {
       fetchMock.mockImplementationOnce(async (url: string, init?: RequestInit) => {
         const params = new URLSearchParams(init?.body as string);
@@ -91,79 +105,6 @@ describe('MinimaxOauthService', () => {
       await service.startAuthorization('agent-1', 'user-1', 'cn');
 
       expect(fetchMock).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe('pollAuthorization', () => {
-    it('stores MiniMax tokens after approval', async () => {
-      fetchMock
-        .mockImplementationOnce(async (_url: string, init?: RequestInit) => {
-          const params = new URLSearchParams(init?.body as string);
-          return {
-            ok: true,
-            json: async () => ({
-              user_code: 'ABCD-1234',
-              verification_uri: 'https://www.minimax.io/verify',
-              expired_in: 60,
-              interval: 2,
-              state: params.get('state'),
-            }),
-          };
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          text: async () =>
-            JSON.stringify({
-              status: 'success',
-              access_token: 'access-123',
-              refresh_token: 'refresh-456',
-              expired_in: 3600,
-              resource_url: 'https://api.minimax.io/anthropic/v1',
-            }),
-        });
-
-      const start = await service.startAuthorization('agent-1', 'user-1');
-      const result = await service.pollAuthorization(start.flowId, 'user-1');
-
-      expect(result).toEqual({ status: 'success' });
-      expect(providerService.upsertProvider).toHaveBeenCalledWith(
-        'agent-1',
-        'user-1',
-        'minimax',
-        expect.any(String),
-        'subscription',
-        undefined,
-        undefined,
-        null,
-      );
-      expect(discoveryService.discoverModels).toHaveBeenCalled();
-    });
-
-    it('returns pending while approval has not completed', async () => {
-      fetchMock
-        .mockImplementationOnce(async (_url: string, init?: RequestInit) => {
-          const params = new URLSearchParams(init?.body as string);
-          return {
-            ok: true,
-            json: async () => ({
-              user_code: 'ABCD-1234',
-              verification_uri: 'https://www.minimax.io/verify',
-              expired_in: 60,
-              interval: 2,
-              state: params.get('state'),
-            }),
-          };
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          text: async () => JSON.stringify({ status: 'pending' }),
-        });
-
-      const start = await service.startAuthorization('agent-1', 'user-1');
-      const result = await service.pollAuthorization(start.flowId, 'user-1');
-
-      expect(result.status).toBe('pending');
-      expect(providerService.upsertProvider).not.toHaveBeenCalled();
     });
   });
 
@@ -215,6 +156,38 @@ describe('MinimaxOauthService', () => {
           u: 'https://api.minimax.io/anthropic/v1',
         }),
       );
+      expect(providerService.upsertProvider).toHaveBeenCalled();
+    });
+
+    it.each([
+      ['access', { t: '', r: 'refresh' }],
+      ['refresh', { t: 'access', r: '' }],
+    ])('returns null when the stored %s token is empty', async (_name, tokens) => {
+      const raw = JSON.stringify({ ...tokens, e: REJECTED_TOKEN_EXPIRY });
+
+      expect(await service.unwrapToken(raw, 'agent-1', 'user-1')).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('refreshes a token MiniMax rejected before its stored expiry', async () => {
+      const stored = { t: 'old-access', r: 'old-refresh', e: now + 3_600_000 };
+      storedCredential.mockResolvedValue(JSON.stringify(stored));
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          access_token: 'new-access',
+          refresh_token: 'new-refresh',
+          expired_in: 7200,
+        }),
+      });
+
+      const result = await service.unwrapToken(
+        JSON.stringify({ ...stored, e: REJECTED_TOKEN_EXPIRY }),
+        'agent-1',
+        'user-1',
+      );
+
+      expect(result?.t).toBe('new-access');
       expect(providerService.upsertProvider).toHaveBeenCalled();
     });
 

@@ -203,8 +203,29 @@ describe("EmailProviderModal", () => {
     const testBtn = screen.getByText("Send test email");
     fireEvent.click(testBtn);
     await vi.waitFor(() => {
-      expect(mockTestSavedEmailProvider).toHaveBeenCalledWith("user@test.com");
+      expect(mockTestSavedEmailProvider).toHaveBeenCalledWith("user@test.com", "");
     });
+  });
+
+  it("tests the edited domain, not the saved one, before saving it", async () => {
+    render(() => (
+      <EmailProviderModal
+        {...defaultProps}
+        initialProvider="mailgun"
+        editMode={true}
+        existingKeyPrefix="key-abc1"
+        existingDomain="mg.saved.com"
+      />
+    ));
+    fireEvent.input(q('input[placeholder="e.g. notifications.mycompany.com"]')!, {
+      target: { value: " MG.new.com " },
+    });
+    mockTestSavedEmailProvider.mockResolvedValue({ success: false, error: "Unknown domain" });
+    fireEvent.click(screen.getByText("Test & Save"));
+    await vi.waitFor(() => {
+      expect(mockTestSavedEmailProvider).toHaveBeenCalledWith("user@test.com", "mg.new.com");
+    });
+    expect(mockSetEmailProvider).not.toHaveBeenCalled();
   });
 
   it("calls testEmailProvider (not saved) when a new key is entered", async () => {

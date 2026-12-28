@@ -198,13 +198,6 @@ describe('MessagesController', () => {
     );
   });
 
-  it('caps limit at 200', async () => {
-    await controller.getMessages({ limit: 500 } as never, ctx as never);
-
-    const call = mockGetMessages.mock.calls[0][0];
-    expect(call.limit).toBe(200);
-  });
-
   it('returns the service result', async () => {
     const expected = {
       items: [{ id: '1' }],

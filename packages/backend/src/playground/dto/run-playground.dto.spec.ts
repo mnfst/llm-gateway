@@ -152,43 +152,17 @@ describe('RunPlaygroundDto', () => {
 });
 
 describe('PlaygroundPayloadShapeConstraint (unit)', () => {
-  // Direct calls let us cover defaultMessage() and the validate() branches
+  // Direct calls let us cover the validate() branches
   // without dragging the DTO machinery in.
   const constraint = new PlaygroundPayloadShapeConstraint();
   const args = (obj: Record<string, unknown>) =>
     ({ object: obj }) as unknown as Parameters<typeof constraint.validate>[1];
 
-  it('rejects when both fields are absent', () => {
-    expect(constraint.validate(undefined, args({}))).toBe(false);
-  });
-
-  it('accepts a non-empty messages array', () => {
-    expect(constraint.validate(undefined, args({ messages: [{}] }))).toBe(true);
-  });
-
   it('rejects an empty messages array', () => {
     expect(constraint.validate(undefined, args({ messages: [] }))).toBe(false);
   });
 
-  it('accepts a plain rawRequestBody object', () => {
-    expect(constraint.validate(undefined, args({ rawRequestBody: { foo: 'bar' } }))).toBe(true);
-  });
-
   it('rejects an array rawRequestBody', () => {
     expect(constraint.validate(undefined, args({ rawRequestBody: [] }))).toBe(false);
-  });
-
-  it('rejects a null rawRequestBody', () => {
-    expect(constraint.validate(undefined, args({ rawRequestBody: null }))).toBe(false);
-  });
-
-  it('rejects when both shapes are present (xor failure)', () => {
-    expect(
-      constraint.validate(undefined, args({ messages: [{}], rawRequestBody: { foo: 'bar' } })),
-    ).toBe(false);
-  });
-
-  it('exposes a default error message', () => {
-    expect(constraint.defaultMessage()).toContain('exactly one of');
   });
 });

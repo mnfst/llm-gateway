@@ -2,6 +2,7 @@ import { createSignal, createMemo, For, Show, onCleanup, type Component } from '
 import { getModelDisplayName } from '../services/model-display.js';
 import { resolveProviderId } from '../services/routing-utils.js';
 import { providerIcon } from './ProviderIcon.jsx';
+import { CloseIcon } from './icons.jsx';
 // This component owns the .model-filter__* classes; importing here keeps the
 // stylesheet in the chunk that renders it instead of the global theme bundle.
 import '../styles/model-filter.css';
@@ -325,20 +326,7 @@ const ModelPricesFilterBar: Component<ModelPricesFilterBarProps> = (props) => {
                   type="button"
                   aria-label={`Remove ${tag.type} ${tag.value}`}
                 >
-                  <svg
-                    width="10"
-                    height="10"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.5"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M18 6 6 18" />
-                    <path d="m6 6 12 12" />
-                  </svg>
+                  <CloseIcon size={10} strokeWidth={2.5} />
                 </button>
               </span>
             )}

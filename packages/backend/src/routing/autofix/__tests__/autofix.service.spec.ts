@@ -74,7 +74,6 @@ function makeParams(overrides: Partial<MaybeHealParams>): MaybeHealParams {
     authType: 'subscription',
     apiMode: 'chat_completions',
     requestBody: { model: 'gpt', max_tokens: 100 },
-    url: 'https://api.example.com/v1/chat/completions',
     reforward: jest.fn(),
     ...overrides,
   } as MaybeHealParams;
@@ -119,20 +118,6 @@ function reforwardMock(
 describe('AutofixService', () => {
   afterEach(() => {
     jest.restoreAllMocks();
-  });
-
-  // -------------------------------------------------------------------------
-  // Constructor config parsing
-  // -------------------------------------------------------------------------
-  describe('constructor config parsing', () => {
-    it('defaults globalEnabled to true when AUTOFIX_GLOBAL_ENABLED is unset', () => {
-      const { findOne } = makeAgentRepo();
-      const service = makeService({ config: makeConfig() });
-      // Directly assert the parsed default (only `'false'` disables), and that
-      // construction never touches the DB.
-      expect((service as unknown as { globalEnabled: boolean }).globalEnabled).toBe(true);
-      expect(findOne).not.toHaveBeenCalled();
-    });
   });
 
   // -------------------------------------------------------------------------
@@ -301,17 +286,6 @@ describe('AutofixService', () => {
       expect(result).toBeNull();
       expect(findOne).not.toHaveBeenCalled();
       expect(forward.response.bodyUsed).toBe(false);
-    });
-
-    it('returns null for a 401 (non-repairable) status', async () => {
-      const { repo, findOne } = makeAgentRepo();
-      const service = makeService({ repo });
-      const forward = makeForward('unauthorized', 401);
-
-      const result = await service.maybeHeal(makeParams({ forward }));
-
-      expect(result).toBeNull();
-      expect(findOne).not.toHaveBeenCalled();
     });
 
     it('does not send Anthropic subscription extra-usage exhaustion to Phoenix', async () => {
@@ -593,7 +567,6 @@ describe('AutofixService', () => {
           requestBody,
           provider: 'openai',
           apiMode: 'chat_completions',
-          url: 'u',
         }),
       );
 
@@ -602,7 +575,6 @@ describe('AutofixService', () => {
       expect(arg.provider).toBe('openai');
       expect(arg.authType).toBe('subscription');
       expect(arg.api).toBe('chat_completions');
-      expect(arg.url).toBe('u');
       expect(arg.request).toEqual(requestBody);
       expect(typeof arg.traceId).toBe('string');
       expect(arg.tenantId).toBe('tenant-1');
@@ -643,6 +615,7 @@ describe('AutofixService', () => {
       const result = await service.maybeHeal(makeParams({ reforward, requestBody }));
 
       expect(result!.record.outcome).toBe('healed');
+      expect(result!.record.chain[0].phoenix_status).toBe('unverified');
       const healArg = client.heal.mock.calls[0][0] as { request: Record<string, unknown> };
       expect(healArg.request).toBe(requestBody);
       expect(reforward.mock.calls[0][0]).toBe(healedBody);
@@ -766,9 +739,9 @@ describe('AutofixService', () => {
       expect(client.reportOutcome).not.toHaveBeenCalled();
     });
 
-    it('patched but healedBody missing → unfixable', async () => {
+    it.each([{ healedBody: null }, { healAttemptId: null }])('%j → unfixable', async (missing) => {
       const client = makeHealingClient();
-      client.heal.mockResolvedValue(patchedHeal({ healedBody: null }));
+      client.heal.mockResolvedValue(patchedHeal(missing));
       const reforward = jest.fn();
       const { repo } = makeAgentRepo(() => ({ autofix_enabled: true }));
       const service = makeService({ client: client as unknown as HealingClient, repo });
@@ -778,19 +751,6 @@ describe('AutofixService', () => {
       expect(result!.record.outcome).toBe('unfixable');
       expect(reforward).not.toHaveBeenCalled();
       expect(client.reportOutcome).not.toHaveBeenCalled();
-    });
-
-    it('patched but healAttemptId missing → unfixable', async () => {
-      const client = makeHealingClient();
-      client.heal.mockResolvedValue(patchedHeal({ healAttemptId: null }));
-      const reforward = jest.fn();
-      const { repo } = makeAgentRepo(() => ({ autofix_enabled: true }));
-      const service = makeService({ client: client as unknown as HealingClient, repo });
-
-      const result = await service.maybeHeal(makeParams({ reforward }));
-
-      expect(result!.record.outcome).toBe('unfixable');
-      expect(reforward).not.toHaveBeenCalled();
     });
   });
 
@@ -871,28 +831,6 @@ describe('AutofixService', () => {
       // Returns the rebuilt original error.
       expect(result!.forward.response.status).toBe(400);
       await expect(result!.forward.response.text()).resolves.toBe(originalBody);
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // maybeHeal — a fresh `unverified` patch applies exactly like `patched`
-  // -------------------------------------------------------------------------
-  describe('maybeHeal unverified status', () => {
-    it('applies an unverified patch (fresh, not yet confirmed) and heals', async () => {
-      const client = makeHealingClient();
-      // The common real-Phoenix answer for a novel resolvable error: a served
-      // patch that is not yet verified. It must apply just like `patched`.
-      client.heal.mockResolvedValue(patchedHeal({ status: 'unverified' }));
-      const reforward = jest.fn().mockResolvedValue(makeForward('{"ok":true}', 200));
-      const { repo } = makeAgentRepo(() => ({ autofix_enabled: true }));
-      const service = makeService({ client: client as unknown as HealingClient, repo });
-
-      const result = await service.maybeHeal(makeParams({ reforward }));
-
-      expect(result!.record.outcome).toBe('healed');
-      expect(reforward).toHaveBeenCalledTimes(1);
-      // Phoenix's real status is recorded verbatim on the chain.
-      expect(result!.record.chain[0].phoenix_status).toBe('unverified');
     });
   });
 

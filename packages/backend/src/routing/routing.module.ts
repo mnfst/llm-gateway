@@ -26,8 +26,6 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { TenantProvider } from '../entities/tenant-provider.entity';
 import { AgentEnabledProvider } from '../entities/agent-enabled-provider.entity';
 import { Agent } from '../entities/agent.entity';
-import { AgentMessage } from '../entities/agent-message.entity';
-import { Tenant } from '../entities/tenant.entity';
 import { TierAssignment } from '../entities/tier-assignment.entity';
 import { SpecificityAssignment } from '../entities/specificity-assignment.entity';
 import { HeaderTier } from '../entities/header-tier.entity';
@@ -39,8 +37,6 @@ import { InstallMetadata } from '../entities/install-metadata.entity';
       TenantProvider,
       AgentEnabledProvider,
       Agent,
-      AgentMessage,
-      Tenant,
       TierAssignment,
       SpecificityAssignment,
       HeaderTier,

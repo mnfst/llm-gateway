@@ -1,11 +1,4 @@
-import {
-  ModelRoute,
-  isModelRoute,
-  isModelRouteArray,
-  legacyToRoute,
-  routeEquals,
-  routeToLegacy,
-} from '../src/model-route';
+import { ModelRoute, isModelRoute, isModelRouteArray, routeEquals } from '../src/model-route';
 
 describe('routeEquals', () => {
   const base: ModelRoute = { provider: 'openai', authType: 'api_key', model: 'gpt-4o' };
@@ -164,65 +157,5 @@ describe('isModelRouteArray', () => {
     expect(isModelRouteArray([valid, { provider: 'openai' }])).toBe(false);
     expect(isModelRouteArray([valid, null])).toBe(false);
     expect(isModelRouteArray([valid, 'gpt-4o'])).toBe(false);
-  });
-});
-
-describe('legacyToRoute', () => {
-  it('returns null when model is missing', () => {
-    expect(legacyToRoute({ model: null, provider: 'openai', authType: 'api_key' })).toBeNull();
-  });
-
-  it('returns null when provider is missing', () => {
-    expect(legacyToRoute({ model: 'gpt-4o', provider: null, authType: 'api_key' })).toBeNull();
-  });
-
-  it('returns null when authType is missing', () => {
-    expect(legacyToRoute({ model: 'gpt-4o', provider: 'openai', authType: null })).toBeNull();
-  });
-
-  it('returns null when all fields are null', () => {
-    expect(legacyToRoute({ model: null, provider: null, authType: null })).toBeNull();
-  });
-
-  it('builds a route when all three fields are present', () => {
-    expect(
-      legacyToRoute({ model: 'gpt-4o', provider: 'openai', authType: 'api_key' }),
-    ).toEqual({
-      provider: 'openai',
-      authType: 'api_key',
-      model: 'gpt-4o',
-    });
-  });
-});
-
-describe('routeToLegacy', () => {
-  it('returns all-null triple for a null route', () => {
-    expect(routeToLegacy(null)).toEqual({ model: null, provider: null, authType: null });
-  });
-
-  it('decomposes a route into a legacy triple', () => {
-    expect(
-      routeToLegacy({ provider: 'anthropic', authType: 'subscription', model: 'claude-opus' }),
-    ).toEqual({
-      model: 'claude-opus',
-      provider: 'anthropic',
-      authType: 'subscription',
-    });
-  });
-});
-
-describe('legacyToRoute / routeToLegacy round-trip', () => {
-  it('round-trips losslessly through both directions', () => {
-    const route: ModelRoute = {
-      provider: 'anthropic',
-      authType: 'subscription',
-      model: 'claude-opus',
-    };
-    const triple = routeToLegacy(route);
-    expect(legacyToRoute(triple)).toEqual(route);
-  });
-
-  it('round-trips a missing route through null', () => {
-    expect(legacyToRoute(routeToLegacy(null))).toBeNull();
   });
 });

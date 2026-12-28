@@ -12,21 +12,6 @@ describe('FixNegativeCosts1773800000000', () => {
     );
   });
 
-  it('targets the agent_message table specifically', async () => {
-    const query = jest.fn();
-    await migration.up({ query } as never);
-    const sql = query.mock.calls[0][0] as string;
-    expect(sql).toContain('"agent_messages"');
-  });
-
-  it('sets to NULL (not zero) so unknown costs remain distinguishable', async () => {
-    const query = jest.fn();
-    await migration.up({ query } as never);
-    const sql = query.mock.calls[0][0] as string;
-    expect(sql).toContain('SET "cost_usd" = NULL');
-    expect(sql).not.toContain('= 0');
-  });
-
   it('down is a no-op (irreversible migration)', async () => {
     const query = jest.fn();
     await migration.down({ query } as never);

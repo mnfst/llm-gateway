@@ -24,26 +24,9 @@ export class PendingStore<T extends PendingEntry> {
     return entry;
   }
 
-  get(key: string): T | undefined {
-    const entry = this.entries_.get(key);
-    if (!entry) return undefined;
-    if (entry.expiresAt < Date.now()) {
-      this.entries_.delete(key);
-      return undefined;
-    }
-    return entry;
-  }
-
   /** Returns the entry even if expired — caller decides how to differentiate. */
   peek(key: string): T | undefined {
     return this.entries_.get(key);
-  }
-
-  /** Get and remove in one step — the typical state-consumed-on-exchange pattern. */
-  consume(key: string): T | undefined {
-    const entry = this.get(key);
-    if (entry) this.entries_.delete(key);
-    return entry;
   }
 
   delete(key: string): void {
@@ -57,17 +40,6 @@ export class PendingStore<T extends PendingEntry> {
 
   isEmpty(): boolean {
     return this.size() === 0;
-  }
-
-  /**
-   * Iterate over (key, value) for fresh entries only. Useful when a caller
-   * needs to find an entry by something other than its key (e.g. agentId).
-   */
-  *entries(): IterableIterator<[string, T]> {
-    this.cleanup();
-    for (const [key, value] of this.entries_) {
-      yield [key, value];
-    }
   }
 
   private cleanup(): void {

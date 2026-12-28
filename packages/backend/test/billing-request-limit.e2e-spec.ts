@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import request from 'supertest';
-import { createTestApp, TEST_OTLP_KEY, TEST_USER_ID } from './helpers';
+import { createTestApp, TEST_OTLP_KEY, TEST_TENANT_ID, TEST_USER_ID } from './helpers';
 import { PlanService } from '../src/billing/plan.service';
 import { REQUEST_USAGE_CUTOVER_STATE } from '../src/billing/request-quota-window';
 
@@ -11,18 +11,9 @@ jest.setTimeout(30_000);
 // Enforces the monthly routed-request cap on the /v1/* proxy. The schema-only
 // harness enables billing after app init because it does not install the Cloud
 // quota trigger. We drive the block with PLAN_LIMIT_FREE_REQUESTS=0 so the gate
-// trips before any upstream call. Env is restored in afterAll.
+// trips before any upstream call.
 let app: INestApplication;
 let ds: DataSource;
-
-const envSnapshots: Record<string, string | undefined> = {};
-const BILLING_ENV_VARS = [
-  'MANIFEST_MODE',
-  'STRIPE_SECRET_KEY',
-  'STRIPE_WEBHOOK_SECRET',
-  'STRIPE_PRO_PRICE_ID',
-  'PLAN_LIMIT_FREE_REQUESTS',
-];
 
 /** Poll a COUNT query until it reaches `minimum` (the blocked-request rows are
  *  written asynchronously, after the 402 has already been sent). Returns the
@@ -53,7 +44,6 @@ async function waitForManifestBlockCount(tenantId: string, minimum: number): Pro
 }
 
 beforeAll(async () => {
-  for (const key of BILLING_ENV_VARS) envSnapshots[key] = process.env[key];
   process.env['MANIFEST_MODE'] = 'cloud';
   process.env['PLAN_LIMIT_FREE_REQUESTS'] = '0';
   delete process.env['STRIPE_SECRET_KEY'];
@@ -91,10 +81,6 @@ afterAll(async () => {
   if (ds) {
     await ds.query(`DELETE FROM "subscription" WHERE "referenceId" = $1`, [TEST_USER_ID]);
   }
-  for (const key of BILLING_ENV_VARS) {
-    if (envSnapshots[key] === undefined) delete process.env[key];
-    else process.env[key] = envSnapshots[key];
-  }
   if (app) await app.close();
 });
 
@@ -106,19 +92,8 @@ describe('request limit gate (/v1 proxy)', () => {
   });
 
   it('blocks a free tenant over the monthly request cap with a real 402 for tool callers', async () => {
-    const tenantRows = await ds.query(`SELECT id FROM tenants WHERE owner_user_id = $1 LIMIT 1`, [
-      TEST_USER_ID,
-    ]);
-    const tenantId = tenantRows[0].id;
-    const blocksBefore = await ds.query(
-      `SELECT COUNT(*)::int AS n
-         FROM requests
-        WHERE tenant_id = $1
-          AND error_origin = 'policy'
-          AND error_class = 'plan_request_limit_exceeded'
-          AND error_http_status = 402`,
-      [tenantId],
-    );
+    const tenantId = TEST_TENANT_ID;
+    const blocksBefore = await ds.query(MANIFEST_BLOCK_COUNT_SQL, [tenantId]);
     const attemptsBefore = await ds.query(ATTEMPT_COUNT_SQL, [tenantId]);
     const res = await request(app.getHttpServer())
       .post('/v1/chat/completions')
@@ -141,10 +116,7 @@ describe('request limit gate (/v1 proxy)', () => {
   });
 
   it('records the blocked request as a visible Manifest failure without counting it toward quota', async () => {
-    const tenantRows = await ds.query(`SELECT id FROM tenants WHERE owner_user_id = $1 LIMIT 1`, [
-      TEST_USER_ID,
-    ]);
-    const tenantId = tenantRows[0].id;
+    const tenantId = TEST_TENANT_ID;
     const monthStartMs = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1);
     const planService = app.get(PlanService);
     const billableBefore = await planService.countRequestsSince(tenantId, monthStartMs);
@@ -152,15 +124,7 @@ describe('request limit gate (/v1 proxy)', () => {
       tenantId,
     ]);
     const attemptsBefore = await ds.query(ATTEMPT_COUNT_SQL, [tenantId]);
-    const manifestBlocksBefore = await ds.query(
-      `SELECT COUNT(*)::int AS n
-         FROM requests
-        WHERE tenant_id = $1
-          AND error_origin = 'policy'
-          AND error_class = 'plan_request_limit_exceeded'
-          AND error_http_status = 402`,
-      [tenantId],
-    );
+    const manifestBlocksBefore = await ds.query(MANIFEST_BLOCK_COUNT_SQL, [tenantId]);
     await request(app.getHttpServer())
       .post('/v1/chat/completions')
       .set('Authorization', `Bearer ${TEST_OTLP_KEY}`)
@@ -222,21 +186,14 @@ describe('request limit gate (/v1 proxy)', () => {
     ['incomplete', 'free'],
     ['incomplete_expired', 'free'],
   ])('resolves a %s pro subscription to the %s plan', async (status, expected) => {
-    const tenantRows = await ds.query(`SELECT id FROM tenants WHERE owner_user_id = $1 LIMIT 1`, [
-      TEST_USER_ID,
-    ]);
-    try {
-      await ds.query(
-        `INSERT INTO "subscription" ("id", "plan", "referenceId", "status") VALUES ('sub-status-e2e', 'pro', $1, $2)`,
-        [TEST_USER_ID, status],
-      );
-      const plan = await app
-        .get(PlanService)
-        .getPlan({ tenantId: tenantRows[0].id, userId: TEST_USER_ID });
-      expect(plan).toBe(expected);
-    } finally {
-      await ds.query(`DELETE FROM "subscription" WHERE "id" = 'sub-status-e2e'`);
-    }
+    await ds.query(
+      `INSERT INTO "subscription" ("id", "plan", "referenceId", "status") VALUES ('sub-status-e2e', 'pro', $1, $2)`,
+      [TEST_USER_ID, status],
+    );
+    const plan = await app
+      .get(PlanService)
+      .getPlan({ tenantId: TEST_TENANT_ID, userId: TEST_USER_ID });
+    expect(plan).toBe(expected);
   });
 
   // Subscriptions detached from the former Stripe account keep Pro only until
@@ -246,9 +203,6 @@ describe('request limit gate (/v1 proxy)', () => {
     ["NOW() - interval '1 day'", 'free'],
     ['NULL', 'free'],
   ])('resolves a legacy_grace subscription ending %s to the %s plan', async (end, expected) => {
-    const tenantRows = await ds.query(`SELECT id FROM tenants WHERE owner_user_id = $1 LIMIT 1`, [
-      TEST_USER_ID,
-    ]);
     await ds.query(
       `INSERT INTO "subscription" ("id", "plan", "referenceId", "status", "periodEnd")
        VALUES ('sub-grace-e2e', 'pro', $1, 'legacy_grace', ${end})`,
@@ -256,14 +210,11 @@ describe('request limit gate (/v1 proxy)', () => {
     );
     const plan = await app
       .get(PlanService)
-      .getPlan({ tenantId: tenantRows[0].id, userId: TEST_USER_ID });
+      .getPlan({ tenantId: TEST_TENANT_ID, userId: TEST_USER_ID });
     expect(plan).toBe(expected);
   });
 
   it('prefers a new subscription over a live legacy_grace row', async () => {
-    const tenantRows = await ds.query(`SELECT id FROM tenants WHERE owner_user_id = $1 LIMIT 1`, [
-      TEST_USER_ID,
-    ]);
     await ds.query(
       `INSERT INTO "subscription" ("id", "plan", "referenceId", "status", "periodEnd") VALUES
          ('sub-grace-e2e', 'pro', $1, 'legacy_grace', NOW() + interval '20 days'),
@@ -272,7 +223,7 @@ describe('request limit gate (/v1 proxy)', () => {
     );
     const status = await app
       .get(PlanService)
-      .getBillingStatus({ tenantId: tenantRows[0].id, userId: TEST_USER_ID });
+      .getBillingStatus({ tenantId: TEST_TENANT_ID, userId: TEST_USER_ID });
     expect(status.plan).toBe('pro');
     expect(new Date(status.subscriptionPeriodEnd!).getTime()).toBeLessThan(
       Date.now() + 15 * 24 * 60 * 60 * 1000,

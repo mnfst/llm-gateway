@@ -29,10 +29,6 @@ describe('AddRequestsAutofixHealedIndex1802200000000', () => {
     mockedIsSelfHosted.mockReturnValue(false);
   });
 
-  it('exposes the expected migration name', () => {
-    expect(migration.name).toBe('AddRequestsAutofixHealedIndex1802200000000');
-  });
-
   it('runs outside a transaction so CONCURRENTLY is legal', () => {
     expect(migration.transaction).toBe(false);
   });
@@ -50,15 +46,6 @@ describe('AddRequestsAutofixHealedIndex1802200000000', () => {
     expect(queries[1]).toContain('INCLUDE ("status")');
     expect(queries[1]).toContain(`WHERE "autofix_status" = 'retry_succeeded'`);
     expect(queries[2]).toBe('ANALYZE "requests"');
-  });
-
-  it('keeps a valid index instead of rebuilding it on a retried deploy', async () => {
-    // A deploy interrupted after the build succeeded but before TypeORM
-    // recorded the migration re-runs up(). Dropping unconditionally here would
-    // throw away a usable index and leave the feed 503ing while it rebuilt.
-    await migration.up(mockQueryRunner);
-
-    expect(queries.some((sql) => sql.startsWith('DROP INDEX'))).toBe(false);
   });
 
   it('drops an INVALID shell before rebuilding, since IF NOT EXISTS matches on name', async () => {

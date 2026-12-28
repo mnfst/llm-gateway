@@ -7,6 +7,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { createTestApp, TEST_AGENT_ID, TEST_API_KEY } from './helpers';
+import { ModelPricingCacheService } from '../src/model-prices/model-pricing-cache.service';
 import { HeaderTierService } from '../src/routing/header-tiers/header-tier.service';
 import { SYNC_POLL_INTERVAL_MS } from '../src/routing/routing-core/routing-cache-sync.service';
 
@@ -69,5 +70,29 @@ describe('routing cache sync across instances', () => {
       SYNC_POLL_INTERVAL_MS * 5,
     );
     expect(elapsed).toBeLessThan(SYNC_POLL_INTERVAL_MS * 5);
+  });
+
+  it('a custom provider price saved on instance A applies on instance B within a poll', async () => {
+    const path = '/api/v1/routing/test-agent/custom-providers';
+    const pricesOnB = instanceB.get(ModelPricingCacheService);
+    const models = (price: number) => [
+      {
+        model_name: 'sync-model',
+        input_price_per_million_tokens: price,
+        output_price_per_million_tokens: price,
+      },
+    ];
+
+    const created = await auth(request(instanceA.getHttpServer()).post(path))
+      .send({ name: 'Sync Prices', base_url: 'https://api.example.com/v1', models: models(2) })
+      .expect(201);
+    const priceOnB = () =>
+      pricesOnB.getByModel(`custom:${created.body.id}/sync-model`)?.input_price_per_token;
+    await waitUntil(async () => priceOnB() === 2 / 1_000_000, SYNC_POLL_INTERVAL_MS * 5);
+
+    await auth(request(instanceA.getHttpServer()).put(`${path}/${created.body.id}`))
+      .send({ models: models(5) })
+      .expect(200);
+    await waitUntil(async () => priceOnB() === 5 / 1_000_000, SYNC_POLL_INTERVAL_MS * 5);
   });
 });

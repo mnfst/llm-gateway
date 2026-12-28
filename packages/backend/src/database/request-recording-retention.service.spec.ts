@@ -103,17 +103,6 @@ describe('RequestRecordingRetentionService', () => {
     );
   });
 
-  it('counts pointer rows returned without the affected-count tuple', async () => {
-    query.mockImplementation(async (sql: string) => {
-      if (sql.includes('pg_try_advisory_lock')) return [{ acquired: true }];
-      if (sql.includes('FROM agent_messages')) return [expired];
-      if (sql.includes('UPDATE agent_messages')) return [{ id: 'attempt-1' }];
-      return [];
-    });
-
-    await expect(build().deleteExpiredRecordings()).resolves.toBe(1);
-  });
-
   it('ignores unlock and release failures after a run', async () => {
     query.mockImplementation(async (sql: string) => {
       if (sql.includes('pg_try_advisory_lock')) return [{ acquired: true }];

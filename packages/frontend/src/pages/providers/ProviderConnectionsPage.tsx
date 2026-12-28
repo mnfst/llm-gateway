@@ -47,6 +47,7 @@ import {
   trackActiveConnections,
 } from '../../services/connection-access.js';
 import Sparkline from '../../components/Sparkline.jsx';
+import { DotIcon } from '../../components/icons.jsx';
 import {
   attemptSuccessRate,
   totalAttemptsTooltip,
@@ -1002,15 +1003,7 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                         <span style="display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px;">
                           <Show when={activeCount() > 0}>
                             <span style="color: hsl(var(--success)); font-size: var(--font-size-xs); font-weight: 500; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;">
-                              <svg
-                                width="8"
-                                height="8"
-                                fill="currentColor"
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                              >
-                                <path d="M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14" />
-                              </svg>
+                              <DotIcon size={8} />
                               {activeLabel(activeCount())}
                             </span>
                           </Show>
@@ -1054,15 +1047,7 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                   <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
                     <Show when={activeCount() > 0} fallback={<span />}>
                       <span style="color: hsl(var(--success)); font-size: var(--font-size-xs); font-weight: 500; display: inline-flex; align-items: center; gap: 4px;">
-                        <svg
-                          width="8"
-                          height="8"
-                          fill="currentColor"
-                          viewBox="0 0 24 24"
-                          aria-hidden="true"
-                        >
-                          <path d="M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14" />
-                        </svg>
+                        <DotIcon size={8} />
                         {activeLabel(activeCount())}
                       </span>
                     </Show>

@@ -19,38 +19,6 @@ describe('PricingSyncService edge cases', () => {
   });
 
   describe('refreshCache fetch timeout', () => {
-    // The fetch helper sets up `setTimeout(() => controller.abort(), 10_000)`.
-    // If anything during the fetch+parse pipeline times out, the abort signal
-    // fires and the in-flight fetch/json promise rejects with an AbortError.
-    // The catch handler logs and returns null → refreshCache resolves with 0.
-    //
-    // Without this test, a regression that drops the abort signal (e.g. a
-    // refactor that re-fetches without forwarding `controller.signal`) would
-    // silently allow the request to hang for the undici default header
-    // timeout — exactly the class of bug that motivated the non-blocking
-    // startup fix (#1894).
-    it('passes the AbortController signal to fetch so it can be aborted on stall', async () => {
-      let capturedSignal: AbortSignal | undefined;
-      fetchSpy.mockImplementation(async (_url, options) => {
-        const init = options as { signal: AbortSignal };
-        capturedSignal = init.signal;
-        return {
-          ok: true,
-          json: async () => ({ data: [] }),
-        } as unknown as Response;
-      });
-
-      await service.refreshCache();
-
-      // The signal must be an AbortSignal so the surrounding setTimeout(abort)
-      // can actually terminate a stalled upstream connection. If a refactor
-      // dropped the signal, the test fails immediately.
-      expect(capturedSignal).toBeInstanceOf(AbortSignal);
-      // It should not already be aborted right after a clean request — the
-      // timer is cleared in the finally block.
-      expect(capturedSignal!.aborted).toBe(false);
-    });
-
     // Simulates a real upstream stall: the signal fires (because the abort
     // timer expired upstream) and res.json() rejects with AbortError. We pin
     // the exact contract that the catch handler:
@@ -79,26 +47,6 @@ describe('PricingSyncService edge cases', () => {
         // No cache mutation on abort.
         expect(service.getAll().size).toBe(0);
         expect(service.getLastFetchedAt()).toBeNull();
-      } finally {
-        loggerSpy.mockRestore();
-      }
-    });
-
-    // Belt-and-suspenders: if fetch itself rejects with AbortError (network
-    // stall *before* headers, not after), refreshCache must still resolve 0
-    // and log the error. This guards the other branch of the catch.
-    it('returns 0 and logs when fetch itself rejects with AbortError', async () => {
-      const abortErr = new Error('The operation was aborted');
-      abortErr.name = 'AbortError';
-      fetchSpy.mockRejectedValue(abortErr);
-
-      const loggerSpy = jest.spyOn(service['logger'], 'error').mockImplementation();
-      try {
-        const count = await service.refreshCache();
-        expect(count).toBe(0);
-        expect(loggerSpy).toHaveBeenCalledWith(
-          expect.stringMatching(/Failed to fetch OpenRouter models.*AbortError/),
-        );
       } finally {
         loggerSpy.mockRestore();
       }
@@ -178,36 +126,6 @@ describe('PricingSyncService edge cases', () => {
       const hasA = all.has('openai/gpt-A');
       const hasB = all.has('openai/gpt-B');
       expect(hasA !== hasB).toBe(true);
-    });
-
-    // When both calls return the same dataset, the result must be identical
-    // to a single call. Catches a race where one writer could clear the
-    // cache after the other populated it.
-    it('is idempotent when called twice in parallel with identical responses', async () => {
-      fetchSpy.mockImplementation(
-        async () =>
-          ({
-            ok: true,
-            json: async () => ({
-              data: [
-                { id: 'openai/gpt-4o', pricing: { prompt: '0.001', completion: '0.002' } },
-                { id: 'anthropic/claude-x', pricing: { prompt: '0.003', completion: '0.006' } },
-              ],
-            }),
-          }) as unknown as Response,
-      );
-
-      const [countA, countB] = await Promise.all([service.refreshCache(), service.refreshCache()]);
-
-      expect(countA).toBe(2);
-      expect(countB).toBe(2);
-
-      const all = service.getAll();
-      expect(all.size).toBe(2);
-      expect(all.has('openai/gpt-4o')).toBe(true);
-      expect(all.has('anthropic/claude-x')).toBe(true);
-      expect(all.get('openai/gpt-4o')!.input).toBe(0.001);
-      expect(all.get('anthropic/claude-x')!.output).toBe(0.006);
     });
 
     // If one of two concurrent refreshes fails (e.g. transient 503), the

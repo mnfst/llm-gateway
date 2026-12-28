@@ -7,15 +7,12 @@ class Probe {
   @IsTags()
   tags?: unknown;
 
-  @IsTags(1)
-  small?: unknown;
-
   @IsTagNames()
   names?: unknown;
 }
 
 async function errorsFor(input: Record<string, unknown>): Promise<string[]> {
-  const probe = plainToInstance(Probe, { tags: {}, small: {}, names: [], ...input });
+  const probe = plainToInstance(Probe, { tags: {}, names: [], ...input });
   const errors = await validate(probe);
   return errors.flatMap((e) => Object.values(e.constraints ?? {}));
 }
@@ -38,12 +35,6 @@ describe('IsTags', () => {
   it('refuses a reserved name (LEAD-D9)', async () => {
     await expect(errorsFor({ tags: { prototype: 'x' } })).resolves.toEqual([
       'tags: The tag name "prototype" is reserved.',
-    ]);
-  });
-
-  it('honours a custom maximum', async () => {
-    await expect(errorsFor({ small: { a: '1', b: '2' } })).resolves.toEqual([
-      'small: A key holds at most 1 tags, and this one would hold 2.',
     ]);
   });
 });
@@ -90,13 +81,10 @@ describe('IsOptionalNotNull', () => {
 class FilterProbe {
   @IsTagFilters()
   tag_filters?: unknown;
-
-  @IsTagFilters(1)
-  one?: unknown;
 }
 
 async function filterErrors(input: Record<string, unknown>): Promise<string[]> {
-  const probe = plainToInstance(FilterProbe, { tag_filters: {}, one: {}, ...input });
+  const probe = plainToInstance(FilterProbe, { tag_filters: {}, ...input });
   const errors = await validate(probe);
   return errors.flatMap((e) => Object.values(e.constraints ?? {}));
 }
@@ -129,12 +117,6 @@ describe('IsTagFilters', () => {
     ]);
     await expect(filterErrors({ tag_filters: 'team=a' })).resolves.toEqual([
       'tag filters: Tag filters must be an object of name: value pairs.',
-    ]);
-  });
-
-  it('honours a custom maximum', async () => {
-    await expect(filterErrors({ one: { a: '1', b: '2' } })).resolves.toEqual([
-      'tag filters: A filter holds at most 1 tags, and this one holds 2.',
     ]);
   });
 });

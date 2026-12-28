@@ -156,25 +156,6 @@ describe('billing-email-sender', () => {
         from: 'Manifest <noreply@manifest.build>',
       });
     });
-
-    it('uses a custom from email when provided', async () => {
-      const props = {
-        kind: 'plan_changed' as const,
-        userName: null,
-        planName: 'Free',
-        previousPlanName: 'Pro',
-        periodEnd: null,
-        appUrl: 'https://app.manifest.build',
-        manageBillingUrl: 'https://app.manifest.build/account',
-      };
-      await sendSubscriptionPlanEmail('ada@example.com', props, 'custom@manifest.build');
-
-      expect(sendEmail).toHaveBeenCalledWith(
-        expect.objectContaining({
-          from: 'Manifest <custom@manifest.build>',
-        }),
-      );
-    });
   });
 
   describe('sendPlanUsageEmail', () => {

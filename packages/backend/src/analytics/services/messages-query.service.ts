@@ -25,8 +25,6 @@ import {
   CUSTOM_PROVIDER_JOIN_CONDITION,
   excludePlaygroundAgents,
   sqlExcludePlayground,
-  excludeDirectAttempts,
-  sqlExcludeDirectRequests,
   sqlIsFailedStatus,
   sqlIsSuccessStatus,
 } from './query-helpers';
@@ -161,14 +159,6 @@ interface MessageQueryParams extends MessageFilterParams {
    */
   count_only?: boolean;
   exclude_playground?: boolean;
-  /**
-   * Drop requests whose model the caller pinned in the request body, so the
-   * agent's routing never chose it (`routing_reason='direct'` on the attempt).
-   * Opt-in and used ONLY by the harness Overview's Recent Messages panel — the
-   * Requests log itself must keep showing them, which is where they are
-   * accounted for. See `sqlExcludeDirectRequests` in query-helpers.
-   */
-  exclude_direct?: boolean;
 }
 
 interface ConnectionIdentity {
@@ -377,9 +367,6 @@ export class MessagesQueryService {
       attemptWindow(alias, 'tenantId', cutoff ? 'requestCutoff' : undefined);
     if (params.exclude_playground) {
       qb.andWhere(sqlExcludePlayground('r'));
-    }
-    if (params.exclude_direct) {
-      qb.andWhere(sqlExcludeDirectRequests('r'));
     }
     addTagFilter(qb, params.tagFilters, 'r');
     if (params.status === 'failed' || params.status === 'errors') {
@@ -699,9 +686,6 @@ export class MessagesQueryService {
       }
     }
     if (params.exclude_playground) excludePlaygroundAgents(legacyBase);
-    // An unlinked attempt is its own synthetic request here, so `direct` is read
-    // off the attempt row itself rather than through NOT EXISTS on a parent.
-    if (params.exclude_direct) excludeDirectAttempts(legacyBase);
     const legacyCountQb = legacyBase.clone().select('COUNT(*)', 'total');
     const legacyDataQb = selectMessageRowColumns(
       legacyBase.clone(),
@@ -1185,10 +1169,7 @@ export class MessagesQueryService {
    *      that pre-date the stored column.
    */
   private deriveProviders(models: string[], storedProviders: string[]): string[] {
-    const seen = new Set<string>();
-    for (const p of storedProviders) {
-      if (p) seen.add(p);
-    }
+    const seen = new Set<string>(storedProviders);
     for (const m of models) {
       const p = inferProviderFromModel(m);
       if (p) seen.add(p);
@@ -1330,10 +1311,7 @@ export class MessagesQueryService {
     const modelSet = new Set<string>();
     const providerSet = new Set<string>();
     for (const row of modelsResult) {
-      const modelValue = row['model'];
-      if (modelValue != null && modelValue !== '') {
-        modelSet.add(String(modelValue));
-      }
+      modelSet.add(String(row['model']));
       const providerValue = row['provider'];
       if (providerValue != null && providerValue !== '') {
         providerSet.add(String(providerValue));
@@ -1362,7 +1340,6 @@ export class MessagesQueryService {
     specificity_category?: string;
     header_tier_id?: string;
     exclude_playground?: boolean;
-    exclude_direct?: boolean;
     tagFilters?: TagFilters;
   }): string {
     return [
@@ -1384,7 +1361,6 @@ export class MessagesQueryService {
       params.specificity_category ?? '',
       params.header_tier_id ?? '',
       params.exclude_playground ? 'exclude-playground' : '',
-      params.exclude_direct ? 'exclude-direct' : '',
       tagFiltersCacheKey(params.tagFilters),
     ].join(':');
   }

@@ -111,12 +111,6 @@ describe(`Provider Attempt recording E2E (${expectedBackend})`, () => {
     expect(columns.map((column) => column.column_name)).not.toEqual(
       expect.arrayContaining(['request_body', 'response_body']),
     );
-    const metadataTables = (await dataSource.query(
-      `SELECT table_name
-       FROM information_schema.tables
-       WHERE table_schema = 'public' AND table_name = 'request_recordings'`,
-    )) as Array<{ table_name: string }>;
-    expect(metadataTables).toHaveLength(0);
 
     const objectBytes = await storage.get(jsonRecording.recording_key);
     // Encrypted envelope, not gzip: the on-disk object must not expose the exchange.

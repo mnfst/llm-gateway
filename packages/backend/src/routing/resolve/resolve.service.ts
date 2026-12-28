@@ -80,9 +80,10 @@ export class ResolveService {
     this.routingCache.addInvalidationListener((agentId) =>
       this.discoveryService.invalidate(agentId),
     );
-    this.routingCache.addTenantInvalidationListener((tenantId) =>
-      this.discoveryService.invalidateTenant(tenantId),
-    );
+    this.routingCache.addTenantInvalidationListener((tenantId) => {
+      this.discoveryService.invalidateTenant(tenantId);
+      void this.pricingCache.reloadCustomPrices(tenantId);
+    });
   }
 
   async resolve(

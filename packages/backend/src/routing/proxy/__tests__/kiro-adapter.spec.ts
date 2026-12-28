@@ -10,7 +10,6 @@ import {
   KIRO_MODELS_TARGET,
   KiroEventStreamParser,
   parseKiroModels,
-  toKiroModelId,
 } from '../kiro-adapter';
 
 const mockFetch = jest.fn();
@@ -247,11 +246,6 @@ describe('kiro-adapter', () => {
         contextWindow: 200000,
       }),
     ]);
-  });
-
-  it('strips only the kiro vendor prefix before forwarding', () => {
-    expect(toKiroModelId('kiro/auto')).toBe('auto');
-    expect(toKiroModelId('claude-sonnet-4.5')).toBe('claude-sonnet-4.5');
   });
 
   it('converts OpenAI messages into a Kiro conversation request', () => {

@@ -57,7 +57,7 @@ export class NotificationsController {
     @TenantCtx() ctx: TenantContext,
     @Body() body: TestSavedEmailProviderDto,
   ) {
-    return this.emailProviderConfigService.testSavedConfig(ctx.tenantId, body.to);
+    return this.emailProviderConfigService.testSavedConfig(ctx.tenantId, body.to, body.domain);
   }
 
   @Post('email-provider')

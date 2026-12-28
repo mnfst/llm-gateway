@@ -36,6 +36,7 @@ import { RouteTestRefusal, RouteTestService } from '../../routing/route-test/rou
 import { ReservedTagNamesInterceptor } from '../../tags/reserved-tag-names.interceptor';
 import { tagFieldsSent } from '../../tags/key-tags';
 import { keyChangesFromBody, keySlug } from './key-update-body';
+import { DashboardReadInterceptor } from '../../common/interceptors/dashboard-read.interceptor';
 
 @Controller('api/v1')
 export class AgentsController {
@@ -76,7 +77,7 @@ export class AgentsController {
   }
 
   @Get('agents')
-  @UseInterceptors(AgentListCacheInterceptor)
+  @UseInterceptors(DashboardReadInterceptor, AgentListCacheInterceptor)
   @CacheTTL(AGENT_LIST_CACHE_TTL_MS)
   async getAgents(@TenantCtx() ctx: TenantContext, @Query() query: AgentListQueryDto) {
     const includePlayground = query.includePlayground === 'true';
@@ -238,12 +239,17 @@ export class AgentsController {
         displayName,
       });
     } catch (error) {
+      // The self-hosted Autofix consent may be recorded even when the copy fails.
+      await this.invalidateAutofixStatusCache(ctx.tenantId);
       if (error instanceof QueryFailedError && /unique|duplicate/i.test(error.message)) {
         throw new ConflictException(`Key "${slug}" already exists`);
       }
       throw error;
     }
-    await this.invalidateAgentListCache(ctx.tenantId);
+    await Promise.all([
+      this.invalidateAgentListCache(ctx.tenantId),
+      this.invalidateAutofixStatusCache(ctx.tenantId),
+    ]);
     this.emitAgentEvent(ctx.tenantId, ctx.userId);
     return {
       agent: {

@@ -46,10 +46,4 @@ describe('BackfillTenantId1772948502780', () => {
       expect(sql).toContain('FROM tenants t');
     });
   });
-
-  describe('down', () => {
-    it('should be a no-op', async () => {
-      await migration.down(queryRunner as unknown as QueryRunner);
-    });
-  });
 });

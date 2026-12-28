@@ -31,8 +31,6 @@ module.exports = {
     '!**/database/data-source-definitions.ts',
     '!**/database/migrate.ts',
     '!**/*.module.ts',
-    '!**/otlp/interfaces/index.ts',
-    '!**/otlp/proto/**',
   ],
   coverageDirectory: '../coverage',
   testEnvironment: 'node',

@@ -1,5 +1,5 @@
 import { AnalyticsScopeService, type AgentScope } from '../services/analytics-scope.service';
-import { Controller, Get, Optional, Query, UseInterceptors } from '@nestjs/common';
+import { Controller, Get, Query, UseInterceptors } from '@nestjs/common';
 import { CacheTTL } from '@nestjs/cache-manager';
 import { RangeQueryDto } from '../../common/dto/range-query.dto';
 import { isHourlyRange } from '../../common/utils/range.util';
@@ -17,6 +17,7 @@ import { MessagesQueryService } from '../services/messages-query.service';
 import { OverviewQueryDto } from '../dto/overview-query.dto';
 import { GroupedRangeQueryDto, TagRangeQueryDto, groupByTagName } from '../dto/tag-query.dto';
 import type { TagFilters } from 'manifest-shared';
+import { DashboardReadInterceptor } from '../../common/interceptors/dashboard-read.interceptor';
 
 /** Sum the timeseries buckets into current-window totals for the summary cards. */
 function sumTimeseries(tsData: {
@@ -35,16 +36,8 @@ function sumTimeseries(tsData: {
   return { input, output, cost, messages };
 }
 
-/**
- * The Overview counts requests whose model the caller pinned in the body
- * (routing_reason 'direct') on a key's page too. A key whose agent always names
- * its model still has traffic: hiding it showed "No activity yet" and zeroed
- * cards above a chart full of requests.
- */
-const EXCLUDE_DIRECT = false;
-
 @Controller('api/v1')
-@UseInterceptors(UserCacheInterceptor)
+@UseInterceptors(DashboardReadInterceptor, UserCacheInterceptor)
 @CacheTTL(DASHBOARD_CACHE_TTL_MS)
 export class OverviewController {
   constructor(
@@ -54,8 +47,7 @@ export class OverviewController {
     private readonly providerService: ProviderService,
     @InjectRepository(AgentEnabledProvider)
     private readonly enabledProviderRepo: Repository<AgentEnabledProvider>,
-    @Optional()
-    private readonly messagesQuery?: MessagesQueryService,
+    private readonly messagesQuery: MessagesQueryService,
   ) {}
 
   @Get('overview')
@@ -66,7 +58,6 @@ export class OverviewController {
     const hourly = isHourlyRange(range);
     const tenantId = ctx.tenantId;
     const tagFilters = query.tag_filters;
-    const excludeDirect = EXCLUDE_DIRECT;
 
     const [
       prevMetrics,
@@ -86,31 +77,14 @@ export class OverviewController {
       // never disagree (a Playground-only tenant reads as empty, not a populated
       // state painted over blank charts).
       //
-      // `excludeDirect` rides along on exactly the same rule: every widget on
-      // this page has to drop it or none of them can.
-      //
       // The current-window summary is derived from the timeseries buckets
       // below (which scan the same Playground-excluded rows), so we only query
       // the previous window here for the trend arrows instead of repeating the
       // full current+previous double-scan.
-      this.aggregation.getPreviousWindowMetrics(
-        range,
-        tenantId,
-        agentScope,
-        true,
-        excludeDirect,
-        tagFilters,
-      ),
+      this.aggregation.getPreviousWindowMetrics(range, tenantId, agentScope, true, tagFilters),
       fast
         ? Promise.resolve(null)
-        : this.aggregation.getRequestReliability(
-            range,
-            tenantId,
-            agentScope,
-            true,
-            excludeDirect,
-            tagFilters,
-          ),
+        : this.aggregation.getRequestReliability(range, tenantId, agentScope, true, tagFilters),
       this.timeseries.getTimeseries(
         range,
         tenantId,
@@ -121,35 +95,18 @@ export class OverviewController {
         true,
         undefined,
         undefined,
-        excludeDirect,
         tagFilters,
       ),
       fast
         ? Promise.resolve([])
-        : this.timeseries.getCostByModel(
-            range,
-            tenantId,
-            agentScope,
-            true,
-            excludeDirect,
-            tagFilters,
-          ),
+        : this.timeseries.getCostByModel(range, tenantId, agentScope, true, tagFilters),
+      fast ? Promise.resolve([]) : this.getRecentActivity(range, tenantId, agentScope, tagFilters),
       fast
         ? Promise.resolve([])
-        : this.getRecentActivity(range, tenantId, agentScope, excludeDirect, tagFilters),
-      fast
-        ? Promise.resolve([])
-        : this.timeseries.getActiveSkills(
-            range,
-            tenantId,
-            agentScope,
-            true,
-            excludeDirect,
-            tagFilters,
-          ),
+        : this.timeseries.getActiveSkills(range, tenantId, agentScope, true, tagFilters),
       // has_data says whether the key or account has any traffic at all, so a
       // tag filter that matches nothing shows empty charts, not onboarding.
-      this.aggregation.hasAnyData(tenantId, agentScope, true, excludeDirect),
+      this.aggregation.hasAnyData(tenantId, agentScope, true),
       this.hasActiveProviders(tenantId, agentScope),
     ]);
 
@@ -189,38 +146,16 @@ export class OverviewController {
     const range = query.range ?? '24h';
     const agentScope = await this.analyticsScope.resolve(ctx.tenantId, query.agent_name);
     const fast = query.fast === 'true';
-    const excludeDirect = EXCLUDE_DIRECT;
     const tagFilters = query.tag_filters;
     const [costByModel, recentActivity, requestReliability, activeSkills] = await Promise.all([
-      this.timeseries.getCostByModel(
-        range,
-        ctx.tenantId,
-        agentScope,
-        true,
-        excludeDirect,
-        tagFilters,
-      ),
-      this.getRecentActivity(range, ctx.tenantId, agentScope, excludeDirect, tagFilters),
+      this.timeseries.getCostByModel(range, ctx.tenantId, agentScope, true, tagFilters),
+      this.getRecentActivity(range, ctx.tenantId, agentScope, tagFilters),
       fast
         ? Promise.resolve(null)
-        : this.aggregation.getRequestReliability(
-            range,
-            ctx.tenantId,
-            agentScope,
-            true,
-            excludeDirect,
-            tagFilters,
-          ),
+        : this.aggregation.getRequestReliability(range, ctx.tenantId, agentScope, true, tagFilters),
       fast
         ? Promise.resolve([])
-        : this.timeseries.getActiveSkills(
-            range,
-            ctx.tenantId,
-            agentScope,
-            true,
-            excludeDirect,
-            tagFilters,
-          ),
+        : this.timeseries.getActiveSkills(range, ctx.tenantId, agentScope, true, tagFilters),
     ]);
     return {
       cost_by_model: costByModel,
@@ -235,14 +170,7 @@ export class OverviewController {
   async getModelUsage(@Query() query: TagRangeQueryDto, @TenantCtx() ctx: TenantContext) {
     const range = query.range ?? '24h';
     const agentScope = await this.analyticsScope.resolve(ctx.tenantId, query.agent_name);
-    return this.timeseries.getCostByModel(
-      range,
-      ctx.tenantId,
-      agentScope,
-      true,
-      EXCLUDE_DIRECT,
-      query.tag_filters,
-    );
+    return this.timeseries.getCostByModel(range, ctx.tenantId, agentScope, true, query.tag_filters);
   }
 
   @Get('overview/per-agent-timeseries')
@@ -309,10 +237,6 @@ export class OverviewController {
       range,
       ctx.tenantId,
       hourly,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
       this.seriesTagOptions(query),
     );
   }
@@ -464,32 +388,20 @@ export class OverviewController {
     range: string,
     tenantId: string | null,
     agentScope: AgentScope | undefined,
-    excludeDirect: boolean,
     tagFilters?: TagFilters,
   ) {
     return this.messagesQuery
-      ? this.messagesQuery
-          .getMessages({
-            range,
-            tenantId,
-            agent_name: agentScope?.agentName,
-            agentScope,
-            limit: 5,
-            include_total: false,
-            include_filter_options: false,
-            exclude_playground: true,
-            exclude_direct: excludeDirect,
-            tagFilters,
-          })
-          .then((result) => result.items)
-      : this.timeseries.getRecentActivity(
-          range,
-          tenantId,
-          5,
-          agentScope,
-          true,
-          excludeDirect,
-          tagFilters,
-        );
+      .getMessages({
+        range,
+        tenantId,
+        agent_name: agentScope?.agentName,
+        agentScope,
+        limit: 5,
+        include_total: false,
+        include_filter_options: false,
+        exclude_playground: true,
+        tagFilters,
+      })
+      .then((result) => result.items);
   }
 }

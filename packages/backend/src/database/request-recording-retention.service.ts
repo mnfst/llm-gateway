@@ -106,12 +106,11 @@ export class RequestRecordingRetentionService {
     for (const recording of recordings) {
       try {
         await this.storage.delete(recording.storage_key);
-        const result = (await queryRunner.query(DELETE_METADATA_SQL, [
+        const [, affected] = (await queryRunner.query(DELETE_METADATA_SQL, [
           recording.attempt_id,
           recording.storage_key,
-        ])) as Array<{ id: string }> | [Array<{ id: string }>, number];
-        const rows = Array.isArray(result[0]) ? result[0] : result;
-        deleted += rows.length;
+        ])) as [unknown[], number];
+        deleted += affected;
       } catch (error) {
         this.logger.warn(
           `Could not delete Provider Attempt recording ${recording.attempt_id}: ${

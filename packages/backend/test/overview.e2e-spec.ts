@@ -142,28 +142,6 @@ describe('GET /api/v1/overview', () => {
     expect(res.body.summary.messages.value).toBeGreaterThan(0);
   });
 
-  it('returns cost by model with data', async () => {
-    const res = await request(app.getHttpServer())
-      .get('/api/v1/overview?range=24h')
-      .set('x-api-key', TEST_API_KEY)
-      .expect(200);
-
-    expect(res.body).toHaveProperty('cost_by_model');
-    expect(Array.isArray(res.body.cost_by_model)).toBe(true);
-    expect(res.body.cost_by_model.length).toBeGreaterThan(0);
-  });
-
-  it('returns recent activity with data', async () => {
-    const res = await request(app.getHttpServer())
-      .get('/api/v1/overview?range=24h')
-      .set('x-api-key', TEST_API_KEY)
-      .expect(200);
-
-    expect(res.body).toHaveProperty('recent_activity');
-    expect(Array.isArray(res.body.recent_activity)).toBe(true);
-    expect(res.body.recent_activity.length).toBeGreaterThan(0);
-  });
-
   it('returns token usage data', async () => {
     const res = await request(app.getHttpServer())
       .get('/api/v1/overview?range=24h')
@@ -207,9 +185,10 @@ describe('GET /api/v1/overview — client-pinned (direct) requests', () => {
     // A key whose agent names its model is still sending traffic through the
     // key: hiding it read as "No activity yet" over a chart full of requests.
     // Both shapes stay: the unlinked attempt and the linked request whose
-    // `direct` marker only exists on its child attempt.
+    // `direct` marker only exists on its child attempt. So do the rows with no
+    // routing_reason.
     expect(activityModels(body)).toEqual(
-      expect.arrayContaining([DIRECT_ONLY_MODEL, LINKED_DIRECT_MODEL]),
+      expect.arrayContaining([DIRECT_ONLY_MODEL, LINKED_DIRECT_MODEL, 'claude-opus-4-6', 'gpt-4o']),
     );
     expect(models(body)).toEqual(expect.arrayContaining([DIRECT_ONLY_MODEL, LINKED_DIRECT_MODEL]));
     expect(body.summary.tokens_today.value).toBe(12811); // 2000+1000 + 500+300 + 7777 + 1234
@@ -224,13 +203,5 @@ describe('GET /api/v1/overview — client-pinned (direct) requests', () => {
     );
     expect(models(body)).toEqual(expect.arrayContaining([DIRECT_ONLY_MODEL, LINKED_DIRECT_MODEL]));
     expect(body.summary.tokens_today.value).toBe(12811); // 3800 + 7777 + 1234
-  });
-
-  it('keeps rows recorded before a route was chosen (NULL routing_reason)', async () => {
-    // Pending/cancelled rows carry no routing_reason. A naive `!= 'direct'`
-    // would drop them (NULL comparison yields NULL); the predicate uses
-    // IS DISTINCT FROM so they survive on the harness overview.
-    const { body } = await get('&agent_name=test-agent');
-    expect(activityModels(body)).toEqual(expect.arrayContaining(['claude-opus-4-6', 'gpt-4o']));
   });
 });

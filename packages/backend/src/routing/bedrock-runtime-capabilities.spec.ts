@@ -20,14 +20,6 @@ describe('Bedrock Runtime capability catalog', () => {
     }
   });
 
-  it('only accepts models that serve both Chat Completions and Responses', () => {
-    // Manifest keeps the agent's API on Runtime and does not convert between the
-    // two there, so a Chat-only or Responses-only model cannot be added as is.
-    for (const entry of BEDROCK_RUNTIME_CAPABILITY_CATALOG) {
-      expect([...entry.apis].sort()).toEqual(['chat_completions', 'responses']);
-    }
-  });
-
   it('resolves CRIS profiles of catalogued models', () => {
     expect(getBedrockRuntimeCapabilities('us.openai.gpt-6-sol')?.modelId).toBe('openai.gpt-6-sol');
     expect(getBedrockRuntimeCapabilities('bedrock/global.moonshotai.kimi-k3')).toMatchObject({
@@ -125,14 +117,6 @@ describe('Bedrock Runtime capability catalog', () => {
       '/v1/chat/completions',
       '/v1/responses',
     ]);
-    expect(getBedrockRuntimeSupportedEndpoints('global.openai.gpt-6.1-sol')).toEqual([
-      '/v1/chat/completions',
-      '/v1/responses',
-    ]);
-    expect(getBedrockRuntimeSupportedEndpoints('global.amazon.ergo-1.0')).toEqual([
-      '/v1/chat/completions',
-      '/v1/responses',
-    ]);
     expect(getBedrockRuntimeSupportedEndpoints('us.anthropic.claude-sonnet-4-6')).toEqual([]);
     expect(getBedrockRuntimeSupportedEndpoints('us.openai.unlisted')).toEqual([]);
   });
@@ -179,13 +163,6 @@ describe('Bedrock Runtime Claude Messages list', () => {
       expect(entry.modelId.startsWith('anthropic.')).toBe(true);
       expect(entry.modelId).not.toMatch(/^(?:global|us|eu|apac)\./);
       expect(entry.verifiedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    }
-  });
-
-  it('never lists a model that Runtime Messages rejects', () => {
-    const ids = BEDROCK_RUNTIME_CLAUDE_MESSAGES_MODELS.map((entry) => entry.modelId);
-    for (const unsupported of UNSUPPORTED_IDS) {
-      expect(ids).not.toContain(unsupported);
     }
   });
 

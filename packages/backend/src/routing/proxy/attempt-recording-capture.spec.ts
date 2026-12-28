@@ -21,10 +21,6 @@ describe('Provider Attempt recording capture', () => {
     capture.appendRaw('data: {"delta":"hi"}\n\n');
     capture.appendRaw('data: [DONE]\n\n');
 
-    expect(capture.buildResponseBody()).toEqual({
-      type: 'stream',
-      raw_sse: 'data: {"delta":"hi"}\n\ndata: [DONE]\n\n',
-    });
     expect(capture.buildRecording()).toEqual({
       version: 1,
       wire_format: 'openai_chat_completions',
@@ -40,7 +36,7 @@ describe('Provider Attempt recording capture', () => {
     const capture = createAttemptRecordingCapture({}, 'anthropic_messages');
     capture.setJson({ choices: [{ message: { role: 'assistant', content: 'hello' } }] });
 
-    expect(capture.buildResponseBody()).toEqual({
+    expect(capture.buildRecording().response_body).toEqual({
       type: 'json',
       body: { choices: [{ message: { role: 'assistant', content: 'hello' } }] },
     });
@@ -75,7 +71,6 @@ describe('Provider Attempt recording capture', () => {
 
   it('keeps the attempt request when no response was captured', () => {
     const capture = createAttemptRecordingCapture({ messages: [] }, 'openai_chat_completions');
-    expect(capture.buildResponseBody()).toBeNull();
     expect(capture.buildRecording()).toEqual({
       version: 1,
       wire_format: 'openai_chat_completions',

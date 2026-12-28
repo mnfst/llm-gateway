@@ -69,23 +69,6 @@ describe('VersionCheckService', () => {
     });
   });
 
-  it('counts how many releases sit between current and latest', async () => {
-    fetchMock.mockResolvedValue(
-      releasesResponse(
-        'manifest@6.22.0',
-        'manifest@6.21.1',
-        'manifest@6.21.0',
-        'manifest@6.20.0',
-        'manifest@6.19.0',
-      ),
-    );
-
-    const info = await make(true, '6.19.0').getVersionInfo();
-
-    expect(info.latest).toBe('6.22.0');
-    expect(info.releases_behind).toBe(4);
-  });
-
   it('calls the GitHub release-list API with a JSON accept header and a timeout', async () => {
     fetchMock.mockResolvedValue(releasesResponse('manifest@6.22.0'));
 

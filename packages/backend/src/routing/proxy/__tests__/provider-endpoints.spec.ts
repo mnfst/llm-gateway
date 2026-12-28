@@ -152,42 +152,6 @@ describe('resolveEndpointKey', () => {
     expect(resolveEndpointKey('random-provider')).toBeNull();
   });
 
-  it('exposes expected set of known providers', () => {
-    const known = Object.keys(PROVIDER_ENDPOINTS);
-    expect(known).toContain('openai');
-    expect(known).toContain('anthropic');
-    expect(known).toContain('bedrock');
-    expect(known).toContain('cerebras');
-    expect(known).toContain('cline-pass');
-    expect(known).toContain('pioneer');
-    expect(known).toContain('meta');
-    expect(known).toContain('google');
-    expect(known).toContain('qwen');
-    expect(known).toContain('copilot');
-    expect(known).toContain('byteplus');
-    expect(known).toContain('byteplus-anthropic');
-    expect(known).toContain('commandcode');
-    expect(known).toContain('commandcode-anthropic');
-    expect(known).toContain('fireworks');
-    expect(known).toContain('huggingface');
-    expect(known).toContain('gemini-free');
-    expect(known).toContain('nous');
-    expect(known).toContain('openrouter');
-    expect(known).toContain('nvidia');
-    expect(known).toContain('ollama');
-    expect(known).toContain('ollama-cloud');
-    expect(known).toContain('qwen-subscription');
-    expect(known).toContain('qwen-subscription-responses');
-    expect(known).toContain('xiaomi');
-    expect(known).toContain('xiaomi-subscription');
-    expect(known).toContain('kiro');
-    expect(known).toContain('opencode-go');
-    expect(known).toContain('opencode-go-anthropic');
-    expect(known).toContain('opencode-go-responses');
-    expect(known).toContain('opencode-zen');
-    expect(known).toContain('opencode-zen-google');
-  });
-
   it('resolves ollama-cloud to ollama-cloud', () => {
     expect(resolveEndpointKey('ollama-cloud')).toBe('ollama-cloud');
     expect(resolveEndpointKey('Ollama-Cloud')).toBe('ollama-cloud');
@@ -385,34 +349,47 @@ describe('PROVIDER_ENDPOINTS', () => {
     });
   });
 
-  it('huggingface uses the OpenAI-compatible Inference Providers endpoint', () => {
-    const endpoint = PROVIDER_ENDPOINTS['huggingface'];
-    expect(endpoint.baseUrl).toBe('https://router.huggingface.co');
-    expect(endpoint.buildPath('openai/gpt-oss-120b')).toBe('/v1/chat/completions');
-    expect(endpoint.buildHeaders('hf_test_token')).toEqual({
-      Authorization: 'Bearer hf_test_token',
+  const chatPath = '/v1/chat/completions';
+
+  it.each([
+    ['huggingface', 'https://router.huggingface.co', chatPath],
+    ['meta', 'https://api.meta.ai', chatPath],
+    ['zai', 'https://api.z.ai', '/api/paas/v4/chat/completions'],
+    ['bedrock', 'https://bedrock-mantle.us-east-1.api.aws', chatPath],
+    ['groq', 'https://api.groq.com/openai', chatPath],
+    ['kilo', 'https://api.kilo.ai/api/gateway', '/chat/completions'],
+    ['fireworks', 'https://api.fireworks.ai/inference', chatPath],
+    ['cerebras', 'https://api.cerebras.ai', chatPath],
+    ['byteplus', 'https://ark.ap-southeast.bytepluses.com/api/coding', '/v3/chat/completions'],
+    ['nvidia', 'https://integrate.api.nvidia.com', chatPath],
+    ['nous', 'https://inference-api.nousresearch.com', chatPath],
+    ['qwen', 'https://dashscope.aliyuncs.com/compatible-mode', chatPath],
+    ['xiaomi', 'https://api.xiaomimimo.com', chatPath],
+    ['ollama-cloud', 'https://ollama.com', chatPath],
+    ['zai-subscription', 'https://api.z.ai/api/coding/paas/v4', '/chat/completions'],
+    ['opencode-go', 'https://opencode.ai/zen/go', chatPath],
+    ['opencode-zen', 'https://opencode.ai/zen', chatPath],
+    ['commandcode', 'https://api.commandcode.ai/provider', chatPath],
+    [
+      'qwen-subscription',
+      'https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode',
+      chatPath,
+    ],
+    ['xiaomi-subscription', 'https://token-plan-cn.xiaomimimo.com', chatPath],
+  ])('%s uses the OpenAI format at %s with Bearer auth', (key, baseUrl, path) => {
+    const ep = PROVIDER_ENDPOINTS[key];
+    expect(ep.baseUrl).toBe(baseUrl);
+    expect(ep.format).toBe('openai');
+    expect(ep.buildPath('some-model')).toBe(path);
+    expect(ep.buildHeaders('sk-test')).toEqual({
+      Authorization: 'Bearer sk-test',
       'Content-Type': 'application/json',
     });
-    expect(endpoint.streamUsageReporting).toBe('openai_stream_options');
   });
 
-  it('meta uses the Model API OpenAI-compatible chat endpoint', () => {
-    const endpoint = PROVIDER_ENDPOINTS['meta'];
-    expect(endpoint.baseUrl).toBe('https://api.meta.ai');
-    expect(endpoint.buildPath('muse-spark-1.2')).toBe('/v1/chat/completions');
-    expect(endpoint.buildHeaders('LLM_test-meta-key-value')).toEqual({
-      Authorization: 'Bearer LLM_test-meta-key-value',
-      'Content-Type': 'application/json',
-    });
-    expect(endpoint.format).toBe('openai');
-    expect(endpoint.streamUsageReporting).toBe('openai_stream_options');
+  it('fireworks reports no stream usage option', () => {
+    expect(PROVIDER_ENDPOINTS['fireworks'].streamUsageReporting).toBeUndefined();
   });
-
-  it('zai buildPath returns correct path', () => {
-    const path = PROVIDER_ENDPOINTS['zai'].buildPath('test-model');
-    expect(path).toBe('/api/paas/v4/chat/completions');
-  });
-
   it('ollama buildHeaders returns Content-Type only', () => {
     const headers = PROVIDER_ENDPOINTS['ollama'].buildHeaders('');
     expect(headers).toEqual({ 'Content-Type': 'application/json' });
@@ -422,70 +399,6 @@ describe('PROVIDER_ENDPOINTS', () => {
     expect(PROVIDER_ENDPOINTS['ollama'].format).toBe('openai');
   });
 
-  it('zai uses openai format', () => {
-    expect(PROVIDER_ENDPOINTS['zai'].format).toBe('openai');
-  });
-
-  it('bedrock uses the OpenAI-compatible Bedrock Mantle endpoint', () => {
-    const ep = PROVIDER_ENDPOINTS['bedrock'];
-    expect(ep.baseUrl).toBe('https://bedrock-mantle.us-east-1.api.aws');
-    expect(ep.format).toBe('openai');
-    expect(ep.buildPath('mistral.ministral-3-8b-instruct')).toBe('/v1/chat/completions');
-    expect(ep.buildHeaders('bedrock-api-key-test')).toEqual({
-      Authorization: 'Bearer bedrock-api-key-test',
-      'Content-Type': 'application/json',
-    });
-  });
-
-  it('groq uses OpenAI-compatible format at api.groq.com/openai', () => {
-    const ep = PROVIDER_ENDPOINTS['groq'];
-    expect(ep.baseUrl).toBe('https://api.groq.com/openai');
-    expect(ep.format).toBe('openai');
-    expect(ep.buildPath('llama-3.3-70b-versatile')).toBe('/v1/chat/completions');
-  });
-
-  it('groq uses Bearer auth headers', () => {
-    const headers = PROVIDER_ENDPOINTS['groq'].buildHeaders('gsk_test_key');
-    expect(headers).toEqual({
-      Authorization: 'Bearer gsk_test_key',
-      'Content-Type': 'application/json',
-    });
-  });
-
-  it('kilo uses the Kilo Gateway OpenAI-compatible endpoint', () => {
-    const ep = PROVIDER_ENDPOINTS['kilo'];
-    expect(ep.baseUrl).toBe('https://api.kilo.ai/api/gateway');
-    expect(ep.format).toBe('openai');
-    expect(ep.buildPath('anthropic/claude-sonnet-4.5')).toBe('/chat/completions');
-    expect(ep.buildHeaders('kilo-token')).toEqual({
-      Authorization: 'Bearer kilo-token',
-      'Content-Type': 'application/json',
-    });
-  });
-
-  it('fireworks uses the Fireworks OpenAI-compatible inference endpoint', () => {
-    const ep = PROVIDER_ENDPOINTS['fireworks'];
-    expect(ep.baseUrl).toBe('https://api.fireworks.ai/inference');
-    expect(ep.format).toBe('openai');
-    expect(ep.streamUsageReporting).toBeUndefined();
-    expect(ep.buildPath('accounts/fireworks/models/deepseek-v3p1')).toBe('/v1/chat/completions');
-    expect(ep.buildHeaders('fw_test_key')).toEqual({
-      Authorization: 'Bearer fw_test_key',
-      'Content-Type': 'application/json',
-    });
-  });
-
-  it('cerebras uses the OpenAI-compatible API endpoint', () => {
-    const ep = PROVIDER_ENDPOINTS['cerebras'];
-    expect(ep.baseUrl).toBe('https://api.cerebras.ai');
-    expect(ep.format).toBe('openai');
-    expect(ep.buildPath('gpt-oss-120b')).toBe('/v1/chat/completions');
-    expect(ep.buildHeaders('cerebras-key')).toEqual({
-      Authorization: 'Bearer cerebras-key',
-      'Content-Type': 'application/json',
-    });
-  });
-
   it('pioneer uses the OpenAI-compatible API endpoint with X-API-Key auth', () => {
     const ep = PROVIDER_ENDPOINTS['pioneer'];
     expect(ep.baseUrl).toBe('https://api.pioneer.ai');
@@ -493,17 +406,6 @@ describe('PROVIDER_ENDPOINTS', () => {
     expect(ep.buildPath('pioneer/auto')).toBe('/v1/chat/completions');
     expect(ep.buildHeaders('pio_sk_test_key')).toEqual({
       'X-API-Key': 'pio_sk_test_key',
-      'Content-Type': 'application/json',
-    });
-  });
-
-  it('byteplus uses the ModelArk Coding Plan OpenAI-compatible endpoint', () => {
-    const ep = PROVIDER_ENDPOINTS['byteplus'];
-    expect(ep.baseUrl).toBe('https://ark.ap-southeast.bytepluses.com/api/coding');
-    expect(ep.format).toBe('openai');
-    expect(ep.buildPath('ark-code-latest')).toBe('/v3/chat/completions');
-    expect(ep.buildHeaders('bp-token')).toEqual({
-      Authorization: 'Bearer bp-token',
       'Content-Type': 'application/json',
     });
   });
@@ -518,50 +420,6 @@ describe('PROVIDER_ENDPOINTS', () => {
       Authorization: 'Bearer bp-token',
       'Content-Type': 'application/json',
       'anthropic-version': '2023-06-01',
-    });
-  });
-
-  it('nvidia uses the hosted NIM OpenAI-compatible endpoint', () => {
-    const ep = PROVIDER_ENDPOINTS['nvidia'];
-    expect(ep.baseUrl).toBe('https://integrate.api.nvidia.com');
-    expect(ep.format).toBe('openai');
-    expect(ep.buildPath('nvidia/nemotron-3-super-120b-a12b')).toBe('/v1/chat/completions');
-  });
-
-  it('nvidia uses Bearer auth headers', () => {
-    const headers = PROVIDER_ENDPOINTS['nvidia'].buildHeaders('nvapi-test-key');
-    expect(headers).toEqual({
-      Authorization: 'Bearer nvapi-test-key',
-      'Content-Type': 'application/json',
-    });
-  });
-
-  it('nous uses the Nous Portal OpenAI-compatible endpoint', () => {
-    const ep = PROVIDER_ENDPOINTS['nous'];
-    expect(ep.baseUrl).toBe('https://inference-api.nousresearch.com');
-    expect(ep.format).toBe('openai');
-    expect(ep.buildPath('anthropic/claude-sonnet-4.5')).toBe('/v1/chat/completions');
-    expect(ep.buildHeaders('nous-api-key')).toEqual({
-      Authorization: 'Bearer nous-api-key',
-      'Content-Type': 'application/json',
-    });
-  });
-
-  it('qwen uses DashScope compatible-mode endpoint', () => {
-    const ep = PROVIDER_ENDPOINTS['qwen'];
-    expect(ep.baseUrl).toBe('https://dashscope.aliyuncs.com/compatible-mode');
-    expect(ep.buildPath('qwen3-235b-a22b')).toBe('/v1/chat/completions');
-    expect(ep.format).toBe('openai');
-  });
-
-  it('xiaomi uses the MiMo OpenAI-compatible endpoint', () => {
-    const ep = PROVIDER_ENDPOINTS['xiaomi'];
-    expect(ep.baseUrl).toBe('https://api.xiaomimimo.com');
-    expect(ep.format).toBe('openai');
-    expect(ep.buildPath('mimo-v2.5-pro')).toBe('/v1/chat/completions');
-    expect(ep.buildHeaders('sk-mimo-test')).toEqual({
-      Authorization: 'Bearer sk-mimo-test',
-      'Content-Type': 'application/json',
     });
   });
 
@@ -746,21 +604,6 @@ describe('PROVIDER_ENDPOINTS', () => {
     expect(headers.Authorization).toBeUndefined();
   });
 
-  it('ollama-cloud points at ollama.com with OpenAI format', () => {
-    const ep = PROVIDER_ENDPOINTS['ollama-cloud'];
-    expect(ep.baseUrl).toBe('https://ollama.com');
-    expect(ep.format).toBe('openai');
-    expect(ep.buildPath('deepseek-v3.2')).toBe('/v1/chat/completions');
-  });
-
-  it('ollama-cloud uses OpenAI-compatible Bearer auth headers', () => {
-    const headers = PROVIDER_ENDPOINTS['ollama-cloud'].buildHeaders('sk-cloud-key');
-    expect(headers).toEqual({
-      Authorization: 'Bearer sk-cloud-key',
-      'Content-Type': 'application/json',
-    });
-  });
-
   it('kiro uses the Kiro AWS JSON endpoint and target header', () => {
     const ep = PROVIDER_ENDPOINTS['kiro'];
     expect(ep.baseUrl).toBe('https://q.us-east-1.amazonaws.com');
@@ -770,43 +613,6 @@ describe('PROVIDER_ENDPOINTS', () => {
       Authorization: 'Bearer ksk_test',
       'Content-Type': 'application/x-amz-json-1.0',
       'x-amz-target': 'AmazonCodeWhispererStreamingService.GenerateAssistantResponse',
-    });
-  });
-
-  it('zai-subscription uses Coding Plan base URL', () => {
-    const ep = PROVIDER_ENDPOINTS['zai-subscription'];
-    expect(ep.baseUrl).toBe('https://api.z.ai/api/coding/paas/v4');
-  });
-
-  it('zai-subscription builds /chat/completions path', () => {
-    const path = PROVIDER_ENDPOINTS['zai-subscription'].buildPath('glm-5.1');
-    expect(path).toBe('/chat/completions');
-  });
-
-  it('zai-subscription uses openai format', () => {
-    expect(PROVIDER_ENDPOINTS['zai-subscription'].format).toBe('openai');
-  });
-
-  it('zai-subscription uses Bearer auth headers', () => {
-    const headers = PROVIDER_ENDPOINTS['zai-subscription'].buildHeaders('zai-api-key');
-    expect(headers).toEqual({
-      Authorization: 'Bearer zai-api-key',
-      'Content-Type': 'application/json',
-    });
-  });
-
-  it('opencode-go uses OpenCode base URL with OpenAI format', () => {
-    const ep = PROVIDER_ENDPOINTS['opencode-go'];
-    expect(ep.baseUrl).toBe('https://opencode.ai/zen/go');
-    expect(ep.format).toBe('openai');
-    expect(ep.buildPath('glm-5.1')).toBe('/v1/chat/completions');
-  });
-
-  it('opencode-go uses Bearer auth headers', () => {
-    const headers = PROVIDER_ENDPOINTS['opencode-go'].buildHeaders('og-token');
-    expect(headers).toEqual({
-      Authorization: 'Bearer og-token',
-      'Content-Type': 'application/json',
     });
   });
 
@@ -840,21 +646,6 @@ describe('PROVIDER_ENDPOINTS', () => {
     });
   });
 
-  it('opencode-zen uses OpenCode Zen base URL with OpenAI format', () => {
-    const ep = PROVIDER_ENDPOINTS['opencode-zen'];
-    expect(ep.baseUrl).toBe('https://opencode.ai/zen');
-    expect(ep.format).toBe('openai');
-    expect(ep.buildPath('qwen3.6-plus')).toBe('/v1/chat/completions');
-  });
-
-  it('opencode-zen uses Bearer auth headers', () => {
-    const headers = PROVIDER_ENDPOINTS['opencode-zen'].buildHeaders('oz-token');
-    expect(headers).toEqual({
-      Authorization: 'Bearer oz-token',
-      'Content-Type': 'application/json',
-    });
-  });
-
   it('opencode-zen-google uses Google generateContent path with x-goog-api-key auth', () => {
     const ep = PROVIDER_ENDPOINTS['opencode-zen-google'];
     expect(ep.baseUrl).toBe('https://opencode.ai/zen');
@@ -862,39 +653,6 @@ describe('PROVIDER_ENDPOINTS', () => {
     expect(ep.buildPath('gemini-3-flash')).toBe('/v1/models/gemini-3-flash:generateContent');
     expect(ep.buildHeaders('oz-token')).toEqual({
       'x-goog-api-key': 'oz-token',
-      'Content-Type': 'application/json',
-    });
-  });
-
-  it('commandcode uses the Command Code Provider API chat endpoint', () => {
-    const ep = PROVIDER_ENDPOINTS['commandcode'];
-    expect(ep.baseUrl).toBe('https://api.commandcode.ai/provider');
-    expect(ep.format).toBe('openai');
-    expect(ep.buildPath('deepseek/deepseek-v4-flash')).toBe('/v1/chat/completions');
-    expect(ep.buildHeaders('user_test')).toEqual({
-      Authorization: 'Bearer user_test',
-      'Content-Type': 'application/json',
-    });
-  });
-
-  it('qwen-subscription uses the Token Plan OpenAI-compatible chat endpoint', () => {
-    const ep = PROVIDER_ENDPOINTS['qwen-subscription'];
-    expect(ep.baseUrl).toBe('https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode');
-    expect(ep.format).toBe('openai');
-    expect(ep.buildPath('qwen3.6-plus')).toBe('/v1/chat/completions');
-    expect(ep.buildHeaders('sk-sp-test')).toEqual({
-      Authorization: 'Bearer sk-sp-test',
-      'Content-Type': 'application/json',
-    });
-  });
-
-  it('xiaomi-subscription uses the MiMo Token Plan OpenAI-compatible chat endpoint', () => {
-    const ep = PROVIDER_ENDPOINTS['xiaomi-subscription'];
-    expect(ep.baseUrl).toBe('https://token-plan-cn.xiaomimimo.com');
-    expect(ep.format).toBe('openai');
-    expect(ep.buildPath('mimo-v2.5-pro')).toBe('/v1/chat/completions');
-    expect(ep.buildHeaders('tp-mimo-token')).toEqual({
-      Authorization: 'Bearer tp-mimo-token',
       'Content-Type': 'application/json',
     });
   });
@@ -922,6 +680,7 @@ describe('PROVIDER_ENDPOINTS', () => {
   it('marks OpenAI-compatible streaming endpoints that support usage chunks', () => {
     const endpointKeys = [
       'openai',
+      'huggingface',
       'byteplus',
       'cerebras',
       'cline-pass',
@@ -1002,28 +761,15 @@ describe('buildEndpointOverride', () => {
 });
 
 describe('resolveSubscriptionEndpointKey', () => {
-  it('returns gemini-subscription for google (the Gemini API-key endpoint key)', () => {
-    expect(resolveSubscriptionEndpointKey('google')).toBe('gemini-subscription');
-  });
-
-  it('returns openai-subscription for openai', () => {
-    expect(resolveSubscriptionEndpointKey('openai')).toBe('openai-subscription');
-  });
-
-  it('returns minimax-subscription for minimax', () => {
-    expect(resolveSubscriptionEndpointKey('minimax')).toBe('minimax-subscription');
-  });
-
-  it('returns xiaomi-subscription for xiaomi', () => {
-    expect(resolveSubscriptionEndpointKey('xiaomi')).toBe('xiaomi-subscription');
-  });
-
-  it('returns byteplus-anthropic for byteplus', () => {
-    expect(resolveSubscriptionEndpointKey('byteplus')).toBe('byteplus-anthropic');
-  });
-
-  it('returns moonshot-subscription for moonshot', () => {
-    expect(resolveSubscriptionEndpointKey('moonshot')).toBe('moonshot-subscription');
+  it.each([
+    ['google', 'gemini-subscription'],
+    ['openai', 'openai-subscription'],
+    ['minimax', 'minimax-subscription'],
+    ['xiaomi', 'xiaomi-subscription'],
+    ['byteplus', 'byteplus-anthropic'],
+    ['moonshot', 'moonshot-subscription'],
+  ])('maps %s to %s', (provider, endpointKey) => {
+    expect(resolveSubscriptionEndpointKey(provider)).toBe(endpointKey);
   });
 
   it('returns undefined for providers with no subscription override', () => {
@@ -1035,10 +781,6 @@ describe('resolveSubscriptionEndpointKey', () => {
 
 describe('gemini-subscription endpoint', () => {
   const ep = PROVIDER_ENDPOINTS['gemini-subscription'];
-
-  it('exists in PROVIDER_ENDPOINTS', () => {
-    expect(ep).toBeDefined();
-  });
 
   it('uses the CodeAssist base URL', () => {
     expect(ep.baseUrl).toBe('https://cloudcode-pa.googleapis.com');

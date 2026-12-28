@@ -181,8 +181,8 @@ export const routingCustom = {
       provider,
       args.strings['auth-type'] ?? 'api_key',
     );
-    const routeModel = normalized[0];
-    const normalizedFallbacks = normalized.slice(1);
+    const routeModel = normalized[0].model;
+    const normalizedFallbacks = normalized.slice(1).map((m) => m.model);
 
     const tier = (await client.request('POST', agentPath(agent, '/header-tiers'), {
       body: {
