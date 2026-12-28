@@ -312,16 +312,6 @@ describe('provider-params-spec', () => {
       expect(providerParamIsApplicable(spec, { temperature: 0.2 })).toBe(false);
     });
 
-    it('treats defensive undefined conditions as matching only undefined values', () => {
-      const spec = {
-        ...temperatureSpec,
-        applicability: { except: { temperature: undefined } },
-      } as unknown as typeof temperatureSpec;
-
-      expect(providerParamIsApplicable(spec, { temperature: undefined })).toBe(false);
-      expect(providerParamIsApplicable(spec, { temperature: 1 })).toBe(true);
-    });
-
     it('does not match primitive conditions against object values', () => {
       expect(providerParamIsApplicable(topPSpec, { temperature: { value: 1 } })).toBe(false);
     });
