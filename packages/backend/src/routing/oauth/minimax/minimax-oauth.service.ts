@@ -99,7 +99,8 @@ export class MinimaxOauthService {
     private readonly configService: ConfigService,
     private readonly discoveryService: ModelDiscoveryService,
   ) {
-    this.clientId = this.configService.get<string>('MINIMAX_OAUTH_CLIENT_ID') ?? DEFAULT_CLIENT_ID;
+    this.clientId =
+      this.configService.get<string>('MINIMAX_OAUTH_CLIENT_ID')?.trim() || DEFAULT_CLIENT_ID;
   }
 
   async startAuthorization(

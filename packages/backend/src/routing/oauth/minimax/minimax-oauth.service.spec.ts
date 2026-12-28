@@ -72,6 +72,17 @@ describe('MinimaxOauthService', () => {
       expect(service.getPendingCount()).toBe(1);
     });
 
+    it('uses the built-in client id when MINIMAX_OAUTH_CLIENT_ID is blank', async () => {
+      configService.get.mockReturnValue('');
+      service = new MinimaxOauthService(providerService, configService, discoveryService as never);
+      fetchMock.mockResolvedValueOnce({ ok: false, status: 500, text: async () => '' });
+
+      await service.startAuthorization('agent-1', 'user-1').catch(() => undefined);
+
+      const params = new URLSearchParams(fetchMock.mock.calls[0][1].body as string);
+      expect(params.get('client_id')).toBe('78257093-7e40-4613-99e0-527b14b39113');
+    });
+
     it('uses the CN OAuth host when the region is cn', async () => {
       fetchMock.mockImplementationOnce(async (url: string, init?: RequestInit) => {
         const params = new URLSearchParams(init?.body as string);

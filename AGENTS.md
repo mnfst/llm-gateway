@@ -524,7 +524,7 @@ Provider connections (`tenant_providers`) belong to the tenant; an agent routes 
 
 ## Environment Variables
 
-See `packages/backend/.env.example` for all variables. Key ones:
+See `packages/backend/.env.example` for all variables. The Compose install only passes the variables `docker/docker-compose.yml` names: one documented in `docker/.env.example` or in the Docker README table must be listed there too (`scripts/compose-env.test.js` checks it in CI). List it without a value (`- NAME`), so an unset one never reaches the app as an empty string. Key ones:
 
 - `BETTER_AUTH_SECRET` — **Required.** Secret for Better Auth session signing (min 32 chars). Generate with `openssl rand -hex 32`.
 - `DATABASE_URL` — **Required** in every environment except `NODE_ENV=test` (which falls back to `postgresql://myuser:mypassword@localhost:5432/mydatabase`, matching the local Docker command). Dev and production both throw on boot if unset. Format: `postgresql://user:password@host:port/database`.
