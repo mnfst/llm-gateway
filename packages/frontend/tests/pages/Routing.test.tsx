@@ -705,6 +705,7 @@ vi.mock('../../src/pages/RoutingActions.js', async (importOriginal) => ({
 }));
 
 import Routing from '../../src/pages/Routing';
+import { isHighlighted, startHighlight } from '../../src/services/route-highlight';
 
 const baseProvider = {
   id: 'p1',
@@ -763,6 +764,16 @@ describe('Routing page', () => {
     await waitFor(() => {
       expect(screen.getByText('No providers connected')).toBeDefined();
     });
+  });
+
+  it('points at the cards a link from the page of a model names, once the routing shows', async () => {
+    useSearchParams.mockReturnValue([{ highlight: 'default,vip' }, setSearchParamsFn]);
+    expect(isHighlighted('default')).toBe(false);
+    render(() => <Routing />);
+    await waitFor(() => expect(isHighlighted('default')).toBe(true));
+    expect(isHighlighted('vip')).toBe(true);
+    expect(isHighlighted('simple')).toBe(false);
+    startHighlight([]);
   });
 
   it('renders all three section tabs when providers are connected', async () => {

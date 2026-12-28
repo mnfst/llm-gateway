@@ -166,7 +166,7 @@ Dashboard list columns
   mnfst view reset <list>                              (back to the default columns)
 
 Dashboard page layout
-  mnfst layout show <overview|key_overview>            (key_overview: the Overview of a key, one layout for every key; the blocks a page shows, in order, each with its width out of 12 columns, and the hidden ones)
+  mnfst layout show <overview|key_overview|model_overview>  (key_overview: the Overview of a key, one layout for every key; model_overview: the Usage tab of a model, one layout for every model; the blocks a page shows, in order, each with its width out of 12 columns, and the hidden ones)
   mnfst layout hide <page> <block> | mnfst layout unhide <page> <block>
     (<block> is an id from layout show, such as chart or model_usage, or a block name;
      a hidden block keeps its place and its width)

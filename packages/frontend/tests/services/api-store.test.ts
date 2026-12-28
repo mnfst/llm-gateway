@@ -12,6 +12,7 @@ import {
   getConnectionModels,
   saveConnectionModels,
   getModelKeys,
+  getModelOverview,
   getStoreModels,
   getStoreUsage,
 } from '../../src/services/api/store';
@@ -29,6 +30,16 @@ it('reads the keys of a model', async () => {
   fetchJson.mockResolvedValue({ keys: [{ name: 'hermes' }] });
   expect(await getModelKeys('acme/a b')).toEqual([{ name: 'hermes' }]);
   expect(fetchJson).toHaveBeenCalledWith('/models/acme/a%20b/keys');
+});
+
+it('reads the usage of a model, for a connection and a key if asked', async () => {
+  fetchJson.mockResolvedValue({ range: '7d' });
+  expect(await getModelOverview('acme/a b', { range: '7d' })).toEqual({ range: '7d' });
+  await getModelOverview('acme/a', { range: '24h', connection: 'c 1', agent: 'k' });
+  expect(fetchJson.mock.calls).toEqual([
+    ['/models/acme/a%20b/overview?range=7d'],
+    ['/models/acme/a/overview?range=24h&connection=c+1&agent=k'],
+  ]);
 });
 
 it('changes the models of connections in one request', async () => {

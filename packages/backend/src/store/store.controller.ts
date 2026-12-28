@@ -14,6 +14,7 @@ import {
   filterModels,
   type ModelItem,
   type ModelKey,
+  type ModelOverview,
   type ModelsReplaced,
   type StoreUsage,
 } from 'manifest-shared';
@@ -21,7 +22,9 @@ import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.de
 import { DashboardReadInterceptor } from '../common/interceptors/dashboard-read.interceptor';
 import { UserCacheInterceptor } from '../common/interceptors/user-cache.interceptor';
 import { ListModelsQueryDto, toModelFilter } from './dto/list-models-query.dto';
+import { ModelOverviewQueryDto } from './dto/model-overview-query.dto';
 import { ModelSelectionsDto } from './dto/model-selection.dto';
+import { ModelOverviewService } from './model-overview.service';
 import { ModelSelectionService } from './model-selection.service';
 import { StoreCatalogService } from './store-catalog.service';
 import { StoreKeysService } from './store-keys.service';
@@ -38,6 +41,7 @@ export class StoreController {
     private readonly usage: StoreUsageService,
     private readonly keys: StoreKeysService,
     private readonly selection: ModelSelectionService,
+    private readonly overview: ModelOverviewService,
   ) {}
 
   @Get()
@@ -89,6 +93,20 @@ export class StoreController {
     const keys = await this.keys.listKeys(ctx.tenantId, `${maker}/${slug}`);
     if (!keys) throw notFound(maker, slug);
     return { keys };
+  }
+
+  /** What the account did with the model over a window, for one connection or key if asked. */
+  @Get(':maker/:slug/overview')
+  @UseInterceptors(DashboardReadInterceptor)
+  async getOverview(
+    @TenantCtx() ctx: TenantContext,
+    @Param('maker') maker: string,
+    @Param('slug') slug: string,
+    @Query() query: ModelOverviewQueryDto,
+  ): Promise<ModelOverview> {
+    const overview = await this.overview.getOverview(ctx.tenantId, `${maker}/${slug}`, query);
+    if (!overview) throw notFound(maker, slug);
+    return overview;
   }
 }
 

@@ -10,8 +10,12 @@
  * and change a layout through these functions.
  */
 
-/** `overview`: the global Overview. `key_overview`: the Overview of a key, one layout for every key. */
-export const PAGE_LAYOUT_IDS = ['overview', 'key_overview'] as const;
+/**
+ * `overview`: the global Overview. `key_overview`: the Overview of a key, one
+ * layout for every key. `model_overview`: the Usage tab of a model, one layout
+ * for every model.
+ */
+export const PAGE_LAYOUT_IDS = ['overview', 'key_overview', 'model_overview'] as const;
 export type PageLayoutId = (typeof PAGE_LAYOUT_IDS)[number];
 
 export function isPageLayoutId(value: unknown): value is PageLayoutId {
@@ -53,6 +57,13 @@ export const PAGE_LAYOUT_DEFINITIONS: Record<PageLayoutId, PageLayoutDefinition>
       { id: 'chart', label: 'Usage chart', span: 12, minSpan: 6 },
       { id: 'recent_requests', label: 'Recent Requests', span: 12, minSpan: 4 },
       { id: 'model_usage', label: 'Model usage', span: 12, minSpan: 4 },
+    ],
+  },
+  model_overview: {
+    blocks: [
+      { id: 'stats', label: 'Usage figures', span: 12, minSpan: 4 },
+      { id: 'chart', label: 'Usage chart', span: 12, minSpan: 6 },
+      { id: 'keys', label: 'Keys', span: 12, minSpan: 4 },
     ],
   },
 };

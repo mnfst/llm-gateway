@@ -1,3 +1,4 @@
+import { isHighlighted } from '../services/route-highlight.js';
 import { createSignal, Show, type Component } from 'solid-js';
 import type {
   AuthType,
@@ -233,7 +234,10 @@ const HeaderTierCard: Component<Props> = (props) => {
   };
 
   return (
-    <div class="routing-card routing-card--header-tier">
+    <div
+      class="routing-card routing-card--header-tier"
+      classList={{ 'routing-card--highlight': isHighlighted(props.tier.name) }}
+    >
       <div class="routing-card__header">
         <span class="routing-card__tier header-tier-card__title">
           <span class="header-tier-card__name">{props.tier.name}</span>

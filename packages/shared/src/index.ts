@@ -95,6 +95,15 @@ export {
   SUBSCRIPTION_ONLY_PROVIDERS,
   STORE_ITEM_KINDS,
 } from './store';
+export { MODEL_OVERVIEW_RANGES } from './model-overview';
+export type {
+  ModelOverview,
+  ModelOverviewConnection,
+  ModelOverviewKey,
+  ModelOverviewPoint,
+  ModelOverviewRange,
+  ModelOverviewTotals,
+} from './model-overview';
 export { keyUsesModel, ROUTE_PLACES } from './model-keys';
 export type { ModelKey, ModelRouteUse, RoutePlace, RouteRole } from './model-keys';
 export {

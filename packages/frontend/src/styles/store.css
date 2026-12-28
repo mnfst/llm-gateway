@@ -512,16 +512,14 @@
   font-size: var(--font-size-sm);
   font-weight: 600;
 }
-.model-offers,
-.used-by__list {
+.model-offers {
   margin: 0;
   padding: 0;
   border: 1px solid hsl(var(--border));
   border-radius: var(--radius);
   list-style: none;
 }
-.model-offers__row,
-.used-by__key {
+.model-offers__row {
   display: flex;
   align-items: center;
   gap: var(--gap-md);
@@ -532,18 +530,16 @@
   box-sizing: border-box;
 }
 .model-offers__row + .model-offers__row,
-.used-by__key + .used-by__key {
+.model-offers > li + li > .model-offers__row {
   border-top: 1px solid hsl(var(--border));
 }
 .model-offers__names,
-.model-offers__price,
-.used-by__text {
+.model-offers__price {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
-.model-offers__names,
-.used-by__text {
+.model-offers__names {
   flex: 1;
 }
 .model-offers__price {
@@ -552,8 +548,7 @@
   font-variant-numeric: tabular-nums;
 }
 .model-offers__names > :last-child,
-.model-offers__price > :last-child,
-.used-by__text > span {
+.model-offers__price > :last-child {
   font-size: var(--font-size-xs);
   color: hsl(var(--muted-foreground));
 }
@@ -561,9 +556,6 @@
   font-size: var(--font-size-xs);
   font-weight: 500;
   color: hsl(var(--success));
-}
-.used-by__replace {
-  align-self: flex-start;
 }
 
 /* "Get it from": one line per offer, its status and its switch in columns. */
@@ -644,11 +636,6 @@
 .route-model__hint {
   font-size: var(--font-size-xs);
   color: hsl(var(--muted-foreground));
-}
-.used-by {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-md);
 }
 .use-model {
   display: flex;
@@ -891,4 +878,88 @@
 .replace-model__why {
   font-size: var(--font-size-xs);
   color: hsl(var(--muted-foreground));
+}
+
+/* A line of "Your last 30 days" opens the usage of the model on that connection. */
+.model-offers__row--link {
+  width: 100%;
+  border: none;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.model-offers__row--link:hover {
+  background: hsl(var(--muted) / 0.5);
+}
+
+/* ── Usage of a model ──────────────────────────── */
+.model-usage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-lg);
+}
+.model-usage__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+.model-usage__spacer {
+  flex: 1;
+}
+.model-usage__stats {
+  margin-bottom: 0;
+}
+.model-usage__keys-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-sm);
+}
+.model-usage__table {
+  display: flex;
+  flex-direction: column;
+}
+.model-usage__row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr) 88px 112px 104px;
+  align-items: center;
+  gap: var(--gap-md);
+  padding: 10px 8px;
+  border-top: 1px solid hsl(var(--border));
+  color: inherit;
+  text-decoration: none;
+  font-size: var(--font-size-sm);
+}
+a.model-usage__row:hover {
+  background: hsl(var(--muted) / 0.5);
+}
+.model-usage__row--head {
+  border-top: none;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+}
+.model-usage__key {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  min-width: 0;
+  font-weight: 500;
+}
+.model-usage__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-usage__muted {
+  color: hsl(var(--muted-foreground));
+}
+.model-usage__number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }

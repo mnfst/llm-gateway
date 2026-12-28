@@ -1,3 +1,4 @@
+import { isHighlighted } from '../services/route-highlight.js';
 import { createSignal, Show, type Component } from 'solid-js';
 import { PROVIDERS } from '../services/providers.js';
 import type { StageDef } from '../services/providers.js';
@@ -350,7 +351,10 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
   const isStreamMode = () => props.tier()?.response_mode === 'stream';
 
   return (
-    <div class="routing-card">
+    <div
+      class="routing-card"
+      classList={{ 'routing-card--highlight': isHighlighted(props.stage.id) }}
+    >
       <div class="routing-card__header">
         <span class="routing-card__tier">{props.stage.label}</span>
         <Show when={hasCustomizations()}>

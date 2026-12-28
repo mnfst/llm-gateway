@@ -42,7 +42,10 @@ export interface StoreProductParts {
 export interface StoreKindDefinition<T extends StoreItemBase> {
   kind: T['kind'];
   /** Reads the item through a getter: it changes when the store reloads. */
-  parts: (item: () => T, context: { store: StoreData; panel: Panel }) => StoreProductParts;
+  parts: (
+    item: () => T,
+    context: { store: StoreData; panel: Panel; openTab: (id: string) => void },
+  ) => StoreProductParts;
 }
 
 /**
@@ -56,11 +59,12 @@ function StoreProduct<T extends StoreItemBase>(props: {
   store: StoreData;
   panel: Panel;
 }) {
+  const [view, setView] = createSignal('about');
   const parts = props.definition.parts(() => props.item, {
     store: props.store,
     panel: props.panel,
+    openTab: setView,
   });
-  const [view, setView] = createSignal('about');
   const tabs = () => parts.tabs?.() ?? [];
   const shownView = () => (tabs().some((tab) => tab.id === view()) ? view() : 'about');
 

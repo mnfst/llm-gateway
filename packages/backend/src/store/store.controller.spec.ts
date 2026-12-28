@@ -26,11 +26,17 @@ describe('StoreController', () => {
     listKeys: jest.fn(async (_t: string, id: string) => (id === MODEL.id ? [] : null)),
   };
   const selection = { apply: jest.fn().mockResolvedValue({ changes: [], undo: null }) };
+  const overview = {
+    getOverview: jest.fn(async (_t: string, id: string) =>
+      id === MODEL.id ? { range: '30d' } : null,
+    ),
+  };
   const controller = new StoreController(
     catalog as never,
     usage as never,
     keys as never,
     selection as never,
+    overview as never,
   );
 
   it('filters the account’s list with the query', async () => {
@@ -60,6 +66,15 @@ describe('StoreController', () => {
     expect(await controller.listKeys(ctx, 'openai', 'gpt-4o')).toEqual({ keys: [] });
     expect(keys.listKeys).toHaveBeenCalledWith('t1', 'openai/gpt-4o');
     await expect(controller.listKeys(ctx, 'openai', 'nope')).rejects.toThrow(NotFoundException);
+  });
+
+  it('reads the usage of one model, and answers 404 for an unknown one', async () => {
+    const query = { range: '7d' as const, connection: 'c1' };
+    expect(await controller.getOverview(ctx, 'openai', 'gpt-4o', query)).toEqual({ range: '30d' });
+    expect(overview.getOverview).toHaveBeenCalledWith('t1', 'openai/gpt-4o', query);
+    await expect(controller.getOverview(ctx, 'openai', 'nope', {})).rejects.toThrow(
+      NotFoundException,
+    );
   });
 
   it('changes the models in use, for an account that has connections', async () => {

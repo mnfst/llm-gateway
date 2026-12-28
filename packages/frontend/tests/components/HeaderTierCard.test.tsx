@@ -194,6 +194,7 @@ vi.mock('../../src/components/HeaderTierSnippetModal.js', () => ({
 
 import { toast } from '../../src/services/toast-store';
 import HeaderTierCard from '../../src/components/HeaderTierCard';
+import { startHighlight } from '../../src/services/route-highlight';
 import { resetModelDeprecationsStore } from '../../src/services/model-deprecations-store.js';
 import { deprecation } from '../services/model-deprecation-fixtures.js';
 import type { ProviderParamSpecCatalog } from 'manifest-shared';
@@ -288,6 +289,12 @@ describe('HeaderTierCard', () => {
     expect(container.textContent).toContain('Premium');
     expect(container.textContent).toContain('x-manifest-tier');
     expect(container.textContent).toContain('premium');
+    // The page of a model points at the card by the name of its tier.
+    const card = container.querySelector('.routing-card')!;
+    expect(card.classList.contains('routing-card--highlight')).toBe(false);
+    startHighlight([baseTier.name]);
+    expect(card.classList.contains('routing-card--highlight')).toBe(true);
+    startHighlight([]);
   });
 
   it('renders the override_route.model display label', () => {

@@ -20,6 +20,19 @@ vi.mock('../../../src/services/api/agents.js', () => ({ getAgentKey: api.getAgen
 vi.mock('../../../src/services/toast-store.js', () => ({ toast: { success: api.success } }));
 vi.mock('../../../src/services/setup-status.js', () => ({ checkIsSelfHosted: async () => true }));
 vi.mock('../../../src/components/store/ChooseModelsPanel.jsx', () => ({ default: () => null }));
+vi.mock('../../../src/components/store/ModelUsage.jsx', () => ({
+  default: (props: any) => (
+    <div
+      data-testid="usage"
+      data-item={props.item.id}
+      data-connection={props.connection()}
+      data-keys={props.keys.length}
+    >
+      <button onClick={props.onReplace}>replace</button>
+      <button onClick={() => props.onConnection('c9')}>pick</button>
+    </div>
+  ),
+}));
 vi.mock('../../../src/components/store/ConnectPanel.jsx', () => ({
   default: (props: any) => (
     <button
@@ -320,7 +333,9 @@ describe('Switch on a line of Get it from', () => {
     } as never);
     const history = open();
     fireEvent.click(await screen.findByRole('switch', { name: 'Use GPT with OPENAI' }));
-    await waitFor(() => expect(decodeURIComponent(history.get())).toContain('panel=models:c1~off:gpt'));
+    await waitFor(() =>
+      expect(decodeURIComponent(history.get())).toContain('panel=models:c1~off:gpt'),
+    );
     expect(api.changeModelSelection).not.toHaveBeenCalled();
   });
 
@@ -401,31 +416,18 @@ describe('Usage', () => {
     route: {},
   } as unknown as ModelKey['routes'][number];
 
-  it('lists the keys that depend on it, and counts the others', async () => {
-    api.getModelKeys.mockResolvedValue([
-      key('hermes', {
-        routes: [route],
-        named: { requests: 1, last_at: '' },
-        redirects: ['openai/old'],
-      }),
-      key('b', { named: { requests: 1200, last_at: '' } }),
-      key('c'),
-      key('d'),
-      key('e', { can_use: false }),
-    ]);
+  it('shows the usage of the model, with its keys, and replaces from there', async () => {
+    api.getModelKeys.mockResolvedValue([key('hermes', { routes: [route] }), key('b'), key('c')]);
     const history = open();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Usage 2' }));
-    const page = await product();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Usage 1' }));
+    const usage = await screen.findByTestId('usage');
     expect(screen.queryByRole('button', { name: 'Use' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'hermes' }).getAttribute('href')).toBe(
-      '/keys/hermes/routing',
-    );
-    expect(page.textContent).toContain('Default routing, fallback 1');
-    expect(page.textContent).toContain('Called by name, 1 request in 30 days');
-    expect(page.textContent).toContain('1.2k requests in 30 days');
-    expect(page.textContent).toContain('2 other keys can use it.');
-    expect(page.textContent).toContain('Requests for openai/old come here');
-    fireEvent.click(screen.getByRole('button', { name: 'Replace in these 2 keys…' }));
+    expect(usage.dataset.keys).toBe('3');
+    expect(usage.dataset.item).toBe('openai/gpt');
+    expect(usage.dataset.connection).toBe('');
+    fireEvent.click(within(usage).getByRole('button', { name: 'pick' }));
+    expect(screen.getByTestId('usage').dataset.connection).toBe('c9');
+    fireEvent.click(within(usage).getByRole('button', { name: 'replace' }));
     await waitFor(() => expect(history.get()).toContain('panel=replace:openai/gpt'));
   });
 
@@ -481,5 +483,14 @@ describe('Usage', () => {
     const usage = (await screen.findByText('Your last 30 days')).closest('section')!;
     expect(usage.textContent).toContain('OpenAI · WorkPay per use$2.001 call');
     expect(usage.textContent).toContain('A removed connectionSubscription5 tokens3 calls');
+
+    // No key routes to it, yet it served requests: the Usage tab is there, without a count.
+    expect(screen.getByRole('tab', { name: 'Usage' })).toBeDefined();
+    fireEvent.click(within(usage).getByRole('button', { name: /Work/ }));
+    expect((await screen.findByTestId('usage')).dataset.connection).toBe('c1');
+    fireEvent.click(screen.getByRole('tab', { name: 'About' }));
+    const again = (await screen.findByText('Your last 30 days')).closest('section')!;
+    fireEvent.click(within(again).getByRole('button', { name: /A removed connection/ }));
+    expect((await screen.findByTestId('usage')).dataset.connection).toBe('');
   });
 });

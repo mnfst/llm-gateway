@@ -1,3 +1,4 @@
+import { HIGHLIGHT_PARAM, highlightNames, startHighlight } from '../services/route-highlight.js';
 import {
   createSignal,
   createResource,
@@ -118,6 +119,16 @@ const Routing: Component = () => {
   // doesn't yank the control away), but the gate compares the remembered agent
   // against the current one, so switching agents re-evaluates from the new
   // agent's own config and never carries a legacy reveal onto a clean agent.
+  // A link from the page of a model points at the cards that hold it, once they show.
+  let pointedAt = '';
+  createEffect(() => {
+    const names = highlightNames(searchParams[HIGHLIGHT_PARAM]);
+    const target = `${agentName()}:${names.join()}`;
+    if (names.length === 0 || !tiers() || pointedAt === target) return;
+    pointedAt = target;
+    startHighlight(names);
+  });
+
   const [legacyComplexityAgent, setLegacyComplexityAgent] = createSignal<string | null>(null);
   const [legacySpecificityAgent, setLegacySpecificityAgent] = createSignal<string | null>(null);
   createEffect(() => {

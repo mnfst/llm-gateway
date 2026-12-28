@@ -67,7 +67,10 @@ beforeAll(async () => {
     known: ['gpt-4o', 'gpt-4o-mini'],
   });
   await connect('store-other', 'store-b', null);
-  await insertAttempt('u1', TEST_TENANT_ID, { tenant_provider_id: 'store-conn' });
+  await insertAttempt('u1', TEST_TENANT_ID, {
+    tenant_provider_id: 'store-conn',
+    agent_name: 'hermes',
+  });
   await insertAttempt('u2', TEST_TENANT_ID, {
     tenant_provider_id: 'store-conn',
     status: 'error',
@@ -206,6 +209,31 @@ describe('store', () => {
     );
     const mini = models.find((model: { id: string }) => model.id === 'openai/gpt-4o-mini');
     expect(mini.usage[0].auth_type).toBe('api_key');
+  });
+
+  it('reads the usage of one model, for the caller only, and for one connection or key', async () => {
+    const all = (await get('/openai/gpt-4o/overview').expect(200)).body;
+    expect(all.range).toBe('30d');
+    // u1, u2 and u3 of this tenant: never u5 of another one, u6 of another model.
+    expect(all.totals).toMatchObject({ attempts: 3, succeeded: 2, tokens: 45, cost_usd: 1 });
+    expect(all.connections.map((c: { connection_id: string | null }) => c.connection_id)).toEqual(
+      expect.arrayContaining(['store-conn', null]),
+    );
+    expect(all.series.attempts).toHaveLength(1);
+    expect(all.series.attempts[0].date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+    const one = (await get('/openai/gpt-4o/overview?connection=store-conn&range=24h').expect(200))
+      .body;
+    expect(one.totals.attempts).toBe(2);
+    expect(one.series.attempts[0].hour).toMatch(/Z$/);
+    const byKey = (await get('/openai/gpt-4o/overview?agent=hermes')).body;
+    expect(byKey.keys).toEqual([expect.objectContaining({ name: 'hermes', attempts: 1 })]);
+    expect(
+      (await get('/openai/gpt-4o/overview?agent=nobody').expect(200)).body.totals.attempts,
+    ).toBe(0);
+
+    await get('/openai/gpt-4o/overview?range=90d').expect(400);
+    await get('/openai/nope/overview').expect(404);
   });
 
   it('turns models on and off for the caller’s connections only', async () => {

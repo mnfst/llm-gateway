@@ -4,6 +4,8 @@ import type {
   KeyLimits,
   ModelItem,
   ModelKey,
+  ModelOverview,
+  ModelOverviewRange,
   ModelFix,
   ModelReplacement,
   ModelSelectionChange,
@@ -29,6 +31,18 @@ export function getStoreUsage(): Promise<StoreUsage> {
 export async function getModelKeys(id: string): Promise<ModelKey[]> {
   const path = id.split('/').map(encodeURIComponent).join('/');
   return (await fetchJson<{ keys: ModelKey[] }>(`/models/${path}/keys`)).keys;
+}
+
+/** What the account did with one model over a window, for one connection or key if asked. */
+export function getModelOverview(
+  id: string,
+  filter: { range: ModelOverviewRange; connection?: string; agent?: string },
+): Promise<ModelOverview> {
+  const path = id.split('/').map(encodeURIComponent).join('/');
+  const query = new URLSearchParams({ range: filter.range });
+  if (filter.connection) query.set('connection', filter.connection);
+  if (filter.agent) query.set('agent', filter.agent);
+  return fetchJson<ModelOverview>(`/models/${path}/overview?${query}`);
 }
 
 const connectionModelsPath = (id: string) =>

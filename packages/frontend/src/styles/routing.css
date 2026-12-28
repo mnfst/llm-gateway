@@ -460,6 +460,16 @@
   overflow: visible;
 }
 
+/* Pointed at from the page of a model, for a moment. */
+.routing-card {
+  transition:
+    background-color 0.4s ease,
+    border-color 0.4s ease;
+}
+.routing-card.routing-card--highlight {
+  background: hsl(var(--warning) / 0.18);
+  border-color: hsl(var(--warning));
+}
 .dark .routing-card {
   background: rgba(255, 255, 255, 0.03);
 }

@@ -124,7 +124,7 @@ mnfst layout move overview keys --after stats     # or --before <block>, --first
 mnfst layout reset overview                       # back to the default layout
 ```
 
-The pages are `overview` (the global Overview) and `key_overview` (the Overview of a key: one layout for every key). A hidden block keeps its place and its width, and every block has a narrowest width: a refused resize says which.
+The pages are `overview` (the global Overview), `key_overview` (the Overview of a key: one layout for every key) and `model_overview` (the Usage tab of a model: one layout for every model). A hidden block keeps its place and its width, and every block has a narrowest width: a refused resize says which.
 
 ## Provider connection names
 

@@ -22,7 +22,7 @@ import {
 import OfferAction from './OfferAction.jsx';
 import ProviderLogo from './ProviderLogo.jsx';
 import type { StoreKindDefinition } from './StoreProduct.jsx';
-import UsedBy from './UsedBy.jsx';
+import ModelUsage from './ModelUsage.jsx';
 import UseModel from './UseModel.jsx';
 
 const UNKNOWN = 'Not published';
@@ -33,8 +33,10 @@ const UNKNOWN = 'Not published';
  */
 export const modelKind: StoreKindDefinition<ModelItem> = {
   kind: 'model',
-  parts: (item, { store, panel }) => {
+  parts: (item, { store, panel, openTab }) => {
     const [busy, setBusy] = createSignal(false);
+    /** The connection the Usage tab is narrowed to, '' for all of them. */
+    const [usageConnection, setUsageConnection] = createSignal('');
     // Read again with the list: a change of routing or of models shows at once.
     const [keys, { refetch: refetchKeys }] = createSafeResource(
       () => item().active && item(),
@@ -163,18 +165,28 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
             <ul class="model-offers">
               <For each={usage()}>
                 {(row) => (
-                  <li class="model-offers__row">
-                    <ProviderLogo id={row.provider} name={row.provider} size={24} />
-                    <span class="model-offers__names">
-                      <span>{connectionName(row.connection_id, 'A removed connection')}</span>
-                      <span>{PAYMENT_LABELS[row.auth_type]}</span>
-                    </span>
-                    <span class="model-offers__price">
-                      <span>{usageSummary([row])}</span>
-                      <span>
-                        {row.attempts.toLocaleString()} {row.attempts === 1 ? 'call' : 'calls'}
+                  <li>
+                    <button
+                      type="button"
+                      class="model-offers__row model-offers__row--link"
+                      title="See the usage of this model on this connection"
+                      onClick={() => {
+                        setUsageConnection(row.connection_id ?? '');
+                        openTab('usage');
+                      }}
+                    >
+                      <ProviderLogo id={row.provider} name={row.provider} size={24} />
+                      <span class="model-offers__names">
+                        <span>{connectionName(row.connection_id, 'A removed connection')}</span>
+                        <span>{PAYMENT_LABELS[row.auth_type]}</span>
                       </span>
-                    </span>
+                      <span class="model-offers__price">
+                        <span>{usageSummary([row])}</span>
+                        <span>
+                          {row.attempts.toLocaleString()} {row.attempts === 1 ? 'call' : 'calls'}
+                        </span>
+                      </span>
+                    </button>
                   </li>
                 )}
               </For>
@@ -205,7 +217,16 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
         {(list) => (
           <Show
             when={tab.id === 'setup'}
-            fallback={<UsedBy keys={list()} onReplace={() => open('replace', item().id)} />}
+            fallback={
+              <ModelUsage
+                item={item()}
+                keys={list()}
+                store={store}
+                connection={usageConnection}
+                onConnection={setUsageConnection}
+                onReplace={() => open('replace', item().id)}
+              />
+            }
           >
             <UseModel item={item()} keys={list()} />
           </Show>
@@ -253,9 +274,13 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
       busy,
       tabs: () => {
         if (!item().active) return [];
-        const usage =
-          using().length > 0 ? [{ id: 'usage', label: 'Usage', count: using().length }] : [];
-        return [...usage, { id: 'setup', label: 'Setup' }];
+        // A key uses it, or it served requests in the last 30 days.
+        const shown = using().length > 0 || usage().length > 0;
+        const tab = { id: 'usage', label: 'Usage' };
+        return [
+          ...(shown ? [using().length > 0 ? { ...tab, count: using().length } : tab] : []),
+          { id: 'setup', label: 'Setup' },
+        ];
       },
       About,
       Tab,
