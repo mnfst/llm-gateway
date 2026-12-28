@@ -1,5 +1,5 @@
 import { Show, type Component } from 'solid-js';
-import { modelHref } from '../../services/model-product.js';
+import { findOffer, modelHref, readModelView } from '../../services/model-product.js';
 import type { Panel } from '../../services/panel.js';
 import type { StoreData } from '../../services/store-data.js';
 import SidePanel from '../ui/SidePanel.jsx';
@@ -7,10 +7,11 @@ import StoreItemProduct from './StoreItemProduct.jsx';
 
 /** A model of the list, in the right panel. */
 const ModelPanel: Component<{ store: StoreData; panel: Panel }> = (props) => {
-  const id = () => {
-    const view = props.panel.view();
-    return view?.kind === 'model' ? view.id : null;
+  const view = () => {
+    const shown = props.panel.view();
+    return shown?.kind === 'model' ? readModelView(shown.id) : null;
   };
+  const id = () => view()?.id ?? null;
   const item = () => {
     const wanted = id();
     return wanted === null ? undefined : props.store.find(wanted);
@@ -22,8 +23,8 @@ const ModelPanel: Component<{ store: StoreData; panel: Panel }> = (props) => {
       open={id() !== null}
       label={item()?.name ?? 'Model'}
       title="Model"
-      contentKey={id() ?? undefined}
-      pageHref={item() && modelHref(item()!.id)}
+      contentKey={props.panel.view()?.id}
+      pageHref={item() && modelHref(item()!.id, findOffer(item()!, view()?.offer))}
       onClose={props.panel.close}
       onBack={props.panel.canGoBack() ? props.panel.back : undefined}
     >
@@ -36,8 +37,13 @@ const ModelPanel: Component<{ store: StoreData; panel: Panel }> = (props) => {
         }
       >
         {(found) => (
-          <Show keyed when={found().id}>
-            <StoreItemProduct item={found()} store={props.store} panel={props.panel} />
+          <Show keyed when={props.panel.view()?.id}>
+            <StoreItemProduct
+              item={found()}
+              variant={view()?.offer}
+              store={props.store}
+              panel={props.panel}
+            />
           </Show>
         )}
       </Show>

@@ -10,7 +10,10 @@ describe('createTagFilterGuard (LEAD-D15)', () => {
     createRoot((dispose) => {
       const [urlError, setUrlError] = createSignal<string | null>('Bad filter.');
       const guard = createTagFilterGuard(urlError, () => 'scope');
-      const [source] = guard.args(() => ({ range: '7d' }), async () => 1);
+      const [source] = guard.args(
+        () => ({ range: '7d' }),
+        async () => 1,
+      );
       expect(source()).toBe(false);
       expect(guard.problem()).toBe('Bad filter.');
       setUrlError(null);
@@ -72,7 +75,12 @@ describe('createTagFilterGuard (LEAD-D15)', () => {
   });
 
   it('passes answers through and rethrows every other error', async () => {
-    const guard = createRoot(() => createTagFilterGuard(() => null, () => 'scope'));
+    const guard = createRoot(() =>
+      createTagFilterGuard(
+        () => null,
+        () => 'scope',
+      ),
+    );
     await expect(guard.fetcher(async (n: number) => n + 1)(1)).resolves.toBe(2);
     const failing = guard.fetcher(async () => {
       throw new ApiError(500, 'boom');

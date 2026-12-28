@@ -21,12 +21,17 @@ export const productOf = (item: StoreItem): StoreKindDefinition<StoreItem> =>
   STORE_PRODUCTS[item.kind] as unknown as StoreKindDefinition<StoreItem>;
 
 /** The page of one item of the store, through its kind. */
-const StoreItemProduct: Component<{ item: StoreItem; store: StoreData; panel: Panel }> = (
-  props,
-) => (
+const StoreItemProduct: Component<{
+  item: StoreItem;
+  /** Which of its offers the page is about, when it is about one. */
+  variant?: string;
+  store: StoreData;
+  panel: Panel;
+}> = (props) => (
   <StoreProduct
     item={props.item}
     definition={productOf(props.item)}
+    variant={props.variant}
     store={props.store}
     panel={props.panel}
   />

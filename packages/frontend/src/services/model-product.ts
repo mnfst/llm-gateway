@@ -64,10 +64,55 @@ export function describeModel(item: ModelItem): string {
   return `${made} It reads ${inWords(input)}, and answers with ${inWords(output)}.`;
 }
 
-/** The page of a model: `/models/openai/gpt-5`. */
-export function modelHref(id: string): string {
+/** What tells one offer of a model from the others: how it is paid, by whom, under which id. */
+export function offerKey(offer: Pick<StoreOffer, 'auth_type' | 'provider' | 'model'>): string {
+  return `${offer.auth_type}:${offer.provider}:${offer.model}`;
+}
+
+/** The offer of a model a key names, if the model still has it. */
+export function findOffer(item: Pick<ModelItem, 'offers'>, key: string | undefined) {
+  return key ? item.offers.find((offer) => offerKey(offer) === key) : undefined;
+}
+
+/** The parameter of a model's page that says which provider's offer it shows. */
+export const OFFER_PARAM = 'from';
+
+/**
+ * The page of a model: `/models/openai/gpt-5`, or of the model from one
+ * provider: `/models/qwen/qwen-plus?from=api_key:openrouter:qwen/qwen-plus`.
+ */
+export function modelHref(
+  id: string,
+  offer?: Pick<StoreOffer, 'auth_type' | 'provider' | 'model'>,
+) {
   const cut = id.indexOf('/');
-  return `/models/${encodeURIComponent(id.slice(0, cut))}/${encodeURIComponent(id.slice(cut + 1))}`;
+  const path = `/models/${encodeURIComponent(id.slice(0, cut))}/${encodeURIComponent(id.slice(cut + 1))}`;
+  return offer ? `${path}?${OFFER_PARAM}=${encodeURIComponent(offerKey(offer))}` : path;
+}
+
+const VIEW_CUT = '~';
+
+/** What the right panel holds for a model, or for the model from one provider. */
+export function modelView(
+  id: string,
+  offer?: Pick<StoreOffer, 'auth_type' | 'provider' | 'model'>,
+) {
+  return offer ? `${id}${VIEW_CUT}${offerKey(offer)}` : id;
+}
+
+/** The model of a panel view, and the offer it names. */
+export function readModelView(view: string): { id: string; offer?: string } {
+  const cut = view.indexOf(VIEW_CUT);
+  return cut < 0 ? { id: view } : { id: view.slice(0, cut), offer: view.slice(cut + 1) };
+}
+
+/** Whether a usage line or a route went through an offer's provider, paid its way. */
+export function servedBy(
+  offer: Pick<StoreOffer, 'auth_type' | 'provider'>,
+  provider: string,
+  authType: string,
+): boolean {
+  return provider.toLowerCase() === offer.provider.toLowerCase() && authType === offer.auth_type;
 }
 
 function ruleName(use: ModelRouteUse): string {

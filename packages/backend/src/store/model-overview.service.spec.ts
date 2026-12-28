@@ -102,6 +102,8 @@ describe('ModelOverviewService', () => {
     const { service, query } = setup([{ ...row, bucket: '2026-12-01T10:00:00Z' }]);
     const overview = (await service.getOverview('t1', 'openai/gpt-4o', {
       range: '24h',
+      provider: 'openai',
+      auth_type: 'api_key',
       connection: 'c1',
       agent: 'hermes',
     }))!;
@@ -111,6 +113,10 @@ describe('ModelOverviewService', () => {
       connection: 'c1',
     });
     expect(query.andWhere).toHaveBeenCalledWith('at.agent_name = :agent', { agent: 'hermes' });
+    expect(query.andWhere).toHaveBeenCalledWith('at.provider = :provider', { provider: 'openai' });
+    expect(query.andWhere).toHaveBeenCalledWith("COALESCE(at.auth_type, 'api_key') = :authType", {
+      authType: 'api_key',
+    });
   });
 
   it('reads nothing without a tenant', async () => {
@@ -128,5 +134,7 @@ describe('ModelOverviewQueryDto', () => {
     expect(check({ range: '7d', connection: 'c1', agent: 'hermes' })).toHaveLength(0);
     expect(check({ range: '90d' })).toHaveLength(1);
     expect(check({ connection: 5 })).toHaveLength(1);
+    expect(check({ provider: 'openai', auth_type: 'subscription' })).toHaveLength(0);
+    expect(check({ auth_type: 'card' })).toHaveLength(1);
   });
 });

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { createSignal } from 'solid-js';
-import type { ModelItem, ModelKey, ModelOverview } from 'manifest-shared';
+import type { ModelItem, ModelKey, ModelOverview, StoreOffer } from 'manifest-shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({ getModelOverview: vi.fn(), getPageLayout: vi.fn() }));
@@ -82,7 +82,7 @@ const store = {
   usageOf: () => [{ connection_id: 'old' }, { connection_id: null }],
 } as never;
 
-function show(keys: ModelKey[], start = '') {
+function show(keys: ModelKey[], start = '', offer?: StoreOffer) {
   const [connection, setConnection] = createSignal(start);
   const onReplace = vi.fn();
   render(() => (
@@ -92,6 +92,7 @@ function show(keys: ModelKey[], start = '') {
         component={() => (
           <ModelUsage
             item={ITEM}
+            offer={offer}
             keys={keys}
             store={store}
             connection={connection}
@@ -122,6 +123,8 @@ describe('usage of a model', () => {
     const table = within(await screen.findByRole('table', { name: 'Keys' }));
     expect(api.getModelOverview).toHaveBeenCalledWith('openai/gpt', {
       range: '30d',
+      provider: undefined,
+      auth_type: undefined,
       connection: '',
       agent: '',
     });
@@ -145,7 +148,8 @@ describe('usage of a model', () => {
     fireEvent.click(within(chart).getByRole('button', { name: 'cost' }));
     expect(screen.getByTestId('chart').dataset.tab).toBe('cost');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Replace in these 2 keys…' }));
+    expect(hermes.textContent).toContain('Manage');
+    fireEvent.click(screen.getByRole('button', { name: 'Replace it with another model…' }));
     expect(onReplace).toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Page options' })).toBeDefined();
   });
@@ -170,13 +174,57 @@ describe('usage of a model', () => {
     await waitFor(() =>
       expect(api.getModelOverview).toHaveBeenLastCalledWith('openai/gpt', {
         range: '24h',
+        provider: undefined,
+        auth_type: undefined,
         connection: 'c1',
         agent: 'b',
       }),
     );
     // Only the key asked for, and what it used.
     await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(3));
-    expect(screen.getByRole('button', { name: 'Replace in this key…' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Replace it with another model…' })).toBeDefined();
+  });
+
+  it('keeps to one provider on the page of its offer', async () => {
+    const offer = {
+      provider: 'openai',
+      auth_type: 'api_key',
+      connections: [{ id: 'c1' }],
+    } as unknown as StoreOffer;
+    const mine = { provider: 'OpenAI', auth_type: 'api_key' };
+    const usageOf = () => [
+      { ...mine, connection_id: 'old' },
+      { ...mine, connection_id: null },
+      { provider: 'openai', auth_type: 'subscription', connection_id: 'plan' },
+    ];
+    const [connection, setConnection] = createSignal('');
+    render(() => (
+      <MemoryRouter>
+        <Route
+          path="*"
+          component={() => (
+            <ModelUsage
+              item={ITEM}
+              offer={offer}
+              keys={[]}
+              store={{ connections: () => [], usageOf } as never}
+              connection={connection}
+              onConnection={setConnection}
+              onReplace={vi.fn()}
+            />
+          )}
+        />
+      </MemoryRouter>
+    ));
+    await screen.findByRole('table', { name: 'Keys' });
+    expect(api.getModelOverview).toHaveBeenCalledWith('openai/gpt', {
+      range: '30d',
+      provider: 'openai',
+      auth_type: 'api_key',
+      connection: '',
+      agent: '',
+    });
+    expect(screen.getByLabelText('Connection').querySelectorAll('option')).toHaveLength(3);
   });
 
   it('says so when nothing used the model, and when nothing was paid', async () => {

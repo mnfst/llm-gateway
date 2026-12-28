@@ -106,7 +106,7 @@ mnfst view unhide keys workflow
 mnfst view rename keys team Squad             # the heading only; no heading restores the default one
 mnfst view move requests team --after status  # or --before <column>, --first, --last
 mnfst view reset keys                         # back to every tag name shown
-mnfst view hide models features               # the Models page: model, provider, payment, price, context, features, action
+mnfst view hide models features               # the Models page: model, provider, payment, price, usage, context, features, action
 ```
 
 Hiding or renaming a column never changes a tag: the tag stays on its keys under its name. A tag name that appears later gets its column by itself, also in a list that was already arranged.

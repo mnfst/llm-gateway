@@ -7,12 +7,13 @@ import {
   type ModelKey,
   type ModelOverviewRange,
   type ModelOverviewTotals,
+  type StoreOffer,
 } from 'manifest-shared';
 import { getModelOverview } from '../../services/api/store.js';
 import { connectionTitle } from '../../services/connections.js';
 import { formatCost, formatNumber, formatTimeAgo } from '../../services/formatters.js';
 import { keyIcon } from '../../services/key-icon.js';
-import { routeUseText } from '../../services/model-product.js';
+import { routeUseText, servedBy } from '../../services/model-product.js';
 import { createPageLayout } from '../../services/page-layout.js';
 import { routingHref } from '../../services/route-highlight.js';
 import { createSafeResource } from '../../services/safe-resource.js';
@@ -39,6 +40,8 @@ export function spendText(usage: Pick<ModelOverviewTotals, 'cost_usd' | 'tokens'
 
 interface Props {
   item: ModelItem;
+  /** The offer the page is about: the usage is then what its provider served, paid its way. */
+  offer?: StoreOffer;
   keys: ModelKey[];
   store: StoreData;
   /** The connection the usage is narrowed to, '' for all of them. */
@@ -60,6 +63,8 @@ const ModelUsage: Component<Props> = (props) => {
     () => ({
       id: props.item.id,
       range: range(),
+      provider: props.offer?.provider,
+      auth_type: props.offer?.auth_type,
       connection: props.connection(),
       agent: agent(),
     }),
@@ -70,8 +75,13 @@ const ModelUsage: Component<Props> = (props) => {
   const connections = createMemo(() => {
     const all = props.store.connections();
     const ids = new Set([
-      ...props.item.offers.flatMap((offer) => offer.connections.map(({ id }) => id)),
-      ...props.store.usageOf(props.item.id).flatMap((row) => row.connection_id ?? []),
+      ...(props.offer ? [props.offer] : props.item.offers).flatMap((offer) =>
+        offer.connections.map(({ id }) => id),
+      ),
+      ...props.store
+        .usageOf(props.item.id)
+        .filter((row) => !props.offer || servedBy(props.offer, row.provider, row.auth_type))
+        .flatMap((row) => row.connection_id ?? []),
       ...(props.connection() ? [props.connection()] : []),
     ]);
     return [...ids].map((id) => {
@@ -203,7 +213,7 @@ const ModelUsage: Component<Props> = (props) => {
                           class="btn btn--outline btn--sm"
                           onClick={() => props.onReplace()}
                         >
-                          Replace in {using() === 1 ? 'this key' : `these ${using()} keys`}…
+                          Replace it with another model…
                         </button>
                       </Show>
                     </div>
@@ -225,6 +235,9 @@ const ModelUsage: Component<Props> = (props) => {
                           </span>
                           <span role="columnheader" class="model-usage__number">
                             Last used
+                          </span>
+                          <span role="columnheader">
+                            <span class="sr-only">Manage</span>
                           </span>
                         </div>
                         <For each={rows()}>
@@ -255,6 +268,9 @@ const ModelUsage: Component<Props> = (props) => {
                               </span>
                               <span class="model-usage__number model-usage__muted" role="cell">
                                 {(row.usage && formatTimeAgo(row.usage.last_used_at)) || NONE}
+                              </span>
+                              <span class="model-usage__manage" role="cell">
+                                Manage
                               </span>
                             </A>
                           )}

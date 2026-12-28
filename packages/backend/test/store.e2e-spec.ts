@@ -232,6 +232,11 @@ describe('store', () => {
       (await get('/openai/gpt-4o/overview?agent=nobody').expect(200)).body.totals.attempts,
     ).toBe(0);
 
+    // u3 is the only one a subscription served.
+    const plan = (await get('/openai/gpt-4o/overview?provider=openai&auth_type=subscription')).body;
+    expect(plan.totals.attempts).toBe(1);
+    expect((await get('/openai/gpt-4o/overview?provider=mistral')).body.totals.attempts).toBe(0);
+
     await get('/openai/gpt-4o/overview?range=90d').expect(400);
     await get('/openai/nope/overview').expect(404);
   });

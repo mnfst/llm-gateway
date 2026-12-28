@@ -129,6 +129,7 @@ describe('list views', () => {
       'provider',
       'payment',
       'price',
+      'usage',
       'context',
       'features',
       'action',

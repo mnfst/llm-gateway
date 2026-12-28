@@ -27,6 +27,8 @@ vi.mock('../../../src/components/store/ModelUsage.jsx', () => ({
       data-item={props.item.id}
       data-connection={props.connection()}
       data-keys={props.keys.length}
+      data-offer={props.offer?.provider ?? ''}
+      data-routes={props.keys.reduce((sum: number, key: any) => sum + key.routes.length, 0)}
     >
       <button onClick={props.onReplace}>replace</button>
       <button onClick={() => props.onConnection('c9')}>pick</button>
@@ -359,49 +361,105 @@ describe('Switch on a line of Get it from', () => {
   });
 });
 
-describe('Setup', () => {
+describe('page of a model from one provider', () => {
+  const FROM_OPENAI = '/models/openai/gpt?from=api_key%3Aopenai%3Agpt';
+  const FROM_ANTHROPIC = '/models/openai/gpt?from=subscription%3Aanthropic%3Agpt';
+  const route = (provider: string, authType: string) =>
+    ({
+      where: 'tier',
+      where_name: 'default',
+      role: 'primary',
+      position: 0,
+      live: true,
+      route: { provider, authType, model: 'gpt' },
+    }) as unknown as ModelKey['routes'][number];
+
   beforeEach(() => api.getStoreModels.mockResolvedValue([IN_USE]));
 
-  it('gives the address, the key and code for this model', async () => {
-    api.getModelKeys.mockResolvedValue([key('off', { can_use: false }), key('hermes'), key('b')]);
-    open();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Setup' }));
-    await waitFor(() => expect(screen.getAllByText('mnfst_secret...').length).toBeGreaterThan(0));
+  it('is about that provider: its price, the name to send, and the others last', async () => {
+    api.getStoreModels.mockResolvedValue([
+      {
+        ...IN_USE,
+        offers: [{ ...IN_USE.offers[0], context_window: 64_000 }, IN_USE.offers[1]],
+      },
+    ]);
+    const history = open(FROM_OPENAI);
     const page = await product();
-    expect(page.textContent).toContain(`${window.location.origin}/v1`);
-    // A subscription costs nothing more, so it comes first.
-    expect(page.textContent).toContain('"anthropic/gpt-subscription"');
-    expect(api.getAgentKey).toHaveBeenCalledWith('hermes');
+    expect(page.textContent).toContain('OPENAI · Pay per use');
+    expect(page.textContent).toContain('Price$1 / $2');
+    expect(page.textContent).toContain('64k tokens');
+    expect(page.textContent).toContain('Name to sendopenai/gpt');
+    expect(within(page).getByRole('button', { name: 'Copy' })).toBeDefined();
 
-    fireEvent.click(screen.getByRole('button', { name: /hermes/ }));
-    fireEvent.click(await screen.findByRole('option', { name: /^b$/ }));
-    await waitFor(() => expect(api.getAgentKey).toHaveBeenCalledWith('b'));
-    fireEvent.click(screen.getByRole('button', { name: /ANTHROPIC · Subscription/ }));
-    fireEvent.click(await screen.findByRole('option', { name: /OPENAI · Pay per use/ }));
-    expect(page.textContent).toContain('"openai/gpt"');
+    const offers = within(await screen.findByRole('table', { name: 'From OPENAI' }));
+    expect(offers.getAllByRole('row')).toHaveLength(2);
+    expect(screen.queryByRole('table', { name: 'Get it from' })).toBeNull();
+
+    const others = screen.getByText('Other providers with this model').closest('section')!;
+    expect(others.textContent).toContain('ANTHROPICSubscriptionIncludedConnected');
+    fireEvent.click(within(others).getByRole('button', { name: /GPT from ANTHROPIC/ }));
+    await waitFor(() => expect(history.get()).toBe(FROM_ANTHROPIC));
+    const next = await product();
+    await waitFor(() => expect(next.textContent).toContain('ANTHROPIC · Subscription'));
+    expect((await product()).textContent).toContain('PriceIncluded');
+    expect((await product()).textContent).toContain('128k tokens');
+    expect((await product()).textContent).toContain('Name to sendanthropic/gpt-subscription');
   });
 
-  it('says what to do when no key can use it', async () => {
-    open();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Setup' }));
-    expect(await screen.findByText(/No key can use this model yet/)).toBeTruthy();
+  it('opens another provider deeper in the panel, and links to its page', async () => {
+    const history = open('/models?panel=model:openai/gpt~api_key:openai:gpt');
+    await product();
+    expect(screen.getByRole('link', { name: 'Open as a page' }).getAttribute('href')).toBe(
+      FROM_OPENAI,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /GPT from ANTHROPIC/ }));
+    await waitFor(() =>
+      expect(history.get()).toContain('panel=model:openai/gpt~subscription:anthropic:gpt'),
+    );
+    expect((await product()).textContent).toContain('ANTHROPIC · Subscription');
   });
 
-  it('still shows the code when the secret cannot be read', async () => {
-    api.getModelKeys.mockResolvedValue([key('hermes')]);
-    api.getAgentKey.mockRejectedValue(new Error('no'));
-    open();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Setup' }));
-    expect((await screen.findAllByText('mnfst_YOUR_KEY')).length).toBeGreaterThan(0);
+  it('shows the whole model when it has no such offer', async () => {
+    open('/models/openai/gpt?from=api_key%3Agone%3Agpt');
+    expect(await screen.findByRole('table', { name: 'Get it from' })).toBeDefined();
+    expect(screen.queryByText('Other providers with this model')).toBeNull();
+    expect((await product()).textContent).not.toContain('Name to send');
   });
 
-  it('offers to retry when the keys do not load', async () => {
-    api.getModelKeys.mockRejectedValueOnce(new Error('down')).mockResolvedValue([key('hermes')]);
-    open();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Setup' }));
-    expect(screen.queryByRole('button', { name: 'Use' })).toBeNull();
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText('Call it with the key')).toBeTruthy();
+  it('says Get for a provider that does not serve it yet, with no name to send', async () => {
+    api.getStoreModels.mockResolvedValue([
+      { ...IN_USE, offers: [...IN_USE.offers, offer('mistral', { input_price: null })] },
+    ]);
+    const history = open('/models/openai/gpt?from=api_key%3Amistral%3Agpt');
+    const page = await product();
+    expect(page.textContent).toContain('PriceNot published');
+    expect(page.textContent).not.toContain('Name to send');
+    expect(screen.queryByRole('tab')).toBeNull();
+    fireEvent.click(within(page).getAllByRole('button', { name: 'Get' })[0]);
+    await waitFor(() => expect(history.get()).toContain('panel=get:api_key:mistral:gpt'));
+  });
+
+  it('counts the keys and the usage that go through that provider only', async () => {
+    api.getModelKeys.mockResolvedValue([
+      key('hermes', { routes: [route('OpenAI', 'api_key'), route('anthropic', 'subscription')] }),
+    ]);
+    const row = { attempts: 1, tokens: 5, cost_usd: 2, connection_id: 'c1' };
+    api.getStoreUsage.mockResolvedValue({
+      connections: [],
+      models: [{ id: 'openai/gpt', usage: [{ ...row, provider: 'openai', auth_type: 'api_key' }] }],
+    });
+    open(FROM_OPENAI);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Usage' }));
+    const usage = await screen.findByTestId('usage');
+    expect(usage.dataset.offer).toBe('openai');
+    expect(usage.dataset.routes).toBe('1');
+  });
+
+  it('has no Usage tab for a provider no key goes through', async () => {
+    api.getModelKeys.mockResolvedValue([key('hermes', { routes: [route('openai', 'api_key')] })]);
+    open(FROM_ANTHROPIC);
+    fireEvent.click(await screen.findByRole('button', { name: 'Use' }));
+    expect(screen.queryByRole('tab')).toBeNull();
   });
 });
 
@@ -436,8 +494,34 @@ describe('Usage', () => {
     const history = open();
     fireEvent.click(await screen.findByRole('button', { name: 'Use' }));
     await waitFor(() => expect(history.get()).toContain('panel=route:openai/gpt'));
-    expect(screen.queryByRole('tab', { name: /Usage/ })).toBeNull();
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['About', 'Setup']);
+    expect(screen.queryByRole('tab')).toBeNull();
+  });
+
+  it('offers to retry when the keys do not load', async () => {
+    api.getModelKeys.mockRejectedValueOnce(new Error('down')).mockResolvedValue([key('hermes')]);
+    api.getStoreUsage.mockResolvedValue({
+      connections: [],
+      models: [
+        {
+          id: 'openai/gpt',
+          usage: [
+            {
+              provider: 'openai',
+              auth_type: 'api_key',
+              attempts: 1,
+              tokens: 5,
+              cost_usd: 2,
+              connection_id: 'c1',
+            },
+          ],
+        },
+      ],
+    });
+    open();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Usage' }));
+    expect(screen.queryByRole('button', { name: 'Use' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(await screen.findByTestId('usage')).toBeDefined();
   });
 
   it('opens Use deeper in the panel', async () => {

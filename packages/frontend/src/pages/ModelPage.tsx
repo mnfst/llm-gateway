@@ -1,5 +1,5 @@
 import { Title } from '@solidjs/meta';
-import { A, useParams } from '@solidjs/router';
+import { A, useParams, useSearchParams } from '@solidjs/router';
 import { Show, type Component } from 'solid-js';
 import ErrorState from '../components/ErrorState.jsx';
 import ChooseModelsPanel from '../components/store/ChooseModelsPanel.jsx';
@@ -8,6 +8,7 @@ import RouteModelPanel from '../components/store/RouteModelPanel.jsx';
 import ShareModelsPanel from '../components/store/ShareModelsPanel.jsx';
 import ConnectPanel from '../components/store/ConnectPanel.jsx';
 import StoreItemProduct from '../components/store/StoreItemProduct.jsx';
+import { OFFER_PARAM } from '../services/model-product.js';
 import { usePanel } from '../services/panel.js';
 import { createStoreData } from '../services/store-data.js';
 import '../styles/store.css';
@@ -15,8 +16,13 @@ import '../styles/store.css';
 /** One model on a page of its own: what its panel shows, at an address to share. */
 const ModelPage: Component = () => {
   const params = useParams<{ maker: string; slug: string }>();
+  const [search] = useSearchParams();
   const store = createStoreData();
   const panel = usePanel();
+  const from = () => {
+    const value = search[OFFER_PARAM];
+    return typeof value === 'string' ? value : undefined;
+  };
   const item = () =>
     store.find(`${decodeURIComponent(params.maker)}/${decodeURIComponent(params.slug)}`);
 
@@ -61,8 +67,8 @@ const ModelPage: Component = () => {
           }
         >
           {(found) => (
-            <Show keyed when={found().id}>
-              <StoreItemProduct item={found()} store={store} panel={panel} />
+            <Show keyed when={`${found().id} ${from() ?? ''}`}>
+              <StoreItemProduct item={found()} variant={from()} store={store} panel={panel} />
             </Show>
           )}
         </Show>

@@ -29,7 +29,9 @@ import {
   STORE_FILTER_PARAMS,
   type StoreFilterParam,
   type StoreSort,
+  usageSummary,
 } from '../services/store-view.js';
+import { modelView, servedBy } from '../services/model-product.js';
 import '../styles/store.css';
 
 type Tab = 'active' | 'all';
@@ -268,7 +270,14 @@ const Models: Component = () => {
                   sort={sort()}
                   onSort={changeSort}
                   opened={panel.view()?.kind === 'model' ? panel.view()!.id : undefined}
-                  onOpen={(id) => panel.show('model', id)}
+                  onOpen={(row) => panel.show('model', modelView(row.item.id, row.offer))}
+                  usageOf={(row) =>
+                    usageSummary(
+                      store
+                        .usageOf(row.item.id)
+                        .filter((use) => servedBy(row.offer, use.provider, use.auth_type)),
+                    )
+                  }
                   onGet={get}
                   onSwitch={flip}
                   resetKey={JSON.stringify([tab(), sort(), filter()])}

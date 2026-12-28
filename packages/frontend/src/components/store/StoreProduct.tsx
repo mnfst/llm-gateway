@@ -3,6 +3,7 @@ import { Dynamic } from 'solid-js/web';
 import type { StoreItemBase } from 'manifest-shared';
 import type { Panel } from '../../services/panel.js';
 import type { StoreData } from '../../services/store-data.js';
+import CopyButton from '../CopyButton.jsx';
 import ProviderLogo from './ProviderLogo.jsx';
 
 /** One line of the facts of an item. */
@@ -10,6 +11,8 @@ export interface StoreFact {
   label: string;
   value: string;
   hint?: string;
+  /** A value people paste elsewhere gets a copy button. */
+  copy?: boolean;
 }
 
 export interface StoreAction {
@@ -27,6 +30,8 @@ export interface StoreTab {
 export interface StoreProductParts {
   /** What the item is, in one sentence. */
   description: () => string;
+  /** Under the name, in place of the maker: what this page is about. */
+  subtitle?: () => string | undefined;
   facts: () => StoreFact[];
   /** The button at the top, or none when there is nothing left to do. */
   action: () => StoreAction | null;
@@ -44,7 +49,13 @@ export interface StoreKindDefinition<T extends StoreItemBase> {
   /** Reads the item through a getter: it changes when the store reloads. */
   parts: (
     item: () => T,
-    context: { store: StoreData; panel: Panel; openTab: (id: string) => void },
+    context: {
+      store: StoreData;
+      panel: Panel;
+      openTab: (id: string) => void;
+      /** The offer the page is about, as its kind names it. */
+      variant: () => string | undefined;
+    },
   ) => StoreProductParts;
 }
 
@@ -56,6 +67,7 @@ export interface StoreKindDefinition<T extends StoreItemBase> {
 function StoreProduct<T extends StoreItemBase>(props: {
   item: T;
   definition: StoreKindDefinition<T>;
+  variant?: string;
   store: StoreData;
   panel: Panel;
 }) {
@@ -64,6 +76,7 @@ function StoreProduct<T extends StoreItemBase>(props: {
     store: props.store,
     panel: props.panel,
     openTab: setView,
+    variant: () => props.variant,
   });
   const tabs = () => parts.tabs?.() ?? [];
   const shownView = () => (tabs().some((tab) => tab.id === view()) ? view() : 'about');
@@ -90,7 +103,7 @@ function StoreProduct<T extends StoreItemBase>(props: {
         <ProviderLogo id={props.item.maker} name={props.item.maker_name} size={48} />
         <div class="model-product__title">
           <strong>{props.item.name}</strong>
-          <span>{props.item.maker_name}</span>
+          <span>{parts.subtitle?.() ?? props.item.maker_name}</span>
         </div>
         <Show when={parts.action()}>
           {(action) => (
@@ -123,7 +136,12 @@ function StoreProduct<T extends StoreItemBase>(props: {
             {(fact) => (
               <div>
                 <dt>{fact.label}</dt>
-                <dd title={fact.hint}>{fact.value}</dd>
+                <dd title={fact.hint}>
+                  {fact.value}
+                  <Show when={fact.copy}>
+                    <CopyButton text={fact.value} label="Copy" />
+                  </Show>
+                </dd>
               </div>
             )}
           </For>

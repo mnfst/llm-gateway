@@ -36,10 +36,18 @@ export async function getModelKeys(id: string): Promise<ModelKey[]> {
 /** What the account did with one model over a window, for one connection or key if asked. */
 export function getModelOverview(
   id: string,
-  filter: { range: ModelOverviewRange; connection?: string; agent?: string },
+  filter: {
+    range: ModelOverviewRange;
+    provider?: string;
+    auth_type?: string;
+    connection?: string;
+    agent?: string;
+  },
 ): Promise<ModelOverview> {
   const path = id.split('/').map(encodeURIComponent).join('/');
   const query = new URLSearchParams({ range: filter.range });
+  if (filter.provider) query.set('provider', filter.provider);
+  if (filter.auth_type) query.set('auth_type', filter.auth_type);
   if (filter.connection) query.set('connection', filter.connection);
   if (filter.agent) query.set('agent', filter.agent);
   return fetchJson<ModelOverview>(`/models/${path}/overview?${query}`);

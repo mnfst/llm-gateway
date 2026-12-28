@@ -106,12 +106,13 @@ export const LIST_VIEW_DEFINITIONS: Record<ListViewId, ListViewDefinition> = {
   // One line per model and provider on the Models page. Models carry no tags,
   // so no tag column ever joins this list.
   models: {
-    base: ['model', 'provider', 'payment', 'price', 'context', 'features', 'action'],
+    base: ['model', 'provider', 'payment', 'price', 'usage', 'context', 'features', 'action'],
     labels: {
       model: 'Model',
       provider: 'Provider',
       payment: 'Paid by',
       price: 'Price / 1M',
+      usage: 'Usage (30d)',
       context: 'Context',
       features: 'Features',
       action: 'Active',

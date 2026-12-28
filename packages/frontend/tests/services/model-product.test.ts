@@ -3,7 +3,13 @@ import type { ModelItem, ModelRouteUse, StoreOffer } from 'manifest-shared';
 import {
   chooseOffer,
   describeModel,
+  findOffer,
   modelHref,
+  modelView,
+  OFFER_PARAM,
+  offerKey,
+  readModelView,
+  servedBy,
   offerState,
   routeUseText,
   sortOffers,
@@ -71,6 +77,37 @@ describe('modelHref', () => {
   it('writes an address each part of which can hold anything', () => {
     expect(modelHref('openai/gpt-5')).toBe('/models/openai/gpt-5');
     expect(modelHref('acme/a b/c')).toBe('/models/acme/a%20b%2Fc');
+  });
+
+  describe('a model from one provider', () => {
+    const from = { auth_type: 'api_key', provider: 'openrouter', model: 'qwen/qwen-plus' } as const;
+
+    it('has a page and a panel view of its own', () => {
+      expect(offerKey(from)).toBe('api_key:openrouter:qwen/qwen-plus');
+      expect(modelHref('qwen/qwen-plus', from)).toBe(
+        '/models/qwen/qwen-plus?from=api_key%3Aopenrouter%3Aqwen%2Fqwen-plus',
+      );
+      expect(OFFER_PARAM).toBe('from');
+      expect(modelView('qwen/qwen-plus')).toBe('qwen/qwen-plus');
+      const view = modelView('qwen/qwen-plus', from);
+      expect(readModelView(view)).toEqual({ id: 'qwen/qwen-plus', offer: offerKey(from) });
+      expect(readModelView('qwen/qwen-plus')).toEqual({ id: 'qwen/qwen-plus' });
+    });
+
+    it('is found among the offers of the model, or not at all', () => {
+      const item = { offers: [from, { ...from, provider: 'alibaba' }] } as never;
+      expect(findOffer(item, 'api_key:alibaba:qwen/qwen-plus')).toMatchObject({
+        provider: 'alibaba',
+      });
+      expect(findOffer(item, 'api_key:gone:x')).toBeUndefined();
+      expect(findOffer(item, undefined)).toBeUndefined();
+    });
+
+    it('served what its provider served, paid its way', () => {
+      expect(servedBy(from, 'OpenRouter', 'api_key')).toBe(true);
+      expect(servedBy(from, 'openrouter', 'subscription')).toBe(false);
+      expect(servedBy(from, 'alibaba', 'api_key')).toBe(false);
+    });
   });
 });
 

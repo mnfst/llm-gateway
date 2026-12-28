@@ -35,10 +35,16 @@ it('reads the keys of a model', async () => {
 it('reads the usage of a model, for a connection and a key if asked', async () => {
   fetchJson.mockResolvedValue({ range: '7d' });
   expect(await getModelOverview('acme/a b', { range: '7d' })).toEqual({ range: '7d' });
-  await getModelOverview('acme/a', { range: '24h', connection: 'c 1', agent: 'k' });
+  await getModelOverview('acme/a', {
+    range: '24h',
+    provider: 'openai',
+    auth_type: 'api_key',
+    connection: 'c 1',
+    agent: 'k',
+  });
   expect(fetchJson.mock.calls).toEqual([
     ['/models/acme/a%20b/overview?range=7d'],
-    ['/models/acme/a/overview?range=24h&connection=c+1&agent=k'],
+    ['/models/acme/a/overview?range=24h&provider=openai&auth_type=api_key&connection=c+1&agent=k'],
   ]);
 });
 

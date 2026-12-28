@@ -22,8 +22,12 @@ export function panelHref(pathname: string, search: string, view: PanelView | nu
   const params = new URLSearchParams(search);
   params.delete(PARAM);
   if (view) params.set(PARAM, view.id ? `${view.kind}:${view.id}` : view.kind);
-  // `:` and `/` are fine in a query, and an address people share stays readable.
-  const query = params.toString().replaceAll('%3A', ':').replaceAll('%2F', '/');
+  // `:`, `/` and `~` are fine in a query, and an address people share stays readable.
+  const query = params
+    .toString()
+    .replaceAll('%3A', ':')
+    .replaceAll('%2F', '/')
+    .replaceAll('%7E', '~');
   return query ? `${pathname}?${query}` : pathname;
 }
 

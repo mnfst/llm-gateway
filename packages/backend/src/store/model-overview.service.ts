@@ -35,6 +35,10 @@ interface OverviewRow {
 
 export interface ModelOverviewFilter {
   range?: ModelOverviewRange;
+  /** Only what this provider served. */
+  provider?: string;
+  /** Only what was paid this way. An attempt without the type counts as an API key. */
+  auth_type?: AuthType;
   /** Only what this connection served. */
   connection?: string;
   /** Only what this key sent. */
@@ -109,6 +113,12 @@ export class ModelOverviewService {
       .addGroupBy('at.tenant_provider_id')
       .addGroupBy('at.agent_name')
       .orderBy('bucket', 'ASC');
+    if (filter.provider) query.andWhere('at.provider = :provider', { provider: filter.provider });
+    if (filter.auth_type) {
+      query.andWhere("COALESCE(at.auth_type, 'api_key') = :authType", {
+        authType: filter.auth_type,
+      });
+    }
     if (filter.connection) {
       query.andWhere('at.tenant_provider_id = :connection', { connection: filter.connection });
     }

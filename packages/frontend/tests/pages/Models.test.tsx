@@ -326,14 +326,16 @@ describe('Models page: product panel', () => {
   it('opens a model next to the list, and leaves a click for a new tab to the browser', async () => {
     const history = open();
     const link = await screen.findByRole('link', { name: 'Used' });
-    expect(link.getAttribute('href')).toBe('/models/acme/Used');
+    expect(link.getAttribute('href')).toBe('/models/acme/Used?from=api_key%3Aopenrouter%3AUsed');
     const newTab = new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true });
     link.addEventListener('click', (event) => event.stopPropagation(), { once: true });
     link.dispatchEvent(newTab);
     fireEvent.click(link.closest('[role="row"]')!, { ctrlKey: true });
     expect(history.get()).not.toContain('panel=');
     fireEvent.click(link);
-    await waitFor(() => expect(history.get()).toContain('panel=model:acme/Used'));
+    await waitFor(() =>
+      expect(history.get()).toContain('panel=model:acme/Used~api_key:openrouter:Used'),
+    );
     expect(link.closest('[role="row"]')!.className).toContain('model-table__row--open');
   });
 });
@@ -366,6 +368,8 @@ describe('Models page: connections', () => {
     });
   const band = () => screen.findByTestId('band');
 
+  const paid = { provider: 'OpenRouter', auth_type: 'api_key', tokens: 1, attempts: 1 };
+
   beforeEach(() => {
     getStoreModels.mockResolvedValue([served('By key', ['key']), served('By plan', ['plan'])]);
     getProviders.mockResolvedValue({
@@ -381,8 +385,9 @@ describe('Models page: connections', () => {
         {
           id: 'acme/By key',
           usage: [
-            { connection_id: 'key', tokens: 1, attempts: 1, auth_type: 'api_key', cost_usd: 3 },
-            { connection_id: null, tokens: 1, attempts: 1, auth_type: 'api_key', cost_usd: 4 },
+            { ...paid, connection_id: 'key', cost_usd: 3 },
+            { ...paid, connection_id: null, cost_usd: 4 },
+            { ...paid, connection_id: 'plan', auth_type: 'subscription', cost_usd: null },
           ],
         },
       ],
@@ -395,6 +400,9 @@ describe('Models page: connections', () => {
   it('filters the list on a connection, then shows everything again', async () => {
     const history = open();
     await waitFor(() => expect(rows()).toEqual(['By key', 'By plan']));
+    // What the line's provider served, paid its way: the subscription's tokens stay out.
+    await waitFor(() => expect(screen.getAllByRole('row')[1]!.textContent).toContain('$7.00'));
+    expect(screen.getAllByRole('row')[2]!.textContent).toContain('—');
     const paid = await screen.findByRole('group', { name: 'Pay per use' });
     fireEvent.click(within(paid).getByRole('button', { name: /OpenAI · Default/ }));
     await waitFor(() => expect(rows()).toEqual(['By key']));

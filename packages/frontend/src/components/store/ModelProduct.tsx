@@ -1,11 +1,16 @@
+import { useNavigate } from '@solidjs/router';
 import { createSignal, For, Show, type Component } from 'solid-js';
-import { keyUsesModel, type ModelItem, type StoreOffer } from 'manifest-shared';
+import { keyUsesModel, type ModelItem, type ModelKey, type StoreOffer } from 'manifest-shared';
 import { getModelKeys } from '../../services/api/store.js';
 import { connectionTitle } from '../../services/connections.js';
 import {
   chooseOffer,
   describeModel,
+  findOffer,
+  modelHref,
+  modelView,
   offerState,
+  servedBy,
   sortOffers,
 } from '../../services/model-product.js';
 import { turnOffOffer, turnOnOffer } from '../../services/offer-switch.js';
@@ -23,18 +28,22 @@ import OfferAction from './OfferAction.jsx';
 import ProviderLogo from './ProviderLogo.jsx';
 import type { StoreKindDefinition } from './StoreProduct.jsx';
 import ModelUsage from './ModelUsage.jsx';
-import UseModel from './UseModel.jsx';
 
 const UNKNOWN = 'Not published';
 
 /**
  * What a model adds to its page: its price, context and features, who serves
- * it, the account's last 30 days, how to call it and which keys use it.
+ * it, the account's last 30 days and which keys use it. Opened from a line of
+ * the list, the page is about the model from that line's provider, and the
+ * other providers come last.
  */
 export const modelKind: StoreKindDefinition<ModelItem> = {
   kind: 'model',
-  parts: (item, { store, panel, openTab }) => {
+  parts: (item, { store, panel, openTab, variant }) => {
+    const navigate = useNavigate();
     const [busy, setBusy] = createSignal(false);
+    /** The offer the page is about, or none: the model whoever serves it. */
+    const focus = () => findOffer(item(), variant());
     /** The connection the Usage tab is narrowed to, '' for all of them. */
     const [usageConnection, setUsageConnection] = createSignal('');
     // Read again with the list: a change of routing or of models shows at once.
@@ -42,9 +51,27 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
       () => item().active && item(),
       (current) => getModelKeys(current.id),
     );
-    const using = () => keys.latest?.filter(keyUsesModel) ?? [];
+    /** On the page of one offer, a key's routes are the ones that go through it. */
+    const scoped = (key: ModelKey): ModelKey => {
+      const offer = focus();
+      if (!offer) return key;
+      return {
+        ...key,
+        routes: key.routes.filter((use) => servedBy(offer, use.route.provider, use.route.authType)),
+      };
+    };
+    const keyList = () => keys.latest?.map(scoped);
+    const using = () => keyList()?.filter(keyUsesModel) ?? [];
     const offers = () => sortOffers(item().offers);
-    const usage = () => store.usageOf(item().id);
+    const mine = () => (focus() ? [focus()!] : offers());
+    const others = () => offers().filter((offer) => offer !== focus());
+    const offerUsage = (offer: StoreOffer) =>
+      store.usageOf(item().id).filter((row) => servedBy(offer, row.provider, row.auth_type));
+    const usage = () => (focus() ? offerUsage(focus()!) : store.usageOf(item().id));
+    const openOffer = (offer: StoreOffer) =>
+      panel.view()
+        ? panel.push('model', modelView(item().id, offer))
+        : navigate(modelHref(item().id, offer));
 
     /** One provider can sell a model under several ids: the id then tells them apart. */
     const offerName = (offer: StoreOffer) =>
@@ -84,8 +111,6 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
         store.reload();
       }
     };
-    const offerUsage = (offer: StoreOffer) =>
-      usage().filter((row) => row.provider === offer.provider && row.auth_type === offer.auth_type);
     /** Connected, or not; a connection removed since still shows its usage. */
     const offerStatus = (offer: StoreOffer) => {
       if (offer.connections.length > 0) return 'Connected';
@@ -98,9 +123,13 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
       <>
         <section aria-labelledby="model-offers">
           <h3 class="model-product__heading" id="model-offers">
-            Get it from
+            {focus() ? `From ${focus()!.provider_name}` : 'Get it from'}
           </h3>
-          <div class="model-offers model-offers--table" role="table" aria-label="Get it from">
+          <div
+            class="model-offers model-offers--table"
+            role="table"
+            aria-label={focus() ? `From ${focus()!.provider_name}` : 'Get it from'}
+          >
             <div class="model-offers__row model-offers__row--head" role="row">
               <span role="columnheader">Provider</span>
               <span role="columnheader">Paid by</span>
@@ -115,7 +144,7 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
                 <span class="sr-only">Active</span>
               </span>
             </div>
-            <For each={offers()}>
+            <For each={mine()}>
               {(offer) => (
                 <div class="model-offers__row" role="row">
                   <span class="model-offers__provider" role="cell">
@@ -193,12 +222,46 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
             </ul>
           </section>
         </Show>
+
+        <Show when={focus() && others().length > 0}>
+          <section aria-labelledby="model-others">
+            <h3 class="model-product__heading" id="model-others">
+              Other providers with this model
+            </h3>
+            <ul class="model-offers">
+              <For each={others()}>
+                {(offer) => (
+                  <li>
+                    <button
+                      type="button"
+                      class="model-offers__row model-offers__row--link"
+                      aria-label={`${item().name} from ${offerName(offer)}, ${PAYMENT_LABELS[offer.auth_type]}`}
+                      onClick={() => openOffer(offer)}
+                    >
+                      <ProviderLogo id={offer.provider} name={offer.provider_name} size={24} />
+                      <span class="model-offers__names">
+                        <span>{offerName(offer)}</span>
+                        <span>{PAYMENT_LABELS[offer.auth_type]}</span>
+                      </span>
+                      <span class="model-offers__price">
+                        <span>
+                          {offer.auth_type === 'api_key' ? offerPrice(offer) : 'Included'}
+                        </span>
+                        <span>{offerStatus(offer)}</span>
+                      </span>
+                    </button>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </section>
+        </Show>
       </>
     );
 
-    const Tab: Component<{ id: string }> = (tab) => (
+    const Tab: Component<{ id: string }> = () => (
       <Show
-        when={keys.latest}
+        when={keyList()}
         fallback={
           <Show when={keys.error} fallback={<span class="skeleton skeleton--text" />}>
             <p role="alert">
@@ -215,37 +278,32 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
         }
       >
         {(list) => (
-          <Show
-            when={tab.id === 'setup'}
-            fallback={
-              <ModelUsage
-                item={item()}
-                keys={list()}
-                store={store}
-                connection={usageConnection}
-                onConnection={setUsageConnection}
-                onReplace={() => open('replace', item().id)}
-              />
-            }
-          >
-            <UseModel item={item()} keys={list()} />
-          </Show>
+          <ModelUsage
+            item={item()}
+            offer={focus()}
+            keys={list()}
+            store={store}
+            connection={usageConnection}
+            onConnection={setUsageConnection}
+            onReplace={() => open('replace', item().id)}
+          />
         )}
       </Show>
     );
 
     return {
       description: () => describeModel(item()),
+      subtitle: () => focus() && `${offerName(focus()!)} · ${PAYMENT_LABELS[focus()!.auth_type]}`,
       facts: () => {
-        const price = priceSummary(item());
+        const offer = focus();
+        const summary = priceSummary(item());
+        const price = !offer
+          ? { text: summary.text, hint: summary.hint }
+          : { text: offer.auth_type === 'api_key' ? offerPrice(offer) : 'Included' };
+        const context = offer?.context_window ?? item().context_window;
         return [
           { label: 'Price', value: price.text === '—' ? UNKNOWN : price.text, hint: price.hint },
-          {
-            label: 'Context',
-            value: item().context_window
-              ? `${formatContext(item().context_window!)} tokens`
-              : UNKNOWN,
-          },
+          { label: 'Context', value: context ? `${formatContext(context)} tokens` : UNKNOWN },
           {
             label: 'Returns',
             value:
@@ -260,26 +318,30 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
                 .features.map((feature) => FEATURE_LABELS[feature])
                 .join(', ') || UNKNOWN,
           },
+          // What an agent that asks for this model by name writes in `model`.
+          ...(offer?.request_model
+            ? [{ label: 'Name to send', value: offer.request_model, copy: true }]
+            : []),
         ];
       },
       // Get until a connection serves it, Use until a key routes to it, then nothing.
       action: () => {
+        const offer = focus();
+        if (offer && offerState(offer) !== 'active') {
+          return { label: 'Get', run: () => getFrom(offer) };
+        }
         if (!item().active) {
-          const offer = chooseOffer(item());
-          return offer ? { label: 'Get', run: () => getFrom(offer) } : null;
+          const chosen = chooseOffer(item());
+          return chosen ? { label: 'Get', run: () => getFrom(chosen) } : null;
         }
         if (!keys.latest || using().length > 0) return null;
         return { label: 'Use', run: () => open('route', item().id) };
       },
       busy,
       tabs: () => {
-        if (!item().active) return [];
         // A key uses it, or it served requests in the last 30 days.
-        const shown = using().length > 0 || usage().length > 0;
-        return [
-          ...(shown ? [{ id: 'usage', label: 'Usage' }] : []),
-          { id: 'setup', label: 'Setup' },
-        ];
+        const shown = item().active && (using().length > 0 || usage().length > 0);
+        return shown ? [{ id: 'usage', label: 'Usage' }] : [];
       },
       About,
       Tab,

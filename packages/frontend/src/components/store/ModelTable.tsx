@@ -5,7 +5,7 @@ import VirtualList from '../VirtualList.jsx';
 import OfferAction from './OfferAction.jsx';
 import ProviderLogo from './ProviderLogo.jsx';
 import type { ListView } from '../../services/list-view.js';
-import { modelHref } from '../../services/model-product.js';
+import { modelHref, modelView } from '../../services/model-product.js';
 import {
   FEATURE_LABELS,
   formatContext,
@@ -18,13 +18,14 @@ const ROW_HEIGHT = 48;
 
 /** How wide each column is: the grid follows the order the account chose. */
 const COLUMN_WIDTHS: Record<string, string> = {
-  model: 'minmax(180px, 2fr)',
-  provider: 'minmax(130px, 1.2fr)',
-  payment: '96px',
-  price: 'minmax(96px, 1fr)',
-  context: '64px',
-  features: 'minmax(110px, 1.2fr)',
-  action: '64px',
+  model: 'minmax(160px, 2fr)',
+  provider: 'minmax(112px, 1.2fr)',
+  payment: '88px',
+  price: 'minmax(92px, 1fr)',
+  usage: '92px',
+  context: '52px',
+  features: 'minmax(72px, 1.2fr)',
+  action: '48px',
 };
 /** The width of the "+" heading, which has no cell under it. */
 const ADD_WIDTH = '32px';
@@ -37,16 +38,19 @@ const SORTS: Partial<Record<string, StoreSort>> = {
 };
 
 /** Cells on the right, numbers whose digits line up. */
-const NUMBERS = new Set(['price', 'context']);
+const NUMBERS = new Set(['price', 'usage', 'context']);
 
 export interface ModelTableProps {
   rows: readonly ModelOfferRow[];
   listView: ListView;
   sort: StoreSort;
   onSort: (sort: StoreSort) => void;
-  /** The model open next to the list. */
+  /** The view of the line open next to the list (`modelView`). */
   opened?: string;
-  onOpen: (id: string) => void;
+  /** Opens the model of a line, from the provider of that line. */
+  onOpen: (row: ModelOfferRow) => void;
+  /** What the account used on a line over 30 days, in a few words. */
+  usageOf: (row: ModelOfferRow) => string;
   /** Connects the provider of a line that is not connected yet. */
   onGet: (row: ModelOfferRow) => void;
   /** Turns the model of a line on or off with its provider. Resolves when it is done. */
@@ -63,6 +67,7 @@ const ModelRow: Component<{
   row: ModelOfferRow;
   columns: readonly string[];
   opened: boolean;
+  usage: string;
   onOpen: () => void;
   onGet: () => void;
   onSwitch: (on: boolean) => Promise<unknown>;
@@ -85,7 +90,7 @@ const ModelRow: Component<{
         <ProviderLogo id={item().maker} name={item().maker_name} size={20} />
         <a
           class="model-table__name"
-          href={modelHref(item().id)}
+          href={modelHref(item().id, offer())}
           title={`${item().maker_name} ${item().name}`}
         >
           {item().name}
@@ -100,6 +105,7 @@ const ModelRow: Component<{
     ),
     payment: () => <span class="model-table__text">{PAYMENT_LABELS[offer().auth_type]}</span>,
     price: () => price(),
+    usage: () => props.usage,
     context: () => formatContext(offer().context_window ?? item().context_window),
     features: () => (
       <span class="model-table__text model-table__muted" title={features()}>
@@ -197,8 +203,9 @@ const ModelTable: Component<ModelTableProps> = (props) => {
           <ModelRow
             row={row}
             columns={columns()}
-            opened={props.opened === row.item.id}
-            onOpen={() => props.onOpen(row.item.id)}
+            opened={props.opened === modelView(row.item.id, row.offer)}
+            usage={props.usageOf(row)}
+            onOpen={() => props.onOpen(row)}
             onGet={() => props.onGet(row)}
             onSwitch={(on) => props.onSwitch(row, on)}
           />

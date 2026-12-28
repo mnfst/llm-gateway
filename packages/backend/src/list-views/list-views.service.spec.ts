@@ -66,6 +66,7 @@ describe('ListViewsService', () => {
       'provider',
       'payment',
       'price',
+      'usage',
       'context',
       'features',
       'action',
