@@ -84,18 +84,7 @@ const Sidebar: Component<SidebarProps> = (props) => {
       >
         Keys
       </A>
-      <div class="sidebar__section-label sidebar__section-label--action">
-        MY STACK
-        <A
-          href="/models?panel=add"
-          activeClass=""
-          class="sidebar__section-add"
-          title="Add to my stack"
-          onClick={handleNav}
-        >
-          + Add
-        </A>
-      </div>
+      <div class="sidebar__section-label">MY STACK</div>
       <For each={storeKindLinks()}>
         {(link) => (
           <A

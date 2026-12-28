@@ -71,15 +71,11 @@ describe('Sidebar — global nav links', () => {
     expect(screen.getByText('Requests')).toBeDefined();
   });
 
-  it('lists what the account uses under My stack, with a way to add to it', () => {
-    const onNavigate = vi.fn();
-    const { container } = render(() => <Sidebar onNavigate={onNavigate} />);
+  it('lists what the account uses under My stack, with no link to add next to it', () => {
+    const { container } = render(() => <Sidebar />);
     expect(screen.getByText('MY STACK')).toBeDefined();
     expect(container.querySelector('a.sidebar__link[href="/models"]')?.textContent).toBe('Models');
-    const add = screen.getByText('+ Add');
-    expect(add.getAttribute('href')).toBe('/models?panel=add');
-    fireEvent.click(add);
-    expect(onNavigate).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('+ Add')).toBeNull();
   });
 
   it('shows no heading for a kind the store does not hold yet', () => {
@@ -157,16 +153,15 @@ describe('Sidebar — global nav active state', () => {
     expect(link?.getAttribute('aria-current')).toBe('page');
   });
 
-  it.each([
-    '/messages',
-    '/models',
-    '/playground',
-  ])('marks the %s link active on its page', (path) => {
-    mockPathname = path;
-    const { container } = render(() => <Sidebar />);
-    const link = container.querySelector(`a[href="${path}"]`);
-    expect(link?.getAttribute('aria-current')).toBe('page');
-  });
+  it.each(['/messages', '/models', '/playground'])(
+    'marks the %s link active on its page',
+    (path) => {
+      mockPathname = path;
+      const { container } = render(() => <Sidebar />);
+      const link = container.querySelector(`a[href="${path}"]`);
+      expect(link?.getAttribute('aria-current')).toBe('page');
+    },
+  );
 
   it('marks Models active on the page of a connection', () => {
     mockPathname = '/models/connections/c1';
