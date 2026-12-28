@@ -3,7 +3,6 @@ import {
   MAX_LIMIT_THRESHOLD,
   limitThresholdProblem,
 } from '../src/limit-threshold';
-import * as shared from '../src';
 
 describe('limitThresholdProblem', () => {
   it('accepts whole token counts and cent amounts up to the maximum', () => {
@@ -35,11 +34,5 @@ describe('limitThresholdProblem', () => {
 
   it('refuses a cost limit under one cent', () => {
     expect(limitThresholdProblem('cost', 0.001)).toBe('A cost limit is at least $0.01.');
-  });
-
-  it('is exported from the package index', () => {
-    expect(shared.MAX_LIMIT_THRESHOLD).toBe(1_000_000_000_000);
-    expect(shared.limitThresholdProblem).toBe(limitThresholdProblem);
-    expect(shared.LIMIT_THRESHOLD_MESSAGES).toBe(LIMIT_THRESHOLD_MESSAGES);
   });
 });

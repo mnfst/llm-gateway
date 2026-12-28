@@ -24,10 +24,6 @@ describe('AddCustomProviderAlias1802100000000', () => {
     jest.clearAllMocks();
   });
 
-  it('exposes the expected migration name', () => {
-    expect(migration.name).toBe('AddCustomProviderAlias1802100000000');
-  });
-
   it('adds the nullable column and the case-insensitive partial unique index', async () => {
     await migration.up(mockQueryRunner);
     expect(queries[0]).toContain('ADD COLUMN IF NOT EXISTS "alias" varchar');

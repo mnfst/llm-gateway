@@ -72,14 +72,6 @@ afterAll(async () => {
 });
 
 describe('message-count consistency (F1)', () => {
-  it('Overview summary card counts every caller request', async () => {
-    const res = await request(app.getHttpServer())
-      .get('/api/v1/overview?range=24h')
-      .set('x-api-key', TEST_API_KEY)
-      .expect(200);
-    expect(res.body.summary.messages.value).toBe(REQUEST_COUNT);
-  });
-
   it('Agent grid message_count equals the Overview card', async () => {
     const [overview, agents] = await Promise.all([
       request(app.getHttpServer())

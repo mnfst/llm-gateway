@@ -33,8 +33,4 @@ describe('MakeAutofixEnabledNullable1799000300000', () => {
       expect(sql[2]).toContain('SET NOT NULL');
     });
   });
-
-  it('exposes a stable migration name', () => {
-    expect(migration.name).toBe('MakeAutofixEnabledNullable1799000300000');
-  });
 });

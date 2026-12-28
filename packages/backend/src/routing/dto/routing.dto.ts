@@ -15,7 +15,7 @@ import {
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 
-import { AUTH_TYPES, RESPONSE_MODES, TIER_SLOTS, type ResponseMode } from 'manifest-shared';
+import { AUTH_TYPES, RESPONSE_MODES, type ResponseMode } from 'manifest-shared';
 import { PROVIDER_BY_ID_OR_ALIAS } from '../../common/constants/providers';
 
 const KNOWN_PROVIDER_IDS: readonly string[] = Array.from(PROVIDER_BY_ID_OR_ALIAS.keys());
@@ -50,11 +50,6 @@ export class AgentNameParamDto {
   @IsNotEmpty()
   @Matches(/^[a-zA-Z0-9_-]+$/, { message: 'Invalid agent name' })
   agentName!: string;
-}
-
-export class TierParamDto {
-  @IsIn(TIER_SLOTS)
-  tier!: string;
 }
 
 export class ProviderParamDto {

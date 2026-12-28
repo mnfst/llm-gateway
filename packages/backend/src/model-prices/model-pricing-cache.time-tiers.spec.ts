@@ -136,7 +136,7 @@ describe('ModelPricingCacheService — time-of-day pricing tiers', () => {
 
     const prefixed = service.getByModel('deepseek/deepseek-v4-flash');
     expect(prefixed).toBeDefined();
-    expect(prefixed!.time_tiers).toBeNull();
+    expect(prefixed!.time_tiers).toBeUndefined();
     // OpenRouter's flat rate survives the models.dev overlay.
     expect(prefixed!.input_price_per_token).toBe(0.3 / 1_000_000);
     expect(prefixed!.output_price_per_token).toBe(0.9 / 1_000_000);

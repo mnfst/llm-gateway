@@ -1,6 +1,7 @@
 import { For, Show, type Component } from 'solid-js';
 import AlertIcon from './AlertIcon.js';
 import LimitIcon from './LimitIcon.js';
+import { KebabIcon } from './icons.jsx';
 import type { NotificationRule } from '../services/api.js';
 
 function formatThreshold(rule: NotificationRule): string {
@@ -133,17 +134,7 @@ const LimitRuleTable: Component<LimitRuleTableProps> = (props) => (
                         onClick={(e) => props.onToggleMenu(rule.id, e)}
                         aria-label="Rule options"
                       >
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="currentColor"
-                          aria-hidden="true"
-                        >
-                          <circle cx="12" cy="5" r="2" />
-                          <circle cx="12" cy="12" r="2" />
-                          <circle cx="12" cy="19" r="2" />
-                        </svg>
+                        <KebabIcon />
                       </button>
                     </div>
                   </td>

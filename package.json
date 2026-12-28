@@ -36,7 +36,6 @@
     "build": "turbo build",
     "test": "turbo test",
     "start": "node packages/backend/dist/main.js",
-    "check:api-prefix": "node scripts/check-api-prefix.js",
     "check:changesets": "node scripts/check-changesets.js",
     "design:registry": "node design-system/generate-registry.mjs",
     "design:registry:check": "node design-system/generate-registry.mjs --check",
@@ -45,7 +44,6 @@
     "format": "prettier --write 'packages/*/src/**/*.{ts,tsx,css}'",
     "changeset": "changeset",
     "version-packages": "changeset version",
-    "release": "changeset publish",
     "prepare": "husky",
     "typecheck": "npm run typecheck --workspace=packages/backend --workspace=packages/frontend"
   },

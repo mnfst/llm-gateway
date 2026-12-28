@@ -82,18 +82,6 @@ vi.mock('../../src/components/InfoTooltip.jsx', () => ({
   default: (props: any) => <span data-testid="info-tooltip" title={props.text} />,
 }));
 
-vi.mock('../../src/components/MessageDetails.jsx', () => ({
-  // Reads `onOpenMessage` so the lazy prop getter that threads it through
-  // MessageTable is exercised.
-  default: (props: any) => (
-    <div
-      data-testid="message-details"
-      data-id={props.messageId}
-      data-has-open={props.onOpenMessage ? 'yes' : 'no'}
-    />
-  ),
-}));
-
 import MessageTable from '../../src/components/MessageTable';
 
 function makeRow(overrides: Partial<MessageRow> = {}): MessageRow {
@@ -232,8 +220,7 @@ describe('MessageTable', () => {
       const mine = table(true).querySelector('th.mine')!;
       expect(mine.textContent).toBe('+');
       expect(mine.classList.contains('msg-detail__chevron-th')).toBe(true);
-      const fallback = table(false).querySelector('th.msg-detail__chevron-th')!;
-      expect(fallback.querySelector('.sr-only')!.textContent).toBe('Details');
+      expect(table(false).querySelector('th.msg-detail__chevron-th')).not.toBeNull();
     });
 
     it('names no Details column in drawer mode, where rows have no chevron cell', () => {
@@ -715,127 +702,31 @@ describe('MessageTable', () => {
   });
 
   describe('expand details', () => {
-    it('renders chevron button for each row when expandable', () => {
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow(), makeRow({ id: 'row-2' })]}
-          columns={['date']}
-          agentName="agent-1"
-          expandable
-        />
-      ));
-      const buttons = container.querySelectorAll('.msg-detail__chevron-btn');
-      expect(buttons.length).toBe(2);
-    });
-
     it('does not render chevron when expandable is false', () => {
       const { container } = render(() => (
         <MessageTable items={[makeRow()]} columns={['date']} agentName="agent-1" />
       ));
-      expect(container.querySelector('.msg-detail__chevron-btn')).toBeNull();
       expect(container.querySelector('.msg-detail__chevron-th')).toBeNull();
     });
 
-    it('expands details panel when chevron is clicked', async () => {
-      const { container } = render(() => (
-        <MessageTable items={[makeRow()]} columns={['date']} agentName="agent-1" expandable />
-      ));
-      expect(container.querySelector('[data-testid="message-details"]')).toBeNull();
-      const btn = container.querySelector('.msg-detail__chevron-btn') as HTMLButtonElement;
-      fireEvent.click(btn);
-      expect(container.querySelector('[data-testid="message-details"]')).not.toBeNull();
-    });
-
-    it('collapses details panel on second click', () => {
-      const { container } = render(() => (
-        <MessageTable items={[makeRow()]} columns={['date']} agentName="agent-1" expandable />
-      ));
-      const btn = container.querySelector('.msg-detail__chevron-btn') as HTMLButtonElement;
-      fireEvent.click(btn);
-      expect(container.querySelector('[data-testid="message-details"]')).not.toBeNull();
-      fireEvent.click(btn);
-      expect(container.querySelector('[data-testid="message-details"]')).toBeNull();
-    });
-
-    it('adds open class to chevron button when expanded', () => {
-      const { container } = render(() => (
-        <MessageTable items={[makeRow()]} columns={['date']} agentName="agent-1" expandable />
-      ));
-      const btn = container.querySelector('.msg-detail__chevron-btn') as HTMLElement;
-      expect(btn.classList.contains('msg-detail__chevron-btn--open')).toBe(false);
-      fireEvent.click(btn);
-      expect(btn.classList.contains('msg-detail__chevron-btn--open')).toBe(true);
-    });
-
-    it('passes correct messageId to MessageDetails', () => {
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow({ id: 'specific-msg-id' })]}
-          columns={['date']}
-          agentName="agent-1"
-          expandable
-        />
-      ));
-      const btn = container.querySelector('.msg-detail__chevron-btn') as HTMLButtonElement;
-      fireEvent.click(btn);
-      const details = container.querySelector('[data-testid="message-details"]');
-      expect(details).not.toBeNull();
-      expect(details!.getAttribute('data-id')).toBe('specific-msg-id');
-    });
-
-    it('threads onOpenMessage through to the expanded MessageDetails', () => {
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow()]}
-          columns={['date']}
-          agentName="agent-1"
-          expandable
-          onOpenMessage={vi.fn()}
-        />
-      ));
-      const btn = container.querySelector('.msg-detail__chevron-btn') as HTMLButtonElement;
-      fireEvent.click(btn);
-      const details = container.querySelector('[data-testid="message-details"]');
-      expect(details!.getAttribute('data-has-open')).toBe('yes');
-    });
-
-    it('sets aria-label on chevron button', () => {
-      const { container } = render(() => (
-        <MessageTable items={[makeRow()]} columns={['date']} agentName="agent-1" expandable />
-      ));
-      const btn = container.querySelector('.msg-detail__chevron-btn') as HTMLElement;
-      expect(btn.getAttribute('aria-label')).toBe('Expand details');
-      fireEvent.click(btn);
-      expect(btn.getAttribute('aria-label')).toBe('Collapse details');
-    });
-
-    it('expands the panel when the row body (a non-interactive cell) is clicked', () => {
-      const { container } = render(() => (
-        <MessageTable items={[makeRow()]} columns={['date']} agentName="agent-1" expandable />
-      ));
-      expect(container.querySelector('[data-testid="message-details"]')).toBeNull();
-      // Click a plain cell — the click bubbles to the row handler and toggles.
-      const cell = container.querySelector('.msg-row--clickable td') as HTMLElement;
-      fireEvent.click(cell);
-      expect(container.querySelector('[data-testid="message-details"]')).not.toBeNull();
-    });
-
-    it('does not expand when an interactive element inside the row is clicked', () => {
+    it('does not open the drawer when an interactive element inside the row is clicked', () => {
       // A Manifest policy-limit row renders an <a> link to the limits page.
-      // Clicking it must NOT toggle the row (the handler bails on
+      // Clicking it must NOT open the drawer (the handler bails on
       // button/a/[role=button]).
+      const onRowSelect = vi.fn();
       const { container } = render(() => (
         <MessageTable
           items={[makeRow({ status: 'error', error_origin: 'policy', agent_name: 'my-agent' })]}
           columns={['status']}
           agentName="my-agent"
           expandable
+          onRowSelect={onRowSelect}
         />
       ));
       const link = container.querySelector('.msg-row--clickable a') as HTMLElement;
       expect(link).not.toBeNull();
       fireEvent.click(link);
-      expect(container.querySelector('[data-testid="message-details"]')).toBeNull();
+      expect(onRowSelect).not.toHaveBeenCalled();
     });
   });
 
@@ -868,16 +759,6 @@ describe('MessageTable', () => {
       fireEvent.keyDown(row, { key: 'a' });
       fireEvent.keyDown(row.querySelector('td')!, { key: 'Enter' });
       expect(onRowSelect).toHaveBeenCalledTimes(2);
-    });
-
-    it('leaves inline-expand rows out of the tab order and ignores keys on them', () => {
-      const { container } = render(() => (
-        <MessageTable items={[makeRow()]} columns={['date']} agentName="agent-1" expandable />
-      ));
-      const row = container.querySelector('.msg-row--clickable') as HTMLElement;
-      expect(row.hasAttribute('tabindex')).toBe(false);
-      fireEvent.keyDown(row, { key: 'Enter' });
-      expect(container.querySelector('[data-testid="message-details"]')).toBeNull();
     });
   });
 

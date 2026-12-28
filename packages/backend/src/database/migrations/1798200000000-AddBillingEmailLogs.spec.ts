@@ -31,8 +31,4 @@ describe('AddBillingEmailLogs1798200000000', () => {
       'DROP TABLE IF EXISTS "billing_email_logs"',
     ]);
   });
-
-  it('exposes a stable migration name', () => {
-    expect(migration.name).toBe('AddBillingEmailLogs1798200000000');
-  });
 });

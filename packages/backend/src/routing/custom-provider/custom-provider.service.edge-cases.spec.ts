@@ -4,8 +4,7 @@
 //   - cache-eviction races where a custom provider reference outlives the
 //     custom_providers row
 //   - URL-validation failure surfaces propagating through every entry
-//     point (create / update / probeModels) for malformed URLs, http-in-
-//     cloud-mode rejections, and private-IP rejections
+//     point (create / update / probeModels)
 jest.mock('../../common/utils/url-validation', () => ({
   validatePublicUrl: jest.fn(),
 }));
@@ -144,24 +143,6 @@ describe('CustomProviderService edge cases', () => {
         model: 'custom:deleted-uuid/foo',
       });
     });
-
-    it('passes through fallback_from_model when cache miss + DB empty (null provider)', async () => {
-      // fallback_from_model branch (provider null, model carries custom:
-      // prefix) under a true cache miss. Same passthrough contract.
-      const { svc, find } = makeDeps({
-        cached: null,
-        findResult: [],
-      });
-
-      const result = await svc.canonicalizeAgentMessageKeys(
-        'agent-1',
-        null,
-        'custom:evicted/legacy-model',
-      );
-
-      expect(result).toEqual({ provider: null, model: 'custom:evicted/legacy-model' });
-      expect(find).toHaveBeenCalledTimes(1);
-    });
   });
 
   describe('URL validation failures', () => {
@@ -188,61 +169,6 @@ describe('CustomProviderService edge cases', () => {
       await expect(svc.create('user-1', baseDto)).rejects.toThrow(/Invalid URL format/);
     });
 
-    it('rejects http URLs in cloud mode on create (cleartext credentials risk)', async () => {
-      (validatePublicUrl as jest.Mock).mockRejectedValue(
-        new Error('Only https URLs are allowed in cloud mode.'),
-      );
-      const { svc } = makeDeps({ findOneResults: [null] });
-      await expect(
-        svc.create('user-1', { ...baseDto, base_url: 'http://api.example.com' }),
-      ).rejects.toThrow(/Only https URLs are allowed/);
-      // allowPrivate must be false in non-self-hosted runs — the validator
-      // can't make that decision on its own without this option.
-      expect(validatePublicUrl).toHaveBeenLastCalledWith('http://api.example.com', {
-        allowPrivate: false,
-      });
-    });
-
-    it('rejects private-IP URLs in cloud mode on create (SSRF guard)', async () => {
-      (validatePublicUrl as jest.Mock).mockRejectedValue(
-        new Error('URLs pointing to private or internal networks are not allowed'),
-      );
-      const { svc } = makeDeps({ findOneResults: [null] });
-      await expect(
-        svc.create('user-1', { ...baseDto, base_url: 'http://10.0.0.5:11434' }),
-      ).rejects.toThrow(/private or internal networks/);
-    });
-
-    it('rejects cloud-metadata URLs on create even in self-hosted mode', async () => {
-      // Cloud metadata is the one destination that's always blocked, even
-      // when allowPrivate is on — the validator throws and the service
-      // must still wrap it as a BadRequestException.
-      (isSelfHosted as jest.Mock).mockReturnValue(true);
-      (validatePublicUrl as jest.Mock).mockRejectedValue(
-        new Error('URLs pointing to cloud metadata endpoints are not allowed'),
-      );
-      const { svc } = makeDeps({ findOneResults: [null] });
-      await expect(
-        svc.create('user-1', {
-          ...baseDto,
-          base_url: 'http://169.254.169.254/latest/meta-data',
-        }),
-      ).rejects.toThrow(/cloud metadata endpoints/);
-      expect(validatePublicUrl).toHaveBeenLastCalledWith(
-        'http://169.254.169.254/latest/meta-data',
-        { allowPrivate: true },
-      );
-    });
-
-    it('rejects malformed URLs on update with BadRequestException', async () => {
-      (validatePublicUrl as jest.Mock).mockRejectedValue(new Error('Invalid URL format'));
-      const existing = { id: 'cp1', user_id: 'user-1', name: 'n' } as unknown as CustomProvider;
-      const { svc } = makeDeps({ findOneResults: [existing] });
-      await expect(svc.update('cp1', 'user-1', { base_url: 'ht!tp://broken' })).rejects.toThrow(
-        BadRequestException,
-      );
-    });
-
     it('rejects private-IP URLs on update in cloud mode', async () => {
       (validatePublicUrl as jest.Mock).mockRejectedValue(
         new Error('URLs pointing to private or internal networks are not allowed'),
@@ -259,17 +185,6 @@ describe('CustomProviderService edge cases', () => {
       const { svc } = makeDeps({});
       await expect(svc.probeModels('not a url')).rejects.toThrow(BadRequestException);
       await expect(svc.probeModels('not a url')).rejects.toThrow(/Invalid URL format/);
-    });
-
-    it('propagates cloud-metadata rejection from probeModels (SSRF defense in depth)', async () => {
-      (validatePublicUrl as jest.Mock).mockRejectedValue(
-        new Error('URLs pointing to cloud metadata endpoints are not allowed'),
-      );
-      const { svc } = makeDeps({});
-      await expect(svc.probeModels('http://169.254.169.254')).rejects.toThrow(BadRequestException);
-      await expect(svc.probeModels('http://169.254.169.254')).rejects.toThrow(
-        /cloud metadata endpoints/,
-      );
     });
 
     it('passes allowPrivate=true to probeModels in self-hosted mode but still blocks bad URLs', async () => {

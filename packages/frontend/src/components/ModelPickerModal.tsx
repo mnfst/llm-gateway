@@ -24,6 +24,7 @@ import { PROVIDERS, STAGES, SPECIFICITY_STAGES, DEFAULT_STAGE } from '../service
 import { customProviderColor, formatPerRequestCost } from '../services/formatters.js';
 import { inferProviderFromModel, pricePerM, resolveProviderId } from '../services/routing-utils.js';
 import { providerIcon, customProviderLogo } from './ProviderIcon.js';
+import { CloseIcon } from './icons.jsx';
 import { toast } from '../services/toast-store.js';
 import { modelNameTitle } from '../services/model-name-title.js';
 import ModelCapabilityBadges, {
@@ -487,20 +488,7 @@ const ModelPickerModal: Component<Props> = (props) => {
             </Show>
           </div>
           <button class="modal__close" onClick={() => props.onClose()} aria-label="Close">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M18 6 6 18" />
-              <path d="m6 6 12 12" />
-            </svg>
+            <CloseIcon />
           </button>
         </div>
 

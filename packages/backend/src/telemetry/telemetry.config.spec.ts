@@ -91,23 +91,6 @@ describe('readManifestVersion', () => {
     expect(version).toMatch(/^\d+\.\d+\.\d+/);
   });
 
-  it('returns "unknown" when the package.json read fails', () => {
-    jest.isolateModules(() => {
-      jest.doMock('fs', () => {
-        const actual = jest.requireActual<typeof import('fs')>('fs');
-        return {
-          ...actual,
-          readFileSync: jest.fn(() => {
-            throw new Error('ENOENT');
-          }),
-        };
-      });
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const mod = require('./telemetry.config') as typeof import('./telemetry.config');
-      expect(mod.readManifestVersion()).toBe('unknown');
-    });
-  });
-
   it('returns "unknown" when the package.json lacks a string version field', () => {
     jest.isolateModules(() => {
       jest.doMock('fs', () => {

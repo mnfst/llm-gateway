@@ -19,7 +19,6 @@ function scan(text: string, tools?: ScorerTool[]) {
 
 interface FalsePositiveReport {
   total: number;
-  byCategory: Map<string, number>;
   failures: { prompt: string; detected: string }[];
 }
 
@@ -28,19 +27,17 @@ function measureFalsePositives(
   disallowedCategory: string,
   tools?: ScorerTool[],
 ): FalsePositiveReport {
-  const byCategory = new Map<string, number>();
   const failures: { prompt: string; detected: string }[] = [];
 
   for (const p of prompts) {
     const r = scan(p, tools);
     const detected = r?.category ?? 'null';
-    byCategory.set(detected, (byCategory.get(detected) ?? 0) + 1);
     if (detected === disallowedCategory) {
       failures.push({ prompt: p, detected });
     }
   }
 
-  return { total: prompts.length, byCategory, failures };
+  return { total: prompts.length, failures };
 }
 
 /**
@@ -202,20 +199,6 @@ const SESSION_CODING_TURNS = [
 
 describe('specificity false-positive regression', () => {
   describe('frontend/web-app coding prompts must not route to web_browsing', () => {
-    it('reports distribution across categories', () => {
-      const report = measureFalsePositives(FRONTEND_CODING_PROMPTS, 'web_browsing');
-
-      // This test is informational — it prints the distribution so we can
-      // track where misrouted prompts actually go (null, coding, etc.).
-      const distribution = Array.from(report.byCategory.entries())
-        .sort((a, b) => b[1] - a[1])
-        .map(([k, v]) => `${k}=${v}`)
-        .join(' ');
-      console.log(`\nfrontend coding prompt distribution (n=${report.total}): ${distribution}`);
-
-      expect(report.total).toBe(FRONTEND_CODING_PROMPTS.length);
-    });
-
     it('web_browsing false-positive rate stays under 3%', () => {
       const report = measureFalsePositives(FRONTEND_CODING_PROMPTS, 'web_browsing');
       const fpr = report.failures.length / report.total;

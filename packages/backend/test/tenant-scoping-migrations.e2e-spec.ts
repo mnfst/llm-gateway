@@ -19,6 +19,9 @@ import { AddRequestsAndProviderAttempts1801000000000 } from '../src/database/mig
 const USER = 'mig-user-1';
 const TENANT = 'mig-tenant-1';
 const AGENT = 'mig-agent-1';
+// A second tenant with the same provider, label and names as the first one.
+const USER_2 = 'mig-user-2';
+const TENANT_2 = 'mig-tenant-2';
 
 async function runDown(ds: DataSource, migration: {
   down(qr: import('typeorm').QueryRunner): Promise<void>;
@@ -135,6 +138,32 @@ describe('Tenant-canonical scoping migrations — data backfill (e2e)', () => {
        VALUES ('aaaaaaaa-0000-4000-8000-000000000001',$1,$2,$3,'Playground','hello',false, now())`,
       [TENANT, USER, AGENT],
     );
+    await ds.query(
+      `INSERT INTO "tenants" ("id","name","is_active") VALUES ($1,$2,true)`,
+      [TENANT_2, USER_2],
+    );
+    await ds.query(
+      `INSERT INTO "user_providers"
+         ("id","user_id","provider","auth_type","label","priority","is_active","connected_at","updated_at")
+       VALUES ('mig-t2-up',$1,'openai','api_key','Default',0,true, now(), now())`,
+      [USER_2],
+    );
+    await ds.query(
+      `INSERT INTO "custom_providers" ("id","user_id","name","base_url","api_kind","models","created_at")
+       VALUES ('mig-t2-cp',$1,'My Custom','https://y.example.com/v1','openai','[]', now())`,
+      [USER_2],
+    );
+    await ds.query(
+      `INSERT INTO "api_keys" ("id","key","key_hash","key_prefix","user_id","name","created_at")
+       VALUES ('mig-t2-key',NULL,'hash-mig-2','mk-prefix',$1,'Mig Key', now())`,
+      [USER_2],
+    );
+    await ds.query(
+      `INSERT INTO "email_provider_configs"
+         ("id","user_id","provider","api_key_encrypted","is_active","created_at","updated_at")
+       VALUES ('mig-t2-email',$1,'resend','enc', true, now(), now())`,
+      [USER_2],
+    );
 
     // ---- Replay the chain in order ----
     await runUp(ds, new TenantOwnerColumn1792400000000());
@@ -169,6 +198,24 @@ describe('Tenant-canonical scoping migrations — data backfill (e2e)', () => {
     expect(junction).toEqual([{ tenant_provider_id: 'mig-up1' }]);
   });
 
+  it('keeps the rows of two tenants apart when they share a provider, a label and a name', async () => {
+    for (const [table, first, second] of [
+      ['tenant_providers', 'mig-up1', 'mig-t2-up'],
+      ['custom_providers', 'mig-cp1', 'mig-t2-cp'],
+      ['api_keys', 'mig-key1', 'mig-t2-key'],
+      ['email_provider_configs', 'mig-email1', 'mig-t2-email'],
+    ] as const) {
+      const rows = await ds.query(
+        `SELECT id, tenant_id, created_by_user_id FROM "${table}" WHERE id IN ($1, $2) ORDER BY tenant_id`,
+        [first, second],
+      );
+      expect(rows).toEqual([
+        { id: first, tenant_id: TENANT, created_by_user_id: USER },
+        { id: second, tenant_id: TENANT_2, created_by_user_id: USER_2 },
+      ]);
+    }
+  });
+
   it('moves the provider uniqueness key to (tenant_id, provider, auth_type, label)', async () => {
     await expect(
       ds.query(
@@ -178,6 +225,28 @@ describe('Tenant-canonical scoping migrations — data backfill (e2e)', () => {
         [TENANT],
       ),
     ).rejects.toThrow(/duplicate key value violates unique constraint/);
+  });
+
+  it('lets a tenant connect another provider, sign-in type, label or custom provider', async () => {
+    for (const [id, provider, authType, label] of [
+      ['mig-up3', 'anthropic', 'api_key', 'Default'],
+      ['mig-up4', 'openai', 'subscription', 'Default'],
+      ['mig-up5', 'openai', 'api_key', 'Work'],
+    ]) {
+      const added = await ds.query(
+        `INSERT INTO "tenant_providers"
+           ("id","tenant_id","provider","auth_type","label","priority","is_active","connected_at","updated_at")
+         VALUES ($1,$2,$3,$4,$5,1,true, now(), now()) RETURNING id`,
+        [id, TENANT, provider, authType, label],
+      );
+      expect(added).toEqual([{ id }]);
+    }
+    const added = await ds.query(
+      `INSERT INTO "custom_providers" ("id","tenant_id","name","base_url","api_kind","models","created_at")
+       VALUES ('mig-cp2',$1,'My Other','https://z.example.com/v1','openai','[]', now()) RETURNING id`,
+      [TENANT],
+    );
+    expect(added).toEqual([{ id: 'mig-cp2' }]);
   });
 
   it('re-scopes api_keys, email_provider_configs and custom_providers to the tenant', async () => {
@@ -193,6 +262,22 @@ describe('Tenant-canonical scoping migrations — data backfill (e2e)', () => {
       expect(rows).toEqual([{ tenant_id: TENANT, created_by_user_id: USER }]);
       expect(await columnNames(ds, table)).not.toContain('user_id');
     }
+  });
+
+  it('requires a tenant on each table and keeps no unique key on the user', async () => {
+    const tables = ['tenant_providers', 'custom_providers', 'api_keys', 'email_provider_configs'];
+    const nullable = await ds.query(
+      `SELECT table_name FROM information_schema.columns
+       WHERE column_name = 'tenant_id' AND is_nullable = 'YES' AND table_name = ANY($1)`,
+      [tables],
+    );
+    expect(nullable).toEqual([]);
+    const userKeys = await ds.query(
+      `SELECT indexname FROM pg_indexes
+       WHERE tablename = ANY($1) AND indexdef LIKE '%UNIQUE%created_by_user_id%'`,
+      [tables],
+    );
+    expect(userKeys).toEqual([]);
   });
 
   it('drops user_id from routing config and backfills header_tiers.tenant_id from the agent', async () => {

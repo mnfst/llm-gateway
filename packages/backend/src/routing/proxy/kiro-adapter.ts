@@ -44,7 +44,6 @@ const KIRO_TOOL_DESCRIPTION_MAX_LENGTH = 10237;
 const KIRO_TOOL_ID_MAX_LENGTH = 64;
 const KIRO_TOOL_NAME_ILLEGAL = /[^a-zA-Z0-9_-]/g;
 const KIRO_TOOL_NAME_ALLOWED = /^[a-zA-Z0-9_-]$/;
-const KIRO_TOOL_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 
 export function buildKiroHeaders(apiKey: string, target: string): Record<string, string> {
   return {
@@ -52,10 +51,6 @@ export function buildKiroHeaders(apiKey: string, target: string): Record<string,
     'Content-Type': 'application/x-amz-json-1.0',
     'x-amz-target': target,
   };
-}
-
-export function toKiroModelId(model: string): string {
-  return model.replace(/^kiro\//i, '');
 }
 
 function formatKiroModelId(modelId: string): string {
@@ -482,17 +477,12 @@ function flattenToolResult(result: KiroToolResult): string {
 function deleteEmptyContext(message: KiroUserMessage): void {
   const context = message.userInputMessage.userInputMessageContext;
   if (!context) return;
-  if (!context.toolResults?.length) delete context.toolResults;
-  if (!context.tools?.length) delete context.tools;
   if (Object.keys(context).length === 0) delete message.userInputMessage.userInputMessageContext;
 }
 
 function reserveToolUseId(rawId: string, fallback: string, used: Set<string>): string {
   const sanitized = rawId.replace(KIRO_TOOL_NAME_ILLEGAL, '');
-  const base = trimToLength(
-    KIRO_TOOL_ID_PATTERN.test(sanitized) && sanitized ? sanitized : fallback,
-    KIRO_TOOL_ID_MAX_LENGTH,
-  );
+  const base = trimToLength(sanitized || fallback, KIRO_TOOL_ID_MAX_LENGTH);
   let candidate = base;
   let suffix = 2;
   while (used.has(candidate)) {

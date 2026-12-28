@@ -57,7 +57,6 @@ export class HttpHealingClient implements HealingClient {
   }
 
   async observe(observations: HealRequest[], context: HealingRequestContext): Promise<void> {
-    if (observations.length === 0) return;
     try {
       const res = await this.authenticatedFetch(
         '/api/heal/observe',
@@ -106,7 +105,7 @@ export class HttpHealingClient implements HealingClient {
   private async authenticatedFetch(
     path: string,
     init: Omit<RequestInit, 'headers' | 'signal'>,
-    context?: HealingRequestContext,
+    context: HealingRequestContext,
   ): Promise<Response> {
     if (this.apiKey) {
       return this.request(path, init, {
@@ -117,12 +116,6 @@ export class HttpHealingClient implements HealingClient {
     }
     if (!this.instanceId) {
       return this.request(path, init, { 'content-type': 'application/json' });
-    }
-    // Typed callers always supply this; the guard only catches an untyped JS
-    // caller, since a missing harness would otherwise reach Phoenix as
-    // `undefined` and fail the header allowlist with a confusing 400.
-    if (!context) {
-      throw new Error('Autofix harness is required for instance-identified requests');
     }
     return this.request(path, init, this.instanceHeaders(await this.instanceId(), context));
   }

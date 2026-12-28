@@ -363,15 +363,14 @@ export class PlaygroundService {
       const cacheReadTokens = usage?.cache_read_tokens ?? 0;
       const cacheCreationTokens = usage?.cache_creation_tokens ?? 0;
       // Tile-connected local runtimes arrive as `custom:<uuid>`; only the
-      // canonical provider says whether one is local. A tenant-less context
-      // has no custom providers to resolve, so it degrades to the raw name.
+      // canonical provider says whether one is local.
       //
       // Best-effort by design: the answer has already been streamed to the
       // client, so a metadata lookup that fails must not turn a delivered run
       // into an error one. It only refines the cost inputs below, and the raw
       // name is where the lookup starts from anyway.
       const canonicalProvider = await this.customProviders
-        .canonicalizeAgentMessageKeys(ctx.tenantId ?? '', dto.provider, dto.model)
+        .canonicalizeAgentMessageKeys(agent.tenant_id, dto.provider, dto.model)
         .then(({ provider }) => provider ?? dto.provider)
         .catch(() => dto.provider);
       const cost = computeTokenCost({

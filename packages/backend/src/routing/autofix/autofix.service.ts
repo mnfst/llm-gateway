@@ -38,8 +38,6 @@ export interface MaybeHealParams {
   apiMode: ProxyApiMode;
   /** The request body that was actually forwarded and failed. */
   requestBody: Record<string, unknown>;
-  /** Optional endpoint URL, forwarded to Phoenix as readability context. */
-  url?: string;
   /** Fires when the caller leaves: no heal call and no retry starts after that. */
   signal?: AbortSignal;
   /** Re-send a patched body to the provider and return the fresh forward. */
@@ -362,7 +360,6 @@ export class AutofixService {
           model: params.model,
           authType: params.authType,
           api: params.apiMode,
-          url: params.url,
           request: params.requestBody,
           response: { statusCode: status, error: normalized },
           ...(originalForward.wireFormat

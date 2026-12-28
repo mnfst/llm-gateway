@@ -967,4 +967,25 @@ describe('Playground page', () => {
       expect(live?.textContent ?? '').toMatch(/responded in \d+ milliseconds/);
     });
   });
+
+  it('shows an error when the reserved agent fails to load, and retries it', async () => {
+    mockGetPlaygroundAgent.mockRejectedValueOnce(new Error('agent down'));
+    render(() => <Playground />);
+    const retry = await screen.findByText('Try again');
+    expect(screen.getByText('agent down')).toBeDefined();
+
+    fireEvent.click(retry);
+    await waitFor(() => expect(lastColProps.length).toBeGreaterThan(0));
+  });
+
+  it('shows an error when the models and providers fail to load, and retries them', async () => {
+    mockGetAvailableModels.mockRejectedValueOnce(new Error('models down'));
+    mockGetProviders.mockRejectedValueOnce(new Error('providers down'));
+    mockGetCustomProviders.mockRejectedValueOnce(new Error('custom down'));
+    render(() => <Playground />);
+    fireEvent.click(await screen.findByText('Try again'));
+    await waitFor(() => expect(lastColProps.length).toBeGreaterThan(0));
+    expect(mockGetPlaygroundAgent).toHaveBeenCalledTimes(1);
+    expect(mockGetCustomProviders).toHaveBeenCalledTimes(2);
+  });
 });

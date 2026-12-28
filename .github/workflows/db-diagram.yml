@@ -107,8 +107,6 @@ jobs:
         run: node .github/scripts/db-diagram/extract-schema.cjs > /tmp/base-schema.json
 
       - name: Render diagram comment
-        env:
-          MIGRATION_FILES_FILE: /tmp/changed-migrations.txt
         run: |
           MIGRATION_FILES="$(cat /tmp/changed-migrations.txt)" \
             node .github/scripts/db-diagram/render-diagram.cjs \

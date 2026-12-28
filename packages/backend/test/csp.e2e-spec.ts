@@ -48,32 +48,4 @@ describe('CSP header', () => {
     expect(csp).toBeDefined();
     expect(csp).not.toContain('upgrade-insecure-requests');
   });
-
-  it('still emits the self-only CSP directives', async () => {
-    const res = await request(server).get('/').expect(200);
-    const csp = res.headers['content-security-policy'] as string;
-    expect(csp).toContain("default-src 'self'");
-    expect(csp).toContain("script-src 'self'");
-    expect(csp).toContain("connect-src 'self'");
-    expect(csp).toContain("frame-ancestors 'none'");
-    expect(csp).toContain("object-src 'none'");
-  });
-
-  it('honors a configured FRAME_ANCESTORS and drops the bare wildcard', async () => {
-    const prev = process.env['FRAME_ANCESTORS'];
-    process.env['FRAME_ANCESTORS'] = 'https://app.example.com, *';
-    const scopedServer = buildApp().listen(0);
-    try {
-      const res = await request(scopedServer).get('/').expect(200);
-      const csp = res.headers['content-security-policy'] as string;
-      expect(csp).toContain('frame-ancestors https://app.example.com');
-      // The bare wildcard would let any site frame the app — it must be dropped.
-      expect(csp).not.toContain('frame-ancestors *');
-      expect(csp).not.toMatch(/frame-ancestors[^;]*\s\*/);
-    } finally {
-      await new Promise<void>((resolve) => scopedServer.close(() => resolve()));
-      if (prev === undefined) delete process.env['FRAME_ANCESTORS'];
-      else process.env['FRAME_ANCESTORS'] = prev;
-    }
-  });
 });

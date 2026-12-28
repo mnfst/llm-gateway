@@ -14,6 +14,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { DataSource } from 'typeorm';
 import { RequestWithTenantContext } from '../src/common/decorators/tenant-context.decorator';
 import { appConfig } from '../src/config/app.config';
+import { DashboardCappedPool } from '../src/database/dashboard-capped-pool';
 import { IS_PUBLIC_KEY } from '../src/common/decorators/public.decorator';
 import { hashKey, keyPrefix } from '../src/common/utils/hash.util';
 import { AgentMessage } from '../src/entities/agent-message.entity';
@@ -165,6 +166,8 @@ export interface CreateTestAppOptions {
   configureApp?: (app: INestApplication) => void;
   dropSchema?: boolean;
   seed?: boolean;
+  /** Run on production's capped pool, with this many connections. */
+  poolMax?: number;
 }
 
 function buildTypeOrmConfig(options: CreateTestAppOptions): TypeOrmModuleOptions {
@@ -175,6 +178,10 @@ function buildTypeOrmConfig(options: CreateTestAppOptions): TypeOrmModuleOptions
     synchronize: true,
     dropSchema: options.dropSchema ?? true,
     logging: false,
+    ...(options.poolMax && {
+      driver: { Pool: DashboardCappedPool },
+      extra: { max: options.poolMax },
+    }),
   };
 }
 
@@ -334,41 +341,6 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
   } finally {
     restoreFetch();
   }
-}
-
-/**
- * Persistent stub for provider model-discovery calls. Provider connects run
- * live discovery against the provider's real /models API with the spec's fake
- * key; on a healthy network that is an instant 401, but a degraded network
- * turns every connect into a multi-second hang and times the suite out.
- * Answering the 401 locally keeps the exact same code path (discovery falls
- * back to the OpenRouter fixture) while making it deterministic.
- *
- * Install after createTestApp() and restore in afterAll.
- */
-export function stubProviderDiscoveryFetch(): () => void {
-  const originalFetch = global.fetch;
-  const DISCOVERY_HOSTS = ['api.openai.com', 'api.anthropic.com'];
-
-  global.fetch = (async (
-    input: Parameters<typeof fetch>[0],
-    init?: Parameters<typeof fetch>[1],
-  ): Promise<Response> => {
-    const url = getFetchUrl(input);
-    if (DISCOVERY_HOSTS.some((host) => url.includes(host))) {
-      return new Response(
-        JSON.stringify({
-          error: { message: 'Incorrect API key provided', type: 'invalid_request_error' },
-        }),
-        { status: 401, headers: { 'Content-Type': 'application/json' } },
-      );
-    }
-    return originalFetch(input, init);
-  }) as typeof fetch;
-
-  return () => {
-    global.fetch = originalFetch;
-  };
 }
 
 function stubCatalogFetches(): () => void {

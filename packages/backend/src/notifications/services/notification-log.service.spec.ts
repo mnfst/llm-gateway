@@ -151,12 +151,6 @@ describe('NotificationLogService', () => {
       expect(result).toEqual([]);
       expect(mockQuery).not.toHaveBeenCalled();
     });
-
-    it('returns empty array when no logs exist', async () => {
-      mockQuery.mockResolvedValue([]);
-      const result = await service.getLogsForAgent('tenant-1', 'my-agent');
-      expect(result).toEqual([]);
-    });
   });
 
   describe('resolveRecipientEmail', () => {

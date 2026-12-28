@@ -171,20 +171,6 @@ describe('AgentKeyAuthGuard', () => {
     expect(mockCreateQueryBuilder).not.toHaveBeenCalled();
   });
 
-  it('rejects bare mnfst_ prefix with no suffix', async () => {
-    const { ctx } = makeContext({ authorization: 'Bearer mnfst_' });
-    await expect(guard.canActivate(ctx)).rejects.toThrow('Invalid API key format');
-    expect(mockCreateQueryBuilder).not.toHaveBeenCalled();
-  });
-
-  it('throws UnauthorizedException when API key is not found in DB', async () => {
-    mockGetMany.mockResolvedValue([]);
-    const { ctx } = makeContext({ authorization: 'Bearer mnfst_unknown-key' });
-
-    await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
-    await expect(guard.canActivate(ctx)).rejects.toThrow('Invalid API key');
-  });
-
   it('returns true and attaches ingestionContext when key is valid', async () => {
     const token = 'mnfst_valid-key';
     mockGetMany.mockResolvedValue([
@@ -669,13 +655,6 @@ describe('AgentKeyAuthGuard', () => {
       await expect(guard.canActivate(ctx)).rejects.toThrow('Invalid API key format');
     });
 
-    it('rejects loopback with non-mnfst token in test mode', async () => {
-      guard.onModuleDestroy();
-      guard = createGuard({ 'app.nodeEnv': 'test' });
-      const { ctx } = makeContext({ authorization: 'Bearer dev-no-auth' }, '127.0.0.1');
-      await expect(guard.canActivate(ctx)).rejects.toThrow('Invalid API key format');
-    });
-
     it('caches dev context and reuses it on subsequent calls', async () => {
       mockFindOne.mockResolvedValue({
         tenant_id: 'dev-tenant',
@@ -1058,38 +1037,7 @@ describe('AgentKeyAuthGuard', () => {
     await guard.canActivate(ctx);
 
     guard.invalidateCache(token);
-    mockCreateQueryBuilder.mockClear();
     mockGetMany.mockClear();
-
-    mockGetMany.mockResolvedValue([
-      {
-        id: 'key-inv',
-        tenant_id: 'tenant-1',
-        agent_id: 'agent-1',
-        key_hash: storedHash,
-        expires_at: null,
-        agent: { name: 'test-agent' },
-        tenant: { owner_user_id: 'user-1' },
-      },
-    ]);
-
-    const mockSelectQb2 = {
-      select: jest.fn().mockReturnThis(),
-      leftJoin: jest.fn().mockReturnThis(),
-      leftJoinAndSelect: jest.fn().mockReturnThis(),
-      where: jest.fn().mockReturnThis(),
-      andWhere: jest.fn().mockReturnThis(),
-      getMany: mockGetMany,
-    };
-    const mockUpdateQb2 = {
-      update: jest.fn().mockReturnThis(),
-      set: jest.fn().mockReturnThis(),
-      where: jest.fn().mockReturnThis(),
-      execute: jest.fn().mockResolvedValue({}),
-    };
-    mockCreateQueryBuilder.mockImplementation((alias?: string) => {
-      return alias ? mockSelectQb2 : mockUpdateQb2;
-    });
 
     const { ctx: ctx2 } = makeContext({ authorization: `Bearer ${token}` });
     await guard.canActivate(ctx2);

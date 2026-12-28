@@ -8,31 +8,32 @@ export interface PeriodBoundaries {
 }
 
 /**
- * Which clock hour an hourly period covers. A block limit counts the current
+ * Which clock hour a period is read from. A block limit counts the current
  * hour, so it clears at the top of the next one. The alert cron runs at the
- * top of the hour and reads the hour that just ended.
+ * top of the hour and reads the hour that just ended, so its first run of a day
+ * still reads the day, week or month that this hour closed.
  */
 export type HourWindow = 'current' | 'previous';
 
 const HOUR_MS = 3_600_000;
 
 function periodStartDate(period: string, now: Date, hourWindow: HourWindow): Date {
-  const [year, month, date] = [now.getFullYear(), now.getMonth(), now.getDate()];
+  const topOfHour = new Date(now.getTime());
+  topOfHour.setMinutes(0, 0, 0);
+  const at = hourWindow === 'previous' ? new Date(topOfHour.getTime() - 1) : now;
+  const [year, month, date] = [at.getFullYear(), at.getMonth(), at.getDate()];
   switch (period) {
     case 'day':
       return new Date(year, month, date);
     case 'week':
-      return new Date(year, month, date - ((now.getDay() + 6) % 7));
+      return new Date(year, month, date - ((at.getDay() + 6) % 7));
     case 'month':
       return new Date(year, month, 1);
-    default: {
+    default:
       // 'hour', and any unknown period. The previous hour is one elapsed hour
       // before the top of this one: a local `getHours() - 1` names an hour
       // that does not exist on a spring-forward night.
-      const topOfHour = new Date(now.getTime());
-      topOfHour.setMinutes(0, 0, 0);
       return new Date(topOfHour.getTime() - (hourWindow === 'previous' ? HOUR_MS : 0));
-    }
   }
 }
 
@@ -60,7 +61,7 @@ function periodEndDate(period: string, start: Date): Date {
 // rationale on the analytics range cutoffs).
 //
 // periodEnd is "now", capped at the end of the period: a late cron run (or the
-// startup catch-up) reading the previous hour must not sum the hour after it.
+// startup catch-up) reading a period that is over must not sum what came after it.
 export function computePeriodBoundaries(period: string, hourWindow: HourWindow): PeriodBoundaries {
   const now = new Date();
   const start = periodStartDate(period, now, hourWindow);

@@ -144,7 +144,7 @@ export async function bootstrap() {
     // numbers (hop count) and booleans differently from their string
     // equivalents — `"1"` is parsed as a CIDR / IP literal, not "trust
     // first hop". Coerce numeric and bool-shaped values explicitly.
-    const rawTrustProxy = process.env['TRUST_PROXY'] ?? 'loopback, linklocal, uniquelocal';
+    const rawTrustProxy = process.env['TRUST_PROXY'] || 'loopback, linklocal, uniquelocal';
     const trustProxy: string | number | boolean = /^\d+$/.test(rawTrustProxy)
       ? Number(rawTrustProxy)
       : rawTrustProxy === 'true'

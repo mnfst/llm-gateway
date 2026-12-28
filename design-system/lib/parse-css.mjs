@@ -194,7 +194,6 @@ function handleBlock(prelude, brace, close, context, ctx, preludeStart) {
       media: context.media,
       layer: context.layer,
       file,
-      line: lineAt(text, preludeStart),
     });
   }
 }

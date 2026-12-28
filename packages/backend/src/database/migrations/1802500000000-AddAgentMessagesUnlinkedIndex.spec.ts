@@ -24,10 +24,6 @@ describe('AddAgentMessagesUnlinkedIndex1802500000000', () => {
     jest.clearAllMocks();
   });
 
-  it('exposes the expected migration name', () => {
-    expect(migration.name).toBe('AddAgentMessagesUnlinkedIndex1802500000000');
-  });
-
   it('runs outside a transaction so CONCURRENTLY is legal', () => {
     expect(migration.transaction).toBe(false);
   });
@@ -45,12 +41,6 @@ describe('AddAgentMessagesUnlinkedIndex1802500000000', () => {
     expect(queries[1]).toContain('INCLUDE ("id", "status")');
     expect(queries[1]).toContain('WHERE "request_id" IS NULL');
     expect(queries[2]).toBe('ANALYZE "agent_messages"');
-  });
-
-  it('keeps a valid index instead of rebuilding it on a retried deploy', async () => {
-    await migration.up(mockQueryRunner);
-
-    expect(queries.some((sql) => sql.startsWith('DROP INDEX'))).toBe(false);
   });
 
   it('drops an INVALID shell before rebuilding, since IF NOT EXISTS matches on name', async () => {

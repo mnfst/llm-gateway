@@ -57,4 +57,8 @@ export class TestSavedEmailProviderDto {
   @IsNotEmpty()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
   to!: string;
+
+  @IsOptional()
+  @IsString()
+  domain?: string;
 }

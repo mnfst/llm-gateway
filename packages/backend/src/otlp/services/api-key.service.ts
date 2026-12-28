@@ -22,8 +22,6 @@ import { keyTagsError } from '../../tags/key-tags';
 @Injectable()
 export class ApiKeyGeneratorService {
   constructor(
-    @InjectRepository(Tenant)
-    private readonly tenantRepo: Repository<Tenant>,
     @InjectRepository(Agent)
     private readonly agentRepo: Repository<Agent>,
     @InjectRepository(AgentApiKey)

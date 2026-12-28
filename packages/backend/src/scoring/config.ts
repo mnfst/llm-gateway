@@ -1,8 +1,6 @@
 import { ScorerConfig } from './types';
 import { DEFAULT_KEYWORDS } from './keywords';
 
-export { DEFAULT_KEYWORDS } from './keywords';
-
 export const DEFAULT_CONFIG: ScorerConfig = {
   dimensions: [
     { name: 'formalLogic', weight: 0.07, direction: 'up', keywords: DEFAULT_KEYWORDS.formalLogic },
@@ -104,6 +102,5 @@ export const DEFAULT_CONFIG: ScorerConfig = {
   ],
   boundaries: { simpleMax: -0.1, standardMax: 0.08, complexMax: 0.35 },
   confidenceK: 8,
-  confidenceMidpoint: 0.15,
   confidenceThreshold: 0.45,
 };

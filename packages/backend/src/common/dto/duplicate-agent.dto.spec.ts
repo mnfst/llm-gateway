@@ -36,13 +36,8 @@ describe('DuplicateAgentDto', () => {
     expect(errors.some((e) => e.constraints?.['maxLength'])).toBe(true);
   });
 
-  it('rejects names containing a slash (regex-disallowed)', async () => {
-    const errors = await buildErrors('bot/copy');
-    expect(errors.some((e) => e.constraints?.['matches'])).toBe(true);
-  });
-
   it('rejects names with other special characters', async () => {
-    for (const name of ['agent@home', 'bot!', 'a:b', 'name.with.dots']) {
+    for (const name of ['agent@home', 'bot!', 'a:b', 'bot/copy', 'name.with.dots']) {
       const errors = await buildErrors(name);
       expect(errors.some((e) => e.constraints?.['matches'])).toBe(true);
     }

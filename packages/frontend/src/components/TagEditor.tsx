@@ -16,6 +16,7 @@ import {
   type Tags,
 } from 'manifest-shared';
 import HeaderComboBox, { type HeaderSuggestion } from './HeaderComboBox.jsx';
+import { CloseIcon } from './icons.jsx';
 import { getTags, type TagSummary } from '../services/api.js';
 import '../styles/routing-header-tiers.css';
 import '../styles/tags.css';
@@ -221,20 +222,7 @@ const TagEditor: Component<Props> = (props) => {
                 disabled={props.disabled}
                 onClick={() => removeRow(index)}
               >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M18 6 6 18" />
-                  <path d="m6 6 12 12" />
-                </svg>
+                <CloseIcon size={14} />
               </button>
             </Show>
           </div>

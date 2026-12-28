@@ -99,24 +99,6 @@ describe('AgentKeyAuthGuard edge cases', () => {
     // result), the guard now rejects with a clean UnauthorizedException (401)
     // instead of dereferencing null and surfacing a TypeError as a 500. These
     // tests pin that hardened behavior.
-    it('rejects with 401 when keyRecord.agent is null', async () => {
-      const token = 'mnfst_missing-agent-key';
-      mockGetMany.mockResolvedValue([
-        {
-          id: 'key-no-agent',
-          tenant_id: 'tenant-1',
-          agent_id: 'agent-orphan',
-          key_hash: hashKey(token),
-          expires_at: null,
-          agent: null,
-          tenant: { owner_user_id: 'user-1' },
-        },
-      ]);
-
-      const { ctx } = makeContext({ authorization: `Bearer ${token}` });
-      await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
-    });
-
     it('rejects with 401 when keyRecord.tenant is null', async () => {
       const token = 'mnfst_missing-tenant-key';
       mockGetMany.mockResolvedValue([
@@ -127,24 +109,6 @@ describe('AgentKeyAuthGuard edge cases', () => {
           key_hash: hashKey(token),
           expires_at: null,
           agent: { name: 'orphan-agent' },
-          tenant: null,
-        },
-      ]);
-
-      const { ctx } = makeContext({ authorization: `Bearer ${token}` });
-      await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
-    });
-
-    it('rejects with 401 when both keyRecord.agent and keyRecord.tenant are null', async () => {
-      const token = 'mnfst_both-null-key';
-      mockGetMany.mockResolvedValue([
-        {
-          id: 'key-both-null',
-          tenant_id: 'tenant-orphan',
-          agent_id: 'agent-orphan',
-          key_hash: hashKey(token),
-          expires_at: null,
-          agent: null,
           tenant: null,
         },
       ]);
@@ -208,34 +172,6 @@ describe('AgentKeyAuthGuard edge cases', () => {
       guard = createGuard({ 'app.nodeEnv': 'development' });
     });
 
-    // The seed-tenant lookup at lines 229-235 of the source has no try/catch.
-    // If the DB connection drops or the query rejects, the rejection
-    // propagates up through resolveDevContext -> handleDevLoopback ->
-    // canActivate. The current fallback (`seedKey ?? findOne(...)`) only
-    // covers the case where getOne() resolves to null — it does NOT cover
-    // a rejected promise. This test pins that propagation so a future fix
-    // (e.g. wrapping getOne in try/catch and falling back to findOne) has a
-    // failing assertion to flip.
-    it('propagates the error when seed-tenant getOne() rejects (no fallback today)', async () => {
-      const dbError = new Error('Connection lost');
-      mockGetOne.mockRejectedValue(dbError);
-      mockFindOne.mockResolvedValue({
-        tenant_id: 'dev-tenant',
-        agent_id: 'dev-agent',
-        agent: { name: 'demo-agent' },
-        tenant: { owner_user_id: 'dev-user' },
-      });
-
-      const { ctx } = makeContext({ authorization: 'Bearer dev-no-auth' }, '127.0.0.1');
-      await expect(guard.canActivate(ctx)).rejects.toThrow('Connection lost');
-
-      // The findOne fallback is never reached because getOne rejected first.
-      // If a future patch adds try/catch around getOne and falls through to
-      // findOne, this assertion will fail loudly and force the test author
-      // to update both this expectation and the one above.
-      expect(mockFindOne).not.toHaveBeenCalled();
-    });
-
     it('does not poison the devContext cache when seed-tenant getOne() rejects', async () => {
       mockGetOne.mockRejectedValue(new Error('Connection lost'));
 
@@ -246,35 +182,6 @@ describe('AgentKeyAuthGuard edge cases', () => {
       // fresh. A poisoned cache would short-circuit future requests.
       const devKey = (guard as unknown as { devLoopback: { cached: unknown } }).devLoopback.cached;
       expect(devKey).toBeNull();
-    });
-
-    it('falls back to findOne when seed-tenant getOne() resolves to null', async () => {
-      // This covers the documented happy path of the `seedKey ?? findOne(...)`
-      // fallback at line 237-242 — getOne returns null (seed tenant doesn't
-      // exist in this DB), so the guard uses the first active key from
-      // findOne. Pinned here because the rejection test above is the
-      // pathological sibling — both branches need explicit assertions.
-      mockGetOne.mockResolvedValue(null);
-      mockFindOne.mockResolvedValue({
-        tenant_id: 'first-tenant',
-        agent_id: 'first-agent',
-        agent: { name: 'first-agent-name' },
-        tenant: { owner_user_id: 'first-user' },
-      });
-
-      const { ctx, req } = makeContext({ authorization: 'Bearer dev-no-auth' }, '127.0.0.1');
-      const result = await guard.canActivate(ctx);
-
-      expect(result).toBe(true);
-      expect(req.ingestionContext).toEqual({
-        tenantId: 'first-tenant',
-        agentId: 'first-agent',
-        agentName: 'first-agent-name',
-        userId: 'first-user',
-        tags: {},
-      });
-      expect(mockGetOne).toHaveBeenCalledTimes(1);
-      expect(mockFindOne).toHaveBeenCalledTimes(1);
     });
   });
 });

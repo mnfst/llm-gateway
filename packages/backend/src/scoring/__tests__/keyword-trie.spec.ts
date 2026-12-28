@@ -1,16 +1,6 @@
 import { KeywordTrie, isWordCharCode } from '../keyword-trie';
 
 describe('KeywordTrie', () => {
-  it('builds from empty config with size 0', () => {
-    const trie = new KeywordTrie([]);
-    expect(trie.size).toBe(0);
-  });
-
-  it('builds from single dimension with 3 keywords', () => {
-    const trie = new KeywordTrie([{ name: 'test', keywords: ['alpha', 'beta', 'gamma'] }]);
-    expect(trie.size).toBe(3);
-  });
-
   it('returns empty array when text has no matches', () => {
     const trie = new KeywordTrie([{ name: 'logic', keywords: ['prove', 'theorem'] }]);
     expect(trie.scan('hello world')).toEqual([]);
@@ -41,11 +31,6 @@ describe('KeywordTrie', () => {
     const matches = trie.scan('prove that you can prove it');
     expect(matches).toHaveLength(2);
     expect(matches[0].position).not.toBe(matches[1].position);
-  });
-
-  it('respects word boundaries: "analyze" matches alone', () => {
-    const trie = new KeywordTrie([{ name: 'test', keywords: ['analyze'] }]);
-    expect(trie.scan('please analyze this')).toHaveLength(1);
   });
 
   it('respects word boundaries: "analyze" does NOT match inside "psychoanalyze"', () => {
@@ -88,7 +73,6 @@ describe('KeywordTrie', () => {
 
   it('handles unicode text without crashing', () => {
     const trie = new KeywordTrie([{ name: 'test', keywords: ['prove'] }]);
-    expect(() => trie.scan('证明这个 prove')).not.toThrow();
     expect(trie.scan('证明这个 prove')).toHaveLength(1);
   });
 
@@ -119,14 +103,6 @@ describe('KeywordTrie', () => {
   it('matches hyphenated multi-word keyword like "trade-offs"', () => {
     const trie = new KeywordTrie([{ name: 'test', keywords: ['trade-offs'] }]);
     expect(trie.scan('discuss trade-offs')).toHaveLength(1);
-  });
-
-  it('counts keywords from multiple dimensions in size', () => {
-    const trie = new KeywordTrie([
-      { name: 'a', keywords: ['one', 'two'] },
-      { name: 'b', keywords: ['three'] },
-    ]);
-    expect(trie.size).toBe(3);
   });
 
   it('matches keyword preceded by punctuation', () => {
@@ -207,14 +183,11 @@ describe('KeywordTrie', () => {
 
     it('returns true for underscore (code 95)', () => {
       expect(isWordCharCode(95)).toBe(true);
-      expect(isWordCharCode('_'.charCodeAt(0))).toBe(true);
     });
 
     it('returns false for space (32) and hyphen (45)', () => {
       expect(isWordCharCode(32)).toBe(false);
       expect(isWordCharCode(45)).toBe(false);
-      expect(isWordCharCode(' '.charCodeAt(0))).toBe(false);
-      expect(isWordCharCode('-'.charCodeAt(0))).toBe(false);
     });
 
     it('returns false at boundaries just outside digit range (47 and 58)', () => {

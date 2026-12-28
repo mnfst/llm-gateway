@@ -6,9 +6,10 @@ import { TenantCtx, TenantContext } from '../../common/decorators/tenant-context
 import { RangeQueryDto } from '../../common/dto/range-query.dto';
 import { UserCacheInterceptor } from '../../common/interceptors/user-cache.interceptor';
 import { AttemptStatsService } from '../services/attempt-stats.service';
+import { DashboardReadInterceptor } from '../../common/interceptors/dashboard-read.interceptor';
 
 @Controller('api/v1')
-@UseInterceptors(UserCacheInterceptor)
+@UseInterceptors(DashboardReadInterceptor, UserCacheInterceptor)
 @CacheTTL(DASHBOARD_CACHE_TTL_MS)
 export class AttemptAnalyticsController {
   constructor(

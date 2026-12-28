@@ -9,19 +9,16 @@ describe('createProvider', () => {
   it('returns MailgunProvider for mailgun', () => {
     const provider = createProvider({ ...baseConfig, provider: 'mailgun' });
     expect(provider).toBeInstanceOf(MailgunProvider);
-    expect(provider.name).toBe('mailgun');
   });
 
   it('returns SendGridProvider for sendgrid', () => {
     const provider = createProvider({ ...baseConfig, provider: 'sendgrid' });
     expect(provider).toBeInstanceOf(SendGridProvider);
-    expect(provider.name).toBe('sendgrid');
   });
 
   it('returns ResendProvider for resend', () => {
     const provider = createProvider({ ...baseConfig, provider: 'resend' });
     expect(provider).toBeInstanceOf(ResendProvider);
-    expect(provider.name).toBe('resend');
   });
 
   it('throws for unknown provider', () => {

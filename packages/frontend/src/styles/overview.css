@@ -1,69 +1,9 @@
-/* ── Setup Modal overlay ─────────────────────────── */
-.setup-modal__overlay {
-  background: rgb(251 249 243 / 0.7);
-  backdrop-filter: blur(8px);
-}
-
-.dark .setup-modal__overlay {
-  background: rgb(0 0 0 / 0.7);
-}
-
 /* ── Setup Modal header ──────────────────────────── */
 .setup-modal__header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: var(--gap-sm);
-}
-
-/* ── Setup Modal nav ─────────────────────────────── */
-.setup-modal__nav {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  margin-top: var(--gap-lg);
-}
-
-.setup-modal__nav .modal-card__back-link {
-  justify-content: flex-start;
-  width: auto;
-}
-
-.setup-modal__next-hint {
-  font-size: var(--font-size-sm);
-  color: hsl(var(--muted-foreground));
-}
-
-.setup-modal__next {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 2.25rem;
-  padding: 0 1rem;
-  border: none;
-  border-radius: var(--radius);
-  background: hsl(var(--foreground));
-  color: hsl(var(--background));
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  font-family: var(--font-family);
-  cursor: pointer;
-  transition: opacity var(--transition-fast);
-}
-
-.setup-modal__next:hover {
-  opacity: 0.85;
-}
-
-/* ── Embedded providers step ─────────────────────── */
-.setup-step-providers {
-  margin: 0 -32px;
-  border-top: 1px solid hsl(var(--border));
-}
-
-.setup-step-providers .provider-modal__view {
-  max-height: 380px;
-  overflow-y: auto;
 }
 
 /* ── Waiting for data state ──────────────────────── */
@@ -96,26 +36,4 @@
   font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-
-.waiting-banner--success {
-  border-color: hsl(var(--success) / 0.3);
-  background: hsl(var(--success) / 0.06);
-}
-
-.waiting-banner--success i {
-  color: hsl(var(--success));
-}
-
-/* ── Fallback badge ──────────────────────────────── */
-.tier-badge--fallback {
-  background: hsl(38 92% 50% / 0.15);
-  color: hsl(38 92% 40%);
-}
-
-/* ── Demo dashboard (setup done, no data yet) ────── */
-.demo-dashboard {
-  opacity: 0.5;
-  pointer-events: none;
-  user-select: none;
 }

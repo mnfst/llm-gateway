@@ -172,20 +172,15 @@
   }
 
   .agent-type-select__dropdown {
-    right: 0;
     width: auto;
-    min-width: 0;
-    max-width: none;
   }
 
   .agent-type-select__group-label {
     padding: 8px 10px 4px;
-    white-space: normal;
   }
 
   .agent-type-select__option {
     min-height: 40px;
-    white-space: normal;
   }
 }
 

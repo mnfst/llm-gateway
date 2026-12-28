@@ -144,13 +144,7 @@ export default defineConfig(({ command }) => ({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
-      exclude: [
-        'src/index.tsx',
-        'src/components/CostChart.tsx',
-        'src/components/TokenChart.tsx',
-        'src/components/SingleTokenChart.tsx',
-        'src/components/Sparkline.tsx',
-      ],
+      exclude: ['src/index.tsx', 'src/components/Sparkline.tsx'],
     },
   },
 }));

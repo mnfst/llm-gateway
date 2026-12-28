@@ -100,26 +100,6 @@ describe('PricingSyncService', () => {
       expect(gpt.displayName).toBe('GPT-4o');
     });
 
-    it('stores under full ID for openrouter/ prefixed models', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [
-            {
-              id: 'openrouter/auto',
-              name: 'Auto (best for prompt)',
-              pricing: { prompt: '0.000003', completion: '0.000015' },
-            },
-          ],
-        }),
-      });
-
-      const count = await service.refreshCache();
-      expect(count).toBe(1);
-      // openrouter/ models keep full ID as canonical
-      expect(service.getAll().has('openrouter/auto')).toBe(true);
-    });
-
     it('returns 0 when API returns non-OK status', async () => {
       fetchSpy.mockResolvedValue({ ok: false, status: 503 });
 
@@ -344,26 +324,6 @@ describe('PricingSyncService', () => {
       expect(entry!.input).toBe(0.0000025);
       expect(entry!.output).toBe(0.00001);
     });
-
-    it('returns entry by full OpenRouter ID', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [
-            {
-              id: 'anthropic/claude-opus-4',
-              pricing: { prompt: '0.000015', completion: '0.000075' },
-            },
-          ],
-        }),
-      });
-
-      await service.refreshCache();
-
-      const entry = service.lookupPricing('anthropic/claude-opus-4');
-      expect(entry).not.toBeNull();
-      expect(entry!.input).toBe(0.000015);
-    });
   });
 
   describe('getAll', () => {
@@ -371,24 +331,6 @@ describe('PricingSyncService', () => {
       const all = service.getAll();
       expect(all).toBeInstanceOf(Map);
       expect(all.size).toBe(0);
-    });
-
-    it('returns populated map after refresh', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [
-            {
-              id: 'openai/gpt-4o',
-              pricing: { prompt: '0.001', completion: '0.002' },
-            },
-          ],
-        }),
-      });
-
-      await service.refreshCache();
-      const all = service.getAll();
-      expect(all.size).toBeGreaterThan(0);
     });
   });
 

@@ -16,7 +16,7 @@ export class ModelPricesService {
     return {
       models: entries.map((r) => ({
         model_name: r.model_name,
-        provider: r.provider || 'Unknown',
+        provider: r.provider,
         input_price_per_million:
           r.input_price_per_token != null ? Number(r.input_price_per_token) * 1_000_000 : null,
         output_price_per_million:

@@ -6,6 +6,7 @@ import type {
   TierAssignment,
 } from '../services/api.js';
 import { STAGES, DEFAULT_STAGE } from '../services/providers.js';
+import { CloseIcon } from './icons.jsx';
 
 export interface IncompatibleModel {
   model: string;
@@ -101,20 +102,7 @@ const ResponseModeModal: Component<Props> = (props) => {
         <div class="routing-modal__header">
           <div class="routing-modal__title">Response mode</div>
           <button class="modal__close" onClick={() => props.onClose()} aria-label="Close">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M18 6 6 18" />
-              <path d="m6 6 12 12" />
-            </svg>
+            <CloseIcon />
           </button>
         </div>
 

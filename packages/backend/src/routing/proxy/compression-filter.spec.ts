@@ -69,12 +69,4 @@ describe('shouldCompress', () => {
     expect(shouldCompress(req, res)).toBe(true);
     expect(defaultFilterMock).toHaveBeenCalledWith(req, res);
   });
-
-  it('uses an injected default filter when provided', () => {
-    const injected = jest.fn().mockReturnValue(false);
-    const res = makeRes('application/json');
-    expect(shouldCompress(req, res, injected)).toBe(false);
-    expect(injected).toHaveBeenCalledWith(req, res);
-    expect(defaultFilterMock).not.toHaveBeenCalled();
-  });
 });

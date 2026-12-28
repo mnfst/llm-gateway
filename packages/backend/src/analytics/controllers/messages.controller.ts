@@ -8,6 +8,7 @@ import {
   Body,
   HttpCode,
   HttpStatus,
+  UseInterceptors,
 } from '@nestjs/common';
 import { MessagesQueryDto, type MessageTriggerFilter } from '../dto/messages-query.dto';
 import { MessageFeedbackDto } from '../dto/message-feedback.dto';
@@ -16,6 +17,7 @@ import { MessageDetailsService } from '../services/message-details.service';
 import { MessageFeedbackService } from '../services/message-feedback.service';
 import { SpecificityFeedbackService } from '../services/specificity-feedback.service';
 import { TenantCtx, TenantContext } from '../../common/decorators/tenant-context.decorator';
+import { DashboardReadInterceptor } from '../../common/interceptors/dashboard-read.interceptor';
 
 /** Comma-separated query value → a bounded list of trimmed, non-empty entries. */
 function splitCsv(value: string | undefined, max = 50): string[] | undefined {
@@ -37,6 +39,7 @@ export class MessagesController {
   ) {}
 
   @Get('messages')
+  @UseInterceptors(DashboardReadInterceptor)
   async getMessages(@Query() query: MessagesQueryDto, @TenantCtx() ctx: TenantContext) {
     return this.messagesQuery.getMessages({
       range: query.range,
@@ -47,7 +50,7 @@ export class MessagesController {
       service_type: query.service_type,
       cost_min: query.cost_min,
       cost_max: query.cost_max,
-      limit: Math.min(query.limit ?? 50, 200),
+      limit: query.limit ?? 50,
       cursor: query.cursor,
       agent_name: query.agent_name,
       status: query.status,
@@ -72,6 +75,7 @@ export class MessagesController {
   }
 
   @Get('messages/filter-options')
+  @UseInterceptors(DashboardReadInterceptor)
   async getMessageFilterOptions(@Query() query: MessagesQueryDto, @TenantCtx() ctx: TenantContext) {
     const params = {
       range: query.range,

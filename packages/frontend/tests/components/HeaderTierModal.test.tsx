@@ -545,6 +545,13 @@ describe("HeaderTierModal", () => {
   });
 
   describe("stream mode toggle", () => {
+    it("does not offer stream mode while creating, since a new tier has no model", () => {
+      render(() => (
+        <HeaderTierModal agentName="demo" existingTiers={[]} onClose={vi.fn()} onSaved={vi.fn()} />
+      ));
+      expect(screen.queryByRole("switch", { name: "Stream mode" })).toBeNull();
+    });
+
     it("renders the stream mode switch in edit mode, defaults to off for buffered tier", () => {
       const { container } = render(() => (
         <HeaderTierModal

@@ -53,48 +53,6 @@ const unknownProvider: GitHubProvider = {
   ],
 };
 
-const providerWithNullBaseUrl: GitHubProvider = {
-  name: 'Ollama Cloud',
-  category: 'inference_provider',
-  country: 'US',
-  flag: '\u{1F1FA}\u{1F1F8}',
-  url: 'https://ollama.com/settings/keys',
-  baseUrl: null,
-  description: 'Free tier.',
-  footnoteRef: null,
-  models: [
-    {
-      id: 'llama3.1:cloud',
-      name: 'llama3.1',
-      context: '128K',
-      maxOutput: '8K',
-      modality: 'Text',
-      rateLimit: '30 RPM',
-    },
-  ],
-};
-
-const providerWithNullModelId: GitHubProvider = {
-  name: 'Cohere',
-  category: 'provider_api',
-  country: 'CA',
-  flag: '\u{1F1E8}\u{1F1E6}',
-  url: 'https://dashboard.cohere.com/api-keys',
-  baseUrl: 'https://api.cohere.ai/compatibility/v1',
-  description: 'Free trial.',
-  footnoteRef: null,
-  models: [
-    {
-      id: null,
-      name: '+ 5 more models',
-      context: 'Varies',
-      maxOutput: 'Varies',
-      modality: 'Text',
-      rateLimit: 'Varies',
-    },
-  ],
-};
-
 describe('FreeModelsService', () => {
   describe('getAll', () => {
     it('returns empty providers when sync has no data', () => {
@@ -147,26 +105,21 @@ describe('FreeModelsService', () => {
     });
 
     it('handles provider with null baseUrl', () => {
-      const service = new FreeModelsService(makeSyncService([providerWithNullBaseUrl]));
+      const service = new FreeModelsService(
+        makeSyncService([{ ...cohereProvider, baseUrl: null }]),
+      );
       const result = service.getAll();
 
       expect(result.providers[0].base_url).toBeNull();
     });
 
     it('handles models with null id', () => {
-      const service = new FreeModelsService(makeSyncService([providerWithNullModelId]));
+      const models = [{ ...cohereProvider.models[0], id: null, name: '+ 5 more models' }];
+      const service = new FreeModelsService(makeSyncService([{ ...cohereProvider, models }]));
       const result = service.getAll();
 
       expect(result.providers[0].models[0].id).toBeNull();
       expect(result.providers[0].models[0].name).toBe('+ 5 more models');
-    });
-
-    it('transforms multiple providers', () => {
-      const service = new FreeModelsService(
-        makeSyncService([cohereProvider, unknownProvider, providerWithNullBaseUrl]),
-      );
-      const result = service.getAll();
-      expect(result.providers).toHaveLength(3);
     });
   });
 });

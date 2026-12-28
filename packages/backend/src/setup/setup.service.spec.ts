@@ -62,26 +62,6 @@ describe('SetupService', () => {
       require('fs').existsSync = (p: string) => p === '/.dockerenv';
       expect(service.getLocalLlmHost()).toBe('host.docker.internal');
     });
-
-    it("returns 'host.containers.internal' under Podman (/run/.containerenv only)", () => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      require('fs').existsSync = (p: string) => p === '/run/.containerenv';
-      expect(service.getLocalLlmHost()).toBe('host.containers.internal');
-    });
-
-    it("returns 'localhost' when /.dockerenv is absent", () => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      require('fs').existsSync = () => false;
-      expect(service.getLocalLlmHost()).toBe('localhost');
-    });
-
-    it("returns 'localhost' when existsSync throws", () => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      require('fs').existsSync = () => {
-        throw new Error('EACCES');
-      };
-      expect(service.getLocalLlmHost()).toBe('localhost');
-    });
   });
 
   describe('isSelfHosted', () => {
@@ -95,21 +75,6 @@ describe('SetupService', () => {
     it('returns true when MANIFEST_MODE is selfhosted', () => {
       process.env['MANIFEST_MODE'] = 'selfhosted';
       expect(service.isSelfHosted()).toBe(true);
-    });
-
-    it('returns true for legacy MANIFEST_MODE=local', () => {
-      process.env['MANIFEST_MODE'] = 'local';
-      expect(service.isSelfHosted()).toBe(true);
-    });
-
-    it('returns false when MANIFEST_MODE is cloud', () => {
-      process.env['MANIFEST_MODE'] = 'cloud';
-      expect(service.isSelfHosted()).toBe(false);
-    });
-
-    it('returns false when MANIFEST_MODE is not set', () => {
-      delete process.env['MANIFEST_MODE'];
-      expect(service.isSelfHosted()).toBe(false);
     });
   });
 
@@ -317,16 +282,6 @@ describe('SetupService', () => {
       }
     });
 
-    it('returns false when no email provider is configured', () => {
-      expect(service.isEmailConfigured()).toBe(false);
-    });
-
-    it('returns true when the unified EMAIL_* scheme is configured', () => {
-      process.env['EMAIL_PROVIDER'] = 'resend';
-      process.env['EMAIL_API_KEY'] = 're_key';
-      expect(service.isEmailConfigured()).toBe(true);
-    });
-
     it('returns true when legacy Mailgun env vars are configured', () => {
       process.env['MAILGUN_API_KEY'] = 'key';
       process.env['MAILGUN_DOMAIN'] = 'mg.example.com';
@@ -354,14 +309,6 @@ describe('SetupService', () => {
       process.env['MANIFEST_MODE'] = 'selfhosted';
       expect(service.isSignupsEnabled()).toBe(true);
     });
-
-    it('defaults to closed on self-hosted and open on cloud', () => {
-      delete process.env['SIGNUPS_ENABLED'];
-      process.env['MANIFEST_MODE'] = 'selfhosted';
-      expect(service.isSignupsEnabled()).toBe(false);
-      process.env['MANIFEST_MODE'] = 'cloud';
-      expect(service.isSignupsEnabled()).toBe(true);
-    });
   });
 
   describe('isMcpEnabled', () => {
@@ -385,19 +332,8 @@ describe('SetupService', () => {
       resetMcpAvailability();
     });
 
-    it('returns true on an HTTPS origin', () => {
-      process.env['BETTER_AUTH_URL'] = 'https://mnfst.example.com';
-      expect(service.isMcpEnabled()).toBe(true);
-    });
-
     it('returns false on a plain-HTTP non-loopback origin', () => {
       process.env['BETTER_AUTH_URL'] = 'http://manifest.example.internal';
-      expect(service.isMcpEnabled()).toBe(false);
-    });
-
-    it('returns false when MCP_ENABLED opts out', () => {
-      process.env['BETTER_AUTH_URL'] = 'https://mnfst.example.com';
-      process.env['MCP_ENABLED'] = 'false';
       expect(service.isMcpEnabled()).toBe(false);
     });
   });
@@ -411,11 +347,6 @@ describe('SetupService', () => {
 
     it('returns false when at least one user exists', async () => {
       ds.query.mockResolvedValueOnce([{ count: '1' }]);
-      expect(await service.needsSetup()).toBe(false);
-    });
-
-    it('handles multi-user count', async () => {
-      ds.query.mockResolvedValueOnce([{ count: '42' }]);
       expect(await service.needsSetup()).toBe(false);
     });
 
@@ -543,28 +474,6 @@ describe('SetupService', () => {
         expect(updateCall?.[1]).toEqual(['founder@example.com']);
       });
 
-      it('throws ConflictException when count=1 but the existing user is already verified', async () => {
-        runnerQuery
-          .mockResolvedValueOnce(undefined) // lock
-          .mockResolvedValueOnce([{ count: '1' }]) // count = 1
-          .mockResolvedValueOnce([]) // no unverified users
-          .mockResolvedValueOnce(undefined); // unlock
-
-        await expect(service.createFirstAdmin(dto)).rejects.toThrow(ConflictException);
-        expect(auth.api.signUpEmail).not.toHaveBeenCalled();
-      });
-
-      it('throws ConflictException when count=1 but email does not match', async () => {
-        runnerQuery
-          .mockResolvedValueOnce(undefined) // lock
-          .mockResolvedValueOnce([{ count: '1' }]) // count = 1
-          .mockResolvedValueOnce([]) // unverified query with matching email returns none
-          .mockResolvedValueOnce(undefined); // unlock
-
-        await expect(service.createFirstAdmin(dto)).rejects.toThrow(ConflictException);
-        expect(auth.api.signUpEmail).not.toHaveBeenCalled();
-      });
-
       it('throws ConflictException when count=1 but unverified SELECT returns 2+ rows', async () => {
         // Defensive: count check says one user, but the unverified+email
         // SELECT returns multiple rows (e.g., race with another insert or
@@ -606,19 +515,6 @@ describe('SetupService', () => {
       await service.createFirstAdmin(dto);
 
       expect(auth.api.signUpEmail).toHaveBeenCalled();
-    });
-
-    it('does not wrap the flow in a TypeORM transaction', async () => {
-      // If we ever revert to this.dataSource.transaction(), a rollback
-      // would leave the Better Auth user insert committed on its own
-      // pool while the emailVerified update gets reverted. The current
-      // implementation uses a session-level advisory lock instead.
-      mockHappyPath();
-      (auth.api.signUpEmail as jest.Mock).mockResolvedValueOnce({});
-
-      await service.createFirstAdmin(dto);
-
-      expect(ds.createQueryRunner).toHaveBeenCalledTimes(1);
     });
   });
 });

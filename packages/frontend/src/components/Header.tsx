@@ -392,11 +392,7 @@ const Header: Component<HeaderProps> = (props) => {
                 </svg>
                 Account Preferences
               </A>
-              <button
-                class="header__dropdown-item header__dropdown-item--danger"
-                role="menuitem"
-                onClick={handleLogout}
-              >
+              <button class="header__dropdown-item" role="menuitem" onClick={handleLogout}>
                 <svg
                   width="14"
                   height="14"

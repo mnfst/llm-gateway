@@ -76,11 +76,6 @@ export interface DispositionTotals {
   error: number;
 }
 
-export interface VolumeSeriesRow {
-  [bucketAlias: string]: unknown;
-  messages: string | number;
-}
-
 /**
  * Scope to ONE provider connection, by terminal attribution: a request
  * belongs to the connection of its CONCLUDING attempt. A request rescued by

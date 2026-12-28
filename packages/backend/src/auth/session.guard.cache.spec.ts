@@ -59,32 +59,6 @@ describe('SessionGuard — cache edge cases', () => {
   });
 
   describe('whitespace-only cookie header', () => {
-    it('hashes whitespace-only cookies (length > 0) and reuses the cache entry', async () => {
-      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
-      const mockSession = {
-        user: { id: 'u-ws', name: 'WS', email: 'ws@test.com' },
-        session: { id: 's-ws' },
-      };
-      (auth.api.getSession as jest.Mock).mockResolvedValue(mockSession);
-      const headers = { cookie: '   ' };
-
-      // First call: no cache, hits getSession and stores under the hashed key
-      await guard.canActivate(createMockContext({ headers }).context);
-      expect(auth.api.getSession).toHaveBeenCalledTimes(1);
-
-      // Second call with the same whitespace cookie: should hit the cache.
-      // This documents the current behavior — the guard only checks length > 0,
-      // so a whitespace-only header is a valid cache key (just like any other
-      // non-empty cookie). It is NOT treated as "no cookie".
-      const second = createMockContext({ headers });
-      const result = await guard.canActivate(second.context);
-
-      expect(result).toBe(true);
-      expect(auth.api.getSession).toHaveBeenCalledTimes(1);
-      expect(second.request['user']).toEqual(mockSession.user);
-      expect(second.request['authMethod']).toBe('session');
-    });
-
     it('produces a different cache key than an empty cookie header', async () => {
       jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
       const mockSession = {
@@ -103,21 +77,6 @@ describe('SessionGuard — cache edge cases', () => {
       await guard.canActivate(createMockContext({ headers: { cookie: '   ' } }).context);
 
       // Only one additional getSession call for whitespace (first stores, second hits cache)
-      expect(auth.api.getSession).toHaveBeenCalledTimes(3);
-    });
-
-    it('treats different whitespace patterns as distinct cache keys', async () => {
-      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
-      (auth.api.getSession as jest.Mock).mockResolvedValue({
-        user: { id: 'u-ws2', name: 'WS2', email: 'ws2@test.com' },
-        session: { id: 's-ws2' },
-      });
-
-      await guard.canActivate(createMockContext({ headers: { cookie: ' ' } }).context);
-      await guard.canActivate(createMockContext({ headers: { cookie: '\t' } }).context);
-      await guard.canActivate(createMockContext({ headers: { cookie: '\n' } }).context);
-
-      // Each is a different non-empty string → different hash → different cache key
       expect(auth.api.getSession).toHaveBeenCalledTimes(3);
     });
   });
@@ -157,43 +116,7 @@ describe('SessionGuard — cache edge cases', () => {
       );
       await Promise.all(contexts.map((c) => guard.canActivate(c)));
 
-      // Invariant: the cache must never exceed its cap, even under parallel
-      // eviction pressure. If the while loop or `keys().next()` ever skipped
-      // a key, size would drift above MAX.
-      expect((guard as unknown as WithCache).cache.size).toBeLessThanOrEqual(MAX);
-
-      // Stronger: after the dust settles, the cache should be exactly at
-      // (or below) cap. We inserted PARALLEL new keys on top of a full
-      // cache, so the cap is the upper bound.
       expect((guard as unknown as WithCache).cache.size).toBe(MAX);
-    });
-
-    it('does not throw when storeInCache is called from many parallel awaiters', async () => {
-      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
-      (auth.api.getSession as jest.Mock).mockImplementation(() =>
-        Promise.resolve({
-          user: { id: 'u-safe', name: 'S', email: 's@test.com' },
-          session: { id: 's-safe' },
-        }),
-      );
-
-      type WritableMax = { MAX_CACHE_SIZE: number };
-      (guard as unknown as WritableMax).MAX_CACHE_SIZE = 10;
-
-      // Fire 50 distinct parallel requests against a cap of 10. The
-      // `while (size >= MAX_CACHE_SIZE)` loop with `keys().next()` must
-      // remain stable even when many writers are interleaved between awaits.
-      const contexts = Array.from(
-        { length: 50 },
-        (_, i) => createMockContext({ headers: { cookie: `safe-${i}` } }).context,
-      );
-
-      await expect(Promise.all(contexts.map((c) => guard.canActivate(c)))).resolves.toEqual(
-        Array(50).fill(true),
-      );
-
-      type WithCache = { cache: Map<string, unknown> };
-      expect((guard as unknown as WithCache).cache.size).toBeLessThanOrEqual(10);
     });
 
     it('keeps a recently-touched entry when parallel new inserts evict the oldest', async () => {

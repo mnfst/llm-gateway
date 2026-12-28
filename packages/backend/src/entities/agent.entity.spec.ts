@@ -4,36 +4,6 @@ import { Tenant } from './tenant.entity';
 import { AgentApiKey } from './agent-api-key.entity';
 
 describe('Agent entity', () => {
-  it('creates an instance with all fields', () => {
-    const agent = new Agent();
-    agent.id = 'agent-1';
-    agent.name = 'demo-agent';
-    agent.display_name = 'Demo Agent';
-    agent.description = 'A test agent';
-    agent.is_active = true;
-    agent.tenant_id = 'tenant-1';
-    agent.created_at = '2024-01-01T00:00:00Z';
-    agent.updated_at = '2024-01-02T00:00:00Z';
-
-    expect(agent.id).toBe('agent-1');
-    expect(agent.name).toBe('demo-agent');
-    expect(agent.display_name).toBe('Demo Agent');
-    expect(agent.description).toBe('A test agent');
-    expect(agent.is_active).toBe(true);
-    expect(agent.tenant_id).toBe('tenant-1');
-  });
-
-  it('allows nullable fields to be null', () => {
-    const agent = new Agent();
-    agent.id = 'agent-2';
-    agent.name = 'test';
-    agent.display_name = null;
-    agent.description = null;
-
-    expect(agent.display_name).toBeNull();
-    expect(agent.description).toBeNull();
-  });
-
   describe('TypeORM relation callbacks', () => {
     it('ManyToOne callback resolves to Tenant with inverse side', () => {
       const relations = getMetadataArgsStorage().relations.filter((r) => r.target === Agent);
@@ -96,37 +66,10 @@ describe('Agent entity', () => {
       // collide with a freshly created agent of the same name.
       expect(composite!.where).toBe('"deleted_at" IS NULL');
     });
-
-    it('does not silently drop the partial WHERE clause to a full unique index', () => {
-      // Regression guard: a full unique index on (tenant_id, name) would block
-      // recreating an agent with the same name after a soft delete. Make sure
-      // no Agent index claims uniqueness on those columns without `where`.
-      const indices = agentIndices();
-      const offending = indices.find((idx) => {
-        const cols = idx.columns;
-        return (
-          Array.isArray(cols) &&
-          cols.length === 2 &&
-          cols[0] === 'tenant_id' &&
-          cols[1] === 'name' &&
-          idx.unique === true &&
-          (idx.where === undefined || idx.where === null || idx.where === '')
-        );
-      });
-      expect(offending).toBeUndefined();
-    });
   });
 
   describe('TypeORM column metadata', () => {
     const agentColumns = () => getMetadataArgsStorage().columns.filter((c) => c.target === Agent);
-
-    it('declares "id" as the primary column (varchar)', () => {
-      const id = agentColumns().find((c) => c.propertyName === 'id');
-      expect(id).toBeDefined();
-      // PrimaryColumn registers with mode "regular" and primary: true in options.
-      expect(id!.options.primary).toBe(true);
-      expect(id!.options.type).toBe('varchar');
-    });
 
     it('declares boolean defaults that match the source-of-truth migrations', () => {
       const cols = agentColumns();

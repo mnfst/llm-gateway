@@ -13,15 +13,6 @@ import {
   UpstreamStreamError,
 } from './stream-protocol';
 
-export {
-  StreamFailure,
-  StreamIdleTimeoutError,
-  UpstreamStreamError,
-  STREAM_IDLE_TIMEOUT_MESSAGE,
-  STREAM_INTERRUPTED_MESSAGE,
-  INCOMPLETE_STREAM_MESSAGE,
-} from './stream-protocol';
-
 export interface StreamUsage {
   prompt_tokens: number;
   completion_tokens: number;

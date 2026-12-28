@@ -5,9 +5,7 @@ import { TimeseriesQueriesService } from './timeseries-queries.service';
 import { AgentMessage } from '../../entities/agent-message.entity';
 import { Agent } from '../../entities/agent.entity';
 import {
-  MESSAGE_ROW_SELECT_ALIASES,
   EXCLUDE_PLAYGROUND_AGENTS_PREDICATE,
-  EXCLUDE_DIRECT_ATTEMPTS_PREDICATE,
   CUSTOM_PROVIDER_JOIN_CONDITION,
   PROVIDER_SERIES_KEY_EXPR,
 } from './query-helpers';
@@ -273,162 +271,8 @@ describe('TimeseriesQueriesService', () => {
     });
   });
 
-  describe('getRecentActivity', () => {
-    it('returns raw query results', async () => {
-      const fakeRows = [{ id: '1', timestamp: '2026-02-16', agent_name: 'bot-1' }];
-      mockGetRawMany.mockResolvedValue(fakeRows);
-      expect(await service.getRecentActivity('24h', 'u1')).toEqual(fakeRows);
-    });
-
-    it('returns empty array when no activity', async () => {
-      mockGetRawMany.mockResolvedValue([]);
-      expect(await service.getRecentActivity('24h', 'u1', 10)).toEqual([]);
-    });
-
-    it('propagates specificity_category rows returned by the helper projection', async () => {
-      mockGetRawMany.mockResolvedValue([
-        {
-          id: '1',
-          timestamp: '2026-02-16T10:00:00',
-          agent_name: 'bot-1',
-          model: 'claude-opus-4-6',
-          routing_tier: 'standard',
-          routing_reason: 'specificity',
-          specificity_category: 'coding',
-        },
-      ]);
-      const rows = (await service.getRecentActivity('24h', 'u1')) as Array<Record<string, unknown>>;
-      expect(rows[0]!['specificity_category']).toBe('coding');
-    });
-
-    it('projects exactly the columns declared in MESSAGE_ROW_SELECT_ALIASES (regression: helper drift)', async () => {
-      mockGetRawMany.mockResolvedValue([]);
-      await service.getRecentActivity('24h', 'u1');
-
-      // getRecentActivity routes its column projection through the shared
-      // selectMessageRowColumns helper. Any divergence between the helper
-      // and this endpoint silently breaks the dashboard message badges, so
-      // pin the projected alias set to MESSAGE_ROW_SELECT_ALIASES exactly.
-      const projectedAliases = [
-        ...mockTurnQb.select.mock.calls.map((call) => call[1] as string),
-        ...mockTurnQb.addSelect.mock.calls.map((call) => call[1] as string),
-      ];
-
-      expect(mockTurnQb.select).toHaveBeenCalledTimes(1);
-      expect(mockTurnQb.addSelect).toHaveBeenCalledTimes(MESSAGE_ROW_SELECT_ALIASES.length - 1);
-      expect(projectedAliases).toEqual([...MESSAGE_ROW_SELECT_ALIASES]);
-    });
-
-    it('applies tenant isolation via addTenantFilter so cross-tenant data cannot leak', async () => {
-      mockGetRawMany.mockResolvedValue([]);
-      await service.getRecentActivity('24h', 'tenant-123', 5);
-
-      // When a tenantId is provided the helper filters by tenant_id (not user_id).
-      const andWhereCalls = mockTurnQb.andWhere.mock.calls.map((call) => call[0] as string);
-      expect(andWhereCalls).toContain('at.tenant_id = :tenantId');
-    });
-
-    it('excludes Playground traffic when excludePlayground=true', async () => {
-      mockGetRawMany.mockResolvedValue([]);
-      await service.getRecentActivity('24h', 'tenant-1', 5, undefined, true);
-      const clauses = mockTurnQb.andWhere.mock.calls.map((c) => c[0] as string);
-      expect(clauses).toContain(EXCLUDE_PLAYGROUND_AGENTS_PREDICATE);
-    });
-
-    it('does not exclude Playground traffic by default', async () => {
-      mockGetRawMany.mockResolvedValue([]);
-      await service.getRecentActivity('24h', 'tenant-1', 5);
-      const clauses = mockTurnQb.andWhere.mock.calls.map((c) => c[0] as string);
-      expect(clauses).not.toContain(EXCLUDE_PLAYGROUND_AGENTS_PREDICATE);
-    });
-
-    it('excludes client-pinned (direct) requests when excludeDirect=true', async () => {
-      mockGetRawMany.mockResolvedValue([]);
-      await service.getRecentActivity(
-        '24h',
-        'tenant-1',
-        5,
-        selectedAgent('tenant-1', 'bot-1'),
-        true,
-        true,
-      );
-      const clauses = mockTurnQb.andWhere.mock.calls.map((c) => c[0] as string);
-      expect(clauses).toContain(EXCLUDE_DIRECT_ATTEMPTS_PREDICATE);
-    });
-
-    it('keeps direct requests by default', async () => {
-      mockGetRawMany.mockResolvedValue([]);
-      await service.getRecentActivity(
-        '24h',
-        'tenant-1',
-        5,
-        selectedAgent('tenant-1', 'bot-1'),
-        true,
-      );
-      const clauses = mockTurnQb.andWhere.mock.calls.map((c) => c[0] as string);
-      expect(clauses).not.toContain(EXCLUDE_DIRECT_ATTEMPTS_PREDICATE);
-    });
-  });
-
   describe('direct-request exclusion', () => {
     const clauses = () => mockTurnQb.andWhere.mock.calls.map((c) => c[0] as string);
-
-    it.each([
-      [
-        'getTimeseries',
-        () =>
-          service.getTimeseries(
-            '24h',
-            't1',
-            true,
-            selectedAgent('t1', 'bot-1'),
-            undefined,
-            undefined,
-            true,
-            undefined,
-            undefined,
-            true,
-          ),
-      ],
-      [
-        'getActiveSkills',
-        () => service.getActiveSkills('24h', 't1', selectedAgent('t1', 'bot-1'), true, true),
-      ],
-      [
-        'getCostByModel',
-        () => service.getCostByModel('24h', 't1', selectedAgent('t1', 'bot-1'), true, true),
-      ],
-    ])('%s applies the predicate when excludeDirect=true', async (_name, call) => {
-      await call();
-      expect(clauses()).toContain(EXCLUDE_DIRECT_ATTEMPTS_PREDICATE);
-    });
-
-    it.each([
-      [
-        'getTimeseries',
-        () =>
-          service.getTimeseries(
-            '24h',
-            't1',
-            true,
-            selectedAgent('t1', 'bot-1'),
-            undefined,
-            undefined,
-            true,
-          ),
-      ],
-      [
-        'getActiveSkills',
-        () => service.getActiveSkills('24h', 't1', selectedAgent('t1', 'bot-1'), true),
-      ],
-      [
-        'getCostByModel',
-        () => service.getCostByModel('24h', 't1', selectedAgent('t1', 'bot-1'), true),
-      ],
-    ])('%s keeps direct requests by default', async (_name, call) => {
-      await call();
-      expect(clauses()).not.toContain(EXCLUDE_DIRECT_ATTEMPTS_PREDICATE);
-    });
 
     // The per-provider charts render on the SAME harness Overview page as the
     // KPI cards (they feed the card sparklines), so they follow the page's rule
@@ -468,11 +312,11 @@ describe('TimeseriesQueriesService', () => {
       ],
     ])('%s keeps direct on a key and globally', async (_name, call) => {
       await call('bot-1');
-      expect(clauses()).not.toContain(EXCLUDE_DIRECT_ATTEMPTS_PREDICATE);
+      expect(clauses().join(' ')).not.toContain('routing_reason');
 
       mockTurnQb.andWhere.mockClear();
       await call(undefined);
-      expect(clauses()).not.toContain(EXCLUDE_DIRECT_ATTEMPTS_PREDICATE);
+      expect(clauses().join(' ')).not.toContain('routing_reason');
     });
   });
 
@@ -550,6 +394,9 @@ describe('TimeseriesQueriesService', () => {
         selectedAgent('tenant-123', 'bot-1'),
       );
       expect(result.tokenUsage).toEqual([]);
+      expect(mockTurnQb.andWhere).toHaveBeenCalledWith('at.agent_id = :liveAgentId', {
+        liveAgentId: 'bot-1',
+      });
     });
 
     it('uses parent requests plus unlinked attempts for request buckets', async () => {
@@ -728,7 +575,6 @@ describe('TimeseriesQueriesService', () => {
       });
       expect(daily.getRangeRows).toHaveBeenCalledWith('tenant-1', '90d', {
         agentScope: undefined,
-        excludeDirect: false,
       });
     });
 
@@ -1188,12 +1034,6 @@ describe('TimeseriesQueriesService', () => {
       // pure existence test, so a soft-deleted agent sharing a slug with a live
       // one can never multiply the per-agent SUM. It adds no LEFT JOIN.
       expect(mockTurnQb.leftJoin).not.toHaveBeenCalled();
-      // Matching by name (not just id) means a Playground row carrying only
-      // agent_name (NULL agent_id) is excluded too — no leak.
-      expect(EXCLUDE_PLAYGROUND_AGENTS_PREDICATE).toContain('at.agent_id IN (SELECT plg.id');
-      expect(EXCLUDE_PLAYGROUND_AGENTS_PREDICATE).toContain(
-        '(at.tenant_id, at.agent_name) IN (SELECT plg.tenant_id, plg.name',
-      );
     });
 
     it('getPerAgentMessageTimeseries pivots message counts', async () => {
@@ -1285,20 +1125,11 @@ describe('TimeseriesQueriesService', () => {
       mockGetRawMany.mockResolvedValue([
         { date: '2026-01-01', agent_name: 'alpha', tokens: 10, messages: 2, cost: 1.25 },
       ]);
-      const out = await service.getAgentUsageTimeseries(
-        '7d',
-        'u1',
-        false,
-        'subscription',
-        'openai',
-      );
+      const out = await service.getAgentUsageTimeseries('7d', 'u1', false);
 
       expect(out.tokenUsage.timeseries[0]).toEqual({ date: '2026-01-01', alpha: 10 });
       expect(out.messageUsage.timeseries[0]).toEqual({ date: '2026-01-01', alpha: 2 });
       expect(out.costUsage.timeseries[0]).toEqual({ date: '2026-01-01', alpha: 1.25 });
-      const clauses = mockTurnQb.andWhere.mock.calls.map((c) => c[0]);
-      expect(clauses).toContain('at.auth_type = :authType');
-      expect(clauses).toContain('at.provider = :provider');
     });
 
     it('pivots daily rollups by agent for long overview ranges', async () => {
@@ -1384,16 +1215,7 @@ describe('TimeseriesQueriesService', () => {
           daily as never,
         );
         const usage = (tagOptions: object) =>
-          service.getAgentUsageTimeseries(
-            '365d',
-            'tenant-1',
-            false,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            tagOptions,
-          );
+          service.getAgentUsageTimeseries('365d', 'tenant-1', false, tagOptions);
         return { daily, usage };
       };
 
@@ -1432,19 +1254,10 @@ describe('TimeseriesQueriesService', () => {
           undefined,
           daily as never,
         );
-        await service.getAgentUsageTimeseries(
-          '365d',
-          'tenant-1',
-          false,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          {
-            tagFilters: { '@platform': 'openclaw', team: 'growth' },
-            groupTag: '@platform',
-          },
-        );
+        await service.getAgentUsageTimeseries('365d', 'tenant-1', false, {
+          tagFilters: { '@platform': 'openclaw', team: 'growth' },
+          groupTag: '@platform',
+        });
         expect(daily.getRangeRows).not.toHaveBeenCalled();
       });
     });
@@ -1622,26 +1435,10 @@ describe('TimeseriesQueriesService', () => {
         daily as never,
       );
 
-      await rollupAware.getAgentUsageTimeseries(
-        '365d',
-        'tenant-1',
-        false,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        { groupTag: 'team' },
-      );
-      await rollupAware.getAgentUsageTimeseries(
-        '365d',
-        'tenant-1',
-        false,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        { tagFilters: { team: 'growth' } },
-      );
+      await rollupAware.getAgentUsageTimeseries('365d', 'tenant-1', false, { groupTag: 'team' });
+      await rollupAware.getAgentUsageTimeseries('365d', 'tenant-1', false, {
+        tagFilters: { team: 'growth' },
+      });
 
       expect(daily.getRangeRows).not.toHaveBeenCalled();
       expect(volume.getVolumeByAgentTimeseries).toHaveBeenNthCalledWith(
@@ -1725,31 +1522,6 @@ describe('TimeseriesQueriesService', () => {
         expect(mockTurnQb.addSelect).toHaveBeenCalledWith(PROVIDER_SERIES_KEY_EXPR, 'provider');
         expect(mockTurnQb.addGroupBy).toHaveBeenCalledWith(PROVIDER_SERIES_KEY_EXPR);
       }
-    });
-
-    it('getPerModelTimeseries scopes to the live agent id when an agent is given', async () => {
-      mockGetRawMany.mockResolvedValue([{ hour: '01', model: 'gpt-4o', tokens: 9 }]);
-      await service.getPerModelTimeseries(
-        '24h',
-        'tenant-1',
-        true,
-        selectedAgent('tenant-1', 'agent-x'),
-      );
-      const clauses = mockTurnQb.andWhere.mock.calls.map((c) => c[0]);
-      const liveAgentClause = clauses.find(
-        (c) => typeof c === 'string' && c.includes('at.agent_id = :liveAgentId'),
-      );
-      expect(liveAgentClause).toBeDefined();
-      expect(clauses).not.toContain('at.agent_name = :agentName');
-    });
-
-    it('omits the agent filter entirely when no agent is given', async () => {
-      mockGetRawMany.mockResolvedValue([{ hour: '01', provider: 'openai', tokens: 1 }]);
-      await service.getPerProviderTimeseries('24h', 'tenant-1', true);
-      const clauses = mockTurnQb.andWhere.mock.calls.map((c) => c[0]);
-      expect(
-        clauses.some((c) => typeof c === 'string' && c.includes('at.agent_id = :liveAgentId')),
-      ).toBe(false);
     });
 
     it('getPerModelTimeseries scopes to the live agent id when an agent is given', async () => {

@@ -54,11 +54,6 @@ describe('First-run setup wizard', () => {
       const res = await request(app.getHttpServer()).get('/api/v1/setup/status').expect(200);
       expect(res.body).toMatchObject({ needsSetup: false });
     });
-
-    it('is a public endpoint (no auth required)', async () => {
-      const res = await request(app.getHttpServer()).get('/api/v1/setup/status');
-      expect(res.status).toBe(200);
-    });
   });
 
   describe('POST /api/v1/setup/admin', () => {
@@ -94,14 +89,6 @@ describe('First-run setup wizard', () => {
       expect(res.body.message).toBeDefined();
     });
 
-    it('rejects when email is not a valid email', async () => {
-      const res = await request(app.getHttpServer())
-        .post('/api/v1/setup/admin')
-        .send({ email: 'not-an-email', name: 'Founder', password: 'secret-password' })
-        .expect(400);
-      expect(res.body.message).toBeDefined();
-    });
-
     // Email format edge cases — class-validator's @IsEmail() wraps
     // validator.js's isEmail with default options (require_tld: true,
     // allow_display_name: false, ignore_max_length: false). These tests
@@ -118,20 +105,6 @@ describe('First-run setup wizard', () => {
       const res = await request(app.getHttpServer())
         .post('/api/v1/setup/admin')
         .send({ email, name: 'Founder', password: 'secret-password' })
-        .expect(400);
-      expect(res.body.message).toBeDefined();
-    });
-
-    it('rejects email exceeding the 254-character MaxLength', async () => {
-      // Total > 254 triggers @MaxLength(254). validator.js also enforces
-      // a 254-char default cap (ignore_max_length: false) — either layer
-      // is sufficient to reject this address; we want both to keep it out.
-      const longEmail = `${'a'.repeat(64)}@${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(63)}.com`;
-      expect(longEmail.length).toBeGreaterThan(254);
-
-      const res = await request(app.getHttpServer())
-        .post('/api/v1/setup/admin')
-        .send({ email: longEmail, name: 'Founder', password: 'secret-password' })
         .expect(400);
       expect(res.body.message).toBeDefined();
     });

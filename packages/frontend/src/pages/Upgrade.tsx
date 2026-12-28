@@ -8,6 +8,7 @@ import {
   proFeatures,
   enterpriseFeatures,
 } from '../components/PlanPicker.jsx';
+import { CheckIcon } from '../components/icons.jsx';
 import { authClient } from '../services/auth-client.js';
 import { getBillingStatus } from '../services/api/billing.js';
 import { toast } from '../services/toast-store.js';
@@ -165,16 +166,7 @@ const Upgrade: Component = () => {
                         <For each={freeFeatures}>
                           {(feature) => (
                             <li>
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="16"
-                                height="16"
-                                fill="#2632EF"
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                              >
-                                <path d="M9 15.59 4.71 11.3 3.3 12.71l5 5c.2.2.45.29.71.29s.51-.1.71-.29l11-11-1.41-1.41L9.02 15.59Z" />
-                              </svg>
+                              <CheckIcon />
                               <span>{feature}</span>
                             </li>
                           )}
@@ -213,16 +205,7 @@ const Upgrade: Component = () => {
                         <For each={proFeatures}>
                           {(feature) => (
                             <li>
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="16"
-                                height="16"
-                                fill="#2632EF"
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                              >
-                                <path d="M9 15.59 4.71 11.3 3.3 12.71l5 5c.2.2.45.29.71.29s.51-.1.71-.29l11-11-1.41-1.41L9.02 15.59Z" />
-                              </svg>
+                              <CheckIcon />
                               <span>{feature}</span>
                             </li>
                           )}
@@ -236,9 +219,7 @@ const Upgrade: Component = () => {
                       <h2>Enterprise</h2>
                     </div>
                     <div class="upgrade-plan-card__price">
-                      <span class="upgrade-plan-card__amount upgrade-plan-card__amount--custom">
-                        Let's Talk
-                      </span>
+                      <span class="upgrade-plan-card__amount">Let's Talk</span>
                     </div>
                     <p class="upgrade-plan-card__desc">
                       For scaling projects, large scale teams. Enterprise-grade support and
@@ -260,16 +241,7 @@ const Upgrade: Component = () => {
                         <For each={enterpriseFeatures}>
                           {(feature) => (
                             <li>
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="16"
-                                height="16"
-                                fill="#2632EF"
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                              >
-                                <path d="M9 15.59 4.71 11.3 3.3 12.71l5 5c.2.2.45.29.71.29s.51-.1.71-.29l11-11-1.41-1.41L9.02 15.59Z" />
-                              </svg>
+                              <CheckIcon />
                               <span>{feature}</span>
                             </li>
                           )}
@@ -306,9 +278,7 @@ const Upgrade: Component = () => {
                     <h2>Enterprise</h2>
                   </div>
                   <div class="upgrade-plan-card__price">
-                    <span class="upgrade-plan-card__amount upgrade-plan-card__amount--custom">
-                      Let's Talk
-                    </span>
+                    <span class="upgrade-plan-card__amount">Let's Talk</span>
                   </div>
                   <p class="upgrade-plan-card__desc">
                     Everything is negotiable. We build the plan around your team's needs.
@@ -338,16 +308,7 @@ const Upgrade: Component = () => {
                         'Dedicated support (Slack and email)',
                       ].map((feature) => (
                         <li>
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="16"
-                            height="16"
-                            fill="#2632EF"
-                            viewBox="0 0 24 24"
-                            aria-hidden="true"
-                          >
-                            <path d="M9 15.59 4.71 11.3 3.3 12.71l5 5c.2.2.45.29.71.29s.51-.1.71-.29l11-11-1.41-1.41L9.02 15.59Z" />
-                          </svg>
+                          <CheckIcon />
                           <span>{feature}</span>
                         </li>
                       ))}

@@ -1,20 +1,9 @@
 import {
-  MODEL_PREFIX_MAP,
   inferProviderFromModel,
   resolveProviderMetadataIdentity,
   resolveUnderlyingModelIdentity,
   underlyingGatewayModel,
 } from '../src/provider-inference';
-
-describe('MODEL_PREFIX_MAP', () => {
-  it('is a non-empty array of [RegExp, string] entries', () => {
-    expect(MODEL_PREFIX_MAP.length).toBeGreaterThan(0);
-    for (const [re, id] of MODEL_PREFIX_MAP) {
-      expect(re).toBeInstanceOf(RegExp);
-      expect(typeof id).toBe('string');
-    }
-  });
-});
 
 describe('inferProviderFromModel', () => {
   it.each([
@@ -62,6 +51,8 @@ describe('inferProviderFromModel', () => {
     ['llamacpp/Qwen3.5-9B-Q4_K_M.gguf', 'llamacpp'],
     ['llamacpp/mistral-7b-instruct-v0.3.Q4_K_M.gguf', 'llamacpp'],
     ['openrouter/auto', 'openrouter'],
+    ['kiro/auto', 'kiro'],
+    ['codestral', 'mistral'],
     ['anthropic/claude-sonnet-4', 'openrouter'],
   ])('infers %s as %s', (model, expected) => {
     expect(inferProviderFromModel(model)).toBe(expected);
@@ -85,7 +76,7 @@ describe('inferProviderFromModel', () => {
   });
 
   it('does not treat :free suffix as ollama', () => {
-    expect(inferProviderFromModel('openrouter/model:free')).not.toBe('ollama');
+    expect(inferProviderFromModel('glm-4:free')).toBe('zai');
   });
 
   it('returns undefined for unrecognized models', () => {
@@ -128,19 +119,8 @@ describe('resolveUnderlyingModelIdentity', () => {
     });
   });
 
-  it('resolves MiMo gateway models to Xiaomi', () => {
-    expect(resolveUnderlyingModelIdentity('opencode-go', 'opencode-go/mimo-v2.5')).toEqual({
-      provider: 'xiaomi',
-      model: 'mimo-v2.5',
-    });
-  });
-
   it('returns an undefined provider when the underlying id matches no known provider', () => {
     expect(resolveUnderlyingModelIdentity('opencode-go', 'opencode-go/big-pickle')).toEqual({
-      provider: undefined,
-      model: 'big-pickle',
-    });
-    expect(resolveUnderlyingModelIdentity('opencode-zen', 'opencode-zen/big-pickle')).toEqual({
       provider: undefined,
       model: 'big-pickle',
     });

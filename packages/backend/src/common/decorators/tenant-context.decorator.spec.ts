@@ -36,22 +36,9 @@ describe('@TenantCtx()', () => {
     expect(factory(undefined, createContext(tenantContext))).toBe(tenantContext);
   });
 
-  it('returns a context whose tenantId is null for a fresh user without a tenant', () => {
-    const tenantContext: TenantContext = { tenantId: null, userId: 'fresh-user' };
-    expect(factory(undefined, createContext(tenantContext))).toEqual({
-      tenantId: null,
-      userId: 'fresh-user',
-    });
-  });
-
   it('throws UnauthorizedException when no credential attached a tenant context', () => {
     // Fail closed with a 401 (same contract as @CurrentUser) instead of letting
     // controllers crash on `ctx.tenantId` of undefined.
     expect(() => factory(undefined, createContext(undefined))).toThrow(UnauthorizedException);
-  });
-
-  it('ignores the data argument (decorator is not field-scoped)', () => {
-    const tenantContext: TenantContext = { tenantId: 't', userId: 'u' };
-    expect(factory('anything', createContext(tenantContext))).toBe(tenantContext);
   });
 });

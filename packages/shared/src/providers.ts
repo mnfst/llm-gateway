@@ -535,14 +535,12 @@ export const normalizeProviderName = (s: string): string =>
     .replace(/[\s._\-]+/g, '');
 
 /**
- * Setup hints for local-LLM provider tiles: default port, setup command,
+ * Setup hints for local-LLM provider tiles: setup command,
  * install URL, and Docker-specific fix copy. Consumed by the frontend
  * detail view to surface actionable guidance when the server is
  * unreachable.
  */
 export interface LocalServerHint {
-  /** Default port the server listens on. */
-  defaultPort: number;
   /** One-line terminal command that starts the server with the right flags. */
   setupCommand: string;
   /** Optional note displayed below the setup command (e.g. to explain placeholders). */
@@ -593,12 +591,10 @@ export interface LocalServerHint {
 
 export const LOCAL_SERVER_HINTS: Readonly<Record<string, LocalServerHint>> = {
   ollama: {
-    defaultPort: 11434,
     setupCommand: 'ollama pull llama3.1:8b   # then: ollama serve',
     installUrl: 'https://ollama.com/download',
   },
   lmstudio: {
-    defaultPort: 1234,
     setupCommand: 'lms server start',
     installUrl: 'https://lmstudio.ai',
     dockerBindNote:
@@ -609,7 +605,6 @@ export const LOCAL_SERVER_HINTS: Readonly<Record<string, LocalServerHint>> = {
     persistsBindAcrossLaunches: true,
   },
   llamacpp: {
-    defaultPort: 8080,
     setupCommand: 'llama-server -m <your-model>.gguf --port 8080',
     setupNote: 'Replace <your-model>.gguf with the path to a GGUF model on your machine.',
     installUrl: 'https://github.com/ggml-org/llama.cpp#obtaining-and-quantizing-models',

@@ -5,6 +5,7 @@ import { CacheModule } from '@nestjs/cache-manager';
 import { OverviewController } from './overview.controller';
 import { AggregationService } from '../services/aggregation.service';
 import { TimeseriesQueriesService } from '../services/timeseries-queries.service';
+import { MessagesQueryService } from '../services/messages-query.service';
 import { ProviderService } from '../../routing/routing-core/provider.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { AgentEnabledProvider } from '../../entities/agent-enabled-provider.entity';
@@ -35,7 +36,6 @@ function mockTimeseries(): Record<string, jest.Mock> {
       messageUsage: [{ count: 50 }],
     }),
     getCostByModel: jest.fn().mockResolvedValue([]),
-    getRecentActivity: jest.fn().mockResolvedValue([]),
     getActiveSkills: jest.fn().mockResolvedValue([]),
     getPerAgentTimeseries: jest.fn().mockResolvedValue({ agents: [], timeseries: [] }),
     getPerAgentMessageTimeseries: jest.fn().mockResolvedValue({ agents: [], timeseries: [] }),
@@ -69,6 +69,7 @@ describe('OverviewController', () => {
   let mockScopeQuery: jest.Mock;
   let mockGetProviders: jest.Mock;
   let mockAccessFind: jest.Mock;
+  let mockGetMessages: jest.Mock;
 
   const ctx = { tenantId: 'tenant-123', userId: 'u1' };
 
@@ -78,6 +79,7 @@ describe('OverviewController', () => {
     mockScopeQuery = jest.fn(async (_sql, parameters) => [{ id: parameters[1] }]);
     mockGetProviders = jest.fn().mockResolvedValue([]);
     mockAccessFind = jest.fn().mockResolvedValue([]);
+    mockGetMessages = jest.fn().mockResolvedValue({ items: [] });
 
     const module: TestingModule = await Test.createTestingModule({
       imports: [CacheModule.register()],
@@ -88,6 +90,7 @@ describe('OverviewController', () => {
         { provide: TimeseriesQueriesService, useValue: ts },
         { provide: ProviderService, useValue: { getProviders: mockGetProviders } },
         { provide: getRepositoryToken(AgentEnabledProvider), useValue: { find: mockAccessFind } },
+        { provide: MessagesQueryService, useValue: { getMessages: mockGetMessages } },
       ],
     }).compile();
 
@@ -112,7 +115,6 @@ describe('OverviewController', () => {
       true,
       undefined,
       undefined,
-      false,
       undefined,
     );
   });
@@ -155,7 +157,6 @@ describe('OverviewController', () => {
       true,
       undefined,
       undefined,
-      false,
       undefined,
     );
   });
@@ -173,7 +174,6 @@ describe('OverviewController', () => {
       'tenant-123',
       undefined,
       true,
-      false,
       undefined,
     );
     expect(ts.getTimeseries).toHaveBeenCalledWith(
@@ -186,13 +186,11 @@ describe('OverviewController', () => {
       true,
       undefined,
       undefined,
-      false,
       undefined,
     );
-    expect(agg.hasAnyData).toHaveBeenCalledWith('tenant-123', undefined, true, false);
+    expect(agg.hasAnyData).toHaveBeenCalledWith('tenant-123', undefined, true);
     expect(agg.getRequestReliability).not.toHaveBeenCalled();
     expect(ts.getCostByModel).not.toHaveBeenCalled();
-    expect(ts.getRecentActivity).not.toHaveBeenCalled();
     expect(ts.getActiveSkills).not.toHaveBeenCalled();
   });
 
@@ -226,14 +224,12 @@ describe('OverviewController', () => {
       include_total: false,
       include_filter_options: false,
       exclude_playground: true,
-      exclude_direct: false,
     });
     expect(ts.getCostByModel).toHaveBeenCalledWith(
       '365d',
       'tenant-123',
       undefined,
       true,
-      false,
       undefined,
     );
     expect(agg.getRequestReliability).toHaveBeenCalledWith(
@@ -241,7 +237,6 @@ describe('OverviewController', () => {
       'tenant-123',
       undefined,
       true,
-      false,
       undefined,
     );
     expect(ts.getActiveSkills).toHaveBeenCalledWith(
@@ -249,7 +244,6 @@ describe('OverviewController', () => {
       'tenant-123',
       undefined,
       true,
-      false,
       undefined,
     );
   });
@@ -257,7 +251,7 @@ describe('OverviewController', () => {
   it('skips the details no dashboard panel shows when asked for the fast response', async () => {
     const recent = [{ id: 'attempt-1' }];
     ts.getCostByModel.mockResolvedValueOnce([{ model: 'gpt-5', tokens: 10 }]);
-    ts.getRecentActivity.mockResolvedValueOnce(recent);
+    mockGetMessages.mockResolvedValueOnce({ items: recent });
 
     await expect(
       controller.getOverviewDetails({ range: '30d', fast: 'true' }, ctx as never),
@@ -277,14 +271,7 @@ describe('OverviewController', () => {
     await expect(controller.getModelUsage({ range: '30d' }, ctx as never)).resolves.toEqual([
       { model: 'gpt-5', tokens: 10 },
     ]);
-    expect(ts.getCostByModel).toHaveBeenCalledWith(
-      '30d',
-      'tenant-123',
-      undefined,
-      true,
-      false,
-      undefined,
-    );
+    expect(ts.getCostByModel).toHaveBeenCalledWith('30d', 'tenant-123', undefined, true, undefined);
   });
 
   it('defaults model usage to 24h and keeps pinned-model attempts on a key', async () => {
@@ -295,12 +282,11 @@ describe('OverviewController', () => {
       'tenant-123',
       selectedAgent(ctx.tenantId, 'bot-1'),
       true,
-      false,
       undefined,
     );
   });
 
-  it('uses request rows for recent activity when the request query service is available', async () => {
+  it('uses request rows for recent activity', async () => {
     const requestItems = [{ id: 'request-1', status: 'ok' }];
     const messagesQuery = { getMessages: jest.fn().mockResolvedValue({ items: requestItems }) };
     const requestAwareController = new OverviewController(
@@ -327,43 +313,12 @@ describe('OverviewController', () => {
       include_total: false,
       include_filter_options: false,
       exclude_playground: true,
-      exclude_direct: false,
     });
-    expect(ts.getRecentActivity).not.toHaveBeenCalled();
-  });
-
-  it('keeps direct requests in the recent-activity query on the global overview', async () => {
-    // Recent activity is served by the request log, which is also what backs the
-    // Requests page — so the exclusion has to be opt-in per call, not baked in.
-    const messagesQuery = { getMessages: jest.fn().mockResolvedValue({ items: [] }) };
-    const requestAwareController = new OverviewController(
-      mockScopeResolver(),
-      agg as never,
-      ts as never,
-      { getProviders: mockGetProviders } as never,
-      { find: mockAccessFind } as never,
-      messagesQuery as never,
-    );
-
-    await requestAwareController.getOverview({ range: '24h' }, ctx as never);
-
-    expect(messagesQuery.getMessages).toHaveBeenCalledWith(
-      expect.objectContaining({ agent_name: undefined, exclude_direct: false }),
-    );
   });
 
   it('returns combined agent usage timeseries', async () => {
     await controller.getOverviewAgentsUsage({ range: '24h' }, ctx as never);
-    expect(ts.getAgentUsageTimeseries).toHaveBeenCalledWith(
-      '24h',
-      'tenant-123',
-      true,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      NO_TAGS,
-    );
+    expect(ts.getAgentUsageTimeseries).toHaveBeenCalledWith('24h', 'tenant-123', true, NO_TAGS);
   });
 
   it('returns combined provider usage timeseries with agent scope', async () => {
@@ -385,7 +340,6 @@ describe('OverviewController', () => {
       'tenant-123',
       undefined,
       true,
-      false,
       undefined,
     );
   });
@@ -398,7 +352,6 @@ describe('OverviewController', () => {
       'tenant-123',
       selectedAgent('tenant-123', 'bot-1'),
       true,
-      false,
       undefined,
     );
     expect(agg.getRequestReliability).toHaveBeenCalledWith(
@@ -406,7 +359,6 @@ describe('OverviewController', () => {
       'tenant-123',
       selectedAgent('tenant-123', 'bot-1'),
       true,
-      false,
       undefined,
     );
     expect(ts.getTimeseries).toHaveBeenCalledWith(
@@ -419,7 +371,6 @@ describe('OverviewController', () => {
       true,
       undefined,
       undefined,
-      false,
       undefined,
     );
     expect(ts.getCostByModel).toHaveBeenCalledWith(
@@ -427,16 +378,6 @@ describe('OverviewController', () => {
       'tenant-123',
       selectedAgent('tenant-123', 'bot-1'),
       true,
-      false,
-      undefined,
-    );
-    expect(ts.getRecentActivity).toHaveBeenCalledWith(
-      '24h',
-      'tenant-123',
-      5,
-      selectedAgent('tenant-123', 'bot-1'),
-      true,
-      false,
       undefined,
     );
     expect(ts.getActiveSkills).toHaveBeenCalledWith(
@@ -444,60 +385,19 @@ describe('OverviewController', () => {
       'tenant-123',
       selectedAgent('tenant-123', 'bot-1'),
       true,
-      false,
       undefined,
     );
     expect(agg.hasAnyData).toHaveBeenCalledWith(
       'tenant-123',
       selectedAgent('tenant-123', 'bot-1'),
       true,
-      false,
     );
-  });
-
-  it('keeps client-pinned (direct) requests on the global overview', async () => {
-    // No agent_name => the cross-harness view, which must stay complete: it is
-    // where direct requests are accounted for and where total spend reconciles.
-    await controller.getOverview({ range: '24h' }, ctx as never);
-
-    expect(ts.getRecentActivity).toHaveBeenCalledWith(
-      '24h',
-      'tenant-123',
-      5,
-      undefined,
-      true,
-      false,
-      undefined,
-    );
-    expect(ts.getCostByModel).toHaveBeenCalledWith(
-      '24h',
-      'tenant-123',
-      undefined,
-      true,
-      false,
-      undefined,
-    );
-    expect(ts.getActiveSkills).toHaveBeenCalledWith(
-      '24h',
-      'tenant-123',
-      undefined,
-      true,
-      false,
-      undefined,
-    );
-    expect(agg.hasAnyData).toHaveBeenCalledWith('tenant-123', undefined, true, false);
   });
 
   it('includes services_hit placeholder in summary', async () => {
     const result = await controller.getOverview({ range: '24h' }, ctx as never);
 
     expect(result.summary.services_hit).toEqual({ total: 0, healthy: 0, issues: 0 });
-  });
-
-  it('includes has_data boolean in response', async () => {
-    const result = await controller.getOverview({ range: '24h' }, ctx as never);
-
-    expect(result.has_data).toBe(true);
   });
 
   it('returns has_data false when no data exists', async () => {
@@ -516,7 +416,6 @@ describe('OverviewController', () => {
       null,
       undefined,
       true,
-      false,
       undefined,
     );
   });
@@ -584,7 +483,8 @@ describe('OverviewController', () => {
   });
 
   it('returns has_providers false when all providers are inactive', async () => {
-    mockGetProviders.mockResolvedValueOnce([{ is_active: false }, { is_active: false }]);
+    mockGetProviders.mockResolvedValueOnce([{ id: 'provider-1', is_active: false }]);
+    mockAccessFind.mockResolvedValueOnce([{ agent_id: 'bot-1', tenant_provider_id: 'provider-1' }]);
     const result = await controller.getOverview(
       { range: '24h', agent_name: 'bot-1' },
       ctx as never,

@@ -71,12 +71,14 @@ function pruneExpired(now: number): void {
  * match anywhere in the URL is enough (these are unambiguous path fragments):
  *
  * - `/auth`          — Better Auth (sessions, login state) must always be live.
+ * - `/oauth`         — sign-in flows: a poll must see the current state, and every
+ *                      start needs its own single-use authorize URL.
  * - `/key`           — agent API key reveal; never serve a stale/secret value.
  * - `/rotate-key`    — key rotation is a mutation that returns a fresh secret.
  * - `/events`        — SSE stream endpoint; not a JSON GET.
  * - `/health`        — liveness probe must reflect the current instant.
  */
-const DENY_LIST = ['/auth', '/key', '/rotate-key', '/events', '/health'];
+const DENY_LIST = ['/auth', '/oauth', '/key', '/rotate-key', '/events', '/health'];
 
 /** True when a URL is eligible for caching (not on the always-fresh deny-list). */
 export function isCacheable(url: string): boolean {

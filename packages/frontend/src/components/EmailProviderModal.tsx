@@ -154,7 +154,7 @@ const EmailProviderModal: Component<Props> = (props) => {
 
     setTesting(true);
     try {
-      const result = await testSavedEmailProvider(recipient);
+      const result = await testSavedEmailProvider(recipient, domain().trim().toLowerCase());
       if (!result.success) {
         toast.error(result.error ?? 'Email test failed. Check your credentials');
         return false;

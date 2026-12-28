@@ -15,14 +15,6 @@ import {
   type RedirectPkceOauthConfig,
 } from './redirect-pkce-oauth.base';
 
-interface PendingFlowState {
-  verifier: string;
-  agentId: string;
-  userId: string;
-  backendUrl: string;
-  expiresAt: number;
-}
-
 class TestPkceOauthService extends RedirectPkceOauthBaseService {
   constructor(
     providerService: ProviderService,
@@ -73,7 +65,7 @@ function createDiscovery(): ModelDiscoveryService {
 // to confirm the validator sanitised the value at storage time.
 function readPendingBackendUrl(svc: RedirectPkceOauthBaseService, state: string): string {
   const internals = svc as unknown as {
-    pending: { peek: (key: string) => PendingFlowState | undefined };
+    pending: { peek: (key: string) => { backendUrl: string } | undefined };
   };
   return internals.pending.peek(state)?.backendUrl ?? '';
 }

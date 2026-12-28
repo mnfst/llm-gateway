@@ -45,11 +45,7 @@ describe('ApiClient', () => {
   });
 
   it('returns null for an empty or non-JSON success body', async () => {
-    const stub = fetchStub([{ status: 200, body: null }]);
-    const impl = (async (url: string | URL | Request, init?: RequestInit) => {
-      await stub.impl(url as string, init);
-      return new Response('not-json', { status: 200 });
-    }) as typeof fetch;
+    const impl = (async () => new Response('not-json', { status: 200 })) as typeof fetch;
     const client = new ApiClient({ origin: 'http://h', apiKey: 'k', fetchImpl: impl });
     expect(await client.request('GET', '/x')).toBeNull();
   });

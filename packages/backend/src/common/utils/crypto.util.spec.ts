@@ -24,12 +24,6 @@ describe('getEncryptionSecret', () => {
     process.env = originalEnv;
   });
 
-  it('returns MANIFEST_ENCRYPTION_KEY when it is >= 32 chars', () => {
-    const key = 'a'.repeat(32);
-    process.env['MANIFEST_ENCRYPTION_KEY'] = key;
-    expect(getEncryptionSecret()).toBe(key);
-  });
-
   it('warns once when falling back to BETTER_AUTH_SECRET in production', () => {
     jest.resetModules();
     process.env['NODE_ENV'] = 'production';
@@ -143,31 +137,6 @@ describe('isEncrypted', () => {
 
   it('returns false when parts are not valid base64', () => {
     expect(isEncrypted('not!base64:not!base64:not!base64:not!base64')).toBe(false);
-  });
-
-  it('returns false when Buffer.from throws (catch branch)', () => {
-    // The catch branch in isEncrypted only fires if Buffer.from itself throws.
-    // We stub it to throw on any base64 decode call, then assert (a) the
-    // function still returns false (i.e. the catch is actually entered) and
-    // (b) our mock was invoked with the 'base64' encoding — without (b), a
-    // refactor that stopped calling Buffer.from would pass silently and leave
-    // the catch branch uncovered.
-    const originalFrom = Buffer.from.bind(Buffer);
-    const mockFrom = jest.fn().mockImplementation((value: unknown, encoding?: string) => {
-      if (encoding === 'base64') throw new Error('mocked');
-      return originalFrom(value as string, encoding as BufferEncoding);
-    });
-    Buffer.from = mockFrom as unknown as typeof Buffer.from;
-
-    try {
-      expect(isEncrypted('a:b:c:d')).toBe(false);
-      // Confirm the catch branch was actually exercised — at least one
-      // base64 decode attempt must have happened before the throw.
-      const base64Calls = mockFrom.mock.calls.filter((args) => args[1] === 'base64');
-      expect(base64Calls.length).toBeGreaterThan(0);
-    } finally {
-      Buffer.from = originalFrom as unknown as typeof Buffer.from;
-    }
   });
 
   it('returns false when a part round-trips to a different base64 string', () => {

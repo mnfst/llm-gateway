@@ -26,7 +26,6 @@ export class SpecificityPenaltyService {
 
   async getPenaltiesForAgent(agentId: string): Promise<Map<SpecificityCategory, number>> {
     const penalties = new Map<SpecificityCategory, number>();
-    if (!agentId) return penalties;
 
     const rows = await this.messageRepo
       .createQueryBuilder('m')
@@ -44,9 +43,7 @@ export class SpecificityPenaltyService {
         row.count * SpecificityPenaltyService.PENALTY_PER_FLAG,
         SpecificityPenaltyService.PENALTY_CAP,
       );
-      if (penalty > 0) {
-        penalties.set(row.category as SpecificityCategory, penalty);
-      }
+      penalties.set(row.category as SpecificityCategory, penalty);
     }
     return penalties;
   }
