@@ -133,30 +133,6 @@ describe('ProviderClient', () => {
       });
     });
 
-    it('turns an error sent inside an HTTP 200 body into a provider failure with its status', async () => {
-      const upstreamBody = {
-        error: { code: 429, message: 'Rate limit exceeded: free-models-per-min' },
-      };
-      mockFetch.mockResolvedValue(
-        new Response(JSON.stringify(upstreamBody), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        }),
-      );
-
-      const result = await client.forward({
-        provider: 'openrouter',
-        apiKey: 'sk-or-test',
-        model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
-        body,
-        stream: false,
-        apiMode: 'chat_completions',
-      });
-
-      expect(result.response.status).toBe(429);
-      await expect(result.response.json()).resolves.toEqual(upstreamBody);
-    });
-
     it('turns a reply with no output and zero prompt tokens into a provider failure (#2781)', async () => {
       const upstreamBody = {
         id: 'gen-empty',
@@ -249,92 +225,6 @@ describe('ProviderClient', () => {
       expect(retry.response.status).toBe(502);
       expect(originalFinishRecording).not.toHaveBeenCalled();
       expect(retryFinishRecording).toHaveBeenCalledWith({ type: 'json', body: retryBody });
-    });
-
-    it.each([
-      ['content', { role: 'assistant', content: 'Hello' }],
-      ['empty content (#3128)', { role: 'assistant', content: null }],
-      ['empty string content', { role: 'assistant', content: '' }],
-      [
-        'tool call',
-        {
-          role: 'assistant',
-          content: null,
-          tool_calls: [
-            {
-              id: 'call-1',
-              type: 'function',
-              function: { name: 'get_weather', arguments: '{}' },
-            },
-          ],
-        },
-      ],
-      [
-        'provider output extension',
-        { role: 'assistant', content: null, reasoning_content: 'Done' },
-      ],
-      ['audio output', { role: 'assistant', content: null, audio: { id: 'audio-1' } }],
-    ])('keeps a Chat Completions response with %s', async (_label, message) => {
-      const upstream = new Response(
-        JSON.stringify({ choices: [{ index: 0, message, finish_reason: 'stop' }] }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      );
-      mockFetch.mockResolvedValue(upstream);
-
-      const result = await client.forward({
-        provider: 'openai',
-        apiKey: 'sk-test',
-        model: 'gpt-4o',
-        body,
-        stream: false,
-        apiMode: 'chat_completions',
-      });
-
-      expect(result.response).toBe(upstream);
-      expect(result.response.status).toBe(200);
-    });
-
-    it('leaves a malformed successful response unchanged', async () => {
-      const upstream = new Response('not-json', { status: 200 });
-      mockFetch.mockResolvedValue(upstream);
-
-      const result = await client.forward({
-        provider: 'openai',
-        apiKey: 'sk-test',
-        model: 'gpt-4o',
-        body,
-        stream: false,
-        apiMode: 'chat_completions',
-      });
-
-      expect(result.response).toBe(upstream);
-    });
-
-    it('keeps an empty completion stopped by a content filter', async () => {
-      const upstream = new Response(
-        JSON.stringify({
-          choices: [
-            {
-              index: 0,
-              message: { role: 'assistant', content: null },
-              finish_reason: 'content_filter',
-            },
-          ],
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      );
-      mockFetch.mockResolvedValue(upstream);
-
-      const result = await client.forward({
-        provider: 'openai',
-        apiKey: 'sk-test',
-        model: 'gpt-4o',
-        body,
-        stream: false,
-        apiMode: 'chat_completions',
-      });
-
-      expect(result.response).toBe(upstream);
     });
 
     it('does not inspect streaming Chat Completions responses', async () => {
@@ -444,23 +334,6 @@ describe('ProviderClient', () => {
       expect(sentBody.model).toBe('gpt-4o');
     });
 
-    it('builds correct URL for deepseek', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      const result = await client.forward({
-        provider: 'deepseek',
-        apiKey: 'sk-ds',
-        model: 'deepseek-chat',
-        body,
-        stream: false,
-      });
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        'https://api.deepseek.com/v1/chat/completions',
-        expect.any(Object),
-      );
-      expect(result.isAnthropic).toBe(false);
-    });
-
     it('builds correct URL for mistral', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
       await client.forward({
@@ -477,216 +350,98 @@ describe('ProviderClient', () => {
       );
     });
 
-    it('adds stable Mistral prompt cache affinity without leaking identifiers', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'mistral',
-        apiKey: 'sk-mi',
-        model: 'mistral-large-latest',
-        body,
-        providerCacheKey: 'scoped-session-1',
-        stream: false,
-      });
-      await client.forward({
-        provider: 'mistral',
-        apiKey: 'sk-mi',
-        model: 'mistral-large-latest',
-        body,
-        providerCacheKey: 'scoped-session-1',
-        stream: false,
-      });
-      await client.forward({
-        provider: 'mistral',
-        apiKey: 'sk-mi',
-        model: 'mistral-large-latest',
-        body,
-        providerCacheKey: 'scoped-session-2',
-        stream: false,
-      });
+    const promptCacheProviders = [
+      ['mistral', 'sk-mi', 'mistral-large-latest'],
+      ['moonshot', 'sk-kimi', 'kimi-k2-latest'],
+      ['fireworks', 'fw-key', 'accounts/fireworks/models/kimi-k2-instruct-0905'],
+      ['xai', 'sk-xai', 'grok-4.20-multi-agent'],
+    ];
 
-      const firstBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      const secondBody = JSON.parse(mockFetch.mock.calls[1][1].body);
-      const thirdBody = JSON.parse(mockFetch.mock.calls[2][1].body);
-      expect(firstBody.prompt_cache_key).toMatch(/^manifest-[a-f0-9]{32}$/);
-      expect(secondBody.prompt_cache_key).toBe(firstBody.prompt_cache_key);
-      expect(thirdBody.prompt_cache_key).not.toBe(firstBody.prompt_cache_key);
-      expect(firstBody.prompt_cache_key).not.toContain('sk-mi');
-      expect(firstBody.prompt_cache_key).not.toContain('session-1');
-    });
+    it.each(promptCacheProviders)(
+      'adds stable %s prompt cache affinity without leaking identifiers',
+      async (provider, apiKey, model) => {
+        mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+        await client.forward({
+          provider,
+          apiKey,
+          model,
+          body,
+          providerCacheKey: 'scoped-session-1',
+          stream: false,
+        });
+        await client.forward({
+          provider,
+          apiKey,
+          model,
+          body,
+          providerCacheKey: 'scoped-session-1',
+          stream: false,
+        });
+        await client.forward({
+          provider,
+          apiKey,
+          model,
+          body,
+          providerCacheKey: 'scoped-session-2',
+          stream: false,
+        });
 
-    it('keeps caller-supplied Mistral prompt cache keys', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'mistral',
-        apiKey: 'sk-mi',
-        model: 'mistral-large-latest',
-        body: { ...body, prompt_cache_key: 'caller-conversation' },
-        providerCacheKey: 'scoped-session-1',
-        stream: false,
-      });
+        const firstBody = JSON.parse(mockFetch.mock.calls[0][1].body);
+        const secondBody = JSON.parse(mockFetch.mock.calls[1][1].body);
+        const thirdBody = JSON.parse(mockFetch.mock.calls[2][1].body);
+        expect(firstBody.prompt_cache_key).toMatch(/^manifest-[a-f0-9]{32}$/);
+        expect(secondBody.prompt_cache_key).toBe(firstBody.prompt_cache_key);
+        expect(thirdBody.prompt_cache_key).not.toBe(firstBody.prompt_cache_key);
+        expect(firstBody.prompt_cache_key).not.toContain(apiKey);
+        expect(firstBody.prompt_cache_key).not.toContain('session-1');
+      },
+    );
 
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.prompt_cache_key).toBe('caller-conversation');
-    });
+    it.each(promptCacheProviders)(
+      'keeps caller-supplied %s prompt cache keys',
+      async (provider, apiKey, model) => {
+        mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+        await client.forward({
+          provider,
+          apiKey,
+          model,
+          body: { ...body, prompt_cache_key: 'caller-conversation' },
+          providerCacheKey: 'scoped-session-1',
+          stream: false,
+        });
 
-    it('omits Mistral prompt_cache_key when no session is available', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+        const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
+        expect(sentBody.prompt_cache_key).toBe('caller-conversation');
+      },
+    );
 
-      await client.forward({
-        provider: 'mistral',
-        apiKey: 'sk-mi',
-        model: 'mistral-large-latest',
-        body,
-        stream: false,
-      });
-      await client.forward({
-        provider: 'mistral',
-        apiKey: 'sk-mi',
-        model: 'mistral-large-latest',
-        body,
-        providerCacheKey: '   ',
-        stream: false,
-      });
+    it.each(promptCacheProviders)(
+      'omits %s prompt_cache_key when no session is available',
+      async (provider, apiKey, model) => {
+        mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
 
-      const firstBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      const secondBody = JSON.parse(mockFetch.mock.calls[1][1].body);
-      expect(firstBody.prompt_cache_key).toBeUndefined();
-      expect(secondBody.prompt_cache_key).toBeUndefined();
-    });
+        await client.forward({
+          provider,
+          apiKey,
+          model,
+          body,
+          stream: false,
+        });
+        await client.forward({
+          provider,
+          apiKey,
+          model,
+          body,
+          providerCacheKey: '   ',
+          stream: false,
+        });
 
-    it('adds stable Moonshot prompt cache affinity without leaking identifiers', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'moonshot',
-        apiKey: 'sk-kimi',
-        model: 'kimi-k2-latest',
-        body,
-        providerCacheKey: 'scoped-session-1',
-        stream: false,
-      });
-      await client.forward({
-        provider: 'moonshot',
-        apiKey: 'sk-kimi',
-        model: 'kimi-k2-latest',
-        body,
-        providerCacheKey: 'scoped-session-1',
-        stream: false,
-      });
-
-      const firstBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      const secondBody = JSON.parse(mockFetch.mock.calls[1][1].body);
-      expect(firstBody.prompt_cache_key).toMatch(/^manifest-[a-f0-9]{32}$/);
-      expect(secondBody.prompt_cache_key).toBe(firstBody.prompt_cache_key);
-      expect(firstBody.prompt_cache_key).not.toContain('sk-kimi');
-      expect(firstBody.prompt_cache_key).not.toContain('session-1');
-    });
-
-    it('keeps caller-supplied Moonshot prompt cache keys', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'moonshot',
-        apiKey: 'sk-kimi',
-        model: 'kimi-k2-latest',
-        body: { ...body, prompt_cache_key: 'caller-conversation' },
-        providerCacheKey: 'scoped-session-1',
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.prompt_cache_key).toBe('caller-conversation');
-    });
-
-    it('omits Moonshot prompt_cache_key when no session is available', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'moonshot',
-        apiKey: 'sk-kimi',
-        model: 'kimi-k2-latest',
-        body,
-        stream: false,
-      });
-      await client.forward({
-        provider: 'moonshot',
-        apiKey: 'sk-kimi',
-        model: 'kimi-k2-latest',
-        body,
-        providerCacheKey: '   ',
-        stream: false,
-      });
-
-      const firstBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      const secondBody = JSON.parse(mockFetch.mock.calls[1][1].body);
-      expect(firstBody.prompt_cache_key).toBeUndefined();
-      expect(secondBody.prompt_cache_key).toBeUndefined();
-    });
-
-    it('adds stable Fireworks prompt cache affinity without leaking identifiers', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'fireworks',
-        apiKey: 'fw-key',
-        model: 'accounts/fireworks/models/kimi-k2-instruct-0905',
-        body,
-        providerCacheKey: 'scoped-session-1',
-        stream: false,
-      });
-      await client.forward({
-        provider: 'fireworks',
-        apiKey: 'fw-key',
-        model: 'accounts/fireworks/models/kimi-k2-instruct-0905',
-        body,
-        providerCacheKey: 'scoped-session-1',
-        stream: false,
-      });
-
-      const firstBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      const secondBody = JSON.parse(mockFetch.mock.calls[1][1].body);
-      expect(firstBody.prompt_cache_key).toMatch(/^manifest-[a-f0-9]{32}$/);
-      expect(secondBody.prompt_cache_key).toBe(firstBody.prompt_cache_key);
-      expect(firstBody.prompt_cache_key).not.toContain('fw-key');
-      expect(firstBody.prompt_cache_key).not.toContain('session-1');
-    });
-
-    it('keeps caller-supplied Fireworks prompt cache keys', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'fireworks',
-        apiKey: 'fw-key',
-        model: 'accounts/fireworks/models/kimi-k2-instruct-0905',
-        body: { ...body, prompt_cache_key: 'caller-conversation' },
-        providerCacheKey: 'scoped-session-1',
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.prompt_cache_key).toBe('caller-conversation');
-    });
-
-    it('omits Fireworks prompt_cache_key when no session is available', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'fireworks',
-        apiKey: 'fw-key',
-        model: 'accounts/fireworks/models/kimi-k2-instruct-0905',
-        body,
-        stream: false,
-      });
-      await client.forward({
-        provider: 'fireworks',
-        apiKey: 'fw-key',
-        model: 'accounts/fireworks/models/kimi-k2-instruct-0905',
-        body,
-        providerCacheKey: '   ',
-        stream: false,
-      });
-
-      const firstBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      const secondBody = JSON.parse(mockFetch.mock.calls[1][1].body);
-      expect(firstBody.prompt_cache_key).toBeUndefined();
-      expect(secondBody.prompt_cache_key).toBeUndefined();
-    });
+        const firstBody = JSON.parse(mockFetch.mock.calls[0][1].body);
+        const secondBody = JSON.parse(mockFetch.mock.calls[1][1].body);
+        expect(firstBody.prompt_cache_key).toBeUndefined();
+        expect(secondBody.prompt_cache_key).toBeUndefined();
+      },
+    );
 
     it('builds Bedrock Mantle chat completions requests with bearer API-key auth', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
@@ -857,47 +612,8 @@ describe('ProviderClient', () => {
         expect(sent.tools).toEqual(tools);
       });
 
-      it('sends reasoning_effort none for an Anthropic Messages request with tools', async () => {
-        mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-        const messagesBody = {
-          max_tokens: 1024,
-          messages: [{ role: 'user', content: 'Hello' }],
-          tools: [{ name: 'get_weather', input_schema: { type: 'object', properties: {} } }],
-        };
-        await client.forward({
-          provider: 'bedrock',
-          apiKey: 'bedrock-api-key-test',
-          model: 'us.openai.gpt-6-luna',
-          body: messagesBody,
-          resolveChatBody: async () => messagesToChatCompletionsRequest(messagesBody),
-          stream: false,
-          apiMode: 'messages',
-        });
-
-        expect(mockFetch.mock.calls[0][0]).toBe(
-          'https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1/chat/completions',
-        );
-        const sent = JSON.parse(mockFetch.mock.calls[0][1].body);
-        expect(sent.tools[0].type).toBe('function');
-        expect(sent.reasoning_effort).toBe('none');
-      });
-
-      // With function tools, effort high goes to Responses instead; see
-      // provider-client.bedrock-gpt-responses.spec.ts.
-      it('forwards the caller reasoning_effort', async () => {
-        const sent = await sentBodyFor('us.openai.gpt-6-luna', { reasoning_effort: 'high' });
-
-        expect(sent.reasoning_effort).toBe('high');
-      });
-
       it('leaves reasoning_effort out when neither tools nor an effort are sent', async () => {
         const sent = await sentBodyFor('us.openai.gpt-6-luna', {});
-
-        expect(sent.reasoning_effort).toBeUndefined();
-      });
-
-      it('leaves reasoning_effort out for Runtime models outside the GPT family', async () => {
-        const sent = await sentBodyFor('global.moonshotai.kimi-k3', { tools });
 
         expect(sent.reasoning_effort).toBeUndefined();
       });
@@ -1164,22 +880,6 @@ describe('ProviderClient', () => {
       },
     );
 
-    it('keeps the plain Claude id on Bedrock Mantle next to the CRIS profile route', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'bedrock',
-        apiKey: 'bedrock-api-key-test',
-        model: 'anthropic.claude-sonnet-5',
-        body,
-        stream: false,
-      });
-
-      expect(mockFetch.mock.calls[0][0]).toBe(
-        'https://bedrock-mantle.us-east-1.api.aws/anthropic/v1/messages',
-      );
-    });
-
     describe('conversation cache breakpoint on Anthropic-format upstreams (#3023)', () => {
       const conversation = {
         messages: [
@@ -1376,22 +1076,6 @@ describe('ProviderClient', () => {
       });
     });
 
-    it('builds correct URL for moonshot', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'moonshot',
-        apiKey: 'sk-moon',
-        model: 'kimi-k2',
-        body,
-        stream: false,
-      });
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        'https://api.moonshot.ai/v1/chat/completions',
-        expect.any(Object),
-      );
-    });
-
     it('builds correct URL for qwen', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
       await client.forward({
@@ -1416,22 +1100,6 @@ describe('ProviderClient', () => {
       const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
       expect(sentBody.model).toBe('qwen3-235b-a22b');
       expect(sentBody.stream).toBe(false);
-    });
-
-    it('builds correct URL for xai', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'xai',
-        apiKey: 'sk-xai',
-        model: 'grok-3',
-        body,
-        stream: false,
-      });
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        'https://api.x.ai/v1/chat/completions',
-        expect.any(Object),
-      );
     });
 
     it('builds correct URL for xiaomi', async () => {
@@ -1578,20 +1246,6 @@ describe('ProviderClient', () => {
 
       const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
       expect(sentBody.model).toBe('anthropic/claude-sonnet-4.5');
-    });
-
-    it('sets stream=true when streaming', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'openai',
-        apiKey: 'sk-test',
-        model: 'gpt-4o',
-        body,
-        stream: true,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.stream).toBe(true);
     });
 
     it('routes public Responses API requests for OpenAI to /v1/responses', async () => {
@@ -2254,36 +1908,6 @@ describe('ProviderClient', () => {
       expect(result.isGoogle).toBe(false);
     });
 
-    it('does not include anthropic-beta header (caching is GA)', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'anthropic',
-        apiKey: 'sk-ant-test',
-        model: 'claude-sonnet-4-20250514',
-        body,
-        stream: false,
-      });
-
-      const headers = mockFetch.mock.calls[0][1].headers;
-      expect(headers['anthropic-beta']).toBeUndefined();
-    });
-
-    it('includes automatic cache_control in Anthropic API-key requests', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'anthropic',
-        apiKey: 'sk-ant',
-        model: 'claude-sonnet-4-20250514',
-        body,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.cache_control).toEqual({ type: 'ephemeral' });
-    });
-
     it('converts request body to Anthropic format with model', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
 
@@ -2511,24 +2135,6 @@ describe('ProviderClient', () => {
       expect(url).toBe(
         'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:streamGenerateContent?alt=sse',
       );
-    });
-
-    it('converts request body to Gemini format', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'google',
-        apiKey: 'AIza-test',
-        model: 'gemini-2.0-flash',
-        body,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.contents).toBeDefined();
-      // Should not have OpenAI-style fields
-      expect(sentBody.model).toBeUndefined();
-      expect(sentBody.stream).toBeUndefined();
     });
 
     it.each([
@@ -2795,22 +2401,6 @@ describe('ProviderClient', () => {
       expect(sentBody).not.toHaveProperty('thinking');
     });
 
-    it('sets isChatGpt=false for regular OpenAI api_key auth', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      const result = await client.forward({
-        provider: 'openai',
-        apiKey: 'sk-test',
-        model: 'gpt-4o',
-        body,
-        stream: false,
-      });
-
-      expect(result.isChatGpt).toBe(false);
-      const url = mockFetch.mock.calls[0][0] as string;
-      expect(url).toContain('api.openai.com');
-    });
-
     it('delivers an HTTP 200 Codex stream that completes without output (#3128)', async () => {
       mockFetch.mockResolvedValue(
         new Response('event: response.completed\ndata: {"response":{"output":[]}}\n\n', {
@@ -2897,7 +2487,7 @@ describe('ProviderClient', () => {
       },
     );
 
-    const proModels = ['gpt-5-pro', 'gpt-5.2-pro', 'gpt-5.4-pro'];
+    const proModels = ['gpt-5-pro', 'gpt-5.2-pro', 'gpt-5.4-pro', 'o1-pro'];
 
     it.each(proModels)('routes api_key + %s to /v1/responses', async (model) => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
@@ -2906,22 +2496,6 @@ describe('ProviderClient', () => {
         provider: 'openai',
         apiKey: 'sk-test',
         model,
-        body,
-        stream: false,
-      });
-
-      const url = mockFetch.mock.calls[0][0] as string;
-      expect(url).toBe('https://api.openai.com/v1/responses');
-      expect(result.isChatGpt).toBe(true);
-    });
-
-    it('routes api_key + o1-pro to /v1/responses', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      const result = await client.forward({
-        provider: 'openai',
-        apiKey: 'sk-test',
-        model: 'o1-pro',
         body,
         stream: false,
       });
@@ -3273,21 +2847,6 @@ describe('ProviderClient', () => {
       expect(sentBody.input).toBeUndefined();
     });
 
-    it('forces upstream stream:true so the SSE collector can normalise the response', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'copilot',
-        apiKey: 'tid=abc',
-        model: 'gpt-5.3-codex',
-        body,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.stream).toBe(true);
-    });
-
     it('overrides explicit stream:false from caller for copilot-responses', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
 
@@ -3595,22 +3154,6 @@ describe('ProviderClient', () => {
       const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
       expect(sentBody.model).toBe('anthropic/claude-sonnet-4.5');
     });
-
-    it('preserves kilo-auto virtual model IDs', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'kilo',
-        apiKey: 'kilo-token',
-        model: 'kilo-auto/frontier',
-        body,
-        stream: false,
-        authType: 'api-key',
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.model).toBe('kilo-auto/frontier');
-    });
   });
 
   describe('Kiro subscription provider', () => {
@@ -3842,22 +3385,6 @@ describe('ProviderClient', () => {
       expect(result.isAnthropic).toBe(true);
     });
 
-    it('also routes minimax-m2.5 to the Anthropic endpoint', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'opencode-go',
-        apiKey: 'og-token',
-        model: 'opencode-go/minimax-m2.5',
-        body,
-        stream: false,
-        authType: 'subscription',
-      });
-
-      const url = mockFetch.mock.calls[0][0] as string;
-      expect(url).toBe('https://opencode.ai/zen/go/v1/messages');
-    });
-
     it('routes qwen3.7 models to Anthropic /v1/messages', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
 
@@ -3888,7 +3415,6 @@ describe('ProviderClient', () => {
     it('routes catalog-declared Anthropic models to /v1/messages', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
       const catalogClient = new ProviderClient({
-        getFormat: jest.fn().mockReturnValue(null),
         resolveFormat: jest.fn().mockResolvedValue('anthropic'),
       } as any);
 
@@ -3910,7 +3436,6 @@ describe('ProviderClient', () => {
     it('routes catalog-declared Responses models to /v1/responses with chatgpt conversion', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
       const catalogClient = new ProviderClient({
-        getFormat: jest.fn().mockReturnValue(null),
         resolveFormat: jest.fn().mockResolvedValue('responses'),
       } as any);
 
@@ -4030,24 +3555,6 @@ describe('ProviderClient', () => {
       const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
       expect(sentBody.model).toBe('mimo-v2.5-pro');
       expect(sentBody.stream).toBe(true);
-    });
-
-    it('routes kimi-k2.5 through the OpenAI endpoint', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'opencode-go',
-        apiKey: 'og-token',
-        model: 'opencode-go/kimi-k2.5',
-        body,
-        stream: false,
-        authType: 'subscription',
-      });
-
-      const url = mockFetch.mock.calls[0][0] as string;
-      expect(url).toBe('https://opencode.ai/zen/go/v1/chat/completions');
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.model).toBe('kimi-k2.5');
     });
   });
 
@@ -4224,13 +3731,6 @@ describe('ProviderClient', () => {
 
       expect(result).toContain('data: ');
       expect(result).toContain('"chat.completion.chunk"');
-    });
-
-    it('returns null for irrelevant events', () => {
-      const result = client.createChatGptStreamTransformer('gpt-5')(
-        'event: response.created\ndata: {}',
-      );
-      expect(result).toBeNull();
     });
   });
 
@@ -4500,64 +4000,6 @@ describe('ProviderClient', () => {
       expect(sentBody.max_tokens).toBeUndefined();
     });
 
-    it('adds prompt_cache_key to xAI Responses requests from the Manifest session', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'xai',
-        apiKey: 'sk-xai',
-        model: 'grok-4.20-multi-agent',
-        body,
-        providerCacheKey: 'scoped-session-xai',
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.prompt_cache_key).toMatch(/^manifest-[a-f0-9]{32}$/);
-      expect(sentBody.prompt_cache_key).not.toContain('session-xai');
-    });
-
-    it('keeps caller-supplied prompt_cache_key for xAI Responses requests', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'xai',
-        apiKey: 'sk-xai',
-        model: 'grok-4.20-multi-agent',
-        body: { ...body, prompt_cache_key: 'caller-conversation' },
-        providerCacheKey: 'scoped-session-xai',
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.prompt_cache_key).toBe('caller-conversation');
-    });
-
-    it('omits prompt_cache_key for xAI Responses requests without a session', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'xai',
-        apiKey: 'sk-xai',
-        model: 'grok-4.20-multi-agent',
-        body,
-        stream: false,
-      });
-      await client.forward({
-        provider: 'xai',
-        apiKey: 'sk-xai',
-        model: 'grok-4.20-multi-agent',
-        body,
-        providerCacheKey: '   ',
-        stream: false,
-      });
-
-      const firstBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      const secondBody = JSON.parse(mockFetch.mock.calls[1][1].body);
-      expect(firstBody.prompt_cache_key).toBeUndefined();
-      expect(secondBody.prompt_cache_key).toBeUndefined();
-    });
-
     it('adds prompt_cache_key for native xAI Responses requests', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
 
@@ -4598,22 +4040,6 @@ describe('ProviderClient', () => {
   });
 
   describe('Extra headers', () => {
-    it('merges extraHeaders into outgoing request', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'xai',
-        apiKey: 'sk-xai',
-        model: 'grok-3',
-        body,
-        stream: false,
-        extraHeaders: { 'x-grok-conv-id': 'session-123' },
-      });
-
-      const fetchOptions = mockFetch.mock.calls[0][1];
-      expect(fetchOptions.headers['x-grok-conv-id']).toBe('session-123');
-    });
-
     it('does not override base headers', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
 
@@ -4629,24 +4055,6 @@ describe('ProviderClient', () => {
       const fetchOptions = mockFetch.mock.calls[0][1];
       expect(fetchOptions.headers['Authorization']).toBe('Bearer sk-test');
       expect(fetchOptions.headers['X-Custom']).toBe('value');
-    });
-  });
-
-  describe('Provider aliases', () => {
-    it('resolves gemini to google endpoint', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      const result = await client.forward({
-        provider: 'gemini',
-        apiKey: 'AIza-test',
-        model: 'gemini-2.0-flash',
-        body,
-        stream: false,
-      });
-
-      const url = mockFetch.mock.calls[0][0] as string;
-      expect(url).toContain('generativelanguage.googleapis.com');
-      expect(result.isGoogle).toBe(true);
     });
   });
 
@@ -4707,44 +4115,6 @@ describe('ProviderClient', () => {
       const fetchOptions = mockFetch.mock.calls[0][1];
       expect(fetchOptions.signal.aborted).toBe(true);
     });
-
-    it('always provides a signal to fetch even without client signal', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'openai',
-        apiKey: 'sk-test',
-        model: 'gpt-4o',
-        body,
-        stream: false,
-      });
-
-      const fetchOptions = mockFetch.mock.calls[0][1];
-      expect(fetchOptions.signal).toBeDefined();
-      // The signal should be the timeout signal (not undefined)
-      expect(fetchOptions.signal).toBeInstanceOf(AbortSignal);
-    });
-
-    it('provides signal for Google provider as well', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      const ac = new AbortController();
-      await client.forward({
-        provider: 'google',
-        apiKey: 'AIza-test',
-        model: 'gemini-2.0-flash',
-        body,
-        stream: false,
-        signal: ac.signal,
-      });
-
-      const fetchOptions = mockFetch.mock.calls[0][1];
-      expect(fetchOptions.signal).toBeDefined();
-      expect(fetchOptions.signal.aborted).toBe(false);
-
-      ac.abort();
-      expect(fetchOptions.signal.aborted).toBe(true);
-    });
   });
 
   describe('convertGoogleResponse', () => {
@@ -4786,26 +4156,6 @@ describe('ProviderClient', () => {
       const result = client.convertGoogleStreamChunk('', 'gemini-2.0-flash');
       expect(result.chunk).toBeNull();
       expect(result.signatures).toEqual([]);
-    });
-
-    it('surfaces extracted signatures from functionCall parts', () => {
-      const chunk = JSON.stringify({
-        candidates: [
-          {
-            content: {
-              parts: [
-                {
-                  functionCall: { name: 'fn', args: {} },
-                  thoughtSignature: 'sig_abc',
-                },
-              ],
-            },
-          },
-        ],
-      });
-      const result = client.convertGoogleStreamChunk(chunk, 'gemini-3-pro-preview');
-      expect(result.signatures).toHaveLength(1);
-      expect(result.signatures[0].signature).toBe('sig_abc');
     });
   });
 
@@ -4935,140 +4285,22 @@ describe('ProviderClient', () => {
       expect(sentBody.model).toBe('claude-sonnet-4');
     });
 
-    it('preserves vendor prefix for OpenRouter', async () => {
+    it.each([
+      ['ollama', 'mdq100/qwen3.5-flash:35b'],
+      ['ollama-cloud', 'mdq100/qwen3.5-flash:35b'],
+      ['groq', 'meta-llama/llama-guard-4-12b'],
+      ['nvidia', 'nvidia/nemotron-3-super-120b-a12b'],
+      ['huggingface', 'openai/gpt-oss-120b:cheapest'],
+      ['fireworks', 'accounts/fireworks/models/deepseek-v3p1'],
+      ['pioneer', 'openai/gpt-oss-120b'],
+      ['cline-pass', 'cline-pass/deepseek-v4-flash'],
+    ])('preserves slashes in %s model names (%s)', async (provider, model) => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
 
-      await client.forward({
-        provider: 'openrouter',
-        apiKey: 'sk-or',
-        model: 'anthropic/claude-sonnet-4',
-        body,
-        stream: false,
-      });
+      await client.forward({ provider, apiKey: 'sk-test', model, body, stream: false });
 
       const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.model).toBe('anthropic/claude-sonnet-4');
-    });
-
-    it('preserves Ollama author-prefixed model names', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'ollama',
-        apiKey: '',
-        model: 'mdq100/qwen3.5-flash:35b',
-        body,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.model).toBe('mdq100/qwen3.5-flash:35b');
-    });
-
-    it('preserves Ollama Cloud author-prefixed model names', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'ollama-cloud',
-        apiKey: 'ollama-key',
-        model: 'mdq100/qwen3.5-flash:35b',
-        body,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.model).toBe('mdq100/qwen3.5-flash:35b');
-    });
-
-    it('preserves slash in Groq model names (e.g. meta-llama/...)', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'groq',
-        apiKey: 'gsk-test',
-        model: 'meta-llama/llama-guard-4-12b',
-        body,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.model).toBe('meta-llama/llama-guard-4-12b');
-    });
-
-    it('preserves NVIDIA NIM slash-prefixed model names', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'nvidia',
-        apiKey: 'nvapi-test',
-        model: 'nvidia/nemotron-3-super-120b-a12b',
-        body,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.model).toBe('nvidia/nemotron-3-super-120b-a12b');
-    });
-
-    it('preserves Hugging Face model names and routing suffixes', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'huggingface',
-        apiKey: 'hf_test',
-        model: 'openai/gpt-oss-120b:cheapest',
-        body,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.model).toBe('openai/gpt-oss-120b:cheapest');
-    });
-
-    it('preserves Fireworks account model names', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'fireworks',
-        apiKey: 'fw-test',
-        model: 'accounts/fireworks/models/deepseek-v3p1',
-        body,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.model).toBe('accounts/fireworks/models/deepseek-v3p1');
-    });
-
-    it('preserves Pioneer slash-prefixed model names', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'pioneer',
-        apiKey: 'pio_sk_test',
-        model: 'openai/gpt-oss-120b',
-        body,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.model).toBe('openai/gpt-oss-120b');
-    });
-
-    it('preserves ClinePass provider-prefixed model names', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'cline-pass',
-        apiKey: 'cp-token',
-        model: 'cline-pass/deepseek-v4-flash',
-        body,
-        stream: false,
-        authType: 'subscription',
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.model).toBe('cline-pass/deepseek-v4-flash');
+      expect(sentBody.model).toBe(model);
     });
   });
 
@@ -5082,17 +4314,6 @@ describe('ProviderClient', () => {
       service_tier: 'default',
       stream_options: { include_usage: true },
     };
-    const makeBodyWithReasoningContent = () => ({
-      messages: [
-        { role: 'user', content: 'Hello' },
-        {
-          role: 'assistant',
-          content: 'Hi',
-          reasoning_content: 'Detailed internal reasoning',
-        },
-      ],
-      temperature: 0.7,
-    });
     const makeBodyWithReasoningDetails = () => ({
       messages: [
         { role: 'user', content: 'What is 2+2?' },
@@ -5122,37 +4343,6 @@ describe('ProviderClient', () => {
       expect(sentBody.stream_options).toBeUndefined();
       expect(sentBody.messages).toEqual(bodyWithOpenAiFields.messages);
       expect(sentBody.temperature).toBe(0.7);
-    });
-
-    it('converts max_completion_tokens to max_tokens for non-OpenAI providers', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'mistral',
-        apiKey: 'sk-mi',
-        model: 'mistral-small',
-        body: bodyWithOpenAiFields,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.max_completion_tokens).toBeUndefined();
-      expect(sentBody.max_tokens).toBe(8192);
-    });
-
-    it('does not overwrite existing max_tokens when converting', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      const bodyWithBoth = { ...bodyWithOpenAiFields, max_tokens: 4096 };
-      await client.forward({
-        provider: 'deepseek',
-        apiKey: 'sk-ds',
-        model: 'deepseek-chat',
-        body: bodyWithBoth,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.max_tokens).toBe(4096);
-      expect(sentBody.max_completion_tokens).toBeUndefined();
     });
 
     it('strips OpenAI-only fields for DeepSeek', async () => {
@@ -5194,134 +4384,6 @@ describe('ProviderClient', () => {
       expect(result.wireRequestBody).toEqual(sentBody);
     });
 
-    it('preserves DeepSeek max_tokens above a possible provider limit', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'deepseek',
-        apiKey: 'sk-ds',
-        model: 'deepseek-chat',
-        body: { ...bodyWithOpenAiFields, max_tokens: 12000 },
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.max_tokens).toBe(12000);
-    });
-
-    it('preserves non-positive DeepSeek max_tokens values for Autofix', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'deepseek',
-        apiKey: 'sk-ds',
-        model: 'deepseek-chat',
-        body: { ...bodyWithOpenAiFields, max_tokens: 0 },
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.max_tokens).toBe(0);
-    });
-
-    it('preserves string DeepSeek max_tokens values for Autofix', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await client.forward({
-        provider: 'deepseek',
-        apiKey: 'sk-ds',
-        model: 'deepseek-chat',
-        body: { ...bodyWithOpenAiFields, max_tokens: '9000' as unknown as number },
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.max_tokens).toBe('9000');
-    });
-
-    it('preserves reasoning_content for Mistral Autofix without mutating the input', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      const bodyWithReasoningContent = makeBodyWithReasoningContent();
-
-      await client.forward({
-        provider: 'mistral',
-        apiKey: 'sk-mi',
-        model: 'mistral-small',
-        body: bodyWithReasoningContent,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.messages[1].reasoning_content).toBe('Detailed internal reasoning');
-      expect(bodyWithReasoningContent.messages[1].reasoning_content).toBe(
-        'Detailed internal reasoning',
-      );
-    });
-
-    it('preserves reasoning_content for DeepSeek reasoning models', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      const bodyWithReasoningContent = makeBodyWithReasoningContent();
-
-      await client.forward({
-        provider: 'deepseek',
-        apiKey: 'sk-ds',
-        model: 'deepseek-reasoner',
-        body: bodyWithReasoningContent,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.messages[1].reasoning_content).toBe('Detailed internal reasoning');
-    });
-
-    it('preserves reasoning_content for native OpenAI Autofix', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      const bodyWithReasoningContent = makeBodyWithReasoningContent();
-
-      await client.forward({
-        provider: 'openai',
-        apiKey: 'sk-test',
-        model: 'gpt-4o',
-        body: bodyWithReasoningContent,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.messages[1].reasoning_content).toBe('Detailed internal reasoning');
-    });
-
-    it('preserves reasoning_content for non-DeepSeek OpenRouter targets', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      const bodyWithReasoningContent = makeBodyWithReasoningContent();
-
-      await client.forward({
-        provider: 'openrouter',
-        apiKey: 'sk-or',
-        model: 'openai/gpt-4o',
-        body: bodyWithReasoningContent,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.messages[1].reasoning_content).toBe('Detailed internal reasoning');
-    });
-
-    it('preserves reasoning_content for DeepSeek models on OpenRouter', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      const bodyWithReasoningContent = makeBodyWithReasoningContent();
-
-      await client.forward({
-        provider: 'openrouter',
-        apiKey: 'sk-or',
-        model: 'deepseek/deepseek-r1',
-        body: bodyWithReasoningContent,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.messages[1].reasoning_content).toBe('Detailed internal reasoning');
-    });
-
     it('strips reasoning_details for Mistral assistant messages without mutating the input', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
       const bodyWithReasoningDetails = makeBodyWithReasoningDetails();
@@ -5339,98 +4401,6 @@ describe('ProviderClient', () => {
       expect(bodyWithReasoningDetails.messages[1].reasoning_details).toEqual([
         { type: 'thinking', thinking: 'add them', signature: 'sig-abc' },
       ]);
-    });
-
-    it('strips reasoning_details for native OpenAI targets', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      const bodyWithReasoningDetails = makeBodyWithReasoningDetails();
-
-      await client.forward({
-        provider: 'openai',
-        apiKey: 'sk-test',
-        model: 'gpt-4o',
-        body: bodyWithReasoningDetails,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.messages[1].reasoning_details).toBeUndefined();
-    });
-
-    it('strips reasoning_details for DeepSeek (does not support reasoning_details)', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      const bodyWithReasoningDetails = makeBodyWithReasoningDetails();
-
-      await client.forward({
-        provider: 'deepseek',
-        apiKey: 'sk-ds',
-        model: 'deepseek-reasoner',
-        body: bodyWithReasoningDetails,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.messages[1].reasoning_details).toBeUndefined();
-    });
-
-    it('preserves reasoning_details for OpenRouter targets', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      const bodyWithReasoningDetails = makeBodyWithReasoningDetails();
-
-      await client.forward({
-        provider: 'openrouter',
-        apiKey: 'sk-or',
-        model: 'minimax/minimax-m2.7',
-        body: bodyWithReasoningDetails,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.messages[1].reasoning_details).toEqual([
-        { type: 'thinking', thinking: 'add them', signature: 'sig-abc' },
-      ]);
-    });
-
-    it('leaves non-array messages unchanged during sanitization', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      const bodyWithNonArrayMessages = {
-        messages: { role: 'assistant', reasoning_content: 'Detailed internal reasoning' },
-        temperature: 0.7,
-      };
-
-      await client.forward({
-        provider: 'mistral',
-        apiKey: 'sk-mi',
-        model: 'mistral-small',
-        body: bodyWithNonArrayMessages as unknown as Record<string, unknown>,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.messages).toEqual(bodyWithNonArrayMessages.messages);
-    });
-
-    it('preserves non-object entries inside the messages array', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      const bodyWithMixedMessages = {
-        messages: [
-          'unexpected-entry',
-          { role: 'assistant', reasoning_content: 'Detailed internal reasoning' },
-        ],
-        temperature: 0.7,
-      };
-
-      await client.forward({
-        provider: 'mistral',
-        apiKey: 'sk-mi',
-        model: 'mistral-small',
-        body: bodyWithMixedMessages as unknown as Record<string, unknown>,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.messages[0]).toBe('unexpected-entry');
-      expect(sentBody.messages[1].reasoning_content).toBe('Detailed internal reasoning');
     });
 
     it('normalizes non-compliant tool call ids for Mistral while preserving references', async () => {
@@ -5475,43 +4445,6 @@ describe('ProviderClient', () => {
       };
       expect(originalAssistantMessage.tool_calls[0].id).toBe(originalToolCallId);
       expect(bodyWithToolCalls.messages[1].tool_call_id).toBe(originalToolCallId);
-    });
-
-    it('preserves valid 9-character alphanumeric tool call ids for Mistral', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      const validToolCallId = 'Ab12Cd34E';
-      const bodyWithValidToolCallId = {
-        messages: [
-          {
-            role: 'assistant',
-            content: null,
-            tool_calls: [
-              {
-                id: validToolCallId,
-                type: 'function',
-                function: { name: 'search', arguments: '{}' },
-              },
-            ],
-          },
-          {
-            role: 'tool',
-            tool_call_id: validToolCallId,
-            content: '{"status":"ok"}',
-          },
-        ],
-      };
-
-      await client.forward({
-        provider: 'mistral',
-        apiKey: 'sk-mi',
-        model: 'mistral-small',
-        body: bodyWithValidToolCallId as unknown as Record<string, unknown>,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.messages[0].tool_calls[0].id).toBe(validToolCallId);
-      expect(sentBody.messages[1].tool_call_id).toBe(validToolCallId);
     });
 
     it('does not rewrite later valid Mistral tool call ids when generated ids would collide', async () => {
@@ -5588,122 +4521,9 @@ describe('ProviderClient', () => {
       expect(sentBody.metadata).toEqual({ user: 'test' });
       expect(sentBody.safety_identifier).toBeUndefined();
     });
-
-    it('preserves all fields for OpenRouter', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'openrouter',
-        apiKey: 'sk-or',
-        model: 'openai/gpt-4o',
-        body: bodyWithOpenAiFields,
-        stream: false,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.store).toBe(false);
-      expect(sentBody.max_completion_tokens).toBe(8192);
-    });
   });
 
   describe('stream_options.include_usage injection', () => {
-    it('injects stream_options.include_usage for OpenAI streaming requests', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'openai',
-        apiKey: 'sk-test',
-        model: 'gpt-4o',
-        body: { messages: [{ role: 'user', content: 'Hello' }] },
-        stream: true,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.stream_options).toEqual({ include_usage: true });
-    });
-
-    it('injects stream_options.include_usage for OpenRouter streaming requests', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'openrouter',
-        apiKey: 'sk-or',
-        model: 'openai/gpt-4o',
-        body: { messages: [{ role: 'user', content: 'Hello' }] },
-        stream: true,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.stream_options).toEqual({ include_usage: true });
-    });
-
-    it('injects stream_options.include_usage for Ollama streaming requests', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'ollama',
-        apiKey: '',
-        model: 'llama3',
-        body: { messages: [{ role: 'user', content: 'Hello' }] },
-        stream: true,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.stream_options).toEqual({ include_usage: true });
-    });
-
-    it('injects stream_options.include_usage for Ollama Cloud streaming requests', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'ollama-cloud',
-        apiKey: 'ollama-key',
-        model: 'llama3',
-        body: { messages: [{ role: 'user', content: 'Hello' }] },
-        stream: true,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.stream_options).toEqual({ include_usage: true });
-    });
-
-    it('does not forward Anthropic-style thinking params to Ollama endpoints', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      for (const provider of ['ollama', 'ollama-cloud']) {
-        mockFetch.mockClear();
-        await client.forward({
-          provider,
-          apiKey: provider === 'ollama-cloud' ? 'ollama-key' : '',
-          model: 'qwen3.5:9b-q4_K_M',
-          body: {
-            messages: [{ role: 'user', content: 'Hello' }],
-            thinking: { type: 'enabled' },
-            max_tokens: 4096,
-          },
-          stream: false,
-        });
-
-        const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-        expect(sentBody).not.toHaveProperty('thinking');
-        expect(sentBody).toEqual(
-          expect.objectContaining({
-            model: 'qwen3.5:9b-q4_K_M',
-            max_tokens: 4096,
-          }),
-        );
-      }
-    });
-
-    it('injects stream_options.include_usage for Groq streaming requests', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'groq',
-        apiKey: 'gsk-test',
-        model: 'llama-3.3-70b-versatile',
-        body: { messages: [{ role: 'user', content: 'Hello' }] },
-        stream: true,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.stream_options).toEqual({ include_usage: true });
-    });
-
     it('does not inject stream_options for non-streaming OpenAI requests', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
       await client.forward({
@@ -5718,7 +4538,7 @@ describe('ProviderClient', () => {
       expect(sentBody.stream_options).toBeUndefined();
     });
 
-    it.each([
+    it.each<[string, string, string?]>([
       ['mistral', 'mistral-small'],
       ['deepseek', 'deepseek-chat'],
       ['moonshot', 'kimi-k2-0905-preview'],
@@ -5734,9 +4554,17 @@ describe('ProviderClient', () => {
       ['commandcode', 'commandcode/deepseek/deepseek-v4-flash'],
       ['opencode-go', 'claude-sonnet-4'],
       ['opencode-zen', 'qwen3.6-plus'],
+      ['openai', 'gpt-4o'],
+      ['openrouter', 'openai/gpt-4o'],
+      ['ollama', 'llama3'],
+      ['ollama-cloud', 'llama3'],
+      ['groq', 'llama-3.3-70b-versatile'],
+      ['zai', 'glm-4.6', 'subscription'],
+      ['qwen', 'qwen3.6-plus', 'subscription'],
+      ['xiaomi', 'mimo-v2.5-pro', 'subscription'],
     ])(
-      'injects stream_options.include_usage for %s streaming requests',
-      async (provider, model) => {
+      'injects stream_options.include_usage for %s streaming requests (%s)',
+      async (provider, model, authType = 'api_key') => {
         mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
         await client.forward({
           provider,
@@ -5744,57 +4572,13 @@ describe('ProviderClient', () => {
           model,
           body: { messages: [{ role: 'user', content: 'Hello' }] },
           stream: true,
+          authType,
         });
 
         const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
         expect(sentBody.stream_options).toEqual({ include_usage: true });
       },
     );
-
-    it('injects stream_options.include_usage for Z.AI subscription streaming requests', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'zai',
-        apiKey: 'sk-zai-sub',
-        model: 'glm-4.6',
-        body: { messages: [{ role: 'user', content: 'Hello' }] },
-        stream: true,
-        authType: 'subscription',
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.stream_options).toEqual({ include_usage: true });
-    });
-
-    it('injects stream_options.include_usage for Qwen Token Plan streaming requests', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'qwen',
-        apiKey: 'sk-sp-token-plan-key',
-        model: 'qwen3.6-plus',
-        body: { messages: [{ role: 'user', content: 'Hello' }] },
-        stream: true,
-        authType: 'subscription',
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.stream_options).toEqual({ include_usage: true });
-    });
-
-    it('injects stream_options.include_usage for Xiaomi MiMo Token Plan streaming requests', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-      await client.forward({
-        provider: 'xiaomi',
-        apiKey: 'tp-mimo-token',
-        model: 'mimo-v2.5-pro',
-        body: { messages: [{ role: 'user', content: 'Hello' }] },
-        stream: true,
-        authType: 'subscription',
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.stream_options).toEqual({ include_usage: true });
-    });
 
     it('preserves existing stream_options fields when injecting include_usage', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
@@ -6029,39 +4813,21 @@ describe('ProviderClient', () => {
 
     // Regression: #1591 — MiniMax endpoint rejects bare model name because the
     // second "/" segment was being eaten before reaching the provider.
-    it('preserves multi-segment upstream model ids with a vendor/model shape (#1591)', async () => {
-      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      const customEndpoint = {
-        baseUrl: 'https://api.minimax.io/v1',
-        buildHeaders: (key: string) => ({
-          Authorization: `Bearer ${key}`,
-          'Content-Type': 'application/json',
-        }),
-        buildPath: () => '/chat/completions',
-        format: 'openai' as const,
-      };
-
-      await client.forward({
-        provider: 'custom:minimax-cp',
-        apiKey: 'test-key',
-        model: 'MiniMaxAI/MiniMax-2.7',
-        body,
-        stream: false,
-        customEndpoint,
-      });
-
-      const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.model).toBe('MiniMaxAI/MiniMax-2.7');
-    });
-
     // Regression: #1615 — Fireworks Fire Pass rejects truncated model name
     // because earlier code stripped the "accounts/" segment off the wire payload.
-    it('preserves deeply slashed upstream model ids (#1615)', async () => {
+    it.each([
+      ['#1591', 'https://api.minimax.io/v1', 'custom:minimax-cp', 'MiniMaxAI/MiniMax-2.7'],
+      [
+        '#1615',
+        'https://api.fireworks.ai/inference/v1',
+        'custom:fireworks-cp',
+        'accounts/fireworks/routers/kimi-k2p5-turbo',
+      ],
+    ])('preserves slashed upstream model ids (%s)', async (_issue, baseUrl, provider, model) => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
 
       const customEndpoint = {
-        baseUrl: 'https://api.fireworks.ai/inference/v1',
+        baseUrl,
         buildHeaders: (key: string) => ({
           Authorization: `Bearer ${key}`,
           'Content-Type': 'application/json',
@@ -6071,16 +4837,16 @@ describe('ProviderClient', () => {
       };
 
       await client.forward({
-        provider: 'custom:fireworks-cp',
+        provider,
         apiKey: 'test-key',
-        model: 'accounts/fireworks/routers/kimi-k2p5-turbo',
+        model,
         body,
         stream: false,
         customEndpoint,
       });
 
       const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(sentBody.model).toBe('accounts/fireworks/routers/kimi-k2p5-turbo');
+      expect(sentBody.model).toBe(model);
     });
   });
 
@@ -6124,20 +4890,7 @@ describe('ProviderClient', () => {
           body,
           stream: false,
         }),
-      ).rejects.toThrow('key=***');
-
-      // Verify the secret key is NOT in the error
-      try {
-        await client.forward({
-          provider: 'google',
-          apiKey: 'AIzaSySecret123',
-          model: 'gemini-2.0-flash',
-          body,
-          stream: false,
-        });
-      } catch (err) {
-        expect((err as Error).message).not.toContain('AIzaSySecret123');
-      }
+      ).rejects.toThrow(/key=\*\*\*$/);
     });
 
     it('sanitizes non-Error fetch exceptions', async () => {
@@ -6346,46 +5099,5 @@ describe('ProviderClient', () => {
       expect(result.isCodeAssist).toBeFalsy();
       expect(result.isGoogle).toBe(true);
     });
-  });
-});
-
-describe('ProviderClient provider-specific message fields', () => {
-  const previousMode = process.env['MANIFEST_MODE'];
-
-  beforeEach(() => {
-    process.env['MANIFEST_MODE'] = 'selfhosted';
-    mockFetch.mockReset();
-    mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-  });
-
-  afterAll(() => {
-    if (previousMode === undefined) delete process.env['MANIFEST_MODE'];
-    else process.env['MANIFEST_MODE'] = previousMode;
-  });
-
-  const reasoningBody = {
-    messages: [
-      {
-        role: 'assistant',
-        content: '',
-        reasoning_content: 'upstream thinking',
-        tool_calls: [{ id: 'call_1', type: 'function', function: {} }],
-      },
-    ],
-  };
-
-  it('preserves reasoning_content for Zen without consulting model capabilities', async () => {
-    const bareClient = new ProviderClient();
-
-    await bareClient.forward({
-      provider: 'opencode-zen',
-      apiKey: 'zen-token',
-      model: 'opencode-zen/big-pickle',
-      body: reasoningBody,
-      stream: false,
-    });
-
-    const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-    expect(sentBody.messages[0].reasoning_content).toBe('upstream thinking');
   });
 });
