@@ -10,7 +10,12 @@ import {
   type ModelsReplaced,
 } from 'manifest-shared';
 import type { EntityManager } from 'typeorm';
-import { ModelReplaceService, pickReplacement, useText } from './model-replace.service';
+import {
+  ModelReplaceService,
+  pickReplacement,
+  servedModels,
+  useText,
+} from './model-replace.service';
 import { ModelUsesService, type AccountUses } from './model-uses.service';
 
 export interface Settled extends ModelsReplaced {
@@ -29,8 +34,14 @@ export class ModelImpactService {
     private readonly replacing: ModelReplaceService,
   ) {}
 
-  /** The account before the change. */
-  load(tenantId: string): Promise<AccountUses> {
+  /**
+   * The account before the change, read once the caller's transaction holds
+   * the lock of the account. Two changes of models then run one after the
+   * other, and the second sees what the first left: two people who each turn
+   * off one of the two connections serving a model cannot both pass.
+   */
+  async load(manager: EntityManager, tenantId: string): Promise<AccountUses> {
+    await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`model-impact:${tenantId}`]);
     return this.uses.load(tenantId);
   }
 
@@ -47,6 +58,7 @@ export class ModelImpactService {
     fix: ModelFix = {},
   ): Promise<Settled> {
     const next = { ...account, keys: after.keys, choices: after.choices };
+    if (typeof fix.replace_with === 'string') servedModels(next, fix.replace_with);
     const replacements: ModelReplacement[] =
       fix.replace_with === undefined
         ? (fix.replacements ?? [])

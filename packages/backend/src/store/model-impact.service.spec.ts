@@ -57,10 +57,35 @@ describe('ModelImpactService', () => {
   };
   const manager = {} as never;
 
-  it('loads the account before the change', async () => {
+  it('loads the account once the transaction holds its lock', async () => {
     const { service, uses } = setup();
-    expect(await service.load('t1')).toBe(account);
-    expect(uses.load).toHaveBeenCalledWith('t1');
+    const order: string[] = [];
+    const locking = {
+      query: jest.fn(async () => {
+        order.push('lock');
+        return [];
+      }),
+    };
+    uses.load.mockImplementation(async () => {
+      order.push('load');
+      return account;
+    });
+    expect(await service.load(locking as never, 't1')).toBe(account);
+    expect(locking.query).toHaveBeenCalledWith('SELECT pg_advisory_xact_lock(hashtext($1))', [
+      'model-impact:t1',
+    ]);
+    expect(order).toEqual(['lock', 'load']);
+  });
+
+  it('refuses a model no connection serves, even when nothing loses its model', async () => {
+    const { service, replacing } = setup();
+    const nothingLost = service.settle(manager, 't1', account as never, account as never, {
+      replace_with: 'nobody/serves-this',
+    });
+    await expect(nothingLost).rejects.toThrow(
+      'No connection of the account serves "nobody/serves-this".',
+    );
+    expect(replacing.apply).not.toHaveBeenCalled();
   });
 
   it('refuses a change that leaves a use without its model, and lists it', async () => {

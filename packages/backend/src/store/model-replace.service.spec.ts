@@ -138,6 +138,9 @@ describe('ModelReplaceService', () => {
     const { service } = setup();
     const everywhere = { model: 'openai/a', with: 'nope' };
     await expect(service.replace('t', everywhere)).rejects.toThrow('serves "nope"');
+    // Nothing uses the model replaced: a mistyped id is refused all the same.
+    const unused = { model: 'openai/nobody-uses-this', with: 'nope' };
+    await expect(service.replace('t', unused)).rejects.toThrow('serves "nope"');
     await expect(service.replace('t', { model: 'x', agents: ['z'] })).rejects.toThrow('"z"');
     await expect(service.replace(null, everywhere)).rejects.toThrow('no key yet');
   });

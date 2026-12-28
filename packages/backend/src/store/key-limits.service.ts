@@ -89,9 +89,9 @@ export class KeyLimitsService {
     const known = new Set(listed.map(allowedModelKey));
     const narrows =
       change.models !== null && (change.models !== undefined || !!change.remove?.length);
-    const account = narrows ? await this.impact.load(tenantId) : null;
     let settled: Settled = { changes: [], undo: null, agentIds: [] };
     const agents = await this.dataSource.transaction(async (manager) => {
+      const account = narrows ? await this.impact.load(manager, tenantId) : null;
       const rows = await manager
         .getRepository(Agent)
         .createQueryBuilder('a')

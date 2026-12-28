@@ -69,7 +69,6 @@ export class ModelSelectionService {
     const narrows = changes.some(
       ({ models, deactivate }) => (models !== undefined && models !== null) || !!deactivate?.length,
     );
-    const account = narrows ? await this.impact.load(tenantId) : null;
     let settled: Settled = { changes: [], undo: null, agentIds: [] };
     const listed = new Map(
       (await this.discovery.listConnectionModels(tenantId)).map(({ connection, models }) => [
@@ -80,6 +79,7 @@ export class ModelSelectionService {
     // One order for everyone: two saves can wait for each other, never forever.
     const ordered = [...changes].sort((a, b) => (a.connection_id < b.connection_id ? -1 : 1));
     await this.dataSource.transaction(async (manager) => {
+      const account = narrows ? await this.impact.load(manager, tenantId) : null;
       let after: ModelAccess = account ?? { keys: [], choices: [] };
       for (const { connection_id: id, ...change } of ordered) {
         const row = await manager.findOne(TenantProvider, {

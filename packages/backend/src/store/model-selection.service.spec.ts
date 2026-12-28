@@ -101,7 +101,7 @@ describe('ModelSelectionService', () => {
       changes: settled.changes,
       undo: settled.undo,
     });
-    expect(impact.load).toHaveBeenCalledWith('t1');
+    expect(impact.load).toHaveBeenCalledWith(manager, 't1');
     expect(impact.settle).toHaveBeenCalledWith(
       manager,
       't1',

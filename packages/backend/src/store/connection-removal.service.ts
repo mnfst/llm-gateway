@@ -27,8 +27,8 @@ export class ConnectionRemovalService {
     fix: ModelFix = {},
     userId?: string | null,
   ): Promise<ModelsReplaced> {
-    const account = await this.impact.load(tenantId);
     const { connection, settled } = await this.dataSource.transaction(async (manager) => {
+      const account = await this.impact.load(manager, tenantId);
       const row = await manager.findOne(TenantProvider, {
         where: { id, tenant_id: tenantId, removed_at: IsNull() },
         lock: { mode: 'pessimistic_write' },

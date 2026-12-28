@@ -230,6 +230,7 @@ function chooseEverywhere(
   { model, with: wanted, agents, except }: ReplaceEverywhere,
 ): { replacements: ModelReplacement[]; unresolved: ModelUse[] } {
   for (const name of [...(agents ?? []), ...(except ?? [])]) agentOf(account.agentIds, name);
+  if (typeof wanted === 'string') servedModels(account, wanted);
   const uses = account.uses.filter(
     (use) =>
       use.item_id === model &&
@@ -256,12 +257,7 @@ export function pickReplacement(
   use: ModelUse,
   wanted: string,
 ) {
-  const named = account.choices.filter(
-    (choice) => choice.item_id === wanted || choice.model === wanted,
-  );
-  if (named.length === 0) {
-    throw new NotFoundException(`No connection of the account serves "${wanted}".`);
-  }
+  const named = servedModels(account, wanted);
   const key = account.keys.find(({ name }) => name === use.key)!;
   const [best] = rankReplacements(replacedModel(use, account.choices), choicesFor(key, named));
   if (!best) {
@@ -270,6 +266,21 @@ export function pickReplacement(
     );
   }
   return best.choice;
+}
+
+/**
+ * The connections of the account that serve the model asked for. A model no
+ * connection serves is refused even when nothing uses the model replaced, so
+ * a mistyped id never passes in silence.
+ */
+export function servedModels(account: Pick<AccountUses, 'choices'>, wanted: string) {
+  const named = account.choices.filter(
+    (choice) => choice.item_id === wanted || choice.model === wanted,
+  );
+  if (named.length === 0) {
+    throw new NotFoundException(`No connection of the account serves "${wanted}".`);
+  }
+  return named;
 }
 
 function assertUsable(
