@@ -5,6 +5,7 @@ import { Agent } from '../entities/agent.entity';
 import { PlaygroundRun } from '../entities/playground-run.entity';
 import { PlaygroundColumn } from '../entities/playground-column.entity';
 import { CustomProvider } from '../entities/custom-provider.entity';
+import { BillingModule } from '../billing/billing.module';
 import { CommonModule } from '../common/common.module';
 import { ModelPricesModule } from '../model-prices/model-prices.module';
 import { RoutingCoreModule } from '../routing/routing-core/routing-core.module';
@@ -16,6 +17,7 @@ import { PlaygroundController } from './playground.controller';
 import { PlaygroundService } from './playground.service';
 import { PlaygroundHistoryService } from './playground-history.service';
 import { PlaygroundAgentService } from './playground-agent.service';
+import { PlaygroundPlanGate } from './playground-plan-gate';
 
 @Module({
   imports: [
@@ -26,6 +28,7 @@ import { PlaygroundAgentService } from './playground-agent.service';
       PlaygroundColumn,
       CustomProvider,
     ]),
+    BillingModule,
     CommonModule,
     ModelPricesModule,
     RoutingCoreModule,
@@ -35,6 +38,11 @@ import { PlaygroundAgentService } from './playground-agent.service';
     CustomProviderModule,
   ],
   controllers: [PlaygroundController],
-  providers: [PlaygroundService, PlaygroundHistoryService, PlaygroundAgentService],
+  providers: [
+    PlaygroundService,
+    PlaygroundHistoryService,
+    PlaygroundAgentService,
+    PlaygroundPlanGate,
+  ],
 })
 export class PlaygroundModule {}

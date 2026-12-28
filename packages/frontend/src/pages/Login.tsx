@@ -41,7 +41,9 @@ const Login: Component = () => {
   onMount(async () => {
     if (searchParams.error === 'account_not_linked') {
       setNeedsVerification(true);
-      setError('This email already has an account. Enter it below to get a verification link.');
+      setError(
+        'This email already has an account. Enter it below to get a verification link. To sign in with Discord, confirm your email address on Discord first.',
+      );
     } else if (searchParams.error === 'SIGNUPS_DISABLED') {
       setError(
         'Sign-ups are closed on this Manifest instance. Sign in with an existing account or ask its administrator for access.',

@@ -465,6 +465,14 @@ describe('KiroOauthService', () => {
       );
       await service.unwrapToken(raw, 'a', 'u');
       expect(fetchMock.mock.calls[0][0]).toBe('https://oidc.eu-central-1.amazonaws.com/token');
+      expect(fetchMock.mock.calls[0][1]).toMatchObject({ redirect: 'error' });
+    });
+
+    it('never contacts a host named by a forged region', async () => {
+      const service = makeService(createConfig({ KIRO_OIDC_REGION: 'us-west-2' }));
+      const raw = blobString({ e: 1, region: 'attacker.test/x?' });
+      expect(await service.unwrapToken(raw, 'a', 'u')).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('falls back to the configured region when the blob omits one', async () => {

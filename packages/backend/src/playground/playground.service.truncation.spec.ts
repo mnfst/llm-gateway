@@ -8,6 +8,7 @@ import type { PlaygroundAgentService } from './playground-agent.service';
 import type { ModelPricingCacheService } from '../model-prices/model-pricing-cache.service';
 import type { IngestEventBusService } from '../common/services/ingest-event-bus.service';
 import type { PlaygroundHistoryService } from './playground-history.service';
+import type { PlaygroundPlanGate } from './playground-plan-gate';
 import type { OpenaiOauthService } from '../routing/oauth/openai/openai-oauth.service';
 import type { MinimaxOauthService } from '../routing/oauth/minimax/minimax-oauth.service';
 import type { AnthropicOauthService } from '../routing/oauth/anthropic/anthropic-oauth.service';
@@ -89,6 +90,7 @@ const asRes = (r: MockRes): ExpressResponse => r as unknown as ExpressResponse;
 interface Mocks {
   customProviders: { canonicalizeAgentMessageKeys: jest.Mock };
   opencodeGoCatalog: { resolveCostPerRequest: jest.Mock };
+  planGate: { refusal: jest.Mock };
   playgroundAgent: { resolve: jest.Mock };
   providerKeyService: {
     hasActiveProvider: jest.Mock;
@@ -156,6 +158,7 @@ function buildService(mocks: Partial<Mocks> = {}): { service: PlaygroundService;
         ),
     },
     opencodeGoCatalog: { resolveCostPerRequest: jest.fn().mockResolvedValue(null) },
+    planGate: { refusal: jest.fn().mockResolvedValue(null) },
     ...mocks,
   };
   const service = new PlaygroundService(
@@ -175,6 +178,7 @@ function buildService(mocks: Partial<Mocks> = {}): { service: PlaygroundService;
     full.customProviderRepo as unknown as Repository<CustomProvider>,
     full.customProviders as unknown as CustomProviderService,
     full.opencodeGoCatalog as unknown as OpencodeGoCatalogService,
+    full.planGate as unknown as PlaygroundPlanGate,
   );
   return { service, mocks: full };
 }

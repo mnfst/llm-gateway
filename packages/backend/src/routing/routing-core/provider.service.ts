@@ -755,6 +755,29 @@ export class ProviderService {
     );
   }
 
+  /**
+   * Whether an agent key may store the subscription token it reports
+   * (`POST /routing/subscription-providers`). It may when the tenant has no
+   * such connection yet, or to refresh one that is active and enabled for it.
+   * Otherwise the key would replace a credential other keys route through, or
+   * grant itself a connection the user withheld (GHSA-v8hc-7jq9-w323).
+   */
+  async agentMayReportSubscriptionToken(
+    agentId: string,
+    tenantId: string,
+    provider: string,
+  ): Promise<boolean> {
+    const existing = await this.providerRepo.findOne({
+      where: { tenant_id: tenantId, provider, auth_type: 'subscription', label: DEFAULT_LABEL },
+    });
+    if (!existing) return true;
+    if (!existing.is_active || !this.enabledProviderRepo) return false;
+    const grants = await this.enabledProviderRepo.count({
+      where: { agent_id: agentId, tenant_provider_id: existing.id },
+    });
+    return grants > 0;
+  }
+
   async registerSubscriptionProvider(
     agentId: string,
     tenantId: string,
@@ -770,17 +793,11 @@ export class ProviderService {
       where: { tenant_id: tenantId, provider, auth_type: 'subscription' },
     });
 
-    if (existing) {
-      // Deliberately do NOT reactivate an inactive row here. Unlike the
-      // user-driven upsert paths (an explicit reconnect via the providers UI),
-      // this entry point is the agent's automatic capability re-registration.
-      // A subscription the user explicitly removed (is_active = false) must stay
-      // removed until the user re-adds it — otherwise a background agent report
-      // would silently resurrect it. We still re-grant the calling agent access
-      // so an active row stays usable; for an inactive row that grant is inert.
-      await this.afterProviderChange(agentId, tenantId, existing.id);
-      return { isNew: false };
-    }
+    // The report only creates a connection the tenant does not have yet. An
+    // existing one is left exactly as it is: an agent key must not bring back
+    // a subscription the user removed, nor enable for itself one the user kept
+    // away from it. Access to it is granted from the dashboard (GHSA-v8hc-7jq9-w323).
+    if (existing) return { isNew: false };
     const hasApiKey = await this.providerRepo.findOne({
       where: { tenant_id: tenantId, provider, auth_type: 'api_key', is_active: true },
     });

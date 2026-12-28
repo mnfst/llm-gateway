@@ -22,7 +22,14 @@ import { createAuthDatabasePool } from './auth-database-pool';
 import { fetchClientMetadataResource } from './cimd-client-metadata-fetch';
 import { authOriginFromEnv, mcpAvailability } from './mcp-availability';
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE, MCP_SCOPES } from './mcp-scopes';
-import { canCreateUser, signupsEnabled, SIGNUPS_DISABLED_MESSAGE } from './signup-policy';
+import { isSelfHosted } from '../common/utils/detect-self-hosted';
+import {
+  canCreateUser,
+  isUndeliverableEmail,
+  signupsEnabled,
+  SIGNUPS_DISABLED_MESSAGE,
+  UNDELIVERABLE_EMAIL_MESSAGE,
+} from './signup-policy';
 
 const port = process.env['PORT'] ?? '3001';
 const isDev = (process.env['NODE_ENV'] ?? '') !== 'production';
@@ -30,6 +37,8 @@ const hasEmailProvider = !!(
   (process.env['EMAIL_PROVIDER'] && process.env['EMAIL_API_KEY']) ||
   (process.env['MAILGUN_API_KEY'] && process.env['MAILGUN_DOMAIN'])
 );
+// A password account signs in only once its address is confirmed.
+const requireEmailVerification = !isDev && hasEmailProvider;
 
 /**
  * OAuth 2.1 identity for the remote MCP server.
@@ -142,10 +151,24 @@ const database = createAuthDatabasePool();
  * The policy is read per call, not at import: this module loads before Nest's
  * ConfigModule copies `.env` into `process.env`, so a `MANIFEST_MODE` or
  * `SIGNUPS_ENABLED` set only in `.env` would otherwise be missed.
+ *
+ * On Manifest Cloud an address that can never receive the verification email
+ * (`example.com`, `.invalid`, `.test`…) is refused too: the account could
+ * never sign in, and the email sent to it bounces.
  */
-async function guardUserCreation(): Promise<void> {
-  if (await canCreateUser(database, signupsEnabled())) return;
-  throw new APIError('FORBIDDEN', { code: 'SIGNUPS_DISABLED', message: SIGNUPS_DISABLED_MESSAGE });
+async function guardUserCreation(user?: { email?: string | null }): Promise<void> {
+  if (!(await canCreateUser(database, signupsEnabled()))) {
+    throw new APIError('FORBIDDEN', {
+      code: 'SIGNUPS_DISABLED',
+      message: SIGNUPS_DISABLED_MESSAGE,
+    });
+  }
+  if (requireEmailVerification && !isSelfHosted() && isUndeliverableEmail(user?.email)) {
+    throw new APIError('BAD_REQUEST', {
+      code: 'EMAIL_NOT_DELIVERABLE',
+      message: UNDELIVERABLE_EMAIL_MESSAGE,
+    });
+  }
 }
 
 const betterAuthSecret = process.env['BETTER_AUTH_SECRET'] ?? '';
@@ -281,13 +304,18 @@ const pluginAuth = betterAuth({
   account: {
     accountLinking: {
       enabled: true,
-      trustedProviders: ['google', 'github', 'discord'],
+      // A trusted provider links to an existing account with the same address
+      // even when it says the address is not verified. Google and GitHub only
+      // hand out verified addresses. Discord hands out unverified ones, so it
+      // must stay off this list: anyone could put a victim's address on a
+      // Discord account and sign in as them (GHSA-vg49-25xv-c53v).
+      trustedProviders: ['google', 'github'],
     },
   },
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
-    requireEmailVerification: !isDev && hasEmailProvider,
+    requireEmailVerification,
     sendResetPassword: async ({ user, url }) => {
       const element = ResetPasswordEmail({
         userName: user.name,
