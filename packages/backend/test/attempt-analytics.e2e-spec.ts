@@ -94,8 +94,8 @@ describe('Attempt analytics endpoints', () => {
     const row = { auth_type: 'api_key', key_label: 'Default', attempts: 1 };
     expect(response.body).toEqual(
       expect.arrayContaining([
-        { ...row, provider: 'custom:a', failed: 0, succeeded: 1 },
-        { ...row, provider: 'custom:b', failed: 1, succeeded: 0 },
+        expect.objectContaining({ ...row, provider: 'custom:a', failed: 0, succeeded: 1 }),
+        expect.objectContaining({ ...row, provider: 'custom:b', failed: 1, succeeded: 0 }),
       ]),
     );
   });

@@ -12,6 +12,18 @@ async function insertConnection(ds: DataSource, id: string, label: string): Prom
   );
 }
 
+/** Reverts every migration down to the one under test, included: later ones sit on top of it. */
+async function revertToBefore(ds: DataSource): Promise<void> {
+  let last: string;
+  do {
+    const rows: Array<{ name: string }> = await ds.query(
+      `SELECT "name" FROM "migrations" ORDER BY "id" DESC LIMIT 1`,
+    );
+    last = rows[0].name;
+    await ds.undoLastMigration({ transaction: 'each' });
+  } while (last !== MIGRATION);
+}
+
 describe('AddModelAccess on an install that already has data (e2e)', () => {
   let ds: DataSource;
 
@@ -29,14 +41,7 @@ describe('AddModelAccess on an install that already has data (e2e)', () => {
     await ds.initialize();
     await ds.runMigrations({ transaction: 'each' });
     // Go back to the schema an existing install has.
-    let last: string;
-    do {
-      const rows: Array<{ name: string }> = await ds.query(
-        `SELECT "name" FROM "migrations" ORDER BY "id" DESC LIMIT 1`,
-      );
-      last = rows[0].name;
-      await ds.undoLastMigration({ transaction: 'each' });
-    } while (last !== MIGRATION);
+    await revertToBefore(ds);
 
     await ds.query(`INSERT INTO "tenants" ("id", "name", "is_active") VALUES ('t1', 't1', true)`);
     await ds.query(
@@ -82,7 +87,7 @@ describe('AddModelAccess on an install that already has data (e2e)', () => {
   });
 
   it('can be reverted when a removed connection shares its name with a new one', async () => {
-    await ds.undoLastMigration({ transaction: 'each' });
+    await revertToBefore(ds);
     expect(await ds.query(`SELECT "id", "label" FROM "tenant_providers" ORDER BY "id"`)).toEqual([
       { id: 'c1', label: 'Main (c1)' },
       { id: 'c2', label: 'main' },
