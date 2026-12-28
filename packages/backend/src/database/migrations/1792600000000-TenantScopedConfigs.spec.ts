@@ -83,4 +83,39 @@ describe('TenantScopedConfigs1792600000000', () => {
       }
     });
   });
+
+  describe('down', () => {
+    it('restores user-scoped columns and indexes for all three tables', async () => {
+      const { runner, queries } = makeRunner(0);
+      await migration.down(runner);
+
+      expect(
+        queries.some((q) => q.includes('DROP INDEX IF EXISTS "IDX_custom_providers_tenant_name"')),
+      ).toBe(true);
+      expect(
+        queries.some(
+          (q) =>
+            q.includes('ALTER TABLE "custom_providers"') &&
+            q.includes('RENAME COLUMN "created_by_user_id" TO "user_id"'),
+        ),
+      ).toBe(true);
+      expect(queries.some((q) => q.includes('"IDX_custom_providers_user_name"'))).toBe(true);
+      expect(queries.some((q) => q.includes('DROP INDEX IF EXISTS "idx_api_keys_tenant"'))).toBe(
+        true,
+      );
+      expect(
+        queries.some((q) => q.includes('DROP INDEX IF EXISTS "uq_email_provider_configs_tenant"')),
+      ).toBe(true);
+      expect(queries.some((q) => q.includes('"IDX_email_provider_configs_user_id"'))).toBe(true);
+      for (const table of ['custom_providers', 'api_keys', 'email_provider_configs']) {
+        expect(
+          queries.some(
+            (q) =>
+              q.includes(`ALTER TABLE "${table}"`) &&
+              q.includes('DROP COLUMN IF EXISTS "tenant_id"'),
+          ),
+        ).toBe(true);
+      }
+    });
+  });
 });

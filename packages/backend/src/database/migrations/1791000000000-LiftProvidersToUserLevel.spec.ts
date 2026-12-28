@@ -83,6 +83,21 @@ describe('LiftProvidersToUserLevel1791000000000', () => {
     expect(queries.some((q) => /DELETE\s+FROM\s+"user_providers"/i.test(q))).toBe(false);
   });
 
+  it('drops the old index before relabeling, then creates the new unique index', async () => {
+    await migration.up(queryRunner);
+    const dropOldIdx = queries.findIndex((q) =>
+      q.includes('DROP INDEX IF EXISTS "IDX_user_providers_agent_provider_auth_label"'),
+    );
+    const relabelIdx = queries.findIndex((q) => q.includes('WITH colliding_labels AS'));
+    const createIdx = queries.findIndex((q) =>
+      q.includes('"IDX_user_providers_user_provider_auth_label"'),
+    );
+    expect(dropOldIdx).toBeGreaterThan(-1);
+    expect(relabelIdx).toBeGreaterThan(-1);
+    expect(relabelIdx).toBeGreaterThan(dropOldIdx);
+    expect(createIdx).toBeGreaterThan(relabelIdx);
+  });
+
   it('down reconstructs per-agent rows, recreates the agent-scoped index, and drops access', async () => {
     await migration.down(queryRunner);
     expect(

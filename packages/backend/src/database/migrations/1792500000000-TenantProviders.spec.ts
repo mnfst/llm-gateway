@@ -35,6 +35,25 @@ describe('TenantProviders1792500000000', () => {
     else process.env.MANIFEST_MIGRATION_FORCE = originalForce;
   });
 
+  describe('up — no orphans', () => {
+    it('adds tenant_id and backfills it through tenants.owner_user_id', async () => {
+      const { runner, queries } = makeRunner(0);
+      await migration.up(runner);
+
+      expect(
+        queries.some(
+          (q) =>
+            q.includes('ALTER TABLE "user_providers"') &&
+            q.includes('ADD COLUMN IF NOT EXISTS "tenant_id"'),
+        ),
+      ).toBe(true);
+      const backfill = queries.find((q) => q.includes('UPDATE "user_providers" up'));
+      expect(backfill).toBeDefined();
+      expect(backfill).toContain('t."owner_user_id" = up."user_id"');
+      expect(backfill).toContain('up."tenant_id" IS NULL');
+    });
+  });
+
   describe('up — orphan rows', () => {
     it('throws (without force) so the operator can inspect the orphans', async () => {
       const { runner, queries } = makeRunner(3);
@@ -56,6 +75,29 @@ describe('TenantProviders1792500000000', () => {
       ).toBe(true);
       // Having cleared the orphans it proceeds to lock in the NOT NULL constraint.
       expect(queries.some((q) => q.includes('ALTER COLUMN "tenant_id" SET NOT NULL'))).toBe(true);
+    });
+  });
+
+  describe('down', () => {
+    it('reverses the renames and restores the user-scoped index', async () => {
+      const { runner, queries } = makeRunner(0);
+      await migration.down(runner);
+
+      expect(
+        queries.some((q) => q.includes('RENAME COLUMN "tenant_provider_id" TO "user_provider_id"')),
+      ).toBe(true);
+      expect(
+        queries.some((q) =>
+          q.includes('ALTER TABLE "tenant_providers" RENAME TO "user_providers"'),
+        ),
+      ).toBe(true);
+      expect(
+        queries.some((q) => q.includes('RENAME COLUMN "created_by_user_id" TO "user_id"')),
+      ).toBe(true);
+      expect(queries.some((q) => q.includes('"IDX_user_providers_user_provider_auth_label"'))).toBe(
+        true,
+      );
+      expect(queries.some((q) => q.includes('DROP COLUMN IF EXISTS "tenant_id"'))).toBe(true);
     });
   });
 });
