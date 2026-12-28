@@ -1,5 +1,46 @@
 # manifest
 
+## 6.35.8
+
+### Patch Changes
+
+- 8ce7b74: The test email of the alert email settings is now sent like a real alert: from `EMAIL_FROM` when it is set, and from the sending domain you are about to save.
+- d544f26: Daily, weekly and monthly alerts now count the last hour of the period. Before, a threshold crossed after 23:00 on the last day sent no alert. Limits that block requests are not affected.
+- ae2abbc: The Apple Containers script passes Manifest the same settings of `docker/.env` as Docker Compose does. Settings such as `MODEL_DEPRECATIONS_DISABLED`, `TELEMETRY_ENDPOINT`, `SIGNUPS_ENABLED` and `MANIFEST_VERSION` had no effect.
+- a05e3e3: Claude no longer refuses three kinds of requests: an empty system message, tools loaded on demand (`defer_loading`), and a thinking budget above 4096 tokens sent without `max_tokens`.
+- 5473464: `mnfst agent configure --connection` no longer drops the connection from the fallbacks of the named provider when another fallback belongs to a different provider. Run the command again to repair a chain saved by an older version.
+- 5768073: The `mnfst` CLI no longer hands out an agent key that was rotated from the dashboard or another machine. It checks its stored key with the gateway and refreshes it, and warns when it cannot.
+- e8162a1: Pass every documented setting of `.env` to the container with Docker Compose. `AUTOFIX_GLOBAL_ENABLED`, `CREDITS_*`, `MANIFEST_ENCRYPTION_KEY_PREVIOUS`, `MANIFEST_MIGRATION_FORCE`, `TRUST_PROXY` and others had no effect. Existing installs need the new `docker-compose.yml` (`install.sh --upgrade`). MiniMax sign-in and login emails also work again when their optional settings are left empty.
+- 3cc4f31: When Manifest runs on several instances, a custom provider's prices now apply on all of them right away. Before, requests served by the other instances could be recorded without a cost, or at the old price, until the next daily reload.
+- 650df12: Custom providers show how many models they have in the provider list. `mnfst provider list` and `mnfst doctor` no longer report a working custom provider as empty.
+- c13cbd3: The Overview shows the attempts and the success rate of each custom provider on its own. Before, custom providers with the same connection name showed one shared total.
+- 73d0ce5: Setting a custom tier to a model Manifest cannot find now fails with a message that says why. Before, it reported success and left the tier without a model.
+- 6292f8c: Slow dashboard pages no longer freeze agent traffic. Dashboard queries now use at most 80% of the database pool (`DB_POOL_MAX`, unchanged) and wait their turn beyond that. The rest stays free for `/v1` (a pool of 1 has nothing to spare).
+- 675849c: Duplicating a key now copies its custom tiers with their model parameters, and its recording and Autofix choices. Before, requests carrying a custom tier's header went to the default model on the copy, and a key with recording or Autofix turned off gave a copy with the default setting.
+- 42ca110: When a request for data fails, the dashboard page shows an error message instead of going blank.
+- a203f7b: The 24h charts show every hour at its right time when your browser and the server are in different time zones. Before, recent hours could be missing or shifted.
+- c8d347b: Failed, cancelled and fallback requests keep their session, trace, caller and headers in the request details. They were erased when the outcome was saved. A request without a session no longer shows one named "default".
+- d151429: Limits: the menu of a rule opens when the menu of another rule is already open. Before, its button did nothing until you clicked elsewhere on the page.
+- 29d6b0d: Claude Code and other clients that stream from `/v1/messages` or `/v1/responses` now show Manifest's own errors, such as an expired key or a missing subscription. They used to see an empty or malformed reply.
+- 1c7de37: The MCP tool `manifest_agent_configure` now puts every model of the provider you name on the connection you name, not only the first one. When a fallback cannot be used, the call fails before it changes the key.
+- 1cb2709: The MCP tool `manifest_doctor` no longer reports a working custom provider as having no models.
+- b17ce29: A MiniMax subscription token rejected before its expiry is now refreshed and the request is sent again, as for the other subscriptions. Before, requests kept failing until the token expired or you reconnected.
+- 28af8d1: The Model parameters dialog accepts decimals such as 0.7 for every decimal parameter, no longer rewrites a number while you type it, and lets you set text parameters such as `stop`.
+- 6dc611b: Refreshing models no longer signs out a subscription or brings a disconnected provider back when its connection changes during the refresh. When the provider cannot be reached, the connection keeps its model list, fine-tuned models included.
+- 3adf475: A new key no longer gets access to disconnected provider connections. Before, reconnecting one of them for another key also made it usable by the new key.
+- 491cb7e: Disconnecting an OpenAI, Gemini or xAI subscription that a route still uses is refused without signing it out. Before, the tokens were revoked first, so the subscription stayed listed but its requests started to fail.
+- 4341a45: Signing in to MiniMax or Kiro from the dashboard now finishes as soon as you approve it. Before, the dashboard could keep waiting on an old answer for up to 30 seconds.
+- a33bc6d: During the first setup, LM Studio and llama.cpp now open the local server screen instead of an API key form. Connected local servers, Ollama included, show as connected and count as a provider.
+- 5bccaf8: Playground: the request header fields keep the focus while you type. Before, each letter needed a new click in the field.
+- 7862ced: Playground: a finished run stays in the recent runs and stays selected. Before, the list could go back to an older copy without it.
+- e49e192: Playground: an answer that came from a retry can be marked as the best one. Before, the pick failed with an error every time.
+- 608eebe: The memory limit on request bodies in flight now counts the bytes the gateway really holds: what has arrived instead of the declared length, and the uncompressed size of compressed bodies. Compressed bodies can use up to half of the 512 MB.
+- 96f388e: Qwen API key connections now mark prompts for Alibaba's explicit cache. Once the key's region was detected, Manifest had stopped adding the marker, so long conversations only got the cheaper price by chance.
+- db8f0e0: Resetting a custom or task-specific tier works when the tier is in Stream mode. It was refused with an error before.
+- 93a7c02: Resetting a routing tier now removes its fallback models, as the confirmation says. Before, they stayed stored and requests kept going to them while the tier looked empty.
+- 3ad8129: Fixes on the routing page: a fallback added to a task-specific tier runs on the key you picked, "Change" on a fallback that cannot stream replaces that fallback instead of the primary model, and creating a custom tier no longer offers Stream mode, which always failed on a tier without a model.
+- 8736176: Picking the primary model of a task-specific tier asks which provider key to use when the provider has several, as the default tier does.
+
 ## 6.35.7
 
 ### Patch Changes
