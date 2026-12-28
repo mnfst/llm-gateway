@@ -27,6 +27,8 @@ export interface PlaygroundColumn {
    * mark this column the best answer without a history round-trip.
    */
   columnDbId?: string | null;
+  /** The run that holds `columnDbId`. A retry is saved as a run of its own. */
+  runId?: string;
 }
 
 export interface PlaygroundStore {
@@ -129,10 +131,7 @@ export function createPlaygroundStore(agentName: string): PlaygroundStore {
   const [columns, setColumns] = createStore<PlaygroundColumn[]>([]);
   const [prompt, setPrompt] = createSignal('');
   const [history, setHistory] = createSignal<string[]>([]);
-  // The run currently shown (live submit or a loaded history run). The "best
-  // answer" pick is per-run, so marking best PATCHes this run.
   const [bestColumnId, setBestColumnId] = createSignal<string | null>(null);
-  let currentRunId: string | null = null;
   // Per-column AbortController. Set when a column starts loading, cleared
   // when it settles. Lives outside the store so it doesn't trigger reactivity.
   const inflight = new Map<string, AbortController>();
@@ -249,6 +248,7 @@ export function createPlaygroundStore(agentName: string): PlaygroundStore {
           c.metrics = result.metrics;
           c.headers = result.headers;
           c.columnDbId = result.columnId;
+          c.runId = runId;
         }),
       );
     } catch (err) {
@@ -275,7 +275,6 @@ export function createPlaygroundStore(agentName: string): PlaygroundStore {
     setHistory((prev) => (prev[0] === promptText ? prev : [promptText, ...prev].slice(0, 20)));
     const runId = newRunId();
     // New submit = a fresh run with no best pick yet.
-    currentRunId = runId;
     setBestColumnId(null);
     void Promise.allSettled(
       columns.map((c, i) => runSingle(c.id, promptText, runId, i, options?.requestHeaders)),
@@ -320,9 +319,9 @@ export function createPlaygroundStore(agentName: string): PlaygroundStore {
       headers: c.headers ?? undefined,
       error: c.errorMessage ?? undefined,
       columnDbId: c.id,
+      runId: detail.id,
     }));
     setColumns(next);
-    currentRunId = detail.id;
     setBestColumnId(detail.bestColumnId ?? null);
     setPrompt(detail.prompt);
     setHistory((prev) =>
@@ -431,13 +430,13 @@ export function createPlaygroundStore(agentName: string): PlaygroundStore {
   const markBest: PlaygroundStore['markBest'] = async (column) => {
     const target = column.columnDbId;
     // Only persisted columns of a known run can be judged.
-    if (!target || !currentRunId) return;
+    if (!target || !column.runId) return;
     const previous = bestColumnId();
     // Toggle: clicking the current pick clears it.
     const next = previous === target ? null : target;
     setBestColumnId(next); // optimistic
     try {
-      await setPlaygroundRunBest(currentRunId, next);
+      await setPlaygroundRunBest(column.runId, next);
     } catch (err) {
       // Only roll back if no newer pick superseded this optimistic update —
       // otherwise a stale failure would clobber the user's latest choice.
@@ -450,7 +449,6 @@ export function createPlaygroundStore(agentName: string): PlaygroundStore {
     cancelAll();
     setColumns([]);
     setPrompt('');
-    currentRunId = null;
     setBestColumnId(null);
   };
 
