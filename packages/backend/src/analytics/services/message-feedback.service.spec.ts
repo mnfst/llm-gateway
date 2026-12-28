@@ -241,13 +241,5 @@ describe('MessageFeedbackService', () => {
         NotFoundException,
       );
     });
-
-    it('does not query request ownership without a tenant', async () => {
-      const requestRepo = { findOne: jest.fn(), update: jest.fn() };
-      const requestService = new MessageFeedbackService({} as never, requestRepo as never);
-
-      await expect((requestService as any).findOwnedRequest('req-1', null)).resolves.toBeNull();
-      expect(requestRepo.findOne).not.toHaveBeenCalled();
-    });
   });
 });

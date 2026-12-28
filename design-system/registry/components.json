@@ -699,34 +699,6 @@
         "auth.css"
       ]
     },
-    "autofix-card": {
-      "classes": [
-        "autofix-card",
-        "autofix-card--autofix",
-        "autofix-card--fallback",
-        "autofix-card__branding",
-        "autofix-card__header",
-        "autofix-card__ids",
-        "autofix-card__op",
-        "autofix-card__op-desc",
-        "autofix-card__op-type",
-        "autofix-card__ops",
-        "autofix-card__phrase",
-        "autofix-card__sibling-btn",
-        "autofix-card__title"
-      ],
-      "files": [
-        "data.css"
-      ]
-    },
-    "autofix-card-row": {
-      "classes": [
-        "autofix-card-row"
-      ],
-      "files": [
-        "data.css"
-      ]
-    },
     "autofix-consent": {
       "classes": [
         "autofix-consent__agent-icon",
@@ -800,7 +772,6 @@
       "files": [
         "agents.css",
         "controls.css",
-        "data.css",
         "layout.css",
         "limits.css",
         "modals.css",
@@ -1289,27 +1260,8 @@
     },
     "error-autofix-row": {
       "classes": [
-        "error-autofix-row",
-        "error-autofix-row--solo",
-        "error-autofix-row--triple",
-        "error-autofix-row__arrow",
-        "error-autofix-row__arrow-down",
-        "error-autofix-row__arrow-right",
-        "error-autofix-row__autofix",
-        "error-autofix-row__autofix--autofix",
-        "error-autofix-row__autofix--fallback",
-        "error-autofix-row__autofix-btn",
-        "error-autofix-row__autofix-btn--secondary",
-        "error-autofix-row__autofix-text",
-        "error-autofix-row__autofix-title",
-        "error-autofix-row__error",
-        "error-autofix-row__error--full",
-        "error-autofix-row__meta-hint",
         "error-autofix-row__meta-label",
-        "error-autofix-row__meta-table",
-        "error-autofix-row__meta-value",
-        "error-autofix-row__title",
-        "error-autofix-row__upgrade"
+        "error-autofix-row__meta-table"
       ],
       "files": [
         "data.css"
@@ -2319,50 +2271,7 @@
     },
     "msg-detail": {
       "classes": [
-        "msg-detail",
-        "msg-detail__cell",
-        "msg-detail__chevron",
-        "msg-detail__chevron--open",
-        "msg-detail__chevron-btn",
-        "msg-detail__chevron-btn--open",
-        "msg-detail__chevron-cell",
-        "msg-detail__chevron-th",
-        "msg-detail__count",
-        "msg-detail__count-badge",
-        "msg-detail__error",
-        "msg-detail__error-box",
-        "msg-detail__error-code",
-        "msg-detail__error-inline",
-        "msg-detail__eye-btn",
-        "msg-detail__fallback-banner",
-        "msg-detail__loader",
-        "msg-detail__log-body",
-        "msg-detail__meta",
-        "msg-detail__meta-item",
-        "msg-detail__meta-label",
-        "msg-detail__miscat-btn",
-        "msg-detail__mono",
-        "msg-detail__mono-xs",
-        "msg-detail__param-value",
-        "msg-detail__row",
-        "msg-detail__section",
-        "msg-detail__section-row",
-        "msg-detail__section-title",
-        "msg-detail__section-title--inline",
-        "msg-detail__section-title--toggle",
-        "msg-detail__severity-dot",
-        "msg-detail__spinner",
-        "msg-detail__summary",
-        "msg-detail__summary-item",
-        "msg-detail__table"
-      ],
-      "files": [
-        "data.css"
-      ]
-    },
-    "msg-highlight": {
-      "classes": [
-        "msg-highlight"
+        "msg-detail__chevron-th"
       ],
       "files": [
         "data.css"
@@ -2371,7 +2280,6 @@
     "msg-row": {
       "classes": [
         "msg-row--clickable",
-        "msg-row--expanded",
         "msg-row--selected"
       ],
       "files": [
@@ -3970,16 +3878,6 @@
         "toast.css"
       ]
     },
-    "toggle-panel": {
-      "classes": [
-        "toggle-panel",
-        "toggle-panel--open",
-        "toggle-panel__header"
-      ],
-      "files": [
-        "data.css"
-      ]
-    },
     "toolkit-api-toggle": {
       "classes": [
         "toolkit-api-toggle",
@@ -4814,7 +4712,7 @@
       "prop": "align-items",
       "value": "flex-start",
       "file": "data.css",
-      "line": 507,
+      "line": 494,
       "losesTo": "theme.css:587"
     },
     {
@@ -4822,7 +4720,7 @@
       "prop": "gap",
       "value": "12px",
       "file": "data.css",
-      "line": 508,
+      "line": 495,
       "losesTo": "theme.css:588"
     },
     {
@@ -4830,7 +4728,7 @@
       "prop": "padding",
       "value": "12px 0",
       "file": "data.css",
-      "line": 509,
+      "line": 496,
       "losesTo": "theme.css:589"
     },
     {
@@ -5028,8 +4926,8 @@
   "stats": {
     "tokens": 79,
     "darkOverrides": 38,
-    "blocks": 328,
-    "classes": 1643,
+    "blocks": 324,
+    "classes": 1570,
     "canonicalRules": 37,
     "ghostRules": 37
   }

@@ -37,43 +37,21 @@ describe('AddRequestsAndProviderAttempts1801000000000', () => {
     expect(sql).not.toMatch(/ALTER TABLE\s+"agent_messages"\s+RENAME/i);
     expect(sql).not.toMatch(/CREATE\s+VIEW/i);
     expect(sql).not.toMatch(/RENAME\s+COLUMN/i);
+    expect(sql).not.toContain('DROP TABLE "agent_messages"');
+    expect(sql).not.toContain('autofix_phoenix');
+    expect(sql).not.toContain('autofix_decision');
     expect(sql).toContain('ADD COLUMN IF NOT EXISTS "request_id"');
+    expect(sql).toContain('IF NOT EXISTS (');
     expect(sql).toContain('NOT VALID');
     expect(sql).toContain("conrelid = 'agent_messages'::regclass");
     expect(sql).toContain('CREATE INDEX CONCURRENTLY IF NOT EXISTS');
     expect(sql).toContain(
-      '"IDX_agent_messages_request_id" ON "agent_messages" ("request_id", "id")',
+      'IF NOT EXISTS "IDX_agent_messages_request_id" ON "agent_messages" ("request_id", "id")',
     );
     expect(sql).toContain('"IDX_agent_messages_unlinked_fallback"');
     expect(sql).toContain(`"IDX_requests_pending" ON "requests" ("id") WHERE "status" = 'pending'`);
     expect(sql).not.toMatch(/INSERT\s+INTO\s+"requests"/i);
     expect(sql).not.toMatch(/UPDATE\s+"agent_messages"/i);
-  });
-
-  it('is restart-safe after a partially completed non-transactional run', async () => {
-    await migration.up(runner);
-    const sql = queries.join('\n');
-    expect(sql).toContain('ADD COLUMN IF NOT EXISTS "request_id"');
-    expect(sql).toContain('IF NOT EXISTS (');
-    expect(sql).toContain('IF NOT EXISTS "IDX_agent_messages_request_id"');
-  });
-
-  it('keeps agent_messages as the physical relation for rolling-deploy compatibility', async () => {
-    await migration.up(runner);
-
-    const sql = queries.join('\n');
-    expect(sql).toContain('ALTER TABLE "agent_messages" ADD COLUMN IF NOT EXISTS "request_id"');
-    expect(sql).not.toContain('DROP TABLE "agent_messages"');
-    expect(sql).not.toContain('DROP VIEW "agent_messages"');
-    expect(sql).not.toContain('RENAME TO');
-  });
-
-  it('preserves every legacy column name', async () => {
-    await migration.up(runner);
-
-    const sql = queries.join('\n');
-    expect(sql).not.toContain('autofix_phoenix');
-    expect(sql).not.toContain('autofix_decision');
   });
 
   it('drops an invalid concurrent index before rebuilding it', async () => {

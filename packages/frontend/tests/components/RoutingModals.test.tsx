@@ -283,6 +283,14 @@ describe('RoutingModals', () => {
     expect(pickerCalls[0].requiredCapability).toBe('stream');
   });
 
+  it('requires stream-capable models on a buffered tier when streamOnly is set', async () => {
+    render(() => (
+      <RoutingModals {...makeProps({ dropdownTier: () => 'simple', streamOnly: () => true })} />
+    ));
+    await waitForPicker();
+    expect(pickerCalls[0].requiredCapability).toBe('stream');
+  });
+
   it('requires stream-capable models for stream-mode specificity pickers', async () => {
     render(() => (
       <RoutingModals
@@ -605,6 +613,31 @@ describe('RoutingModals', () => {
       fireEvent.click(getByTestId('picker-simple'));
       fireEvent.click(getByTestId('kpm-pick-work'));
       expect(onOverride).toHaveBeenCalledWith('simple', 'gpt-4o', 'openai', 'api_key', 'Work');
+      expect(queryByTestId('key-picker-modal')).toBeNull();
+    });
+
+    it('asks which key to use for the primary model of a task-specific tier', async () => {
+      const onSpecificityOverride = vi.fn();
+      const { getByTestId, queryByTestId } = render(() => (
+        <RoutingModals
+          {...makeProps({
+            specificityDropdown: () => 'coding',
+            connectedProviders: () => multiKeyProviders,
+            onSpecificityOverride,
+          })}
+        />
+      ));
+      await waitForPicker();
+      fireEvent.click(getByTestId('picker-coding'));
+      expect(onSpecificityOverride).not.toHaveBeenCalled();
+      fireEvent.click(getByTestId('kpm-pick-work'));
+      expect(onSpecificityOverride).toHaveBeenCalledWith(
+        'coding',
+        'gpt-4o',
+        'openai',
+        'api_key',
+        'Work',
+      );
       expect(queryByTestId('key-picker-modal')).toBeNull();
     });
 

@@ -126,7 +126,6 @@ function buildMermaid(headSnap, baseSnap, added, modMap, dropped) {
     const isModified = !isAdded && !isDropped;
     const snap = isDropped ? baseSnap : headSnap;
     const table = snap.tables[name];
-    if (!table) continue;
 
     let header;
     if (isAdded) header = `    ${name}["🟢 ${name} (added)"] {`;
@@ -180,7 +179,6 @@ function buildMermaid(headSnap, baseSnap, added, modMap, dropped) {
   for (const name of changedNames) {
     if (droppedSet.has(name)) continue;
     const table = headSnap.tables[name];
-    if (!table) continue;
     for (const fk of table.foreignKeys) {
       if (!rendered.has(fk.toTable)) continue;
       lines.push(`    ${name} }o--|| ${fk.toTable} : "${fk.column}"`);

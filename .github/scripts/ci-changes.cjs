@@ -130,5 +130,3 @@ function main() {
 }
 
 if (require.main === module) main();
-
-module.exports = { decide, replayDependencies, REPLAY_PATTERN, MIGRATION_REPLAY_SPECS };

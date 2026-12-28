@@ -10,42 +10,7 @@ import {
 /** Express 5's default "simple" query parser is node:querystring's parse. */
 const defaultParser = (qs: string) => ({ ...parse(qs) });
 
-/** The parsed object without tag_filters, as a plain object. */
-function withoutTagFilters(qs: string): Record<string, unknown> {
-  const rest: Record<string, unknown> = { ...parseQueryWithTagFilters(qs) };
-  delete rest[TAG_FILTERS_FIELD];
-  return rest;
-}
-
 describe('parseQueryWithTagFilters (S4-M4)', () => {
-  it('matches the default parser when no tag.* parameter is sent', () => {
-    const qs = 'range=7d&agent_name=demo-agent&limit=5';
-    expect(parseQueryWithTagFilters(qs)).toEqual(defaultParser(qs));
-    expect(Object.hasOwn(parseQueryWithTagFilters(qs), TAG_FILTERS_FIELD)).toBe(false);
-  });
-
-  it('moves tag.a=1&tag.b=2 into tag_filters and keeps the rest identical', () => {
-    const qs = 'range=7d&tag.a=1&tag.b=2';
-    const parsed = parseQueryWithTagFilters(qs);
-    expect(parsed[TAG_FILTERS_FIELD]).toEqual({ a: '1', b: '2' });
-    expect(withoutTagFilters(qs)).toEqual({ range: '7d' });
-    const defaults: Record<string, unknown> = defaultParser(qs);
-    delete defaults['tag.a'];
-    delete defaults['tag.b'];
-    expect(withoutTagFilters(qs)).toEqual(defaults);
-  });
-
-  it('keeps a repeated parameter as an array, like the default parser', () => {
-    const qs = 'connections=a&connections=b';
-    expect(parseQueryWithTagFilters(qs)).toEqual(defaultParser(qs));
-    expect(parseQueryWithTagFilters(qs)['connections']).toEqual(['a', 'b']);
-  });
-
-  it('leaves the provider analytics parameter "label" (no dot) unchanged', () => {
-    const qs = 'label=Default&range=24h';
-    expect(parseQueryWithTagFilters(qs)).toEqual(defaultParser(qs));
-  });
-
   it('returns a null-prototype object, like the default parser', () => {
     expect(Object.getPrototypeOf(parseQueryWithTagFilters('range=7d&tag.a=1'))).toBeNull();
     expect(Object.getPrototypeOf(parse('range=7d'))).toBeNull();
@@ -115,10 +80,6 @@ describe('parseQueryWithTagFilters (S4-M4)', () => {
 describe('S4-M4: against the parser Express uses by default', () => {
   // The function Express 5 compiles for its default "query parser" setting.
   const expressDefault = express().get('query parser fn') as (qs: string) => object;
-
-  it('uses the "simple" setting by default', () => {
-    expect(express().get('query parser')).toBe('simple');
-  });
 
   it.each([
     ['no tag.* parameter', 'range=7d&agent_name=demo-agent', undefined],

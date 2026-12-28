@@ -49,18 +49,6 @@ describe('OpenAI model ids', () => {
     );
   });
 
-  it('preserves provider-prefixed provider-native model ids', () => {
-    expect(
-      openAiModelId(
-        model({
-          id: 'opencode-go/glm-5.1',
-          provider: 'opencode-go',
-          authType: 'subscription',
-        }),
-      ),
-    ).toBe('opencode-go/glm-5.1-subscription');
-  });
-
   it('leaves custom model ids unchanged when the provider has no alias', () => {
     expect(
       openAiModelId(

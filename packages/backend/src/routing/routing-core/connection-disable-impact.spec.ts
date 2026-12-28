@@ -131,11 +131,6 @@ describe('findRoutesBrokenByDisabling', () => {
         ),
       ).toEqual([]);
     });
-
-    it('matches any label when the key has none', () => {
-      const unnamed = conn({ id: 'c-x', label: undefined as unknown as string });
-      expect(findRoutesBrokenByDisabling(unnamed, [], primary(labeled))).toHaveLength(1);
-    });
   });
 
   it('matches a provider-less route by the key cached model ids', () => {

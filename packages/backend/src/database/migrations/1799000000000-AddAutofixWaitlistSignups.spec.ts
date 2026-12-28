@@ -32,8 +32,4 @@ describe('AddAutofixWaitlistSignups1799000000000', () => {
       );
     });
   });
-
-  it('exposes a stable migration name', () => {
-    expect(migration.name).toBe('AddAutofixWaitlistSignups1799000000000');
-  });
 });

@@ -34,28 +34,15 @@ describe('classifyCaller', () => {
     expect(result?.sdkVersion).toBe('0.20.0');
   });
 
-  it('classifies curl', () => {
-    const result = classifyCaller({ 'user-agent': 'curl/8.14.1' });
-    expect(result?.sdk).toBe('curl');
-    expect(result?.sdkVersion).toBe('8.14.1');
-  });
-
-  it('classifies python-requests', () => {
-    const result = classifyCaller({ 'user-agent': 'python-requests/2.31.0' });
-    expect(result?.sdk).toBe('python-requests');
-    expect(result?.sdkVersion).toBe('2.31.0');
-  });
-
-  it('classifies node-fetch', () => {
-    const result = classifyCaller({ 'user-agent': 'node-fetch/3.3.0' });
-    expect(result?.sdk).toBe('node-fetch');
-    expect(result?.sdkVersion).toBe('3.3.0');
-  });
-
-  it('classifies axios', () => {
-    const result = classifyCaller({ 'user-agent': 'axios/1.6.0' });
-    expect(result?.sdk).toBe('axios');
-    expect(result?.sdkVersion).toBe('1.6.0');
+  it.each([
+    ['curl', '8.14.1'],
+    ['python-requests', '2.31.0'],
+    ['node-fetch', '3.3.0'],
+    ['axios', '1.6.0'],
+  ])('classifies %s', (sdk, version) => {
+    const result = classifyCaller({ 'user-agent': `${sdk}/${version}` });
+    expect(result?.sdk).toBe(sdk);
+    expect(result?.sdkVersion).toBe(version);
   });
 
   it('classifies the n8n community node', () => {

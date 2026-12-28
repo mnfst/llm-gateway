@@ -53,8 +53,4 @@ describe('AddAutofixMessageFields1799000100000', () => {
       }
     });
   });
-
-  it('exposes a stable migration name', () => {
-    expect(migration.name).toBe('AddAutofixMessageFields1799000100000');
-  });
 });

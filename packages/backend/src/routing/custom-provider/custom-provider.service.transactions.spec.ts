@@ -3,7 +3,7 @@
 // repo.manager.transaction so a failure on either side rolls back the other —
 // the DB-level FK (tenant_providers.custom_provider_id → custom_providers.id)
 // covers the reverse direction. The real rollback/cascade semantics are
-// asserted against Postgres in test/custom-provider-fk-migrations.e2e-spec.ts;
+// asserted against Postgres in test/custom-provider-fk-data-loss.e2e-spec.ts;
 // these tests pin the service-level contract.
 jest.mock('../../common/utils/url-validation', () => ({
   validatePublicUrl: jest.fn().mockResolvedValue(undefined),

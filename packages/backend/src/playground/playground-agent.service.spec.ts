@@ -39,8 +39,6 @@ interface Mocks {
   };
   tenantCache: {
     ensureForUser: jest.Mock;
-    resolve: jest.Mock;
-    invalidate: jest.Mock;
   };
   dataSource: {
     transaction: jest.Mock;
@@ -71,8 +69,6 @@ function buildService(mocks: Partial<Mocks> = {}): {
     },
     tenantCache: {
       ensureForUser: jest.fn().mockResolvedValue(TENANT_ID),
-      resolve: jest.fn().mockResolvedValue(TENANT_ID),
-      invalidate: jest.fn(),
     },
     dataSource: {
       // Default: runs the transaction callback with a stock manager (insert + query succeed).
@@ -104,23 +100,13 @@ describe('PlaygroundAgentService.resolve', () => {
 
       expect(mocks.tenantCache.ensureForUser).not.toHaveBeenCalled();
     });
-
-    it('returns the existing agent when ctx carries a tenant and the agent exists', async () => {
-      const existing = makeAgent();
-      const { service } = buildService({
-        agentRepo: { findOne: jest.fn().mockResolvedValue(existing) },
-      });
-
-      const result = await service.resolve(ctxWithTenant());
-      expect(result).toBe(existing);
-    });
   });
 
   describe('(a1) no tenant on context → bootstrap via tenantCache.ensureForUser', () => {
     it('calls tenantCache.ensureForUser(userId) and scopes the agent under the returned tenant', async () => {
       const ensureForUser = jest.fn().mockResolvedValue('bootstrapped-tenant');
       const { service } = buildService({
-        tenantCache: { ensureForUser, resolve: jest.fn(), invalidate: jest.fn() },
+        tenantCache: { ensureForUser },
       });
 
       const result = await service.resolve(ctxNoTenant());
@@ -134,7 +120,7 @@ describe('PlaygroundAgentService.resolve', () => {
     it('looks up the system agent under the bootstrapped tenant id', async () => {
       const ensureForUser = jest.fn().mockResolvedValue('bootstrapped-tenant');
       const { service, mocks } = buildService({
-        tenantCache: { ensureForUser, resolve: jest.fn(), invalidate: jest.fn() },
+        tenantCache: { ensureForUser },
       });
 
       await service.resolve(ctxNoTenant());
@@ -151,7 +137,7 @@ describe('PlaygroundAgentService.resolve', () => {
     it('throws NotFoundException without touching tenantCache', async () => {
       const ensureForUser = jest.fn();
       const { service } = buildService({
-        tenantCache: { ensureForUser, resolve: jest.fn(), invalidate: jest.fn() },
+        tenantCache: { ensureForUser },
       });
 
       await expect(service.resolve({ tenantId: null, userId: null })).rejects.toBeInstanceOf(
@@ -261,26 +247,12 @@ describe('PlaygroundAgentService.resolve', () => {
       // Transaction was attempted once (and threw); no retry.
       expect(mocks.dataSource.transaction).toHaveBeenCalledTimes(1);
     });
-
-    it('does not re-throw the transaction error when the race winner row is found', async () => {
-      const raceWinner = makeAgent({ id: 'agent-winner' });
-      const { service } = buildService({
-        agentRepo: {
-          findOne: jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(raceWinner),
-        },
-        dataSource: {
-          transaction: jest.fn().mockRejectedValue(new Error('unique constraint')),
-        },
-      });
-
-      await expect(service.resolve(ctxWithTenant())).resolves.toBe(raceWinner);
-    });
   });
 
   describe('(e) transaction throws → re-find returns null', () => {
     it('re-throws the original DB error (not a race → surface the real failure)', async () => {
       const dbError = new Error('deadlock detected');
-      const { service } = buildService({
+      const { service, mocks } = buildService({
         agentRepo: {
           findOne: jest.fn().mockResolvedValue(null),
         },
@@ -290,21 +262,7 @@ describe('PlaygroundAgentService.resolve', () => {
       });
 
       await expect(service.resolve(ctxWithTenant())).rejects.toThrow('deadlock detected');
-    });
-
-    it('does not attempt a second transaction when the race re-find also returns null', async () => {
-      const transactionFn = jest.fn().mockRejectedValue(new Error('duplicate key'));
-      const { service } = buildService({
-        agentRepo: {
-          findOne: jest.fn().mockResolvedValue(null),
-        },
-        dataSource: {
-          transaction: transactionFn,
-        },
-      });
-
-      await expect(service.resolve(ctxWithTenant())).rejects.toThrow('duplicate key');
-      expect(transactionFn).toHaveBeenCalledTimes(1);
+      expect(mocks.dataSource.transaction).toHaveBeenCalledTimes(1);
     });
   });
 });

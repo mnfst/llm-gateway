@@ -13,8 +13,6 @@ import { createTestApp, TEST_API_KEY, TEST_TENANT_ID } from './helpers';
 import { toLocalSqlTimestamp } from '../src/common/utils/postgres-sql';
 import { NotificationLogService } from '../src/notifications/services/notification-log.service';
 
-jest.setTimeout(30_000);
-
 let app: INestApplication;
 let ds: DataSource;
 

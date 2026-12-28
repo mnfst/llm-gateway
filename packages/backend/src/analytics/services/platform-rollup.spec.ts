@@ -64,7 +64,6 @@ describe('a platform filter reads the daily rollup (WP4.1)', () => {
       true,
       undefined,
       undefined,
-      false,
       { '@platform': ['openclaw', 'hermes'] },
     );
 
@@ -81,14 +80,13 @@ describe('a platform filter reads the daily rollup (WP4.1)', () => {
     const service = new AggregationService({} as never, undefined, daily as never);
 
     await expect(
-      service.getPreviousWindowMetrics('30d', 'tenant-1', undefined, true, false, {
+      service.getPreviousWindowMetrics('30d', 'tenant-1', undefined, true, {
         '@platform': 'openclaw',
       }),
     ).resolves.toEqual({ tokens: 15, cost: 1, messages: 2 });
     expect(daily.getRangeRows).toHaveBeenCalledWith('tenant-1', '30d', {
       agentScope: undefined,
       previous: true,
-      excludeDirect: false,
     });
   });
 });
@@ -151,7 +149,9 @@ describe('a tag group-by is capped at 20 series (WP4.3)', () => {
       agent_name: row.series_key,
       messages: row.messages,
     }));
-    const usage = await serviceWith(volumeRows).getAgentUsageTimeseries(...args('user'));
+    const usage = await serviceWith(volumeRows).getAgentUsageTimeseries('30d', 'tenant-1', false, {
+      groupTag: 'user',
+    });
     for (const metric of [usage.tokenUsage, usage.messageUsage, usage.costUsage]) {
       expect(metric.agents).toHaveLength(21);
       expect(metric.agents.at(-1)).toBe('__other__');

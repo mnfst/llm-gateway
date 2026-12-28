@@ -20,8 +20,6 @@ import {
   type RequestParamDefaults,
 } from 'manifest-shared';
 
-export type ModelParamsBodyDto = RequestParamDefaults;
-
 const MAX_REQUEST_PARAM_DEPTH = 100;
 
 @ValidatorConstraint({ name: 'requestParamDefaults', async: false })

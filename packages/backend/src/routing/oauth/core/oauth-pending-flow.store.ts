@@ -65,7 +65,7 @@ export class OAuthPendingFlowStore {
     agentId: string,
     tenantId: string,
   ): Promise<OAuthPendingFlowRecord | null> {
-    const result = await this.dataSource.query(
+    const [rows] = (await this.dataSource.query(
       `
         DELETE FROM "oauth_pending_flows"
         WHERE "provider" = $1
@@ -76,8 +76,7 @@ export class OAuthPendingFlowStore {
         RETURNING "provider", "state", "code_verifier", "agent_id", "tenant_id", "expires_at"
       `,
       [provider, state, agentId, tenantId],
-    );
-    const rows = queryRows<RawOAuthPendingFlow>(result);
+    )) as [RawOAuthPendingFlow[], number];
 
     return rows[0] ? mapRow(rows[0]) : null;
   }
@@ -103,30 +102,6 @@ export class OAuthPendingFlowStore {
     )) as RawOAuthPendingFlow[];
 
     return rows[0] ? mapRow(rows[0]) : null;
-  }
-
-  async clear(provider: string, state: string): Promise<void> {
-    await this.dataSource.query(
-      `
-        DELETE FROM "oauth_pending_flows"
-        WHERE "provider" = $1
-          AND "state" = $2
-      `,
-      [provider, state],
-    );
-  }
-
-  async count(provider: string): Promise<number> {
-    await this.cleanupExpired(provider);
-    const rows = (await this.dataSource.query(
-      `
-        SELECT COUNT(*)::int AS "count"
-        FROM "oauth_pending_flows"
-        WHERE "provider" = $1
-      `,
-      [provider],
-    )) as Array<{ count: number | string }>;
-    return Number(rows[0]?.count ?? 0);
   }
 
   async cleanupExpired(provider?: string): Promise<void> {
@@ -171,16 +146,4 @@ function mapRow(row: RawOAuthPendingFlow): OAuthPendingFlowRecord {
     tenantId: row.tenant_id,
     expiresAt,
   };
-}
-
-function queryRows<T>(result: unknown): T[] {
-  if (
-    Array.isArray(result) &&
-    result.length === 2 &&
-    Array.isArray(result[0]) &&
-    typeof result[1] === 'number'
-  ) {
-    return result[0] as T[];
-  }
-  return result as T[];
 }

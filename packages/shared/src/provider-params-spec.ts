@@ -375,11 +375,7 @@ function matchesAll(match: ParamApplicabilityMatch, values: Record<string, unkno
   return true;
 }
 
-function matchesValue(
-  expected: JsonPrimitive | readonly JsonPrimitive[] | undefined,
-  actual: unknown,
-) {
-  if (expected === undefined) return actual === undefined;
+function matchesValue(expected: JsonPrimitive | readonly JsonPrimitive[], actual: unknown) {
   if (Array.isArray(expected)) {
     return expected.some((item) => jsonValuesEqual(actual, item));
   }

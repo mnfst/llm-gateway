@@ -74,12 +74,6 @@ describe('ModelsDevReasoningCatalog', () => {
     expect(sync.providerLookups[0]).toEqual(['openrouter', 'deepseek/deepseek-r1']);
   });
 
-  it('falls back to the bare id when the vendor-prefixed id is not catalogued', () => {
-    const sync = new FakeSync({ 'opencode-go:glm-5': entry(true) });
-
-    expect(catalogWith(sync).isReasoningModel('opencode-go', 'opencode-go/glm-5')).toBe(true);
-  });
-
   it('looks a custom provider model up across providers', () => {
     const sync = new FakeSync({}, { 'kimi-k3': entry(true) });
 
@@ -112,11 +106,5 @@ describe('ModelsDevReasoningCatalog', () => {
       undefined,
     );
     expect(sync.crossProviderLookups).toEqual([]);
-  });
-
-  it('returns undefined when no sync service is wired', () => {
-    expect(new ModelsDevReasoningCatalog().isReasoningModel('opencode-zen', 'anything')).toBe(
-      undefined,
-    );
   });
 });

@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createSignal, onCleanup, type Component } from 'solid-js';
+import { Index, Show, createEffect, createSignal, onCleanup, type Component } from 'solid-js';
 import { useFocusTrap } from '../../services/use-focus-trap.js';
 import { PlusIcon, TrashIcon, XIcon } from './icons.jsx';
 
@@ -116,9 +116,9 @@ const RequestHeadersPopover: Component<Props> = (props) => {
         </Show>
 
         <div class="playground-headers__rows">
-          <For each={props.entries}>
+          <Index each={props.entries}>
             {(entry) => {
-              const blocked = () => isBlockedHeaderKey(entry.key);
+              const blocked = () => isBlockedHeaderKey(entry().key);
               return (
                 <div
                   class="playground-headers__row"
@@ -128,39 +128,39 @@ const RequestHeadersPopover: Component<Props> = (props) => {
                     type="text"
                     class="playground-headers__input playground-headers__input--key"
                     placeholder="Header"
-                    value={entry.key}
+                    value={entry().key}
                     aria-label="Header name"
                     spellcheck={false}
                     autocomplete="off"
-                    onInput={(e) => update(entry.id, { key: e.currentTarget.value })}
+                    onInput={(e) => update(entry().id, { key: e.currentTarget.value })}
                   />
                   <input
                     type="text"
                     class="playground-headers__input playground-headers__input--value"
                     placeholder="Value"
-                    value={entry.value}
+                    value={entry().value}
                     aria-label="Header value"
                     spellcheck={false}
                     autocomplete="off"
-                    onInput={(e) => update(entry.id, { value: e.currentTarget.value })}
+                    onInput={(e) => update(entry().id, { value: e.currentTarget.value })}
                   />
                   <button
                     type="button"
                     class="playground-headers__remove"
-                    aria-label={`Remove ${entry.key || 'header'}`}
-                    onClick={() => remove(entry.id)}
+                    aria-label={`Remove ${entry().key || 'header'}`}
+                    onClick={() => remove(entry().id)}
                   >
                     <TrashIcon size={14} />
                   </button>
                   <Show when={blocked()}>
                     <p class="playground-headers__warning">
-                      {entry.key.trim()} is managed by Manifest and will be dropped.
+                      {entry().key.trim()} is managed by Manifest and will be dropped.
                     </p>
                   </Show>
                 </div>
               );
             }}
-          </For>
+          </Index>
         </div>
 
         <footer class="playground-headers__footer">

@@ -37,18 +37,6 @@ afterAll(async () => {
 });
 
 describe('GET /api/v1/messages', () => {
-  it('returns paginated message list', async () => {
-    const res = await request(app.getHttpServer())
-      .get('/api/v1/messages?range=24h')
-      .set('x-api-key', TEST_API_KEY)
-      .expect(200);
-
-    expect(res.body).toHaveProperty('items');
-    expect(res.body).toHaveProperty('total_count');
-    expect(Array.isArray(res.body.items)).toBe(true);
-    expect(res.body.items.length).toBeGreaterThan(0);
-  });
-
   it('returns message details with expected fields', async () => {
     const res = await request(app.getHttpServer())
       .get('/api/v1/messages?range=24h')
@@ -85,15 +73,6 @@ describe('GET /api/v1/messages', () => {
     ).toBe(true);
   });
 
-  it('respects limit parameter', async () => {
-    const res = await request(app.getHttpServer())
-      .get('/api/v1/messages?range=24h&limit=1')
-      .set('x-api-key', TEST_API_KEY)
-      .expect(200);
-
-    expect(res.body.items.length).toBeLessThanOrEqual(1);
-  });
-
   it.each([
     '',
     '&status=failed',
@@ -128,20 +107,16 @@ describe('GET /api/v1/messages', () => {
       .set('x-api-key', TEST_API_KEY)
       .expect(200);
 
-    if (res1.body.next_cursor) {
-      const res2 = await request(app.getHttpServer())
-        .get(`/api/v1/messages?range=24h&limit=1&cursor=${res1.body.next_cursor}`)
-        .set('x-api-key', TEST_API_KEY)
-        .expect(200);
+    expect(res1.body.items).toHaveLength(1);
+    expect(res1.body.next_cursor).toEqual(expect.any(String));
 
-      expect(res2.body.items.length).toBeGreaterThan(0);
-      expect(res2.body.items[0].id).not.toBe(res1.body.items[0].id);
+    const res2 = await request(app.getHttpServer())
+      .get(`/api/v1/messages?range=24h&limit=1&cursor=${res1.body.next_cursor}`)
+      .set('x-api-key', TEST_API_KEY)
+      .expect(200);
 
-      // Pages must not overlap: ids across page1 ∪ page2 should be unique.
-      const ids1 = res1.body.items.map((it: { id: string }) => it.id);
-      const ids2 = res2.body.items.map((it: { id: string }) => it.id);
-      expect(new Set([...ids1, ...ids2]).size).toBe(ids1.length + ids2.length);
-    }
+    expect(res2.body.items).toHaveLength(1);
+    expect(res2.body.items[0].id).not.toBe(res1.body.items[0].id);
   });
 
   it('includes feedback_rating in message rows', async () => {

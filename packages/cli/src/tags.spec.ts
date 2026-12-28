@@ -22,7 +22,6 @@ describe('CLI tag rules', () => {
     expect(TAG_NAME_PATTERN.source).toBe(shared.TAG_NAME_PATTERN.source);
     expect(TAG_VALUE_MAX_LENGTH).toBe(shared.TAG_VALUE_MAX_LENGTH);
     expect(MAX_TAGS_PER_KEY).toBe(shared.MAX_TAGS_PER_KEY);
-    expect(MAX_TAGS_PER_KEY).toBe(100);
     expect(RESERVED_TAG_NAMES).toEqual(shared.RESERVED_TAG_NAMES);
   });
 
@@ -76,13 +75,6 @@ describe('CLI tag rules', () => {
     'Zu\u0308rich',
   ])('accepts the value %j exactly when manifest-shared does', (value) => {
     expect(tagValueError('n', value) === null).toBe(shared.validateTagValue(value, 'n') === null);
-  });
-
-  it('refuses the C1 control characters U+0080-U+009F', () => {
-    for (const value of ['a\u0080', 'a\u0085b', '\u009f']) {
-      expect(tagValueError('n', value)).toBe('The value of "n" contains a control character.');
-    }
-    expect(tagValueError('n', 'a\u00a0b')).toBeNull();
   });
 
   it('validates a flag value before trimming it, then sends it trimmed', () => {

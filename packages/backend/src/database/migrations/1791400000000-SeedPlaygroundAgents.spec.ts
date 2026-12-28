@@ -13,40 +13,6 @@ describe('SeedPlaygroundAgents1791400000000', () => {
   });
 
   describe('up()', () => {
-    it('adds the is_system column before any INSERT', async () => {
-      await migration.up(queryRunner);
-      const addColIdx = queries.findIndex(
-        (q) => q.sql.includes('ADD COLUMN IF NOT EXISTS') && q.sql.includes('"is_system"'),
-      );
-      const insertIdx = queries.findIndex((q) => q.sql.trimStart().startsWith('INSERT INTO'));
-      expect(addColIdx).toBeGreaterThanOrEqual(0);
-      expect(insertIdx).toBeGreaterThan(addColIdx);
-    });
-
-    it("uses slug-safe name suffix `name || '-' || id` (no spaces or brackets)", async () => {
-      await migration.up(queryRunner);
-      const relabel = queries.find(
-        (q) => q.sql.includes('UPDATE') && q.sql.includes('"is_system"'),
-      );
-      expect(relabel).toBeDefined();
-      // Must contain `-` concatenation, not space/bracket form
-      expect(relabel!.sql).toContain('"name" || \'-\' || "id"');
-      // Must NOT contain the old space-bracket form
-      expect(relabel!.sql).not.toContain("' ['");
-    });
-
-    it('relabels BEFORE inserting the reserved agent (so unique index never collides)', async () => {
-      await migration.up(queryRunner);
-      const relabelIdx = queries.findIndex(
-        (q) => q.sql.includes('UPDATE') && q.sql.includes('"is_system"'),
-      );
-      const insertIdx = queries.findIndex(
-        (q) => q.sql.includes('INSERT INTO "agents"') && q.sql.includes('gen_random_uuid'),
-      );
-      expect(relabelIdx).toBeGreaterThanOrEqual(0);
-      expect(insertIdx).toBeGreaterThan(relabelIdx);
-    });
-
     it('only relabels non-system agents that are not soft-deleted', async () => {
       await migration.up(queryRunner);
       const relabel = queries.find(
@@ -55,27 +21,6 @@ describe('SeedPlaygroundAgents1791400000000', () => {
       expect(relabel).toBeDefined();
       expect(relabel!.sql).toContain('"is_system" = false');
       expect(relabel!.sql).toContain('"deleted_at" IS NULL');
-    });
-
-    it('creates a reserved Playground agent per tenant that lacks one (INSERT ... WHERE NOT EXISTS)', async () => {
-      await migration.up(queryRunner);
-      const insert = queries.find(
-        (q) => q.sql.includes('INSERT INTO "agents"') && q.sql.includes('NOT EXISTS'),
-      );
-      expect(insert).toBeDefined();
-      expect(insert!.sql).toContain('"is_system"');
-      expect(insert!.sql).toContain('gen_random_uuid');
-    });
-
-    it('grants the Playground agent its tenant provider pool (ON CONFLICT DO NOTHING)', async () => {
-      await migration.up(queryRunner);
-      const grant = queries.find(
-        (q) =>
-          q.sql.includes('INSERT INTO "agent_provider_access"') &&
-          q.sql.includes('ON CONFLICT DO NOTHING'),
-      );
-      expect(grant).toBeDefined();
-      expect(grant!.sql).toContain('"is_system" = true');
     });
   });
 

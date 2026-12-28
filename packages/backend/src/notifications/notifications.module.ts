@@ -13,12 +13,11 @@ import { NotificationRule } from '../entities/notification-rule.entity';
 import { NotificationLog } from '../entities/notification-log.entity';
 import { AgentMessage } from '../entities/agent-message.entity';
 import { Agent } from '../entities/agent.entity';
-import { Tenant } from '../entities/tenant.entity';
 import { TagsModule } from '../tags/tags.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([NotificationRule, NotificationLog, AgentMessage, Agent, Tenant]),
+    TypeOrmModule.forFeature([NotificationRule, NotificationLog, AgentMessage, Agent]),
     TagsModule,
   ],
   controllers: [NotificationsController],

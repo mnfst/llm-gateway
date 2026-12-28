@@ -370,8 +370,10 @@ export async function agentRotateKey(io: CliIo, argv: string[]): Promise<void> {
 }
 
 /**
- * Resolve an agent's key: keystore first, else recover the server's copy and
- * re-cache it. Returns the raw key and where it came from.
+ * Resolve an agent's key. The key may have been rotated from the dashboard or
+ * another machine, so the server is asked first and the keystore refreshed when
+ * its copy is out of date. The stored copy is used when the server cannot
+ * answer. Returns the raw key and where it came from.
  */
 export async function resolveAgentKey(
   io: CliIo,
@@ -379,19 +381,29 @@ export async function resolveAgentKey(
   name: string,
 ): Promise<{ key: string; path: string; origin: string; source: 'keystore' | 'server' }> {
   const { client, target } = clientFromFlags(io, args);
-  const cached = readAgentKey(io.env, target.origin, name);
-  if (cached) {
-    return {
-      key: cached,
-      path: agentKeyPath(io.env, target.origin, name),
-      origin: target.origin,
-      source: 'keystore',
+  const { origin } = target;
+  const cached = readAgentKey(io.env, origin, name);
+  const stored = cached
+    ? { key: cached, path: agentKeyPath(io.env, origin, name), origin, source: 'keystore' as const }
+    : null;
+  let result: { keyPrefix: string; apiKey?: string };
+  try {
+    result = (await client.request('GET', `/agents/${encodeURIComponent(name)}/key`)) as {
+      keyPrefix: string;
+      apiKey?: string;
     };
+  } catch (error) {
+    // A 404 is an answer: the agent is gone, and its key with it.
+    if (!stored || !(error instanceof CliError) || error.status === 404) throw error;
+    io.stderr(`Using the stored key of "${name}", which could not be checked: ${error.message}`);
+    return stored;
   }
-  const result = (await client.request('GET', `/agents/${encodeURIComponent(name)}/key`)) as {
-    keyPrefix: string;
-    apiKey?: string;
-  };
+  if (stored) {
+    const current = result.apiKey
+      ? result.apiKey === stored.key
+      : stored.key.startsWith(result.keyPrefix);
+    if (current) return stored;
+  }
   if (!result.apiKey) {
     throw new CliError(
       'key_unrecoverable',
@@ -399,8 +411,8 @@ export async function resolveAgentKey(
       `Run mnfst agent rotate-key ${name} --yes to mint a fresh one`,
     );
   }
-  const path = saveAgentKey(io.env, target.origin, name, result.apiKey);
-  return { key: result.apiKey, path, origin: target.origin, source: 'server' };
+  const path = saveAgentKey(io.env, origin, name, result.apiKey);
+  return { key: result.apiKey, path, origin, source: 'server' };
 }
 
 export async function agentKeyPathCmd(io: CliIo, argv: string[]): Promise<void> {

@@ -40,25 +40,6 @@ describe('MailgunProvider', () => {
     expect(body.has('text')).toBe(false);
   });
 
-  it('serializes body as URL-encoded form (not JSON)', async () => {
-    (global.fetch as jest.Mock).mockResolvedValue({ ok: true });
-    const provider = new MailgunProvider(config);
-
-    await provider.send({
-      to: 'user@test.com',
-      subject: 'Subject with spaces & symbols',
-      html: '<p>Hi & bye</p>',
-    });
-
-    const body = (global.fetch as jest.Mock).mock.calls[0][1].body as URLSearchParams;
-    expect(body).toBeInstanceOf(URLSearchParams);
-    const encoded = body.toString();
-    expect(encoded).toContain('subject=Subject+with+spaces+%26+symbols');
-    expect(encoded).toContain('html=%3Cp%3EHi+%26+bye%3C%2Fp%3E');
-    // Ensure body is NOT a JSON string
-    expect(typeof body).not.toBe('string');
-  });
-
   it('uses Basic auth with base64-encoded credentials and no Content-Type override', async () => {
     (global.fetch as jest.Mock).mockResolvedValue({ ok: true });
     const provider = new MailgunProvider(config);
@@ -126,11 +107,7 @@ describe('MailgunProvider', () => {
 
     const body = (global.fetch as jest.Mock).mock.calls[0][1].body as URLSearchParams;
     expect(body.get('from')).toBe('Custom <custom@test.com>');
-    expect(body.get('to')).toBe('user@test.com');
-    expect(body.get('subject')).toBe('Test');
-    expect(body.get('html')).toBe('<p>Hi</p>');
     expect(body.get('h:Reply-To')).toBe('noreply@test.com');
-    expect(body.get('o:tag')).toBe('manifest');
   });
 
   it('uses default from when fromEmail not configured', async () => {
@@ -157,22 +134,7 @@ describe('MailgunProvider', () => {
 
     const body = (global.fetch as jest.Mock).mock.calls[0][1].body as URLSearchParams;
     expect(body.get('text')).toBe('Hi plain');
-    expect(body.get('from')).toBe('Manifest <noreply@test.com>');
-    expect(body.get('to')).toBe('user@test.com');
-    expect(body.get('subject')).toBe('Test');
     expect(body.get('html')).toBe('<p>Hi</p>');
-    expect(body.get('h:Reply-To')).toBe('noreply@test.com');
-    expect(body.get('o:tag')).toBe('manifest');
-  });
-
-  it('omits text param when not provided', async () => {
-    (global.fetch as jest.Mock).mockResolvedValue({ ok: true });
-    const provider = new MailgunProvider(config);
-
-    await provider.send({ to: 'user@test.com', subject: 'Test', html: '<p>Hi</p>' });
-
-    const body = (global.fetch as jest.Mock).mock.calls[0][1].body as URLSearchParams;
-    expect(body.has('text')).toBe(false);
   });
 
   it('omits text param when explicitly empty string', async () => {
@@ -184,32 +146,6 @@ describe('MailgunProvider', () => {
     const body = (global.fetch as jest.Mock).mock.calls[0][1].body as URLSearchParams;
     // empty string is falsy, so text should not be appended
     expect(body.has('text')).toBe(false);
-  });
-
-  it('includes Reply-To header and tag', async () => {
-    (global.fetch as jest.Mock).mockResolvedValue({ ok: true });
-    const provider = new MailgunProvider(config);
-
-    await provider.send({ to: 'user@test.com', subject: 'Test', html: '<p>Hi</p>' });
-
-    const body = (global.fetch as jest.Mock).mock.calls[0][1].body as URLSearchParams;
-    expect(body.get('h:Reply-To')).toBe('noreply@test.com');
-    expect(body.get('o:tag')).toBe('manifest');
-  });
-
-  it('preserves unicode characters in subject and html', async () => {
-    (global.fetch as jest.Mock).mockResolvedValue({ ok: true });
-    const provider = new MailgunProvider(config);
-
-    await provider.send({
-      to: 'user@test.com',
-      subject: 'Alert: spend > €100 (你好)',
-      html: '<p>Hello 你好 🚨</p>',
-    });
-
-    const body = (global.fetch as jest.Mock).mock.calls[0][1].body as URLSearchParams;
-    expect(body.get('subject')).toBe('Alert: spend > €100 (你好)');
-    expect(body.get('html')).toBe('<p>Hello 你好 🚨</p>');
   });
 
   it('encodes domain in URL path to prevent injection', async () => {

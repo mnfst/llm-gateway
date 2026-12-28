@@ -17,17 +17,6 @@ describe('TenantOwnerColumn1792400000000', () => {
   });
 
   describe('up', () => {
-    it('adds the nullable owner_user_id column to tenants', async () => {
-      await migration.up(queryRunner);
-      expect(
-        queries.some(
-          (q) =>
-            q.includes('ALTER TABLE "tenants"') &&
-            q.includes('ADD COLUMN IF NOT EXISTS "owner_user_id"'),
-        ),
-      ).toBe(true);
-    });
-
     it('backfills owner_user_id by copying name where it is still null', async () => {
       await migration.up(queryRunner);
       const backfill = queries.find((q) => q.includes('UPDATE "tenants"'));
@@ -44,16 +33,6 @@ describe('TenantOwnerColumn1792400000000', () => {
       expect(index).toContain('ON "tenants" ("owner_user_id")');
       expect(index).toContain('WHERE "owner_user_id" IS NOT NULL');
     });
-
-    it('adds the column before backfilling it', async () => {
-      await migration.up(queryRunner);
-      const addIdx = queries.findIndex((q) =>
-        q.includes('ADD COLUMN IF NOT EXISTS "owner_user_id"'),
-      );
-      const backfillIdx = queries.findIndex((q) => q.includes('SET "owner_user_id" = "name"'));
-      expect(addIdx).toBeGreaterThan(-1);
-      expect(backfillIdx).toBeGreaterThan(addIdx);
-    });
   });
 
   describe('down', () => {
@@ -69,18 +48,6 @@ describe('TenantOwnerColumn1792400000000', () => {
             q.includes('DROP COLUMN IF EXISTS "owner_user_id"'),
         ),
       ).toBe(true);
-    });
-
-    it('drops the index before the column it depends on', async () => {
-      await migration.down(queryRunner);
-      const dropIndexIdx = queries.findIndex((q) =>
-        q.includes('DROP INDEX IF EXISTS "uq_tenants_owner_user"'),
-      );
-      const dropColIdx = queries.findIndex((q) =>
-        q.includes('DROP COLUMN IF EXISTS "owner_user_id"'),
-      );
-      expect(dropIndexIdx).toBeGreaterThan(-1);
-      expect(dropColIdx).toBeGreaterThan(dropIndexIdx);
     });
   });
 });

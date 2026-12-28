@@ -258,6 +258,23 @@ describe('SpecificityService', () => {
       expect(repo.save).toHaveBeenCalledWith(existing);
       expect(routingCache.invalidateAgent).toHaveBeenCalledWith('agent-1');
     });
+
+    it('resets a tier that is in stream mode', async () => {
+      const existing = {
+        override_route: route('openai', 'api_key', 'gpt-4o'),
+        fallback_routes: [route('anthropic', 'api_key', 'claude')],
+        response_mode: 'stream',
+      } as unknown as SpecificityAssignment;
+      repo.findOne.mockResolvedValue(existing);
+      await svc.clearOverride('agent-1', 'coding');
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          override_route: null,
+          fallback_routes: null,
+          response_mode: 'stream',
+        }),
+      );
+    });
   });
 
   describe('setFallbacks', () => {

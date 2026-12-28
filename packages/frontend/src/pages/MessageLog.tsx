@@ -17,6 +17,7 @@ import Pagination from '../components/Pagination.jsx';
 import Select from '../components/Select.jsx';
 import MultiSelect, { type MultiSelectOption } from '../components/MultiSelect.jsx';
 import { getProviders as getProviderConnections } from '../services/api/providers.js';
+import { createSafeResource } from '../services/safe-resource.js';
 import {
   DETAILED_COLUMNS,
   type MessageColumnId,
@@ -185,7 +186,7 @@ const MessageLog: Component = () => {
       { defer: true },
     ),
   );
-  const [agentListRaw] = createResource(
+  const [agentListRaw] = createSafeResource(
     () => !params.agentName,
     async (isGlobal) => {
       if (!isGlobal) return [] as AgentFilterOption[];
@@ -344,7 +345,7 @@ const MessageLog: Component = () => {
     !!localStorage.getItem(`setup_completed_${params.agentName}`),
   );
 
-  const [routingStatus] = createResource(
+  const [routingStatus] = createSafeResource(
     () => params.agentName,
     (name) => getRoutingStatus(decodeURIComponent(name)),
   );
@@ -359,12 +360,13 @@ const MessageLog: Component = () => {
     return name;
   });
 
-  const [specificityAssignments] = createResource(
+  const [specificityAssignments] = createSafeResource(
     () => ({ agentName: tierMetadataAgentName() }),
     ({ agentName }) => (agentName ? getSpecificityAssignments(agentName) : Promise.resolve([])),
   );
 
-  const hasProviders = () => routingStatus()?.enabled === true;
+  // When the status is unknown, don't tell the user to connect a provider.
+  const hasProviders = () => !!routingStatus.error || routingStatus()?.enabled === true;
 
   const pager = createCursorPagination(50);
 
@@ -463,7 +465,7 @@ const MessageLog: Component = () => {
     () => tagFilterState().error,
     () => JSON.stringify(messageFilters()),
   );
-  const [data, { refetch }] = createResource(
+  const [data, { refetch }] = createSafeResource(
     ...guard.args(
       () => ({
         filters: messageFilters(),
@@ -486,7 +488,7 @@ const MessageLog: Component = () => {
   );
 
   const countQueryKey = () => JSON.stringify(messageFilters());
-  const [messageCount] = createResource(
+  const [messageCount] = createSafeResource(
     ...guard.args(
       () => ({ key: countQueryKey(), _ping: analyticsPing() }),
       async (source: { key: string }) => ({
@@ -511,7 +513,7 @@ const MessageLog: Component = () => {
   });
   const messageQueryChanging = () => data.loading && loadedMessageQueryKey() !== messageQueryKey();
 
-  const [messageFilterOptions] = createResource(
+  const [messageFilterOptions] = createSafeResource(
     ...guard.args(
       () => ({
         agentName: params.agentName || agentFilter(),
@@ -787,15 +789,6 @@ const MessageLog: Component = () => {
     { label: 'Provider', value: 'provider' },
     { label: 'Transport', value: 'transport' },
   ];
-
-  // Jump to a linked message (the Autofix sibling of an expanded row).
-  const scrollToMessage = (id: string) => {
-    const el = document.getElementById(`msg-${id}`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    el.classList.add('msg-highlight');
-    setTimeout(() => el.classList.remove('msg-highlight'), 2000);
-  };
 
   // Drawer state. `?request=<id>` deep-links a request into the side panel
   // (the Recent Requests lists navigate here instead of expanding inline).
@@ -1141,7 +1134,6 @@ const MessageLog: Component = () => {
                   agentName={params.agentName}
                   customProviderName={() => undefined}
                   agentPlatformLookup={(name) => agentPlatformMap().get(name)}
-                  onOpenMessage={scrollToMessage}
                   onRowSelect={openDrawer}
                   selectedRowId={selectedMessageId()}
                   rowIdPrefix="msg-"

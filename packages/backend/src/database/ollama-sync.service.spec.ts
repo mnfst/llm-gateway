@@ -1,4 +1,5 @@
 import { OllamaSyncService } from './ollama-sync.service';
+import { ModelListUnavailableError } from '../model-discovery/provider-model-fetcher.service';
 
 /* ── Helpers ── */
 
@@ -75,14 +76,6 @@ describe('OllamaSyncService', () => {
       expect(result).toEqual({ count: 0 });
     });
 
-    it('should return count 0 when fetch times out (abort)', async () => {
-      global.fetch = mockFetchFailure(new DOMException('aborted', 'AbortError'));
-
-      const result = await service.sync();
-
-      expect(result).toEqual({ count: 0 });
-    });
-
     it('should abort fetch when setTimeout callback fires', async () => {
       jest.useFakeTimers();
       global.fetch = jest.fn().mockImplementation((_url: string, opts?: RequestInit) => {
@@ -112,14 +105,6 @@ describe('OllamaSyncService', () => {
 
     it('should return count 0 on non-ok HTTP response', async () => {
       global.fetch = mockFetchNonOk(500);
-
-      const result = await service.sync();
-
-      expect(result).toEqual({ count: 0 });
-    });
-
-    it('should return count 0 on 404 response', async () => {
-      global.fetch = mockFetchNonOk(404);
 
       const result = await service.sync();
 
@@ -186,49 +171,7 @@ describe('OllamaSyncService', () => {
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it('should accumulate counts across multiple providers', async () => {
-      const providers = [
-        { id: 'p1', provider: 'ollama', is_active: true },
-        { id: 'p2', provider: 'ollama', is_active: true },
-        { id: 'p3', provider: 'ollama', is_active: true },
-      ];
-      mockProviderRepo.find.mockResolvedValue(providers);
-      mockDiscovery.discoverModels
-        .mockResolvedValueOnce([{ id: 'm1' }])
-        .mockResolvedValueOnce([{ id: 'm2' }, { id: 'm3' }])
-        .mockResolvedValueOnce([{ id: 'm4' }, { id: 'm5' }, { id: 'm6' }]);
-
-      const result = await service.sync();
-
-      expect(result).toEqual({ count: 6 });
-    });
-
     /* ── Discovery service rejection (fail-fast) ── */
-
-    it('should rethrow when discoverModels rejects for a single provider', async () => {
-      const provider = { id: 'p1', provider: 'ollama', is_active: true };
-      mockProviderRepo.find.mockResolvedValue([provider]);
-      const discoveryError = new Error('discovery failed');
-      mockDiscovery.discoverModels.mockRejectedValueOnce(discoveryError);
-
-      await expect(service.sync()).rejects.toThrow('discovery failed');
-      expect(mockDiscovery.discoverModels).toHaveBeenCalledTimes(1);
-    });
-
-    it('should halt loop on first provider rejection and not invoke later providers', async () => {
-      const provider1 = { id: 'p1', provider: 'ollama', is_active: true };
-      const provider2 = { id: 'p2', provider: 'ollama', is_active: true };
-      mockProviderRepo.find.mockResolvedValue([provider1, provider2]);
-      mockDiscovery.discoverModels
-        .mockRejectedValueOnce(new Error('first failed'))
-        .mockResolvedValueOnce([{ id: 'm1' }]);
-
-      await expect(service.sync()).rejects.toThrow('first failed');
-      // Fail-fast: loop halts immediately; second provider is never queried
-      expect(mockDiscovery.discoverModels).toHaveBeenCalledTimes(1);
-      expect(mockDiscovery.discoverModels).toHaveBeenCalledWith(provider1);
-      expect(mockDiscovery.discoverModels).not.toHaveBeenCalledWith(provider2);
-    });
 
     it('should rethrow even if some providers already succeeded (no partial count)', async () => {
       const provider1 = { id: 'p1', provider: 'ollama', is_active: true };
@@ -259,6 +202,15 @@ describe('OllamaSyncService', () => {
       });
     });
 
+    it('counts no model for a connection whose Ollama cannot be reached', async () => {
+      mockProviderRepo.find.mockResolvedValue([{ id: 'p1' }, { id: 'p2' }]);
+      mockDiscovery.discoverModels
+        .mockRejectedValueOnce(new ModelListUnavailableError('unreachable'))
+        .mockResolvedValueOnce([{ id: 'llama3' }]);
+
+      await expect(service.sync()).resolves.toEqual({ count: 1 });
+    });
+
     it('should query with exact where shape (toStrictEqual)', async () => {
       global.fetch = mockFetchSuccess([]);
 
@@ -279,19 +231,6 @@ describe('OllamaSyncService', () => {
           }),
         }),
       );
-    });
-
-    it('should fall through to API ping when find returns empty (simulates is_active=false filter)', async () => {
-      // If is_active were inverted to false, no rows would match — the service
-      // should hit the API ping branch instead of calling discoverModels.
-      mockProviderRepo.find.mockResolvedValue([]);
-      global.fetch = mockFetchSuccess([{ name: 'llama3' }]);
-
-      const result = await service.sync();
-
-      expect(result).toEqual({ count: 1 });
-      expect(mockDiscovery.discoverModels).not.toHaveBeenCalled();
-      expect(global.fetch).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -5,7 +5,10 @@ describe('MeController', () => {
   const controller = new MeController();
 
   it('returns tenant, user, and auth method from the request', () => {
-    const request = { authMethod: 'api_key' } as Request & { authMethod: string };
+    const request = { authMethod: 'api_key', apiKeyExpiresAt: null } as Request & {
+      authMethod: string;
+      apiKeyExpiresAt: string | null;
+    };
     expect(controller.me({ tenantId: 't1', userId: 'u1' }, request)).toEqual({
       tenantId: 't1',
       userId: 'u1',
@@ -34,19 +37,6 @@ describe('MeController', () => {
       userId: 'u1',
       authMethod: 'api_key',
       expiresAt,
-    });
-  });
-
-  it('reports a null expiry for a non-expiring key', () => {
-    const request = { authMethod: 'api_key', apiKeyExpiresAt: null } as Request & {
-      authMethod: string;
-      apiKeyExpiresAt: string | null;
-    };
-    expect(controller.me({ tenantId: 't1', userId: 'u1' }, request)).toEqual({
-      tenantId: 't1',
-      userId: 'u1',
-      authMethod: 'api_key',
-      expiresAt: null,
     });
   });
 });

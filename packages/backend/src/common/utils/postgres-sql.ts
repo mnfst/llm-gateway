@@ -47,15 +47,6 @@ export function sqlNow(): string {
   return formatLocalIso(new Date());
 }
 
-export function sqlHourBucket(col: string): string {
-  // Stored values are already in the Node process's local timezone (the pg
-  // driver serialises JS Dates using local time into `timestamp without time
-  // zone` columns), and the frontend keys hourly slots by local hour.
-  // date_trunc on a `timestamp without time zone` ignores the session
-  // timezone, so every path buckets an hour the same way.
-  return `to_char(date_trunc('hour', ${col}), 'YYYY-MM-DD"T"HH24:MI:SS')`;
-}
-
 /**
  * The timezone the stored `timestamp without time zone` values are written
  * in: the Node process's, because the pg driver serialises JS Dates in local
@@ -87,6 +78,15 @@ export function sqlDateBucket(col: string): string {
   return `to_char(${sqlUtcTimestamp(col)}::date, 'YYYY-MM-DD')`;
 }
 
+/**
+ * The UTC hour (YYYY-MM-DDTHH:00:00Z) of a stored local timestamp column. It
+ * names an instant, so the frontend's fillDailyGaps can place it whatever the
+ * timezone of the browser.
+ */
+export function sqlHourBucket(col: string): string {
+  return `to_char(date_trunc('hour', ${sqlUtcTimestamp(col)}), 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
+}
+
 export function sqlCastFloat(col: string): string {
   return `${col}::float`;
 }
@@ -98,10 +98,6 @@ export function sqlCastFloat(col: string): string {
  */
 export function sqlSanitizeCost(col: string): string {
   return `CASE WHEN ${col} >= 0 THEN ${col} ELSE NULL END`;
-}
-
-export function sqlCastInterval(paramName: string): string {
-  return `CAST(:${paramName} AS interval)`;
 }
 
 /**

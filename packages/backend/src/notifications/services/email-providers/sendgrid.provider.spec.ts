@@ -27,24 +27,8 @@ describe('SendGridProvider', () => {
       'https://api.sendgrid.com/v3/mail/send',
       expect.objectContaining({ method: 'POST' }),
     );
-  });
-
-  it('uses Bearer auth header', async () => {
-    (global.fetch as jest.Mock).mockResolvedValue({ ok: true });
-    const provider = new SendGridProvider(config);
-
-    await provider.send({ to: 'user@test.com', subject: 'Test', html: '<p>Hi</p>' });
-
     const headers = (global.fetch as jest.Mock).mock.calls[0][1].headers;
     expect(headers.Authorization).toBe('Bearer SG.test-key');
-  });
-
-  it('sends correct JSON body structure', async () => {
-    (global.fetch as jest.Mock).mockResolvedValue({ ok: true });
-    const provider = new SendGridProvider(config);
-
-    await provider.send({ to: 'user@test.com', subject: 'Test', html: '<p>Hi</p>' });
-
     const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
     expect(body.personalizations[0].to[0].email).toBe('user@test.com');
     expect(body.from.email).toBe('noreply@test.com');

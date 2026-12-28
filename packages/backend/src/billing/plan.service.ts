@@ -159,11 +159,6 @@ export class PlanService implements OnModuleInit {
     };
   }
 
-  private async findTenant(ctx: TenantContext): Promise<Tenant | null> {
-    if (!ctx.tenantId) return null;
-    return this.tenantRepo.findOne({ where: { id: ctx.tenantId } });
-  }
-
   /** Resolve the tenant's plan from better-auth's webhook-synced subscription table. */
   async getPlan(ctx: TenantContext): Promise<Plan> {
     return (await this.getBillingSnapshot(ctx)).plan;
@@ -496,12 +491,6 @@ export class PlanService implements OnModuleInit {
       cancelAtPeriodEnd: snapshot.cancelAtPeriodEnd,
       subscriptionPeriodEnd: snapshot.periodEnd,
     };
-  }
-
-  async getBillingEmailPreferences(ctx: TenantContext): Promise<BillingEmailPreferences> {
-    if (!ctx.tenantId) return DEFAULT_BILLING_EMAIL_PREFERENCES;
-    const tenant = await this.findTenant(ctx);
-    return normalizeBillingEmailPreferences(tenant?.billing_email_preferences);
   }
 
   async updateBillingEmailPreferences(

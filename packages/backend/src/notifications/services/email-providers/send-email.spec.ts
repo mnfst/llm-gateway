@@ -83,6 +83,19 @@ describe('sendEmail', () => {
       });
     });
 
+    it('leaves the sender to the provider default when EMAIL_FROM is blank', async () => {
+      process.env['EMAIL_PROVIDER'] = 'resend';
+      process.env['EMAIL_API_KEY'] = 're_key';
+      process.env['EMAIL_FROM'] = '';
+      (createProvider as jest.Mock).mockReturnValue({ send: jest.fn().mockResolvedValue(true) });
+
+      await sendEmail({ to: 'a@b.com', subject: 'Hi', html: '<p>Hello</p>' });
+
+      expect(createProvider).toHaveBeenCalledWith(
+        expect.objectContaining({ provider: 'resend', fromEmail: undefined }),
+      );
+    });
+
     it('uses Mailgun with EMAIL_PROVIDER + EMAIL_DOMAIN', async () => {
       process.env['EMAIL_PROVIDER'] = 'mailgun';
       process.env['EMAIL_API_KEY'] = 'mg-key';

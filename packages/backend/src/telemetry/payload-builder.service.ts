@@ -322,7 +322,6 @@ export class PayloadBuilderService {
         `),
       ]);
       const counts = countRows[0];
-      if (!counts) return empty;
       const byName: Record<string, number> = {};
       for (const row of nameRows) {
         // Only a NULL name is `unknown`; an empty or unrecognised declared name

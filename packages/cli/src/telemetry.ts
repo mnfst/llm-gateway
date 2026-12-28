@@ -224,7 +224,6 @@ function readSpool(io: CliIo): CliUsageEvent[] {
 function writeSpool(io: CliIo, events: CliUsageEvent[]): void {
   const file = spoolPath(io);
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   fs.writeFileSync(tmp, events.map((e) => JSON.stringify(e) + '\n').join(''), { mode: 0o600 });
   fs.chmodSync(tmp, 0o600);
   fs.renameSync(tmp, file);
@@ -233,7 +232,6 @@ function writeSpool(io: CliIo, events: CliUsageEvent[]): void {
 /** Lock-free fallback for a concurrent run: one small append, no rewrite, no flush. */
 function appendSpool(io: CliIo, event: CliUsageEvent): void {
   const file = spoolPath(io);
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   fs.appendFileSync(file, JSON.stringify(event) + '\n', { mode: 0o600 });
 }
 
@@ -248,7 +246,6 @@ function readState(io: CliIo): FlushState {
 
 function writeState(io: CliIo, state: FlushState): void {
   const file = statePath(io);
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   fs.writeFileSync(file, JSON.stringify(state) + '\n', { mode: 0o600 });
 }
 

@@ -51,8 +51,7 @@ export function scoreKeywordDimension(
     }
   }
 
-  const normalizer = Math.max(1, dimMatches.length);
-  let rawScore = Math.min(1, Math.max(-1, weightedSum / normalizer));
+  let rawScore = Math.min(1, weightedSum / dimMatches.length);
 
   if (direction === 'down') rawScore = -rawScore;
 

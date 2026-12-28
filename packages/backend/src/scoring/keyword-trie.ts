@@ -29,7 +29,6 @@ function isWordChar(c: string): boolean {
 
 export class KeywordTrie {
   private root: TrieNode = createNode();
-  private keywordCount = 0;
 
   constructor(dimensions: Array<{ name: string; keywords: string[] }>) {
     for (const dim of dimensions) {
@@ -50,7 +49,6 @@ export class KeywordTrie {
       node = child;
     }
     node.terminals.push({ keyword, dimension });
-    this.keywordCount++;
   }
 
   /** Max characters to scan. Inputs beyond this are truncated for scoring. */
@@ -86,9 +84,5 @@ export class KeywordTrie {
     }
 
     return matches;
-  }
-
-  get size(): number {
-    return this.keywordCount;
   }
 }

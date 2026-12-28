@@ -192,21 +192,6 @@ describe('consumeProviderStream', () => {
     expect(result.content).toBe('C');
   });
 
-  it('skips Google chunks that convert to a null chunk', async () => {
-    const pc = providerClientStub({
-      convertGoogleStreamChunk: jest.fn(() => ({ chunk: null })) as never,
-    });
-    const result = await consumeProviderStream(
-      sseStream(['data: {"candidates":[]}\n\n']),
-      { isGoogle: true, isAnthropic: false, isChatGpt: false },
-      'gemini/x',
-      pc,
-      () => undefined,
-      Date.now(),
-    );
-    expect(result.content).toBe('');
-  });
-
   it('creates a stateful Anthropic transformer once and feeds events through it', async () => {
     const transformer = jest.fn((e: string): string | null =>
       e.includes('skip') ? null : 'data: {"choices":[{"delta":{"content":"A"}}]}\n\n',
@@ -252,21 +237,6 @@ describe('consumeProviderStream', () => {
     expect(result.content).toBe('C');
   });
 
-  it('skips ChatGPT chunks that convert to null', async () => {
-    const pc = providerClientStub({
-      createChatGptStreamTransformer: jest.fn(() => jest.fn(() => null)) as never,
-    });
-    const result = await consumeProviderStream(
-      sseStream(['data: {"type":"response.created"}\n\n']),
-      { isGoogle: false, isAnthropic: false, isChatGpt: true },
-      'openai/gpt-5',
-      pc,
-      () => undefined,
-      Date.now(),
-    );
-    expect(result.content).toBe('');
-  });
-
   it('flushes a trailing usage chunk that arrives without a final blank line', async () => {
     const result = await consumeProviderStream(
       // No trailing \n\n on the usage chunk → it sits in the buffer until tail flush.
@@ -284,9 +254,9 @@ describe('consumeProviderStream', () => {
     expect(result.usage).toMatchObject({ prompt_tokens: 2, completion_tokens: 1 });
   });
 
-  it('ignores a trailing [DONE] left in the buffer (no error)', async () => {
+  it.each(['data: [DONE]', 'data: '])('ignores a trailing %p left in the buffer', async (tail) => {
     const result = await consumeProviderStream(
-      sseStream(['data: {"choices":[{"delta":{"content":"x"}}]}\n\n', 'data: [DONE]']),
+      sseStream(['data: {"choices":[{"delta":{"content":"x"}}]}\n\n', tail]),
       OPENAI,
       'm',
       providerClientStub(),
@@ -296,43 +266,11 @@ describe('consumeProviderStream', () => {
     expect(result.content).toBe('x');
   });
 
-  it('ignores a tail that is empty after stripping the data prefix', async () => {
-    const result = await consumeProviderStream(
-      sseStream(['data: {"choices":[{"delta":{"content":"y"}}]}\n\n', 'data: ']),
-      OPENAI,
-      'm',
-      providerClientStub(),
-      () => undefined,
-      Date.now(),
-    );
-    expect(result.content).toBe('y');
-  });
-
   it('throws when the buffer overflows without event boundaries', async () => {
-    const huge = 'data: ' + 'x'.repeat(1_048_577);
+    const body = sseStream(['data: ' + 'x'.repeat(1_048_577)]);
     await expect(
-      consumeProviderStream(
-        sseStream([huge]),
-        OPENAI,
-        'm',
-        providerClientStub(),
-        () => undefined,
-        Date.now(),
-      ),
+      consumeProviderStream(body, OPENAI, 'm', providerClientStub(), () => undefined, Date.now()),
     ).rejects.toThrow(/SSE buffer overflow/);
-  });
-
-  it('releases the reader lock even when the stream throws', async () => {
-    const body = sseStream(['data: {"choices":[{"delta":{"content":"a"}}]}\n\n']);
-    await consumeProviderStream(
-      body,
-      OPENAI,
-      'm',
-      providerClientStub(),
-      () => undefined,
-      Date.now(),
-    );
-    // Lock was released → a second getReader() must not throw.
     expect(() => body.getReader()).not.toThrow();
   });
 

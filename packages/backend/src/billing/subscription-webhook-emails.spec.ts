@@ -2,7 +2,6 @@ jest.mock('./billing-email-sender', () => ({
   formatPlanName: (plan: string | null | undefined) =>
     plan === 'pro' ? 'Pro' : plan === 'free' ? 'Free' : plan,
   getBillingAppUrl: () => 'https://app.manifest.build',
-  getBillingEmailFrom: () => 'noreply@manifest.build',
   sendSubscriptionPlanEmail: jest.fn().mockResolvedValue(true),
 }));
 
@@ -72,7 +71,6 @@ describe('subscription webhook billing emails', () => {
     expect(sendSubscriptionPlanEmail).toHaveBeenCalledWith(
       'owner@example.com',
       expect.objectContaining({ kind: 'subscription_confirmed', planName: 'Pro' }),
-      'noreply@manifest.build',
     );
   });
 
@@ -138,7 +136,6 @@ describe('subscription webhook billing emails', () => {
         kind: 'plan_changed',
         previousPlanName: 'Free',
       }),
-      'noreply@manifest.build',
     );
   });
 
@@ -157,7 +154,6 @@ describe('subscription webhook billing emails', () => {
     expect(sendSubscriptionPlanEmail).toHaveBeenCalledWith(
       'owner@example.com',
       expect.objectContaining({ kind: 'cancellation_confirmed' }),
-      'noreply@manifest.build',
     );
   });
 
@@ -221,7 +217,6 @@ describe('subscription webhook billing emails', () => {
       expect.objectContaining({
         periodEnd: cancelDate.toISOString(),
       }),
-      'noreply@manifest.build',
     );
   });
 
@@ -248,7 +243,6 @@ describe('subscription webhook billing emails', () => {
       expect.objectContaining({
         periodEnd: endedDate.toISOString(),
       }),
-      'noreply@manifest.build',
     );
   });
 

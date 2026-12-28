@@ -39,8 +39,6 @@ export interface DefaultKey {
   apiKey: string;
 }
 
-export type { KeyChanges } from './key-update';
-
 @Injectable()
 export class AgentLifecycleService {
   constructor(

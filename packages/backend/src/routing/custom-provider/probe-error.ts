@@ -14,7 +14,6 @@ export type ProbeFailureKind =
   | 'not_found'
   | 'non_json'
   | 'unauthorized'
-  | 'empty_models'
   | 'bad_status'
   | 'unknown';
 
@@ -32,22 +31,11 @@ interface ClassifyInput {
   status?: number;
   /** Content-Type header when the server returned a non-JSON body. */
   contentType?: string;
-  /** True when the response was JSON-parsable but `data` was empty. */
-  emptyModels?: boolean;
 }
 
 /** Classify a probe failure into a stable kind + actionable message. */
 export function classifyProbeError(input: ClassifyInput): ProbeError {
-  const { url, error, status, contentType, emptyModels } = input;
-
-  if (emptyModels) {
-    return {
-      kind: 'empty_models',
-      message:
-        `${url} is reachable but reports no models. Load a model in your LLM server ` +
-        `(LM Studio → My Models, ollama pull) and try again.`,
-    };
-  }
+  const { url, error, status, contentType } = input;
 
   if (status !== undefined) {
     if (status === 401 || status === 403) {
@@ -87,8 +75,7 @@ export function classifyProbeError(input: ClassifyInput): ProbeError {
   // `ECONNREFUSED` / `ENOTFOUND` / `AbortError` don't fall through to the
   // opaque "unknown" branch.
   const cause = (error as { cause?: unknown } | undefined)?.cause as
-    | { code?: string; name?: string; message?: string }
-    | undefined;
+    { code?: string; name?: string; message?: string } | undefined;
   const code = (error as { code?: string } | undefined)?.code ?? cause?.code;
   const name = (error as { name?: string } | undefined)?.name ?? cause?.name;
   const directMsg = (error as { message?: string } | undefined)?.message ?? '';

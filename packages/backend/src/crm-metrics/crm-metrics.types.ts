@@ -25,7 +25,6 @@ export interface CrmWaitlistClaim {
 export interface CohortRow {
   email: string;
   user_name: string | null;
-  tenant_id: string;
   healed_recent: string | number;
   healed_all: string | number;
   first_heal_at: Date | string;

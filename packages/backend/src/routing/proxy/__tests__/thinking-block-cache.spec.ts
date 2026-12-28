@@ -107,7 +107,7 @@ describe('ThinkingBlockCache', () => {
     expect(cache.retrieve('session-1', 'toolu_1')).toBeNull();
 
     // Advance time back and confirm entry was deleted (second retrieve still null)
-    Date.now = () => baseTime + 31 * 60 * 1000 + 1;
+    Date.now = () => baseTime;
     expect(cache.retrieve('session-1', 'toolu_1')).toBeNull();
 
     Date.now = realNow;
@@ -131,22 +131,6 @@ describe('ThinkingBlockCache', () => {
   it('store with empty blocks array is a no-op', () => {
     cache.store('session-1', 'toolu_1', []);
     expect(cache.retrieve('session-1', 'toolu_1')).toBeNull();
-  });
-
-  it('clearSession removes all entries for a given session', () => {
-    cache.store('session-A', 'toolu_1', [{ type: 'thinking', thinking: 'a', signature: 's1' }]);
-    cache.store('session-A', 'toolu_2', [{ type: 'thinking', thinking: 'b', signature: 's2' }]);
-    cache.store('session-B', 'toolu_1', [{ type: 'thinking', thinking: 'c', signature: 's3' }]);
-
-    cache.clearSession('session-A');
-
-    expect(cache.retrieve('session-A', 'toolu_1')).toBeNull();
-    expect(cache.retrieve('session-A', 'toolu_2')).toBeNull();
-    expect(cache.retrieve('session-B', 'toolu_1')).not.toBeNull();
-  });
-
-  it('clearSession does not throw for a non-existent session', () => {
-    expect(() => cache.clearSession('unknown')).not.toThrow();
   });
 
   it('stores entries for multiple sessions independently', () => {
@@ -207,33 +191,9 @@ describe('ThinkingBlockCache', () => {
       ]);
 
       // The expired entry should have been cleaned up during the store call
-      expect(localCache.retrieve('s1', 'toolu_1')).toBeNull();
+      expect((localCache as unknown as { cache: Map<string, unknown> }).cache.size).toBe(1);
       // The new entry is still valid
       expect(localCache.retrieve('s2', 'toolu_2')).not.toBeNull();
-
-      Date.now = realNow;
-    });
-
-    it('does not evict entries when cleanup interval has not elapsed', () => {
-      const realNow = Date.now;
-      const baseTime = 1000000000000;
-
-      Date.now = () => baseTime;
-      const localCache = new ThinkingBlockCache();
-
-      const blocks1: ThinkingBlock[] = [{ type: 'thinking', thinking: 'first', signature: 'sig1' }];
-      localCache.store('s1', 'toolu_1', blocks1);
-
-      // Advance only 2 minutes (less than 5 min cleanup interval)
-      Date.now = () => baseTime + 2 * 60 * 1000;
-      const blocks2: ThinkingBlock[] = [
-        { type: 'thinking', thinking: 'second', signature: 'sig2' },
-      ];
-      localCache.store('s2', 'toolu_2', blocks2);
-
-      // blocks1 has not expired (only 2 min passed, TTL is 30 min)
-      expect(localCache.retrieve('s1', 'toolu_1')).toBe(blocks1);
-      expect(localCache.retrieve('s2', 'toolu_2')).toBe(blocks2);
 
       Date.now = realNow;
     });

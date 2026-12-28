@@ -4,6 +4,12 @@ import { Response as ExpressResponse } from 'express';
 import { Tier } from '../../scoring/types';
 import type { ResponseMode } from 'manifest-shared';
 import type { ManifestErrorCode } from '../../common/errors/error-codes';
+import {
+  chatCompletionsResponseToMessages,
+  createMessagesStreamTransformer,
+} from './anthropic-messages-adapter';
+import type { ProxyApiMode } from './proxy-types';
+import { createResponsesStreamTransformer, fromChatCompletionResponse } from './responses-adapter';
 
 export interface FriendlyForward {
   response: Response;
@@ -126,11 +132,42 @@ export function buildFriendlyResponse(
   };
 }
 
+/** The wire format a proxy request expects back, from its route. */
+export function apiModeForPath(path: string): ProxyApiMode {
+  if (/\/messages\/?$/i.test(path)) return 'messages';
+  if (/\/responses\/?$/i.test(path)) return 'responses';
+  return 'chat_completions';
+}
+
+function toApiModeStream(chatSse: string, apiMode: ProxyApiMode): string {
+  if (apiMode === 'chat_completions') return chatSse;
+  const transformer =
+    apiMode === 'messages'
+      ? createMessagesStreamTransformer('manifest')
+      : createResponsesStreamTransformer('manifest');
+  return (transformer.transform(chatSse) ?? '') + (transformer.finalize() ?? '');
+}
+
+function toApiModeBody(
+  chatBody: Record<string, unknown>,
+  apiMode: ProxyApiMode,
+): Record<string, unknown> {
+  if (apiMode === 'messages') return chatCompletionsResponseToMessages(chatBody, 'manifest');
+  if (apiMode === 'responses') return fromChatCompletionResponse(chatBody, 'manifest');
+  return chatBody;
+}
+
 /**
- * Sends a friendly chat completion response directly to the Express response.
- * Used by the exception filter where we don't return a ProxyResult.
+ * Sends a Manifest message directly to the Express response as an assistant
+ * reply, in the format of the API the caller used. Used by the exception
+ * filter where we don't return a ProxyResult.
  */
-export function sendFriendlyResponse(res: ExpressResponse, content: string, stream: boolean): void {
+export function sendFriendlyResponse(
+  res: ExpressResponse,
+  content: string,
+  stream: boolean,
+  apiMode: ProxyApiMode,
+): void {
   const id = `chatcmpl-manifest-${randomUUID()}`;
   const created = Math.floor(Date.now() / 1000);
 
@@ -146,7 +183,7 @@ export function sendFriendlyResponse(res: ExpressResponse, content: string, stre
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
-    res.status(200).send(ssePayload);
+    res.status(200).send(toApiModeStream(ssePayload, apiMode));
   } else {
     const responseBody = {
       id,
@@ -163,6 +200,6 @@ export function sendFriendlyResponse(res: ExpressResponse, content: string, stre
       usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
     };
     res.setHeader('Content-Type', 'application/json');
-    res.status(200).json(responseBody);
+    res.status(200).json(toApiModeBody(responseBody, apiMode));
   }
 }

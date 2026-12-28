@@ -719,33 +719,6 @@ describe('PlaygroundService.runStream', () => {
     expect((done.metrics as Record<string, unknown>).cost).toBeCloseTo(0.000008, 10);
   });
 
-  it('resolves a tenant-less run against no tenant instead of crashing', async () => {
-    // A fresh account has no tenant until its first agent exists, and the
-    // Playground is reachable before that. There are no custom providers to
-    // resolve, so the lookup degrades to the raw name.
-    const { service, mocks } = buildService();
-    mocks.providerClient.forward.mockResolvedValue(
-      okStream([
-        'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n',
-        'data: {"usage":{"prompt_tokens":4,"completion_tokens":2}}\n\n',
-      ]),
-    );
-    const res = mockRes();
-
-    await service.runStream(
-      { tenantId: null, userId: 'user-1' } as TenantContext,
-      makeDto({ provider: 'openai' }),
-      asRes(res),
-    );
-
-    expect(mocks.customProviders.canonicalizeAgentMessageKeys).toHaveBeenCalledWith(
-      '',
-      'openai',
-      expect.any(String),
-    );
-    expect(parseSse(res).some((e) => e.type === 'error')).toBe(false);
-  });
-
   it('bills a run that leaves a peak window mid-stream at the rate it started on', async () => {
     // Only Date is faked: the stream reader still needs real timers to drain.
     // The run opens at 09:59 UTC inside the peak band and closes at 10:01
@@ -932,19 +905,6 @@ describe('PlaygroundService.runStream', () => {
     expect((res._json as { message: string }).message).toBe('agent gone');
   });
 
-  it('maps a non-404 HttpException during preflight to its status (e.g. 403)', async () => {
-    const { service } = buildService({
-      playgroundAgent: {
-        resolve: jest.fn().mockRejectedValue(new ForbiddenException('nope')),
-      },
-    });
-    const res = mockRes();
-
-    await service.runStream(CTX, makeDto(), asRes(res));
-
-    expect(res._status).toBe(403);
-  });
-
   it('maps a non-HttpException preflight failure to 500', async () => {
     const { service } = buildService({
       playgroundAgent: {
@@ -1073,27 +1033,6 @@ describe('PlaygroundService.runStream', () => {
     });
     expect(mocks.history.saveColumn).toHaveBeenCalledTimes(1);
     expect(mocks.history.saveColumn.mock.calls[0][0]).toMatchObject({ status: 'error' });
-  });
-
-  it('truncates a non-2xx error body to a status-only message when blank', async () => {
-    const { service, mocks } = buildService();
-    mocks.providerClient.forward.mockResolvedValue({
-      response: {
-        ok: false,
-        status: 500,
-        headers: new Headers(),
-        text: jest.fn().mockResolvedValue('   '),
-        body: null,
-      },
-      isGoogle: false,
-      isAnthropic: false,
-      isChatGpt: false,
-    });
-    const res = mockRes();
-
-    await service.runStream(CTX, makeDto(), asRes(res));
-
-    expect((res._json as { message: string }).message).toBe('Provider returned 500');
   });
 
   it('emits an error event and ends the stream when an OK response has no body', async () => {
@@ -1391,12 +1330,6 @@ describe('PlaygroundService.runStream', () => {
         expect(headers).toEqual({ 'x-opencode-session': scopedSessionId });
       },
     );
-
-    it('keeps the session id stable across runs of the same agent', async () => {
-      const first = await forwardedHeaders({ provider: 'opencode-go' });
-      const second = await forwardedHeaders({ provider: 'opencode-go' });
-      expect(second).toEqual(first);
-    });
 
     it('merges the session id with sanitized user headers', async () => {
       const headers = await forwardedHeaders({

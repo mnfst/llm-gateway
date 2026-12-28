@@ -12,8 +12,6 @@ import { DataSource } from 'typeorm';
 import request from 'supertest';
 import { createTestApp, TEST_AGENT_ID, TEST_OTLP_KEY, TEST_TENANT_ID, TEST_USER_ID } from './helpers';
 import { encrypt, getEncryptionSecret } from '../src/common/utils/crypto.util';
-import { ModelPricingCacheService } from '../src/model-prices/model-pricing-cache.service';
-import { PricingSyncService } from '../src/database/pricing-sync.service';
 import { RoutingCacheService } from '../src/routing/routing-core/routing-cache.service';
 
 let app: INestApplication;
@@ -26,14 +24,6 @@ const FALLBACK_MODEL = 'gpt-4o-mini';
 
 beforeAll(async () => {
   app = await createTestApp();
-
-  // Pricing for the fallback model — cost computation reads this.
-  const sync = app.get(PricingSyncService);
-  (sync.getAll() as Map<string, { input: number; output: number; contextWindow?: number }>).set(
-    'openai/gpt-4o-mini',
-    { input: 0.00000015, output: 0.0000006, contextWindow: 128000 },
-  );
-  await app.get(ModelPricingCacheService).reload();
 
   const ds = app.get(DataSource);
   const secret = getEncryptionSecret();
@@ -144,12 +134,7 @@ beforeAll(async () => {
   global.fetch = (async (input, init) => {
     const url =
       typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-    let hostname = '';
-    try {
-      hostname = new URL(url).hostname;
-    } catch {
-      // Non-absolute URL — fall through to the real fetch.
-    }
+    const { hostname } = new URL(url);
     if (PRIMARY_HOSTS.has(hostname)) {
       calls.push({ url, status: primaryStatus });
       return new Response(JSON.stringify({ error: { message: 'overloaded' } }), {

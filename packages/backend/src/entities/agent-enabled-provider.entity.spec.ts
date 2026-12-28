@@ -4,15 +4,6 @@ import { Agent } from './agent.entity';
 import { TenantProvider } from './tenant-provider.entity';
 
 describe('AgentEnabledProvider entity', () => {
-  it('creates an instance with both key columns', () => {
-    const access = new AgentEnabledProvider();
-    access.agent_id = 'agent-1';
-    access.tenant_provider_id = 'provider-1';
-
-    expect(access.agent_id).toBe('agent-1');
-    expect(access.tenant_provider_id).toBe('provider-1');
-  });
-
   it('declares cascade relations to agents and tenant providers', () => {
     const relations = getMetadataArgsStorage().relations.filter(
       (r) => r.target === AgentEnabledProvider,

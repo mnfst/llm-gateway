@@ -82,21 +82,6 @@ describe('Limits API', () => {
       .expect(200);
   });
 
-  it('POST /api/v1/notifications defaults action to notify', async () => {
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/notifications')
-      .set('x-api-key', TEST_API_KEY)
-      .send({
-        agent_name: AGENT_NAME,
-        metric_type: 'tokens',
-        threshold: 50000,
-        period: 'day',
-      })
-      .expect(201);
-
-    expect(res.body.action).toBe('notify');
-  });
-
   it('POST /api/v1/notifications creates a rule with action "both"', async () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/notifications')

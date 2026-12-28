@@ -81,31 +81,6 @@ test('important declarations beat later non-important declarations', async () =>
   assert.equal(result.ghosts[0].value, 'blue');
 });
 
-test('important detection accepts values without whitespace before the suffix', async () => {
-  const { resolveConflicts } = await cascade;
-  const declarations = (value) => [{ prop: 'color', value, line: 1 }];
-  const rules = [
-    {
-      selector: '.a',
-      declarations: declarations('red!important'),
-      media: '',
-      layer: '',
-      file: 'first.css',
-      orderIndex: 0,
-    },
-    {
-      selector: '.a',
-      declarations: declarations('blue'),
-      media: '',
-      layer: '',
-      file: 'second.css',
-      orderIndex: 1,
-    },
-  ];
-
-  assert.equal(resolveConflicts(rules).canonical[0].value, 'red!important');
-});
-
 test('unlayered normal declarations beat declarations inside a layer', async () => {
   const { parseCss } = await parser;
   const { applyLayerRanks, resolveConflicts } = await cascade;

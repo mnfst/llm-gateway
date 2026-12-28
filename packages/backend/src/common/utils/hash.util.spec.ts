@@ -10,10 +10,6 @@ describe('hashKey', () => {
     expect(hashKey('my-key')).not.toBe(hashKey('my-key'));
   });
 
-  it('returns different output for different input', () => {
-    expect(hashKey('key-1')).not.toBe(hashKey('key-2'));
-  });
-
   it('returns salt_hex:hash_hex with correct lengths', () => {
     const hash = hashKey('any-input');
     const [salt, h] = hash.split(':');

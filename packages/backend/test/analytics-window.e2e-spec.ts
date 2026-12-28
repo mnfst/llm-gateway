@@ -137,7 +137,6 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  delete process.env['AGENT_USAGE_DAILY_READS'];
   await app.close();
 });
 
@@ -188,11 +187,6 @@ describe.each([
     await clearCache();
   });
 
-  it('the data spans the start of the window', () => {
-    expect(outsideCount).toBe(3);
-    expect(inside.requests).toBe(9);
-  });
-
   it('the fast and full cards count the requests inside the window only', async () => {
     expectTotals(cardTotals((await get('/api/v1/overview?range=7d&fast=true')).body), inside);
     expectTotals(cardTotals((await get('/api/v1/overview?range=7d')).body), inside);
@@ -212,7 +206,6 @@ describe.each([
         (await get(`/api/v1/overview?range=7d&fast=true&tag.team=${team}`)).body,
       );
       expectTotals(filtered, insideByTeam[team]);
-      expect(filtered.requests).toBeLessThanOrEqual(inside.requests);
       const usage = (await get(`/api/v1/overview/agents/usage?range=7d&tag.team=${team}`))
         .body as Usage;
       expectTotals(seriesTotals(usage), insideByTeam[team]);

@@ -154,7 +154,7 @@ describe('ProviderModelRegistryService', () => {
       const service = new ProviderModelRegistryService(makeMockRepo() as never);
       service.registerModels('OpenAI', ['GPT-4o']);
 
-      expect(service.isModelConfirmed('openai', 'gpt-4o')).toBe(true);
+      expect(service.isModelConfirmed('OPENAI', 'GPT-4O')).toBe(true);
     });
 
     it('should return null metadata for unknown providers or models', () => {

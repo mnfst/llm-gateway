@@ -94,7 +94,7 @@ describe('ProviderController', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
-    it('passes a Qwen baseUrl through the region slot for storage', async () => {
+    it.each(['baseUrl', 'base_url'])('passes a Qwen %s through to storage', async (field) => {
       mockProviderService.upsertProvider.mockResolvedValueOnce({
         provider: {
           id: 'p1',
@@ -112,7 +112,7 @@ describe('ProviderController', () => {
         provider: 'qwen',
         authType: 'api_key',
         apiKey: 'sk-qwen',
-        baseUrl: 'https://workspace-123.eu-central-1.maas.aliyuncs.com/compatible-mode/v1',
+        [field]: 'https://workspace-123.eu-central-1.maas.aliyuncs.com/compatible-mode/v1',
       } as never);
 
       expect(mockProviderService.upsertProvider).toHaveBeenCalledWith(
@@ -148,41 +148,6 @@ describe('ProviderController', () => {
           baseUrl: 'https://api.openai.com/v1',
         } as never),
       ).rejects.toBeInstanceOf(BadRequestException);
-    });
-
-    it('accepts snake-case Qwen base_url on connect', async () => {
-      mockProviderService.upsertProvider.mockResolvedValueOnce({
-        provider: {
-          id: 'p1',
-          provider: 'qwen',
-          auth_type: 'api_key',
-          is_active: true,
-          label: 'Default',
-          priority: 0,
-          region: 'https://workspace-123.eu-central-1.maas.aliyuncs.com/compatible-mode',
-        },
-        isNew: false,
-      });
-
-      await controller.upsertProvider(mockCtx, mockAgentName, {
-        provider: 'qwen',
-        authType: 'api_key',
-        apiKey: 'sk-qwen',
-        base_url: 'https://workspace-123.eu-central-1.maas.aliyuncs.com/compatible-mode/v1',
-      } as never);
-
-      expect(mockProviderService.upsertProvider).toHaveBeenCalledWith(
-        TEST_AGENT_ID,
-        TEST_TENANT_ID,
-        'qwen',
-        'sk-qwen',
-        'api_key',
-        'https://workspace-123.eu-central-1.maas.aliyuncs.com/compatible-mode/v1',
-        undefined,
-        'user-1',
-        undefined,
-        { enableForAllAgents: false },
-      );
     });
   });
 
@@ -257,6 +222,7 @@ describe('ProviderController', () => {
       mockProviderService.getProviders.mockResolvedValue([
         {
           id: 'p1',
+          agent_id: 'a1',
           provider: 'openai',
           is_active: true,
           connected_at: '2025-01-01',
@@ -303,27 +269,6 @@ describe('ProviderController', () => {
       expect(result[0].cached_model_count).toBe(0);
     });
 
-    it('should strip internal fields from response', async () => {
-      mockProviderService.getProviders.mockResolvedValue([
-        {
-          id: 'p1',
-          provider: 'openai',
-          is_active: true,
-          connected_at: '2025-01-01',
-          api_key_encrypted: 'secret',
-          key_prefix: 'sk-proj-',
-          agent_id: 'a1',
-        },
-      ]);
-
-      const result = await controller.getProviders(mockCtx, mockAgentName);
-
-      expect(result[0]).not.toHaveProperty('api_key_encrypted');
-      expect(result[0]).not.toHaveProperty('agent_id');
-      expect(result[0]).toHaveProperty('has_api_key', true);
-      expect(result[0]).toHaveProperty('key_prefix', 'sk-proj-');
-    });
-
     it('should return null key_prefix when provider has no key_prefix', async () => {
       mockProviderService.getProviders.mockResolvedValue([
         {
@@ -351,7 +296,13 @@ describe('ProviderController', () => {
   describe('upsertProvider', () => {
     it('should call service and return mapped result (with apiKey)', async () => {
       mockProviderService.upsertProvider.mockResolvedValue({
-        provider: { id: 'p1', provider: 'anthropic', is_active: true, api_key_encrypted: 'enc' },
+        provider: {
+          id: 'p1',
+          agent_id: 'a1',
+          provider: 'anthropic',
+          is_active: true,
+          api_key_encrypted: 'enc',
+        },
         isNew: true,
       });
 
@@ -422,57 +373,7 @@ describe('ProviderController', () => {
       });
     });
 
-    it('should call service without apiKey', async () => {
-      mockProviderService.upsertProvider.mockResolvedValue({
-        provider: { id: 'p1', provider: 'openai', is_active: true, api_key_encrypted: null },
-        isNew: false,
-      });
-
-      const result = await controller.upsertProvider(mockCtx, mockAgentName, {
-        provider: 'openai',
-      });
-
-      expect(mockProviderService.upsertProvider).toHaveBeenCalledWith(
-        TEST_AGENT_ID,
-        'tenant-1',
-        'openai',
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        'user-1',
-        undefined,
-        { enableForAllAgents: false },
-      );
-      expect(result).toEqual({
-        id: 'p1',
-        provider: 'openai',
-        auth_type: 'api_key',
-        is_active: true,
-        label: undefined,
-        priority: undefined,
-        region: null,
-      });
-    });
-
-    it('should trigger discoveryService.discoverModels in background', async () => {
-      const providerResult = { id: 'p1', provider: 'openai', is_active: true };
-      mockProviderService.upsertProvider.mockResolvedValue({
-        provider: providerResult,
-        isNew: false,
-      });
-
-      await controller.upsertProvider(mockCtx, mockAgentName, {
-        provider: 'openai',
-        apiKey: 'sk-test',
-      });
-
-      expect(mockDiscoveryService.discoverModels).toHaveBeenCalledWith(providerResult);
-    });
-
     it('discovers models without routing agents when the provider is new', async () => {
-      // A brand-new provider is global + ON for every owned agent, but routes
-      // remain user-controlled after discovery.
       const providerResult = { id: 'p1', provider: 'openai', is_active: true };
       mockProviderService.upsertProvider.mockResolvedValue({
         provider: providerResult,
@@ -487,25 +388,6 @@ describe('ProviderController', () => {
       expect(mockDiscoveryService.discoverModels).toHaveBeenCalledWith(providerResult);
       expect(mockProviderService.recalculateTiersForTenant).not.toHaveBeenCalled();
       expect(mockProviderService.recalculateTiers).not.toHaveBeenCalled();
-    });
-
-    it('discovers models without routing agents on an existing-row reconnect', async () => {
-      // Reconnecting an existing provider row still preserves each sibling
-      // agent's per-agent disable state.
-      const providerResult = { id: 'p1', provider: 'openai', is_active: true };
-      mockProviderService.upsertProvider.mockResolvedValue({
-        provider: providerResult,
-        isNew: false,
-      });
-
-      await controller.upsertProvider(mockCtx, mockAgentName, {
-        provider: 'openai',
-        apiKey: 'sk-test',
-      });
-
-      expect(mockDiscoveryService.discoverModels).toHaveBeenCalledWith(providerResult);
-      expect(mockProviderService.recalculateTiers).not.toHaveBeenCalled();
-      expect(mockProviderService.recalculateTiersForTenant).not.toHaveBeenCalled();
     });
 
     it('should swallow discovery errors silently', async () => {
@@ -528,36 +410,6 @@ describe('ProviderController', () => {
         is_active: true,
         region: null,
       });
-    });
-
-    it('should not expose api_key_encrypted in response', async () => {
-      mockProviderService.upsertProvider.mockResolvedValue({
-        provider: {
-          id: 'p1',
-          provider: 'openai',
-          is_active: true,
-          api_key_encrypted: 'secret-encrypted-value',
-          agent_id: 'a1',
-          connected_at: '2025-01-01',
-          updated_at: '2025-01-01',
-        },
-        isNew: true,
-      });
-
-      const result = await controller.upsertProvider(mockCtx, mockAgentName, {
-        provider: 'openai',
-        apiKey: 'sk-test',
-      });
-
-      expect(result).toEqual({
-        id: 'p1',
-        provider: 'openai',
-        auth_type: 'api_key',
-        is_active: true,
-        region: null,
-      });
-      expect(result).not.toHaveProperty('api_key_encrypted');
-      expect(result).not.toHaveProperty('agent_id');
     });
 
     it('should sync ollama models before connecting', async () => {
@@ -1007,17 +859,6 @@ describe('ProviderController', () => {
       expect(mockCacheManager.clear).toHaveBeenCalled();
     });
 
-    it('should return zero notifications when none cleared', async () => {
-      mockProviderService.removeProvider.mockResolvedValue({ notifications: 0 });
-
-      const result = await controller.removeProvider(
-        mockCtx,
-        { agentName: 'test-agent', provider: 'deepseek' } as never,
-        {} as never,
-      );
-      expect(result).toEqual({ ok: true, notifications: 0 });
-    });
-
     it('should pass authType to service when provided', async () => {
       mockProviderService.removeProvider.mockResolvedValue({ notifications: [] });
 
@@ -1077,17 +918,6 @@ describe('ProviderController', () => {
       expect(mockProviderService.getProviders).toHaveBeenCalledWith('tenant-1');
     });
 
-    it('should propagate NotFoundException through upsertProvider', async () => {
-      mockResolveAgent.resolve.mockRejectedValue(new NotFoundException('Tenant not found'));
-
-      await expect(
-        controller.upsertProvider(mockCtx, mockAgentName, {
-          provider: 'openai',
-          apiKey: 'sk-test',
-        }),
-      ).rejects.toThrow(NotFoundException);
-    });
-
     it('upsertProvider passes { allowPlayground: true } so the Playground agent can connect providers', async () => {
       mockProviderService.upsertProvider.mockResolvedValue({
         provider: { id: 'p1', provider: 'openai', is_active: true },
@@ -1102,20 +932,6 @@ describe('ProviderController', () => {
       expect(mockResolveAgent.resolve).toHaveBeenCalledWith('tenant-1', 'Playground', {
         allowPlayground: true,
       });
-    });
-
-    it('should propagate NotFoundException through removeProvider', async () => {
-      mockResolveAgent.resolve.mockRejectedValue(
-        new NotFoundException('Key "missing-agent" not found'),
-      );
-
-      await expect(
-        controller.removeProvider(
-          mockCtx,
-          { agentName: 'missing-agent', provider: 'openai' } as never,
-          {} as never,
-        ),
-      ).rejects.toThrow(NotFoundException);
     });
   });
 

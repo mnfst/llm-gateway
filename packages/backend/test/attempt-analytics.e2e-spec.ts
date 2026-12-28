@@ -76,6 +76,30 @@ describe('Attempt analytics endpoints', () => {
     });
   });
 
+  it('counts the attempts of each custom provider on its own', async () => {
+    const ds = app.get(DataSource);
+    await ds.query(
+      `INSERT INTO agent_messages
+         (id, tenant_id, agent_id, agent_name, timestamp, status, model, provider, auth_type)
+       VALUES
+         ('attempt-custom-a', $1, $2, 'test-agent', $3, 'ok', 'model-c', 'custom:a', 'api_key'),
+         ('attempt-custom-b', $1, $2, 'test-agent', $3, 'error', 'model-c', 'custom:b', 'api_key')`,
+      [TEST_TENANT_ID, TEST_AGENT_ID, sqlTimestamp(new Date())],
+    );
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/overview/autofix-per-provider?range=7d')
+      .set('x-api-key', TEST_API_KEY)
+      .expect(200);
+
+    const row = { auth_type: 'api_key', key_label: 'Default', attempts: 1 };
+    expect(response.body).toEqual(
+      expect.arrayContaining([
+        { ...row, provider: 'custom:a', failed: 0, succeeded: 1 },
+        { ...row, provider: 'custom:b', failed: 1, succeeded: 0 },
+      ]),
+    );
+  });
+
   it('requires authentication', async () => {
     await request(app.getHttpServer()).get('/api/v1/overview/attempt-stats').expect(401);
   });

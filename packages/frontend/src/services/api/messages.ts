@@ -216,15 +216,3 @@ export function clearMessageFeedback(id: string) {
     method: 'DELETE',
   });
 }
-
-export function flagMessageMiscategorized(id: string) {
-  return fetchMutate<void>(`/messages/${encodeURIComponent(id)}/miscategorized`, {
-    method: 'PATCH',
-  });
-}
-
-export function clearMessageMiscategorized(id: string) {
-  return fetchMutate<void>(`/messages/${encodeURIComponent(id)}/miscategorized`, {
-    method: 'DELETE',
-  });
-}

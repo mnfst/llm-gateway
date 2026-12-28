@@ -136,11 +136,15 @@ export function getPlaygroundAgent(): Promise<{ name: string }> {
 }
 
 export function listPlaygroundRuns(): Promise<PlaygroundHistoryRunSummary[]> {
-  return fetchJson<PlaygroundHistoryRunSummary[]>('/playground/runs');
+  return fetchJson<PlaygroundHistoryRunSummary[]>('/playground/runs', undefined, { cache: false });
 }
 
 export function getPlaygroundRun(runId: string): Promise<PlaygroundHistoryRunDetail> {
-  return fetchJson<PlaygroundHistoryRunDetail>(`/playground/runs/${encodeURIComponent(runId)}`);
+  return fetchJson<PlaygroundHistoryRunDetail>(
+    `/playground/runs/${encodeURIComponent(runId)}`,
+    undefined,
+    { cache: false },
+  );
 }
 
 export async function togglePlaygroundRunStar(runId: string): Promise<boolean> {

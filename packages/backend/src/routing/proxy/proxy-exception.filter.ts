@@ -14,7 +14,7 @@ import { trackPendingWork } from '../../common/utils/pending-work';
 import type { RequestWithManifestErrorContext } from '../../otlp/interfaces/ingestion-context.interface';
 import { ProxyMessageRecorder } from './proxy-message-recorder';
 import { sanitizeRequestHeaders } from './request-headers';
-import { getDashboardUrl, sendFriendlyResponse } from './proxy-friendly-response';
+import { apiModeForPath, getDashboardUrl, sendFriendlyResponse } from './proxy-friendly-response';
 
 /** Guard-thrown messages that should become friendly chat responses. */
 const AUTH_ERROR_CODES: Record<string, ManifestErrorCode> = {
@@ -93,6 +93,7 @@ export class ProxyExceptionFilter implements ExceptionFilter {
 
     const status = exception.getStatus();
     const message = exception.message;
+    const apiMode = apiModeForPath(req.path);
 
     // Rate limit errors should stay as HTTP 429 so clients can backoff
     if (PASSTHROUGH_STATUSES.has(status)) {
@@ -123,7 +124,7 @@ export class ProxyExceptionFilter implements ExceptionFilter {
       const content = formatManifestError('M204', { upgradeUrl });
       const isStream = (req.body as Record<string, unknown>)?.stream === true;
       if (isChatRenderingClient(req)) {
-        sendFriendlyResponse(res, content, isStream);
+        sendFriendlyResponse(res, content, isStream, apiMode);
       } else {
         res.status(402).json({
           error: { message: content, type: 'insufficient_quota', code: 'PLAN_LIMIT_REQUESTS' },
@@ -150,11 +151,9 @@ export class ProxyExceptionFilter implements ExceptionFilter {
           : `${friendly}\n\nDashboard: ${dashboardUrl}`;
       if (errorCode === 'M004') this.recordExpiredKey(req, content);
       if (isChatClient) {
-        sendFriendlyResponse(res, content, isStream);
+        sendFriendlyResponse(res, content, isStream, apiMode);
       } else {
-        // Real status — auth errors get 401, validation errors keep their status.
-        const realStatus = status === 400 ? 400 : 401;
-        res.status(realStatus).json({
+        res.status(401).json({
           error: { message: content, type: 'auth_error', code: 'manifest_auth' },
         });
       }
@@ -163,7 +162,7 @@ export class ProxyExceptionFilter implements ExceptionFilter {
 
     if (isChatClient) {
       const content = status >= 500 ? formatManifestError('M500') : message;
-      sendFriendlyResponse(res, content, isStream);
+      sendFriendlyResponse(res, content, isStream, apiMode);
       return;
     }
 

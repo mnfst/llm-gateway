@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { Subject, Observable } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import { AgentListCacheService } from './agent-list-cache.service';
@@ -14,7 +14,6 @@ export interface IngestEvent {
 
 @Injectable()
 export class IngestEventBusService implements OnModuleDestroy {
-  private readonly logger = new Logger(IngestEventBusService.name);
   private readonly subject = new Subject<IngestEvent>();
   private readonly debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly DEBOUNCE_MS = 250;
@@ -24,18 +23,8 @@ export class IngestEventBusService implements OnModuleDestroy {
   private async publish(event: IngestEvent): Promise<void> {
     if (event.kind === 'message') {
       // Agent-list responses carry message_count, so retire them before
-      // subscribers refetch. Invalidation is generation-based and cannot leave a
-      // reader on a stale key, so a failure here is housekeeping noise: publish
-      // regardless, because swallowing the event would leave every dashboard
-      // waiting for a refresh that never comes.
-      try {
-        await this.agentListCache.invalidate(event.tenantId);
-      } catch (error) {
-        this.logger.error(
-          `Failed to invalidate the agent-list cache for tenant ${event.tenantId}`,
-          error instanceof Error ? error.stack : String(error),
-        );
-      }
+      // subscribers refetch.
+      await this.agentListCache.invalidate(event.tenantId);
     }
     this.subject.next(event);
   }

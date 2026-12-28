@@ -21,8 +21,6 @@ describe('ForgetUnusedTenantTags1803700000000', () => {
   });
 
   it('down restores nothing', async () => {
-    const runner = { query: jest.fn() } as unknown as QueryRunner;
-    await new ForgetUnusedTenantTags1803700000000().down();
-    expect(runner.query).not.toHaveBeenCalled();
+    await expect(new ForgetUnusedTenantTags1803700000000().down()).resolves.toBeUndefined();
   });
 });

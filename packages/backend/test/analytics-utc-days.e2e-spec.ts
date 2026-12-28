@@ -8,7 +8,7 @@
  * it a copy of process.env). Requests sit 30 minutes on each side of a UTC
  * midnight: "By key", "By team", a tag filter and the aggregate chart must put
  * them on the same UTC days, with the rollup read on and off. Hourly buckets
- * stay in the process's local hours, the slots the dashboard draws, on every path.
+ * are UTC hours too, on every path: the browser may be in any timezone.
  */
 process.env['PGOPTIONS'] = '-c timezone=Europe/Paris';
 
@@ -72,12 +72,8 @@ async function clearCache(): Promise<void> {
 
 const utcDay = (when: Date) => when.toISOString().slice(0, 10);
 
-/** The process's local hour, as the dashboard keys hourly slots. */
-function localHour(when: Date): string {
-  const hour = new Date(when.getTime());
-  hour.setMinutes(0, 0, 0);
-  return toLocalSqlTimestamp(hour).replace(' ', 'T');
-}
+/** The UTC hour, as the dashboard keys hourly slots. */
+const utcHour = (when: Date) => `${when.toISOString().slice(0, 13)}:00:00Z`;
 
 /** Requests per bucket, every series added up. */
 function perBucket(series: Series, bucketField: string): Record<string, number> {
@@ -143,7 +139,6 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  delete process.env['AGENT_USAGE_DAILY_READS'];
   await app.close();
 });
 
@@ -225,16 +220,16 @@ describe.each([
 });
 
 describe('24h hour buckets', () => {
-  it('"By key" and "By team" share the process-local hours', async () => {
+  it('"By key" and "By team" share the UTC hours', async () => {
     const since = Date.now() - 24 * 3_600_000;
     const byKey = (await get('/api/v1/overview/agents/usage?range=24h')).body as Usage;
     const byTeam = (await get('/api/v1/overview/agents/usage?range=24h&group_by=tag.team'))
       .body as Usage;
     const keyHours = perBucket(byKey.messageUsage, 'hour');
-    expect(keyHours).toEqual(expected(localHour, undefined, since));
+    expect(keyHours).toEqual(expected(utcHour, undefined, since));
     expect(perBucket(byTeam.messageUsage, 'hour')).toEqual(keyHours);
     const alpha = (await get('/api/v1/overview/agents/usage?range=24h&tag.team=alpha'))
       .body as Usage;
-    expect(perBucket(alpha.messageUsage, 'hour')).toEqual(expected(localHour, 'alpha', since));
+    expect(perBucket(alpha.messageUsage, 'hour')).toEqual(expected(utcHour, 'alpha', since));
   });
 });
