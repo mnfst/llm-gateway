@@ -1,5 +1,33 @@
-import type { ModelConnectionUsage, ModelOfferRow } from 'manifest-shared';
+import {
+  filterModelOffers,
+  type ModelConnectionUsage,
+  type ModelFilter,
+  type ModelItem,
+  type ModelOfferRow,
+} from 'manifest-shared';
+import { offerKey } from './model-product.js';
 import type { StoreSort } from './store-view.js';
+
+/**
+ * The lines of the page. "My providers" and "Providers" both say who serves a
+ * line, so a line from either one is kept: a connection of one provider and
+ * another provider never leave the list empty. Every other filter still applies.
+ */
+export function filterLines(items: readonly ModelItem[], filter: ModelFilter): ModelOfferRow[] {
+  if (!filter.connections?.length || !filter.providers?.length) {
+    return filterModelOffers(items, filter);
+  }
+  const key = ({ item, offer }: ModelOfferRow) => `${item.id} ${offerKey(offer)}`;
+  const kept = new Set(
+    [
+      ...filterModelOffers(items, { ...filter, providers: [] }),
+      ...filterModelOffers(items, { ...filter, connections: [] }),
+    ].map(key),
+  );
+  return filterModelOffers(items, { ...filter, providers: [], connections: [] }).filter((row) =>
+    kept.has(key(row)),
+  );
+}
 
 type Usage = readonly Pick<ModelConnectionUsage, 'auth_type' | 'cost_usd' | 'tokens'>[];
 

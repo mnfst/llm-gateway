@@ -1,7 +1,7 @@
 import { Title } from '@solidjs/meta';
 import { useSearchParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show, type Component } from 'solid-js';
-import { filterModelOffers, isOfferActive, type ModelOfferRow } from 'manifest-shared';
+import { isOfferActive, type ModelOfferRow } from 'manifest-shared';
 import ErrorState from '../components/ErrorState.jsx';
 import ChooseModelsPanel from '../components/store/ChooseModelsPanel.jsx';
 import RemoveConnectionPanel from '../components/store/RemoveConnectionPanel.jsx';
@@ -20,7 +20,7 @@ import { createListView } from '../services/list-view.js';
 import { turnOffOffer, turnOnOffer } from '../services/offer-switch.js';
 import { usePanel } from '../services/panel.js';
 import { createStoreData } from '../services/store-data.js';
-import { sortRows } from '../services/store-rows.js';
+import { filterLines, sortRows } from '../services/store-rows.js';
 import {
   countStoreFilters,
   queryList,
@@ -56,7 +56,7 @@ const Models: Component = () => {
   const filter = createMemo(() => readStoreFilter(query));
   const sort = () => readStoreSort(query);
   const matching = createMemo(() => {
-    const lines = filterModelOffers(all(), filter());
+    const lines = filterLines(all(), filter());
     return { all: lines, active: lines.filter(({ offer }) => isOfferActive(offer)) };
   });
   const usageRows = (row: ModelOfferRow) =>

@@ -14,6 +14,7 @@ import {
   type StoreFilterParam,
   type StoreQuery,
 } from '../../services/store-view.js';
+import ProviderLogo from './ProviderLogo.jsx';
 import FeatureIcon, { FEATURE_ICONS, OUTPUT_ICONS } from './FeatureIcon.jsx';
 
 export interface StoreFiltersProps {
@@ -57,6 +58,8 @@ const FilterGroup: Component<{
   single?: boolean;
   /** A long list gets a field to find an option in it. */
   searchable?: boolean;
+  /** Each option is a provider: its logo stands before its name. */
+  logos?: boolean;
 }> = (props) => {
   const [search, setSearch] = createSignal('');
   const shown = createMemo(() => {
@@ -99,6 +102,9 @@ const FilterGroup: Component<{
                 checked={props.values.includes(option.value)}
                 onChange={() => toggle(option.value)}
               />
+              <Show when={props.logos}>
+                <ProviderLogo id={option.value} name={option.label} size={16} />
+              </Show>
               <Show when={option.icon}>{(svg) => <FeatureIcon svg={svg()} />}</Show>
               <span>{option.label}</span>
             </label>
@@ -131,7 +137,13 @@ const StoreFilters: Component<StoreFiltersProps> = (props) => {
       <FilterGroup title="Price" options={PRICE_OPTIONS} single {...group('price')} />
       <FilterGroup title="Features" options={FEATURE_OPTIONS} {...group('feature')} />
       <FilterGroup title="Context" options={CONTEXT_OPTIONS} single {...group('context')} />
-      <FilterGroup title="Providers" options={providers()} searchable {...group('provider')} />
+      <FilterGroup
+        title="Providers"
+        options={providers()}
+        searchable
+        logos
+        {...group('provider')}
+      />
       <FilterGroup title="Made by" options={makers()} searchable {...group('maker')} />
     </div>
   );

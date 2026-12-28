@@ -15,7 +15,7 @@ import {
   writeStoreSort,
   usageSummary,
 } from '../../src/services/store-view';
-import { sortRows } from '../../src/services/store-rows';
+import { filterLines, sortRows } from '../../src/services/store-rows';
 import type { StoreSort } from '../../src/services/store-view';
 
 const offer = (over: Partial<StoreOffer> = {}): StoreOffer => ({
@@ -173,6 +173,28 @@ describe('list', () => {
     expect(sortRows(rows, { by: 'context', desc: true })[0]).toBe(wide);
     // Without usage to read, no line has any.
     expect(sortRows(rows, { by: 'usage', desc: true })).toEqual(rows);
+  });
+
+  it('keeps the lines of a picked connection and the lines of a picked provider', () => {
+    const mine = offer({ model: 'a', connections: used });
+    const other = offer({
+      provider: 'groq',
+      provider_name: 'Groq',
+      model: 'b',
+      features: [],
+    } as never);
+    const dear = offer({ provider: 'groq', provider_name: 'Groq', model: 'c', input_price: 99 });
+    const models = [item([mine, other, dear, offer({ provider: 'xai', model: 'd' })])];
+    const lines = (filter: Parameters<typeof filterLines>[1]) =>
+      filterLines(models, filter).map((row) => row.offer.model);
+    expect(lines({ connections: ['c'] })).toEqual(['a']);
+    expect(lines({ providers: ['groq'] })).toEqual(['b', 'c']);
+    expect(lines({ connections: ['c'], providers: ['groq'] })).toEqual(['a', 'b', 'c']);
+    // The other filters still apply to both.
+    expect(lines({ connections: ['c'], providers: ['groq'], maxInputPrice: 10 })).toEqual([
+      'a',
+      'b',
+    ]);
   });
 
   it('names each provider and maker once', () => {
