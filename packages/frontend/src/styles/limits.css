@@ -89,26 +89,6 @@
 }
 
 /* ── Delete Confirmation Modal ─────────────────────── */
-.confirm-modal__warning {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-bottom: var(--gap-md);
-  padding: 12px 14px;
-  background: hsl(var(--destructive) / 0.06);
-  border: 1px solid hsl(var(--destructive) / 0.18);
-  border-radius: var(--radius);
-  font-size: var(--font-size-sm);
-  color: hsl(var(--foreground));
-  line-height: 1.5;
-}
-
-.confirm-modal__warning svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-  color: hsl(var(--destructive));
-}
-
 .confirm-modal__confirm-row {
   display: flex;
   align-items: center;
@@ -169,18 +149,6 @@
   flex-shrink: 0;
   margin-top: 2px;
   color: hsl(var(--destructive));
-}
-
-/* ── Disabled panel (no provider) ───────────────── */
-.panel--disabled {
-  opacity: 0.5;
-  pointer-events: none;
-}
-
-.limits-provider-hint {
-  padding: 8px 0 12px;
-  font-size: var(--font-size-sm);
-  color: hsl(var(--muted-foreground));
 }
 
 /* ── Modal Row (threshold + period side-by-side) ─── */

@@ -3,18 +3,6 @@
   "source": "packages/frontend/src/styles (entry: theme.css + component-imported sheets)",
   "tokens": {
     "chart": {
-      "--bar-input": {
-        "light": "178 75% 34%",
-        "dark": "178 70% 40%"
-      },
-      "--bar-output": {
-        "light": "178 55% 72%",
-        "dark": "178 50% 70%"
-      },
-      "--bar-output-axis": {
-        "light": "178 55% 48%",
-        "dark": "178 50% 55%"
-      },
       "--chart-1": {
         "light": "178 75% 44%",
         "dark": "178 70% 50%"
@@ -22,10 +10,6 @@
       "--chart-2": {
         "light": "197 37% 24%",
         "dark": "197 50% 55%"
-      },
-      "--chart-3": {
-        "light": "167 70% 48%",
-        "dark": "167 70% 55%"
       },
       "--chart-4": {
         "light": "349 52% 61%",
@@ -117,13 +101,8 @@
         "light": "178 75% 44%",
         "dark": "178 70% 50%"
       },
-      "--success-foreground": {
-        "light": "0 0% 100%",
-        "dark": "0 0% 100%"
-      },
       "--warning": {
-        "light": "38 92% 50%",
-        "dark": "38 92% 50%"
+        "light": "38 92% 50%"
       }
     },
     "font": {
@@ -256,14 +235,6 @@
       "--sidebar-primary": {
         "light": "240 5.9% 10%",
         "dark": "0 0% 93%"
-      },
-      "--sidebar-primary-foreground": {
-        "light": "45 30% 97%",
-        "dark": "0 0% 9%"
-      },
-      "--sidebar-ring": {
-        "light": "217.2 91.2% 59.8%",
-        "dark": "0 0% 60%"
       }
     },
     "transition": {
@@ -369,7 +340,6 @@
         "active"
       ],
       "files": [
-        "controls.css",
         "theme.css"
       ]
     },
@@ -527,31 +497,12 @@
         "routing-providers.css"
       ]
     },
-    "api-key-display": {
-      "classes": [
-        "api-key-display__code",
-        "api-key-display__prefix",
-        "api-key-display__value",
-        "api-key-display__warning"
-      ],
-      "files": [
-        "wizard.css"
-      ]
-    },
     "app-body": {
       "classes": [
         "app-body"
       ],
       "files": [
         "layout.css"
-      ]
-    },
-    "app-layout": {
-      "classes": [
-        "app-layout"
-      ],
-      "files": [
-        "theme.css"
       ]
     },
     "app-shell": {
@@ -701,11 +652,6 @@
     },
     "autofix-consent": {
       "classes": [
-        "autofix-consent__agent-icon",
-        "autofix-consent__agent-name",
-        "autofix-consent__agent-row",
-        "autofix-consent__agents",
-        "autofix-consent__agents-label",
         "autofix-consent__legal"
       ],
       "files": [
@@ -756,7 +702,6 @@
         "breadcrumb"
       ],
       "files": [
-        "layout.css",
         "theme.css"
       ]
     },
@@ -789,21 +734,10 @@
         "tags.css"
       ]
     },
-    "cards-grid": {
-      "classes": [
-        "cards-grid"
-      ],
-      "files": [
-        "layout.css",
-        "theme.css",
-        "wizard.css"
-      ]
-    },
     "chart-card": {
       "classes": [
         "chart-card",
         "chart-card__body",
-        "chart-card__controls",
         "chart-card__filter-btn",
         "chart-card__filter-btn--active",
         "chart-card__filters",
@@ -820,15 +754,6 @@
       "files": [
         "cards.css",
         "tag-group-select.css",
-        "theme.css"
-      ]
-    },
-    "chart-tooltip": {
-      "classes": [
-        "chart-tooltip"
-      ],
-      "files": [
-        "charts.css",
         "theme.css"
       ]
     },
@@ -854,8 +779,7 @@
     "confirm-modal": {
       "classes": [
         "confirm-modal__confirm-row",
-        "confirm-modal__footer",
-        "confirm-modal__warning"
+        "confirm-modal__footer"
       ],
       "files": [
         "limits.css"
@@ -939,7 +863,6 @@
       "classes": [
         "container--full",
         "container--lg",
-        "container--md",
         "container--sm"
       ],
       "files": [
@@ -1099,7 +1022,6 @@
       ],
       "files": [
         "agent-type-select.css",
-        "agents.css",
         "analytics-overview.css",
         "auth.css",
         "connect-platform.css",
@@ -1124,7 +1046,6 @@
       ],
       "files": [
         "data.css",
-        "feedback.css",
         "theme.css"
       ]
     },
@@ -1283,18 +1204,6 @@
         "analytics-overview.css"
       ]
     },
-    "expandable-card": {
-      "classes": [
-        "expandable-card",
-        "expandable-card__btn",
-        "expandable-card__content",
-        "expandable-card__fade"
-      ],
-      "files": [
-        "charts.css",
-        "theme.css"
-      ]
-    },
     "fallback-icon": {
       "classes": [
         "fallback-icon"
@@ -1326,68 +1235,9 @@
         "routing.css"
       ]
     },
-    "feed-item": {
-      "classes": [
-        "feed-item",
-        "feed-item__body",
-        "feed-item__desc",
-        "feed-item__icon",
-        "feed-item__meta",
-        "feed-item__status",
-        "feed-item__sub",
-        "feed-item__time"
-      ],
-      "files": [
-        "data.css",
-        "theme.css"
-      ]
-    },
-    "feedback-btn": {
-      "classes": [
-        "feedback-btn",
-        "feedback-btn--active-dislike",
-        "feedback-btn--active-like"
-      ],
-      "files": [
-        "feedback.css"
-      ]
-    },
-    "feedback-cell": {
-      "classes": [
-        "feedback-cell"
-      ],
-      "files": [
-        "feedback.css"
-      ]
-    },
-    "feedback-modal": {
-      "classes": [
-        "feedback-modal",
-        "feedback-modal__footer",
-        "feedback-modal__tags",
-        "feedback-modal__textarea"
-      ],
-      "files": [
-        "feedback.css"
-      ]
-    },
-    "feedback-tag": {
-      "classes": [
-        "feedback-tag",
-        "feedback-tag--selected"
-      ],
-      "files": [
-        "feedback.css"
-      ]
-    },
     "framework-snippets": {
       "classes": [
-        "framework-snippets__block",
-        "framework-snippets__connection",
-        "framework-snippets__field",
-        "framework-snippets__label",
-        "framework-snippets__toggle-row",
-        "framework-snippets__value"
+        "framework-snippets__toggle-row"
       ],
       "files": [
         "wizard.css"
@@ -1474,7 +1324,6 @@
         "header__dropdown-email",
         "header__dropdown-header",
         "header__dropdown-item",
-        "header__dropdown-item--danger",
         "header__dropdown-name",
         "header__gear",
         "header__gear-btn",
@@ -1491,7 +1340,6 @@
         "header__logo-img--dark",
         "header__logo-img--light",
         "header__mode-badge",
-        "header__mode-badge--dev",
         "header__pro-badge",
         "header__right",
         "header__separator",
@@ -1527,7 +1375,6 @@
         "header-controls"
       ],
       "files": [
-        "layout.css",
         "theme.css"
       ]
     },
@@ -1784,15 +1631,6 @@
         "syntax-highlight.css"
       ]
     },
-    "info-card": {
-      "classes": [
-        "info-card__content",
-        "info-card__text"
-      ],
-      "files": [
-        "cards.css"
-      ]
-    },
     "info-tooltip": {
       "classes": [
         "info-tooltip",
@@ -1908,14 +1746,6 @@
         "limits.css"
       ]
     },
-    "limits-provider-hint": {
-      "classes": [
-        "limits-provider-hint"
-      ],
-      "files": [
-        "limits.css"
-      ]
-    },
     "limits-warning-banner": {
       "classes": [
         "limits-warning-banner"
@@ -1984,7 +1814,6 @@
         "main-content--full"
       ],
       "files": [
-        "layout.css",
         "theme.css"
       ]
     },
@@ -2019,9 +1848,7 @@
         "modal",
         "modal__body",
         "modal__close",
-        "modal__footer",
-        "modal__header",
-        "modal__title"
+        "modal__header"
       ],
       "files": [
         "modals.css",
@@ -2041,15 +1868,12 @@
         "modal-backdrop"
       ],
       "files": [
-        "modals.css",
         "theme.css"
       ]
     },
     "modal-card": {
       "classes": [
         "modal-card",
-        "modal-card__back-link",
-        "modal-card__cta",
         "modal-card__desc",
         "modal-card__field-error",
         "modal-card__field-hint",
@@ -2060,8 +1884,6 @@
         "modal-card__input",
         "modal-card__input--error",
         "modal-card__input--lg",
-        "modal-card__note",
-        "modal-card__privacy",
         "modal-card__title"
       ],
       "files": [
@@ -2073,36 +1895,9 @@
         "tags.css"
       ]
     },
-    "modal-key-box": {
-      "classes": [
-        "modal-key-box",
-        "modal-key-box__copy",
-        "modal-key-box__header",
-        "modal-key-box__label",
-        "modal-key-box__value",
-        "modal-key-box__warning"
-      ],
-      "files": [
-        "wizard.css"
-      ]
-    },
     "modal-overlay": {
       "classes": [
         "modal-overlay"
-      ],
-      "files": [
-        "modals.css"
-      ]
-    },
-    "modal-stepper": {
-      "classes": [
-        "modal-stepper",
-        "modal-stepper__circle",
-        "modal-stepper__label",
-        "modal-stepper__line",
-        "modal-stepper__step",
-        "modal-stepper__step--active",
-        "modal-stepper__step--done"
       ],
       "files": [
         "modals.css"
@@ -2121,29 +1916,14 @@
         "modal-terminal__dot--yellow",
         "modal-terminal__dots",
         "modal-terminal__header",
-        "modal-terminal__line--comment",
         "modal-terminal__prompt",
         "modal-terminal__tab",
         "modal-terminal__tab--active",
-        "modal-terminal__tab-sep",
         "modal-terminal__tabs"
       ],
       "files": [
         "agents.css",
         "wizard.css"
-      ]
-    },
-    "model-bar": {
-      "classes": [
-        "model-bar",
-        "model-bar__fill",
-        "model-bar__name",
-        "model-bar__pct",
-        "model-bar__track"
-      ],
-      "files": [
-        "data.css",
-        "theme.css"
       ]
     },
     "model-capability-badge": {
@@ -2336,14 +2116,6 @@
         "notifications-bell.css"
       ]
     },
-    "notif-hint": {
-      "classes": [
-        "notif-hint"
-      ],
-      "files": [
-        "notifications.css"
-      ]
-    },
     "notif-table": {
       "classes": [
         "notif-table",
@@ -2360,15 +2132,6 @@
     "notification-modal": {
       "classes": [
         "notification-modal__select"
-      ],
-      "files": [
-        "notifications.css"
-      ]
-    },
-    "notification-rule": {
-      "classes": [
-        "notification-rule__delete",
-        "notification-rule__edit"
       ],
       "files": [
         "notifications.css"
@@ -2403,14 +2166,6 @@
       ],
       "files": [
         "routing.css"
-      ]
-    },
-    "overview": {
-      "classes": [
-        "overview__platform-icon"
-      ],
-      "files": [
-        "agents.css"
       ]
     },
     "overview-stat-card": {
@@ -2466,8 +2221,6 @@
     "panel": {
       "classes": [
         "panel",
-        "panel--disabled",
-        "panel__header",
         "panel__tab",
         "panel__tab--active",
         "panel__tab-icon",
@@ -2477,8 +2230,6 @@
       "files": [
         "analytics-overview.css",
         "cards.css",
-        "charts.css",
-        "limits.css",
         "request-drawer.css",
         "routing-providers.css",
         "routing-tabs.css",
@@ -2716,7 +2467,6 @@
     "provider-card": {
       "classes": [
         "provider-card",
-        "provider-card__actions",
         "provider-card__body",
         "provider-card__dropdown",
         "provider-card__dropdown-item",
@@ -3244,28 +2994,11 @@
         "routing-providers.css"
       ]
     },
-    "security-event": {
-      "classes": [
-        "security-event",
-        "security-event__badge",
-        "security-event__desc",
-        "security-event__dot",
-        "security-event__dot--critical",
-        "security-event__dot--info",
-        "security-event__dot--warning",
-        "security-event__time"
-      ],
-      "files": [
-        "data.css",
-        "theme.css"
-      ]
-    },
     "select": {
       "classes": [
         "select"
       ],
       "files": [
-        "controls.css",
         "theme.css"
       ]
     },
@@ -3273,10 +3006,8 @@
       "classes": [
         "settings-card",
         "settings-card--danger",
-        "settings-card--disabled",
         "settings-card--flush",
         "settings-card--highlight",
-        "settings-card--info",
         "settings-card__body",
         "settings-card__control",
         "settings-card__control--end",
@@ -3291,18 +3022,15 @@
         "settings-card__key-value",
         "settings-card__label",
         "settings-card__label-desc",
-        "settings-card__label-desc--meta",
         "settings-card__label-title",
         "settings-card__legal",
         "settings-card__row"
       ],
       "files": [
         "agents.css",
-        "cards.css",
         "connect-platform.css",
         "controls.css",
-        "modals.css",
-        "notifications.css"
+        "modals.css"
       ]
     },
     "settings-section": {
@@ -3324,7 +3052,6 @@
       ],
       "files": [
         "agents.css",
-        "modals.css",
         "welcome.css"
       ]
     },
@@ -3338,34 +3065,7 @@
     },
     "setup-agents-card": {
       "classes": [
-        "setup-agents-card",
-        "setup-agents-card__title"
-      ],
-      "files": [
-        "wizard.css"
-      ]
-    },
-    "setup-agents-coming-soon": {
-      "classes": [
-        "setup-agents-coming-soon",
-        "setup-agents-coming-soon__text"
-      ],
-      "files": [
-        "wizard.css"
-      ]
-    },
-    "setup-change-type-link": {
-      "classes": [
-        "setup-change-type-link"
-      ],
-      "files": [
-        "wizard.css"
-      ]
-    },
-    "setup-checklist": {
-      "classes": [
-        "setup-checklist",
-        "setup-checklist__item"
+        "setup-agents-card"
       ],
       "files": [
         "wizard.css"
@@ -3380,28 +3080,9 @@
         "wizard.css"
       ]
     },
-    "setup-info-grid": {
-      "classes": [
-        "setup-info-grid",
-        "setup-info-grid__card",
-        "setup-info-grid__label",
-        "setup-info-grid__value"
-      ],
-      "files": [
-        "wizard.css"
-      ]
-    },
     "setup-method": {
       "classes": [
-        "setup-method",
-        "setup-method--recommended",
-        "setup-method__actions",
-        "setup-method__badge",
-        "setup-method__body",
-        "setup-method__chevron",
-        "setup-method__chevron--open",
         "setup-method__code",
-        "setup-method__header",
         "setup-method__hint"
       ],
       "files": [
@@ -3418,12 +3099,8 @@
     },
     "setup-modal": {
       "classes": [
-        "setup-modal",
         "setup-modal__header",
-        "setup-modal__nav",
-        "setup-modal__next",
-        "setup-modal__platform-icon",
-        "setup-modal__title-text"
+        "setup-modal__platform-icon"
       ],
       "files": [
         "modals.css",
@@ -3470,35 +3147,15 @@
         "wizard.css"
       ]
     },
-    "setup-steps": {
-      "classes": [
-        "setup-steps",
-        "setup-steps__content",
-        "setup-steps__divider",
-        "setup-steps__number",
-        "setup-steps__step"
-      ],
-      "files": [
-        "controls.css"
-      ]
-    },
     "sidebar": {
       "classes": [
         "sidebar",
         "sidebar--mobile-open",
-        "sidebar__feedback",
-        "sidebar__feedback-hint",
-        "sidebar__feedback-title",
-        "sidebar__footer",
         "sidebar__link",
-        "sidebar__link--disabled",
-        "sidebar__logo",
-        "sidebar__logo-dot",
         "sidebar__section-label",
         "sidebar__spacer"
       ],
       "files": [
-        "controls.css",
         "theme.css"
       ]
     },
@@ -3520,8 +3177,6 @@
         "sidebar-usage__fill",
         "sidebar-usage__fill--danger",
         "sidebar-usage__fill--warning",
-        "sidebar-usage__header",
-        "sidebar-usage__month",
         "sidebar-usage__title"
       ],
       "files": [
@@ -3536,15 +3191,6 @@
       ],
       "files": [
         "skeleton.css"
-      ]
-    },
-    "skill-dot": {
-      "classes": [
-        "skill-dot",
-        "skill-dot--active"
-      ],
-      "files": [
-        "data.css"
       ]
     },
     "skip-link": {
@@ -3629,13 +3275,9 @@
     "status-badge": {
       "classes": [
         "status-badge",
-        "status-badge--auto_fixed",
         "status-badge--error",
-        "status-badge--fallback_error",
         "status-badge--neutral",
-        "status-badge--ok",
-        "status-badge--rate_limited",
-        "status-badge--retry"
+        "status-badge--ok"
       ],
       "files": [
         "data.css",
@@ -3674,18 +3316,6 @@
       ],
       "files": [
         "modals.css"
-      ]
-    },
-    "summary-card": {
-      "classes": [
-        "summary-card",
-        "summary-card__label",
-        "summary-card__subtitle",
-        "summary-card__value"
-      ],
-      "files": [
-        "cards.css",
-        "theme.css"
       ]
     },
     "tag-chip": {
@@ -3787,16 +3417,6 @@
         "agents.css"
       ]
     },
-    "theme-toggle": {
-      "classes": [
-        "theme-toggle",
-        "theme-toggle__icon"
-      ],
-      "files": [
-        "layout.css",
-        "theme.css"
-      ]
-    },
     "tier-badge": {
       "classes": [
         "tier-badge",
@@ -3804,7 +3424,6 @@
         "tier-badge--custom",
         "tier-badge--default",
         "tier-badge--direct",
-        "tier-badge--fallback",
         "tier-badge--playground",
         "tier-badge--reasoning",
         "tier-badge--simple",
@@ -3901,15 +3520,10 @@
     "trend": {
       "classes": [
         "trend",
-        "trend--down",
-        "trend--down-good",
-        "trend--neutral",
-        "trend--up",
-        "trend--up-bad"
+        "trend--neutral"
       ],
       "files": [
         "analytics-overview.css",
-        "cards.css",
         "theme.css"
       ]
     },
@@ -3919,15 +3533,6 @@
       ],
       "files": [
         "data.css"
-      ]
-    },
-    "two-col": {
-      "classes": [
-        "two-col"
-      ],
-      "files": [
-        "data.css",
-        "theme.css"
       ]
     },
     "u-cursor-x": {
@@ -3944,42 +3549,6 @@
       ],
       "files": [
         "charts.css"
-      ]
-    },
-    "u-legend": {
-      "classes": [
-        "u-legend"
-      ],
-      "files": [
-        "charts.css",
-        "theme.css"
-      ]
-    },
-    "u-marker": {
-      "classes": [
-        "u-marker"
-      ],
-      "files": [
-        "charts.css",
-        "theme.css"
-      ]
-    },
-    "u-series": {
-      "classes": [
-        "u-series"
-      ],
-      "files": [
-        "charts.css",
-        "theme.css"
-      ]
-    },
-    "u-value": {
-      "classes": [
-        "u-value"
-      ],
-      "files": [
-        "charts.css",
-        "theme.css"
       ]
     },
     "u-wrap": {
@@ -4023,20 +3592,15 @@
         "upgrade-plan-card",
         "upgrade-plan-card--pro",
         "upgrade-plan-card__amount",
-        "upgrade-plan-card__amount--custom",
         "upgrade-plan-card__badge",
-        "upgrade-plan-card__body",
         "upgrade-plan-card__cta",
         "upgrade-plan-card__desc",
         "upgrade-plan-card__divider",
         "upgrade-plan-card__features",
-        "upgrade-plan-card__features-intro",
-        "upgrade-plan-card__footer",
         "upgrade-plan-card__header",
         "upgrade-plan-card__no-commitment",
         "upgrade-plan-card__period",
-        "upgrade-plan-card__price",
-        "upgrade-plan-card__usage"
+        "upgrade-plan-card__price"
       ],
       "files": [
         "agents.css"
@@ -4203,7 +3767,6 @@
         "wingman-drawer__head",
         "wingman-drawer__icon-btn",
         "wingman-drawer__resizer",
-        "wingman-drawer__sub",
         "wingman-drawer__title"
       ],
       "files": [
@@ -4319,160 +3882,6 @@
       "line": 41
     },
     {
-      "selector": ".summary-card",
-      "prop": "box-shadow",
-      "value": "rgba(0, 0, 0, 0.08) 0px 0px 0px 1px",
-      "file": "theme.css",
-      "line": 197
-    },
-    {
-      "selector": ".trend--up",
-      "prop": "color",
-      "value": "hsl(var(--success))",
-      "file": "theme.css",
-      "line": 238
-    },
-    {
-      "selector": ".trend--up",
-      "prop": "background",
-      "value": "hsl(var(--success) / 0.1)",
-      "file": "theme.css",
-      "line": 239
-    },
-    {
-      "selector": ".trend--down",
-      "prop": "color",
-      "value": "hsl(var(--destructive))",
-      "file": "theme.css",
-      "line": 243
-    },
-    {
-      "selector": ".trend--down",
-      "prop": "background",
-      "value": "hsl(var(--destructive) / 0.1)",
-      "file": "theme.css",
-      "line": 244
-    },
-    {
-      "selector": ".panel",
-      "prop": "box-shadow",
-      "value": "rgba(0, 0, 0, 0.08) 0px 0px 0px 1px",
-      "file": "theme.css",
-      "line": 269
-    },
-    {
-      "selector": ".chart-card",
-      "prop": "box-shadow",
-      "value": "rgba(0, 0, 0, 0.08) 0px 0px 0px 1px",
-      "file": "theme.css",
-      "line": 285
-    },
-    {
-      "selector": ".chart-card__header",
-      "prop": "align-items",
-      "value": "flex-end",
-      "file": "theme.css",
-      "line": 291
-    },
-    {
-      "selector": ".chart-card__value-row",
-      "prop": "align-items",
-      "value": "baseline",
-      "file": "theme.css",
-      "line": 323
-    },
-    {
-      "selector": ".feed-item",
-      "prop": "align-items",
-      "value": "center",
-      "file": "theme.css",
-      "line": 587
-    },
-    {
-      "selector": ".feed-item",
-      "prop": "gap",
-      "value": "var(--gap-md)",
-      "file": "theme.css",
-      "line": 588
-    },
-    {
-      "selector": ".feed-item",
-      "prop": "padding",
-      "value": "10px 0",
-      "file": "theme.css",
-      "line": 589
-    },
-    {
-      "selector": ".sidebar",
-      "prop": "padding",
-      "value": "var(--gap-lg) 0 0 0",
-      "file": "theme.css",
-      "line": 785
-    },
-    {
-      "selector": ".theme-toggle",
-      "prop": "padding",
-      "value": "6px 12px",
-      "file": "theme.css",
-      "line": 893
-    },
-    {
-      "selector": ".theme-toggle",
-      "prop": "width",
-      "value": "100%",
-      "file": "theme.css",
-      "line": 902
-    },
-    {
-      "selector": ".chart-tooltip",
-      "prop": "font-size",
-      "value": "var(--font-size-xs)",
-      "file": "theme.css",
-      "line": 979
-    },
-    {
-      "selector": ".expandable-card__fade",
-      "prop": "height",
-      "value": "64px",
-      "file": "theme.css",
-      "line": 1010
-    },
-    {
-      "selector": ".expandable-card__fade",
-      "prop": "background",
-      "value": "linear-gradient(transparent, hsl(var(--card)) 70%)",
-      "file": "theme.css",
-      "line": 1011
-    },
-    {
-      "selector": ".expandable-card__fade",
-      "prop": "padding-bottom",
-      "value": "12px",
-      "file": "theme.css",
-      "line": 1016
-    },
-    {
-      "selector": ".modal",
-      "prop": "box-shadow",
-      "value": "rgba(0, 0, 0, 0.08) 0px 0px 0px 1px,\n    0 25px 50px -12px rgb(0 0 0 / 0.25)",
-      "file": "theme.css",
-      "line": 1067
-    },
-    {
-      "selector": ".modal__close",
-      "prop": "width",
-      "value": "2rem",
-      "file": "theme.css",
-      "line": 1092
-    },
-    {
-      "selector": ".modal__close",
-      "prop": "height",
-      "value": "2rem",
-      "file": "theme.css",
-      "line": 1093
-    },
-    {
       "selector": ".toast",
       "prop": "position",
       "value": "static",
@@ -4524,123 +3933,19 @@
   ],
   "ghostRules": [
     {
-      "selector": ".summary-card",
-      "prop": "box-shadow",
-      "value": "var(--card-shadow)",
-      "file": "cards.css",
-      "line": 7,
-      "losesTo": "theme.css:197"
-    },
-    {
-      "selector": ".trend--up",
-      "prop": "color",
-      "value": "hsl(var(--muted-foreground))",
-      "file": "cards.css",
-      "line": 48,
-      "losesTo": "theme.css:238"
-    },
-    {
-      "selector": ".trend--down",
-      "prop": "color",
-      "value": "hsl(var(--muted-foreground))",
-      "file": "cards.css",
-      "line": 48,
-      "losesTo": "theme.css:243"
-    },
-    {
-      "selector": ".trend--up",
-      "prop": "background",
-      "value": "hsl(var(--muted))",
-      "file": "cards.css",
-      "line": 49,
-      "losesTo": "theme.css:239"
-    },
-    {
-      "selector": ".trend--down",
-      "prop": "background",
-      "value": "hsl(var(--muted))",
-      "file": "cards.css",
-      "line": 49,
-      "losesTo": "theme.css:244"
-    },
-    {
-      "selector": ".panel",
-      "prop": "box-shadow",
-      "value": "var(--card-shadow)",
-      "file": "cards.css",
-      "line": 59,
-      "losesTo": "theme.css:269"
-    },
-    {
       "selector": ".view-more-link",
       "prop": "color",
       "value": "hsl(var(--muted-foreground))",
       "file": "cards.css",
-      "line": 72,
+      "line": 9,
       "losesTo": "analytics-overview.css:207"
-    },
-    {
-      "selector": ".chart-card",
-      "prop": "box-shadow",
-      "value": "var(--card-shadow)",
-      "file": "cards.css",
-      "line": 86,
-      "losesTo": "theme.css:285"
-    },
-    {
-      "selector": ".chart-card__header",
-      "prop": "align-items",
-      "value": "stretch",
-      "file": "cards.css",
-      "line": 92,
-      "losesTo": "theme.css:291"
-    },
-    {
-      "selector": ".chart-card__value-row",
-      "prop": "align-items",
-      "value": "center",
-      "file": "cards.css",
-      "line": 160,
-      "losesTo": "theme.css:323"
-    },
-    {
-      "selector": ".chart-tooltip",
-      "prop": "font-size",
-      "value": "var(--tooltip-font-size)",
-      "file": "charts.css",
-      "line": 78,
-      "losesTo": "theme.css:979"
-    },
-    {
-      "selector": ".expandable-card__fade",
-      "prop": "height",
-      "value": "80px",
-      "file": "charts.css",
-      "line": 110,
-      "losesTo": "theme.css:1010"
-    },
-    {
-      "selector": ".expandable-card__fade",
-      "prop": "background",
-      "value": "linear-gradient(transparent, hsl(var(--card)) 60%)",
-      "file": "charts.css",
-      "line": 111,
-      "losesTo": "theme.css:1011"
-    },
-    {
-      "selector": ".expandable-card__fade",
-      "prop": "padding-bottom",
-      "value": "16px",
-      "file": "charts.css",
-      "line": 116,
-      "losesTo": "theme.css:1016"
     },
     {
       "selector": ".toast",
       "prop": "position",
       "value": "fixed",
       "file": "controls.css",
-      "line": 120,
+      "line": 7,
       "losesTo": "toast.css:15"
     },
     {
@@ -4648,7 +3953,7 @@
       "prop": "align-items",
       "value": "center",
       "file": "controls.css",
-      "line": 124,
+      "line": 11,
       "losesTo": "toast.css:17"
     },
     {
@@ -4656,7 +3961,7 @@
       "prop": "gap",
       "value": "10px",
       "file": "controls.css",
-      "line": 125,
+      "line": 12,
       "losesTo": "toast.css:18"
     },
     {
@@ -4664,7 +3969,7 @@
       "prop": "padding",
       "value": "12px 16px",
       "file": "controls.css",
-      "line": 126,
+      "line": 13,
       "losesTo": "toast.css:19"
     },
     {
@@ -4672,7 +3977,7 @@
       "prop": "box-shadow",
       "value": "0 4px 16px rgb(0 0 0 / 0.15)",
       "file": "controls.css",
-      "line": 129,
+      "line": 16,
       "losesTo": "toast.css:23"
     },
     {
@@ -4680,16 +3985,8 @@
       "prop": "animation",
       "value": "toast-in 200ms ease-out",
       "file": "controls.css",
-      "line": 132,
+      "line": 19,
       "losesTo": "toast.css:27"
-    },
-    {
-      "selector": ".sidebar",
-      "prop": "padding",
-      "value": "var(--gap-md) 0",
-      "file": "controls.css",
-      "line": 213,
-      "losesTo": "theme.css:785"
     },
     {
       "selector": ".custom-select__option--top > svg",
@@ -4708,75 +4005,11 @@
       "losesTo": "custom-select.css:142"
     },
     {
-      "selector": ".feed-item",
-      "prop": "align-items",
-      "value": "flex-start",
-      "file": "data.css",
-      "line": 494,
-      "losesTo": "theme.css:587"
-    },
-    {
-      "selector": ".feed-item",
-      "prop": "gap",
-      "value": "12px",
-      "file": "data.css",
-      "line": 495,
-      "losesTo": "theme.css:588"
-    },
-    {
-      "selector": ".feed-item",
-      "prop": "padding",
-      "value": "12px 0",
-      "file": "data.css",
-      "line": 496,
-      "losesTo": "theme.css:589"
-    },
-    {
-      "selector": ".theme-toggle",
-      "prop": "width",
-      "value": "2rem",
-      "file": "layout.css",
-      "line": 141,
-      "losesTo": "theme.css:902"
-    },
-    {
-      "selector": ".theme-toggle",
-      "prop": "padding",
-      "value": "0",
-      "file": "layout.css",
-      "line": 149,
-      "losesTo": "theme.css:893"
-    },
-    {
-      "selector": ".modal",
-      "prop": "box-shadow",
-      "value": "var(--card-shadow),\n    0 25px 50px -12px rgb(0 0 0 / 0.25)",
-      "file": "modals.css",
-      "line": 22,
-      "losesTo": "theme.css:1067"
-    },
-    {
-      "selector": ".modal__close",
-      "prop": "width",
-      "value": "32px",
-      "file": "modals.css",
-      "line": 47,
-      "losesTo": "theme.css:1092"
-    },
-    {
-      "selector": ".modal__close",
-      "prop": "height",
-      "value": "32px",
-      "file": "modals.css",
-      "line": 48,
-      "losesTo": "theme.css:1093"
-    },
-    {
       "selector": ".setup-modal__header",
       "prop": "align-items",
       "value": "flex-start",
       "file": "modals.css",
-      "line": 64,
+      "line": 3,
       "losesTo": "overview.css:5"
     },
     {
@@ -4924,11 +4157,11 @@
   "orphanStylesheets": [],
   "tokensOutsideSource": [],
   "stats": {
-    "tokens": 79,
-    "darkOverrides": 38,
-    "blocks": 324,
-    "classes": 1570,
-    "canonicalRules": 37,
-    "ghostRules": 37
+    "tokens": 72,
+    "darkOverrides": 30,
+    "blocks": 292,
+    "classes": 1415,
+    "canonicalRules": 15,
+    "ghostRules": 15
   }
 }

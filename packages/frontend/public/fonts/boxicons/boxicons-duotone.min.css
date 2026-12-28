@@ -25,13 +25,5 @@
   opacity: var(--bx-duotone-secondary-opacity, 0.4);
   color: var(--bx-duotone-secondary-color, currentColor);
 }
-.bxd.bx-check-circle:after { content: "\f49f"; }
-.bxd.bx-check-circle:before { content: "\f4a0"; }
-.bxd.bx-x-circle:after { content: "\ffd0"; }
-.bxd.bx-x-circle:before { content: "\ffd1"; }
 .bxd.bx-florist:after { content: "\f75d"; }
 .bxd.bx-florist:before { content: "\f75e"; }
-.bxd.bx-info-circle:after { content: "\f8c9"; }
-.bxd.bx-info-circle:before { content: "\f8ca"; }
-.bxd.bx-message-bubble-detail:after { content: "\f9fd"; }
-.bxd.bx-message-bubble-detail:before { content: "\f9fe"; }

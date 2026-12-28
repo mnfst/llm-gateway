@@ -223,9 +223,7 @@ const Upgrade: Component = () => {
                       <h2>Enterprise</h2>
                     </div>
                     <div class="upgrade-plan-card__price">
-                      <span class="upgrade-plan-card__amount upgrade-plan-card__amount--custom">
-                        Let's Talk
-                      </span>
+                      <span class="upgrade-plan-card__amount">Let's Talk</span>
                     </div>
                     <p class="upgrade-plan-card__desc">
                       For scaling projects, large scale teams. Enterprise-grade support and
@@ -284,9 +282,7 @@ const Upgrade: Component = () => {
                     <h2>Enterprise</h2>
                   </div>
                   <div class="upgrade-plan-card__price">
-                    <span class="upgrade-plan-card__amount upgrade-plan-card__amount--custom">
-                      Let's Talk
-                    </span>
+                    <span class="upgrade-plan-card__amount">Let's Talk</span>
                   </div>
                   <p class="upgrade-plan-card__desc">
                     Everything is negotiable. We build the plan around your team's needs.

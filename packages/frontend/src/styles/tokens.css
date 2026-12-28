@@ -31,26 +31,19 @@
     /* Chart palette */
     --chart-1: 178 75% 44%;
     --chart-2: 197 37% 24%;
-    --chart-3: 167 70% 48%;
     --chart-4: 349 52% 61%;
     --chart-5: 43 96% 56%;
-    --bar-input: 178 75% 34%;
-    --bar-output: 178 55% 72%;
-    --bar-output-axis: 178 55% 48%;
 
     /* Sidebar */
     --sidebar-background: 43 38% 95%;
     --sidebar-foreground: 240 5.3% 26.1%;
     --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 45 30% 97%;
     --sidebar-accent: 40 28% 93%;
     --sidebar-accent-foreground: 240 5.9% 10%;
     --sidebar-border: 36 20% 89%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
 
     /* Success (emerald accent for our dashboard) */
     --success: 178 75% 44%;
-    --success-foreground: 0 0% 100%;
 
     --warning: 38 92% 50%;
   }
@@ -78,26 +71,17 @@
 
     --chart-1: 178 70% 50%;
     --chart-2: 197 50% 55%;
-    --chart-3: 167 70% 55%;
     --chart-4: 349 52% 65%;
     --chart-5: 43 96% 65%;
-    --bar-input: 178 70% 40%;
-    --bar-output: 178 50% 70%;
-    --bar-output-axis: 178 50% 55%;
 
     --sidebar-background: 0 0% 7%;
     --sidebar-foreground: 0 0% 93%;
     --sidebar-primary: 0 0% 93%;
-    --sidebar-primary-foreground: 0 0% 9%;
     --sidebar-accent: 0 0% 14%;
     --sidebar-accent-foreground: 0 0% 93%;
     --sidebar-border: 0 0% 18%;
-    --sidebar-ring: 0 0% 60%;
 
     --success: 178 70% 50%;
-    --success-foreground: 0 0% 100%;
-
-    --warning: 38 92% 50%;
   }
 }
 
