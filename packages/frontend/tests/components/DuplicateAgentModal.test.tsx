@@ -331,9 +331,12 @@ describe('DuplicateAgentModal', () => {
   it('says so when the preview fails to load, and still lets the user duplicate', async () => {
     mockGetDuplicatePreview.mockRejectedValue(new Error('down'));
     render(() => <DuplicateAgentModal open={true} sourceName="my-agent" onClose={() => {}} />);
-    expect((await screen.findByRole('alert')).textContent).toBe(
+    expect((await screen.findByRole('alert')).textContent).toContain(
       'Could not load what will be copied.',
     );
+    const calls = mockGetDuplicatePreview.mock.calls.length;
+    fireEvent.click(screen.getByText('Try again'));
+    await waitFor(() => expect(mockGetDuplicatePreview.mock.calls.length).toBe(calls + 1));
     const input = q('input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'my-custom-name' } });
     fireEvent.click(screen.getByRole('button', { name: 'Duplicate key' }));

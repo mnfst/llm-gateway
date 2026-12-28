@@ -1,4 +1,5 @@
-import { type Component } from 'solid-js';
+import { Show, type Component } from 'solid-js';
+import ErrorState from './ErrorState.jsx';
 import FrameworkSnippets from './FrameworkSnippets.jsx';
 import { getAgentKey } from '../services/api.js';
 import { installOrigin } from '../services/install-endpoints.js';
@@ -17,7 +18,7 @@ interface Props {
  * onboarding wizard) with `customHeaders` filled from the tier's rule.
  */
 const HeaderTierSnippetModal: Component<Props> = (props) => {
-  const [keyData] = createSafeResource(
+  const [keyData, { refetch }] = createSafeResource(
     () => props.agentName,
     (n) => getAgentKey(n),
   );
@@ -74,12 +75,23 @@ const HeaderTierSnippetModal: Component<Props> = (props) => {
           Add this header to any request and it'll route to <code>{modelText()}</code>.
         </p>
 
-        <FrameworkSnippets
-          apiKey={keyData()?.apiKey ?? null}
-          keyPrefix={keyData()?.keyPrefix ?? null}
-          baseUrl={baseUrl()}
-          customHeaders={customHeaders()}
-        />
+        <Show
+          when={!keyData.error}
+          fallback={
+            <ErrorState
+              title="Could not load your key"
+              error={keyData.error}
+              onRetry={() => void refetch()}
+            />
+          }
+        >
+          <FrameworkSnippets
+            apiKey={keyData()?.apiKey ?? null}
+            keyPrefix={keyData()?.keyPrefix ?? null}
+            baseUrl={baseUrl()}
+            customHeaders={customHeaders()}
+          />
+        </Show>
 
         <div style="display: flex; justify-content: flex-end; margin-top: 16px;">
           <button class="btn btn--primary" type="button" onClick={() => props.onClose()}>

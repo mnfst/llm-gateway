@@ -23,7 +23,7 @@ const DuplicateAgentModal: Component<Props> = (props) => {
   const [nameTouched, setNameTouched] = createSignal(false);
   let cancelledInFlight = false;
 
-  const [preview] = createSafeResource<
+  const [preview, { refetch: refetchPreview }] = createSafeResource<
     DuplicateAgentPreview | null,
     { open: boolean; source: string }
   >(
@@ -163,7 +163,16 @@ const DuplicateAgentModal: Component<Props> = (props) => {
                     <div class="skeleton skeleton--rect" style="width: 100%; height: 80px;" />
                   }
                 >
-                  <p role="alert">Could not load what will be copied.</p>
+                  <div role="alert">
+                    <p>Could not load what will be copied.</p>
+                    <button
+                      type="button"
+                      class="btn btn--outline btn--sm"
+                      onClick={() => void refetchPreview()}
+                    >
+                      Try again
+                    </button>
+                  </div>
                 </Show>
               }
             >

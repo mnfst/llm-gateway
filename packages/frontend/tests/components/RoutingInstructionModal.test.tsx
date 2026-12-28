@@ -330,13 +330,15 @@ describe("RoutingInstructionModal", () => {
     });
   });
 
-  it("still shows the setup steps when the key fails to load", async () => {
-    mockGetAgentKey.mockRejectedValue(new Error("down"));
-    const { container } = render(() => (
+  it("shows an error instead of setup steps when the key fails to load, and retries", async () => {
+    mockGetAgentKey.mockRejectedValueOnce(new Error("down"));
+    render(() => (
       <RoutingInstructionModal open={true} mode="enable" agentName="test-agent" onClose={() => {}} />
     ));
-    await new Promise((resolve) => setTimeout(resolve));
-    const step = container.ownerDocument.querySelector('[data-testid="setup-add-provider"]');
-    expect(step!.getAttribute("data-api-key")).toBe("");
+    const retry = await screen.findByText("Try again");
+    expect(screen.queryByTestId("setup-add-provider")).toBeNull();
+
+    fireEvent.click(retry);
+    expect((await screen.findByTestId("setup-add-provider")).dataset.apiKey).toBe("mnfst_abc123");
   });
 });

@@ -41,7 +41,9 @@ function labelForModel(name: string): string {
 }
 
 const ModelSelectDropdown: Component<ModelSelectDropdownProps> = (props) => {
-  const [data] = createSafeResource(() => getModelPrices() as Promise<ModelPricesData>);
+  const [data, { refetch }] = createSafeResource(
+    () => getModelPrices() as Promise<ModelPricesData>,
+  );
   const [search, setSearch] = createSignal('');
   const [open, setOpen] = createSignal(true);
 
@@ -147,7 +149,10 @@ const ModelSelectDropdown: Component<ModelSelectDropdownProps> = (props) => {
 
         <Show when={data.error}>
           <div class="routing-modal__empty" role="alert">
-            Could not load the models.
+            <p>Could not load the models.</p>
+            <button type="button" class="btn btn--outline btn--sm" onClick={() => void refetch()}>
+              Try again
+            </button>
           </div>
         </Show>
 

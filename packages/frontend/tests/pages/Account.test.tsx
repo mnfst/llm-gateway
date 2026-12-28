@@ -595,4 +595,18 @@ describe('Account', () => {
     expect(localStorage.getItem('theme')).toBe('dark');
     expect(container.querySelector('#billing')).toBeNull();
   });
+
+  it('says so when billing or security fails to load, and retries each', async () => {
+    mockGetBillingStatus.mockRejectedValueOnce(new Error('billing down'));
+    mockListAccounts.mockRejectedValueOnce(new Error('accounts down'));
+    mockGetBillingStatus.mockResolvedValue(freeStatus);
+    render(() => <Account />);
+    await screen.findByText('Could not load your billing details');
+    await screen.findByText('Could not load your security settings');
+
+    for (const retry of screen.getAllByText('Try again')) fireEvent.click(retry);
+    await screen.findByText('Email preferences');
+    await screen.findByText('Security');
+    expect(screen.queryByText('Try again')).toBeNull();
+  });
 });

@@ -1,5 +1,6 @@
 import { type Component, Show, createSignal } from 'solid-js';
 import CopyButton from './CopyButton.jsx';
+import ErrorState from './ErrorState.jsx';
 import ModelSelectDropdown from './ModelSelectDropdown.jsx';
 import SetupStepAddProvider from './SetupStepAddProvider.jsx';
 import { getAgentKey } from '../services/api.js';
@@ -22,7 +23,7 @@ const RoutingInstructionModal: Component<Props> = (props) => {
   const title = () => (isEnable() ? 'Activate routing' : 'Deactivate routing');
   const modelOrPlaceholder = () => selectedModel() ?? '<provider/model>';
 
-  const [apiKeyData] = createSafeResource(
+  const [apiKeyData, { refetch }] = createSafeResource(
     () => (props.open && isEnable() ? props.agentName : null),
     (n) => getAgentKey(n),
   );
@@ -155,13 +156,24 @@ const RoutingInstructionModal: Component<Props> = (props) => {
               </>
             }
           >
-            <SetupStepAddProvider
-              apiKey={apiKeyData()?.apiKey ?? null}
-              keyPrefix={apiKeyData()?.keyPrefix ?? null}
-              baseUrl={baseUrl()}
-              platform={agentPlatform()}
-              agentName={props.agentName}
-            />
+            <Show
+              when={!apiKeyData.error}
+              fallback={
+                <ErrorState
+                  title="Could not load your key"
+                  error={apiKeyData.error}
+                  onRetry={() => void refetch()}
+                />
+              }
+            >
+              <SetupStepAddProvider
+                apiKey={apiKeyData()?.apiKey ?? null}
+                keyPrefix={apiKeyData()?.keyPrefix ?? null}
+                baseUrl={baseUrl()}
+                platform={agentPlatform()}
+                agentName={props.agentName}
+              />
+            </Show>
           </Show>
 
           <div style="display: flex; justify-content: flex-end; margin-top: 20px;">
