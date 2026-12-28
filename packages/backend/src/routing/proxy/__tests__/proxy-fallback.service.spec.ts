@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { Repository } from 'typeorm';
+import { Repository, IsNull } from 'typeorm';
 import { ProxyFallbackService, normalizeProviderModel } from '../proxy-fallback.service';
 import { CREDENTIAL_REJECTION_COOLDOWN_MS } from '../credential-rejection-cooldown';
 import { resolveApiKey } from '../oauth-credentials';
@@ -1396,7 +1396,7 @@ describe('ProxyFallbackService', () => {
       // The custom-provider row is fetched scoped to the caller's tenant so a
       // foreign custom:<id> can never have its base_url read here.
       expect(customProviderRepo.findOne).toHaveBeenCalledWith({
-        where: { id: 'cp-1', tenant_id: 'tenant-1' },
+        where: { id: 'cp-1', tenant_id: 'tenant-1', removed_at: IsNull() },
       });
 
       expect(providerClient.forward).toHaveBeenCalledWith(

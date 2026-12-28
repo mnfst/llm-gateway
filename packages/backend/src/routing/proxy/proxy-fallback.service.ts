@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import type { AuthType, ModelRoute, RequestParamDefaults } from 'manifest-shared';
 import { applyRequestParamDefaultsWithOverrides } from 'manifest-shared';
 import { AgentModelParamsService } from '../routing-core/agent-model-params.service';
@@ -1068,7 +1068,11 @@ export class ProxyFallbackService {
     const customProvider =
       CustomProviderService.isCustom(provider) && opts.tenantId
         ? await this.customProviderRepo.findOne({
-            where: { id: CustomProviderService.extractId(provider), tenant_id: opts.tenantId },
+            where: {
+              id: CustomProviderService.extractId(provider),
+              tenant_id: opts.tenantId,
+              removed_at: IsNull(),
+            },
           })
         : null;
     const { customEndpoint, forwardModel } = resolveForwardEndpoint({

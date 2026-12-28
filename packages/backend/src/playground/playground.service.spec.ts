@@ -1,3 +1,4 @@
+import { IsNull } from 'typeorm';
 import type { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
@@ -343,7 +344,7 @@ describe('PlaygroundService.runStream', () => {
     // The custom-provider row is fetched scoped to the caller's tenant, so
     // another tenant's custom:<id> can never be resolved here.
     expect(mocks.customProviderRepo.findOne).toHaveBeenCalledWith({
-      where: { id: 'abc', tenant_id: AGENT.tenant_id },
+      where: { id: 'abc', tenant_id: AGENT.tenant_id, removed_at: IsNull() },
     });
   });
 

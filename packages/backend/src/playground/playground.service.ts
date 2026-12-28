@@ -1,7 +1,7 @@
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 import type { Response as ExpressResponse } from 'express';
 import type { AuthType, Tags, PlaygroundStreamEvent } from 'manifest-shared';
@@ -252,7 +252,11 @@ export class PlaygroundService {
     // endpoint on a DB row, fetched here and passed in.
     const customProvider = CustomProviderService.isCustom(dto.provider)
       ? await this.customProviderRepo.findOne({
-          where: { id: CustomProviderService.extractId(dto.provider), tenant_id: agent.tenant_id },
+          where: {
+            id: CustomProviderService.extractId(dto.provider),
+            tenant_id: agent.tenant_id,
+            removed_at: IsNull(),
+          },
         })
       : null;
     const { customEndpoint, forwardModel } = resolveForwardEndpoint({
