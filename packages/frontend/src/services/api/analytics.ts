@@ -7,6 +7,9 @@ export type PivotedTimeseries = Promise<{
   timeseries: Array<Record<string, number | string>>;
 }>;
 
+/** `total` is null when requests were made and none has a known cost. */
+export type CostTimeseries = Promise<Awaited<PivotedTimeseries> & { total?: number | null }>;
+
 export type UsageTimeseries = Promise<{
   tokenUsage: Awaited<PivotedTimeseries>;
   messageUsage: Awaited<PivotedTimeseries>;
@@ -153,14 +156,14 @@ export function getPerAgentCostTimeseries(
   range = '24h',
   label?: string,
   connectionId?: string,
-): PivotedTimeseries {
+): CostTimeseries {
   return fetchJson('/provider-analytics/per-agent-cost-timeseries', {
     auth_type: authType,
     provider,
     range,
     ...(label !== undefined ? { label } : {}),
     ...(connectionId ? { connection_id: connectionId } : {}),
-  }) as PivotedTimeseries;
+  }) as CostTimeseries;
 }
 
 export function getConnectionDetail(connectionId: string) {

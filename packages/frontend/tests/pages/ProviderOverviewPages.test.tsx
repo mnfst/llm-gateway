@@ -1130,6 +1130,18 @@ describe('ConnectionDetail (analytics)', () => {
     expect(screen.getByText(/← Models/)).toBeDefined();
   });
 
+  it.each([
+    [2.5, '2.5'],
+    // Requests were made and none has a known cost: the card shows a dash, not $0.00.
+    [null, 'null'],
+    [undefined, '0'],
+  ])('hands the total cost %s of the connection to the chart', async (total, shown) => {
+    routerState.params = { connectionId: 'conn-openai' };
+    apiMocks.getPerAgentCostTimeseries.mockResolvedValue({ ...agentTimeseries, total });
+    render(() => <ConnectionDetail />);
+    await waitFor(() => expect(screen.getByTestId('cost-value').textContent).toBe(shown));
+  });
+
   it('requires typing an inactive connection name before deleting usage history', async () => {
     routerState.params = { connectionId: 'conn-anthropic' };
     apiMocks.getConnectionDetail.mockResolvedValue({

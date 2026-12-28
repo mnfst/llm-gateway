@@ -1111,6 +1111,18 @@ describe('TimeseriesQueriesService', () => {
       expect(out.timeseries).toEqual([{ date: '2026-01-01', alpha: 2.5 }]);
     });
 
+    it.each([
+      ['adds the amounts it knows', [1.5, null, 1], 2.5],
+      ['is unknown when no amount is known', [null, null], null],
+      ['is zero without a request', [], 0],
+    ])('the total of getPerAgentCostTimeseries %s', async (_case, amounts, total) => {
+      mockGetRawMany.mockResolvedValue(
+        amounts.map((cost, day) => ({ date: `2026-01-0${day + 1}`, agent_name: 'alpha', cost })),
+      );
+      const out = await service.getPerAgentCostTimeseries('7d', 'u1', false);
+      expect(out.total).toBe(total);
+    });
+
     it('getAgentUsageTimeseries pivots tokens, messages, and cost from one query', async () => {
       mockGetRawMany.mockResolvedValue(rows);
       const out = await service.getAgentUsageTimeseries('24h', 'u1', true);

@@ -948,15 +948,11 @@ const ConnectionDetail: Component = () => {
                 }
               >
                 {(() => {
-                  const totalCost = createMemo(() => {
-                    const ts = agentCostTimeseries();
-                    if (!ts) return undefined;
-                    let sum = 0;
-                    for (const row of ts.timeseries) {
-                      for (const a of ts.agents) sum += Number(row[a] ?? 0);
-                    }
-                    return sum;
-                  });
+                  /** Null, shown as a dash, when requests were made and no cost is known. */
+                  const totalCost = () => {
+                    const total = agentCostTimeseries()?.total;
+                    return total === undefined ? 0 : total;
+                  };
                   return (
                     <UnifiedChartCard
                       activeTab={chartView()}
@@ -968,11 +964,7 @@ const ConnectionDetail: Component = () => {
                       tokensValue={analytics()!.summary.tokens.value}
                       tokensTrendPct={analytics()!.summary.tokens.trend_pct}
                       costValue={
-                        !isByok()
-                          ? undefined
-                          : agentCostTimeseries.error
-                            ? null
-                            : (totalCost() ?? 0)
+                        !isByok() ? undefined : agentCostTimeseries.error ? null : totalCost()
                       }
                       range={chartRange()}
                       agentTimeseries={filteredAgentTimeseries() ?? undefined}
