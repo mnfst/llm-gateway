@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CliIo } from '../src/context';
+import { saveAgentKey } from '../src/keystore';
 
 export interface TestIo extends CliIo {
   lines: string[];
@@ -59,7 +60,12 @@ export function jsonResponse(status: number, body: unknown): Response {
 
 /** fetch stub recording calls and replying from a queue (last reply sticks). */
 export function fetchStub(replies: Array<{ status: number; body: unknown }>) {
-  const calls: Array<{ url: string; method: string; headers: Record<string, string>; body?: string }> = [];
+  const calls: Array<{
+    url: string;
+    method: string;
+    headers: Record<string, string>;
+    body?: string;
+  }> = [];
   const impl = (async (input: string | URL | Request, init?: RequestInit) => {
     const reply = replies.length > 1 ? replies.shift()! : replies[0];
     calls.push({
@@ -71,6 +77,19 @@ export function fetchStub(replies: Array<{ status: number; body: unknown }>) {
     return jsonResponse(reply.status, reply.body);
   }) as typeof fetch;
   return { impl, calls };
+}
+
+/**
+ * Store an agent key that the gateway confirms. The key check is answered here,
+ * so it does not use up a queued reply or show in the recorded calls.
+ */
+export function storeLiveKey(io: TestIo, origin: string, agent: string, key: string): string {
+  const next = io.fetchImpl;
+  io.fetchImpl = (async (input: string | URL | Request, init?: RequestInit) =>
+    String(input).endsWith(`/agents/${agent}/key`)
+      ? jsonResponse(200, { keyPrefix: key.slice(0, 12), apiKey: key })
+      : next(input, init)) as typeof fetch;
+  return saveAgentKey(io.env, origin, agent, key);
 }
 
 export function writeConfig(io: TestIo, config: unknown): string {
