@@ -16,7 +16,11 @@ const ProviderLogo: Component<ProviderLogoProps> = (props) => {
   return (
     <span
       class="provider-logo"
-      style={{ width: `${props.size}px`, height: `${props.size}px` }}
+      style={{
+        width: `${props.size}px`,
+        height: `${props.size}px`,
+        '--logo-size': `${props.size}px`,
+      }}
       role={props.named ? 'img' : undefined}
       aria-label={props.named ? props.name : undefined}
       aria-hidden={props.named ? undefined : 'true'}

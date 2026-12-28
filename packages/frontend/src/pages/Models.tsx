@@ -155,7 +155,7 @@ const Models: Component = () => {
   );
 
   return (
-    <div class="container--lg store-page">
+    <div class="container--full store-page">
       <Title>Models | Manifest</Title>
       <div class="page-header">
         <div>
@@ -177,32 +177,61 @@ const Models: Component = () => {
           />
         }
       >
-        <div class="store-page__toolbar">
-          <div class="panel__tabs" role="tablist" aria-label="Models">
-            <TabButton tab="active" label="Active" />
-            <TabButton tab="all" label="All" />
-          </div>
-          <input
-            type="search"
-            class="store-page__search"
-            placeholder="Search a model, a maker or a provider"
-            aria-label="Search models"
-            value={filter().search ?? ''}
-            onInput={(event) => change({ q: event.currentTarget.value || undefined })}
-          />
-          <button
-            type="button"
-            class="btn btn--outline btn--sm store-page__filters-toggle"
-            aria-expanded={filtersOpen()}
-            aria-controls="store-filters"
-            onClick={() => setFiltersOpen(!filtersOpen())}
-          >
-            {filterCount() > 0 ? `Filters (${filterCount()})` : 'Filters'}
-          </button>
-        </div>
-
         <div class="store-page__body">
+          <aside
+            id="store-filters"
+            class="store-page__filters"
+            classList={{ 'store-page__filters--open': filtersOpen() }}
+            aria-label="Filters"
+          >
+            <div class="store-page__filters-head">
+              <h2>Filters</h2>
+              <Show when={filterCount() > 0}>
+                <button type="button" class="btn btn--ghost btn--sm" onClick={clearFilters}>
+                  Clear
+                </button>
+              </Show>
+            </div>
+            <StoreFilters
+              items={all()}
+              query={query}
+              onChange={changeFilter}
+              showLocal={store.selfHosted()}
+            >
+              <MyConnections
+                connections={connections()}
+                usage={usageByConnection()}
+                usageLoading={usageLoading()}
+                selected={connection()?.id}
+                onSelect={(id) => changeFilter('connection', id ? [id] : [])}
+                onAdd={() => panel.show('add')}
+              />
+            </StoreFilters>
+          </aside>
           <div class="store-page__list">
+            <div class="store-page__toolbar">
+              <div class="panel__tabs" role="tablist" aria-label="Models">
+                <TabButton tab="active" label="Active" />
+                <TabButton tab="all" label="All" />
+              </div>
+              <input
+                type="search"
+                class="store-page__search"
+                placeholder="Search a model, a maker or a provider"
+                aria-label="Search models"
+                value={filter().search ?? ''}
+                onInput={(event) => change({ q: event.currentTarget.value || undefined })}
+              />
+              <button
+                type="button"
+                class="btn btn--outline btn--sm store-page__filters-toggle"
+                aria-expanded={filtersOpen()}
+                aria-controls="store-filters"
+                onClick={() => setFiltersOpen(!filtersOpen())}
+              >
+                {filterCount() > 0 ? `Filters (${filterCount()})` : 'Filters'}
+              </button>
+            </div>
             <Show when={connection()}>
               {(picked) => (
                 <ConnectionBand
@@ -249,36 +278,6 @@ const Models: Component = () => {
               </Show>
             </Show>
           </div>
-          <aside
-            id="store-filters"
-            class="store-page__filters"
-            classList={{ 'store-page__filters--open': filtersOpen() }}
-            aria-label="Filters"
-          >
-            <div class="store-page__filters-head">
-              <h2>Filters</h2>
-              <Show when={filterCount() > 0}>
-                <button type="button" class="btn btn--ghost btn--sm" onClick={clearFilters}>
-                  Clear
-                </button>
-              </Show>
-            </div>
-            <StoreFilters
-              items={all()}
-              query={query}
-              onChange={changeFilter}
-              showLocal={store.selfHosted()}
-            >
-              <MyConnections
-                connections={connections()}
-                usage={usageByConnection()}
-                usageLoading={usageLoading()}
-                selected={connection()?.id}
-                onSelect={(id) => changeFilter('connection', id ? [id] : [])}
-                onAdd={() => panel.show('add')}
-              />
-            </StoreFilters>
-          </aside>
         </div>
       </Show>
       <ModelPanel store={store} panel={panel} />

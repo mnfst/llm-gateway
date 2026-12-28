@@ -419,10 +419,10 @@ SidePanel: src/components/ui/SidePanel.tsx
 .request-tool { border: 1px solid hsl(36 80% 50% / 0.24) }  ← request-drawer.css:835
 .request-tool { border-radius: var(--radius-sm) }  ← request-drawer.css:836
 .request-tool { background: hsl(36 80% 50% / 0.04) }  ← request-drawer.css:837
-.my-connections__row { width: calc(100% + 2 * var(--gap-sm)) }  ← store.css:178
-.connection-band__rename { flex-wrap: nowrap }  ← store.css:242
-.connection-band__head { flex-wrap: nowrap }  ← store.css:245
-.provider-choices__row { min-height: 40px }  ← store.css:285
+.my-connections__row { width: calc(100% + 2 * var(--gap-sm)) }  ← store.css:208
+.connection-band__rename { flex-wrap: nowrap }  ← store.css:272
+.connection-band__head { flex-wrap: nowrap }  ← store.css:275
+.provider-choices__row { min-height: 40px }  ← store.css:315
 .hljs-attr { color: hsl(var(--chart-4)) }  ← syntax-highlight.css:41
 .toast { position: static }  ← toast.css:15
 .toast { align-items: flex-start }  ← toast.css:17
@@ -448,10 +448,10 @@ SidePanel: src/components/ui/SidePanel.tsx
 .request-tool { border-radius: var(--radius) }  at request-drawer.css:588 loses to request-drawer.css:836
 .request-tool { background: hsl(var(--card)) }  at request-drawer.css:589 loses to request-drawer.css:837
 .hljs-attr { color: hsl(187 60% 38%) }  at request-drawer.css:1015 loses to syntax-highlight.css:41
-.my-connections__row { width: 100% }  at store.css:165 loses to store.css:178
-.provider-choices__row { min-height: 32px }  at store.css:166 loses to store.css:285
-.connection-band__head { flex-wrap: wrap }  at store.css:229 loses to store.css:245
-.connection-band__rename { flex-wrap: wrap }  at store.css:229 loses to store.css:242
+.my-connections__row { width: 100% }  at store.css:195 loses to store.css:208
+.provider-choices__row { min-height: 32px }  at store.css:196 loses to store.css:315
+.connection-band__head { flex-wrap: wrap }  at store.css:259 loses to store.css:275
+.connection-band__rename { flex-wrap: wrap }  at store.css:259 loses to store.css:272
 .welcome__progress-header span { letter-spacing: 0.09em }  at welcome.css:149 loses to welcome.css:155
 
 ## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (28)
