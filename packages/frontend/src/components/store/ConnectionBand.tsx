@@ -147,10 +147,23 @@ const ConnectionBand: Component<ConnectionBandProps> = (props) => {
         </Show>
         <button
           type="button"
-          class="btn btn--ghost btn--sm connection-band__close"
+          class="side-panel__icon connection-band__close"
+          aria-label={`Close ${props.connection.name}`}
+          title="Close. The list goes back to every provider."
           onClick={props.onClose}
         >
-          Show all
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
         </button>
       </div>
 

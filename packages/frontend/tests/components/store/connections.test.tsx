@@ -252,7 +252,7 @@ describe('ConnectionBand', () => {
     show();
     click('Remove');
     expect(handlers.onRemove).toHaveBeenCalled();
-    click('Show all');
+    click('Close OpenAI');
     expect(handlers.onClose).toHaveBeenCalled();
   });
 });
