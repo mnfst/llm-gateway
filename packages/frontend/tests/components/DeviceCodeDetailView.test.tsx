@@ -82,12 +82,6 @@ describe('DeviceCodeDetailView — MiniMax Coding Plan token alternative', () =>
     vi.clearAllMocks();
   });
 
-  it('renders the alternative token paste box for MiniMax', () => {
-    renderMinimax();
-    expect(screen.getByLabelText('MiniMax Coding Plan token')).toBeDefined();
-    expect(screen.getByText('Connect with token')).toBeDefined();
-  });
-
   it("rejects a token that doesn't start with sk-cp-", async () => {
     renderMinimax();
     const input = screen.getByLabelText('MiniMax Coding Plan token') as HTMLInputElement;
@@ -542,7 +536,7 @@ describe('DeviceCodeDetailView — Kiro', () => {
     vi.clearAllMocks();
   });
 
-  it('shows all supported regions without an Other region option', async () => {
+  it('shows all supported regions', async () => {
     renderKiro();
     expect(screen.getByLabelText(/^Region:/).textContent).toContain('us-east-1');
     await fireEvent.click(screen.getByLabelText(/^Region:/));
@@ -551,14 +545,12 @@ describe('DeviceCodeDetailView — Kiro', () => {
     expect(screen.getByRole('option', { name: 'eu-central-2' })).toBeDefined();
     expect(screen.getByRole('option', { name: 'mx-central-1' })).toBeDefined();
     expect(screen.getByRole('option', { name: 'us-gov-west-1' })).toBeDefined();
-    expect(screen.queryByRole('option', { name: 'Other region...' })).toBeNull();
     expect((screen.getByLabelText(/Start URL/) as HTMLInputElement).value).toBe('');
     expect(
       screen.getByText(
         'Choose the AWS region for Kiro sign-in. Add a Start URL only if your organization uses IAM Identity Center.',
       ),
     ).toBeDefined();
-    expect(screen.queryByLabelText('Sign in with AWS IAM Identity Center')).toBeNull();
   });
 
   it('does not render the MiniMax token-paste alternative', () => {

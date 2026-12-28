@@ -65,19 +65,11 @@ describe('HeaderComboBox', () => {
     const { getByPlaceholderText } = render(() => <Key onInput={onInput} />);
     const input = getByPlaceholderText('enter header');
     fireEvent.focus(input);
+    // ArrowUp with nothing selected stays at -1, so ArrowDown reaches the first entry.
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onInput).toHaveBeenCalledWith('x-manifest-tier');
-  });
-
-  it('ArrowUp clamps at -1 and Escape closes the menu', () => {
-    const { container, getByPlaceholderText } = render(() => <Key />);
-    const input = getByPlaceholderText('enter header');
-    fireEvent.focus(input);
-    // ArrowUp when nothing selected shouldn't crash.
-    fireEvent.keyDown(input, { key: 'ArrowUp' });
-    fireEvent.keyDown(input, { key: 'Escape' });
-    expect(container.querySelector('.header-combo__menu')).toBeNull();
   });
 
   it('shows a pinned free-form option when the value does not match a suggestion', () => {

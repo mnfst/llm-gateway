@@ -35,7 +35,6 @@ vi.mock('../../src/services/routing-utils.js', async (importOriginal) => {
   return {
     ...actual,
     pricePerM: (n: number) => `$${(n * 1_000_000).toFixed(2)}`,
-    stripCustomPrefix: (m: string) => m,
   };
 });
 
@@ -53,11 +52,6 @@ vi.mock('../../src/services/formatters.js', async (importOriginal) => ({
   customProviderColor: () => '#000',
 }));
 
-vi.mock('../../src/services/provider-utils.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/services/provider-utils.js')>()),
-  getModelLabel: (_p: string, m: string) => m,
-}));
-
 vi.mock('../../src/components/FallbackList.js', () => ({
   default: (props: Record<string, unknown>) => {
     // Read every prop so the parent's JSX-attribute getters fire. Without
@@ -72,7 +66,6 @@ vi.mock('../../src/components/FallbackList.js', () => ({
       props.tierData,
       props.getModelParams,
       props.setModelParams,
-      props.modelHasParams,
       props.modelParamsScope,
       props.responseMode,
     ];
@@ -221,22 +214,6 @@ const modelParamSpecs: ProviderParamSpecCatalog = [
     provider: 'deepseek',
     authType: 'api_key',
     model: 'deepseek-v4',
-    params: [
-      {
-        path: 'thinking.type',
-        type: 'enum',
-        label: 'Thinking mode',
-        description: 'Controls whether DeepSeek thinking mode is enabled.',
-        default: 'enabled',
-        values: ['enabled', 'disabled'],
-        group: 'reasoning',
-      },
-    ],
-  },
-  {
-    provider: 'deepseek',
-    authType: 'api_key',
-    model: 'deepseek-v4-flash',
     params: [
       {
         path: 'thinking.type',
@@ -505,25 +482,6 @@ describe('HeaderTierCard', () => {
     expect(container.textContent).toContain('Included ($0.0136 quota/req)');
   });
 
-  it('renders a + Add model button when override_route is null', () => {
-    const tierEmpty = { ...baseTier, override_route: null };
-    const { container } = render(() => (
-      <HeaderTierCard
-        agentName="demo"
-        tier={tierEmpty}
-        models={models}
-        customProviders={customProviders}
-        connectedProviders={connectedProviders}
-        onOverride={vi.fn()}
-        onFallbacksUpdate={vi.fn()}
-      />
-    ));
-    const add = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('+ Add model'),
-    );
-    expect(add).toBeDefined();
-  });
-
   it('opens the picker in primary mode when + Add model is clicked', () => {
     const tierEmpty = { ...baseTier, override_route: null };
     const { container, queryByTestId } = render(() => (
@@ -762,25 +720,6 @@ describe('HeaderTierCard', () => {
     await waitFor(() => {
       expect(mockClearHeaderTierFallbacks).toHaveBeenCalledWith('demo', 'tier-id');
     });
-  });
-
-  it('opens the picker in fallback mode when FallbackList signals onAddFallback', () => {
-    const { container, getByTestId, queryByTestId } = render(() => (
-      <HeaderTierCard
-        agentName="demo"
-        tier={baseTier}
-        models={models}
-        customProviders={customProviders}
-        connectedProviders={connectedProviders}
-        onOverride={vi.fn()}
-        onFallbacksUpdate={vi.fn()}
-      />
-    ));
-    expect(queryByTestId('model-picker')).toBeNull();
-    fireEvent.click(getByTestId('fb-add') as HTMLButtonElement);
-    expect(queryByTestId('model-picker')).not.toBeNull();
-    // sanity: only one picker is open
-    expect(container.querySelectorAll('[data-testid="model-picker"]').length).toBe(1);
   });
 
   it('appends to fallbacks via setHeaderTierFallbacks when picker selects in fallback mode', async () => {

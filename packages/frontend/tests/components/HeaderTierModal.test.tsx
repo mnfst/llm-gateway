@@ -728,25 +728,6 @@ describe("HeaderTierModal", () => {
     });
   });
 
-  it("filters reserved keys out of suggestions and exposes seen keys with metadata", async () => {
-    mockGetSeenHeaders.mockResolvedValue([
-      { key: "authorization", count: 99, top_values: [], sdks: ["sdk"] },
-      { key: "x-custom", count: 5, top_values: ["a", "b"], sdks: ["sdk"] },
-      { key: "x-empty", count: 1, top_values: [], sdks: ["other"] },
-    ]);
-    render(() => (
-      <HeaderTierModal
-        agentName="demo"
-        existingTiers={[]}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    ));
-    await waitFor(() => {
-      expect(mockGetSeenHeaders).toHaveBeenCalledWith("demo");
-    });
-  });
-
   it("falls back to [] when getSeenHeaders rejects", async () => {
     mockGetSeenHeaders.mockRejectedValue(new Error("boom"));
     render(() => (
@@ -795,6 +776,7 @@ describe("HeaderTierModal", () => {
 
   it("populates the key suggestions list from getSeenHeaders results (with top values)", async () => {
     mockGetSeenHeaders.mockResolvedValue([
+      { key: "authorization", count: 99, top_values: [], sdks: ["sdk"] },
       { key: "x-tier", count: 9, top_values: ["a", "b", "c", "d"], sdks: ["openclaw"] },
     ]);
     const { container } = render(() => (
@@ -809,6 +791,7 @@ describe("HeaderTierModal", () => {
       const keyInput = container.querySelector("#header-tier-key") as HTMLInputElement;
       expect(keyInput.getAttribute("data-suggestion-count")).toBe("1");
     });
+    expect(mockGetSeenHeaders).toHaveBeenCalledWith("demo");
   });
 
   it("populates value suggestions for the entered header key", async () => {
