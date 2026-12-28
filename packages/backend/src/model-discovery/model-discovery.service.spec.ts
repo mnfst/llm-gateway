@@ -1,5 +1,8 @@
 import { ModelDiscoveryService } from './model-discovery.service';
-import { ProviderModelFetcherService } from './provider-model-fetcher.service';
+import {
+  ModelListUnavailableError,
+  ProviderModelFetcherService,
+} from './provider-model-fetcher.service';
 import { ProviderModelRegistryService } from './provider-model-registry.service';
 import { TenantProvider } from '../entities/tenant-provider.entity';
 import { CustomProvider } from '../entities/custom-provider.entity';
@@ -89,6 +92,7 @@ function makeMockRepo() {
     find: jest.fn().mockResolvedValue([]),
     findOne: jest.fn().mockResolvedValue(null),
     save: jest.fn().mockImplementation((e: unknown) => Promise.resolve(e)),
+    update: jest.fn().mockResolvedValue({ affected: 1 }),
   };
 }
 
@@ -197,7 +201,12 @@ describe('ModelDiscoveryService', () => {
       expect(result).toHaveLength(1);
       expect(provider.cached_models).toEqual(result);
       expect(provider.models_fetched_at).toBeDefined();
-      expect(providerRepo.save).toHaveBeenCalledWith(provider);
+      // The credential and is_active may have changed since the row was read.
+      expect(providerRepo.save).not.toHaveBeenCalled();
+      expect(providerRepo.update).toHaveBeenCalledWith(provider.id, {
+        cached_models: result,
+        models_fetched_at: provider.models_fetched_at,
+      });
     });
 
     it('caches the current configured window after models.dev enrichment', async () => {
@@ -465,7 +474,7 @@ describe('ModelDiscoveryService', () => {
       );
     });
 
-    it('passes an empty previous list on a first Bedrock discovery', async () => {
+    it('passes no previous list on a first discovery', async () => {
       fetcher.fetch.mockResolvedValue([]);
 
       await service.discoverModels(
@@ -478,7 +487,7 @@ describe('ModelDiscoveryService', () => {
         'decrypted-key',
         'api_key',
         'https://bedrock-mantle.us-east-1.api.aws',
-        { forceRefresh: true, previousModels: [] },
+        { forceRefresh: true },
       );
     });
 
@@ -800,8 +809,8 @@ describe('ModelDiscoveryService', () => {
       providerRepo.find.mockResolvedValue(providers);
       fetcher.fetch.mockResolvedValue([]);
 
-      // Make providerRepo.save throw on first call to trigger .catch handler
-      providerRepo.save
+      // Make providerRepo.update throw on first call to trigger .catch handler
+      providerRepo.update
         .mockRejectedValueOnce(new Error('DB write failed'))
         .mockResolvedValueOnce({});
 
@@ -951,7 +960,7 @@ describe('ModelDiscoveryService', () => {
       // discoverModels itself swallows fetcher errors, so to land in the
       // refreshProvider catch we make the cache-write throw instead.
       fetcher.fetch.mockResolvedValue([makeModel({ id: 'gpt-4o' })]);
-      providerRepo.save.mockRejectedValueOnce(new Error('DB write failed'));
+      providerRepo.update.mockRejectedValueOnce(new Error('DB write failed'));
 
       const result = await service.refreshProvider('agent-1', 'openai');
       expect(result.ok).toBe(false);
@@ -963,7 +972,7 @@ describe('ModelDiscoveryService', () => {
     it('reports a non-Error thrown value via String() in the error field', async () => {
       providerRepo.find.mockResolvedValue([makeProvider({ provider: 'openai' })]);
       fetcher.fetch.mockResolvedValue([makeModel({ id: 'gpt-4o' })]);
-      providerRepo.save.mockRejectedValueOnce('plain-string-failure');
+      providerRepo.update.mockRejectedValueOnce('plain-string-failure');
 
       const result = await service.refreshProvider('agent-1', 'openai');
       expect(result.ok).toBe(false);
@@ -974,6 +983,38 @@ describe('ModelDiscoveryService', () => {
   /* ── empty-result cache preservation ── */
 
   describe('discoverModels — empty result preserves cache', () => {
+    it('keeps the previous list and reports a failed refresh when the provider cannot be asked', async () => {
+      const cachedModels = [makeModel({ id: 'ft:gpt-4o:acme' })];
+      const provider = makeProvider({
+        cached_models: cachedModels,
+        models_fetched_at: '2026-04-01T08:00:00.000Z',
+      });
+      providerRepo.find.mockResolvedValue([provider]);
+      fetcher.fetch.mockRejectedValue(new ModelListUnavailableError('openai returned 500'));
+
+      await expect(service.refreshProvider('tenant-1', 'openai')).resolves.toEqual({
+        ok: false,
+        model_count: 1,
+        last_fetched_at: '2026-04-01T08:00:00.000Z',
+        error: 'openai returned 500',
+      });
+      expect(fetcher.fetch.mock.calls[0][4]).toMatchObject({ previousModels: cachedModels });
+      expect(provider.cached_models).toBe(cachedModels);
+      expect(providerRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('keeps the previous Copilot list when the token exchange fails', async () => {
+      mockCopilotTokenService.getCopilotToken.mockRejectedValue(new Error('exchange failed'));
+      const provider = makeProvider({
+        provider: 'copilot',
+        auth_type: 'subscription',
+        cached_models: [makeModel({ id: 'copilot/live-model' })],
+      });
+
+      await expect(service.discoverModels(provider)).rejects.toThrow('exchange failed');
+      expect(providerRepo.update).not.toHaveBeenCalled();
+    });
+
     it('keeps the previous cache when the fetcher returns no models', async () => {
       const cachedModels = [makeModel({ id: 'gpt-4o' }), makeModel({ id: 'gpt-4o-mini' })];
       const provider = makeProvider({

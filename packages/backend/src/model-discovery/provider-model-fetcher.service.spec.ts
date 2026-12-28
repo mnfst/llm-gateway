@@ -1,4 +1,8 @@
-import { ProviderModelFetcherService, PROVIDER_CONFIGS } from './provider-model-fetcher.service';
+import {
+  ModelListUnavailableError,
+  ProviderModelFetcherService,
+  PROVIDER_CONFIGS,
+} from './provider-model-fetcher.service';
 import { CODEX_CLI_VERSION } from '../common/constants/subscription-clients';
 
 describe('ProviderModelFetcherService', () => {
@@ -12,6 +16,40 @@ describe('ProviderModelFetcherService', () => {
 
   afterEach(() => {
     fetchSpy.mockRestore();
+  });
+
+  describe('a failed call for a connection that already has models', () => {
+    const previousModels = [{ id: 'known' }] as never;
+    const fetchAgain = (provider: string) =>
+      service.fetch(provider, 'key', 'api_key', undefined, { previousModels });
+
+    it.each(['openai', 'fireworks', 'pioneer', 'gemini', 'kiro'])(
+      'throws for %s on a 500 and on a network error',
+      async (provider) => {
+        fetchSpy.mockResolvedValueOnce(new Response('', { status: 500 }));
+        await expect(fetchAgain(provider)).rejects.toThrow(ModelListUnavailableError);
+        fetchSpy.mockRejectedValueOnce(new Error('timeout'));
+        await expect(fetchAgain(provider)).rejects.toThrow(ModelListUnavailableError);
+      },
+    );
+
+    it.each([401, 408, 429, 503])('throws on a %i', async (status) => {
+      fetchSpy.mockResolvedValue(new Response('', { status }));
+      await expect(fetchAgain('openai')).rejects.toThrow(`openai returned ${status}`);
+    });
+
+    it.each([403, 404, 501])(
+      'answers an empty list on a %i, so the catalog fallback stays current',
+      async (status) => {
+        fetchSpy.mockResolvedValue(new Response('', { status }));
+        await expect(fetchAgain('openai')).resolves.toEqual([]);
+      },
+    );
+  });
+
+  it('answers an empty list on a failed first call, for the catalog fallback', async () => {
+    fetchSpy.mockResolvedValue(new Response('', { status: 500 }));
+    await expect(service.fetch('openai', 'key', 'api_key')).resolves.toEqual([]);
   });
 
   /* ── PROVIDER_CONFIGS sanity ── */
@@ -2476,6 +2514,30 @@ describe('ProviderModelFetcherService', () => {
       } finally {
         warnSpy.mockRestore();
       }
+    });
+
+    it.each([
+      ['a non-OK status', () => Promise.resolve({ ok: false, status: 503 })],
+      ['a refusal', () => Promise.resolve({ ok: false, status: 403 })],
+      ['a network error', () => Promise.reject(new Error('reset'))],
+    ])('should not replace a known list with part of it after %s', async (_name, secondPage) => {
+      fetchSpy
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            models: [
+              { name: 'models/gemini-2.5-pro', supportedGenerationMethods: ['generateContent'] },
+            ],
+            nextPageToken: 'page-2',
+          }),
+        })
+        .mockImplementationOnce(secondPage);
+
+      await expect(
+        service.fetch('gemini', 'gemini-key', 'api_key', undefined, {
+          previousModels: [{ id: 'gemini-2.5-pro' }, { id: 'gemini-2.5-flash' }] as never,
+        }),
+      ).rejects.toThrow(ModelListUnavailableError);
     });
 
     it('should clear the timeout and return [] when Gemini fetch rejects', async () => {
