@@ -348,6 +348,8 @@ export class ProviderService {
           .andWhere('tp.provider = :provider', { provider })
           .andWhere(`tp.auth_type = 'subscription'`)
           .andWhere('LOWER(tp.label) = :label', { label: wantedLabel })
+          // A removed connection keeps its name in history only: never its token.
+          .andWhere('tp.removed_at IS NULL')
           .getOne()) ?? null;
 
       return fn({
@@ -798,10 +800,13 @@ export class ProviderService {
     tenantId: string,
     provider: string,
   ): Promise<boolean> {
-    const existing = await this.providerRepo.findOne({
+    // A removed connection only counts when no live one took its name: the
+    // agent may not bring it back.
+    const rows = await this.providerRepo.find({
       where: { tenant_id: tenantId, provider, auth_type: 'subscription', label: DEFAULT_LABEL },
     });
-    if (!existing) return true;
+    const existing = rows.find((row) => !row.removed_at);
+    if (!existing) return rows.length === 0;
     if (!existing.is_active || !this.enabledProviderRepo) return false;
     const grants = await this.enabledProviderRepo.count({
       where: { agent_id: agentId, tenant_provider_id: existing.id },
@@ -890,7 +895,10 @@ export class ProviderService {
     // carries the old auth_type).
     const invalidated = await this.providerRepo.manager.transaction(async (manager) => {
       const txRepo = manager.getRepository(TenantProvider);
-      const rows = await txRepo.find({ where: { tenant_id: tenantId, provider } });
+      // A removed connection stays as it is: its history keeps the type it had.
+      const rows = await txRepo.find({
+        where: { tenant_id: tenantId, provider, removed_at: IsNull() },
+      });
       // A custom provider can hold several connections; all of them move.
       const targets = rows.filter((r) => r.auth_type !== nextAuthType && r.is_active);
       if (targets.length === 0) return false;
@@ -984,10 +992,25 @@ export class ProviderService {
       row.removed_at = now;
       row.updated_at = now;
     }
-    await this.tenantProviderRepo(manager).save(rows);
+    const repo = this.tenantProviderRepo(manager);
+    await repo.save(rows);
     await this.deleteProviderAccess(
       rows.map((row) => row.id),
       manager,
+    );
+    // A custom provider goes with its last connection: its name is free again,
+    // and its row keeps the name of the requests it served.
+    const customs = [...new Set(rows.map((row) => row.provider))].filter((provider) =>
+      provider.startsWith('custom:'),
+    );
+    if (customs.length === 0) return;
+    await repo.query(
+      `UPDATE "custom_providers" cp SET "removed_at" = $1
+        WHERE cp."tenant_id" = $2 AND 'custom:' || cp."id" = ANY($3) AND cp."removed_at" IS NULL
+          AND NOT EXISTS (SELECT 1 FROM "tenant_providers" tp
+            WHERE tp."tenant_id" = cp."tenant_id" AND tp."provider" = 'custom:' || cp."id"
+              AND tp."removed_at" IS NULL)`,
+      [now, rows[0].tenant_id, customs],
     );
   }
 

@@ -111,6 +111,17 @@ describe('ProviderService.withSubscriptionCredentialLock', () => {
     expect(labelClause?.[1]).toEqual({ label: 'work' });
   });
 
+  it('never locks a removed connection that had the same name', async () => {
+    const { svc, andWhereCalls } = makeHarness({ id: 'tp-1', api_key_encrypted: null });
+    await svc.withSubscriptionCredentialLock(
+      'tenant-1',
+      'anthropic',
+      'Default',
+      async () => 'done',
+    );
+    expect(andWhereCalls.map(([clause]) => clause)).toContain('tp.removed_at IS NULL');
+  });
+
   it('defaults a missing label to the lowercased default', async () => {
     const { svc, andWhereCalls } = makeHarness({ id: 'tp-1', api_key_encrypted: null });
     await svc.withSubscriptionCredentialLock('tenant-1', 'kiro', undefined, async () => null);

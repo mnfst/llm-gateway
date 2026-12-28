@@ -53,4 +53,8 @@ export class CustomProvider {
 
   @Column(timestampType(), { default: timestampDefault() })
   created_at!: string;
+
+  /** Set when the user removed it: its name is free again, the requests it served keep it. */
+  @Column(timestampType(), { nullable: true, default: null })
+  removed_at!: string | null;
 }

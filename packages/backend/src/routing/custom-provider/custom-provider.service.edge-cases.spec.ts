@@ -1,3 +1,4 @@
+import { IsNull } from 'typeorm';
 // Edge-case coverage for CustomProviderService. Lives alongside the main
 // spec to keep individual files under the 300-line limit. Focuses on
 // scenarios that the broader spec doesn't already pin down:
@@ -113,7 +114,7 @@ describe('CustomProviderService edge cases', () => {
       });
       // The cache miss path must actually hit the DB and repopulate the
       // cache (with the empty result) so the next lookup is also cheap.
-      expect(find).toHaveBeenCalledWith({ where: { tenant_id: 'agent-1' } });
+      expect(find).toHaveBeenCalledWith({ where: { tenant_id: 'agent-1', removed_at: IsNull() } });
       expect(setCustomProviders).toHaveBeenCalledWith('agent-1', []);
     });
 

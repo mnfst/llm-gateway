@@ -33,6 +33,7 @@ const makeRepo = (agentIds: string[] = ['agent-1']) => ({
   save: jest.fn().mockImplementation(async (rows) => rows),
   delete: jest.fn().mockResolvedValue(undefined),
   remove: jest.fn().mockResolvedValue(undefined),
+  query: jest.fn().mockResolvedValue(undefined),
   createQueryBuilder: jest.fn().mockImplementation(() => ({
     insert: jest.fn().mockReturnThis(),
     into: jest.fn().mockReturnThis(),
@@ -205,6 +206,11 @@ describe('ProviderService — transaction manager threading', () => {
 
     expect(txProviderRepo.save).toHaveBeenCalledTimes(1);
     expect(txAccessRepo.delete).toHaveBeenCalledTimes(1);
+    // Its custom provider goes with its last connection, through the same manager.
+    expect(txProviderRepo.query).toHaveBeenCalledWith(
+      expect.stringContaining('UPDATE "custom_providers"'),
+      [expect.any(String), 'tenant-1', ['custom:cp-1']],
+    );
     expect(providerRepo.save).not.toHaveBeenCalled();
     expect(accessRepo.delete).not.toHaveBeenCalled();
   });

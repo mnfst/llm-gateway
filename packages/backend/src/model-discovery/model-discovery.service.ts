@@ -1,6 +1,6 @@
 import { Injectable, Logger, Inject, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, IsNull } from 'typeorm';
 import {
   isModelSelected,
   settleSelection,
@@ -753,7 +753,9 @@ export class ModelDiscoveryService {
     );
     const providers = await this.filterProvidersForAgent(allProviders, agentId);
 
-    const customProviders = await this.customProviderRepo.find({ where: { tenant_id: tenantId } });
+    const customProviders = await this.customProviderRepo.find({
+      where: { tenant_id: tenantId, removed_at: IsNull() },
+    });
     const models: DiscoveredModel[] = [];
     const seen = new Set<string>();
     const push = (model: DiscoveredModel) => {

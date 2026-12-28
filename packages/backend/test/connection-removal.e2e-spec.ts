@@ -16,6 +16,7 @@ import {
   TEST_OTLP_KEY,
   TEST_TENANT_ID,
 } from './helpers';
+import { ProviderService } from '../src/routing/routing-core/provider.service';
 
 let app: INestApplication;
 let ds: DataSource;
@@ -161,6 +162,30 @@ describe('DELETE /api/v1/providers/connections/:id', () => {
     await ds.query(`DELETE FROM tenant_providers WHERE id = 'cr-again'`);
   });
 
+  it('removes a custom provider with its last connection, and frees its name', async () => {
+    const [custom] = await ds.query(`SELECT removed_at FROM custom_providers WHERE id = 'cr-cp'`);
+    expect(custom.removed_at).toEqual(expect.any(Date));
+    const listed = await api()
+      .get('/api/v1/routing/test-agent/custom-providers')
+      .set('x-api-key', TEST_API_KEY)
+      .expect(200);
+    expect(listed.body.map((cp: { id: string }) => cp.id)).not.toContain('cr-cp');
+    const created = await api()
+      .post('/api/v1/routing/test-agent/custom-providers')
+      .set('x-api-key', TEST_API_KEY)
+      .send({
+        name: 'Lab',
+        base_url: 'https://lab.example.com/v1',
+        apiKey: 'lab-key-12345',
+        models: [{ model_name: 'lab-1' }],
+      })
+      .expect(201);
+    expect(created.body.id).not.toBe('cr-cp');
+    // The connection the requests went through is still there to name them.
+    expect(await attempts('cr-custom')).toBe(1);
+    expect((await row('cr-custom')).removed_at).toEqual(expect.any(Date));
+  });
+
   it('does not let an agent bring back a subscription the user removed', async () => {
     const res = await api()
       .post('/api/v1/routing/subscription-providers')
@@ -173,6 +198,30 @@ describe('DELETE /api/v1/providers/connections/:id', () => {
       [TEST_TENANT_ID],
     );
     expect(Number(live[0].n)).toBe(0);
+  });
+
+  it('lets a key refresh the token of a subscription connected again under the same name', async () => {
+    await ds.query(
+      `INSERT INTO tenant_providers (id, tenant_id, provider, auth_type, label, api_key_encrypted, is_active)
+       VALUES ('cr-sub-again', $1, 'anthropic', 'subscription', 'Default', $2, true)`,
+      [TEST_TENANT_ID, encrypt('old-token', getEncryptionSecret())],
+    );
+    await ds.query(
+      `INSERT INTO agent_enabled_providers (agent_id, tenant_provider_id) VALUES ($1, 'cr-sub-again')`,
+      [TEST_AGENT_ID],
+    );
+    const providers = app.get(ProviderService);
+    await expect(
+      providers.agentMayReportSubscriptionToken(TEST_AGENT_ID, TEST_TENANT_ID, 'anthropic'),
+    ).resolves.toBe(true);
+    await providers.withSubscriptionCredentialLock(
+      TEST_TENANT_ID,
+      'anthropic',
+      'Default',
+      async ({ writeRaw }) => writeRaw('new-token'),
+    );
+    expect((await row('cr-sub')).api_key_encrypted).toBeNull();
+    expect((await row('cr-sub-again')).api_key_encrypted).not.toBeNull();
   });
 });
 

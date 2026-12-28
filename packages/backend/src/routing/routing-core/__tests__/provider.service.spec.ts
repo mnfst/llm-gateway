@@ -1992,12 +1992,12 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
 
     it('allows the first report, when the tenant has no such connection', async () => {
       const { svc, providerRepo } = build(['agent-1'], []);
-      providerRepo.findOne.mockResolvedValue(null);
+      providerRepo.find.mockResolvedValue([]);
 
       await expect(
         svc.agentMayReportSubscriptionToken('agent-1', 'tenant-1', 'anthropic'),
       ).resolves.toBe(true);
-      expect(providerRepo.findOne).toHaveBeenCalledWith({
+      expect(providerRepo.find).toHaveBeenCalledWith({
         where: {
           tenant_id: 'tenant-1',
           provider: 'anthropic',
@@ -2009,7 +2009,7 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
 
     it('allows a key to refresh a connection that is enabled for it', async () => {
       const { svc, providerRepo } = build(['agent-1'], [{ agent: 'agent-1', provider: 'p-sub' }]);
-      providerRepo.findOne.mockResolvedValue(row());
+      providerRepo.find.mockResolvedValue([row()]);
 
       await expect(
         svc.agentMayReportSubscriptionToken('agent-1', 'tenant-1', 'anthropic'),
@@ -2021,7 +2021,7 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
         ['agent-1', 'agent-2'],
         [{ agent: 'agent-2', provider: 'p-sub' }],
       );
-      providerRepo.findOne.mockResolvedValue(row());
+      providerRepo.find.mockResolvedValue([row()]);
 
       await expect(
         svc.agentMayReportSubscriptionToken('agent-1', 'tenant-1', 'anthropic'),
@@ -2033,7 +2033,32 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
         ['agent-1'],
         [{ agent: 'agent-1', provider: 'p-sub' }],
       );
-      providerRepo.findOne.mockResolvedValue(row({ is_active: false }));
+      providerRepo.find.mockResolvedValue([row({ removed_at: new Date().toISOString() })]);
+
+      await expect(
+        svc.agentMayReportSubscriptionToken('agent-1', 'tenant-1', 'anthropic'),
+      ).resolves.toBe(false);
+      expect(enabledProviderRepo.count).not.toHaveBeenCalled();
+    });
+
+    it('reads the live connection when a removed one had its name', async () => {
+      const { svc, providerRepo } = build(['agent-1'], [{ agent: 'agent-1', provider: 'p-sub' }]);
+      providerRepo.find.mockResolvedValue([
+        row({ id: 'p-old', removed_at: new Date().toISOString() }),
+        row(),
+      ]);
+
+      await expect(
+        svc.agentMayReportSubscriptionToken('agent-1', 'tenant-1', 'anthropic'),
+      ).resolves.toBe(true);
+    });
+
+    it('refuses a live connection that is turned off', async () => {
+      const { svc, providerRepo, enabledProviderRepo } = build(
+        ['agent-1'],
+        [{ agent: 'agent-1', provider: 'p-sub' }],
+      );
+      providerRepo.find.mockResolvedValue([row({ is_active: false })]);
 
       await expect(
         svc.agentMayReportSubscriptionToken('agent-1', 'tenant-1', 'anthropic'),
@@ -2043,7 +2068,7 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
 
     it('refuses when access cannot be read', async () => {
       const providerRepo = makeRepo();
-      providerRepo.findOne.mockResolvedValue(row());
+      providerRepo.find.mockResolvedValue([row()]);
       const svc = new ProviderService(
         providerRepo as unknown as Repository<TenantProvider>,
         makeRepo() as unknown as Repository<TierAssignment>,

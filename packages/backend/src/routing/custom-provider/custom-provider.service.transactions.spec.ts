@@ -38,7 +38,8 @@ function makeDeps(overrides: { findOneResult?: CustomProvider | null } = {}) {
     find: jest.fn().mockResolvedValue([]),
     insert,
     save: jest.fn().mockResolvedValue(undefined),
-    remove,
+    // A removed custom provider keeps its row: remove() marks it.
+    update: remove,
     manager: { transaction },
   } as unknown as Repository<CustomProvider>;
 
@@ -126,7 +127,7 @@ describe('CustomProviderService — transactional create/remove', () => {
     expect(invalidateTenant).not.toHaveBeenCalled();
   });
 
-  it('remove() deletes the custom_providers row through the tx manager repository', async () => {
+  it('remove() marks the custom_providers row removed through the tx manager repository', async () => {
     const cp = { id: 'cp1' } as CustomProvider;
     const { svc, remove, removeProvider, txManager, transaction } = makeDeps({
       findOneResult: cp,
@@ -135,7 +136,10 @@ describe('CustomProviderService — transactional create/remove', () => {
 
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(txManager.getRepository).toHaveBeenCalledWith(CustomProvider);
-    expect(remove).toHaveBeenCalledWith(cp);
+    expect(remove).toHaveBeenCalledWith(
+      { id: 'cp1', tenant_id: 'tenant-1' },
+      { removed_at: expect.any(String) },
+    );
     expect(removeProvider).toHaveBeenCalledWith(
       null,
       'tenant-1',
@@ -156,7 +160,7 @@ describe('CustomProviderService — transactional create/remove', () => {
     expect(emit).not.toHaveBeenCalled();
   });
 
-  it('remove() swallows a NotFound companion teardown (partial-create) and still deletes the cp row', async () => {
+  it('remove() swallows a NotFound companion teardown (partial-create) and still marks the cp row removed', async () => {
     // Creation may have stranded a custom_providers row with no companion.
     // removeProvider throws NotFoundException; remove() must absorb it and
     // continue to delete the cp row so the orphaned config is cleaned up.
@@ -165,12 +169,15 @@ describe('CustomProviderService — transactional create/remove', () => {
     removeProvider.mockRejectedValue(new NotFoundException('Provider not found'));
 
     await expect(svc.remove('tenant-1', 'cp1')).resolves.toBeUndefined();
-    expect(remove).toHaveBeenCalledWith(cp);
+    expect(remove).toHaveBeenCalledWith(
+      { id: 'cp1', tenant_id: 'tenant-1' },
+      { removed_at: expect.any(String) },
+    );
     expect(reloadPricing).toHaveBeenCalledTimes(1);
     expect(emit).toHaveBeenCalledTimes(1);
   });
 
-  it('remove() aborts the whole tx when removeProvider fails for a non-NotFound reason — cp row is NOT deleted', async () => {
+  it('remove() aborts the whole tx when removeProvider fails for a non-NotFound reason — cp row is NOT marked', async () => {
     // "Provider is still routed" (a BadRequestException) must block deletion.
     // The error escapes the transaction, so the cp remove never runs and no
     // post-commit side effects fire.
