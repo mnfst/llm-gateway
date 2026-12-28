@@ -168,7 +168,7 @@ drawer-kv (request-drawer.css): drawer-kv drawer-kv__key
 drawer-metadata (request-drawer.css): drawer-metadata
 drawer-status (request-drawer.css): drawer-status drawer-status--error drawer-status--neutral drawer-status--success
 duplicate-agent (agents.css): duplicate-agent__badge duplicate-agent__list duplicate-agent__section duplicate-agent__section-header
-empty-state (data.css, theme.css): empty-state empty-state__img empty-state__img-wrapper empty-state__title
+empty-state (data.css, store.css, theme.css): empty-state empty-state__img empty-state__img-wrapper empty-state__title
 error-autofix-row (data.css): error-autofix-row__meta-label error-autofix-row__meta-table
 error-class-card (analytics-overview.css): error-class-card error-class-card__bar error-class-card__bar-wrap error-class-card__count error-class-card__empty error-class-card__label error-class-card__list error-class-card__row error-class-card__title
 fallback-icon (data.css): fallback-icon

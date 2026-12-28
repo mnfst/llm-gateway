@@ -101,7 +101,7 @@
   padding: var(--page-top) var(--page-side) var(--gap-lg);
 }
 /* What stands in for the list when it cannot load. */
-.store-page > :not(.page-header, .store-page__body) {
+.store-page > .empty-state {
   margin: var(--gap-lg) var(--page-side);
 }
 
