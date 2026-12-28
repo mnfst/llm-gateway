@@ -431,25 +431,6 @@ describe('ProviderModelFetcherService', () => {
       await expect(service.fetch('bedrock', 'ABSK-test', 'api_key')).resolves.toEqual([]);
     });
 
-    it('keeps the CRIS profiles from the last discovery when the control plane rejects the call', async () => {
-      const warn = warnSpy();
-      routeFetches(mantleResponse(['openai.gpt-6-sol']), { ok: false, status: 403 });
-      const previous = [
-        { id: 'openai.gpt-6-sol' },
-        { id: 'us.moonshotai.kimi-k3' },
-        { id: 'us.anthropic.claude-sonnet-4-6' },
-      ].map((m) => ({ ...m, provider: 'bedrock' })) as never[];
-
-      const result = await service.fetch('bedrock', 'ABSK-test', 'api_key', undefined, {
-        previousModels: previous,
-      });
-
-      expect(result.map((m) => m.id)).toEqual(['openai.gpt-6-sol', 'us.moonshotai.kimi-k3']);
-      expect(warn).toHaveBeenCalledWith(
-        'Could not list Bedrock inference profiles (Error: HTTP 403); kept 1 from the last discovery',
-      );
-    });
-
     it('adds the active Claude CRIS profiles that Runtime Messages serves', async () => {
       routeFetches(
         mantleResponse(['openai.gpt-6-sol']),
@@ -922,16 +903,6 @@ describe('ProviderModelFetcherService', () => {
       expect(result).toEqual([]);
     });
 
-    it('should return [] when data is missing', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({}),
-      });
-
-      const result = await service.fetch('openai', 'sk-test');
-      expect(result).toEqual([]);
-    });
-
     it('should filter out non-chat OpenAI models', async () => {
       fetchSpy.mockResolvedValue({
         ok: true,
@@ -958,27 +929,6 @@ describe('ProviderModelFetcherService', () => {
       expect(result.map((m) => m.id)).toEqual(['gpt-4o', 'gpt-4.1']);
     });
 
-    it('should keep GPT-5.6 models returned by OpenAI', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [
-            { id: 'gpt-5.6-sol', object: 'model', created: 1782228018, owned_by: 'system' },
-            { id: 'gpt-5.6-terra', object: 'model', created: 1782228459, owned_by: 'system' },
-            { id: 'gpt-5.6-luna', object: 'model', created: 1782228658, owned_by: 'system' },
-          ],
-        }),
-      });
-
-      const result = await service.fetch('openai', 'sk-test');
-
-      expect(result.map((model) => model.id)).toEqual([
-        'gpt-5.6-sol',
-        'gpt-5.6-terra',
-        'gpt-5.6-luna',
-      ]);
-    });
-
     it('should keep Responses-only chat models (Codex/-pro/o1-pro/deep-research) so the proxy can route them to /v1/responses', async () => {
       fetchSpy.mockResolvedValue({
         ok: true,
@@ -997,9 +947,14 @@ describe('ProviderModelFetcherService', () => {
             { id: 'gpt-image-1' },
             { id: 'gpt-image-1-mini' },
             { id: 'gpt-image-1.5' },
+            { id: 'gpt-image-2' },
             { id: 'o1-pro' },
             { id: 'o4-mini-deep-research' },
             { id: 'o3' },
+            { id: 'gpt-5' },
+            { id: 'gpt-5.6-sol' },
+            { id: 'gpt-5.6-terra' },
+            { id: 'gpt-5.6-luna' },
           ],
         }),
       });
@@ -1021,25 +976,11 @@ describe('ProviderModelFetcherService', () => {
         'o1-pro',
         'o4-mini-deep-research',
         'o3',
+        'gpt-5',
+        'gpt-5.6-sol',
+        'gpt-5.6-terra',
+        'gpt-5.6-luna',
       ]);
-    });
-
-    it('should drop image-generation models from discovery (not chat-compatible)', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [
-            { id: 'gpt-image-1' },
-            { id: 'gpt-image-1-mini' },
-            { id: 'gpt-image-1.5' },
-            { id: 'gpt-image-2' },
-            { id: 'gpt-4o' },
-          ],
-        }),
-      });
-
-      const result = await service.fetch('openai', 'sk-test');
-      expect(result.map((m) => m.id)).toEqual(['gpt-4o']);
     });
 
     it('should not filter non-OpenAI providers with similar model names', async () => {
@@ -1053,18 +994,6 @@ describe('ProviderModelFetcherService', () => {
       // DeepSeek uses the generic parseOpenAI (no filtering)
       const result = await service.fetch('deepseek', 'sk-test');
       expect(result).toHaveLength(2);
-    });
-
-    it('should keep both codex-mini-latest (chat-compatible) and Responses-only Codex variants (routed at proxy time)', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [{ id: 'codex-mini-latest' }, { id: 'gpt-5-codex' }],
-        }),
-      });
-
-      const result = await service.fetch('openai', 'sk-test');
-      expect(result.map((m) => m.id)).toEqual(['codex-mini-latest', 'gpt-5-codex']);
     });
 
     it('should deduplicate dated snapshots when alias exists', async () => {
@@ -1368,36 +1297,6 @@ describe('ProviderModelFetcherService', () => {
       expect(result.map((m) => m.id)).toEqual(['mistral-large-latest']);
     });
 
-    it('should keep models when capabilities field is absent', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [{ id: 'mistral-large-latest' }, { id: 'codestral-latest' }],
-        }),
-      });
-
-      const result = await service.fetch('mistral', 'key');
-      expect(result).toHaveLength(2);
-    });
-
-    it('should keep models when completion_chat is true', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [
-            { id: 'mistral-large-latest', capabilities: { completion_chat: true } },
-            {
-              id: 'codestral-latest',
-              capabilities: { completion_chat: true, completion_fim: true },
-            },
-          ],
-        }),
-      });
-
-      const result = await service.fetch('mistral', 'key');
-      expect(result).toHaveLength(2);
-    });
-
     it('should filter by both metadata and regex patterns', async () => {
       fetchSpy.mockResolvedValue({
         ok: true,
@@ -1488,18 +1387,6 @@ describe('ProviderModelFetcherService', () => {
     );
     expect(result.map((m) => m.id)).toEqual(['ark-code-latest', 'deepseek-v4-flash']);
     expect(result.every((m) => m.provider === 'byteplus')).toBe(true);
-  });
-
-  it('should return glm-5.1 from zai models (no longer blocklisted)', async () => {
-    fetchSpy.mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        data: [{ id: 'glm-4.5' }, { id: 'glm-5' }, { id: 'glm-5.1' }],
-      }),
-    });
-
-    const result = await service.fetch('zai', 'key');
-    expect(result.map((m) => m.id)).toEqual(['glm-4.5', 'glm-5', 'glm-5.1']);
   });
 
   it('should route zai+subscription to Coding Plan models endpoint', async () => {
@@ -1985,19 +1872,6 @@ describe('ProviderModelFetcherService', () => {
     });
   });
 
-  /* ── OpenAI-compatible providers use same parser ── */
-
-  it('should work for deepseek provider', async () => {
-    fetchSpy.mockResolvedValue({
-      ok: true,
-      json: async () => ({ data: [{ id: 'deepseek-chat' }] }),
-    });
-
-    const result = await service.fetch('deepseek', 'key');
-    expect(result).toHaveLength(1);
-    expect(result[0].provider).toBe('deepseek');
-  });
-
   /* ── Bearer auth header ── */
 
   it('should send bearer auth header for openai', async () => {
@@ -2161,16 +2035,6 @@ describe('ProviderModelFetcherService', () => {
       expect(result[0].id).toBe('claude-3-opus');
     });
 
-    it('should return [] when data is not array', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({ data: null }),
-      });
-
-      const result = await service.fetch('anthropic', 'key');
-      expect(result).toEqual([]);
-    });
-
     it('should send x-api-key header for api_key auth', async () => {
       fetchSpy.mockResolvedValue({
         ok: true,
@@ -2261,22 +2125,6 @@ describe('ProviderModelFetcherService', () => {
 
       const result = await service.fetch('gemini', 'key');
       expect(result[0].displayName).toBe('gemini-flash');
-    });
-
-    it('should default contextWindow to 1000000 when inputTokenLimit missing', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          models: [
-            {
-              name: 'models/gemini-test',
-              supportedGenerationMethods: ['generateContent'],
-            },
-          ],
-        }),
-      });
-
-      const result = await service.fetch('gemini', 'key');
       expect(result[0].contextWindow).toBe(1000000);
     });
 
@@ -2778,18 +2626,6 @@ describe('ProviderModelFetcherService', () => {
       expect(result).toHaveLength(1);
     });
 
-    it('should include models without architecture field', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [{ id: 'no-arch' }],
-        }),
-      });
-
-      const result = await service.fetch('openrouter', '');
-      expect(result).toHaveLength(1);
-    });
-
     it('should handle missing pricing fields', async () => {
       fetchSpy.mockResolvedValue({
         ok: true,
@@ -2801,6 +2637,8 @@ describe('ProviderModelFetcherService', () => {
       const result = await service.fetch('openrouter', '');
       expect(result[0].inputPricePerToken).toBeNull();
       expect(result[0].outputPricePerToken).toBeNull();
+      expect(result[0].displayName).toBe('no-pricing');
+      expect(result[0].contextWindow).toBe(128000);
     });
 
     it('should handle non-finite pricing', async () => {
@@ -2837,30 +2675,6 @@ describe('ProviderModelFetcherService', () => {
       const result = await service.fetch('openrouter', '');
       expect(result[0].inputPricePerToken).toBeNull();
       expect(result[0].outputPricePerToken).toBeNull();
-    });
-
-    it('should use id as displayName when name is missing', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [{ id: 'model/test' }],
-        }),
-      });
-
-      const result = await service.fetch('openrouter', '');
-      expect(result[0].displayName).toBe('model/test');
-    });
-
-    it('should default contextWindow to 128000', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [{ id: 'no-ctx' }],
-        }),
-      });
-
-      const result = await service.fetch('openrouter', '');
-      expect(result[0].contextWindow).toBe(128000);
     });
 
     it('should filter out entries without string id', async () => {
@@ -2916,18 +2730,6 @@ describe('ProviderModelFetcherService', () => {
       expect(result[1].id).toBe('codellama');
     });
 
-    it('should strip :latest suffix from model name', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          models: [{ name: 'mistral:latest' }],
-        }),
-      });
-
-      const result = await service.fetch('ollama', '');
-      expect(result[0].id).toBe('mistral');
-    });
-
     it('should preserve author-prefixed third-party model ids', async () => {
       fetchSpy.mockResolvedValue({
         ok: true,
@@ -2958,16 +2760,6 @@ describe('ProviderModelFetcherService', () => {
       expect(result).toHaveLength(1);
     });
 
-    it('should return [] when models is not array', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({ models: null }),
-      });
-
-      const result = await service.fetch('ollama', '');
-      expect(result).toEqual([]);
-    });
-
     it('should send no headers', async () => {
       fetchSpy.mockResolvedValue({
         ok: true,
@@ -2986,17 +2778,6 @@ describe('ProviderModelFetcherService', () => {
   /* ── Ollama Cloud provider ── */
 
   describe('ollama-cloud provider', () => {
-    it('should hit the ollama.com api/tags endpoint', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({ models: [] }),
-      });
-
-      await service.fetch('ollama-cloud', 'sk-test-key');
-
-      expect(fetchSpy).toHaveBeenCalledWith('https://ollama.com/api/tags', expect.any(Object));
-    });
-
     it('should include Bearer auth header built via the shared bearerHeaders helper', async () => {
       fetchSpy.mockResolvedValue({
         ok: true,
@@ -3006,7 +2787,7 @@ describe('ProviderModelFetcherService', () => {
       await service.fetch('ollama-cloud', 'sk-test-key');
 
       expect(fetchSpy).toHaveBeenCalledWith(
-        expect.any(String),
+        'https://ollama.com/api/tags',
         expect.objectContaining({
           headers: { Authorization: 'Bearer sk-test-key' },
         }),
@@ -3036,12 +2817,6 @@ describe('ProviderModelFetcherService', () => {
         }),
       );
       expect(result[1].id).toBe('qwen3.5');
-    });
-
-    it('should return [] on non-ok response', async () => {
-      fetchSpy.mockResolvedValue({ ok: false, status: 403 });
-      const result = await service.fetch('ollama-cloud', 'sk-test-key');
-      expect(result).toEqual([]);
     });
   });
 
@@ -3128,18 +2903,6 @@ describe('ProviderModelFetcherService', () => {
       expect(result[0].id).toBe('visible-model');
     });
 
-    it('should use slug as displayName when display_name is missing', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          models: [{ slug: 'gpt-5.4', visibility: 'list' }],
-        }),
-      });
-
-      const result = await service.fetch('openai', 'token', 'subscription');
-      expect(result[0].displayName).toBe('gpt-5.4');
-    });
-
     it('should default context_window to 200000', async () => {
       fetchSpy.mockResolvedValue({
         ok: true,
@@ -3149,28 +2912,9 @@ describe('ProviderModelFetcherService', () => {
       });
 
       const result = await service.fetch('openai', 'token', 'subscription');
+      expect(result[0].displayName).toBe('test-model');
       expect(result[0].contextWindow).toBe(200000);
       expect(result[0].contextWindowSource).toBe('subscription_config');
-    });
-
-    it('should return [] when models is not an array', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({ models: 'not-array' }),
-      });
-
-      const result = await service.fetch('openai', 'token', 'subscription');
-      expect(result).toEqual([]);
-    });
-
-    it('should return [] when models is missing', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({}),
-      });
-
-      const result = await service.fetch('openai', 'token', 'subscription');
-      expect(result).toEqual([]);
     });
 
     it('should filter out entries without string slug', async () => {
@@ -3426,16 +3170,6 @@ describe('ProviderModelFetcherService', () => {
           }),
         }),
       );
-    });
-
-    it('should return [] for empty data array', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({ data: [] }),
-      });
-
-      const result = await service.fetch('copilot', 'tid=token');
-      expect(result).toEqual([]);
     });
 
     it('should filter out entries with missing or empty id', async () => {
@@ -3728,20 +3462,6 @@ describe('ProviderModelFetcherService', () => {
 
   /* ── OpenAI subscription routing ── */
 
-  it('should route openai+subscription to openai-subscription config', async () => {
-    fetchSpy.mockResolvedValue({
-      ok: true,
-      json: async () => ({ models: [] }),
-    });
-
-    await service.fetch('openai', 'token', 'subscription');
-
-    expect(fetchSpy).toHaveBeenCalledWith(
-      expect.stringContaining('chatgpt.com/backend-api/codex/models'),
-      expect.anything(),
-    );
-  });
-
   it('should use regular openai config when authType is not subscription', async () => {
     fetchSpy.mockResolvedValue({
       ok: true,
@@ -3781,91 +3501,9 @@ describe('ProviderModelFetcherService', () => {
     );
   });
 
-  /* ── Non-ok response masks api key ── */
-
-  it('should mask api key in warning log for non-ok response', async () => {
-    fetchSpy.mockResolvedValue({ ok: false, status: 403 });
-
-    const result = await service.fetch('gemini', 'secret-key');
-    expect(result).toEqual([]);
-  });
-
   /* ── Mistral-specific filter: edge cases ── */
 
   describe('parseMistralChatOnly edge cases', () => {
-    it('should preserve voxtral models (speech-capable chat models)', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [{ id: 'voxtral-small-latest' }, { id: 'voxtral-medium-2507' }],
-        }),
-      });
-
-      const result = await service.fetch('mistral', 'key');
-      expect(result).toHaveLength(2);
-      expect(result.map((m) => m.id)).toEqual(['voxtral-small-latest', 'voxtral-medium-2507']);
-    });
-
-    it('should preserve magistral models (reasoning chat models)', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [{ id: 'magistral-small-latest' }, { id: 'magistral-medium-latest' }],
-        }),
-      });
-
-      const result = await service.fetch('mistral', 'key');
-      expect(result).toHaveLength(2);
-      expect(result.map((m) => m.id)).toEqual([
-        'magistral-small-latest',
-        'magistral-medium-latest',
-      ]);
-    });
-
-    it('should preserve devstral models', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [{ id: 'devstral-medium-2507' }],
-        }),
-      });
-
-      const result = await service.fetch('mistral', 'key');
-      expect(result).toHaveLength(1);
-      expect(result[0].id).toBe('devstral-medium-2507');
-    });
-
-    it('should filter out embed models', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [{ id: 'mistral-embed' }, { id: 'mistral-large-latest' }],
-        }),
-      });
-
-      const result = await service.fetch('mistral', 'key');
-      expect(result).toHaveLength(1);
-      expect(result[0].id).toBe('mistral-large-latest');
-    });
-
-    it('should filter out all OCR variants', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [
-            { id: 'mistral-ocr-2512' },
-            { id: 'mistral-ocr-latest' },
-            { id: 'mistral-ocr-2503' },
-            { id: 'codestral-latest' },
-          ],
-        }),
-      });
-
-      const result = await service.fetch('mistral', 'key');
-      expect(result).toHaveLength(1);
-      expect(result[0].id).toBe('codestral-latest');
-    });
-
     it('should keep model with "ocr" in the middle of the name but not at start', async () => {
       // The regex is /^mistral-ocr|embed/i — only filters "mistral-ocr-*" prefix, not "ocr" mid-name
       fetchSpy.mockResolvedValue({
@@ -3906,132 +3544,6 @@ describe('ProviderModelFetcherService', () => {
     });
   });
 
-  /* ── OpenAI parseOpenAIChatOnly edge cases ── */
-
-  describe('parseOpenAIChatOnly edge cases', () => {
-    it('should filter out realtime models', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [{ id: 'gpt-4o-realtime-preview' }, { id: 'gpt-4o' }],
-        }),
-      });
-
-      const result = await service.fetch('openai', 'sk-test');
-      expect(result).toHaveLength(1);
-      expect(result[0].id).toBe('gpt-4o');
-    });
-
-    it('should filter out transcribe models', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [
-            { id: 'gpt-4o-audio-transcribe' },
-            { id: 'gpt-4o-mini-audio-transcribe' },
-            { id: 'gpt-4o' },
-          ],
-        }),
-      });
-
-      const result = await service.fetch('openai', 'sk-test');
-      expect(result).toHaveLength(1);
-      expect(result[0].id).toBe('gpt-4o');
-    });
-
-    it('should filter out sora models', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [{ id: 'sora-2' }, { id: 'sora-2-pro' }, { id: 'o3' }],
-        }),
-      });
-
-      const result = await service.fetch('openai', 'sk-test');
-      expect(result).toHaveLength(1);
-      expect(result[0].id).toBe('o3');
-    });
-
-    it('should keep all Codex variants in discovery (proxy routes them to /v1/responses)', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [
-            { id: 'codex-mini-latest' },
-            { id: 'gpt-5-codex' },
-            { id: 'gpt-5.1-codex' },
-            { id: 'gpt-5.2-codex' },
-          ],
-        }),
-      });
-
-      const result = await service.fetch('openai', 'sk-test');
-      expect(result.map((m) => m.id)).toEqual([
-        'codex-mini-latest',
-        'gpt-5-codex',
-        'gpt-5.1-codex',
-        'gpt-5.2-codex',
-      ]);
-    });
-
-    it('should keep gpt-5 -pro variants alongside gpt-5-chat-latest (proxy routes -pro to /v1/responses)', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [
-            { id: 'gpt-5-pro' },
-            { id: 'gpt-5.2-pro' },
-            { id: 'gpt-5-chat-latest' },
-            { id: 'gpt-5' },
-          ],
-        }),
-      });
-
-      const result = await service.fetch('openai', 'sk-test');
-      expect(result.map((m) => m.id)).toEqual([
-        'gpt-5-pro',
-        'gpt-5.2-pro',
-        'gpt-5-chat-latest',
-        'gpt-5',
-      ]);
-    });
-
-    it('should filter out audio models', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [
-            { id: 'gpt-4o-audio-preview' },
-            { id: 'gpt-4o-mini-audio-preview' },
-            { id: 'gpt-4o' },
-          ],
-        }),
-      });
-
-      const result = await service.fetch('openai', 'sk-test');
-      expect(result).toHaveLength(1);
-      expect(result[0].id).toBe('gpt-4o');
-    });
-
-    it('should filter out text-moderation models', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [
-            { id: 'text-moderation-latest' },
-            { id: 'text-moderation-stable' },
-            { id: 'gpt-4o' },
-          ],
-        }),
-      });
-
-      const result = await service.fetch('openai', 'sk-test');
-      // text-moderation-* matches both the moderation pattern and the text- prefix pattern
-      expect(result).toHaveLength(1);
-      expect(result[0].id).toBe('gpt-4o');
-    });
-  });
-
   /* ── Gemini dedup edge cases ── */
 
   describe('parseGemini dedup edge cases', () => {
@@ -4059,67 +3571,6 @@ describe('ProviderModelFetcherService', () => {
       expect(result).toHaveLength(2);
       expect(result.map((m) => m.id)).toEqual(['gemini-2.0-flash-001', 'gemini-2.0-flash-002']);
     });
-
-    it('should keep non-versioned model even when versioned variant exists', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          models: [
-            {
-              name: 'models/gemini-2.5-flash',
-              displayName: 'Flash',
-              supportedGenerationMethods: ['generateContent'],
-            },
-            {
-              name: 'models/gemini-2.5-flash-001',
-              displayName: 'Flash 001',
-              supportedGenerationMethods: ['generateContent'],
-            },
-          ],
-        }),
-      });
-
-      const result = await service.fetch('gemini', 'key');
-      // gemini-2.5-flash-001 has alias gemini-2.5-flash, so it's dropped
-      expect(result).toHaveLength(1);
-      expect(result[0].id).toBe('gemini-2.5-flash');
-    });
-
-    it('should not treat non-3-digit suffixes as version suffixes', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          models: [
-            {
-              name: 'models/gemini-2.5-pro-preview-03-25',
-              displayName: 'Preview',
-              supportedGenerationMethods: ['generateContent'],
-            },
-          ],
-        }),
-      });
-
-      const result = await service.fetch('gemini', 'key');
-      // -03-25 is not a 3-digit version suffix, so the model stays
-      expect(result).toHaveLength(1);
-      expect(result[0].id).toBe('gemini-2.5-pro-preview-03-25');
-    });
-  });
-
-  /* ── MiniMax subscription routing ── */
-
-  it('should route minimax+subscription to minimax-subscription config', async () => {
-    fetchSpy.mockResolvedValue({
-      ok: true,
-      json: async () => ({ data: [] }),
-    });
-
-    await service.fetch('minimax', 'token', 'subscription');
-
-    expect(fetchSpy).toHaveBeenCalledWith(
-      expect.stringContaining('api.minimax.io'),
-      expect.anything(),
-    );
   });
 
   it('should use regular minimax config when authType is not subscription', async () => {

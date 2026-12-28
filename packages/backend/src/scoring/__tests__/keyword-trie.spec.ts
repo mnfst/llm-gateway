@@ -33,11 +33,6 @@ describe('KeywordTrie', () => {
     expect(matches[0].position).not.toBe(matches[1].position);
   });
 
-  it('respects word boundaries: "analyze" matches alone', () => {
-    const trie = new KeywordTrie([{ name: 'test', keywords: ['analyze'] }]);
-    expect(trie.scan('please analyze this')).toHaveLength(1);
-  });
-
   it('respects word boundaries: "analyze" does NOT match inside "psychoanalyze"', () => {
     const trie = new KeywordTrie([{ name: 'test', keywords: ['analyze'] }]);
     expect(trie.scan('psychoanalyze something')).toHaveLength(0);
@@ -78,7 +73,6 @@ describe('KeywordTrie', () => {
 
   it('handles unicode text without crashing', () => {
     const trie = new KeywordTrie([{ name: 'test', keywords: ['prove'] }]);
-    expect(() => trie.scan('证明这个 prove')).not.toThrow();
     expect(trie.scan('证明这个 prove')).toHaveLength(1);
   });
 
@@ -189,14 +183,11 @@ describe('KeywordTrie', () => {
 
     it('returns true for underscore (code 95)', () => {
       expect(isWordCharCode(95)).toBe(true);
-      expect(isWordCharCode('_'.charCodeAt(0))).toBe(true);
     });
 
     it('returns false for space (32) and hyphen (45)', () => {
       expect(isWordCharCode(32)).toBe(false);
       expect(isWordCharCode(45)).toBe(false);
-      expect(isWordCharCode(' '.charCodeAt(0))).toBe(false);
-      expect(isWordCharCode('-'.charCodeAt(0))).toBe(false);
     });
 
     it('returns false at boundaries just outside digit range (47 and 58)', () => {

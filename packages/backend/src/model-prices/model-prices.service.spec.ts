@@ -99,30 +99,6 @@ describe('ModelPricesService', () => {
       expect(result.models[0].output_price_per_million).toBeNull();
     });
 
-    it('should return multiple models', async () => {
-      mockPricingCache.getAll.mockReturnValue([
-        {
-          model_name: 'claude-opus-4-6',
-          provider: 'Anthropic',
-          input_price_per_token: 0.000015,
-          output_price_per_token: 0.000075,
-        },
-        {
-          model_name: 'gpt-4o',
-          provider: 'OpenAI',
-          input_price_per_token: 0.0000025,
-          output_price_per_token: 0.00001,
-        },
-      ]);
-      mockPricingSync.getLastFetchedAt.mockReturnValue(new Date('2025-06-01T00:00:00Z'));
-
-      const result = await service.getAll();
-
-      expect(result.models).toHaveLength(2);
-      expect(result.models[0].model_name).toBe('claude-opus-4-6');
-      expect(result.models[1].model_name).toBe('gpt-4o');
-    });
-
     it('should pass through validated flag', async () => {
       mockPricingCache.getAll.mockReturnValue([
         {

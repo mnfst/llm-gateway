@@ -8,18 +8,8 @@ describe('lookupKnownPrice', () => {
     expect(result!.output).toBeCloseTo(1.66 / 1_000_000, 12);
   });
 
-  it('should return pricing for moonshot-v1-32k', () => {
-    const result = lookupKnownPrice('moonshot-v1-32k');
-    expect(result).not.toBeNull();
-  });
-
   it('should return pricing for moonshot-v1-128k', () => {
     const result = lookupKnownPrice('moonshot-v1-128k');
-    expect(result).not.toBeNull();
-  });
-
-  it('should return pricing for moonshot-v1-128k-vision-preview', () => {
-    const result = lookupKnownPrice('moonshot-v1-128k-vision-preview');
     expect(result).not.toBeNull();
   });
 

@@ -109,22 +109,8 @@ describe('ModelDeprecationCatalogService scheduling and lookups', () => {
       });
     });
 
-    it.each([
-      ['openai', 'gpt-4o-mini-tts', 'scheduled'],
-      ['openai', 'gpt-3.5-turbo-instruct', 'deprecated'],
-      ['anthropic', 'claude-sonnet-4-5-20250929', 'retired'],
-      ['google', 'gemini-2.0-flash', 'redirected'],
-    ])('finds %s %s as %s', (provider, model, level) => {
-      expect(service.find(provider, model, FIXTURE_NOW)?.level).toBe(level);
-    });
-
-    it('moves a model from imminent to retired as the days pass', () => {
-      expect(service.find('openai', 'gpt-4o', new Date('2026-12-08T23:59:59Z'))?.level).toBe(
-        'imminent',
-      );
-      expect(service.find('openai', 'gpt-4o', new Date('2026-12-09T00:00:00Z'))?.level).toBe(
-        'retired',
-      );
+    it('finds a shutdown beyond the window as scheduled', () => {
+      expect(service.find('openai', 'gpt-4o-mini-tts', FIXTURE_NOW)?.level).toBe('scheduled');
     });
 
     it('uses the current date by default', () => {

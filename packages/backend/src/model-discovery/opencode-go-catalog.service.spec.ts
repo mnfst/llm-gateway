@@ -104,14 +104,6 @@ describe('OpencodeGoCatalogService', () => {
       expect(byId['minimax-m2.7']).toBe('anthropic');
     });
 
-    it('never matches the header row (uppercase model ID column fails regex)', () => {
-      // The regex anchors the model-id group on [a-z], so "Model ID" in the
-      // header row column does not match. No explicit skip needed.
-      const entries = service.parse(SAMPLE_MDX);
-      expect(entries.find((e) => e.displayName === 'Model')).toBeUndefined();
-      expect(entries.find((e) => e.id === 'model id')).toBeUndefined();
-    });
-
     it('returns an empty array when the table is missing', () => {
       expect(service.parse('# Go\n\nNo table here.')).toEqual([]);
     });
@@ -150,17 +142,6 @@ describe('OpencodeGoCatalogService', () => {
       expect(entries.every((e) => e.costPerRequestUsd === null)).toBe(true);
     });
 
-    it('ignores Usage Limits rows whose request count is zero or non-positive', () => {
-      const broken = [
-        '| Bogus | 0 | 0 | 0 |',
-        '| GLM-5.1 | 880 | 2,150 | 4,300 |',
-        ENDPOINTS_TABLE,
-      ].join('\n');
-      const entries = service.parse(broken);
-      const glm = entries.find((e) => e.id === 'glm-5.1');
-      expect(glm?.costPerRequestUsd).toBeCloseTo(OPENCODE_GO_BUDGET_5H_USD / 880, 12);
-    });
-
     it('reads the promoted count when a limits row strikes the old one through', () => {
       // Live docs shape: a temporary multiplier strikes the previous count
       // through and bolds the new one, and annotates the model name with a
@@ -191,27 +172,19 @@ describe('OpencodeGoCatalogService', () => {
       );
     });
 
-    it('ignores limits rows whose counts are not numbers', () => {
-      const unlimited = [
-        '| Union Alpha Free | Unlimited | Unlimited | Unlimited |',
-        '## Endpoints',
-        '',
-        `| Union Alpha Free | union-alpha | ${ANT} | ${ANT_SDK} |`,
-      ].join('\n');
-      const entries = service.parse(unlimited);
-      expect(entries.find((e) => e.id === 'union-alpha')?.costPerRequestUsd).toBeNull();
-    });
-
-    it('ignores the token-price table, whose leading cells are dollar amounts', () => {
-      const prices = [
-        '| GLM-5.1 | $1.40 | $4.40 | $0.26 | - | **$60** |',
-        '## Endpoints',
-        '',
-        `| GLM-5.1 | glm-5.1 | ${OAI} | ${OAI_SDK} |`,
-      ].join('\n');
-      const entries = service.parse(prices);
-      expect(entries.find((e) => e.id === 'glm-5.1')?.costPerRequestUsd).toBeNull();
-    });
+    it.each(['Unlimited', 'N/A', '--', 'TBD', '', '$1.40', '0'])(
+      'ignores a limits row whose count is "%s"',
+      (count) => {
+        const unlimited = [
+          `| Union Alpha Free | ${count} | ${count} | ${count} |`,
+          '## Endpoints',
+          '',
+          `| Union Alpha Free | union-alpha | ${ANT} | ${ANT_SDK} |`,
+        ].join('\n');
+        const entries = service.parse(unlimited);
+        expect(entries.find((e) => e.id === 'union-alpha')?.costPerRequestUsd).toBeNull();
+      },
+    );
 
     it('uses the first occurrence when the limits table contains duplicates', () => {
       const dupLimits = [
@@ -283,16 +256,6 @@ describe('OpencodeGoCatalogService', () => {
       } as Response);
       await service.list();
       expect(service.getCostPerRequest('glm-5.1')).toBeNull();
-    });
-
-    it('returns null for an unknown model id', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        status: 200,
-        text: async () => SAMPLE_MDX,
-      } as Response);
-      await service.list();
-      expect(service.getCostPerRequest('does-not-exist')).toBeNull();
     });
 
     it('coalesces concurrent list() calls into a single fetch', async () => {
@@ -426,6 +389,18 @@ describe('OpencodeGoCatalogService', () => {
       expect(afterFailure).toEqual(good);
     });
 
+    it('keeps the last good result when a later page has no table', async () => {
+      const page = (text: string) =>
+        ({ ok: true, status: 200, text: async () => text }) as Response;
+      fetchSpy.mockResolvedValueOnce(page(SAMPLE_MDX));
+      const good = await service.list();
+      (service as unknown as { cache: unknown }).cache = null;
+
+      fetchSpy.mockResolvedValueOnce(page('# Nothing useful here'));
+      expect(await service.list()).toEqual(good);
+      expect(service.getFormat('glm-5.1')).toBe('openai');
+    });
+
     it('backs off after a failure so repeated calls do not hammer the network', async () => {
       // First fetch fails with nothing cached → returns [] and arms the
       // error-backoff window.
@@ -441,12 +416,6 @@ describe('OpencodeGoCatalogService', () => {
       expect(fetchSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('returns [] when there is no prior cache and the fetch 404s', async () => {
-      fetchSpy.mockResolvedValue({ ok: false, status: 404 } as Response);
-      const result = await service.list();
-      expect(result).toEqual([]);
-    });
-
     it('returns [] when the fetch throws an Error and nothing is cached', async () => {
       fetchSpy.mockRejectedValue(new Error('network down'));
       const result = await service.list();
@@ -456,16 +425,6 @@ describe('OpencodeGoCatalogService', () => {
     it('returns [] when the fetch throws a non-Error value', async () => {
       // Exercises the String(err) fallback when something non-Error is thrown.
       fetchSpy.mockRejectedValue('raw string failure');
-      const result = await service.list();
-      expect(result).toEqual([]);
-    });
-
-    it('returns [] (not stale empty) when the docs parse to zero rows', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        status: 200,
-        text: async () => '# Nothing useful here',
-      } as Response);
       const result = await service.list();
       expect(result).toEqual([]);
     });

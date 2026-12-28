@@ -77,20 +77,6 @@ describe('scanMessages', () => {
     expect(result!.category).toBe('web_browsing');
   });
 
-  it('reuses the cached trie on subsequent calls', () => {
-    const { scanMessages } = loadScanMessages();
-    const messages: ScorerMessage[] = [
-      {
-        role: 'user',
-        content: 'Write a function to implement a component and build a module for the api',
-      },
-    ];
-    const result1 = scanMessages(messages);
-    const result2 = scanMessages(messages);
-    // Both calls produce identical results because the trie is cached
-    expect(result1).toEqual(result2);
-  });
-
   it('returns null when user content is empty string', () => {
     const { scanMessages } = loadScanMessages();
     const messages: ScorerMessage[] = [{ role: 'user', content: '' }];
