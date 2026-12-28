@@ -101,7 +101,7 @@
 }
 
 .confirm-modal__confirm-row input[type='checkbox'] {
-  accent-color: hsl(var(--destructive));
+  --check-color: var(--destructive);
 }
 
 .confirm-modal__footer {

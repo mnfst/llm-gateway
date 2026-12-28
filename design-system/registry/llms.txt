@@ -411,10 +411,8 @@ SidePanel: src/components/ui/SidePanel.tsx
 ## Migration map — legacy component → primitive to use instead (0)
 (empty until primitives exist)
 
-## Canonical rules — same selector+property declared twice with different values; the winner renders (19)
+## Canonical rules — same selector+property declared twice with different values; the winner renders (18)
 .view-more-link { color: hsl(var(--foreground)) }  ← analytics-overview.css:207
-.custom-select__option--top > svg { margin-top: calc((18px - 14px) / 2) }  ← custom-select.css:142
-.custom-select__option--top > img { margin-top: calc((18px - 14px) / 2) }  ← custom-select.css:142
 .setup-modal__header { align-items: center }  ← overview.css:5
 .request-tool { border: 1px solid hsl(36 80% 50% / 0.24) }  ← request-drawer.css:835
 .request-tool { border-radius: var(--radius-sm) }  ← request-drawer.css:836
@@ -424,6 +422,7 @@ SidePanel: src/components/ui/SidePanel.tsx
 .connection-band__head { flex-wrap: nowrap }  ← store.css:297
 .provider-choices__row { min-height: 40px }  ← store.css:346
 .hljs-attr { color: hsl(var(--chart-4)) }  ← syntax-highlight.css:41
+input[type='radio'] { border-radius: 50% }  ← theme.css:103
 .toast { position: static }  ← toast.css:15
 .toast { align-items: flex-start }  ← toast.css:17
 .toast { gap: var(--gap-sm) }  ← toast.css:18
@@ -433,7 +432,7 @@ SidePanel: src/components/ui/SidePanel.tsx
 .toast { animation: toastSlideIn 200ms ease-out }  ← toast.css:27
 .welcome__progress-header span { letter-spacing: 0.02em }  ← welcome.css:155
 
-## Ghost rules — declared but always losing; edit the canonical rule instead, delete these in the refactor project (19)
+## Ghost rules — declared but always losing; edit the canonical rule instead, delete these in the refactor project (18)
 .view-more-link { color: hsl(var(--muted-foreground)) }  at cards.css:9 loses to analytics-overview.css:207
 .toast { position: fixed }  at controls.css:7 loses to toast.css:15
 .toast { align-items: center }  at controls.css:11 loses to toast.css:17
@@ -441,8 +440,6 @@ SidePanel: src/components/ui/SidePanel.tsx
 .toast { padding: 12px 16px }  at controls.css:13 loses to toast.css:19
 .toast { box-shadow: 0 4px 16px rgb(0 0 0 / 0.15) }  at controls.css:16 loses to toast.css:23
 .toast { animation: toast-in 200ms ease-out }  at controls.css:19 loses to toast.css:27
-.custom-select__option--top > svg { margin-top: calc((18px - 13px) / 2) }  at custom-select.css:137 loses to custom-select.css:142
-.custom-select__option--top > img { margin-top: calc((18px - 13px) / 2) }  at custom-select.css:137 loses to custom-select.css:142
 .setup-modal__header { align-items: flex-start }  at modals.css:3 loses to overview.css:5
 .request-tool { border: 1px solid hsl(var(--border)) }  at request-drawer.css:587 loses to request-drawer.css:835
 .request-tool { border-radius: var(--radius) }  at request-drawer.css:588 loses to request-drawer.css:836
@@ -452,6 +449,7 @@ SidePanel: src/components/ui/SidePanel.tsx
 .provider-choices__row { min-height: 32px }  at store.css:227 loses to store.css:346
 .connection-band__head { flex-wrap: wrap }  at store.css:283 loses to store.css:297
 .connection-band__rename { flex-wrap: wrap }  at store.css:283 loses to store.css:294
+input[type='radio'] { border-radius: 4px }  at theme.css:95 loses to theme.css:103
 .welcome__progress-header span { letter-spacing: 0.09em }  at welcome.css:149 loses to welcome.css:155
 
 ## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (28)

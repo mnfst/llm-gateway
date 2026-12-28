@@ -4187,20 +4187,6 @@
       "line": 207
     },
     {
-      "selector": ".custom-select__option--top > svg",
-      "prop": "margin-top",
-      "value": "calc((18px - 14px) / 2)",
-      "file": "custom-select.css",
-      "line": 142
-    },
-    {
-      "selector": ".custom-select__option--top > img",
-      "prop": "margin-top",
-      "value": "calc((18px - 14px) / 2)",
-      "file": "custom-select.css",
-      "line": 142
-    },
-    {
       "selector": ".setup-modal__header",
       "prop": "align-items",
       "value": "center",
@@ -4262,6 +4248,13 @@
       "value": "hsl(var(--chart-4))",
       "file": "syntax-highlight.css",
       "line": 41
+    },
+    {
+      "selector": "input[type='radio']",
+      "prop": "border-radius",
+      "value": "50%",
+      "file": "theme.css",
+      "line": 103
     },
     {
       "selector": ".toast",
@@ -4371,22 +4364,6 @@
       "losesTo": "toast.css:27"
     },
     {
-      "selector": ".custom-select__option--top > svg",
-      "prop": "margin-top",
-      "value": "calc((18px - 13px) / 2)",
-      "file": "custom-select.css",
-      "line": 137,
-      "losesTo": "custom-select.css:142"
-    },
-    {
-      "selector": ".custom-select__option--top > img",
-      "prop": "margin-top",
-      "value": "calc((18px - 13px) / 2)",
-      "file": "custom-select.css",
-      "line": 137,
-      "losesTo": "custom-select.css:142"
-    },
-    {
       "selector": ".setup-modal__header",
       "prop": "align-items",
       "value": "flex-start",
@@ -4457,6 +4434,14 @@
       "file": "store.css",
       "line": 283,
       "losesTo": "store.css:294"
+    },
+    {
+      "selector": "input[type='radio']",
+      "prop": "border-radius",
+      "value": "4px",
+      "file": "theme.css",
+      "line": 95,
+      "losesTo": "theme.css:103"
     },
     {
       "selector": ".welcome__progress-header span",
@@ -4587,7 +4572,7 @@
     "darkOverrides": 30,
     "blocks": 314,
     "classes": 1594,
-    "canonicalRules": 19,
-    "ghostRules": 19
+    "canonicalRules": 18,
+    "ghostRules": 18
   }
 }

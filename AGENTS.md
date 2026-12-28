@@ -480,7 +480,7 @@ The Models page (`/models`) shows every model Manifest can serve, **one line per
 
 ### Right panel
 
-A detail opens in a panel on the right of its list, and has a page of its own (the ⤢ link). `components/ui/SidePanel.tsx` is the only panel: `PanelShell` is the frame (dialog role, focus, Escape; `RequestDrawer` uses it with its own content), `SidePanel` adds the header, body and footer. What it shows lives in the address (`usePanel()` in `services/panel.ts`, `?panel=model:<id>`), so the browser's back button goes back through its views and closes it. Go deeper inside the panel (`panel.push`), never open a dialog over it. A bulk change is a draft: `createUnsavedGuard()` asks before it is lost, whatever the way out, in a modal at the center of the screen (`UnsavedQuestion`: Discard on the left, Keep editing and Save on the right), the one dialog that opens over a panel. A small change saves at once.
+A detail opens in a panel on the right of its list, and has a page of its own (the ⤢ link). `components/ui/SidePanel.tsx` is the only panel: `PanelShell` is the frame (dialog role, focus, Escape; `RequestDrawer` uses it with its own content), `SidePanel` adds the header, body and footer. What it shows lives in the address (`usePanel()` in `services/panel.ts`, `?panel=model:<id>`), so the browser's back button goes back through its views and closes it. Go deeper inside the panel (`panel.push`), never open a dialog over it. Going further and coming back slide the content of the panel (`onPanelLeave()` and `takePanelDirection()` in `services/panel.ts`, played by `PanelShell`): it leaves to the left and the next view comes from the right, and the reverse on Back; nothing moves for someone who asked for less motion. A bulk change is a draft: `createUnsavedGuard()` asks before it is lost, whatever the way out, in a modal at the center of the screen (`UnsavedQuestion`: Discard on the left, Keep editing and Save on the right), the one dialog that opens over a panel. A small change saves at once.
 
 ### Model access
 
@@ -746,6 +746,8 @@ Opt-in, **per-key** recording of Provider Attempt request/response bodies, brows
 - **Privacy**: inline base64 images are stripped from recordings (and from Phoenix observation payloads).
 - **Code**: `common/services/request-recording-storage.service.ts` (storage backends), `common/utils/request-recording-codec.ts` (gzip + encryption codec), `routing/proxy/attempt-recording.service.ts` + `attempt-recording-capture.ts` (capture in the proxy path).
 - **Deploy templates** provision durable recording storage (see README deploy table). Volume-backed templates are single-instance; use S3-compatible storage before scaling horizontally.
+
+**Checkboxes and radio buttons are drawn by the theme** (`input[type='checkbox']`, `input[type='radio']` in `styles/theme.css`): 14px, the border of the other fields, the green of the switches once ticked (`--check-color`, which a destructive confirmation sets to red). Never restyle one per page and never use `accent-color`.
 
 ## Content Security Policy (CSP)
 

@@ -80,6 +80,53 @@ h6 {
   margin-left: 0;
 }
 
+/* ── Checkboxes and radio buttons ───────────────────── */
+/* Drawn by the theme, at the size of the native ones: the border and the radius
+   of the other fields, and the green of the switches once ticked. */
+input[type='checkbox'],
+input[type='radio'] {
+  --check-color: var(--success);
+  appearance: none;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border: 1px solid hsl(var(--foreground) / 0.35);
+  border-radius: 4px;
+  background: hsl(var(--card)) center / 10px 10px no-repeat;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+input[type='radio'] {
+  border-radius: 50%;
+}
+input[type='checkbox']:hover,
+input[type='radio']:hover {
+  border-color: hsl(var(--check-color));
+}
+input[type='checkbox']:checked {
+  border-color: hsl(var(--check-color));
+  background-color: hsl(var(--check-color));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.5 5 9l4.5-5.5'/%3E%3C/svg%3E");
+}
+input[type='radio']:checked {
+  border-color: hsl(var(--check-color));
+  background-image: radial-gradient(hsl(var(--check-color)) 0 3px, transparent 3.5px);
+  background-size: 100% 100%;
+}
+input[type='checkbox']:focus-visible,
+input[type='radio']:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+input[type='checkbox']:disabled,
+input[type='radio']:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* ── Container sizes ───────────────────────────────── */
 .container--sm {
   max-width: 680px;
