@@ -719,13 +719,9 @@ h6 {
   overflow-y: auto;
 }
 
-.sidebar__section-label {
-  padding: var(--gap-md) var(--gap-lg) var(--gap-xs);
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-  color: hsl(var(--muted-foreground));
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+.sidebar__divider {
+  margin: var(--gap-sm) var(--gap-lg);
+  border-top: 1px solid hsl(var(--border));
 }
 
 .sidebar__link {

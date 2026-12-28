@@ -84,7 +84,6 @@ const Sidebar: Component<SidebarProps> = (props) => {
       >
         Keys
       </A>
-      <div class="sidebar__section-label">MY STACK</div>
       <For each={storeKindLinks()}>
         {(link) => (
           <A
@@ -98,7 +97,17 @@ const Sidebar: Component<SidebarProps> = (props) => {
         )}
       </For>
 
-      <div class="sidebar__section-label">INTEGRATIONS</div>
+      <A
+        href="/playground"
+        class="sidebar__link"
+        classList={{ active: isGlobalActive('/playground') }}
+        aria-current={isGlobalActive('/playground') ? 'page' : undefined}
+      >
+        Playground
+      </A>
+
+      {/* Set up once, then left alone: after the pages people open every day. */}
+      <div class="sidebar__divider" role="separator" />
       <Show when={mcpEnabled()}>
         <A
           href="/integrations/mcp"
@@ -116,16 +125,6 @@ const Sidebar: Component<SidebarProps> = (props) => {
         aria-current={isGlobalActive('/integrations/cli') ? 'page' : undefined}
       >
         CLI
-      </A>
-
-      <div class="sidebar__section-label">TOOLS</div>
-      <A
-        href="/playground"
-        class="sidebar__link"
-        classList={{ active: isGlobalActive('/playground') }}
-        aria-current={isGlobalActive('/playground') ? 'page' : undefined}
-      >
-        Playground
       </A>
 
       <div class="sidebar__spacer" />

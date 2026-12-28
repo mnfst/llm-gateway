@@ -71,34 +71,31 @@ describe('Sidebar — global nav links', () => {
     expect(screen.getByText('Requests')).toBeDefined();
   });
 
-  it('lists what the account uses under My stack, with no link to add next to it', () => {
+  it('is one flat list with no heading and no link to add, and the setup pages last', async () => {
     const { container } = render(() => <Sidebar />);
-    expect(screen.getByText('MY STACK')).toBeDefined();
-    expect(container.querySelector('a.sidebar__link[href="/models"]')?.textContent).toBe('Models');
-    expect(screen.queryByText('+ Add')).toBeNull();
-  });
-
-  it('shows no heading for a kind the store does not hold yet', () => {
-    render(() => <Sidebar />);
-    const stack: string[] = [];
-    let next = screen.getByText('MY STACK').nextElementSibling;
-    while (next && !next.classList.contains('sidebar__section-label')) {
-      stack.push(next.textContent ?? '');
-      next = next.nextElementSibling;
-    }
-    expect(stack).toEqual(['Models']);
+    await waitFor(() =>
+      expect(container.querySelector('a[href="/integrations/mcp"]')).not.toBeNull(),
+    );
+    expect(container.textContent).not.toMatch(/my stack|integrations|tools|\+ Add/i);
+    const order = [...container.querySelectorAll('a.sidebar__link, [role="separator"]')].map(
+      (node) => node.textContent?.trim() || '—',
+    );
+    expect(order).toEqual([
+      'Overview',
+      'Requests',
+      'Keys',
+      'Models',
+      'Playground',
+      '—',
+      'MCP server',
+      'CLI',
+    ]);
   });
 
   it('has no provider entry', () => {
     const { container } = render(() => <Sidebar />);
     expect(container.querySelector('a[href^="/providers"]')).toBeNull();
     expect(container.textContent).not.toMatch(/providers|subscriptions|usage-based|local/i);
-  });
-
-  it('renders the TOOLS section with Playground link', () => {
-    const { container } = render(() => <Sidebar />);
-    expect(screen.getByText('TOOLS')).toBeDefined();
-    expect(container.querySelector('a[href="/playground"]')).not.toBeNull();
   });
 
   it('keeps exactly the expected sidebar__link set', async () => {
@@ -114,9 +111,9 @@ describe('Sidebar — global nav links', () => {
       '/messages',
       '/keys',
       '/models',
+      '/playground',
       '/integrations/mcp',
       '/integrations/cli',
-      '/playground',
     ]);
   });
 

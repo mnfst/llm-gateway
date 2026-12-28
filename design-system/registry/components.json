@@ -3438,8 +3438,8 @@
       "classes": [
         "sidebar",
         "sidebar--mobile-open",
+        "sidebar__divider",
         "sidebar__link",
-        "sidebar__section-label",
         "sidebar__spacer"
       ],
       "files": [
