@@ -55,8 +55,7 @@ afterAll(async () => {
 
 const api = () => request(app.getHttpServer());
 const auth = (r: request.Test) => r.set('x-api-key', TEST_API_KEY);
-const bearer = (r: request.Test) =>
-  r.set('Authorization', `Bearer ${TEST_OTLP_KEY}`);
+const bearer = (r: request.Test) => r.set('Authorization', `Bearer ${TEST_OTLP_KEY}`);
 
 describe('Routing disabled → null model (OpenClaw uses Gemini default)', () => {
   it('resolve returns null model/provider when no providers connected', async () => {
@@ -255,8 +254,7 @@ describe('Subscription providers respect supported capabilities', () => {
     // is still referenced by a route is a 409 now — "Update routing first"),
     // then deactivate all and register via the subscription endpoint.
     await auth(api().post('/api/v1/routing/test-agent/tiers/reset-all')).expect(201);
-    await auth(api().post('/api/v1/routing/test-agent/providers/deactivate-all'))
-      .expect(201);
+    await auth(api().post('/api/v1/routing/test-agent/providers/deactivate-all')).expect(201);
   });
 
   it('registers only supported subscription providers as active', async () => {
@@ -267,8 +265,7 @@ describe('Subscription providers respect supported capabilities', () => {
     expect(res.body.registered).toBe(1);
 
     // Verify only supported subscription providers are active
-    const providers = await auth(api().get('/api/v1/routing/test-agent/providers'))
-      .expect(200);
+    const providers = await auth(api().get('/api/v1/routing/test-agent/providers')).expect(200);
     const subs = providers.body.filter(
       (p: { auth_type: string }) => p.auth_type === 'subscription',
     );
@@ -277,18 +274,17 @@ describe('Subscription providers respect supported capabilities', () => {
     expect(subs.every((p: { is_active: boolean }) => p.is_active)).toBe(true);
   });
 
-  it('removes a supported subscription provider → deactivated', async () => {
+  it('removes a supported subscription provider → no longer listed', async () => {
     await auth(
       api().delete('/api/v1/routing/test-agent/providers/anthropic?authType=subscription'),
     ).expect(200);
 
-    const providers = await auth(api().get('/api/v1/routing/test-agent/providers'))
-      .expect(200);
+    const providers = await auth(api().get('/api/v1/routing/test-agent/providers')).expect(200);
     const anthropic = providers.body.find(
       (p: { provider: string; auth_type: string }) =>
         p.provider === 'anthropic' && p.auth_type === 'subscription',
     );
-    expect(anthropic.is_active).toBe(false);
+    expect(anthropic).toBeUndefined();
   });
 
   it('re-registering same providers does not re-activate removed or unsupported ones', async () => {
@@ -300,27 +296,25 @@ describe('Subscription providers respect supported capabilities', () => {
     expect(res.body.registered).toBe(0);
 
     // deepseek subscription should not exist in Manifest at all
-    const providers = await auth(api().get('/api/v1/routing/test-agent/providers'))
-      .expect(200);
+    const providers = await auth(api().get('/api/v1/routing/test-agent/providers')).expect(200);
     const deepseek = providers.body.find(
       (p: { provider: string; auth_type: string }) =>
         p.provider === 'deepseek' && p.auth_type === 'subscription',
     );
     expect(deepseek).toBeUndefined();
 
-    // anthropic subscription should still be inactive
+    // the removed anthropic subscription stays removed
     const anthropic = providers.body.find(
       (p: { provider: string; auth_type: string }) =>
         p.provider === 'anthropic' && p.auth_type === 'subscription',
     );
-    expect(anthropic.is_active).toBe(false);
+    expect(anthropic).toBeUndefined();
   });
 });
 
 describe('Persisted unsupported subscriptions are cleaned up on read', () => {
   it('deactivates a stale unsupported subscription when loading providers', async () => {
-    await auth(api().post('/api/v1/routing/test-agent/providers/deactivate-all'))
-      .expect(201);
+    await auth(api().post('/api/v1/routing/test-agent/providers/deactivate-all')).expect(201);
 
     const ds = app.get(DataSource);
     const now = new Date().toISOString().replace('T', ' ').replace('Z', '').slice(0, 19);
@@ -335,18 +329,16 @@ describe('Persisted unsupported subscriptions are cleaned up on read', () => {
       ['stale-deepseek-sub', TEST_TENANT_ID, TEST_AGENT_ID, 'deepseek', 'subscription', now, now],
     );
 
-    const providers = await auth(api().get('/api/v1/routing/test-agent/providers'))
-      .expect(200);
+    const providers = await auth(api().get('/api/v1/routing/test-agent/providers')).expect(200);
     const deepseek = providers.body.find(
       (p: { provider: string; auth_type: string }) =>
         p.provider === 'deepseek' && p.auth_type === 'subscription',
     );
     expect(deepseek).toBeUndefined();
 
-    const rows = await ds.query(
-      `SELECT is_active FROM tenant_providers WHERE id = $1`,
-      ['stale-deepseek-sub'],
-    );
+    const rows = await ds.query(`SELECT is_active FROM tenant_providers WHERE id = $1`, [
+      'stale-deepseek-sub',
+    ]);
     const isActive = rows[0]?.is_active === true || rows[0]?.is_active === 1;
     expect(isActive).toBe(false);
   });
@@ -354,8 +346,7 @@ describe('Persisted unsupported subscriptions are cleaned up on read', () => {
 
 describe('Routing disabled after deactivation → falls back to null', () => {
   it('deactivating all providers removes model assignments', async () => {
-    await auth(api().post('/api/v1/routing/test-agent/providers/deactivate-all'))
-      .expect(201);
+    await auth(api().post('/api/v1/routing/test-agent/providers/deactivate-all')).expect(201);
 
     const res = await bearer(api().post('/api/v1/routing/resolve'))
       .send({ messages: [{ role: 'user', content: 'hello' }] })

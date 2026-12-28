@@ -173,9 +173,10 @@ export class ProviderService {
 
     await this.cleanupUnsupportedSubscriptionProviders(tenantId);
     const providers = filterProvidersForDeployment(
-      (await this.providerRepo.find({ where: { tenant_id: tenantId } })).filter(
-        isManifestUsableProvider,
-      ),
+      // A removed connection is history only: no list, route or toggle reaches it.
+      (
+        await this.providerRepo.find({ where: { tenant_id: tenantId, removed_at: IsNull() } })
+      ).filter(isManifestUsableProvider),
     );
     this.routingCache.setProviders(tenantId, providers);
     return providers;

@@ -147,6 +147,11 @@ describe('DELETE /api/v1/providers/connections/:id', () => {
       group.connections.map((c) => c.id),
     );
     expect(ids).not.toContain('cr-one');
+    const forKey = await api()
+      .get('/api/v1/routing/test-agent/providers')
+      .set('x-api-key', TEST_API_KEY)
+      .expect(200);
+    expect(JSON.stringify(forKey.body)).not.toContain('cr-one');
     await api()
       .put(`/api/v1/agents/test-agent/enabled-providers/cr-one`)
       .set('x-api-key', TEST_API_KEY)
