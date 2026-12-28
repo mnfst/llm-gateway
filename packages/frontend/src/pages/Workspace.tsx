@@ -37,6 +37,8 @@ import {
 import { getAgents, deleteAgent } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
 import { formatCost, formatNumber, formatTime } from '../services/formatters.js';
+import LimitModelsPanel from '../components/store/LimitModelsPanel.jsx';
+import { usePanel } from '../services/panel.js';
 import Sparkline from '../components/Sparkline.jsx';
 import { PlusIcon } from '../components/icons.jsx';
 import { agentPing, analyticsPing } from '../services/sse.js';
@@ -50,6 +52,8 @@ interface Agent {
   agent_category?: string | null;
   agent_platform?: string | null;
   tags?: Tags;
+  /** How many models it is limited to; null when it may use every active one. */
+  model_limit?: number | null;
   message_count: number;
   last_active: string;
   total_cost: number;
@@ -76,6 +80,31 @@ const DuplicateIcon: Component = () => (
     <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
   </svg>
+);
+
+const LimitIcon: Component = () => (
+  <svg
+    width="14"
+    height="14"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M3 6h18M7 12h10M10 18h4" />
+  </svg>
+);
+
+/** Shown next to the name of a key that may not use every model. */
+const LimitBadge: Component<{ limit: number | null | undefined }> = (props) => (
+  <Show when={props.limit != null}>
+    <span class="key-limit-badge">
+      {props.limit === 0 ? 'No model' : props.limit === 1 ? '1 model' : `${props.limit} models`}
+    </span>
+  </Show>
 );
 
 const DeleteIcon: Component = () => (
@@ -114,6 +143,8 @@ const Workspace: Component = () => {
     () => ({ _agentPing: agentPing(), _analyticsPing: analyticsPing() }),
     () => getAgents() as Promise<AgentsData>,
   );
+  const panel = usePanel();
+  const limitModels = (names: readonly string[]) => panel.show('limit', names.join(','));
   const [modalOpen, setModalOpen] = createSignal(false);
   const [view, setView] = createSignal<HarnessView>(readStoredView());
   const switchView = (next: HarnessView) => {
@@ -168,16 +199,19 @@ const Workspace: Component = () => {
   );
 
   const keyCell = (agent: Agent): JSX.Element => (
-    <A href={`/keys/${encodeURIComponent(agent.agent_name)}`} class="workspace-table__name">
-      <img
-        src={keyIcon(agent.agent_platform, agent.agent_category)}
-        alt=""
-        width="16"
-        height="16"
-        class="platform-icon workspace-table__icon"
-      />
-      {agent.display_name ?? agent.agent_name}
-    </A>
+    <>
+      <A href={`/keys/${encodeURIComponent(agent.agent_name)}`} class="workspace-table__name">
+        <img
+          src={keyIcon(agent.agent_platform, agent.agent_category)}
+          alt=""
+          width="16"
+          height="16"
+          class="platform-icon workspace-table__icon"
+        />
+        {agent.display_name ?? agent.agent_name}
+      </A>
+      <LimitBadge limit={agent.model_limit} />
+    </>
   );
   /** The value a key carries for a tag column, linked to the tag's page. */
   const tagValueCell = (agent: Agent, name: string): JSX.Element => (
@@ -254,6 +288,7 @@ const Workspace: Component = () => {
       icon: <DuplicateIcon />,
       onClick: () => setDuplicateSource(agentName),
     },
+    { label: 'Limit models', icon: <LimitIcon />, onClick: () => limitModels([agentName]) },
     {
       label: 'Delete',
       danger: true,
@@ -457,6 +492,13 @@ const Workspace: Component = () => {
               >
                 Remove tag
               </button>
+              <button
+                type="button"
+                class="btn btn--outline btn--sm"
+                onClick={() => limitModels(selected())}
+              >
+                Limit models
+              </button>
               <button type="button" class="btn btn--ghost btn--sm" onClick={() => setSelected([])}>
                 Clear selection
               </button>
@@ -579,6 +621,7 @@ const Workspace: Component = () => {
                             <span class="agent-card__name">
                               {agent.display_name ?? agent.agent_name}
                             </span>
+                            <LimitBadge limit={agent.model_limit} />
                           </div>
                           <TagChips
                             tags={agent.tags}
@@ -702,6 +745,13 @@ const Workspace: Component = () => {
           </div>
         </div>
       </Show>
+      <LimitModelsPanel
+        panel={panel}
+        onSaved={() => {
+          setSelected([]);
+          void refetch();
+        }}
+      />
     </div>
   );
 };

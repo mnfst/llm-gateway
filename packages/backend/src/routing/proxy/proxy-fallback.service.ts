@@ -55,6 +55,7 @@ interface ForwardProviderOptions {
   startProviderAttempt?: StartProviderAttempt;
 }
 
+import { ModelRefusedError } from '../routing-core/model-access';
 import { ProviderKeyService } from '../routing-core/provider-key.service';
 import { CustomProvider } from '../../entities/custom-provider.entity';
 import { CustomProviderService } from '../custom-provider/custom-provider.service';
@@ -307,6 +308,15 @@ export class ProxyFallbackService {
         )) as AuthType;
       }
       const model = normalizeProviderModel(provider, requestedModel);
+      const refusedBy = await this.providerKeyService.refusedBy(
+        tenantId,
+        { provider, authType, model },
+        agentId,
+      );
+      if (refusedBy) {
+        this.logger.debug(`Fallback ${i}: skipping model=${model} (off for the ${refusedBy})`);
+        continue;
+      }
       // Same credential resolution as primary (select key + OAuth unwrap).
       const credentials = await resolveRouteCredentials(this.routeCredentialDeps(), {
         agentId,
@@ -314,6 +324,7 @@ export class ProxyFallbackService {
         provider,
         authType,
         providerKeyLabel,
+        model,
       });
       if (!credentials.ok) {
         this.logger.debug(
@@ -539,6 +550,7 @@ export class ProxyFallbackService {
             model: input.model,
             authType: input.authType,
             agentId: input.agentId,
+            tenantId: input.tenantId,
             tenantProviderId: input.tenantProviderId,
             providerKeyLabel: input.providerKeyLabel,
             startProviderAttempt: input.startProviderAttempt,
@@ -691,6 +703,25 @@ export class ProxyFallbackService {
     }
   }
 
+  /** A patch may change the model, never to one that is turned off. */
+  private async assertPatchedModelAllowed(
+    forward: ForwardResult,
+    { model }: Record<string, unknown>,
+    route: { provider: string; authType?: string; agentId: string; tenantId: string },
+  ): Promise<void> {
+    if (typeof model !== 'string' || model === forward.wireRequestBody?.model) return;
+    const { provider, authType } = route;
+    // On the wire, a custom provider's model goes without the provider in front.
+    const isBareCustom = CustomProviderService.isCustom(provider) && !model.startsWith(provider);
+    const id = isBareCustom ? `${provider}/${model}` : model;
+    const by = await this.providerKeyService.refusedBy(
+      route.tenantId,
+      { provider, authType, model: id },
+      route.agentId,
+    );
+    if (by) throw new ModelRefusedError({ model, by });
+  }
+
   /** Re-send a healed body without rebuilding the already-resolved provider request. */
   async retryWireBody(
     forward: ForwardResult,
@@ -700,17 +731,17 @@ export class ProxyFallbackService {
       | 'provider'
       | 'model'
       | 'authType'
-      | 'agentId'
       | 'tenantProviderId'
       | 'providerKeyLabel'
       | 'startProviderAttempt'
       | 'signal'
-    > & { stream?: boolean },
+    > & { agentId: string; tenantId: string; stream?: boolean },
   ): Promise<ForwardResult> {
     if (!forward.retryWireBody) {
       throw new Error('Provider forward does not support wire-body retry');
     }
     opts.signal?.throwIfAborted();
+    await this.assertPatchedModelAllowed(forward, healedBody, opts);
     const attempt = opts.startProviderAttempt?.({
       provider: opts.provider,
       model: opts.model,

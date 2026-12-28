@@ -29,7 +29,7 @@ describe('ProviderKeyService', () => {
   };
   let pricingCache: jest.Mocked<Pick<ModelPricingCacheService, 'getByModel'>>;
   let discoveryService: jest.Mocked<
-    Pick<ModelDiscoveryService, 'getModelForAgent' | 'getModelsForAgent'>
+    Pick<ModelDiscoveryService, 'getAllowedModels' | 'getModelForAgent' | 'getModelsForAgent'>
   >;
   let routingCache: {
     getProviderKeys: jest.Mock;
@@ -46,6 +46,7 @@ describe('ProviderKeyService', () => {
     pricingCache = { getByModel: jest.fn().mockReturnValue(undefined) };
     discoveryService = {
       getModelForAgent: jest.fn().mockResolvedValue(undefined),
+      getAllowedModels: jest.fn().mockResolvedValue(null),
       getModelsForAgent: jest.fn().mockResolvedValue([]),
     };
     routingCache = {
@@ -61,6 +62,93 @@ describe('ProviderKeyService', () => {
       routingCache as unknown as RoutingCacheService,
       providerService as unknown as ProviderService,
     );
+  });
+
+  describe('models that are turned off', () => {
+    const only = (...models: string[]) => ({ models, initial: null, known: [] });
+    const conn = (label: string, modelSelection?: object) => ({
+      id: label,
+      label,
+      priority: 0,
+      apiKey: `sk-${label}`,
+      region: null,
+      ...(modelSelection && { modelSelection }),
+    });
+    const connected = (...keys: object[]) => routingCache.getProviderKeys.mockReturnValue(keys);
+    const route = (model: string) => ({
+      provider: 'openai',
+      authType: 'api_key' as const,
+      model,
+    });
+
+    it('names the limit of the key first, then the account, and nobody otherwise', async () => {
+      connected(conn('Work', only('gpt-5')), conn('Home', only('gpt-4o')));
+      await expect(svc.refusedBy('t', route('gpt-4o'), 'a')).resolves.toBeNull();
+      await expect(svc.refusedBy('t', route('o3'), 'a')).resolves.toBe('account');
+      await expect(svc.refusedBy('t', { provider: 'openai', model: 'o3' })).resolves.toBe(
+        'account',
+      );
+      discoveryService.getAllowedModels.mockResolvedValue([route('gpt-5')]);
+      await expect(svc.refusedBy('t', route('gpt-4o'), 'a')).resolves.toBe('key');
+      await expect(svc.refusedBy('t', route('gpt-5'), 'a')).resolves.toBeNull();
+      await expect(svc.hasRouteCredentials('t', route('gpt-4o'), 'a')).resolves.toBe(false);
+      await expect(svc.isModelAvailable('t', 'gpt-4o', 'a')).resolves.toBe(false);
+      connected();
+      await expect(svc.refusedBy('t', route('gpt-5'), 'a')).resolves.toBeNull();
+    });
+
+    it('knows an Anthropic model under each way to write its id', async () => {
+      connected(conn('Work', only('claude-sonnet-4-5')));
+      const claude = { provider: 'anthropic', authType: 'api_key', model: 'claude-sonnet-4.5' };
+      await expect(svc.refusedBy('t', claude)).resolves.toBeNull();
+    });
+
+    it('selects a connection that serves the model, whatever the pin', async () => {
+      connected(conn('Work', only('gpt-5')), conn('Home'));
+      const pick = async (label?: string, model?: string) =>
+        (await svc.selectProviderKey('t', 'openai', 'api_key', label, 'a', model))?.label;
+      await expect(pick(undefined, 'gpt-4o')).resolves.toBe('Home');
+      await expect(pick('work', 'gpt-4o')).resolves.toBe('Home');
+      await expect(pick('work', 'gpt-5')).resolves.toBe('Work');
+      await expect(svc.getDefaultKeyLabel('t', 'openai', 'api_key', 'a', 'gpt-4o')).resolves.toBe(
+        'Home',
+      );
+      connected(conn('Work', only('gpt-5')));
+      await expect(pick(undefined, 'gpt-4o')).resolves.toBeUndefined();
+    });
+
+    it('keeps the choice of a connection next to its key', async () => {
+      const model_selection = only('gpt-5');
+      providerRepo.find.mockResolvedValue([
+        {
+          id: 'p1',
+          provider: 'openai',
+          auth_type: 'api_key',
+          api_key_encrypted: 'enc',
+          is_active: true,
+          label: 'Default',
+          priority: 0,
+          model_selection,
+        },
+      ]);
+      mockedDecrypt.mockReturnValue('key');
+      const [key] = await svc.getProviderKeys('t', 'openai', 'api_key');
+      expect(key.modelSelection).toEqual(model_selection);
+    });
+
+    it('reads the choice of the account for Ollama too', async () => {
+      providerService.getProviders.mockResolvedValue([
+        { id: 'o', provider: 'Ollama', is_active: true, model_selection: only('llama') },
+      ] as unknown as TenantProvider[]);
+      const ollama = (model: string) => ({ provider: 'ollama', authType: 'local', model });
+      await expect(svc.refusedBy('t', ollama('llama'))).resolves.toBeNull();
+      await expect(svc.refusedBy('t', ollama('qwen'))).resolves.toBe('account');
+    });
+
+    it('does not take a refused route for available while the model lists are cold', async () => {
+      connected(conn('Work', only('gpt-5')));
+      await expect(svc.isRouteAvailable('t', route('gpt-4o'), 'a')).resolves.toBe(false);
+    });
   });
 
   describe('getProviderApiKey', () => {

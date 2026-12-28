@@ -5,6 +5,7 @@ import { CustomProvider } from '../../entities/custom-provider.entity';
 import { SpecificityAssignment } from '../../entities/specificity-assignment.entity';
 import { HeaderTier } from '../../entities/header-tier.entity';
 import { AgentModelParams } from '../../entities/agent-model-params.entity';
+import type { ModelSelection } from 'manifest-shared';
 
 const TTL_MS = 120_000; // 2 minutes
 const MAX_ENTRIES = 5_000;
@@ -20,6 +21,8 @@ export interface CachedProviderKey {
   priority: number;
   apiKey: string | null;
   region: string | null;
+  /** The models the account uses on this connection; unset means every model. */
+  modelSelection?: ModelSelection;
 }
 
 function getOrExpire<T>(map: Map<string, CachedEntry<T>>, key: string): T | undefined {

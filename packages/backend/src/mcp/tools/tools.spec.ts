@@ -237,6 +237,10 @@ function makeDeps(): McpToolDeps {
       ),
       apply: jest.fn().mockResolvedValue(undefined),
     } as never,
+    keyLimits: {
+      read: jest.fn().mockResolvedValue({ keys: [{ name: 'demo', allowed: null }], models: [] }),
+      apply: jest.fn().mockResolvedValue({ updated: 1 }),
+    } as never,
     storeKeys: {
       listKeys: jest.fn(async (_tenant: string, id: string) =>
         id === STORE_MODEL.id ? [{ name: 'demo', can_use: true }] : null,
@@ -1173,6 +1177,26 @@ describe('MCP tools', () => {
       expect((await update({})).error).toBeTruthy();
       expect((await update({ all: true, models: ['a'] })).error).toBeTruthy();
       expect(applied).toHaveLength(3);
+    });
+
+    it('reads and changes the models keys may use', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const read = await call(tools, 'manifest_agent_models_get', { agents: ['demo'] });
+      expect(read.data).toMatchObject({ keys: [{ name: 'demo' }], models: [] });
+
+      const model = { provider: 'openai', authType: 'api_key', model: 'gpt-4o' };
+      const update = (args: object) =>
+        call(tools, 'manifest_agent_models_update', { agents: ['demo'], ...args });
+      expect((await update({ models: [model] })).data).toEqual({
+        keys: [{ name: 'demo', allowed: null }],
+      });
+      await update({ all: true });
+      await update({ add: [model] });
+      const applied = (deps.keyLimits.apply as jest.Mock).mock.calls.map(([, , change]) => change);
+      expect(applied).toEqual([{ models: [model] }, { models: null }, { add: [model] }]);
+      expect((await update({})).error).toBeTruthy();
+      expect((await update({ all: true, models: [model] })).error).toBeTruthy();
     });
 
     it('adds and removes a custom provider', async () => {

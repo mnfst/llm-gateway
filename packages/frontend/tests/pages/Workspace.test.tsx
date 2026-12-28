@@ -17,6 +17,15 @@ vi.mock('@solidjs/router', () => ({
   useSearchParams: () => [mockSearchParams, mockSetSearchParams] as const,
 }));
 
+// The panel has its own tests (keyLimits.test.tsx).
+const showPanel = vi.hoisted(() => vi.fn());
+vi.mock('../../src/services/panel.js', () => ({ usePanel: () => ({ show: showPanel }) }));
+vi.mock('../../src/components/store/LimitModelsPanel.jsx', () => ({
+  default: (props: { onSaved: () => void }) => (
+    <button data-testid="limit-saved" onClick={() => props.onSaved()} />
+  ),
+}));
+
 vi.mock('@solidjs/meta', () => ({
   Title: (props: any) => <title>{props.children}</title>,
   Meta: () => null,

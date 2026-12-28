@@ -139,3 +139,55 @@ export function isModelAllowed(
   const key = allowedModelKey(entry);
   return allowed.some((item) => allowedModelKey(item) === key);
 }
+
+/** One model a key can be limited to: a provider and the way the account pays it. */
+export interface KeyModel extends AllowedModel {
+  name: string;
+  /** Off when the account turned it off: a key limited to it gets it back with the account. */
+  active: boolean;
+}
+
+/** One key, the models it is limited to, and the ones its routing uses. */
+export interface KeyLimit {
+  name: string;
+  display_name: string;
+  /** `null` is no limit: every active model, future ones included. */
+  allowed: AllowedModel[] | null;
+  routed: AllowedModel[];
+}
+
+export interface KeyLimits {
+  keys: KeyLimit[];
+  /** Every model of the account, and the ones a limit still names. */
+  models: KeyModel[];
+}
+
+/** A change to the limit of a key: a whole new one, or only what moves. */
+export interface KeyLimitChange {
+  /** The whole limit; `null` removes it. */
+  models?: readonly AllowedModel[] | null;
+  add?: readonly AllowedModel[];
+  remove?: readonly AllowedModel[];
+}
+
+/**
+ * The limit of a key after a change, given every active model. Adding to a key
+ * without a limit changes nothing: it can already use the model. Removing from
+ * one limits it to the other active models.
+ */
+export function applyKeyLimitChange(
+  current: readonly AllowedModel[] | null,
+  active: readonly AllowedModel[],
+  change: KeyLimitChange,
+): AllowedModel[] | null {
+  if (change.models === null) return null;
+  if (!current && !change.models && !change.remove?.length) return null;
+  const dropped = new Set((change.remove ?? []).map(allowedModelKey));
+  const next = new Map(
+    [...(change.models ?? current ?? active), ...(change.add ?? [])].map((entry) => [
+      allowedModelKey(entry),
+      { provider: entry.provider, authType: entry.authType, model: entry.model },
+    ]),
+  );
+  return [...next].filter(([key]) => !dropped.has(key)).map(([, entry]) => entry);
+}

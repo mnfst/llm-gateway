@@ -1,3 +1,4 @@
+import type { RefusedModel } from '../routing-core/model-access';
 import { ScoringReason } from '../../scoring';
 import type {
   ModelRoute,
@@ -38,4 +39,9 @@ export interface ResolveResponse {
    * ("model not available") instead of M101 ("no model to route to").
    */
   override_model_unavailable?: string;
+  /**
+   * The model that would have served the request, had it not been turned off
+   * for the key or in the account. The proxy turns this into M304.
+   */
+  refused_model?: RefusedModel;
 }

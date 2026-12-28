@@ -12,8 +12,8 @@ export interface Toast {
   type: ToastType;
   message: string;
   duration: number;
-  /** One thing to do about it, such as Undo. */
-  action?: ToastAction;
+  /** What to do about it, such as Undo. */
+  actions: ToastAction[];
 }
 
 const DEFAULT_DURATIONS: Record<ToastType, number> = {
@@ -35,17 +35,18 @@ export function addToast(
   type: ToastType,
   message: string,
   duration?: number,
-  action?: ToastAction,
+  ...actions: ToastAction[]
 ) {
+  const acts = actions.length > 0;
   // A toast already on screen is not stacked again: ten clicks on a button
   // that fails show its message once.
   const shown = toasts().find((t) => t.type === type && t.message === message);
-  if (shown && !action) return shown.id;
+  if (shown && !acts) return shown.id;
   // Its action undoes the last change, not the one before.
   if (shown) dismissToast(shown.id);
   const id = nextId++;
-  const ms = duration ?? (action ? ACTION_DURATION : DEFAULT_DURATIONS[type]);
-  setToasts((prev) => [...prev, { id, type, message, duration: ms, action }]);
+  const ms = duration ?? (acts ? ACTION_DURATION : DEFAULT_DURATIONS[type]);
+  setToasts((prev) => [...prev, { id, type, message, duration: ms, actions }]);
   return id;
 }
 
@@ -55,7 +56,7 @@ export function dismissToast(id: number) {
 
 export const toast = {
   error: (message: string, duration?: number) => addToast('error', message, duration),
-  success: (message: string, duration?: number, action?: ToastAction) =>
-    addToast('success', message, duration, action),
+  success: (message: string, duration?: number, ...actions: ToastAction[]) =>
+    addToast('success', message, duration, ...actions),
   warning: (message: string, duration?: number) => addToast('warning', message, duration),
 };

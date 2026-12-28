@@ -1,4 +1,4 @@
-import { For, onMount, onCleanup, Show, type Component } from 'solid-js';
+import { For, onMount, onCleanup, type Component } from 'solid-js';
 import { toasts, dismissToast, type Toast } from '../services/toast-store.js';
 
 const icons: Record<string, string> = {
@@ -35,20 +35,20 @@ const ToastItem: Component<{ toast: Toast }> = (props) => {
         innerHTML={icons[props.toast.type] ?? ''}
       />
       <span class="toast__message">{props.toast.message}</span>
-      <Show when={props.toast.action}>
+      <For each={props.toast.actions}>
         {(action) => (
           <button
             type="button"
             class="toast__action"
             onClick={() => {
               dismissToast(props.toast.id);
-              action().run();
+              action.run();
             }}
           >
-            {action().label}
+            {action.label}
           </button>
         )}
-      </Show>
+      </For>
       <button
         class="toast__dismiss"
         onClick={() => dismissToast(props.toast.id)}

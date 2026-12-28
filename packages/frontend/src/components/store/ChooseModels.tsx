@@ -9,9 +9,9 @@ const ROW_HEIGHT = 52;
 export interface ChooseModelsProps {
   choice: ModelChoice;
   rows: readonly ChoiceRow[];
-  connectionId: string;
-  /** Who adds models over time: "OpenAI". */
-  providerName: string;
+  connectionId?: string;
+  /** Who adds models over time: "OpenAI". Left out for the limit of a key. */
+  providerName?: string;
 }
 
 /** Every model of one connection, to turn on and off one by one or many at once. */
@@ -46,6 +46,7 @@ const ChooseModels: Component<ChooseModelsProps> = (props) => {
   );
 
   const facts = (row: ChoiceRow) => {
+    if (row.facts !== undefined) return row.facts;
     const offer = row.item?.offers.find((candidate) =>
       candidate.connections.some(({ id }) => id === props.connectionId),
     );
@@ -94,14 +95,28 @@ const ChooseModels: Component<ChooseModelsProps> = (props) => {
         <Show
           when={narrowed()}
           fallback={
-            <button
-              type="button"
-              class="btn btn--outline btn--sm"
-              disabled={choice().choice() === 'all'}
-              onClick={() => choice().activateAll()}
+            <Show
+              when={props.providerName}
+              fallback={
+                <button
+                  type="button"
+                  class="btn btn--outline btn--sm"
+                  disabled={allShownOn()}
+                  onClick={() => choice().setMany(props.rows, true)}
+                >
+                  Select all
+                </button>
+              }
             >
-              Activate all
-            </button>
+              <button
+                type="button"
+                class="btn btn--outline btn--sm"
+                disabled={choice().choice() === 'all'}
+                onClick={() => choice().activateAll()}
+              >
+                Activate all
+              </button>
+            </Show>
           }
         >
           <button
@@ -120,11 +135,13 @@ const ChooseModels: Component<ChooseModelsProps> = (props) => {
           disabled={choice().selectedCount() === 0}
           onClick={() => choice().deactivateAll()}
         >
-          Deactivate all
+          {props.providerName ? 'Deactivate all' : 'Unselect all'}
         </button>
-        <button type="button" class="btn btn--ghost btn--sm" onClick={() => choice().reset()}>
-          Reset
-        </button>
+        <Show when={props.providerName}>
+          <button type="button" class="btn btn--ghost btn--sm" onClick={() => choice().reset()}>
+            Reset
+          </button>
+        </Show>
         <button
           type="button"
           class="btn btn--ghost btn--sm"
@@ -145,7 +162,10 @@ const ChooseModels: Component<ChooseModelsProps> = (props) => {
           resetKey={JSON.stringify(filter())}
         >
           {(row) => (
-            <label class="choose-models__row">
+            <label
+              class="choose-models__row"
+              classList={{ 'choose-models__row--off': !props.providerName && !row.active }}
+            >
               <input
                 type="checkbox"
                 checked={choice().isOn(row.id)}
@@ -163,9 +183,11 @@ const ChooseModels: Component<ChooseModelsProps> = (props) => {
         </VirtualList>
       </Show>
       <p class="choose-models__later">
-        {choice().choice() === 'all'
-          ? `Models ${props.providerName} adds later turn on by themselves.`
-          : `Models ${props.providerName} adds later stay off, marked New.`}
+        {!props.providerName
+          ? 'Models added to the account later stay off for a limited key.'
+          : choice().choice() === 'all'
+            ? `Models ${props.providerName} adds later turn on by themselves.`
+            : `Models ${props.providerName} adds later stay off, marked New.`}
       </p>
     </div>
   );

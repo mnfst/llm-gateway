@@ -4127,6 +4127,72 @@ describe('store', () => {
   });
 });
 
+describe('agent models', () => {
+  const PATH = `${HOST}/api/v1/agent-models`;
+  const row = (model: string, provider = 'openai', authType = 'api_key') => ({
+    provider,
+    authType,
+    model,
+  });
+  const LIMITS = {
+    keys: [{ name: 'john', allowed: null, routed: [] }],
+    models: [row('a'), row('a', 'openai', 'subscription'), row('b', 'gemini')].map((model) => ({
+      ...model,
+      name: 'Name',
+      active: true,
+    })),
+  };
+  const replies = () => [
+    { status: 200, body: LIMITS },
+    { status: 200, body: { updated: 1 } },
+    { status: 200, body: LIMITS },
+  ];
+  const set = async (...flags: string[]) => {
+    const { io, calls } = authedIo(replies());
+    const code = await run(io, ['agent', 'models', 'set', 'john', ...flags]);
+    return { code, io, calls, sent: calls[1]?.body && JSON.parse(calls[1].body) };
+  };
+
+  it('reads the limit of a key', async () => {
+    const { io, calls } = authedIo(replies());
+    expect(await run(io, ['agent', 'models', 'get', 'john'])).toBe(0);
+    expect(calls[0].url).toBe(`${PATH}?agent=john`);
+    expect(io.lastJson()).toEqual(LIMITS);
+  });
+
+  it('limits a key to every offer of a model, or to one of them', async () => {
+    const all = await set('--models', 'a, b');
+    expect(all.code).toBe(0);
+    expect(all.calls[1]).toMatchObject({ url: PATH, method: 'PATCH' });
+    expect(all.sent).toEqual({
+      agents: ['john'],
+      models: [row('a'), row('a', 'openai', 'subscription'), row('b', 'gemini')],
+    });
+    expect(all.io.lastJson()).toEqual(LIMITS.keys[0]);
+    const one = await set('--add', 'a', '--provider', 'openai', '--auth-type', 'subscription');
+    expect(one.sent).toEqual({ agents: ['john'], add: [row('a', 'openai', 'subscription')] });
+  });
+
+  it('removes the limit, or one model', async () => {
+    expect((await set('--all')).sent).toEqual({ agents: ['john'], models: null });
+    expect((await set('--remove', 'b')).sent).toEqual({
+      agents: ['john'],
+      remove: [row('b', 'gemini')],
+    });
+  });
+
+  it('refuses an unknown model, no choice, and two at once', async () => {
+    const unknown = await set('--models', 'nope');
+    expect(unknown.code).toBe(1);
+    expect(unknown.io.lastJson()).toMatchObject({ error: 'model_not_found' });
+    for (const flags of [[], ['--all', '--add', 'a']]) {
+      const wrong = await set(...flags);
+      expect(wrong.io.lastJson()).toMatchObject({ error: 'invalid_flag' });
+      expect(wrong.calls).toHaveLength(0);
+    }
+  });
+});
+
 describe('provider models', () => {
   const CONNECTIONS = {
     providers: [{ provider: 'openai', auth_type: 'api_key', connections: [{ id: 'c/1' }] }],

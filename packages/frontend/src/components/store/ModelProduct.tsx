@@ -2,6 +2,7 @@ import { createSignal, For, Show, type Component } from 'solid-js';
 import { keyUsesModel, type ModelItem, type StoreOffer } from 'manifest-shared';
 import { changeModelSelection, getModelKeys } from '../../services/api/store.js';
 import { connectionTitle } from '../../services/connections.js';
+import { announceModels } from '../../services/key-limits.js';
 import {
   describeModel,
   offerState,
@@ -20,7 +21,6 @@ import {
   priceSummary,
   usageSummary,
 } from '../../services/store-view.js';
-import { toast } from '../../services/toast-store.js';
 import ProviderLogo from './ProviderLogo.jsx';
 import UsedBy from './UsedBy.jsx';
 import UseModel from './UseModel.jsx';
@@ -65,7 +65,12 @@ const ModelProduct: Component<{ item: ModelItem; store: StoreData; panel: Panel 
       await changeModelSelection(
         offer.connections.map(({ id }) => ({ connection_id: id, activate: [offer.model] })),
       );
-      toast.success(`${props.item.name} is active`);
+      void announceModels({
+        message: `${props.item.name} is active`,
+        itemId: props.item.id,
+        share: { connectionId: offer.connections[0]!.id, models: [offer.model] },
+        panel: props.panel,
+      });
       props.store.reload();
       void refetchKeys();
     } catch {

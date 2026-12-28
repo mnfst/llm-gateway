@@ -53,6 +53,7 @@ export class StoreKeysService {
         display_name: agent.display_name?.trim() || agent.name,
         platform: agent.agent_platform,
         can_use: canUse(agent, item, enabled.get(agent.id)),
+        limited: agent.allowed_models !== null,
         routes: usages
           .filter((usage) => usage.agentId === agent.id && isThisModel(usage.route))
           .map(({ where, whereName, role, position, live, route }) => ({

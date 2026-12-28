@@ -62,6 +62,7 @@ export { routeEquals, isModelRoute, isModelRouteArray } from './model-route';
 export type { ModelRoute } from './model-route';
 export {
   allowedModelKey,
+  applyKeyLimitChange,
   applySelectionChange,
   firstSelection,
   settleSelection,
@@ -76,6 +77,10 @@ export type {
   AllowedModel,
   ConnectionModel,
   ConnectionModels,
+  KeyLimit,
+  KeyLimitChange,
+  KeyLimits,
+  KeyModel,
   ModelSelection,
   ModelSelectionChange,
 } from './model-access';

@@ -54,7 +54,11 @@ import { ThoughtSignatureCache } from './thought-signature-cache';
 import { ThinkingBlockCache } from './thinking-block-cache';
 import { AgentModelParamsService } from '../routing-core/agent-model-params.service';
 import { ProviderParamSpecService } from '../routing-core/provider-param-spec.service';
-import { buildFriendlyResponse, getDashboardUrl } from './proxy-friendly-response';
+import {
+  buildFriendlyResponse,
+  getDashboardUrl,
+  getModelAccessUrl,
+} from './proxy-friendly-response';
 import { formatManifestError, type ManifestErrorCode } from '../../common/errors/error-codes';
 import { ManifestError } from '../../common/errors/manifest-error';
 import {
@@ -72,6 +76,7 @@ import {
 } from './stream-warmup';
 import { toChatCompletionsRequest } from './responses-adapter';
 import { messagesToChatCompletionsRequest } from './anthropic-messages-adapter';
+import { ModelRefusedError, REFUSED_FOR, type RefusedModel } from '../routing-core/model-access';
 import { effectiveRoutesForResponseMode } from '../routing-core/response-mode-guard';
 import { subscriptionPreferredRoute } from '../routing-core/route-helpers';
 import {
@@ -317,6 +322,9 @@ export class ProxyService {
         `No route available for agent=${agentId}: ` +
           `tier=${resolved.tier} confidence=${resolved.confidence} reason=${resolved.reason}`,
       );
+      if (resolved.refused_model) {
+        return this.buildModelRefusedResult(stream, agentName, resolved.refused_model);
+      }
       const unavailableModel =
         resolved.explicit_model_unavailable ?? resolved.override_model_unavailable;
       if (unavailableModel) {
@@ -330,6 +338,7 @@ export class ProxyService {
       provider: route.provider,
       auth_type: route.authType,
       provider_key_label: route.keyLabel ?? undefined,
+      model: route.model,
     });
 
     const primaryModel = normalizeProviderModel(route.provider, route.model);
@@ -814,6 +823,7 @@ export class ProxyService {
       stream: ctx.stream,
       authType: ctx.authType,
       agentId: ctx.agentId,
+      tenantId: ctx.tenantId,
       tenantProviderId: ctx.tenantProviderId,
       providerKeyLabel: ctx.keyLabel,
       startProviderAttempt: ctx.startProviderAttempt,
@@ -843,12 +853,14 @@ export class ProxyService {
     );
     const route = resolved.route;
     if (!route) {
+      if (resolved.refused_model) throw new ModelRefusedError(resolved.refused_model);
       return this.retryHealedOnOriginalTransport(healedBody, originalForward, ctx);
     }
     const credentials = await this.resolveCredentials(ctx.agentId, ctx.tenantId, {
       provider: route.provider,
       auth_type: route.authType,
       provider_key_label: route.keyLabel ?? undefined,
+      model: route.model,
     });
     if (!credentials.ok) {
       return this.retryHealedOnOriginalTransport(healedBody, originalForward, ctx);
@@ -908,6 +920,8 @@ export class ProxyService {
       signal: ctx.signal,
       stream: ctx.stream,
       authType: ctx.authType,
+      agentId: ctx.agentId,
+      tenantId: ctx.tenantId,
       tenantProviderId: ctx.tenantProviderId,
       providerKeyLabel: ctx.keyLabel,
       startProviderAttempt: ctx.startProviderAttempt,
@@ -971,7 +985,9 @@ export class ProxyService {
     if (requestedModel && requestedModel !== OPENAI_MODEL_ID_AUTO) {
       const explicit = await this.resolveExplicitModel(agentId, tenantId, requestedModel, headers);
       if (explicit) return explicit;
+      const refused = await this.refusedExplicitModel(agentId, tenantId, requestedModel);
       return {
+        refused_model: refused ?? undefined,
         tier: 'default' as const,
         route: null,
         fallback_routes: null,
@@ -1078,6 +1094,23 @@ export class ProxyService {
   }
 
   /**
+   * Why no route serves the model a request names: the key or the account
+   * turned it off. Null when no connection lists it, which is M302.
+   */
+  private async refusedExplicitModel(
+    agentId: string,
+    tenantId: string,
+    requestedModel: string,
+  ): Promise<RefusedModel | null> {
+    const served = await this.modelDiscovery.listServedModels(tenantId, agentId);
+    const route =
+      routeForOpenAiModelId(requestedModel, served) ??
+      subscriptionPreferredRoute(requestedModel, served);
+    const by = route && (await this.providerKeyService.refusedBy(tenantId, route, agentId));
+    return by ? { model: requestedModel, by } : null;
+  }
+
+  /**
    * Resolve an uncatalogued explicit model through usable credentials attached
    * to this harness. Provider-qualified IDs have deterministic auth precedence;
    * bare IDs must identify exactly one connected auth route.
@@ -1165,7 +1198,12 @@ export class ProxyService {
   private resolveCredentials(
     agentId: string,
     tenantId: string,
-    resolved: { provider: string; auth_type?: AuthType; provider_key_label?: string },
+    resolved: {
+      provider: string;
+      auth_type?: AuthType;
+      provider_key_label?: string;
+      model: string;
+    },
   ): Promise<ResolvedRouteCredentials> {
     return resolveRouteCredentials(this.routeCredentialDeps(), {
       agentId,
@@ -1173,6 +1211,7 @@ export class ProxyService {
       provider: resolved.provider,
       authType: resolved.auth_type,
       providerKeyLabel: resolved.provider_key_label,
+      model: resolved.model,
     });
   }
 
@@ -1517,6 +1556,19 @@ export class ProxyService {
     const dashboardUrl = getDashboardUrl(this.config, agentName, 'routing');
     const content = formatManifestError('M302', { model, dashboardUrl });
     return buildFriendlyResponse(content, stream, 'model_not_available', 'M302');
+  }
+
+  private buildModelRefusedResult(
+    stream: boolean,
+    agentName: string | undefined,
+    { model, by }: RefusedModel,
+  ): ProxyResult {
+    const content = formatManifestError('M304', {
+      model,
+      scope: REFUSED_FOR[by],
+      dashboardUrl: getModelAccessUrl(this.config, by, agentName),
+    });
+    return buildFriendlyResponse(content, stream, 'model_not_allowed', 'M304');
   }
 
   /** Session-scoped cache lookups threaded into every provider forward. */

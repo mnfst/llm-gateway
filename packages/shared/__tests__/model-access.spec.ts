@@ -1,5 +1,6 @@
 import {
   allowedModelKey,
+  applyKeyLimitChange,
   applySelectionChange,
   firstSelection,
   isAllowedModel,
@@ -105,5 +106,24 @@ describe('allowed models of a key', () => {
     expect(isAllowedModelArray([gpt])).toBe(true);
     expect(isAllowedModelArray([gpt, {}])).toBe(false);
     expect(isAllowedModelArray({})).toBe(false);
+  });
+});
+
+describe('applyKeyLimitChange', () => {
+  const entry = (model: string) => ({ provider: 'openai', authType: 'api_key' as const, model });
+  const [a, b, c] = ['a', 'b', 'c'].map(entry);
+
+  it('replaces or removes the limit', () => {
+    expect(applyKeyLimitChange([a], [a, b], { models: [b, b] })).toEqual([b]);
+    expect(applyKeyLimitChange([a], [a, b], { models: null })).toBeNull();
+  });
+
+  it('adds and removes models', () => {
+    expect(applyKeyLimitChange([a], [a, b, c], { add: [b, c], remove: [a] })).toEqual([b, c]);
+  });
+
+  it('keeps a key without a limit open, until a model is removed from it', () => {
+    expect(applyKeyLimitChange(null, [a, b], { add: [c] })).toBeNull();
+    expect(applyKeyLimitChange(null, [a, b], { remove: [b] })).toEqual([a]);
   });
 });

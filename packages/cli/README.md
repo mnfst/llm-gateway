@@ -62,6 +62,8 @@ A key carries tags, `name: value` pairs such as `project: weflayr`. Set them whe
 mnfst agent create --name website-bot --tag project=weflayr --tag team=growth
 mnfst agent update website-bot --tag client=acme        # add or change one tag
 mnfst agent update website-bot --unset-tag team         # remove one tag
+mnfst agent models get website-bot                      # the models the key may use
+mnfst agent models set website-bot --models gpt-5       # only these; or --add, --remove, --all
 mnfst agent list                                          # tags_display is the TAGS column
 mnfst tags list                                         # every name, its values, how many keys carry each
 mnfst requests get --tag project=weflayr --tag project=acme   # either project

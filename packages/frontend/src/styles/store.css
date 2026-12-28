@@ -707,3 +707,44 @@
   background: none;
   cursor: default;
 }
+
+/* Limit the models of keys */
+.choose-models__row--off {
+  color: hsl(var(--muted-foreground));
+}
+.limit-models__ways {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+  margin: 0 0 var(--gap-md);
+  padding: 0;
+  border: none;
+}
+.limit-models__way {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px var(--gap-md);
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+.limit-models__way > span {
+  display: flex;
+  flex-direction: column;
+}
+.limit-models__way strong + span {
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+.key-limit-badge {
+  display: inline-block;
+  margin-left: var(--gap-sm);
+  padding: 0 var(--gap-sm);
+  border-radius: 999px;
+  background: hsl(var(--muted));
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+}

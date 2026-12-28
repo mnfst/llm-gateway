@@ -90,6 +90,7 @@ describe('StoreKeysService', () => {
       display_name: 'Hermes',
       platform: 'hermes',
       can_use: false,
+      limited: false,
       routes: [
         {
           where: 'tier',

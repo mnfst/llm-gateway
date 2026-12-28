@@ -15,6 +15,7 @@ import {
   readFallbackRoutes,
   readOverrideRoute,
 } from '../routing-core/route-helpers';
+import type { RefusedModel } from '../routing-core/model-access';
 import { effectiveRoutesForResponseMode } from '../routing-core/response-mode-guard';
 import { scoreRequest, ScorerInput, MomentumInput, scanMessages } from '../../scoring';
 import { ResolveResponse } from '../dto/resolve-response';
@@ -43,6 +44,8 @@ interface ResolvedRouteChain {
    * configuration.
    */
   unavailableOverrideModel: string | null;
+  /** The model a route of this chain names and the operator turned off. */
+  refusedModel?: RefusedModel;
 }
 
 /**
@@ -192,6 +195,7 @@ export class ResolveService {
         score: result.score,
         reason: result.reason,
         override_model_unavailable: routeChain.unavailableOverrideModel ?? undefined,
+        refused_model: routeChain.refusedModel,
       };
     }
 
@@ -259,6 +263,7 @@ export class ResolveService {
         effectiveRoutes.primaryRoute || reason === 'heartbeat'
           ? undefined
           : (routeChain.unavailableOverrideModel ?? undefined),
+      refused_model: effectiveRoutes.primaryRoute ? undefined : routeChain.refusedModel,
     };
   }
 
@@ -496,7 +501,28 @@ export class ResolveService {
         };
       }
     }
-    return { primaryRoute: null, fallbackRoutes: null, unavailableOverrideModel };
+    return {
+      primaryRoute: null,
+      fallbackRoutes: null,
+      unavailableOverrideModel,
+      refusedModel: await this.findRefusedModel(
+        agentId,
+        tenantId,
+        override ? [override, ...candidates] : candidates,
+      ),
+    };
+  }
+
+  private async findRefusedModel(
+    agentId: string,
+    tenantId: string,
+    routes: ModelRoute[],
+  ): Promise<RefusedModel | undefined> {
+    for (const route of routes) {
+      const by = await this.providerKeyService.refusedBy(tenantId, route, agentId);
+      if (by) return { model: route.model, by };
+    }
+    return undefined;
   }
 
   /**
@@ -561,6 +587,7 @@ export class ResolveService {
       route.provider,
       route.authType,
       agentId,
+      route.model,
     );
     return label ? { ...route, keyLabel: label } : route;
   }

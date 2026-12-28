@@ -13,6 +13,7 @@ import {
   expandProviderNames,
   inferProviderFromModelName,
 } from '../../common/utils/provider-aliases';
+import { isRouteInLimit, isServedBy, type ModelRefusal, type RequestedRoute } from './model-access';
 import { isManifestUsableProvider } from '../../common/utils/subscription-support';
 
 /**
@@ -43,6 +44,18 @@ function forLog(label: string): string {
   return cleaned.length > MAX_LOGGED_LABEL_LENGTH
     ? `${cleaned.slice(0, MAX_LOGGED_LABEL_LENGTH)}…`
     : cleaned;
+}
+
+function selectionOf(row: TenantProvider | undefined): Pick<CachedProviderKey, 'modelSelection'> {
+  return row?.model_selection ? { modelSelection: row.model_selection } : {};
+}
+
+function keysServing(
+  keys: CachedProviderKey[],
+  provider: string,
+  model: string | undefined,
+): CachedProviderKey[] {
+  return model ? keys.filter((key) => isServedBy(key.modelSelection, provider, model)) : keys;
 }
 
 @Injectable()
@@ -82,6 +95,7 @@ export class ProviderKeyService {
           priority: 0,
           apiKey: '',
           region: null,
+          ...selectionOf(await this.findOllamaConnection(tenantId)),
         },
       ];
     }
@@ -97,15 +111,45 @@ export class ProviderKeyService {
     return result;
   }
 
-  /** Returns the label of the first (default) key for the given provider+authType. */
+  private async findOllamaConnection(tenantId: string): Promise<TenantProvider | undefined> {
+    const connections = await this.providerService.getProviders(tenantId);
+    return connections.find((row) => row.is_active && row.provider.toLowerCase() === 'ollama');
+  }
+
+  /**
+   * Who turned the model of a route off: the limit of the key, or the account
+   * on every connection that could serve it. Null when nobody did, a provider
+   * without a connection included: that is another error.
+   */
+  async refusedBy(
+    tenantId: string,
+    route: RequestedRoute,
+    agentId?: string,
+  ): Promise<ModelRefusal | null> {
+    if (agentId) {
+      const limit = await this.discoveryService.getAllowedModels(tenantId, agentId);
+      if (!isRouteInLimit(limit, route)) return 'key';
+    }
+    const { provider, model } = route;
+    const authType = (route.authType as AuthType | null | undefined) ?? undefined;
+    const keys = await this.getProviderKeys(tenantId, provider, authType, agentId);
+    const served = keys.some((key) => isServedBy(key.modelSelection, provider, model));
+    return keys.length > 0 && !served ? 'account' : null;
+  }
+
+  /**
+   * Returns the label of the first (default) key for the given
+   * provider+authType, among the ones that serve the model when one is given.
+   */
   async getDefaultKeyLabel(
     tenantId: string,
     provider: string,
     authType?: AuthType,
     agentId?: string,
+    model?: string,
   ): Promise<string | undefined> {
     const keys = await this.getProviderKeys(tenantId, provider, authType, agentId);
-    return keys[0]?.label;
+    return keysServing(keys, provider, model)[0]?.label;
   }
 
   /**
@@ -115,6 +159,7 @@ export class ProviderKeyService {
    * thin projections of this — callers that also need the `tenant_providers` row
    * id (e.g. the proxy, to stamp `agent_messages.tenant_provider_id`) call it
    * directly so the id selected and the key forwarded can never diverge.
+   * With a model, a connection the account turned it off on is never selected.
    */
   async selectProviderKey(
     tenantId: string,
@@ -122,12 +167,17 @@ export class ProviderKeyService {
     authType?: AuthType,
     label?: string,
     agentId?: string,
+    model?: string,
   ): Promise<CachedProviderKey | null> {
-    const keys = await this.getProviderKeys(tenantId, provider, authType, agentId);
+    const connected = await this.getProviderKeys(tenantId, provider, authType, agentId);
+    const keys = keysServing(connected, provider, model);
     if (keys.length === 0) return null;
     if (label) {
-      const match = keys.find((k) => k.label.toLowerCase() === label.toLowerCase());
+      const isPinned = (k: CachedProviderKey) => k.label.toLowerCase() === label.toLowerCase();
+      const match = keys.find(isPinned);
       if (match) return match;
+      // The pinned connection exists and does not serve this model: another one does.
+      if (connected.some(isPinned)) return keys[0];
       // A pin that names no connection is a stale route (the key was renamed
       // or deleted). Serving the default keeps traffic flowing, but it silently
       // bills a connection the operator did not choose. Throttle identical
@@ -159,7 +209,8 @@ export class ProviderKeyService {
    * the provider-key cache instead of assembling the full discovered-model
    * list: the proxy must resolve the same key before forwarding anyway, so a
    * successful check makes that later lookup a cache hit and adds no separate
-   * discovery query to automatic routing.
+   * discovery query to automatic routing. A route whose model is turned off is
+   * never usable, whatever its credentials.
    */
   async hasRouteCredentials(
     tenantId: string,
@@ -168,7 +219,7 @@ export class ProviderKeyService {
   ): Promise<boolean> {
     if (!route.provider) return false;
     const keys = await this.getProviderKeys(tenantId, route.provider, route.authType, agentId);
-    return keys.length > 0;
+    return keys.length > 0 && !(await this.refusedBy(tenantId, route, agentId));
   }
 
   async getProviderApiKey(
@@ -329,6 +380,7 @@ export class ProviderKeyService {
             priority: record.priority,
             apiKey: '',
             region: record.region,
+            ...selectionOf(record),
           },
         ];
       }
@@ -341,6 +393,7 @@ export class ProviderKeyService {
             priority: record.priority,
             apiKey: '',
             region: record.region,
+            ...selectionOf(record),
           },
         ];
       }
@@ -354,6 +407,7 @@ export class ProviderKeyService {
           priority: record.priority,
           apiKey: decryptWithAny(record.api_key_encrypted, getDecryptionSecrets()).plaintext,
           region: record.region,
+          ...selectionOf(record),
         },
       ];
     } catch {
@@ -367,6 +421,8 @@ export class ProviderKeyService {
     // Check discovered models first.
     const discovered = await this.discoveryService.getModelForAgent(tenantId, model, agentId);
     if (discovered) return true;
+    // The rest works out a provider from the name alone: too loose for a limited key.
+    if (agentId && (await this.discoveryService.getAllowedModels(tenantId, agentId))) return false;
 
     const pricing = this.pricingCache.getByModel(model);
     const inferredPrefix = inferProviderFromModelName(model);
@@ -386,7 +442,9 @@ export class ProviderKeyService {
         }),
         agentId,
       )
-    ).filter(isManifestUsableProvider);
+    ).filter(
+      (r) => isManifestUsableProvider(r) && isServedBy(r.model_selection, r.provider, model),
+    );
     if (pricing) {
       const names = expandProviderNames([pricing.provider]);
       if (records.find((r) => names.has(r.provider.toLowerCase()))) return true;
@@ -431,6 +489,8 @@ export class ProviderKeyService {
     // Qwen/Alibaba model IDs must come from native discovery. The provider has
     // region-specific routable names, so an active key alone is not enough.
     if (providerNames.has('qwen') || providerNames.has('alibaba')) return false;
+
+    if (await this.refusedBy(tenantId, route, agentId)) return false;
 
     // Discovery can be cold for a connection; fall back to "an active, usable
     // record for the pinned provider exists" only when discovery returned no

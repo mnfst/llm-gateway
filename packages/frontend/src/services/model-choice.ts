@@ -7,6 +7,8 @@ export type Choice = ReadonlySet<string> | 'all';
 /** One line of the editor: a model of the connection, with what the store knows of it. */
 export interface ChoiceRow extends ConnectionModel {
   item?: ModelItem;
+  /** What to say on the right, when it is not its price and context. */
+  facts?: string;
 }
 
 export interface ChoiceFilter {
@@ -25,7 +27,7 @@ export const NO_CHOICE_FILTER: ChoiceFilter = {
   isNew: false,
 };
 
-export function savedChoice(saved: ConnectionModels): Choice {
+export function savedChoice(saved: Pick<ConnectionModels, 'all' | 'models'>): Choice {
   return saved.all
     ? 'all'
     : new Set(saved.models.filter((model) => model.active).map((model) => model.id));
@@ -61,7 +63,10 @@ export function choiceRows(
  * A choice of models being made. Nothing is sent before it is saved, a filter
  * never unticks anything, and every action can be undone.
  */
-export function createModelChoice(saved: ConnectionModels, rows: () => readonly ChoiceRow[]) {
+export function createModelChoice(
+  saved: Pick<ConnectionModels, 'all' | 'initial' | 'models'>,
+  rows: () => readonly ChoiceRow[],
+) {
   const [base, setBase] = createSignal(savedChoice(saved));
   const [steps, setSteps] = createSignal<Choice[]>([]);
   const [filter, setFilter] = createSignal<ChoiceFilter>(NO_CHOICE_FILTER);
@@ -78,7 +83,8 @@ export function createModelChoice(saved: ConnectionModels, rows: () => readonly 
     const { search, features, selected, isNew } = filter();
     const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return rows().filter((row) => {
-      const text = `${row.name} ${row.id} ${row.item?.maker_name ?? ''}`.toLowerCase();
+      const text =
+        `${row.name} ${row.id} ${row.item?.maker_name ?? ''} ${row.facts ?? ''}`.toLowerCase();
       return (
         words.every((word) => text.includes(word)) &&
         features.every((feature) => row.item?.features.includes(feature)) &&
@@ -109,6 +115,8 @@ export function createModelChoice(saved: ConnectionModels, rows: () => readonly 
     toggle: (row: ChoiceRow) => setMany([row], !isOn(row.id)),
     setMany,
     activateAll: () => change('all'),
+    /** These and no other. */
+    only: (wanted: Iterable<string>) => change(new Set(wanted)),
     deactivateAll: () => change(new Set<string>()),
     /** The first choice made for this connection, or every model. */
     reset: () => change(saved.initial ? new Set(saved.initial) : 'all'),

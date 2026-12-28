@@ -61,6 +61,9 @@ export const MANIFEST_ERRORS = {
     template:
       'Built-in local providers are only available in self-hosted Manifest. On Manifest Cloud, expose the runtime through a public URL or tunnel and connect it as a custom provider.',
   },
+  M304: {
+    template: 'Model "{model}" is turned off {scope}. Turn it on here: {dashboardUrl}',
+  },
   M500: {
     template: 'Something broke on our end. Try again in a moment.',
   },

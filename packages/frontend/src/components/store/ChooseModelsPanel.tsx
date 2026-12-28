@@ -1,10 +1,10 @@
 import { createMemo, createResource, Show, type Component } from 'solid-js';
 import { getConnectionModels, saveConnectionModels } from '../../services/api/store.js';
 import { connectionTitle } from '../../services/connections.js';
+import { announceModels } from '../../services/key-limits.js';
 import { choiceRows, createModelChoice } from '../../services/model-choice.js';
 import type { Panel } from '../../services/panel.js';
 import type { StoreData } from '../../services/store-data.js';
-import { toast } from '../../services/toast-store.js';
 import { createUnsavedGuard } from '../../services/unsaved-guard.js';
 import SidePanel from '../ui/SidePanel.jsx';
 import ChooseModels from './ChooseModels.jsx';
@@ -63,10 +63,14 @@ const ChooseModelsPanel: Component<{ store: StoreData; panel: Panel }> = (props)
     const previous = before.all
       ? null
       : before.models.filter((model) => model.active).map((model) => model.id);
+    const added = rows().filter((row) => draft.isOn(row.id) && !row.active);
     draft.settled();
-    toast.success('Models saved', undefined, {
-      label: 'Undo',
-      run: () => void put(before.connection_id, previous).catch(() => undefined),
+    void announceModels({
+      message: 'Models saved',
+      itemId: added.find((row) => row.item)?.item?.id,
+      share: { connectionId: before.connection_id, models: added.map((row) => row.id) },
+      panel: props.panel,
+      undo: () => void put(before.connection_id, previous).catch(() => undefined),
     });
     return true;
   };

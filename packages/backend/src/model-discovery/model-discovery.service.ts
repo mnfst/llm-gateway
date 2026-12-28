@@ -4,10 +4,12 @@ import { Repository } from 'typeorm';
 import {
   isModelSelected,
   settleSelection,
+  type AllowedModel,
   type AuthType,
   type ModelModality,
 } from 'manifest-shared';
 import { TenantProvider } from '../entities/tenant-provider.entity';
+import { Agent } from '../entities/agent.entity';
 import { AgentEnabledProvider } from '../entities/agent-enabled-provider.entity';
 import { CustomProvider } from '../entities/custom-provider.entity';
 import {
@@ -43,6 +45,7 @@ import {
 import { getZaiCodingPlanBaseUrl } from '../routing/zai-region';
 import { CopilotTokenService } from '../routing/proxy/copilot-token.service';
 import { ProviderParamSpecService } from '../routing/routing-core/provider-param-spec.service';
+import { isRouteInLimit } from '../routing/routing-core/model-access';
 import type { SubscriptionCatalogModel } from '../routing/routing-core/modelparams-model-listing';
 import {
   findOpenRouterPrefix,
@@ -160,6 +163,12 @@ interface ModelsCacheEntry {
   expiresAt: number;
 }
 
+interface LimitCacheEntry {
+  tenantId: string;
+  data: AllowedModel[] | null;
+  expiresAt: number;
+}
+
 interface DiscoverModelsOptions {
   forceRefresh?: boolean;
   skipModelsDevRefresh?: boolean;
@@ -179,6 +188,8 @@ export class ModelDiscoveryService {
   // (below) and by ResolveService bridging RoutingCacheService.invalidateAgent
   // to invalidate() — see ResolveService for the wiring.
   private readonly modelsCache = new Map<string, ModelsCacheEntry>();
+  /** The limit of each key, dropped together with its model list. */
+  private readonly limitCache = new Map<string, LimitCacheEntry>();
 
   constructor(
     @InjectRepository(TenantProvider)
@@ -204,6 +215,9 @@ export class ModelDiscoveryService {
     @Optional()
     @Inject(ProviderParamSpecService)
     private readonly paramSpecs: ProviderParamSpecService | null = null,
+    @Optional()
+    @InjectRepository(Agent)
+    private readonly agentRepo: Repository<Agent> | null = null,
   ) {}
 
   /**
@@ -634,9 +648,35 @@ export class ModelDiscoveryService {
     };
   }
 
+  /** The only models a key may use; null when it may use every active one. */
+  async getAllowedModels(tenantId: string, agentId: string): Promise<AllowedModel[] | null> {
+    const cached = this.limitCache.get(agentId);
+    if (cached && cached.expiresAt > Date.now()) return cached.data;
+    const agent = await this.agentRepo?.findOne({
+      where: { id: agentId, tenant_id: tenantId },
+      select: { id: true, allowed_models: true },
+    });
+    const data = agent?.allowed_models ?? null;
+    const now = Date.now();
+    for (const [key, entry] of this.limitCache) {
+      if (entry.expiresAt <= now) this.limitCache.delete(key);
+    }
+    this.limitCache.set(agentId, { tenantId, data, expiresAt: now + MODELS_CACHE_TTL_MS });
+    return data;
+  }
+
   /**
-   * Cached view of the models an agent can use, the ones the account turned
-   * off left out (2-minute TTL). Returns the
+   * Every model the connections of an agent serve, the ones it may not use
+   * included. Only to tell a model that is off from one that does not exist.
+   */
+  async listServedModels(tenantId: string, agentId: string): Promise<DiscoveredModel[]> {
+    return this.fetchModelsForAgent(tenantId, agentId, { unrestricted: true });
+  }
+
+  /**
+   * Cached view of the models an agent can use (2-minute TTL): the ones the
+   * account turned off, and the ones outside the limit of the key, are left
+   * out. Returns the
    * cached list when warm, otherwise runs the full DB-backed assembly and
    * caches the result. Invalidated on any provider mutation (see invalidate()).
    */
@@ -670,6 +710,7 @@ export class ModelDiscoveryService {
    */
   invalidate(agentId: string): void {
     this.modelsCache.delete(agentId);
+    this.limitCache.delete(agentId);
   }
 
   /**
@@ -678,8 +719,10 @@ export class ModelDiscoveryService {
    * every agent publishes at once (bridged from RoutingCacheService).
    */
   invalidateTenant(tenantId: string): void {
-    for (const [agentId, entry] of this.modelsCache) {
-      if (entry.tenantId === tenantId) this.modelsCache.delete(agentId);
+    for (const cache of [this.modelsCache, this.limitCache]) {
+      for (const [agentId, entry] of cache) {
+        if (entry.tenantId === tenantId) cache.delete(agentId);
+      }
     }
   }
 
@@ -698,7 +741,11 @@ export class ModelDiscoveryService {
   private async fetchModelsForAgent(
     tenantId: string,
     agentId?: string,
+    { unrestricted = false } = {},
   ): Promise<DiscoveredModel[]> {
+    const limit = agentId && !unrestricted ? await this.getAllowedModels(tenantId, agentId) : null;
+    const isSelected = (connection: TenantProvider | undefined, model: DiscoveredModel) =>
+      unrestricted || isModelSelected(connection?.model_selection, model.id);
     const allProviders = filterProvidersForDeployment(
       await this.providerRepo.find({
         where: { tenant_id: tenantId, is_active: true },
@@ -710,6 +757,7 @@ export class ModelDiscoveryService {
     const models: DiscoveredModel[] = [];
     const seen = new Set<string>();
     const push = (model: DiscoveredModel) => {
+      if (!isRouteInLimit(limit, { ...model, model: model.id })) return;
       // Deduplicate by the routable tuple, not just model ID. Multiple
       // providers can expose the same native model name, and the picker must
       // keep each provider-specific route selectable.
@@ -722,7 +770,7 @@ export class ModelDiscoveryService {
     for (const provider of providers) {
       if (isCustomConnection(provider)) continue;
       nativeConnectionModels(provider)
-        .filter((model) => isModelSelected(provider.model_selection, model.id))
+        .filter((model) => isSelected(provider, model))
         .forEach(push);
     }
 
@@ -736,7 +784,7 @@ export class ModelDiscoveryService {
       const connection = customConnections.get(customProviderKey(custom.id));
       if (agentId && !connection) continue;
       customProviderModels(custom, connection?.auth_type ?? 'api_key')
-        .filter((model) => isModelSelected(connection?.model_selection, model.id))
+        .filter((model) => isSelected(connection, model))
         .forEach(push);
     }
 

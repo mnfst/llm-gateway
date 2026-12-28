@@ -100,6 +100,7 @@ describe('ProxyService — orchestration', () => {
       | 'getProviderKeyId'
       | 'selectProviderKey'
       | 'hasRouteCredentials'
+      | 'refusedBy'
     >
   >;
   let openaiOauth: jest.Mocked<Pick<OpenaiOauthService, 'unwrapToken'>>;
@@ -128,7 +129,9 @@ describe('ProxyService — orchestration', () => {
   let providerParamSpecs: { getSpecs: jest.Mock; list: jest.Mock };
   let autofixService: { maybeHeal: jest.Mock };
   let svc: ProxyService;
-  let modelDiscovery: jest.Mocked<Pick<ModelDiscoveryService, 'getModelsForAgent'>>;
+  let modelDiscovery: jest.Mocked<
+    Pick<ModelDiscoveryService, 'getModelsForAgent' | 'listServedModels'>
+  >;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -155,6 +158,7 @@ describe('ProxyService — orchestration', () => {
       pinRouteKeyLabel: jest.fn(async (_agentId, _tenantId, route: ModelRoute) => route),
     };
     modelDiscovery = {
+      listServedModels: jest.fn().mockResolvedValue([]),
       getModelsForAgent: jest.fn().mockResolvedValue([]),
     };
     providerKeyService = {
@@ -170,6 +174,7 @@ describe('ProxyService — orchestration', () => {
         label: 'Default',
         priority: 0,
       }),
+      refusedBy: jest.fn().mockResolvedValue(null),
       hasRouteCredentials: jest.fn().mockResolvedValue(false),
     };
     openaiOauth = { unwrapToken: jest.fn().mockResolvedValue(null) };
@@ -497,6 +502,27 @@ describe('ProxyService — orchestration', () => {
       expect(autofixService.maybeHeal.mock.calls[0][0].requestBody).not.toHaveProperty('model');
     });
 
+    it('does not send a healed request to a model that is turned off', async () => {
+      routableResolve();
+      fallbackService.tryForwardToProvider.mockResolvedValue(fwd(400));
+      modelDiscovery.listServedModels.mockResolvedValue([
+        discoveredModel({ id: 'gpt-4o-mini', provider: 'openai', authType: 'api_key' }),
+      ]);
+      providerKeyService.refusedBy.mockImplementation(async (_tenant, { model }) =>
+        model === 'gpt-4o-mini' ? 'key' : null,
+      );
+      let failure: unknown;
+      autofixService.maybeHeal.mockImplementation(
+        async (params: { reforward: (b: Record<string, unknown>) => Promise<unknown> }) => {
+          failure = await params.reforward({ model: 'openai/gpt-4o-mini' }).catch((e) => e);
+          return null;
+        },
+      );
+      await svc.proxyRequest(baseOpts());
+      expect(String(failure)).toContain('is turned off for this key');
+      expect(fallbackService.tryForwardToProvider).toHaveBeenCalledTimes(1);
+    });
+
     it('re-resolves routing and forwards to the newly-resolved route when the heal changes the model (M5)', async () => {
       routableResolve();
       const healed = fwd(200);
@@ -537,6 +563,7 @@ describe('ProxyService — orchestration', () => {
         'api_key',
         undefined,
         'agent-1',
+        expect.any(String),
       );
       // A second forward went to the newly-resolved model.
       expect(fallbackService.tryForwardToProvider).toHaveBeenCalledTimes(2);
@@ -1427,6 +1454,7 @@ describe('ProxyService — orchestration', () => {
         'api_key',
         undefined,
         'agent-1',
+        expect.any(String),
       );
       expect(fallbackService.tryForwardToProvider).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1476,6 +1504,7 @@ describe('ProxyService — orchestration', () => {
         'subscription',
         undefined,
         'agent-1',
+        expect.any(String),
       );
       expect(fallbackService.tryForwardToProvider).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1572,6 +1601,27 @@ describe('ProxyService — orchestration', () => {
       expect(fallbackService.tryForwardToProvider).toHaveBeenCalledWith(
         expect.objectContaining({ provider: 'openai', authType: 'api_key', model: 'gpt-4o-mini' }),
       );
+    });
+
+    it('says a model is turned off when a connection lists it', async () => {
+      modelDiscovery.listServedModels.mockResolvedValue([
+        discoveredModel({ id: 'gpt-4o-mini', provider: 'openai', authType: 'api_key' }),
+      ]);
+      providerKeyService.refusedBy.mockResolvedValue('key');
+      const body = {
+        model: 'openai/gpt-4o-mini',
+        messages: [{ role: 'user', content: 'hi' }],
+      };
+      const refused = await svc.proxyRequest(baseOpts({ body, agentName: 'my key' }));
+      const text = await refused.forward.response.text();
+      expect(text).toContain('M304');
+      expect(text).toContain('is turned off for this key');
+      expect(text).toContain('/keys?panel=limit:my%20key');
+
+      providerKeyService.refusedBy.mockResolvedValue('account');
+      const off = await svc.proxyRequest(baseOpts({ body }));
+      expect(await off.forward.response.text()).toMatch(/in this account.*\/models/);
+      expect(fallbackService.tryForwardToProvider).not.toHaveBeenCalled();
     });
 
     it('returns model-not-available for a model no connection carries', async () => {
@@ -2035,6 +2085,7 @@ describe('ProxyService — orchestration', () => {
           'api_key',
           'Work',
           'agent-1',
+          expect.any(String),
         );
         expect(fallbackService.tryForwardToProvider).toHaveBeenCalledWith(
           expect.objectContaining({

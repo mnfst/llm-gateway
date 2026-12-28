@@ -72,6 +72,7 @@ describe('ProxyFallbackService', () => {
       getAuthType: jest.fn().mockResolvedValue('api_key'),
       findProviderForModel: jest.fn().mockResolvedValue(undefined),
       getProviderRegion: jest.fn().mockResolvedValue(null),
+      refusedBy: jest.fn().mockResolvedValue(null),
       hasActiveProvider: jest.fn().mockResolvedValue(true),
       // Single key selection per attempt. By default the unified row composes
       // its fields from the other (legacy) mocks so existing test setups that
@@ -874,6 +875,8 @@ describe('ProxyFallbackService', () => {
             original,
             { model: 'gpt-4o' },
             {
+              agentId: 'agent-1',
+              tenantId: 'tenant-1',
               provider: 'openai',
               model: 'gpt-4o',
               authType: 'api_key',
@@ -1195,7 +1198,17 @@ describe('ProxyFallbackService', () => {
           sessionKey: 'sess-1',
         }),
       ).rejects.toBe(ac.signal.reason);
-      await expect(service.retryWireBody(forward, {}, route)).rejects.toBe(ac.signal.reason);
+      await expect(
+        service.retryWireBody(
+          forward,
+          {},
+          {
+            ...route,
+            agentId: 'agent-1',
+            tenantId: 'tenant-1',
+          },
+        ),
+      ).rejects.toBe(ac.signal.reason);
 
       expect(startProviderAttempt).not.toHaveBeenCalled();
       expect(providerClient.forward).not.toHaveBeenCalled();
@@ -1626,6 +1639,8 @@ describe('ProxyFallbackService', () => {
       };
 
       const result = await service.retryWireBody(original, healedBody, {
+        agentId: 'agent-1',
+        tenantId: 'tenant-1',
         provider: 'openai',
         model: 'gpt-4o',
         authType: 'api_key',
@@ -1650,6 +1665,33 @@ describe('ProxyFallbackService', () => {
       expect(providerClient.forward).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['openai', 'gpt-4o', 'gpt-4o'],
+      ['custom:cp-1', 'llama', 'custom:cp-1/llama'],
+      ['custom:cp-1', 'custom:cp-1/llama', 'custom:cp-1/llama'],
+    ])('refuses a patch of %s that moves to %s when it is off', async (provider, model, id) => {
+      const retryWireBody = jest.fn();
+      const original = {
+        response: new Response('{}', { status: 400 }),
+        isGoogle: false,
+        isAnthropic: false,
+        isChatGpt: false,
+        wireRequestBody: { model: 'first' },
+        retryWireBody,
+      };
+      providerKeyService.refusedBy.mockResolvedValueOnce('account');
+      const opts = { provider, model: 'first', agentId: 'agent-1', tenantId: 'tenant-1' };
+      await expect(service.retryWireBody(original, { model }, opts)).rejects.toThrow(
+        `The model "${model}" is turned off in this account`,
+      );
+      expect(retryWireBody).not.toHaveBeenCalled();
+      expect(providerKeyService.refusedBy).toHaveBeenCalledWith(
+        'tenant-1',
+        { provider, authType: undefined, model: id },
+        'agent-1',
+      );
+    });
+
     it('tracks transport failures from an exact wire-body retry', async () => {
       const healedBody = { model: 'gpt-4o', max_tokens: 128 };
       const attempt = {
@@ -1669,6 +1711,8 @@ describe('ProxyFallbackService', () => {
       };
 
       const result = await service.retryWireBody(original, healedBody, {
+        agentId: 'agent-1',
+        tenantId: 'tenant-1',
         provider: 'openai',
         model: 'gpt-4o',
         authType: 'api_key',
@@ -1717,6 +1761,8 @@ describe('ProxyFallbackService', () => {
         original,
         { model: 'gpt-4o' },
         {
+          agentId: 'agent-1',
+          tenantId: 'tenant-1',
           provider: 'openai',
           model: 'gpt-4o',
           authType: 'api_key',
@@ -1755,6 +1801,7 @@ describe('ProxyFallbackService', () => {
         original,
         { model: 'gpt-4o' },
         {
+          tenantId: 'tenant-1',
           provider: 'openai',
           model: 'gpt-4o',
           authType: 'api_key',
@@ -2023,6 +2070,7 @@ describe('ProxyFallbackService', () => {
         'subscription',
         undefined,
         'agent-1',
+        expect.any(String),
       );
       expect(providerKeyService.getProviderApiKey).toHaveBeenCalledWith(
         'tenant-1',
@@ -2153,6 +2201,7 @@ describe('ProxyFallbackService', () => {
         'subscription',
         undefined,
         'agent-1',
+        expect.any(String),
       );
       expect(providerKeyService.getProviderApiKey).toHaveBeenCalledWith(
         'tenant-1',

@@ -80,6 +80,7 @@ describe('ResolveService — edge cases', () => {
   let providerKeyService: jest.Mocked<
     Pick<
       ProviderKeyService,
+      | 'refusedBy'
       | 'isModelAvailable'
       | 'isRouteAvailable'
       | 'hasActiveProvider'
@@ -103,6 +104,7 @@ describe('ResolveService — edge cases', () => {
     tierService = { getTiers: jest.fn().mockResolvedValue([]) };
     providerKeyService = {
       isModelAvailable: jest.fn().mockResolvedValue(true),
+      refusedBy: jest.fn().mockResolvedValue(null),
       isRouteAvailable: jest.fn().mockResolvedValue(true),
       hasActiveProvider: jest.fn().mockResolvedValue(true),
       getAuthType: jest.fn().mockResolvedValue('api_key'),

@@ -75,6 +75,7 @@ describe('ProxyFallbackService.tryFallbacks — failure chain by status code', (
       getAuthType: jest.fn().mockResolvedValue('api_key'),
       findProviderForModel: jest.fn().mockResolvedValue(undefined),
       getProviderRegion: jest.fn().mockResolvedValue(null),
+      refusedBy: jest.fn().mockResolvedValue(null),
       hasActiveProvider: jest.fn().mockResolvedValue(true),
       // Single key selection per attempt — composed from the legacy mocks so
       // existing setups driving getProviderApiKey/getProviderKeyId/getProviderRegion

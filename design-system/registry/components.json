@@ -772,7 +772,8 @@
         "choose-models__list",
         "choose-models__name",
         "choose-models__new",
-        "choose-models__row"
+        "choose-models__row",
+        "choose-models__row--off"
       ],
       "files": [
         "store.css"
@@ -1703,6 +1704,14 @@
         "request-drawer.css"
       ]
     },
+    "key-limit-badge": {
+      "classes": [
+        "key-limit-badge"
+      ],
+      "files": [
+        "store.css"
+      ]
+    },
     "key-ready": {
       "classes": [
         "key-ready"
@@ -1762,6 +1771,15 @@
       ],
       "files": [
         "limits.css"
+      ]
+    },
+    "limit-models": {
+      "classes": [
+        "limit-models__way",
+        "limit-models__ways"
+      ],
+      "files": [
+        "store.css"
       ]
     },
     "limit-type-icon": {
@@ -4455,6 +4473,7 @@
       "components/ui/SidePanel.tsx"
     ],
     "store.css": [
+      "components/store/LimitModelsPanel.tsx",
       "pages/ModelPage.tsx",
       "pages/Models.tsx"
     ],
@@ -4485,8 +4504,8 @@
   "stats": {
     "tokens": 72,
     "darkOverrides": 30,
-    "blocks": 309,
-    "classes": 1539,
+    "blocks": 311,
+    "classes": 1543,
     "canonicalRules": 19,
     "ghostRules": 19
   }

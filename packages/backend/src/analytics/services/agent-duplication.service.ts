@@ -197,6 +197,7 @@ export class AgentDuplicationService {
       complexity_routing_enabled: source.complexity_routing_enabled,
       autofix_enabled: source.autofix_enabled,
       record_messages: source.record_messages,
+      allowed_models: source.allowed_models,
       tags,
       is_active: true,
       tenant_id: source.tenant_id,

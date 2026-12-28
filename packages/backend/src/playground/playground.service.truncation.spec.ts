@@ -1,3 +1,4 @@
+import type { ConfigService } from '@nestjs/config';
 import type { Response as ExpressResponse } from 'express';
 import { PlaygroundService } from './playground.service';
 import { CustomProviderService } from '../routing/custom-provider/custom-provider.service';
@@ -93,9 +94,10 @@ interface Mocks {
   planGate: { refusal: jest.Mock };
   playgroundAgent: { resolve: jest.Mock };
   providerKeyService: {
+    refusedBy: jest.Mock;
     hasActiveProvider: jest.Mock;
     getAuthType: jest.Mock;
-    getProviderKeys: jest.Mock;
+    selectProviderKey: jest.Mock;
     getProviderApiKey: jest.Mock;
   };
   providerClient: {
@@ -123,9 +125,10 @@ function buildService(mocks: Partial<Mocks> = {}): { service: PlaygroundService;
       resolve: jest.fn().mockResolvedValue(AGENT),
     },
     providerKeyService: {
+      refusedBy: jest.fn().mockResolvedValue(null),
       hasActiveProvider: jest.fn().mockResolvedValue(true),
       getAuthType: jest.fn().mockResolvedValue('api_key'),
-      getProviderKeys: jest.fn().mockResolvedValue([{ apiKey: 'sk-test', label: 'Default' }]),
+      selectProviderKey: jest.fn().mockResolvedValue({ apiKey: 'sk-test', label: 'Default' }),
       getProviderApiKey: jest.fn().mockResolvedValue('sk-test'),
     },
     providerClient: {
@@ -179,6 +182,7 @@ function buildService(mocks: Partial<Mocks> = {}): { service: PlaygroundService;
     full.customProviders as unknown as CustomProviderService,
     full.opencodeGoCatalog as unknown as OpencodeGoCatalogService,
     full.planGate as unknown as PlaygroundPlanGate,
+    { get: () => 'https://manifest.test' } as unknown as ConfigService,
   );
   return { service, mocks: full };
 }

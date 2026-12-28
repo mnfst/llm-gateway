@@ -38,6 +38,7 @@ import { ListViewsService } from '../list-views/list-views.service';
 import { PageLayoutsService } from '../page-layouts/page-layouts.service';
 import { StoreCatalogService } from '../store/store-catalog.service';
 import { StoreKeysService } from '../store/store-keys.service';
+import { KeyLimitsService } from '../store/key-limits.service';
 import { ModelSelectionService } from '../store/model-selection.service';
 import { RouteTestService } from '../routing/route-test/route-test.service';
 import { TenantProvider } from '../entities/tenant-provider.entity';
@@ -103,6 +104,7 @@ export class McpController {
     private readonly store: StoreCatalogService,
     private readonly storeKeys: StoreKeysService,
     private readonly modelSelection: ModelSelectionService,
+    private readonly keyLimits: KeyLimitsService,
   ) {}
 
   private deps(): McpToolDeps {
@@ -136,6 +138,7 @@ export class McpController {
       store: this.store,
       storeKeys: this.storeKeys,
       modelSelection: this.modelSelection,
+      keyLimits: this.keyLimits,
       tenantProviderRepo: this.tenantProviderRepo,
       agentEnabledProviderRepo: this.agentEnabledProviderRepo,
       agentRepo: this.agentRepo,

@@ -28,6 +28,7 @@ import { ListViewsService } from '../list-views/list-views.service';
 import { PageLayoutsService } from '../page-layouts/page-layouts.service';
 import { StoreCatalogService } from '../store/store-catalog.service';
 import { StoreKeysService } from '../store/store-keys.service';
+import { KeyLimitsService } from '../store/key-limits.service';
 import { ModelSelectionService } from '../store/model-selection.service';
 import { RouteTestService } from '../routing/route-test/route-test.service';
 
@@ -66,6 +67,7 @@ export interface McpToolDeps {
   store: StoreCatalogService;
   storeKeys: StoreKeysService;
   modelSelection: ModelSelectionService;
+  keyLimits: KeyLimitsService;
   tenantProviderRepo: Repository<TenantProvider>;
   agentEnabledProviderRepo: Repository<AgentEnabledProvider>;
   agentRepo: Repository<Agent>;

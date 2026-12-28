@@ -1,5 +1,7 @@
 import type {
   ConnectionModels,
+  KeyLimitChange,
+  KeyLimits,
   ModelItem,
   ModelKey,
   ModelSelectionChange,
@@ -51,5 +53,21 @@ export function changeModelSelection(changes: ConnectionSelectionChange[]) {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ changes }),
+  });
+}
+
+/** The models each key may use, and the ones to choose from. No name reads every key. */
+export function getKeyLimits(agents: readonly string[] = []): Promise<KeyLimits> {
+  const query = agents.map((name) => `agent=${encodeURIComponent(name)}`).join('&');
+  // Read fresh: a draft must start from what is saved.
+  return fetchJson(`/agent-models${query && `?${query}`}`, undefined, { cache: false });
+}
+
+/** The same change on every key given, or on none. */
+export function changeKeyLimits(agents: readonly string[], change: KeyLimitChange) {
+  return fetchMutate('/agent-models', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ agents, ...change }),
   });
 }

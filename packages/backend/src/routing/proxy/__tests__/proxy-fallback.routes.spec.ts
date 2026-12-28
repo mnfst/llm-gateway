@@ -54,6 +54,7 @@ describe('ProxyFallbackService.tryFallbacks — route-aware path', () => {
       getAuthType: jest.fn().mockResolvedValue('api_key'),
       findProviderForModel: jest.fn().mockResolvedValue(undefined),
       getProviderRegion: jest.fn().mockResolvedValue(null),
+      refusedBy: jest.fn().mockResolvedValue(null),
       hasActiveProvider: jest.fn().mockResolvedValue(true),
       // Single key selection per attempt — composed from the legacy mocks so
       // existing setups driving getProviderApiKey/getProviderKeyId/getProviderRegion
@@ -208,6 +209,34 @@ describe('ProxyFallbackService.tryFallbacks — route-aware path', () => {
     expect(providerClient.forward.mock.calls[0][0].clientAnthropicBeta).toBe(
       'structured-outputs-2025-11-13',
     );
+  });
+
+  it('skips a model that is turned off', async () => {
+    providerKeyService.refusedBy.mockResolvedValue('key');
+    const result = await service.tryFallbacks(
+      'agent-1',
+      'tenant-1',
+      ['gpt-4o'],
+      body,
+      false,
+      'sess-1',
+      'claude-sonnet-4',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      [{ provider: 'openai', authType: 'api_key', model: 'gpt-4o' }],
+    );
+    expect(providerKeyService.refusedBy).toHaveBeenCalledWith(
+      'tenant-1',
+      { provider: 'openai', authType: 'api_key', model: 'gpt-4o' },
+      'agent-1',
+    );
+    expect(result).toMatchObject({ success: null, failures: [] });
+    expect(providerClient.forward).not.toHaveBeenCalled();
   });
 
   it('uses route.provider and route.authType directly, skipping inference cascade', async () => {

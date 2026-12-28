@@ -211,7 +211,7 @@ describe('Get', () => {
     expect(api.changeModelSelection).toHaveBeenCalledWith([
       { connection_id: 'c1', activate: ['gpt'] },
     ]);
-    expect(api.success).toHaveBeenCalledWith('GPT is active');
+    await waitFor(() => expect(api.success).toHaveBeenCalledWith('GPT is active', undefined));
   });
 
   it('can be clicked again after a failure', async () => {

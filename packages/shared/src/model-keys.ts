@@ -25,6 +25,8 @@ export interface ModelKey {
   platform: string | null;
   /** Whether a request sent with this key can be served by the model. */
   can_use: boolean;
+  /** Limited to a list of models, so it never gets another one by itself. */
+  limited: boolean;
   routes: ModelRouteUse[];
   /** Requests of the last 30 days whose own code asked for the model by name. */
   named: { requests: number; last_at: string } | null;

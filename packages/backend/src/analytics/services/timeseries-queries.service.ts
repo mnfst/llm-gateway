@@ -521,6 +521,7 @@ export class TimeseriesQueriesService {
         agent_category: a.agent_category ?? null,
         agent_platform: a.agent_platform ?? null,
         tags: a.tags ?? {},
+        model_limit: a.allowed_models?.length ?? null,
         message_count: requestStats?.count ?? stats?.message_count ?? 0,
         last_active:
           [requestStats?.last_active, stats?.last_active].filter(Boolean).sort().at(-1) ||
@@ -576,6 +577,7 @@ export class TimeseriesQueriesService {
         agent_category: agent.agent_category ?? null,
         agent_platform: agent.agent_platform ?? null,
         tags: agent.tags ?? {},
+        model_limit: agent.allowed_models?.length ?? null,
         message_count: usage?.message_count ?? 0,
         last_active: usage?.last_active || toIsoDate(agent.created_at),
         total_cost: usage?.total_cost ?? 0,
