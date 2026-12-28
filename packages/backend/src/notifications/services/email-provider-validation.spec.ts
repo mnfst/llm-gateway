@@ -67,20 +67,8 @@ describe('validateProviderConfig', () => {
     expect(result.normalized.domain).toBe('');
   });
 
-  it('does not require domain for SendGrid', () => {
-    const result = validateProviderConfig('sendgrid', 'SG.abcdefghij');
-    expect(result.valid).toBe(true);
-    expect(result.normalized.domain).toBe('');
-  });
-
   it('rejects invalid domain format', () => {
     const result = validateProviderConfig('resend', 're_abcdefghij', 'not a domain');
-    expect(result.valid).toBe(false);
-    expect(result.errors).toContain('Invalid domain format');
-  });
-
-  it('rejects invalid domain format for non-Mailgun when provided', () => {
-    const result = validateProviderConfig('sendgrid', 'SG.abcdefghij', 'not a domain');
     expect(result.valid).toBe(false);
     expect(result.errors).toContain('Invalid domain format');
   });

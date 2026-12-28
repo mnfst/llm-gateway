@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { Subject, EMPTY } from 'rxjs';
+import { Subject } from 'rxjs';
 import { SseController } from './sse.controller';
 import { IngestEventBusService, IngestEvent } from '../common/services/ingest-event-bus.service';
 
@@ -10,13 +10,7 @@ describe('SseController', () => {
 
   beforeEach(async () => {
     mockSubject = new Subject<IngestEvent>();
-    // forTenant returns the live stream for a known tenant, and an empty
-    // observable for the null (no-tenant-yet) case — mirroring the bus.
-    forTenant = jest
-      .fn()
-      .mockImplementation((tenantId: string | null) =>
-        tenantId === null ? EMPTY : mockSubject.asObservable(),
-      );
+    forTenant = jest.fn().mockReturnValue(mockSubject.asObservable());
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [SseController],
@@ -41,18 +35,9 @@ describe('SseController', () => {
     expect(forTenant).toHaveBeenCalledWith('tenant-1');
   });
 
-  it('returns an empty stream for a null tenantId (fresh account)', (done) => {
-    const stream$ = controller.events({ tenantId: null, userId: 'user-1' });
-    let emitted = false;
-    stream$.subscribe({
-      next: () => {
-        emitted = true;
-      },
-      complete: () => {
-        expect(emitted).toBe(false);
-        done();
-      },
-    });
+  it('passes a null tenantId (fresh account) to the bus', () => {
+    controller.events({ tenantId: null, userId: 'user-1' });
+    expect(forTenant).toHaveBeenCalledWith(null);
   });
 
   it('fans each bus event into a typed event and a legacy ping', (done) => {

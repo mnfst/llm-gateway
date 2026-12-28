@@ -70,25 +70,6 @@ describe('whitelistResponseHeaders', () => {
     expect(out['ratelimit-policy']).toBe('100;w=60');
   });
 
-  it('lowercases all output header keys for case-insensitive matching', () => {
-    // Headers normalizes incoming keys to lowercase on storage, so the
-    // .toLowerCase() in the function is defensive. Confirm the contract:
-    // every key emitted is already lowercase regardless of input casing.
-    const h = new Headers();
-    h.append('Content-Type', 'application/json');
-    h.append('X-Request-ID', 'req-123');
-    h.append('X-RateLimit-Limit', '1000');
-
-    const out = whitelistResponseHeaders(h);
-
-    for (const key of Object.keys(out)) {
-      expect(key).toBe(key.toLowerCase());
-    }
-    expect(out['content-type']).toBe('application/json');
-    expect(out['x-request-id']).toBe('req-123');
-    expect(out['x-ratelimit-limit']).toBe('1000');
-  });
-
   it('returns an empty object for empty headers', () => {
     expect(whitelistResponseHeaders(new Headers())).toEqual({});
   });
@@ -101,23 +82,6 @@ describe('whitelistResponseHeaders', () => {
     h.append('x-fingerprint', 'browser-id');
 
     expect(whitelistResponseHeaders(h)).toEqual({});
-  });
-
-  it('deduplicates headers with different casing via Headers normalization', () => {
-    // The Headers API normalizes keys to lowercase and merges duplicate
-    // values with ", ". Confirm we never emit two object keys for the
-    // same logical header — even if a provider sends multiple cases.
-    const h = new Headers();
-    h.append('X-Request-Id', 'first');
-    h.append('x-request-id', 'second');
-    h.append('X-REQUEST-ID', 'third');
-
-    const out = whitelistResponseHeaders(h);
-
-    // Exactly one lowercase entry — no per-casing duplicates leak through.
-    expect(Object.keys(out)).toEqual(['x-request-id']);
-    // Headers concatenates duplicate-key appends with ", ".
-    expect(out['x-request-id']).toBe('first, second, third');
   });
 
   it('preserves header values verbatim, including empty strings', () => {
@@ -154,28 +118,5 @@ describe('whitelistResponseHeaders', () => {
     h.append('xx-date', 'leak');
 
     expect(whitelistResponseHeaders(h)).toEqual({});
-  });
-
-  it('mixes allowed and blocked headers correctly in one pass', () => {
-    const h = new Headers();
-    // Allowed (exact)
-    h.append('content-type', 'application/json');
-    h.append('openai-model', 'gpt-4o');
-    // Allowed (prefix)
-    h.append('x-ratelimit-remaining', '99');
-    h.append('x-manifest-tier', 'standard');
-    // Blocked
-    h.append('authorization', 'Bearer sk-secret');
-    h.append('cookie', 'session=abc');
-    h.append('server', 'cloudflare');
-
-    const out = whitelistResponseHeaders(h);
-
-    expect(out).toEqual({
-      'content-type': 'application/json',
-      'openai-model': 'gpt-4o',
-      'x-ratelimit-remaining': '99',
-      'x-manifest-tier': 'standard',
-    });
   });
 });

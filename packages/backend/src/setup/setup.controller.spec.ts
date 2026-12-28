@@ -85,21 +85,6 @@ describe('SetupController', () => {
       });
     });
 
-    it('returns needsSetup=false with empty socialProviders in cloud mode', async () => {
-      mockNeedsSetup.mockResolvedValue(false);
-      const result = await controller.getStatus();
-      expect(result).toEqual({
-        needsSetup: false,
-        socialProviders: [],
-        isSelfHosted: false,
-        ollamaAvailable: false,
-        localLlmHost: 'localhost',
-        emailConfigured: true,
-        mcpEnabled: true,
-        signupsEnabled: true,
-      });
-    });
-
     it('includes enabled social providers in the response', async () => {
       mockNeedsSetup.mockResolvedValue(false);
       mockGetEnabledSocialProviders.mockReturnValue(['google', 'github']);

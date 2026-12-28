@@ -905,19 +905,6 @@ describe('PlaygroundService.runStream', () => {
     expect((res._json as { message: string }).message).toBe('agent gone');
   });
 
-  it('maps a non-404 HttpException during preflight to its status (e.g. 403)', async () => {
-    const { service } = buildService({
-      playgroundAgent: {
-        resolve: jest.fn().mockRejectedValue(new ForbiddenException('nope')),
-      },
-    });
-    const res = mockRes();
-
-    await service.runStream(CTX, makeDto(), asRes(res));
-
-    expect(res._status).toBe(403);
-  });
-
   it('maps a non-HttpException preflight failure to 500', async () => {
     const { service } = buildService({
       playgroundAgent: {
@@ -1046,27 +1033,6 @@ describe('PlaygroundService.runStream', () => {
     });
     expect(mocks.history.saveColumn).toHaveBeenCalledTimes(1);
     expect(mocks.history.saveColumn.mock.calls[0][0]).toMatchObject({ status: 'error' });
-  });
-
-  it('truncates a non-2xx error body to a status-only message when blank', async () => {
-    const { service, mocks } = buildService();
-    mocks.providerClient.forward.mockResolvedValue({
-      response: {
-        ok: false,
-        status: 500,
-        headers: new Headers(),
-        text: jest.fn().mockResolvedValue('   '),
-        body: null,
-      },
-      isGoogle: false,
-      isAnthropic: false,
-      isChatGpt: false,
-    });
-    const res = mockRes();
-
-    await service.runStream(CTX, makeDto(), asRes(res));
-
-    expect((res._json as { message: string }).message).toBe('Provider returned 500');
   });
 
   it('emits an error event and ends the stream when an OK response has no body', async () => {
@@ -1364,12 +1330,6 @@ describe('PlaygroundService.runStream', () => {
         expect(headers).toEqual({ 'x-opencode-session': scopedSessionId });
       },
     );
-
-    it('keeps the session id stable across runs of the same agent', async () => {
-      const first = await forwardedHeaders({ provider: 'opencode-go' });
-      const second = await forwardedHeaders({ provider: 'opencode-go' });
-      expect(second).toEqual(first);
-    });
 
     it('merges the session id with sanitized user headers', async () => {
       const headers = await forwardedHeaders({

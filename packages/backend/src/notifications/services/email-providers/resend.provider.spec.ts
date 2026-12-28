@@ -27,24 +27,8 @@ describe('ResendProvider', () => {
       'https://api.resend.com/emails',
       expect.objectContaining({ method: 'POST' }),
     );
-  });
-
-  it('uses Bearer auth header', async () => {
-    (global.fetch as jest.Mock).mockResolvedValue({ ok: true });
-    const provider = new ResendProvider(config);
-
-    await provider.send({ to: 'user@test.com', subject: 'Test', html: '<p>Hi</p>' });
-
     const headers = (global.fetch as jest.Mock).mock.calls[0][1].headers;
     expect(headers.Authorization).toBe('Bearer re_test-key');
-  });
-
-  it('sends correct JSON body with to as array', async () => {
-    (global.fetch as jest.Mock).mockResolvedValue({ ok: true });
-    const provider = new ResendProvider(config);
-
-    await provider.send({ to: 'user@test.com', subject: 'Test', html: '<p>Hi</p>' });
-
     const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
     expect(body.to).toEqual(['user@test.com']);
     expect(body.from).toBe('Manifest <noreply@test.com>');

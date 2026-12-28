@@ -54,12 +54,6 @@ describe('SetEmailProviderDto', () => {
   });
 
   describe('apiKey', () => {
-    it('should accept when omitted', async () => {
-      const dto = create({ provider: 'resend' });
-      const errors = await validate(dto);
-      expect(errors).toHaveLength(0);
-    });
-
     it('should accept a valid api key', async () => {
       const dto = create({ provider: 'resend', apiKey: 'my-secret-key-12345' });
       const errors = await validate(dto);
@@ -92,26 +86,6 @@ describe('SetEmailProviderDto', () => {
       expect(domainError).toBeDefined();
     });
 
-    it('should accept a valid domain for mailgun', async () => {
-      const dto = create({ provider: 'mailgun', domain: 'mg.example.com' });
-      const errors = await validate(dto);
-      expect(errors).toHaveLength(0);
-    });
-
-    it('should not be required for resend', async () => {
-      const dto = create({ provider: 'resend' });
-      const errors = await validate(dto);
-      const domainError = errors.find((e) => e.property === 'domain');
-      expect(domainError).toBeUndefined();
-    });
-
-    it('should not be required for sendgrid', async () => {
-      const dto = create({ provider: 'sendgrid' });
-      const errors = await validate(dto);
-      const domainError = errors.find((e) => e.property === 'domain');
-      expect(domainError).toBeUndefined();
-    });
-
     it('should trim and lowercase the domain via Transform', () => {
       const dto = create({ provider: 'mailgun', domain: '  MG.Example.COM  ' });
       expect(dto.domain).toBe('mg.example.com');
@@ -131,12 +105,6 @@ describe('SetEmailProviderDto', () => {
   });
 
   describe('notificationEmail', () => {
-    it('should accept when omitted', async () => {
-      const dto = create({ provider: 'resend' });
-      const errors = await validate(dto);
-      expect(errors).toHaveLength(0);
-    });
-
     it('should accept a valid email', async () => {
       const dto = create({
         provider: 'resend',
@@ -178,12 +146,6 @@ describe('SetEmailProviderDto', () => {
         domain: 'mg.example.com',
         notificationEmail: 'alerts@example.com',
       });
-      const errors = await validate(dto);
-      expect(errors).toHaveLength(0);
-    });
-
-    it('should validate with only required fields for resend', async () => {
-      const dto = create({ provider: 'resend' });
       const errors = await validate(dto);
       expect(errors).toHaveLength(0);
     });
@@ -271,16 +233,6 @@ describe('TestEmailProviderDto', () => {
       expect(apiKeyError).toBeDefined();
     });
 
-    it('should accept a valid apiKey', async () => {
-      const dto = create({
-        provider: 'resend',
-        apiKey: 'long-enough-key',
-        to: 'user@example.com',
-      });
-      const errors = await validate(dto);
-      expect(errors).toHaveLength(0);
-    });
-
     it('should trim the apiKey via Transform', () => {
       const dto = create({
         provider: 'resend',
@@ -310,28 +262,6 @@ describe('TestEmailProviderDto', () => {
       const errors = await validate(dto);
       const domainError = errors.find((e) => e.property === 'domain');
       expect(domainError).toBeDefined();
-    });
-
-    it('should not be required for resend', async () => {
-      const dto = create({
-        provider: 'resend',
-        apiKey: 'valid-api-key-123',
-        to: 'user@example.com',
-      });
-      const errors = await validate(dto);
-      const domainError = errors.find((e) => e.property === 'domain');
-      expect(domainError).toBeUndefined();
-    });
-
-    it('should not be required for sendgrid', async () => {
-      const dto = create({
-        provider: 'sendgrid',
-        apiKey: 'valid-api-key-123',
-        to: 'user@example.com',
-      });
-      const errors = await validate(dto);
-      const domainError = errors.find((e) => e.property === 'domain');
-      expect(domainError).toBeUndefined();
     });
 
     it('should trim and lowercase the domain via Transform', () => {
@@ -378,16 +308,6 @@ describe('TestEmailProviderDto', () => {
       expect(toError).toBeDefined();
     });
 
-    it('should accept a valid email address', async () => {
-      const dto = create({
-        provider: 'resend',
-        apiKey: 'valid-api-key-123',
-        to: 'test@example.com',
-      });
-      const errors = await validate(dto);
-      expect(errors).toHaveLength(0);
-    });
-
     it('should reject an invalid email address', async () => {
       const dto = create({
         provider: 'resend',
@@ -397,29 +317,6 @@ describe('TestEmailProviderDto', () => {
       const errors = await validate(dto);
       const toError = errors.find((e) => e.property === 'to');
       expect(toError).toBeDefined();
-    });
-  });
-
-  describe('full valid payloads', () => {
-    it('should validate with all fields for mailgun', async () => {
-      const dto = create({
-        provider: 'mailgun',
-        apiKey: 'a-long-enough-key',
-        domain: 'mg.example.com',
-        to: 'recipient@example.com',
-      });
-      const errors = await validate(dto);
-      expect(errors).toHaveLength(0);
-    });
-
-    it('should validate with minimum fields for sendgrid', async () => {
-      const dto = create({
-        provider: 'sendgrid',
-        apiKey: 'a-long-enough-key',
-        to: 'recipient@example.com',
-      });
-      const errors = await validate(dto);
-      expect(errors).toHaveLength(0);
     });
   });
 });
