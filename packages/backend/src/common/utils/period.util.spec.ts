@@ -128,6 +128,33 @@ describe('computePeriodBoundaries periodResetAt', () => {
     }
   });
 
+  // Monday 2026-06-01 is the first day of a week and of a month.
+  it.each([
+    ['day', '2026-05-31 00:00:00'],
+    ['week', '2026-05-25 00:00:00'],
+    ['month', '2026-05-01 00:00:00'],
+  ])('%s, previous window: the first hour still reads the one that ended', (period, start) => {
+    const previousAt = (hour: number, minute: number) => {
+      jest.useFakeTimers().setSystemTime(new Date(2026, 5, 1, hour, minute, 0));
+      try {
+        return computePeriodBoundaries(period, 'previous');
+      } finally {
+        jest.useRealTimers();
+      }
+    };
+    const ended = {
+      periodStart: start,
+      periodEnd: '2026-06-01 00:00:00',
+      periodResetAt: '2026-06-01 00:00:00',
+    };
+    expect(previousAt(0, 0)).toEqual(ended);
+    expect(previousAt(0, 59)).toEqual(ended);
+    expect(previousAt(1, 0)).toMatchObject({
+      periodStart: '2026-06-01 00:00:00',
+      periodEnd: '2026-06-01 01:00:00',
+    });
+  });
+
   it('week: the next Monday at local midnight', () => {
     expect(reset('week')).toBe('2026-03-09 00:00:00');
   });
