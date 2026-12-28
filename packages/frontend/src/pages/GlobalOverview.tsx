@@ -1377,14 +1377,11 @@ const GlobalOverview: Component = () => {
                           </Show>
                         </td>
                         {(() => {
-                          const pKey = group.provider.startsWith('custom:')
-                            ? 'custom'
-                            : group.provider;
                           const wantedLabel = (connection.label || 'Default').toLowerCase();
                           const rel = () =>
                             providerReliability()?.find(
                               (r) =>
-                                r.provider === pKey &&
+                                r.provider === group.provider &&
                                 r.auth_type === group.auth_type &&
                                 (r.key_label ?? 'Default').toLowerCase() === wantedLabel,
                             );
