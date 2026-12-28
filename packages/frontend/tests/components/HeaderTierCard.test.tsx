@@ -164,6 +164,12 @@ vi.mock('../../src/components/KeyPickerModal.js', () => ({
         >
           pick Personal
         </button>
+        <button
+          data-testid="key-picker-pick-first"
+          onClick={() => (props.onPick as (label: string | null) => void)(null)}
+        >
+          first available
+        </button>
         <button data-testid="key-picker-close" onClick={() => (props.onClose as () => void)()}>
           close
         </button>
@@ -186,6 +192,7 @@ vi.mock('../../src/components/HeaderTierSnippetModal.js', () => ({
   },
 }));
 
+import { toast } from '../../src/services/toast-store';
 import HeaderTierCard from '../../src/components/HeaderTierCard';
 import { resetModelDeprecationsStore } from '../../src/services/model-deprecations-store.js';
 import { deprecation } from '../services/model-deprecation-fixtures.js';
@@ -805,6 +812,43 @@ describe('HeaderTierCard', () => {
       expect(onFallbacksUpdate).toHaveBeenCalledWith(['gpt-4o'], expectedRoutes);
       expect(queryByTestId('key-picker-modal')).toBeNull();
     });
+  });
+
+  it('says so instead of adding a model twice on the same connection', async () => {
+    const providers: RoutingProvider[] = ['Default', 'Personal', 'Work'].map((label, priority) => ({
+      ...connectedProviders[0],
+      id: `p-${label}`,
+      label,
+      priority,
+    }));
+    const errorSpy = vi.spyOn(toast, 'error');
+    const tier = {
+      ...baseTier,
+      fallback_routes: [{ provider: 'openai', authType: 'api_key' as const, model: 'gpt-4o' }],
+    };
+    const { getByTestId } = render(() => (
+      <HeaderTierCard
+        agentName="demo"
+        tier={tier}
+        models={models}
+        customProviders={customProviders}
+        connectedProviders={providers}
+        onOverride={vi.fn()}
+        onFallbacksUpdate={vi.fn()}
+      />
+    ));
+
+    fireEvent.click(getByTestId('fb-add') as HTMLButtonElement);
+    fireEvent.click(getByTestId('picker-pick') as HTMLButtonElement);
+    fireEvent.click(getByTestId('key-picker-pick-first') as HTMLButtonElement);
+
+    await waitFor(() =>
+      expect(errorSpy).toHaveBeenCalledWith(
+        'This model already uses that connection in this route',
+      ),
+    );
+    expect(mockSetHeaderTierFallbacks).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
   });
 
   it('opens account picker when replacing the primary with a multi-account model', async () => {

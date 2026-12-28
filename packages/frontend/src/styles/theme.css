@@ -164,8 +164,7 @@ h6 {
   outline-offset: 2px;
 }
 
-/* Removed connections in the Provider connections table: hidden behind one
-   line that counts them, greyed when shown. */
+/* The connection that serves a model in a route: "via Work". */
 .route-via {
   display: inline-flex;
   align-items: center;
@@ -272,6 +271,8 @@ h6 {
   background: currentColor;
 }
 
+/* Removed connections in the Provider connections table: hidden behind one
+   line that counts them, greyed when shown. */
 .data-table__row--removed td {
   color: hsl(var(--muted-foreground));
 }

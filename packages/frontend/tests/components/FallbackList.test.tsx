@@ -1021,7 +1021,7 @@ describe('FallbackList', () => {
       ));
       const chip = container.querySelector('.fallback-list__key-chip') as HTMLElement;
       expect(chip.textContent).toContain('via first available');
-      expect(chip.getAttribute('title')).toContain('Personal today');
+      expect(chip.getAttribute('title')).toContain('in their order');
     });
 
     it('marks First available as chosen when no label is set', () => {

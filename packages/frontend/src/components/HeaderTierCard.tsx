@@ -32,6 +32,7 @@ import ModelDeprecationTag from './ModelDeprecationTag.jsx';
 import KeyPickerModal from './KeyPickerModal.js';
 import { PencilIcon } from './icons.jsx';
 import { toast } from '../services/toast-store.js';
+import { DUPLICATE_ROUTE_MESSAGE, withFallbackRoute } from '../pages/RoutingActions.js';
 import { modelNameTitle } from '../services/model-name-title.js';
 import { modelParamsScopeForHeaderTier } from 'manifest-shared';
 
@@ -140,13 +141,18 @@ const HeaderTierCard: Component<Props> = (props) => {
     authType: AuthType | undefined,
     keyLabel?: string,
   ): Promise<void> => {
-    const next = [...fallbacks(), model];
-    const currentRoutes = props.tier.fallback_routes ?? [];
-    const effectiveAuth = authType ?? 'api_key';
-    const nextRoute: ModelRoute = keyLabel
-      ? { provider, authType: effectiveAuth, model, keyLabel }
-      : { provider, authType: effectiveAuth, model };
-    const nextRoutes = [...currentRoutes, nextRoute];
+    const nextRoutes = withFallbackRoute(
+      props.tier.fallback_routes ?? [],
+      model,
+      provider,
+      authType ?? 'api_key',
+      keyLabel,
+    );
+    if (!nextRoutes) {
+      toast.error(DUPLICATE_ROUTE_MESSAGE);
+      return;
+    }
+    const next = nextRoutes.map((route) => route.model);
     try {
       await setHeaderTierFallbacks(props.agentName, props.tier.id, next, nextRoutes);
       props.onFallbacksUpdate(next, nextRoutes);
@@ -404,6 +410,7 @@ const HeaderTierCard: Component<Props> = (props) => {
                         modelName(),
                         'primary',
                         primaryKeys()[0]?.label,
+                        { provider: providerId(), authType: effectiveAuth() },
                       )
                     }
                     buttonClass="routing-card__key-chip"

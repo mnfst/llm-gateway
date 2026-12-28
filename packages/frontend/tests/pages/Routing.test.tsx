@@ -578,9 +578,10 @@ vi.mock('../../src/components/HeaderTierCard.js', () => ({
         <button
           data-testid={`clean-fb-routes-${tier.id}`}
           onClick={() =>
-            (props.onFallbacksUpdate as (f: string[], r: unknown) => void)(['fb1'], [
-              { provider: 'openai', authType: 'api_key', model: 'fb1' },
-            ])
+            (props.onFallbacksUpdate as (f: string[], r: unknown) => void)(
+              ['fb1'],
+              [{ provider: 'openai', authType: 'api_key', model: 'fb1' }],
+            )
           }
         >
           fb-routes
@@ -593,7 +594,10 @@ vi.mock('../../src/components/HeaderTierCard.js', () => ({
         >
           fb-noroutes
         </button>
-        <button data-testid={`clean-edit-${tier.id}`} onClick={() => (props.onEdit as () => void)()}>
+        <button
+          data-testid={`clean-edit-${tier.id}`}
+          onClick={() => (props.onEdit as () => void)()}
+        >
           edit
         </button>
         <button
@@ -610,12 +614,7 @@ vi.mock('../../src/components/HeaderTierCard.js', () => ({
 vi.mock('../../src/components/ResponseModeModal.js', () => ({
   default: (props: Record<string, unknown>) => {
     // Read every prop so JSX attribute lines 711-723 are covered.
-    const _read = [
-      props.responseMode,
-      props.disabled,
-      props.tiers,
-      props.models,
-    ];
+    const _read = [props.responseMode, props.disabled, props.tiers, props.models];
     void _read;
     return (
       <div data-testid="response-mode-modal">
@@ -794,7 +793,9 @@ describe('Routing page', () => {
       expect(screen.getByTestId('default-section')).toBeDefined();
     });
 
-    const pickerProviders = (lastModalsProps!.connectedProviders as () => (typeof baseProvider)[])();
+    const pickerProviders = (
+      lastModalsProps!.connectedProviders as () => (typeof baseProvider)[]
+    )();
     expect(pickerProviders.map((provider) => provider.id)).toEqual(['p1']);
   });
 
@@ -1381,6 +1382,39 @@ describe('Routing page', () => {
     });
   });
 
+  it('says so when a specificity tier already has the model on that connection', async () => {
+    const route = { provider: 'openai', authType: 'api_key', model: 'spec-fb' };
+    mockGetSpecificityAssignments.mockResolvedValue([
+      {
+        id: 's1',
+        agent_id: 'a',
+        category: 'coding',
+        is_active: true,
+        override_route: null,
+        auto_assigned_route: null,
+        fallback_routes: [route],
+        updated_at: '2025-01-01',
+      },
+    ]);
+    render(() => <Routing />);
+    await waitFor(() => expect(screen.getByTestId('modals')).toBeDefined());
+    await waitFor(() =>
+      expect((lastModalsProps!.getTier as (id: string) => unknown)('coding')).toBeDefined(),
+    );
+    (lastModalsProps!.onAddFallback as (...args: unknown[]) => void)(
+      'coding',
+      'spec-fb',
+      'openai',
+      'api_key',
+    );
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith(
+        'This model already uses that connection in this route',
+      ),
+    );
+    expect(mockSetSpecificityFallbacks).not.toHaveBeenCalled();
+  });
+
   it('renders the loading skeleton while connectedProviders is loading', () => {
     mockGetProviders.mockReturnValue(new Promise(() => {})); // never resolves
     render(() => <Routing />);
@@ -1388,15 +1422,13 @@ describe('Routing page', () => {
   });
 
   it('keeps the routing page mounted when model refresh completes after a selection', async () => {
-    let resolveProviderRefresh!: (providers: typeof baseProvider[]) => void;
-    mockGetProviders
-      .mockResolvedValueOnce([baseProvider])
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            resolveProviderRefresh = resolve;
-          }),
-      );
+    let resolveProviderRefresh!: (providers: (typeof baseProvider)[]) => void;
+    mockGetProviders.mockResolvedValueOnce([baseProvider]).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveProviderRefresh = resolve;
+        }),
+    );
 
     render(() => <Routing />);
     await waitFor(() => {
@@ -1655,9 +1687,9 @@ describe('Routing page', () => {
     // actions.getTier was consulted first with the category id.
     expect(mockActionGetTier).toHaveBeenCalledWith('coding');
     // Outer getTier maps the specificity row's category to tier and returns it.
-    const result = (lastModalsProps?.getTier as (id: string) => Record<string, unknown> | undefined)(
-      'coding',
-    );
+    const result = (
+      lastModalsProps?.getTier as (id: string) => Record<string, unknown> | undefined
+    )('coding');
     expect(result).toBeDefined();
     expect(result?.tier).toBe('coding');
     expect(result?.category).toBe('coding');

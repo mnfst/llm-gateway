@@ -202,7 +202,7 @@ describe('RouteKeyChip', () => {
     });
     const button = getTriggerButton(container);
     expect(button.textContent).toContain('via first available');
-    expect(button.getAttribute('title')).toContain('default-key today');
+    expect(button.getAttribute('title')).toContain('in their order');
     fireEvent.click(button);
     expect(
       getOptionButtons(container).some((b) => b.getAttribute('aria-selected') === 'true'),

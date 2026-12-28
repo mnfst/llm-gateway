@@ -23,7 +23,11 @@ import RoutingHeaderTiersSection from './RoutingHeaderTiersSection.js';
 import RoutingTierCard from './RoutingTierCard.js';
 import HeaderTierCard from '../components/HeaderTierCard.js';
 import { RoutingLoadingSkeleton, ActiveProviderIcons, RoutingFooter } from './RoutingPanels.js';
-import { createRoutingActions, withFallbackRoute } from './RoutingActions.js';
+import {
+  createRoutingActions,
+  DUPLICATE_ROUTE_MESSAGE,
+  withFallbackRoute,
+} from './RoutingActions.js';
 import {
   listHeaderTiers,
   overrideHeaderTier,
@@ -394,7 +398,10 @@ const Routing: Component = () => {
         authType,
         providerKeyLabel,
       );
-      if (!updatedRoutes) return;
+      if (!updatedRoutes) {
+        toast.error(DUPLICATE_ROUTE_MESSAGE);
+        return;
+      }
       const updated = updatedRoutes.map((r) => r.model);
       try {
         const { setSpecificityFallbacks } = await import('../services/api.js');

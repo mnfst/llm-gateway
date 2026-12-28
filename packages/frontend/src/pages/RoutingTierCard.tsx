@@ -735,7 +735,10 @@ const PrimaryKeyChip: Component<PrimaryKeyChipProps> = (props) => {
   };
 
   const usedByFallbacks = () =>
-    usedKeyLabelsForModelInTier(props.tier(), props.modelName(), 'primary', keys()[0]?.label);
+    usedKeyLabelsForModelInTier(props.tier(), props.modelName(), 'primary', keys()[0]?.label, {
+      provider: props.provId(),
+      authType: props.effectiveAuth(),
+    });
 
   return (
     <RouteKeyChip

@@ -538,6 +538,7 @@ const FallbackList: Component<FallbackListProps> = (props) => {
                             model(),
                             i(),
                             keys()[0]?.label,
+                            { provider: provId(), authType: auth() as AuthType | null },
                           )
                         }
                         buttonClass="fallback-list__key-chip"

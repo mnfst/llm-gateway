@@ -1090,9 +1090,9 @@ describe('RoutingTierCard', () => {
       ));
       const chip = container.querySelector('.routing-card__key-chip') as HTMLButtonElement | null;
       expect(chip).not.toBeNull();
-      // An unpinned route says so, and names the connection it uses today.
+      // An unpinned route says so.
       expect(chip?.textContent).toContain('via first available');
-      expect(chip?.getAttribute('title')).toContain('Work today');
+      expect(chip?.getAttribute('title')).toContain('in their order');
     });
 
     it('shows the explicit keyLabel pin from the override route over the first connected key', () => {

@@ -21,10 +21,8 @@ interface RouteKeyChipProps {
 }
 
 export const FIRST_AVAILABLE = 'first available';
-const firstAvailableTitle = (keys: RoutingProvider[]) =>
-  `Manifest uses the first of these connections, in their order, that serves this model${
-    keys[0] ? `: ${keys[0].label} today` : ''
-  }.`;
+const FIRST_AVAILABLE_TITLE =
+  'Manifest uses the first of these connections, in their order, that serves this model.';
 
 /**
  * Says which connection serves a model in a route: "via Personal", or
@@ -77,7 +75,7 @@ const RouteKeyChip: Component<RouteKeyChipProps> = (props) => {
           aria-haspopup="listbox"
           aria-expanded={open()}
           aria-label={`Connection for ${props.modelLabel}: ${displayLabel()}. Click to change.`}
-          title={pinned() ? displayLabel() : firstAvailableTitle(props.keys)}
+          title={pinned() ? displayLabel() : FIRST_AVAILABLE_TITLE}
           disabled={props.disabled}
           onClick={(event) => {
             stop(event);
@@ -102,7 +100,7 @@ const RouteKeyChip: Component<RouteKeyChipProps> = (props) => {
                   role="option"
                   class="route-via__option route-via__option--first"
                   aria-selected={!pinned()}
-                  title={firstAvailableTitle(props.keys)}
+                  title={FIRST_AVAILABLE_TITLE}
                   onClick={(event) => {
                     stop(event);
                     setOpen(false);
