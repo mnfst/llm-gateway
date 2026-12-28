@@ -6,7 +6,7 @@ import ChooseModelsPanel from '../components/store/ChooseModelsPanel.jsx';
 import ReplaceModelPanel from '../components/store/ReplaceModelPanel.jsx';
 import ShareModelsPanel from '../components/store/ShareModelsPanel.jsx';
 import ConnectPanel from '../components/store/ConnectPanel.jsx';
-import ModelProduct from '../components/store/ModelProduct.jsx';
+import StoreItemProduct from '../components/store/StoreItemProduct.jsx';
 import { usePanel } from '../services/panel.js';
 import { createStoreData } from '../services/store-data.js';
 import '../styles/store.css';
@@ -51,7 +51,7 @@ const ModelPage: Component = () => {
         >
           {(found) => (
             <Show keyed when={found().id}>
-              <ModelProduct item={found()} store={store} panel={panel} />
+              <StoreItemProduct item={found()} store={store} panel={panel} />
             </Show>
           )}
         </Show>

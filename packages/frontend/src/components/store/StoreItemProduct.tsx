@@ -1,0 +1,27 @@
+import type { Component } from 'solid-js';
+import type { StoreItem, StoreItemKind } from 'manifest-shared';
+import type { Panel } from '../../services/panel.js';
+import type { StoreData } from '../../services/store-data.js';
+import { modelKind } from './ModelProduct.jsx';
+import StoreProduct, { type StoreKindDefinition } from './StoreProduct.jsx';
+
+/** How each kind of the store shows its items. A new kind must add its own here. */
+export const STORE_PRODUCTS: {
+  [K in StoreItemKind]: StoreKindDefinition<Extract<StoreItem, { kind: K }>>;
+} = {
+  model: modelKind,
+};
+
+/** The page of one item of the store, through its kind. */
+const StoreItemProduct: Component<{ item: StoreItem; store: StoreData; panel: Panel }> = (
+  props,
+) => (
+  <StoreProduct
+    item={props.item}
+    definition={STORE_PRODUCTS[props.item.kind]}
+    store={props.store}
+    panel={props.panel}
+  />
+);
+
+export default StoreItemProduct;

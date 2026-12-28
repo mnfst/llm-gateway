@@ -8,10 +8,23 @@ import type { ModelModality } from './provider-params-spec';
 import { SHARED_PROVIDER_BY_ID } from './providers';
 
 /**
- * What the store can hold. Only models exist today; another kind gets its own
- * item type extending `StoreItemBase`, and joins the `StoreItem` union.
+ * What the store can hold. Only models exist today. Another kind adds its id
+ * here, an item type extending `StoreItemBase` that joins the `StoreItem`
+ * union, and its view in the dashboard (`STORE_KIND_LINKS`, `STORE_PRODUCTS`),
+ * which the type checker then asks for.
  */
-export type StoreItemKind = 'model';
+export const STORE_ITEM_KINDS = ['model'] as const;
+
+export type StoreItemKind = (typeof STORE_ITEM_KINDS)[number];
+
+/** What every way to get an item says, whatever its kind. */
+export interface StoreOfferBase {
+  provider: string;
+  provider_name: string;
+  auth_type: AuthType;
+  /** The account's connections that serve it. Empty: the provider has to be connected first. */
+  connections: StoreOfferConnection[];
+}
 
 export interface StoreItemBase {
   kind: StoreItemKind;
@@ -23,6 +36,10 @@ export interface StoreItemBase {
   maker_name: string;
   /** Whether the account uses it through at least one connection. */
   active: boolean;
+  /** What it can do, as ids its kind names. */
+  features: readonly string[];
+  /** Every way to get it. */
+  offers: readonly StoreOfferBase[];
 }
 
 export const MODEL_FEATURES = ['reasoning', 'tools', 'vision', 'audio', 'video'] as const;
@@ -57,10 +74,7 @@ export interface StoreOfferConnection {
 }
 
 /** One way to get a model: a provider, and how it is paid. */
-export interface StoreOffer {
-  provider: string;
-  provider_name: string;
-  auth_type: AuthType;
+export interface StoreOffer extends StoreOfferBase {
   /** The id this provider knows the model by. */
   model: string;
   /** What a request writes in `model` to be served this way. Null until the provider is connected. */
@@ -69,8 +83,6 @@ export interface StoreOffer {
   input_price: number | null;
   output_price: number | null;
   context_window: number | null;
-  /** The account's connections that serve it. Empty: the provider has to be connected first. */
-  connections: StoreOfferConnection[];
 }
 
 export interface ModelItem extends StoreItemBase {

@@ -82,6 +82,17 @@ describe('Sidebar — global nav links', () => {
     expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 
+  it('shows no heading for a kind the store does not hold yet', () => {
+    render(() => <Sidebar />);
+    const stack: string[] = [];
+    let next = screen.getByText('MY STACK').nextElementSibling;
+    while (next && !next.classList.contains('sidebar__section-label')) {
+      stack.push(next.textContent ?? '');
+      next = next.nextElementSibling;
+    }
+    expect(stack).toEqual(['Models']);
+  });
+
   it('has no provider entry', () => {
     const { container } = render(() => <Sidebar />);
     expect(container.querySelector('a[href^="/providers"]')).toBeNull();

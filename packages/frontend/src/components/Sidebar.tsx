@@ -1,7 +1,8 @@
 import { A, useLocation } from '@solidjs/router';
-import { Show, createResource, type Component } from 'solid-js';
+import { For, Show, createResource, type Component } from 'solid-js';
 import { getBillingStatus } from '../services/api/billing.js';
 import { checkIsSelfHosted, checkMcpEnabled } from '../services/setup-status.js';
+import { storeKindLinks } from '../services/store-kinds.js';
 
 interface SidebarProps {
   mobileOpen?: boolean;
@@ -95,14 +96,18 @@ const Sidebar: Component<SidebarProps> = (props) => {
           + Add
         </A>
       </div>
-      <A
-        href="/models"
-        class="sidebar__link"
-        classList={{ active: isGlobalActive('/models') }}
-        aria-current={isGlobalActive('/models') ? 'page' : undefined}
-      >
-        Models
-      </A>
+      <For each={storeKindLinks()}>
+        {(link) => (
+          <A
+            href={link.href}
+            class="sidebar__link"
+            classList={{ active: isGlobalActive(link.href) }}
+            aria-current={isGlobalActive(link.href) ? 'page' : undefined}
+          >
+            {link.label}
+          </A>
+        )}
+      </For>
 
       <div class="sidebar__section-label">INTEGRATIONS</div>
       <Show when={mcpEnabled()}>

@@ -3,7 +3,7 @@ import { modelHref } from '../../services/model-product.js';
 import type { Panel } from '../../services/panel.js';
 import type { StoreData } from '../../services/store-data.js';
 import SidePanel from '../ui/SidePanel.jsx';
-import ModelProduct from './ModelProduct.jsx';
+import StoreItemProduct from './StoreItemProduct.jsx';
 
 /** A model of the list, in the right panel. */
 const ModelPanel: Component<{ store: StoreData; panel: Panel }> = (props) => {
@@ -36,7 +36,7 @@ const ModelPanel: Component<{ store: StoreData; panel: Panel }> = (props) => {
       >
         {(found) => (
           <Show keyed when={found().id}>
-            <ModelProduct item={found()} store={props.store} panel={props.panel} />
+            <StoreItemProduct item={found()} store={props.store} panel={props.panel} />
           </Show>
         )}
       </Show>

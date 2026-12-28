@@ -6,6 +6,7 @@ import {
   makerDisplayName,
   modelItemId,
   resolveModelIdentity,
+  STORE_ITEM_KINDS,
   type ModelItem,
   type StoreOffer,
 } from '../src';
@@ -151,6 +152,12 @@ describe('model filters', () => {
   it('reads the lowest known price', () => {
     expect(lowestInputPrice(gpt)).toBe(5);
     expect(lowestInputPrice(opus45)).toBeNull();
+  });
+});
+
+describe('store kinds', () => {
+  it('holds models only, with no empty kind waiting for items', () => {
+    expect(STORE_ITEM_KINDS).toEqual(['model']);
   });
 });
 
