@@ -5,6 +5,7 @@ import { CustomProvider } from '../../entities/custom-provider.entity';
 import { SpecificityAssignment } from '../../entities/specificity-assignment.entity';
 import { HeaderTier } from '../../entities/header-tier.entity';
 import { AgentModelParams } from '../../entities/agent-model-params.entity';
+import { ModelRedirect } from '../../entities/model-redirect.entity';
 import type { ModelSelection } from 'manifest-shared';
 
 const TTL_MS = 120_000; // 2 minutes
@@ -54,6 +55,7 @@ export class RoutingCacheService {
   private readonly specificity = new Map<string, CachedEntry<SpecificityAssignment[]>>();
   private readonly headerTiers = new Map<string, CachedEntry<HeaderTier[]>>();
   private readonly modelParams = new Map<string, CachedEntry<AgentModelParams[]>>();
+  private readonly redirects = new Map<string, CachedEntry<ModelRedirect[]>>();
 
   // External caches keyed by agentId that must be dropped alongside the routing
   // cache. Kept as plain callbacks (not DI) so dependents in other modules can
@@ -153,6 +155,14 @@ export class RoutingCacheService {
     setWithEviction(this.modelParams, agentId, data);
   }
 
+  getRedirects(agentId: string): ModelRedirect[] | null {
+    return getOrExpire(this.redirects, agentId) ?? null;
+  }
+
+  setRedirects(agentId: string, data: ModelRedirect[]): void {
+    setWithEviction(this.redirects, agentId, data);
+  }
+
   invalidateModelParams(agentId: string): void {
     this.modelParams.delete(agentId);
   }
@@ -181,6 +191,7 @@ export class RoutingCacheService {
     this.specificity.delete(agentId);
     this.headerTiers.delete(agentId);
     this.modelParams.delete(agentId);
+    this.redirects.delete(agentId);
     // Agent-scoped provider-key entries carry the agentId as the second
     // NUL-delimited segment (see providerKeysKey).
     const segment = `\u0000${agentId}\u0000`;

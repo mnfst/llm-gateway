@@ -4,6 +4,7 @@ import {
   openAiModelId,
   routeForOpenAiModelId,
   subscriptionOpenAiModelId,
+  modelsNamedBy,
 } from '../openai-model-id';
 
 function model(overrides: Partial<DiscoveredModel> = {}): DiscoveredModel {
@@ -185,5 +186,20 @@ describe('OpenAI model ids', () => {
 
   it('refuses a bare model whose provider cannot be inferred', () => {
     expect(explicitModelRouteCandidate('some-retired-model')).toBeNull();
+  });
+});
+
+describe('modelsNamedBy', () => {
+  it('lists every model a name can mean, listed by a connection or not', () => {
+    const listed = [
+      { id: 'gpt-4o', provider: 'openai', authType: 'subscription' },
+      { id: 'other', provider: 'openai', authType: 'api_key' },
+    ] as never;
+    const named = (id: string) =>
+      modelsNamedBy(id, listed).map(({ provider, model }) => `${provider} ${model}`);
+    expect(named('gpt-4o')).toEqual(['openai gpt-4o', 'openai gpt-4o']);
+    expect(named('openai/gpt-4o-subscription')).toEqual(['openai gpt-4o', 'openai gpt-4o']);
+    expect(named('mistral/x')).toEqual(['mistral x']);
+    expect(named('nobody-knows')).toEqual([]);
   });
 });

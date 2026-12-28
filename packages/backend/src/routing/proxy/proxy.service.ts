@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { ResolveService } from '../resolve/resolve.service';
 import { ModelDiscoveryService } from '../../model-discovery/model-discovery.service';
 import { ProviderKeyService } from '../routing-core/provider-key.service';
+import { ModelRedirectsService } from '../routing-core/model-redirects.service';
 import { OpenaiOauthService } from '../oauth/openai/openai-oauth.service';
 import { MinimaxOauthService } from '../oauth/minimax/minimax-oauth.service';
 import { AnthropicOauthService } from '../oauth/anthropic/anthropic-oauth.service';
@@ -81,6 +82,7 @@ import { effectiveRoutesForResponseMode } from '../routing-core/response-mode-gu
 import { subscriptionPreferredRoute } from '../routing-core/route-helpers';
 import {
   explicitModelRouteCandidate,
+  modelsNamedBy,
   OPENAI_MODEL_ID_AUTO,
   routeForOpenAiModelId,
   SUBSCRIPTION_MODEL_SUFFIX,
@@ -92,6 +94,8 @@ import { readFailedAttempt } from './attempt-recording-capture';
 
 type ResolvedRouting = Awaited<ReturnType<ResolveService['resolve']>> & {
   explicit_model_override?: boolean;
+  /** The model the request named was replaced: the route is the one that took its place. */
+  redirected?: boolean;
   explicit_model_unavailable?: string;
 };
 
@@ -272,6 +276,7 @@ export class ProxyService {
     private readonly modelParamsService: AgentModelParamsService,
     private readonly providerParamSpecs: ProviderParamSpecService,
     private readonly autofixService: AutofixService,
+    private readonly redirects: ModelRedirectsService,
   ) {}
 
   async proxyRequest(opts: ProxyRequestOptions): Promise<ProxyResult> {
@@ -356,7 +361,8 @@ export class ProxyService {
     const explicitModelOverride = resolved.explicit_model_override === true;
     const startProviderAttempt: StartProviderAttempt | undefined =
       explicitModelOverride && startAttempt
-        ? (attempt) => startAttempt({ ...attempt, direct: true })
+        ? (attempt) =>
+            startAttempt({ ...attempt, direct: resolved.redirected ? 'redirect' : 'direct' })
         : startAttempt;
     const scopeKey = modelParamsScopeForRouting({
       tier: resolved.tier,
@@ -1069,6 +1075,11 @@ export class ProxyService {
       if (headerTier) return headerTier;
     }
 
+    const redirect = await this.redirects.find(agentId, async () =>
+      modelsNamedBy(requestedModel, await this.modelDiscovery.listServedModels(tenantId, agentId)),
+    );
+    if (redirect) return this.redirectRouting(agentId, tenantId, redirect);
+
     const models = await this.modelDiscovery.getModelsForAgent(tenantId, agentId);
     const catalogRoute = routeForOpenAiModelId(requestedModel, models);
     if (catalogRoute) return this.explicitRouting(agentId, tenantId, catalogRoute);
@@ -1185,6 +1196,25 @@ export class ProxyService {
       score: 0,
       reason: 'default' as const,
       explicit_model_override: true,
+    };
+  }
+
+  /** The model that took the place of the one the request names. */
+  private async redirectRouting(
+    agentId: string,
+    tenantId: string,
+    route: NonNullable<ResolvedRouting['route']>,
+  ): Promise<ResolvedRouting> {
+    const routing = await this.explicitRouting(agentId, tenantId, route);
+    if (await this.providerKeyService.hasRouteCredentials(tenantId, route, agentId)) {
+      return { ...routing, redirected: true };
+    }
+    const by = await this.providerKeyService.refusedBy(tenantId, route, agentId);
+    return {
+      ...routing,
+      route: null,
+      refused_model: by ? { model: route.model, by } : undefined,
+      explicit_model_unavailable: route.model,
     };
   }
 
@@ -1454,7 +1484,7 @@ export class ProxyService {
       model,
       provider: overrides.provider ?? resolved.route?.provider ?? '',
       confidence: resolved.confidence,
-      reason: directOverride ? 'direct' : resolved.reason,
+      reason: directOverride ? (resolved.redirected ? 'redirect' : 'direct') : resolved.reason,
       auth_type: resolved.route?.authType,
       specificity_category: resolved.specificity_category,
       provider_key_label: resolved.route?.keyLabel ?? undefined,

@@ -1,5 +1,8 @@
 import {
   DEFAULT_TIER_SLOT,
+  modelParamsScopeForHeaderTier,
+  modelParamsScopeForSpecificity,
+  modelParamsScopeForTier,
   TIER_SLOTS,
   type AllowedModel,
   type ModelRoute,
@@ -27,6 +30,8 @@ export interface RouteUsage {
   where: RoutePlace;
   whereName: string;
   role: RouteRole;
+  /** Where the parameters of the rule are saved. */
+  scopeKey: string;
   /** 0 for the primary model, then the rank of the fallback. */
   position: number;
   /** False when the rule exists but the proxy does not currently route through it. */
@@ -34,7 +39,7 @@ export interface RouteUsage {
   route: ModelRoute;
 }
 
-type UsagePlace = Pick<RouteUsage, 'agentId' | 'where' | 'whereName' | 'live'>;
+type UsagePlace = Pick<RouteUsage, 'agentId' | 'where' | 'whereName' | 'live' | 'scopeKey'>;
 
 /** Default tier first, then the scoring tiers in their usual order. */
 const TIER_ORDER: readonly string[] = [
@@ -91,6 +96,7 @@ export function tierUsages(
         agentId: row.agent_id,
         where: 'tier',
         whereName: row.tier,
+        scopeKey: modelParamsScopeForTier(row.tier),
         live: complexityOn ? row.tier !== DEFAULT_TIER_SLOT : row.tier === DEFAULT_TIER_SLOT,
       };
       return usagesAt(place, effectiveRoute(row), readFallbackRoutes(row), false);
@@ -111,6 +117,7 @@ export function specificityUsages(
       agentId: row.agent_id,
       where: 'specificity',
       whereName: row.category,
+      scopeKey: modelParamsScopeForSpecificity(row.category),
       live: row.is_active === true && complexityOn,
     };
     return usagesAt(place, readOverrideRoute(row), readFallbackRoutes(row), true);
@@ -124,6 +131,7 @@ export function headerTierUsages(rows: HeaderTier[]): RouteUsage[] {
       agentId: row.agent_id,
       where: 'header',
       whereName: row.name,
+      scopeKey: modelParamsScopeForHeaderTier(row.id),
       live: row.enabled !== false,
     };
     return usagesAt(place, readOverrideRoute(row), readFallbackRoutes(row), true);

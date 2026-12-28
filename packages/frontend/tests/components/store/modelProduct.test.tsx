@@ -5,6 +5,7 @@ import type { ModelItem, ModelKey, StoreOffer } from 'manifest-shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
+  getModelUses: vi.fn(async () => ({ uses: [], keys: [], choices: [] })),
   getStoreModels: vi.fn(),
   getStoreUsage: vi.fn(),
   getModelKeys: vi.fn(),
@@ -81,6 +82,8 @@ const key = (name: string, over: Partial<ModelKey> = {}): ModelKey => ({
   can_use: true,
   routes: [],
   named: null,
+  limited: false,
+  redirects: [],
   ...over,
 });
 
@@ -298,13 +301,17 @@ describe('Used by and usage', () => {
 
   it('lists the keys that depend on it, and counts the others', async () => {
     api.getModelKeys.mockResolvedValue([
-      key('hermes', { routes: [route], named: { requests: 1, last_at: '' } }),
+      key('hermes', {
+        routes: [route],
+        named: { requests: 1, last_at: '' },
+        redirects: ['openai/old'],
+      }),
       key('b', { named: { requests: 1200, last_at: '' } }),
       key('c'),
       key('d'),
       key('e', { can_use: false }),
     ]);
-    open();
+    const history = open();
     fireEvent.click(await screen.findByRole('tab', { name: 'Used by 2' }));
     const page = await product();
     expect(screen.getByRole('link', { name: 'hermes' }).getAttribute('href')).toBe(
@@ -314,6 +321,9 @@ describe('Used by and usage', () => {
     expect(page.textContent).toContain('Called by name, 1 request in 30 days');
     expect(page.textContent).toContain('1.2k requests in 30 days');
     expect(page.textContent).toContain('2 other keys can use it.');
+    expect(page.textContent).toContain('Requests for openai/old come here');
+    fireEvent.click(screen.getByRole('button', { name: 'Replace in these 2 keys…' }));
+    await waitFor(() => expect(history.get()).toContain('panel=replace:openai/gpt'));
   });
 
   it('says when nobody uses it', async () => {

@@ -258,7 +258,9 @@ export function ModelCell(item: MessageRow): JSX.Element {
             {(item.routing_tier === 'direct' || item.routing_tier === 'default') && (
               <span class="tier-badge-tooltip__bubble">
                 {item.routing_tier === 'direct'
-                  ? 'The caller requested a specific model. No routing applied.'
+                  ? item.routing_reason === 'redirect'
+                    ? 'The caller asked for a model that was replaced. Manifest sent it to this one.'
+                    : 'The caller requested a specific model. No routing applied.'
                   : 'Routed through the default tier.'}
               </span>
             )}

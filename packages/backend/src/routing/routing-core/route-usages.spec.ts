@@ -45,6 +45,14 @@ const tier = (agent_id: string, slot: string, fields: Partial<TierAssignment> = 
     ...fields,
   }) as TierAssignment;
 
+/** The names the tests give to rules, and where each keeps its parameters. */
+const scopeOf = (name: string) =>
+  name === 'coding'
+    ? 'specificity:coding'
+    : name === 'Premium'
+      ? 'header:undefined'
+      : `tier:${name}`;
+
 describe('tierUsages', () => {
   it('lists the primary then the fallbacks of a tier', () => {
     const usages = tierUsages(
@@ -62,6 +70,7 @@ describe('tierUsages', () => {
         agentId: 'a-plain',
         where: 'tier',
         whereName: 'default',
+        scopeKey: scopeOf('default'),
         live: true,
         role: 'primary',
         position: 0,
@@ -71,6 +80,7 @@ describe('tierUsages', () => {
         agentId: 'a-plain',
         where: 'tier',
         whereName: 'default',
+        scopeKey: scopeOf('default'),
         live: true,
         role: 'fallback',
         position: 1,
@@ -80,6 +90,7 @@ describe('tierUsages', () => {
         agentId: 'a-plain',
         where: 'tier',
         whereName: 'default',
+        scopeKey: scopeOf('default'),
         live: true,
         role: 'fallback',
         position: 2,
@@ -171,6 +182,7 @@ describe('specificityUsages', () => {
         agentId: 'a-scored',
         where: 'specificity',
         whereName: 'coding',
+        scopeKey: scopeOf('coding'),
         live: true,
         role: 'primary',
         position: 0,
@@ -180,6 +192,7 @@ describe('specificityUsages', () => {
         agentId: 'a-scored',
         where: 'specificity',
         whereName: 'coding',
+        scopeKey: scopeOf('coding'),
         live: true,
         role: 'fallback',
         position: 1,
@@ -225,6 +238,7 @@ describe('headerTierUsages', () => {
         agentId: 'a-plain',
         where: 'header',
         whereName: 'Premium',
+        scopeKey: scopeOf('Premium'),
         live: true,
         role: 'primary',
         position: 0,
@@ -234,6 +248,7 @@ describe('headerTierUsages', () => {
         agentId: 'a-plain',
         where: 'header',
         whereName: 'Premium',
+        scopeKey: scopeOf('Premium'),
         live: true,
         role: 'fallback',
         position: 1,

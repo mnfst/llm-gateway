@@ -239,6 +239,20 @@ describe('StatusCell merged pill', () => {
   });
 });
 
+describe('ModelCell of a replaced model', () => {
+  it('says the request went to the model that took the place of the one asked for', () => {
+    const row = baseRow({ model: 'gpt-5', routing_tier: 'direct', routing_reason: 'redirect' });
+    const { container } = render(() => (
+      <table>
+        <tbody>
+          <tr>{ModelCell(row)}</tr>
+        </tbody>
+      </table>
+    ));
+    expect(container.textContent).toContain('a model that was replaced');
+  });
+});
+
 describe('ModelCell', () => {
   it('renders header tier badge when header_tier_name is set', () => {
     const row = baseRow({

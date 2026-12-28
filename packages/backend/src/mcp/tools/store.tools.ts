@@ -5,6 +5,7 @@ import {
   lowestInputPrice,
   MODEL_FEATURES,
   MODEL_OUTPUTS,
+  type ReplaceUndo,
 } from 'manifest-shared';
 import { z } from 'zod';
 import { MCP_WRITE_SCOPE } from '../../auth/mcp-scopes';
@@ -129,7 +130,64 @@ export function registerStoreTools(
     async ({ agents }) => result(deps.keyLimits.read(operator.tenantId, agents)),
   );
 
+  server.registerTool(
+    'manifest_model_uses',
+    {
+      title: 'See where keys use a model',
+      description:
+        'Every place a key depends on a model: a route, a fallback or a custom tier (`where`), its own requests that ask for it by name (`named`), or an earlier replacement that sends such requests to it (`redirect`). `choices` are the active models, `keys` what each key may use. Pass `model` for one model, `agent` for every model of one key.',
+      inputSchema: z.strictObject({
+        model: z.string().min(1).optional().describe('An id from the store list'),
+        agent: z.string().min(1).optional(),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async (where) => result(deps.modelUses.read(operator.tenantId, where)),
+  );
+
   if (!operator.scopes.has(MCP_WRITE_SCOPE)) return;
+
+  server.registerTool(
+    'manifest_model_replace',
+    {
+      title: 'Replace a model',
+      description:
+        'Replace a model in every route, fallback and custom tier of the keys that use it, and send the requests that name it to the new one. All or nothing. Without `with`, each use takes the closest active model its key may use (same outputs, at least the same context and features, the closest price); `with: null` removes it. Call first with `dry_run: true`, show the person the `changes` and `unresolved` uses, and replace only once they agree. A model already in a rule is not repeated, and parameters saved for the old model do not follow. Keep the `undo` of the answer for manifest_model_replace_undo.',
+      inputSchema: z.strictObject({
+        model: z.string().min(1).describe('An id from the store list'),
+        with: z.string().min(1).nullable().optional().describe('A store id, or null for none'),
+        agents: z.array(z.string().min(1)).optional().describe('Only these keys'),
+        except: z.array(z.string().min(1)).optional().describe('Every key but these'),
+        dry_run: z.boolean().optional(),
+      }),
+    },
+    async ({ dry_run, ...request }) =>
+      result(
+        deps.modelReplace.replace(operator.tenantId, request, {
+          dryRun: dry_run,
+          userId: operator.userId,
+        }),
+      ),
+  );
+
+  server.registerTool(
+    'manifest_model_replace_undo',
+    {
+      title: 'Undo a replacement',
+      description:
+        'Puts back what manifest_model_replace changed, from the `undo` of its answer. Refused when the routing of a key changed since.',
+      inputSchema: z.strictObject({
+        undo: z.object({ rules: z.array(z.any()), redirects: z.array(z.any()) }),
+      }),
+    },
+    async ({ undo }) =>
+      result(
+        (async () => {
+          await deps.modelReplace.undo(operator.tenantId, undo as ReplaceUndo, operator.userId);
+          return { ok: true };
+        })(),
+      ),
+  );
 
   server.registerTool(
     'manifest_agent_models_update',

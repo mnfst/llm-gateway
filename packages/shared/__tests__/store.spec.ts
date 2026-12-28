@@ -60,6 +60,7 @@ const offer = (over: Partial<StoreOffer>): StoreOffer => ({
   provider_name: 'OpenAI',
   auth_type: 'api_key',
   model: 'gpt-5.5',
+  request_model: null,
   input_price: 5,
   output_price: 30,
   context_window: 400_000,

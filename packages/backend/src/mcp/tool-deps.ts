@@ -30,6 +30,8 @@ import { StoreCatalogService } from '../store/store-catalog.service';
 import { StoreKeysService } from '../store/store-keys.service';
 import { KeyLimitsService } from '../store/key-limits.service';
 import { ModelSelectionService } from '../store/model-selection.service';
+import { ModelReplaceService } from '../store/model-replace.service';
+import { ModelUsesService } from '../store/model-uses.service';
 import { RouteTestService } from '../routing/route-test/route-test.service';
 
 /**
@@ -68,6 +70,8 @@ export interface McpToolDeps {
   storeKeys: StoreKeysService;
   modelSelection: ModelSelectionService;
   keyLimits: KeyLimitsService;
+  modelUses: ModelUsesService;
+  modelReplace: ModelReplaceService;
   tenantProviderRepo: Repository<TenantProvider>;
   agentEnabledProviderRepo: Repository<AgentEnabledProvider>;
   agentRepo: Repository<Agent>;

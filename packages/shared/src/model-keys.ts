@@ -30,9 +30,11 @@ export interface ModelKey {
   routes: ModelRouteUse[];
   /** Requests of the last 30 days whose own code asked for the model by name. */
   named: { requests: number; last_at: string } | null;
+  /** The replaced models whose requests now go to this one. */
+  redirects: string[];
 }
 
-/** Whether the key depends on the model: its routing holds it, or its code names it. */
+/** Whether the key depends on the model: its routing holds it, its code names it, or a replacement leads to it. */
 export function keyUsesModel(key: ModelKey): boolean {
-  return key.routes.length > 0 || key.named !== null;
+  return key.routes.length > 0 || key.named !== null || key.redirects.length > 0;
 }

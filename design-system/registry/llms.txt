@@ -89,7 +89,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (311 BEM blocks, 1543 classes)
+## Blocks (312 BEM blocks, 1550 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -302,6 +302,7 @@ recovery-opt-icon (data.css): recovery-opt-icon recovery-opt-icon__none recovery
 rel-chart (reliability-card.css): rel-chart__legend rel-chart__legend-dot rel-chart__legend-item
 rel-col (theme.css): rel-col
 replace-key (store.css): replace-key replace-key__actions replace-key__error replace-key__field
+replace-model (store.css): replace-model replace-model__all replace-model__key replace-model__key-head replace-model__use replace-model__why
 request-drawer (tags.css): request-drawer__tags
 request-message (request-drawer.css): request-message request-message--active request-message__body request-message__body--capped request-message__chevron request-message__chevron--open request-message__content request-message__footer request-message__header request-message__index request-message__meta-code request-message__preview request-message__role request-message__role--assistant request-message__role--system request-message__role--tool request-message__role--unknown request-message__role--user request-message__uncap
 request-messages (request-drawer.css): request-messages request-messages__empty request-messages__empty--sm request-messages__empty-icon request-messages__raw request-messages__scroll-area request-messages__tool-call request-messages__tool-call-head request-messages__tool-calls request-messages__tool-icon request-messages__tool-id request-messages__tool-name request-messages__tools request-messages__tools-page
@@ -326,7 +327,7 @@ routing-tooltip (routing.css): routing-tooltip
 routing-unified-add-card (routing.css): routing-unified-add-card
 rule-menu (limits.css): rule-menu__btn rule-menu__dropdown rule-menu__item rule-menu__item--danger
 scroll-panel (analytics-overview.css): scroll-panel scroll-panel--at-bottom scroll-panel__body
-select (theme.css): select
+select (store.css, theme.css): select
 settings-card (agents.css, connect-platform.css, controls.css, modals.css): settings-card settings-card--danger settings-card--flush settings-card--highlight settings-card__body settings-card__control settings-card__control--end settings-card__copy-btn settings-card__desc settings-card__footer settings-card__id-row settings-card__id-value settings-card__input settings-card__key-actions settings-card__key-row settings-card__key-value settings-card__label settings-card__label-desc settings-card__label-title settings-card__legal settings-card__row
 settings-section (agents.css, controls.css): settings-section__title settings-section__title--danger
 settings-switch (agents.css, welcome.css): settings-switch settings-switch--on settings-switch__thumb settings-switch__track
@@ -390,7 +391,7 @@ upgrade-success-modal (modals.css): upgrade-success-modal upgrade-success-modal_
 upgrade-terms (agents.css): upgrade-terms
 usage-limit-banner (modals.css): usage-limit-banner usage-limit-banner__actions usage-limit-banner__btn usage-limit-banner__text
 use-model (store.css): use-model use-model__choices
-used-by (store.css): used-by used-by__key used-by__list used-by__text
+used-by (store.css): used-by used-by__key used-by__list used-by__replace used-by__text
 version-indicator (version-indicator.css): version-indicator version-indicator--update version-indicator__dismiss version-indicator__update
 view-more-link (analytics-overview.css, cards.css): view-more-link
 waiting-banner (overview.css): waiting-banner waiting-banner__link
@@ -474,7 +475,7 @@ routing-specificity.css ← pages/RoutingSpecificitySection.tsx
 routing-tabs.css ← (via @import)
 routing.css ← components/store/ConnectPanel.tsx, pages/AgentProviders.tsx, pages/GlobalOverview.tsx, pages/MessageLog.tsx, pages/Overview.tsx, pages/Playground.tsx, pages/Routing.tsx, pages/TagPage.tsx, pages/Welcome.tsx, pages/providers/ConnectionDetail.tsx
 side-panel.css ← components/ui/SidePanel.tsx
-store.css ← components/store/LimitModelsPanel.tsx, pages/ModelPage.tsx, pages/Models.tsx
+store.css ← components/store/LimitModelsPanel.tsx, components/store/ReplaceModelPanel.tsx, pages/ModelPage.tsx, pages/Models.tsx
 syntax-highlight.css ← services/syntax-highlight.ts
 tag-filter.css ← components/TagFilter.tsx, components/TagFilterProblem.tsx, components/TagPageParts.tsx
 tag-group-select.css ← components/TagGroupSelect.tsx

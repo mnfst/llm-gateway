@@ -237,6 +237,11 @@ function makeDeps(): McpToolDeps {
       ),
       apply: jest.fn().mockResolvedValue(undefined),
     } as never,
+    modelUses: { read: jest.fn().mockResolvedValue({ uses: [], keys: [], choices: [] }) } as never,
+    modelReplace: {
+      replace: jest.fn().mockResolvedValue({ applied: false, changes: [] }),
+      undo: jest.fn().mockResolvedValue(undefined),
+    } as never,
     keyLimits: {
       read: jest.fn().mockResolvedValue({ keys: [{ name: 'demo', allowed: null }], models: [] }),
       apply: jest.fn().mockResolvedValue({ updated: 1 }),
@@ -1197,6 +1202,31 @@ describe('MCP tools', () => {
       expect(applied).toEqual([{ models: [model] }, { models: null }, { add: [model] }]);
       expect((await update({})).error).toBeTruthy();
       expect((await update({ all: true, models: [model] })).error).toBeTruthy();
+    });
+
+    it('reads where keys use a model, replaces it and undoes it', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const uses = await call(tools, 'manifest_model_uses', { model: 'openai/gpt-4o' });
+      expect(uses.data).toEqual({ uses: [], keys: [], choices: [] });
+      expect(deps.modelUses.read).toHaveBeenCalledWith(expect.anything(), {
+        model: 'openai/gpt-4o',
+      });
+      const preview = { model: 'openai/gpt-4o', with: null, except: ['demo'], dry_run: true };
+      expect((await call(tools, 'manifest_model_replace', preview)).error).toBeFalsy();
+      expect((deps.modelReplace.replace as jest.Mock).mock.calls[0].slice(1)).toEqual([
+        { model: 'openai/gpt-4o', with: null, except: ['demo'] },
+        { dryRun: true, userId: expect.anything() },
+      ]);
+      const undo = { rules: [], redirects: [] };
+      expect((await call(tools, 'manifest_model_replace_undo', { undo })).data).toEqual({
+        ok: true,
+      });
+      expect(deps.modelReplace.undo).toHaveBeenCalledWith(
+        expect.anything(),
+        undo,
+        expect.anything(),
+      );
     });
 
     it('adds and removes a custom provider', async () => {

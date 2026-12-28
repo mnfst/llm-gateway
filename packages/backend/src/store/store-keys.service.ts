@@ -2,22 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { isModelAllowed, type ModelItem, type ModelKey } from 'manifest-shared';
 import { In, Repository } from 'typeorm';
-import { addTenantFilter } from '../analytics/services/query-helpers';
 import { AgentEnabledProvider } from '../entities/agent-enabled-provider.entity';
 import { AgentMessage } from '../entities/agent-message.entity';
 import type { RoutedAgent } from '../routing/routing-core/route-usages';
 import { RouteUsagesService } from '../routing/routing-core/route-usages.service';
+import { ModelRedirect } from '../entities/model-redirect.entity';
 import { modelIdLookup } from './model-id-lookup';
+import { listNamedModels } from './named-models';
 import { StoreCatalogService } from './store-catalog.service';
-import { STORE_USAGE_DAYS } from './store-usage.service';
-
-interface NamedRow {
-  agent_id: string;
-  provider: string;
-  model: string;
-  requests: string;
-  last_at: Date;
-}
 
 /** The keys of an account seen from one model: which use it, and which can. */
 @Injectable()
@@ -28,6 +20,7 @@ export class StoreKeysService {
     @InjectRepository(AgentEnabledProvider)
     private readonly access: Repository<AgentEnabledProvider>,
     @InjectRepository(AgentMessage) private readonly attempts: Repository<AgentMessage>,
+    @InjectRepository(ModelRedirect) private readonly redirects: Repository<ModelRedirect>,
   ) {}
 
   /** Every key of the account, or null when the store has no such model. */
@@ -38,10 +31,11 @@ export class StoreKeysService {
     if (!tenantId) return [];
 
     const idOf = modelIdLookup(models);
-    const [{ agents, usages }, enabled, named] = await Promise.all([
+    const [{ agents, usages }, enabled, named, redirects] = await Promise.all([
       this.routes.load(tenantId),
       this.enabledConnections(item),
-      this.listNamed(tenantId),
+      listNamedModels(this.attempts, tenantId),
+      this.redirects.find({ where: { tenant_id: tenantId } }),
     ]);
     const isThisModel = (row: { provider: string; model: string }) =>
       idOf(row.provider, row.model) === modelId;
@@ -73,6 +67,9 @@ export class StoreKeysService {
                 ).toISOString(),
               }
             : null,
+        redirects: redirects
+          .filter((row) => row.agent_id === agent.id && isThisModel(row.to_route))
+          .map((row) => row.from_model),
       };
     });
   }
@@ -88,25 +85,6 @@ export class StoreKeysService {
       byAgent.set(agent_id, (byAgent.get(agent_id) ?? new Set()).add(tenant_provider_id));
     }
     return byAgent;
-  }
-
-  /** The models that requests asked for by name: `direct` is the tier the proxy records then. */
-  private listNamed(tenantId: string): Promise<NamedRow[]> {
-    const query = this.attempts
-      .createQueryBuilder('at')
-      .select('at.agent_id', 'agent_id')
-      .addSelect('at.provider', 'provider')
-      .addSelect('at.model', 'model')
-      .addSelect('COUNT(DISTINCT COALESCE(at.request_id, at.id))', 'requests')
-      .addSelect('MAX(at.timestamp)', 'last_at')
-      .where(`at.timestamp >= NOW() - INTERVAL '${STORE_USAGE_DAYS} days'`)
-      .andWhere("at.routing_tier = 'direct'")
-      .andWhere('at.provider IS NOT NULL AND at.model IS NOT NULL')
-      .groupBy('at.agent_id')
-      .addGroupBy('at.provider')
-      .addGroupBy('at.model');
-    addTenantFilter(query, tenantId);
-    return query.getRawMany<NamedRow>();
   }
 }
 

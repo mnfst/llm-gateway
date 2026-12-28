@@ -5,6 +5,7 @@ import { filterModels } from 'manifest-shared';
 import ErrorState from '../components/ErrorState.jsx';
 import ChooseModelsPanel from '../components/store/ChooseModelsPanel.jsx';
 import ConnectionBand from '../components/store/ConnectionBand.jsx';
+import ReplaceModelPanel from '../components/store/ReplaceModelPanel.jsx';
 import ShareModelsPanel from '../components/store/ShareModelsPanel.jsx';
 import ConnectPanel from '../components/store/ConnectPanel.jsx';
 import ModelPanel from '../components/store/ModelPanel.jsx';
@@ -286,6 +287,7 @@ const Models: Component = () => {
       <ConnectPanel panel={panel} store={store} />
       <ChooseModelsPanel panel={panel} store={store} />
       <ShareModelsPanel panel={panel} store={store} />
+      <ReplaceModelPanel panel={panel} onReplaced={store.reload} />
     </div>
   );
 };

@@ -269,7 +269,15 @@ const ModelProduct: Component<{ item: ModelItem; store: StoreData; panel: Panel 
           }
         >
           {(list) => (
-            <Show when={shownView() === 'use'} fallback={<UsedBy keys={list()} />}>
+            <Show
+              when={shownView() === 'use'}
+              fallback={
+                <UsedBy
+                  keys={list()}
+                  onReplace={() => props.panel.push('replace', props.item.id)}
+                />
+              }
+            >
               <UseModel item={props.item} keys={list()} />
             </Show>
           )}

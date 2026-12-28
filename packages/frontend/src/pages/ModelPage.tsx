@@ -3,6 +3,7 @@ import { A, useParams } from '@solidjs/router';
 import { Show, type Component } from 'solid-js';
 import ErrorState from '../components/ErrorState.jsx';
 import ChooseModelsPanel from '../components/store/ChooseModelsPanel.jsx';
+import ReplaceModelPanel from '../components/store/ReplaceModelPanel.jsx';
 import ShareModelsPanel from '../components/store/ShareModelsPanel.jsx';
 import ConnectPanel from '../components/store/ConnectPanel.jsx';
 import ModelProduct from '../components/store/ModelProduct.jsx';
@@ -58,6 +59,7 @@ const ModelPage: Component = () => {
       <ConnectPanel panel={panel} store={store} />
       <ChooseModelsPanel panel={panel} store={store} />
       <ShareModelsPanel panel={panel} store={store} />
+      <ReplaceModelPanel panel={panel} onReplaced={store.reload} />
     </div>
   );
 };

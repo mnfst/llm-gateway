@@ -4127,6 +4127,56 @@ describe('store', () => {
   });
 });
 
+describe('models replace', () => {
+  const RESULT = { applied: true, changes: [], unresolved: [], undo: { rules: [], redirects: [] } };
+
+  it('replaces with the suggestions, or with one model, for some keys only', async () => {
+    const reply = () => ({ status: 200, body: RESULT });
+    const { io, calls } = authedIo([reply(), reply(), reply()]);
+    expect(await run(io, ['models', 'replace', 'openai/gpt-4o', '--dry-run'])).toBe(0);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/models/replace`);
+    expect(JSON.parse(calls[0].body!)).toEqual({ model: 'openai/gpt-4o', dry_run: true });
+    const argv = ['models', 'replace', 'openai/gpt-4o', '--with', 'openai/gpt-5'];
+    argv.push('--agent', 'My Bot', '--except', 'hermes');
+    expect(await run(io, argv)).toBe(0);
+    expect(JSON.parse(calls[1].body!)).toEqual({
+      model: 'openai/gpt-4o',
+      with: 'openai/gpt-5',
+      agents: ['my-bot'],
+      except: ['hermes'],
+      dry_run: false,
+    });
+    expect(await run(io, ['models', 'replace', 'openai/gpt-4o', '--with', 'none'])).toBe(0);
+    expect(JSON.parse(calls[2].body!).with).toBeNull();
+    expect(io.lastJson()).toEqual(RESULT);
+  });
+
+  it('undoes a replacement from its saved output, and refuses a file without one', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnfst-undo-'));
+    const write = (name: string, content: string) => {
+      fs.writeFileSync(path.join(dir, name), content);
+      return path.join(dir, name);
+    };
+    const { io, calls } = authedIo([
+      { status: 200, body: { ok: true } },
+      { status: 200, body: { ok: true } },
+    ]);
+    expect(
+      await run(io, ['models', 'undo-replace', write('out.json', JSON.stringify(RESULT))]),
+    ).toBe(0);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/models/replace/undo`);
+    expect(JSON.parse(calls[0].body!)).toEqual(RESULT.undo);
+    expect(
+      await run(io, ['models', 'undo-replace', write('undo.json', JSON.stringify(RESULT.undo))]),
+    ).toBe(0);
+    expect(await run(io, ['models', 'undo-replace', write('dry.json', '{"undo":null}')])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'invalid_undo_file' });
+    expect(await run(io, ['models', 'undo-replace', write('bad.json', 'not json')])).toBe(1);
+    expect(await run(io, ['models', 'undo-replace', path.join(dir, 'missing.json')])).toBe(1);
+    expect(calls).toHaveLength(2);
+  });
+});
+
 describe('agent models', () => {
   const PATH = `${HOST}/api/v1/agent-models`;
   const row = (model: string, provider = 'openai', authType = 'api_key') => ({

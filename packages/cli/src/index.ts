@@ -18,6 +18,7 @@ import { routingTest } from './commands/routing-test';
 import * as runCommand from './commands/run';
 import { reportUsage, urlFlagOf } from './telemetry';
 import * as models from './commands/models';
+import * as modelReplace from './commands/model-replace';
 import * as configure from './commands/configure';
 import * as requests from './commands/requests';
 import * as doctorCommand from './commands/doctor';
@@ -102,6 +103,8 @@ export const COMMANDS: Record<string, Handler> = {
   run: runCommand.runCmd,
 
   models: models.modelsList,
+  'models replace': modelReplace.modelsReplace,
+  'models undo-replace': modelReplace.modelsUndoReplace,
   'model prices': modelPrices.modelPrices,
 
   'store list': store.storeList,
@@ -201,6 +204,10 @@ Store (every model Manifest can serve, one line per model whoever serves it)
     (--active keeps the models the account uses; prices are dollars per million tokens)
   mnfst store show <maker/model>                       (one model: who serves it, at what price, through which connections)
   mnfst store keys <maker/model>                       (the keys that can use the model, and where each one does)
+  mnfst models replace <maker/model> [--with <maker/model>|none] [--agent <name> ...] [--except <name> ...] [--dry-run]
+    (every route, fallback and custom tier of the keys that use it, and the requests that name it;
+     without --with each key takes the closest model it may use; all or nothing; the output holds an undo)
+  mnfst models undo-replace <file>                     (puts back what a replacement changed, from its saved output)
 
 Routing readouts + custom-tier lifecycle (route writes go through mnfst agent configure; params set writes model params)
   mnfst routing status <agent>

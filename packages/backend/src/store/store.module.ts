@@ -5,7 +5,10 @@ import { RoutingCoreModule } from '../routing/routing-core/routing-core.module';
 import { ConnectionModelsController } from './connection-models.controller';
 import { KeyLimitsController } from './key-limits.controller';
 import { KeyLimitsService } from './key-limits.service';
+import { ModelReplaceController } from './model-replace.controller';
+import { ModelReplaceService } from './model-replace.service';
 import { ModelSelectionService } from './model-selection.service';
+import { ModelUsesService } from './model-uses.service';
 import { StoreCatalogService } from './store-catalog.service';
 import { StoreKeysService } from './store-keys.service';
 import { StoreUsageService } from './store-usage.service';
@@ -13,7 +16,9 @@ import { StoreController } from './store.controller';
 
 const STORE_SERVICES = [
   KeyLimitsService,
+  ModelReplaceService,
   ModelSelectionService,
+  ModelUsesService,
   StoreCatalogService,
   StoreKeysService,
   StoreUsageService,
@@ -22,7 +27,12 @@ const STORE_SERVICES = [
 @Module({
   // RoutingCoreModule exports the repositories and the parameter specs read here.
   imports: [RoutingCoreModule, ModelDiscoveryModule, ModelPricesModule],
-  controllers: [StoreController, ConnectionModelsController, KeyLimitsController],
+  controllers: [
+    ModelReplaceController,
+    StoreController,
+    ConnectionModelsController,
+    KeyLimitsController,
+  ],
   providers: STORE_SERVICES,
   exports: STORE_SERVICES,
 })

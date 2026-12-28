@@ -4,7 +4,11 @@ import type {
   KeyLimits,
   ModelItem,
   ModelKey,
+  ModelReplacement,
   ModelSelectionChange,
+  ModelUses,
+  ReplaceResult,
+  ReplaceUndo,
   StoreUsage,
 } from 'manifest-shared';
 import { fetchJson, fetchMutate } from './core.js';
@@ -69,5 +73,32 @@ export function changeKeyLimits(agents: readonly string[], change: KeyLimitChang
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ agents, ...change }),
+  });
+}
+
+/** Where each key depends on a model, or every model of one key, and what can take its place. */
+export function getModelUses(where: { model?: string; agent?: string }): Promise<ModelUses> {
+  const query = new URLSearchParams(
+    Object.entries(where).filter((entry): entry is [string, string] => !!entry[1]),
+  );
+  // Read fresh: a replacement is refused when the routing changed since.
+  return fetchJson(`/models/usages?${query}`, undefined, { cache: false });
+}
+
+/** Replaces each use given, all of them or none. */
+export function replaceModel(replacements: ModelReplacement[]): Promise<ReplaceResult> {
+  return fetchMutate('/models/replace', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ replacements }),
+  });
+}
+
+/** Puts back what a replacement changed, unless something changed it since. */
+export function undoReplace(undo: ReplaceUndo) {
+  return fetchMutate('/models/replace/undo', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(undo),
   });
 }

@@ -94,6 +94,29 @@ export {
 } from './store';
 export { keyUsesModel, ROUTE_PLACES } from './model-keys';
 export type { ModelKey, ModelRouteUse, RoutePlace, RouteRole } from './model-keys';
+export {
+  choiceRoute,
+  choicesFor,
+  modelUseId,
+  rankReplacements,
+  replacedModel,
+  suggestReplacement,
+  modelUseRef,
+} from './model-replace';
+export type {
+  ModelReplaced,
+  ModelReplacement,
+  ModelUse,
+  ModelUsePlace,
+  ModelUseRef,
+  ModelUses,
+  RankedChoice,
+  ReplaceResult,
+  ReplacementChoice,
+  ReplaceUndo,
+  ReplacingKey,
+  RuleRoutes,
+} from './model-replace';
 export { filterModels, lowestInputPrice, matchesModelFilter } from './store-filters';
 export type { ModelFilter } from './store-filters';
 export type {
@@ -147,6 +170,7 @@ export type {
 export {
   modelParamsScopeForHeaderTier,
   modelParamsScopeForRouting,
+  modelParamsScopeForSpecificity,
   modelParamsScopeForTier,
 } from './model-params-scope';
 export { minimaxTextModelRank, currentMinimaxModelChoices } from './minimax-model-choices';

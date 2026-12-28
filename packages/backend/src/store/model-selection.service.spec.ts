@@ -84,3 +84,28 @@ describe('ModelSelectionService', () => {
     expect(written(manager)).toEqual([['c1', { models: ['a'], initial: null, known: ['a', 'b'] }]]);
   });
 });
+
+describe('ModelSelectionService.read', () => {
+  const connection = {
+    id: 'c1',
+    provider: 'openai',
+    auth_type: 'api_key',
+    label: 'Work',
+    model_selection: { models: ['a'], initial: null, known: ['a'] },
+  };
+  const models = [{ id: 'a', displayName: 'A' }, { id: 'b' }];
+  const service = new ModelSelectionService(
+    {} as never,
+    { listConnectionModels: jest.fn().mockResolvedValue([{ connection, models }]) } as never,
+    {} as never,
+  );
+
+  it('says which models are used, and which are new', async () => {
+    expect((await service.read('t1', 'c1'))!.models).toEqual([
+      { id: 'a', name: 'A', active: true, is_new: false },
+      { id: 'b', name: 'b', active: false, is_new: true },
+    ]);
+    expect(await service.read('t1', 'c2')).toBeNull();
+    expect(await service.read(null, 'c1')).toBeNull();
+  });
+});

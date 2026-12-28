@@ -1,3 +1,4 @@
+import type { ModelRedirectsService } from '../../routing-core/model-redirects.service';
 import { ModelRefusedError } from '../../routing-core/model-access';
 import { ManifestError } from '../../../common/errors/manifest-error';
 import { ConfigService } from '@nestjs/config';
@@ -129,6 +130,7 @@ describe('ProxyService — orchestration', () => {
   let modelParamsService: { get: jest.Mock; list: jest.Mock; set: jest.Mock; delete: jest.Mock };
   let providerParamSpecs: { getSpecs: jest.Mock; list: jest.Mock };
   let autofixService: { maybeHeal: jest.Mock };
+  let redirects: { find: jest.Mock };
   let svc: ProxyService;
   let modelDiscovery: jest.Mocked<
     Pick<ModelDiscoveryService, 'getModelsForAgent' | 'listServedModels'>
@@ -215,6 +217,7 @@ describe('ProxyService — orchestration', () => {
       list: jest.fn().mockResolvedValue(specCatalog),
     };
     autofixService = { maybeHeal: jest.fn().mockResolvedValue(null) };
+    redirects = { find: jest.fn().mockResolvedValue(null) };
 
     svc = new ProxyService(
       resolveService as unknown as ResolveService,
@@ -235,6 +238,7 @@ describe('ProxyService — orchestration', () => {
       modelParamsService as unknown as AgentModelParamsService,
       providerParamSpecs as unknown as ProviderParamSpecService,
       autofixService as unknown as AutofixService,
+      redirects as unknown as ModelRedirectsService,
     );
   });
 
@@ -1423,6 +1427,36 @@ describe('ProxyService — orchestration', () => {
   });
 
   describe('explicit model routing', () => {
+    it('sends a request that names a replaced model to the one that took its place', async () => {
+      const to = { provider: 'openai', authType: 'api_key', model: 'gpt-5' };
+      redirects.find.mockImplementation(async (_agent, named) => {
+        expect(await named()).toEqual(
+          [{ provider: 'openai', model: 'gpt-4o' }].map(expect.objectContaining),
+        );
+        return to;
+      });
+      modelDiscovery.listServedModels.mockResolvedValue([]);
+      const startAttempt = jest.fn();
+      const ask = () =>
+        svc.proxyRequest({
+          ...baseOpts(),
+          startProviderAttempt: startAttempt,
+          body: { model: 'openai/gpt-4o', messages: [{ role: 'user', content: 'hi' }] },
+        });
+      providerKeyService.hasRouteCredentials.mockResolvedValue(true);
+      const { meta } = await ask();
+      expect(meta).toMatchObject({ tier: 'direct', reason: 'redirect', model: 'gpt-5' });
+      const [{ startProviderAttempt }] = fallbackService.tryForwardToProvider.mock.calls[0];
+      startProviderAttempt?.({ provider: 'openai', model: 'gpt-5' });
+      expect(startAttempt).toHaveBeenCalledWith(expect.objectContaining({ direct: 'redirect' }));
+
+      providerKeyService.hasRouteCredentials.mockResolvedValue(false);
+      providerKeyService.refusedBy.mockResolvedValue('key');
+      expect(await (await ask()).forward.response.text()).toContain('gpt-5');
+      providerKeyService.refusedBy.mockResolvedValue(null);
+      expect(await (await ask()).forward.response.text()).toContain('M302');
+    });
+
     beforeEach(() => {
       resolveService.resolve.mockResolvedValue({
         tier: 'standard',
@@ -1483,7 +1517,7 @@ describe('ProxyService — orchestration', () => {
       expect(startAttempt).toHaveBeenCalledWith({
         provider: 'openai',
         model: 'gpt-4o-mini',
-        direct: true,
+        direct: 'direct',
       });
       expect(result.meta).toMatchObject({
         tier: 'direct',

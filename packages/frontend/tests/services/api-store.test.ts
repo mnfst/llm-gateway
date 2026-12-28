@@ -54,3 +54,20 @@ it('reads the models of a connection fresh, and saves a choice', async () => {
     body: '{"models":null}',
   });
 });
+
+it('reads the uses of a model, replaces them and undoes it', async () => {
+  const { getModelUses, replaceModel, undoReplace } = await import('../../src/services/api/store');
+  fetchJson.mockResolvedValue({ uses: [] });
+  await getModelUses({ model: 'openai/gpt 5', agent: undefined });
+  expect(fetchJson).toHaveBeenLastCalledWith('/models/usages?model=openai%2Fgpt+5', undefined, {
+    cache: false,
+  });
+  await replaceModel([]);
+  expect(fetchMutate).toHaveBeenLastCalledWith('/models/replace', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{"replacements":[]}',
+  });
+  await undoReplace({ rules: [], redirects: [] });
+  expect(fetchMutate.mock.lastCall![0]).toBe('/models/replace/undo');
+});

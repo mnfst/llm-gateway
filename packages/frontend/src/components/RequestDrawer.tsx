@@ -50,6 +50,8 @@ interface Attempt {
   trace_id?: string;
   routing_tier?: string;
   routing_reason?: string;
+  /** The model the caller asked for, replaced by this one. */
+  replaced?: string;
   service_type?: string;
   session_key?: string;
   duration_ms?: number;
@@ -64,6 +66,14 @@ interface Attempt {
   autofix_decision?: AutofixDecision;
   autofix_role?: string;
   recording?: AttemptRecording | null;
+}
+
+/** The model a replacement sent this request away from. */
+function replacedModel(msg: {
+  routing_reason?: string | null;
+  requested_model?: string | null;
+}): string | undefined {
+  return (msg.routing_reason === 'redirect' && msg.requested_model) || undefined;
 }
 
 function fmtDate(iso: string): string {
@@ -146,6 +156,7 @@ function buildAttempts(msg: any): Attempt[] {
       trace_id: att.trace_id ?? msg.trace_id,
       routing_tier: att.routing_tier ?? undefined,
       routing_reason: att.routing_reason ?? undefined,
+      replaced: i === 0 ? replacedModel(msg) : undefined,
       service_type: att.service_type ?? msg.service_type,
       session_key: att.session_key ?? msg.session_key,
       duration_ms: att.duration_ms ?? undefined,
@@ -184,6 +195,7 @@ function buildAttempts(msg: any): Attempt[] {
       trace_id: msg.trace_id,
       routing_tier: msg.routing_tier,
       routing_reason: msg.routing_reason,
+      replaced: replacedModel(msg),
       service_type: msg.service_type,
       session_key: msg.session_key,
       duration_ms: msg.duration_ms,
@@ -502,6 +514,14 @@ const RequestDrawer: Component<RequestDrawerProps> = (props) => {
                                   <span class="drawer-kv__key">Model</span>
                                   <span>{att().model ?? '-'}</span>
                                 </div>
+                                <Show when={att().replaced}>
+                                  <div class="drawer-kv">
+                                    <span class="drawer-kv__key">Asked for</span>
+                                    <span title="This model was replaced. Manifest sent the request to the model above.">
+                                      {att().replaced}, replaced
+                                    </span>
+                                  </div>
+                                </Show>
                                 <Show when={att().model_id && att().model_id !== att().model}>
                                   <div class="drawer-kv">
                                     <span class="drawer-kv__key">Model ID</span>

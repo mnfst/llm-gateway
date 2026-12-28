@@ -40,13 +40,27 @@ const ITEM = {
 
 describe('StoreKeysService', () => {
   const setup = (
-    over: { agents?: object[]; usages?: object[]; access?: object[]; named?: object[] } = {},
+    over: {
+      agents?: object[];
+      usages?: object[];
+      access?: object[];
+      named?: object[];
+      redirects?: object[];
+    } = {},
     item = ITEM,
   ) => {
     const query: Record<string, jest.Mock> = {
       getRawMany: jest.fn().mockResolvedValue(over.named ?? []),
     };
-    for (const method of ['select', 'addSelect', 'where', 'andWhere', 'groupBy', 'addGroupBy']) {
+    for (const method of [
+      'select',
+      'addSelect',
+      'where',
+      'andWhere',
+      'groupBy',
+      'addGroupBy',
+      'orderBy',
+    ]) {
       query[method] = jest.fn().mockReturnValue(query);
     }
     const access = { find: jest.fn().mockResolvedValue(over.access ?? []) };
@@ -57,6 +71,7 @@ describe('StoreKeysService', () => {
       routes as never,
       access as never,
       { createQueryBuilder: () => query } as never,
+      { find: jest.fn().mockResolvedValue(over.redirects ?? []) } as never,
     );
     return { service, access, routes };
   };
@@ -71,6 +86,7 @@ describe('StoreKeysService', () => {
   it('says where each key routes to the model, whoever serves it there', async () => {
     const { service } = setup({
       agents: [agent('hermes', { display_name: ' Hermes ', agent_platform: 'hermes' }), agent('b')],
+      redirects: [{ agent_id: 'b', from_model: 'old', to_route: usage('b', 'gpt-4o').route }],
       usages: [
         usage('hermes', 'gpt-4o'),
         usage('hermes', 'gpt-4o-mini', { role: 'fallback', position: 1 }),
@@ -85,7 +101,9 @@ describe('StoreKeysService', () => {
       ],
     });
     const [hermes, b] = (await service.listKeys('t1', ITEM.id))!;
+    expect(b.redirects).toEqual(['old']);
     expect(hermes).toEqual({
+      redirects: [],
       name: 'hermes',
       display_name: 'Hermes',
       platform: 'hermes',

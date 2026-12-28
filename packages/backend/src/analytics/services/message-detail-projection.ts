@@ -115,6 +115,7 @@ export function toMessageDetail(
     agent_name: request?.agent_name ?? message?.agent_name ?? null,
     tags: request?.tags ?? message?.tags ?? {},
     model: message?.model ?? request?.requested_model ?? null,
+    requested_model: request?.requested_model ?? null,
     status: request?.status ?? message!.status,
     autofix_status: request?.autofix_status ?? null,
     error_message: request?.error_message ?? message?.error_message ?? null,

@@ -1,7 +1,7 @@
 import { inferProviderFromModel, type ModelRoute } from 'manifest-shared';
 import type { DiscoveredModel } from '../../model-discovery/model-fetcher';
 import { unambiguousRoute } from '../routing-core/route-helpers';
-import { openAiModelId } from '../routing-core/public-model-id';
+import { openAiModelId, SUBSCRIPTION_MODEL_SUFFIX } from '../routing-core/public-model-id';
 
 export {
   OPENAI_MODEL_ID_AUTO,
@@ -41,6 +41,29 @@ export function routeForOpenAiModelId(
     };
   }
   return unambiguousRoute(modelId, [...models]);
+}
+
+/** Every model a request can mean by this name, whether or not it can be served. */
+export function modelsNamedBy(
+  modelId: string,
+  models: readonly DiscoveredModel[],
+): { provider: string; model: string }[] {
+  const candidate = explicitModelRouteCandidate(modelId);
+  return [
+    ...models
+      .filter((model) => model.id === modelId || openAiModelId(model) === modelId)
+      .map(({ provider, id }) => ({ provider, model: id })),
+    ...(candidate
+      ? [
+          {
+            ...candidate,
+            model: candidate.model.endsWith(SUBSCRIPTION_MODEL_SUFFIX)
+              ? candidate.model.slice(0, -SUBSCRIPTION_MODEL_SUFFIX.length)
+              : candidate.model,
+          },
+        ]
+      : []),
+  ];
 }
 
 /**

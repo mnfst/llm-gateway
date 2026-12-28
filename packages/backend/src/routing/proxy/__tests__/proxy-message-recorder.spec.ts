@@ -107,7 +107,7 @@ describe('ProxyMessageRecorder', () => {
           authType: 'api_key',
           tenantProviderId: 'connection-1',
           keyLabel: 'Work',
-          direct: true,
+          direct: 'direct',
         }),
       ).resolves.toBe(true);
       await recorder.completePendingProviderFailure(attempt, 429, 'rate limited', true);
@@ -213,7 +213,7 @@ describe('ProxyMessageRecorder', () => {
           model: 'gpt-5',
           authType: 'subscription',
           keyLabel: 'Work',
-          direct: true,
+          direct: 'direct',
         },
         requestDurationMs: 150,
         traceId: 'trace-cancelled',
