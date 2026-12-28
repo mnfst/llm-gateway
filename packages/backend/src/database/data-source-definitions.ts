@@ -72,7 +72,6 @@ import { CreateListViews1803900000000 } from './migrations/1803900000000-CreateL
 import { CreatePageLayouts1804000000000 } from './migrations/1804000000000-CreatePageLayouts';
 import { AddAlertEmailRetry1804100000000 } from './migrations/1804100000000-AddAlertEmailRetry';
 import { AddModelAccess1804200000000 } from './migrations/1804200000000-AddModelAccess';
-import { DropPlanCostsFromDailyUsage1804300000000 } from './migrations/1804300000000-DropPlanCostsFromDailyUsage';
 import { AddCustomProviderRemovedAt1804400000000 } from './migrations/1804400000000-AddCustomProviderRemovedAt';
 import { InitialSchema1771464895790 } from './migrations/1771464895790-InitialSchema';
 import { HashApiKeys1771500000000 } from './migrations/1771500000000-HashApiKeys';
@@ -384,6 +383,5 @@ export const migrations = [
   CreatePageLayouts1804000000000,
   AddAlertEmailRetry1804100000000,
   AddModelAccess1804200000000,
-  DropPlanCostsFromDailyUsage1804300000000,
   AddCustomProviderRemovedAt1804400000000,
 ];

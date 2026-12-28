@@ -1,11 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
-  attemptCost,
+  costLabel,
   formatNumber,
   formatCost,
   formatPerRequestCost,
-  costLabel,
-  costTitle,
   formatTrend,
   formatErrorOrigin,
   formatErrorClass,
@@ -68,34 +66,17 @@ describe('formatCost', () => {
   });
 });
 
-describe('costLabel and costTitle', () => {
+describe('costLabel', () => {
   it('never puts dollars on a subscription or a local model', () => {
     expect(costLabel(3, 'subscription')).toBe('Included');
-    expect(costTitle(3, 'subscription')).toBe('Included in subscription');
     expect(costLabel(0, 'local')).toBe('Local');
-    expect(costTitle(null, 'local')).toBe('Runs on your own server');
   });
 
   it('shows a known amount, and an unknown one as unknown', () => {
     expect(costLabel(1.5, 'api_key')).toBe('$1.50');
-    expect(costTitle(1.5)).toBeUndefined();
-    expect(costTitle(0.00123)).toBe('$0.001230');
     expect(costLabel(0)).toBe('$0.00');
-    expect(costTitle(0)).toBeUndefined();
     expect(costLabel(null)).toBe('\u2014');
     expect(costLabel(-1)).toBe('\u2014');
-    expect(costTitle(null)).toBe('Cost unknown');
-  });
-});
-
-describe('attemptCost', () => {
-  it('shows the amount in full, the quota of a plan, or why there is none', () => {
-    expect(attemptCost(0.0012, 'api_key')).toBe('$0.0012');
-    expect(attemptCost(0.05, 'subscription')).toBe('Included ($0.0500 quota/req)');
-    expect(attemptCost(null, 'subscription')).toBe('Included');
-    expect(attemptCost(0, 'local')).toBe('Local');
-    expect(attemptCost(null, 'api_key')).toBe('\u2014');
-    expect(attemptCost(-1)).toBe('\u2014');
   });
 });
 

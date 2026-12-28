@@ -7,7 +7,6 @@ import {
   sqlIsCompletedStatus,
   sqlIsSuccessStatus,
 } from '../analytics/services/query-helpers';
-import { sqlSpend } from '../common/utils/postgres-sql';
 import { AgentMessage } from '../entities/agent-message.entity';
 import { modelIdLookup } from './model-id-lookup';
 import { StoreCatalogService } from './store-catalog.service';
@@ -52,7 +51,12 @@ export class StoreUsageService {
       .addSelect('COUNT(*)', 'attempts')
       .addSelect(`COUNT(*) FILTER (WHERE ${sqlIsSuccessStatus('at.status')})`, 'succeeded')
       .addSelect('SUM(COALESCE(at.input_tokens, 0) + COALESCE(at.output_tokens, 0))', 'tokens')
-      .addSelect(`SUM(${sqlSpend()})`, 'cost')
+      // Dollars are what an API key spends: a subscription or a local model is
+      // counted in tokens here, even when its attempt carries a plan cost.
+      .addSelect(
+        "SUM(CASE WHEN at.cost_usd >= 0 AND COALESCE(at.auth_type, 'api_key') NOT IN ('subscription', 'local') THEN at.cost_usd END)",
+        'cost',
+      )
       .addSelect('MAX(at.timestamp)', 'last_used_at')
       .addSelect(
         `MAX(at.timestamp) FILTER (WHERE ${sqlIsSuccessStatus('at.status')})`,

@@ -92,18 +92,12 @@ export function sqlCastFloat(col: string): string {
 }
 
 /**
- * The dollars one Provider Attempt spent, NULL when it spent none that is known.
- * Every sum in dollars goes through it. A negative cost is a failed price
- * lookup, so it is not known either. A subscription or a local model is
- * counted in tokens, never in dollars, even when its attempt carries a cost
- * (GitHub Copilot prices the use of its own plan).
+ * Returns a SQL expression that treats negative costs as NULL.
+ * Negative costs indicate failed pricing lookups and should not be
+ * included in aggregations or displayed as real dollar amounts.
  */
-export function sqlSpend(alias = 'at'): string {
-  return (
-    `CASE WHEN ${alias}.cost_usd >= 0 ` +
-    `AND COALESCE(${alias}.auth_type, 'api_key') NOT IN ('subscription', 'local') ` +
-    `THEN ${alias}.cost_usd ELSE NULL END`
-  );
+export function sqlSanitizeCost(col: string): string {
+  return `CASE WHEN ${col} >= 0 THEN ${col} ELSE NULL END`;
 }
 
 /**

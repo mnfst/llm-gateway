@@ -1,7 +1,7 @@
 import { createMemo, For, type Component } from 'solid-js';
 import { authBadgeFor, authLabel } from './AuthBadge.js';
 import { providerIcon, customProviderLogo } from './ProviderIcon.jsx';
-import { costLabel, costTitle, customProviderColor, formatNumber } from '../services/formatters.js';
+import { customProviderColor, formatCost, formatNumber } from '../services/formatters.js';
 import { getModelDisplayName } from '../services/model-display.js';
 import {
   inferProviderFromModel,
@@ -23,7 +23,7 @@ interface CostByModelRow {
   display_name?: string;
   tokens: number;
   share_pct: number;
-  estimated_cost: number | null;
+  estimated_cost: number;
   auth_type: string | null;
   provider?: string | null;
   custom_provider_name?: string | null;
@@ -57,7 +57,7 @@ function resolveRowProviderName(row: CostByModelRow): string | undefined {
 
 const CostByModelTable: Component<CostByModelTableProps> = (props) => {
   const sortedRows = createMemo(() =>
-    [...props.rows].sort((a, b) => (b.estimated_cost ?? 0) - (a.estimated_cost ?? 0)),
+    [...props.rows].sort((a, b) => b.estimated_cost - a.estimated_cost),
   );
 
   const relFor = (model: string) => props.reliability?.find((r) => r.model === model);
@@ -162,8 +162,14 @@ const CostByModelTable: Component<CostByModelTableProps> = (props) => {
                     </span>
                   </div>
                 </td>
-                <td title={costTitle(row.estimated_cost, row.auth_type)}>
-                  {costLabel(row.estimated_cost, row.auth_type)}
+                <td
+                  title={
+                    row.estimated_cost > 0 && row.estimated_cost < 0.01
+                      ? `$${row.estimated_cost.toFixed(6)}`
+                      : undefined
+                  }
+                >
+                  {formatCost(row.estimated_cost) ?? '\u2014'}
                 </td>
                 {props.reliability && (
                   <>

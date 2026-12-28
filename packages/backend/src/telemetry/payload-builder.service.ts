@@ -3,7 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ALL_TIERS, AUTH_TYPES, ERROR_CLASSES, TIER_SLOTS } from 'manifest-shared';
 import { PROVIDER_BY_ID_OR_ALIAS } from '../common/constants/providers';
-import { sqlSpend } from '../common/utils/postgres-sql';
 import { Agent } from '../entities/agent.entity';
 import { ApiKey } from '../entities/api-key.entity';
 import { AgentMessage } from '../entities/agent-message.entity';
@@ -171,7 +170,7 @@ export class PayloadBuilderService {
       .createQueryBuilder('m')
       .select('m.provider', 'provider')
       .addSelect('COUNT(*)', 'count')
-      .addSelect(`COALESCE(SUM(${sqlSpend('m')}), 0)`, 'cost')
+      .addSelect('COALESCE(SUM(m.cost_usd), 0)', 'cost')
       .where(`m.timestamp >= NOW() - INTERVAL '24 hours'`)
       .groupBy('m.provider')
       .getRawMany<ProviderAggregateRow>();
@@ -353,7 +352,7 @@ export class PayloadBuilderService {
       .select('COUNT(*)', 'total')
       .addSelect('SUM(m.input_tokens)', 'input_tokens')
       .addSelect('SUM(m.output_tokens)', 'output_tokens')
-      .addSelect(`COALESCE(SUM(${sqlSpend('m')}), 0)`, 'cost')
+      .addSelect('COALESCE(SUM(m.cost_usd), 0)', 'cost')
       .where(`m.timestamp >= NOW() - INTERVAL '24 hours'`)
       .getRawOne<TotalsRow>();
     return row ?? { total: '0', input_tokens: '0', output_tokens: '0', cost: '0' };

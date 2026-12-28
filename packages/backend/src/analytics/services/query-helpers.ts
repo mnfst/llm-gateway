@@ -388,7 +388,7 @@ export function scopeToConnection<T extends ObjectLiteral>(
  * the shared badge/provider rendering works identically across every call site.
  *
  * Assumes the query builder aliases `agent_messages` as `at`. Callers pass the
- * `costExpr` (e.g. `sqlCastFloat(sqlSpend())`) so the
+ * `costExpr` (e.g. `sqlCastFloat(sqlSanitizeCost('at.cost_usd'))`) so the
  * shared helper stays agnostic to how each call site sanitises cost.
  */
 /**

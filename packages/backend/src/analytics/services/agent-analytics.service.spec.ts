@@ -2,7 +2,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { AgentAnalyticsService } from './agent-analytics.service';
 import { AgentMessage } from '../../entities/agent-message.entity';
-import { sqlSpend } from '../../common/utils/postgres-sql';
 
 describe('AgentAnalyticsService', () => {
   let service: AgentAnalyticsService;
@@ -137,7 +136,7 @@ describe('AgentAnalyticsService', () => {
 
       await service.getCosts('24h', scope);
 
-      const sanitized = sqlSpend();
+      const sanitized = 'CASE WHEN at.cost_usd >= 0 THEN at.cost_usd ELSE NULL END';
       const costExprs = [
         ...mockSelect.mock.calls.map((c) => String(c[0])),
         ...mockAddSelect.mock.calls.map((c) => String(c[0])),

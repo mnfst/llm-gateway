@@ -4,7 +4,7 @@ import {
   sqlDateBucket,
   sqlHourBucket,
   sqlNow,
-  sqlSpend,
+  sqlSanitizeCost,
   sqlUtcTimestamp,
   storageTimeZone,
   toSqlTimestamp,
@@ -114,11 +114,8 @@ describe('postgres-sql', () => {
       expect(sqlCastFloat('cost')).toBe('cost::float');
     });
 
-    it('sqlSpend leaves out negative costs, subscriptions and local models', () => {
-      expect(sqlSpend('pa')).toBe(
-        "CASE WHEN pa.cost_usd >= 0 AND COALESCE(pa.auth_type, 'api_key') NOT IN ('subscription', 'local') THEN pa.cost_usd ELSE NULL END",
-      );
-      expect(sqlSpend()).toContain('at.auth_type');
+    it('sqlSanitizeCost returns NULL for negative costs', () => {
+      expect(sqlSanitizeCost('cost')).toBe('CASE WHEN cost >= 0 THEN cost ELSE NULL END');
     });
   });
 

@@ -39,8 +39,7 @@ vi.mock('../../src/services/sse.js', () => ({
   routingPing: () => 0,
 }));
 
-vi.mock('../../src/services/formatters.js', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('../../src/services/formatters.js', () => ({
   formatCost: (v: number) => `$${v.toFixed(2)}`,
   formatNumber: (v: number) => String(v),
   formatErrorOrigin: (o: string | null | undefined) => o ?? null,

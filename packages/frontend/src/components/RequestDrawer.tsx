@@ -18,7 +18,6 @@ import {
   isSuccessStatus,
   type AutofixStatus,
 } from 'manifest-shared';
-import { attemptCost, costTitle } from '../services/formatters.js';
 import { formatParamValue } from './MessageDetailsSections.jsx';
 import { providerIcon } from './ProviderIcon.jsx';
 import { AutofixIcon, FallbackIcon } from './message-table-cells.jsx';
@@ -564,12 +563,12 @@ const RequestDrawer: Component<RequestDrawerProps> = (props) => {
                                     <span>{att().duration_ms}ms</span>
                                   </div>
                                 </Show>
-                                <div class="drawer-kv">
-                                  <span class="drawer-kv__key">Cost</span>
-                                  <span title={costTitle(att().cost, att().auth_type)}>
-                                    {attemptCost(att().cost, att().auth_type)}
-                                  </span>
-                                </div>
+                                <Show when={att().cost != null}>
+                                  <div class="drawer-kv">
+                                    <span class="drawer-kv__key">Cost</span>
+                                    <span>${att().cost?.toFixed(4)}</span>
+                                  </div>
+                                </Show>
                                 <div class="drawer-kv">
                                   <span class="drawer-kv__key">Input tokens</span>
                                   <span>{att().input_tokens?.toLocaleString()}</span>

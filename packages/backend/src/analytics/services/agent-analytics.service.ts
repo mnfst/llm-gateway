@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import { AgentMessage } from '../../entities/agent-message.entity';
 import { rangeCutoff, rangePreviousCutoff } from '../../common/utils/range.util';
 import { computeTrend, sqlCountMessages } from './query-helpers';
-import { sqlSpend } from '../../common/utils/postgres-sql';
+import { sqlSanitizeCost } from '../../common/utils/postgres-sql';
 
 interface AgentScope {
   tenantId: string;
@@ -91,7 +91,7 @@ export class AgentAnalyticsService {
     const prevCutoff = rangePreviousCutoff(range);
     // Treat negative costs (failed pricing lookups) as NULL so this agent-key
     // endpoint stays consistent with the dashboard's session-auth cost path.
-    const safeCost = sqlSpend();
+    const safeCost = sqlSanitizeCost('at.cost_usd');
 
     const [currentRows, prevRows, modelRows] = await Promise.all([
       this.turnRepo

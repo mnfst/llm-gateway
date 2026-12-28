@@ -20,7 +20,7 @@ import {
   sqlIsFailedStatus,
   sqlIsSuccessStatus,
 } from './query-helpers';
-import { sqlSpend } from '../../common/utils/postgres-sql';
+import { sqlSanitizeCost } from '../../common/utils/postgres-sql';
 import { ManifestRequest } from '../../entities/request.entity';
 import { AgentUsageDailyService } from './agent-usage-daily.service';
 import { keepRollupPlatforms, rollupServesFilters } from './rollup-filters';
@@ -84,7 +84,7 @@ export class AggregationService {
     agentScope?: AgentScope,
   ): Promise<number> {
     const { cutoff, prevCutoff } = this.computeWindow(range);
-    const safeCost = sqlSpend();
+    const safeCost = sqlSanitizeCost('at.cost_usd');
     const row = await this.buildPreviousWindowQuery(tenantId, agentScope, cutoff, prevCutoff)
       .select(`COALESCE(SUM(${safeCost}), 0)`, 'total')
       .getRawOne();
@@ -102,7 +102,7 @@ export class AggregationService {
     tenantProviderId?: string,
   ) {
     const { cutoff, prevCutoff } = this.computeWindow(range);
-    const safeCost = sqlSpend();
+    const safeCost = sqlSanitizeCost('at.cost_usd');
 
     const currentQb = this.turnRepo
       .createQueryBuilder('at')
@@ -196,7 +196,7 @@ export class AggregationService {
     }
 
     const { cutoff, prevCutoff } = this.computeWindow(range);
-    const safeCost = sqlSpend();
+    const safeCost = sqlSanitizeCost('at.cost_usd');
     const prev = await this.buildPreviousWindowQuery(
       tenantId,
       agentScope,

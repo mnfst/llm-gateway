@@ -34,18 +34,6 @@ export function costLabel(cost: number | null | undefined, authType?: string | n
   return cost == null ? '\u2014' : (formatCost(cost) ?? '\u2014');
 }
 
-/** What `costLabel` leaves out: a tiny amount in full, or why there is none. */
-export function costTitle(
-  cost: number | null | undefined,
-  authType?: string | null,
-): string | undefined {
-  if (authType === 'subscription') return 'Included in subscription';
-  if (authType === 'local') return 'Runs on your own server';
-  if (cost == null) return 'Cost unknown';
-  const amount = Number(cost);
-  return amount > 0 && amount < 0.01 ? `$${amount.toFixed(6)}` : undefined;
-}
-
 /**
  * Format a per-request subscription quota burn rate (e.g. OpenCode Go's
  * docs-attributed USD per call) as a compact included-plan label. Returns null
@@ -57,13 +45,6 @@ export function formatPerRequestCost(cost: number | null | undefined): string | 
   if (!Number.isFinite(n) || n <= 0) return null;
   if (n < 0.0001) return 'Included (< $0.0001 quota/req)';
   return `Included ($${n.toFixed(4)} quota/req)`;
-}
-
-/** The cost of one attempt in full: `costLabel` with four digits, and the quota a plan charged. */
-export function attemptCost(cost: number | null | undefined, authType?: string | null): string {
-  if (authType === 'subscription') return formatPerRequestCost(cost) ?? 'Included';
-  if (authType === 'local' || cost == null || cost < 0) return costLabel(cost, authType);
-  return cost > 0 && cost < 0.0001 ? '< $0.0001' : `$${cost.toFixed(4)}`;
 }
 
 /**

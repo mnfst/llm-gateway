@@ -15,7 +15,7 @@ import {
   computeCutoff,
   sqlHourBucket,
   sqlDateBucket,
-  sqlSpend,
+  sqlSanitizeCost,
 } from '../../common/utils/postgres-sql';
 import {
   addTenantFilter,
@@ -285,7 +285,7 @@ export class AutofixStatsService {
       .addSelect('COUNT(*)', 'attempts')
       .addSelect(`COUNT(*) FILTER (WHERE ${sqlIsSuccessStatus('at.status')})`, 'succeeded')
       .addSelect(`COUNT(*) FILTER (WHERE ${sqlIsFailedStatus('at.status')})`, 'failed')
-      .addSelect(`SUM(${sqlSpend()})`, 'cost_usd')
+      .addSelect(`SUM(${sqlSanitizeCost('at.cost_usd')})`, 'cost_usd')
       // The connection, not its name: a connection made again under a removed
       // one's name starts with no history.
       .addSelect('at.tenant_provider_id', 'connection_id')

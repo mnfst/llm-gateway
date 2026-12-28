@@ -205,8 +205,7 @@ vi.mock('../../src/services/model-display.js', () => ({
   preloadModelDisplayNames: () => {},
 }));
 
-vi.mock('../../src/services/formatters.js', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('../../src/services/formatters.js', () => ({
   formatCost: (v: number) => `$${v.toFixed(2)}`,
   formatNumber: (v: number) => String(v),
   formatErrorOrigin: (o: string | null | undefined) => o ?? null,
@@ -1025,7 +1024,7 @@ describe('MessageLog', () => {
     });
   });
 
-  it('shows the use of a subscription as included', async () => {
+  it('shows $0.00 cost for flat-fee subscription messages (cost null)', async () => {
     const dataWithSub = {
       ...messagesData,
       items: [{ ...messagesData.items[0], auth_type: 'subscription', cost: null }],
@@ -1034,8 +1033,23 @@ describe('MessageLog', () => {
     mockGetMessages.mockResolvedValue(dataWithSub);
     const { container } = render(() => <MessageLog />);
     await vi.waitFor(() => {
-      expect(container.textContent).toContain('Included');
+      expect(container.textContent).toContain('$0.00');
       expect(container.querySelector('[title="Included in subscription"]')).not.toBeNull();
+    });
+  });
+
+  it('shows the per-request cost for OpenCode Go subscription messages', async () => {
+    const dataWithPerRequestSub = {
+      ...messagesData,
+      items: [{ ...messagesData.items[0], auth_type: 'subscription', cost: 0.013636 }],
+      total_count: 1,
+    };
+    mockGetMessages.mockResolvedValue(dataWithPerRequestSub);
+    const { container } = render(() => <MessageLog />);
+    await vi.waitFor(() => {
+      // Per-request subscriptions (OpenCode Go) carry real costs — don't hide them.
+      expect(container.textContent).toContain('$0.01');
+      expect(container.querySelector('[title^="Per-request subscription cost:"]')).not.toBeNull();
     });
   });
 

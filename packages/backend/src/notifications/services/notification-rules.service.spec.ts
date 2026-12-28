@@ -1,4 +1,3 @@
-import { sqlSpend } from '../../common/utils/postgres-sql';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { In } from 'typeorm';
@@ -594,7 +593,7 @@ describe('NotificationRulesService', () => {
         '2027-01-01 00:00:00',
       );
       expect(total).toBe(4.95);
-      expect(qb.select).toHaveBeenCalledWith(`COALESCE(SUM(${sqlSpend()}), 0)`, 'total');
+      expect(qb.select).toHaveBeenCalledWith('COALESCE(SUM(at.cost_usd), 0)', 'total');
       expect(qb.andWhere).toHaveBeenCalledWith('at.tags @> CAST(:tagPair AS jsonb)', {
         tagPair: '{"project":"website"}',
       });

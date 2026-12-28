@@ -8,8 +8,7 @@ import {
 } from './message-table-types.js';
 import InfoTooltip from './InfoTooltip.jsx';
 import {
-  costLabel,
-  costTitle,
+  formatCost,
   formatNumber,
   formatTime,
   formatDuration,
@@ -151,9 +150,34 @@ export function MessageCell(item: MessageRow): JSX.Element {
 }
 
 export function CostCell(item: MessageRow): JSX.Element {
+  // Subscription rows with a non-zero cost are per-request subscriptions
+  // like OpenCode Go (docs-attributed $/request). Flat-fee subscriptions
+  // (Claude Max, ChatGPT Plus, GLM Coding, Copilot) report $0 and keep the
+  // "Included in subscription" treatment.
+  const isPerRequestSubscription =
+    item.auth_type === 'subscription' && item.cost != null && item.cost > 0;
   return (
-    <td style={MONO} title={costTitle(item.cost, item.auth_type)}>
-      {costLabel(item.cost, item.auth_type)}
+    <td style={MONO}>
+      <Show
+        when={item.auth_type === 'subscription' && !isPerRequestSubscription}
+        fallback={
+          <span
+            title={
+              isPerRequestSubscription
+                ? `Per-request subscription cost: $${Number(item.cost!).toFixed(6)}`
+                : item.cost != null && Number(item.cost) > 0 && Number(item.cost) < 0.01
+                  ? `$${Number(item.cost).toFixed(6)}`
+                  : undefined
+            }
+          >
+            {item.cost != null ? (formatCost(item.cost) ?? '\u2014') : '\u2014'}
+          </span>
+        }
+      >
+        <span style="color: hsl(var(--muted-foreground));" title="Included in subscription">
+          $0.00
+        </span>
+      </Show>
     </td>
   );
 }

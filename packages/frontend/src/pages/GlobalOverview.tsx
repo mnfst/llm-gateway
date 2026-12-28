@@ -35,7 +35,7 @@ import {
   getOverviewProviderUsage,
 } from '../services/api/analytics.js';
 import { usePlanRangeLock } from '../services/plan-range-lock.js';
-import { costLabel, formatNumber } from '../services/formatters.js';
+import { formatNumber, formatCost } from '../services/formatters.js';
 import { providerIcon } from '../components/ProviderIcon.jsx';
 import { preloadModelDisplayNames } from '../services/model-display.js';
 import { PROVIDERS } from '../services/providers.js';
@@ -128,7 +128,7 @@ interface CostByModelRow {
   display_name: string;
   tokens: number;
   share_pct: number;
-  estimated_cost: number | null;
+  estimated_cost: number;
   auth_type: string | null;
   provider: string | null;
   custom_provider_name?: string | null;
@@ -1304,7 +1304,7 @@ const GlobalOverview: Component = () => {
                                 </div>
                               </td>
                               <td style="text-align: right; font-variant-numeric: tabular-nums;">
-                                {costLabel(row.estimated_cost, row.auth_type)}
+                                {formatCost(row.estimated_cost) ?? '$0.00'}
                               </td>
                               {(() => {
                                 const rel = () =>
