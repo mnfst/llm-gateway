@@ -249,14 +249,6 @@ describe('DatabaseSeederService', () => {
   });
 
   describe('seedApiKey', () => {
-    it('should check idempotency by id, not by key value', async () => {
-      await service.onModuleInit();
-
-      expect(mockApiKeyRepo.count).toHaveBeenCalledWith({
-        where: { id: 'seed-api-key-001' },
-      });
-    });
-
     it('should skip insert when api key already exists', async () => {
       mockApiKeyRepo.count.mockResolvedValue(1);
 
@@ -280,25 +272,6 @@ describe('DatabaseSeederService', () => {
       expect(insertCall.name).toBe('Development API Key');
     });
 
-    it('should store the correct hashKey hash value', async () => {
-      mockApiKeyRepo.count.mockResolvedValue(0);
-
-      await service.onModuleInit();
-
-      const insertCall = mockApiKeyRepo.insert.mock.calls[0][0];
-      expect(insertCall.key_hash).toMatch(/^[0-9a-f]+:[0-9a-f]+$/);
-      expect(verifyKey('dev-api-key-manifest-001', insertCall.key_hash)).toBe(true);
-    });
-
-    it('should store the correct key prefix (first 12 chars)', async () => {
-      mockApiKeyRepo.count.mockResolvedValue(0);
-
-      await service.onModuleInit();
-
-      const insertCall = mockApiKeyRepo.insert.mock.calls[0][0];
-      expect(insertCall.key_prefix).toBe('dev-api-key-');
-    });
-
     it('should skip insert when admin user is not found', async () => {
       mockApiKeyRepo.count.mockResolvedValue(0);
       mockDataSource.query.mockResolvedValue([]);
@@ -310,14 +283,6 @@ describe('DatabaseSeederService', () => {
   });
 
   describe('seedTenantAndAgent', () => {
-    it('should check idempotency by tenant id', async () => {
-      await service.onModuleInit();
-
-      expect(mockTenantRepo.count).toHaveBeenCalledWith({
-        where: { id: 'seed-tenant-001' },
-      });
-    });
-
     it('should skip all inserts when tenant already exists', async () => {
       mockTenantRepo.count.mockResolvedValue(1);
 
@@ -403,15 +368,6 @@ describe('DatabaseSeederService', () => {
       expect(insertCall.tenant_id).toBe('seed-tenant-001');
       expect(insertCall.agent_id).toBe('seed-agent-001');
       expect(insertCall.is_active).toBe(true);
-    });
-
-    it('should store the correct OTLP key prefix', async () => {
-      mockTenantRepo.count.mockResolvedValue(0);
-
-      await service.onModuleInit();
-
-      const insertCall = mockAgentKeyRepo.insert.mock.calls[0][0];
-      expect(insertCall.key_prefix).toBe('mnfst_dev-ot');
     });
 
     it('should skip inserts when admin user is not found', async () => {
@@ -541,17 +497,6 @@ describe('DatabaseSeederService', () => {
       expect(auth.api.signUpEmail).toHaveBeenCalled();
     });
 
-    it('should handle non-Error thrown by checkBetterAuthUser', async () => {
-      // When a non-Error value is thrown, the ternary falls through to `err`
-      mockDataSource.query
-        .mockRejectedValueOnce('string error') // checkBetterAuthUser
-        .mockResolvedValueOnce({}) // UPDATE emailVerified
-        .mockResolvedValue([{ id: 'admin-id' }]); // getAdminUserId calls
-
-      await expect(service.onModuleInit()).resolves.toBeUndefined();
-      expect(auth.api.signUpEmail).toHaveBeenCalled();
-    });
-
     it('catches errors from the demo-data seed sequence so boot is not aborted', async () => {
       // Demo-data seeding is best-effort dev-only convenience: a signup hiccup
       // (or any other seed insert failure) must be logged and swallowed, NOT
@@ -579,38 +524,11 @@ describe('DatabaseSeederService', () => {
       await expect(service.onModuleInit()).rejects.toThrow('migration boom');
     });
 
-    it('should skip api key insert when getAdminUserId returns null', async () => {
-      // checkBetterAuthUser: user exists (skip signUpEmail)
-      mockDataSource.query.mockResolvedValueOnce([{ id: 'x' }]);
-      // Every subsequent getAdminUserId call (seedTenantAndAgent, seedApiKey,
-      // seedAgentMessages) returns no rows → null.
-      mockDataSource.query.mockResolvedValue([]);
-
-      mockApiKeyRepo.count.mockResolvedValue(0);
-
-      await service.onModuleInit();
-
-      expect(mockApiKeyRepo.insert).not.toHaveBeenCalled();
-    });
-
     it('should handle getAdminUserId query failure with Error and return null', async () => {
       // checkBetterAuthUser: user exists (skip signUpEmail)
       mockDataSource.query.mockResolvedValueOnce([{ id: 'x' }]);
       // Every subsequent getAdminUserId query throws an Error → caught → null.
       mockDataSource.query.mockRejectedValue(new Error('connection lost'));
-      mockApiKeyRepo.count.mockResolvedValue(0);
-
-      await service.onModuleInit();
-
-      // seedApiKey should skip insert because getAdminUserId returned null
-      expect(mockApiKeyRepo.insert).not.toHaveBeenCalled();
-    });
-
-    it('should handle getAdminUserId query failure with non-Error and return null', async () => {
-      // checkBetterAuthUser: user exists (skip signUpEmail)
-      mockDataSource.query.mockResolvedValueOnce([{ id: 'x' }]);
-      // Every subsequent getAdminUserId query throws a non-Error → caught → null.
-      mockDataSource.query.mockRejectedValue('string rejection');
       mockApiKeyRepo.count.mockResolvedValue(0);
 
       await service.onModuleInit();

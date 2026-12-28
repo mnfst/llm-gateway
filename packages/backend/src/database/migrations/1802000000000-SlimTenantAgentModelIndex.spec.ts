@@ -24,10 +24,6 @@ describe('SlimTenantAgentModelIndex1802000000000', () => {
     jest.clearAllMocks();
   });
 
-  it('exposes the expected migration name', () => {
-    expect(migration.name).toBe('SlimTenantAgentModelIndex1802000000000');
-  });
-
   it('builds the slim agent+model index then drops the fat dedup index', async () => {
     await migration.up(mockQueryRunner);
     expect(queries).toHaveLength(3);

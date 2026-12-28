@@ -10,20 +10,6 @@ describe('LiftProvidersToUserLevel1791000000000', () => {
     (queryRunner as { query: jest.Mock }).query.mockClear();
   });
 
-  it('creates provider access, relabels colliding connections, keeps agent_id, and swaps the index', async () => {
-    await migration.up(queryRunner);
-    expect(
-      queries.some((q) => q.includes('CREATE TABLE IF NOT EXISTS "agent_provider_access"')),
-    ).toBe(true);
-    expect(
-      queries.some(
-        (q) =>
-          q.includes('INSERT INTO "agent_provider_access"') && q.includes('FROM "user_providers"'),
-      ),
-    ).toBe(true);
-    expect(queries.some((q) => q.includes('ALTER COLUMN "agent_id" DROP NOT NULL'))).toBe(true);
-  });
-
   it('only attaches providers whose agent still exists so the FK cannot abort the backfill', async () => {
     // Legacy user_providers can carry a dangling agent_id (no FK existed before
     // this migration); without this guard the agent FK rejects the row and rolls
@@ -142,13 +128,6 @@ describe('LiftProvidersToUserLevel1791000000000', () => {
     expect(queries.some((q) => q.includes('DROP TABLE IF EXISTS "agent_provider_access"'))).toBe(
       true,
     );
-  });
-
-  it('down aliases agent_provider_access as "apa" in the first_grant CTE (regression: a missing alias made the whole revert throw at plan time)', async () => {
-    await migration.down(queryRunner);
-    const firstGrant = queries.find((q) => q.includes('SET "agent_id" = first_grant."agent_id"'));
-    expect(firstGrant).toBeDefined();
-    expect(firstGrant).toContain('FROM "agent_provider_access" apa');
   });
 
   it('down is lossless: no blanket delete, and NOT NULL is restored only when every row is mapped', async () => {

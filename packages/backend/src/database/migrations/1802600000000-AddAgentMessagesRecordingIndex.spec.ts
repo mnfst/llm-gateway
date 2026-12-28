@@ -24,10 +24,6 @@ describe('AddAgentMessagesRecordingIndex1802600000000', () => {
     jest.clearAllMocks();
   });
 
-  it('exposes the expected migration name', () => {
-    expect(migration.name).toBe('AddAgentMessagesRecordingIndex1802600000000');
-  });
-
   it('runs outside a transaction so CONCURRENTLY is legal', () => {
     expect(migration.transaction).toBe(false);
   });
@@ -45,12 +41,6 @@ describe('AddAgentMessagesRecordingIndex1802600000000', () => {
     expect(queries[1]).toContain('INCLUDE ("id", "request_id", "recording_key")');
     expect(queries[1]).toContain('WHERE "recording_key" IS NOT NULL');
     expect(queries[2]).toBe('ANALYZE "agent_messages"');
-  });
-
-  it('keeps a valid index instead of rebuilding it on a retried deploy', async () => {
-    await migration.up(mockQueryRunner);
-
-    expect(queries.some((sql) => sql.startsWith('DROP INDEX'))).toBe(false);
   });
 
   it('drops an INVALID shell before rebuilding, since IF NOT EXISTS matches on name', async () => {

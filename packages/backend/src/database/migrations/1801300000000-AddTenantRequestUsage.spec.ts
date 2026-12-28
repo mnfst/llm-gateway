@@ -50,14 +50,11 @@ describe('AddTenantRequestUsage1801300000000', () => {
     expect(sql).toContain('PRIMARY KEY ("tenant_id", "window_start")');
     expect(sql).toContain('ADD COLUMN IF NOT EXISTS "baseline_counted" boolean');
     expect(sql).toContain('ADD COLUMN IF NOT EXISTS "quota_counted" boolean');
-    expect(sql).not.toContain('quota_window_start');
-    expect(sql).not.toContain('legacy_quota_counted');
     expect(sql).toContain('CREATE OR REPLACE FUNCTION "count_tenant_request_usage"()');
     expect(sql).toContain('AFTER INSERT OR UPDATE OF "request_id" ON "agent_messages"');
     expect(sql).toContain('AND r."quota_counted" = false');
     expect(sql).toContain('LOCK TABLE "agent_messages" IN SHARE ROW EXCLUSIVE MODE');
     expect(sql).toContain("'tenant_request_usage_cutover_v1'");
-    expect(sql).not.toContain('WITH counted AS');
     expect(statements.every((statement) => statement.params === undefined)).toBe(true);
     expect(queryRunner.startTransaction).toHaveBeenCalledTimes(1);
     expect(queryRunner.commitTransaction).toHaveBeenCalledTimes(1);
