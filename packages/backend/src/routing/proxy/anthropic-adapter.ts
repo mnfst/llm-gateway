@@ -1082,8 +1082,3 @@ export function createAnthropicStreamTransformer(
     return null;
   };
 }
-
-/** Stateless convenience for single-chunk tests. */
-export function transformAnthropicStreamChunk(chunk: string, model: string): string | null {
-  return createAnthropicStreamTransformer(model)(chunk);
-}

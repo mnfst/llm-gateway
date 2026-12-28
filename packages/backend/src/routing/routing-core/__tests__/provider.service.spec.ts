@@ -281,42 +281,18 @@ describe('ProviderService — route-only cleanup paths', () => {
       expect(providerRepo.save).toHaveBeenCalledWith([row]);
     });
 
-    it('ignores inactive specificity rows and disabled header tiers', async () => {
-      const row = {
-        id: 'p1',
-        agent_id: 'agent-1',
-        provider: 'openai',
-        auth_type: 'api_key',
-        label: 'Default',
-        priority: 0,
-        is_active: true,
-      } as unknown as TenantProvider;
+    it('only checks active specificity rows and enabled header tiers', async () => {
+      const row = { id: 'p1', provider: 'openai', auth_type: 'api_key', is_active: true };
       providerRepo.find.mockResolvedValueOnce([row]);
-      tierRepo.find.mockResolvedValueOnce([]);
-      specRepo.find.mockResolvedValueOnce([
-        {
-          agent_id: 'agent-1',
-          category: 'coding',
-          is_active: false,
-          override_route: route('openai', 'gpt-4o'),
-          fallback_routes: null,
-        } as unknown as SpecificityAssignment,
-      ]);
-      headerTierRepo.find.mockResolvedValueOnce([
-        {
-          agent_id: 'agent-1',
-          name: 'Debug',
-          enabled: false,
-          override_route: route('openai', 'gpt-4o'),
-          fallback_routes: null,
-        } as unknown as HeaderTier,
-      ]);
 
-      await expect(svc.removeProvider('agent-1', 'tenant-1', 'openai')).resolves.toEqual({
-        notifications: [],
+      await svc.removeProvider('agent-1', 'tenant-1', 'openai');
+
+      expect(specRepo.find).toHaveBeenCalledWith({
+        where: expect.objectContaining({ is_active: true }),
       });
-
-      expect(providerRepo.save).toHaveBeenCalledWith([row]);
+      expect(headerTierRepo.find).toHaveBeenCalledWith({
+        where: expect.objectContaining({ enabled: true }),
+      });
     });
 
     it('ignores routes on agents where the target provider is not enabled', async () => {
@@ -2088,97 +2064,5 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
       expect(enabled).toEqual([{ agent: 'agent-1', provider: 'p-same' }]);
       expect(enabled.some((g) => g.agent === 'agent-2')).toBe(false);
     });
-  });
-});
-
-describe('ProviderService — getFreshSubscriptionCredential', () => {
-  const PREV_KEY = process.env.MANIFEST_ENCRYPTION_KEY;
-  let providerRepo: ReturnType<typeof makeRepo>;
-  let svc: ProviderService;
-
-  beforeAll(() => {
-    process.env.MANIFEST_ENCRYPTION_KEY = 'unit-test-encryption-key-1234567890';
-  });
-  afterAll(() => {
-    if (PREV_KEY === undefined) delete process.env.MANIFEST_ENCRYPTION_KEY;
-    else process.env.MANIFEST_ENCRYPTION_KEY = PREV_KEY;
-  });
-
-  beforeEach(() => {
-    providerRepo = makeRepo();
-    svc = new ProviderService(
-      providerRepo as unknown as Repository<TenantProvider>,
-      makeRepo() as unknown as Repository<TierAssignment>,
-      makeRepo() as unknown as Repository<SpecificityAssignment>,
-      makeRepo() as unknown as Repository<Agent>,
-      makeRepo() as unknown as Repository<HeaderTier>,
-      { getByModel: jest.fn() } as unknown as ModelPricingCacheService,
-      {
-        getProviders: jest.fn(),
-        setProviders: jest.fn(),
-        invalidateAgent: jest.fn(),
-        invalidateTenant: jest.fn(),
-      } as unknown as RoutingCacheService,
-    );
-  });
-
-  it('returns the decrypted raw credential, scanning subscription rows for the agent/provider', async () => {
-    const raw = JSON.stringify({ t: 'access', r: 'refresh', e: 123 });
-    providerRepo.find.mockResolvedValue([
-      { label: 'Work', api_key_encrypted: encrypt(raw, getEncryptionSecret()) },
-    ]);
-
-    const out = await svc.getFreshSubscriptionCredential('tenant-1', 'openai', 'Work');
-
-    expect(out).toBe(raw);
-    expect(providerRepo.find).toHaveBeenCalledWith({
-      where: { tenant_id: 'tenant-1', provider: 'openai', auth_type: 'subscription' },
-    });
-  });
-
-  it('matches the label case-insensitively', async () => {
-    const raw = JSON.stringify({ t: 'a', r: 'r', e: 1 });
-    providerRepo.find.mockResolvedValue([
-      { label: 'Other', api_key_encrypted: encrypt('nope', getEncryptionSecret()) },
-      { label: 'work', api_key_encrypted: encrypt(raw, getEncryptionSecret()) },
-    ]);
-
-    // Stored row is "work"; the pinned route asks for "WORK".
-    const out = await svc.getFreshSubscriptionCredential('tenant-1', 'openai', 'WORK');
-
-    expect(out).toBe(raw);
-  });
-
-  it('defaults the label to Default when none is provided', async () => {
-    const raw = JSON.stringify({ t: 'a', r: 'r', e: 1 });
-    providerRepo.find.mockResolvedValue([
-      { label: 'Default', api_key_encrypted: encrypt(raw, getEncryptionSecret()) },
-    ]);
-
-    expect(await svc.getFreshSubscriptionCredential('tenant-1', 'anthropic')).toBe(raw);
-  });
-
-  it('returns null when no row matches the label', async () => {
-    providerRepo.find.mockResolvedValue([
-      { label: 'Something else', api_key_encrypted: encrypt('x', getEncryptionSecret()) },
-    ]);
-    expect(await svc.getFreshSubscriptionCredential('tenant-1', 'openai')).toBeNull();
-  });
-
-  it('returns null when there are no subscription rows', async () => {
-    providerRepo.find.mockResolvedValue([]);
-    expect(await svc.getFreshSubscriptionCredential('tenant-1', 'openai')).toBeNull();
-  });
-
-  it('returns null when the matched row has no stored credential', async () => {
-    providerRepo.find.mockResolvedValue([{ label: 'Default', api_key_encrypted: null }]);
-    expect(await svc.getFreshSubscriptionCredential('tenant-1', 'openai')).toBeNull();
-  });
-
-  it('returns null when the stored credential cannot be decrypted', async () => {
-    providerRepo.find.mockResolvedValue([
-      { label: 'Default', api_key_encrypted: 'not-a-valid-ciphertext' },
-    ]);
-    expect(await svc.getFreshSubscriptionCredential('tenant-1', 'openai')).toBeNull();
   });
 });

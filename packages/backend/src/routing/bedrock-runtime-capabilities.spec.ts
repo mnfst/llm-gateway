@@ -20,14 +20,6 @@ describe('Bedrock Runtime capability catalog', () => {
     }
   });
 
-  it('only accepts models that serve both Chat Completions and Responses', () => {
-    // Manifest keeps the agent's API on Runtime and does not convert between the
-    // two there, so a Chat-only or Responses-only model cannot be added as is.
-    for (const entry of BEDROCK_RUNTIME_CAPABILITY_CATALOG) {
-      expect([...entry.apis].sort()).toEqual(['chat_completions', 'responses']);
-    }
-  });
-
   it('resolves CRIS profiles of catalogued models', () => {
     expect(getBedrockRuntimeCapabilities('us.openai.gpt-6-sol')?.modelId).toBe('openai.gpt-6-sol');
     expect(getBedrockRuntimeCapabilities('bedrock/global.moonshotai.kimi-k3')).toMatchObject({

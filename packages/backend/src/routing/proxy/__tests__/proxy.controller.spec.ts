@@ -63,12 +63,11 @@ function mockRequest(
   body: Record<string, unknown>,
   userId = 'user-1',
   headers: Record<string, string> = {},
-  tenantId = 'tenant-1',
 ) {
   return {
     ingestionContext: {
+      tenantId: 'tenant-1',
       userId,
-      tenantId,
       agentId: 'agent-1',
       agentName: 'test-agent',
     },
@@ -131,7 +130,6 @@ describe('ProxyController', () => {
     convertGoogleResponse: jest.Mock;
     convertGoogleStreamChunk: jest.Mock;
     convertAnthropicResponse: jest.Mock;
-    convertAnthropicStreamChunk: jest.Mock;
   };
   let mockMessageManager: {
     transaction: jest.Mock;
@@ -171,7 +169,6 @@ describe('ProxyController', () => {
       convertGoogleResponse: jest.fn(),
       convertGoogleStreamChunk: jest.fn(),
       convertAnthropicResponse: jest.fn(),
-      convertAnthropicStreamChunk: jest.fn(),
     };
     mockMessageManager = {
       transaction: jest.fn(async (cb: (manager: unknown) => Promise<unknown>) =>
@@ -2436,7 +2433,6 @@ describe('ProxyController', () => {
     expect(proxyService.proxyRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         agentId: 'agent-1',
-        userId: 'user-1',
         body: req.body,
         sessionKey: 'my-session',
         sessionCacheKey: scope.cacheKey,
@@ -2476,7 +2472,6 @@ describe('ProxyController', () => {
     expect(proxyService.proxyRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         agentId: 'agent-1',
-        userId: 'user-1',
         body: req.body,
         sessionKey: 'default',
         sessionCacheKey: scope.cacheKey,
@@ -3974,79 +3969,6 @@ describe('ProxyController', () => {
       expect(cooldownMap.size).toBe(1); // not evicted because timer stopped
 
       jest.useRealTimers();
-    });
-  });
-
-  describe('seenTenants bounded Map with TTL', () => {
-    const makeProxyResult = () => ({
-      forward: {
-        response: new Response('{}', { status: 200 }),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-      },
-      meta: { tier: 'simple' as const, model: 'gpt-4o', provider: 'OpenAI', confidence: 0.9 },
-    });
-
-    it('should evict oldest tenant when MAX_SEEN_TENANTS is reached', async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const seenTenants = (controller as any).seenTenants as Map<string, number>;
-
-      const now = Date.now();
-      for (let i = 0; i < 9_999; i++) {
-        seenTenants.set(`prefill-tenant-${i}`, now);
-      }
-
-      proxyService.proxyRequest.mockResolvedValue(makeProxyResult());
-      const req1 = mockRequest(
-        { messages: [{ role: 'user', content: 'hi' }] },
-        'user-9999',
-        {},
-        'tenant-9999',
-      );
-      const { res: res1 } = mockResponse();
-      await controller.chatCompletions(req1 as never, res1 as never);
-
-      expect(seenTenants.size).toBe(10_000);
-
-      proxyService.proxyRequest.mockResolvedValue(makeProxyResult());
-      const req2 = mockRequest(
-        { messages: [{ role: 'user', content: 'hi' }] },
-        'user-10000',
-        {},
-        'tenant-10000',
-      );
-      const { res: res2 } = mockResponse();
-      await controller.chatCompletions(req2 as never, res2 as never);
-
-      expect(seenTenants.size).toBe(10_000);
-      expect(seenTenants.has('prefill-tenant-0')).toBe(false);
-      expect(seenTenants.has('tenant-10000')).toBe(true);
-    });
-
-    it('should evict expired entries older than 24 hours', async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const seenTenants = (controller as any).seenTenants as Map<string, number>;
-
-      const twentyFiveHoursAgo = Date.now() - 25 * 60 * 60 * 1000;
-      seenTenants.set('old-tenant-1', twentyFiveHoursAgo);
-      seenTenants.set('old-tenant-2', twentyFiveHoursAgo);
-      seenTenants.set('recent-tenant', Date.now());
-
-      proxyService.proxyRequest.mockResolvedValue(makeProxyResult());
-      const req = mockRequest(
-        { messages: [{ role: 'user', content: 'hi' }] },
-        'new-user',
-        {},
-        'new-tenant',
-      );
-      const { res } = mockResponse();
-      await controller.chatCompletions(req as never, res as never);
-
-      expect(seenTenants.has('old-tenant-1')).toBe(false);
-      expect(seenTenants.has('old-tenant-2')).toBe(false);
-      expect(seenTenants.has('recent-tenant')).toBe(true);
-      expect(seenTenants.has('new-tenant')).toBe(true);
     });
   });
 

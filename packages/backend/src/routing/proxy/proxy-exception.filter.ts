@@ -153,9 +153,7 @@ export class ProxyExceptionFilter implements ExceptionFilter {
       if (isChatClient) {
         sendFriendlyResponse(res, content, isStream, apiMode);
       } else {
-        // Real status — auth errors get 401, validation errors keep their status.
-        const realStatus = status === 400 ? 400 : 401;
-        res.status(realStatus).json({
+        res.status(401).json({
           error: { message: content, type: 'auth_error', code: 'manifest_auth' },
         });
       }

@@ -31,13 +31,11 @@ export class SessionMomentumService implements OnModuleDestroy {
   }
 
   getRecentTiers(sessionKey: string): Tier[] | undefined {
-    if (!this.isCacheableKey(sessionKey)) return undefined;
     const entry = this.readFresh(sessionKey);
     return entry?.tiers;
   }
 
   getRecentCategories(sessionKey: string): SpecificityCategory[] | undefined {
-    if (!this.isCacheableKey(sessionKey)) return undefined;
     const entry = this.readFresh(sessionKey);
     if (!entry || entry.categories.length === 0) return undefined;
     return entry.categories;

@@ -996,7 +996,6 @@ export class ProxyMessageRecorder implements OnModuleDestroy {
       requestId?: string;
       firstAttemptNumber?: number;
       baseTimeMs?: number;
-      markHandled?: boolean;
       lastAsError?: boolean;
       authType?: string;
       /** Primary connection label, used only for failures with no label of their own. */
@@ -1015,7 +1014,6 @@ export class ProxyMessageRecorder implements OnModuleDestroy {
       requestId = uuid(),
       firstAttemptNumber,
       baseTimeMs,
-      markHandled = false,
       lastAsError = false,
       authType,
       providerKeyLabel,
@@ -1046,7 +1044,7 @@ export class ProxyMessageRecorder implements OnModuleDestroy {
         ? new Date(baseTimeMs + (failures.length - i) * 100).toISOString()
         : new Date().toISOString();
       const isLast = i === failures.length - 1;
-      const useHandledStatus = markHandled && !(lastAsError && isLast);
+      const useHandledStatus = !(lastAsError && isLast);
       const status = useHandledStatus
         ? 'fallback_error'
         : f.status === 429

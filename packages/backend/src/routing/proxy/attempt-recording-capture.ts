@@ -6,7 +6,6 @@ export interface AttemptRecordingCapture {
   appendRaw(text: string): void;
   setJson(body: unknown): void;
   setRaw(text: string): void;
-  buildResponseBody(): RecordingResponseBody | null;
   buildRecording(): StoredAttemptRecording;
 }
 
@@ -52,7 +51,6 @@ export function createAttemptRecordingCapture(
       jsonBody = undefined;
       rawSse = text;
     },
-    buildResponseBody,
     buildRecording(): StoredAttemptRecording {
       return {
         version: 1,

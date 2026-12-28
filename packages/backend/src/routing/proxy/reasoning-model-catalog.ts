@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { ModelsDevSyncService } from '../../database/models-dev-sync.service';
 import type { ReasoningModelCatalog } from './reasoning-format';
 
@@ -15,14 +15,9 @@ import type { ReasoningModelCatalog } from './reasoning-format';
  */
 @Injectable()
 export class ModelsDevReasoningCatalog implements ReasoningModelCatalog {
-  constructor(
-    @Optional()
-    private readonly modelsDev?: ModelsDevSyncService,
-  ) {}
+  constructor(private readonly modelsDev: ModelsDevSyncService) {}
 
   isReasoningModel(endpointKey: string, model: string): boolean | undefined {
-    if (!this.modelsDev) return undefined;
-
     const normalizedEndpoint = endpointKey.toLowerCase();
     const bare = model.toLowerCase().split('/').pop() ?? '';
 

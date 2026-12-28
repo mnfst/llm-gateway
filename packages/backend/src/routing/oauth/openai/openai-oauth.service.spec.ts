@@ -397,16 +397,10 @@ describe('OpenaiOauthService', () => {
     });
 
     it('shuts down callback server after last exchange completes', async () => {
-      const firstUrl = await service.generateAuthorizationUrl('agent-1', 'user-1');
-      const firstState = new URL(firstUrl).searchParams.get('state')!;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const server = (service as any).callbackServer;
-
       const url = await service.generateAuthorizationUrl('agent-1', 'user-1');
       const state = new URL(url).searchParams.get('state')!;
-
-      // Remove the unrelated pending entry so only one remains.
-      service.clearPendingState(firstState);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const server = (service as any).callbackServer;
 
       fetchMock.mockResolvedValueOnce({
         ok: true,

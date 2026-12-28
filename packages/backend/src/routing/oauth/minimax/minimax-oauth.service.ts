@@ -35,8 +35,6 @@ function parseMinimaxBlob(raw: string): OAuthTokenBlob | null {
   }
 }
 
-export type { MinimaxRegion };
-
 const DEFAULT_CLIENT_ID = '78257093-7e40-4613-99e0-527b14b39113';
 const SCOPE = 'group_id profile model.completion';
 const USER_CODE_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:user_code';
@@ -343,5 +341,4 @@ export class MinimaxOauthService {
   }
 }
 
-export { DEFAULT_RESOURCE_URL as MINIMAX_DEFAULT_RESOURCE_URL } from './minimax-oauth-helpers';
 export { isMinimaxRegion } from './minimax-oauth-helpers';

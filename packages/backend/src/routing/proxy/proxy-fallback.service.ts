@@ -681,9 +681,6 @@ export class ProxyFallbackService {
     } catch (error) {
       if (attempt) attempt.completedAtMs = Date.now();
       if (opts.signal?.aborted || !isTransportError(error)) {
-        if (attempt && error instanceof Error) {
-          (error as AttemptTaggedError)[PROVIDER_ATTEMPT_REF] = attempt;
-        }
         throw error;
       }
       const failureResponse = buildTransportErrorResponse(error);
@@ -698,7 +695,7 @@ export class ProxyFallbackService {
   async retryWireBody(
     forward: ForwardResult,
     healedBody: Record<string, unknown>,
-    opts?: Pick<
+    opts: Pick<
       ForwardProviderOptions,
       | 'provider'
       | 'model'
@@ -713,7 +710,6 @@ export class ProxyFallbackService {
     if (!forward.retryWireBody) {
       throw new Error('Provider forward does not support wire-body retry');
     }
-    if (!opts) return forward.retryWireBody(healedBody);
     opts.signal?.throwIfAborted();
     const attempt = opts.startProviderAttempt?.({
       provider: opts.provider,
@@ -745,9 +741,6 @@ export class ProxyFallbackService {
       );
     } catch (error) {
       if (attempt) attempt.completedAtMs = Date.now();
-      if (attempt && error instanceof Error) {
-        (error as AttemptTaggedError)[PROVIDER_ATTEMPT_REF] = attempt;
-      }
       if (opts.signal?.aborted || !isTransportError(error)) throw error;
 
       const failureResponse = buildTransportErrorResponse(error);
@@ -969,22 +962,7 @@ export class ProxyFallbackService {
       apiKey: refreshed.apiKey,
       resourceUrl: refreshed.resourceUrl ?? opts.resourceUrl,
     };
-    try {
-      return { forward: await this.forwardToProvider(retryOpts), apiKey: refreshed.apiKey };
-    } catch (error) {
-      if (opts.signal?.aborted || !isTransportError(error)) throw error;
-      return {
-        forward: {
-          response: buildTransportErrorResponse(error),
-          attempt: attemptFromError(error),
-          providerCallStarted: true,
-          isGoogle: false,
-          isAnthropic: false,
-          isChatGpt: false,
-        },
-        apiKey: refreshed.apiKey,
-      };
-    }
+    return { forward: await this.forwardToProvider(retryOpts), apiKey: refreshed.apiKey };
   }
 
   private async forwardToProvider(opts: ForwardProviderOptions): Promise<ForwardResult> {
@@ -1114,7 +1092,6 @@ export class ProxyFallbackService {
         customEndpoint,
         authType,
         apiMode: opts.apiMode,
-        sessionKey: opts.sessionKey,
         sessionCacheKey: opts.reasoningCacheKey,
         providerCacheKey: opts.providerCacheKey,
         signatureLookup,

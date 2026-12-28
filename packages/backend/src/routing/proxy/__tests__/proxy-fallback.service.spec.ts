@@ -873,7 +873,7 @@ describe('ProxyFallbackService', () => {
         ).toBeGreaterThanOrEqual(25);
       });
 
-      it('rethrows a non-transport body failure with the attempt still attached', async () => {
+      it('rethrows a non-transport body failure', async () => {
         const started = attempt();
         const retryWireBody = jest.fn().mockResolvedValue({
           response: new Response(failingBody(new Error('boom')), { status: 200 }),
@@ -905,10 +905,6 @@ describe('ProxyFallbackService', () => {
 
         expect(error).toBeInstanceOf(Error);
         expect((started as { completedAtMs?: number }).completedAtMs).toEqual(expect.any(Number));
-        const tagged = Object.getOwnPropertySymbols(error as object).map(
-          (sym) => (error as Record<symbol, unknown>)[sym],
-        );
-        expect(tagged).toContain(started);
       });
 
       it('rethrows a body-read failure that is not a transport error', async () => {
@@ -1318,7 +1314,6 @@ describe('ProxyFallbackService', () => {
           extraHeaders: {
             'x-grok-conv-id': expect.stringMatching(/^manifest-[a-f0-9]{32}$/),
           },
-          sessionKey: 'my-session',
           providerCacheKey: 'v1:scoped-session',
         }),
       );
@@ -1452,7 +1447,6 @@ describe('ProxyFallbackService', () => {
           model: 'claude-sonnet-4.6',
           body,
           stream: false,
-          sessionKey: 'sess-1',
         }),
       );
     });
@@ -1493,7 +1487,6 @@ describe('ProxyFallbackService', () => {
           body,
           stream: false,
           customEndpoint: expect.objectContaining({ baseUrl: 'https://api.groq.com/openai' }),
-          sessionKey: 'sess-1',
         }),
       );
     });
@@ -1583,7 +1576,6 @@ describe('ProxyFallbackService', () => {
             format: 'anthropic',
           }),
           authType: 'subscription',
-          sessionKey: 'sess-1',
         }),
       );
     });
@@ -1616,7 +1608,6 @@ describe('ProxyFallbackService', () => {
           body,
           stream: false,
           authType: 'subscription',
-          sessionKey: 'sess-1',
         }),
       );
     });
@@ -1865,28 +1856,6 @@ describe('ProxyFallbackService', () => {
   });
 
   describe('retryWireBody', () => {
-    it('delegates the healed body to the captured provider transport', async () => {
-      const healedBody = { model: 'gpt-4o', max_tokens: 128 };
-      const retried = {
-        response: new Response('{}', { status: 200 }),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-      };
-      const retryWireBody = jest.fn().mockResolvedValue(retried);
-      const original = {
-        response: new Response('{}', { status: 400 }),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-        retryWireBody,
-      };
-
-      await expect(service.retryWireBody(original, healedBody)).resolves.toBe(retried);
-      expect(retryWireBody).toHaveBeenCalledWith(healedBody);
-      expect(providerClient.forward).not.toHaveBeenCalled();
-    });
-
     it('tracks the provider attempt for an exact wire-body retry', async () => {
       const healedBody = { model: 'gpt-4o', max_tokens: 128 };
       const attempt = {
@@ -1929,6 +1898,7 @@ describe('ProxyFallbackService', () => {
         tenantProviderId: 'connection-1',
         keyLabel: 'Work',
       });
+      expect(retryWireBody).toHaveBeenCalledWith(healedBody, attempt);
       expect(result.attempt).toBe(attempt);
       expect(result.providerCallStarted).toBe(true);
       expect(attempt).toEqual(expect.objectContaining({ completedAtMs: expect.any(Number) }));

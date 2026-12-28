@@ -1421,7 +1421,7 @@ describe('ProxyMessageRecorder', () => {
       expect(rows[0].provider).toBeNull();
     });
 
-    it('marks rate_limited status when the failure status is 429 (line 150 branch)', async () => {
+    it('marks fallback_error status when lastAsError=false', async () => {
       const failures = [
         {
           model: 'gpt-4o',
@@ -1431,33 +1431,13 @@ describe('ProxyMessageRecorder', () => {
           fallbackIndex: 0,
         },
       ];
-      // markHandled=false is the default → the !useHandledStatus branch runs,
-      // so `f.status === 429 ? 'rate_limited' : 'error'` is exercised.
       await recorder.recordFailedFallbacks(ctx, 'standard', 'primary-model', failures);
-      const rows = insertMock.mock.calls[0][0] as Array<{ status: string; error_class: string }>;
-      expect(rows[0].status).toBe('failed');
-      expect(rows[0].error_class).toBe('rate_limit');
-    });
-
-    it('marks fallback_error status when markHandled=true and lastAsError=false', async () => {
-      const failures = [
-        {
-          model: 'gpt-4o',
-          provider: 'openai',
-          status: 429,
-          errorBody: 'rate limited',
-          fallbackIndex: 0,
-        },
-      ];
-      await recorder.recordFailedFallbacks(ctx, 'standard', 'primary-model', failures, {
-        markHandled: true,
-      });
       const rows = insertMock.mock.calls[0][0] as Array<{ status: string; superseded: boolean }>;
       expect(rows[0].status).toBe('failed');
       expect(rows[0].superseded).toBe(true);
     });
 
-    it('marks the LAST failure as error when lastAsError=true and markHandled=true', async () => {
+    it('marks the LAST failure as error when lastAsError=true', async () => {
       const failures = [
         {
           model: 'gpt-4o',
@@ -1475,7 +1455,6 @@ describe('ProxyMessageRecorder', () => {
         },
       ];
       await recorder.recordFailedFallbacks(ctx, 'standard', 'primary-model', failures, {
-        markHandled: true,
         lastAsError: true,
       });
       const rows = insertMock.mock.calls[0][0] as Array<{

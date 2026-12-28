@@ -7,7 +7,6 @@ import {
   extractThinkingBlocksFromMessagesResponse,
   toAnthropicRequest,
   fromAnthropicResponse,
-  transformAnthropicStreamChunk,
   createAnthropicStreamTransformer,
 } from '../anthropic-adapter';
 import { injectOpenRouterCacheControl } from '../cache-injection';
@@ -1407,7 +1406,10 @@ describe('Anthropic Adapter', () => {
     });
   });
 
-  describe('transformAnthropicStreamChunk', () => {
+  describe('createAnthropicStreamTransformer on a single chunk', () => {
+    const transformAnthropicStreamChunk = (chunk: string, model: string) =>
+      createAnthropicStreamTransformer(model)(chunk);
+
     it('converts text_delta to OpenAI chunk', () => {
       const chunk =
         'event: content_block_delta\n{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hello"}}';

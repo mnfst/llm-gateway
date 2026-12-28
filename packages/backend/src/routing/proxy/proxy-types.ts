@@ -4,7 +4,6 @@ import type { RecordingResponseBody } from './attempt-recording.types';
 import { ProviderEndpoint } from './provider-endpoints';
 import type { AttemptRecordingCapture } from './attempt-recording-capture';
 import type { ThinkingBlock, ThinkingBlockRouteContext } from './thinking-block-cache';
-import { CallerAttribution } from './caller-classifier';
 
 /**
  * Optional lookup to re-inject cached thought_signature values that were
@@ -108,8 +107,6 @@ export interface ForwardOptions {
   savedRequestParams?: RequestParamDefaults;
   resolveChatBody?: ResolveChatBody;
   apiMode?: ProxyApiMode;
-  /** Legacy caller session identifier. Provider cache affinity must use providerCacheKey. */
-  sessionKey?: string;
   /** Fixed-length tenant/agent/session key for internal per-conversation state. */
   sessionCacheKey?: string;
   /** Opaque, tenant/agent/session-scoped provider prompt-cache affinity key. */
@@ -149,12 +146,6 @@ export interface ProxyRequestOptions {
   agentId: string;
   /** Tenant that owns the agent — the scoping key for every provider/key/limit lookup. */
   tenantId: string;
-  /**
-   * Owning user, when one exists. Informational attribution for the message
-   * recorder (`agent_messages.user_id`) only — never used for scoping,
-   * keying, or rate limiting.
-   */
-  userId: string | null;
   body: Record<string, unknown>;
   /** Body used for Manifest-owned routing/scoring/recording; large inline media may be redacted. */
   routingBody?: Record<string, unknown>;
@@ -171,7 +162,6 @@ export interface ProxyRequestOptions {
   tags?: Tags;
   signal?: AbortSignal;
   specificityOverride?: string;
-  callerAttribution?: CallerAttribution | null;
   headers?: IncomingHttpHeaders;
   /** Allocates the next Attempt; local route failures set providerCallStarted=false. */
   startProviderAttempt?: StartProviderAttempt;

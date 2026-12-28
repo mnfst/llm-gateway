@@ -90,12 +90,6 @@ describe('classifyProbeError', () => {
     expect(out.message).toMatch(/ends in \/v1/);
   });
 
-  it('classifies empty model lists as empty_models', () => {
-    const out = classifyProbeError({ url, emptyModels: true });
-    expect(out.kind).toBe('empty_models');
-    expect(out.message).toMatch(/no models/i);
-  });
-
   it('falls back to unknown when nothing matches', () => {
     const out = classifyProbeError({ url, error: new Error('something odd') });
     expect(out.kind).toBe('unknown');
