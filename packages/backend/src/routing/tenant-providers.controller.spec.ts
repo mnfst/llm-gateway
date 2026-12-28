@@ -1,4 +1,4 @@
-import { IsNull } from 'typeorm';
+import { IsNull, Not } from 'typeorm';
 import { TenantProvidersController } from './tenant-providers.controller';
 import type { TenantContext } from '../common/decorators/tenant-context.decorator';
 import type { TenantProvider } from '../entities/tenant-provider.entity';
@@ -241,6 +241,63 @@ describe('TenantProvidersController', () => {
     const result = await controller.listProviders(ctx);
 
     expect(result.providers.map((provider) => provider.provider)).toEqual(['custom:runtime-id']);
+  });
+
+  it('lists the removed connections that served requests when asked for history', async () => {
+    const live = makeProvider('live-row', 'Default');
+    const gone = {
+      ...makeProvider('gone-row', 'Old'),
+      is_active: false,
+      removed_at: '2026-12-20 10:00:00',
+    };
+    const unused = { ...makeProvider('unused-row', 'Spare'), removed_at: '2026-12-21 10:00:00' };
+    const lab = {
+      ...makeProvider('lab-row', 'Default'),
+      provider: 'custom:lab-id',
+      removed_at: '2026-12-22 10:00:00',
+    };
+    const providerRepo = {
+      find: jest
+        .fn()
+        .mockResolvedValueOnce([live])
+        .mockResolvedValueOnce([gone, unused, lab])
+        .mockResolvedValueOnce([live])
+        .mockResolvedValueOnce([]),
+      query: jest
+        .fn()
+        .mockResolvedValueOnce([{ id: 'gone-row' }, { id: 'lab-row' }])
+        .mockResolvedValueOnce([{ id: 'lab-id', name: 'Lab' }])
+        .mockResolvedValueOnce([]),
+    };
+    const controller = new TenantProvidersController(
+      providerRepo as never,
+      { getAll: jest.fn().mockReturnValue([]) } as never,
+      { list: jest.fn().mockResolvedValue([]) } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    const result = await controller.listProviders(ctx, 'true');
+
+    const connections = result.providers.flatMap((group) =>
+      group.connections.map((c) => [c.id, c.removed_at ?? null]),
+    );
+    expect(connections).toEqual([
+      ['live-row', null],
+      ['gone-row', new Date('2026-12-20 10:00:00').toISOString()],
+      ['lab-row', new Date('2026-12-22 10:00:00').toISOString()],
+    ]);
+    expect(result.providers.find((g) => g.provider === 'custom:lab-id')!.display_name).toBe('Lab');
+    expect(providerRepo.find).toHaveBeenNthCalledWith(2, {
+      where: { tenant_id: 'tenant-1', removed_at: Not(IsNull()) },
+    });
+
+    // A tenant with no removed connection runs no history query.
+    const plain = await controller.listProviders(ctx, 'true');
+    expect(plain.providers.flatMap((g) => g.connections.map((c) => c.id))).toEqual(['live-row']);
+    expect(providerRepo.query).toHaveBeenCalledTimes(3);
   });
 
   it('returns empty providers when ctx has no tenant (fresh account)', async () => {

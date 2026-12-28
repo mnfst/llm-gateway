@@ -14,7 +14,7 @@ import {
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
 import { isModelSelected, isNewModel } from 'manifest-shared';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
 import { TenantProvider } from '../entities/tenant-provider.entity';
@@ -180,11 +180,20 @@ export class TenantProvidersController {
    * display names. No usage aggregation — see ProviderUsageController.
    */
   @Get()
-  async listProviders(@TenantCtx() ctx: TenantContext) {
+  async listProviders(
+    @TenantCtx() ctx: TenantContext,
+    @Query('include_removed') includeRemoved?: string,
+  ) {
     const tenantId = ctx.tenantId;
+    const withRemoved = includeRemoved === 'true';
     const providers = filterProvidersForDeployment(
       tenantId
-        ? await this.providerRepo.find({ where: { tenant_id: tenantId, removed_at: IsNull() } })
+        ? [
+            ...(await this.providerRepo.find({
+              where: { tenant_id: tenantId, removed_at: IsNull() },
+            })),
+            ...(withRemoved ? await this.removedWithHistory(tenantId) : []),
+          ]
         : [],
     );
     // A custom provider (`custom:<uuid>`) keeps its name and models on its own
@@ -193,6 +202,17 @@ export class TenantProvidersController {
     const customByKey = new Map(
       customProviders.map((cp) => [CustomProviderService.providerKey(cp.id), cp]),
     );
+    // A removed custom provider is no longer listed, but its requests still name it.
+    const customNames = new Map(
+      customProviders.map((cp) => [CustomProviderService.providerKey(cp.id), cp.name]),
+    );
+    if (tenantId && withRemoved) {
+      const removed: Array<{ id: string; name: string }> = await this.providerRepo.query(
+        `SELECT id, name FROM custom_providers WHERE tenant_id = $1 AND removed_at IS NOT NULL`,
+        [tenantId],
+      );
+      for (const cp of removed) customNames.set(CustomProviderService.providerKey(cp.id), cp.name);
+    }
 
     // Group providers and build response
     const grouped = new Map<
@@ -214,6 +234,8 @@ export class TenantProvidersController {
           /** How many the provider added since the account chose. */
           new_model_count: number;
           is_active: boolean;
+          /** Set only on a removed connection, listed when asked for its history. */
+          removed_at?: string;
         }>;
         total_models: number;
       }
@@ -248,6 +270,7 @@ export class TenantProvidersController {
         active_model_count: ids.filter((id) => isModelSelected(selection, id)).length,
         new_model_count: ids.filter((id) => isNewModel(selection, id)).length,
         is_active: p.is_active,
+        ...(p.removed_at ? { removed_at: new Date(p.removed_at).toISOString() } : {}),
       });
       group.total_models = Math.max(group.total_models, modelCount);
     }
@@ -255,7 +278,7 @@ export class TenantProvidersController {
     const result = Array.from(grouped.values()).map((g) => ({
       provider: g.provider,
       auth_type: g.auth_type,
-      display_name: customByKey.get(g.provider)?.name ?? null,
+      display_name: customNames.get(g.provider) ?? null,
       connection_count: g.connections.length,
       connections: g.connections,
       total_models: g.total_models,
@@ -275,5 +298,20 @@ export class TenantProvidersController {
       providers: result,
       model_counts: Object.fromEntries(modelCountByProvider),
     };
+  }
+
+  /** Removed connections that still name requests, for the filters of the history. */
+  private async removedWithHistory(tenantId: string): Promise<TenantProvider[]> {
+    const removed = await this.providerRepo.find({
+      where: { tenant_id: tenantId, removed_at: Not(IsNull()) },
+    });
+    if (removed.length === 0) return [];
+    const used: Array<{ id: string }> = await this.providerRepo.query(
+      `SELECT DISTINCT tenant_provider_id AS id FROM agent_messages
+        WHERE tenant_id = $1 AND tenant_provider_id = ANY($2)`,
+      [tenantId, removed.map((row) => row.id)],
+    );
+    const ids = new Set(used.map((row) => row.id));
+    return removed.filter((row) => ids.has(row.id));
   }
 }

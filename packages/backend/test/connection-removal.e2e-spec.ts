@@ -88,9 +88,9 @@ beforeAll(async () => {
       [TEST_AGENT_ID, id],
     );
     await ds.query(
-      `INSERT INTO agent_messages (id, tenant_id, agent_id, timestamp, status, model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, agent_name, user_id, cost_usd, tenant_provider_id)
-       VALUES ($1, $2, $3, NOW(), 'ok', 'm', 1, 1, 0, 0, 'test-agent', 'test-user-001', 0.001, $4)`,
-      [uuid(), TEST_TENANT_ID, TEST_AGENT_ID, id],
+      `INSERT INTO agent_messages (id, tenant_id, agent_id, timestamp, status, model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, agent_name, user_id, cost_usd, tenant_provider_id, provider, auth_type, provider_key_label)
+       VALUES ($1, $2, $3, NOW(), 'ok', 'm', 1, 1, 0, 0, 'test-agent', 'test-user-001', 0.001, $4, $5, $6, $7)`,
+      [uuid(), TEST_TENANT_ID, TEST_AGENT_ID, id, provider, authType, label],
     );
   }
 });
@@ -237,6 +237,54 @@ describe('DELETE /api/v1/providers/connections/:id', () => {
     );
     expect((await row('cr-sub')).api_key_encrypted).toBeNull();
     expect((await row('cr-sub-again')).api_key_encrypted).not.toBeNull();
+  });
+});
+
+describe('A removed connection in the history', () => {
+  it('stays in the filters of the Requests log while its requests do', async () => {
+    const plain = await api().get('/api/v1/providers').set('x-api-key', TEST_API_KEY).expect(200);
+    const ids = (body: { providers: { connections: { id: string }[] }[] }) =>
+      body.providers.flatMap((group) => group.connections.map((c) => c.id));
+    expect(ids(plain.body)).not.toContain('cr-last');
+
+    const withHistory = await api()
+      .get('/api/v1/providers?include_removed=true')
+      .set('x-api-key', TEST_API_KEY)
+      .expect(200);
+    const removed = withHistory.body.providers
+      .flatMap((group: { connections: { id: string; removed_at?: string }[] }) => group.connections)
+      .find((c: { id: string }) => c.id === 'cr-last');
+    expect(removed.removed_at).toEqual(expect.any(String));
+    const custom = withHistory.body.providers.find(
+      (group: { provider: string }) =>
+        group.provider === 'custom:c0ffee00-0000-4000-8000-00000000c0de',
+    );
+    expect(custom.display_name).toBe('Lab');
+  });
+
+  it('counts by connection, so one made again under its name starts with no history', async () => {
+    await ds.query(
+      `INSERT INTO tenant_providers (id, tenant_id, provider, auth_type, label, is_active) VALUES ('cr-last-again', $1, 'mistral', 'api_key', 'Default', true)`,
+      [TEST_TENANT_ID],
+    );
+    const res = await api()
+      .get('/api/v1/overview/autofix-per-provider?range=7d')
+      .set('x-api-key', TEST_API_KEY)
+      .expect(200);
+    const mistral = res.body.filter((row: { provider: string }) => row.provider === 'mistral');
+    expect(mistral).toEqual([
+      expect.objectContaining({
+        connection_id: 'cr-last',
+        removed_at: expect.any(String),
+        attempts: 1,
+        cost_usd: 0.001,
+      }),
+    ]);
+    const lab = res.body.find(
+      (row: { provider: string }) => row.provider === 'custom:c0ffee00-0000-4000-8000-00000000c0de',
+    );
+    expect(lab.provider_name).toBe('Lab');
+    await ds.query(`DELETE FROM tenant_providers WHERE id = 'cr-last-again'`);
   });
 });
 

@@ -164,6 +164,53 @@ h6 {
   outline-offset: 2px;
 }
 
+/* Removed connections in the Provider connections table: hidden behind one
+   line that counts them, greyed when shown. */
+.data-table__row--removed td {
+  color: hsl(var(--muted-foreground));
+}
+
+.data-table__row--removed td > * {
+  opacity: 0.7;
+}
+
+.removed-connections__badge {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed hsl(var(--border));
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.removed-connections td {
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+}
+
+.removed-connections td > span {
+  margin-right: var(--gap-sm);
+}
+
+.removed-connections__toggle {
+  border: none;
+  background: none;
+  padding: 0;
+  color: hsl(var(--foreground));
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.removed-connections__toggle:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
 .header-controls {
   display: flex;
   gap: var(--gap-sm);

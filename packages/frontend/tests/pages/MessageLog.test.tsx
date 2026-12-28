@@ -182,7 +182,9 @@ vi.mock('../../src/components/MultiSelect.jsx', () => ({
     >
       <option value="">{props.placeholder}</option>
       {props.options?.map((o: any) => (
-        <option value={o.value}>{o.label}</option>
+        <option value={o.value} data-description={o.description}>
+          {o.label}
+        </option>
       ))}
     </select>
   ),
@@ -430,6 +432,36 @@ describe('MessageLog', () => {
       expect(ms.textContent).toContain('Anthropic · Team');
       expect(ms.textContent).toContain('All connections');
     });
+  });
+
+  it('keeps a removed connection that served requests in the filter', async () => {
+    mockGetMessages.mockResolvedValue(messagesData);
+    const base = await mockGetProviderConnections();
+    mockGetProviderConnections.mockResolvedValueOnce({
+      ...base,
+      providers: [
+        {
+          ...base.providers[0],
+          connections: [
+            ...base.providers[0].connections,
+            {
+              ...base.providers[0].connections[0],
+              id: 'conn-gone',
+              label: 'Old',
+              is_active: false,
+              removed_at: '2026-12-20T10:00:00.000Z',
+            },
+          ],
+        },
+        ...base.providers.slice(1),
+      ],
+    });
+    const { container } = render(() => <MessageLog />);
+    await vi.waitFor(() => {
+      const option = connectionMultiselect(container)?.querySelector('option[value="conn-gone"]');
+      expect(option?.getAttribute('data-description')).toBe('Pay per use · removed');
+    });
+    expect(mockGetProviderConnections).toHaveBeenLastCalledWith({ includeRemoved: true });
   });
 
   it('sends the selected connection ids to the API', async () => {

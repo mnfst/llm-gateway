@@ -333,9 +333,17 @@ export interface ProviderReliabilityRow {
   auth_type: string;
   /** Folded key label (NULL reads Default): the other half. */
   key_label: string;
+  /** The connection that served them; null for attempts recorded before it was stored. */
+  connection_id?: string | null;
+  /** When the user removed that connection, or null while it is live. */
+  removed_at?: string | null;
+  /** A custom provider's name, which a removed one no longer lists elsewhere. */
+  provider_name?: string | null;
   attempts: number;
   failed: number;
   succeeded: number;
+  /** Dollars spent, null when no amount is known. */
+  cost_usd?: number | null;
 }
 
 /** One-line definition surfaced by the ⓘ tooltips next to "Recovered requests". */

@@ -47,6 +47,11 @@ import Sparkline from '../components/Sparkline.jsx';
 import FilterSelect from '../components/FilterSelect.jsx';
 import Select from '../components/Select.jsx';
 import { authLabel, authBadgeFor } from '../components/AuthBadge.jsx';
+import {
+  RemovedConnectionRow,
+  RemovedConnectionsToggle,
+} from '../components/RemovedConnections.jsx';
+import { connectionReliability, removedConnections } from '../services/connection-reliability.js';
 import { PLATFORM_GROUP_BY, type TagFilters, type Tags } from 'manifest-shared';
 import { keyIcon } from '../services/key-icon.js';
 import TagFilter, { tagFilterOptionsFrom } from '../components/TagFilter.jsx';
@@ -742,6 +747,10 @@ const GlobalOverview: Component = () => {
   // ── Derived data ─────────────────────────────────────────────────────
   const agentList = () => (agents() ?? []) as AgentRow[];
   const providerList = () => (providers() ?? []) as ProviderGroup[];
+  // Removed connections that served requests in the period: one line stands
+  // for them until it is asked to show them.
+  const removedList = createMemo(() => removedConnections(providerReliability()));
+  const [showRemoved, setShowRemoved] = createSignal(false);
 
   // The key column of Recent Requests shows the same icon as the Keys table.
   const keyPlatforms = createMemo(
@@ -1456,13 +1465,12 @@ const GlobalOverview: Component = () => {
                                   </Show>
                                 </td>
                                 {(() => {
-                                  const wantedLabel = (connection.label || 'Default').toLowerCase();
                                   const rel = () =>
-                                    providerReliability()?.find(
-                                      (r) =>
-                                        r.provider === group.provider &&
-                                        r.auth_type === group.auth_type &&
-                                        (r.key_label ?? 'Default').toLowerCase() === wantedLabel,
+                                    connectionReliability(
+                                      providerReliability(),
+                                      group.provider,
+                                      group.auth_type,
+                                      connection,
                                     );
                                   return (
                                     <>
@@ -1514,6 +1522,27 @@ const GlobalOverview: Component = () => {
                             );
                           }}
                         </For>
+                        <Show when={showRemoved()}>
+                          <For each={removedList()}>
+                            {(connection) => (
+                              <RemovedConnectionRow
+                                connection={connection}
+                                onOpen={(id) =>
+                                  navigate(
+                                    `/messages?connections=${encodeURIComponent(id)}&range=${effectiveChartRange()}${tagFilterQuery(tagFilters())}`,
+                                  )
+                                }
+                              />
+                            )}
+                          </For>
+                        </Show>
+                        <Show when={removedList().length > 0}>
+                          <RemovedConnectionsToggle
+                            list={removedList()}
+                            shown={showRemoved()}
+                            onToggle={() => setShowRemoved((shown) => !shown)}
+                          />
+                        </Show>
                         <Show when={providerList().length === 0}>
                           <tr>
                             <td

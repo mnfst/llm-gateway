@@ -1155,6 +1155,59 @@ describe('GlobalOverview platform', () => {
     expect(await cells('Bad gateway')).toEqual(['10', '10', '0.0%']);
   });
 
+  it('counts removed connections on one line, and shows them greyed without changing the total', async () => {
+    const [openai] = providersResponse.providers;
+    apiMocks.getGlobalProviders.mockResolvedValue({
+      ...providersResponse,
+      providers: [
+        { ...openai, connections: [{ id: 'conn-new', label: 'Default', is_active: true }] },
+      ],
+    });
+    const base = { provider: openai.provider, auth_type: openai.auth_type, key_label: 'Default' };
+    apiMocks.getPerProviderReliability.mockReturnValue([
+      { ...base, connection_id: 'conn-new', attempts: 3, succeeded: 3, failed: 0 },
+      {
+        ...base,
+        connection_id: 'conn-old',
+        removed_at: '2026-12-20T10:00:00.000Z',
+        attempts: 40,
+        succeeded: 30,
+        failed: 10,
+        cost_usd: 12.5,
+      },
+    ]);
+    const { findByText, container } = render(() => <GlobalOverview />);
+
+    const line = await findByText(/1 removed connection/);
+    expect(line.textContent).toBe('1 removed connection · 40 attempts · $12.50');
+    // The new connection of the same name does not take the removed one's history.
+    const live = () =>
+      [...container.querySelectorAll('tbody tr')].find((tr) => tr.textContent?.includes('Active'))!;
+    expect([...live().querySelectorAll('.rel-col')].map((c) => c.textContent)).toEqual([
+      '3',
+      '0',
+      '100.0%',
+    ]);
+    expect(container.querySelector('.data-table__row--removed')).toBeNull();
+
+    const counted = () =>
+      [...container.querySelectorAll('tbody tr')]
+        .filter((tr) => tr.className !== 'removed-connections')
+        .map((tr) => Number(tr.querySelector('.rel-col')?.textContent ?? 0))
+        .filter((n) => !Number.isNaN(n))
+        .reduce((sum, n) => sum + n, 0);
+    const before = counted() + 40;
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    const removedRow = container.querySelector('.data-table__row--removed')!;
+    expect(removedRow.textContent).toContain('Removed Dec 20');
+    expect(counted()).toBe(before);
+
+    fireEvent.click(removedRow);
+    expect(apiMocks.navigate).toHaveBeenCalledWith('/messages?connections=conn-old&range=7d');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    expect(container.querySelector('.data-table__row--removed')).toBeNull();
+  });
+
   it('carries the filters on the recovered-requests KPI card', async () => {
     mockSearchParams = { platform: 'codex' };
     apiMocks.getAutofixStats.mockReturnValue({

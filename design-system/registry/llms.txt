@@ -89,7 +89,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (312 BEM blocks, 1552 classes)
+## Blocks (313 BEM blocks, 1556 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -156,7 +156,7 @@ custom-provider-model-row (routing-providers.css): custom-provider-model-row cus
 custom-provider-models (routing-providers.css): custom-provider-models custom-provider-models__column custom-provider-models__column--name custom-provider-models__column--price custom-provider-models__column-spacer custom-provider-models__columns custom-provider-models__label
 custom-select (connection-detail.css, custom-select.css, discovery.css, routing-providers.css, tag-filter.css, tag-group-select.css, tags.css, wizard.css): custom-select custom-select__chevron custom-select__dropdown custom-select__dropdown--portal custom-select__dropdown--wide custom-select__option custom-select__option--disabled custom-select__option--selected custom-select__option--top custom-select__option-desc custom-select__option-text custom-select__option-text--inline custom-select__trigger custom-select__trigger--open custom-select__value
 dark (agent-type-select.css, analytics-overview.css, auth.css, connect-platform.css, controls.css, data.css, modals.css, platform-icons.css, request-drawer.css, routing-deprecation.css, routing-providers.css, routing.css, syntax-highlight.css, tokens.css, welcome.css, wizard.css): dark
-data-table (data.css, theme.css): data-table data-table__sortable
+data-table (data.css, theme.css): data-table data-table__row--removed data-table__sortable
 data-table-scroll (data.css): data-table-scroll
 discovery-actions (discovery.css): discovery-actions
 discovery-card (discovery.css): discovery-card discovery-card__desc discovery-card__form discovery-card__intro discovery-card__logo discovery-card__title
@@ -301,6 +301,7 @@ provider-toggle (routing-providers.css, welcome.css): provider-toggle provider-t
 recovery-opt-icon (data.css): recovery-opt-icon recovery-opt-icon__none recovery-opt-icon__plus
 rel-chart (reliability-card.css): rel-chart__legend rel-chart__legend-dot rel-chart__legend-item
 rel-col (theme.css): rel-col
+removed-connections (theme.css): removed-connections removed-connections__badge removed-connections__toggle
 replace-key (store.css): replace-key replace-key__actions replace-key__error replace-key__field
 replace-model (store.css): replace-model replace-model__all replace-model__key replace-model__key-head replace-model__model replace-model__use replace-model__why
 request-drawer (tags.css): request-drawer__tags

@@ -58,6 +58,12 @@ describe('providers API client', () => {
     });
   });
 
+  it('asks for the removed connections that carry history when told to', async () => {
+    const fetchMock = setupFetch({ providers: [], model_counts: {} });
+    await getProviders({ includeRemoved: true });
+    expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/providers?include_removed=true');
+  });
+
   it('does not wait for background managed free-provider provisioning', async () => {
     const response = { providers: [], model_counts: {} };
     let resolveEnsure!: (response: unknown) => void;

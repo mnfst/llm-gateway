@@ -252,7 +252,8 @@ const MessageLog: Component = () => {
   };
   const [connectionConfig] = createResource(async () => {
     try {
-      return await getProviderConnections();
+      // Removed connections that served requests stay in the filter: the log keeps their history.
+      return await getProviderConnections({ includeRemoved: true });
     } catch {
       return null;
     }
@@ -684,7 +685,7 @@ const MessageLog: Component = () => {
         icon: providerIcon(group.provider, 14) ?? undefined,
         description:
           (AUTH_TYPE_LABELS[group.auth_type] ?? group.auth_type) +
-          (conn.is_active ? '' : ' · inactive'),
+          (conn.removed_at ? ' · removed' : conn.is_active ? '' : ' · inactive'),
       })),
     );
   });
