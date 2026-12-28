@@ -1208,6 +1208,46 @@ describe('GlobalOverview platform', () => {
     expect(container.querySelector('.data-table__row--removed')).toBeNull();
   });
 
+  it('keeps the history on screen once the last connection is removed', async () => {
+    const [openai] = providersResponse.providers;
+    apiMocks.getGlobalProviders.mockResolvedValue({
+      ...providersResponse,
+      providers: [
+        {
+          ...openai,
+          connections: [
+            {
+              id: 'conn-old',
+              label: 'Default',
+              is_active: false,
+              removed_at: '2026-12-20T10:00:00.000Z',
+            },
+          ],
+        },
+      ],
+    });
+    apiMocks.getPerProviderReliability.mockReturnValue([
+      {
+        provider: openai.provider,
+        auth_type: openai.auth_type,
+        key_label: 'Default',
+        connection_id: 'conn-old',
+        removed_at: '2026-12-20T10:00:00.000Z',
+        attempts: 5,
+        succeeded: 5,
+        failed: 0,
+      },
+    ]);
+    const { findByText, queryByText } = render(() => <GlobalOverview />);
+
+    expect((await findByText(/1 removed connection/)).textContent).toBe(
+      '1 removed connection · 5 attempts',
+    );
+    expect(queryByText('No providers connected')).toBeNull();
+    expect(queryByText('No connections yet')).not.toBeNull();
+    expect(apiMocks.getGlobalProviders).toHaveBeenCalledWith({ includeRemoved: true });
+  });
+
   it('carries the filters on the recovered-requests KPI card', async () => {
     mockSearchParams = { platform: 'codex' };
     apiMocks.getAutofixStats.mockReturnValue({

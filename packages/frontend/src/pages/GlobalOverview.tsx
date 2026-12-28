@@ -411,12 +411,26 @@ const GlobalOverview: Component = () => {
     () => ({ a: agentPing(), r: routingPing() }),
     async () => {
       try {
-        return (await getGlobalProviders()).providers;
+        // Removed connections that still name requests come too: they keep
+        // the dashboard on screen once the last live one is gone.
+        return (await getGlobalProviders({ includeRemoved: true })).providers;
       } catch {
         return [];
       }
     },
   );
+  // The connections the table lists: the removed ones sit behind their own line.
+  const liveConfig = () => {
+    const config = providerConfig();
+    if (config === undefined) return undefined;
+    return config.flatMap((group) => {
+      const live = group.connections.filter((connection) => !connection.removed_at);
+      if (group.connections.length > 0 && live.length === 0) return [];
+      return [{ ...group, connections: live, connection_count: live.length }];
+    });
+  };
+  const hadConnections = () =>
+    (providerConfig() ?? []).some((group) => group.connections.some((c) => c.removed_at));
 
   // USAGE resource — the expensive 30d aggregation, fetched independently. Its
   // source carries the SSE ping signals (new message activity → analyticsPing,
@@ -544,7 +558,7 @@ const GlobalOverview: Component = () => {
   // `providers()` stays `undefined` until config resolves so the existing
   // `providers() !== undefined` "has loaded" checks keep working.
   const providers = () => {
-    const config = providerConfig();
+    const config = liveConfig();
     if (config === undefined) return undefined;
     return mergeUsage(config, providerUsage()) as unknown as ProviderGroup[];
   };
@@ -770,7 +784,9 @@ const GlobalOverview: Component = () => {
 
   // Onboarding: detect empty states
   const hasNoAgents = () => agents() !== undefined && agentList().length === 0;
-  const hasNoProviders = () => providers() !== undefined && providerList().length === 0;
+  // An account whose connections were all removed keeps its history on screen.
+  const hasNoProviders = () =>
+    providers() !== undefined && providerList().length === 0 && !hadConnections();
 
   // The New key dialog opens on demand only. A first-time account gets its
   // "default" key instead (C10): self-hosted admins land here straight from
