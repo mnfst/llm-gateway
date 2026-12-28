@@ -255,3 +255,12 @@ export type {
   PageLayoutAction,
   PageLayoutActionResult,
 } from './page-layouts';
+// Request workflows (proof of concept): the model, its checks and the masking helpers.
+export * from './guardrails';
+export * from './workflow';
+export * from './workflow-run';
+export * from './workflow-detectors';
+export * from './workflow-masking';
+export * from './workflow-validate';
+export * from './workflow-templates';
+export * from './workflow-issues';

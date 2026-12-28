@@ -1,0 +1,106 @@
+import type { ModelRoute } from './model-route';
+import type { WorkflowDefinition, WorkflowNodeType, WorkflowPhase } from './workflow';
+
+/** What a run of a workflow leaves behind, and the API shapes built on it. */
+
+export type WorkflowTraceDetail = Record<string, string | number | boolean | null>;
+
+export interface WorkflowTraceStep {
+  nodeId: string;
+  type: WorkflowNodeType;
+  label: string;
+  phase: WorkflowPhase;
+  /** Port taken out of the node; null on a step that ends the path. */
+  output: string | null;
+  durationMs: number;
+  /** Counts and verdicts only: never the text of a message or a value found in it. */
+  detail: WorkflowTraceDetail;
+}
+
+/** How a run ended: on a model, on a refusal, or on a broken workflow. */
+export type WorkflowOutcome = 'model' | 'blocked' | 'error';
+
+/** Tokens and cost of the model calls the steps themselves made (AI check, detection). */
+export interface WorkflowStepUsage {
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  /** Null when the price of one of the models is unknown. */
+  costUsd: number | null;
+}
+
+export interface WorkflowRunResult {
+  steps: WorkflowTraceStep[];
+  outcome: WorkflowOutcome;
+  /** Model step the request ended on; null when it was blocked or the walk failed. */
+  inferenceNodeId: string | null;
+  /** Null when the model step uses the key's routing, and when no model was reached. */
+  route: ModelRoute | null;
+  /** Step that refused the request, and the answer it gave. */
+  blocked: { nodeId: string; message: string } | null;
+  /** Metadata returned to the caller with the response. */
+  metadata: Record<string, string>;
+  /** Values replaced in the request (masked or removed) and put back in the answer. */
+  masked: number;
+  restored: number;
+  /** What the steps' own model calls consumed, on top of the request's model. */
+  usage: WorkflowStepUsage;
+  durationMs: number;
+  error: string | null;
+}
+
+export const WORKFLOW_ISSUE_CODES = [
+  'dangling_output',
+  'missing_model',
+  'missing_key',
+  'missing_value',
+  'missing_question',
+  'missing_detector',
+  'missing_message',
+  'misplaced',
+  'unsupported_action',
+] as const;
+export type WorkflowIssueCode = (typeof WORKFLOW_ISSUE_CODES)[number];
+
+/** Something that must be fixed before a workflow can be switched on. */
+export interface WorkflowIssue {
+  nodeId: string;
+  port: string | null;
+  code: WorkflowIssueCode;
+  message: string;
+}
+
+/** `GET/PUT /api/v1/routing/:agentName/workflow` */
+export interface WorkflowState {
+  enabled: boolean;
+  /** False while the definition is the generated default that was never saved. */
+  saved: boolean;
+  definition: WorkflowDefinition;
+  issues: WorkflowIssue[];
+  updated_at: string | null;
+}
+
+/** `POST /api/v1/routing/:agentName/workflow/test` */
+export interface WorkflowTestInput {
+  definition?: WorkflowDefinition;
+  message: string;
+  metadata?: Record<string, string>;
+  headers?: Record<string, string>;
+}
+
+/**
+ * Result of a test run. The steps before the model run for real; the model
+ * itself is not called. `sent` is the test message as the model would get it,
+ * and `restored` what the Restore step makes of an answer that repeats it.
+ */
+export interface WorkflowTestResult extends WorkflowRunResult {
+  preview: { sent: string; restored: string | null } | null;
+}
+
+/** `GET /api/v1/routing/:agentName/workflow/runs` */
+export interface WorkflowRunRecord {
+  id: string;
+  created_at: string;
+  request_id: string | null;
+  result: WorkflowRunResult;
+}

@@ -143,6 +143,7 @@ export const ERROR_CLASSES = [
   'local_provider_unavailable',
   'limit_exceeded',
   'plan_request_limit_exceeded',
+  'guardrail_blocked',
   'internal',
 ] as const;
 export type ErrorClass = (typeof ERROR_CLASSES)[number];
@@ -173,6 +174,9 @@ const MANIFEST_REASON_TO_CLASSIFICATION: Record<
   },
   key_expired: { origin: 'config', errorClass: 'auth' },
   limit_exceeded: { origin: 'policy', errorClass: 'limit_exceeded' },
+  // A workflow step (a guardrail or a Block step) refused the request. Like a
+  // limit, it is a policy the operator set, not a failure of a provider.
+  guardrail_blocked: { origin: 'policy', errorClass: 'guardrail_blocked' },
   plan_request_limit_exceeded: {
     origin: 'policy',
     errorClass: 'plan_request_limit_exceeded',
