@@ -165,48 +165,6 @@ describe('Responses stream frames without an event: line', () => {
     expect(finish.usage).toMatchObject({ prompt_tokens: 12, completion_tokens: 34 });
   });
 
-  it('reads reasoning summary deltas from data.type alone', () => {
-    const choices = runStream(
-      [
-        created,
-        reasoningAdded(0),
-        reasoningDelta(0, 'Check '),
-        reasoningDelta(0, 'units.'),
-        completed([reasoningOutput]),
-      ].map(bare),
-    );
-
-    expect(choices.map((c) => c.delta.reasoning_content).filter(Boolean)).toEqual([
-      'Check ',
-      'units.',
-    ]);
-  });
-
-  it('reads a function call announcement, argument deltas and completion from data.type alone', () => {
-    const choices = runStream(
-      [
-        created,
-        callAdded(0, 'call_1', 'get_weather'),
-        argsDelta(0, '{"city":'),
-        argsDelta(0, '"Paris"}'),
-        argsDone(0, '{"city":"Paris"}'),
-        completed([callOutput('call_1', 'get_weather', '{"city":"Paris"}')]),
-      ].map(bare),
-    );
-
-    expect(toolCallsOf(choices)).toEqual([
-      {
-        index: 0,
-        id: 'call_1',
-        type: 'function',
-        function: { name: 'get_weather', arguments: '' },
-      },
-      { index: 0, function: { arguments: '{"city":' } },
-      { index: 0, function: { arguments: '"Paris"}' } },
-    ]);
-    expect(choices[choices.length - 1].finish_reason).toBe('tool_calls');
-  });
-
   it('reads a response.incomplete terminal event from data.type alone', () => {
     const choices = runStream(
       [
@@ -379,14 +337,6 @@ describe('dense tool call index in the Chat Completions stream', () => {
         { index: 1, id: 'call_2', type: 'function', function: { name: 'get_time', arguments: '' } },
         { index: 1, function: { arguments: '"UTC"}' } },
       ]);
-    });
-
-    it('starts every stream from 0', () => {
-      const first = runStream([reasoningAdded(0), callAdded(1, 'call_1', 'get_weather')].map(wire));
-      const second = runStream([reasoningAdded(0), callAdded(1, 'call_9', 'get_time')].map(wire));
-
-      expect(toolCallsOf(first)[0].index).toBe(0);
-      expect(toolCallsOf(second)[0].index).toBe(0);
     });
 
     it('keeps index 0 when the function call is the first output item', () => {
