@@ -1286,6 +1286,26 @@ describe('ModelDiscoveryService', () => {
 
   /* ── getModelsForAgent caching ── */
 
+  describe('listConnectionModels', () => {
+    it('gives each connection its own models, custom providers included', async () => {
+      const cached = [makeModel({ id: 'gpt-4', provider: 'openai' })];
+      providerRepo.find.mockResolvedValue([
+        makeProvider({ id: 'a', cached_models: cached }),
+        makeProvider({ id: 'b', cached_models: cached }),
+        makeProvider({ id: 'c', provider: 'custom:cp-1', auth_type: 'local', cached_models: null }),
+      ]);
+      customProviderRepo.find.mockResolvedValue([makeCustomProvider()]);
+
+      const result = await service.listConnectionModels('tenant-1');
+
+      expect(result.map(({ connection, models }) => [connection.id, models[0].id])).toEqual([
+        ['a', 'gpt-4'],
+        ['b', 'gpt-4'],
+        ['c', 'custom:cp-1/custom-llm'],
+      ]);
+    });
+  });
+
   describe('getModelsForAgent (cache)', () => {
     beforeEach(() => {
       providerRepo.find.mockResolvedValue([

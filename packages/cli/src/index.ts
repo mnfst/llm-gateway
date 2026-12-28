@@ -20,6 +20,7 @@ import * as configure from './commands/configure';
 import * as requests from './commands/requests';
 import * as doctorCommand from './commands/doctor';
 import * as modelPrices from './commands/model-prices';
+import * as store from './commands/store';
 import * as skill from './commands/skill';
 import { CATEGORY_CATALOG } from './provider-catalog.gen';
 
@@ -96,6 +97,9 @@ export const COMMANDS: Record<string, Handler> = {
 
   models: models.modelsList,
   'model prices': modelPrices.modelPrices,
+
+  'store list': store.storeList,
+  'store show': store.storeShow,
 
   doctor: doctorCommand.doctor,
 
@@ -176,6 +180,11 @@ Providers
 Models
   mnfst models <agent> [--provider <p>] [--cost] [--capabilities]   (like /v1/models: bare ids; flags opt into metadata)
   mnfst model prices [--provider <p>]                  (install-wide price list — no agent needed)
+
+Store (every model Manifest can serve, one line per model whoever serves it)
+  mnfst store list [--search <text>] [--active] [--provider <p> ...] [--auth-type <a> ...] [--maker <m> ...] [--feature <reasoning|tools|vision|audio|video> ...] [--output <text|image|audio|video> ...] [--min-context <tokens>] [--max-input-price <usd>]
+    (--active keeps the models the account uses; prices are dollars per million tokens)
+  mnfst store show <maker/model>                       (one model: who serves it, at what price, through which connections)
 
 Routing readouts + custom-tier lifecycle (route writes go through mnfst agent configure; params set writes model params)
   mnfst routing status <agent>

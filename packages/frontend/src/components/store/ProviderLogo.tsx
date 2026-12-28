@@ -1,0 +1,38 @@
+import { Show, type Component } from 'solid-js';
+import { customProviderLogo, providerIcon } from '../ProviderIcon.jsx';
+
+export interface ProviderLogoProps {
+  id: string;
+  name: string;
+  size: number;
+  /** Say the name to screen readers. Leave it out when the name is written next to the logo. */
+  named?: boolean;
+}
+
+/** The logo of a provider or a model maker, or the first letter of its name. */
+const ProviderLogo: Component<ProviderLogoProps> = (props) => {
+  const logo = () =>
+    providerIcon(props.id, props.size) ?? customProviderLogo(props.name, props.size);
+  return (
+    <span
+      class="provider-logo"
+      style={{ width: `${props.size}px`, height: `${props.size}px` }}
+      role={props.named ? 'img' : undefined}
+      aria-label={props.named ? props.name : undefined}
+      aria-hidden={props.named ? undefined : 'true'}
+    >
+      <Show
+        when={logo()}
+        fallback={
+          <span class="provider-logo__letter">
+            {(props.name || props.id).charAt(0).toUpperCase()}
+          </span>
+        }
+      >
+        {(image) => image()}
+      </Show>
+    </span>
+  );
+};
+
+export default ProviderLogo;

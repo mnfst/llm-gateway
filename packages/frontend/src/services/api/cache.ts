@@ -217,7 +217,7 @@ export const INVALIDATION_GROUPS = {
     '/agents',
   ],
   // A routing/provider change moves provider lists and routing config.
-  routing: ['/routing', '/providers', '/provider-analytics'],
+  routing: ['/routing', '/providers', '/provider-analytics', '/api/v1/models'],
   // An agent create/rename/delete moves the agent list and per-agent views. A
   // key's tags changing (dashboard, CLI, MCP) moves the Tags filter's names and values.
   agent: ['/agents', '/agent/', '/tags'],

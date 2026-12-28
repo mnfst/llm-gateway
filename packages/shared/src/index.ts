@@ -70,6 +70,28 @@ export {
 } from './model-access';
 export type { AllowedModel, ModelSelection } from './model-access';
 export {
+  makerDisplayName,
+  MODEL_FEATURES,
+  MODEL_OUTPUTS,
+  modelItemId,
+  resolveModelIdentity,
+  SUBSCRIPTION_ONLY_PROVIDERS,
+} from './store';
+export { filterModels, lowestInputPrice, matchesModelFilter } from './store-filters';
+export type { ModelFilter } from './store-filters';
+export type {
+  ModelConnectionUsage,
+  ModelFeature,
+  ModelIdentity,
+  ModelItem,
+  ModelUsage,
+  StoreItem,
+  StoreItemBase,
+  StoreItemKind,
+  StoreOffer,
+  StoreOfferConnection,
+} from './store';
+export {
   applyRequestParamDefaults,
   applyRequestParamDefaultsWithOverrides,
 } from './request-params';

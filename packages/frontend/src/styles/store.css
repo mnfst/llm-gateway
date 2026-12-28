@@ -1,0 +1,269 @@
+/* ── The store: the Models page and its product pages ── */
+
+.provider-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.provider-logo__letter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-2xs);
+  font-weight: 600;
+}
+
+/* ── Toolbar ── */
+.store-page__toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-md);
+  margin-bottom: var(--gap-md);
+}
+.store-page__tab {
+  gap: var(--gap-sm);
+}
+.store-page__count {
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.store-page__search,
+.store-filters__search {
+  width: 100%;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+}
+.store-page__search {
+  flex: 1;
+  min-width: 0;
+  height: 2.25rem;
+  padding: 0 12px;
+}
+.store-page__search:focus-visible,
+.store-filters__search:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px hsl(var(--ring) / 0.25);
+}
+.store-page__filters-toggle {
+  display: none;
+}
+
+/* ── List and filters ── */
+.store-page__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 232px;
+  gap: var(--gap-lg);
+  align-items: start;
+}
+.store-page__list {
+  min-width: 0;
+}
+.store-page__empty .btn {
+  margin-top: var(--gap-md);
+}
+.store-page__filters {
+  position: sticky;
+  top: calc(var(--header-height) + var(--gap-md));
+  max-height: calc(100dvh - var(--header-height) - var(--gap-xl));
+  overflow-y: auto;
+}
+.store-page__filters-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+}
+.store-page__filters-head h2 {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.store-filters__group {
+  min-width: 0;
+  margin: 0;
+  padding: var(--gap-md) 0;
+  border: none;
+  border-top: 1px solid hsl(var(--border));
+}
+.store-filters__title {
+  /* A legend sits on the border of its fieldset; floating puts it back in the flow. */
+  float: left;
+  width: 100%;
+  margin-bottom: var(--gap-sm);
+  padding: 0;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
+}
+.store-filters__title + * {
+  clear: both;
+}
+.store-filters__search {
+  height: 2rem;
+  margin-bottom: var(--gap-sm);
+  padding: 0 10px;
+}
+.store-filters__options {
+  display: flex;
+  flex-direction: column;
+}
+.store-filters__options--long {
+  max-height: 208px;
+  overflow-y: auto;
+}
+.store-filters__option {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  min-height: 28px;
+  font-size: var(--font-size-sm);
+  color: hsl(var(--foreground));
+  cursor: pointer;
+}
+.store-filters__none {
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+}
+
+/* ── Table: a grid, so that rows off screen need no layout ── */
+.model-table {
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+  overflow-x: auto;
+}
+.model-table__body {
+  min-width: 860px;
+  height: calc(100dvh - 316px);
+  min-height: 360px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.model-table__row {
+  display: grid;
+  grid-template-columns:
+    minmax(200px, 2fr) 128px minmax(150px, 1.4fr) minmax(120px, 1fr)
+    64px minmax(110px, 1fr);
+  align-items: center;
+  gap: var(--gap-md);
+  height: 60px;
+  box-sizing: border-box;
+  padding: 0 var(--gap-md);
+  border-bottom: 1px solid hsl(var(--border));
+  font-size: var(--font-size-sm);
+  color: hsl(var(--foreground));
+}
+.model-table__row--head {
+  min-width: 860px;
+  height: 40px;
+  /* Same width as the rows, whose scroller keeps room for its bar. */
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+}
+.model-table__sort {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.model-table__sort:hover,
+.model-table__sort--on {
+  color: hsl(var(--foreground));
+}
+.model-table__sort--on {
+  font-weight: 600;
+}
+.model-table__model {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.model-table__names {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.model-table__name,
+.model-table__maker,
+.model-table__features,
+.model-table__number {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-table__name {
+  font-weight: 500;
+}
+.model-table__maker {
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+.model-table__features {
+  color: hsl(var(--muted-foreground));
+}
+.model-table__providers {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.model-table__more {
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+.model-table__number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1100px) {
+  .store-page__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .store-page__filters-toggle {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+  .store-page__filters {
+    display: none;
+    position: static;
+    max-height: none;
+  }
+  .store-page__filters--open {
+    display: block;
+    order: -1;
+  }
+}
+
+@media (max-width: 768px) {
+  .store-page__toolbar {
+    flex-wrap: wrap;
+  }
+  .store-page__search {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .store-page__filters-toggle {
+    margin-left: auto;
+  }
+}

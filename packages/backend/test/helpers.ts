@@ -61,6 +61,7 @@ import { CrmMetricsModule } from '../src/crm-metrics/crm-metrics.module';
 import { ModelDeprecationsModule } from '../src/model-deprecations/model-deprecations.module';
 import { ProviderModelFetcherService } from '../src/model-discovery/provider-model-fetcher.service';
 import { TagsModule } from '../src/tags/tags.module';
+import { StoreModule } from '../src/store/store.module';
 import { ListViewsModule } from '../src/list-views/list-views.module';
 import { PageLayoutsModule } from '../src/page-layouts/page-layouts.module';
 import { applyTagQueryParser } from '../src/common/utils/tag-query-parser';
@@ -274,6 +275,7 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
         AnalyticsModule,
         TagsModule,
         ListViewsModule,
+        StoreModule,
         PageLayoutsModule,
         OtlpModule,
         NotificationsModule,

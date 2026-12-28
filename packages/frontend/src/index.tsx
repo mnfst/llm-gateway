@@ -28,6 +28,7 @@ const MessageLog = lazyReload(() => import('./pages/MessageLog.jsx'));
 const TagPage = lazyReload(() => import('./pages/TagPage.jsx'));
 const Settings = lazyReload(() => import('./pages/Settings.jsx'));
 const Routing = lazyReload(() => import('./pages/Routing.jsx'));
+const Models = lazyReload(() => import('./pages/Models.jsx'));
 const Playground = lazyReload(() => import('./pages/Playground.jsx'));
 const Limits = lazyReload(() => import('./pages/Limits.jsx'));
 const Account = lazyReload(() => import('./pages/Account.jsx'));
@@ -98,6 +99,7 @@ render(
           <Route path="/messages" component={MessageLog} />
           <Route path="/tags/:tagName/:tagValue" component={TagPage} />
           <Route path="/keys" component={Workspace} />
+          <Route path="/models" component={Models} />
           <Route path="/playground" component={Playground} />
           <Route path="/providers/subscriptions" component={Subscriptions} />
           <Route path="/providers/usage-based" component={Byok} />

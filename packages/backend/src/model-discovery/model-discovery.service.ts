@@ -86,6 +86,45 @@ function nonChatFilterKey(providerId: string, authType: AuthType): string {
   return normalizedProvider;
 }
 
+function isCustomConnection(connection: TenantProvider): boolean {
+  return connection.provider.startsWith('custom:');
+}
+
+/** The chat models of a connection to a known provider, as its last refresh stored them. */
+function nativeConnectionModels(connection: TenantProvider): DiscoveredModel[] {
+  const { provider, auth_type: authType, cached_models: cached } = connection;
+  if (!Array.isArray(cached)) return [];
+  return filterNonChatModels(cached, nonChatFilterKey(provider, authType)).map((model) => ({
+    ...(authType === 'subscription'
+      ? reconcileCachedSubscriptionContextWindow(model, provider)
+      : model),
+    provider,
+    authType: model.authType ?? authType,
+  }));
+}
+
+/** A custom provider's models live on its own row, never in `cached_models`. */
+function customProviderModels(custom: CustomProvider, authType: AuthType): DiscoveredModel[] {
+  if (!Array.isArray(custom.models)) return [];
+  const perToken = (perMillion: number | null | undefined) =>
+    perMillion != null ? perMillion / 1_000_000 : null;
+  return custom.models.map((m) => ({
+    id: customModelKey(custom.id, m.model_name),
+    displayName: m.model_name,
+    provider: customProviderKey(custom.id),
+    authType,
+    contextWindow: m.runtime_context_window ?? m.context_window ?? DEFAULT_CONTEXT_WINDOW,
+    ...(m.runtime_context_window != null && { contextWindowSource: 'runtime' as const }),
+    inputPricePerToken: perToken(m.input_price_per_million_tokens),
+    outputPricePerToken: perToken(m.output_price_per_million_tokens),
+    capabilityReasoning: false,
+    capabilityCode: false,
+    qualityScore: 2,
+    providerName: custom.name,
+    ...(custom.alias ? { providerAlias: custom.alias } : {}),
+  }));
+}
+
 /** 2-minute TTL for the per-agent discovered-model list, matching RoutingCacheService. */
 const MODELS_CACHE_TTL_MS = 120_000;
 
@@ -629,83 +668,63 @@ export class ModelDiscoveryService {
     );
     const providers = await this.filterProvidersForAgent(allProviders, agentId);
 
+    const customProviders = await this.customProviderRepo.find({ where: { tenant_id: tenantId } });
     const models: DiscoveredModel[] = [];
-    const seen = new Map<string, number>();
+    const seen = new Set<string>();
+    const push = (model: DiscoveredModel) => {
+      // Deduplicate by the routable tuple, not just model ID. Multiple
+      // providers can expose the same native model name, and the picker must
+      // keep each provider-specific route selectable.
+      const key = `${model.provider.toLowerCase()}::${model.authType}::${model.id}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      models.push(model);
+    };
 
-    for (const p of providers) {
-      if (p.provider.startsWith('custom:')) continue;
-      const rawCached = p.cached_models;
-      if (!Array.isArray(rawCached)) continue;
-      const providerAuthType: AuthType = p.auth_type;
-      const providerId = p.provider.toLowerCase();
-      const filterKey = nonChatFilterKey(providerId, providerAuthType);
-      const cached = filterNonChatModels(rawCached, filterKey);
-      for (const cachedModel of cached) {
-        const m =
-          providerAuthType === 'subscription'
-            ? reconcileCachedSubscriptionContextWindow(cachedModel, p.provider)
-            : cachedModel;
-        const effectiveAuthType = m.authType ?? providerAuthType;
-        // Deduplicate by the routable tuple, not just model ID. Multiple
-        // providers can expose the same native model name, and the picker must
-        // keep each provider-specific route selectable.
-        const dedupeKey = `${providerId}::${effectiveAuthType}::${m.id}`;
-        if (!seen.has(dedupeKey)) {
-          seen.set(dedupeKey, models.length);
-          models.push({ ...m, provider: p.provider, authType: effectiveAuthType });
-        }
-      }
-    }
-
-    // Build auth_type lookup for custom providers from their tenant_providers rows
-    const customAuthTypes = new Map<string, AuthType>();
-    for (const p of providers) {
-      if (p.provider.startsWith('custom:')) {
-        customAuthTypes.set(p.provider, p.auth_type);
-      }
+    for (const provider of providers) {
+      if (!isCustomConnection(provider)) nativeConnectionModels(provider).forEach(push);
     }
 
     // With an agent context, only custom providers attached through their
     // backing tenant_provider row are visible. Tenant-wide lookups keep all custom
     // providers for global provider pages and background refreshes.
-    const customProviders: CustomProvider[] = await this.customProviderRepo.find({
-      where: { tenant_id: tenantId },
-    });
-    for (const cp of customProviders) {
-      if (!Array.isArray(cp.models)) continue;
-      const cpKey = customProviderKey(cp.id);
-      if (agentId && !customAuthTypes.has(cpKey)) continue;
-      for (const m of cp.models) {
-        const modelKey = customModelKey(cp.id, m.model_name);
-        if (seen.has(modelKey)) continue;
-        seen.set(modelKey, models.length);
-        const inputPerToken =
-          m.input_price_per_million_tokens != null
-            ? m.input_price_per_million_tokens / 1_000_000
-            : null;
-        const outputPerToken =
-          m.output_price_per_million_tokens != null
-            ? m.output_price_per_million_tokens / 1_000_000
-            : null;
-        models.push({
-          id: modelKey,
-          displayName: m.model_name,
-          provider: cpKey,
-          authType: customAuthTypes.get(cpKey) ?? 'api_key',
-          contextWindow: m.runtime_context_window ?? m.context_window ?? DEFAULT_CONTEXT_WINDOW,
-          ...(m.runtime_context_window != null && { contextWindowSource: 'runtime' }),
-          inputPricePerToken: inputPerToken,
-          outputPricePerToken: outputPerToken,
-          capabilityReasoning: false,
-          capabilityCode: false,
-          qualityScore: 2,
-          providerName: cp.name,
-          ...(cp.alias ? { providerAlias: cp.alias } : {}),
-        });
-      }
+    const customAuthTypes = new Map<string, AuthType>(
+      providers.filter(isCustomConnection).map((p) => [p.provider, p.auth_type]),
+    );
+    for (const custom of customProviders) {
+      const authType = customAuthTypes.get(customProviderKey(custom.id));
+      if (agentId && !authType) continue;
+      customProviderModels(custom, authType ?? 'api_key').forEach(push);
     }
 
     return models;
+  }
+
+  /**
+   * The models of each active connection of the tenant, with the connection
+   * that serves them. The agent-facing list above drops that link, because two
+   * connections of one provider publish the same routable model.
+   */
+  async listConnectionModels(
+    tenantId: string,
+  ): Promise<Array<{ connection: TenantProvider; models: DiscoveredModel[] }>> {
+    const [rows, customProviders] = await Promise.all([
+      this.providerRepo.find({
+        where: { tenant_id: tenantId, is_active: true },
+        order: { priority: 'ASC', id: 'ASC' },
+      }),
+      this.customProviderRepo.find({ where: { tenant_id: tenantId } }),
+    ]);
+    const customByKey = new Map(customProviders.map((cp) => [customProviderKey(cp.id), cp]));
+    return filterProvidersForDeployment(rows).map((connection) => {
+      const custom = customByKey.get(connection.provider);
+      return {
+        connection,
+        models: custom
+          ? customProviderModels(custom, connection.auth_type)
+          : nativeConnectionModels(connection),
+      };
+    });
   }
 
   private async filterProvidersForAgent(

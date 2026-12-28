@@ -69,6 +69,20 @@ mnfst requests get --tag project=weflayr --tag project=acme   # either project
 
 `--tag` and `--unset-tag` repeat, once per tag; a name uses lowercase letters, digits, `-` and `_`. A value is stored in one spelling (Unicode NFC, spaces folded, trimmed); a value with an invisible character, or a value of `.` or `..`, is refused. One call removes at most 20 tags with `--unset-tag`. When `agent update` also changes `--name`, `--category` or `--platform`, the tags and the other fields apply in one write: a refused rename leaves the tags as they were. Every request of a key carries the key's tags, so the key alone decides which tag budgets its traffic counts against. On `requests get`, a name given twice matches either value and different names must all match.
 
+### Store
+
+The store is every model Manifest can serve, one line per model whoever serves it. It is the list of the Models page:
+
+```bash
+mnfst store list --search "opus 5"                 # by name, maker or provider
+mnfst store list --active                          # the models the account uses
+mnfst store list --feature tools --feature vision  # both features
+mnfst store list --provider openrouter --max-input-price 1
+mnfst store show anthropic/claude-opus-5-5         # who serves it, at what price, through which connections
+```
+
+Prices are dollars per million tokens. Filters add up; a name given twice matches either value, except `--feature`, which asks for all of them.
+
 ### Columns of the dashboard lists
 
 The Keys list and the Requests log show one column per tag name, and one for the key's platform, unless the workspace hid it. `mnfst view` reads and changes those columns, for the whole workspace:

@@ -722,6 +722,7 @@
         "routing-providers.css",
         "routing.css",
         "skeleton.css",
+        "store.css",
         "theme.css"
       ]
     },
@@ -2065,6 +2066,27 @@
         "routing.css"
       ]
     },
+    "model-table": {
+      "classes": [
+        "model-table",
+        "model-table__body",
+        "model-table__features",
+        "model-table__maker",
+        "model-table__model",
+        "model-table__more",
+        "model-table__name",
+        "model-table__names",
+        "model-table__number",
+        "model-table__providers",
+        "model-table__row",
+        "model-table__row--head",
+        "model-table__sort",
+        "model-table__sort--on"
+      ],
+      "files": [
+        "store.css"
+      ]
+    },
     "msg-detail": {
       "classes": [
         "msg-detail__chevron-th"
@@ -2578,6 +2600,15 @@
       ],
       "files": [
         "routing-providers.css"
+      ]
+    },
+    "provider-logo": {
+      "classes": [
+        "provider-logo",
+        "provider-logo__letter"
+      ],
+      "files": [
+        "store.css"
       ]
     },
     "provider-modal": {
@@ -3330,6 +3361,38 @@
         "data.css"
       ]
     },
+    "store-filters": {
+      "classes": [
+        "store-filters__group",
+        "store-filters__none",
+        "store-filters__option",
+        "store-filters__options",
+        "store-filters__options--long",
+        "store-filters__search",
+        "store-filters__title"
+      ],
+      "files": [
+        "store.css"
+      ]
+    },
+    "store-page": {
+      "classes": [
+        "store-page__body",
+        "store-page__count",
+        "store-page__empty",
+        "store-page__filters",
+        "store-page__filters--open",
+        "store-page__filters-head",
+        "store-page__filters-toggle",
+        "store-page__list",
+        "store-page__search",
+        "store-page__tab",
+        "store-page__toolbar"
+      ],
+      "files": [
+        "store.css"
+      ]
+    },
     "subscription-detail": {
       "classes": [
         "subscription-detail__alt",
@@ -3859,7 +3922,12 @@
       ]
     }
   },
-  "primitives": [],
+  "primitives": [
+    {
+      "name": "SidePanel",
+      "file": "src/components/ui/SidePanel.tsx"
+    }
+  ],
   "migrationMap": {},
   "canonicalRules": [
     {
@@ -4172,6 +4240,9 @@
       "pages/providers/ConnectionDetail.tsx",
       "pages/providers/ProviderConnectionsPage.tsx"
     ],
+    "store.css": [
+      "pages/Models.tsx"
+    ],
     "syntax-highlight.css": [
       "services/syntax-highlight.ts"
     ],
@@ -4199,8 +4270,8 @@
   "stats": {
     "tokens": 72,
     "darkOverrides": 30,
-    "blocks": 294,
-    "classes": 1435,
+    "blocks": 298,
+    "classes": 1469,
     "canonicalRules": 15,
     "ghostRules": 15
   }

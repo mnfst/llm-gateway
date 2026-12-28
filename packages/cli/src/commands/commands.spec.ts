@@ -4078,6 +4078,54 @@ describe('provider refresh', () => {
   });
 });
 
+describe('store', () => {
+  const MODEL = {
+    id: 'openai/gpt-5-5',
+    name: 'GPT-5.5',
+    maker_name: 'OpenAI',
+    active: true,
+    context_window: 400000,
+    features: ['tools'],
+    offers: [
+      { provider: 'openai', auth_type: 'subscription', input_price: null },
+      { provider: 'openai', auth_type: 'api_key', input_price: 5 },
+      { provider: 'openrouter', auth_type: 'api_key', input_price: 6 },
+    ],
+  };
+
+  it('lists models on one line each, without the detail of the offers', async () => {
+    const plan = { ...MODEL, offers: [MODEL.offers[0]] };
+    const { io, calls } = authedIo([{ status: 200, body: { models: [MODEL, plan] } }]);
+    expect(await run(io, ['store', 'list'])).toBe(0);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/models`);
+    expect(io.lastJson()).toMatchObject({
+      count: 2,
+      models: [
+        { id: 'openai/gpt-5-5', input_price_from: 5, providers: ['openai', 'openrouter'] },
+        { input_price_from: null },
+      ],
+    });
+  });
+
+  it('sends every filter to the server, with provider aliases resolved', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: { models: [] } }]);
+    const argv = ['store', 'list', '--search', 'gpt 5', '--active', '--provider', 'google'];
+    argv.push('--auth-type', 'api_key', '--maker', 'openai', '--feature', 'tools');
+    argv.push('--feature', 'vision', '--min-context', '100000', '--max-input-price', '2');
+    expect(await run(io, argv)).toBe(0);
+    expect(new URL(calls[0].url).search).toBe(
+      '?search=gpt+5&active=true&min_context=100000&max_input_price=2&provider=gemini&auth_type=api_key&maker=openai&feature=tools&feature=vision',
+    );
+  });
+
+  it('shows one model, and refuses what is not a store id', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: MODEL }]);
+    expect(await run(io, ['store', 'show', 'openai/gpt-5-5'])).toBe(0);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/models/openai/gpt-5-5`);
+    expect(await run(io, ['store', 'show', 'gpt-5-5'])).toBe(1);
+  });
+});
+
 describe('model prices', () => {
   const PRICES = {
     models: [

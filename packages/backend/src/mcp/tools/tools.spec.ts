@@ -9,6 +9,7 @@ import { registerTagTools } from './tags.tools';
 import { registerListViewTools } from './list-views.tools';
 import { registerPageLayoutTools } from './page-layouts.tools';
 import { registerModelTools } from './models.tools';
+import { registerStoreTools } from './store.tools';
 import { registerProviderTools } from './providers.tools';
 import { registerRequestTools } from './requests.tools';
 import { registerRoutingTools } from './routing.tools';
@@ -45,6 +46,18 @@ const CONNECTION = {
   models_fetched_at: '2026-01-01',
   connected_at: '2026-01-01',
   tenant_id: TENANT,
+};
+
+const STORE_MODEL = {
+  kind: 'model',
+  id: 'openai/gpt-4o',
+  name: 'GPT-4o',
+  maker: 'openai',
+  maker_name: 'OpenAI',
+  active: true,
+  context_window: 128_000,
+  features: ['tools'],
+  offers: [{ provider: 'openai', auth_type: 'api_key', input_price: 2.5, connections: [] }],
 };
 
 const LIST_VIEW = {
@@ -212,6 +225,12 @@ function makeDeps(): McpToolDeps {
         },
       ]),
     } as never,
+    store: {
+      listModels: jest.fn().mockResolvedValue([STORE_MODEL]),
+      findModel: jest.fn(async (_tenant: string, id: string) =>
+        id === STORE_MODEL.id ? STORE_MODEL : null,
+      ),
+    } as never,
     listViews: {
       get: jest.fn().mockResolvedValue(LIST_VIEW),
       apply: jest.fn().mockResolvedValue(LIST_VIEW),
@@ -260,6 +279,7 @@ function registerAll(deps: McpToolDeps, operator = OPERATOR) {
   registerProviderTools(server, deps, operator);
   registerRoutingTools(server, deps, operator);
   registerModelTools(server, deps, operator);
+  registerStoreTools(server, deps, operator);
   registerRequestTools(server, deps, operator);
   registerGuideTool(server);
   return tools;
@@ -288,6 +308,7 @@ function registerConfigs(operator = OPERATOR): Map<string, ToolConfig> {
   registerProviderTools(server, deps, operator);
   registerRoutingTools(server, deps, operator);
   registerModelTools(server, deps, operator);
+  registerStoreTools(server, deps, operator);
   registerRequestTools(server, deps, operator);
   registerGuideTool(server);
   return configs;
@@ -1810,6 +1831,33 @@ describe('MCP tools', () => {
         (await call(registerAll(aliasDeps), 'manifest_model_prices', { provider: 'aws-bedrock' }))
           .data,
       ).toMatchObject({ models: [{ provider: 'bedrock' }] });
+    });
+  });
+
+  describe('store tools', () => {
+    it('finds models with the filters of the dashboard', async () => {
+      const tools = registerAll(makeDeps());
+      const row = { id: 'openai/gpt-4o', active: true, input_price_from: 2.5 };
+      expect((await call(tools, 'manifest_store_list', {})).data).toMatchObject({
+        total: 1,
+        models: [row],
+      });
+      expect(
+        (await call(tools, 'manifest_store_list', { max_input_price: 3, limit: 1 })).data,
+      ).toMatchObject({ models: [row] });
+      expect(
+        (await call(tools, 'manifest_store_list', { auth_types: ['subscription'] })).data,
+      ).toEqual({ total: 0, models: [] });
+    });
+
+    it('reads one model, or says how to find it', async () => {
+      const tools = registerAll(makeDeps());
+      expect((await call(tools, 'manifest_store_get', { id: 'openai/gpt-4o' })).data).toMatchObject(
+        {
+          name: 'GPT-4o',
+        },
+      );
+      expect((await call(tools, 'manifest_store_get', { id: 'x/y' })).error).toBeTruthy();
     });
   });
 

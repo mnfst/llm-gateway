@@ -42,6 +42,7 @@ import { DebugSentryController } from './sentry/debug-sentry.controller';
 import { TagsModule } from './tags/tags.module';
 import { ListViewsModule } from './list-views/list-views.module';
 import { PageLayoutsModule } from './page-layouts/page-layouts.module';
+import { StoreModule } from './store/store.module';
 
 const frontendPath = resolveFrontendDir();
 const ONE_YEAR_S = 365 * 24 * 60 * 60;
@@ -111,6 +112,7 @@ const mcpImports = mcpAvailability().enabled ? [McpModule] : [];
     TagsModule,
     ListViewsModule,
     PageLayoutsModule,
+    StoreModule,
     OtlpModule,
     ModelPricesModule,
     NotificationsModule,
