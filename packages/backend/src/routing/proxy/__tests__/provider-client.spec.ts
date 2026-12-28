@@ -5,6 +5,7 @@ import { messagesToChatCompletionsRequest } from '../anthropic-messages-adapter'
 import { ManifestError } from '../../../common/errors/manifest-error';
 import { buildCustomEndpoint, buildEndpointOverride } from '../provider-endpoints';
 import { resolveForwardEndpoint } from '../forward-endpoint-resolver';
+import { getQwenCompatibleBaseUrl } from '../../qwen-region';
 import { ThinkingBlockCache, type ThinkingBlockRouteContext } from '../thinking-block-cache';
 import { ModelsDevReasoningCatalog } from '../reasoning-model-catalog';
 import type { ProviderModelRegistryService } from '../../../model-discovery/provider-model-registry.service';
@@ -4410,6 +4411,25 @@ describe('ProviderClient', () => {
       const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
       expect(sentBody.messages[0].content).toBe('You are helpful.');
       expect(sentBody.messages[1].content[0].cache_control).toEqual({ type: 'ephemeral' });
+    });
+
+    it('injects cache_control for Qwen connections with a stored region', async () => {
+      mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+
+      await client.forward({
+        provider: 'qwen',
+        apiKey: 'sk-qwen',
+        model: 'qwen3.8-flash',
+        body: { messages: [{ role: 'user', content: 'Large reference block' }] },
+        stream: false,
+        customEndpoint: buildEndpointOverride(getQwenCompatibleBaseUrl('singapore'), 'qwen'),
+      });
+
+      const [url, init] = mockFetch.mock.calls[0];
+      expect(url).toBe('https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions');
+      expect(JSON.parse(init.body).messages[0].content[0].cache_control).toEqual({
+        type: 'ephemeral',
+      });
     });
 
     it('injects cache_control for Qwen Token Plan chat-completions requests', async () => {
