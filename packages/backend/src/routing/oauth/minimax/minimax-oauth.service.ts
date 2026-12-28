@@ -35,8 +35,6 @@ function parseMinimaxBlob(raw: string): OAuthTokenBlob | null {
   }
 }
 
-export type { MinimaxRegion };
-
 const DEFAULT_CLIENT_ID = '78257093-7e40-4613-99e0-527b14b39113';
 const SCOPE = 'group_id profile model.completion';
 const USER_CODE_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:user_code';
@@ -99,7 +97,8 @@ export class MinimaxOauthService {
     private readonly configService: ConfigService,
     private readonly discoveryService: ModelDiscoveryService,
   ) {
-    this.clientId = this.configService.get<string>('MINIMAX_OAUTH_CLIENT_ID') ?? DEFAULT_CLIENT_ID;
+    this.clientId =
+      this.configService.get<string>('MINIMAX_OAUTH_CLIENT_ID')?.trim() || DEFAULT_CLIENT_ID;
   }
 
   async startAuthorization(
@@ -297,7 +296,8 @@ export class MinimaxOauthService {
     } catch {
       return null;
     }
-    if (!blob.t || !blob.r || !blob.e) return null;
+    // An expiry of 0 is a token MiniMax rejected (REJECTED_TOKEN_EXPIRY): refresh it.
+    if (!blob.t || !blob.r) return null;
     if (Date.now() < blob.e - 60_000) return blob;
     try {
       return await coordinateOAuthRefresh<OAuthTokenBlob>({
@@ -341,5 +341,4 @@ export class MinimaxOauthService {
   }
 }
 
-export { DEFAULT_RESOURCE_URL as MINIMAX_DEFAULT_RESOURCE_URL } from './minimax-oauth-helpers';
 export { isMinimaxRegion } from './minimax-oauth-helpers';

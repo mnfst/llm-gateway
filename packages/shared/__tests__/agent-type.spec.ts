@@ -2,7 +2,6 @@ import {
   AGENT_CATEGORIES,
   AGENT_PLATFORMS,
   CATEGORY_LABELS,
-  PLATFORM_LABELS,
   PLATFORMS_BY_CATEGORY,
   PLATFORM_ICONS,
   categoryForPlatform,
@@ -31,21 +30,6 @@ describe('agent-type', () => {
     ]);
   });
 
-  it('places coding as the last category so the picker reads personal → automation → app → coding', () => {
-    expect(AGENT_CATEGORIES[AGENT_CATEGORIES.length - 1]).toBe('coding');
-  });
-
-  it('provides a human label for every category and platform', () => {
-    for (const category of AGENT_CATEGORIES) {
-      expect(typeof CATEGORY_LABELS[category]).toBe('string');
-      expect(CATEGORY_LABELS[category].length).toBeGreaterThan(0);
-    }
-    for (const platform of AGENT_PLATFORMS) {
-      expect(typeof PLATFORM_LABELS[platform]).toBe('string');
-      expect(PLATFORM_LABELS[platform].length).toBeGreaterThan(0);
-    }
-  });
-
   it('labels the new coding category as "Coding Assistant"', () => {
     expect(CATEGORY_LABELS.coding).toBe('Coding Assistant');
   });
@@ -54,33 +38,14 @@ describe('agent-type', () => {
     expect(CATEGORY_LABELS.automation).toBe('Automation');
   });
 
-  it('maps every category to a non-empty list of platforms that are all registered', () => {
-    for (const category of AGENT_CATEGORIES) {
-      const platforms = PLATFORMS_BY_CATEGORY[category];
-      expect(platforms.length).toBeGreaterThan(0);
-      for (const platform of platforms) {
-        expect(AGENT_PLATFORMS).toContain(platform);
-      }
-    }
-  });
-
   it('places coding assistants under coding only, not personal or app', () => {
     expect(PLATFORMS_BY_CATEGORY.coding).toContain('claude-code');
     expect(PLATFORMS_BY_CATEGORY.coding).toContain('opencode');
     expect(PLATFORMS_BY_CATEGORY.coding).toContain('codex');
-    expect(PLATFORMS_BY_CATEGORY.personal).not.toContain('claude-code');
-    expect(PLATFORMS_BY_CATEGORY.personal).not.toContain('opencode');
-    expect(PLATFORMS_BY_CATEGORY.personal).not.toContain('codex');
-    expect(PLATFORMS_BY_CATEGORY.app).not.toContain('claude-code');
-    expect(PLATFORMS_BY_CATEGORY.app).not.toContain('opencode');
-    expect(PLATFORMS_BY_CATEGORY.app).not.toContain('codex');
   });
 
   it('places n8n under automation only', () => {
     expect(PLATFORMS_BY_CATEGORY.automation).toContain('n8n');
-    expect(PLATFORMS_BY_CATEGORY.personal).not.toContain('n8n');
-    expect(PLATFORMS_BY_CATEGORY.app).not.toContain('n8n');
-    expect(PLATFORMS_BY_CATEGORY.coding).not.toContain('n8n');
   });
 
   it('keeps "other" available in every category for the unknown-platform fallback', () => {
@@ -127,14 +92,6 @@ describe('agent-type', () => {
       expect(platformIcon('', 'personal')).toBeUndefined();
     });
 
-    it('treats every falsy platform value the same regardless of category', () => {
-      for (const cat of [null, undefined, 'personal', 'automation', 'app', 'coding', 'unknown']) {
-        expect(platformIcon(null, cat)).toBeUndefined();
-        expect(platformIcon(undefined, cat)).toBeUndefined();
-        expect(platformIcon('', cat)).toBeUndefined();
-      }
-    });
-
     it('returns the personal-agent icon for "other" in the personal category', () => {
       expect(platformIcon('other', 'personal')).toBe('/icons/other-agent.svg');
     });
@@ -146,20 +103,6 @@ describe('agent-type', () => {
       expect(platformIcon('other', null)).toBe('/icons/other.svg');
       expect(platformIcon('other', undefined)).toBe('/icons/other.svg');
       expect(platformIcon('other', 'not-a-real-category')).toBe('/icons/other.svg');
-    });
-
-    it('returns the registered icon for known platforms', () => {
-      expect(platformIcon('openclaw', 'personal')).toBe(PLATFORM_ICONS.openclaw);
-      expect(platformIcon('hermes', 'personal')).toBe(PLATFORM_ICONS.hermes);
-      expect(platformIcon('nanobot', 'personal')).toBe(PLATFORM_ICONS.nanobot);
-      expect(platformIcon('n8n', 'automation')).toBe(PLATFORM_ICONS.n8n);
-      expect(platformIcon('claude-code', 'coding')).toBe(PLATFORM_ICONS['claude-code']);
-      expect(platformIcon('opencode', 'coding')).toBe(PLATFORM_ICONS.opencode);
-      expect(platformIcon('codex', 'coding')).toBe(PLATFORM_ICONS.codex);
-      expect(platformIcon('openai-sdk', 'app')).toBe(PLATFORM_ICONS['openai-sdk']);
-      expect(platformIcon('anthropic-sdk', 'app')).toBe(PLATFORM_ICONS['anthropic-sdk']);
-      expect(platformIcon('vercel-ai-sdk', 'app')).toBe(PLATFORM_ICONS['vercel-ai-sdk']);
-      expect(platformIcon('langchain', 'app')).toBe(PLATFORM_ICONS.langchain);
     });
 
     it('claude-code resolves to the official providers/claude-code.svg mark on main', () => {

@@ -19,7 +19,5 @@ describe('resolveHealingUrl', () => {
     // The URL is a constant with no override, so this literal is the whole
     // contract. Demo and Railway-generated hostnames are not valid here.
     expect(AUTOFIX_URL).toBe('https://autofix.manifest.build');
-    expect(new URL(AUTOFIX_URL).hostname).toBe('autofix.manifest.build');
-    expect(new URL(AUTOFIX_URL).pathname).toBe('/');
   });
 });

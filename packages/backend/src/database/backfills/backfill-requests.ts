@@ -36,7 +36,6 @@ export interface RequestBackfillOptions {
   /** Only generic attempts older than this boundary are linked. */
   before?: string;
   analyze?: boolean;
-  finalize?: boolean;
   logger?: { log: (message: string) => void };
   sleep?: (ms: number) => Promise<void>;
 }
@@ -46,24 +45,6 @@ export interface RequestBackfillResult {
   requests: number;
   attempts: number;
   rejections: number;
-}
-
-function assertPositiveFinite(name: string, value: number): void {
-  if (!Number.isFinite(value) || value <= 0) {
-    throw new Error(`request backfill ${name} must be a positive finite number`);
-  }
-}
-
-function assertPositiveSafeInteger(name: string, value: number): void {
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new Error(`request backfill ${name} must be a positive safe integer`);
-  }
-}
-
-function assertNonNegativeFinite(name: string, value: number): void {
-  if (!Number.isFinite(value) || value < 0) {
-    throw new Error(`request backfill ${name} must be a non-negative finite number`);
-  }
 }
 
 const realSleep = (ms: number): Promise<void> =>
@@ -94,18 +75,8 @@ export async function runRequestBackfill(
     statementTimeoutMs: options.statementTimeoutMs ?? DEFAULT_BACKFILL_OPTIONS.statementTimeoutMs,
   };
 
-  assertPositiveSafeInteger('batchSize', batchSize);
-  assertNonNegativeFinite('throttleMs', throttleMs);
-  assertNonNegativeFinite('maxRetries', maxRetries);
-  assertNonNegativeFinite('retryBackoffMs', retryBackoffMs);
-  assertPositiveFinite('lockTimeoutMs', timeouts.lockTimeoutMs);
-  assertPositiveFinite('statementTimeoutMs', timeouts.statementTimeoutMs);
   const beforeTime = Date.parse(before);
   const fallbackBeforeTime = Date.parse(fallbackBefore);
-  if (Number.isNaN(beforeTime)) throw new Error('request backfill before must be valid');
-  if (Number.isNaN(fallbackBeforeTime)) {
-    throw new Error('request backfill fallbackBefore must be valid');
-  }
   if (fallbackBeforeTime < beforeTime) {
     throw new Error('request backfill fallbackBefore must not precede before');
   }
@@ -183,21 +154,19 @@ export async function runRequestBackfill(
     if (throttleMs > 0) await sleep(throttleMs);
   }
 
-  if (options.finalize !== false) {
-    let finalizeAttempt = 0;
-    for (;;) {
-      try {
-        await gateway.finalize(timeouts);
-        break;
-      } catch (error) {
-        finalizeAttempt += 1;
-        if (finalizeAttempt > maxRetries || !isRetryableBackfillError(error)) throw error;
-        const reason = error instanceof Error ? error.message : String(error);
-        log(
-          `request backfill: finalization failed (attempt ${finalizeAttempt}/${maxRetries}: ${reason}); retrying`,
-        );
-        await sleep(retryBackoffMs * finalizeAttempt);
-      }
+  let finalizeAttempt = 0;
+  for (;;) {
+    try {
+      await gateway.finalize(timeouts);
+      break;
+    } catch (error) {
+      finalizeAttempt += 1;
+      if (finalizeAttempt > maxRetries || !isRetryableBackfillError(error)) throw error;
+      const reason = error instanceof Error ? error.message : String(error);
+      log(
+        `request backfill: finalization failed (attempt ${finalizeAttempt}/${maxRetries}: ${reason}); retrying`,
+      );
+      await sleep(retryBackoffMs * finalizeAttempt);
     }
   }
   log(

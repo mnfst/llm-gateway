@@ -15,6 +15,7 @@ import FallbackList from '../components/FallbackList.js';
 import ModelParamsAffordance from '../components/ModelParamsAffordance.jsx';
 import RouteKeyChip from '../components/RouteKeyChip.js';
 import ModelDeprecationTag from '../components/ModelDeprecationTag.jsx';
+import { PencilIcon } from '../components/icons.jsx';
 import { setFallbacks as setFallbacksApi } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
 import { modelNameTitle } from '../services/model-name-title.js';
@@ -356,7 +357,11 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
           <button
             class="routing-card__header-action routing-card__header-action--danger"
             onClick={() => setConfirmReset(true)}
-            disabled={props.resettingTier() === props.stage.id || props.resettingAll()}
+            disabled={
+              props.resettingTier() === props.stage.id ||
+              props.resettingAll() ||
+              props.addingFallback() === props.stage.id
+            }
           >
             {props.resettingTier() === props.stage.id ? (
               <span class="spinner" style="width: 12px; height: 12px;" />
@@ -567,17 +572,7 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
                             aria-label={`Change model for ${props.stage.label}`}
                           >
                             <span class="routing-tooltip">Change</span>
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              width="12"
-                              height="12"
-                              fill="currentColor"
-                              viewBox="0 0 24 24"
-                              aria-hidden="true"
-                            >
-                              <path d="M5 21h14c1.1 0 2-.9 2-2v-7h-2v7H5V5h7V3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2" />
-                              <path d="M7 13v3c0 .55.45 1 1 1h3c.27 0 .52-.11.71-.29l9-9a.996.996 0 0 0 0-1.41l-3-3a.996.996 0 0 0-1.41 0l-9.01 8.99A1 1 0 0 0 7 13m10-7.59L18.59 7 17.5 8.09 15.91 6.5zm-8 8 5.5-5.5 1.59 1.59-5.5 5.5H9z" />
-                            </svg>
+                            <PencilIcon size={12} />
                           </button>
                         </div>
                       </div>

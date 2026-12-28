@@ -17,7 +17,6 @@ describe('ManifestError', () => {
     expect(err.getStatus()).toBe(400);
     expect(err.message).toContain('[🦚 Manifest M300]');
     expect(err.message).toContain('`messages` array is required.');
-    expect(err.title).toBe('Missing messages array');
   });
 
   it('interpolates template variables', () => {
@@ -50,12 +49,6 @@ describe('every documented error code is accounted for', () => {
     expect(UNRECORDABLE_MANIFEST_CODES).toEqual(['M001', 'M002', 'M003', 'M005']);
     // M004 resolves an agent before rejecting, so it must stay recordable.
     expect(isRecordableManifestCode('M004')).toBe(true);
-  });
-
-  it('maps every recordable code onto a declared reason', () => {
-    for (const reason of Object.values(MANIFEST_CODE_TO_REASON)) {
-      expect(MANIFEST_BLOCKED_REQUEST_REASONS).toContain(reason);
-    }
   });
 
   it('classifies every reason as a Manifest origin, never a provider fault', () => {

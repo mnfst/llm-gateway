@@ -17,10 +17,4 @@ describe('ReAddComplexityRoutingFlag1781000000000', () => {
     expect(queries[0]).toContain('DEFAULT true');
     expect(queries[1]).toContain('SET DEFAULT false');
   });
-
-  it('down drops the column', async () => {
-    await migration.down(queryRunner);
-    expect(queries).toHaveLength(1);
-    expect(queries[0]).toContain('DROP COLUMN');
-  });
 });

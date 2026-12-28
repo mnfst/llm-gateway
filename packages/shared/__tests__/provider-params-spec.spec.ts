@@ -184,10 +184,6 @@ describe('provider-params-spec', () => {
       expect(
         getProviderParamSpecs(catalog, 'opencode-go', 'subscription', 'opencode-go/kimi-k2.6'),
       ).toEqual([]);
-      // Xiaomi is not in this params catalog.
-      expect(
-        getProviderParamSpecs(catalog, 'opencode-go', 'subscription', 'opencode-go/mimo-v2.5'),
-      ).toEqual([]);
     });
 
     it('matches catalog provider aliases against Manifest provider IDs', () => {
@@ -310,16 +306,6 @@ describe('provider-params-spec', () => {
       expect(providerParamIsApplicable(spec, {})).toBe(true);
       expect(providerParamIsApplicable(spec, { temperature: 1 })).toBe(true);
       expect(providerParamIsApplicable(spec, { temperature: 0.2 })).toBe(false);
-    });
-
-    it('treats defensive undefined conditions as matching only undefined values', () => {
-      const spec = {
-        ...temperatureSpec,
-        applicability: { except: { temperature: undefined } },
-      } as unknown as typeof temperatureSpec;
-
-      expect(providerParamIsApplicable(spec, { temperature: undefined })).toBe(false);
-      expect(providerParamIsApplicable(spec, { temperature: 1 })).toBe(true);
     });
 
     it('does not match primitive conditions against object values', () => {

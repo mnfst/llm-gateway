@@ -41,9 +41,4 @@ describe('@CurrentUser()', () => {
     // a 401 instead of letting controllers crash on `user.id`.
     expect(() => factory(undefined, createContext(undefined))).toThrow(UnauthorizedException);
   });
-
-  it('ignores the data argument (decorator is not field-scoped)', () => {
-    const user = { id: 'u' };
-    expect(factory('anything', createContext(user))).toBe(user);
-  });
 });

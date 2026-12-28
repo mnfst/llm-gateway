@@ -167,24 +167,12 @@ describe('chatgpt-helpers extractors & utilities', () => {
       expect(safeParse('{"key":"value"}')).toEqual({ key: 'value' });
     });
 
-    it('should parse JSON with nested objects', () => {
-      expect(safeParse('{"a":{"b":1}}')).toEqual({ a: { b: 1 } });
-    });
-
     it('should return null for invalid JSON', () => {
       expect(safeParse('not-json')).toBeNull();
     });
 
     it('should return null for empty string', () => {
       expect(safeParse('')).toBeNull();
-    });
-
-    it('should return null for malformed JSON', () => {
-      expect(safeParse('{key: value}')).toBeNull();
-    });
-
-    it('should parse JSON arrays', () => {
-      expect(safeParse('[1,2,3]')).toEqual([1, 2, 3]);
     });
   });
 
@@ -225,11 +213,6 @@ describe('chatgpt-helpers extractors & utilities', () => {
       const json1 = JSON.parse(formatSSE(choice, 'gpt-5').replace('data: ', ''));
       const json2 = JSON.parse(formatSSE(choice, 'gpt-5').replace('data: ', ''));
       expect(json1.id).not.toBe(json2.id);
-    });
-
-    it('should use the provided model name', () => {
-      const json = JSON.parse(formatSSE({ delta: {} }, 'claude-3-opus').replace('data: ', ''));
-      expect(json.model).toBe('claude-3-opus');
     });
   });
 });

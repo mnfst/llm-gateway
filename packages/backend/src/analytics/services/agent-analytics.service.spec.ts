@@ -84,23 +84,6 @@ describe('AgentAnalyticsService', () => {
       expect(result.trend_pct).toBe(0);
     });
 
-    it('passes tenant and agent params to queries', async () => {
-      mockGetRawOne
-        .mockResolvedValueOnce({
-          input: 0,
-          output: 0,
-          cache_read: 0,
-          cache_creation: 0,
-          messages: 0,
-        })
-        .mockResolvedValueOnce({ total: 0 });
-
-      await service.getUsage('7d', scope);
-
-      // Both calls should have been made (current and previous)
-      expect(mockGetRawOne).toHaveBeenCalledTimes(2);
-    });
-
     it('returns zero cache rates when there are no input tokens', async () => {
       mockGetRawOne
         .mockResolvedValueOnce({

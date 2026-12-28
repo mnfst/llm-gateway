@@ -141,20 +141,10 @@ export default defineConfig(({ command }) => ({
     ...(process.env.CI ? {} : { maxWorkers: '50%' }),
     globals: true,
     setupFiles: ['./tests/setup.ts'],
-    transformMode: { web: [/\.[jt]sx?$/] },
-    deps: {
-      optimizer: { web: { include: ['solid-js'] } },
-    },
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
-      exclude: [
-        'src/index.tsx',
-        'src/components/CostChart.tsx',
-        'src/components/TokenChart.tsx',
-        'src/components/SingleTokenChart.tsx',
-        'src/components/Sparkline.tsx',
-      ],
+      exclude: ['src/index.tsx', 'src/components/Sparkline.tsx'],
     },
   },
 }));

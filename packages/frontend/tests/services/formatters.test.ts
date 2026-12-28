@@ -4,12 +4,8 @@ import {
   formatCost,
   formatPerRequestCost,
   formatTrend,
-  formatStatus,
-  formatMetricType,
-  formatErrorMessage,
   formatErrorOrigin,
   formatErrorClass,
-  formatRelativeTime,
   formatTime,
   formatDuration,
   formatTimeAgo,
@@ -98,24 +94,6 @@ describe('formatTrend', () => {
   });
 });
 
-describe('formatStatus', () => {
-  it('maps known statuses', () => {
-    expect(formatStatus('ok')).toBe('Success');
-    expect(formatStatus('retry')).toBe('Retried');
-    expect(formatStatus('error')).toBe('Failed');
-    // A rate limit reads as a plain failure — the Provider pill carries the nuance.
-    expect(formatStatus('rate_limited')).toBe('Failed');
-    expect(formatStatus('fallback_error')).toBe('Handled');
-  });
-  it('handles case insensitive', () => {
-    expect(formatStatus('OK')).toBe('Success');
-    expect(formatStatus('Error')).toBe('Failed');
-  });
-  it('returns original for unknown status', () => {
-    expect(formatStatus('custom')).toBe('custom');
-  });
-});
-
 describe('formatErrorOrigin', () => {
   it('labels Manifest-side origins distinctly from provider/transport', () => {
     expect(formatErrorOrigin('provider')).toBe('Provider');
@@ -153,44 +131,6 @@ describe('formatErrorClass', () => {
   });
 });
 
-describe('formatMetricType', () => {
-  it('maps known metric types', () => {
-    expect(formatMetricType('tokens')).toBe('Token usage');
-    expect(formatMetricType('cost')).toBe('Cost');
-  });
-  it('returns original for unknown type', () => {
-    expect(formatMetricType('latency')).toBe('latency');
-  });
-});
-
-describe('formatErrorMessage', () => {
-  it('extracts message and code from OpenRouter JSON', () => {
-    const raw = '{"error":{"message":"Missing Authentication header","code":401}}';
-    expect(formatErrorMessage(raw)).toBe('Missing Authentication header (401)');
-  });
-  it('extracts message and code from OpenAI-style JSON', () => {
-    const raw =
-      '{"error":{"message":"Invalid API key","type":"invalid_request_error","code":"invalid_api_key"}}';
-    expect(formatErrorMessage(raw)).toBe('Invalid API key (invalid_api_key)');
-  });
-  it('extracts message from Anthropic nested JSON', () => {
-    const raw =
-      '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}';
-    expect(formatErrorMessage(raw)).toBe('invalid x-api-key (authentication_error)');
-  });
-  it('extracts message without code when code is absent', () => {
-    const raw = '{"error":{"message":"Something went wrong"}}';
-    expect(formatErrorMessage(raw)).toBe('Something went wrong');
-  });
-  it('returns raw string for plain text errors', () => {
-    expect(formatErrorMessage('timeout')).toBe('timeout');
-    expect(formatErrorMessage('connection refused')).toBe('connection refused');
-  });
-  it('returns raw string for invalid JSON', () => {
-    expect(formatErrorMessage('{bad json')).toBe('{bad json');
-  });
-});
-
 describe('formatTime', () => {
   it('formats a UTC timestamp with date and time', () => {
     const result = formatTime('2024-01-15T09:22:41Z');
@@ -221,27 +161,6 @@ describe('formatDuration', () => {
     expect(formatDuration(1000)).toBe('1.0s');
     expect(formatDuration(1200)).toBe('1.2s');
     expect(formatDuration(5500)).toBe('5.5s');
-  });
-});
-
-describe('formatRelativeTime', () => {
-  it('returns date+time string for today', () => {
-    const now = new Date();
-    const ts = now.toISOString();
-    const result = formatRelativeTime(ts);
-    expect(result).toMatch(/\w+ \d+, \d{2}:\d{2}:\d{2}/);
-  });
-  it('returns Yesterday for yesterday', () => {
-    const yesterday = new Date(Date.now() - 86_400_000 - 1000);
-    const ts = yesterday.toISOString();
-    const result = formatRelativeTime(ts);
-    expect(result).toBe('Yesterday');
-  });
-  it('returns date for older dates', () => {
-    const oldDate = new Date(Date.now() - 5 * 86_400_000);
-    const ts = oldDate.toISOString();
-    const result = formatRelativeTime(ts);
-    expect(result).toMatch(/\w+ \d+/);
   });
 });
 

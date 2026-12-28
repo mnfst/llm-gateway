@@ -15,11 +15,7 @@ function normalizeProviderId(providerId: string): string {
 export function getSubscriptionProviderConfig(
   providerId: string,
 ): Readonly<SubscriptionProviderConfig> | null {
-  return (
-    SUBSCRIPTION_PROVIDER_CONFIGS[
-      normalizeProviderId(providerId) as keyof typeof SUBSCRIPTION_PROVIDER_CONFIGS
-    ] ?? null
-  );
+  return SUBSCRIPTION_PROVIDER_CONFIGS[normalizeProviderId(providerId)] ?? null;
 }
 
 export function supportsSubscriptionProvider(providerId: string): boolean {

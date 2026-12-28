@@ -690,6 +690,19 @@ describe('createPlaygroundStore', () => {
       expect(setPlaygroundRunBestMock).toHaveBeenCalledWith(expect.any(String), 'db-A');
     });
 
+    it('marks a retried column on the run that holds the retry', async () => {
+      const { store, col } = await withRun();
+      streamPlaygroundMock.mockClear();
+      streamPlaygroundMock.mockResolvedValue(okResult({ columnId: 'db-retry' }));
+      await store.retryColumn(col.id);
+      const retryRunId = (streamPlaygroundMock.mock.calls[0]![0] as { runId: string }).runId;
+
+      setPlaygroundRunBestMock.mockResolvedValue('db-retry');
+      await store.markBest(store.columns[0]!);
+      expect(setPlaygroundRunBestMock).toHaveBeenLastCalledWith(retryRunId, 'db-retry');
+      expect(store.bestColumnId()).toBe('db-retry');
+    });
+
     it('toggles off when the already-best column is marked again', async () => {
       const { store, col } = await withRun();
       setPlaygroundRunBestMock.mockResolvedValue('db-A');
@@ -719,9 +732,8 @@ describe('createPlaygroundStore', () => {
       expect(store.bestColumnId()).toBeNull();
     });
 
-    it('is a no-op when there is no current run id', async () => {
+    it('is a no-op when the column belongs to no known run', async () => {
       const store = createPlaygroundStore('demo');
-      // Fabricate a column with a db id but no run loaded/submitted.
       const fake: PlaygroundColumn = {
         id: 'x',
         model: 'm',
@@ -889,18 +901,6 @@ describe('createPlaygroundStore', () => {
       expect(store.columns).toHaveLength(0);
       expect(store.prompt()).toBe('');
       expect(store.bestColumnId()).toBeNull();
-      // currentRunId is cleared → markBest becomes a no-op even on a db col.
-      setPlaygroundRunBestMock.mockClear();
-      await store.markBest({
-        id: 'x',
-        model: 'm',
-        provider: 'openai',
-        authType: 'api_key',
-        displayName: 'X',
-        status: 'success',
-        columnDbId: 'db-A',
-      });
-      expect(setPlaygroundRunBestMock).not.toHaveBeenCalled();
     });
   });
 

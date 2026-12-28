@@ -109,12 +109,12 @@ describe('proxy-transport', () => {
       expect(isTransportError(new TypeError('Failed to parse URL from ...'))).toBe(true);
     });
 
-    it('returns true for ECONNREFUSED code', () => {
-      const err = new Error('connect error');
-      (err as unknown as { code: string }).code = 'ECONNREFUSED';
-      expect(isTransportError(err)).toBe(true);
-    });
-
+    it.each(['ECONNREFUSED', 'ENOTFOUND', 'EHOSTUNREACH', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT'])(
+      'returns true for %s code',
+      (code) => {
+        expect(isTransportError(Object.assign(new Error('boom'), { code }))).toBe(true);
+      },
+    );
     it('returns true for ECONNRESET in cause', () => {
       const cause = new Error('reset');
       (cause as unknown as { code: string }).code = 'ECONNRESET';
@@ -124,30 +124,6 @@ describe('proxy-transport', () => {
 
     it('returns true for network keyword in message', () => {
       expect(isTransportError(new Error('network error'))).toBe(true);
-    });
-
-    it('returns true for ENOTFOUND code', () => {
-      const err = new Error('dns');
-      (err as unknown as { code: string }).code = 'ENOTFOUND';
-      expect(isTransportError(err)).toBe(true);
-    });
-
-    it('returns true for EHOSTUNREACH code', () => {
-      const err = new Error('host');
-      (err as unknown as { code: string }).code = 'EHOSTUNREACH';
-      expect(isTransportError(err)).toBe(true);
-    });
-
-    it('returns true for ETIMEDOUT code', () => {
-      const err = new Error('timed');
-      (err as unknown as { code: string }).code = 'ETIMEDOUT';
-      expect(isTransportError(err)).toBe(true);
-    });
-
-    it('returns true for UND_ERR_ prefix', () => {
-      const err = new Error('request error');
-      (err as unknown as { code: string }).code = 'UND_ERR_CONNECT_TIMEOUT';
-      expect(isTransportError(err)).toBe(true);
     });
 
     it('returns false for generic Error', () => {
@@ -260,15 +236,6 @@ describe('proxy-transport', () => {
       expect(response.statusText).toBe('Service Unavailable');
       const body = (await response.json()) as { error: { message: string } };
       expect(body.error.message).toBe('Failed to reach upstream provider');
-    });
-
-    it('includes detail in response body', async () => {
-      const response = buildTransportErrorResponse(
-        new TypeError('Failed to parse URL from https://bad.url'),
-      );
-
-      const body = (await response.json()) as { error: { message: string } };
-      expect(body.error.message).toContain('Failed to parse URL');
     });
   });
 });

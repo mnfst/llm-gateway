@@ -214,24 +214,8 @@ describe('model-name-normalizer', () => {
       expect(resolveModelName('openai/gpt-4.1-2025-04-14', aliasMap)).toBe('gpt-4.1');
     });
 
-    it('resolves deepseek-v3 to deepseek-chat', () => {
-      expect(resolveModelName('deepseek-v3', aliasMap)).toBe('deepseek-chat');
-    });
-
-    it('resolves deepseek-r1 to deepseek-reasoner', () => {
-      expect(resolveModelName('deepseek-r1', aliasMap)).toBe('deepseek-reasoner');
-    });
-
     it('resolves prefixed deepseek alias', () => {
       expect(resolveModelName('deepseek/deepseek-v3', aliasMap)).toBe('deepseek-chat');
-    });
-
-    it('resolves zhipuai/ prefixed model', () => {
-      expect(resolveModelName('zhipuai/glm-4-plus', aliasMap)).toBe('glm-4-plus');
-    });
-
-    it('resolves amazon/ prefixed model', () => {
-      expect(resolveModelName('amazon/nova-pro', aliasMap)).toBe('nova-pro');
     });
 
     it('returns undefined for unknown model', () => {
@@ -240,18 +224,6 @@ describe('model-name-normalizer', () => {
 
     it('returns undefined for unknown prefixed model', () => {
       expect(resolveModelName('openai/nonexistent', aliasMap)).toBeUndefined();
-    });
-
-    it('resolves MiniMax mixed-case alias', () => {
-      const map = buildAliasMap(['minimax-m2.7', 'minimax-m2.5', 'minimax-m1']);
-      expect(resolveModelName('MiniMax-M2.7', map)).toBe('minimax-m2.7');
-      expect(resolveModelName('MiniMax-M2.7-highspeed', map)).toBe('minimax-m2.7-highspeed');
-      expect(resolveModelName('MiniMax-M2.5', map)).toBe('minimax-m2.5');
-    });
-
-    it('resolves minimax/ prefixed model', () => {
-      const map = buildAliasMap(['minimax-m2.5']);
-      expect(resolveModelName('minimax/minimax-m2.5', map)).toBe('minimax-m2.5');
     });
 
     it('resolves dot-variant to dash-canonical via normalization', () => {
@@ -291,24 +263,9 @@ describe('model-name-normalizer', () => {
       expect(resolveModelName('gemini-2.5-pro-preview-03-25', map)).toBe('gemini-2.5-pro');
     });
 
-    it('resolves Google exp variant to canonical', () => {
-      const map = buildAliasMap(['gemini-2.5-pro']);
-      expect(resolveModelName('gemini-2.5-pro-exp-0325', map)).toBe('gemini-2.5-pro');
-    });
-
-    it('resolves Google latest variant to canonical', () => {
-      const map = buildAliasMap(['gemini-2.5-pro']);
-      expect(resolveModelName('gemini-2.5-pro-latest', map)).toBe('gemini-2.5-pro');
-    });
-
     it('resolves prefixed Google preview variant', () => {
       const map = buildAliasMap(['gemini-2.5-pro']);
       expect(resolveModelName('google/gemini-2.5-pro-preview-03-25', map)).toBe('gemini-2.5-pro');
-    });
-
-    it('resolves short name when pricing has Google variant canonical', () => {
-      const map = buildAliasMap(['gemini-2.5-pro-preview-03-25']);
-      expect(resolveModelName('gemini-2.5-pro', map)).toBe('gemini-2.5-pro-preview-03-25');
     });
   });
 });

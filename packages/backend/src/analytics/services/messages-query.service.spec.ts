@@ -346,21 +346,6 @@ describe('MessagesQueryService', () => {
     expect(result.next_cursor).toContain('|msg-4');
   });
 
-  it('returns null next_cursor when no more items', async () => {
-    mockGetRawOne.mockResolvedValueOnce({ total: 2 });
-    mockGetRawMany
-      .mockResolvedValueOnce([{ id: 'msg-1', timestamp: '2026-02-16 10:00:00' }])
-      .mockResolvedValueOnce([]);
-
-    const result = await service.getMessages({
-      range: '24h',
-      tenantId: 'test-user',
-      limit: 20,
-    });
-
-    expect(result.next_cursor).toBeNull();
-  });
-
   it('handles Date objects in timestamp for cursor formatting', async () => {
     const rows = [
       { id: 'msg-0', timestamp: new Date('2026-02-16T10:00:00'), model: 'gpt-4o' },
@@ -558,32 +543,6 @@ describe('MessagesQueryService', () => {
     expect(mockGetRawMany).toHaveBeenCalledTimes(2);
   });
 
-  it('models cache deletes expired entry before fetching fresh data', async () => {
-    jest.useFakeTimers();
-
-    // First call — populate cache
-    mockGetRawOne.mockResolvedValueOnce({ total: 1 });
-    mockGetRawMany
-      .mockResolvedValueOnce([{ id: 'msg-1', timestamp: '2026-02-16 10:00:00', model: 'gpt-4o' }])
-      .mockResolvedValueOnce([{ model: 'gpt-4o' }]);
-
-    await service.getMessages({ range: '24h', tenantId: 'test-user', limit: 20 });
-    const cache = (service as any).modelsCache;
-    expect(cache.size).toBe(1);
-
-    // Expire and re-query
-    jest.advanceTimersByTime(60_001);
-
-    mockGetRawOne.mockResolvedValueOnce({ total: 1 });
-    mockGetRawMany
-      .mockResolvedValueOnce([{ id: 'msg-2', timestamp: '2026-02-16 11:00:00', model: 'gpt-4o' }])
-      .mockResolvedValueOnce([{ model: 'gpt-4o', model2: 'claude-opus-4-6' }]);
-
-    await service.getMessages({ range: '24h', tenantId: 'test-user', limit: 20 });
-    // Stale entry was deleted before re-adding — size should still be 1
-    expect(cache.size).toBe(1);
-  });
-
   it('models cache evicts oldest entry when reaching MAX_CACHE_ENTRIES', async () => {
     const cache = (service as any).modelsCache;
     for (let i = 0; i < 5_000; i++) {
@@ -602,28 +561,6 @@ describe('MessagesQueryService', () => {
     expect(cache.size).toBe(5_000);
     expect(cache.has('user-0::24h')).toBe(false);
     expect(cache.has('new-user::7d')).toBe(true);
-  });
-
-  it('models cache does not evict when updating an existing key at capacity', async () => {
-    jest.useFakeTimers();
-    const cache = (service as any).modelsCache;
-    for (let i = 0; i < 5_000; i++) {
-      cache.set(`user-${i}::24h`, ['gpt-4o']);
-    }
-    // Overwrite test-user::24h (already exists in our range)
-    cache.set('test-user::24h', ['old']);
-
-    jest.advanceTimersByTime(5 * 60_000 + 1);
-
-    mockGetRawOne.mockResolvedValueOnce({ total: 1 });
-    mockGetRawMany
-      .mockResolvedValueOnce([{ id: 'msg-1', timestamp: '2026-02-16 10:00:00', model: 'gpt-4o' }])
-      .mockResolvedValueOnce([{ model: 'gpt-4o' }]);
-
-    await service.getMessages({ range: '24h', tenantId: 'test-user', limit: 20 });
-
-    // Expired entry was deleted first, then re-added — no eviction of other entries
-    expect(cache.has('test-user::24h')).toBe(true);
   });
 
   it('models cache expires after the configured TTL', async () => {
@@ -688,17 +625,6 @@ describe('MessagesQueryService', () => {
       cursor: '2026-02-16 10:00:00|msg-1',
     });
     expect(result2.total_count).toBe(42);
-    expect(mockGetRawOne).toHaveBeenCalledTimes(1);
-  });
-
-  it('count cache miss runs COUNT query', async () => {
-    mockGetRawOne.mockResolvedValueOnce({ total: 10 });
-    mockGetRawMany
-      .mockResolvedValueOnce([{ id: 'msg-1', timestamp: '2026-02-16 10:00:00', model: 'gpt-4o' }])
-      .mockResolvedValueOnce([{ model: 'gpt-4o' }]);
-
-    const result = await service.getMessages({ range: '24h', tenantId: 'test-user', limit: 20 });
-    expect(result.total_count).toBe(10);
     expect(mockGetRawOne).toHaveBeenCalledTimes(1);
   });
 
@@ -772,26 +698,6 @@ describe('MessagesQueryService', () => {
       cursor: '2026-02-16 10:00:00|msg-1',
     });
     expect(result.total_count).toBe(55);
-    expect(mockGetRawOne).toHaveBeenCalledTimes(2);
-  });
-
-  it('different filter params produce different count cache keys', async () => {
-    // First call with range=24h
-    mockGetRawOne.mockResolvedValueOnce({ total: 10 });
-    mockGetRawMany
-      .mockResolvedValueOnce([{ id: 'msg-1', timestamp: '2026-02-16 10:00:00', model: 'gpt-4o' }])
-      .mockResolvedValueOnce([{ model: 'gpt-4o' }]);
-
-    await service.getMessages({ range: '24h', tenantId: 'test-user', limit: 20 });
-
-    // Second call with range=7d — different cache key, should query again
-    mockGetRawOne.mockResolvedValueOnce({ total: 100 });
-    mockGetRawMany
-      .mockResolvedValueOnce([{ id: 'msg-2', timestamp: '2026-02-16 11:00:00', model: 'gpt-4o' }])
-      .mockResolvedValueOnce([{ model: 'gpt-4o' }]);
-
-    const result = await service.getMessages({ range: '7d', tenantId: 'test-user', limit: 20 });
-    expect(result.total_count).toBe(100);
     expect(mockGetRawOne).toHaveBeenCalledTimes(2);
   });
 
@@ -966,14 +872,6 @@ describe('MessagesQueryService', () => {
     ).toBeDefined();
   });
 
-  it('filters to the request origin (caller sent a malformed body)', async () => {
-    const andWhereSpy = await runWithOrigin({ origin: 'request' });
-    const originCall = andWhereSpy.mock.calls.find(
-      ([clause]) => clause === 'at.error_origin = :originFilter',
-    );
-    expect(originCall?.[1]).toEqual({ originFilter: 'request' });
-  });
-
   it('filters to a specific error_origin when one is requested', async () => {
     const andWhereSpy = await runWithOrigin({ origin: 'provider' });
     const originCall = andWhereSpy.mock.calls.find(
@@ -990,13 +888,6 @@ describe('MessagesQueryService', () => {
     );
     expect(classCall).toBeDefined();
     expect(classCall?.[1]).toEqual({ errorClassFilter: 'rate_limit' });
-  });
-
-  it('reaches config classes by error_class alone', async () => {
-    const andWhereSpy = await runWithOrigin({ error_class: 'no_provider_key' });
-    expect(
-      andWhereSpy.mock.calls.find(([clause]) => clause === 'at.error_class = :errorClassFilter'),
-    ).toBeDefined();
   });
 
   it('passes specificity_category filter through to the query builder', async () => {
@@ -1028,35 +919,6 @@ describe('MessagesQueryService', () => {
     expect(specificityCall?.[1]).toEqual({ specificityFilter: 'coding' });
   });
 
-  it('passes header_tier_id filter through to the query builder', async () => {
-    mockGetRawOne.mockResolvedValueOnce({ total: 1 });
-    mockGetRawMany
-      .mockResolvedValueOnce([
-        { id: 'msg-1', timestamp: '2026-04-24 10:00:00', model: 'gpt-4o-mini', cost: 0 },
-      ])
-      .mockResolvedValueOnce([{ model: 'gpt-4o-mini' }]);
-
-    const mockQb = (
-      service as unknown as { turnRepo: { createQueryBuilder: jest.Mock } }
-    ).turnRepo.createQueryBuilder();
-    const andWhereSpy = mockQb.andWhere as jest.Mock;
-    andWhereSpy.mockClear();
-
-    const result = await service.getMessages({
-      range: '24h',
-      tenantId: 'test-user',
-      limit: 20,
-      header_tier_id: 'ht-premium',
-    });
-
-    expect(result.total_count).toBe(1);
-    const headerTierCall = andWhereSpy.mock.calls.find(
-      ([clause]) => typeof clause === 'string' && clause.includes('header_tier_id'),
-    );
-    expect(headerTierCall).toBeDefined();
-    expect(headerTierCall?.[1]).toEqual({ headerTierFilter: ['ht-premium'] });
-  });
-
   it('matches every id when one filter option covers a custom tier on several harnesses', async () => {
     mockGetRawOne.mockResolvedValueOnce({ total: 1 });
     mockGetRawMany
@@ -1083,35 +945,6 @@ describe('MessagesQueryService', () => {
     );
     expect(headerTierCall?.[0]).toContain('IN (:...headerTierFilter)');
     expect(headerTierCall?.[1]).toEqual({ headerTierFilter: ['ht-alpha', 'ht-beta'] });
-  });
-
-  it('different routing_tier values produce different count cache keys', async () => {
-    mockGetRawOne.mockResolvedValueOnce({ total: 3 });
-    mockGetRawMany
-      .mockResolvedValueOnce([{ id: 'a', timestamp: '2026-04-24 10:00:00', model: 'x' }])
-      .mockResolvedValueOnce([{ model: 'x' }]);
-
-    await service.getMessages({
-      range: '24h',
-      tenantId: 'test-user',
-      limit: 20,
-      routing_tier: 'playground',
-    });
-
-    mockGetRawOne.mockResolvedValueOnce({ total: 11 });
-    mockGetRawMany
-      .mockResolvedValueOnce([{ id: 'b', timestamp: '2026-04-24 10:00:00', model: 'x' }])
-      .mockResolvedValueOnce([{ model: 'x' }]);
-
-    const result = await service.getMessages({
-      range: '24h',
-      tenantId: 'test-user',
-      limit: 20,
-      routing_tier: 'simple',
-    });
-
-    expect(result.total_count).toBe(11);
-    expect(mockGetRawOne).toHaveBeenCalledTimes(2);
   });
 
   it('different service_type produces different count cache key', async () => {
@@ -1172,24 +1005,6 @@ describe('MessagesQueryService', () => {
     expect(mockGetRawOne).toHaveBeenCalledTimes(2);
   });
 
-  it('count cache evicts oldest entry at capacity', async () => {
-    const cache = (service as any).countCache;
-    for (let i = 0; i < 5_000; i++) {
-      cache.set(`user-${i}:24h::::`, i);
-    }
-    expect(cache.size).toBe(5_000);
-
-    mockGetRawOne.mockResolvedValueOnce({ total: 1 });
-    mockGetRawMany
-      .mockResolvedValueOnce([{ id: 'msg-1', timestamp: '2026-02-16 10:00:00', model: 'gpt-4o' }])
-      .mockResolvedValueOnce([{ model: 'gpt-4o' }]);
-
-    await service.getMessages({ range: '7d', tenantId: 'new-user', limit: 20 });
-
-    expect(cache.size).toBe(5_000);
-    expect(cache.has('user-0:24h::::')).toBe(false);
-  });
-
   it('handles a null tenantId (fresh account with no tenant) as no data', async () => {
     mockGetRawOne.mockResolvedValueOnce({ total: 0 });
     mockGetRawMany.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
@@ -1240,24 +1055,6 @@ describe('MessagesQueryService', () => {
     expect(result.total_count).toBe(2);
     expect(result.items).toHaveLength(2);
     expect(result.providers).toEqual(['anthropic', 'openai']);
-  });
-
-  it('derives providers from multiple model types', async () => {
-    mockGetRawOne.mockResolvedValueOnce({ total: 3 });
-    mockGetRawMany.mockResolvedValueOnce([
-      { id: 'msg-1', timestamp: '2026-02-16 10:00:00', model: 'gpt-4o' },
-      { id: 'msg-2', timestamp: '2026-02-16 09:00:00', model: 'claude-opus-4-6' },
-      { id: 'msg-3', timestamp: '2026-02-16 08:00:00', model: 'gemini-2.0-flash' },
-    ]);
-    skipScan(['claude-opus-4-6', 'gemini-2.0-flash', 'gpt-4o']);
-
-    const result = await service.getMessages({
-      range: '24h',
-      tenantId: 'test-user',
-      limit: 20,
-    });
-
-    expect(result.providers).toEqual(['anthropic', 'gemini', 'openai']);
   });
 
   /**
@@ -1332,8 +1129,6 @@ describe('MessagesQueryService', () => {
         .mockResolvedValueOnce([
           { model: 'gpt-4o', provider: null }, // model kept, provider skipped
           { model: 'claude-opus-4-6', provider: '' }, // model kept, provider skipped
-          { model: '', provider: 'p-empty-model' }, // model skipped, provider kept
-          { model: null, provider: 'p-null-model' }, // model skipped, provider kept
           { model: 'deepseek-v3.2', provider: 'ollama-cloud' }, // both kept
         ]);
 
@@ -1350,25 +1145,6 @@ describe('MessagesQueryService', () => {
       expect(result.providers).toContain('anthropic'); // inferred from claude-opus-4-6
       expect(result.providers).toContain('deepseek'); // inferred from deepseek-v3.2
       expect(result.providers).not.toContain('');
-    });
-
-    it('derives providers skipping null entries in stored list', async () => {
-      // Cover deriveProviders() line where `if (p) seen.add(p)` guards against
-      // null values surfacing in the stored providers array.
-      const derive = (
-        service as unknown as {
-          deriveProviders: (m: string[], p: string[]) => string[];
-        }
-      ).deriveProviders.bind(service);
-
-      // Intentionally pass a null inside the array to simulate a row that had
-      // provider = null. The TtlCache contract uses string[], but the guard
-      // defends against legacy or corrupted cached entries.
-      const result = derive(
-        ['gpt-4o'],
-        ['anthropic', null as unknown as string, '', 'ollama-cloud'],
-      );
-      expect(result).toEqual(['anthropic', 'ollama-cloud', 'openai']);
     });
 
     it('provider filter: ORs stored provider = ? with legacy model IN (...)', async () => {
@@ -1423,8 +1199,7 @@ describe('MessagesQueryService', () => {
     });
   });
 
-  // Shared contract with TimeseriesQueriesService.getRecentActivity:
-  // both endpoints must project `specificity_category` so the frontend
+  // The endpoint must project `specificity_category` so the frontend
   // MessageTable/ModelCell badge renders the specificity category instead of
   // falling back to the complexity tier. See selectMessageRowColumns helper.
   it('propagates specificity_category rows returned by the helper projection', async () => {

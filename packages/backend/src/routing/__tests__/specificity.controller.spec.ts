@@ -17,12 +17,10 @@ describe('SpecificityController', () => {
     resetAll: jest.Mock;
     setFallbacks: jest.Mock;
     clearFallbacks: jest.Mock;
-    setParamDefaults: jest.Mock;
   };
   let mockResolveAgentService: { resolve: jest.Mock };
 
   beforeEach(() => {
-    jest.clearAllMocks();
     mockSpecificityService = {
       getAssignments: jest.fn().mockResolvedValue([]),
       setOverride: jest.fn().mockResolvedValue({ id: 'sa-1', category: 'coding' }),
@@ -31,7 +29,6 @@ describe('SpecificityController', () => {
       resetAll: jest.fn().mockResolvedValue(undefined),
       setFallbacks: jest.fn().mockResolvedValue([]),
       clearFallbacks: jest.fn().mockResolvedValue(undefined),
-      setParamDefaults: jest.fn(),
     };
     mockResolveAgentService = {
       resolve: jest.fn().mockResolvedValue(mockAgent),
@@ -136,15 +133,6 @@ describe('SpecificityController', () => {
   });
 
   describe('validateCategory', () => {
-    it('should accept all valid categories', async () => {
-      for (const cat of ['coding', 'web_browsing', 'data_analysis']) {
-        mockResolveAgentService.resolve.mockResolvedValue(mockAgent);
-        await expect(controller.clearOverride(ctx, 'test-agent', cat)).resolves.toEqual({
-          ok: true,
-        });
-      }
-    });
-
     it('should include valid categories in error message', async () => {
       try {
         await controller.clearOverride(ctx, 'test-agent', 'unknown');

@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, type Component } from 'solid-js';
+import { createSignal, type Component } from 'solid-js';
 import { Portal } from 'solid-js/web';
 
 interface Props {
@@ -42,9 +42,6 @@ const InfoTooltip: Component<Props> = (props) => {
       hide();
     }
   };
-
-  // Clean up on unmount
-  onCleanup(hide);
 
   return (
     <span

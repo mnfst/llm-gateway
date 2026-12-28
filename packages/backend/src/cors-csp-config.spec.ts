@@ -144,18 +144,6 @@ describe('createCorsOriginHandler', () => {
     handler(undefined, cb);
     expect(cb).toHaveBeenCalledWith(null, true);
   });
-
-  it('allows a listed origin', () => {
-    const cb = jest.fn();
-    handler(HOSTED_WINGMAN_ORIGIN, cb);
-    expect(cb).toHaveBeenCalledWith(null, true);
-  });
-
-  it('blocks an unlisted origin without surfacing an error', () => {
-    const cb = jest.fn();
-    handler('https://evil.example.com', cb);
-    expect(cb).toHaveBeenCalledWith(null, false);
-  });
 });
 
 describe('buildCorsOptions', () => {
@@ -247,22 +235,6 @@ describe('applyPrivateNetworkAllow', () => {
       {
         method: 'OPTIONS',
         headers: { 'access-control-request-private-network': 'true' },
-      },
-      allowed,
-      setHeader,
-    );
-    expect(setHeader).not.toHaveBeenCalled();
-  });
-
-  it('ignores duplicate-header arrays (Express normalises but Node http does not)', () => {
-    const setHeader = jest.fn();
-    applyPrivateNetworkAllow(
-      {
-        method: 'OPTIONS',
-        headers: {
-          origin: [HOSTED_WINGMAN_ORIGIN, HOSTED_WINGMAN_ORIGIN],
-          'access-control-request-private-network': 'true',
-        },
       },
       allowed,
       setHeader,

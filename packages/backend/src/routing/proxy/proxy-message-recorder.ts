@@ -366,6 +366,17 @@ function attemptIdentity(
     : { attempt_number: attemptNumber ?? null };
 }
 
+/** Request columns a terminal write only touches when it has a value for them. */
+const INGRESS_COLUMNS = [
+  'trace_id',
+  'session_key',
+  'session_id',
+  'caller_attribution',
+  'request_headers',
+  'request_params',
+  'api_mode',
+] as const satisfies readonly (keyof ManifestRequest)[];
+
 function buildRequestRow(
   ctx: IngestionContext,
   requestId: string,
@@ -394,7 +405,7 @@ function buildRequestRow(
     // Written at ingress and final: persistRequest never lists it in orUpdate.
     tags: ctx.tags ?? {},
     trace_id: attempt.trace_id ?? null,
-    session_key: attempt.session_key ?? null,
+    session_key: normalizeSessionKey(attempt.session_key),
     session_id: attempt.session_id ?? null,
     timestamp,
     duration_ms: attempt.duration_ms ?? null,
@@ -617,15 +628,12 @@ export class ProxyMessageRecorder implements OnModuleDestroy {
     const row = buildRequestRow(ctx, requestId, attempt, terminal, autofix, apiMode);
     const insert = repo.createQueryBuilder().insert().into(ManifestRequest).values(row);
     if (terminal) {
-      // Most terminal writers do not need to repeat the ingress surface. When
-      // they do have it, let them repair a missing/failed pending write without
-      // allowing an undefined surface to erase an existing value.
+      // Most terminal writers do not repeat what ingress recorded about the
+      // caller. When they do have it, let them repair a missing/failed pending
+      // write without allowing an absent value to erase an existing one.
       const updatedColumns = [
         'user_id',
         'agent_name',
-        'trace_id',
-        'session_key',
-        'session_id',
         'duration_ms',
         'status',
         'autofix_status',
@@ -634,10 +642,7 @@ export class ProxyMessageRecorder implements OnModuleDestroy {
         'error_code',
         'error_origin',
         'error_class',
-        'caller_attribution',
-        'request_headers',
-        'request_params',
-        ...(apiMode == null ? [] : ['api_mode']),
+        ...INGRESS_COLUMNS.filter((column) => row[column] != null),
       ];
       await insert.orUpdate(updatedColumns, ['id']).execute();
     } else {
@@ -941,7 +946,7 @@ export class ProxyMessageRecorder implements OnModuleDestroy {
     const row = buildMessageRow(ctx, {
       request_id: requestId,
       trace_id: traceId ?? null,
-      session_key: sessionKey ?? null,
+      session_key: normalizeSessionKey(sessionKey),
       timestamp: new Date().toISOString(),
       duration_ms: durationMs ?? null,
       status: httpStatus === 429 ? 'rate_limited' : 'error',
@@ -991,7 +996,6 @@ export class ProxyMessageRecorder implements OnModuleDestroy {
       requestId?: string;
       firstAttemptNumber?: number;
       baseTimeMs?: number;
-      markHandled?: boolean;
       lastAsError?: boolean;
       authType?: string;
       /** Primary connection label, used only for failures with no label of their own. */
@@ -1010,7 +1014,6 @@ export class ProxyMessageRecorder implements OnModuleDestroy {
       requestId = uuid(),
       firstAttemptNumber,
       baseTimeMs,
-      markHandled = false,
       lastAsError = false,
       authType,
       providerKeyLabel,
@@ -1041,7 +1044,7 @@ export class ProxyMessageRecorder implements OnModuleDestroy {
         ? new Date(baseTimeMs + (failures.length - i) * 100).toISOString()
         : new Date().toISOString();
       const isLast = i === failures.length - 1;
-      const useHandledStatus = markHandled && !(lastAsError && isLast);
+      const useHandledStatus = !(lastAsError && isLast);
       const status = useHandledStatus
         ? 'fallback_error'
         : f.status === 429

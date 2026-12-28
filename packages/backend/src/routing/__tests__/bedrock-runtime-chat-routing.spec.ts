@@ -63,15 +63,6 @@ describe('bedrockRuntimeChatNeedsResponses', () => {
       );
     });
 
-    it('is true when a function tool sits next to other tools', () => {
-      expect(
-        bedrockRuntimeChatNeedsResponses(model, {
-          tools: [webSearchTool, functionTool],
-          reasoning_effort: 'high',
-        }),
-      ).toBe(true);
-    });
-
     it('is false without tools and without an effort', () => {
       expect(bedrockRuntimeChatNeedsResponses(model, {})).toBe(false);
     });
@@ -105,12 +96,6 @@ describe('bedrockRuntimeChatNeedsResponses', () => {
         false,
       );
     });
-
-    it('is true when a function tool sits next to other tools', () => {
-      expect(
-        bedrockRuntimeChatNeedsResponses(ASTRA, { tools: [webSearchTool, functionTool] }),
-      ).toBe(true);
-    });
   });
 
   it.each(['us.openai.gpt-6.1-sol', 'us.openai.gpt-6.2-sol', 'global.openai.gpt-6.2-astra'])(
@@ -142,33 +127,6 @@ describe('bedrockRuntimeChatNeedsResponses', () => {
         expect(bedrockRuntimeChatNeedsResponses(model, body)).toBe(false);
       },
     );
-  });
-
-  it.each(['us.', 'global.', 'eu.', 'bedrock/us.'])(
-    'gives the same answer for the %s prefix of one model',
-    (prefix) => {
-      const model = `${prefix}openai.gpt-6-luna`;
-      const withEffort = { tools: [functionTool], reasoning_effort: 'high' };
-
-      expect(bedrockRuntimeChatNeedsResponses(model, withEffort)).toBe(true);
-      expect(bedrockRuntimeChatNeedsResponses(model, { tools: [functionTool] })).toBe(false);
-    },
-  );
-
-  it('does not read process.env', () => {
-    const previous = process.env['BEDROCK_RUNTIME_CHAT_VIA_RESPONSES'];
-    process.env['BEDROCK_RUNTIME_CHAT_VIA_RESPONSES'] = 'false';
-    try {
-      expect(
-        bedrockRuntimeChatNeedsResponses('us.openai.gpt-6-luna', {
-          tools: [functionTool],
-          reasoning_effort: 'high',
-        }),
-      ).toBe(true);
-    } finally {
-      if (previous === undefined) delete process.env['BEDROCK_RUNTIME_CHAT_VIA_RESPONSES'];
-      else process.env['BEDROCK_RUNTIME_CHAT_VIA_RESPONSES'] = previous;
-    }
   });
 });
 

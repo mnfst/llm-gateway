@@ -94,14 +94,6 @@ export function deleteHeaderTier(agentName: string, id: string) {
   });
 }
 
-export function reorderHeaderTiers(agentName: string, ids: string[]) {
-  return fetchMutate(routingPath(agentName, 'header-tiers/reorder'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ids }),
-  });
-}
-
 export function overrideHeaderTier(
   agentName: string,
   id: string,

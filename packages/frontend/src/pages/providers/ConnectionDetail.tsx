@@ -1,5 +1,6 @@
 import { Title } from '@solidjs/meta';
 import { toggleScrollFade } from '../../services/scroll-fade.js';
+import { createSafeResource } from '../../services/safe-resource.js';
 import { A, useNavigate, useParams } from '@solidjs/router';
 import { getBillingStatus } from '../../services/api/billing.js';
 import {
@@ -30,6 +31,7 @@ import {
 import { normalizeProviderName } from 'manifest-shared';
 import { keyIcon } from '../../services/key-icon.js';
 import { PROVIDERS } from '../../services/providers.js';
+import ErrorState from '../../components/ErrorState.jsx';
 import { providerIcon } from '../../components/ProviderIcon.jsx';
 import FilterSelect from '../../components/FilterSelect.jsx';
 import {
@@ -81,7 +83,6 @@ interface AgentRow {
   agent_platform: string | null;
   tokens_30d: number;
   cost_30d: number;
-  messages_30d: number;
   attempts_30d?: number;
   succeeded_30d?: number;
   pct_of_total: number;
@@ -92,7 +93,6 @@ interface ModelRow {
   model: string;
   tokens: number;
   cost: number;
-  messages: number;
   pct_of_total: number;
 }
 
@@ -102,7 +102,6 @@ interface ConnectionInfo {
   auth_type: string;
   label: string;
   cached_model_count: number;
-  key_prefix: string | null;
   connected_at: string;
   is_active: boolean;
   last_used_at: string | null;
@@ -117,12 +116,8 @@ interface DetailResponse {
 
 interface AnalyticsResponse {
   summary: {
-    messages: { value: number; trend_pct: number };
     tokens: { value: number; trend_pct: number };
   };
-  token_usage: Array<{ hour?: string; date?: string; input_tokens: number; output_tokens: number }>;
-  message_usage: Array<{ hour?: string; date?: string; count: number }>;
-  attempts: { total: number; successful: number; success_rate: number };
 }
 
 const PRO_RANGES_CD = new Set(['30d', '90d', '365d']);
@@ -284,7 +279,7 @@ const ConnectionDetail: Component = () => {
     }
   };
 
-  const [analytics] = createResource(
+  const [analytics, { refetch: refetchAnalytics }] = createSafeResource(
     () => {
       const c = conn();
       if (!c) return null;
@@ -314,7 +309,7 @@ const ConnectionDetail: Component = () => {
     },
   );
 
-  const [agentTimeseries] = createResource(
+  const [agentTimeseries] = createSafeResource(
     () => {
       const c = conn();
       if (!c) return null;
@@ -326,7 +321,7 @@ const ConnectionDetail: Component = () => {
     },
   );
 
-  const [agentMessageTimeseries] = createResource(
+  const [agentMessageTimeseries] = createSafeResource(
     () => {
       const c = conn();
       if (!c) return null;
@@ -347,7 +342,7 @@ const ConnectionDetail: Component = () => {
   // Attempt world: every provider call on this connection, by its own
   // outcome. Default view of the Attempts chart; the key view shares the
   // same universe so both stack to the same totals.
-  const [attemptStatusTs] = createResource(
+  const [attemptStatusTs] = createSafeResource(
     () => {
       const c = conn();
       if (!c) return null;
@@ -364,7 +359,7 @@ const ConnectionDetail: Component = () => {
       );
     },
   );
-  const [attemptsByAgentTs] = createResource(
+  const [attemptsByAgentTs] = createSafeResource(
     () => {
       const c = conn();
       if (!c) return null;
@@ -381,7 +376,7 @@ const ConnectionDetail: Component = () => {
       );
     },
   );
-  const [httpStatusTs] = createResource(
+  const [httpStatusTs] = createSafeResource(
     () => {
       const c = conn();
       if (!c) return null;
@@ -398,7 +393,7 @@ const ConnectionDetail: Component = () => {
       );
     },
   );
-  const [breakdown] = createResource(
+  const [breakdown] = createSafeResource(
     () => {
       const c = conn();
       if (!c) return null;
@@ -415,6 +410,10 @@ const ConnectionDetail: Component = () => {
       );
     },
   );
+
+  const attemptCount = (
+    key: 'succeeded' | 'failed' | 'fallback_retries' | 'autofix_attempts',
+  ): string => (breakdown.error ? '—' : formatNumber(breakdown()?.[key] ?? 0));
 
   const attemptTotals = () => {
     const ts = attemptStatusTs();
@@ -433,7 +432,7 @@ const ConnectionDetail: Component = () => {
 
   const isByok = () => conn()?.auth_type === 'api_key';
 
-  const [agentCostTimeseries] = createResource(
+  const [agentCostTimeseries] = createSafeResource(
     () => {
       const c = conn();
       if (!c || c.auth_type !== 'api_key') return null;
@@ -892,9 +891,7 @@ const ConnectionDetail: Component = () => {
                 >
                   <span class="overview-stat-card__label">Succeeded attempts</span>
                   <div class="overview-stat-card__value-row">
-                    <span class="overview-stat-card__value">
-                      {formatNumber(breakdown()?.succeeded ?? 0)}
-                    </span>
+                    <span class="overview-stat-card__value">{attemptCount('succeeded')}</span>
                     {viewMore()}
                   </div>
                 </A>
@@ -906,9 +903,7 @@ const ConnectionDetail: Component = () => {
                 >
                   <span class="overview-stat-card__label">Failed attempts</span>
                   <div class="overview-stat-card__value-row">
-                    <span class="overview-stat-card__value">
-                      {formatNumber(breakdown()?.failed ?? 0)}
-                    </span>
+                    <span class="overview-stat-card__value">{attemptCount('failed')}</span>
                     {viewMore()}
                   </div>
                 </A>
@@ -921,7 +916,7 @@ const ConnectionDetail: Component = () => {
                   <span class="overview-stat-card__label">Fallback retries</span>
                   <div class="overview-stat-card__value-row">
                     <span class="overview-stat-card__value">
-                      {formatNumber(breakdown()?.fallback_retries ?? 0)}
+                      {attemptCount('fallback_retries')}
                     </span>
                     <Show when={(breakdown()?.fallback_retries ?? 0) > 0}>
                       <span style="color: hsl(var(--muted-foreground)); font-size: var(--font-size-xs);">
@@ -940,7 +935,7 @@ const ConnectionDetail: Component = () => {
                   <span class="overview-stat-card__label">Autofixed attempts</span>
                   <div class="overview-stat-card__value-row">
                     <span class="overview-stat-card__value">
-                      {formatNumber(breakdown()?.autofix_attempts ?? 0)}
+                      {attemptCount('autofix_attempts')}
                     </span>
                     <Show when={(breakdown()?.autofix_attempts ?? 0) > 0}>
                       <span style="color: hsl(var(--muted-foreground)); font-size: var(--font-size-xs);">
@@ -953,7 +948,18 @@ const ConnectionDetail: Component = () => {
               </div>
 
               {/* Chart */}
-              <Show when={analytics()}>
+              <Show
+                when={analytics()}
+                fallback={
+                  <Show when={analytics.error}>
+                    <ErrorState
+                      title="Could not load the usage chart"
+                      error={analytics.error}
+                      onRetry={() => void refetchAnalytics()}
+                    />
+                  </Show>
+                }
+              >
                 {(() => {
                   const totalCost = createMemo(() => {
                     const ts = agentCostTimeseries();
@@ -970,11 +976,17 @@ const ConnectionDetail: Component = () => {
                       onTabChange={setChartView}
                       requestsLabel="Attempts"
                       requestsInfoTooltip={totalAttemptsTooltip(true)}
-                      requestsValue={attemptTotals().attempts}
+                      requestsValue={attemptStatusTs.error ? null : attemptTotals().attempts}
                       requestsTrendPct={0}
                       tokensValue={analytics()!.summary.tokens.value}
                       tokensTrendPct={analytics()!.summary.tokens.trend_pct}
-                      costValue={isByok() ? (totalCost() ?? 0) : undefined}
+                      costValue={
+                        !isByok()
+                          ? undefined
+                          : agentCostTimeseries.error
+                            ? null
+                            : (totalCost() ?? 0)
+                      }
                       range={chartRange()}
                       agentTimeseries={filteredAgentTimeseries() ?? undefined}
                       agentRequestTimeseries={
@@ -992,6 +1004,17 @@ const ConnectionDetail: Component = () => {
                         isByok() ? (filteredAgentCostTimeseries() ?? undefined) : undefined
                       }
                       colorMap={agentColorMap()}
+                      loadError={
+                        chartView() === 'tokens'
+                          ? agentTimeseries.error
+                          : chartView() === 'cost'
+                            ? agentCostTimeseries.error
+                            : groupBy() === 'status'
+                              ? attemptStatusTs.error
+                              : groupBy() === 'http'
+                                ? httpStatusTs.error
+                                : attemptsByAgentTs.error
+                      }
                       seriesFilters={
                         <>
                           {/* Status/key grouping only applies to the
@@ -1213,16 +1236,14 @@ const ConnectionDetail: Component = () => {
                                   href={`/keys/${encodeURIComponent(agent.agent_name)}`}
                                   style="text-decoration: none; color: hsl(var(--foreground)); font-weight: 500; display: flex; align-items: center; gap: 8px;"
                                 >
-                                  <Show when={keyIcon(agent.agent_platform, null)}>
-                                    <img
-                                      src={keyIcon(agent.agent_platform, null)!}
-                                      alt=""
-                                      width="16"
-                                      height="16"
-                                      class="platform-icon"
-                                      style="border-radius: 3px;"
-                                    />
-                                  </Show>
+                                  <img
+                                    src={keyIcon(agent.agent_platform, null)!}
+                                    alt=""
+                                    width="16"
+                                    height="16"
+                                    class="platform-icon"
+                                    style="border-radius: 3px;"
+                                  />
                                   {agent.agent_name}
                                 </A>
                               </td>

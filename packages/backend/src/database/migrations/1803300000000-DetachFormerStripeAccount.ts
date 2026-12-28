@@ -32,8 +32,7 @@ import { isSelfHosted } from '../../common/utils/detect-self-hosted';
  * It also counts `legacy_grace`, so a second run keeps the same users.
  *
  * The SQL is inlined on purpose: a migration must not change when shared
- * constants do. The same statements live in `billing/stripe-account-migration.ts`,
- * whose CLI previews them (`npm run billing:migrate-stripe-account`).
+ * constants do.
  *
  * Cloud only, like 1802200000000: billing never runs self-hosted. A database
  * without better-auth's Stripe columns (billing never enabled) is skipped. `down()`

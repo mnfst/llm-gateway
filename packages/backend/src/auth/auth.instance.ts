@@ -350,7 +350,6 @@ const pluginAuth = betterAuth({
 // only need the common surface (session, api). The concrete instance is exported
 // separately because plugin-aware helpers (OAuth discovery, MCP auth) need the
 // plugin-augmented API types that the generic widens away.
-export type AuthInstance = typeof pluginAuth;
 export const authInstance = pluginAuth;
 export const auth = pluginAuth as unknown as Auth;
 

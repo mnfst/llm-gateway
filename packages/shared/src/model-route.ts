@@ -48,38 +48,3 @@ export function isModelRoute(value: unknown): value is ModelRoute {
 export function isModelRouteArray(value: unknown): value is ModelRoute[] {
   return Array.isArray(value) && value.every(isModelRoute);
 }
-
-export interface LegacyOverrideTriple {
-  model: string | null;
-  provider: string | null;
-  authType: AuthType | null;
-}
-
-/**
- * Build a ModelRoute from the legacy (model, provider, authType) triple.
- * Returns null if model is missing — provider/authType alone don't form a route.
- * This is lossless: every route that comes back round-trips identically through
- * routeToLegacy().
- */
-export function legacyToRoute(triple: LegacyOverrideTriple): ModelRoute | null {
-  if (!triple.model) return null;
-  if (!triple.provider || !triple.authType) return null;
-  return {
-    provider: triple.provider,
-    authType: triple.authType,
-    model: triple.model,
-  };
-}
-
-/**
- * Decompose a ModelRoute back into the legacy triple. Round-trips losslessly
- * with legacyToRoute().
- */
-export function routeToLegacy(route: ModelRoute | null): LegacyOverrideTriple {
-  if (!route) return { model: null, provider: null, authType: null };
-  return {
-    model: route.model,
-    provider: route.provider,
-    authType: route.authType,
-  };
-}

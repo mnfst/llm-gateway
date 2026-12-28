@@ -17,7 +17,6 @@ describe('AddRequestApiMode1801720000000', () => {
     expect(statements[0]).toContain("SET LOCAL lock_timeout = '5s'");
     expect(sql).toContain('ALTER TABLE "requests"');
     expect(sql).toContain('ADD COLUMN IF NOT EXISTS "api_mode" character varying');
-    expect(sql).not.toContain('service_type');
   });
 
   it('drops the column on rollback', async () => {
@@ -28,7 +27,6 @@ describe('AddRequestApiMode1801720000000', () => {
     const sql = statements.join(' ');
     expect(statements[0]).toContain("SET lock_timeout = '5s'");
     expect(sql).toContain('DROP COLUMN IF EXISTS "api_mode"');
-    expect(sql).not.toContain('service_type');
     expect(statements.at(-1)).toContain('RESET lock_timeout');
   });
 

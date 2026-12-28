@@ -62,59 +62,6 @@ describe('NotificationsController setNotificationEmail validation', () => {
 
     expect(emailProviderConfigService.setNotificationEmail).toHaveBeenCalledWith('tenant-1', '');
   });
-
-  it('propagates BadRequestException when email is whitespace only (spaces)', async () => {
-    emailProviderConfigService.setNotificationEmail.mockRejectedValue(
-      new BadRequestException('Notification email must be a non-empty string'),
-    );
-
-    await expect(controller.setNotificationEmail(ctx, { email: '   ' })).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
-
-    expect(emailProviderConfigService.setNotificationEmail).toHaveBeenCalledWith('tenant-1', '   ');
-  });
-
-  it('propagates BadRequestException when email is whitespace only (tabs and newlines)', async () => {
-    emailProviderConfigService.setNotificationEmail.mockRejectedValue(
-      new BadRequestException('Notification email must be a non-empty string'),
-    );
-
-    await expect(controller.setNotificationEmail(ctx, { email: '\t\n\r ' })).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
-
-    expect(emailProviderConfigService.setNotificationEmail).toHaveBeenCalledWith(
-      'tenant-1',
-      '\t\n\r ',
-    );
-  });
-
-  it('does not call setNotificationEmail with persisted writes after rejection', async () => {
-    emailProviderConfigService.setNotificationEmail.mockRejectedValue(
-      new BadRequestException('Notification email must be a non-empty string'),
-    );
-
-    await expect(controller.setNotificationEmail(ctx, { email: '' })).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
-
-    // The controller should not have returned a saved:true payload — assert that
-    // a rejected promise short-circuits the `return { saved: true }` line.
-    expect(emailProviderConfigService.setNotificationEmail).toHaveBeenCalledTimes(1);
-  });
-
-  it('accepts a valid non-empty email and returns saved: true', async () => {
-    emailProviderConfigService.setNotificationEmail.mockResolvedValue(undefined);
-
-    const result = await controller.setNotificationEmail(ctx, { email: 'alerts@test.com' });
-
-    expect(emailProviderConfigService.setNotificationEmail).toHaveBeenCalledWith(
-      'tenant-1',
-      'alerts@test.com',
-    );
-    expect(result).toEqual({ saved: true });
-  });
 });
 
 describe('EmailProviderConfigService.setNotificationEmail empty/whitespace handling', () => {

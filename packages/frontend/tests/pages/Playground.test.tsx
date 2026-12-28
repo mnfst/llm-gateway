@@ -263,7 +263,6 @@ vi.mock('../../src/components/playground/RequestHeadersPopover.jsx', async (impo
 
 vi.mock('../../src/components/playground/icons.jsx', () => ({
   CodeIcon: () => null,
-  HistoryIcon: () => null,
   XIcon: () => null,
   PlusIcon: () => null,
   TrashIcon: () => null,
@@ -544,8 +543,7 @@ describe('Playground page', () => {
 
   describe('best answer wiring (real store.markBest)', () => {
     it('marks a column best and reflects it in the column + summary props', async () => {
-      const onBestModelChange = vi.fn();
-      render(() => <Playground onBestModelChange={onBestModelChange} />);
+      render(() => <Playground />);
       await find('prompt-set');
       fireEvent.click(await find('prompt-set'));
       fireEvent.click(await find('prompt-submit'));
@@ -566,17 +564,8 @@ describe('Playground page', () => {
       fireEvent.click(await find(`markbest-${markedColumn.id}`));
       await waitFor(() => expect(mockSetPlaygroundRunBest).toHaveBeenCalled());
       await waitFor(() =>
-        expect(onBestModelChange).toHaveBeenCalledWith({
-          model: markedColumn.model,
-          provider: markedColumn.provider,
-          authType: markedColumn.authType,
-        }),
-      );
-      await waitFor(() =>
         expect(document.querySelector('[data-testid="summary-best"]')?.textContent).toBe('dbcol-1'),
       );
-      fireEvent.click(await find(`markbest-${markedColumn.id}`));
-      await waitFor(() => expect(onBestModelChange).toHaveBeenCalledWith(null));
     });
 
     it('toasts the error when persisting the best pick fails', async () => {
@@ -977,5 +966,26 @@ describe('Playground page', () => {
       const live = document.querySelector('[role="status"][aria-live="polite"]');
       expect(live?.textContent ?? '').toMatch(/responded in \d+ milliseconds/);
     });
+  });
+
+  it('shows an error when the reserved agent fails to load, and retries it', async () => {
+    mockGetPlaygroundAgent.mockRejectedValueOnce(new Error('agent down'));
+    render(() => <Playground />);
+    const retry = await screen.findByText('Try again');
+    expect(screen.getByText('agent down')).toBeDefined();
+
+    fireEvent.click(retry);
+    await waitFor(() => expect(lastColProps.length).toBeGreaterThan(0));
+  });
+
+  it('shows an error when the models and providers fail to load, and retries them', async () => {
+    mockGetAvailableModels.mockRejectedValueOnce(new Error('models down'));
+    mockGetProviders.mockRejectedValueOnce(new Error('providers down'));
+    mockGetCustomProviders.mockRejectedValueOnce(new Error('custom down'));
+    render(() => <Playground />);
+    fireEvent.click(await screen.findByText('Try again'));
+    await waitFor(() => expect(lastColProps.length).toBeGreaterThan(0));
+    expect(mockGetPlaygroundAgent).toHaveBeenCalledTimes(1);
+    expect(mockGetCustomProviders).toHaveBeenCalledTimes(2);
   });
 });

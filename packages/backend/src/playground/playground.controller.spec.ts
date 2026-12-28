@@ -94,12 +94,6 @@ describe('PlaygroundController', () => {
       expect(getRun).toHaveBeenCalledWith('tenant-1', 'r1', 'agent-1');
       expect(out.id).toBe('r1');
     });
-
-    it('propagates errors from the history service', async () => {
-      const err = new Error('not found');
-      getRun.mockRejectedValue(err);
-      await expect(controller.getRun(CTX, { runId: 'r1' })).rejects.toBe(err);
-    });
   });
 
   describe('PATCH /playground/runs/:runId/star', () => {
@@ -121,21 +115,6 @@ describe('PlaygroundController', () => {
 
       expect(setBestColumn).toHaveBeenCalledWith('tenant-1', 'r1', 'col-9');
       expect(out).toEqual({ bestColumnId: 'col-9' });
-    });
-
-    it('clears the best column when columnId is null', async () => {
-      setBestColumn.mockResolvedValue(null);
-
-      const out = await controller.setBest(CTX, { runId: 'r1' }, { columnId: null });
-
-      expect(setBestColumn).toHaveBeenCalledWith('tenant-1', 'r1', null);
-      expect(out).toEqual({ bestColumnId: null });
-    });
-
-    it('propagates NotFound from the history service', async () => {
-      const err = new Error('cross-run');
-      setBestColumn.mockRejectedValue(err);
-      await expect(controller.setBest(CTX, { runId: 'r1' }, { columnId: 'bad' })).rejects.toBe(err);
     });
   });
 });

@@ -329,4 +329,16 @@ describe("RoutingInstructionModal", () => {
       expect(el!.getAttribute("data-key-prefix")).toBe("");
     });
   });
+
+  it("shows an error instead of setup steps when the key fails to load, and retries", async () => {
+    mockGetAgentKey.mockRejectedValueOnce(new Error("down"));
+    render(() => (
+      <RoutingInstructionModal open={true} mode="enable" agentName="test-agent" onClose={() => {}} />
+    ));
+    const retry = await screen.findByText("Try again");
+    expect(screen.queryByTestId("setup-add-provider")).toBeNull();
+
+    fireEvent.click(retry);
+    expect((await screen.findByTestId("setup-add-provider")).dataset.apiKey).toBe("mnfst_abc123");
+  });
 });

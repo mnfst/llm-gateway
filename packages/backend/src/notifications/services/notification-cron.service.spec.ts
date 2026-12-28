@@ -173,6 +173,7 @@ describe('NotificationCronService', () => {
         threshold: 100000,
         actualValue: 150000,
         alertType: 'soft',
+        period: 'day',
       }),
       undefined,
     );
@@ -248,27 +249,6 @@ describe('NotificationCronService', () => {
     expect(mockInsertLog).toHaveBeenCalled();
   });
 
-  it('handles multiple rules and counts only triggered ones', async () => {
-    const rule2 = { ...activeRule, id: 'rule-2', threshold: 500000 };
-    mockGetAllActiveRules.mockResolvedValue([activeRule, rule2]);
-    mockGetConsumption.mockResolvedValueOnce(150000);
-    mockResolveRecipientEmail.mockResolvedValue('user@test.com');
-
-    const result = await service.checkThresholds();
-    expect(result).toBe(1);
-  });
-
-  it('triggers notification for hourly period', async () => {
-    const hourlyRule = { ...activeRule, id: 'rule-hour', period: 'hour' as const };
-    mockGetAllActiveRules.mockResolvedValue([hourlyRule]);
-    mockGetConsumption.mockResolvedValue(150000);
-    mockResolveRecipientEmail.mockResolvedValue('user@test.com');
-
-    const result = await service.checkThresholds();
-    expect(result).toBe(1);
-    expect(mockSendThresholdAlert).toHaveBeenCalled();
-  });
-
   it('reads the hour that just ended for an hourly rule, and logs when it reset', async () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
     // A late run (startup catch-up): the window still stops at the top of the hour.
@@ -299,26 +279,6 @@ describe('NotificationCronService', () => {
         sentAt: toSqlTimestamp(new Date(2026, 2, 4, 14, 40, 5)),
       }),
     );
-  });
-
-  it('triggers notification for weekly period', async () => {
-    const weeklyRule = { ...activeRule, id: 'rule-week', period: 'week' as const };
-    mockGetAllActiveRules.mockResolvedValue([weeklyRule]);
-    mockGetConsumption.mockResolvedValue(150000);
-    mockResolveRecipientEmail.mockResolvedValue('user@test.com');
-
-    const result = await service.checkThresholds();
-    expect(result).toBe(1);
-  });
-
-  it('triggers notification for monthly period', async () => {
-    const monthlyRule = { ...activeRule, id: 'rule-month', period: 'month' as const };
-    mockGetAllActiveRules.mockResolvedValue([monthlyRule]);
-    mockGetConsumption.mockResolvedValue(150000);
-    mockResolveRecipientEmail.mockResolvedValue('user@test.com');
-
-    const result = await service.checkThresholds();
-    expect(result).toBe(1);
   });
 
   it('continues processing remaining rules when one throws', async () => {

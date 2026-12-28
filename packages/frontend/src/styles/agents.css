@@ -242,11 +242,6 @@
   margin-top: 2px;
 }
 
-.settings-card__label-desc--meta {
-  color: hsl(var(--muted-foreground));
-  margin-top: 4px;
-}
-
 .settings-card__control {
   flex-shrink: 0;
   width: 260px;
@@ -499,10 +494,6 @@
   letter-spacing: 0.04em;
 }
 
-.upgrade-plan-card__body {
-  display: contents;
-}
-
 .upgrade-plan-card__header h2 {
   margin: 0;
   color: hsl(var(--foreground));
@@ -527,10 +518,6 @@
   line-height: 1;
 }
 
-.upgrade-plan-card__amount--custom {
-  font-size: 2rem;
-}
-
 .upgrade-plan-card__period {
   color: hsl(var(--muted-foreground));
   font-size: var(--font-size-sm);
@@ -541,13 +528,6 @@
   color: hsl(var(--muted-foreground));
   font-size: var(--font-size-sm);
   line-height: 1.5;
-}
-
-.upgrade-plan-card__usage {
-  margin: var(--gap-sm) 0 0;
-  color: hsl(var(--foreground));
-  font-size: var(--font-size-xs);
-  font-weight: 500;
 }
 
 .upgrade-plan-card__cta {
@@ -573,13 +553,6 @@
   margin: var(--gap-sm) 0 var(--gap-lg) 0;
 }
 
-.upgrade-plan-card__features-intro {
-  margin: 0;
-  color: hsl(var(--muted-foreground));
-  font-size: var(--font-size-sm);
-  line-height: 1.5;
-}
-
 .upgrade-plan-card__features {
   display: flex;
   flex-direction: column;
@@ -603,16 +576,6 @@
 .upgrade-plan-card__features svg {
   flex: 0 0 auto;
   margin-top: 1px;
-}
-
-.upgrade-plan-card__footer {
-  justify-content: stretch;
-  padding: var(--gap-md) var(--gap-lg);
-  border-top: 1px solid hsl(var(--border));
-}
-
-.upgrade-plan-card__footer .btn {
-  width: 100%;
 }
 
 .upgrade-pro-current {
@@ -853,17 +816,6 @@
   border-color: hsl(var(--chart-1));
   color: hsl(var(--foreground));
   background: hsl(var(--chart-1) / 0.08);
-}
-
-/* Dark-mode icon inversion for Overview heading */
-.dark .overview__platform-icon[src*='openai'],
-.dark .overview__platform-icon[src*='anthropic'],
-.dark .overview__platform-icon[src*='vercel'],
-.dark .overview__platform-icon[src*='opencode'],
-.dark .overview__platform-icon[src*='hermes'],
-.dark .overview__platform-icon[src*='codex'],
-.dark .overview__platform-icon[src*='other'] {
-  filter: invert(1);
 }
 
 /* ── Key table view (Workspace) ─────────────────── */

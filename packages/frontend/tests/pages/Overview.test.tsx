@@ -88,10 +88,8 @@ vi.mock('../../src/services/model-display.js', () => ({
 vi.mock('../../src/services/formatters.js', () => ({
   formatCost: (v: number) => `$${v.toFixed(2)}`,
   formatNumber: (v: number) => String(v),
-  formatStatus: (s: string) => s,
   formatErrorOrigin: (o: string | null | undefined) => o ?? null,
   formatTime: (t: string) => t,
-  formatErrorMessage: (s: string) => s,
   customProviderColor: vi.fn(() => '#6366f1'),
 }));
 
@@ -136,14 +134,6 @@ vi.mock('../../src/services/api/analytics.js', () => ({
   getPerProviderTimeseries: (...a: unknown[]) => mockPerProviderTokens(...a),
   getPerProviderMessageTimeseries: (...a: unknown[]) => mockPerProviderMessages(...a),
   getPerProviderCostTimeseries: (...a: unknown[]) => mockPerProviderCosts(...a),
-  getAttemptStats: () =>
-    Promise.resolve({
-      total_attempts: { value: 50, previous: 40 },
-      fallbacked_attempts: { value: 5, previous: 4 },
-    }),
-  getAttemptTimeseries: () => Promise.resolve({ range: '7d', by: 'metric', keys: [], buckets: [] }),
-  getWorkspaceAutofixStatus: () =>
-    Promise.resolve({ any_enabled: false, enabled_agents: [], consented: true }),
   getAutofixStats: (...a: unknown[]) => mockGetAutofixStats(...a),
   getAutofixTimeseries: () => Promise.resolve(statusTimeseriesBox.value),
   getPerProviderReliability: () => Promise.resolve([]),
@@ -1459,5 +1449,36 @@ describe('Overview', () => {
       fireEvent.click(await screen.findByRole('button', { name: /Filter by tags/ }));
       expect(screen.getByRole('option', { name: 'growth' })).toBeTruthy();
     });
+  });
+
+  it('shows the error state, then the page once a retry works', async () => {
+    mockGetOverview.mockRejectedValueOnce(new Error('overview down'));
+    render(() => <Overview />);
+    const retry = await screen.findByText('Try again');
+    expect(screen.getByText('overview down')).toBeDefined();
+
+    mockGetOverview.mockResolvedValue(overviewData);
+    fireEvent.click(retry);
+    expect(await screen.findByText('Recent Requests')).toBeDefined();
+  });
+
+  it('keeps the page when the secondary requests fail', async () => {
+    mockGetOverview.mockResolvedValue(overviewData);
+    mockGetOverviewDetails.mockRejectedValueOnce(new Error('down'));
+    mockGetAutofixStats.mockRejectedValue(new Error('down'));
+    mockPerProvider.mockRejectedValueOnce(new Error('down'));
+    render(() => <Overview />);
+    expect(await screen.findByText('Recent Requests')).toBeDefined();
+  });
+
+  it('says so when the chart of the open tab fails to load, and only there', async () => {
+    mockGetOverview.mockResolvedValue(overviewData);
+    mockPerProvider.mockRejectedValue(new Error('down'));
+    render(() => <Overview />);
+    const tab = (name: string) => screen.findByRole('button', { name: new RegExp(`^${name}`) });
+    fireEvent.click(await tab('Token usage'));
+    expect(await screen.findByText('Could not load this chart')).toBeDefined();
+    fireEvent.click(await tab('Requests'));
+    expect(screen.queryByText('Could not load this chart')).toBeNull();
   });
 });

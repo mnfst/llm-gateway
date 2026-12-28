@@ -132,7 +132,7 @@ describe("createRoutingActions", () => {
   });
 
   describe("handleReset", () => {
-    it("clears the override_route on success", async () => {
+    it("clears the override and the fallbacks on success", async () => {
       mockResetTier.mockResolvedValue(undefined);
       const tier = {
         ...baseTier,
@@ -142,6 +142,7 @@ describe("createRoutingActions", () => {
       await actions.handleReset("simple");
       expect(mockResetTier).toHaveBeenCalledWith("demo", "simple");
       expect(actions.getTier("simple")?.override_route).toBeNull();
+      expect(actions.getFallbacksFor("simple")).toEqual([]);
       expect(mockToastSuccess).toHaveBeenCalledWith("Tier route cleared");
     });
 
@@ -212,6 +213,19 @@ describe("createRoutingActions", () => {
         "fb-new",
       ]);
       expect(mockToastSuccess).toHaveBeenCalledWith("Fallback added");
+    });
+
+    it("puts the new model in the place of the fallback at the given index", async () => {
+      const routes = [
+        { provider: "openai", authType: "api_key" as const, model: "fb-new" },
+        { provider: "anthropic", authType: "api_key" as const, model: "fb-2" },
+      ];
+      mockSetFallbacks.mockResolvedValue(routes);
+      const { actions } = setupActions();
+      await actions.handleAddFallback("simple", "fb-new", "openai", "api_key", undefined, 0);
+      expect(mockSetFallbacks).toHaveBeenCalledWith("demo", "simple", ["fb-new", "fb-2"], routes);
+      expect(actions.getFallbacksFor("simple")).toEqual(["fb-new", "fb-2"]);
+      expect(mockToastSuccess).toHaveBeenCalledWith("Fallback updated");
     });
 
     it("sends explicit (provider, authType) route so backend can disambiguate same-provider models", async () => {

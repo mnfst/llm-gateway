@@ -306,16 +306,6 @@ describe('PlaygroundHistoryService', () => {
       expect(selectQb.getRawMany).toHaveBeenCalledTimes(1);
     });
 
-    it('still inserts the column when ensureRun reports the row already existed', async () => {
-      const { service, columnRepo, insertQb } = buildService();
-      // No row returned => row already existed (or insert race lost).
-      insertQb.execute.mockResolvedValueOnce({ raw: [] });
-
-      await service.saveColumn(baseInput());
-
-      expect(columnRepo.insert).toHaveBeenCalledTimes(1);
-    });
-
     it('truncates very long prompts before insert', async () => {
       const { service, insertQb } = buildService();
       const longPrompt = 'x'.repeat(20_000);
@@ -437,24 +427,14 @@ describe('PlaygroundHistoryService', () => {
       columnRepo.find.mockResolvedValue([]);
       const result = await service.listRuns('u', 'a');
       expect(result[0]?.bestColumnId).toBeNull();
+      expect(result[0]?.modelCount).toBe(0);
+      expect(result[0]?.models).toEqual([]);
     });
 
     it('returns an empty list when the tenant has no runs for the agent', async () => {
       const { service, runRepo } = buildService();
       runRepo.find.mockResolvedValue([]);
       expect(await service.listRuns('u', 'a')).toEqual([]);
-    });
-
-    it('falls back to the model name when display_name is missing for a run', async () => {
-      const { service, runRepo, columnRepo } = buildService();
-      runRepo.find.mockResolvedValue([
-        { id: 'r1', prompt: 'p', created_at: '2026-01-01T00:00:00Z' },
-      ]);
-      // No columns at all for this run — modelsByRun map miss returns [].
-      columnRepo.find.mockResolvedValue([]);
-      const result = await service.listRuns('u', 'a');
-      expect(result[0]?.modelCount).toBe(0);
-      expect(result[0]?.models).toEqual([]);
     });
   });
 
@@ -581,18 +561,6 @@ describe('PlaygroundHistoryService', () => {
       await service.getRun('tenant-1', 'r1', 'agent-1');
       expect(runRepo.findOne).toHaveBeenCalledWith({
         where: { id: 'r1', tenant_id: 'tenant-1', agent_id: 'agent-1' },
-      });
-    });
-
-    it('throws NotFoundException when agentId is provided but does not match', async () => {
-      const { service, runRepo } = buildService();
-      runRepo.findOne.mockResolvedValue(null);
-      await expect(service.getRun('tenant-1', 'r1', 'other-agent')).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
-      // Confirm we did pass the agent_id filter through.
-      expect(runRepo.findOne).toHaveBeenCalledWith({
-        where: { id: 'r1', tenant_id: 'tenant-1', agent_id: 'other-agent' },
       });
     });
 

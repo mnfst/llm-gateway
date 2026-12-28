@@ -110,7 +110,6 @@ export function applyLayerRanks(rules, orderedLayers) {
     let node = root;
     for (const name of rule.layer.split('.')) {
       const child = node.children.get(name);
-      if (!child) return rule;
       rank.push(child.index);
       node = child;
     }
@@ -118,15 +117,6 @@ export function applyLayerRanks(rules, orderedLayers) {
     rank.push(node.children.size);
     return { ...rule, layerRank: rank };
   });
-}
-
-/** Specificity as a single comparable number (ids, classes/attrs/pseudos, types). */
-export function specificity(selector) {
-  const s = selector.replace(/::[\w-]+/g, ' ').replace(/:not\(([^)]*)\)/g, ' $1 ');
-  const ids = (s.match(/#[\w-]+/g) || []).length;
-  const classes = (s.match(/\.[\w-]+|\[[^\]]*\]|:[\w-]+(\([^)]*\))?/g) || []).length;
-  const types = (s.match(/(^|[\s>+~(])[a-zA-Z][\w-]*/g) || []).length;
-  return ids * 10000 + classes * 100 + types;
 }
 
 /**
@@ -174,7 +164,6 @@ function compareCascadeEntries(a, b) {
   return (
     Number(isImportant(a.value)) - Number(isImportant(b.value)) ||
     compareLayerPrecedence(a, b) ||
-    specificity(a.selector) - specificity(b.selector) ||
     a.orderIndex - b.orderIndex
   );
 }
@@ -224,7 +213,6 @@ export function resolveTokens(rules) {
       if (!d.prop.startsWith('--')) continue;
       const entry = {
         ...d,
-        selector: rule.selector,
         layer: rule.layer,
         layerRank: rule.layerRank,
         file: rule.file,

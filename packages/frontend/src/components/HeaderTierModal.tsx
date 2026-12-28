@@ -303,58 +303,61 @@ const HeaderTierModal: Component<Props> = (props) => {
           </For>
         </div>
 
-        <div class="response-mode-modal__field-header" style="margin-top: 16px;">
-          <span class="response-mode-modal__field-title">Stream mode</span>
-          <button
-            class="routing-switch"
-            role="switch"
-            aria-checked={streamMode()}
-            aria-label="Stream mode"
-            classList={{
-              'routing-switch--on': streamMode(),
-              'routing-switch--disabled': !streamMode() && !canEnableStream(),
-            }}
-            disabled={!streamMode() && !canEnableStream()}
-            onClick={() => {
-              if (streamMode()) setStreamMode(false);
-              else if (canEnableStream()) setStreamMode(true);
-            }}
-          >
-            <span class="routing-switch__track">
-              <span class="routing-switch__thumb" />
-            </span>
-          </button>
-        </div>
-        <Show
-          when={streamMode()}
-          fallback={
-            <p class="response-mode-modal__desc">
-              Responses are returned as a single payload once the model finishes generating.
-            </p>
-          }
-        >
-          <p class="response-mode-modal__desc">
-            Responses are streamed token by token as the model generates them.
-          </p>
-        </Show>
-        <Show when={!streamMode() && incompatibleModels().length > 0}>
-          <div class="response-mode-modal__blocker" style="margin-top: 8px;">
-            <p class="response-mode-modal__blocker-text">
-              {incompatibleModels().length === 1 ? 'This model does' : 'These models do'} not
-              support streaming. Change {incompatibleModels().length === 1 ? 'it' : 'them'} to
-              enable stream mode.
-            </p>
-            <div class="response-mode-modal__blocker-list">
-              <For each={incompatibleModels()}>
-                {(item) => (
-                  <div class="response-mode-modal__blocker-row">
-                    <span class="response-mode-modal__blocker-model">{item.model}</span>
-                    <span class="response-mode-modal__blocker-meta">{item.position}</span>
-                  </div>
-                )}
-              </For>
-            </div>
+        {/* A new tier has no model yet, so the API refuses Stream mode for it. */}
+        <Show when={editingTier}>
+          <div class="response-mode-modal__field-header" style="margin-top: 16px;">
+            <span class="response-mode-modal__field-title">Stream mode</span>
+            <button
+              class="routing-switch"
+              role="switch"
+              aria-checked={streamMode()}
+              aria-label="Stream mode"
+              classList={{
+                'routing-switch--on': streamMode(),
+                'routing-switch--disabled': !streamMode() && !canEnableStream(),
+              }}
+              disabled={!streamMode() && !canEnableStream()}
+              onClick={() => {
+                if (streamMode()) setStreamMode(false);
+                else if (canEnableStream()) setStreamMode(true);
+              }}
+            >
+              <span class="routing-switch__track">
+                <span class="routing-switch__thumb" />
+              </span>
+            </button>
           </div>
+          <Show
+            when={streamMode()}
+            fallback={
+              <p class="response-mode-modal__desc">
+                Responses are returned as a single payload once the model finishes generating.
+              </p>
+            }
+          >
+            <p class="response-mode-modal__desc">
+              Responses are streamed token by token as the model generates them.
+            </p>
+          </Show>
+          <Show when={!streamMode() && incompatibleModels().length > 0}>
+            <div class="response-mode-modal__blocker" style="margin-top: 8px;">
+              <p class="response-mode-modal__blocker-text">
+                {incompatibleModels().length === 1 ? 'This model does' : 'These models do'} not
+                support streaming. Change {incompatibleModels().length === 1 ? 'it' : 'them'} to
+                enable stream mode.
+              </p>
+              <div class="response-mode-modal__blocker-list">
+                <For each={incompatibleModels()}>
+                  {(item) => (
+                    <div class="response-mode-modal__blocker-row">
+                      <span class="response-mode-modal__blocker-model">{item.model}</span>
+                      <span class="response-mode-modal__blocker-meta">{item.position}</span>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </div>
+          </Show>
         </Show>
 
         <div class="header-tier-modal__footer">

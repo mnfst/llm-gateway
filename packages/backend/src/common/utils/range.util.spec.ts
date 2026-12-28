@@ -1,6 +1,5 @@
 import {
   rangeToInterval,
-  rangeToPreviousInterval,
   isHourlyRange,
   rangeStartDay,
   rangeCutoff,
@@ -23,24 +22,6 @@ describe('rangeToInterval', () => {
   it('defaults to 24 hours for unknown ranges', () => {
     expect(rangeToInterval('unknown')).toBe('24 hours');
     expect(rangeToInterval('')).toBe('24 hours');
-  });
-});
-
-describe('rangeToPreviousInterval', () => {
-  it.each([
-    ['1h', '2 hours'],
-    ['6h', '12 hours'],
-    ['24h', '48 hours'],
-    ['7d', '14 days'],
-    ['30d', '60 days'],
-    ['90d', '180 days'],
-    ['365d', '730 days'],
-  ])('maps %s to %s', (input, expected) => {
-    expect(rangeToPreviousInterval(input)).toBe(expected);
-  });
-
-  it('defaults to 48 hours for unknown ranges', () => {
-    expect(rangeToPreviousInterval('unknown')).toBe('48 hours');
   });
 });
 

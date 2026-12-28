@@ -535,49 +535,6 @@ describe('ProxyFallbackService.tryFallbacks — failure chain by status code', (
     });
   });
 
-  it('does NOT short-circuit on 401 auth errors — continues to next route (current contract)', async () => {
-    // shouldTriggerFallback(401) === true, so an auth failure on the first
-    // route keeps the loop going. This test pins that behavior: if anyone
-    // later wants 401 to halt the chain they need to change
-    // fallback-status-codes.ts AND update this test deliberately.
-    providerClient.forward
-      .mockResolvedValueOnce({
-        response: new Response('invalid api key', { status: 401 }),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-      })
-      .mockResolvedValueOnce({
-        response: new Response('rate limit', { status: 429 }),
-        isGoogle: false,
-        isAnthropic: true,
-        isChatGpt: false,
-      })
-      .mockResolvedValueOnce({
-        response: new Response('{}', { status: 200 }),
-        isGoogle: true,
-        isAnthropic: false,
-        isChatGpt: false,
-      });
-
-    const routes: ModelRoute[] = [
-      route('openai', 'gpt-4o-mini'),
-      route('anthropic', 'claude-haiku-3.5'),
-      route('gemini', 'gemini-2.5-flash'),
-    ];
-    const result = await runFallbacks(
-      ['gpt-4o-mini', 'claude-haiku-3.5', 'gemini-2.5-flash'],
-      routes,
-    );
-
-    expect(providerClient.forward).toHaveBeenCalledTimes(3);
-    expect(result.success).not.toBeNull();
-    expect(result.success!.provider).toBe('gemini');
-    expect(result.failures).toHaveLength(2);
-    expect(result.failures[0]).toMatchObject({ status: 401, provider: 'openai' });
-    expect(result.failures[1]).toMatchObject({ status: 429, provider: 'anthropic' });
-  });
-
   it('continues the fallback chain on a context length error body', async () => {
     providerClient.forward
       .mockResolvedValueOnce({
@@ -620,43 +577,8 @@ describe('ProxyFallbackService.tryFallbacks — failure chain by status code', (
     });
   });
 
-  it('returns success=null with all-404 failures when every fallback lacks the model (no 503 collapse)', async () => {
-    // The "model not available on any provider" chain. tryFallbacks must
-    // preserve each per-attempt 404 status + body, NOT synthesize a
-    // generic 503 — the caller decides how to surface this.
-    providerClient.forward.mockImplementation(async () => ({
-      // Fresh Response per call — bodies can only be read once.
-      response: new Response('{"error":"model not found on this provider"}', {
-        status: 404,
-      }),
-      isGoogle: false,
-      isAnthropic: false,
-      isChatGpt: false,
-    }));
-
-    const routes: ModelRoute[] = [
-      route('openai', 'unknown-model-x'),
-      route('anthropic', 'unknown-model-x'),
-      route('gemini', 'unknown-model-x'),
-    ];
-    const result = await runFallbacks(
-      ['unknown-model-x', 'unknown-model-x', 'unknown-model-x'],
-      routes,
-    );
-
-    expect(providerClient.forward).toHaveBeenCalledTimes(3);
-    expect(result.success).toBeNull();
-    expect(result.failures).toHaveLength(3);
-    for (const failure of result.failures) {
-      expect(failure.status).toBe(404);
-      expect(failure.errorBody).toBe('{"error":"model not found on this provider"}');
-    }
-    expect(result.failures.map((f) => f.fallbackIndex)).toEqual([0, 1, 2]);
-    expect(result.failures.map((f) => f.provider)).toEqual(['openai', 'anthropic', 'gemini']);
-  });
-
   it('preserves the LAST fallback errorBody/status when all return 404 (caller surfaces final 404 verbatim)', async () => {
-    // Same scenario as above with distinct per-provider error bodies. The
+    // Every provider lacks the model and answers 404 with its own body. The
     // final failure entry holds the last attempt's body verbatim — that
     // is what proxy.service projects back to the agent as the user-facing
     // response when the chain exhausts.
@@ -691,6 +613,12 @@ describe('ProxyFallbackService.tryFallbacks — failure chain by status code', (
     );
 
     expect(result.success).toBeNull();
+    expect(providerClient.forward).toHaveBeenCalledTimes(3);
+    expect(result.failures.map((f) => [f.provider, f.status, f.fallbackIndex])).toEqual([
+      ['openai', 404, 0],
+      ['anthropic', 404, 1],
+      ['gemini', 404, 2],
+    ]);
     const last = result.failures[result.failures.length - 1];
     expect(last.status).toBe(404);
     expect(last.errorBody).toBe('{"error":"gemini: NOT_FOUND"}');

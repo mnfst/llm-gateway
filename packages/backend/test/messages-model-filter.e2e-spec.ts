@@ -15,7 +15,6 @@ import { createTestApp, TEST_API_KEY, TEST_TENANT_ID, TEST_AGENT_ID } from './he
  * what the Model column renders for those rows.
  */
 
-// Distinct names so a shared e2e database cannot leak rows between specs.
 const ALPHA = 'model-filter-probe-alpha';
 const BETA = 'model-filter-probe-beta';
 const BLOCKED = 'model-filter-probe-blocked';
@@ -107,17 +106,6 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  const ds = app.get(DataSource);
-  for (const id of [
-    alphaRequestId,
-    betaRequestId,
-    blockedRequestId,
-    fallbackRequestId,
-    reroutedRequestId,
-  ]) {
-    await ds.query('DELETE FROM agent_messages WHERE request_id = $1', [id]);
-    await ds.query('DELETE FROM requests WHERE id = $1', [id]);
-  }
   await app.close();
 });
 

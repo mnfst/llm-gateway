@@ -48,16 +48,6 @@ describe("CodeBlock", () => {
     expect(container.querySelector(".setup-method__code")).not.toBeNull();
   });
 
-  it("uses copyText for copy button when provided", () => {
-    const { container } = render(() => (
-      <CodeBlock code="masked_key" language="python" copyText="real_secret_key" />
-    ));
-    const copyBtn = container.querySelector(".modal-terminal__copy");
-    expect(copyBtn).not.toBeNull();
-    // The displayed code should be the masked version
-    expect(container.textContent).toContain("masked_key");
-  });
-
   it("renders pre element with proper styling", () => {
     const { container } = render(() => (
       <CodeBlock code="test" language="bash" />

@@ -180,53 +180,16 @@ describe('GET /api/v1/provider-analytics', () => {
       .set('x-api-key', TEST_API_KEY)
       .expect(200);
     // The orphan carries agent_name 'Playground'; the id-or-name semi-join drops
-    // it, so no 'Playground' column appears and test-agent stays at 1800.
+    // it, so no 'Playground' column appears and test-agent stays at 1800. A
+    // soft-deleted agent shares the test-agent slug: a name-based join would
+    // report 3600.
+    expect(res.body.agents).toContain('test-agent');
     expect(res.body.agents).not.toContain('Playground');
     const total = res.body.timeseries.reduce(
       (sum: number, row: Record<string, number>) => sum + (row['test-agent'] ?? 0),
       0,
     );
     expect(total).toBe(1800);
-  });
-
-  it('returns per-agent token timeseries pivots', async () => {
-    const res = await request(app.getHttpServer())
-      .get('/api/v1/provider-analytics/per-agent-timeseries?auth_type=subscription&provider=openai')
-      .set('x-api-key', TEST_API_KEY)
-      .expect(200);
-    expect(res.body).toHaveProperty('agents');
-    expect(res.body).toHaveProperty('timeseries');
-    expect(res.body.agents).toContain('test-agent');
-  });
-
-  it('does not double-count when a soft-deleted agent shares a slug (Finding 1)', async () => {
-    // Real openai subscription usage for `test-agent` is exactly 1800 tokens
-    // (1500 + 300). A soft-deleted agent reuses the same slug+tenant, so a
-    // name-based join would report 3600. The id-based join keeps it at 1800.
-    const res = await request(app.getHttpServer())
-      .get('/api/v1/provider-analytics/per-agent-timeseries?auth_type=subscription&provider=openai')
-      .set('x-api-key', TEST_API_KEY)
-      .expect(200);
-    const total = res.body.timeseries.reduce(
-      (sum: number, row: Record<string, number>) => sum + (row['test-agent'] ?? 0),
-      0,
-    );
-    expect(total).toBe(1800);
-  });
-
-  it('returns per-agent message + cost timeseries', async () => {
-    await request(app.getHttpServer())
-      .get(
-        '/api/v1/provider-analytics/per-agent-message-timeseries?auth_type=subscription&provider=openai',
-      )
-      .set('x-api-key', TEST_API_KEY)
-      .expect(200);
-    await request(app.getHttpServer())
-      .get(
-        '/api/v1/provider-analytics/per-agent-cost-timeseries?auth_type=subscription&provider=openai&range=7d',
-      )
-      .set('x-api-key', TEST_API_KEY)
-      .expect(200);
   });
 
   it('scopes per-agent timeseries to a single connection label (P2)', async () => {
@@ -279,7 +242,7 @@ describe('GET /api/v1/provider-analytics', () => {
 
     const cost = await request(app.getHttpServer())
       .get(
-        '/api/v1/provider-analytics/per-agent-cost-timeseries?auth_type=api_key&provider=anthropic&label=Work',
+        '/api/v1/provider-analytics/per-agent-cost-timeseries?auth_type=api_key&provider=anthropic&label=Work&range=7d',
       )
       .set('x-api-key', TEST_API_KEY)
       .expect(200);

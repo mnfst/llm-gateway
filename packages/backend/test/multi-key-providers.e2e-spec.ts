@@ -8,26 +8,25 @@
  *    while leaving the provider connected (and renumbers priorities)
  *  - DELETE /providers/:provider with no label keeps legacy whole-provider
  *    teardown semantics
+ *
+ * and which stored keys ProviderKeyService hands to the proxy.
  */
 import { INestApplication } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import { encrypt, getEncryptionSecret } from '../src/common/utils/crypto.util';
+import { AgentEnabledProvider } from '../src/entities/agent-enabled-provider.entity';
+import { TenantProvider } from '../src/entities/tenant-provider.entity';
+import { ProviderKeyService } from '../src/routing/routing-core/provider-key.service';
 import request from 'supertest';
-import {
-  createTestApp,
-  stubProviderDiscoveryFetch,
-  TEST_AGENT_ID,
-  TEST_API_KEY,
-} from './helpers';
+import { createTestApp, TEST_API_KEY } from './helpers';
 
 let app: INestApplication;
-let restoreDiscoveryFetch: () => void;
 
 beforeAll(async () => {
   app = await createTestApp();
-  restoreDiscoveryFetch = stubProviderDiscoveryFetch();
 }, 30000);
 
 afterAll(async () => {
-  restoreDiscoveryFetch?.();
   await app.close();
 });
 
@@ -180,5 +179,62 @@ describe('Multi-key per provider — HTTP', () => {
     // inactive after the beforeEach `deactivate-all`).
     const active = await listActiveOpenAi();
     expect(active).toHaveLength(0);
+  });
+});
+
+describe('Stored key lookup', () => {
+  const CUSTOM = 'custom:lookup-provider';
+  const AGENT = 'lookup-agent';
+
+  const connection = (tenant: string, provider: string, key: string, over = {}) => ({
+    id: key,
+    tenant_id: tenant,
+    provider,
+    label: key,
+    api_key_encrypted: encrypt(key, getEncryptionSecret()),
+    ...over,
+  });
+
+  const keysOf = async (...args: Parameters<ProviderKeyService['getProviderKeys']>) =>
+    (await app.get(ProviderKeyService).getProviderKeys(...args)).map((k) => k.apiKey).sort();
+
+  beforeAll(async () => {
+    const ds = app.get(DataSource);
+    await ds.query(`INSERT INTO tenants (id, name) VALUES ('lookup-a', 'a'), ('lookup-b', 'b')`);
+    await ds.query(`INSERT INTO agents (id, name, tenant_id) VALUES ($1, $1, 'lookup-a')`, [AGENT]);
+    await ds
+      .getRepository(TenantProvider)
+      .insert([
+        connection('lookup-a', 'openai', 'a-key'),
+        connection('lookup-a', 'openai', 'a-plan', { auth_type: 'subscription' }),
+        connection('lookup-a', 'openai', 'a-disconnected', { is_active: false }),
+        connection('lookup-a', CUSTOM, 'a-custom'),
+        connection('lookup-a', CUSTOM, 'a-custom-other-agent'),
+        connection('lookup-a', CUSTOM, 'a-custom-disconnected', { is_active: false }),
+        connection('lookup-b', 'openai', 'b-key'),
+        connection('lookup-b', CUSTOM, 'b-custom'),
+      ]);
+    await ds
+      .getRepository(AgentEnabledProvider)
+      .insert({ agent_id: AGENT, tenant_provider_id: 'a-custom' });
+  });
+
+  it('returns the active keys of the tenant that asks, never those of another one', async () => {
+    expect(await keysOf('lookup-a', 'openai')).toEqual(['a-key', 'a-plan']);
+    expect(await keysOf('lookup-b', 'openai')).toEqual(['b-key']);
+  });
+
+  it('does the same for a custom provider', async () => {
+    expect(await keysOf('lookup-a', CUSTOM)).toEqual(['a-custom', 'a-custom-other-agent']);
+    expect(await keysOf('lookup-b', CUSTOM)).toEqual(['b-custom']);
+  });
+
+  it('returns only the keys of the sign-in type that was asked for', async () => {
+    expect(await keysOf('lookup-a', 'openai', 'api_key')).toEqual(['a-key']);
+    expect(await keysOf('lookup-a', 'openai', 'subscription')).toEqual(['a-plan']);
+  });
+
+  it('returns only the custom provider keys that are enabled for the agent', async () => {
+    expect(await keysOf('lookup-a', CUSTOM, undefined, AGENT)).toEqual(['a-custom']);
   });
 });

@@ -177,32 +177,12 @@ describe('Custom Providers (e2e)', () => {
     expect(customModels[0].display_name).toBe('new-model');
   });
 
-  // Restore original models for subsequent tests
-  it('PUT /custom-providers/:id restores original models', async () => {
-    await request(app.getHttpServer())
-      .put(`/api/v1/routing/${agentName}/custom-providers/${createdId}`)
-      .set(headers)
-      .send({
-        name: 'Groq',
-        base_url: 'https://api.groq.com/openai/v1',
-        models: [
-          {
-            model_name: 'llama-3.1-70b',
-            input_price_per_million_tokens: 0.59,
-            output_price_per_million_tokens: 0.79,
-          },
-          { model_name: 'llama-3.1-8b' },
-        ],
-      })
-      .expect(200);
-  });
-
   it('POST /custom-providers rejects duplicate name', async () => {
     await request(app.getHttpServer())
       .post(`/api/v1/routing/${agentName}/custom-providers`)
       .set(headers)
       .send({
-        name: 'Groq',
+        name: 'Groq Updated',
         base_url: 'https://api.example.com/v1',
         models: [{ model_name: 'test' }],
       })

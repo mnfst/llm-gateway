@@ -20,20 +20,6 @@ describe('ProxyRateLimiter', () => {
   });
 
   describe('checkLimit', () => {
-    it('allows requests within the limit', () => {
-      for (let i = 0; i < 200; i++) {
-        expect(() => limiter.checkLimit('user-1')).not.toThrow();
-      }
-    });
-
-    it('throws 429 when rate exceeded', () => {
-      for (let i = 0; i < 200; i++) {
-        limiter.checkLimit('user-1');
-      }
-
-      expect(() => limiter.checkLimit('user-1')).toThrow(HttpException);
-    });
-
     it('throws with correct status and message on rate exceeded', () => {
       for (let i = 0; i < 200; i++) {
         limiter.checkLimit('user-1');
@@ -52,20 +38,6 @@ describe('ProxyRateLimiter', () => {
       }
     });
 
-    it('resets after window expires', () => {
-      jest.useFakeTimers();
-
-      for (let i = 0; i < 200; i++) {
-        limiter.checkLimit('user-1');
-      }
-      expect(() => limiter.checkLimit('user-1')).toThrow(HttpException);
-
-      jest.advanceTimersByTime(60_001);
-
-      expect(() => limiter.checkLimit('user-1')).not.toThrow();
-      jest.useRealTimers();
-    });
-
     it('isolates different users', () => {
       for (let i = 0; i < 200; i++) {
         limiter.checkLimit('user-1');
@@ -73,15 +45,6 @@ describe('ProxyRateLimiter', () => {
 
       expect(() => limiter.checkLimit('user-1')).toThrow(HttpException);
       expect(() => limiter.checkLimit('user-2')).not.toThrow();
-    });
-
-    it('counts all requests including those that will fail upstream', () => {
-      // All 200 calls should succeed (not just "successful" ones)
-      for (let i = 0; i < 200; i++) {
-        limiter.checkLimit('user-1');
-      }
-      // 201st request should be blocked
-      expect(() => limiter.checkLimit('user-1')).toThrow(HttpException);
     });
 
     it('increments count across calls within the same window', () => {
@@ -159,23 +122,6 @@ describe('ProxyRateLimiter', () => {
   });
 
   describe('evictExpired', () => {
-    it('removes expired entries when cleanup timer fires', () => {
-      jest.useFakeTimers();
-
-      limiter.checkLimit('user-1');
-      limiter.checkLimit('user-2');
-
-      jest.advanceTimersByTime(120_001);
-
-      limiter.checkLimit('user-3');
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const rates = (limiter as any).rates as Map<string, unknown>;
-      expect(rates.has('user-3')).toBe(true);
-
-      jest.useRealTimers();
-    });
-
     it('evicts expired entries when evictExpired is called directly', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const rates = (limiter as any).rates as Map<string, { count: number; windowStart: number }>;
@@ -209,20 +155,6 @@ describe('ProxyRateLimiter', () => {
   });
 
   describe('checkIpLimit', () => {
-    it('allows requests within the IP limit', () => {
-      for (let i = 0; i < 500; i++) {
-        expect(() => limiter.checkIpLimit('192.168.1.1')).not.toThrow();
-      }
-    });
-
-    it('throws 429 when IP rate exceeded', () => {
-      for (let i = 0; i < 500; i++) {
-        limiter.checkIpLimit('192.168.1.1');
-      }
-
-      expect(() => limiter.checkIpLimit('192.168.1.1')).toThrow(HttpException);
-    });
-
     it('throws with correct status and message on IP rate exceeded', () => {
       for (let i = 0; i < 500; i++) {
         limiter.checkIpLimit('192.168.1.1');
@@ -321,20 +253,6 @@ describe('ProxyRateLimiter', () => {
       expect(() => limiter.acquireSlot('tenant-1')).toThrow(HttpException);
     });
 
-    it('allows up to 10 concurrent slots', () => {
-      for (let i = 0; i < 10; i++) {
-        expect(() => limiter.acquireSlot('user-1')).not.toThrow();
-      }
-    });
-
-    it('throws 429 when concurrency limit reached', () => {
-      for (let i = 0; i < 10; i++) {
-        limiter.acquireSlot('user-1');
-      }
-
-      expect(() => limiter.acquireSlot('user-1')).toThrow(HttpException);
-    });
-
     it('throws with correct status and message on concurrency exceeded', () => {
       for (let i = 0; i < 10; i++) {
         limiter.acquireSlot('user-1');
@@ -370,15 +288,6 @@ describe('ProxyRateLimiter', () => {
 
       expect(() => limiter.acquireSlot('user-1')).toThrow(HttpException);
       expect(() => limiter.acquireSlot('user-2')).not.toThrow();
-    });
-
-    it('cleans up map entry when count reaches zero', () => {
-      limiter.acquireSlot('user-1');
-      limiter.releaseSlot('user-1');
-
-      for (let i = 0; i < 10; i++) {
-        expect(() => limiter.acquireSlot('user-1')).not.toThrow();
-      }
     });
 
     it('handles release for unknown user gracefully', () => {

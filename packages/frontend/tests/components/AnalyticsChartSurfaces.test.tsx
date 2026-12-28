@@ -34,7 +34,6 @@ vi.mock('uplot', () => ({
 }));
 
 vi.mock('../../src/services/theme.js', () => ({
-  getHsl: (name: string) => `hsl(var(${name}))`,
   getHslA: (name: string, alpha: number) => `hsla(var(${name}), ${alpha})`,
 }));
 
@@ -48,7 +47,6 @@ vi.mock('../../src/services/chart-utils.js', () => ({
   ],
   parseTimestamps: (rows: unknown[]) => rows.map((_, i) => 1_700_000_000 + i * 3600),
   createTimeScaleRange: () => vi.fn(),
-  createFormatLegendTimestamp: () => vi.fn(),
   formatLegendTokens: (_u: unknown, value: number) => String(value),
   isMultiDayRange: (range: string) => range !== '24h',
   fillDailyGaps: (
@@ -190,6 +188,24 @@ describe('analytics chart surface components', () => {
     ));
     await buildLazyChart();
     unmount();
+  });
+
+  it('says the data could not be loaded instead of showing zero', () => {
+    render(() => (
+      <UnifiedChartCard
+        activeTab="cost"
+        onTabChange={vi.fn()}
+        requestsValue={null}
+        requestsTrendPct={0}
+        costValue={null}
+        tokensValue={3}
+        tokensTrendPct={0}
+        range="24h"
+        loadError={new Error('down')}
+      />
+    ));
+    expect(screen.getAllByText('—')).toHaveLength(2);
+    expect(screen.getByText('Could not load this chart')).toBeDefined();
   });
 
   it('renders the self-healed empty state and hides the tab without a timeseries', () => {

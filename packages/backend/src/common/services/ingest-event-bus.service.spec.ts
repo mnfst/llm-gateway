@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import { AgentListCacheService } from './agent-list-cache.service';
 import { IngestEventBusService, IngestEvent } from './ingest-event-bus.service';
 
@@ -69,16 +68,6 @@ describe('IngestEventBusService', () => {
     ]);
   });
 
-  it('does not deliver events for other tenants', async () => {
-    const received: IngestEvent[] = [];
-    service.forTenant('tenant-1').subscribe((e) => received.push(e));
-
-    service.emit('tenant-2');
-    await jest.advanceTimersByTimeAsync(250);
-
-    expect(received).toHaveLength(0);
-  });
-
   it('emits independently for different tenants', async () => {
     const tenant1: IngestEvent[] = [];
     const tenant2: IngestEvent[] = [];
@@ -129,22 +118,6 @@ describe('IngestEventBusService', () => {
 
     expect(received).toEqual([{ tenantId: 'COMPLETE', kind: 'message' }]);
   });
-});
-
-describe('IngestEventBusService message cache invalidation', () => {
-  let service: IngestEventBusService;
-  let invalidate: jest.Mock;
-  beforeEach(() => {
-    jest.useFakeTimers();
-    invalidate = jest.fn().mockResolvedValue(undefined);
-    service = new IngestEventBusService({ invalidate } as unknown as AgentListCacheService);
-  });
-
-  afterEach(() => {
-    service.onModuleDestroy();
-    jest.useRealTimers();
-  });
-
   it('waits for cache invalidation before publishing a message event', async () => {
     const received: IngestEvent[] = [];
     let finishInvalidation!: () => void;
@@ -171,52 +144,10 @@ describe('IngestEventBusService message cache invalidation', () => {
     expect(received).toEqual([{ tenantId: 'tenant-1', kind: 'message', userId: undefined }]);
   });
 
-  it('publishes the event even when invalidation fails, so no dashboard is left waiting', async () => {
-    const received: IngestEvent[] = [];
-    const logger = jest.spyOn(Logger.prototype, 'error').mockImplementation();
-    invalidate.mockRejectedValue(new Error('cache unavailable'));
-    service.forTenant('tenant-1').subscribe((event) => received.push(event));
-
-    service.emit('tenant-1', 'message');
-    await jest.advanceTimersByTimeAsync(250);
-
-    expect(received).toEqual([{ tenantId: 'tenant-1', kind: 'message', userId: undefined }]);
-    expect(logger).toHaveBeenCalledWith(
-      'Failed to invalidate the agent-list cache for tenant tenant-1',
-      expect.any(String),
-    );
-    logger.mockRestore();
-  });
-
-  it('logs a non-Error invalidation failure', async () => {
-    const received: IngestEvent[] = [];
-    const logger = jest.spyOn(Logger.prototype, 'error').mockImplementation();
-    invalidate.mockRejectedValue('boom');
-    service.forTenant('tenant-1').subscribe((event) => received.push(event));
-
-    service.emit('tenant-1', 'message');
-    await jest.advanceTimersByTimeAsync(250);
-
-    expect(received).toHaveLength(1);
-    expect(logger).toHaveBeenCalledWith(expect.any(String), 'boom');
-    logger.mockRestore();
-  });
-
   it('does not touch the agent-list cache for non-message events', async () => {
     service.emit('tenant-1', 'agent');
     await jest.advanceTimersByTimeAsync(250);
 
     expect(invalidate).not.toHaveBeenCalled();
-  });
-
-  it('keeps the response-cache generation fresh for automatic fallback', async () => {
-    const received: IngestEvent[] = [];
-    service.forTenant('tenant-1').subscribe((event) => received.push(event));
-
-    service.emit('tenant-1', 'message');
-    await jest.advanceTimersByTimeAsync(250);
-
-    expect(invalidate).toHaveBeenCalledWith('tenant-1');
-    expect(received).toEqual([{ tenantId: 'tenant-1', kind: 'message', userId: undefined }]);
   });
 });

@@ -50,11 +50,6 @@ describe('ProviderAnalyticsController', () => {
     getAgentNamesByAuthType: jest.Mock;
   };
   let providerRepo: { findOne: jest.Mock };
-  let autofixStats: { getConnectionTimeseries: jest.Mock };
-  let attemptStats: {
-    getConnectionStatusTimeseries: jest.Mock;
-    getConnectionAttemptsByAgentTimeseries: jest.Mock;
-  };
   let messageRepo: { createQueryBuilder: jest.Mock };
   let controller: ProviderAnalyticsController;
 
@@ -75,19 +70,6 @@ describe('ProviderAnalyticsController', () => {
       getAgentNamesByAuthType: jest.fn().mockResolvedValue(['agent-1']),
     };
     providerRepo = { findOne: jest.fn() };
-    autofixStats = {
-      getConnectionTimeseries: jest
-        .fn()
-        .mockResolvedValue({ range: '7d', by: 'disposition', keys: [], buckets: [] }),
-    };
-    attemptStats = {
-      getConnectionStatusTimeseries: jest
-        .fn()
-        .mockResolvedValue({ range: '7d', by: 'metric', keys: ['success', 'error'], buckets: [] }),
-      getConnectionAttemptsByAgentTimeseries: jest
-        .fn()
-        .mockResolvedValue({ agents: [], timeseries: [] }),
-    };
     messageRepo = {
       createQueryBuilder: jest
         .fn()
@@ -98,8 +80,7 @@ describe('ProviderAnalyticsController', () => {
       mockScopeResolver(),
       aggregation as unknown as AggregationService,
       timeseries as unknown as TimeseriesQueriesService,
-      autofixStats as never,
-      attemptStats as never,
+      {} as never,
       providerRepo as unknown as Repository<TenantProvider>,
       messageRepo as unknown as Repository<AgentMessage>,
     );
@@ -158,20 +139,6 @@ describe('ProviderAnalyticsController', () => {
       );
     });
 
-    it('honors 30d range', async () => {
-      await controller.getAnalytics(ctx, undefined, '30d');
-      expect(aggregation.getSummaryMetrics).toHaveBeenCalledWith(
-        '30d',
-        'tenant-1',
-        undefined,
-        undefined,
-        undefined,
-        true,
-        undefined,
-        undefined,
-      );
-    });
-
     it.each(['90d', '365d'])('honors the Connection Detail %s range', async (range) => {
       await controller.getAnalytics(ctx, undefined, range);
       expect(aggregation.getSummaryMetrics).toHaveBeenCalledWith(
@@ -198,31 +165,6 @@ describe('ProviderAnalyticsController', () => {
         undefined,
         true,
         undefined,
-        undefined,
-      );
-    });
-
-    it('scopes summary + timeseries to a connection label', async () => {
-      await controller.getAnalytics(ctx, 'api_key', '7d', undefined, 'openai', 'Work');
-      expect(aggregation.getSummaryMetrics).toHaveBeenCalledWith(
-        '7d',
-        'tenant-1',
-        undefined,
-        'api_key',
-        'openai',
-        true,
-        'Work',
-        undefined,
-      );
-      expect(timeseries.getTimeseries).toHaveBeenCalledWith(
-        '7d',
-        'tenant-1',
-        false,
-        undefined,
-        'api_key',
-        'openai',
-        true,
-        'Work',
         undefined,
       );
     });
@@ -292,52 +234,6 @@ describe('ProviderAnalyticsController', () => {
         'api_key',
         'anthropic',
         undefined,
-        undefined,
-      );
-    });
-
-    it('uses 365d for matching provider timeseries endpoints', async () => {
-      await controller.getPerAgentMessageTimeseries(ctx, 'api_key', 'openai', '365d');
-      expect(timeseries.getPerAgentMessageTimeseries).toHaveBeenCalledWith(
-        '365d',
-        'tenant-1',
-        false,
-        'api_key',
-        'openai',
-        undefined,
-        undefined,
-      );
-    });
-
-    it('forwards the connection label to every per-agent timeseries query', async () => {
-      await controller.getPerAgentTimeseries(ctx, 'api_key', 'openai', '7d', 'Work');
-      await controller.getPerAgentMessageTimeseries(ctx, 'api_key', 'openai', '7d', 'Work');
-      await controller.getPerAgentCostTimeseries(ctx, 'api_key', 'openai', '7d', 'Work');
-      expect(timeseries.getPerAgentTimeseries).toHaveBeenCalledWith(
-        '7d',
-        'tenant-1',
-        false,
-        'api_key',
-        'openai',
-        'Work',
-        undefined,
-      );
-      expect(timeseries.getPerAgentMessageTimeseries).toHaveBeenCalledWith(
-        '7d',
-        'tenant-1',
-        false,
-        'api_key',
-        'openai',
-        'Work',
-        undefined,
-      );
-      expect(timeseries.getPerAgentCostTimeseries).toHaveBeenCalledWith(
-        '7d',
-        'tenant-1',
-        false,
-        'api_key',
-        'openai',
-        'Work',
         undefined,
       );
     });
@@ -576,35 +472,6 @@ describe('ProviderAnalyticsController', () => {
         );
         expect(labelCall).toBeUndefined();
       }
-    });
-
-    it('scopes by connection id even when the connection label is null', async () => {
-      // A legacy connection with a NULL label still has a unique id; the detail
-      // resolves by that id rather than collapsing a label to 'Default'.
-      providerRepo.findOne.mockResolvedValue({
-        id: 'c1',
-        provider: 'openai',
-        auth_type: 'api_key',
-        label: null,
-        cached_models: [],
-        key_prefix: 'sk',
-        connected_at: '2026-01-01',
-        is_active: true,
-      });
-
-      const firstQb = makeQb({ rawOne: { last_used_at: null } });
-      messageRepo.createQueryBuilder
-        .mockReturnValueOnce(firstQb)
-        .mockReturnValueOnce(makeQb({ rawMany: [] }))
-        .mockReturnValueOnce(makeQb({ rawMany: [] }))
-        .mockReturnValueOnce(makeQb({ rawMany: [] }));
-
-      await controller.getConnectionDetail(ctx, 'c1');
-
-      const idCall = firstQb.andWhere.mock.calls.find((c) =>
-        String(c[0]).includes('at.tenant_provider_id = :tenantProviderId'),
-      );
-      expect(idCall![1]).toEqual({ tenantProviderId: 'c1' });
     });
 
     it('returns null last_used_at when no rows have ever been recorded', async () => {

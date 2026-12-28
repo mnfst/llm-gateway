@@ -24,12 +24,6 @@ describe('SpecificityPenaltyService', () => {
     service = new SpecificityPenaltyService(messageRepo as unknown as Repository<AgentMessage>);
   });
 
-  it('returns empty map when no agentId is supplied', async () => {
-    const result = await service.getPenaltiesForAgent('');
-    expect(result.size).toBe(0);
-    expect(messageRepo.createQueryBuilder).not.toHaveBeenCalled();
-  });
-
   it('converts flag counts into bounded per-category penalties', async () => {
     setRawMany([
       { category: 'web_browsing', count: 4 },
@@ -45,14 +39,6 @@ describe('SpecificityPenaltyService', () => {
 
   it('drops rows whose category is not a known specificity category', async () => {
     setRawMany([{ category: 'mystery', count: 99 }]);
-
-    const penalties = await service.getPenaltiesForAgent('agent-1');
-
-    expect(penalties.size).toBe(0);
-  });
-
-  it('skips categories whose computed penalty is zero', async () => {
-    setRawMany([{ category: 'web_browsing', count: 0 }]);
 
     const penalties = await service.getPenaltiesForAgent('agent-1');
 

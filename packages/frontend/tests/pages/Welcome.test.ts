@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AvailableModel } from '../../src/services/api.js';
 import {
   findResumableAgent,
+  isLocalServerConnected,
   isSuccessfulAgentMessage,
   loadOnboardingStart,
   proposeChain,
@@ -24,6 +25,25 @@ const model = (
   context_window: 128_000,
   capability_reasoning: false,
   capability_code: false,
+});
+
+describe('isLocalServerConnected', () => {
+  const on = [{ provider: 'custom:c1', is_active: true }];
+
+  it('finds the server by the name of its tile', () => {
+    expect(isLocalServerConnected('lmstudio', [{ id: 'c1', name: 'lm studio' }], on)).toBe(true);
+    expect(isLocalServerConnected('llamacpp', [{ id: 'c1', name: 'llama.cpp' }], on)).toBe(true);
+    expect(isLocalServerConnected('llamacpp', [{ id: 'c1', name: 'LM Studio' }], on)).toBe(false);
+  });
+
+  it('is false once the server is turned off', () => {
+    const off = [{ provider: 'custom:c1', is_active: false }];
+    expect(isLocalServerConnected('lmstudio', [{ id: 'c1', name: 'LM Studio' }], off)).toBe(false);
+  });
+
+  it('ignores a provider that is not a local server', () => {
+    expect(isLocalServerConnected('openai', [{ id: 'c1', name: 'OpenAI' }], on)).toBe(false);
+  });
 });
 
 describe('proposeChain', () => {
@@ -127,23 +147,6 @@ describe('onboarding activation helpers', () => {
       hasSuccessfulRequest,
     );
     expect(peak).toBe(3);
-  });
-
-  it('uses has_successful_message when the backend provides it', async () => {
-    const hasSuccessfulRequest = vi.fn(async () => true);
-    expect(
-      (
-        await findResumableAgent(
-          [
-            { agent_name: 'activated', message_count: 3, has_successful_message: true },
-            { agent_name: 'failed-attempts', message_count: 1, has_successful_message: false },
-            { agent_name: 'no-attempts', message_count: 0, has_successful_message: false },
-          ],
-          hasSuccessfulRequest,
-        )
-      )?.agent_name,
-    ).toBe('failed-attempts');
-    expect(hasSuccessfulRequest).not.toHaveBeenCalled();
   });
 
   it('does not treat a failed request as activation', () => {

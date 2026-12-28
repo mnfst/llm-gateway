@@ -352,6 +352,36 @@ describe('TenantProvidersController', () => {
     expect(result.providers[0].connections[0].cached_model_count).toBe(0);
   });
 
+  it('counts the models entered on a custom provider', async () => {
+    const providerRepo = {
+      find: jest.fn().mockResolvedValue([
+        { ...makeProvider('c1-row', 'Default'), provider: 'custom:c1', cached_models: null },
+        { ...makeProvider('c2-row', 'Default'), provider: 'custom:c2', cached_models: null },
+      ]),
+    };
+    const controller = new TenantProvidersController(
+      providerRepo as never,
+      { getAll: jest.fn().mockReturnValue([]) } as never,
+      {
+        list: jest.fn().mockResolvedValue([
+          { id: 'c1', name: 'Groq', models: [{ model_name: 'a' }, { model_name: 'b' }] },
+          { id: 'c2', name: 'Empty', models: [] },
+        ]),
+      } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    const result = await controller.listProviders(ctx);
+
+    expect(result.providers).toMatchObject([
+      { display_name: 'Groq', total_models: 2, connections: [{ cached_model_count: 2 }] },
+      { display_name: 'Empty', total_models: 0, connections: [{ cached_model_count: 0 }] },
+    ]);
+  });
+
   it('returns model_counts from pricing cache', async () => {
     const providerRepo = { find: jest.fn().mockResolvedValue([]) };
     const controller = new TenantProvidersController(

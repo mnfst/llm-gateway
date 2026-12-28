@@ -72,19 +72,6 @@ describe('DepthAggregatesService', () => {
     expect(depth).toMatchObject({ latency_ms_p50: null, latency_ms_p95: null });
   });
 
-  it('reads an empty install as zeros, not as a missing group', async () => {
-    const { service } = makeService({ team: [], latency: [], features: [] });
-
-    await expect(service.build()).resolves.toMatchObject({
-      deployment: 'docker',
-      users_total: 0,
-      users_active_24h: 0,
-      latency_ms_p50: null,
-      requests_by_outcome: {},
-      features_in_use: {},
-    });
-  });
-
   it('leaves the whole group out when a query fails', async () => {
     const { service } = makeService({}, new Error('relation "header_tiers" does not exist'));
 

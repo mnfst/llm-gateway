@@ -30,13 +30,11 @@ import '../styles/request-drawer.css';
 export interface RequestDrawerProps {
   messageId: string | null;
   onClose: () => void;
-  onOpenMessage?: (id: string) => void;
 }
 
 type AttemptTab = 'details' | 'messages' | 'tools' | 'raw' | 'headers' | 'params';
 
 interface Attempt {
-  id: string;
   index: number;
   type: 'initial' | 'fallback' | 'autofix';
   status: string;
@@ -53,20 +51,17 @@ interface Attempt {
   routing_reason?: string;
   service_type?: string;
   session_key?: string;
-  description?: string;
   duration_ms?: number;
   cost?: number;
   input_tokens?: number;
   output_tokens?: number;
   fallback_from_model?: string;
-  fallback_index?: number;
   request_headers?: Record<string, string>;
   request_params?: Record<string, unknown>;
   autofix_applied?: boolean;
   autofix_operations?: any;
   autofix_decision?: AutofixDecision;
   autofix_role?: string;
-  autofix_sibling?: any;
   recording?: AttemptRecording | null;
 }
 
@@ -136,7 +131,6 @@ function buildAttempts(msg: any): Attempt[] {
   // When the backend provides a real attempts array, use it
   if (Array.isArray(msg.attempts)) {
     return msg.attempts.map((att: any, i: number) => ({
-      id: att.id,
       index: i + 1,
       type: inferType(att, i, msg),
       status: att.status,
@@ -153,12 +147,10 @@ function buildAttempts(msg: any): Attempt[] {
       routing_reason: att.routing_reason ?? undefined,
       service_type: att.service_type ?? msg.service_type,
       session_key: att.session_key ?? msg.session_key,
-      description: att.description ?? msg.description,
       duration_ms: att.duration_ms ?? undefined,
       cost: att.cost_usd != null ? Number(att.cost_usd) : undefined,
       input_tokens: att.input_tokens ?? undefined,
       fallback_from_model: att.fallback_from_model ?? undefined,
-      fallback_index: att.fallback_index ?? undefined,
       output_tokens: att.output_tokens ?? undefined,
       request_headers: att.request_headers ?? undefined,
       request_params: att.request_params ?? undefined,
@@ -166,7 +158,6 @@ function buildAttempts(msg: any): Attempt[] {
       autofix_operations: att.autofix_operations ?? undefined,
       autofix_decision: att.autofix_decision ?? msg.autofix_decision,
       autofix_role: att.autofix_role ?? undefined,
-      autofix_sibling: att.autofix_sibling ?? msg.autofix_sibling,
       recording: att.recording ?? null,
     }));
   }
@@ -178,7 +169,6 @@ function buildAttempts(msg: any): Attempt[] {
 
   return [
     {
-      id: msg.id,
       index: 1,
       type,
       status: msg.status,
@@ -195,12 +185,10 @@ function buildAttempts(msg: any): Attempt[] {
       routing_reason: msg.routing_reason,
       service_type: msg.service_type,
       session_key: msg.session_key,
-      description: msg.description,
       duration_ms: msg.duration_ms,
       cost: msg.cost,
       input_tokens: msg.input_tokens,
       fallback_from_model: msg.fallback_from_model ?? undefined,
-      fallback_index: msg.fallback_index ?? undefined,
       output_tokens: msg.output_tokens,
       request_headers: msg.request_headers,
       request_params: msg.request_params,
@@ -208,7 +196,6 @@ function buildAttempts(msg: any): Attempt[] {
       autofix_operations: msg.autofix_operations,
       autofix_decision: msg.autofix_decision,
       autofix_role: msg.autofix_role,
-      autofix_sibling: msg.autofix_sibling,
       recording: null,
     },
   ];

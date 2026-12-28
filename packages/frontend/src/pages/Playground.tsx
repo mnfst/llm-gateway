@@ -1,7 +1,6 @@
 import {
   createEffect,
   createMemo,
-  createResource,
   createSignal,
   For,
   on,
@@ -12,6 +11,7 @@ import {
 import { useSearchParams, type RouteSectionProps } from '@solidjs/router';
 import { Meta, Title } from '@solidjs/meta';
 import type { AuthType, PlaygroundHistoryRunSummary } from '../services/api.js';
+import { createSafeResource } from '../services/safe-resource.js';
 import {
   getAvailableModels,
   getPlaygroundAgent,
@@ -26,6 +26,7 @@ import {
   type PlaygroundColumn as ColumnData,
 } from '../services/playground-store.js';
 import { toast } from '../services/toast-store.js';
+import ErrorState from '../components/ErrorState.jsx';
 import PlaygroundColumn from '../components/playground/PlaygroundColumn.jsx';
 import PlaygroundPrompt from '../components/playground/PlaygroundPrompt.jsx';
 import PlaygroundSummaryTable from '../components/playground/PlaygroundSummaryTable.jsx';
@@ -123,9 +124,6 @@ function findWinners(columns: readonly ColumnData[]): {
 }
 
 interface PlaygroundProps {
-  onBestModelChange?: (
-    selection: { model: string; provider: string; authType: AuthType } | null,
-  ) => void;
   /**
    * Rendered inside another page (onboarding wizard): no document title,
    * no page header, and no run-history sidebar.
@@ -135,7 +133,7 @@ interface PlaygroundProps {
 
 const Playground: Component<PlaygroundProps & Partial<RouteSectionProps>> = (props) => {
   const [searchParams, setSearchParams] = useSearchParams<{ run?: string }>();
-  const [agent] = createResource(getPlaygroundAgent);
+  const [agent, { refetch: refetchAgent }] = createSafeResource(getPlaygroundAgent);
   // Only the resolved name (from the server) drives resource sources and the
   // store key. Using `undefined` as the source keeps resources idle until
   // getPlaygroundAgent resolves, preventing 404 fetches for models/providers
@@ -144,15 +142,15 @@ const Playground: Component<PlaygroundProps & Partial<RouteSectionProps>> = (pro
   // Display fallback for UI text that needs a name before resolution.
   const agentName = () => resolvedAgentName() ?? 'Playground';
 
-  const [available, { refetch: refetchAvailable }] = createResource(
+  const [available, { refetch: refetchAvailable }] = createSafeResource(
     resolvedAgentName,
     getAvailableModels,
   );
-  const [providers, { refetch: refetchProviders }] = createResource(
+  const [providers, { refetch: refetchProviders }] = createSafeResource(
     resolvedAgentName,
     getProviders,
   );
-  const [customProviders, { refetch: refetchCustomProviders }] = createResource(
+  const [customProviders, { refetch: refetchCustomProviders }] = createSafeResource(
     resolvedAgentName,
     getCustomProviders,
   );
@@ -193,14 +191,8 @@ const Playground: Component<PlaygroundProps & Partial<RouteSectionProps>> = (pro
   const effectiveBestId = () => (viewingHistory() ? overlayBestId() : store().bestColumnId());
 
   const handleMarkBest = (col: ColumnData) => {
-    if (viewingHistory()) return; // read-only overlay
-    const next =
-      col.columnDbId != null && col.columnDbId !== store().bestColumnId()
-        ? { model: col.model, provider: col.provider, authType: col.authType }
-        : null;
     void store()
       .markBest(col)
-      .then(() => props.onBestModelChange?.(next))
       .catch((err) =>
         toast.error(err instanceof Error ? err.message : 'Failed to set best answer'),
       );
@@ -460,6 +452,13 @@ const Playground: Component<PlaygroundProps & Partial<RouteSectionProps>> = (pro
   });
   onCleanup(() => setRightSidebar(null));
 
+  const loadError = () =>
+    agent.error ?? available.error ?? providers.error ?? customProviders.error;
+  // The models and providers load once the agent is known.
+  const retryLoad = () =>
+    agent.error
+      ? refetchAgent()
+      : Promise.all([refetchAvailable(), refetchProviders(), refetchCustomProviders()]);
   const hasConnectedProviders = () => (providers() ?? []).some((p) => p.is_active);
   // Compute winners from whatever set is actually rendered — when a history
   // run is open its columns drive the badges, not the live store.
@@ -492,7 +491,14 @@ const Playground: Component<PlaygroundProps & Partial<RouteSectionProps>> = (pro
       <Show
         when={(available() && providers() && hasConnectedProviders()) || viewingHistory()}
         fallback={
-          <Show when={available() && providers()}>
+          <Show
+            when={available() && providers()}
+            fallback={
+              <Show when={loadError()}>
+                <ErrorState error={loadError()} onRetry={retryLoad} />
+              </Show>
+            }
+          >
             <PlaygroundEmptyState
               onConnect={() => {
                 /* Will be replaced with cards in follow-up */

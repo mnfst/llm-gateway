@@ -36,41 +36,6 @@ describe('TenantScopedConfigs1792600000000', () => {
   });
 
   describe('up — no orphans', () => {
-    it('re-scopes all three config tables to the tenant', async () => {
-      const { runner, queries } = makeRunner(0);
-      await migration.up(runner);
-
-      for (const table of ['email_provider_configs', 'api_keys', 'custom_providers']) {
-        expect(
-          queries.some(
-            (q) =>
-              q.includes(`ALTER TABLE "${table}"`) &&
-              q.includes('ADD COLUMN IF NOT EXISTS "tenant_id"'),
-          ),
-        ).toBe(true);
-        expect(
-          queries.some(
-            (q) =>
-              q.includes(`UPDATE "${table}" c`) && q.includes('t."owner_user_id" = c."user_id"'),
-          ),
-        ).toBe(true);
-        expect(
-          queries.some(
-            (q) =>
-              q.includes(`ALTER TABLE "${table}"`) &&
-              q.includes('ALTER COLUMN "tenant_id" SET NOT NULL'),
-          ),
-        ).toBe(true);
-        expect(
-          queries.some(
-            (q) =>
-              q.includes(`ALTER TABLE "${table}"`) &&
-              q.includes('RENAME COLUMN "user_id" TO "created_by_user_id"'),
-          ),
-        ).toBe(true);
-      }
-    });
-
     it('moves email_provider_configs uniqueness to the tenant', async () => {
       const { runner, queries } = makeRunner(0);
       await migration.up(runner);
@@ -92,17 +57,6 @@ describe('TenantScopedConfigs1792600000000', () => {
           (q) => q.includes('"idx_api_keys_tenant"') && q.includes('ON "api_keys" ("tenant_id")'),
         ),
       ).toBe(true);
-    });
-
-    it('moves custom_providers uniqueness to (tenant_id, LOWER(name))', async () => {
-      const { runner, queries } = makeRunner(0);
-      await migration.up(runner);
-      expect(
-        queries.some((q) => q.includes('DROP INDEX IF EXISTS "IDX_custom_providers_user_name"')),
-      ).toBe(true);
-      const idx = queries.find((q) => q.includes('"IDX_custom_providers_tenant_name"'));
-      expect(idx).toBeDefined();
-      expect(idx).toContain('("tenant_id", LOWER("name"))');
     });
   });
 

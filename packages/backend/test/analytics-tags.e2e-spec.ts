@@ -9,6 +9,7 @@ import { DataSource } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 import request from 'supertest';
 import { createTestApp, TEST_API_KEY, TEST_TENANT_ID } from './helpers';
+import { toSqlTimestamp } from '../src/common/utils/postgres-sql';
 
 jest.setTimeout(30_000);
 
@@ -40,15 +41,6 @@ const expectedByKey = new Map<string, Expected>();
 const total: Expected = { requests: 0, tokens: 0, cost: 0 };
 const requestIds: string[] = [];
 
-/** Timestamp `minutesAgo` minutes before now, in the column format. */
-function at(minutesAgo: number): string {
-  return new Date(Date.now() - minutesAgo * 60_000)
-    .toISOString()
-    .replace('T', ' ')
-    .replace('Z', '')
-    .slice(0, 19);
-}
-
 async function insertRequest(
   agentId: string,
   agentName: string,
@@ -56,7 +48,7 @@ async function insertRequest(
   index: number,
 ): Promise<{ tokens: number; cost: number }> {
   const requestId = uuid();
-  const timestamp = at(5 + index * 7);
+  const timestamp = toSqlTimestamp(new Date(Date.now() - (5 + index * 7) * 60_000));
   const input = 100 + index * 13;
   const output = 40 + index * 7;
   const cost = Number((0.000731 * (index + 1)).toFixed(6));
@@ -266,7 +258,7 @@ describe('tag filters (C9)', () => {
     ).expect(200);
     expect(sumAll(sumBySeries(perProvider.body))).toBe(10);
     const stats = await get('/api/v1/overview/autofix-stats?range=7d&tag.team=support').expect(200);
-    expect(stats.body).toBeDefined();
+    expect(stats.body.total_requests.value).toBe(10);
     const perAgent = await get('/api/v1/overview/autofix-per-agent?range=7d&tag.team=data').expect(
       200,
     );
@@ -316,10 +308,6 @@ describe('query parser (C14, S4-M2)', () => {
   it('still refuses every other unknown parameter', async () => {
     const res = await get('/api/v1/overview?range=7d&foo=bar').expect(400);
     expect(JSON.stringify(res.body)).toContain('foo');
-  });
-
-  it('refuses a tag filter on an endpoint that does not take one', async () => {
-    await get('/api/v1/overview/per-model-timeseries?range=7d&tag.team=data').expect(400);
   });
 
   it('refuses a malformed filter and says what is wrong', async () => {

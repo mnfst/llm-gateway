@@ -7,10 +7,6 @@ import {
 } from '../dimensions/structural-dimensions';
 
 describe('scoreTokenCount', () => {
-  it('returns negative for very short text', () => {
-    expect(scoreTokenCount('hi')).toBeLessThan(0);
-  });
-
   it('returns positive for long text (2000+ chars)', () => {
     expect(scoreTokenCount('x'.repeat(2000))).toBeGreaterThan(0);
   });
@@ -150,12 +146,6 @@ describe('scoreConstraintDensity', () => {
 
   it('returns 0 for whitespace-only text', () => {
     expect(scoreConstraintDensity('   \n\t  ')).toBe(0);
-  });
-
-  it('returns 0 for text with no constraint patterns', () => {
-    const text =
-      'This is a long sentence with many words and lots of filler text to make it lengthy enough but nothing special going on here just a plain paragraph about everyday activities like walking running and swimming in the lake on a sunny afternoon during the summer months when the weather is nice.';
-    expect(scoreConstraintDensity(text)).toBe(0);
   });
 
   it('detects "between X and Y" pattern', () => {

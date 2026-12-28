@@ -1,32 +1,17 @@
 import {
   computeCutoff,
   sqlCastFloat,
-  sqlCastInterval,
   sqlDateBucket,
   sqlHourBucket,
   sqlNow,
   sqlSanitizeCost,
   sqlUtcTimestamp,
   storageTimeZone,
-  timestampDefault,
-  timestampType,
   toSqlTimestamp,
   toLocalSqlTimestamp,
 } from './postgres-sql';
 
 describe('postgres-sql', () => {
-  describe('timestamp helpers', () => {
-    it('uses `timestamp` as the column type', () => {
-      expect(timestampType()).toBe('timestamp');
-    });
-
-    it('returns a factory that emits NOW() when invoked', () => {
-      const factory = timestampDefault();
-      expect(typeof factory).toBe('function');
-      expect(factory()).toBe('NOW()');
-    });
-  });
-
   describe('computeCutoff', () => {
     const FIXED_NOW = new Date('2026-04-20T12:00:00').getTime();
 
@@ -77,9 +62,10 @@ describe('postgres-sql', () => {
   });
 
   describe('SQL expression helpers', () => {
-    it('sqlHourBucket wraps the column in date_trunc + to_char for hour granularity', () => {
+    it('sqlHourBucket reads the column in the process timezone and formats its UTC hour', () => {
+      const zone = storageTimeZone();
       expect(sqlHourBucket('ts')).toBe(
-        `to_char(date_trunc('hour', ts), 'YYYY-MM-DD"T"HH24:MI:SS')`,
+        `to_char(date_trunc('hour', ((ts AT TIME ZONE '${zone}') AT TIME ZONE 'UTC')), 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`,
       );
     });
 
@@ -131,19 +117,12 @@ describe('postgres-sql', () => {
     it('sqlSanitizeCost returns NULL for negative costs', () => {
       expect(sqlSanitizeCost('cost')).toBe('CASE WHEN cost >= 0 THEN cost ELSE NULL END');
     });
-
-    it('sqlCastInterval wraps a named parameter in CAST(... AS interval)', () => {
-      expect(sqlCastInterval('since')).toBe('CAST(:since AS interval)');
-    });
   });
 
   describe('toSqlTimestamp', () => {
     it('formats a Date as a space-separated string without T or Z (19 chars)', () => {
       const out = toSqlTimestamp(new Date('2026-04-20T12:34:56.789Z'));
       expect(out).toBe('2026-04-20 12:34:56');
-      expect(out).not.toContain('T');
-      expect(out).not.toContain('Z');
-      expect(out).toHaveLength(19);
     });
 
     it('defaults to the current time when no Date is given', () => {
@@ -155,19 +134,6 @@ describe('postgres-sql', () => {
   });
 
   describe('toLocalSqlTimestamp', () => {
-    it('formats a Date in local time as a space-separated string (no T or Z)', () => {
-      const d = new Date('2026-04-20T12:34:56.789Z');
-      const pad = (n: number) => String(n).padStart(2, '0');
-      const expected =
-        `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
-        `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-      const out = toLocalSqlTimestamp(d);
-      expect(out).toBe(expected);
-      expect(out).not.toContain('T');
-      expect(out).not.toContain('Z');
-      expect(out).toHaveLength(19);
-    });
-
     it('round-trips to the same instant when parsed as local time', () => {
       // Unlike toSqlTimestamp (UTC), the local string read back as local time
       // recovers the original instant — this is the property period boundaries

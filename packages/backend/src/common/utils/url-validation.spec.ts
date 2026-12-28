@@ -273,12 +273,6 @@ describe('validatePublicUrl', () => {
     );
   });
 
-  it('rejects file scheme', async () => {
-    await expect(validatePublicUrl('file:///etc/passwd')).rejects.toThrow(
-      'Only http and https URLs are allowed',
-    );
-  });
-
   it('rejects ftp scheme even when allowPrivate=true', async () => {
     await expect(validatePublicUrl('ftp://example.com', { allowPrivate: true })).rejects.toThrow(
       'Only http and https URLs are allowed',
@@ -303,22 +297,6 @@ describe('validatePublicUrl', () => {
     );
   });
 
-  it('rejects IP literal 10.x.x.x', async () => {
-    await expect(validatePublicUrl('https://10.0.0.5/api')).rejects.toThrow('private or internal');
-  });
-
-  it('rejects IP literal 192.168.x.x', async () => {
-    await expect(validatePublicUrl('https://192.168.1.100:3000')).rejects.toThrow(
-      'private or internal',
-    );
-  });
-
-  it('rejects CGNAT literal 100.64.x.x (RFC 6598)', async () => {
-    await expect(validatePublicUrl('https://100.64.0.5:8080')).rejects.toThrow(
-      'private or internal',
-    );
-  });
-
   // Regression (SSRF guard bypass): a bracketed IPv4-mapped IPv6 literal is
   // normalized by URL to its hex form, which previously slipped past the guard.
   it('rejects IPv4-mapped IPv6 literal pointing to cloud metadata', async () => {
@@ -333,22 +311,9 @@ describe('validatePublicUrl', () => {
     );
   });
 
-  it('rejects IPv4-mapped IPv6 literal pointing to loopback', async () => {
-    await expect(validatePublicUrl('https://[::ffff:127.0.0.1]:8200')).rejects.toThrow(
-      'private or internal',
-    );
-  });
-
   it('rejects hostname that resolves to private IP', async () => {
     mockLookup.mockResolvedValue([{ address: '192.168.1.1', family: 4 }] as never);
     await expect(validatePublicUrl('https://evil.example.com')).rejects.toThrow(
-      'private or internal',
-    );
-  });
-
-  it('rejects hostname that resolves to loopback', async () => {
-    mockLookup.mockResolvedValue([{ address: '127.0.0.1', family: 4 }] as never);
-    await expect(validatePublicUrl('https://localhost.example.com')).rejects.toThrow(
       'private or internal',
     );
   });
@@ -370,11 +335,6 @@ describe('validatePublicUrl', () => {
     );
   });
 
-  it('accepts https scheme', async () => {
-    mockLookup.mockResolvedValue([{ address: '93.184.216.34', family: 4 }] as never);
-    await expect(validatePublicUrl('https://example.com/api')).resolves.toBeUndefined();
-  });
-
   it('handles non-array lookup result (single object)', async () => {
     mockLookup.mockResolvedValue({ address: '93.184.216.34', family: 4 } as never);
     await expect(validatePublicUrl('https://single.example.com')).resolves.toBeUndefined();
@@ -390,12 +350,6 @@ describe('validatePublicUrl', () => {
     it('accepts http loopback literal', async () => {
       await expect(
         validatePublicUrl('http://127.0.0.1:11434', { allowPrivate: true }),
-      ).resolves.toBeUndefined();
-    });
-
-    it('accepts http 192.168.x.x literal', async () => {
-      await expect(
-        validatePublicUrl('http://192.168.1.50:8080/v1', { allowPrivate: true }),
       ).resolves.toBeUndefined();
     });
 

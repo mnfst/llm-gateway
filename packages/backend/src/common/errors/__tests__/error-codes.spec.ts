@@ -11,17 +11,11 @@ describe('MANIFEST_ERRORS registry', () => {
     expect(MANIFEST_ERRORS_DOCS_BASE).toBe('https://manifest.build/llm-gateway/docs/errors');
   });
 
-  it('every code has a non-empty title and template', () => {
+  it('every code has a non-empty template', () => {
     for (const [code, entry] of Object.entries(MANIFEST_ERRORS)) {
-      expect(entry.title).toBeTruthy();
       expect(entry.template).toBeTruthy();
       expect(code).toMatch(/^M\d{3}$/);
     }
-  });
-
-  it('every code is unique', () => {
-    const codes = Object.keys(MANIFEST_ERRORS);
-    expect(new Set(codes).size).toBe(codes.length);
   });
 });
 

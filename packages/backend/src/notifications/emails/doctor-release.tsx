@@ -9,7 +9,6 @@ import {
   Text,
   Preview,
   Hr,
-  Link,
   Img,
   Button,
 } from '../../common/utils/react-email';

@@ -149,4 +149,18 @@ describe("AgentGuard", () => {
     expect(screen.getByTestId("child")).toBeDefined();
     expect(mockClearRecentAgent).toHaveBeenCalledWith("new-agent");
   });
+
+  it("shows the error state when the key list fails to load, and retries", async () => {
+    mockGetAgents.mockRejectedValueOnce(new Error("down"));
+    render(() => (
+      <AgentGuard>
+        <div data-testid="child">Child content</div>
+      </AgentGuard>
+    ));
+    const retry = await screen.findByTestId("retry");
+
+    mockGetAgents.mockResolvedValue({ agents: [{ agent_name: "test-agent" }] });
+    retry.click();
+    expect(await screen.findByTestId("child")).toBeDefined();
+  });
 });

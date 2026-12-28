@@ -95,20 +95,24 @@ export async function agentConfigure(io: CliIo, argv: string[]): Promise<void> {
       authType,
     );
     const route = {
-      model: normalized[0],
+      model: normalized[0].model,
       provider,
       authType,
       ...(args.strings['connection'] ? { providerKeyLabel: args.strings['connection'] } : {}),
     };
-    const fallbacks = normalized.slice(1);
-    // --connection states the key for the whole chain. Without a label a
-    // fallback runs on the provider's first key, which can belong to another app.
-    const fallbackRoutes = args.strings['connection']
-      ? fallbacks.map((model) => ({
-          model,
-          provider: storedProviderId(provider),
-          authType,
-          keyLabel: args.strings['connection'],
+    const fallbacks = normalized.slice(1).map((m) => m.model);
+    // --connection names a key of --provider, so it goes on every fallback of
+    // that provider. Without a label a fallback runs on the provider's first
+    // key, which can belong to another app. The backend drops every label when
+    // one route is wrong, so a fallback of another provider is sent as its own.
+    const connection = args.strings['connection'];
+    const providerId = storedProviderId(provider);
+    const fallbackRoutes = connection
+      ? normalized.slice(1).map((m) => ({
+          model: m.model,
+          provider: m.provider ?? providerId,
+          authType: m.authType ?? authType,
+          ...((m.provider ?? providerId) === providerId ? { keyLabel: connection } : {}),
         }))
       : undefined;
 

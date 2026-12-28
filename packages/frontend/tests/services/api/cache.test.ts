@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   cachedFetch,
   isCacheable,
-  invalidate,
   invalidatePredicate,
   invalidateAll,
   onInvalidateAll,
@@ -140,7 +139,7 @@ describe('api SWR cache', () => {
       // Cold miss: the entry has no prior data, so the call awaits the in-flight.
       const pending = cachedFetch('/api/v1/overview', fetcher);
       // An SSE invalidation drops the key WHILE the fetch is still in flight.
-      invalidate('/api/v1/overview');
+      invalidatePredicate((url) => url === '/api/v1/overview');
       // The original fetch now resolves — its (stale) payload must NOT repopulate
       // the cache, otherwise the post-invalidation refetch would read it.
       resolve({ n: 1 });
@@ -164,7 +163,7 @@ describe('api SWR cache', () => {
       // the invalidation below targets a *different* prefix, so the key is kept
       // but the generation still advances).
       const pending = cachedFetch('/api/v1/overview', fetcher);
-      invalidate('/api/v1/something-else');
+      invalidatePredicate((url) => url === '/api/v1/something-else');
       resolve({ n: 1 });
       expect(await pending).toEqual({ n: 1 });
 
@@ -195,7 +194,7 @@ describe('api SWR cache', () => {
       const stale = await cachedFetch('/api/v1/overview', fetcher);
       expect(stale).toEqual({ n: 1 });
       // Invalidate the key while that reval is still pending.
-      invalidate('/api/v1/overview');
+      invalidatePredicate((url) => url === '/api/v1/overview');
       // The reval resolves late — it must not write back into the dropped key.
       resolveReval({ n: 9 });
       await vi.runAllTimersAsync();
@@ -260,6 +259,8 @@ describe('api SWR cache', () => {
 
     it('denies always-fresh/sensitive endpoints', () => {
       expect(isCacheable('/api/auth/get-session')).toBe(false);
+      expect(isCacheable('/api/v1/oauth/openai/authorize?agentName=demo')).toBe(false);
+      expect(isCacheable('/api/v1/oauth/kiro/poll?flowId=f')).toBe(false);
       expect(isCacheable('/api/v1/agents/demo/key')).toBe(false);
       expect(isCacheable('/api/v1/agents/demo/rotate-key')).toBe(false);
       expect(isCacheable('/api/v1/events')).toBe(false);
@@ -267,21 +268,7 @@ describe('api SWR cache', () => {
     });
   });
 
-  describe('invalidate / invalidatePredicate / invalidateAll', () => {
-    it('drops only keys matching the prefix', async () => {
-      const f = (val: number) => () => Promise.resolve(val);
-      await cachedFetch('/api/v1/overview', f(1));
-      await cachedFetch('/api/v1/messages', f(2));
-      invalidate('/api/v1/overview');
-      const overviewFetcher = vi.fn().mockResolvedValue(10);
-      const messagesFetcher = vi.fn().mockResolvedValue(20);
-      // Overview was invalidated → refetches; messages is still cached → no fetch.
-      await cachedFetch('/api/v1/overview', overviewFetcher);
-      await cachedFetch('/api/v1/messages', messagesFetcher);
-      expect(overviewFetcher).toHaveBeenCalledTimes(1);
-      expect(messagesFetcher).not.toHaveBeenCalled();
-    });
-
+  describe('invalidatePredicate / invalidateAll', () => {
     it('drops keys matching a predicate', async () => {
       await cachedFetch('/api/v1/overview', () => Promise.resolve(1));
       invalidatePredicate((url) => url.includes('overview'));

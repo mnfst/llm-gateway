@@ -69,20 +69,14 @@ export class MessageFeedbackService {
 
   private async findOwnedRequest(
     requestId: string,
-    tenantId: string | null,
+    tenantId: string,
   ): Promise<ManifestRequest | null> {
-    if (!tenantId) return null;
     return this.requestRepo!.findOne({
       where: { id: requestId, tenant_id: tenantId },
     });
   }
 
-  private async findOwnedMessage(
-    messageId: string,
-    tenantId: string | null,
-  ): Promise<AgentMessage> {
-    // No tenant → no messages, so any id is unknown.
-    if (!tenantId) throw new NotFoundException('Message not found');
+  private async findOwnedMessage(messageId: string, tenantId: string): Promise<AgentMessage> {
     const qb = this.messageRepo
       .createQueryBuilder('m')
       .where('m.id = :id', { id: messageId })

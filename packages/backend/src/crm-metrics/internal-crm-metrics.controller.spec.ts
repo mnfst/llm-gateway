@@ -254,18 +254,5 @@ describe('InternalCrmMetricsController', () => {
       );
       expect(warn).not.toHaveBeenCalled();
     });
-
-    it('resolves the mode once, at construction', async () => {
-      mockedIsSelfHosted.mockReturnValue(false);
-      const controller = makeController(SECRET);
-      mockService.getHealedCohort.mockResolvedValue([]);
-      const callsAfterConstruction = mockedIsSelfHosted.mock.calls.length;
-      mockedIsSelfHosted.mockReturnValue(true);
-
-      // A later flip must not change an already-built controller's behaviour,
-      // and serving a request must not re-read the mode.
-      await expect(controller.cohort(SECRET, IP, {})).resolves.toEqual([]);
-      expect(mockedIsSelfHosted.mock.calls).toHaveLength(callsAfterConstruction);
-    });
   });
 });

@@ -6,9 +6,10 @@ import { ErrorBreakdownService } from '../services/error-breakdown.service';
 import { TenantCtx, TenantContext } from '../../common/decorators/tenant-context.decorator';
 import { UserCacheInterceptor } from '../../common/interceptors/user-cache.interceptor';
 import { DASHBOARD_CACHE_TTL_MS } from '../../common/constants/cache.constants';
+import { DashboardReadInterceptor } from '../../common/interceptors/dashboard-read.interceptor';
 
 @Controller('api/v1')
-@UseInterceptors(UserCacheInterceptor)
+@UseInterceptors(DashboardReadInterceptor, UserCacheInterceptor)
 @CacheTTL(DASHBOARD_CACHE_TTL_MS)
 export class ErrorsController {
   constructor(

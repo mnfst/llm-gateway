@@ -75,15 +75,6 @@ describe('header-tiers API client', () => {
     expect(init.method).toBe('DELETE');
   });
 
-  it('reorderHeaderTiers POSTs the id list', async () => {
-    const fetchMock = setupFetch({});
-    await api.reorderHeaderTiers('my-agent', ['a', 'b']);
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toContain('/header-tiers/reorder');
-    expect(init.method).toBe('POST');
-    expect(JSON.parse(init.body)).toEqual({ ids: ['a', 'b'] });
-  });
-
   it('overrideHeaderTier includes authType + structured route only when authType is provided', async () => {
     const fetchMock = setupFetch({});
     await api.overrideHeaderTier('my-agent', 'ht-1', 'gpt-4o', 'OpenAI');

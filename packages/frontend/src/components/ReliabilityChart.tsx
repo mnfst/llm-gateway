@@ -15,7 +15,6 @@ import {
   createBaseAxes,
   parseTimestamps,
   createTimeScaleRange,
-  createFormatLegendTimestamp,
   isMultiDayRange,
   fillDailyGaps,
 } from '../services/chart-utils.js';
@@ -27,49 +26,22 @@ import type { AutofixTimeseries } from '../services/api/analytics.js';
 const OUTCOME_COLORS: Record<string, string> = {
   success: '#1cc4bf', // --success teal — direct success
   healed: '#2632ef', // blue — recovered by Autofix (must not read as success)
-  autofix: '#2632ef', // blue — recovered by autofix
   fallback: '#f2c79c', // warm yellow — recovered by fallback
   error: '#EF4444', // --destructive red
-  no_fix_found: '#F59E0B', // amber
-  resolving: '#D1D5DB',
-  ineffective: '#DC2626',
 };
 
-function colorFor(key: string, mode: string, idx: number): string {
+function colorFor(key: string, mode: string): string {
   if (mode === 'disposition') return OUTCOME_COLORS[key] ?? '#888';
-  if (mode === 'autofix') {
-    if (key === 'auto-fixed') return '#1cc4bf';
-    return '#EF4444';
-  }
-  if (mode === 'http_status') {
-    if (key.startsWith('2')) return '#1cc4bf'; // success teal, like every chart
-    if (key.startsWith('4')) return '#F59E0B';
-    if (key.startsWith('5')) return '#EF4444';
-    return '#9CA3AF'; // 'No response' and other non-codes: neutral grey
-  }
-  // error_kind: use a palette
-  const palette = [
-    '#EF4444',
-    '#F59E0B',
-    '#3B82F6',
-    '#8B5CF6',
-    '#EC4899',
-    '#06B6D4',
-    '#84CC16',
-    '#D946EF',
-  ];
-  if (key === 'none') return '#9CA3AF';
-  return palette[idx % palette.length] ?? '#888';
+  if (key.startsWith('2')) return '#1cc4bf'; // success teal, like every chart
+  if (key.startsWith('4')) return '#F59E0B';
+  if (key.startsWith('5')) return '#EF4444';
+  return '#9CA3AF'; // 'No response' and other non-codes: neutral grey
 }
 
 function keyLabel(key: string): string {
-  if (key === 'none') return 'No error';
   if (key === 'success') return 'Success';
   if (key === 'healed') return 'Success - recovered by Autofix';
   if (key === 'error') return 'Error';
-  if (key === 'no_fix_found') return 'No fix found';
-  if (key === 'autofix') return 'Success - recovered by Autofix';
-  if (key === 'auto-fixed') return 'Autofixed';
   if (key === 'fallback') return 'Success - recovered by Fallback';
   return key.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 }
@@ -91,7 +63,6 @@ export interface ReliabilityChartProps {
 const SERIES_ORDER: Record<string, number> = {
   success: 0,
   healed: 1,
-  autofix: 1,
   fallback: 2,
   error: 3,
 };
@@ -168,16 +139,15 @@ const ReliabilityChart: Component<ReliabilityChartProps> = (props) => {
       const mode = props.seriesMode;
 
       const series: uPlot.Series[] = [
-        { value: createFormatLegendTimestamp(props.range) },
-        ...reversed.map((key, idx) => ({
+        {},
+        ...reversed.map((key) => ({
           label: keyLabel(key),
           scale: 'y' as const,
-          stroke: colorFor(key, mode, d.keys.length - 1 - idx),
-          fill: colorFor(key, mode, d.keys.length - 1 - idx),
+          stroke: colorFor(key, mode),
+          fill: colorFor(key, mode),
           width: 0,
           paths: bars,
           points: { show: false },
-          value: (_u: uPlot, v: number) => formatNumber(v),
         })),
       ];
 
@@ -211,7 +181,7 @@ const ReliabilityChart: Component<ReliabilityChartProps> = (props) => {
                 let total = 0;
                 d.keys.forEach((key, i) => {
                   const v = rawSeries[i]?.[idx] ?? 0;
-                  entries.push({ label: keyLabel(key), value: v, color: colorFor(key, mode, i) });
+                  entries.push({ label: keyLabel(key), value: v, color: colorFor(key, mode) });
                   total += v;
                 });
                 const timestamp = u.data[0]?.[idx];
@@ -245,10 +215,10 @@ const ReliabilityChart: Component<ReliabilityChartProps> = (props) => {
   const legendItems = () => {
     const d = ordered();
     if (!d) return [];
-    return d.keys.map((key, i) => ({
+    return d.keys.map((key) => ({
       key,
       label: keyLabel(key),
-      color: colorFor(key, props.seriesMode, i),
+      color: colorFor(key, props.seriesMode),
     }));
   };
 

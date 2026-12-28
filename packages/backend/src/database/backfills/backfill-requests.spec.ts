@@ -104,10 +104,7 @@ describe('runRequestBackfill', () => {
       finalize: jest.fn(),
     };
 
-    await runRequestBackfill(gateway, {
-      analyze: false,
-      finalize: true,
-    });
+    await runRequestBackfill(gateway, { analyze: false });
 
     expect(gateway.finalize).toHaveBeenCalledTimes(1);
   });
@@ -266,31 +263,6 @@ describe('runRequestBackfill', () => {
   });
 
   it.each([
-    ['batchSize', 0],
-    ['batchSize', 1.5],
-    ['batchSize', Number.NaN],
-    ['batchSize', Number.MAX_SAFE_INTEGER + 1],
-    ['throttleMs', -1],
-    ['maxRetries', -1],
-    ['retryBackoffMs', Number.POSITIVE_INFINITY],
-    ['lockTimeoutMs', 0],
-    ['statementTimeoutMs', -1],
-  ] as const)('rejects invalid %s before touching the gateway', async (name, value) => {
-    const gateway: RequestBackfillGateway = {
-      analyze: jest.fn(),
-      backfillFallbackGroups: jest.fn(),
-      nextWindowEnd: jest.fn(),
-      backfillWindow: jest.fn(),
-      finalize: jest.fn(),
-    };
-
-    await expect(runRequestBackfill(gateway, { [name]: value })).rejects.toThrow(name);
-    expect(gateway.analyze).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['before', 'not-a-date', undefined, 'before'],
-    ['fallbackBefore', '2026-01-01T00:00:00.000Z', 'not-a-date', 'fallbackBefore'],
     [
       'fallbackBefore ordering',
       '2026-01-02T00:00:00.000Z',
@@ -316,8 +288,5 @@ describe('request backfill finalization', () => {
     expect(FINALIZE_PENDING_REQUESTS_SQL).toContain("r.id LIKE 'legacy-autofix-%'");
     expect(FINALIZE_PENDING_REQUESTS_SQL).toContain("r.id LIKE 'legacy-trace-%'");
     expect(FINALIZE_PENDING_REQUESTS_SQL).toContain('pa.id = r.id');
-    expect(FINALIZE_PENDING_REQUESTS_SQL).not.toContain(
-      `SELECT id FROM "requests" WHERE status = 'pending'`,
-    );
   });
 });

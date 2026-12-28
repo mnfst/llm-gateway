@@ -26,6 +26,7 @@ import {
 } from '../services/provider-api-key-urls.js';
 import { suggestNextProviderKeyLabel } from '../services/provider-key-labels.js';
 import { toast } from '../services/toast-store.js';
+import { TrashIcon } from './icons.jsx';
 
 export const MAX_KEYS_PER_PROVIDER = SHARED_MAX_KEYS_PER_PROVIDER;
 const MAX_LABEL_LENGTH = 50;
@@ -429,21 +430,7 @@ const ProviderKeyForm: Component<ProviderKeyFormProps> = (props) => {
                   title="Disconnect"
                 >
                   <Show when={!props.busy()} fallback={<span class="spinner" />}>
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M3 6h18" />
-                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                    </svg>
+                    <TrashIcon />
                   </Show>
                 </button>
               </Show>
@@ -834,21 +821,7 @@ const KeyChainView: Component<KeyChainViewProps> = (props) => {
                       aria-label={`Delete key ${k.label}`}
                       title="Delete key"
                     >
-                      <svg
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M3 6h18" />
-                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                      </svg>
+                      <TrashIcon />
                     </button>
                   </>
                 }

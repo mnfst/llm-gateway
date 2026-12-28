@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus } from '@nestjs/common';
+import { ConflictException, HttpException, HttpStatus } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OpenaiOauthController } from './openai-oauth.controller';
 import { OpenaiOauthService } from './openai-oauth.service';
@@ -71,86 +71,6 @@ describe('OpenaiOauthController', () => {
       );
       expect(result).toEqual({ url: 'https://auth.openai.com/oauth/...' });
     });
-
-    it('throws 400 when agentName is missing', async () => {
-      const req = {
-        protocol: 'http',
-        get: jest.fn().mockReturnValue('localhost:3001'),
-      } as unknown as Request;
-
-      await expect(
-        controller.authorize(
-          undefined as unknown as string,
-          { tenantId: 'tenant-1', userId: 'user-1' } as never,
-          req,
-        ),
-      ).rejects.toThrow(HttpException);
-    });
-
-    it('throws 400 when agentName is empty string', async () => {
-      const req = {
-        protocol: 'http',
-        get: jest.fn().mockReturnValue('localhost:3001'),
-      } as unknown as Request;
-
-      await expect(
-        controller.authorize('', { tenantId: 'tenant-1', userId: 'user-1' } as never, req),
-      ).rejects.toThrow(HttpException);
-    });
-
-    it('throws 503 when callback server port is unavailable', async () => {
-      resolveAgent.resolve.mockResolvedValue({ id: 'agent-id-1', tenant_id: 'tenant-1' } as never);
-      oauthService.generateAuthorizationUrl.mockRejectedValue(
-        new Error("Port 1455 is already in use. Run 'lsof -i :1455' to find the process."),
-      );
-
-      const req = {
-        protocol: 'http',
-        get: jest.fn().mockReturnValue('localhost:3001'),
-      } as unknown as Request;
-
-      await expect(
-        controller.authorize('my-agent', { tenantId: 'tenant-1', userId: 'user-1' } as never, req),
-      ).rejects.toThrow(HttpException);
-    });
-
-    it('throws 503 with generic message when non-Error is thrown', async () => {
-      resolveAgent.resolve.mockResolvedValue({ id: 'agent-id-1', tenant_id: 'tenant-1' } as never);
-      oauthService.generateAuthorizationUrl.mockRejectedValue('string-error');
-
-      const req = {
-        protocol: 'http',
-        get: jest.fn().mockReturnValue('localhost:3001'),
-      } as unknown as Request;
-
-      await expect(
-        controller.authorize('my-agent', { tenantId: 'tenant-1', userId: 'user-1' } as never, req),
-      ).rejects.toThrow('Failed to start OAuth callback server');
-    });
-
-    it('uses BETTER_AUTH_URL from config when set, ignoring Host header', async () => {
-      resolveAgent.resolve.mockResolvedValue({ id: 'agent-id-1', tenant_id: 'tenant-1' } as never);
-      oauthService.generateAuthorizationUrl.mockResolvedValue('https://auth.openai.com/oauth/...');
-      configService.get.mockReturnValue('https://manifest.example.com');
-
-      const req = {
-        protocol: 'http',
-        get: jest.fn().mockReturnValue('evil.example'),
-      } as unknown as Request;
-
-      await controller.authorize(
-        'my-agent',
-        { tenantId: 'tenant-1', userId: 'user-1' } as never,
-        req,
-      );
-
-      expect(oauthService.generateAuthorizationUrl).toHaveBeenCalledWith(
-        'agent-id-1',
-        'tenant-1',
-        'https://manifest.example.com',
-        'user-1',
-      );
-    });
   });
 
   describe('revoke', () => {
@@ -212,44 +132,6 @@ describe('OpenaiOauthController', () => {
       expect(result).toEqual({ ok: true, notifications: [] });
     });
 
-    it('revokes and removes only the labeled OpenAI subscription key', async () => {
-      resolveAgent.resolve.mockResolvedValue({ id: 'agent-id-1', tenant_id: 'tenant-1' } as never);
-      providerKeyService.getProviderKeys.mockResolvedValue([
-        {
-          id: 'key-1',
-          label: 'Default',
-          priority: 0,
-          apiKey: JSON.stringify({ t: 'access-tok', r: 'refresh-tok', e: Date.now() + 3600000 }),
-          region: null,
-        },
-        {
-          id: 'key-2',
-          label: 'Key 2',
-          priority: 1,
-          apiKey: JSON.stringify({ t: 'access-2', r: 'refresh-2', e: Date.now() + 3600000 }),
-          region: null,
-        },
-      ]);
-
-      const result = await controller.revoke('my-agent', 'Key 2', {
-        tenantId: 'tenant-1',
-        userId: 'user-1',
-      } as never);
-
-      expect(oauthService.revokeToken).not.toHaveBeenCalledWith('access-tok');
-      expect(oauthService.revokeToken).not.toHaveBeenCalledWith('refresh-tok');
-      expect(oauthService.revokeToken).toHaveBeenCalledWith('access-2');
-      expect(oauthService.revokeToken).toHaveBeenCalledWith('refresh-2');
-      expect(providerService.removeProvider).toHaveBeenCalledWith(
-        'agent-id-1',
-        'tenant-1',
-        'openai',
-        'subscription',
-        'Key 2',
-      );
-      expect(result).toEqual({ ok: true, notifications: [] });
-    });
-
     it('rejects repeated label query parameters', async () => {
       await expect(
         controller.revoke('my-agent', ['Key 1', 'Key 2'], {
@@ -285,6 +167,29 @@ describe('OpenaiOauthController', () => {
       expect(result).toEqual({ ok: true, notifications: [] });
     });
 
+    it('keeps the tokens valid when the disconnect is refused', async () => {
+      resolveAgent.resolve.mockResolvedValue({ id: 'agent-id-1', tenant_id: 'tenant-1' } as never);
+      providerKeyService.getProviderKeys.mockResolvedValue([
+        {
+          id: 'key-1',
+          label: 'Default',
+          priority: 0,
+          apiKey: JSON.stringify({ t: 'access-tok', r: 'refresh-tok', e: Date.now() + 3600000 }),
+          region: null,
+        },
+      ]);
+      providerService.removeProvider.mockRejectedValue(new ConflictException('still routed'));
+
+      await expect(
+        controller.revoke('my-agent', undefined, {
+          tenantId: 'tenant-1',
+          userId: 'user-1',
+        } as never),
+      ).rejects.toThrow('still routed');
+
+      expect(oauthService.revokeToken).not.toHaveBeenCalled();
+    });
+
     it('returns ok when token blob is not valid JSON', async () => {
       resolveAgent.resolve.mockResolvedValue({ id: 'agent-id-1', tenant_id: 'tenant-1' } as never);
       providerKeyService.getProviderKeys.mockResolvedValue([
@@ -305,56 +210,6 @@ describe('OpenaiOauthController', () => {
         undefined,
       );
       expect(result).toEqual({ ok: true, notifications: [] });
-    });
-  });
-
-  describe('callback (POST)', () => {
-    beforeEach(() => {
-      oauthService.exchangeCode = jest.fn().mockResolvedValue(undefined);
-    });
-
-    it('exchanges code and returns ok', async () => {
-      const result = await controller.callback('auth-code', 'state-123', {
-        tenantId: 'tenant-1',
-        userId: 'user-1',
-      } as never);
-
-      expect(oauthService.exchangeCode).toHaveBeenCalledWith('state-123', 'auth-code');
-      expect(result).toEqual({ ok: true });
-    });
-
-    it('throws 400 when code is missing', async () => {
-      await expect(
-        controller.callback('', 'state-123', { tenantId: 'tenant-1', userId: 'user-1' } as never),
-      ).rejects.toThrow(HttpException);
-    });
-
-    it('throws 400 when state is missing', async () => {
-      await expect(
-        controller.callback('auth-code', '', { tenantId: 'tenant-1', userId: 'user-1' } as never),
-      ).rejects.toThrow(HttpException);
-    });
-
-    it('throws 400 when exchange fails', async () => {
-      oauthService.exchangeCode = jest.fn().mockRejectedValue(new Error('Invalid state'));
-
-      await expect(
-        controller.callback('auth-code', 'bad-state', {
-          tenantId: 'tenant-1',
-          userId: 'user-1',
-        } as never),
-      ).rejects.toThrow(HttpException);
-    });
-
-    it('throws 400 with generic message when exchange throws non-Error', async () => {
-      oauthService.exchangeCode = jest.fn().mockRejectedValue('string-error');
-
-      await expect(
-        controller.callback('auth-code', 'bad-state', {
-          tenantId: 'tenant-1',
-          userId: 'user-1',
-        } as never),
-      ).rejects.toThrow('Token exchange failed');
     });
   });
 

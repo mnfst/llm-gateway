@@ -12,7 +12,6 @@ import {
 import {
   setSpecificityFallbacks,
   clearSpecificityFallbacks,
-  resetAllSpecificity,
 } from '../../src/services/api/specificity.js';
 
 vi.mock('../../src/services/toast-store.js', () => ({
@@ -204,13 +203,5 @@ describe('api/specificity', () => {
     const [url, init] = mockFetch.mock.calls[0];
     expect(url).toBe('/api/v1/routing/demo-agent/specificity/coding/fallbacks');
     expect(init.method).toBe('DELETE');
-  });
-
-  it('resetAllSpecificity POSTs to the reset-all endpoint', async () => {
-    mockOk(undefined);
-    await resetAllSpecificity('demo-agent');
-    const [url, init] = mockFetch.mock.calls[0];
-    expect(url).toBe('/api/v1/routing/demo-agent/specificity/reset-all');
-    expect(init.method).toBe('POST');
   });
 });

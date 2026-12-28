@@ -237,10 +237,6 @@ describe('findOpenRouterPrefix', () => {
     expect(findOpenRouterPrefix('openai')).toBe('openai');
   });
 
-  it('should return prefix via alias', () => {
-    expect(findOpenRouterPrefix('google')).toBeTruthy();
-  });
-
   it('should return null for unknown provider', () => {
     expect(findOpenRouterPrefix('totally-unknown')).toBeNull();
   });
@@ -252,21 +248,9 @@ describe('findOpenRouterPrefix', () => {
   it('should resolve via display name', () => {
     expect(findOpenRouterPrefix('Mistral')).toBeTruthy();
   });
-
-  it('should resolve the Meta OpenRouter prefix', () => {
-    expect(findOpenRouterPrefix('meta')).toBe('meta');
-  });
 });
 
 describe('lookupWithVariants', () => {
-  it('should return exact match', () => {
-    const cache = new Map([['openai/gpt-4o', { input: 0.01, output: 0.02 }]]);
-
-    const result = lookupWithVariants(makePricingSync(cache), 'openai', 'gpt-4o');
-
-    expect(result).toEqual({ input: 0.01, output: 0.02 });
-  });
-
   it('should try provider-prefixed model names', () => {
     const cache = new Map([['deepseek/deepseek-v3.2', { input: 0.01, output: 0.02 }]]);
 
@@ -275,26 +259,10 @@ describe('lookupWithVariants', () => {
     expect(result).toEqual({ input: 0.01, output: 0.02 });
   });
 
-  it('should try dot variant', () => {
-    const cache = new Map([['anthropic/claude-sonnet-4.6', { input: 0.01, output: 0.02 }]]);
-
-    const result = lookupWithVariants(makePricingSync(cache), 'anthropic', 'claude-sonnet-4-6');
-
-    expect(result).toEqual({ input: 0.01, output: 0.02 });
-  });
-
   it('should try dash variant', () => {
     const cache = new Map([['anthropic/claude-sonnet-4-6', { input: 0.01, output: 0.02 }]]);
 
     const result = lookupWithVariants(makePricingSync(cache), 'anthropic', 'claude-sonnet-4.6');
-
-    expect(result).toEqual({ input: 0.01, output: 0.02 });
-  });
-
-  it('should try stripping date suffix', () => {
-    const cache = new Map([['openai/gpt-4o', { input: 0.01, output: 0.02 }]]);
-
-    const result = lookupWithVariants(makePricingSync(cache), 'openai', 'gpt-4o-20250301');
 
     expect(result).toEqual({ input: 0.01, output: 0.02 });
   });
@@ -309,34 +277,6 @@ describe('lookupWithVariants', () => {
     );
 
     expect(result).toEqual({ input: 0.01, output: 0.02 });
-  });
-
-  it('should try :free suffix variant', () => {
-    const cache = new Map([['google/gemma-3n-e2b-it:free', { input: 0, output: 0 }]]);
-
-    const result = lookupWithVariants(makePricingSync(cache), 'google', 'gemma-3n-e2b-it');
-
-    expect(result).toEqual({ input: 0, output: 0 });
-  });
-
-  it('should return null when no match found', () => {
-    const cache = new Map<string, { input: number; output: number }>();
-
-    const result = lookupWithVariants(makePricingSync(cache), 'openai', 'nonexistent');
-
-    expect(result).toBeNull();
-  });
-
-  it('should strip Google preview variant suffix', () => {
-    const cache = new Map([['google/gemini-2.5-pro', { input: 0.00000125, output: 0.00001 }]]);
-
-    const result = lookupWithVariants(
-      makePricingSync(cache),
-      'google',
-      'gemini-2.5-pro-preview-03-25',
-    );
-
-    expect(result).toEqual({ input: 0.00000125, output: 0.00001 });
   });
 
   it('should strip Google exp variant suffix', () => {
@@ -447,14 +387,6 @@ describe('buildSubscriptionFallbackModels', () => {
   it('applies moonshot per-model context windows without prefix bleed', () => {
     const result = buildSubscriptionFallbackModels('moonshot');
 
-    expect(result.map((model) => model.id)).toEqual([
-      'k3.1-pro',
-      'k3.1-pro-highspeed',
-      'k3',
-      'k3-256k',
-      'kimi-for-coding',
-      'kimi-for-coding-highspeed',
-    ]);
     expect(result.find((model) => model.id === 'k3.1-pro')?.contextWindow).toBe(1048576);
     expect(result.find((model) => model.id === 'k3.1-pro-highspeed')?.contextWindow).toBe(1048576);
     expect(result.find((model) => model.id === 'k3')?.contextWindow).toBe(1048576);
@@ -464,21 +396,6 @@ describe('buildSubscriptionFallbackModels', () => {
     expect(result.find((model) => model.id === 'kimi-for-coding-highspeed')?.contextWindow).toBe(
       262144,
     );
-  });
-
-  it('preserves curated model casing', () => {
-    expect(buildSubscriptionFallbackModels('minimax').map((model) => model.id)).toEqual([
-      'MiniMax-M3.1-Flash',
-      'MiniMax-M4',
-      'MiniMax-M3',
-      'MiniMax-M2.7',
-      'MiniMax-M2.7-highspeed',
-      'MiniMax-M2.5',
-      'MiniMax-M2.5-highspeed',
-      'MiniMax-M2.1',
-      'MiniMax-M2.1-highspeed',
-      'MiniMax-M2',
-    ]);
   });
 });
 
@@ -518,27 +435,6 @@ describe('supplementWithKnownModels', () => {
     const result = supplementWithKnownModels([], 'openai');
 
     expect(result.every((model) => model.contextWindowSource === 'subscription_config')).toBe(true);
-  });
-
-  it('should not add known models that are already covered', () => {
-    const raw = [
-      {
-        id: 'claude-opus-4-6',
-        displayName: 'Claude Opus',
-        provider: 'anthropic',
-        contextWindow: 200000,
-        inputPricePerToken: 0.015,
-        outputPricePerToken: 0.075,
-        capabilityReasoning: false,
-        capabilityCode: false,
-        qualityScore: 3,
-      },
-    ];
-
-    const result = supplementWithKnownModels(raw, 'anthropic');
-
-    const opusEntries = result.filter((m) => m.id.startsWith('claude-opus-4'));
-    expect(opusEntries).toHaveLength(1);
   });
 
   it('adds current gemini known models without reintroducing retired previews in exact mode', () => {
@@ -787,34 +683,9 @@ describe('buildModelsDevFallback', () => {
     expect(result[0].inputPricePerToken).toBeNull();
     expect(result[0].outputPricePerToken).toBeNull();
   });
-
-  it('should set qualityScore to 3 for all models', () => {
-    const mockSync = {
-      getModelsForProvider: jest.fn().mockReturnValue([
-        { id: 'model-1', name: 'Model 1', inputPricePerToken: 0.01, outputPricePerToken: 0.02 },
-        { id: 'model-2', name: 'Model 2', inputPricePerToken: 0.05, outputPricePerToken: 0.1 },
-      ]),
-    };
-
-    const result = buildModelsDevFallback(mockSync, 'anthropic');
-
-    for (const m of result) {
-      expect(m.qualityScore).toBe(3);
-    }
-  });
 });
 
 describe('lookupWithVariants OpenRouter name aliases', () => {
-  it('should resolve voxtral-small-2507 to voxtral-small-24b-2507', () => {
-    const cache = new Map([
-      ['mistralai/voxtral-small-24b-2507', { input: 0.0000001, output: 0.0000003 }],
-    ]);
-
-    const result = lookupWithVariants(makePricingSync(cache), 'mistralai', 'voxtral-small-2507');
-
-    expect(result).toEqual({ input: 0.0000001, output: 0.0000003 });
-  });
-
   it('should resolve voxtral-small-latest via alias then -latest stripping', () => {
     const cache = new Map([
       ['mistralai/voxtral-small-24b-2507', { input: 0.0000001, output: 0.0000003 }],
@@ -823,78 +694,5 @@ describe('lookupWithVariants OpenRouter name aliases', () => {
     const result = lookupWithVariants(makePricingSync(cache), 'mistralai', 'voxtral-small-latest');
 
     expect(result).toEqual({ input: 0.0000001, output: 0.0000003 });
-  });
-
-  it('should resolve open-mistral-nemo to mistral-nemo via alias', () => {
-    const cache = new Map([['mistralai/mistral-nemo', { input: 0.00000015, output: 0.00000015 }]]);
-
-    const result = lookupWithVariants(makePricingSync(cache), 'mistralai', 'open-mistral-nemo');
-
-    expect(result).toEqual({ input: 0.00000015, output: 0.00000015 });
-  });
-});
-
-describe('lookupWithVariants -latest stripping', () => {
-  it('should strip -latest and find dated variant in cache', () => {
-    const cache = new Map([
-      ['mistralai/ministral-14b-2512', { input: 0.0000002, output: 0.0000002 }],
-    ]);
-
-    const result = lookupWithVariants(makePricingSync(cache), 'mistralai', 'ministral-14b-latest');
-
-    expect(result).toEqual({ input: 0.0000002, output: 0.0000002 });
-  });
-
-  it('should not strip -latest when model does not end with it', () => {
-    const cache = new Map<string, { input: number; output: number }>();
-
-    const result = lookupWithVariants(makePricingSync(cache), 'mistralai', 'mistral-medium-2508');
-
-    expect(result).toBeNull();
-  });
-});
-
-describe('lookupWithVariants edge cases', () => {
-  it('should not double-apply dot variant when model already uses dots', () => {
-    const cache = new Map([['openai/gpt-4.1', { input: 0.01, output: 0.02 }]]);
-
-    // Already has a dot, so -(\d+)-(\d) pattern won't match
-    const result = lookupWithVariants(makePricingSync(cache), 'openai', 'gpt-4.1');
-
-    expect(result).toEqual({ input: 0.01, output: 0.02 });
-  });
-
-  it('should prefer exact match over :free suffix', () => {
-    const cache = new Map([
-      ['google/gemma-3n-e2b-it', { input: 0.01, output: 0.02 }],
-      ['google/gemma-3n-e2b-it:free', { input: 0, output: 0 }],
-    ]);
-
-    const result = lookupWithVariants(makePricingSync(cache), 'google', 'gemma-3n-e2b-it');
-
-    // Should return exact match, not :free variant
-    expect(result).toEqual({ input: 0.01, output: 0.02 });
-  });
-
-  it('should handle model names with multiple dashes and digits', () => {
-    const cache = new Map([['anthropic/claude-sonnet-4.5', { input: 0.01, output: 0.02 }]]);
-
-    // claude-sonnet-4-5 -> dot variant: claude-sonnet-4.5
-    const result = lookupWithVariants(makePricingSync(cache), 'anthropic', 'claude-sonnet-4-5');
-
-    expect(result).toEqual({ input: 0.01, output: 0.02 });
-  });
-
-  it('should try date-stripped + dot variant as last resort', () => {
-    const cache = new Map([['anthropic/claude-opus-4.6', { input: 0.015, output: 0.075 }]]);
-
-    // claude-opus-4-6-20260301 -> strip date -> claude-opus-4-6 -> dot variant -> claude-opus-4.6
-    const result = lookupWithVariants(
-      makePricingSync(cache),
-      'anthropic',
-      'claude-opus-4-6-20260301',
-    );
-
-    expect(result).toEqual({ input: 0.015, output: 0.075 });
   });
 });

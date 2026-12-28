@@ -26,6 +26,7 @@ import { providerIcon, customProviderLogo } from './ProviderIcon.js';
 import ModelParamsAffordance from './ModelParamsAffordance.jsx';
 import RouteKeyChip from './RouteKeyChip.js';
 import ModelDeprecationTag from './ModelDeprecationTag.jsx';
+import { CloseIcon } from './icons.jsx';
 import { modelParamsScopeForTier } from 'manifest-shared';
 
 interface FallbackListProps {
@@ -576,20 +577,7 @@ const FallbackList: Component<FallbackListProps> = (props) => {
                         {removingIndex() === i() ? (
                           <span class="spinner" style="width: 10px; height: 10px;" />
                         ) : (
-                          <svg
-                            width="12"
-                            height="12"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2.5"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path d="M18 6 6 18" />
-                            <path d="m6 6 12 12" />
-                          </svg>
+                          <CloseIcon size={12} strokeWidth={2.5} />
                         )}
                       </button>
                     </Show>

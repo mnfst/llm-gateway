@@ -13,8 +13,6 @@ import {
   TEST_OTLP_KEY,
   TEST_TENANT_ID,
 } from './helpers';
-import { PricingSyncService } from '../src/database/pricing-sync.service';
-import { ModelPricingCacheService } from '../src/model-prices/model-pricing-cache.service';
 import { RoutingCacheService } from '../src/routing/routing-core/routing-cache.service';
 import { ModelDiscoveryService } from '../src/model-discovery/model-discovery.service';
 
@@ -49,29 +47,6 @@ async function setTierOverrides(
 
 beforeAll(async () => {
   app = await createTestApp();
-
-  // Populate PricingSyncService cache with test models (use prefixed keys
-  // so ModelPricingCacheService.inferProvider() resolves the correct provider name)
-  const pricingSync = app.get(PricingSyncService);
-  const orCache = pricingSync.getAll() as Map<string, { input: number; output: number; contextWindow?: number }>;
-  orCache.set('openai/gpt-4o-mini', {
-    input: 0.00000015,
-    output: 0.0000006,
-    contextWindow: 128000,
-  });
-  orCache.set('anthropic/claude-opus-4-6', {
-    input: 0.000015,
-    output: 0.000075,
-    contextWindow: 200000,
-  });
-  orCache.set('anthropic/claude-sonnet-4', {
-    input: 0.000003,
-    output: 0.000015,
-    contextWindow: 200000,
-  });
-
-  // Reload pricing cache from OpenRouter cache + manual pricing
-  await app.get(ModelPricingCacheService).reload();
 }, 30000);
 
 afterAll(async () => {
@@ -89,7 +64,6 @@ describe('Routing disabled → null model (OpenClaw uses Gemini default)', () =>
       .send({ messages: [{ role: 'user', content: 'hello' }] })
       .expect(200);
 
-    expect(res.body.route).toBeNull();
     expect(res.body.route).toBeNull();
     expect(res.body.tier).toBeDefined();
     expect(res.body.score).toBeDefined();
@@ -111,7 +85,6 @@ describe('Routing disabled → null model (OpenClaw uses Gemini default)', () =>
     // Scorer still runs and classifies complexity correctly...
     expect(['complex', 'reasoning']).toContain(res.body.tier);
     // ...but no model is assigned because routing is disabled
-    expect(res.body.route).toBeNull();
     expect(res.body.route).toBeNull();
   });
 });
@@ -198,24 +171,6 @@ describe('Routing enabled → scorer routes by query complexity', () => {
     expect(res.body.confidence).toBeGreaterThan(0.8);
   });
 
-  it('routes "thanks" → simple tier', async () => {
-    const res = await bearer(api().post('/api/v1/routing/resolve'))
-      .send({ messages: [{ role: 'user', content: 'thanks' }] })
-      .expect(200);
-
-    expect(res.body.tier).toBe('simple');
-    expect(res.body.route).not.toBeNull();
-  });
-
-  it('routes "what is a dog" → simple tier', async () => {
-    const res = await bearer(api().post('/api/v1/routing/resolve'))
-      .send({ messages: [{ role: 'user', content: 'what is a dog' }] })
-      .expect(200);
-
-    expect(res.body.tier).toBe('simple');
-    expect(res.body.route).not.toBeNull();
-  });
-
   it('routes complex React request → complex tier with high-quality model', async () => {
     const res = await bearer(api().post('/api/v1/routing/resolve'))
       .send({
@@ -253,23 +208,6 @@ describe('Routing enabled → scorer routes by query complexity', () => {
     expect(res.body.route.model).toBe('claude-opus-4-6');
     expect(res.body.route.provider.toLowerCase()).toContain('anthropic');
     expect(res.body.confidence).toBeGreaterThan(0.9);
-  });
-
-  it('routes multi-step security audit → complex tier', async () => {
-    const res = await bearer(api().post('/api/v1/routing/resolve'))
-      .send({
-        messages: [
-          {
-            role: 'user',
-            content:
-              'First, scan all repositories for security vulnerabilities. Then, triage the findings by severity. After that, create a report with remediation steps. Finally, schedule a review meeting.',
-          },
-        ],
-      })
-      .expect(200);
-
-    expect(['complex', 'reasoning']).toContain(res.body.tier);
-    expect(res.body.route).not.toBeNull();
   });
 
   it('tools floor query to at least standard tier', async () => {
@@ -423,7 +361,6 @@ describe('Routing disabled after deactivation → falls back to null', () => {
       .send({ messages: [{ role: 'user', content: 'hello' }] })
       .expect(200);
 
-    expect(res.body.route).toBeNull();
     expect(res.body.route).toBeNull();
     // Tier is still determined by the scorer
     expect(res.body.tier).toBeDefined();

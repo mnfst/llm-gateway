@@ -220,6 +220,14 @@ describe('Messages — user B never sees tenant A rows', () => {
     }
   });
 
+  it('message list filtered by A agent name is empty', async () => {
+    const res = await asB(api().get('/api/v1/messages?range=24h&agent_name=test-agent')).expect(
+      200,
+    );
+    expect(res.body.items).toEqual([]);
+    expect(JSON.stringify(res.body)).not.toContain('test-agent');
+  });
+
   it('GET /messages/:id/details → 404 for A message', async () => {
     await asB(api().get(`/api/v1/messages/${A_MESSAGE_ID}/details`)).expect(404);
   });
@@ -285,11 +293,37 @@ describe('Routing — user B cannot reach tenant A routing config', () => {
       .expect(404);
   });
 
+  it('autofix and recording settings of A agent → 404', async () => {
+    await asB(api().get('/api/v1/routing/test-agent/autofix')).expect(404);
+    await asB(api().get('/api/v1/routing/test-agent/recording')).expect(404);
+  });
+
   it('provider endpoints on A agent → 404', async () => {
     await asB(api().get('/api/v1/routing/test-agent/providers')).expect(404);
     await asB(api().post('/api/v1/routing/test-agent/providers'))
       .send({ provider: 'openai', apiKey: 'sk-evil' })
       .expect(404);
+  });
+
+  it('disconnecting a provider through B agent → 404 when only A has it (A stays connected)', async () => {
+    await asA(api().post('/api/v1/routing/test-agent/providers'))
+      .send({ provider: 'openai', apiKey: 'sk-isolation-a-2', label: 'Second' })
+      .expect(201);
+    const connections = () =>
+      ds.query(
+        `SELECT p.id, p.is_active, e.agent_id
+           FROM tenant_providers p
+           LEFT JOIN agent_enabled_providers e ON e.tenant_provider_id = p.id
+          WHERE p.tenant_id = $1 ORDER BY p.id, e.agent_id`,
+        [TEST_TENANT_ID],
+      );
+    const before = await connections();
+    expect(before.filter((row: { is_active: boolean }) => row.is_active).length).toBeGreaterThan(1);
+
+    const disconnect = `/api/v1/routing/${B_AGENT_NAME}/providers/openai`;
+    await asB(api().delete(`${disconnect}?label=Second`)).expect(404);
+    await asB(api().delete(disconnect)).expect(404);
+    expect(await connections()).toEqual(before);
   });
 
   it('custom providers of tenant A are invisible from B agents', async () => {

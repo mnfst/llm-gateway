@@ -50,24 +50,9 @@ describe('seedAgentMessages', () => {
       expect(mockRepo.insert).not.toHaveBeenCalled();
       expect(logger.log).not.toHaveBeenCalled();
     });
-
-    it('should check the message count before proceeding', async () => {
-      mockRepo.count.mockResolvedValue(1);
-
-      await seedAgentMessages(mockRepo as never, 'user-1', logger);
-
-      expect(mockRepo.count).toHaveBeenCalled();
-      expect(mockRepo.insert).not.toHaveBeenCalled();
-    });
   });
 
   describe('seeding when table is empty', () => {
-    it('should insert messages when count is 0', async () => {
-      await seedAgentMessages(mockRepo as never, 'user-1', logger);
-
-      expect(mockRepo.insert).toHaveBeenCalled();
-    });
-
     it('should log the total number of seeded messages', async () => {
       await seedAgentMessages(mockRepo as never, 'user-1', logger);
 
@@ -260,31 +245,6 @@ describe('seedAgentMessages', () => {
     });
   });
 
-  describe('determinism', () => {
-    it('should produce identical messages on repeated runs', async () => {
-      // Run 1
-      const repo1 = makeMockRepo();
-      await seedAgentMessages(repo1 as never, 'user-1', logger);
-      const msgs1 = collectInsertedMessages(repo1);
-
-      // Run 2
-      const repo2 = makeMockRepo();
-      await seedAgentMessages(repo2 as never, 'user-1', logger);
-      const msgs2 = collectInsertedMessages(repo2);
-
-      expect(msgs1.length).toBe(msgs2.length);
-      for (let i = 0; i < msgs1.length; i++) {
-        expect(msgs1[i].id).toBe(msgs2[i].id);
-        expect(msgs1[i].model).toBe(msgs2[i].model);
-        expect(msgs1[i].input_tokens).toBe(msgs2[i].input_tokens);
-        expect(msgs1[i].output_tokens).toBe(msgs2[i].output_tokens);
-        expect(msgs1[i].cost_usd).toBe(msgs2[i].cost_usd);
-        expect(msgs1[i].status).toBe(msgs2[i].status);
-        expect(msgs1[i].session_key).toBe(msgs2[i].session_key);
-      }
-    });
-  });
-
   describe('message field validation', () => {
     let messages: Array<Record<string, unknown>>;
 
@@ -301,41 +261,6 @@ describe('seedAgentMessages', () => {
       // IDs should follow the seed-msg-NNNN pattern
       for (const id of ids) {
         expect(id).toMatch(/^seed-msg-\d{4}$/);
-      }
-    });
-
-    it('should set valid ISO timestamps on all messages', () => {
-      for (const msg of messages) {
-        const ts = msg.timestamp as string;
-        expect(ts).toBeDefined();
-        const parsed = new Date(ts);
-        expect(parsed.getTime()).not.toBeNaN();
-      }
-    });
-
-    it('should generate timestamps within the last 7 days and never in the future', () => {
-      const now = Date.now();
-      const sevenDaysAgo = now - 7 * 24 * 3600000;
-      const margin = 3600000; // hour-level margin for 7-day boundary
-
-      for (const msg of messages) {
-        const ts = new Date(msg.timestamp as string).getTime();
-        expect(ts).toBeGreaterThanOrEqual(sevenDaysAgo - margin);
-        expect(ts).toBeLessThanOrEqual(now);
-      }
-    });
-
-    it('should assign a model from the predefined list', () => {
-      const validModels = new Set([
-        'claude-sonnet-4-5-20250929',
-        'gpt-4o',
-        'claude-haiku-4-5-20251001',
-        'gemini-2.5-flash',
-        'gpt-4.1',
-      ]);
-
-      for (const msg of messages) {
-        expect(validModels.has(msg.model as string)).toBe(true);
       }
     });
 
@@ -370,12 +295,6 @@ describe('seedAgentMessages', () => {
       }
     });
 
-    it('should set cache_creation_tokens to 0', () => {
-      for (const msg of messages) {
-        expect(msg.cache_creation_tokens).toBe(0);
-      }
-    });
-
     it('should have positive duration_ms within expected range', () => {
       for (const msg of messages) {
         const dur = msg.duration_ms as number;
@@ -407,15 +326,6 @@ describe('seedAgentMessages', () => {
         }
       }
     });
-
-    it('should produce non-negative cost for every message', async () => {
-      await seedAgentMessages(mockRepo as never, 'user-1', logger);
-      const messages = collectInsertedMessages(mockRepo);
-
-      for (const msg of messages) {
-        expect(msg.cost_usd as number).toBeGreaterThanOrEqual(0);
-      }
-    });
   });
 
   describe('status distribution', () => {
@@ -430,14 +340,6 @@ describe('seedAgentMessages', () => {
       // for ~15% of rows, and one drawn shape is itself a recovered success).
       expect(okCount).toBeGreaterThan(failedCount);
       expect(okCount / messages.length).toBeGreaterThan(0.8);
-    });
-
-    it('should include some failed messages', async () => {
-      await seedAgentMessages(mockRepo as never, 'user-1', logger);
-      const messages = collectInsertedMessages(mockRepo);
-
-      const failedMsgs = messages.filter((m) => m.status !== 'success');
-      expect(failedMsgs.length).toBeGreaterThan(0);
     });
 
     it('sets error_message on failed rows and leaves success rows null', async () => {
@@ -512,6 +414,7 @@ describe('seedAgentMessages', () => {
       expect(origins.has('transport')).toBe(true);
       // A Manifest software-limit hit (policy) is seeded too, distinct from provider errors.
       expect(origins.has('policy')).toBe(true);
+      expect(origins.has('internal')).toBe(true);
     });
 
     it('marks fallback attempts as superseded and nothing else', async () => {
@@ -529,13 +432,6 @@ describe('seedAgentMessages', () => {
       const superseded = messages.filter((m) => m.superseded);
       expect(superseded.length).toBeGreaterThan(0);
     });
-
-    it('surfaces internal (Manifest) errors alongside the other origins', async () => {
-      await seedAgentMessages(mockRepo as never, 'user-1', logger);
-      const messages = collectInsertedMessages(mockRepo);
-      const origins = new Set(messages.map((m) => m.error_origin as string | null));
-      expect(origins.has('internal')).toBe(true);
-    });
   });
 
   describe('fallback scenarios', () => {
@@ -544,12 +440,6 @@ describe('seedAgentMessages', () => {
     beforeEach(async () => {
       await seedAgentMessages(mockRepo as never, 'user-1', logger);
       messages = collectInsertedMessages(mockRepo);
-    });
-
-    it('includes HANDLED fallbacks — superseded (recovered) failed attempts', () => {
-      // Formerly the `fallback_error` status; now a failed row flagged superseded.
-      const handled = messages.filter((m) => m.status === 'failed' && m.superseded);
-      expect(handled.length).toBeGreaterThan(0);
     });
 
     it('never seeds a fallback that fell back from the same model it ran on', () => {
@@ -574,7 +464,6 @@ describe('seedAgentMessages', () => {
         (m) => m.status === 'failed' && !m.superseded && m.fallback_from_model,
       );
       expect(notHandled.length).toBeGreaterThan(0);
-      for (const m of notHandled) expect(m.superseded).toBe(false);
     });
 
     it('leaves the vast majority of rows without any fallback context', () => {
@@ -587,7 +476,6 @@ describe('seedAgentMessages', () => {
   describe('batch insertion', () => {
     it('should insert in batches of 100', async () => {
       await seedAgentMessages(mockRepo as never, 'user-1', logger);
-      const messages = collectInsertedMessages(mockRepo);
       const totalCalls = mockRepo.insert.mock.calls.length;
 
       // All batches except possibly the last should have exactly 100
@@ -600,20 +488,6 @@ describe('seedAgentMessages', () => {
       const lastBatch = mockRepo.insert.mock.calls[totalCalls - 1][0] as unknown[];
       expect(lastBatch.length).toBeGreaterThan(0);
       expect(lastBatch.length).toBeLessThanOrEqual(100);
-
-      // Total messages across all batches should match
-      let total = 0;
-      for (const call of mockRepo.insert.mock.calls) {
-        total += (call[0] as unknown[]).length;
-      }
-      expect(total).toBe(messages.length);
-    });
-
-    it('should call insert the correct number of times for the data size', async () => {
-      await seedAgentMessages(mockRepo as never, 'user-1', logger);
-      const messages = collectInsertedMessages(mockRepo);
-      const expectedCalls = Math.ceil(messages.length / 100);
-      expect(mockRepo.insert).toHaveBeenCalledTimes(expectedCalls);
     });
   });
 

@@ -556,4 +556,14 @@ describe("ModelPrices - autocomplete filter", () => {
       expect(labels[0].textContent).toBe("Providers");
     });
   });
+
+  it("shows an error with a retry when the prices fail to load", async () => {
+    mockGetModelPrices.mockRejectedValueOnce(new Error("prices down"));
+    const { container } = render(() => <ModelPrices />);
+    const retry = await screen.findByText("Try again");
+
+    mockGetModelPrices.mockResolvedValue(modelData);
+    fireEvent.click(retry);
+    await vi.waitFor(() => expect(container.textContent).toContain("gpt-4o"));
+  });
 });

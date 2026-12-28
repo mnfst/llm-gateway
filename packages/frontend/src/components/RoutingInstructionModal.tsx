@@ -1,8 +1,11 @@
-import { type Component, Show, createResource, createSignal } from 'solid-js';
+import { type Component, Show, createSignal } from 'solid-js';
 import CopyButton from './CopyButton.jsx';
+import ErrorState from './ErrorState.jsx';
 import ModelSelectDropdown from './ModelSelectDropdown.jsx';
 import SetupStepAddProvider from './SetupStepAddProvider.jsx';
+import { CloseIcon } from './icons.jsx';
 import { getAgentKey } from '../services/api.js';
+import { createSafeResource } from '../services/safe-resource.js';
 import { installOrigin } from '../services/install-endpoints.js';
 import { agentPlatform, agentCategory } from '../services/agent-platform-store.js';
 import { platformIcon } from 'manifest-shared';
@@ -21,7 +24,7 @@ const RoutingInstructionModal: Component<Props> = (props) => {
   const title = () => (isEnable() ? 'Activate routing' : 'Deactivate routing');
   const modelOrPlaceholder = () => selectedModel() ?? '<provider/model>';
 
-  const [apiKeyData] = createResource(
+  const [apiKeyData, { refetch }] = createSafeResource(
     () => (props.open && isEnable() ? props.agentName : null),
     (n) => getAgentKey(n),
   );
@@ -73,20 +76,7 @@ const RoutingInstructionModal: Component<Props> = (props) => {
               </Show>
             </div>
             <button class="modal__close" onClick={() => props.onClose()} aria-label="Close">
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M18 6 6 18" />
-                <path d="m6 6 12 12" />
-              </svg>
+              <CloseIcon />
             </button>
           </div>
           <Show when={isEnable()}>
@@ -154,13 +144,24 @@ const RoutingInstructionModal: Component<Props> = (props) => {
               </>
             }
           >
-            <SetupStepAddProvider
-              apiKey={apiKeyData()?.apiKey ?? null}
-              keyPrefix={apiKeyData()?.keyPrefix ?? null}
-              baseUrl={baseUrl()}
-              platform={agentPlatform()}
-              agentName={props.agentName}
-            />
+            <Show
+              when={!apiKeyData.error}
+              fallback={
+                <ErrorState
+                  title="Could not load your key"
+                  error={apiKeyData.error}
+                  onRetry={() => void refetch()}
+                />
+              }
+            >
+              <SetupStepAddProvider
+                apiKey={apiKeyData()?.apiKey ?? null}
+                keyPrefix={apiKeyData()?.keyPrefix ?? null}
+                baseUrl={baseUrl()}
+                platform={agentPlatform()}
+                agentName={props.agentName}
+              />
+            </Show>
           </Show>
 
           <div style="display: flex; justify-content: flex-end; margin-top: 20px;">

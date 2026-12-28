@@ -33,12 +33,6 @@ export function getProviderAnalytics(
   });
 }
 
-export function getProviderAnalyticsAgents(authType: string): Promise<{ agents: string[] }> {
-  return fetchJson('/provider-analytics/agents', { auth_type: authType }) as Promise<{
-    agents: string[];
-  }>;
-}
-
 export function getPerAgentTimeseries(
   authType: string,
   provider: string,
@@ -173,42 +167,6 @@ export function getConnectionDetail(connectionId: string) {
   return fetchJson('/provider-analytics/connection-detail', { connection_id: connectionId });
 }
 
-export function getGlobalPerAgentTimeseries(
-  range = '24h',
-  tagFilters?: TagFilters,
-  groupBy?: string,
-): PivotedTimeseries {
-  return fetchJson('/overview/per-agent-timeseries', {
-    range,
-    ...(groupBy ? { group_by: groupBy } : {}),
-    ...tagFilterParams(tagFilters),
-  }) as PivotedTimeseries;
-}
-
-export function getGlobalPerAgentMessageTimeseries(
-  range = '24h',
-  tagFilters?: TagFilters,
-  groupBy?: string,
-): PivotedTimeseries {
-  return fetchJson('/overview/per-agent-message-timeseries', {
-    range,
-    ...(groupBy ? { group_by: groupBy } : {}),
-    ...tagFilterParams(tagFilters),
-  }) as PivotedTimeseries;
-}
-
-export function getGlobalPerAgentCostTimeseries(
-  range = '24h',
-  tagFilters?: TagFilters,
-  groupBy?: string,
-): PivotedTimeseries {
-  return fetchJson('/overview/per-agent-cost-timeseries', {
-    range,
-    ...(groupBy ? { group_by: groupBy } : {}),
-    ...tagFilterParams(tagFilters),
-  }) as PivotedTimeseries;
-}
-
 /**
  * Usage per key, or per value of one tag name with `groupBy` "tag.<name>"
  * ("__none__": no value; "__other__": the values past the 20 largest, summed).
@@ -225,35 +183,11 @@ export function getOverviewAgentUsage(
   }) as UsageTimeseries;
 }
 
-export function getGlobalPerProviderTimeseries(range = '24h'): PivotedTimeseries {
-  return fetchJson('/overview/per-provider-timeseries', { range }) as PivotedTimeseries;
-}
-
-export function getGlobalPerProviderMessageTimeseries(range = '24h'): PivotedTimeseries {
-  return fetchJson('/overview/per-provider-message-timeseries', { range }) as PivotedTimeseries;
-}
-
-export function getGlobalPerProviderCostTimeseries(range = '24h'): PivotedTimeseries {
-  return fetchJson('/overview/per-provider-cost-timeseries', { range }) as PivotedTimeseries;
-}
-
 export function getOverviewProviderUsage(range = '24h', tagFilters?: TagFilters): UsageTimeseries {
   return fetchJson('/overview/providers/usage', {
     range,
     ...tagFilterParams(tagFilters),
   }) as UsageTimeseries;
-}
-
-export function getGlobalPerModelTimeseries(range = '24h'): PivotedTimeseries {
-  return fetchJson('/overview/per-model-timeseries', { range }) as PivotedTimeseries;
-}
-
-export function getGlobalPerModelMessageTimeseries(range = '24h'): PivotedTimeseries {
-  return fetchJson('/overview/per-model-message-timeseries', { range }) as PivotedTimeseries;
-}
-
-export function getGlobalPerModelCostTimeseries(range = '24h'): PivotedTimeseries {
-  return fetchJson('/overview/per-model-cost-timeseries', { range }) as PivotedTimeseries;
 }
 
 export function getPerProviderTimeseries(
@@ -323,39 +257,9 @@ export function getOverviewDetails(range = '24h', agentName?: string, tagFilters
   });
 }
 
-export interface AttemptMetric {
-  value: number;
-  previous: number;
-}
-
-export interface AttemptStats {
-  /** Completed, non-Playground rows in the scoped `agent_messages` window. */
-  total_attempts: AttemptMetric;
-  /** Attempts whose `fallback_from_model` is non-null. */
-  fallbacked_attempts: AttemptMetric;
-}
-
-export interface AttemptTimeseries {
-  range: string;
-  by: 'metric';
-  keys: string[];
-  buckets: Array<{ bucket: string; counts: number[] }>;
-}
-
 // ---------------------------------------------------------------------------
 // Autofix analytics
 // ---------------------------------------------------------------------------
-
-export interface AutofixStatus {
-  any_enabled: boolean;
-  enabled_agents: string[];
-  /** Agents effectively running without Autofix after deployment-mode defaults. */
-  disabled_agents: string[];
-  /** True only when legacy/unconfigured agents need the fleet enable action. */
-  needs_enable_all: boolean;
-  /** Self-hosted consent-once; cloud always true. */
-  consented: boolean;
-}
 
 export interface AutofixStats {
   success_rate: { value: number; previous: number };
@@ -386,24 +290,6 @@ export interface AutofixTimeseries {
   by: string;
   keys: string[];
   buckets: Array<{ bucket: string; counts: number[] }>;
-}
-
-export function getAttemptStats(range = '7d', agentName?: string): Promise<AttemptStats> {
-  return fetchJson('/overview/attempt-stats', {
-    range,
-    ...(agentName ? { agent_name: agentName } : {}),
-  }) as Promise<AttemptStats>;
-}
-
-export function getAttemptTimeseries(range = '7d', agentName?: string): Promise<AttemptTimeseries> {
-  return fetchJson('/overview/attempt-timeseries', {
-    range,
-    ...(agentName ? { agent_name: agentName } : {}),
-  }) as Promise<AttemptTimeseries>;
-}
-
-export function getWorkspaceAutofixStatus(): Promise<AutofixStatus> {
-  return fetchJson('/autofix/status') as Promise<AutofixStatus>;
 }
 
 export function getAutofixStats(
@@ -483,8 +369,6 @@ export function totalAttemptsTooltip(doctorAvailable: boolean): string {
 
 /** Success rate ⓘ texts, one per surface grain. */
 export const MODEL_SUCCESS_RATE_TOOLTIP = 'Successful attempts over all attempts for this model.';
-export const PROVIDER_SUCCESS_RATE_TOOLTIP =
-  'Successful attempts over all attempts for this provider.';
 export const CONNECTION_SUCCESS_RATE_TOOLTIP_30D =
   'Successful attempts over all attempts for this connection, over the last 30 days.';
 export const CONNECTION_SUCCESS_RATE_TOOLTIP =
@@ -571,10 +455,6 @@ export function getErrorBreakdown(
     range,
     ...(agentName ? { agent_name: agentName } : {}),
   }) as Promise<ErrorBreakdownResponse>;
-}
-
-export function getHealth() {
-  return fetchJson('/health');
 }
 
 export function getModelPrices() {

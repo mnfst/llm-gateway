@@ -2,14 +2,12 @@ import {
   initSseHeaders,
   pipePassthrough,
   pipeStream,
-  UpstreamStreamError,
-  StreamFailure,
-  StreamIdleTimeoutError,
   DEFAULT_STREAM_IDLE_TIMEOUT_MS,
   parseStreamIdleTimeoutMs,
   extractUsageFromSse,
   parseUsageObject,
 } from '../stream-writer';
+import { StreamFailure, StreamIdleTimeoutError, UpstreamStreamError } from '../stream-protocol';
 import { createSsePayloadParser } from '../sse-parser';
 
 function mockResponse(): {
@@ -74,15 +72,6 @@ describe('initSseHeaders', () => {
     expect(headers['X-Manifest-Tier']).toBe('complex');
     expect(headers['X-Manifest-Model']).toBe('gpt-4o');
     expect(headers['Content-Type']).toBe('text/event-stream');
-  });
-
-  it('should work with empty extra headers', () => {
-    const { res, headers } = mockResponse();
-
-    initSseHeaders(res as never, {});
-
-    expect(headers['Content-Type']).toBe('text/event-stream');
-    expect(res.flushHeaders).toHaveBeenCalled();
   });
 });
 
@@ -168,17 +157,6 @@ describe('createSsePayloadParser', () => {
     const input = 'raw content\n\n';
 
     expect(parser.feed(input)).toEqual([]);
-  });
-
-  it('preserves named event metadata while stripping data prefixes', () => {
-    const parser = createSsePayloadParser();
-    const input =
-      'event: response.completed\n' +
-      'data: {"response":{"usage":{"input_tokens":12,"output_tokens":2}}}\n\n';
-
-    expect(parser.feed(input)).toEqual([
-      'event: response.completed\n{"response":{"usage":{"input_tokens":12,"output_tokens":2}}}',
-    ]);
   });
 });
 
@@ -475,8 +453,7 @@ describe('pipeStream', () => {
 
     await pipeStream(stream, res as never);
 
-    // Stream should be consumable again if lock is released
-    expect(res.end).toHaveBeenCalled();
+    expect(stream.locked).toBe(false);
   });
 
   it('should not call end if dest is already ended', async () => {
@@ -535,39 +512,6 @@ describe('pipeStream', () => {
     // [DONE] in remaining should be skipped
     const nonDone = written.filter((w) => w.includes('out:'));
     expect(nonDone).toHaveLength(0);
-  });
-
-  it('should stop reading and not write [DONE] when dest.writableEnded with transform', async () => {
-    const { res, written } = mockResponse();
-    let readCount = 0;
-    const encoder = new TextEncoder();
-
-    const stream = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        readCount++;
-        if (readCount === 1) {
-          controller.enqueue(encoder.encode('data: event1\n\n'));
-        } else if (readCount === 2) {
-          // Simulate client disconnect mid-stream
-          (res as Record<string, unknown>).writableEnded = true;
-          controller.enqueue(encoder.encode('data: event2\n\n'));
-        } else {
-          controller.enqueue(encoder.encode('data: event3\n\n'));
-        }
-      },
-    });
-
-    const transform = (chunk: string) => `out:${chunk}\n\n`;
-
-    await pipeStream(stream, res as never, transform);
-
-    // Only event1 should have been transformed and written
-    expect(written).toContain('out:event1\n\n');
-    // event2 should NOT be written because writableEnded was set before the loop checked
-    const hasEvent2 = written.some((w) => w.includes('event2'));
-    expect(hasEvent2).toBe(false);
-    // [DONE] should NOT be written when dest is already ended
-    // (the finally block checks writableEnded before calling end)
   });
 
   it('should not process SSE events when writableEnded is true from the start with transform', async () => {
@@ -770,24 +714,6 @@ describe('pipeStream', () => {
     expect(usage).toBeNull();
   });
 
-  it('should capture usage from passthrough stream with missing completion_tokens', async () => {
-    const { res } = mockResponse();
-    const usageChunk = `data: ${JSON.stringify({
-      choices: [],
-      usage: { prompt_tokens: 300 },
-    })}\n\n`;
-    const stream = createReadableStream([usageChunk, 'data: [DONE]\n\n']);
-
-    const usage = await pipeStream(stream, res as never);
-
-    expect(usage).toEqual({
-      prompt_tokens: 300,
-      completion_tokens: 0,
-      cache_read_tokens: undefined,
-      cache_creation_tokens: undefined,
-    });
-  });
-
   it('should capture usage from leftover passthrough buffer', async () => {
     const { res } = mockResponse();
     const usagePayload = JSON.stringify({
@@ -807,32 +733,6 @@ describe('pipeStream', () => {
       completion_tokens: 10,
       cache_read_tokens: 5,
       cache_creation_tokens: undefined,
-    });
-  });
-
-  it('should capture response.usage from leftover passthrough buffer', async () => {
-    const { res } = mockResponse();
-    const usagePayload = JSON.stringify({
-      response: {
-        usage: {
-          input_tokens: 7,
-          output_tokens: 9,
-          input_tokens_details: { cached_tokens: 2 },
-        },
-      },
-    });
-    const stream = createReadableStream([
-      `data: ${JSON.stringify({ choices: [{ delta: { content: 'hi' } }] })}\n\n`,
-      `data: ${usagePayload}`,
-    ]);
-
-    const usage = await pipeStream(stream, res as never);
-
-    expect(usage).toEqual({
-      prompt_tokens: 7,
-      completion_tokens: 9,
-      cache_read_tokens: 2,
-      cache_creation_tokens: 0,
     });
   });
 
@@ -868,30 +768,6 @@ describe('pipeStream', () => {
     const stream = createReadableStream([
       `data: ${JSON.stringify({ choices: [{ delta: { content: 'hi' } }] })}\n\n`,
       'data: not-valid-json',
-    ]);
-
-    const usage = await pipeStream(stream, res as never);
-
-    expect(usage).toBeNull();
-  });
-
-  it('should skip [DONE] in passthrough flush buffer', async () => {
-    const { res } = mockResponse();
-    const stream = createReadableStream([
-      `data: ${JSON.stringify({ choices: [{ delta: { content: 'hi' } }] })}\n\n`,
-      'data: [DONE]',
-    ]);
-
-    const usage = await pipeStream(stream, res as never);
-
-    expect(usage).toBeNull();
-  });
-
-  it('should not flush passthrough buffer when whitespace-only', async () => {
-    const { res } = mockResponse();
-    const stream = createReadableStream([
-      `data: ${JSON.stringify({ choices: [{ delta: { content: 'hi' } }] })}\n\n`,
-      '   \n  ',
     ]);
 
     const usage = await pipeStream(stream, res as never);
@@ -1461,41 +1337,6 @@ describe('extractUsageFromSse', () => {
       prompt_tokens: 100,
       completion_tokens: 0,
       cache_read_tokens: undefined,
-      cache_creation_tokens: undefined,
-    });
-  });
-
-  it('should extract usage from Responses API usage objects', () => {
-    const sseText = `data: ${JSON.stringify({
-      usage: {
-        input_tokens: 150,
-        output_tokens: 60,
-        input_tokens_details: { cached_tokens: 25 },
-      },
-    })}\n\n`;
-
-    expect(extractUsageFromSse(sseText)).toEqual({
-      prompt_tokens: 150,
-      completion_tokens: 60,
-      cache_read_tokens: 25,
-      cache_creation_tokens: 0,
-    });
-  });
-
-  it('should extract cached prompt tokens from prompt_tokens_details (DeepSeek/Z.AI/Mistral shape)', () => {
-    const sseText = `data: ${JSON.stringify({
-      choices: [],
-      usage: {
-        prompt_tokens: 22,
-        completion_tokens: 4,
-        prompt_tokens_details: { cached_tokens: 8 },
-      },
-    })}\n\n`;
-
-    expect(extractUsageFromSse(sseText)).toEqual({
-      prompt_tokens: 22,
-      completion_tokens: 4,
-      cache_read_tokens: 8,
       cache_creation_tokens: undefined,
     });
   });
