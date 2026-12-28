@@ -130,11 +130,6 @@ const StoreFilters: Component<StoreFiltersProps> = (props) => {
   return (
     <div class="store-filters">
       {props.children}
-      <FilterGroup title="Paid by" options={payments()} {...group('type')} />
-      <FilterGroup title="Returns" options={OUTPUT_OPTIONS} {...group('output')} />
-      <FilterGroup title="Price" options={PRICE_OPTIONS} single {...group('price')} />
-      <FilterGroup title="Features" options={FEATURE_OPTIONS} {...group('feature')} />
-      <FilterGroup title="Context" options={CONTEXT_OPTIONS} single {...group('context')} />
       <FilterGroup
         title="Providers"
         options={providers()}
@@ -142,6 +137,11 @@ const StoreFilters: Component<StoreFiltersProps> = (props) => {
         logos
         {...group('provider')}
       />
+      <FilterGroup title="Paid by" options={payments()} {...group('type')} />
+      <FilterGroup title="Returns" options={OUTPUT_OPTIONS} {...group('output')} />
+      <FilterGroup title="Price" options={PRICE_OPTIONS} single {...group('price')} />
+      <FilterGroup title="Features" options={FEATURE_OPTIONS} {...group('feature')} />
+      <FilterGroup title="Context" options={CONTEXT_OPTIONS} single {...group('context')} />
     </div>
   );
 };
