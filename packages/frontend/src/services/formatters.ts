@@ -63,7 +63,7 @@ export function formatPerRequestCost(cost: number | null | undefined): string | 
 export function attemptCost(cost: number | null | undefined, authType?: string | null): string {
   if (authType === 'subscription') return formatPerRequestCost(cost) ?? 'Included';
   if (authType === 'local' || cost == null || cost < 0) return costLabel(cost, authType);
-  return `$${cost.toFixed(4)}`;
+  return cost > 0 && cost < 0.0001 ? '< $0.0001' : `$${cost.toFixed(4)}`;
 }
 
 /**

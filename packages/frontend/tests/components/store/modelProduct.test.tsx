@@ -276,7 +276,7 @@ describe('Use', () => {
     open();
     fireEvent.click(await screen.findByRole('tab', { name: 'Used by' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText('1 other key can use it.')).toBeTruthy();
+    expect(await screen.findByText('1 key can use it.')).toBeTruthy();
   });
 });
 

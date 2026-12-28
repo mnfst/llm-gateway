@@ -34,6 +34,8 @@ it('changes the models of connections in one request', async () => {
   await changeModelSelection(changes);
   expect(fetchMutate).toHaveBeenCalledWith('/models/selection', {
     method: 'PATCH',
+    // Without it the server reads an empty body.
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ changes }),
   });
 });

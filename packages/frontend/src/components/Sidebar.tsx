@@ -87,6 +87,7 @@ const Sidebar: Component<SidebarProps> = (props) => {
         MY STACK
         <A
           href="/models?panel=add"
+          activeClass=""
           class="sidebar__section-add"
           title="Add to my stack"
           onClick={handleNav}

@@ -36,7 +36,7 @@ import { providerIcon } from '../../components/ProviderIcon.jsx';
 import FilterSelect from '../../components/FilterSelect.jsx';
 import {
   formatNumber,
-  formatCost,
+  costLabel,
   formatTimeAgo,
   customProviderColor,
 } from '../../services/formatters.js';
@@ -70,7 +70,7 @@ interface AgentRow {
   agent_name: string;
   agent_platform: string | null;
   tokens_30d: number;
-  cost_30d: number;
+  cost_30d: number | null;
   attempts_30d?: number;
   succeeded_30d?: number;
   pct_of_total: number;
@@ -80,7 +80,7 @@ interface AgentRow {
 interface ModelRow {
   model: string;
   tokens: number;
-  cost: number;
+  cost: number | null;
   pct_of_total: number;
 }
 
@@ -1170,7 +1170,7 @@ const ConnectionDetail: Component = () => {
                               </td>
                               <Show when={isByok()}>
                                 <td style="font-weight: 600; color: hsl(var(--foreground));">
-                                  {formatCost(m.cost) ?? '—'}
+                                  {costLabel(m.cost, 'api_key')}
                                 </td>
                               </Show>
                             </tr>
@@ -1253,7 +1253,7 @@ const ConnectionDetail: Component = () => {
                                 </div>
                               </td>
                               <Show when={isByok()}>
-                                <td>{formatCost(agent.cost_30d) ?? '—'}</td>
+                                <td>{costLabel(agent.cost_30d, 'api_key')}</td>
                               </Show>
                               <td class="rel-col">{formatNumber(agent.attempts_30d ?? 0)}</td>
                               <td class="rel-col">

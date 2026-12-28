@@ -23,5 +23,9 @@ export interface ConnectionSelectionChange extends ModelSelectionChange {
 
 /** Turns models on and off, for all the connections given or for none. */
 export function changeModelSelection(changes: ConnectionSelectionChange[]) {
-  return fetchMutate('/models/selection', { method: 'PATCH', body: JSON.stringify({ changes }) });
+  return fetchMutate('/models/selection', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ changes }),
+  });
 }

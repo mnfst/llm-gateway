@@ -40,7 +40,8 @@ const UsedBy: Component<{ keys: ModelKey[] }> = (props) => {
       </Show>
       <Show when={others() > 0}>
         <p class="model-product__none">
-          {others()} other {others() === 1 ? 'key' : 'keys'} can use it.
+          {others()} {using().length > 0 ? 'other ' : ''}
+          {others() === 1 ? 'key' : 'keys'} can use it.
         </p>
       </Show>
     </div>
