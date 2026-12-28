@@ -1,5 +1,20 @@
 # manifest
 
+## 6.36.0
+
+### Minor Changes
+
+- a991fe0: The blocks of the Overview pages (the global one and the one of a key) can be arranged. "Edit layout", in the menu of the gear of the page header, opens a mode where each block is moved, resized on a grid of 12 columns or hidden, and where Save keeps the layout for the whole account and Cancel drops the changes. An agent or the CLI can do the same (`mnfst layout resize overview chart 8`, `manifest_page_layout_update` over MCP).
+
+### Patch Changes
+
+- 1beea81: Security fixes for sign-in, sign-up and provider connections:
+
+  - Discord login no longer links to an existing account when Discord has not verified the email address. Before, anyone could sign in as the owner of an address by putting it on a Discord account.
+  - A stored Kiro credential can no longer send the token refresh to another host through its region.
+  - An agent key can no longer enable for itself a subscription connection that was kept away from it or removed, nor replace that connection's stored token.
+  - On Manifest Cloud, the Playground needs a subscription like `/v1` does, sign-up refuses addresses that cannot receive mail (`example.com`, `.invalid`, `.test`…), and one IP can register at most 10 accounts a day.
+
 ## 6.35.8
 
 ### Patch Changes
