@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnApplicationBootstrap, Inject, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { Cron } from '@nestjs/schedule';
 import { buildAliasMap, resolveModelName, stripProviderPrefix } from './model-name-normalizer';
 import { PricingSyncService } from '../database/pricing-sync.service';
@@ -406,7 +406,7 @@ export class ModelPricingCacheService implements OnApplicationBootstrap {
 
     let rows: CustomProvider[];
     try {
-      rows = await this.customProviderRepo.find();
+      rows = await this.customProviderRepo.find({ where: { removed_at: IsNull() } });
     } catch (err) {
       this.logger.warn(`Failed to load custom provider pricing: ${(err as Error).message}`);
       return;
@@ -431,7 +431,8 @@ export class ModelPricingCacheService implements OnApplicationBootstrap {
       for (const key of this.cache.keys()) {
         if (prefixes.some((prefix) => key.startsWith(prefix))) this.cache.delete(key);
       }
-      this.indexCustomPrices(rows);
+      // A removed custom provider drops out: its prices go with it.
+      this.indexCustomPrices(rows.filter((cp) => !cp.removed_at));
     } catch (err) {
       this.logger.warn(`Failed to reload custom provider pricing: ${(err as Error).message}`);
     }

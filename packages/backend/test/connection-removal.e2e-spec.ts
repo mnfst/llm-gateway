@@ -59,14 +59,14 @@ const CONNECTIONS: Array<[id: string, provider: string, authType: string, label:
   ['cr-two', 'groq', 'api_key', 'B'],
   ['cr-sub', 'anthropic', 'subscription', 'Default'],
   ['cr-local', 'ollama', 'local', 'Default'],
-  ['cr-custom', 'custom:cr-cp', 'api_key', 'Default'],
+  ['cr-custom', 'custom:c0ffee00-0000-4000-8000-00000000c0de', 'api_key', 'Default'],
 ];
 
 beforeAll(async () => {
   app = await createTestApp();
   ds = app.get(DataSource);
   await ds.query(
-    `INSERT INTO custom_providers (id, tenant_id, name, base_url, models) VALUES ('cr-cp', $1, 'Lab', 'https://lab.example.com/v1', '[]')`,
+    `INSERT INTO custom_providers (id, tenant_id, name, base_url, models) VALUES ('c0ffee00-0000-4000-8000-00000000c0de', $1, 'Lab', 'https://lab.example.com/v1', '[]')`,
     [TEST_TENANT_ID],
   );
   for (const [id, provider, authType, label] of CONNECTIONS) {
@@ -163,13 +163,17 @@ describe('DELETE /api/v1/providers/connections/:id', () => {
   });
 
   it('removes a custom provider with its last connection, and frees its name', async () => {
-    const [custom] = await ds.query(`SELECT removed_at FROM custom_providers WHERE id = 'cr-cp'`);
+    const [custom] = await ds.query(
+      `SELECT removed_at FROM custom_providers WHERE id = 'c0ffee00-0000-4000-8000-00000000c0de'`,
+    );
     expect(custom.removed_at).toEqual(expect.any(Date));
     const listed = await api()
       .get('/api/v1/routing/test-agent/custom-providers')
       .set('x-api-key', TEST_API_KEY)
       .expect(200);
-    expect(listed.body.map((cp: { id: string }) => cp.id)).not.toContain('cr-cp');
+    expect(listed.body.map((cp: { id: string }) => cp.id)).not.toContain(
+      'c0ffee00-0000-4000-8000-00000000c0de',
+    );
     const created = await api()
       .post('/api/v1/routing/test-agent/custom-providers')
       .set('x-api-key', TEST_API_KEY)
@@ -180,7 +184,13 @@ describe('DELETE /api/v1/providers/connections/:id', () => {
         models: [{ model_name: 'lab-1' }],
       })
       .expect(201);
-    expect(created.body.id).not.toBe('cr-cp');
+    expect(created.body.id).not.toBe('c0ffee00-0000-4000-8000-00000000c0de');
+    await api()
+      .post('/api/v1/routing/test-agent/providers')
+      .set('x-api-key', TEST_API_KEY)
+      .send({ provider: 'custom:c0ffee00-0000-4000-8000-00000000c0de', apiKey: 'lab-key-12345' })
+      .expect(404);
+
     // The connection the requests went through is still there to name them.
     expect(await attempts('cr-custom')).toBe(1);
     expect((await row('cr-custom')).removed_at).toEqual(expect.any(Date));

@@ -547,8 +547,8 @@ export class CustomProviderService {
   async getById(id: string, tenantId: string): Promise<CustomProvider | null> {
     // Tenant-scoped to match list/update/remove — a bare `{ id }` lookup would
     // let one tenant read another's custom provider row if a caller ever passed
-    // an attacker-controlled id. No in-repo callers today; scoped defensively.
-    return this.repo.findOne({ where: { id, tenant_id: tenantId } });
+    // an attacker-controlled id. A removed one cannot be connected again.
+    return this.repo.findOne({ where: { id, tenant_id: tenantId, removed_at: IsNull() } });
   }
 
   /**

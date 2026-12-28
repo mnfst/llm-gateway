@@ -1,4 +1,4 @@
-import { Repository } from 'typeorm';
+import { Repository, IsNull } from 'typeorm';
 import { ModelPricingCacheService } from './model-pricing-cache.service';
 import { PricingSyncService, OpenRouterPricingEntry } from '../database/pricing-sync.service';
 import { ModelsDevSyncService } from '../database/models-dev-sync.service';
@@ -866,6 +866,28 @@ describe('ModelPricingCacheService', () => {
         expect(svc.getByModel('custom:cp-uuid-1/b')).toBeUndefined();
         expect(svc.getByModel('custom:cp-other/a')!.input_price_per_token).toBe(9 / 1_000_000);
         expect(svc.getByModel('openai/gpt-4o')).toBeDefined();
+      });
+
+      it('drops the prices of a custom provider the user removed', async () => {
+        mockGetAll.mockReturnValue(new Map());
+        const mine = makeCp({ tenant_id: 'tenant-1', models: [priced('a', 1)] });
+        const find = jest
+          .fn()
+          .mockResolvedValueOnce([mine])
+          .mockResolvedValueOnce([{ ...mine, removed_at: '2026-12-28T00:00:00.000Z' }]);
+        const svc = new ModelPricingCacheService(
+          { getAll: mockGetAll } as unknown as PricingSyncService,
+          mockModelsDevSync as unknown as ModelsDevSyncService,
+          mockRegistry as unknown as ProviderModelRegistryService,
+          { find } as unknown as Repository<CustomProvider>,
+        );
+        await svc.reload();
+        expect(find).toHaveBeenCalledWith({ where: { removed_at: IsNull() } });
+        expect(svc.getByModel('custom:cp-uuid-1/a')).toBeDefined();
+
+        await svc.reloadCustomPrices('tenant-1');
+
+        expect(svc.getByModel('custom:cp-uuid-1/a')).toBeUndefined();
       });
 
       it('does nothing for a tenant without custom providers', async () => {

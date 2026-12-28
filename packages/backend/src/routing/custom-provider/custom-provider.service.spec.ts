@@ -1005,7 +1005,9 @@ describe('CustomProviderService', () => {
       await expect(svc.getById('cp1', 'tenant-1')).resolves.toBe(cp);
       // Tenant-scoped lookup mirrors list/update/remove — the where-clause must
       // include tenant_id so one tenant cannot read another's custom provider.
-      expect(findOne).toHaveBeenCalledWith({ where: { id: 'cp1', tenant_id: 'tenant-1' } });
+      expect(findOne).toHaveBeenCalledWith({
+        where: { id: 'cp1', tenant_id: 'tenant-1', removed_at: IsNull() },
+      });
     });
   });
 
@@ -1364,7 +1366,7 @@ describe('CustomProviderService', () => {
           'sk-stored-secret-value',
         );
         expect(findOne).toHaveBeenCalledWith({
-          where: { id: 'cp-edit-id', tenant_id: 'tenant-1' },
+          where: { id: 'cp-edit-id', tenant_id: 'tenant-1', removed_at: IsNull() },
         });
         expect(getProviders).toHaveBeenCalledWith('tenant-1');
       });
@@ -1463,7 +1465,7 @@ describe('CustomProviderService', () => {
           svc.loadStoredApiKey('tenant-attacker', 'cp-victim', BASE),
         ).resolves.toBeUndefined();
         expect(findOne).toHaveBeenCalledWith({
-          where: { id: 'cp-victim', tenant_id: 'tenant-attacker' },
+          where: { id: 'cp-victim', tenant_id: 'tenant-attacker', removed_at: IsNull() },
         });
         expect(getProviders).not.toHaveBeenCalled();
       });
