@@ -572,16 +572,19 @@ export class ProviderService {
     // If the same API key value already exists (active or inactive), update
     // that row instead of creating a duplicate. This handles OAuth reconnects
     // where the token is the same but nextOAuthLabel() generated a new label.
-    if (sameKey) {
-      // Captured BEFORE mutation — see the same dance in upsertProvider.
-      const wasInactive = !sameKey.is_active;
-      sameKey.region = resolvedRegion;
-      sameKey.is_active = true;
-      sameKey.updated_at = new Date().toISOString();
-      await repo.save(sameKey);
-      await this.grantIfReactivated(wasInactive, agentId, tenantId, sameKey.id, access, manager);
-      await this.afterProviderChange(agentId, tenantId, sameKey.id, manager);
-      return { provider: sameKey, isNew: false };
+    if (apiKey) {
+      if (sameKey) {
+        // Captured BEFORE mutation — see the same dance in upsertProvider.
+        const wasInactive = !sameKey.is_active;
+        sameKey.region = resolvedRegion;
+        sameKey.is_active = true;
+        sameKey.updated_at = new Date().toISOString();
+        if (wasInactive) await this.deleteProviderAccess([sameKey.id], manager);
+        await repo.save(sameKey);
+        await this.grantIfReactivated(wasInactive, agentId, tenantId, sameKey.id, access, manager);
+        await this.afterProviderChange(agentId, tenantId, sameKey.id, manager);
+        return { provider: sameKey, isNew: false };
+      }
     }
 
     const record: TenantProvider = Object.assign(new TenantProvider(), {
