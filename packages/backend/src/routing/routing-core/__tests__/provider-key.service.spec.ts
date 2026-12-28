@@ -29,7 +29,10 @@ describe('ProviderKeyService', () => {
   };
   let pricingCache: jest.Mocked<Pick<ModelPricingCacheService, 'getByModel'>>;
   let discoveryService: jest.Mocked<
-    Pick<ModelDiscoveryService, 'getAllowedModels' | 'getModelForAgent' | 'getModelsForAgent'>
+    Pick<
+      ModelDiscoveryService,
+      'getAllowedModels' | 'getModelForAgent' | 'getModelsForAgent' | 'listServedModels'
+    >
   >;
   let routingCache: {
     getProviderKeys: jest.Mock;
@@ -47,6 +50,7 @@ describe('ProviderKeyService', () => {
     discoveryService = {
       getModelForAgent: jest.fn().mockResolvedValue(undefined),
       getAllowedModels: jest.fn().mockResolvedValue(null),
+      listServedModels: jest.fn().mockResolvedValue([]),
       getModelsForAgent: jest.fn().mockResolvedValue([]),
     };
     routingCache = {
@@ -101,6 +105,18 @@ describe('ProviderKeyService', () => {
       connected(conn('Work', only('claude-sonnet-4-5')));
       const claude = { provider: 'anthropic', authType: 'api_key', model: 'claude-sonnet-4.5' };
       await expect(svc.refusedBy('t', claude)).resolves.toBeNull();
+    });
+
+    it('does not refuse a side model nobody can turn on, unless the key is limited', async () => {
+      connected(conn('Work', only('gpt-5')));
+      discoveryService.listServedModels.mockResolvedValue([
+        { id: 'gpt-4o', provider: 'openai', authType: 'api_key' },
+      ] as never);
+      await expect(svc.refusesExtra('t', route('gpt-5'), 'a')).resolves.toBeNull();
+      await expect(svc.refusesExtra('t', route('gpt-4o'), 'a')).resolves.toBe('account');
+      await expect(svc.refusesExtra('t', route('gpt-image'), 'a')).resolves.toBeNull();
+      discoveryService.getAllowedModels.mockResolvedValue([route('gpt-5')]);
+      await expect(svc.refusesExtra('t', route('gpt-image'), 'a')).resolves.toBe('key');
     });
 
     it('selects a connection that serves the model, whatever the pin', async () => {

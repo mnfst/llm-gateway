@@ -1,3 +1,4 @@
+import { ModelRefusedError } from '../../routing-core/model-access';
 import { ManifestError } from '../../../common/errors/manifest-error';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -500,6 +501,16 @@ describe('ProxyService — orchestration', () => {
         }),
       );
       expect(autofixService.maybeHeal.mock.calls[0][0].requestBody).not.toHaveProperty('model');
+    });
+
+    it('refuses a request whose tool runs on a model that is turned off', async () => {
+      routableResolve();
+      const refused = new ModelRefusedError({ model: 'gpt-image', by: 'account' });
+      fallbackService.tryForwardToProvider.mockRejectedValueOnce(refused);
+      const result = await svc.proxyRequest(baseOpts());
+      expect(await result.forward.response.text()).toContain('Model \\"gpt-image\\" is turned off');
+      fallbackService.tryForwardToProvider.mockRejectedValueOnce(new Error('boom'));
+      await expect(svc.proxyRequest(baseOpts())).rejects.toThrow('boom');
     });
 
     it('does not send a healed request to a model that is turned off', async () => {

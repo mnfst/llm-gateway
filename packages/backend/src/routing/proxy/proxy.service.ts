@@ -469,34 +469,41 @@ export class ProxyService {
       );
     }
 
-    let forward = await this.fallbackService.tryForwardToProvider({
-      provider: route.provider,
-      apiKey: credentials.apiKey,
-      model: primaryModel,
-      body,
-      resolveChatBody,
-      stream,
-      sessionKey,
-      reasoningCacheKey: sessionCacheKey,
-      providerCacheKey,
-      signal,
-      agentId,
-      tenantId,
-      rawApiKey: credentials.rawApiKey,
-      // Always the selected row's label (see resolveRouteCredentials), so the
-      // forwarded connection and the recorded one can never diverge.
-      providerKeyLabel: credentials.keyLabel,
-      authType: route.authType,
-      apiMode,
-      resourceUrl: credentials.resourceUrl,
-      providerRegion: credentials.providerRegion,
-      signatureLookup,
-      thinkingLookup,
-      clientAnthropicBeta: headers?.['anthropic-beta'],
-      paramMergeContext,
-      tenantProviderId: credentials.tenantProviderId,
-      startProviderAttempt,
-    });
+    let forward: ForwardResult;
+    try {
+      forward = await this.fallbackService.tryForwardToProvider({
+        provider: route.provider,
+        apiKey: credentials.apiKey,
+        model: primaryModel,
+        body,
+        resolveChatBody,
+        stream,
+        sessionKey,
+        reasoningCacheKey: sessionCacheKey,
+        providerCacheKey,
+        signal,
+        agentId,
+        tenantId,
+        rawApiKey: credentials.rawApiKey,
+        // Always the selected row's label (see resolveRouteCredentials), so the
+        // forwarded connection and the recorded one can never diverge.
+        providerKeyLabel: credentials.keyLabel,
+        authType: route.authType,
+        apiMode,
+        resourceUrl: credentials.resourceUrl,
+        providerRegion: credentials.providerRegion,
+        signatureLookup,
+        thinkingLookup,
+        clientAnthropicBeta: headers?.['anthropic-beta'],
+        paramMergeContext,
+        tenantProviderId: credentials.tenantProviderId,
+        startProviderAttempt,
+      });
+    } catch (error) {
+      // A tool of the request runs on a model that is turned off.
+      if (!(error instanceof ModelRefusedError)) throw error;
+      return this.buildModelRefusedResult(stream, agentName, error.refused);
+    }
     const autofixOriginalAttempt = forward.attempt;
     const autofixOriginalProviderCallStarted = forward.providerCallStarted;
 

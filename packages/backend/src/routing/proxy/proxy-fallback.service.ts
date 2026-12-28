@@ -23,6 +23,11 @@ export interface ParamMergeContext {
   scopeKey: string;
 }
 
+type ModelAccessScope = Pick<
+  ForwardProviderOptions,
+  'provider' | 'authType' | 'agentId' | 'tenantId'
+>;
+
 interface ForwardProviderOptions {
   provider: string;
   apiKey: string;
@@ -55,7 +60,8 @@ interface ForwardProviderOptions {
   startProviderAttempt?: StartProviderAttempt;
 }
 
-import { ModelRefusedError } from '../routing-core/model-access';
+import { ModelRefusedError, type RequestedRoute } from '../routing-core/model-access';
+import { withoutRefusedModels } from './named-models';
 import { ProviderKeyService } from '../routing-core/provider-key.service';
 import { CustomProvider } from '../../entities/custom-provider.entity';
 import { CustomProviderService } from '../custom-provider/custom-provider.service';
@@ -360,35 +366,43 @@ export class ProxyFallbackService {
       // A hop's stream is warmed up exactly like the primary's: a 200 that
       // never sends a byte becomes a failed hop, so the next route still gets
       // its turn instead of the client receiving a dead stream.
-      const forward = await this.warmUpStreamBody(
-        await this.tryForwardToProvider({
-          provider,
-          apiKey: credentials.apiKey,
-          model,
-          body,
-          resolveChatBody,
-          stream,
-          sessionKey,
-          reasoningCacheKey,
-          providerCacheKey,
-          signal,
-          agentId,
-          tenantId,
-          rawApiKey: credentials.rawApiKey,
-          providerKeyLabel,
-          authType,
-          apiMode,
-          resourceUrl: credentials.resourceUrl,
-          providerRegion: credentials.providerRegion,
-          signatureLookup,
-          thinkingLookup,
-          clientAnthropicBeta,
-          paramMergeContext,
-          tenantProviderId,
-          startProviderAttempt,
-        }),
-        { stream, signal, provider, model, agentId, authType, providerKeyLabel },
-      );
+      let forward: ForwardResult;
+      try {
+        forward = await this.warmUpStreamBody(
+          await this.tryForwardToProvider({
+            provider,
+            apiKey: credentials.apiKey,
+            model,
+            body,
+            resolveChatBody,
+            stream,
+            sessionKey,
+            reasoningCacheKey,
+            providerCacheKey,
+            signal,
+            agentId,
+            tenantId,
+            rawApiKey: credentials.rawApiKey,
+            providerKeyLabel,
+            authType,
+            apiMode,
+            resourceUrl: credentials.resourceUrl,
+            providerRegion: credentials.providerRegion,
+            signatureLookup,
+            thinkingLookup,
+            clientAnthropicBeta,
+            paramMergeContext,
+            tenantProviderId,
+            startProviderAttempt,
+          }),
+          { stream, signal, provider, model, agentId, authType, providerKeyLabel },
+        );
+      } catch (error) {
+        // A tool of the request runs on a model that is off for this route.
+        if (!(error instanceof ModelRefusedError)) throw error;
+        this.logger.debug(`Fallback ${i}: skipping model=${model} (${error.message})`);
+        continue;
+      }
 
       // Autofix runs on a failed fallback hop too, not just the primary: a
       // fallback that rejects a request-side param (e.g. an unsupported
@@ -704,22 +718,33 @@ export class ProxyFallbackService {
   }
 
   /** A patch may change the model, never to one that is turned off. */
-  private async assertPatchedModelAllowed(
+  private async allowedPatch(
     forward: ForwardResult,
-    { model }: Record<string, unknown>,
-    route: { provider: string; authType?: string; agentId: string; tenantId: string },
-  ): Promise<void> {
-    if (typeof model !== 'string' || model === forward.wireRequestBody?.model) return;
-    const { provider, authType } = route;
-    // On the wire, a custom provider's model goes without the provider in front.
-    const isBareCustom = CustomProviderService.isCustom(provider) && !model.startsWith(provider);
-    const id = isBareCustom ? `${provider}/${model}` : model;
-    const by = await this.providerKeyService.refusedBy(
-      route.tenantId,
-      { provider, authType, model: id },
-      route.agentId,
+    healedBody: Record<string, unknown>,
+    route: ModelAccessScope & { agentId: string; tenantId: string },
+  ): Promise<Record<string, unknown>> {
+    const { model } = healedBody;
+    if (typeof model === 'string' && model !== forward.wireRequestBody?.model) {
+      const by = await this.providerKeyService.refusedBy(
+        route.tenantId,
+        wireRoute(route, model),
+        route.agentId,
+      );
+      if (by) throw new ModelRefusedError({ model, by });
+    }
+    return this.allowedBody(healedBody, route);
+  }
+
+  /** The body without the other models it names, when they are turned off. */
+  private async allowedBody(
+    body: Record<string, unknown>,
+    route: ModelAccessScope,
+  ): Promise<Record<string, unknown>> {
+    const { tenantId, agentId } = route;
+    if (!tenantId) return body;
+    return withoutRefusedModels(body, (model) =>
+      this.providerKeyService.refusesExtra(tenantId, wireRoute(route, model), agentId),
     );
-    if (by) throw new ModelRefusedError({ model, by });
   }
 
   /** Re-send a healed body without rebuilding the already-resolved provider request. */
@@ -741,7 +766,7 @@ export class ProxyFallbackService {
       throw new Error('Provider forward does not support wire-body retry');
     }
     opts.signal?.throwIfAborted();
-    await this.assertPatchedModelAllowed(forward, healedBody, opts);
+    const body = await this.allowedPatch(forward, healedBody, opts);
     const attempt = opts.startProviderAttempt?.({
       provider: opts.provider,
       model: opts.model,
@@ -750,7 +775,7 @@ export class ProxyFallbackService {
       keyLabel: opts.providerKeyLabel,
     });
     try {
-      const retried = await forward.retryWireBody(healedBody, attempt);
+      const retried = await forward.retryWireBody(body, attempt);
       if (attempt) attempt.completedAtMs = Date.now();
       markFailedAttempt(retried.response, attempt);
       // A healed retry can itself be rate-limited. Record the cooldown so the
@@ -1013,7 +1038,7 @@ export class ProxyFallbackService {
     // DeepSeek fallback no longer needs the old per-provider filter —
     // OpenAI's lookup returns null, DeepSeek's returns its own row.
     const merged = await this.applyParamMerge(
-      opts.body,
+      await this.allowedBody(opts.body, opts),
       opts.paramMergeContext,
       provider,
       authType,
@@ -1068,7 +1093,7 @@ export class ProxyFallbackService {
       ? () => {
           resolvedChatBody ??= (async () => {
             const { body: resolved } = await this.applyParamMerge(
-              await opts.resolveChatBody!(),
+              await this.allowedBody(await opts.resolveChatBody!(), opts),
               opts.paramMergeContext,
               provider,
               authType,
@@ -1151,6 +1176,12 @@ export class ProxyFallbackService {
       throw error;
     }
   }
+}
+
+/** A model as its provider names it. A custom provider's goes without the provider in front. */
+function wireRoute({ provider, authType }: ModelAccessScope, model: string): RequestedRoute {
+  const isBareCustom = CustomProviderService.isCustom(provider) && !model.startsWith(provider);
+  return { provider, authType, model: isBareCustom ? `${provider}/${model}` : model };
 }
 
 export { normalizeProviderModel };

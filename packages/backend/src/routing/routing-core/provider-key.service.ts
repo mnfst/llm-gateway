@@ -138,6 +138,25 @@ export class ProviderKeyService {
   }
 
   /**
+   * The same for a model a request names beside its own, such as the image
+   * model of a tool. A connection may not list it, and nobody can turn on what
+   * is not listed: only the limit of a key refuses it then.
+   */
+  async refusesExtra(
+    tenantId: string,
+    route: RequestedRoute,
+    agentId?: string,
+  ): Promise<ModelRefusal | null> {
+    const by = await this.refusedBy(tenantId, route, agentId);
+    if (by !== 'account' || !agentId) return by;
+    const listed = await this.discoveryService.listServedModels(tenantId, agentId);
+    const choice = listed
+      .filter((model) => model.authType)
+      .map((model) => ({ provider: model.provider, authType: model.authType!, model: model.id }));
+    return isRouteInLimit(choice, route) ? by : null;
+  }
+
+  /**
    * Returns the label of the first (default) key for the given
    * provider+authType, among the ones that serve the model when one is given.
    */

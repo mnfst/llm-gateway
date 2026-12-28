@@ -45,8 +45,8 @@ export function isServedBy(
 }
 
 export class ModelRefusedError extends Error {
-  constructor({ model, by }: RefusedModel) {
-    super(`The model "${model}" is turned off ${REFUSED_FOR[by]}`);
+  constructor(readonly refused: RefusedModel) {
+    super(`The model "${refused.model}" is turned off ${REFUSED_FOR[refused.by]}`);
   }
 }
 

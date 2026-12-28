@@ -73,6 +73,7 @@ describe('ProxyFallbackService', () => {
       findProviderForModel: jest.fn().mockResolvedValue(undefined),
       getProviderRegion: jest.fn().mockResolvedValue(null),
       refusedBy: jest.fn().mockResolvedValue(null),
+      refusesExtra: jest.fn().mockResolvedValue(null),
       hasActiveProvider: jest.fn().mockResolvedValue(true),
       // Single key selection per attempt. By default the unified row composes
       // its fields from the other (legacy) mocks so existing test setups that

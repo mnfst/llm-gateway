@@ -27,12 +27,15 @@ const route = (model: string, provider = 'openai'): AllowedModel => ({
 const BIG = route('gpt-4o');
 const MINI = route('gpt-4o-mini');
 const NANO = route('gpt-4.1-nano');
+const PROVIDER_HOSTS = ['api.openai.com', 'openrouter.ai', 'api.anthropic.com'];
 
 let app: INestApplication;
 let ds: DataSource;
 let originalFetch: typeof fetch;
 /** What reached the provider: the model and the key that paid for it. */
 let sent: string[] = [];
+/** The bodies as the provider received them. */
+let bodies: Record<string, unknown>[] = [];
 let failing: Record<string, number> = {};
 
 const api = () => request(app.getHttpServer());
@@ -54,11 +57,16 @@ function refreshCaches() {
   app.get(ModelDiscoveryService).invalidateTenant(TEST_TENANT_ID);
 }
 
-async function connect(id: string, models: string[], selection: string[] | null = null) {
+async function connect(
+  id: string,
+  models: string[],
+  selection: string[] | null = null,
+  provider = 'openai',
+) {
   await ds.query(
     `INSERT INTO tenant_providers
        (id, tenant_id, provider, auth_type, label, api_key_encrypted, is_active, cached_models, model_selection)
-     VALUES ($1, $2, 'openai', 'api_key', $1, $3, true, $4, $5)`,
+     VALUES ($1, $2, $6, 'api_key', $1, $3, true, $4, $5)`,
     [
       id,
       TEST_TENANT_ID,
@@ -67,7 +75,7 @@ async function connect(id: string, models: string[], selection: string[] | null 
         models.map((model) => ({
           id: model,
           displayName: model,
-          provider: 'openai',
+          provider,
           authType: 'api_key',
           contextWindow: 128000,
           inputPricePerToken: 0.000001,
@@ -76,6 +84,7 @@ async function connect(id: string, models: string[], selection: string[] | null 
         })),
       ),
       selection && JSON.stringify({ models: selection, initial: null, known: models }),
+      provider,
     ],
   );
   await ds.query(
@@ -100,15 +109,17 @@ const setAgent = async (column: string, value: boolean) => {
   refreshCaches();
 };
 
-/** The row the Requests log shows for a refused request. */
-async function refusedRequest() {
+/** Waits for the row the Requests log shows for a refused request. */
+async function expectRefusedRequest(message: string) {
   const deadline = Date.now() + 5000;
   for (;;) {
     const [row] = await ds.query(
-      `SELECT error_code, error_message FROM requests WHERE agent_id = $1 AND error_code = 'M304'`,
-      [TEST_AGENT_ID],
+      `SELECT id FROM requests
+       WHERE agent_id = $1 AND error_code = 'M304' AND error_message LIKE $2`,
+      [TEST_AGENT_ID, `%${message}%`],
     );
-    if (row || Date.now() > deadline) return row;
+    if (row) return;
+    if (Date.now() > deadline) throw new Error(`No refused request says "${message}"`);
     await new Promise((done) => setTimeout(done, 50));
   }
 }
@@ -118,11 +129,15 @@ beforeAll(async () => {
   ds = app.get(DataSource);
   await connect('kl-one', [BIG.model, MINI.model]);
   await connect('kl-two', [BIG.model, MINI.model, NANO.model]);
+  await connect('kl-or', ['meta/llama', 'openai/gpt-5'], null, 'openrouter');
+  await connect('kl-claude', ['claude-opus-5', 'claude-haiku-5-5'], null, 'anthropic');
   originalFetch = global.fetch;
   global.fetch = (async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
-    if (url.hostname !== 'api.openai.com') return originalFetch(input, init);
-    const { model, stream } = JSON.parse(String(init?.body));
+    if (!PROVIDER_HOSTS.includes(url.hostname)) return originalFetch(input, init);
+    const body = JSON.parse(String(init?.body));
+    const { model, stream } = body;
+    bodies.push(body);
     const key = new Headers(init?.headers).get('authorization')?.replace('Bearer sk-', '');
     sent.push(`${model} ${key}`);
     if (failing[model]) {
@@ -164,6 +179,7 @@ beforeEach(async () => {
   await setTier('default', MINI);
   await limit({ models: [MINI] }).expect(200);
   sent = [];
+  bodies = [];
   failing = {};
 });
 
@@ -178,7 +194,7 @@ describe('a limited key', () => {
     const res = await chat({ model });
     expect(JSON.stringify(res.body)).toContain('M304');
     expect(sent).toEqual([]);
-    expect((await refusedRequest()).error_message).toContain('is turned off for this key');
+    await expectRefusedRequest('is turned off for this key');
   });
 
   it('refuses a model of the provider that no connection lists', async () => {
@@ -260,6 +276,60 @@ describe('a limited key', () => {
     heal.mockRestore();
   });
 
+  it('does not send OpenRouter a backup model outside the limit', async () => {
+    await limit({ models: [route('meta/llama', 'openrouter')] }).expect(200);
+    const backups = ['openai/gpt-5', 'meta/llama'];
+    await chat({ model: 'openrouter/meta/llama', models: backups }).expect(200);
+    expect(bodies).toEqual([expect.objectContaining({ models: ['meta/llama'] })]);
+    await limit({ models: null }).expect(200);
+    await chat({ model: 'openrouter/meta/llama', models: backups }).expect(200);
+    expect(bodies[1]).toMatchObject({ models: backups });
+  });
+
+  it('does not let Anthropic fall back to, or a tool run on, a model outside the limit', async () => {
+    await limit({ models: [route('claude-haiku-5-5', 'anthropic')] }).expect(200);
+    const message = (body: object) =>
+      api()
+        .post('/v1/messages')
+        .set('Authorization', `Bearer ${TEST_OTLP_KEY}`)
+        .send({
+          model: 'anthropic/claude-haiku-5-5',
+          max_tokens: 10,
+          messages: [{ role: 'user', content: 'hi' }],
+          ...body,
+        });
+    await message({ fallbacks: [{ model: 'claude-opus-5' }] });
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toHaveProperty('fallbacks');
+    const tools = [{ type: 'advisor_20260301', name: 'advisor', model: 'claude-opus-5' }];
+    const refused = await message({ tools });
+    expect(JSON.stringify(refused.body)).toContain('M304');
+    expect(bodies).toHaveLength(1);
+  });
+
+  it('skips a fallback whose tool would run on a model outside the limit', async () => {
+    const llama = route('meta/llama', 'openrouter');
+    await limit({ models: [MINI, llama] }).expect(200);
+    await setTier('default', MINI, [llama]);
+    failing = { [MINI.model]: 503 };
+    // Allowed through OpenAI, not through OpenRouter.
+    await chat({ tools: [{ type: 'advisor', model: MINI.model }] });
+    expect(sent.map((call) => call.split(' ')[0])).toEqual([MINI.model]);
+  });
+
+  it('refuses a tool that runs on a model outside the limit on the Responses API', async () => {
+    const res = await api()
+      .post('/v1/responses')
+      .set('Authorization', `Bearer ${TEST_OTLP_KEY}`)
+      .send({
+        model: 'openai/gpt-4o-mini',
+        input: 'hi',
+        tools: [{ type: 'image_generation', model: 'gpt-image' }],
+      });
+    expect(JSON.stringify(res.body)).toContain('M304');
+    expect(sent).toEqual([]);
+  });
+
   it('lists only its models', async () => {
     const list = () => api().get('/v1/models').set('Authorization', `Bearer ${TEST_OTLP_KEY}`);
     const ids = async () =>
@@ -303,7 +373,7 @@ describe('a model turned off in the account', () => {
     await select('kl-two', [MINI.model]);
     const res = await chat({ model: 'openai/gpt-4o' });
     expect(JSON.stringify(res.body)).toContain('M304');
-    expect((await refusedRequest()).error_message).toContain('is turned off in this account');
+    await expectRefusedRequest('is turned off in this account');
     expect(sent).toHaveLength(1);
   });
 
@@ -340,7 +410,9 @@ describe('GET and PATCH /api/v1/agent-models', () => {
     expect(keys).toEqual([
       { name: 'test-agent', display_name: expect.any(String), allowed: [MINI], routed: [MINI] },
     ]);
-    expect(models.map((model) => model.model).sort()).toEqual([NANO.model, BIG.model, MINI.model]);
+    expect(models.map((model) => model.model)).toEqual(
+      expect.arrayContaining([NANO.model, BIG.model, MINI.model]),
+    );
     expect((await read('')).keys).toHaveLength(1);
     await api().get('/api/v1/agent-models?agent=nope').set('x-api-key', TEST_API_KEY).expect(404);
   });

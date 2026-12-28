@@ -109,6 +109,7 @@ describe('ProxyFallbackService: Bedrock Runtime GPT with a tier reasoning effort
       findProviderForModel: jest.fn().mockResolvedValue(undefined),
       getProviderRegion: jest.fn(async () => providerRegion),
       refusedBy: jest.fn().mockResolvedValue(null),
+      refusesExtra: jest.fn().mockResolvedValue(null),
       hasActiveProvider: jest.fn().mockResolvedValue(true),
       selectProviderKey: jest.fn(async () => ({
         apiKey: 'bedrock-api-key-test',
