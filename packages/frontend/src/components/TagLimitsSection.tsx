@@ -13,6 +13,7 @@ import LimitHistoryTable from './LimitHistoryTable.js';
 import ErrorState from './ErrorState.jsx';
 import { errorMessage } from './TagPageParts.jsx';
 import { KebabMenu, DeleteRuleModal } from './LimitModals.js';
+import { PlusIcon } from './icons.jsx';
 import { toast } from '../services/toast-store.js';
 import { checkEmailConfigured, checkIsSelfHosted } from '../services/setup-status.js';
 import {
@@ -144,20 +145,7 @@ const TagLimitsSection: Component<Props> = (props) => {
           }}
         >
           {/* Same button as the key's Limits tab, which opens the same dialog */}
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
+          <PlusIcon size={14} />
           Create rule
         </button>
       </div>
