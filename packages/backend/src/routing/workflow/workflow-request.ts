@@ -1,0 +1,57 @@
+import type { IncomingHttpHeaders } from 'http';
+import { WORKFLOW_METADATA_HEADER_PREFIX, type WorkflowRunResult } from 'manifest-shared';
+
+/** Longest text handed to a model a step calls; the rest is cut off. */
+export const WORKFLOW_MESSAGE_MAX_CHARS = 24_000;
+
+type RawHeaders = IncomingHttpHeaders | Record<string, unknown> | undefined;
+
+/** Lower-cased headers that carry exactly one text value. */
+export function workflowHeaders(headers: RawHeaders): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(headers ?? {})) {
+    if (typeof value === 'string') out[name.toLowerCase()] = value;
+  }
+  return out;
+}
+
+function addEntry(target: Record<string, string>, rawKey: string, value: unknown): void {
+  const key = rawKey.trim().toLowerCase();
+  if (key === '' || typeof value !== 'string' || value.trim() === '') return;
+  target[key] = value.trim();
+}
+
+/**
+ * Metadata the caller sent back: `x-manifest-metadata-<key>` headers, then the
+ * text entries of the body's `metadata` object, which win on the same key.
+ */
+export function workflowMetadata(
+  body: Record<string, unknown> | undefined,
+  headers: Record<string, string>,
+): Record<string, string> {
+  const metadata: Record<string, string> = {};
+  for (const [name, value] of Object.entries(headers)) {
+    if (!name.startsWith(WORKFLOW_METADATA_HEADER_PREFIX)) continue;
+    addEntry(metadata, name.slice(WORKFLOW_METADATA_HEADER_PREFIX.length), value);
+  }
+  const raw = body?.metadata;
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [key, value] of Object.entries(raw)) addEntry(metadata, key, value);
+  }
+  return metadata;
+}
+
+/**
+ * The path a run took, for the `X-Manifest-Workflow-Path` response header:
+ * `request>mask>already-private:false>model`. Only the steps before the
+ * answer: the header leaves before the steps after the model have run.
+ */
+export function workflowPathHeader(result: Pick<WorkflowRunResult, 'steps'>): string {
+  return result.steps
+    .filter((step) => step.phase === 'request')
+    .map((step) => {
+      const branches = step.type === 'condition' || step.type === 'classifier';
+      return branches && step.output ? `${step.nodeId}:${step.output}` : step.nodeId;
+    })
+    .join('>');
+}

@@ -50,6 +50,9 @@ export const MANIFEST_ERRORS = {
     template:
       'Manifest Cloud needs a Pro subscription to route requests. Subscribe here: {upgradeUrl}',
   },
+  M205: {
+    template: 'Stopped by the "{step}" step of this key\'s workflow.',
+  },
   M300: {
     template: '`messages` array is required.',
   },

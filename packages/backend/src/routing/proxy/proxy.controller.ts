@@ -69,6 +69,8 @@ import { openAiModelId, subscriptionOpenAiModelId } from './openai-model-id';
 import { openAiModelCapabilities, type OpenAiModelCapabilities } from './openai-model-capabilities';
 import { contextLengthFloor, memoizedContextWindow } from './model-context-length';
 import { AutoRouteCandidatesService } from './auto-route-candidates.service';
+import { WorkflowRuntimeService } from './workflow-runtime.service';
+import { attachWorkflowToResponse } from './workflow-response-hook';
 import { PlanService } from '../../billing/plan.service';
 import { StreamFailure } from './stream-protocol';
 import { AgentRecordingConfigService } from '../../common/services/agent-recording-config.service';
@@ -149,6 +151,8 @@ export class ProxyController {
     private readonly recordingConfig?: AgentRecordingConfigService,
     @Optional()
     private readonly attemptRecording?: AttemptRecordingService,
+    @Optional()
+    private readonly workflowRuntime?: WorkflowRuntimeService,
   ) {}
 
   @Get('models')
@@ -419,6 +423,11 @@ export class ProxyController {
           headers: req.headers,
           apiMode,
           startProviderAttempt,
+          requestId,
+          onWorkflow: (execution) => {
+            const runtime = this.workflowRuntime;
+            if (runtime) attachWorkflowToResponse(res, execution, runtime, apiMode);
+          },
         });
       currentMeta = meta;
 

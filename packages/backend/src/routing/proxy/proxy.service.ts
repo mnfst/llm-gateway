@@ -1,4 +1,4 @@
-import { Injectable, Logger, HttpStatus } from '@nestjs/common';
+import { Injectable, Logger, HttpStatus, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ResolveService } from '../resolve/resolve.service';
 import { ModelDiscoveryService } from '../../model-discovery/model-discovery.service';
@@ -55,6 +55,8 @@ import { ThinkingBlockCache } from './thinking-block-cache';
 import { AgentModelParamsService } from '../routing-core/agent-model-params.service';
 import { ProviderParamSpecService } from '../routing-core/provider-param-spec.service';
 import { buildFriendlyResponse, getDashboardUrl } from './proxy-friendly-response';
+import { WorkflowRuntimeService, type WorkflowExecution } from './workflow-runtime.service';
+import { workflowPathHeader } from '../workflow/workflow-request';
 import { formatManifestError, type ManifestErrorCode } from '../../common/errors/error-codes';
 import { ManifestError } from '../../common/errors/manifest-error';
 import {
@@ -100,6 +102,15 @@ type ResolvedRouting = Awaited<ReturnType<ResolveService['resolve']>> & {
 const SCORING_EXCLUDED_ROLES = new Set(['system', 'developer']);
 const SCORING_RECENT_MESSAGES = 10;
 
+/** What a key's workflow did to a request, for the response headers. */
+export interface WorkflowMeta {
+  path: string;
+  metadata: Record<string, string>;
+  masked: number;
+  /** Id of the step that refused the request. */
+  blockedBy?: string;
+}
+
 export interface RoutingMeta {
   tier: TierSlot | 'direct';
   model: string;
@@ -112,6 +123,8 @@ export interface RoutingMeta {
    */
   manifest_error_code?: ManifestErrorCode;
   manifest_error_message?: string;
+  /** Set when the key's workflow handled the request: the path taken and what it did. */
+  workflow?: WorkflowMeta;
   auth_type?: AuthType;
   specificity_category?: string;
   header_tier_id?: string;
@@ -267,9 +280,81 @@ export class ProxyService {
     private readonly modelParamsService: AgentModelParamsService,
     private readonly providerParamSpecs: ProviderParamSpecService,
     private readonly autofixService: AutofixService,
+    @Optional() private readonly workflowRuntime?: WorkflowRuntimeService,
   ) {}
 
+  /**
+   * Serves one request. A key with a workflow switched on runs its steps
+   * first: they can change the body, pick the model or refuse the request.
+   */
   async proxyRequest(opts: ProxyRequestOptions): Promise<ProxyResult> {
+    const { body, tenantId, agentName, tags } = opts;
+    const apiMode = opts.apiMode ?? 'chat_completions';
+    this.validatePayload(body, apiMode);
+    if (opts.routingBody && opts.routingBody !== body) {
+      this.validatePayload(opts.routingBody, apiMode);
+    }
+
+    const limitMessage = await this.enforceLimits(tenantId, agentName, tags);
+    if (limitMessage) {
+      return buildFriendlyResponse(limitMessage, body.stream === true, 'limit_exceeded', 'M200');
+    }
+
+    const execution = await this.beginWorkflow(opts, apiMode);
+    if (!execution) return this.routeAndForward(opts);
+    opts.onWorkflow?.(execution);
+
+    const { result } = execution.walk;
+    const workflow: WorkflowMeta = {
+      path: workflowPathHeader(result),
+      metadata: result.metadata,
+      masked: result.masked,
+    };
+    if (result.outcome !== 'model') {
+      // A step refused the request, or the workflow could not finish. Both stop
+      // here: a workflow that protects data must not let a request around it.
+      const message =
+        result.blocked?.message ??
+        `This key's workflow could not run. ${result.error ?? ''}`.trim();
+      const refused = buildFriendlyResponse(
+        message,
+        body.stream === true,
+        'guardrail_blocked',
+        'M205',
+      );
+      workflow.blockedBy = result.blocked?.nodeId;
+      return { ...refused, meta: { ...refused.meta, workflow } };
+    }
+
+    const proxied = await this.routeAndForward(
+      { ...opts, body: execution.body, routingBody: execution.routingBody },
+      execution.resolved ?? undefined,
+    );
+    proxied.meta.workflow = workflow;
+    return proxied;
+  }
+
+  private async beginWorkflow(
+    opts: ProxyRequestOptions,
+    apiMode: ProxyApiMode,
+  ): Promise<WorkflowExecution | null> {
+    if (!this.workflowRuntime) return null;
+    return this.workflowRuntime.begin({
+      agentId: opts.agentId,
+      tenantId: opts.tenantId,
+      body: opts.body,
+      routingBody: opts.routingBody,
+      apiMode,
+      headers: opts.headers,
+      requestId: opts.requestId,
+      signal: opts.signal,
+    });
+  }
+
+  private async routeAndForward(
+    opts: ProxyRequestOptions,
+    decided?: ResolvedRouting,
+  ): Promise<ProxyResult> {
     const {
       agentId,
       tenantId,
@@ -279,7 +364,6 @@ export class ProxyService {
       providerCacheKey,
       sessionMomentumKey,
       agentName,
-      tags,
       signal,
       specificityOverride,
       headers,
@@ -292,24 +376,19 @@ export class ProxyService {
       routingSource === body
         ? resolveChatBody
         : this.createChatBodyResolver(apiMode, routingSource);
-    this.validatePayload(body, apiMode);
-    if (routingSource !== body) this.validatePayload(routingSource, apiMode);
 
-    const limitMessage = await this.enforceLimits(tenantId, agentName, tags);
-    if (limitMessage) {
-      return buildFriendlyResponse(limitMessage, body.stream === true, 'limit_exceeded', 'M200');
-    }
-
-    const resolved = await this.resolveRouting(
-      agentId,
-      tenantId,
-      routingSource,
-      resolveRoutingChatBody,
-      sessionMomentumKey,
-      specificityOverride,
-      headers,
-      apiMode,
-    );
+    const resolved =
+      decided ??
+      (await this.resolveRouting(
+        agentId,
+        tenantId,
+        routingSource,
+        resolveRoutingChatBody,
+        sessionMomentumKey,
+        specificityOverride,
+        headers,
+        apiMode,
+      ));
     const responseMode = resolved.response_mode ?? DEFAULT_RESPONSE_MODE;
     const stream = body.stream === true || responseMode === 'stream';
     if (!resolved.route) {

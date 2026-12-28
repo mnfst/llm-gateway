@@ -4,6 +4,7 @@ import type { RecordingResponseBody } from './attempt-recording.types';
 import { ProviderEndpoint } from './provider-endpoints';
 import type { AttemptRecordingCapture } from './attempt-recording-capture';
 import type { ThinkingBlock, ThinkingBlockRouteContext } from './thinking-block-cache';
+import type { WorkflowExecution } from './workflow-runtime.service';
 
 /**
  * Optional lookup to re-inject cached thought_signature values that were
@@ -165,4 +166,8 @@ export interface ProxyRequestOptions {
   headers?: IncomingHttpHeaders;
   /** Allocates the next Attempt; local route failures set providerCallStarted=false. */
   startProviderAttempt?: StartProviderAttempt;
+  /** Id of the Manifest Request, so the run of the key's workflow is stored with it. */
+  requestId?: string;
+  /** Called once the key's workflow has run its steps before the model. */
+  onWorkflow?: (execution: WorkflowExecution) => void;
 }

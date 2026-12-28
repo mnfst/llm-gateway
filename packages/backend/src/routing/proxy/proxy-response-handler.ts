@@ -2,7 +2,8 @@ import { Logger } from '@nestjs/common';
 import { v4 as uuid } from 'uuid';
 import { Response as ExpressResponse } from 'express';
 import { IngestionContext } from '../../otlp/interfaces/ingestion-context.interface';
-import { RoutingMeta } from './proxy.service';
+import { RoutingMeta, type WorkflowMeta } from './proxy.service';
+import { workflowMetadataHeader } from 'manifest-shared';
 import { getAutofixRetry, type AutofixRecord } from '../autofix/autofix.types';
 import { FailedFallback } from './proxy-fallback.service';
 import { ForwardResult } from './provider-client';
@@ -183,7 +184,18 @@ export function buildMetaHeaders(meta: RoutingMeta): Record<string, string> {
     headers['X-Manifest-Fallback-From'] = meta.fallbackFromModel;
     headers['X-Manifest-Fallback-Index'] = String(meta.fallbackIndex ?? 0);
   }
+  if (meta.workflow) addWorkflowHeaders(headers, meta.workflow);
   return headers;
+}
+
+/** What the key's workflow did: the path taken, and the metadata the caller sends back. */
+function addWorkflowHeaders(headers: Record<string, string>, workflow: WorkflowMeta): void {
+  headers['X-Manifest-Workflow-Path'] = workflow.path;
+  if (workflow.masked > 0) headers['X-Manifest-Workflow-Masked'] = String(workflow.masked);
+  if (workflow.blockedBy) headers['X-Manifest-Workflow-Blocked-By'] = workflow.blockedBy;
+  for (const [key, value] of Object.entries(workflow.metadata)) {
+    headers[workflowMetadataHeader(key)] = value;
+  }
 }
 
 function setHeaders(res: ExpressResponse, headers: Record<string, string>): void {

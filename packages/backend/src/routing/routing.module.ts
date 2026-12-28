@@ -11,6 +11,8 @@ import { CustomProviderModule } from './custom-provider/custom-provider.module';
 import { ResolveModule } from './resolve/resolve.module';
 import { HeaderTiersModule } from './header-tiers/header-tiers.module';
 import { AutofixModule } from './autofix/autofix.module';
+import { WorkflowModule } from './workflow/workflow.module';
+import { WorkflowController } from './workflow/workflow.controller';
 import { ProviderController } from './provider.controller';
 import { TierController } from './tier.controller';
 import { ModelController } from './model.controller';
@@ -54,6 +56,7 @@ import { InstallMetadata } from '../entities/install-metadata.entity';
     HeaderTiersModule,
     AutofixModule,
     RouteModelParamsModule,
+    WorkflowModule,
   ],
   controllers: [
     ProviderController,
@@ -65,6 +68,7 @@ import { InstallMetadata } from '../entities/install-metadata.entity';
     TenantProvidersController,
     AgentEnabledProvidersController,
     ManagedFreeProviderController,
+    WorkflowController,
   ],
   providers: [OllamaSyncService, ManagedFreeProviderService],
   exports: [RoutingCoreModule, CustomProviderModule, OAuthModule],

@@ -32,6 +32,9 @@ import { AgentUsageDaily } from '../entities/agent-usage-daily.entity';
 import { TenantTag } from '../entities/tenant-tag.entity';
 import { ListView } from '../entities/list-view.entity';
 import { PageLayout } from '../entities/page-layout.entity';
+import { AgentWorkflow } from '../entities/agent-workflow.entity';
+import { WorkflowRun } from '../entities/workflow-run.entity';
+import { GuardrailConnection } from '../entities/guardrail-connection.entity';
 import { RenameWaitlistClaimsTable1800000000000 } from './migrations/1800000000000-RenameWaitlistClaimsTable';
 import { ReclassifyPlanRequestLimitMessages1800100000000 } from './migrations/1800100000000-ReclassifyPlanRequestLimitMessages';
 import { AddMessageErrorCode1800200000000 } from './migrations/1800200000000-AddMessageErrorCode';
@@ -70,6 +73,8 @@ import { WidenLimitAmounts1803800000000 } from './migrations/1803800000000-Widen
 import { CreateListViews1803900000000 } from './migrations/1803900000000-CreateListViews';
 import { CreatePageLayouts1804000000000 } from './migrations/1804000000000-CreatePageLayouts';
 import { AddAlertEmailRetry1804100000000 } from './migrations/1804100000000-AddAlertEmailRetry';
+import { CreateAgentWorkflows1804200000000 } from './migrations/1804200000000-CreateAgentWorkflows';
+import { CreateGuardrailConnections1804300000000 } from './migrations/1804300000000-CreateGuardrailConnections';
 import { InitialSchema1771464895790 } from './migrations/1771464895790-InitialSchema';
 import { HashApiKeys1771500000000 } from './migrations/1771500000000-HashApiKeys';
 import { ModelPricingImprovements1771600000000 } from './migrations/1771600000000-ModelPricingImprovements';
@@ -219,6 +224,9 @@ export const entities = [
   TenantTag,
   ListView,
   PageLayout,
+  AgentWorkflow,
+  WorkflowRun,
+  GuardrailConnection,
 ];
 
 export const migrations = [
@@ -378,4 +386,6 @@ export const migrations = [
   CreateListViews1803900000000,
   CreatePageLayouts1804000000000,
   AddAlertEmailRetry1804100000000,
+  CreateAgentWorkflows1804200000000,
+  CreateGuardrailConnections1804300000000,
 ];

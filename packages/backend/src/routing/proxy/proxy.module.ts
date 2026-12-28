@@ -1,3 +1,4 @@
+import { GuardrailsModule } from '../../guardrails/guardrails.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AgentMessage } from '../../entities/agent-message.entity';
@@ -14,6 +15,7 @@ import { CustomProviderModule } from '../custom-provider/custom-provider.module'
 import { HeaderTiersModule } from '../header-tiers/header-tiers.module';
 import { BillingModule } from '../../billing/billing.module';
 import { AutofixModule } from '../autofix/autofix.module';
+import { WorkflowModule } from '../workflow/workflow.module';
 import { ProxyController } from './proxy.controller';
 import { ProxyService } from './proxy.service';
 import { ProxyFallbackService } from './proxy-fallback.service';
@@ -29,6 +31,8 @@ import { ModelsDevReasoningCatalog } from './reasoning-model-catalog';
 import { CodexSessionAffinity } from './codex-session-affinity';
 import { AttemptRecordingService } from './attempt-recording.service';
 import { AutoRouteCandidatesService } from './auto-route-candidates.service';
+import { WorkflowRuntimeService } from './workflow-runtime.service';
+import { WorkflowModelCaller } from './workflow-model-caller';
 
 @Module({
   imports: [
@@ -44,6 +48,8 @@ import { AutoRouteCandidatesService } from './auto-route-candidates.service';
     HeaderTiersModule,
     BillingModule,
     AutofixModule,
+    GuardrailsModule,
+    WorkflowModule,
   ],
   controllers: [ProxyController],
   providers: [
@@ -61,7 +67,9 @@ import { AutoRouteCandidatesService } from './auto-route-candidates.service';
     CodexSessionAffinity,
     AttemptRecordingService,
     AutoRouteCandidatesService,
+    WorkflowModelCaller,
+    WorkflowRuntimeService,
   ],
-  exports: [ProviderClient],
+  exports: [ProviderClient, WorkflowRuntimeService],
 })
 export class ProxyModule {}
