@@ -250,7 +250,8 @@ const ModelParamsDialog: Component<Props> = (props) => {
     return typeof value === 'number' && Number.isFinite(value) ? value : numberDefault(spec);
   };
 
-  const sliderStep = (spec: ProviderParamSpec): number => spec.range?.step ?? 1;
+  const sliderStep = (spec: ProviderParamSpec): number =>
+    spec.range?.step ?? (spec.type === 'number' ? 0.01 : 1);
 
   const sliderValue = (raw: number, spec: ProviderParamSpec): number => {
     const min = spec.range?.min ?? 0;
@@ -259,6 +260,20 @@ const ModelParamsDialog: Component<Props> = (props) => {
     const snapped = Math.round((raw - min) / step) * step + min;
     const clamped = clampNumber(snapped, numberDefault(spec), min, max);
     return Number(clamped.toFixed(decimalPlaces(step)));
+  };
+
+  // Shows the saved value in a text field, but never rewrites what is being
+  // typed: a value out of range is corrected on screen when the field loses focus.
+  const bindText = (text: () => string) => {
+    let input: HTMLInputElement | undefined;
+    createEffect(() => {
+      const next = text();
+      if (input && document.activeElement !== input) input.value = next;
+    });
+    return (el: HTMLInputElement) => {
+      input = el;
+      el.value = text();
+    };
   };
 
   const ToggleRow = (spec: ProviderParamSpec) => {
@@ -330,13 +345,7 @@ const ModelParamsDialog: Component<Props> = (props) => {
     // Unset: the text box stays empty (default as placeholder) while the
     // thumb rests on the default, since a slider always needs a position.
     const text = () => (isSet(spec) ? String(value()) : '');
-    let numberInputRef: HTMLInputElement | undefined;
-    createEffect(() => {
-      const next = text();
-      if (numberInputRef && document.activeElement !== numberInputRef) {
-        numberInputRef.value = next;
-      }
-    });
+    const bindInput = bindText(text);
 
     const commitFromText = (raw: string) => {
       if (isDisabled(spec)) return;
@@ -350,7 +359,14 @@ const ModelParamsDialog: Component<Props> = (props) => {
       }
       const parsed = Number.parseFloat(normalized);
       if (!Number.isFinite(parsed)) return;
-      setValue(spec, sliderValue(parsed, spec));
+      // Without a published step, a decimal is kept as typed.
+      const keepsDecimals = spec.type === 'number' && spec.range?.step === undefined;
+      setValue(
+        spec,
+        keepsDecimals
+          ? clampNumber(parsed, numberDefault(spec), spec.range?.min, spec.range?.max)
+          : sliderValue(parsed, spec),
+      );
     };
 
     return (
@@ -359,10 +375,7 @@ const ModelParamsDialog: Component<Props> = (props) => {
         classList={{ 'model-params__slider-field--disabled': isDisabled(spec) }}
       >
         <input
-          ref={(el) => {
-            numberInputRef = el;
-            if (el) el.value = text();
-          }}
+          ref={(el) => bindInput(el)}
           type="text"
           inputmode="decimal"
           class="model-params__number model-params__number--slider"
@@ -407,7 +420,8 @@ const ModelParamsDialog: Component<Props> = (props) => {
   };
 
   const NumberRow = (spec: ProviderParamSpec) => {
-    const value = () => (isSet(spec) ? numericValue(spec) : '');
+    const text = () => (isSet(spec) ? String(numericValue(spec)) : '');
+    const bindInput = bindText(text);
     const setFromInput = (raw: string) => {
       if (isDisabled(spec)) return;
       if (raw.trim() === '') {
@@ -420,18 +434,47 @@ const ModelParamsDialog: Component<Props> = (props) => {
     };
     return (
       <input
+        ref={(el) => bindInput(el)}
         class="model-params__number"
         type="number"
         min={spec.range?.min}
         max={spec.range?.max}
-        value={value()}
         placeholder={spec.default === undefined ? 'Not set' : String(spec.default)}
         disabled={isDisabled(spec)}
         aria-label={spec.label}
+        onBlur={(e) => (e.currentTarget.value = text())}
         onInput={(e) => setFromInput(e.currentTarget.value)}
       />
     );
   };
+
+  // The catalogue lists these as strings, but their provider rejects anything
+  // other than a list, so a saved text would make every request fail.
+  const takesOnlyList = (spec: ProviderParamSpec): boolean =>
+    /(stopSequences|stop_sequences|search_domain_filter)$/.test(spec.path);
+
+  const TextRow = (spec: ProviderParamSpec) => (
+    <input
+      class="model-params__number"
+      style="width: 170px; text-align: left;"
+      type="text"
+      value={isSet(spec) ? String(valueFor(spec)) : ''}
+      placeholder={
+        takesOnlyList(spec)
+          ? 'Set it in your request'
+          : spec.default === undefined
+            ? 'Not set'
+            : String(spec.default)
+      }
+      disabled={isDisabled(spec) || takesOnlyList(spec)}
+      aria-label={spec.label}
+      onInput={(e) => {
+        const value = e.currentTarget.value;
+        if (value === '') unsetValue(spec);
+        else setValue(spec, value);
+      }}
+    />
+  );
 
   const renderControl = (spec: ProviderParamSpec) => {
     if (spec.type === 'boolean') return ToggleRow(spec);
@@ -445,6 +488,7 @@ const ModelParamsDialog: Component<Props> = (props) => {
     if ((spec.type === 'integer' || spec.type === 'number') && spec.range?.max !== undefined) {
       return SliderRow(spec);
     }
+    if (spec.type === 'string') return TextRow(spec);
     return NumberRow(spec);
   };
 
