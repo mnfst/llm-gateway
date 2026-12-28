@@ -4,26 +4,13 @@ import { computeCutoff, toLocalSqlTimestamp } from '../../common/utils/postgres-
 import { setAgentUsageDailyAutomaticReadsReady } from '../../common/utils/agent-usage-daily-flags';
 
 describe('AgentUsageDailyService', () => {
-  const originalReads = process.env['AGENT_USAGE_DAILY_READS'];
-  const originalTenants = process.env['AGENT_USAGE_DAILY_READ_TENANTS'];
-  const originalWorker = process.env['AGENT_USAGE_DAILY_WORKER'];
-  const originalBatchSize = process.env['AGENT_USAGE_DAILY_BATCH_SIZE'];
-  const originalRunBudget = process.env['AGENT_USAGE_DAILY_RUN_BUDGET_MS'];
+  const originalEnv = { ...process.env };
 
   afterEach(() => {
     setAgentUsageDailyAutomaticReadsReady(false);
     jest.useRealTimers();
     jest.restoreAllMocks();
-    if (originalReads === undefined) delete process.env['AGENT_USAGE_DAILY_READS'];
-    else process.env['AGENT_USAGE_DAILY_READS'] = originalReads;
-    if (originalTenants === undefined) delete process.env['AGENT_USAGE_DAILY_READ_TENANTS'];
-    else process.env['AGENT_USAGE_DAILY_READ_TENANTS'] = originalTenants;
-    if (originalWorker === undefined) delete process.env['AGENT_USAGE_DAILY_WORKER'];
-    else process.env['AGENT_USAGE_DAILY_WORKER'] = originalWorker;
-    if (originalBatchSize === undefined) delete process.env['AGENT_USAGE_DAILY_BATCH_SIZE'];
-    else process.env['AGENT_USAGE_DAILY_BATCH_SIZE'] = originalBatchSize;
-    if (originalRunBudget === undefined) delete process.env['AGENT_USAGE_DAILY_RUN_BUDGET_MS'];
-    else process.env['AGENT_USAGE_DAILY_RUN_BUDGET_MS'] = originalRunBudget;
+    process.env = { ...originalEnv };
   });
 
   it('keeps reads off before automatic cutover and supports a selected-tenant rollout', () => {

@@ -394,6 +394,9 @@ describe('TimeseriesQueriesService', () => {
         selectedAgent('tenant-123', 'bot-1'),
       );
       expect(result.tokenUsage).toEqual([]);
+      expect(mockTurnQb.andWhere).toHaveBeenCalledWith('at.agent_id = :liveAgentId', {
+        liveAgentId: 'bot-1',
+      });
     });
 
     it('uses parent requests plus unlinked attempts for request buckets', async () => {
@@ -1031,12 +1034,6 @@ describe('TimeseriesQueriesService', () => {
       // pure existence test, so a soft-deleted agent sharing a slug with a live
       // one can never multiply the per-agent SUM. It adds no LEFT JOIN.
       expect(mockTurnQb.leftJoin).not.toHaveBeenCalled();
-      // Matching by name (not just id) means a Playground row carrying only
-      // agent_name (NULL agent_id) is excluded too — no leak.
-      expect(EXCLUDE_PLAYGROUND_AGENTS_PREDICATE).toContain('at.agent_id IN (SELECT plg.id');
-      expect(EXCLUDE_PLAYGROUND_AGENTS_PREDICATE).toContain(
-        '(at.tenant_id, at.agent_name) IN (SELECT plg.tenant_id, plg.name',
-      );
     });
 
     it('getPerAgentMessageTimeseries pivots message counts', async () => {
@@ -1525,31 +1522,6 @@ describe('TimeseriesQueriesService', () => {
         expect(mockTurnQb.addSelect).toHaveBeenCalledWith(PROVIDER_SERIES_KEY_EXPR, 'provider');
         expect(mockTurnQb.addGroupBy).toHaveBeenCalledWith(PROVIDER_SERIES_KEY_EXPR);
       }
-    });
-
-    it('getPerModelTimeseries scopes to the live agent id when an agent is given', async () => {
-      mockGetRawMany.mockResolvedValue([{ hour: '01', model: 'gpt-4o', tokens: 9 }]);
-      await service.getPerModelTimeseries(
-        '24h',
-        'tenant-1',
-        true,
-        selectedAgent('tenant-1', 'agent-x'),
-      );
-      const clauses = mockTurnQb.andWhere.mock.calls.map((c) => c[0]);
-      const liveAgentClause = clauses.find(
-        (c) => typeof c === 'string' && c.includes('at.agent_id = :liveAgentId'),
-      );
-      expect(liveAgentClause).toBeDefined();
-      expect(clauses).not.toContain('at.agent_name = :agentName');
-    });
-
-    it('omits the agent filter entirely when no agent is given', async () => {
-      mockGetRawMany.mockResolvedValue([{ hour: '01', provider: 'openai', tokens: 1 }]);
-      await service.getPerProviderTimeseries('24h', 'tenant-1', true);
-      const clauses = mockTurnQb.andWhere.mock.calls.map((c) => c[0]);
-      expect(
-        clauses.some((c) => typeof c === 'string' && c.includes('at.agent_id = :liveAgentId')),
-      ).toBe(false);
     });
 
     it('getPerModelTimeseries scopes to the live agent id when an agent is given', async () => {

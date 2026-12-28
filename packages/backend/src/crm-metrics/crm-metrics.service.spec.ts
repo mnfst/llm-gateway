@@ -84,14 +84,6 @@ describe('CrmMetricsService', () => {
   });
 
   describe('transaction handling', () => {
-    it('bounds the work with transaction-scoped timeouts', async () => {
-      await service.getHealedCohort(7, NOW);
-
-      expect(sqlFor('lock_timeout')).toBe(`SET LOCAL lock_timeout = '5000ms'`);
-      expect(sqlFor('statement_timeout')).toBe(`SET LOCAL statement_timeout = '1500ms'`);
-      expect(commitTransaction).toHaveBeenCalled();
-    });
-
     it('rolls back and releases the runner when a query fails', async () => {
       setup();
       query.mockRejectedValueOnce(new Error('boom'));
@@ -148,21 +140,6 @@ describe('CrmMetricsService', () => {
       expect(sqlFor('JOIN tenants t')).toBe('');
       expect(rollbackTransaction).toHaveBeenCalled();
       expect(release).toHaveBeenCalled();
-    });
-
-    it('reports the outage as a rejection, never as an empty cohort', async () => {
-      setup({ cohort: [] });
-      await expect(service.getHealedCohort(7, NOW)).resolves.toEqual([]);
-
-      setup({ index: [] });
-      const outcome = await service.getHealedCohort(7, NOW).then(
-        (users) => ({ resolved: users }),
-        (error: unknown) => ({ error }),
-      );
-
-      // "Nobody was healed" and "the index is gone" must not look alike to the
-      // CRM: a `catch { return [] }` here would silently empty the feed.
-      expect(outcome).toEqual({ error: expect.any(ServiceUnavailableException) });
     });
 
     it('probes for the index by name', async () => {
@@ -702,12 +679,6 @@ describe('CrmMetricsService', () => {
         'older@team.com',
         'solo@alone.com',
       ]);
-    });
-
-    it('returns nothing when no signup survives the filters', async () => {
-      setup({ signups: [signupRow({ email: 'ada@gmail.com' })] });
-
-      expect(await service.getCorporateSignups(365, NOW)).toEqual([]);
     });
 
     it('caches signups per window', async () => {

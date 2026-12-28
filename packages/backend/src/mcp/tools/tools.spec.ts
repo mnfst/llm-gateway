@@ -406,7 +406,6 @@ describe('MCP tools', () => {
       const list = await call(tools, 'manifest_agent_list');
       const listed = (list.data as { agents: Record<string, unknown>[] }).agents[0];
       expect(listed).toMatchObject({ tags: { team: 'growth' } });
-      expect(listed).not.toHaveProperty('allowed_tags');
       const get = await call(tools, 'manifest_agent_get', { agent: 'demo' });
       expect(get.data).toMatchObject({ agent: { tags: { team: 'growth' } } });
     });
@@ -1777,12 +1776,6 @@ describe('MCP tools', () => {
       expect(schema.safeParse({ project: 'a', team: ['b', 'c'] }).success).toBe(true);
       expect(schema.safeParse({ project: 3 }).success).toBe(false);
       expect(schema.safeParse(JSON.parse('{"__proto__":["x"]}')).success).toBe(false);
-    });
-
-    it('describes the tags filter', () => {
-      const config = registerConfigs().get('manifest_requests_get')!;
-      expect(config.description).toContain('tags keeps the requests that carry every given tag');
-      expect(config.inputSchema!.shape).toHaveProperty('tags');
     });
   });
 

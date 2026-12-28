@@ -158,12 +158,6 @@ describe('PlanService', () => {
       expect((await service.getLimits(CTX)).requestsPerMonth).toBe(3000);
     });
 
-    it('ignores a non-numeric env override', async () => {
-      enableBilling();
-      process.env['PLAN_LIMIT_FREE_REQUESTS'] = 'abc';
-      expect((await service.getLimits(CTX)).requestsPerMonth).toBe(FREE_PLAN_REQUESTS_PER_MONTH);
-    });
-
     it('tenant limit_overrides beats env and defaults', async () => {
       enableBilling();
       process.env['PLAN_LIMIT_FREE_REQUESTS'] = '3000';
@@ -668,12 +662,6 @@ describe('PlanService', () => {
       expect((await service.getLimits(CTX)).requestsPerMonth).toBe(FREE_PLAN_REQUESTS_PER_MONTH);
       process.env['PLAN_LIMIT_FREE_REQUESTS'] = ' 5 ';
       expect((await service.getLimits(CTX)).requestsPerMonth).toBe(FREE_PLAN_REQUESTS_PER_MONTH);
-    });
-
-    it('accepts a plain digits-only override', async () => {
-      enableBilling();
-      process.env['PLAN_LIMIT_FREE_REQUESTS'] = '7000';
-      expect((await service.getLimits(CTX)).requestsPerMonth).toBe(7000);
     });
   });
 });

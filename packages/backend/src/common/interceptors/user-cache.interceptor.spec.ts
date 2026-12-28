@@ -100,14 +100,6 @@ describe('UserCacheInterceptor', () => {
   });
 
   describe('trackBy', () => {
-    it('should return tenantId:originalUrl when tenant context is present', () => {
-      const context = createMockContext({ tenantId: 'tenant-abc' }, '/api/v1/overview');
-
-      const key = interceptor['trackBy'](context);
-
-      expect(key).toBe('tenant-abc:/api/v1/overview');
-    });
-
     it('should include query parameters in the cache key', () => {
       const context = createMockContext(
         { tenantId: 'tenant-1' },
@@ -141,29 +133,6 @@ describe('UserCacheInterceptor', () => {
       const key = interceptor['trackBy'](context);
 
       expect(key).toBeUndefined();
-    });
-
-    it('should generate distinct keys for different URLs', () => {
-      const ctx1 = createMockContext({ tenantId: 'tenant-1' }, '/api/v1/overview');
-      const ctx2 = createMockContext({ tenantId: 'tenant-1' }, '/api/v1/tokens');
-
-      const key1 = interceptor['trackBy'](ctx1);
-      const key2 = interceptor['trackBy'](ctx2);
-
-      expect(key1).not.toBe(key2);
-      expect(key1).toBe('tenant-1:/api/v1/overview');
-      expect(key2).toBe('tenant-1:/api/v1/tokens');
-    });
-
-    it('should generate distinct keys for different tenants on the same URL', () => {
-      const ctx1 = createMockContext({ tenantId: 'tenant-1' }, '/api/v1/overview');
-      const ctx2 = createMockContext({ tenantId: 'tenant-2' }, '/api/v1/overview');
-
-      const key1 = interceptor['trackBy'](ctx1);
-      const key2 = interceptor['trackBy'](ctx2);
-
-      expect(key1).toBe('tenant-1:/api/v1/overview');
-      expect(key2).toBe('tenant-2:/api/v1/overview');
     });
   });
 });

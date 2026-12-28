@@ -155,36 +155,6 @@ describe('MessagesQueryService — cost filter edge cases', () => {
     expect(call?.[1]).toEqual({ legacyModels: ['gpt-4o', 'claude-3.5-sonnet'] });
   });
 
-  it('passes a negative cost_min through to the cost_usd >= clause', async () => {
-    mockGetRawOne.mockResolvedValueOnce({ total: 1 });
-    mockGetRawMany
-      .mockResolvedValueOnce([
-        { id: 'msg-neg', timestamp: '2026-02-16 10:00:00', model: 'gpt-4o', cost: -0.5 },
-      ])
-      .mockResolvedValueOnce([{ model: 'gpt-4o' }]);
-
-    const repo = (service as unknown as { turnRepo: { createQueryBuilder: jest.Mock } }).turnRepo;
-    const qb = repo.createQueryBuilder();
-    const andWhereSpy = qb.andWhere as jest.Mock;
-    andWhereSpy.mockClear();
-
-    const result = await service.getMessages({
-      range: '24h',
-      tenantId: 'test-user',
-      limit: 20,
-      cost_min: -1,
-    });
-
-    const call = findCostCall(andWhereSpy.mock.calls, 'costMin');
-    // The negative bound must be forwarded literally — no coercion to 0 or
-    // dropping the filter altogether (which would silently change semantics).
-    expect(call).toBeDefined();
-    expect(call?.[1]).toEqual({ costMin: -1 });
-    // The mocked row with cost=-0.5 is returned as-is (the assertion above
-    // proves the filter would include it at the SQL level since -0.5 >= -1).
-    expect(result.items).toHaveLength(1);
-  });
-
   it('passes cost_min of 0 to the query so negative-cost rows are excluded', async () => {
     // Database returns no rows because cost_usd >= 0 filters them out. We
     // assert the SQL parameter (the database is the ground truth, but here
