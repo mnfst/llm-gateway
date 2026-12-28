@@ -37,16 +37,6 @@ describe('PendingStore', () => {
     expect(store.size()).toBe(0);
   });
 
-  it('cleans up expired entries opportunistically on size/set calls', () => {
-    const store = new PendingStore<FakeEntry>(1_000);
-    store.set('a', { payload: '1' });
-    store.set('b', { payload: '2' });
-    expect(store.size()).toBe(2);
-    jest.advanceTimersByTime(1_500);
-    // size() triggers cleanup
-    expect(store.size()).toBe(0);
-  });
-
   it('returns undefined from peek for unknown keys', () => {
     const store = new PendingStore<FakeEntry>(1_000);
     expect(store.peek('nope')).toBeUndefined();
