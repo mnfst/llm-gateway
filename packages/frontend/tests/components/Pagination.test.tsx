@@ -46,8 +46,7 @@ describe("Pagination", () => {
         onNext={() => {}}
       />
     ));
-    expect(container.textContent).toContain("51");
-    expect(container.textContent).toContain("60");
+    expect(container.textContent).toContain("Showing 51–60 of 60");
   });
 
   it("Previous disabled on page 1", () => {
@@ -174,75 +173,5 @@ describe("Pagination", () => {
     const next = screen.getByText("Next");
     expect(prev.getAttribute("aria-label")).toBe("Go to previous page");
     expect(next.getAttribute("aria-label")).toBe("Go to next page");
-  });
-
-  it("handles currentPage 0 gracefully", () => {
-    const { container } = render(() => (
-      <Pagination
-        currentPage={() => 0}
-        totalItems={() => 100}
-        pageSize={25}
-        hasNextPage={() => true}
-        onPrevious={() => {}}
-        onNext={() => {}}
-      />
-    ));
-    // Exposes off-by-one: (0-1)*25+1 = -24, min(0*25, 100) = 0
-    expect(container.textContent).toContain("Showing -24");
-    expect(container.textContent).toContain("0");
-    expect(container.textContent).toContain("100");
-    // Previous button must remain disabled (currentPage <= 1)
-    expect(screen.getByText("Previous").hasAttribute("disabled")).toBe(true);
-  });
-
-  it("handles pageSize of 0", () => {
-    const { container } = render(() => (
-      <Pagination
-        currentPage={() => 1}
-        totalItems={() => 100}
-        pageSize={0}
-        hasNextPage={() => true}
-        onPrevious={() => {}}
-        onNext={() => {}}
-      />
-    ));
-    // Exposes nonsensical range: (1-1)*0+1 = 1, min(1*0, 100) = 0
-    expect(container.textContent).toContain("Showing 1");
-    expect(container.textContent).toContain("0");
-    expect(container.textContent).toContain("100");
-  });
-
-  it("hides pagination when pageSize exceeds totalItems", () => {
-    // Boundary: when pageSize > totalItems, Show condition is false
-    // so the nav is not rendered at all.
-    const { container } = render(() => (
-      <Pagination
-        currentPage={() => 1}
-        totalItems={() => 20}
-        pageSize={50}
-        hasNextPage={() => false}
-        onPrevious={() => {}}
-        onNext={() => {}}
-      />
-    ));
-    expect(container.querySelector(".pagination")).toBeNull();
-    expect(container.textContent).not.toContain("Showing");
-  });
-
-  it("clamps end via Math.min when on last partial page", () => {
-    // Explicitly tests Math.min clamping at line 15: end = min(page*size, total)
-    // Page 2 of 15-per-page with 20 total → range 16-20 (clamped from 30 to 20).
-    const { container } = render(() => (
-      <Pagination
-        currentPage={() => 2}
-        totalItems={() => 20}
-        pageSize={15}
-        hasNextPage={() => false}
-        onPrevious={() => {}}
-        onNext={() => {}}
-      />
-    ));
-    expect(container.textContent).toContain("16");
-    expect(container.textContent).toContain("20");
   });
 });

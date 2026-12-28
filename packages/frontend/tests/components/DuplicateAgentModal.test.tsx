@@ -36,7 +36,6 @@ describe('DuplicateAgentModal', () => {
     mockGetDuplicatePreview.mockResolvedValue({
       copied: {
         providers: 3,
-        customProviders: 1,
         tierAssignments: 4,
         specificityAssignments: 2,
         headerTiers: 5,
@@ -50,7 +49,6 @@ describe('DuplicateAgentModal', () => {
       apiKey: 'mnfst_xyz',
       copied: {
         providers: 3,
-        customProviders: 1,
         tierAssignments: 4,
         specificityAssignments: 2,
         headerTiers: 5,
@@ -141,7 +139,6 @@ describe('DuplicateAgentModal', () => {
     mockGetDuplicatePreview.mockResolvedValueOnce({
       copied: {
         providers: 0,
-        customProviders: 0,
         tierAssignments: 0,
         specificityAssignments: 0,
         headerTiers: 0,
@@ -175,9 +172,6 @@ describe('DuplicateAgentModal', () => {
     const onClose = vi.fn();
     render(() => <DuplicateAgentModal open={true} sourceName="my-agent" onClose={onClose} />);
 
-    await waitFor(() => {
-      expect(q('#duplicate-agent-name')).toBeDefined();
-    });
     const input = q('#duplicate-agent-name') as HTMLInputElement;
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(onClose).toHaveBeenCalled();
@@ -226,9 +220,6 @@ describe('DuplicateAgentModal', () => {
   it('closes when the overlay backdrop is clicked', async () => {
     const onClose = vi.fn();
     render(() => <DuplicateAgentModal open={true} sourceName="my-agent" onClose={onClose} />);
-    await waitFor(() => {
-      expect(q('.modal-overlay')).toBeDefined();
-    });
     const overlay = q('.modal-overlay') as HTMLDivElement;
     fireEvent.click(overlay);
     expect(onClose).toHaveBeenCalled();
@@ -237,9 +228,6 @@ describe('DuplicateAgentModal', () => {
   it('does not close when a click inside the modal card bubbles to the overlay', async () => {
     const onClose = vi.fn();
     render(() => <DuplicateAgentModal open={true} sourceName="my-agent" onClose={onClose} />);
-    await waitFor(() => {
-      expect(q('.modal-card')).toBeDefined();
-    });
     const card = q('.modal-card') as HTMLDivElement;
     fireEvent.click(card);
     expect(onClose).not.toHaveBeenCalled();
@@ -251,7 +239,6 @@ describe('DuplicateAgentModal', () => {
       apiKey: string;
       copied: {
         providers: number;
-        customProviders: number;
         tierAssignments: number;
         specificityAssignments: number;
         modelParams: number;
@@ -305,7 +292,6 @@ describe('DuplicateAgentModal', () => {
       apiKey: 'mnfst_xyz',
       copied: {
         providers: 0,
-        customProviders: 0,
         tierAssignments: 0,
         specificityAssignments: 0,
         headerTiers: 0,

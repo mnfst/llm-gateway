@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@solidjs/testing-library';
+import { render } from '@solidjs/testing-library';
 import { KebabMenu, DeleteRuleModal, RemoveProviderModal } from '../../src/components/LimitModals';
 import type { NotificationRule } from '../../src/services/api';
 
@@ -93,21 +93,6 @@ describe('DeleteRuleModal', () => {
     expect(dialog!.getAttribute('aria-modal')).toBe('true');
     expect(dialog!.getAttribute('aria-labelledby')).toBe('delete-rule-modal-title');
     expect(container.querySelector('#delete-rule-modal-title')).not.toBeNull();
-  });
-
-  it('shows rule details in description', () => {
-    const rule = makeRule({ metric_type: 'cost', threshold: 10 });
-    render(() => (
-      <DeleteRuleModal
-        target={rule}
-        confirmed={false}
-        deleting={false}
-        onConfirmChange={vi.fn()}
-        onCancel={vi.fn()}
-        onDelete={vi.fn()}
-      />
-    ));
-    expect(screen.getByRole('heading', { name: 'Delete rule' })).toBeDefined();
   });
 
   it('does not render when target is null', () => {

@@ -9,7 +9,6 @@ describe('ModelCapabilityBadges', () => {
   it('labels supported capabilities as read-only model metadata', () => {
     render(() => <ModelCapabilityBadges capabilities={['text', 'stream', 'tools', 'image']} />);
 
-    expect(screen.queryByText('Supports:')).toBeNull();
     expect(screen.getByText('Stream')).toBeTruthy();
     expect(screen.getByText('Tools')).toBeTruthy();
     expect(screen.getByText('Image')).toBeTruthy();

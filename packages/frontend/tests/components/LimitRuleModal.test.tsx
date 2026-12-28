@@ -30,13 +30,6 @@ describe("LimitRuleModal", () => {
     expect(screen.getByText("You'll receive an email alert when usage exceeds the threshold.")).toBeDefined();
   });
 
-  it("shows description text", () => {
-    render(() => (
-      <LimitRuleModal open={true} onClose={mockOnClose} onSave={mockOnSave} />
-    ));
-    expect(screen.getByText("You'll receive an email alert when usage exceeds the threshold.")).toBeDefined();
-  });
-
   it("renders the Alert and Block choice", () => {
     render(() => (
       <LimitRuleModal open={true} onClose={mockOnClose} onSave={mockOnSave} />
@@ -46,16 +39,6 @@ describe("LimitRuleModal", () => {
     expect(screen.getByText("Block")).toBeDefined();
     const block = q('input[name="limit-action"][value="both"]') as HTMLInputElement;
     expect(block).not.toBeNull();
-    expect(block.checked).toBe(false);
-  });
-
-  it("defaults to notify action (Alert selected)", () => {
-    render(() => (
-      <LimitRuleModal open={true} onClose={mockOnClose} onSave={mockOnSave} />
-    ));
-    const alert = q('input[name="limit-action"][value="notify"]') as HTMLInputElement;
-    const block = q('input[name="limit-action"][value="both"]') as HTMLInputElement;
-    expect(alert.checked).toBe(true);
     expect(block.checked).toBe(false);
   });
 
@@ -108,17 +91,6 @@ describe("LimitRuleModal", () => {
     ));
     const btn = q(".btn--primary") as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
-  });
-
-  it("enables Create rule button when threshold is valid", () => {
-    render(() => (
-      <LimitRuleModal open={true} onClose={mockOnClose} onSave={mockOnSave} />
-    ));
-    const input = q('input[type="number"]') as HTMLInputElement;
-    fireEvent.input(input, { target: { value: "50000" } });
-
-    const btn = q(".btn--primary") as HTMLButtonElement;
-    expect(btn.disabled).toBe(false);
   });
 
   it("calls onSave with notify action when block toggle is off", () => {

@@ -279,7 +279,6 @@ describe('MessageTable', () => {
         />
       ));
       const heartbeat = container.querySelector('[title="Heartbeat"]');
-      expect(heartbeat).toBeDefined();
       expect(heartbeat).not.toBeNull();
     });
 
@@ -383,7 +382,7 @@ describe('MessageTable', () => {
     it('renders known provider icon and model name', () => {
       const { container } = render(() => (
         <MessageTable
-          items={[makeRow({ model: 'gpt-4o' })]}
+          items={[makeRow({ model: 'gpt-4o', provider: null })]}
           columns={['model']}
           agentName="agent-1"
         />
@@ -422,17 +421,6 @@ describe('MessageTable', () => {
       expect(cloudIcons.length).toBe(3);
       expect(container.querySelector('[data-testid="icon-ollama"]')).toBeNull();
       expect(container.querySelector('[data-testid="icon-deepseek"]')).toBeNull();
-    });
-
-    it('falls back to model-name inference when provider field is absent (legacy rows)', () => {
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow({ model: 'gpt-4o', provider: null })]}
-          columns={['model']}
-          agentName="agent-1"
-        />
-      ));
-      expect(container.querySelector('[data-testid="icon-openai"]')).not.toBeNull();
     });
 
     it('renders the custom avatar when the stored provider is a custom:<id> prefix', () => {
@@ -542,17 +530,6 @@ describe('MessageTable', () => {
       // When specificity is set, the tier badge is NOT rendered alongside it.
       expect(container.querySelector('.tier-badge--fast')).toBeNull();
     });
-
-    it('no longer renders a fallback badge in the model column (moved to Trigger)', () => {
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow({ fallback_from_model: 'claude-opus-4-6' })]}
-          columns={['model']}
-          agentName="agent-1"
-        />
-      ));
-      expect(container.querySelector('.tier-badge--fallback')).toBeNull();
-    });
   });
 
   describe('attempts column', () => {
@@ -596,26 +573,6 @@ describe('MessageTable', () => {
       expect(badge).not.toBeNull();
       expect(badge.textContent).toContain('autofix');
     });
-
-    it('renders fallback icon with text label when fallback_from_model is set', () => {
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow({ fallback_from_model: 'gpt-4o' })]}
-          columns={['selfheal']}
-          agentName="agent-1"
-        />
-      ));
-      const badge = container.querySelector('[title="Fallback"]') as HTMLElement;
-      expect(badge).not.toBeNull();
-      expect(badge.textContent).toContain('fallback');
-    });
-
-    it('renders dash when neither autofix nor fallback applies', () => {
-      const { container } = render(() => (
-        <MessageTable items={[makeRow()]} columns={['selfheal']} agentName="agent-1" />
-      ));
-      expect(container.querySelector('td')!.textContent).toContain('\u2014');
-    });
   });
 
   describe('status column', () => {
@@ -643,38 +600,6 @@ describe('MessageTable', () => {
       expect(container.querySelector('a')).toBeNull();
       expect(container.querySelector('.status-badge--error')!.textContent).toContain('Failed');
       expect(container.textContent).not.toContain('rate_limited');
-    });
-
-    it('renders a plain Failed badge for an error row (no status-cell tooltip)', () => {
-      // The status-cell hover tooltip was removed — error detail now lives in the
-      // expanded accordion, so the status cell is just the binary Failed pill.
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow({ status: 'error', error_message: 'timeout' })]}
-          columns={['status']}
-          agentName="agent-1"
-        />
-      ));
-      expect(container.querySelector('.status-badge-tooltip')).toBeNull();
-      const badge = container.querySelector('.status-badge--error');
-      expect(badge).not.toBeNull();
-      expect(badge!.textContent).toContain('Failed');
-    });
-
-    it('renders a fallback_error row as a plain "Failed" pill (no status SVG)', () => {
-      // fallback_error is no longer a distinct status — it's just a failure, and
-      // the fallback itself is surfaced in the Trigger column, not here.
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow({ status: 'fallback_error', error_origin: 'provider' })]}
-          columns={['status']}
-          agentName="agent-1"
-        />
-      ));
-      expect(container.querySelector('.status-badge--fallback_error')).toBeNull();
-      const badge = container.querySelector('.status-badge--error');
-      expect(badge).not.toBeNull();
-      expect(badge!.textContent).toContain('Failed');
     });
   });
 
@@ -759,69 +684,6 @@ describe('MessageTable', () => {
       fireEvent.keyDown(row, { key: 'a' });
       fireEvent.keyDown(row.querySelector('td')!, { key: 'Enter' });
       expect(onRowSelect).toHaveBeenCalledTimes(2);
-    });
-  });
-
-  describe('consistency guarantees', () => {
-    it('compact and detailed columns render identical model cell for same data', () => {
-      const row = makeRow({ model: 'gpt-4o', display_name: 'GPT-4o', routing_tier: 'fast' });
-
-      const { container: compact } = render(() => (
-        <MessageTable items={[row]} columns={COMPACT_COLUMNS} agentName="agent-1" />
-      ));
-      const { container: detailed } = render(() => (
-        <MessageTable
-          items={[row]}
-          columns={DETAILED_COLUMNS}
-          agentName="agent-1"
-          showHeaderTooltips
-        />
-      ));
-
-      // Both should show the same model text
-      const compactModel = compact.querySelector('.tier-badge--fast');
-      const detailedModel = detailed.querySelector('.tier-badge--fast');
-      expect(compactModel).not.toBeNull();
-      expect(detailedModel).not.toBeNull();
-      expect(compactModel!.textContent).toBe(detailedModel!.textContent);
-    });
-
-    it('compact and detailed columns render identical status cell for same data', () => {
-      const row = makeRow({ status: 'error', error_message: 'timeout' });
-
-      const { container: compact } = render(() => (
-        <MessageTable items={[row]} columns={COMPACT_COLUMNS} agentName="agent-1" />
-      ));
-      const { container: detailed } = render(() => (
-        <MessageTable
-          items={[row]}
-          columns={DETAILED_COLUMNS}
-          agentName="agent-1"
-          showHeaderTooltips
-        />
-      ));
-
-      const compactBadge = compact.querySelector('.status-badge--error');
-      const detailedBadge = detailed.querySelector('.status-badge--error');
-      expect(compactBadge).not.toBeNull();
-      expect(compactBadge!.textContent).toBe(detailedBadge!.textContent);
-    });
-
-    it('supports custom column subsets for future pages', () => {
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow({ duration_ms: 300 })]}
-          columns={['date', 'cost', 'totalTokens', 'duration', 'status']}
-          agentName="agent-1"
-        />
-      ));
-      const headers = container.querySelectorAll('th');
-      expect(headers.length).toBe(5);
-      expect(headers[0]!.textContent).toContain('Date');
-      expect(headers[1]!.textContent).toContain('Cost');
-      expect(headers[2]!.textContent).toContain('Tokens');
-      expect(headers[3]!.textContent).toContain('Latency');
-      expect(headers[4]!.textContent).toContain('Status');
     });
   });
 

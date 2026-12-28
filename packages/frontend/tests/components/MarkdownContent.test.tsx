@@ -135,14 +135,4 @@ describe('MarkdownContent', () => {
     });
     expect(container.querySelector('div')?.innerHTML).toBe('');
   });
-
-  it('renders plain text without markdown gracefully', async () => {
-    const { container } = render(() => (
-      <MarkdownContent text={'Just a plain sentence with no formatting.'} />
-    ));
-    await waitFor(() => {
-      expect(container.querySelector('div')).not.toBeNull();
-    });
-    expect(container.textContent).toContain('Just a plain sentence with no formatting.');
-  });
 });

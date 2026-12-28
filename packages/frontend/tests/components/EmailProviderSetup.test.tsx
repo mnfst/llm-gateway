@@ -29,72 +29,13 @@ describe("EmailProviderSetup", () => {
     vi.clearAllMocks();
   });
 
-  it("renders title", () => {
+  it.each(["Resend", "Mailgun", "SendGrid"])("opens the modal with %s selected", async (name) => {
     render(() => <EmailProviderSetup onConfigured={onConfigured} />);
-    expect(screen.getByText("Configure email provider")).toBeDefined();
-  });
-
-  it("renders subtitle", () => {
-    render(() => <EmailProviderSetup onConfigured={onConfigured} />);
-    expect(screen.getByText("Choose a service to send alert notifications via email.")).toBeDefined();
-  });
-
-  it("renders three provider cards", () => {
-    render(() => <EmailProviderSetup onConfigured={onConfigured} />);
-    expect(screen.getByText("Resend")).toBeDefined();
-    expect(screen.getByText("Mailgun")).toBeDefined();
-    expect(screen.getByText("SendGrid")).toBeDefined();
-  });
-
-  it("renders provider descriptions", () => {
-    render(() => <EmailProviderSetup onConfigured={onConfigured} />);
-    expect(screen.getByText("Email API")).toBeDefined();
-    expect(screen.getByText("Transactional email")).toBeDefined();
-    expect(screen.getByText("Email delivery")).toBeDefined();
-  });
-
-  it("renders provider logos", () => {
-    const { container } = render(() => <EmailProviderSetup onConfigured={onConfigured} />);
-    const logos = container.querySelectorAll(".provider-setup-card__logo");
-    expect(logos.length).toBe(3);
-  });
-
-  it("opens modal when Resend card is clicked", async () => {
-    render(() => <EmailProviderSetup onConfigured={onConfigured} />);
-    fireEvent.click(screen.getByText("Resend"));
+    fireEvent.click(screen.getByText(name));
     await vi.waitFor(() => {
       expect(document.querySelector(".modal-overlay")).not.toBeNull();
     });
-  });
-
-  it("opens modal when Mailgun card is clicked", async () => {
-    render(() => <EmailProviderSetup onConfigured={onConfigured} />);
-    fireEvent.click(screen.getByText("Mailgun"));
-    await vi.waitFor(() => {
-      expect(document.querySelector(".modal-overlay")).not.toBeNull();
-    });
-  });
-
-  it("opens modal when SendGrid card is clicked", async () => {
-    render(() => <EmailProviderSetup onConfigured={onConfigured} />);
-    fireEvent.click(screen.getByText("SendGrid"));
-    await vi.waitFor(() => {
-      expect(document.querySelector(".modal-overlay")).not.toBeNull();
-    });
-  });
-
-  it("passes onConfigured as onSaved to EmailProviderModal", async () => {
-    // The EmailProviderSetup passes props.onConfigured as the onSaved prop
-    // to EmailProviderModal. We verify the modal receives the correct provider.
-    render(() => <EmailProviderSetup onConfigured={onConfigured} />);
-    // Open with SendGrid
-    fireEvent.click(screen.getByText("SendGrid"));
-    await vi.waitFor(() => {
-      expect(document.querySelector(".modal-overlay")).not.toBeNull();
-    });
-    // The modal should show "SendGrid" as selected
-    const sendgridOption = document.querySelector(".provider-modal-option--active");
-    expect(sendgridOption?.textContent).toContain("SendGrid");
+    expect(document.querySelector(".provider-modal-option--active")?.textContent).toContain(name);
   });
 
   it("calls onConfigured when email provider is saved successfully", async () => {

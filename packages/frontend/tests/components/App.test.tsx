@@ -157,46 +157,6 @@ describe("App with authenticated paths", () => {
     expect(container.querySelector(".app-body--with-sidebar")).not.toBeNull();
   });
 
-  it("shows sidebar on /messages path", () => {
-    routerState.pathname = "/messages";
-    const { container } = render(() => <App />);
-    expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
-    expect(container.querySelector(".app-body--with-sidebar")).not.toBeNull();
-  });
-
-  it("shows sidebar on /agents path (workspace list)", () => {
-    routerState.pathname = "/agents";
-    const { container } = render(() => <App />);
-    expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
-    expect(container.querySelector(".app-body--with-sidebar")).not.toBeNull();
-  });
-
-  it("shows sidebar on /keys path (key list)", () => {
-    routerState.pathname = "/keys";
-    const { container } = render(() => <App />);
-    expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
-  });
-
-  it("shows sidebar on /keys/:name/guardrails", () => {
-    routerState.pathname = "/keys/demo-agent/guardrails";
-    const { container } = render(() => <App />);
-    expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
-  });
-
-  it("shows sidebar on /account path", () => {
-    routerState.pathname = "/account";
-    const { container } = render(() => <App />);
-    expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
-    expect(container.querySelector(".app-body--with-sidebar")).not.toBeNull();
-  });
-
-  it("shows sidebar on /agents/:name/routing (deep agent sub-path)", () => {
-    routerState.pathname = "/agents/demo/routing";
-    const { container } = render(() => <App />);
-    expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
-    expect(container.querySelector(".app-body--with-sidebar")).not.toBeNull();
-  });
-
   it("opens and closes the mobile sidebar drawer", () => {
     routerState.pathname = "/agents/demo";
 

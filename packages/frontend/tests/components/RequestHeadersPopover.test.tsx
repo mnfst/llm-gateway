@@ -97,9 +97,7 @@ describe('RequestHeadersPopover', () => {
     expect(container.querySelector('.playground-headers__warning')?.textContent).toContain(
       'Authorization',
     );
-    expect(
-      container.querySelector('.playground-headers__row--blocked'),
-    ).toBeDefined();
+    expect(container.querySelector('.playground-headers__row--blocked')).not.toBeNull();
   });
 
   it('calls onClose when the backdrop is clicked', () => {
@@ -122,7 +120,6 @@ describe('RequestHeadersPopover', () => {
       <RequestHeadersPopover open={true} entries={[]} onChange={() => {}} onClose={() => {}} />
     ));
     const dialog = container.querySelector('[role="dialog"]');
-    expect(dialog).toBeDefined();
     expect(dialog?.getAttribute('aria-modal')).toBe('true');
   });
 

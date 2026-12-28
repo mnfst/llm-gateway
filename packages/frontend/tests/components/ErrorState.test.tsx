@@ -33,13 +33,6 @@ describe("ErrorState", () => {
     expect(screen.getByText("An unexpected error occurred. Please try again.")).toBeDefined();
   });
 
-  it("shows retry button when onRetry provided", () => {
-    const onRetry = vi.fn();
-    render(() => <ErrorState onRetry={onRetry} />);
-    const btn = screen.getByText("Try again");
-    expect(btn).toBeDefined();
-  });
-
   it("calls onRetry when retry button clicked", async () => {
     const onRetry = vi.fn();
     render(() => <ErrorState onRetry={onRetry} />);

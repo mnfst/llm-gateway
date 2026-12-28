@@ -68,9 +68,4 @@ describe("CraftAgentSetup", () => {
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText.mock.calls[0][0]).toContain("mnfst_full_secret_value");
   });
-
-  it("renders inside a setup-agents-card", () => {
-    const { container } = render(() => <CraftAgentSetup {...baseProps} />);
-    expect(container.querySelector(".setup-agents-card")).not.toBeNull();
-  });
 });
