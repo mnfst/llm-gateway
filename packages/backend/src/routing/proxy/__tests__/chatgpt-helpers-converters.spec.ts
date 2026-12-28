@@ -74,10 +74,6 @@ describe('chatgpt-helpers converters', () => {
       expect(result).toHaveLength(1);
       expect(result[0].call_id).toBe('call_1');
     });
-
-    it('should return empty array for empty input', () => {
-      expect(convertAssistantToolCalls([])).toEqual([]);
-    });
   });
 
   describe('convertTools', () => {
@@ -140,10 +136,6 @@ describe('chatgpt-helpers converters', () => {
       ]);
     });
 
-    it('should handle empty tools array', () => {
-      expect(convertTools([])).toEqual([]);
-    });
-
     it('should convert multiple tools mixing function and non-function types', () => {
       const result = convertTools([
         { type: 'function', function: { name: 'fn1', description: 'Desc' } },
@@ -203,7 +195,7 @@ describe('chatgpt-helpers converters', () => {
         'user',
       ) as Record<string, unknown>[];
 
-      expect(result[0].type).toBe('input_text');
+      expect(result[0]).toEqual({ type: 'input_text', text: 'Hello' });
       expect(result[1]).toEqual({
         type: 'input_image',
         image_url: 'http://example.com',

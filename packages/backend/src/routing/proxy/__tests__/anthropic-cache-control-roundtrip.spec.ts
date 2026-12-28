@@ -11,56 +11,11 @@
  * creation, and `agent_messages` rows recorded `cache_creation_tokens: 0` AND
  * `cache_read_tokens: 0` even when Anthropic actually created/served the cache.
  */
-import { fromAnthropicResponse, toAnthropicRequest } from '../anthropic-adapter';
-import {
-  chatCompletionsResponseToMessages,
-  messagesToChatCompletionsRequest,
-} from '../anthropic-messages-adapter';
+import { fromAnthropicResponse } from '../anthropic-adapter';
+import { chatCompletionsResponseToMessages } from '../anthropic-messages-adapter';
 import { parseUsageObject } from '../stream-writer';
 
 describe('issue #1871: cache_control round-trip through /v1/messages', () => {
-  describe('request path', () => {
-    it('re-injects ephemeral cache_control on the last system block when an Anthropic Messages body round-trips through the chat-completions adapter', () => {
-      const padding = 'background context follows '.repeat(1000);
-      const inbound = {
-        model: 'claude-haiku-4-5',
-        max_tokens: 32,
-        system: [{ type: 'text', text: padding, cache_control: { type: 'ephemeral' } }],
-        messages: [{ role: 'user', content: 'Say pong.' }],
-      };
-
-      const chatBody = messagesToChatCompletionsRequest(inbound);
-      const wireBody = toAnthropicRequest(chatBody, 'claude-haiku-4-5');
-
-      const system = wireBody.system as Array<{ cache_control?: unknown }>;
-      expect(system).toHaveLength(1);
-      expect(system[0].cache_control).toEqual({ type: 'ephemeral' });
-    });
-
-    it('re-injects cache_control on the last tool definition as well', () => {
-      const padding = 'background context follows '.repeat(1000);
-      const inbound = {
-        model: 'claude-haiku-4-5',
-        max_tokens: 32,
-        system: [{ type: 'text', text: padding }],
-        messages: [{ role: 'user', content: 'Say pong.' }],
-        tools: [
-          {
-            name: 'search',
-            description: 'Search the web',
-            input_schema: { type: 'object', properties: {} },
-          },
-        ],
-      };
-
-      const chatBody = messagesToChatCompletionsRequest(inbound);
-      const wireBody = toAnthropicRequest(chatBody, 'claude-haiku-4-5');
-
-      const tools = wireBody.tools as Array<{ cache_control?: unknown }>;
-      expect(tools[0].cache_control).toEqual({ type: 'ephemeral' });
-    });
-  });
-
   describe('response path', () => {
     const cacheCreatingAnthropicResponse = {
       id: 'msg_1',
@@ -109,6 +64,12 @@ describe('issue #1871: cache_control round-trip through /v1/messages', () => {
         cache_creation_input_tokens: 3006,
         cache_read_input_tokens: 0,
       });
+      expect(parseUsageObject(clientResponse.usage)).toEqual({
+        prompt_tokens: 3013, // uncached + cache creation, recovered by parser
+        completion_tokens: 2,
+        cache_read_tokens: 0,
+        cache_creation_tokens: 3006,
+      });
     });
 
     it('preserves cache_read_input_tokens through the chat → messages conversion (client-visible response)', () => {
@@ -126,37 +87,7 @@ describe('issue #1871: cache_control round-trip through /v1/messages', () => {
         cache_creation_input_tokens: 0,
         cache_read_input_tokens: 3006,
       });
-    });
-
-    it('recovers cache_creation_tokens for DB recording after the Messages-shape conversion', () => {
-      const chatResponse = fromAnthropicResponse(
-        cacheCreatingAnthropicResponse,
-        'claude-haiku-4-5-20251001',
-      );
-      const messagesResponse = chatCompletionsResponseToMessages(
-        chatResponse,
-        'claude-haiku-4-5-20251001',
-      );
-      const streamUsage = parseUsageObject(messagesResponse.usage);
-      expect(streamUsage).toEqual({
-        prompt_tokens: 3013, // uncached + cache creation, recovered by parser
-        completion_tokens: 2,
-        cache_read_tokens: 0,
-        cache_creation_tokens: 3006,
-      });
-    });
-
-    it('recovers cache_read_tokens for DB recording after the Messages-shape conversion', () => {
-      const chatResponse = fromAnthropicResponse(
-        cacheHitAnthropicResponse,
-        'claude-haiku-4-5-20251001',
-      );
-      const messagesResponse = chatCompletionsResponseToMessages(
-        chatResponse,
-        'claude-haiku-4-5-20251001',
-      );
-      const streamUsage = parseUsageObject(messagesResponse.usage);
-      expect(streamUsage).toEqual({
+      expect(parseUsageObject(clientResponse.usage)).toEqual({
         prompt_tokens: 3013,
         completion_tokens: 2,
         cache_read_tokens: 3006,

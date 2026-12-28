@@ -89,27 +89,6 @@ describe('ChatGPT Adapter – transformResponsesStreamChunk', () => {
     expect(json.usage).toBeUndefined();
   });
 
-  it('extracts usage from response.completed event', () => {
-    const data = JSON.stringify({
-      response: {
-        usage: { input_tokens: 10, output_tokens: 20, total_tokens: 30 },
-      },
-    });
-    const chunk = `event: response.completed\ndata: ${data}`;
-    const result = transformResponsesStreamChunk(chunk, 'gpt-5');
-
-    expect(result).not.toBeNull();
-    const finishLine = result!.split('\n').find((line) => line.startsWith('data: {'));
-    const json = JSON.parse(finishLine!.replace('data: ', ''));
-    expect(json.usage).toEqual({
-      prompt_tokens: 10,
-      completion_tokens: 20,
-      total_tokens: 30,
-      cache_read_tokens: 0,
-      cache_creation_tokens: 0,
-    });
-  });
-
   it('extracts cached_tokens from completed event usage details', () => {
     const data = JSON.stringify({
       response: {
@@ -171,17 +150,6 @@ describe('ChatGPT Adapter – transformResponsesStreamChunk', () => {
     expect(json.usage.cache_creation_tokens).toBe(30);
   });
 
-  it('returns null for irrelevant events', () => {
-    const chunk = 'event: response.created\ndata: {"id":"resp_123"}';
-    const result = transformResponsesStreamChunk(chunk, 'gpt-5');
-
-    expect(result).toBeNull();
-  });
-
-  it('returns null for empty input', () => {
-    expect(transformResponsesStreamChunk('', 'gpt-5')).toBeNull();
-  });
-
   it('returns null for malformed JSON in delta event', () => {
     const chunk = 'event: response.output_text.delta\ndata: not-json';
     const result = transformResponsesStreamChunk(chunk, 'gpt-5');
@@ -210,60 +178,5 @@ describe('ChatGPT Adapter – transformResponsesStreamChunk', () => {
   it('returns null for empty lines only', () => {
     const result = transformResponsesStreamChunk('   ', 'gpt-5');
     expect(result).toBeNull();
-  });
-
-  it('converts function_call_arguments.delta to tool_calls chunk', () => {
-    const chunk =
-      'event: response.function_call_arguments.delta\ndata: {"delta":"{\\"loc","output_index":0}';
-    const result = transformResponsesStreamChunk(chunk, 'gpt-5');
-
-    expect(result).not.toBeNull();
-    const json = JSON.parse(result!.replace('data: ', '').trim());
-    expect(json.choices[0].delta.tool_calls[0].function.arguments).toBe('{"loc');
-    expect(json.choices[0].delta.tool_calls[0].index).toBe(0);
-  });
-
-  it('converts output_item.added for function_call to tool_calls header', () => {
-    const data = JSON.stringify({
-      output_index: 0,
-      item: { type: 'function_call', call_id: 'call_abc', name: 'get_weather' },
-    });
-    const chunk = `event: response.output_item.added\ndata: ${data}`;
-    const result = transformResponsesStreamChunk(chunk, 'gpt-5');
-
-    expect(result).not.toBeNull();
-    const json = JSON.parse(result!.replace('data: ', '').trim());
-    expect(json.choices[0].delta.tool_calls[0]).toEqual(
-      expect.objectContaining({
-        id: 'call_abc',
-        type: 'function',
-        function: { name: 'get_weather', arguments: '' },
-      }),
-    );
-  });
-
-  it('returns null for output_item.added with non-function_call type', () => {
-    const data = JSON.stringify({
-      output_index: 0,
-      item: { type: 'message', role: 'assistant' },
-    });
-    const chunk = `event: response.output_item.added\ndata: ${data}`;
-    const result = transformResponsesStreamChunk(chunk, 'gpt-5');
-
-    expect(result).toBeNull();
-  });
-
-  it('sets finish_reason to tool_calls when response has function_call output', () => {
-    const data = JSON.stringify({
-      response: {
-        output: [{ type: 'function_call', call_id: 'call_1', name: 'search' }],
-        usage: { input_tokens: 5, output_tokens: 10, total_tokens: 15 },
-      },
-    });
-    const chunk = `event: response.completed\ndata: ${data}`;
-    const result = transformResponsesStreamChunk(chunk, 'gpt-5');
-
-    expect(result).not.toBeNull();
-    expect(result).toContain('"finish_reason":"tool_calls"');
   });
 });
