@@ -56,7 +56,14 @@ const DuplicateAgentModal: Component<Props> = (props) => {
   const totalCopied = () => {
     const c = preview()?.copied;
     if (!c) return 0;
-    return c.providers + c.tierAssignments + c.specificityAssignments + c.modelParams + c.tags;
+    return (
+      c.providers +
+      c.tierAssignments +
+      c.specificityAssignments +
+      c.headerTiers +
+      c.modelParams +
+      c.tags
+    );
   };
 
   const handleNameInput = (value: string) => {
@@ -120,8 +127,9 @@ const DuplicateAgentModal: Component<Props> = (props) => {
             Duplicate "{props.sourceName}"
           </h2>
           <p class="modal-card__desc">
-            Creates a new key with the same providers, routing, and tier configuration. A fresh API
-            key is generated. Telemetry and request history stay with the original.
+            Creates a new key with the same providers, routing, tier configuration, recording and
+            Autofix settings. A fresh API key is generated. Telemetry and request history stay with
+            the original.
           </p>
 
           <label class="modal-card__field-label" for="duplicate-agent-name">
@@ -167,6 +175,14 @@ const DuplicateAgentModal: Component<Props> = (props) => {
                 <li>
                   <strong>{preview()!.copied.specificityAssignments}</strong> specificity override
                   {preview()!.copied.specificityAssignments === 1 ? '' : 's'}
+                </li>
+                <li>
+                  <strong>{preview()!.copied.headerTiers}</strong> custom tier
+                  {preview()!.copied.headerTiers === 1 ? '' : 's'}
+                </li>
+                <li>
+                  <strong>{preview()!.copied.modelParams}</strong> model parameter override
+                  {preview()!.copied.modelParams === 1 ? '' : 's'}
                 </li>
                 <li data-testid="duplicate-copied-tags">
                   <strong>{preview()!.copied.tags}</strong> tag

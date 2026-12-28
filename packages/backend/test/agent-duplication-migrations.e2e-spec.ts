@@ -48,6 +48,9 @@ describe('Agent duplication under migration-built schema (e2e)', () => {
       ds,
       cacheStub,
       new TenantTagsService(ds),
+      { recordAutofixConsent: async () => undefined } as unknown as ConstructorParameters<
+        typeof AgentDuplicationService
+      >[4],
     );
   }, 60000);
 
