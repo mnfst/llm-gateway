@@ -223,7 +223,9 @@ describe('LimitModelsPanel', () => {
     await waitFor(() => expect(api.getModelUses).toHaveBeenCalledWith({}));
     click('Unselect all');
     fireEvent.click(box(/^b/));
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('⚠ ONE uses 1'));
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe('+0 added · −1 removed⚠ ONE uses 1'),
+    );
     click('Fix 1 issue');
     expect(screen.getByRole('heading').textContent).toContain('Fix 1 issue');
     click('Done');

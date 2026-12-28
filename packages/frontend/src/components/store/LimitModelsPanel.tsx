@@ -157,6 +157,9 @@ const LimitModelsPanel: Component<{ panel: Panel; onSaved: () => void }> = (prop
             }
           >
             <span class="choose-models__change" role="status">
+              <Show when={dirty() && limited()}>
+                +{draft()!.choice.added()} added · −{draft()!.choice.removed()} removed
+              </Show>
               <ImpactWarning impact={impact} />
             </span>
             <Show when={dirty()}>
