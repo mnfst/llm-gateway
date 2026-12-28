@@ -2,19 +2,21 @@
 
 `mnfst` manages a Manifest gateway from your terminal. Use it to create agents, connect AI providers, configure model routing, and inspect requests. The dashboard calls agents **Keys**; CLI commands use `agent`.
 
-The npm package is `mnfst-gateway-cli`. The command it installs is `mnfst`. Node.js 20 or later is required.
+The npm package is `manifest`. The command it installs is `mnfst`. Node.js 20 or later is required.
+
+The package was called `mnfst-gateway-cli` before. That name still gets every release, so an existing install keeps working and updating; new installs should use `manifest`.
 
 ## Install
 
 ```bash
-npm install -g mnfst-gateway-cli
+npm install -g manifest
 mnfst --help
 ```
 
 To run it without a global install:
 
 ```bash
-npx mnfst-gateway-cli --help
+npx manifest --help
 ```
 
 ## Quick start

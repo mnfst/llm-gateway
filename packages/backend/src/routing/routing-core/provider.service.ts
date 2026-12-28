@@ -55,6 +55,7 @@ import {
   MINIMAX_API_KEY_REGION_VALIDATION_MESSAGE,
   isMinimaxRegion,
 } from '../oauth/minimax/minimax-oauth-helpers';
+import { isUniqueViolationOn } from '../../common/utils/unique-violation.util';
 import { filterProvidersForDeployment } from '../../common/utils/provider-availability';
 import { getManagedFreeProviderConfig } from '../../common/constants/managed-free-providers';
 
@@ -498,9 +499,40 @@ export class ProviderService {
       updated_at: new Date().toISOString(),
     });
 
-    await repo.insert(record);
+    if (!(await this.insertConnection(record, manager))) {
+      return this.upsertProvider(
+        agentId,
+        tenantId,
+        provider,
+        apiKey,
+        authType,
+        region,
+        label,
+        createdByUserId,
+        manager,
+        access,
+      );
+    }
     await this.grantNewConnection(agentId, tenantId, record.id, access, manager);
     return { provider: record, isNew: true };
+  }
+
+  /**
+   * False when a simultaneous request connected the same provider first: the
+   * caller starts over and finds that row. Inside a caller's transaction the
+   * failure has already aborted it, so it is thrown.
+   */
+  private async insertConnection(
+    record: TenantProvider,
+    manager: EntityManager | undefined,
+  ): Promise<boolean> {
+    try {
+      await this.tenantProviderRepo(manager).insert(record);
+      return true;
+    } catch (error) {
+      if (manager || !isUniqueViolationOn('tenant_providers', error)) throw error;
+      return false;
+    }
   }
 
   private async upsertProviderWithLabel(
@@ -601,7 +633,20 @@ export class ProviderService {
       updated_at: new Date().toISOString(),
     });
 
-    await repo.insert(record);
+    if (!(await this.insertConnection(record, manager))) {
+      return this.upsertProvider(
+        agentId,
+        tenantId,
+        provider,
+        apiKey,
+        authType,
+        region,
+        label,
+        createdByUserId,
+        manager,
+        access,
+      );
+    }
     await this.grantNewConnection(agentId, tenantId, record.id, access, manager);
     return { provider: record, isNew: true };
   }

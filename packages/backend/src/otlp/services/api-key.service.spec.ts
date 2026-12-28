@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, QueryFailedError } from 'typeorm';
 import { ApiKeyGeneratorService } from './api-key.service';
 import { Tenant } from '../../entities/tenant.entity';
 import { Agent } from '../../entities/agent.entity';
@@ -684,6 +684,36 @@ describe('ApiKeyGeneratorService', () => {
       await service.rotateKey('tenant-1', 'my-agent');
 
       expect(mockClearCache).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('onboardAgent when several first keys are created at once', () => {
+    const duplicateIn = (table: string) =>
+      new QueryFailedError(
+        'INSERT',
+        [],
+        Object.assign(new Error('duplicate key'), { code: '23505', table }),
+      );
+
+    it('uses the tenant the other request created', async () => {
+      mockTenantFindOne.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'tenant-other' });
+      mockTenantInsert.mockRejectedValueOnce(duplicateIn('tenants'));
+
+      const result = await service.onboardAgent({ ownerUserId: 'user-42', agentName: 'my-agent' });
+
+      expect(result.tenantId).toBe('tenant-other');
+      expect(mockAgentInsert).toHaveBeenCalledTimes(1);
+    });
+
+    it('still refuses a key name that is taken', async () => {
+      mockTenantFindOne.mockResolvedValue({ id: 'tenant-1' });
+      const taken = duplicateIn('agents');
+      mockAgentInsert.mockRejectedValue(taken);
+
+      await expect(
+        service.onboardAgent({ ownerUserId: 'user-42', agentName: 'my-agent' }),
+      ).rejects.toBe(taken);
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
     });
   });
 

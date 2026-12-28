@@ -1238,7 +1238,7 @@ describe('Routing page', () => {
       });
     });
 
-    it('does nothing when pinning a key with only a legacy auto_assigned_route', async () => {
+    it('pins a key on a legacy auto_assigned_route', async () => {
       const autoAssignment = {
         ...codingAssignment,
         override_route: null,
@@ -1250,6 +1250,27 @@ describe('Routing page', () => {
       };
       mockGetSpecificityAssignments.mockResolvedValue([autoAssignment]);
       mockOverrideSpecificity.mockResolvedValue(undefined);
+      render(() => <Routing />);
+      await waitFor(() => {
+        expect(screen.getByTestId('spec-pin-key')).toBeDefined();
+      });
+      fireEvent.click(screen.getByTestId('spec-pin-key'));
+      await waitFor(() => {
+        expect(mockOverrideSpecificity).toHaveBeenCalledWith(
+          'demo',
+          'coding',
+          'claude-haiku',
+          'anthropic',
+          'api_key',
+          'Work',
+        );
+      });
+    });
+
+    it('does nothing when pinning a key on an assignment without a primary route', async () => {
+      mockGetSpecificityAssignments.mockResolvedValue([
+        { ...codingAssignment, override_route: null },
+      ]);
       render(() => <Routing />);
       await waitFor(() => {
         expect(screen.getByTestId('spec-pin-key')).toBeDefined();

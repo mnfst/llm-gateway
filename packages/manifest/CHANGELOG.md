@@ -1,5 +1,19 @@
 # manifest
 
+## 6.36.2
+
+### Patch Changes
+
+- 645f0e4: The CLI is now the npm package `manifest`: install it with `npm install -g manifest`. The command is still `mnfst`. The former name, `mnfst-gateway-cli`, keeps getting every release, so existing installs keep working.
+- 099d812: The Default card on a key's Routing page now says when the key has no default model, and that requests naming a model still work while `auto` requests get an error message.
+
+## 6.36.1
+
+### Patch Changes
+
+- 88dced0: Show the model a key routes to on its Routing page when that route was assigned automatically by an older version. The gateway kept using it, but the Default card only showed "+ Add model".
+- aafab9b: Creating several keys at once on a new account no longer answers "already exists", and connecting the same provider from several keys at once no longer fails with a 500 error.
+
 ## 6.36.0
 
 ### Minor Changes
