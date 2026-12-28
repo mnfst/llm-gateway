@@ -4123,6 +4123,7 @@ describe('store', () => {
     expect(await run(io, ['store', 'show', 'openai/gpt-5-5'])).toBe(0);
     expect(calls[0].url).toBe(`${HOST}/api/v1/models/openai/gpt-5-5`);
     expect(await run(io, ['store', 'show', 'gpt-5-5'])).toBe(1);
+    expect(await run(io, ['store', 'keys', 'openai/gpt-5-5'])).toBe(0);
   });
 });
 

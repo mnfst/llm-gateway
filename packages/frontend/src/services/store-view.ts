@@ -153,16 +153,21 @@ export function priceSummary(item: ModelItem): PriceSummary {
     : { text: '—', hint: 'No published price' };
 }
 
-/** Dollars of the API keys, and tokens of the rest. The two are never added up. */
+/**
+ * Dollars of the API keys, and tokens of the rest. The two are never added up.
+ * API keys whose requests have no known price say so with a dash.
+ */
 export function usageSummary(
-  usage: readonly Pick<ModelConnectionUsage, 'cost_usd' | 'tokens'>[] | undefined,
+  usage: readonly Pick<ModelConnectionUsage, 'auth_type' | 'cost_usd' | 'tokens'>[] | undefined,
 ): string {
   if (!usage?.length) return '—';
-  const paid = usage.filter((row) => row.cost_usd !== null);
-  const included = usage.filter((row) => row.cost_usd === null);
+  const paid = usage.filter((row) => row.auth_type === 'api_key');
+  const included = usage.filter((row) => row.auth_type !== 'api_key');
   const parts: string[] = [];
   if (paid.length > 0) {
-    parts.push(formatCost(paid.reduce((total, row) => total + row.cost_usd!, 0)) ?? '—');
+    const known = paid.filter((row) => row.cost_usd !== null);
+    const dollars = known.reduce((total, row) => total + row.cost_usd!, 0);
+    parts.push((known.length > 0 && formatCost(dollars)) || '—');
   }
   if (included.length > 0) {
     parts.push(`${formatNumber(included.reduce((total, row) => total + row.tokens, 0))} tokens`);

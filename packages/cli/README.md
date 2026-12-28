@@ -79,6 +79,7 @@ mnfst store list --active                          # the models the account uses
 mnfst store list --feature tools --feature vision  # both features
 mnfst store list --provider openrouter --max-input-price 1
 mnfst store show anthropic/claude-opus-5-5         # who serves it, at what price, through which connections
+mnfst store keys anthropic/claude-opus-5-5         # which keys can use it, and where each one does
 ```
 
 Prices are dollars per million tokens. Filters add up; a name given twice matches either value, except `--feature`, which asks for all of them.

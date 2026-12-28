@@ -2017,6 +2017,26 @@
         "routing-modal.css"
       ]
     },
+    "model-offers": {
+      "classes": [
+        "model-offers",
+        "model-offers__names",
+        "model-offers__on",
+        "model-offers__price",
+        "model-offers__row"
+      ],
+      "files": [
+        "store.css"
+      ]
+    },
+    "model-page": {
+      "classes": [
+        "model-page__back"
+      ],
+      "files": [
+        "store.css"
+      ]
+    },
     "model-params": {
       "classes": [
         "model-params__body",
@@ -2070,6 +2090,21 @@
         "routing.css"
       ]
     },
+    "model-product": {
+      "classes": [
+        "model-product",
+        "model-product__facts",
+        "model-product__head",
+        "model-product__heading",
+        "model-product__none",
+        "model-product__source",
+        "model-product__title",
+        "model-product__what"
+      ],
+      "files": [
+        "store.css"
+      ]
+    },
     "model-table": {
       "classes": [
         "model-table",
@@ -2084,6 +2119,8 @@
         "model-table__providers",
         "model-table__row",
         "model-table__row--head",
+        "model-table__row--item",
+        "model-table__row--open",
         "model-table__sort",
         "model-table__sort--on"
       ],
@@ -3828,6 +3865,26 @@
         "modals.css"
       ]
     },
+    "use-model": {
+      "classes": [
+        "use-model",
+        "use-model__choices"
+      ],
+      "files": [
+        "store.css"
+      ]
+    },
+    "used-by": {
+      "classes": [
+        "used-by",
+        "used-by__key",
+        "used-by__list",
+        "used-by__text"
+      ],
+      "files": [
+        "store.css"
+      ]
+    },
     "version-indicator": {
       "classes": [
         "version-indicator",
@@ -4374,6 +4431,7 @@
       "components/ui/SidePanel.tsx"
     ],
     "store.css": [
+      "pages/ModelPage.tsx",
       "pages/Models.tsx"
     ],
     "syntax-highlight.css": [
@@ -4403,8 +4461,8 @@
   "stats": {
     "tokens": 72,
     "darkOverrides": 30,
-    "blocks": 303,
-    "classes": 1502,
+    "blocks": 308,
+    "classes": 1524,
     "canonicalRules": 19,
     "ghostRules": 19
   }

@@ -10,6 +10,16 @@ export interface ModelSelection {
   models: string[];
   /** The choice made when the connection was added; `null` is every model. Reset goes back to it. */
   initial: string[] | null;
+  /** What the connection listed when the choice was last made: anything else is new. */
+  known: string[];
+}
+
+/** A change to the models of a connection: a whole new choice, or only what moves. */
+export interface ModelSelectionChange {
+  /** The whole choice; `null` is every model, future ones included. */
+  models?: readonly string[] | null;
+  activate?: readonly string[];
+  deactivate?: readonly string[];
 }
 
 /** One model a key may use. A key with no list may use every active model. */
@@ -26,7 +36,11 @@ function isStringArray(value: unknown): value is string[] {
 export function isModelSelection(value: unknown): value is ModelSelection {
   if (!value || typeof value !== 'object') return false;
   const v = value as Record<string, unknown>;
-  return isStringArray(v.models) && (v.initial === null || isStringArray(v.initial));
+  return (
+    isStringArray(v.models) &&
+    isStringArray(v.known) &&
+    (v.initial === null || isStringArray(v.initial))
+  );
 }
 
 /** Whether the account uses this model of the connection. */
@@ -35,6 +49,27 @@ export function isModelSelected(
   modelId: string,
 ): boolean {
   return !selection || selection.models.includes(modelId);
+}
+
+/** The choice after a change, given every model the connection lists. */
+export function applySelectionChange(
+  current: ModelSelection | null | undefined,
+  listed: readonly string[],
+  change: ModelSelectionChange,
+): ModelSelection | null {
+  if (change.models === null) return null;
+  // Nothing to turn off: a connection that uses every model keeps doing so.
+  if (!current && !change.models && !change.deactivate?.length) return null;
+  const dropped = new Set(change.deactivate);
+  const next = new Set([
+    ...(change.models ?? current?.models ?? listed),
+    ...(change.activate ?? []),
+  ]);
+  return {
+    models: [...next].filter((model) => !dropped.has(model)),
+    initial: current?.initial ?? null,
+    known: [...listed],
+  };
 }
 
 export function isAllowedModel(value: unknown): value is AllowedModel {

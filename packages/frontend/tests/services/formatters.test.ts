@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  attemptCost,
   formatNumber,
   formatCost,
   formatPerRequestCost,
@@ -84,6 +85,17 @@ describe('costLabel and costTitle', () => {
     expect(costLabel(null)).toBe('\u2014');
     expect(costLabel(-1)).toBe('\u2014');
     expect(costTitle(null)).toBe('Cost unknown');
+  });
+});
+
+describe('attemptCost', () => {
+  it('shows the amount in full, the quota of a plan, or why there is none', () => {
+    expect(attemptCost(0.0012, 'api_key')).toBe('$0.0012');
+    expect(attemptCost(0.05, 'subscription')).toBe('Included ($0.0500 quota/req)');
+    expect(attemptCost(null, 'subscription')).toBe('Included');
+    expect(attemptCost(0, 'local')).toBe('Local');
+    expect(attemptCost(null, 'api_key')).toBe('\u2014');
+    expect(attemptCost(-1)).toBe('\u2014');
   });
 });
 

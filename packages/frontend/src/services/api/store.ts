@@ -1,5 +1,5 @@
-import type { ModelItem, StoreUsage } from 'manifest-shared';
-import { fetchJson } from './core.js';
+import type { ModelItem, ModelKey, ModelSelectionChange, StoreUsage } from 'manifest-shared';
+import { fetchJson, fetchMutate } from './core.js';
 
 /** Every model Manifest can serve, with who serves it and the account's connections. */
 export async function getStoreModels(): Promise<ModelItem[]> {
@@ -9,4 +9,19 @@ export async function getStoreModels(): Promise<ModelItem[]> {
 /** Usage of each model and each connection over 30 days. Slower than the list, so read apart. */
 export function getStoreUsage(): Promise<StoreUsage> {
   return fetchJson<StoreUsage>('/models/usage');
+}
+
+/** Every key of the account, seen from one model: which use it, and which can. */
+export async function getModelKeys(id: string): Promise<ModelKey[]> {
+  const path = id.split('/').map(encodeURIComponent).join('/');
+  return (await fetchJson<{ keys: ModelKey[] }>(`/models/${path}/keys`)).keys;
+}
+
+export interface ConnectionSelectionChange extends ModelSelectionChange {
+  connection_id: string;
+}
+
+/** Turns models on and off, for all the connections given or for none. */
+export function changeModelSelection(changes: ConnectionSelectionChange[]) {
+  return fetchMutate('/models/selection', { method: 'PATCH', body: JSON.stringify({ changes }) });
 }

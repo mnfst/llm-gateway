@@ -19,6 +19,7 @@ import { RoutingCacheService } from './routing-cache.service';
 import { RoutingCacheSyncService } from './routing-cache-sync.service';
 import { RoutingCacheFlushInterceptor } from './routing-cache-flush.interceptor';
 import { ResolveAgentService } from './resolve-agent.service';
+import { RouteUsagesService } from './route-usages.service';
 import { SpecificityService } from './specificity.service';
 import { SpecificityPenaltyService } from './specificity-penalty.service';
 import { AgentModelParamsService } from './agent-model-params.service';
@@ -49,6 +50,7 @@ import { ProviderParamSpecModule } from './provider-param-spec.module';
     RoutingCacheSyncService,
     { provide: APP_INTERCEPTOR, useClass: RoutingCacheFlushInterceptor },
     ResolveAgentService,
+    RouteUsagesService,
     SpecificityService,
     SpecificityPenaltyService,
     AgentModelParamsService,
@@ -61,6 +63,7 @@ import { ProviderParamSpecModule } from './provider-param-spec.module';
     RoutingCacheService,
     RoutingCacheSyncService,
     ResolveAgentService,
+    RouteUsagesService,
     SpecificityService,
     SpecificityPenaltyService,
     AgentModelParamsService,

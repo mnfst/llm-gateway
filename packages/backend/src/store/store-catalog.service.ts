@@ -15,6 +15,7 @@ import { ModelDiscoveryService } from '../model-discovery/model-discovery.servic
 import type { DiscoveredModel } from '../model-discovery/model-fetcher';
 import { ProviderParamSpecService } from '../routing/routing-core/provider-param-spec.service';
 import type { SubscriptionCatalogModel } from '../routing/routing-core/modelparams-model-listing';
+import { openAiModelId } from '../routing/routing-core/public-model-id';
 import { StoreCatalogBuilder, type CatalogEntry } from './store-catalog';
 
 /** Providers whose published ids start with their own name, unlike in models.dev. */
@@ -147,6 +148,11 @@ function connectionEntry(connection: TenantProvider, model: DiscoveredModel): Ca
     // The connection's own type: it is the one a route to it carries.
     authType: connection.auth_type,
     model: model.id,
+    requestModel: openAiModelId({
+      ...model,
+      provider: connection.provider,
+      authType: connection.auth_type,
+    }),
     name: model.displayName,
     inputPricePerToken: model.inputPricePerToken,
     outputPricePerToken: model.outputPricePerToken,

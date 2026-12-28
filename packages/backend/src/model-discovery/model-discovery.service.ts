@@ -1,7 +1,7 @@
 import { Injectable, Logger, Inject, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { type AuthType, type ModelModality } from 'manifest-shared';
+import { isModelSelected, type AuthType, type ModelModality } from 'manifest-shared';
 import { TenantProvider } from '../entities/tenant-provider.entity';
 import { AgentEnabledProvider } from '../entities/agent-enabled-provider.entity';
 import { CustomProvider } from '../entities/custom-provider.entity';
@@ -598,7 +598,8 @@ export class ModelDiscoveryService {
   }
 
   /**
-   * Cached view of an agent's discovered models (2-minute TTL). Returns the
+   * Cached view of the models an agent can use, the ones the account turned
+   * off left out (2-minute TTL). Returns the
    * cached list when warm, otherwise runs the full DB-backed assembly and
    * caches the result. Invalidated on any provider mutation (see invalidate()).
    */
@@ -682,19 +683,24 @@ export class ModelDiscoveryService {
     };
 
     for (const provider of providers) {
-      if (!isCustomConnection(provider)) nativeConnectionModels(provider).forEach(push);
+      if (isCustomConnection(provider)) continue;
+      nativeConnectionModels(provider)
+        .filter((model) => isModelSelected(provider.model_selection, model.id))
+        .forEach(push);
     }
 
     // With an agent context, only custom providers attached through their
     // backing tenant_provider row are visible. Tenant-wide lookups keep all custom
     // providers for global provider pages and background refreshes.
-    const customAuthTypes = new Map<string, AuthType>(
-      providers.filter(isCustomConnection).map((p) => [p.provider, p.auth_type]),
+    const customConnections = new Map(
+      providers.filter(isCustomConnection).map((p) => [p.provider, p]),
     );
     for (const custom of customProviders) {
-      const authType = customAuthTypes.get(customProviderKey(custom.id));
-      if (agentId && !authType) continue;
-      customProviderModels(custom, authType ?? 'api_key').forEach(push);
+      const connection = customConnections.get(customProviderKey(custom.id));
+      if (agentId && !connection) continue;
+      customProviderModels(custom, connection?.auth_type ?? 'api_key')
+        .filter((model) => isModelSelected(connection?.model_selection, model.id))
+        .forEach(push);
     }
 
     return models;

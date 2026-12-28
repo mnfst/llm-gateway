@@ -22,7 +22,16 @@ describe('StoreController', () => {
     findModel: jest.fn(async (_t: string, id: string) => (id === MODEL.id ? MODEL : null)),
   };
   const usage = { getUsage: jest.fn().mockResolvedValue({ models: [], connections: [] }) };
-  const controller = new StoreController(catalog as never, usage as never);
+  const keys = {
+    listKeys: jest.fn(async (_t: string, id: string) => (id === MODEL.id ? [] : null)),
+  };
+  const selection = { apply: jest.fn() };
+  const controller = new StoreController(
+    catalog as never,
+    usage as never,
+    keys as never,
+    selection as never,
+  );
 
   it('filters the account’s list with the query', async () => {
     const query = (raw: object) => plainToInstance(ListModelsQueryDto, raw);
@@ -45,6 +54,21 @@ describe('StoreController', () => {
   it('reads one model, and answers 404 for an unknown one', async () => {
     expect(await controller.getModel(ctx, 'openai', 'gpt-4o')).toBe(MODEL);
     await expect(controller.getModel(ctx, 'openai', 'nope')).rejects.toThrow(NotFoundException);
+  });
+
+  it('reads the keys of one model, and answers 404 for an unknown one', async () => {
+    expect(await controller.listKeys(ctx, 'openai', 'gpt-4o')).toEqual({ keys: [] });
+    expect(keys.listKeys).toHaveBeenCalledWith('t1', 'openai/gpt-4o');
+    await expect(controller.listKeys(ctx, 'openai', 'nope')).rejects.toThrow(NotFoundException);
+  });
+
+  it('changes the models in use, for an account that has connections', async () => {
+    const changes = [{ connection_id: 'c1', activate: ['gpt-4o'] }];
+    expect(await controller.changeSelection(ctx, { changes })).toEqual({ ok: true });
+    expect(selection.apply).toHaveBeenCalledWith('t1', changes);
+    await expect(
+      controller.changeSelection({ tenantId: null, userId: 'u1' }, { changes }),
+    ).rejects.toThrow(NotFoundException);
   });
 
   it('reads usage for the tenant', async () => {
@@ -95,7 +119,7 @@ describe('StoreUsageService', () => {
   it('puts the providers of one model together, with dollars for API keys only', async () => {
     const { service } = setup([
       { ...row, auth_type: null },
-      { ...row, auth_type: 'subscription' },
+      { ...row, auth_type: 'subscription', cost: null },
       { ...row, provider: 'openrouter', model: 'openai/gpt-4o' },
     ]);
     const [gpt, ...others] = (await service.getUsage('t1')).models;
@@ -119,13 +143,14 @@ describe('StoreUsageService', () => {
       { ...row, last_success_at: new Date(5) },
       { ...row, model: null, last_used_at: new Date(9), last_refused_at: new Date(9) },
       { ...row, model: 'gpt-4o-mini', last_used_at: new Date(3), last_success_at: new Date(3) },
-      { ...row, connection_id: 'c2', auth_type: 'subscription' },
+      { ...row, connection_id: 'c2', auth_type: 'subscription', cost: null },
       { ...row, connection_id: null, auth_type: null },
     ]);
     const { models, connections } = await service.getUsage('t1');
     expect(connections).toEqual([
       {
         connection_id: 'c1',
+        auth_type: 'api_key',
         attempts: 9,
         succeeded: 6,
         tokens: 90,

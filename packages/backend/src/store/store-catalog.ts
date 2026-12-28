@@ -26,6 +26,8 @@ export interface CatalogEntry {
   inputModalities?: readonly ModelModality[];
   outputModalities?: readonly ModelModality[];
   connection?: StoreOfferConnection;
+  /** The model's name in the gateway's own API, for a connected provider. */
+  requestModel?: string;
 }
 
 const perMillion = (price: number | null | undefined): number | null =>
@@ -127,6 +129,7 @@ export class StoreCatalogBuilder {
         provider_name: entry.providerName,
         auth_type: entry.authType,
         model: entry.model,
+        request_model: null,
         input_price: null,
         output_price: null,
         context_window: null,
@@ -141,6 +144,7 @@ export class StoreCatalogBuilder {
       offer.output_price ??= perMillion(entry.outputPricePerToken);
     }
     offer.context_window ??= entry.contextWindow ?? null;
+    offer.request_model ??= entry.requestModel ?? null;
     if (entry.connection) {
       offer.connections.push(entry.connection);
       item.active ||= entry.connection.active;

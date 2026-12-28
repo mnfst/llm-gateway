@@ -1,12 +1,24 @@
 import { CacheTTL } from '@nestjs/cache-manager';
-import { Controller, Get, NotFoundException, Param, Query, UseInterceptors } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  Patch,
+  Query,
+  UseInterceptors,
+} from '@nestjs/common';
 import { DASHBOARD_CACHE_TTL_MS } from '../common/constants/cache.constants';
-import { filterModels, type ModelItem, type StoreUsage } from 'manifest-shared';
+import { filterModels, type ModelItem, type ModelKey, type StoreUsage } from 'manifest-shared';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
 import { DashboardReadInterceptor } from '../common/interceptors/dashboard-read.interceptor';
 import { UserCacheInterceptor } from '../common/interceptors/user-cache.interceptor';
 import { ListModelsQueryDto, toModelFilter } from './dto/list-models-query.dto';
+import { ModelSelectionsDto } from './dto/model-selection.dto';
+import { ModelSelectionService } from './model-selection.service';
 import { StoreCatalogService } from './store-catalog.service';
+import { StoreKeysService } from './store-keys.service';
 import { StoreUsageService } from './store-usage.service';
 
 /**
@@ -18,6 +30,8 @@ export class StoreController {
   constructor(
     private readonly catalog: StoreCatalogService,
     private readonly usage: StoreUsageService,
+    private readonly keys: StoreKeysService,
+    private readonly selection: ModelSelectionService,
   ) {}
 
   @Get()
@@ -36,6 +50,17 @@ export class StoreController {
     return this.usage.getUsage(ctx.tenantId);
   }
 
+  /** Turns models of any number of connections on and off, all or nothing. */
+  @Patch('selection')
+  async changeSelection(
+    @TenantCtx() ctx: TenantContext,
+    @Body() body: ModelSelectionsDto,
+  ): Promise<{ ok: true }> {
+    if (!ctx.tenantId) throw new NotFoundException('Connection not found');
+    await this.selection.apply(ctx.tenantId, body.changes);
+    return { ok: true };
+  }
+
   @Get(':maker/:slug')
   async getModel(
     @TenantCtx() ctx: TenantContext,
@@ -43,7 +68,24 @@ export class StoreController {
     @Param('slug') slug: string,
   ): Promise<ModelItem> {
     const model = await this.catalog.findModel(ctx.tenantId, `${maker}/${slug}`);
-    if (!model) throw new NotFoundException(`There is no model "${maker}/${slug}".`);
+    if (!model) throw notFound(maker, slug);
     return model;
   }
+
+  /** Every key of the account: whether it can use the model, and where it does. */
+  @Get(':maker/:slug/keys')
+  @UseInterceptors(DashboardReadInterceptor)
+  async listKeys(
+    @TenantCtx() ctx: TenantContext,
+    @Param('maker') maker: string,
+    @Param('slug') slug: string,
+  ): Promise<{ keys: ModelKey[] }> {
+    const keys = await this.keys.listKeys(ctx.tenantId, `${maker}/${slug}`);
+    if (!keys) throw notFound(maker, slug);
+    return { keys };
+  }
+}
+
+function notFound(maker: string, slug: string): NotFoundException {
+  return new NotFoundException(`There is no model "${maker}/${slug}".`);
 }

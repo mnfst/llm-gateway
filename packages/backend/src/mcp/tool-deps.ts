@@ -27,6 +27,7 @@ import { TenantTagsService } from '../tags/tenant-tags.service';
 import { ListViewsService } from '../list-views/list-views.service';
 import { PageLayoutsService } from '../page-layouts/page-layouts.service';
 import { StoreCatalogService } from '../store/store-catalog.service';
+import { StoreKeysService } from '../store/store-keys.service';
 import { RouteTestService } from '../routing/route-test/route-test.service';
 
 /**
@@ -62,6 +63,7 @@ export interface McpToolDeps {
   pageLayouts: PageLayoutsService;
   routeTest: RouteTestService;
   store: StoreCatalogService;
+  storeKeys: StoreKeysService;
   tenantProviderRepo: Repository<TenantProvider>;
   agentEnabledProviderRepo: Repository<AgentEnabledProvider>;
   agentRepo: Repository<Agent>;

@@ -1,22 +1,18 @@
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { AgentMessage } from '../entities/agent-message.entity';
 import { ModelDiscoveryModule } from '../model-discovery/model-discovery.module';
 import { ModelPricesModule } from '../model-prices/model-prices.module';
-import { ProviderParamSpecModule } from '../routing/routing-core/provider-param-spec.module';
+import { RoutingCoreModule } from '../routing/routing-core/routing-core.module';
+import { ModelSelectionService } from './model-selection.service';
 import { StoreCatalogService } from './store-catalog.service';
+import { StoreKeysService } from './store-keys.service';
 import { StoreUsageService } from './store-usage.service';
 import { StoreController } from './store.controller';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([AgentMessage]),
-    ModelDiscoveryModule,
-    ModelPricesModule,
-    ProviderParamSpecModule,
-  ],
+  // RoutingCoreModule exports the repositories and the parameter specs read here.
+  imports: [RoutingCoreModule, ModelDiscoveryModule, ModelPricesModule],
   controllers: [StoreController],
-  providers: [StoreCatalogService, StoreUsageService],
-  exports: [StoreCatalogService, StoreUsageService],
+  providers: [ModelSelectionService, StoreCatalogService, StoreKeysService, StoreUsageService],
+  exports: [ModelSelectionService, StoreCatalogService, StoreKeysService, StoreUsageService],
 })
 export class StoreModule {}

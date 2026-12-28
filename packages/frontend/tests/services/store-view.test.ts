@@ -125,7 +125,11 @@ describe('usage', () => {
     expect(usageSummary(undefined)).toBe('—');
     expect(usageSummary([usage({}), usage({ cost_usd: 1.5 })])).toBe('$3.50');
     expect(usageSummary([usage({ auth_type: 'subscription', cost_usd: null })])).toBe('1k tokens');
-    expect(usageSummary([usage({}), usage({ cost_usd: null })])).toBe('$2.00 · 1k tokens');
+    expect(usageSummary([usage({}), usage({ auth_type: 'local', cost_usd: null })])).toBe(
+      '$2.00 · 1k tokens',
+    );
+    expect(usageSummary([usage({ cost_usd: null })])).toBe('—');
+    expect(usageSummary([usage({}), usage({ cost_usd: null })])).toBe('$2.00');
     expect(usageSummary([usage({ cost_usd: -1 })])).toBe('—');
   });
 });

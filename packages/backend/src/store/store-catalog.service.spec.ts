@@ -84,7 +84,7 @@ describe('StoreCatalogService', () => {
         connection: connection({
           id: 'c2',
           label: 'Second',
-          model_selection: { models: [], initial: null },
+          model_selection: { models: [], initial: null, known: [] },
         }),
         models: [model({})],
       },

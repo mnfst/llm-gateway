@@ -1,0 +1,86 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { ModelSelectionService } from './model-selection.service';
+
+const row = (id: string, model_selection: object | null = null) => ({
+  id,
+  provider: 'openai',
+  label: 'Work',
+  model_selection,
+});
+
+describe('ModelSelectionService', () => {
+  const setup = (rows: ReturnType<typeof row>[]) => {
+    const manager = {
+      findOne: jest.fn(
+        async (_entity: unknown, { where }: { where: { id: string } }) =>
+          rows.find((candidate) => candidate.id === where.id) ?? null,
+      ),
+      query: jest.fn(),
+    };
+    const transaction = jest.fn((work: (m: typeof manager) => Promise<void>) => work(manager));
+    const discovery = {
+      listConnectionModels: jest
+        .fn()
+        .mockResolvedValue(
+          rows.map((connection) => ({ connection, models: [{ id: 'a' }, { id: 'b' }] })),
+        ),
+    };
+    const providers = { recalculateTiersForTenant: jest.fn() };
+    const service = new ModelSelectionService(
+      { transaction } as never,
+      discovery as never,
+      providers as never,
+    );
+    return { service, manager, providers };
+  };
+  const written = (manager: { query: jest.Mock }) =>
+    manager.query.mock.calls.map(([, [selection, id]]) => [id, JSON.parse(selection)]);
+
+  it('locks each connection of the tenant, writes it, then drops the caches', async () => {
+    const { service, manager, providers } = setup([
+      row('c2', { models: ['a'], initial: null, known: ['a'] }),
+      row('c1'),
+    ]);
+    await service.apply('t1', [
+      { connection_id: 'c2', activate: ['b'] },
+      { connection_id: 'c1', deactivate: ['a'] },
+    ]);
+    expect(manager.findOne.mock.calls.map(([, options]) => options)).toEqual(
+      ['c1', 'c2'].map((id) => ({
+        where: { id, tenant_id: 't1', is_active: true },
+        lock: { mode: 'pessimistic_write' },
+      })),
+    );
+    expect(written(manager)).toEqual([
+      ['c1', { models: ['b'], initial: null, known: ['a', 'b'] }],
+      ['c2', { models: ['a', 'b'], initial: null, known: ['a', 'b'] }],
+    ]);
+    expect(providers.recalculateTiersForTenant).toHaveBeenCalledWith('t1');
+  });
+
+  it('goes back to every model', async () => {
+    const { service, manager } = setup([row('c1', { models: [], initial: null, known: [] })]);
+    await service.apply('t1', [{ connection_id: 'c1', models: null }]);
+    expect(written(manager)).toEqual([['c1', null]]);
+  });
+
+  it('refuses a connection it does not know, and keeps the caches', async () => {
+    const { service, providers } = setup([row('c1')]);
+    await expect(service.apply('t1', [{ connection_id: 'nope' }])).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(providers.recalculateTiersForTenant).not.toHaveBeenCalled();
+  });
+
+  it('refuses a model the connection does not list, unless it is only turned off', async () => {
+    const gone = { models: ['a', 'gone'], initial: null, known: ['a', 'gone'] };
+    const { service, manager } = setup([row('c1', gone)]);
+    await expect(
+      service.apply('t1', [{ connection_id: 'c1', models: ['a', 'typo'], activate: ['b'] }]),
+    ).rejects.toThrow(
+      new BadRequestException('The connection "Work" (openai) does not list: typo'),
+    );
+    await service.apply('t1', [{ connection_id: 'c1', deactivate: ['gone'] }]);
+    expect(written(manager)).toEqual([['c1', { models: ['a'], initial: null, known: ['a', 'b'] }]]);
+  });
+});

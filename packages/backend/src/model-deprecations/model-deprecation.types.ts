@@ -1,3 +1,5 @@
+import type { RoutePlace, RouteRole } from 'manifest-shared';
+
 /** What the provider does with calls to the model once it is shut down. */
 export const MODEL_DEPRECATION_OUTCOMES = ['fails', 'redirected'] as const;
 export type ModelDeprecationOutcome = (typeof MODEL_DEPRECATION_OUTCOMES)[number];
@@ -71,10 +73,6 @@ export interface ModelDeprecationItem extends ModelDeprecation {
   provider: string;
   model: string;
 }
-
-export const ROUTE_PLACES = ['tier', 'specificity', 'header'] as const;
-export type RoutePlace = (typeof ROUTE_PLACES)[number];
-export type RouteRole = 'primary' | 'fallback';
 
 /** A deprecated model that one of the tenant's agents currently routes to. */
 export interface RoutedModelDeprecation extends ModelDeprecationItem {

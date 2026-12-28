@@ -62,13 +62,14 @@ export { routeEquals, isModelRoute, isModelRouteArray } from './model-route';
 export type { ModelRoute } from './model-route';
 export {
   allowedModelKey,
+  applySelectionChange,
   isAllowedModel,
   isAllowedModelArray,
   isModelAllowed,
   isModelSelected,
   isModelSelection,
 } from './model-access';
-export type { AllowedModel, ModelSelection } from './model-access';
+export type { AllowedModel, ModelSelection, ModelSelectionChange } from './model-access';
 export {
   makerDisplayName,
   MODEL_FEATURES,
@@ -77,6 +78,8 @@ export {
   resolveModelIdentity,
   SUBSCRIPTION_ONLY_PROVIDERS,
 } from './store';
+export { keyUsesModel, ROUTE_PLACES } from './model-keys';
+export type { ModelKey, ModelRouteUse, RoutePlace, RouteRole } from './model-keys';
 export { filterModels, lowestInputPrice, matchesModelFilter } from './store-filters';
 export type { ModelFilter } from './store-filters';
 export type {

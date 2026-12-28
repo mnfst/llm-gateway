@@ -1,0 +1,351 @@
+import { fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
+import { createMemoryHistory, MemoryRouter, Route } from '@solidjs/router';
+import { MetaProvider } from '@solidjs/meta';
+import type { ModelItem, ModelKey, StoreOffer } from 'manifest-shared';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const api = vi.hoisted(() => ({
+  getStoreModels: vi.fn(),
+  getStoreUsage: vi.fn(),
+  getModelKeys: vi.fn(),
+  changeModelSelection: vi.fn(),
+  getProviders: vi.fn(),
+  getAgentKey: vi.fn(),
+  success: vi.fn(),
+}));
+vi.mock('../../../src/services/api/store.js', () => api);
+vi.mock('../../../src/services/api/providers.js', () => ({ getProviders: api.getProviders }));
+vi.mock('../../../src/services/api/agents.js', () => ({ getAgentKey: api.getAgentKey }));
+vi.mock('../../../src/services/toast-store.js', () => ({ toast: { success: api.success } }));
+vi.mock('../../../src/services/setup-status.js', () => ({ checkIsSelfHosted: async () => true }));
+vi.mock('../../../src/components/store/ConnectPanel.jsx', () => ({
+  default: (props: any) => (
+    <button data-testid="connect" data-local={props.showLocal} onClick={props.onChanged}>
+      {props.connections.length}
+    </button>
+  ),
+}));
+
+import ModelPanel from '../../../src/components/store/ModelPanel';
+import ModelPage from '../../../src/pages/ModelPage';
+import { usePanel } from '../../../src/services/panel';
+import { createStoreData } from '../../../src/services/store-data';
+
+const offer = (provider: string, over: Partial<StoreOffer> = {}): StoreOffer => ({
+  provider,
+  provider_name: provider.toUpperCase(),
+  auth_type: 'api_key',
+  model: 'gpt',
+  request_model: null,
+  input_price: 1,
+  output_price: 2,
+  context_window: null,
+  connections: [],
+  ...over,
+});
+const on = (id: string, active = true) => ({ id, label: 'Work', active });
+const item = (over: Partial<ModelItem> = {}): ModelItem => ({
+  kind: 'model',
+  id: 'openai/gpt',
+  name: 'GPT',
+  maker: 'openai',
+  maker_name: 'OpenAI',
+  active: false,
+  context_window: 128_000,
+  input_modalities: ['text'],
+  output_modalities: ['text'],
+  features: ['tools'],
+  offers: [offer('openai')],
+  ...over,
+});
+const IN_USE = item({
+  active: true,
+  offers: [
+    offer('openai', { connections: [on('c1')], request_model: 'openai/gpt' }),
+    offer('anthropic', {
+      auth_type: 'subscription',
+      connections: [on('c2')],
+      request_model: 'anthropic/gpt-subscription',
+    }),
+  ],
+});
+const key = (name: string, over: Partial<ModelKey> = {}): ModelKey => ({
+  name,
+  display_name: name,
+  platform: null,
+  can_use: true,
+  routes: [],
+  named: null,
+  ...over,
+});
+
+const Panel = () => {
+  const panel = usePanel();
+  const store = createStoreData();
+  return <ModelPanel store={store} panel={panel} />;
+};
+function open(address = '/models/openai/gpt') {
+  const history = createMemoryHistory();
+  history.set({ value: address });
+  render(() => (
+    <MetaProvider>
+      <MemoryRouter history={history}>
+        <Route path="/models" component={Panel} />
+        <Route path="/models/:maker/:slug" component={ModelPage} />
+      </MemoryRouter>
+    </MetaProvider>
+  ));
+  return history;
+}
+const product = () => screen.findByRole('article', { name: 'GPT' });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.getStoreModels.mockResolvedValue([item()]);
+  api.getStoreUsage.mockResolvedValue({ models: [], connections: [] });
+  api.getProviders.mockResolvedValue({ providers: [] });
+  api.getModelKeys.mockResolvedValue([]);
+  api.changeModelSelection.mockResolvedValue(undefined);
+  api.getAgentKey.mockResolvedValue({ apiKey: 'mnfst_secret_value', keyPrefix: 'mnfst_secret' });
+});
+
+describe('product page of a model', () => {
+  it('says what it is, and what nobody publishes', async () => {
+    api.getStoreModels.mockResolvedValue([
+      item({
+        context_window: null,
+        output_modalities: null,
+        features: [],
+        offers: [offer('openai', { input_price: null, output_price: null })],
+      }),
+    ]);
+    open();
+    const page = await product();
+    expect(page.textContent).toContain('GPT is a model made by OpenAI.');
+    expect(within(page).getAllByText('Not published')).toHaveLength(4);
+    expect(page.textContent).not.toMatch(/rating|review|install/i);
+    expect(within(page).queryByRole('tab')).toBeNull();
+    expect(api.getModelKeys).not.toHaveBeenCalled();
+  });
+
+  it('shows the same content in the panel, with a link to the page', async () => {
+    open();
+    const onPage = (await product()).textContent;
+    document.body.innerHTML = '';
+    open('/models?panel=model:openai/gpt');
+    expect((await product()).textContent).toBe(onPage);
+    expect(screen.getByLabelText('Open as a page').getAttribute('href')).toBe('/models/openai/gpt');
+  });
+
+  it('says when there is no such model', async () => {
+    open('/models/openai/nope');
+    expect(await screen.findByText('Manifest has no model with this name')).toBeTruthy();
+    open('/models?panel=model:nope');
+    expect(await screen.findByText('Manifest has no model with this name.')).toBeTruthy();
+  });
+
+  it('offers to retry when the models do not load', async () => {
+    api.getStoreModels.mockRejectedValueOnce(new Error('down'));
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /try again|retry/i }));
+    expect(await product()).toBeTruthy();
+  });
+
+  it('goes back from what the panel showed before', async () => {
+    const Deeper = () => {
+      const panel = usePanel();
+      const store = createStoreData();
+      return (
+        <>
+          <button onClick={() => panel.push('model', 'openai/gpt')}>deeper</button>
+          <ModelPanel store={store} panel={panel} />
+        </>
+      );
+    };
+    const history = createMemoryHistory();
+    history.set({ value: '/models?panel=add' });
+    render(() => (
+      <MemoryRouter history={history}>
+        <Route path="/models" component={Deeper} />
+      </MemoryRouter>
+    ));
+    fireEvent.click(await screen.findByText('deeper'));
+    await product();
+    expect(screen.getByRole('button', { name: /Back/ })).toBeTruthy();
+  });
+});
+
+describe('Get', () => {
+  it('opens the provider when it is the only one', async () => {
+    const history = open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Get' }));
+    await waitFor(() => expect(history.get()).toContain('panel=connect:api_key:openai'));
+  });
+
+  it('lets the user choose among several providers', async () => {
+    api.getStoreModels.mockResolvedValue([
+      item({ offers: [offer('openai'), offer('bedrock'), offer('bedrock', { model: 'eu.gpt' })] }),
+    ]);
+    const history = open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Get' }));
+    const first = screen.getByRole('button', { name: /^Get GPT from BEDROCK · gpt/ });
+    expect(document.activeElement).toBe(first);
+    fireEvent.click(screen.getByRole('button', { name: /BEDROCK · eu\.gpt, Pay per use/ }));
+    await waitFor(() => expect(history.get()).toContain('panel=connect:api_key:bedrock'));
+  });
+
+  it('takes one click when the provider is connected', async () => {
+    const connected = item({
+      offers: [offer('openai', { connections: [on('c1', false)] }), offer('bedrock')],
+    });
+    api.getStoreModels.mockResolvedValueOnce([connected]).mockResolvedValue([IN_USE]);
+    open();
+    expect((await product()).textContent).toContain('Connected, this model is off');
+    fireEvent.click(screen.getByRole('button', { name: 'Get' }));
+    expect(await screen.findByRole('button', { name: 'Use' })).toBeTruthy();
+    expect(api.changeModelSelection).toHaveBeenCalledWith([
+      { connection_id: 'c1', activate: ['gpt'] },
+    ]);
+    expect(api.success).toHaveBeenCalledWith('GPT is active');
+  });
+
+  it('can be clicked again after a failure', async () => {
+    api.getStoreModels.mockResolvedValue([
+      item({ offers: [offer('openai', { connections: [on('c1', false)] })] }),
+    ]);
+    api.changeModelSelection.mockRejectedValue(new Error('no'));
+    open();
+    const get = (await screen.findByRole('button', { name: 'Get' })) as HTMLButtonElement;
+    fireEvent.click(get);
+    expect(get.disabled).toBe(true);
+    await waitFor(() => expect(get.disabled).toBe(false));
+    expect(api.success).not.toHaveBeenCalled();
+  });
+});
+
+describe('Connect, from the page of a model', () => {
+  it('shows the model again once the provider is connected', async () => {
+    api.getStoreModels.mockResolvedValueOnce([item()]).mockResolvedValue([IN_USE]);
+    open();
+    await product();
+    fireEvent.click(screen.getByTestId('connect'));
+    expect(await screen.findByRole('button', { name: 'Use' })).toBeTruthy();
+    expect(screen.getByTestId('connect').textContent).toBe('0');
+    expect(screen.getByTestId('connect').getAttribute('data-local')).toBe('true');
+  });
+});
+
+describe('Use', () => {
+  beforeEach(() => api.getStoreModels.mockResolvedValue([IN_USE]));
+
+  it('gives the address, the key and code for this model', async () => {
+    api.getModelKeys.mockResolvedValue([key('off', { can_use: false }), key('hermes'), key('b')]);
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Use' }));
+    await waitFor(() => expect(screen.getAllByText('mnfst_secret...').length).toBeGreaterThan(0));
+    const page = await product();
+    expect(page.textContent).toContain(`${window.location.origin}/v1`);
+    // A subscription costs nothing more, so it comes first.
+    expect(page.textContent).toContain('"anthropic/gpt-subscription"');
+    expect(api.getAgentKey).toHaveBeenCalledWith('hermes');
+
+    fireEvent.click(screen.getByRole('button', { name: /hermes/ }));
+    fireEvent.click(await screen.findByRole('option', { name: /^b$/ }));
+    await waitFor(() => expect(api.getAgentKey).toHaveBeenCalledWith('b'));
+    fireEvent.click(screen.getByRole('button', { name: /ANTHROPIC · Subscription/ }));
+    fireEvent.click(await screen.findByRole('option', { name: /OPENAI · Pay per use/ }));
+    expect(page.textContent).toContain('"openai/gpt"');
+  });
+
+  it('says what to do when no key can use it', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Use' }));
+    expect(await screen.findByText(/No key can use this model yet/)).toBeTruthy();
+  });
+
+  it('still shows the code when the secret cannot be read', async () => {
+    api.getModelKeys.mockResolvedValue([key('hermes')]);
+    api.getAgentKey.mockRejectedValue(new Error('no'));
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Use' }));
+    expect((await screen.findAllByText('mnfst_YOUR_KEY')).length).toBeGreaterThan(0);
+  });
+
+  it('offers to retry when the keys do not load', async () => {
+    api.getModelKeys.mockRejectedValueOnce(new Error('down')).mockResolvedValue([key('hermes')]);
+    open();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Used by' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('1 other key can use it.')).toBeTruthy();
+  });
+});
+
+describe('Used by and usage', () => {
+  beforeEach(() => api.getStoreModels.mockResolvedValue([IN_USE]));
+  const route = {
+    where: 'tier',
+    where_name: 'default',
+    role: 'fallback',
+    position: 1,
+    live: true,
+    route: {},
+  } as unknown as ModelKey['routes'][number];
+
+  it('lists the keys that depend on it, and counts the others', async () => {
+    api.getModelKeys.mockResolvedValue([
+      key('hermes', { routes: [route], named: { requests: 1, last_at: '' } }),
+      key('b', { named: { requests: 1200, last_at: '' } }),
+      key('c'),
+      key('d'),
+      key('e', { can_use: false }),
+    ]);
+    open();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Used by 2' }));
+    const page = await product();
+    expect(screen.getByRole('link', { name: 'hermes' }).getAttribute('href')).toBe(
+      '/keys/hermes/routing',
+    );
+    expect(page.textContent).toContain('Default routing, fallback 1');
+    expect(page.textContent).toContain('Called by name, 1 request in 30 days');
+    expect(page.textContent).toContain('1.2k requests in 30 days');
+    expect(page.textContent).toContain('2 other keys can use it.');
+  });
+
+  it('says when nobody uses it', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Used by 0' }));
+    expect(await screen.findByText('No key routes to this model or calls it.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'About' }));
+    expect(await screen.findByText('Get it from')).toBeTruthy();
+  });
+
+  it('shows the usage of each connection, a removed one included', async () => {
+    api.getProviders.mockResolvedValue({
+      providers: [
+        {
+          provider: 'openai',
+          auth_type: 'api_key',
+          display_name: null,
+          connections: [{ id: 'c1', label: 'Work', is_active: true, cached_model_count: 1 }],
+        },
+      ],
+    });
+    const row = { provider: 'openai', auth_type: 'api_key', attempts: 1, tokens: 5, cost_usd: 2 };
+    api.getStoreUsage.mockResolvedValue({
+      connections: [],
+      models: [
+        {
+          id: 'openai/gpt',
+          usage: [
+            { ...row, connection_id: 'c1' },
+            { ...row, connection_id: null, auth_type: 'subscription', attempts: 3, cost_usd: null },
+          ],
+        },
+      ],
+    });
+    open();
+    const usage = (await screen.findByText('Your last 30 days')).closest('section')!;
+    expect(usage.textContent).toContain('OpenAI · WorkPay per use$2.001 call');
+    expect(usage.textContent).toContain('A removed connectionSubscription5 tokens3 calls');
+  });
+});

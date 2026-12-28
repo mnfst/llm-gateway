@@ -11,6 +11,7 @@ const getProviders = vi.fn();
 vi.mock('../../src/services/api/store.js', () => ({
   getStoreModels: () => getStoreModels(),
   getStoreUsage: () => getStoreUsage(),
+  getModelKeys: async () => [],
 }));
 vi.mock('../../src/services/api/providers.js', () => ({ getProviders: () => getProviders() }));
 vi.mock('../../src/components/store/ConnectPanel.jsx', () => ({
@@ -104,7 +105,9 @@ beforeEach(() => {
 describe('Models page', () => {
   it('opens on the models in use, with the size of each tab', async () => {
     getStoreUsage.mockResolvedValue({
-      models: [{ id: 'acme/Used', usage: [{ tokens: 1, attempts: 1, cost_usd: 3 }] }],
+      models: [
+        { id: 'acme/Used', usage: [{ tokens: 1, attempts: 1, auth_type: 'api_key', cost_usd: 3 }] },
+      ],
       connections: [],
     });
     open();
@@ -212,6 +215,22 @@ describe('Models page', () => {
   });
 });
 
+describe('Models page: product panel', () => {
+  it('opens a model next to the list, and leaves a click for a new tab to the browser', async () => {
+    const history = open();
+    const link = await screen.findByRole('link', { name: 'Used' });
+    expect(link.getAttribute('href')).toBe('/models/acme/Used');
+    const newTab = new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true });
+    link.addEventListener('click', (event) => event.stopPropagation(), { once: true });
+    link.dispatchEvent(newTab);
+    fireEvent.click(link.closest('[role="row"]')!, { ctrlKey: true });
+    expect(history.get()).not.toContain('panel=');
+    fireEvent.click(link);
+    await waitFor(() => expect(history.get()).toContain('panel=model:acme/Used'));
+    expect(link.closest('[role="row"]')!.className).toContain('model-table__row--open');
+  });
+});
+
 describe('Models page: connections', () => {
   const connection = (id: string, over: object = {}) => ({
     id,
@@ -255,12 +274,14 @@ describe('Models page: connections', () => {
         {
           id: 'acme/By key',
           usage: [
-            { connection_id: 'key', tokens: 1, attempts: 1, cost_usd: 3 },
-            { connection_id: null, tokens: 1, attempts: 1, cost_usd: 4 },
+            { connection_id: 'key', tokens: 1, attempts: 1, auth_type: 'api_key', cost_usd: 3 },
+            { connection_id: null, tokens: 1, attempts: 1, auth_type: 'api_key', cost_usd: 4 },
           ],
         },
       ],
-      connections: [{ connection_id: 'key', attempts: 7, tokens: 1, cost_usd: 3 }],
+      connections: [
+        { connection_id: 'key', auth_type: 'api_key', attempts: 7, tokens: 1, cost_usd: 3 },
+      ],
     });
   });
 

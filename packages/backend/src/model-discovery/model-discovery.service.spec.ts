@@ -994,6 +994,31 @@ describe('ModelDiscoveryService', () => {
   /* ── getModelsForAgent ── */
 
   describe('getModelsForAgent', () => {
+    it('leaves out the models the account turned off, unless another connection has them', async () => {
+      const only = (model: string) => ({ models: [model], initial: null, known: [] });
+      const cached_models = [makeModel({ id: 'gpt-4' }), makeModel({ id: 'gpt-5' })];
+      providerRepo.find.mockResolvedValue([
+        makeProvider({ id: 'a', cached_models, model_selection: only('gpt-4') }),
+        makeProvider({
+          id: 'c',
+          provider: 'custom:cp-1',
+          cached_models: null,
+          model_selection: only('custom:cp-1/other'),
+        }),
+      ]);
+      customProviderRepo.find.mockResolvedValue([makeCustomProvider()]);
+      const ids = async () =>
+        (await service.getModelsForAgent('tenant-1')).map((model) => model.id);
+      expect(await ids()).toEqual(['gpt-4']);
+
+      providerRepo.find.mockResolvedValue([
+        makeProvider({ id: 'a', cached_models, model_selection: only('gpt-4') }),
+        makeProvider({ id: 'b', cached_models, model_selection: only('gpt-5') }),
+      ]);
+      customProviderRepo.find.mockResolvedValue([]);
+      expect(await ids()).toEqual(['gpt-4', 'gpt-5']);
+    });
+
     it('hides built-in local models in cloud but keeps tunneled custom models', async () => {
       process.env['MANIFEST_MODE'] = 'cloud';
       providerRepo.find.mockResolvedValue([

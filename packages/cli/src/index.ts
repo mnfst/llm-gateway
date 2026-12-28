@@ -100,6 +100,7 @@ export const COMMANDS: Record<string, Handler> = {
 
   'store list': store.storeList,
   'store show': store.storeShow,
+  'store keys': store.storeKeys,
 
   doctor: doctorCommand.doctor,
 
@@ -185,6 +186,7 @@ Store (every model Manifest can serve, one line per model whoever serves it)
   mnfst store list [--search <text>] [--active] [--provider <p> ...] [--auth-type <a> ...] [--maker <m> ...] [--feature <reasoning|tools|vision|audio|video> ...] [--output <text|image|audio|video> ...] [--min-context <tokens>] [--max-input-price <usd>]
     (--active keeps the models the account uses; prices are dollars per million tokens)
   mnfst store show <maker/model>                       (one model: who serves it, at what price, through which connections)
+  mnfst store keys <maker/model>                       (the keys that can use the model, and where each one does)
 
 Routing readouts + custom-tier lifecycle (route writes go through mnfst agent configure; params set writes model params)
   mnfst routing status <agent>

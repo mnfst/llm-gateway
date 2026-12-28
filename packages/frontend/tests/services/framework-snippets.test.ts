@@ -19,6 +19,8 @@ import {
   getSnippetForToolkit,
   getLangForToolkit,
   getOpenClawWizardSnippet,
+  TOOLKIT_TABS,
+  withModel,
 } from "../../src/services/framework-snippets";
 
 describe("FRAMEWORK_TABS", () => {
@@ -590,4 +592,16 @@ describe("customHeaders weaving", () => {
     const s = getSnippetForToolkit("curl", "https://api.local/v1", "k", "python", headers);
     expect(s.code).toContain("-H 'x-manifest-tier: premium'");
   });
+});
+
+describe('withModel', () => {
+  it.each(TOOLKIT_TABS.flatMap(({ id }) => [[id, 'python'] as const, [id, 'typescript'] as const]))(
+    'asks for the model in %s (%s), and touches nothing else',
+    (id, lang) => {
+      const auto = getSnippetForToolkit(id, 'https://x/v1', 'k', lang, { 'x-mode': 'auto' });
+      const { code } = withModel(auto, 'openai/gpt-5');
+      expect(code.match(/"openai\/gpt-5"/g)).toHaveLength(1);
+      expect(code.replace('"openai/gpt-5"', '"auto"')).toBe(auto.code);
+    },
+  );
 });

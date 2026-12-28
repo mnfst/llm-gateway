@@ -1,20 +1,24 @@
-import { DEFAULT_TIER_SLOT, TIER_SLOTS, type ModelRoute } from 'manifest-shared';
-import type { HeaderTier } from '../entities/header-tier.entity';
-import type { SpecificityAssignment } from '../entities/specificity-assignment.entity';
-import type { TierAssignment } from '../entities/tier-assignment.entity';
 import {
-  effectiveRoute,
-  readFallbackRoutes,
-  readOverrideRoute,
-} from '../routing/routing-core/route-helpers';
-import type { RoutePlace, RouteRole } from './model-deprecation.types';
+  DEFAULT_TIER_SLOT,
+  TIER_SLOTS,
+  type AllowedModel,
+  type ModelRoute,
+  type RoutePlace,
+  type RouteRole,
+} from 'manifest-shared';
+import type { HeaderTier } from '../../entities/header-tier.entity';
+import type { SpecificityAssignment } from '../../entities/specificity-assignment.entity';
+import type { TierAssignment } from '../../entities/tier-assignment.entity';
+import { effectiveRoute, readFallbackRoutes, readOverrideRoute } from './route-helpers';
 
-/** The agent fields the deprecation view needs. */
+/** The agent fields a list of model usages needs. */
 export interface RoutedAgent {
   id: string;
   name: string;
   display_name: string | null;
+  agent_platform: string | null;
   complexity_routing_enabled: boolean;
+  allowed_models: AllowedModel[] | null;
 }
 
 /** One model held by one routing rule of one agent. */
@@ -23,10 +27,11 @@ export interface RouteUsage {
   where: RoutePlace;
   whereName: string;
   role: RouteRole;
+  /** 0 for the primary model, then the rank of the fallback. */
+  position: number;
   /** False when the rule exists but the proxy does not currently route through it. */
   live: boolean;
-  provider: string;
-  model: string;
+  route: ModelRoute;
 }
 
 type UsagePlace = Pick<RouteUsage, 'agentId' | 'where' | 'whereName' | 'live'>;
@@ -50,16 +55,16 @@ function usagesAt(
 ): RouteUsage[] {
   const usages: RouteUsage[] = [];
   if (primary) {
-    usages.push({ ...place, role: 'primary', provider: primary.provider, model: primary.model });
+    usages.push({ ...place, role: 'primary', position: 0, route: primary });
   }
   const fallbacksLive = place.live && (primary !== null || !fallbacksNeedPrimary);
-  for (const route of fallbacks ?? []) {
+  for (const [index, route] of (fallbacks ?? []).entries()) {
     usages.push({
       ...place,
       live: fallbacksLive,
       role: 'fallback',
-      provider: route.provider,
-      model: route.model,
+      position: index + 1,
+      route,
     });
   }
   return usages;

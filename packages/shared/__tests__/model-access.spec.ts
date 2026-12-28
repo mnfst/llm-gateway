@@ -1,5 +1,6 @@
 import {
   allowedModelKey,
+  applySelectionChange,
   isAllowedModel,
   isAllowedModelArray,
   isModelAllowed,
@@ -17,22 +18,50 @@ describe('model selection of a connection', () => {
   });
 
   it('uses only the listed ids, so a model added later stays off', () => {
-    const selection = { models: ['a'], initial: null };
+    const selection = { models: ['a'], initial: null, known: ['a'] };
     expect(isModelSelected(selection, 'a')).toBe(true);
     expect(isModelSelected(selection, 'new')).toBe(false);
-    expect(isModelSelected({ models: [], initial: null }, 'a')).toBe(false);
+    expect(isModelSelected({ models: [], initial: null, known: [] }, 'a')).toBe(false);
   });
 
   it.each([
-    [{ models: ['a'], initial: null }, true],
-    [{ models: [], initial: ['a'] }, true],
-    [{ models: ['a'] }, false],
-    [{ models: [1], initial: null }, false],
-    [{ models: 'a', initial: null }, false],
+    [{ models: ['a'], initial: null, known: ['a'] }, true],
+    [{ models: [], initial: ['a'], known: [] }, true],
+    [{ models: ['a'], known: [] }, false],
+    [{ models: ['a'], initial: null }, false],
+    [{ models: [1], initial: null, known: [] }, false],
+    [{ models: 'a', initial: null, known: [] }, false],
     [null, false],
     ['a', false],
   ])('validates %j', (value, valid) => {
     expect(isModelSelection(value)).toBe(valid);
+  });
+});
+
+describe('applySelectionChange', () => {
+  const listed = ['a', 'b', 'c'];
+  const some = { models: ['a'], initial: ['a'], known: ['a', 'b'] };
+
+  it('keeps every model, future ones included, until something is turned off', () => {
+    expect(applySelectionChange(null, listed, { activate: ['a'] })).toBeNull();
+    expect(applySelectionChange(undefined, listed, {})).toBeNull();
+    expect(applySelectionChange(some, listed, { models: null })).toBeNull();
+    expect(applySelectionChange(null, listed, { deactivate: ['a'] })).toEqual({
+      models: ['b', 'c'],
+      initial: null,
+      known: listed,
+    });
+  });
+
+  it('adds and removes, and remembers the first choice', () => {
+    expect(applySelectionChange(some, listed, { activate: ['c', 'a'] })).toEqual({
+      models: ['a', 'c'],
+      initial: ['a'],
+      known: listed,
+    });
+    expect(
+      applySelectionChange(some, listed, { models: ['b'], deactivate: ['b'] })?.models,
+    ).toEqual([]);
   });
 });
 

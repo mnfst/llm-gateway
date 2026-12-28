@@ -84,4 +84,23 @@ export function registerStoreTools(
         })(),
       ),
   );
+
+  server.registerTool(
+    'manifest_store_keys',
+    {
+      title: 'See the keys that use a model',
+      description:
+        'Every key of the account, seen from one model: `can_use` says whether a request of the key can be served by it, `routes` where its routing holds it, and `named` how many requests of the last 30 days asked for it by name.',
+      inputSchema: z.strictObject({ id: z.string().min(1).describe('An id from the store list') }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ id }) =>
+      result(
+        (async () => {
+          const keys = await deps.storeKeys.listKeys(operator.tenantId, id);
+          if (!keys) throw new Error(`There is no model "${id}". Search manifest_store_list.`);
+          return { keys };
+        })(),
+      ),
+  );
 }

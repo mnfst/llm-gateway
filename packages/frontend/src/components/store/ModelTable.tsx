@@ -2,6 +2,7 @@ import { For, Show, type Component } from 'solid-js';
 import type { ModelItem } from 'manifest-shared';
 import VirtualList from '../VirtualList.jsx';
 import ProviderLogo from './ProviderLogo.jsx';
+import { modelHref } from '../../services/model-product.js';
 import {
   FEATURE_LABELS,
   formatContext,
@@ -22,6 +23,9 @@ export interface ModelTableProps {
   usageLoading: boolean;
   sort: StoreSort;
   onSort: (sort: StoreSort) => void;
+  /** The model open next to the list. */
+  opened?: string;
+  onOpen: (id: string) => void;
   /** When this changes, the list goes back to its top. */
   resetKey: string;
 }
@@ -43,16 +47,34 @@ const SortButton: Component<{
   </button>
 );
 
-const ModelRow: Component<{ item: ModelItem; usage: string; usageLoading: boolean }> = (props) => {
+const ModelRow: Component<{
+  item: ModelItem;
+  usage: string;
+  usageLoading: boolean;
+  opened: boolean;
+  onOpen: () => void;
+}> = (props) => {
   const providers = () => providerOptions([props.item]);
   const price = () => priceSummary(props.item);
 
   return (
-    <div class="model-table__row" role="row">
+    <div
+      class="model-table__row model-table__row--item"
+      classList={{ 'model-table__row--open': props.opened }}
+      role="row"
+      onClick={(event) => {
+        // A click that asks for a new tab stays the link's.
+        if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+        event.preventDefault();
+        props.onOpen();
+      }}
+    >
       <span class="model-table__model" role="cell">
         <ProviderLogo id={props.item.maker} name={props.item.maker_name} size={24} />
         <span class="model-table__names">
-          <span class="model-table__name">{props.item.name}</span>
+          <a class="model-table__name" href={modelHref(props.item.id)}>
+            {props.item.name}
+          </a>
           <span class="model-table__maker">{props.item.maker_name}</span>
         </span>
       </span>
@@ -141,6 +163,8 @@ const ModelTable: Component<ModelTableProps> = (props) => (
           item={item}
           usage={usageSummary(props.usage.get(item.id))}
           usageLoading={props.usageLoading}
+          opened={props.opened === item.id}
+          onOpen={() => props.onOpen(item.id)}
         />
       )}
     </VirtualList>

@@ -15,6 +15,7 @@ import {
   storeOpenAILang,
   getSnippetForToolkit,
   getLangForToolkit,
+  withModel,
 } from '../services/framework-snippets.js';
 
 interface Props {
@@ -29,6 +30,8 @@ interface Props {
    * Used by the header-tier "How to send this" modal.
    */
   customHeaders?: Record<string, string>;
+  /** The model the code asks for. Default: `auto`, the key's own routing. */
+  model?: string;
 }
 
 const FrameworkSnippets: Component<Props> = (props) => {
@@ -61,24 +64,21 @@ const FrameworkSnippets: Component<Props> = (props) => {
     storeOpenAILang(id);
   };
 
-  const snippet = () =>
-    getSnippetForToolkit(
-      activeTab(),
-      props.baseUrl,
-      displayKey(),
-      openaiLang(),
-      props.customHeaders,
-      openaiApi(),
+  const model = () => props.model ?? 'auto';
+  const snippetWith = (key: string) =>
+    withModel(
+      getSnippetForToolkit(
+        activeTab(),
+        props.baseUrl,
+        key,
+        openaiLang(),
+        props.customHeaders,
+        openaiApi(),
+      ),
+      model(),
     );
-  const snippetForCopy = () =>
-    getSnippetForToolkit(
-      activeTab(),
-      props.baseUrl,
-      copyKey(),
-      openaiLang(),
-      props.customHeaders,
-      openaiApi(),
-    );
+  const snippet = () => snippetWith(displayKey());
+  const snippetForCopy = () => snippetWith(copyKey());
   const language = () => getLangForToolkit(activeTab(), openaiLang());
 
   const headerEntries = (): [string, string][] =>
@@ -208,8 +208,8 @@ const FrameworkSnippets: Component<Props> = (props) => {
         <div class="setup-onboard-fields__row" role="listitem">
           <span class="setup-onboard-fields__label">Model</span>
           <span class="setup-onboard-fields__value">
-            <code>auto</code>
-            <CopyButton text="auto" />
+            <code>{model()}</code>
+            <CopyButton text={model()} />
           </span>
         </div>
         <For each={headerEntries()}>

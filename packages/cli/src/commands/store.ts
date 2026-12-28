@@ -68,10 +68,8 @@ export async function storeList(io: CliIo, argv: string[]): Promise<void> {
   });
 }
 
-/** One model and everyone who serves it (GET /api/v1/models/:maker/:slug). */
-export async function storeShow(io: CliIo, argv: string[]): Promise<void> {
-  const args = parseArgs(argv, { strings: ['url'], maxPositionals: 1 });
-  const id = requirePositional(args, 0, '<maker/model>');
+/** The API path of a store model, from its `maker/model` id. */
+function modelPath(id: string): string {
   const [maker, slug, ...rest] = id.split('/');
   if (!maker || !slug || rest.length > 0) {
     throw new CliError(
@@ -80,9 +78,21 @@ export async function storeShow(io: CliIo, argv: string[]): Promise<void> {
       'Copy an id from mnfst store list, such as anthropic/claude-opus-5-5',
     );
   }
+  return `/models/${encodeURIComponent(maker)}/${encodeURIComponent(slug)}`;
+}
+
+/** One model and everyone who serves it (GET /api/v1/models/:maker/:slug). */
+export async function storeShow(io: CliIo, argv: string[]): Promise<void> {
+  const args = parseArgs(argv, { strings: ['url'], maxPositionals: 1 });
+  const path = modelPath(requirePositional(args, 0, '<maker/model>'));
   const { client } = clientFromFlags(io, args);
-  printJson(
-    io,
-    await client.request('GET', `/models/${encodeURIComponent(maker)}/${encodeURIComponent(slug)}`),
-  );
+  printJson(io, await client.request('GET', path));
+}
+
+/** The keys that use a model, and the ones that can (GET /api/v1/models/:maker/:slug/keys). */
+export async function storeKeys(io: CliIo, argv: string[]): Promise<void> {
+  const args = parseArgs(argv, { strings: ['url'], maxPositionals: 1 });
+  const path = modelPath(requirePositional(args, 0, '<maker/model>'));
+  const { client } = clientFromFlags(io, args);
+  printJson(io, await client.request('GET', `${path}/keys`));
 }

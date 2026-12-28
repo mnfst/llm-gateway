@@ -1,13 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import {
-  modelItemId,
-  resolveModelIdentity,
-  type AuthType,
-  type ConnectionUsage,
-  type ModelConnectionUsage,
-  type StoreUsage,
-} from 'manifest-shared';
+import type { AuthType, ConnectionUsage, ModelConnectionUsage, StoreUsage } from 'manifest-shared';
 import { Repository } from 'typeorm';
 import {
   addTenantFilter,
@@ -16,6 +9,7 @@ import {
 } from '../analytics/services/query-helpers';
 import { sqlSpend } from '../common/utils/postgres-sql';
 import { AgentMessage } from '../entities/agent-message.entity';
+import { modelIdLookup } from './model-id-lookup';
 import { StoreCatalogService } from './store-catalog.service';
 
 export const STORE_USAGE_DAYS = 30;
@@ -28,7 +22,7 @@ interface UsageRow {
   attempts: string;
   succeeded: string;
   tokens: string;
-  cost: string;
+  cost: string | null;
   last_used_at: Date;
   last_success_at: Date | null;
   last_refused_at: Date | null;
@@ -58,7 +52,7 @@ export class StoreUsageService {
       .addSelect('COUNT(*)', 'attempts')
       .addSelect(`COUNT(*) FILTER (WHERE ${sqlIsSuccessStatus('at.status')})`, 'succeeded')
       .addSelect('SUM(COALESCE(at.input_tokens, 0) + COALESCE(at.output_tokens, 0))', 'tokens')
-      .addSelect(`COALESCE(SUM(${sqlSpend()}), 0)`, 'cost')
+      .addSelect(`SUM(${sqlSpend()})`, 'cost')
       .addSelect('MAX(at.timestamp)', 'last_used_at')
       .addSelect(
         `MAX(at.timestamp) FILTER (WHERE ${sqlIsSuccessStatus('at.status')})`,
@@ -80,18 +74,12 @@ export class StoreUsageService {
       query.getRawMany<UsageRow>(),
       this.catalog.listModels(tenantId),
     ]);
-    const idByOffer = new Map(
-      models.flatMap((model) =>
-        model.offers.map((offer) => [`${offer.provider}::${offer.model}`, model.id] as const),
-      ),
-    );
+    const idOf = modelIdLookup(models);
 
     const byModel = new Map<string, ModelConnectionUsage[]>();
     for (const row of rows) {
       if (row.model === null) continue;
-      const id =
-        idByOffer.get(`${row.provider}::${row.model}`) ??
-        modelItemId(resolveModelIdentity(row.provider, row.model));
+      const id = idOf(row.provider, row.model);
       const usage = byModel.get(id) ?? [];
       byModel.set(id, usage);
       // Attempts recorded before the type was stored all went through an API key.
@@ -103,7 +91,7 @@ export class StoreUsageService {
         attempts: Number(row.attempts),
         succeeded: Number(row.succeeded),
         tokens: Number(row.tokens),
-        cost_usd: authType === 'api_key' ? Number(row.cost) : null,
+        cost_usd: row.cost === null ? null : Number(row.cost),
         last_used_at: row.last_used_at.toISOString(),
       });
     }
@@ -117,9 +105,9 @@ export class StoreUsageService {
     const byId = new Map<string, ConnectionUsage>();
     for (const row of rows) {
       if (!row.connection_id) continue;
-      const paid = (row.auth_type ?? 'api_key') === 'api_key';
       const total = byId.get(row.connection_id) ?? {
         connection_id: row.connection_id,
+        auth_type: row.auth_type ?? 'api_key',
         attempts: 0,
         succeeded: 0,
         tokens: 0,
@@ -132,7 +120,7 @@ export class StoreUsageService {
       total.attempts += Number(row.attempts);
       total.succeeded += Number(row.succeeded);
       total.tokens += Number(row.tokens);
-      if (paid) total.cost_usd = (total.cost_usd ?? 0) + Number(row.cost);
+      if (row.cost !== null) total.cost_usd = (total.cost_usd ?? 0) + Number(row.cost);
       total.last_used_at = latest(total.last_used_at, row.last_used_at)!;
       total.last_success_at = latest(total.last_success_at, row.last_success_at);
       total.last_refused_at = latest(total.last_refused_at, row.last_refused_at);

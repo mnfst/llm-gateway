@@ -64,6 +64,7 @@ const connection = (over: Partial<Connection> = {}): Connection => ({
 });
 const usage = {
   connection_id: 'c1',
+  auth_type: 'api_key' as const,
   attempts: 4,
   succeeded: 3,
   tokens: 1000,

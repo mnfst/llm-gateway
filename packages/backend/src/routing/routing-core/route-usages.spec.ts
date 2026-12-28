@@ -1,7 +1,7 @@
 import type { ModelRoute } from 'manifest-shared';
-import type { HeaderTier } from '../entities/header-tier.entity';
-import type { SpecificityAssignment } from '../entities/specificity-assignment.entity';
-import type { TierAssignment } from '../entities/tier-assignment.entity';
+import type { HeaderTier } from '../../entities/header-tier.entity';
+import type { SpecificityAssignment } from '../../entities/specificity-assignment.entity';
+import type { TierAssignment } from '../../entities/tier-assignment.entity';
 import { headerTierUsages, specificityUsages, tierUsages, type RoutedAgent } from './route-usages';
 
 const route = (model: string, provider = 'openai'): ModelRoute => ({
@@ -13,11 +13,25 @@ const route = (model: string, provider = 'openai'): ModelRoute => ({
 const agents = new Map<string, RoutedAgent>([
   [
     'a-plain',
-    { id: 'a-plain', name: 'plain', display_name: null, complexity_routing_enabled: false },
+    {
+      id: 'a-plain',
+      name: 'plain',
+      display_name: null,
+      agent_platform: null,
+      allowed_models: null,
+      complexity_routing_enabled: false,
+    },
   ],
   [
     'a-scored',
-    { id: 'a-scored', name: 'scored', display_name: 'Scored', complexity_routing_enabled: true },
+    {
+      id: 'a-scored',
+      name: 'scored',
+      display_name: 'Scored',
+      agent_platform: null,
+      allowed_models: null,
+      complexity_routing_enabled: true,
+    },
   ],
 ]);
 
@@ -50,8 +64,8 @@ describe('tierUsages', () => {
         whereName: 'default',
         live: true,
         role: 'primary',
-        provider: 'openai',
-        model: 'gpt-4o',
+        position: 0,
+        route: route('gpt-4o', 'openai'),
       },
       {
         agentId: 'a-plain',
@@ -59,8 +73,8 @@ describe('tierUsages', () => {
         whereName: 'default',
         live: true,
         role: 'fallback',
-        provider: 'openai',
-        model: 'gpt-4o-mini',
+        position: 1,
+        route: route('gpt-4o-mini', 'openai'),
       },
       {
         agentId: 'a-plain',
@@ -68,8 +82,8 @@ describe('tierUsages', () => {
         whereName: 'default',
         live: true,
         role: 'fallback',
-        provider: 'anthropic',
-        model: 'claude',
+        position: 2,
+        route: route('claude', 'anthropic'),
       },
     ]);
   });
@@ -80,7 +94,9 @@ describe('tierUsages', () => {
       agents,
     );
 
-    expect(usages).toEqual([expect.objectContaining({ role: 'primary', model: 'gpt-4o' })]);
+    expect(usages).toEqual([
+      expect.objectContaining({ role: 'primary', position: 0, route: route('gpt-4o') }),
+    ]);
   });
 
   it('keeps tier fallbacks live without a primary', () => {
@@ -101,7 +117,7 @@ describe('tierUsages', () => {
       tier('a-gone', 'standard', { override_route: route('m5') }),
     ];
 
-    const live = Object.fromEntries(tierUsages(rows, agents).map((u) => [u.model, u.live]));
+    const live = Object.fromEntries(tierUsages(rows, agents).map((u) => [u.route.model, u.live]));
 
     expect(live).toEqual({ m1: true, m2: false, m3: false, m4: true, m5: false });
   });
@@ -157,8 +173,8 @@ describe('specificityUsages', () => {
         whereName: 'coding',
         live: true,
         role: 'primary',
-        provider: 'openai',
-        model: 'gpt-4o',
+        position: 0,
+        route: route('gpt-4o', 'openai'),
       },
       {
         agentId: 'a-scored',
@@ -166,8 +182,8 @@ describe('specificityUsages', () => {
         whereName: 'coding',
         live: true,
         role: 'fallback',
-        provider: 'openai',
-        model: 'gpt-4o-mini',
+        position: 1,
+        route: route('gpt-4o-mini', 'openai'),
       },
     ]);
   });
@@ -211,8 +227,8 @@ describe('headerTierUsages', () => {
         whereName: 'Premium',
         live: true,
         role: 'primary',
-        provider: 'openai',
-        model: 'gpt-4o',
+        position: 0,
+        route: route('gpt-4o', 'openai'),
       },
       {
         agentId: 'a-plain',
@@ -220,8 +236,8 @@ describe('headerTierUsages', () => {
         whereName: 'Premium',
         live: true,
         role: 'fallback',
-        provider: 'openai',
-        model: 'gpt-4o-mini',
+        position: 1,
+        route: route('gpt-4o-mini', 'openai'),
       },
     ]);
   });

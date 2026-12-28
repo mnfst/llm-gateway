@@ -1,21 +1,18 @@
 import { Title } from '@solidjs/meta';
 import { useSearchParams } from '@solidjs/router';
-import { createMemo, createResource, createSignal, For, Show, type Component } from 'solid-js';
+import { createMemo, createSignal, For, Show, type Component } from 'solid-js';
 import { filterModels } from 'manifest-shared';
 import ErrorState from '../components/ErrorState.jsx';
 import ConnectionBand from '../components/store/ConnectionBand.jsx';
 import ConnectPanel from '../components/store/ConnectPanel.jsx';
+import ModelPanel from '../components/store/ModelPanel.jsx';
 import ModelTable, { ModelTableSkeleton } from '../components/store/ModelTable.jsx';
 import MyConnections from '../components/store/MyConnections.jsx';
 import ProviderLogo from '../components/store/ProviderLogo.jsx';
 import StoreFilters from '../components/store/StoreFilters.jsx';
-import { getProviders } from '../services/api/providers.js';
-import { getStoreModels, getStoreUsage } from '../services/api/store.js';
-import { connectionTitle, findConnections, listConnections } from '../services/connections.js';
+import { connectionTitle, findConnections } from '../services/connections.js';
 import { usePanel } from '../services/panel.js';
-import { createSafeResource } from '../services/safe-resource.js';
-import { checkIsSelfHosted } from '../services/setup-status.js';
-import { analyticsPing, routingPing } from '../services/sse.js';
+import { createStoreData } from '../services/store-data.js';
 import {
   countStoreFilters,
   queryList,
@@ -36,38 +33,23 @@ const ROWS_WHILE_LOADING = 8;
 const Models: Component = () => {
   const [query, setQuery] = useSearchParams();
   const [filtersOpen, setFiltersOpen] = createSignal(false);
-  const [models, { refetch }] = createSafeResource(routingPing, () => getStoreModels());
-  const [usage] = createSafeResource(analyticsPing, () => getStoreUsage());
-  const [providers, { refetch: refetchProviders }] = createSafeResource(routingPing, () =>
-    getProviders(),
-  );
-  const [selfHosted] = createResource(checkIsSelfHosted);
-
-  // `latest` keeps the list on screen while a change elsewhere reloads it.
-  const all = () => models.latest ?? [];
+  const store = createStoreData();
+  const { models, all, connections, usageByConnection, usageLoading } = store;
   const active = createMemo(() => all().filter((model) => model.active));
   /** Of one connection when the list is filtered on it, of all of them otherwise. */
   const usageByModel = createMemo(() => {
     const picked = queryList(query['connection']);
     return new Map(
-      (usage.latest?.models ?? []).map((model) => [
-        model.id,
-        picked.length > 0
-          ? model.usage.filter((row) => picked.includes(row.connection_id ?? ''))
-          : model.usage,
-      ]),
+      store
+        .usage()
+        .map((model) => [
+          model.id,
+          picked.length > 0
+            ? model.usage.filter((row) => picked.includes(row.connection_id ?? ''))
+            : model.usage,
+        ]),
     );
   });
-  const usageByConnection = createMemo(
-    () => new Map((usage.latest?.connections ?? []).map((row) => [row.connection_id, row])),
-  );
-  const usageLoading = () => usage.loading && !usage.latest;
-  // A cloud install cannot reach a server on the user's machine.
-  const connections = createMemo(() =>
-    listConnections(providers.latest?.providers ?? []).filter(
-      (connection) => connection.authType !== 'local' || selfHosted() === true,
-    ),
-  );
   const panel = usePanel();
 
   /** An account that uses no model yet lands on the catalogue, not on an empty list. */
@@ -100,10 +82,6 @@ const Models: Component = () => {
     return connections().find((candidate) => candidate.id === id);
   };
   const found = () => (connection() ? [] : findConnections(connections(), filter().search ?? ''));
-  const reload = () => {
-    void refetch();
-    void refetchProviders();
-  };
   const repair = () => {
     const picked = connection()!;
     if (picked.authType !== 'local' && !picked.custom && picked.active) {
@@ -191,7 +169,7 @@ const Models: Component = () => {
           <ErrorState
             title="The models could not be loaded"
             error={models.error}
-            onRetry={refetch}
+            onRetry={store.retry}
           />
         }
       >
@@ -228,10 +206,10 @@ const Models: Component = () => {
                   usage={usageByConnection().get(picked().id)}
                   usageLoading={usageLoading()}
                   onRepair={repair}
-                  onChanged={reload}
+                  onChanged={store.reload}
                   onRemoved={() => {
                     changeFilter('connection', []);
-                    reload();
+                    store.reload();
                   }}
                   onClose={() => changeFilter('connection', [])}
                 />
@@ -262,6 +240,8 @@ const Models: Component = () => {
                   usageLoading={usageLoading()}
                   sort={sort()}
                   onSort={changeSort}
+                  opened={panel.view()?.kind === 'model' ? panel.view()!.id : undefined}
+                  onOpen={(id) => panel.show('model', id)}
                   resetKey={JSON.stringify([tab(), sort(), filter()])}
                 />
               </Show>
@@ -285,7 +265,7 @@ const Models: Component = () => {
               items={all()}
               query={query}
               onChange={changeFilter}
-              showLocal={selfHosted() === true}
+              showLocal={store.selfHosted()}
             >
               <MyConnections
                 connections={connections()}
@@ -299,11 +279,12 @@ const Models: Component = () => {
           </aside>
         </div>
       </Show>
+      <ModelPanel store={store} panel={panel} />
       <ConnectPanel
         panel={panel}
         connections={connections()}
-        showLocal={selfHosted() === true}
-        onChanged={reload}
+        showLocal={store.selfHosted()}
+        onChanged={store.reload}
       />
     </div>
   );

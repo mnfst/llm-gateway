@@ -231,6 +231,11 @@ function makeDeps(): McpToolDeps {
         id === STORE_MODEL.id ? STORE_MODEL : null,
       ),
     } as never,
+    storeKeys: {
+      listKeys: jest.fn(async (_tenant: string, id: string) =>
+        id === STORE_MODEL.id ? [{ name: 'demo', can_use: true }] : null,
+      ),
+    } as never,
     listViews: {
       get: jest.fn().mockResolvedValue(LIST_VIEW),
       apply: jest.fn().mockResolvedValue(LIST_VIEW),
@@ -1858,6 +1863,14 @@ describe('MCP tools', () => {
         },
       );
       expect((await call(tools, 'manifest_store_get', { id: 'x/y' })).error).toBeTruthy();
+    });
+
+    it('lists the keys of a model, or says how to find it', async () => {
+      const tools = registerAll(makeDeps());
+      expect((await call(tools, 'manifest_store_keys', { id: 'openai/gpt-4o' })).data).toEqual({
+        keys: [{ name: 'demo', can_use: true }],
+      });
+      expect((await call(tools, 'manifest_store_keys', { id: 'x/y' })).error).toBeTruthy();
     });
   });
 

@@ -63,6 +63,8 @@ export interface StoreOffer {
   auth_type: AuthType;
   /** The id this provider knows the model by. */
   model: string;
+  /** What a request writes in `model` to be served this way. Null until the provider is connected. */
+  request_model: string | null;
   /** Dollars per million tokens. Null when unknown, and for a flat-rate plan. */
   input_price: number | null;
   output_price: number | null;
@@ -90,9 +92,9 @@ export interface ModelConnectionUsage {
   succeeded: number;
   tokens: number;
   /**
-   * Dollars spent through an API key. Null for a subscription or a local model,
-   * which are paid otherwise: their tokens tell the usage, and never add up
-   * with dollars.
+   * Dollars spent through an API key, null when no price is known. Always null
+   * for a subscription or a local model, which are paid otherwise: their tokens
+   * tell the usage, and never add up with dollars.
    */
   cost_usd: number | null;
   last_used_at: string;
@@ -107,10 +109,11 @@ export interface ModelUsage {
 /** What one connection did over the usage window, whatever the model. */
 export interface ConnectionUsage {
   connection_id: string;
+  auth_type: AuthType;
   attempts: number;
   succeeded: number;
   tokens: number;
-  /** Same rule as `ModelConnectionUsage`: null when the connection is not paid per token. */
+  /** Same rule as `ModelConnectionUsage`: null when no price is known, or when the connection is not paid per token. */
   cost_usd: number | null;
   last_used_at: string;
   last_success_at: string | null;

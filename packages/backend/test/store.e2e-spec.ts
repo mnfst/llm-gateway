@@ -1,6 +1,6 @@
 /**
- * The store against a real database: GET /api/v1/models, /models/:maker/:slug
- * and /models/usage. One line per model whoever serves it, and nothing of
+ * The store against a real database: GET /api/v1/models, /models/:maker/:slug,
+ * its keys, and /models/usage. One line per model whoever serves it, and nothing of
  * another tenant's connections or usage.
  */
 import { INestApplication } from '@nestjs/common';
@@ -8,7 +8,7 @@ import type { ModelItem } from 'manifest-shared';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { toLocalSqlTimestamp } from '../src/common/utils/postgres-sql';
-import { createTestApp, TEST_API_KEY, TEST_TENANT_ID } from './helpers';
+import { createTestApp, TEST_AGENT_ID, TEST_API_KEY, TEST_TENANT_ID } from './helpers';
 
 let app: INestApplication;
 let ds: DataSource;
@@ -61,7 +61,11 @@ beforeAll(async () => {
         selection && JSON.stringify(selection),
       ],
     );
-  await connect('store-conn', TEST_TENANT_ID, { models: ['gpt-4o'], initial: null });
+  await connect('store-conn', TEST_TENANT_ID, {
+    models: ['gpt-4o'],
+    initial: null,
+    known: ['gpt-4o', 'gpt-4o-mini'],
+  });
   await connect('store-other', 'store-b', null);
   await insertAttempt('u1', TEST_TENANT_ID, { tenant_provider_id: 'store-conn' });
   await insertAttempt('u2', TEST_TENANT_ID, {
@@ -90,6 +94,9 @@ describe('store', () => {
     const gpt = models.filter((model) => model.id === 'openai/gpt-4o');
     expect(gpt).toHaveLength(1);
     expect(gpt[0].active).toBe(true);
+    expect(gpt[0].offers.find((offer) => offer.provider === 'openai')!.request_model).toBe(
+      'openai/gpt-4o',
+    );
     expect(gpt[0].offers.map((offer) => offer.provider).sort()).toEqual(
       expect.arrayContaining(['openai', 'openrouter']),
     );
@@ -111,6 +118,44 @@ describe('store', () => {
   it('reads one model, or says there is none', async () => {
     expect((await get('/openai/gpt-4o').expect(200)).body.name).toBe('GPT-4o');
     await get('/openai/nope').expect(404);
+  });
+
+  it('says which keys use a model, and which can', async () => {
+    await ds.query(
+      `INSERT INTO "agent_enabled_providers" ("agent_id", "tenant_provider_id") VALUES ($1, 'store-conn')`,
+      [TEST_AGENT_ID],
+    );
+    await ds.query(
+      `INSERT INTO "tier_assignments" ("id", "agent_id", "tier", "fallback_routes")
+       VALUES ('store-tier', $1, 'default', $2)`,
+      [
+        TEST_AGENT_ID,
+        JSON.stringify([{ provider: 'openai', authType: 'api_key', model: 'gpt-4o' }]),
+      ],
+    );
+    await insertAttempt('n1', TEST_TENANT_ID, {
+      agent_id: TEST_AGENT_ID,
+      routing_tier: 'direct',
+      timestamp: toLocalSqlTimestamp(new Date()),
+      cost_usd: 0,
+      input_tokens: 0,
+      output_tokens: 0,
+      model: 'gpt-4o-mini',
+      request_id: null,
+    });
+    const { keys } = (await get('/openai/gpt-4o/keys').expect(200)).body;
+    expect(keys).toEqual([
+      expect.objectContaining({
+        name: 'test-agent',
+        can_use: true,
+        named: null,
+        routes: [expect.objectContaining({ role: 'fallback', position: 1 })],
+      }),
+    ]);
+    const mini = (await get('/openai/gpt-4o-mini/keys').expect(200)).body.keys;
+    expect(mini[0]).toMatchObject({ can_use: false, routes: [], named: { requests: 1 } });
+    await get('/openai/nope/keys').expect(404);
+    expect((await get('/openai/gpt-4o/keys', 'store-no-tenant').expect(200)).body.keys).toEqual([]);
   });
 
   it('counts dollars for a key and only tokens for a subscription', async () => {
@@ -140,6 +185,27 @@ describe('store', () => {
     );
     const mini = models.find((model: { id: string }) => model.id === 'openai/gpt-4o-mini');
     expect(mini.usage[0].auth_type).toBe('api_key');
+  });
+
+  it('turns models on and off for the caller’s connections only', async () => {
+    const patch = (changes: object[]) =>
+      api().patch('/api/v1/models/selection').set('x-api-key', TEST_API_KEY).send({ changes });
+    const active = async () =>
+      (await get('?active=true').expect(200)).body.models.map((model: ModelItem) => model.id);
+
+    await patch([{ connection_id: 'store-conn', activate: ['gpt-4o-mini'] }]).expect(200);
+    expect(await active()).toEqual(['openai/gpt-4o', 'openai/gpt-4o-mini']);
+    // One wrong change, and none of them is made.
+    await patch([
+      { connection_id: 'store-conn', deactivate: ['gpt-4o'] },
+      { connection_id: 'store-other', deactivate: ['gpt-4o'] },
+    ]).expect(404);
+    await patch([{ connection_id: 'store-conn', activate: ['nope'] }]).expect(400);
+    await patch([]).expect(400);
+    await patch([{ connection_id: 'store-conn', enable: ['gpt-4o'] }]).expect(400);
+    expect(await active()).toHaveLength(2);
+    await patch([{ connection_id: 'store-conn', models: ['gpt-4o'] }]).expect(200);
+    expect(await active()).toEqual(['openai/gpt-4o']);
   });
 
   it('gives an account without a tenant the catalogue and no usage', async () => {

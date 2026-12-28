@@ -6,8 +6,6 @@ import { ModelDeprecationsController } from './model-deprecations.controller';
 import { ModelDeprecationsService } from './model-deprecations.service';
 
 @Module({
-  // RoutingCoreModule exports the agent, tier, specificity and header tier
-  // repositories this module reads.
   imports: [RoutingCoreModule, ModelDiscoveryModule],
   controllers: [ModelDeprecationsController],
   providers: [ModelDeprecationCatalogService, ModelDeprecationsService],
