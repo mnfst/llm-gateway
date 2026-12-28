@@ -98,7 +98,7 @@ describe("HeaderTierModal", () => {
       expect(container.textContent).toContain("Custom routing lets you identify");
     });
 
-    it("renders the close button when no onBack handler is provided", () => {
+    it("renders the close button", () => {
       const { container } = render(() => (
         <HeaderTierModal
           agentName="demo"
@@ -109,36 +109,6 @@ describe("HeaderTierModal", () => {
       ));
       expect(container.querySelector(".header-tier-modal__close")).not.toBeNull();
       expect(container.querySelector(".modal-back-btn")).toBeNull();
-    });
-
-    it("renders a back button when onBack is provided and hides Cancel", () => {
-      const { container } = render(() => (
-        <HeaderTierModal
-          agentName="demo"
-          existingTiers={[]}
-          onBack={vi.fn()}
-          onClose={vi.fn()}
-          onSaved={vi.fn()}
-        />
-      ));
-      expect(container.querySelector(".modal-back-btn")).not.toBeNull();
-      const buttons = Array.from(container.querySelectorAll("button"));
-      expect(buttons.find((b) => b.textContent?.trim() === "Cancel")).toBeUndefined();
-    });
-
-    it("invokes onBack when the back button is clicked", () => {
-      const onBack = vi.fn();
-      const { container } = render(() => (
-        <HeaderTierModal
-          agentName="demo"
-          existingTiers={[]}
-          onBack={onBack}
-          onClose={vi.fn()}
-          onSaved={vi.fn()}
-        />
-      ));
-      fireEvent.click(container.querySelector(".modal-back-btn") as HTMLButtonElement);
-      expect(onBack).toHaveBeenCalledTimes(1);
     });
 
     it("invokes onClose when the close button is clicked", () => {

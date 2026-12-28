@@ -33,7 +33,6 @@ interface Props {
   setBusy: Setter<boolean>;
   onBack: () => void;
   onUpdate: () => void;
-  onClose: () => void;
   addKeyOpen?: Accessor<boolean>;
   setAddKeyOpen?: Setter<boolean>;
   activeKeys?: Accessor<RoutingProvider[]>;

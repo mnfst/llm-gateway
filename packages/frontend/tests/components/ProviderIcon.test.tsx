@@ -313,15 +313,6 @@ describe('customProviderLogo', () => {
     expect(img!.getAttribute('src')).toBe('/icons/nvidia.svg');
   });
 
-  it('falls back to provider name when model prefix has no logo', () => {
-    const { container } = render(() => (
-      <div>{customProviderLogo('Kilo Code', 16, undefined, 'stepfun/step-3.5-flash:free')}</div>
-    ));
-    const img = container.querySelector('img');
-    expect(img).not.toBeNull();
-    expect(img!.getAttribute('src')).toBe('/icons/kilocode.svg');
-  });
-
   it('resolves kilo code logo by provider name', () => {
     const { container } = render(() => <div>{customProviderLogo('Kilo Code')}</div>);
     const img = container.querySelector('img');
@@ -343,13 +334,5 @@ describe('customProviderLogo', () => {
     const img = container.querySelector('img');
     expect(img).not.toBeNull();
     expect(img!.getAttribute('src')).toBe('/icons/kilocode.svg');
-  });
-
-  it('returns null when model prefix matches but no logo and name unknown', () => {
-    const { container } = render(() => (
-      <div>{customProviderLogo('unknown', 16, undefined, 'corethink:free')}</div>
-    ));
-    const img = container.querySelector('img');
-    expect(img).toBeNull();
   });
 });

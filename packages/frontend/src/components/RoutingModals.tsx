@@ -47,7 +47,6 @@ interface RoutingModalsProps {
   customProviderPrefill?: CustomProviderPrefill | null;
   providerDeepLink?: ProviderDeepLink | null;
   instructionModal: Accessor<'enable' | 'disable' | null>;
-  instructionProvider: Accessor<string | null>;
   onInstructionClose: () => void;
   models: () => AvailableModel[];
   tiers: () => TierAssignment[];
@@ -343,7 +342,6 @@ const RoutingModals: Component<RoutingModalsProps> = (props) => {
         open={props.instructionModal() !== null}
         mode={props.instructionModal() ?? 'enable'}
         agentName={props.agentName()}
-        connectedProvider={props.instructionProvider()}
         onClose={props.onInstructionClose}
       />
     </>

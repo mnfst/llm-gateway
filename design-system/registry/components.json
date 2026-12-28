@@ -2156,7 +2156,6 @@
     "output-controls": {
       "classes": [
         "output-controls",
-        "output-controls--compact",
         "output-controls__field",
         "output-controls__label",
         "output-controls__segment",
@@ -2948,7 +2947,6 @@
         "routing-tabs__dot--off",
         "routing-tabs__dot--on",
         "routing-tabs__header",
-        "routing-tabs__header-right",
         "routing-tabs__panel"
       ],
       "files": [
@@ -4159,7 +4157,7 @@
     "tokens": 72,
     "darkOverrides": 30,
     "blocks": 292,
-    "classes": 1414,
+    "classes": 1412,
     "canonicalRules": 15,
     "ghostRules": 15
   }

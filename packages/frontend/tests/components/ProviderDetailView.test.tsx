@@ -25,10 +25,6 @@ vi.mock('../../src/components/ProviderIcon.js', () => ({
   customProviderLogo: () => null,
 }));
 
-vi.mock('../../src/components/CopyButton.js', () => ({
-  default: (props: { text: string }) => <span data-testid="copy-btn">{props.text}</span>,
-}));
-
 vi.mock('../../src/components/ProviderKeyForm.js', () => ({
   default: (props: {
     provId: string;

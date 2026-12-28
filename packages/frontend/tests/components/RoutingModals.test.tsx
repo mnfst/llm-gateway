@@ -114,7 +114,6 @@ vi.mock('../../src/components/RoutingInstructionModal.js', () => ({
       open: props.open,
       mode: props.mode,
       agentName: props.agentName,
-      connectedProvider: props.connectedProvider,
     });
     return (
       <div
@@ -240,7 +239,6 @@ function makeProps(overrides: Partial<Parameters<typeof RoutingModals>[0]> = {})
     fallbackPickerTier: () => null,
     showProviderModal: () => false,
     instructionModal: () => null,
-    instructionProvider: () => null,
     ...overrides,
   } as Parameters<typeof RoutingModals>[0];
 }
@@ -524,19 +522,17 @@ describe('RoutingModals', () => {
     expect(onAddFallback).toHaveBeenCalledWith('simple', 'gpt-4o', 'openai', 'api_key');
   });
 
-  it('renders RoutingInstructionModal with the provider name from the accessor', () => {
+  it('renders RoutingInstructionModal in the mode from the accessor', () => {
     render(() => (
       <RoutingModals
         {...makeProps({
           instructionModal: () => 'disable',
-          instructionProvider: () => 'openai',
         })}
       />
     ));
     const last = riProps[riProps.length - 1];
     expect(last.open).toBe(true);
     expect(last.mode).toBe('disable');
-    expect(last.connectedProvider).toBe('openai');
   });
 
   it("falls back to mode='enable' when instructionModal returns null", () => {

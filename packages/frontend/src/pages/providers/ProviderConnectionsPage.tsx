@@ -1072,7 +1072,6 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
           customProviders={customProviders() ?? []}
           customProviderPrefill={customProviderPrefill()}
           providerDeepLink={deepLink()}
-          initialTab={copy().authType}
           onUpdate={handleModalUpdate}
           onClose={handleModalClose}
         />

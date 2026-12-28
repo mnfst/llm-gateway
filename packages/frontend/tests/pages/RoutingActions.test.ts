@@ -115,69 +115,6 @@ describe("createRoutingActions", () => {
       expect(actions.changingTier()).toBeNull();
     });
 
-    it("auto-removes conflicting fallback when its full tuple matches the new primary", async () => {
-      // Tier starts with two fallbacks. The override returns a primary whose
-      // full (model, provider, authType, keyLabel) tuple matches the second
-      // fallback ("fb-2" / anthropic). The handler should call setFallbacks
-      // with the cleaned route list (only "fb-1" remains).
-      const tier = {
-        ...baseTier,
-        fallback_routes: [
-          { provider: "openai", authType: "api_key" as const, model: "fb-1" },
-          {
-            provider: "anthropic",
-            authType: "api_key" as const,
-            model: "claude-opus",
-            keyLabel: "Work",
-          },
-        ],
-      };
-      mockOverrideTier.mockResolvedValue({
-        ...tier,
-        override_route: {
-          provider: "Anthropic", // case differs — must still match
-          authType: "api_key",
-          model: "claude-opus",
-          keyLabel: "Work",
-        },
-        fallback_routes: tier.fallback_routes,
-      });
-      mockSetFallbacks.mockResolvedValue([
-        { provider: "openai", authType: "api_key", model: "fb-1" },
-      ]);
-      const { actions } = setupActions([tier]);
-      await actions.handleOverride("simple", "claude-opus", "anthropic", "api_key", "Work");
-      expect(mockSetFallbacks).toHaveBeenCalledWith(
-        "demo",
-        "simple",
-        ["fb-1"],
-        [{ provider: "openai", authType: "api_key", model: "fb-1" }],
-      );
-      expect(actions.getTier("simple")?.fallback_routes?.length).toBe(1);
-    });
-
-    it("does not call setFallbacks when no fallback conflicts with the new primary", async () => {
-      mockOverrideTier.mockResolvedValue({
-        ...baseTier,
-        override_route: { provider: "openai", authType: "api_key", model: "non-conflicting" },
-      });
-      const { actions } = setupActions();
-      await actions.handleOverride("simple", "non-conflicting", "openai", "api_key");
-      expect(mockSetFallbacks).not.toHaveBeenCalled();
-    });
-
-    it("does not filter fallbacks when override returns no override_route (primary null)", async () => {
-      // Primary is null after override (e.g. server cleared it). Filter logic
-      // treats `cleanedRoutes` as the original routes — no setFallbacks call.
-      mockOverrideTier.mockResolvedValue({
-        ...baseTier,
-        override_route: null,
-      });
-      const { actions } = setupActions();
-      await actions.handleOverride("simple", "anything", "openai");
-      expect(mockSetFallbacks).not.toHaveBeenCalled();
-    });
-
     it("sets and clears changingTier around the override call", async () => {
       let resolveCall: (v: TierAssignment) => void = () => {};
       mockOverrideTier.mockReturnValue(

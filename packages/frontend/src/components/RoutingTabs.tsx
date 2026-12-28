@@ -18,11 +18,6 @@ export interface RoutingTabsProps {
    * Defaults to shown so existing callers/tests are unaffected.
    */
   showSpecificity?: () => boolean;
-  pipelineHelp?: () => JSX.Element | null;
-  /** Slot rendered to the right of the tabs (e.g. response mode toggle). */
-  headerRight?: JSX.Element;
-  /** When set, the help button is removed from the header. The parent manages the modal. */
-  onShowHelp?: () => void;
   children: {
     default: JSX.Element;
     specificity: JSX.Element;
@@ -32,7 +27,6 @@ export interface RoutingTabsProps {
 
 const RoutingTabs: Component<RoutingTabsProps> = (props) => {
   const [activeTab, setActiveTab] = createSignal<RoutingTabId>('default');
-  const [helpOpen, setHelpOpen] = createSignal(false);
 
   const showSpecificity = () => props.showSpecificity?.() ?? true;
 
@@ -77,9 +71,6 @@ const RoutingTabs: Component<RoutingTabsProps> = (props) => {
             </button>
           ))}
         </div>
-        <Show when={props.headerRight}>
-          <div class="routing-tabs__header-right">{props.headerRight}</div>
-        </Show>
       </div>
       <div
         class="routing-tabs__panel"

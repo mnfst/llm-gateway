@@ -146,8 +146,6 @@ export interface RoutingSpecificitySectionProps {
   connectedProviders: () => RoutingProvider[];
   changingTier: () => string | null;
   resettingTier: () => string | null;
-  resettingAll: () => boolean;
-  addingFallback: () => string | null;
   onDropdownOpen: (category: string) => void;
   onOverride: (category: string, model: string, provider: string, authType?: AuthType) => void;
   onPinKey?: (
@@ -162,9 +160,7 @@ export interface RoutingSpecificitySectionProps {
   responseMode: () => ResponseMode;
   changingResponseMode: () => boolean;
   onResponseModeChange: (mode: ResponseMode) => void | Promise<void>;
-  refetchAll: () => Promise<void>;
-  refetchSpecificity?: () => Promise<void>;
-  embedded?: boolean;
+  refetchSpecificity: () => Promise<void>;
   /**
    * Read saved per-route params from the parent's loaded map. Threaded
    * down to every model row so each affordance reflects the configured
@@ -209,11 +205,7 @@ const RoutingSpecificitySection: Component<RoutingSpecificitySectionProps> = (pr
     setToggling(category);
     try {
       await toggleSpecificity(props.agentName(), category, active);
-      if (showModal() && props.refetchSpecificity) {
-        await props.refetchSpecificity();
-      } else {
-        await props.refetchAll();
-      }
+      await props.refetchSpecificity();
       if (shouldInheritStreaming) {
         await props.onResponseModeChange('stream');
       }
@@ -277,8 +269,8 @@ const RoutingSpecificitySection: Component<RoutingSpecificitySectionProps> = (pr
                 tiersLoading={false}
                 changingTier={props.changingTier}
                 resettingTier={props.resettingTier}
-                resettingAll={props.resettingAll}
-                addingFallback={props.addingFallback}
+                resettingAll={() => false}
+                addingFallback={() => null}
                 agentName={props.agentName}
                 onDropdownOpen={props.onDropdownOpen}
                 onOverride={props.onOverride}
@@ -401,30 +393,11 @@ const RoutingSpecificitySection: Component<RoutingSpecificitySectionProps> = (pr
     </>
   );
 
-  if (props.embedded) {
-    return (
-      <div>
-        {deprecationNotice()}
-        <div class="routing-section__header specificity-header" style="margin-bottom: 16px;">
-          <div class="specificity-header__left">
-            <span class="routing-section__subtitle">
-              Send specific tasks (coding, trading, image gen…) to dedicated models. Overrides
-              default and complexity routing when a task matches.
-            </span>
-          </div>
-          {manageButton()}
-        </div>
-        {content()}
-      </div>
-    );
-  }
-
   return (
-    <div class="routing-section">
+    <div>
       {deprecationNotice()}
-      <div class="routing-section__header specificity-header">
+      <div class="routing-section__header specificity-header" style="margin-bottom: 16px;">
         <div class="specificity-header__left">
-          <span class="routing-section__title">Task-specific routing</span>
           <span class="routing-section__subtitle">
             Send specific tasks (coding, trading, image gen…) to dedicated models. Overrides default
             and complexity routing when a task matches.

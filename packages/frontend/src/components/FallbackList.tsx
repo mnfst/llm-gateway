@@ -364,7 +364,6 @@ const FallbackList: Component<FallbackListProps> = (props) => {
     if (fromIndex === null || toSlot === null) return;
 
     const insertAt = toSlot > fromIndex ? toSlot - 1 : toSlot;
-    if (insertAt === fromIndex) return;
 
     const original = [...props.fallbacks];
     const originalRoutes = props.fallbackRoutes ? [...props.fallbackRoutes] : null;

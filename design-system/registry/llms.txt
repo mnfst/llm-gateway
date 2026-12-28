@@ -89,7 +89,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (292 BEM blocks, 1414 classes)
+## Blocks (292 BEM blocks, 1412 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -257,7 +257,7 @@ notif-table (notifications.css): notif-table notif-table--flush notif-table__act
 notification-modal (notifications.css): notification-modal__select
 notification-toggle (notifications.css): notification-toggle notification-toggle__slider
 opencode-setup (wizard.css): opencode-setup__model
-output-controls (routing.css): output-controls output-controls--compact output-controls__field output-controls__label output-controls__segment output-controls__segment--active output-controls__segments
+output-controls (routing.css): output-controls output-controls__field output-controls__label output-controls__segment output-controls__segment--active output-controls__segments
 overview-stat-card (analytics-overview.css): overview-stat-card overview-stat-card--autofix overview-stat-card--destructive overview-stat-card--fallback overview-stat-card__label overview-stat-card__value overview-stat-card__value-row
 overview-stats (analytics-overview.css): overview-stats overview-stats--3 overview-stats--5
 page-header (analytics-overview.css, connection-detail.css, layout.css, theme.css): page-header page-header--wrap page-header__intro page-header__subtitle page-header__title
@@ -308,7 +308,7 @@ routing-pipeline-help-summary (routing-tabs.css): routing-pipeline-help-summary
 routing-providers-info (routing.css): routing-providers-info routing-providers-info__icon routing-providers-info__icon--has-tooltip routing-providers-info__icons routing-providers-info__label routing-providers-info__tooltip
 routing-section (routing-header-tiers.css, routing-specificity.css, routing-tabs.css, routing.css): routing-section routing-section__controls routing-section__cta routing-section__empty routing-section__empty-desc routing-section__empty-title routing-section__header routing-section__header--header-tiers routing-section__header--with-control routing-section__subtitle routing-section__title
 routing-switch (routing.css): routing-switch routing-switch--disabled routing-switch--on routing-switch__label routing-switch__thumb routing-switch__track
-routing-tabs (routing-tabs.css): routing-tabs routing-tabs__dot routing-tabs__dot--off routing-tabs__dot--on routing-tabs__header routing-tabs__header-right routing-tabs__panel
+routing-tabs (routing-tabs.css): routing-tabs routing-tabs__dot routing-tabs__dot--off routing-tabs__dot--on routing-tabs__header routing-tabs__panel
 routing-tooltip (routing.css): routing-tooltip
 routing-unified-add-card (routing.css): routing-unified-add-card
 rule-menu (limits.css): rule-menu__btn rule-menu__dropdown rule-menu__item rule-menu__item--danger

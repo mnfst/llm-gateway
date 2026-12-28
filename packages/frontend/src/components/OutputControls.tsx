@@ -5,7 +5,6 @@ interface Props {
   responseMode: Accessor<ResponseMode>;
   onResponseModeChange: (mode: ResponseMode) => void | Promise<void>;
   disabled?: Accessor<boolean>;
-  compact?: boolean;
 }
 
 const RESPONSE_OPTIONS: Array<{ value: ResponseMode; label: string }> = [
@@ -28,7 +27,7 @@ const OutputControls: Component<Props> = (props) => {
   };
 
   return (
-    <div class="output-controls" classList={{ 'output-controls--compact': !!props.compact }}>
+    <div class="output-controls">
       <div class="output-controls__field">
         <span class="output-controls__label">Response mode</span>
         <div class="output-controls__segments" role="group" aria-label="Response mode">

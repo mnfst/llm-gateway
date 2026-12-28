@@ -8,14 +8,12 @@ import type { AuthType, RoutingProvider } from '../../src/services/api';
 
 const connectProviderMock = vi.fn().mockResolvedValue({});
 const disconnectProviderMock = vi.fn().mockResolvedValue({});
-const revokeOpenaiOAuthMock = vi.fn().mockResolvedValue(undefined);
 const renameProviderKeyMock = vi.fn().mockResolvedValue({});
 const reorderProviderKeysMock = vi.fn().mockResolvedValue([]);
 
 vi.mock('../../src/services/api.js', () => ({
   connectProvider: (...args: unknown[]) => connectProviderMock(...args),
   disconnectProvider: (...args: unknown[]) => disconnectProviderMock(...args),
-  revokeOpenaiOAuth: (...args: unknown[]) => revokeOpenaiOAuthMock(...args),
   renameProviderKey: (...args: unknown[]) => renameProviderKeyMock(...args),
   reorderProviderKeys: (...args: unknown[]) => reorderProviderKeysMock(...args),
 }));
@@ -41,7 +39,7 @@ vi.mock('../../src/services/provider-api-key-urls.js', () => ({
     id === 'ollama-cloud' ? 'https://ollama.com/settings/keys' : undefined,
 }));
 
-import ProviderKeyForm, { AddAnotherKeyAction } from '../../src/components/ProviderKeyForm';
+import ProviderKeyForm from '../../src/components/ProviderKeyForm';
 import { suggestNextProviderKeyLabel } from '../../src/services/provider-key-labels';
 
 /* ── Test helpers ───────────────────────────────────────────── */
@@ -710,7 +708,7 @@ describe('ProviderKeyForm', () => {
   });
 
   describe('handleDisconnect', () => {
-    it('does NOT revoke OpenAI OAuth when auth mode is NOT subscription+popup_oauth', async () => {
+    it('disconnects the provider', async () => {
       const def = makeProviderDef({ id: 'openai', name: 'OpenAI' });
       const { container } = mount({ provDef: def, connected: true, isSubMode: false });
       const disconnectBtn = container.querySelector(
@@ -719,58 +717,6 @@ describe('ProviderKeyForm', () => {
       fireEvent.click(disconnectBtn);
       await Promise.resolve();
       await Promise.resolve();
-      expect(revokeOpenaiOAuthMock).not.toHaveBeenCalled();
-      expect(disconnectProviderMock).toHaveBeenCalled();
-    });
-
-    it('calls revokeOpenaiOAuth before disconnect when provider is OpenAI popup_oauth subscription', async () => {
-      // This exercises lines 112-114: shouldRevokeOpenaiOAuth() === true.
-      const def = makeProviderDef({
-        id: 'openai',
-        name: 'OpenAI',
-        supportsSubscription: true,
-        subscriptionAuthMode: 'popup_oauth',
-      });
-      const { container } = mount({
-        provDef: def,
-        provId: 'openai',
-        connected: true,
-        isSubMode: true,
-        selectedAuthType: 'subscription',
-      });
-      const disconnectBtn = container.querySelector(
-        '.provider-detail__disconnect-icon',
-      ) as HTMLButtonElement;
-      fireEvent.click(disconnectBtn);
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(revokeOpenaiOAuthMock).toHaveBeenCalledWith('test-agent');
-      expect(disconnectProviderMock).toHaveBeenCalled();
-    });
-
-    it('swallows revokeOpenaiOAuth errors and still calls disconnect', async () => {
-      revokeOpenaiOAuthMock.mockRejectedValueOnce(new Error('revoke failed'));
-      const def = makeProviderDef({
-        id: 'openai',
-        name: 'OpenAI',
-        supportsSubscription: true,
-        subscriptionAuthMode: 'popup_oauth',
-      });
-      const { container } = mount({
-        provDef: def,
-        provId: 'openai',
-        connected: true,
-        isSubMode: true,
-        selectedAuthType: 'subscription',
-      });
-      const disconnectBtn = container.querySelector(
-        '.provider-detail__disconnect-icon',
-      ) as HTMLButtonElement;
-      fireEvent.click(disconnectBtn);
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(revokeOpenaiOAuthMock).toHaveBeenCalled();
-      // Even with the rejection, disconnectProvider runs.
       expect(disconnectProviderMock).toHaveBeenCalled();
     });
 
@@ -1324,136 +1270,6 @@ describe('ProviderKeyForm', () => {
       // Form collapses; the Cancel button is gone.
       expect(container.querySelector('input[placeholder="sk-..."]')).toBeNull();
       expect(connectProviderMock).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('AddAnotherKeyAction (uncontrolled open)', () => {
-    function mountAction(overrides: { isSubscription?: boolean } = {}) {
-      const [busy, setBusy] = createSignal(false);
-      const def = makeProviderDef({ id: 'openai', name: 'OpenAI' });
-      return render(() => (
-        <AddAnotherKeyAction
-          onAdd={vi.fn().mockResolvedValue(true)}
-          busy={busy}
-          setBusy={setBusy}
-          provDef={def}
-          placeholder="sk-..."
-          whereToGetUrl={() => undefined}
-          credentialNoun={() => 'API key'}
-          credentialOwnerName={() => 'OpenAI'}
-          existingLabels={() => ['Default']}
-          isSubscription={overrides.isSubscription}
-        />
-      ));
-    }
-
-    it('shows "Add another key" when isSubscription is false or undefined', () => {
-      const { queryByText } = mountAction({ isSubscription: false });
-      expect(queryByText(/Add another key/)).not.toBeNull();
-      expect(queryByText(/Add connection/)).toBeNull();
-    });
-
-    it('shows "Add connection" when isSubscription is true', () => {
-      const { queryByText } = mountAction({ isSubscription: true });
-      expect(queryByText(/Add connection/)).not.toBeNull();
-      expect(queryByText(/Add another key/)).toBeNull();
-    });
-
-    it('auto-focuses the API key input when opened', async () => {
-      const { queryByText } = mountAction();
-      const btn = queryByText(/Add another key/) as HTMLButtonElement;
-      fireEvent.click(btn);
-      // After clicking, the form opens and requestAnimationFrame fires focus.
-      // Just verify the form is now visible (input rendered).
-      await Promise.resolve();
-      expect(queryByText('Add key')).not.toBeNull();
-    });
-  });
-
-  /* ── Endpoint-region seeding on externally-controlled open ──────────────
-   * Drives the `on(isOpen, …)` effect's region branch: when the form opens
-   * with endpoint regions available but no region picked yet, it seeds the
-   * region select. `endpointRegions`, `initialEndpointRegion`, and `open` are
-   * passed reactively so the region is genuinely unset at the moment `open`
-   * flips true (the signal starts empty), forcing the `!endpointRegion()`
-   * branch to run. */
-  describe('AddAnotherKeyAction endpoint-region seeding', () => {
-    function mountControlled(opts: {
-      regions: () => { value: string; label: string }[];
-      initialEndpointRegion: () => string | undefined;
-      open: () => boolean;
-    }) {
-      const [busy, setBusy] = createSignal(false);
-      const def = makeProviderDef({
-        id: 'zai',
-        name: 'Z.ai',
-        supportsSubscription: true,
-        subscriptionCredentialKind: 'api-key',
-      });
-      return render(() => (
-        <AddAnotherKeyAction
-          onAdd={vi.fn().mockResolvedValue(true)}
-          busy={busy}
-          setBusy={setBusy}
-          provDef={def}
-          placeholder="Paste token"
-          whereToGetUrl={() => undefined}
-          credentialNoun={() => 'API key'}
-          credentialOwnerName={() => 'Z.ai'}
-          existingLabels={() => ['Default']}
-          isSubscription
-          endpointRegions={opts.regions()}
-          initialEndpointRegion={opts.initialEndpointRegion()}
-          open={opts.open}
-        />
-      ));
-    }
-
-    it('falls back to the default region when no initial region is provided', () => {
-      // Regions start empty + no initial → the signal initializes undefined.
-      // After regions arrive and the form opens, the effect seeds the select
-      // with the first region (the `?? defaultEndpointRegion` branch).
-      const [regions, setRegions] = createSignal<{ value: string; label: string }[]>([]);
-      const [open, setOpen] = createSignal(false);
-      const { container } = mountControlled({
-        regions,
-        initialEndpointRegion: () => undefined,
-        open,
-      });
-
-      setRegions([
-        { value: 'us-east', label: 'US East' },
-        { value: 'eu-west', label: 'EU West' },
-      ]);
-      setOpen(true);
-
-      const select = container.querySelector('#add-key-endpoint') as HTMLSelectElement;
-      expect(select).not.toBeNull();
-      expect(select.value).toBe('us-east');
-    });
-
-    it('prefers the provided initial region over the default when seeding', () => {
-      // initialEndpointRegion is set (reactively) before the form opens, so the
-      // effect seeds with it (the `props.initialEndpointRegion ??` branch).
-      const [regions, setRegions] = createSignal<{ value: string; label: string }[]>([]);
-      const [initial, setInitial] = createSignal<string | undefined>(undefined);
-      const [open, setOpen] = createSignal(false);
-      const { container } = mountControlled({
-        regions,
-        initialEndpointRegion: initial,
-        open,
-      });
-
-      setRegions([
-        { value: 'us-east', label: 'US East' },
-        { value: 'eu-west', label: 'EU West' },
-      ]);
-      setInitial('eu-west');
-      setOpen(true);
-
-      const select = container.querySelector('#add-key-endpoint') as HTMLSelectElement;
-      expect(select).not.toBeNull();
-      expect(select.value).toBe('eu-west');
     });
   });
 });

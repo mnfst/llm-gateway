@@ -129,10 +129,6 @@
   gap: 12px;
 }
 
-.routing-cards--wide {
-  grid-template-columns: 1fr;
-}
-
 .routing-cards--centered {
   grid-template-columns: 1fr;
   max-width: 340px;
@@ -336,12 +332,6 @@
 .output-controls__segment:disabled {
   cursor: not-allowed;
   opacity: 0.65;
-}
-
-.output-controls--compact {
-  justify-content: space-between;
-  width: 100%;
-  padding: 6px 0 10px;
 }
 
 /* ── Response mode modal ─────────────────────────── */
