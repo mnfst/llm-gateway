@@ -486,6 +486,25 @@ describe('HeaderTierService', () => {
       expect(repo.save).toHaveBeenCalledWith(row);
       expect(routingCache.invalidateAgent).toHaveBeenCalledWith('agent-1');
     });
+
+    it('resets a tier that is in stream mode', async () => {
+      const row = {
+        id: 'h1',
+        agent_id: 'agent-1',
+        override_route: route('openai', 'api_key', 'gpt-4o'),
+        fallback_routes: [route('anthropic', 'api_key', 'claude')],
+        response_mode: 'stream',
+      } as unknown as HeaderTier;
+      repo.findOne.mockResolvedValue(row);
+      await svc.clearOverride('agent-1', 'h1');
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          override_route: null,
+          fallback_routes: null,
+          response_mode: 'stream',
+        }),
+      );
+    });
   });
 
   describe('setFallbacks', () => {

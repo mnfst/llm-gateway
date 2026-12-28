@@ -242,7 +242,6 @@ export class HeaderTierService {
     const row = await this.findOrThrow(agentId, id);
     row.override_route = null;
     row.fallback_routes = null;
-    assertStreamableResponseMode(row.response_mode, `custom tier "${row.name}"`, null, null);
     row.updated_at = new Date().toISOString();
     await this.repo.save(row);
     this.routingCache.invalidateAgent(agentId);
