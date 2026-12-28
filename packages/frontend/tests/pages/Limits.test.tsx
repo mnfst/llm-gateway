@@ -446,6 +446,29 @@ describe("Limits page", () => {
     });
   });
 
+  it("moves the menu to another rule when its button is clicked", async () => {
+    const rule = {
+      id: "r1", agent_name: "test-agent", metric_type: "tokens",
+      threshold: 50000, period: "day", action: "notify",
+      is_active: true, trigger_count: 0, created_at: "2026-01-01",
+    };
+    mockRules = [rule, { ...rule, id: "r2", threshold: 70000 }];
+
+    render(() => <Limits />);
+
+    await vi.waitFor(() => {
+      expect(screen.getAllByLabelText("Rule options")).toHaveLength(2);
+    });
+    const [first, second] = screen.getAllByLabelText("Rule options");
+    fireEvent.click(first!);
+    await new Promise((resolve) => setTimeout(resolve));
+    fireEvent.click(second!);
+    fireEvent.click(screen.getByText("Delete"));
+
+    const desc = document.querySelector(".modal-card__desc") as HTMLElement;
+    expect(desc.textContent).toContain("70,000");
+  });
+
   // --- Delete rule modal content tests ---
 
   it("shows 'token' (singular) in delete modal for tokens metric type", async () => {
