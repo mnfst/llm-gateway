@@ -192,6 +192,7 @@ export class ProviderService {
     manager?: EntityManager,
   ): Promise<void> {
     for (const provider of await this.getProviders(tenantId)) {
+      if (!provider.is_active) continue;
       await this.enableProviderForAgent(agentId, provider.id, manager);
     }
     this.routingCache.invalidateAgent(agentId);
@@ -473,6 +474,8 @@ export class ProviderService {
       existing.region = resolvedRegion;
       existing.is_active = true;
       existing.updated_at = new Date().toISOString();
+      // Access rows written while it was disconnected must not come back with it.
+      if (wasInactive) await this.deleteProviderAccess([existing.id], manager);
       await repo.save(existing);
       await this.grantIfReactivated(wasInactive, agentId, tenantId, existing.id, access, manager);
       await this.afterProviderChange(agentId, tenantId, existing.id, manager);
@@ -538,6 +541,8 @@ export class ProviderService {
       existing.region = resolvedRegion;
       existing.is_active = true;
       existing.updated_at = new Date().toISOString();
+      // Access rows written while it was disconnected must not come back with it.
+      if (wasInactive) await this.deleteProviderAccess([existing.id], manager);
       await repo.save(existing);
       await this.grantIfReactivated(wasInactive, agentId, tenantId, existing.id, access, manager);
       await this.afterProviderChange(agentId, tenantId, existing.id, manager);
@@ -568,6 +573,7 @@ export class ProviderService {
         sameKey.region = resolvedRegion;
         sameKey.is_active = true;
         sameKey.updated_at = new Date().toISOString();
+        if (wasInactive) await this.deleteProviderAccess([sameKey.id], manager);
         await repo.save(sameKey);
         await this.grantIfReactivated(wasInactive, agentId, tenantId, sameKey.id, access, manager);
         await this.afterProviderChange(agentId, tenantId, sameKey.id, manager);

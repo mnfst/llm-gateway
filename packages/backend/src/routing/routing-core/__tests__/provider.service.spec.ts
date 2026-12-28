@@ -1603,7 +1603,7 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
       routingCache as unknown as RoutingCacheService,
       enabledProviderRepo as unknown as Repository<AgentEnabledProvider>,
     );
-    return { svc, providerRepo, agentRepo, routingCache };
+    return { svc, providerRepo, agentRepo, routingCache, enabledProviderRepo };
   };
 
   beforeAll(() => {
@@ -1636,6 +1636,24 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
       ]);
       expect(routingCache.invalidateAgent).toHaveBeenCalledWith('new-agent');
       expect(routingCache.invalidateTenant).toHaveBeenCalledWith('tenant-1');
+    });
+
+    it('does not enable a disconnected provider', async () => {
+      const enabled: Array<{ agent: string; provider: string }> = [];
+      const { svc, providerRepo } = build(['agent-x'], enabled);
+      providerRepo.find.mockResolvedValue([
+        { id: 'p1', provider: 'openai', auth_type: 'api_key', is_active: false } as TenantProvider,
+        {
+          id: 'p2',
+          provider: 'anthropic',
+          auth_type: 'api_key',
+          is_active: true,
+        } as TenantProvider,
+      ]);
+
+      await svc.enableAllProvidersForAgent('new-agent', 'tenant-1');
+
+      expect(enabled).toEqual([{ agent: 'new-agent', provider: 'p2' }]);
     });
 
     it('is a no-op when the user has no usable providers', async () => {
@@ -1852,6 +1870,51 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
       expect(enabled.some((g) => g.agent === 'agent-1' && g.provider === 'p-dead')).toBe(true);
       expect(enabled.some((g) => g.agent === 'agent-2')).toBe(false);
     });
+
+    it.each([undefined, 'Work'])(
+      'clears leftover access before the connection is active again (label %s)',
+      async (label) => {
+        const { svc, providerRepo, enabledProviderRepo } = build(['agent-1'], []);
+        const row = {
+          id: 'p-dead',
+          provider: 'openai',
+          auth_type: 'api_key',
+          label: label ?? 'Default',
+          is_active: false,
+        } as TenantProvider;
+        providerRepo.findOne.mockResolvedValue(row);
+        providerRepo.find.mockResolvedValue([row]);
+
+        await svc.upsertProvider('agent-1', 'user-1', 'openai', 'sk', 'api_key', undefined, label);
+
+        expect(enabledProviderRepo.delete.mock.calls).toEqual([
+          [{ tenant_provider_id: In(['p-dead']) }],
+        ]);
+        expect(enabledProviderRepo.delete.mock.invocationCallOrder[0]).toBeLessThan(
+          providerRepo.save.mock.invocationCallOrder[0],
+        );
+      },
+    );
+
+    it.each([undefined, 'Work'])(
+      'keeps every access row when the key of an active connection changes (label %s)',
+      async (label) => {
+        const { svc, providerRepo, enabledProviderRepo } = build(['agent-1'], []);
+        const row = {
+          id: 'p-live',
+          provider: 'openai',
+          auth_type: 'api_key',
+          label: label ?? 'Default',
+          is_active: true,
+        } as TenantProvider;
+        providerRepo.findOne.mockResolvedValue(row);
+        providerRepo.find.mockResolvedValue([row]);
+
+        await svc.upsertProvider('agent-1', 'user-1', 'openai', 'sk', 'api_key', undefined, label);
+
+        expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
+      },
+    );
 
     it('re-enables every owned agent when the reconnect asks for all agents', async () => {
       const enabled: Array<{ agent: string; provider: string }> = [];

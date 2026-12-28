@@ -104,6 +104,30 @@ describe('Direction 2 – a NEW connection is enabled only where it was asked fo
     expect(enabledRows).toHaveLength(2); // agent A + the Playground
   });
 
+  it('reconnecting from A does not hand it to an agent created or enabled while it was disconnected', async () => {
+    await auth(api().delete(`/api/v1/routing/${AGENT_A_NAME}/providers/anthropic`)).expect(200);
+    const created = await auth(api().post('/api/v1/agents'))
+      .send({ name: 'created-while-disconnected' })
+      .expect(201);
+    const access = ds.getRepository(AgentEnabledProvider);
+    const createdRows = await access.findBy({ agent_id: created.body.agent.id });
+    // A row an earlier version wrote for a disconnected connection.
+    await access.insert({ agent_id: agentBId, tenant_provider_id: isolatedProviderId });
+
+    await auth(api().post(`/api/v1/routing/${AGENT_A_NAME}/providers`))
+      .send({ provider: 'anthropic', apiKey: 'sk-ant-app-a' })
+      .expect(201);
+
+    const enabledRows = await access.findBy({ tenant_provider_id: isolatedProviderId });
+    // Before the assertions, so a failing one cannot leave an extra agent behind.
+    await auth(api().delete('/api/v1/agents/created-while-disconnected')).expect(200);
+
+    expect(createdRows).toEqual([]);
+    expect(enabledRows.map((g) => g.agent_id)).not.toContain(created.body.agent.id);
+    expect(enabledRows).toHaveLength(2); // agent A + the Playground
+    expect(enabledRows.map((g) => g.agent_id)).toContain(playgroundId);
+  });
+
   it('enable-all-agents turns an existing connection on for every agent', async () => {
     await auth(
       api().post(`/api/v1/providers/connections/${isolatedProviderId}/enable-all-agents`),
