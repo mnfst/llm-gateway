@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { ConnectionModelsController } from './connection-models.controller';
@@ -10,8 +10,13 @@ describe('ConnectionModelsController', () => {
     read: jest.fn(async (_tenant: string | null, id: string) => (id === 'c1' ? 'models' : null)),
     apply: jest.fn().mockResolvedValue({ changes: [], undo: null }),
   };
-  const controller = new ConnectionModelsController(selection as never);
+  const removal = {
+    remove: jest.fn().mockResolvedValue({ changes: [], undo: null }),
+    eraseHistory: jest.fn().mockResolvedValue(undefined),
+  };
+  const controller = new ConnectionModelsController(selection as never, removal as never);
   const ctx = { tenantId: 't1', userId: 'u1' };
+  const nobody = { tenantId: null, userId: 'u1' };
 
   it('reads and replaces the models of a connection', async () => {
     expect(await controller.read(ctx, 'c1')).toBe('models');
@@ -29,7 +34,6 @@ describe('ConnectionModelsController', () => {
 
   it('answers 404 for a connection of nobody', async () => {
     await expect(controller.read(ctx, 'c2')).rejects.toThrow(NotFoundException);
-    const nobody = { tenantId: null, userId: 'u1' };
     await expect(controller.replace(nobody, 'c1', { models: null })).rejects.toThrow(
       NotFoundException,
     );
@@ -58,5 +62,20 @@ describe('ConnectionModelsController', () => {
       ).length;
     expect(errors({ ...use, to: null })).toBe(0);
     expect(errors({ ...use, where: 'nowhere', to: null })).toBe(1);
+  });
+
+  it('removes a connection, and erases its history only when asked to', async () => {
+    expect(await controller.remove(ctx, 'c1', { replace_with: null })).toEqual({
+      ok: true,
+      changes: [],
+      undo: null,
+    });
+    expect(removal.remove).toHaveBeenCalledWith('t1', 'c1', { replace_with: null }, 'u1');
+    await expect(controller.remove(nobody, 'c1', {})).rejects.toThrow(NotFoundException);
+
+    await expect(controller.eraseHistory(ctx, 'c1')).rejects.toThrow(BadRequestException);
+    await expect(controller.eraseHistory(nobody, 'c1', 'true')).rejects.toThrow(NotFoundException);
+    expect(await controller.eraseHistory(ctx, 'c1', 'true')).toEqual({ ok: true });
+    expect(removal.eraseHistory).toHaveBeenCalledWith('t1', 'c1');
   });
 });

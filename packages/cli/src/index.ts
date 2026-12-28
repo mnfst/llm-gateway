@@ -187,7 +187,8 @@ Providers
     (the models of a connection: active ones, and the ones the provider added since you chose)
   mnfst provider models set <provider> --models <a,b> | --all | [--add <a,b>] [--remove <a,b>] [--auth-type <a>] [--connection <c>] [--replace-with <id>|none] [--no-replacement]
     (--models uses these and no other; --all uses every model, future ones included)
-  mnfst provider disconnect <provider> --yes [--agent <name>] [--auth-type <a>] [--connection <c>]
+  mnfst provider disconnect <provider> --yes [--auth-type <a>] [--connection <c>] [--replace-with <id>|none] [--no-replacement]
+    (erases the key and keeps its history; a route that used it is refused unless replaced)
     (--connection names one connection of a provider; --label, and --key-label on agent configure,
      still work as its former names)
   mnfst provider custom add --name <n> --endpoint <url> [--api openai|anthropic] [--credential-stdin|--credential-env <e>] [--agent <name>]

@@ -46,11 +46,8 @@ import {
   getGlobalProviders,
 } from '../../services/api.js';
 import { ReportedMutationError } from '../../services/api/core.js';
-import {
-  renameConnection,
-  disconnectConnection,
-  refreshConnectionModels,
-} from '../../services/api/routing.js';
+import { eraseConnectionHistory, removeConnection } from '../../services/api/store.js';
+import { renameConnection, refreshConnectionModels } from '../../services/api/routing.js';
 import UnifiedChartCard, { type ChartTab } from '../../components/UnifiedChartCard.jsx';
 import ConnectionDetailSkeleton from '../../components/ConnectionDetailSkeleton.jsx';
 import InfoTooltip from '../../components/InfoTooltip.jsx';
@@ -638,10 +635,19 @@ const ConnectionDetail: Component = () => {
     if (deletingConnection()) return;
     const c = conn();
     if (!c) return;
-    if (!c.is_active && !deleteConfirmMatches()) return;
+    // A live connection is removed from the Models page, which first settles
+    // the routes that use it.
+    if (c.is_active) {
+      navigate(
+        `/models?connection=${encodeURIComponent(c.id)}&panel=remove:${encodeURIComponent(c.id)}`,
+      );
+      return;
+    }
+    if (!deleteConfirmMatches()) return;
     setDeletingConnection(true);
     try {
-      await disconnectConnection(c.provider, c.auth_type as any, c.label);
+      await removeConnection(c.id, { without_replacement: true });
+      await eraseConnectionHistory(c.id);
       toast.success('Connection removed');
       navigate('/models');
     } catch (e: any) {

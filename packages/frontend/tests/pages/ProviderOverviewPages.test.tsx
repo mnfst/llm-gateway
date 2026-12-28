@@ -14,6 +14,8 @@ const apiMocks = vi.hoisted(() => ({
   getGlobalProviders: vi.fn(),
   getGlobalProviderUsage: vi.fn(),
   disconnectConnection: vi.fn(),
+  removeConnection: vi.fn(),
+  eraseConnectionHistory: vi.fn(),
   renameConnection: vi.fn(),
   refreshConnectionModels: vi.fn(),
   getOverview: vi.fn(),
@@ -71,6 +73,10 @@ vi.mock('../../src/services/api.js', async () => {
   };
 });
 
+vi.mock('../../src/services/api/store.js', () => ({
+  removeConnection: (...args: unknown[]) => apiMocks.removeConnection(...args),
+  eraseConnectionHistory: (...args: unknown[]) => apiMocks.eraseConnectionHistory(...args),
+}));
 vi.mock('../../src/services/api/routing.js', () => ({
   disconnectConnection: (...args: unknown[]) => apiMocks.disconnectConnection(...args),
   renameConnection: (...args: unknown[]) => apiMocks.renameConnection(...args),
@@ -658,6 +664,8 @@ beforeEach(() => {
   apiMocks.getGlobalProviders.mockResolvedValue(providersResponse);
   apiMocks.getGlobalProviderUsage.mockResolvedValue(usageFrom(providersResponse));
   apiMocks.disconnectConnection.mockResolvedValue({ ok: true, notifications: [] });
+  apiMocks.removeConnection.mockResolvedValue({ ok: true, changes: [], undo: null });
+  apiMocks.eraseConnectionHistory.mockResolvedValue({ ok: true });
   apiMocks.renameConnection.mockResolvedValue(undefined);
   apiMocks.refreshConnectionModels.mockResolvedValue({ ok: true });
   apiMocks.getOverview.mockResolvedValue(overviewResponse);
@@ -1181,19 +1189,18 @@ describe('ConnectionDetail (analytics)', () => {
     ) as HTMLInputElement;
     fireEvent.input(confirmInput, { target: { value: 'Wrong' } });
     expect(deleteButton.disabled).toBe(true);
-    expect(apiMocks.disconnectConnection).not.toHaveBeenCalled();
+    expect(apiMocks.removeConnection).not.toHaveBeenCalled();
 
     fireEvent.input(confirmInput, { target: { value: 'Default' } });
     expect(deleteButton.disabled).toBe(false);
     fireEvent.click(deleteButton);
 
     await waitFor(() =>
-      expect(apiMocks.disconnectConnection).toHaveBeenCalledWith(
-        'anthropic',
-        'subscription',
-        'Default',
-      ),
+      expect(apiMocks.eraseConnectionHistory).toHaveBeenCalledWith(expect.any(String)),
     );
+    expect(apiMocks.removeConnection).toHaveBeenCalledWith(expect.any(String), {
+      without_replacement: true,
+    });
     expect(routerState.navigate).toHaveBeenCalledWith('/models');
   });
 
@@ -1595,76 +1602,66 @@ describe('ConnectionDetail (analytics)', () => {
     expect(toastMock.success).toHaveBeenCalledWith('Connection renamed');
   });
 
-  it('disconnects a connection and navigates back on success', async () => {
+  it('sends a live connection to its removal on the Models page', async () => {
     render(() => <ConnectionDetail />);
     await openManageModal();
 
     fireEvent.click(screen.getByText('Disconnect'));
 
-    await waitFor(() =>
-      expect(apiMocks.disconnectConnection).toHaveBeenCalledWith('openai', 'api_key', 'Default'),
+    expect(routerState.navigate).toHaveBeenCalledWith(
+      '/models?connection=conn-openai&panel=remove:conn-openai',
     );
-    expect(toastMock.success).toHaveBeenCalledWith('Connection removed');
-    // BYOK connection → back link is the usage-based providers page.
-    expect(routerState.navigate).toHaveBeenCalledWith('/models');
+    expect(apiMocks.removeConnection).not.toHaveBeenCalled();
   });
 
-  it('disables the Disconnect and Done buttons and shows progress while in flight', async () => {
-    let resolveDisconnect!: (value: unknown) => void;
-    apiMocks.disconnectConnection.mockReturnValueOnce(
+  /** An inactive connection is removed and erased from here, once its name is typed. */
+  const deleteInactive = async () => {
+    apiMocks.getConnectionDetail.mockResolvedValue({
+      ...connectionDetail,
+      connection: { ...connectionDetail.connection, is_active: false },
+    });
+    render(() => <ConnectionDetail />);
+    await openManageModal();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete', exact: true }));
+    fireEvent.input(screen.getByLabelText('Type the connection name to confirm'), {
+      target: { value: 'Default' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete connection' }));
+  };
+
+  it('disables the delete and shows progress while in flight', async () => {
+    let finish!: (value: unknown) => void;
+    apiMocks.removeConnection.mockReturnValueOnce(
       new Promise((resolve) => {
-        resolveDisconnect = resolve;
+        finish = resolve;
       }),
     );
-    render(() => <ConnectionDetail />);
-    await openManageModal();
-
-    const disconnectBtn = screen.getByText('Disconnect') as HTMLButtonElement;
-    fireEvent.click(disconnectBtn);
-
-    const inFlightBtn = (await waitFor(() =>
-      screen.getByText('Disconnecting...'),
-    )) as HTMLButtonElement;
-    expect(inFlightBtn.disabled).toBe(true);
-    expect((screen.getByText('Done') as HTMLButtonElement).disabled).toBe(true);
-
-    resolveDisconnect({ notifications: [] });
+    await deleteInactive();
+    const inFlight = (await waitFor(() => screen.getByText('Deleting...'))) as HTMLButtonElement;
+    expect(inFlight.disabled).toBe(true);
+    finish({ ok: true, changes: [], undo: null });
     await waitFor(() => expect(routerState.navigate).toHaveBeenCalledWith('/models'));
+    expect(toastMock.success).toHaveBeenCalledWith('Connection removed');
   });
 
-  it('shows an error toast when disconnecting fails', async () => {
-    apiMocks.disconnectConnection.mockRejectedValueOnce(new Error('disconnect boom'));
-    render(() => <ConnectionDetail />);
-    await openManageModal();
-
-    fireEvent.click(screen.getByText('Disconnect'));
-
+  it('shows an error toast when deleting fails', async () => {
+    apiMocks.removeConnection.mockRejectedValueOnce(new Error('disconnect boom'));
+    await deleteInactive();
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('disconnect boom'));
     expect(routerState.navigate).not.toHaveBeenCalled();
   });
 
-  it('falls back to a generic message when the disconnect error has no message', async () => {
-    apiMocks.disconnectConnection.mockRejectedValueOnce({});
-    render(() => <ConnectionDetail />);
-    await openManageModal();
-
-    fireEvent.click(screen.getByText('Disconnect'));
-
+  it('falls back to a generic message when the error has no message', async () => {
+    apiMocks.removeConnection.mockRejectedValueOnce({});
+    await deleteInactive();
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Failed to disconnect'));
   });
 
-  it('disconnects a connection when the workspace has no key', async () => {
-    apiMocks.getAgents.mockResolvedValue({ agents: [] });
-    render(() => <ConnectionDetail />);
-    await openManageModal();
-
-    fireEvent.click(screen.getByText('Disconnect'));
-
-    await waitFor(() =>
-      expect(apiMocks.disconnectConnection).toHaveBeenCalledWith('openai', 'api_key', 'Default'),
-    );
-    expect(toastMock.success).toHaveBeenCalledWith('Connection removed');
-    expect(routerState.navigate).toHaveBeenCalledWith('/models');
+  it('keeps the notification already shown by a failed delete', async () => {
+    apiMocks.removeConnection.mockRejectedValueOnce(new ReportedMutationError('delete failed'));
+    await deleteInactive();
+    await waitFor(() => expect(apiMocks.removeConnection).toHaveBeenCalled());
+    expect(toastMock.error).not.toHaveBeenCalled();
   });
 
   it('updates the model count without remounting the manage dialog', async () => {
@@ -1694,21 +1691,15 @@ describe('ConnectionDetail (analytics)', () => {
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Failed to refresh models'));
   });
 
-  it('keeps the notification already shown by a failed refresh or disconnect', async () => {
+  it('keeps the notification already shown by a failed refresh', async () => {
     apiMocks.refreshConnectionModels.mockRejectedValueOnce(
       new ReportedMutationError('refresh failed'),
-    );
-    apiMocks.disconnectConnection.mockRejectedValueOnce(
-      new ReportedMutationError('disconnect failed'),
     );
     render(() => <ConnectionDetail />);
     await openManageModal();
 
     fireEvent.click(screen.getByText('Refresh models'));
     await screen.findByText('Refresh models');
-
-    fireEvent.click(screen.getByText('Disconnect'));
-    await screen.findByText('Disconnect');
 
     expect(toastMock.error).not.toHaveBeenCalled();
   });
@@ -1826,7 +1817,7 @@ describe('ConnectionDetail (analytics)', () => {
     fireEvent.click(screen.getByText('Close'));
 
     await waitFor(() => expect(screen.queryByText('Connection name')).toBeNull());
-    expect(apiMocks.disconnectConnection).not.toHaveBeenCalled();
+    expect(apiMocks.removeConnection).not.toHaveBeenCalled();
   });
 
   it('submits an inactive delete only once while Enter is pressed repeatedly', async () => {
@@ -1834,8 +1825,8 @@ describe('ConnectionDetail (analytics)', () => {
       ...connectionDetail,
       connection: { ...connectionDetail.connection, is_active: false },
     });
-    let finishDelete!: (result: { notifications: string[] }) => void;
-    apiMocks.disconnectConnection.mockReturnValueOnce(
+    let finishDelete!: (result: object) => void;
+    apiMocks.removeConnection.mockReturnValueOnce(
       new Promise((resolve) => {
         finishDelete = resolve;
       }),
@@ -1849,8 +1840,8 @@ describe('ConnectionDetail (analytics)', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(apiMocks.disconnectConnection).toHaveBeenCalledTimes(1);
-    finishDelete({ notifications: [] });
+    expect(apiMocks.removeConnection).toHaveBeenCalledTimes(1);
+    finishDelete({ ok: true, changes: [], undo: null });
     await waitFor(() => expect(routerState.navigate).toHaveBeenCalled());
   });
 
@@ -1884,12 +1875,11 @@ describe('ConnectionDetail (analytics)', () => {
     fireEvent.click(deleteButton);
 
     await waitFor(() =>
-      expect(apiMocks.disconnectConnection).toHaveBeenCalledWith(
-        'anthropic',
-        'subscription',
-        'Old Claude',
-      ),
+      expect(apiMocks.eraseConnectionHistory).toHaveBeenCalledWith('conn-inactive-subscription'),
     );
+    expect(apiMocks.removeConnection).toHaveBeenCalledWith('conn-inactive-subscription', {
+      without_replacement: true,
+    });
     expect(routerState.navigate).toHaveBeenCalledWith('/models');
   });
 

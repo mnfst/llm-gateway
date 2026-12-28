@@ -439,7 +439,13 @@ export class ProviderService {
     // this lookup is unambiguous (the unique index guarantees at most one
     // 'Default' row per tuple).
     const existing = await repo.findOne({
-      where: { tenant_id: tenantId, provider, auth_type: effectiveAuthType, label: DEFAULT_LABEL },
+      where: {
+        tenant_id: tenantId,
+        provider,
+        auth_type: effectiveAuthType,
+        label: DEFAULT_LABEL,
+        removed_at: IsNull(),
+      },
     });
     const resolvedRegion = await this.resolveProviderRegion(
       provider,
@@ -507,8 +513,9 @@ export class ProviderService {
     access: ConnectionAccess,
   ): Promise<{ provider: TenantProvider; isNew: boolean }> {
     const repo = this.tenantProviderRepo(manager);
+    // A removed connection keeps its id and history: its name goes to a new one.
     const existingRows = await repo.find({
-      where: { tenant_id: tenantId, provider, auth_type: authType },
+      where: { tenant_id: tenantId, provider, auth_type: authType, removed_at: IsNull() },
     });
     const existing =
       existingRows.find((r) => r.label.toLowerCase() === label.toLowerCase()) ?? null;
@@ -608,7 +615,7 @@ export class ProviderService {
     this.assertLabelLooksValid(trimmed);
 
     const rows = await this.providerRepo.find({
-      where: { tenant_id: tenantId, provider, auth_type: authType },
+      where: { tenant_id: tenantId, provider, auth_type: authType, removed_at: IsNull() },
     });
     const target = rows.find((r) => r.label.toLowerCase() === currentLabel.toLowerCase());
     if (!target) throw new NotFoundException('Provider key not found');
@@ -940,24 +947,19 @@ export class ProviderService {
     let affectedRows = activeRows;
 
     if (activeRows.length === 0) {
-      const fallbackWhere: FindOptionsWhere<TenantProvider> = { tenant_id: tenantId, provider };
+      const fallbackWhere: FindOptionsWhere<TenantProvider> = {
+        tenant_id: tenantId,
+        provider,
+        removed_at: IsNull(),
+      };
       if (authType) fallbackWhere.auth_type = authType;
       const any = await repo.findOne({ where: fallbackWhere });
       if (!any) throw new NotFoundException('Provider not found');
       affectedRows = [any];
     } else {
       await this.assertProviderRoutesNotUsed(tenantId, activeRows);
-      const now = new Date().toISOString();
-      for (const row of activeRows) {
-        row.is_active = false;
-        row.updated_at = now;
-      }
-      await repo.save(activeRows);
     }
-    await this.deleteProviderAccess(
-      affectedRows.map((row) => row.id),
-      manager,
-    );
+    await this.markRemoved(affectedRows, manager);
 
     const targetAgentIds = await this.listOwnedAgentIds(tenantId);
     for (const target of targetAgentIds) {
@@ -967,6 +969,66 @@ export class ProviderService {
     this.routingCache.invalidateTenant(tenantId);
 
     return { notifications: [] };
+  }
+
+  /**
+   * The one way a connection goes: no credential left, no key reaches it, its
+   * id and history kept. Its name is free again, since the unique index skips
+   * removed rows. Erasing its history is a separate action (eraseHistory).
+   */
+  private async markRemoved(rows: TenantProvider[], manager?: EntityManager): Promise<void> {
+    const now = new Date().toISOString();
+    for (const row of rows) {
+      row.is_active = false;
+      row.api_key_encrypted = null;
+      row.removed_at = now;
+      row.updated_at = now;
+    }
+    await this.tenantProviderRepo(manager).save(rows);
+    await this.deleteProviderAccess(
+      rows.map((row) => row.id),
+      manager,
+    );
+  }
+
+  /**
+   * Removes one connection. The caller has already settled the routes that
+   * used it (ModelImpactService), so no route check runs here.
+   */
+  async removeConnection(
+    tenantId: string,
+    connection: TenantProvider,
+    manager?: EntityManager,
+  ): Promise<void> {
+    await this.markRemoved([connection], manager);
+    await this.renumberPriorities(tenantId, connection.provider, connection.auth_type, manager);
+    for (const agentId of await this.listOwnedAgentIds(tenantId)) {
+      this.routingCache.invalidateAgent(agentId);
+    }
+    this.routingCache.invalidateTenant(tenantId);
+  }
+
+  /**
+   * Once a removal is committed: a route that named the removed connection
+   * goes back to any connection of its provider.
+   */
+  releaseLabel(tenantId: string, connection: TenantProvider): Promise<void> {
+    return this.relabelOverrides(
+      tenantId,
+      connection.provider,
+      connection.auth_type,
+      connection.label,
+      null,
+    );
+  }
+
+  /** Deletes the attempts a removed connection served, and the connection itself. */
+  async eraseHistory(tenantId: string, connection: TenantProvider): Promise<void> {
+    await this.agentMessageRepo().delete({
+      tenant_id: tenantId,
+      tenant_provider_id: connection.id,
+    });
+    await this.tenantProviderRepo().delete({ id: connection.id, tenant_id: tenantId });
   }
 
   /** Resolve the ids of every non-deleted agent the tenant owns. */
@@ -1169,7 +1231,12 @@ export class ProviderService {
     manager?: EntityManager,
   ): Promise<{ notifications: string[] }> {
     const repo = this.tenantProviderRepo(manager);
-    const where: FindOptionsWhere<TenantProvider> = { tenant_id: tenantId, provider };
+    // A removed connection is history: no label reaches it any more.
+    const where: FindOptionsWhere<TenantProvider> = {
+      tenant_id: tenantId,
+      provider,
+      removed_at: IsNull(),
+    };
     if (authType) where.auth_type = authType;
     const matching = await repo.find({ where });
     if (matching.length === 0) throw new NotFoundException('Provider not found');
@@ -1179,12 +1246,7 @@ export class ProviderService {
 
     if (!target.is_active) {
       await this.relabelOverrides(tenantId, provider, target.auth_type, target.label, null);
-      await this.agentMessageRepo(manager).delete({
-        tenant_id: tenantId,
-        tenant_provider_id: target.id,
-      });
-      await repo.remove(target);
-      await this.deleteProviderAccess([target.id], manager);
+      await this.markRemoved([target], manager);
       await this.renumberPriorities(tenantId, provider, target.auth_type, manager);
       if (agentId !== null) this.routingCache.invalidateAgent(agentId);
       this.routingCache.invalidateTenant(tenantId);
@@ -1202,8 +1264,7 @@ export class ProviderService {
     }
 
     await this.assertProviderRoutesNotUsed(tenantId, [target]);
-    await repo.remove(target);
-    await this.deleteProviderAccess([target.id], manager);
+    await this.markRemoved([target], manager);
     await this.renumberPriorities(tenantId, provider, target.auth_type, manager);
     if (agentId !== null) this.routingCache.invalidateAgent(agentId);
     this.routingCache.invalidateTenant(tenantId);

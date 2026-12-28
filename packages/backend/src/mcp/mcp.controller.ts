@@ -1,3 +1,4 @@
+import { ConnectionRemovalService } from '../store/connection-removal.service';
 import { Controller, Delete, Get, Post, Req, Res, Inject, Logger } from '@nestjs/common';
 import { createMcpProtectedRequestHandler } from '@better-auth/mcp';
 import { createDpopReplayStore } from 'better-auth/oauth2';
@@ -106,6 +107,7 @@ export class McpController {
     private readonly store: StoreCatalogService,
     private readonly storeKeys: StoreKeysService,
     private readonly modelSelection: ModelSelectionService,
+    private readonly connectionRemoval: ConnectionRemovalService,
     private readonly keyLimits: KeyLimitsService,
     private readonly modelUses: ModelUsesService,
     private readonly modelReplace: ModelReplaceService,
@@ -142,6 +144,7 @@ export class McpController {
       store: this.store,
       storeKeys: this.storeKeys,
       modelSelection: this.modelSelection,
+      connectionRemoval: this.connectionRemoval,
       keyLimits: this.keyLimits,
       modelUses: this.modelUses,
       modelReplace: this.modelReplace,

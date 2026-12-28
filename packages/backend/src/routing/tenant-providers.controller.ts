@@ -14,7 +14,7 @@ import {
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { isModelSelected, isNewModel } from 'manifest-shared';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
 import { TenantProvider } from '../entities/tenant-provider.entity';
@@ -183,7 +183,9 @@ export class TenantProvidersController {
   async listProviders(@TenantCtx() ctx: TenantContext) {
     const tenantId = ctx.tenantId;
     const providers = filterProvidersForDeployment(
-      tenantId ? await this.providerRepo.find({ where: { tenant_id: tenantId } }) : [],
+      tenantId
+        ? await this.providerRepo.find({ where: { tenant_id: tenantId, removed_at: IsNull() } })
+        : [],
     );
     // A custom provider (`custom:<uuid>`) keeps its name and models on its own
     // row, and never fills its connection's `cached_models`.

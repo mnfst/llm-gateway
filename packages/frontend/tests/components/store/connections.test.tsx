@@ -139,7 +139,7 @@ describe('ConnectionBand', () => {
     onRepair: vi.fn(),
     onChooseModels: vi.fn(),
     onChanged: vi.fn(),
-    onRemoved: vi.fn(),
+    onRemove: vi.fn(),
     onClose: vi.fn(),
   };
   const show = (over: Partial<Connection> = {}, used: object | null = usage, loading = false) =>
@@ -230,15 +230,10 @@ describe('ConnectionBand', () => {
     await waitFor(() => expect(handlers.onChanged).toHaveBeenCalled());
   });
 
-  it('asks before it removes', async () => {
+  it('hands the removal to its panel', async () => {
     show();
     click('Remove');
-    click('Keep it');
-    expect(api.disconnectConnection).not.toHaveBeenCalled();
-    click('Remove');
-    click('Remove');
-    await waitFor(() => expect(handlers.onRemoved).toHaveBeenCalled());
-    expect(api.disconnectConnection).toHaveBeenCalledWith('openai', 'api_key', 'Default');
+    expect(handlers.onRemove).toHaveBeenCalled();
     click('Show all');
     expect(handlers.onClose).toHaveBeenCalled();
   });

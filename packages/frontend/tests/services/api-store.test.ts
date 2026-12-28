@@ -71,3 +71,20 @@ it('reads the uses of a model, replaces them and undoes it', async () => {
   await undoReplace({ rules: [], redirects: [] });
   expect(fetchMutate.mock.lastCall![0]).toBe('/models/replace/undo');
 });
+
+it('removes a connection with what replaces its uses, and erases its history', async () => {
+  const { removeConnection, eraseConnectionHistory } = await import('../../src/services/api/store');
+  await removeConnection('c 1');
+  expect(fetchMutate).toHaveBeenLastCalledWith('/providers/connections/c%201', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  await removeConnection('c1', { replace_with: null });
+  expect(fetchMutate.mock.lastCall?.[1].body).toBe('{"replace_with":null}');
+  await eraseConnectionHistory('c 1');
+  expect(fetchMutate).toHaveBeenLastCalledWith(
+    '/providers/connections/c%201/history?confirm=true',
+    { method: 'DELETE' },
+  );
+});

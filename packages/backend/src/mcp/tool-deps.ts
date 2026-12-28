@@ -1,3 +1,4 @@
+import type { ConnectionRemovalService } from '../store/connection-removal.service';
 import { DataSource, Repository } from 'typeorm';
 import type { Cache } from 'cache-manager';
 import { TenantProvider } from '../entities/tenant-provider.entity';
@@ -69,6 +70,7 @@ export interface McpToolDeps {
   store: StoreCatalogService;
   storeKeys: StoreKeysService;
   modelSelection: ModelSelectionService;
+  connectionRemoval: ConnectionRemovalService;
   keyLimits: KeyLimitsService;
   modelUses: ModelUsesService;
   modelReplace: ModelReplaceService;

@@ -90,6 +90,7 @@ mnfst models undo-replace replaced.json             # puts it back, unless a key
 mnfst provider models get openai                   # the models of a connection, and which ones you use
 mnfst provider models set openai --add gpt-5       # or --models <a,b> for these and no other, --all for every model
 mnfst provider models set openai --remove gpt-4o --replace-with openai/gpt-5  # a route uses gpt-4o: replace it in the same change
+mnfst provider disconnect openai --connection Work --yes  # erases its key, keeps its history; --replace-with or --no-replacement when a route uses it
 ```
 
 Prices are dollars per million tokens. Filters add up; a name given twice matches either value, except `--feature`, which asks for all of them.

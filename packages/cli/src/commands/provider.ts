@@ -6,6 +6,7 @@ import { readCredential } from '../secrets';
 import { PROVIDER_CATALOG } from '../provider-catalog.gen';
 import { subscriptionConnect, supportsSubscription } from './oauth-connect';
 import { subscriptionConnectForAllAgents } from './subscription-all-agents';
+import { FIX_BOOLEANS, FIX_STRINGS, fixBody } from './model-fix';
 
 /** A comma-separated list of model ids. */
 export function modelList(value: string | undefined): string[] | undefined {
@@ -489,25 +490,23 @@ export async function providerRefresh(io: CliIo, argv: string[]): Promise<void> 
 
 export async function providerDisconnect(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, {
-    strings: ['url', 'provider', 'agent', 'auth-type', 'connection'],
+    strings: ['url', 'provider', 'agent', 'auth-type', 'connection', ...FIX_STRINGS],
     aliases: CONNECTION_ALIAS,
-    booleans: ['yes'],
+    booleans: ['yes', ...FIX_BOOLEANS],
     maxPositionals: 1,
   });
   warnRenamedFlags(io, args);
   const provider = providerFromArgs(args);
-  const agent = await resolveDiscoveryAgent(io, args);
+  const fix = fixBody(args);
   requireYes(args, `disconnect provider "${provider}" (tenant-wide)`);
+  // A removal is the same for every connection: its key is erased, its history
+  // stays. --agent is still accepted, and no longer changes anything.
+  const connection = await resolveConnection(io, args, provider);
   const { client } = clientFromFlags(io, args);
   const result = await client.request(
     'DELETE',
-    `/routing/${encodeURIComponent(agent)}/providers/${encodeURIComponent(provider)}`,
-    {
-      query: {
-        authType: args.strings['auth-type'],
-        label: args.strings['connection'],
-      },
-    },
+    `/providers/connections/${encodeURIComponent(connection.id)}`,
+    { body: fix },
   );
   printJson(io, result);
 }

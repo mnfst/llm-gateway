@@ -1,11 +1,7 @@
 import { A } from '@solidjs/router';
 import { createEffect, createSignal, on, Show, type Component } from 'solid-js';
 import type { ConnectionUsage } from 'manifest-shared';
-import {
-  disconnectConnection,
-  refreshConnectionModels,
-  renameConnection,
-} from '../../services/api/routing.js';
+import { refreshConnectionModels, renameConnection } from '../../services/api/routing.js';
 import {
   CONNECTION_GROUP_LABELS,
   connectionProblem,
@@ -26,13 +22,14 @@ export interface ConnectionBandProps {
   onRepair: () => void;
   onChooseModels: () => void;
   onChanged: () => void;
-  onRemoved: () => void;
+  /** Opens the removal, which first settles the routes that use the connection. */
+  onRemove: () => void;
   onClose: () => void;
 }
 
 /** The connection the list is filtered on: its state, its usage and what can be done with it. */
 const ConnectionBand: Component<ConnectionBandProps> = (props) => {
-  const [mode, setMode] = createSignal<'view' | 'rename' | 'remove'>('view');
+  const [mode, setMode] = createSignal<'view' | 'rename'>('view');
   const [name, setName] = createSignal('');
   const [busy, setBusy] = createSignal(false);
   createEffect(
@@ -91,14 +88,6 @@ const ConnectionBand: Component<ConnectionBandProps> = (props) => {
   };
   const refresh = () =>
     run(() => refreshConnectionModels(props.connection.id), 'Models refreshed', props.onChanged);
-  const remove = () => {
-    const { provider, label, authType } = props.connection;
-    void run(
-      () => disconnectConnection(provider, authType, label),
-      'Connection removed',
-      props.onRemoved,
-    );
-  };
 
   return (
     <section
@@ -176,78 +165,50 @@ const ConnectionBand: Component<ConnectionBandProps> = (props) => {
             </Show>
           </Show>
         </span>
-        <Show
-          when={mode() === 'remove'}
-          fallback={
-            <span class="connection-band__actions">
-              <button
-                type="button"
-                class="btn btn--sm"
-                classList={{
-                  'btn--primary': problem() === 'refused' || problem() === 'disconnected',
-                  'btn--outline': problem() !== 'refused' && problem() !== 'disconnected',
-                }}
-                onClick={props.onRepair}
-              >
-                {repairLabel()}
-              </button>
-              <Show when={props.connection.active && props.connection.modelCount > 0}>
-                <button
-                  type="button"
-                  class="btn btn--outline btn--sm"
-                  onClick={props.onChooseModels}
-                >
-                  Choose models
-                </button>
-              </Show>
-              <Show when={props.connection.active && !props.connection.custom}>
-                <button
-                  type="button"
-                  class="btn btn--outline btn--sm"
-                  disabled={busy()}
-                  onClick={() => void refresh()}
-                >
-                  Refresh models
-                </button>
-              </Show>
-              <button
-                type="button"
-                class="btn btn--outline btn--sm"
-                onClick={() => {
-                  setName(props.connection.label);
-                  setMode('rename');
-                }}
-              >
-                Rename
-              </button>
-              <button
-                type="button"
-                class="btn btn--outline btn--sm"
-                onClick={() => setMode('remove')}
-              >
-                Remove
-              </button>
-              <A class="btn btn--ghost btn--sm" href={`/models/connections/${props.connection.id}`}>
-                Details
-              </A>
-            </span>
-          }
-        >
-          <span class="connection-band__actions" role="group" aria-label="Remove this connection">
-            <span>Remove this connection?</span>
+        <span class="connection-band__actions">
+          <button
+            type="button"
+            class="btn btn--sm"
+            classList={{
+              'btn--primary': problem() === 'refused' || problem() === 'disconnected',
+              'btn--outline': problem() !== 'refused' && problem() !== 'disconnected',
+            }}
+            onClick={props.onRepair}
+          >
+            {repairLabel()}
+          </button>
+          <Show when={props.connection.active && props.connection.modelCount > 0}>
+            <button type="button" class="btn btn--outline btn--sm" onClick={props.onChooseModels}>
+              Choose models
+            </button>
+          </Show>
+          <Show when={props.connection.active && !props.connection.custom}>
             <button
               type="button"
-              class="btn btn--danger btn--sm"
+              class="btn btn--outline btn--sm"
               disabled={busy()}
-              onClick={remove}
+              onClick={() => void refresh()}
             >
-              Remove
+              Refresh models
             </button>
-            <button type="button" class="btn btn--ghost btn--sm" onClick={() => setMode('view')}>
-              Keep it
-            </button>
-          </span>
-        </Show>
+          </Show>
+          <button
+            type="button"
+            class="btn btn--outline btn--sm"
+            onClick={() => {
+              setName(props.connection.label);
+              setMode('rename');
+            }}
+          >
+            Rename
+          </button>
+          <button type="button" class="btn btn--outline btn--sm" onClick={props.onRemove}>
+            Remove
+          </button>
+          <A class="btn btn--ghost btn--sm" href={`/models/connections/${props.connection.id}`}>
+            Details
+          </A>
+        </span>
       </div>
     </section>
   );

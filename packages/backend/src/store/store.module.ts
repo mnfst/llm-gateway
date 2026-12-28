@@ -3,6 +3,7 @@ import { ModelDiscoveryModule } from '../model-discovery/model-discovery.module'
 import { ModelPricesModule } from '../model-prices/model-prices.module';
 import { RoutingCoreModule } from '../routing/routing-core/routing-core.module';
 import { ConnectionModelsController } from './connection-models.controller';
+import { ConnectionRemovalService } from './connection-removal.service';
 import { KeyLimitsController } from './key-limits.controller';
 import { KeyLimitsService } from './key-limits.service';
 import { ModelReplaceController } from './model-replace.controller';
@@ -16,6 +17,7 @@ import { StoreUsageService } from './store-usage.service';
 import { StoreController } from './store.controller';
 
 const STORE_SERVICES = [
+  ConnectionRemovalService,
   KeyLimitsService,
   ModelImpactService,
   ModelReplaceService,

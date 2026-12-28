@@ -1872,13 +1872,28 @@ describe('provider commands', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('provider disconnect requires --yes and forwards authType/label', async () => {
+  it('provider disconnect requires --yes, then removes the one connection it names', async () => {
     const io = makeIo({ env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'k' } });
     expect(await run(io, ['provider', 'disconnect', '--provider', 'openai', '--agent', 'a'])).toBe(
       1,
     );
 
-    const { io: ok, calls } = authedIo([{ status: 200, body: { ok: true } }]);
+    const listed = {
+      providers: [
+        {
+          provider: 'openai',
+          auth_type: 'api_key',
+          connections: [
+            { id: 'c/1', label: 'Main' },
+            { id: 'c2', label: 'Other' },
+          ],
+        },
+      ],
+    };
+    const { io: ok, calls } = authedIo([
+      { status: 200, body: listed },
+      { status: 200, body: { ok: true, changes: [], undo: null } },
+    ]);
     expect(
       await run(ok, [
         'provider',
@@ -1891,31 +1906,40 @@ describe('provider commands', () => {
         'api_key',
         '--connection',
         'Main',
+        '--replace-with',
+        'openai/gpt-5',
         '--yes',
       ]),
     ).toBe(0);
-    expect(calls[0].method).toBe('DELETE');
-    expect(calls[0].url).toBe(
-      `${HOST}/api/v1/routing/a/providers/openai?authType=api_key&label=Main`,
-    );
+    expect(calls[1]).toMatchObject({
+      method: 'DELETE',
+      url: `${HOST}/api/v1/providers/connections/c%2F1`,
+      body: '{"replace_with":"openai/gpt-5"}',
+    });
     expect(ok.errLines).toEqual([]);
   });
 
   it('provider disconnect --label still works and says it is now --connection', async () => {
-    const { io, calls } = authedIo([{ status: 200, body: { ok: true } }]);
+    const { io, calls } = authedIo([
+      {
+        status: 200,
+        body: { providers: [{ provider: 'openai', connections: [{ id: 'c1', label: 'Main' }] }] },
+      },
+      { status: 200, body: { ok: true } },
+    ]);
     expect(
       await run(io, [
         'provider',
         'disconnect',
         'openai',
-        '--agent',
-        'a',
         '--label',
         'Main',
+        '--no-replacement',
         '--yes',
       ]),
     ).toBe(0);
-    expect(calls[0].url).toBe(`${HOST}/api/v1/routing/a/providers/openai?label=Main`);
+    expect(calls[1].url).toBe(`${HOST}/api/v1/providers/connections/c1`);
+    expect(calls[1].body).toBe('{"without_replacement":true}');
     expect(io.errLines).toEqual(['--label is now --connection.']);
   });
 });

@@ -1,3 +1,4 @@
+import { IsNull } from 'typeorm';
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import {
@@ -312,27 +313,44 @@ export function registerProviderTools(
     'manifest_provider_disconnect',
     {
       title: 'Disconnect a provider',
-      description: 'Remove a provider connection from the workspace.',
+      description:
+        'Remove a provider connection from the workspace. Its key is erased and its history stays, whatever the connection is. Name it with `connection` when the provider has several. A removal that leaves a key without a model its routing uses is refused with those uses: pass `replace_with` (a store id, or null for none) or `without_replacement: true`.',
       inputSchema: z.object({
         provider: z.string().min(1),
         auth_type: z.enum(AUTH_TYPES).optional(),
         connection: connectionParam(),
         label: z.string().min(1).optional(),
-        agent: z.string().min(1),
+        agent: z.string().min(1).optional().describe('No longer needed: a removal is account-wide'),
+        replace_with: z.string().min(1).nullable().optional(),
+        without_replacement: z.boolean().optional(),
       }),
     },
-    async ({ provider, auth_type, connection, label, agent }) =>
+    async ({ provider, auth_type, connection, label, replace_with, without_replacement }) =>
       result(
         (async () => {
-          const resolved = await deps.resolveAgent.resolve(operator.tenantId, agent, {});
-          const { notifications } = await deps.providers.removeProvider(
-            resolved.id,
-            resolved.tenant_id,
-            provider,
-            auth_type,
-            connectionNameOf(connection, label),
+          const name = connectionNameOf(connection, label);
+          const rows = (
+            await deps.tenantProviderRepo.find({
+              where: { tenant_id: operator.tenantId, provider, removed_at: IsNull() },
+            })
+          ).filter((row) => !auth_type || row.auth_type === auth_type);
+          if (rows.length === 0) throw new Error('Provider not found');
+          const named = name
+            ? rows.filter((row) => row.label.toLowerCase() === name.toLowerCase())
+            : rows;
+          if (named.length === 0) throw new Error('Provider key not found');
+          if (named.length > 1) {
+            throw new Error(
+              `Name the connection: ${named.map((row) => `${row.label} (${row.auth_type})`).join(', ')}`,
+            );
+          }
+          const replaced = await deps.connectionRemoval.remove(
+            operator.tenantId,
+            named[0].id,
+            { replace_with, without_replacement },
+            operator.userId,
           );
-          return { ok: true, notifications };
+          return { ok: true, ...replaced };
         })(),
       ),
   );

@@ -28,13 +28,20 @@ vi.mock('../../src/components/store/ConnectPanel.jsx', () => ({
 vi.mock('../../src/components/store/ChooseModelsPanel.jsx', () => ({
   default: (props: any) => <p data-testid="choose">{props.panel.view()?.id}</p>,
 }));
+vi.mock('../../src/components/store/RemoveConnectionPanel.jsx', () => ({
+  default: (props: any) => (
+    <button data-testid="remove-panel" onClick={props.onRemoved}>
+      {props.panel.view()?.kind === 'remove' ? props.panel.view().id : ''}
+    </button>
+  ),
+}));
 vi.mock('../../src/components/store/ConnectionBand.jsx', () => ({
   default: (props: any) => (
     <div data-testid="band" data-loading={props.usageLoading}>
       <span>{`${props.connection.id} ${props.usage?.attempts ?? 'none'}`}</span>
       <button onClick={props.onRepair}>repair</button>
       <button onClick={props.onChooseModels}>choose</button>
-      <button onClick={props.onRemoved}>removed</button>
+      <button onClick={props.onRemove}>remove</button>
       <button onClick={props.onClose}>show all</button>
     </div>
   ),
@@ -316,8 +323,10 @@ describe('Models page: connections', () => {
     expect((await band()).textContent).toContain('empty none');
     expect(await screen.findByText('No model matches')).toBeTruthy();
     const reads = getProviders.mock.calls.length;
-    fireEvent.click(screen.getByText('removed'));
-    await waitFor(() => expect(history.get()).toBe('/models'));
+    fireEvent.click(screen.getByText('remove'));
+    await waitFor(() => expect(screen.getByTestId('remove-panel').textContent).toBe('empty'));
+    fireEvent.click(screen.getByTestId('remove-panel'));
+    await waitFor(() => expect(history.get()).toBe('/models?panel=remove%3Aempty'));
     expect(getProviders.mock.calls.length).toBeGreaterThan(reads);
   });
 

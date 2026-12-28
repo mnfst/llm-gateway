@@ -231,6 +231,9 @@ function makeDeps(): McpToolDeps {
         id === STORE_MODEL.id ? STORE_MODEL : null,
       ),
     } as never,
+    connectionRemoval: {
+      remove: jest.fn().mockResolvedValue({ changes: [], undo: null }),
+    } as never,
     modelSelection: {
       read: jest.fn(async (_tenant: string, id: string) =>
         id === 'conn-1' ? { connection_id: id, all: false, models: [] } : null,
@@ -881,19 +884,60 @@ describe('MCP tools', () => {
           undefined,
           { enableForAllAgents: false },
         );
-        await call(tools, 'manifest_provider_disconnect', {
+        (deps.tenantProviderRepo.find as jest.Mock).mockResolvedValueOnce([
+          CONNECTION,
+          { ...CONNECTION, id: 'conn-work', label: 'Work' },
+        ]);
+        const removed = await call(tools, 'manifest_provider_disconnect', {
           provider: 'openai',
           agent: 'demo',
           ...args,
         });
-        expect(deps.providers.removeProvider).toHaveBeenCalledWith(
-          'agent-1',
+        expect(removed.error).toBeFalsy();
+        expect(deps.connectionRemoval.remove).toHaveBeenCalledWith(
           TENANT,
-          'openai',
-          undefined,
-          'Work',
+          'conn-work',
+          { replace_with: undefined, without_replacement: undefined },
+          'user-1',
         );
       }
+    });
+
+    it('removes the one connection it can name, with what replaces its uses', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const find = deps.tenantProviderRepo.find as jest.Mock;
+      const work = { ...CONNECTION, id: 'conn-work', label: 'Work' };
+      const sub = { ...CONNECTION, id: 'conn-sub', auth_type: 'subscription' };
+
+      find.mockResolvedValueOnce([]);
+      const none = await call(tools, 'manifest_provider_disconnect', { provider: 'openai' });
+      expect(none.text).toContain('Provider not found');
+
+      find.mockResolvedValueOnce([CONNECTION, work]);
+      const many = await call(tools, 'manifest_provider_disconnect', { provider: 'openai' });
+      expect(many.text).toContain('Name the connection: default (api_key), Work (api_key)');
+
+      find.mockResolvedValueOnce([CONNECTION]);
+      const missing = await call(tools, 'manifest_provider_disconnect', {
+        provider: 'openai',
+        connection: 'Gone',
+      });
+      expect(missing.text).toContain('Provider key not found');
+
+      find.mockResolvedValueOnce([CONNECTION, sub]);
+      const res = await call(tools, 'manifest_provider_disconnect', {
+        provider: 'openai',
+        auth_type: 'subscription',
+        replace_with: null,
+      });
+      expect(JSON.parse(res.text)).toEqual({ ok: true, changes: [], undo: null });
+      expect(deps.connectionRemoval.remove).toHaveBeenCalledWith(
+        TENANT,
+        'conn-sub',
+        { replace_with: null, without_replacement: undefined },
+        'user-1',
+      );
     });
 
     it('picks the connection by name on enable and disable, with either name', async () => {
@@ -1053,7 +1097,7 @@ describe('MCP tools', () => {
         }
       }
       expect(deps.providers.upsertProvider).not.toHaveBeenCalled();
-      expect(deps.providers.removeProvider).not.toHaveBeenCalled();
+      expect(deps.connectionRemoval.remove).not.toHaveBeenCalled();
       expect(deps.tiers.setOverride).not.toHaveBeenCalled();
     });
   });

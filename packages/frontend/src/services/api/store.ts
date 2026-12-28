@@ -113,3 +113,26 @@ export function undoReplace(undo: ReplaceUndo) {
     body: JSON.stringify(undo),
   });
 }
+
+/**
+ * Removes a connection: its key is erased, its history stays. A use it served
+ * is refused (409) unless `fix` says what replaces it.
+ */
+export function removeConnection(
+  connectionId: string,
+  fix: ModelFix = {},
+): Promise<{ ok: true } & ModelsReplaced> {
+  return fetchMutate(`/providers/connections/${encodeURIComponent(connectionId)}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(fix),
+  });
+}
+
+/** Erases what a removed connection served, and the connection with it. Cannot be undone. */
+export function eraseConnectionHistory(connectionId: string): Promise<{ ok: true }> {
+  return fetchMutate(
+    `/providers/connections/${encodeURIComponent(connectionId)}/history?confirm=true`,
+    { method: 'DELETE' },
+  );
+}

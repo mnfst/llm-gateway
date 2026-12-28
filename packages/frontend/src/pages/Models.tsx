@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, Show, type Component } from 'solid-js';
 import { filterModels } from 'manifest-shared';
 import ErrorState from '../components/ErrorState.jsx';
 import ChooseModelsPanel from '../components/store/ChooseModelsPanel.jsx';
+import RemoveConnectionPanel from '../components/store/RemoveConnectionPanel.jsx';
 import ConnectionBand from '../components/store/ConnectionBand.jsx';
 import ReplaceModelPanel from '../components/store/ReplaceModelPanel.jsx';
 import ShareModelsPanel from '../components/store/ShareModelsPanel.jsx';
@@ -211,10 +212,7 @@ const Models: Component = () => {
                   onRepair={repair}
                   onChooseModels={() => panel.show('models', picked().id)}
                   onChanged={store.reload}
-                  onRemoved={() => {
-                    changeFilter('connection', []);
-                    store.reload();
-                  }}
+                  onRemove={() => panel.show('remove', picked().id)}
                   onClose={() => changeFilter('connection', [])}
                 />
               )}
@@ -286,6 +284,14 @@ const Models: Component = () => {
       <ModelPanel store={store} panel={panel} />
       <ConnectPanel panel={panel} store={store} />
       <ChooseModelsPanel panel={panel} store={store} />
+      <RemoveConnectionPanel
+        panel={panel}
+        store={store}
+        onRemoved={() => {
+          changeFilter('connection', []);
+          store.reload();
+        }}
+      />
       <ShareModelsPanel panel={panel} store={store} />
       <ReplaceModelPanel panel={panel} onReplaced={store.reload} />
     </div>

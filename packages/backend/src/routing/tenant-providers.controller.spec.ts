@@ -1,3 +1,4 @@
+import { IsNull } from 'typeorm';
 import { TenantProvidersController } from './tenant-providers.controller';
 import type { TenantContext } from '../common/decorators/tenant-context.decorator';
 import type { TenantProvider } from '../entities/tenant-provider.entity';
@@ -152,7 +153,9 @@ describe('TenantProvidersController', () => {
 
     const result = await controller.listProviders(ctx);
 
-    expect(providerRepo.find).toHaveBeenCalledWith({ where: { tenant_id: 'tenant-1' } });
+    expect(providerRepo.find).toHaveBeenCalledWith({
+      where: { tenant_id: 'tenant-1', removed_at: IsNull() },
+    });
     expect(providerRepo.delete).not.toHaveBeenCalled();
     expect(result.providers).toEqual([
       expect.objectContaining({
