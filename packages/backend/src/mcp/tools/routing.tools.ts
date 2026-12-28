@@ -5,11 +5,14 @@ import { McpOperator, MCP_WRITE_SCOPE } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { result } from '../tool-result';
 import { connectionNameOf } from './connection-name';
+import { resolveFallbackChain } from './fallback-chain';
 import {
   describeUnresolvedModel,
   matchesModelName,
   resolveModelRoute,
 } from '../../routing/routing-core/resolve-model-route';
+import { readFallbackRoutes } from '../../routing/routing-core/route-helpers';
+import { assertStreamableResponseMode } from '../../routing/routing-core/response-mode-guard';
 
 /** --models states the whole chain: extra entries set fallbacks, a lone entry clears them. */
 async function setOrClear<T>(
@@ -393,9 +396,31 @@ export function registerRoutingTools(
               // is never stored as a metered api_key route.
               const authType =
                 auth_type ?? (primaryRoute.ok ? primaryRoute.route.authType : 'api_key');
+              const hit = tier
+                ? (await deps.headerTiers.list(agent.id)).find(
+                    (t) => t.name.toLowerCase() === tier.toLowerCase(),
+                  )
+                : undefined;
+              const current = tier
+                ? hit
+                : (await deps.tiers.getTiers(agent.id)).find((t) => t.tier === 'default');
+              // The route and its fallbacks are two writes. Everything that can
+              // refuse the chain runs before the first one, so a failed call
+              // leaves the key as it was.
+              const fallbackRoutes = resolveFallbackChain(
+                fallbacks,
+                available,
+                { provider, authType, connection: connectionName },
+                (current && readFallbackRoutes(current)) ?? [],
+              );
+              assertStreamableResponseMode(
+                current?.response_mode,
+                `tier "${tier ?? 'default'}"`,
+                primaryRoute.ok ? primaryRoute.route : { provider, authType, model: primary },
+                fallbackRoutes,
+              );
+              const fallbackModels = fallbackRoutes.map((r) => r.model);
               if (tier) {
-                const list = await deps.headerTiers.list(agent.id);
-                const hit = list.find((t) => t.name.toLowerCase() === tier.toLowerCase());
                 const target =
                   hit ??
                   (await deps.headerTiers.create(agent.id, agent.tenant_id, {
@@ -421,7 +446,8 @@ export function registerRoutingTools(
                         agent.id,
                         agent.tenant_id,
                         target.id,
-                        fallbacks,
+                        fallbackModels,
+                        fallbackRoutes,
                       ),
                     () => deps.headerTiers.clearFallbacks(agent.id, target.id),
                     fallbacks,
@@ -444,7 +470,14 @@ export function registerRoutingTools(
                   connectionName,
                 );
                 output['fallbacks'] = await setOrClear(
-                  () => deps.tiers.setFallbacks(agent.id, agent.tenant_id, 'default', fallbacks),
+                  () =>
+                    deps.tiers.setFallbacks(
+                      agent.id,
+                      agent.tenant_id,
+                      'default',
+                      fallbackModels,
+                      fallbackRoutes,
+                    ),
                   () => deps.tiers.clearFallbacks(agent.id, 'default'),
                   fallbacks,
                 );

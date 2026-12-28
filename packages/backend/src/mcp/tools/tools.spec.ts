@@ -1448,6 +1448,136 @@ describe('MCP tools', () => {
       );
     });
 
+    describe('fallbacks of manifest_agent_configure', () => {
+      const model = (id: string, provider: string, authType = 'api_key') => ({
+        id,
+        provider,
+        displayName: id,
+        authType,
+      });
+      const route = (id: string, provider: string, authType = 'api_key', keyLabel?: string) => ({
+        provider,
+        authType,
+        model: id,
+        ...(keyLabel ? { keyLabel } : {}),
+      });
+      const withModels = (models: unknown[], defaultTier: Record<string, unknown> = {}) => {
+        const deps = makeDeps();
+        (deps.modelDiscovery.getModelsForAgent as jest.Mock).mockResolvedValue(models);
+        (deps.tiers.getTiers as jest.Mock).mockResolvedValue([
+          { tier: 'default', override_route: null, fallback_routes: null, ...defaultTier },
+        ]);
+        return deps;
+      };
+
+      it('run on the named connection, on the default route and on a custom tier', async () => {
+        const deps = withModels([
+          model('gpt-4o', 'openai'),
+          model('gpt-4o-mini', 'openai'),
+          model('gpt-5.4', 'openai', 'subscription'),
+          model('claude-sonnet-4', 'anthropic'),
+        ]);
+        const tools = registerAll(deps);
+        const args = {
+          agent: 'demo',
+          models: ['gpt-4o', 'gpt-4o-mini', 'gpt-5.4', 'claude-sonnet-4'],
+          provider: 'openai',
+          connection: 'Work',
+        };
+        const names = ['gpt-4o-mini', 'gpt-5.4', 'claude-sonnet-4'];
+        const routes = [
+          route('gpt-4o-mini', 'openai', 'api_key', 'Work'),
+          route('gpt-5.4', 'openai', 'subscription', 'Work'),
+          route('claude-sonnet-4', 'anthropic'),
+        ];
+
+        await call(tools, 'manifest_agent_configure', args);
+        expect(deps.tiers.setFallbacks).toHaveBeenCalledWith(
+          'agent-1',
+          TENANT,
+          'default',
+          names,
+          routes,
+        );
+        await call(tools, 'manifest_agent_configure', { ...args, tier: 'tier' });
+        expect(deps.headerTiers.setFallbacks).toHaveBeenCalledWith(
+          'agent-1',
+          TENANT,
+          'h1',
+          names,
+          routes,
+        );
+      });
+
+      it('take the auth type of the route when a model is offered with two', async () => {
+        const deps = withModels([
+          model('gpt-5.4', 'openai', 'subscription'),
+          model('gpt-4o', 'openai'),
+          model('gpt-4o', 'openai', 'subscription'),
+        ]);
+        await call(registerAll(deps), 'manifest_agent_configure', {
+          agent: 'demo',
+          models: ['gpt-5.4', 'gpt-4o'],
+          provider: 'openai',
+        });
+        expect((deps.tiers.setFallbacks as jest.Mock).mock.calls[0][4]).toEqual([
+          route('gpt-4o', 'openai', 'subscription'),
+        ]);
+      });
+
+      it('keep the connection they already have when none is named', async () => {
+        const stored = [
+          route('gpt-4o-mini', 'openai', 'api_key', 'Work'),
+          route('gone', 'mistral', 'api_key', 'Old'),
+          route('claude-sonnet-4', 'anthropic', 'subscription', 'Team'),
+        ];
+        const deps = withModels(
+          [
+            model('gpt-4o', 'openai'),
+            model('gpt-4o-mini', 'openai'),
+            model('claude-sonnet-4', 'anthropic', 'subscription'),
+          ],
+          { fallback_routes: stored },
+        );
+        await call(registerAll(deps), 'manifest_agent_configure', {
+          agent: 'demo',
+          models: ['gpt-4o', 'gpt-4o-mini', 'gone', 'anthropic/claude-sonnet-4-subscription'],
+          provider: 'openai',
+          force: true,
+        });
+        expect((deps.tiers.setFallbacks as jest.Mock).mock.calls[0][4]).toEqual(stored);
+      });
+
+      it.each([
+        ['is offered with two auth types', ['claude-x', 'gpt-4o'], {}, {}],
+        ['is unknown and force is on', ['claude-x', 'nope'], { force: true }, {}],
+        [
+          'leaves a streaming tier without a model that streams',
+          ['gpt-image-1', 'gpt-image-1'],
+          { provider: 'openai' },
+          { response_mode: 'stream' },
+        ],
+      ])('change nothing when one %s', async (_case, models, args, defaultTier) => {
+        const deps = withModels(
+          [
+            model('claude-x', 'anthropic'),
+            model('gpt-4o', 'openai'),
+            model('gpt-4o', 'openai', 'subscription'),
+            model('gpt-image-1', 'openai'),
+          ],
+          defaultTier,
+        );
+        const res = await call(registerAll(deps), 'manifest_agent_configure', {
+          agent: 'demo',
+          models,
+          provider: 'anthropic',
+          ...args,
+        });
+        expect(res.error).toBe(true);
+        expect(deps.tiers.setOverride).not.toHaveBeenCalled();
+      });
+    });
+
     it('rejects tier-only config and rolls back a failed new custom tier', async () => {
       const tools = registerAll(makeDeps());
       // tier with another toggle set reaches the "tier needs models" guard.
