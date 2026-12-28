@@ -63,6 +63,7 @@ describe('AgentDuplicationService', () => {
       const headerTierRepo = makeRepoMock('HeaderTier');
       const modelParamsRepo = makeRepoMock('AgentModelParams');
       const agentProviderAccessRepo = makeRepoMock('AgentEnabledProvider');
+      const redirectRepo = makeRepoMock('ModelRedirect');
       const manager = {
         getRepository: (entity: { name: string }) => {
           switch (entity.name) {
@@ -80,6 +81,8 @@ describe('AgentDuplicationService', () => {
               return modelParamsRepo;
             case 'AgentEnabledProvider':
               return agentProviderAccessRepo;
+            case 'ModelRedirect':
+              return redirectRepo;
             default:
               throw new Error(`Unexpected entity ${entity.name}`);
           }
@@ -278,6 +281,16 @@ describe('AgentDuplicationService', () => {
         .mockResolvedValueOnce(null);
 
       repoRows = {
+        ModelRedirect: [
+          {
+            id: 'r1',
+            tenant_id: 't1',
+            agent_id: 'src-1',
+            from_provider: 'openai',
+            from_model: 'old',
+            to_route: { model: 'new' },
+          },
+        ],
         AgentEnabledProvider: [
           { agent_id: 'src-1', tenant_provider_id: 'up-global' },
           { agent_id: 'src-1', tenant_provider_id: 'up-custom' },
@@ -354,6 +367,13 @@ describe('AgentDuplicationService', () => {
       // The copy's pairs are remembered like a new key's, in the same transaction.
       expect(mockUpsertTags).toHaveBeenCalledWith('t1', { team: 'growth' }, expect.anything());
 
+      expect(insertedRows['ModelRedirect']).toEqual([
+        expect.objectContaining({
+          agent_id: agentRow['id'],
+          from_model: 'old',
+          to_route: { model: 'new' },
+        }),
+      ]);
       expect(insertedRows['AgentApiKey']).toHaveLength(1);
       const [apiKeyRow] = insertedRows['AgentApiKey'] as Array<Record<string, unknown>>;
       expect(apiKeyRow['agent_id']).toBe(agentRow['id']);

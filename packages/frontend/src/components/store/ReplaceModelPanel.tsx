@@ -224,7 +224,8 @@ const ReplaceModelPanel: Component<Props> = (props) => {
                   </Show>
                   <p class="choose-models__later">
                     Suggestions are active models the key may use that return the same things, read
-                    as much and have the same features, the closest price first.
+                    as much and have the same features, paid the same way when possible, the closest
+                    price first.
                   </p>
                   <ul class="used-by__list">
                     <For each={keysUsing()}>

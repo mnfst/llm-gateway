@@ -139,5 +139,7 @@ describe('model replacement', () => {
       '2 uses of A replaced. 2 already in their rules, not repeated. 2 back to the default parameters',
     );
     expect(replacedText('A', result([change(true, false)]))).toContain('1 already in its rule');
+    const named = { ...change(false, false), where: 'named' as const };
+    expect(replacedText('A', result([named, change(false, false)]))).toBe('1 use of A replaced');
   });
 });

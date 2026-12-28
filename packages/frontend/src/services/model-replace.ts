@@ -128,7 +128,8 @@ export function noneText(use: ModelUse): string {
 
 /** "2 uses of GPT-4o replaced": what the toast says once it is done. */
 export function replacedText(name: string, result: ReplaceResult): string {
-  const count = result.changes.length;
+  // A name left with no replacement keeps asking for the model: nothing changed for it.
+  const count = result.changes.filter((change) => change.to || change.where !== 'named').length;
   const parts = [`${count} ${count === 1 ? 'use' : 'uses'} of ${name} replaced`];
   const doubles = result.changes.filter((change) => change.duplicate).length;
   if (doubles > 0) {

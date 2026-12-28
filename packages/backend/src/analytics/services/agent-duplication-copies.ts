@@ -6,6 +6,7 @@ import { TierAssignment } from '../../entities/tier-assignment.entity';
 import { SpecificityAssignment } from '../../entities/specificity-assignment.entity';
 import { AgentModelParams } from '../../entities/agent-model-params.entity';
 import { HeaderTier } from '../../entities/header-tier.entity';
+import { ModelRedirect } from '../../entities/model-redirect.entity';
 
 // The routing configuration a duplicated key copies from its source, one table
 // per function. Each runs inside the duplication transaction and returns the
@@ -193,4 +194,28 @@ export async function copyModelParams(
     );
   }
   return modelParams.length;
+}
+
+/** The requests of the copy that name a replaced model go where the source's go. */
+export async function copyModelRedirects(
+  manager: EntityManager,
+  sourceAgentId: string,
+  newAgentId: string,
+): Promise<number> {
+  const rows = await manager
+    .getRepository(ModelRedirect)
+    .find({ where: { agent_id: sourceAgentId } });
+  if (rows.length > 0) {
+    await manager.getRepository(ModelRedirect).insert(
+      rows.map((row) => ({
+        id: uuidv4(),
+        tenant_id: row.tenant_id,
+        agent_id: newAgentId,
+        from_provider: row.from_provider,
+        from_model: row.from_model,
+        to_route: row.to_route,
+      })),
+    );
+  }
+  return rows.length;
 }
