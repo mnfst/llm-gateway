@@ -1,13 +1,21 @@
-import { createMemo, createResource, Show, type Component } from 'solid-js';
-import { getConnectionModels, saveConnectionModels } from '../../services/api/store.js';
+import { createMemo, createResource, createSignal, Show, type Component } from 'solid-js';
+import { withModelsOff } from 'manifest-shared';
+import {
+  getConnectionModels,
+  getModelUses,
+  saveConnectionModels,
+  undoReplace,
+} from '../../services/api/store.js';
 import { connectionTitle } from '../../services/connections.js';
 import { announceModels } from '../../services/key-limits.js';
 import { choiceRows, createModelChoice } from '../../services/model-choice.js';
+import { createModelImpact, issuesLabel } from '../../services/model-impact.js';
 import type { Panel } from '../../services/panel.js';
 import type { StoreData } from '../../services/store-data.js';
 import { createUnsavedGuard } from '../../services/unsaved-guard.js';
 import SidePanel from '../ui/SidePanel.jsx';
 import ChooseModels from './ChooseModels.jsx';
+import FixIssues, { ImpactWarning } from './FixIssues.jsx';
 
 /** The address of this view: the connection, then the model it was made for. */
 export function chooseModelsView(connectionId: string, model?: string): string {
@@ -47,15 +55,33 @@ const ChooseModelsPanel: Component<{ store: StoreData; panel: Panel }> = (props)
   };
   const dirty = () => choice()?.dirty() ?? false;
 
-  const put = async (id: string, models: string[] | null) => {
-    await saveConnectionModels(id, models);
+  // Every use of the account, to see what the draft takes away from a route.
+  const [uses] = createResource(
+    () => view()?.connectionId,
+    () => getModelUses({}).catch(() => undefined),
+  );
+  const impact = createModelImpact(
+    () => (uses.error ? undefined : uses()),
+    () => {
+      const [all, draft, id] = [uses.error ? undefined : uses(), choice(), view()?.connectionId];
+      if (!all || !draft || !id || !draft.dirty()) return undefined;
+      const listed = new Set(rows().map((row) => row.id));
+      return withModelsOff(all, id, (model) => !listed.has(model) || draft.isOn(model));
+    },
+  );
+  const [fixing, setFixing] = createSignal(false);
+
+  const put = async (id: string, models: string[] | null, fix = {}) => {
+    const result = await saveConnectionModels(id, models, fix);
     props.store.reload();
+    return result;
   };
   const save = async () => {
     const draft = choice()!;
     const before = loaded()!;
+    let replaced;
     try {
-      await put(before.connection_id, draft.body());
+      replaced = await put(before.connection_id, draft.body(), impact.fix());
     } catch {
       // The request already said why. The draft stays.
       return false;
@@ -65,16 +91,40 @@ const ChooseModelsPanel: Component<{ store: StoreData; panel: Panel }> = (props)
       : before.models.filter((model) => model.active).map((model) => model.id);
     const added = rows().filter((row) => draft.isOn(row.id) && !row.active);
     draft.settled();
+    impact.reset();
+    setFixing(false);
+    // The models come back first, then the routes go back to them.
+    const undo = async () => {
+      await put(before.connection_id, previous, { without_replacement: true });
+      if (replaced?.undo) await undoReplace(replaced.undo);
+    };
     void announceModels({
-      message: 'Models saved',
+      message: replaced?.changes.length
+        ? `Models saved · ${replaced.changes.length} ${replaced.changes.length === 1 ? 'use' : 'uses'} replaced`
+        : 'Models saved',
       itemId: added.find((row) => row.item)?.item?.id,
       share: { connectionId: before.connection_id, models: added.map((row) => row.id) },
       panel: props.panel,
-      undo: () => void put(before.connection_id, previous).catch(() => undefined),
+      undo: () => void undo().catch(() => undefined),
     });
     return true;
   };
-  const guard = createUnsavedGuard({ dirty, save, discard: () => choice()?.discard() });
+  const discard = () => {
+    choice()?.discard();
+    impact.reset();
+    setFixing(false);
+  };
+  const guard = createUnsavedGuard({
+    dirty,
+    save,
+    discard,
+    canSave: () => impact.issues() === 0,
+  });
+  /** Back from the list of issues: every use shown is settled. */
+  const fixed = () => {
+    impact.review();
+    setFixing(false);
+  };
   /** Back to the model it started from, or to the list. */
   const leave = () =>
     view()?.model && props.panel.canGoBack() ? props.panel.back() : props.panel.close();
@@ -85,38 +135,63 @@ const ChooseModelsPanel: Component<{ store: StoreData; panel: Panel }> = (props)
   return (
     <SidePanel
       open={view() !== null}
-      label={title()}
-      title={title()}
+      label={fixing() ? issuesLabel(impact.lost().length) : title()}
+      title={fixing() ? issuesLabel(impact.lost().length) : title()}
       contentKey={view()?.connectionId}
       onClose={props.panel.close}
-      onBack={props.panel.canGoBack() ? props.panel.back : undefined}
+      onBack={fixing() ? fixed : props.panel.canGoBack() ? props.panel.back : undefined}
+      backLabel={fixing() ? title() : undefined}
       guard={guard}
       footer={
         <Show
-          when={dirty()}
+          when={!fixing()}
           fallback={
-            <button type="button" class="btn btn--primary btn--sm" onClick={leave}>
+            <button
+              type="button"
+              class="btn btn--primary btn--sm"
+              disabled={impact.lost().some((use) => impact.value(use) === '')}
+              onClick={fixed}
+            >
               Done
             </button>
           }
         >
-          <span class="choose-models__change" role="status">
-            +{choice()!.added()} added · −{choice()!.removed()} removed
-          </span>
-          <button
-            type="button"
-            class="btn btn--outline btn--sm"
-            onClick={() => choice()!.discard()}
+          <Show
+            when={dirty()}
+            fallback={
+              <button type="button" class="btn btn--primary btn--sm" onClick={leave}>
+                Done
+              </button>
+            }
           >
-            Discard
-          </button>
-          <button
-            type="button"
-            class="btn btn--primary btn--sm"
-            onClick={() => void saveAndLeave()}
-          >
-            Save
-          </button>
+            <span class="choose-models__change" role="status">
+              +{choice()!.added()} added · −{choice()!.removed()} removed
+              <ImpactWarning impact={impact} />
+            </span>
+            <button type="button" class="btn btn--outline btn--sm" onClick={discard}>
+              Discard
+            </button>
+            <Show
+              when={impact.issues() === 0}
+              fallback={
+                <button
+                  type="button"
+                  class="btn btn--primary btn--sm"
+                  onClick={() => setFixing(true)}
+                >
+                  {issuesLabel(impact.issues())}
+                </button>
+              }
+            >
+              <button
+                type="button"
+                class="btn btn--primary btn--sm"
+                onClick={() => void saveAndLeave()}
+              >
+                Save
+              </button>
+            </Show>
+          </Show>
         </Show>
       }
     >
@@ -137,8 +212,11 @@ const ChooseModelsPanel: Component<{ store: StoreData; panel: Panel }> = (props)
           </p>
         )}
       </Show>
+      <Show when={fixing()}>
+        <FixIssues impact={impact} />
+      </Show>
       <Show
-        when={choice()}
+        when={!fixing() && choice()}
         fallback={
           <Show when={saved.loading}>
             <span class="skeleton skeleton--text" />

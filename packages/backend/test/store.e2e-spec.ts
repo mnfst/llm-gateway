@@ -204,7 +204,16 @@ describe('store', () => {
     await patch([]).expect(400);
     await patch([{ connection_id: 'store-conn', enable: ['gpt-4o'] }]).expect(400);
     expect(await active()).toHaveLength(2);
-    await patch([{ connection_id: 'store-conn', models: ['gpt-4o'] }]).expect(200);
+    // The key routes to gpt-4o-mini: turning it off is refused until the change says so.
+    await patch([{ connection_id: 'store-conn', models: ['gpt-4o'] }]).expect(409);
+    await api()
+      .patch('/api/v1/models/selection')
+      .set('x-api-key', TEST_API_KEY)
+      .send({
+        changes: [{ connection_id: 'store-conn', models: ['gpt-4o'] }],
+        without_replacement: true,
+      })
+      .expect(200);
     expect(await active()).toEqual(['openai/gpt-4o']);
   });
 

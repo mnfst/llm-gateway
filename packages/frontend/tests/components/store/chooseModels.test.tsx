@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({
   getConnectionModels: vi.fn(),
   saveConnectionModels: vi.fn(),
+  getModelUses: vi.fn(),
+  undoReplace: vi.fn(),
   success: vi.fn(),
 }));
 vi.mock('../../../src/services/api/store.js', () => api);
@@ -73,7 +75,9 @@ const box = (name: RegExp) => screen.getByRole('checkbox', { name }) as HTMLInpu
 beforeEach(() => {
   for (const mock of [...Object.values(api), reload]) mock.mockReset();
   api.getConnectionModels.mockResolvedValue(SAVED);
-  api.saveConnectionModels.mockResolvedValue({});
+  api.saveConnectionModels.mockResolvedValue({ changes: [], undo: null });
+  api.getModelUses.mockResolvedValue({ uses: [], keys: [], choices: [] });
+  api.undoReplace.mockResolvedValue(undefined);
   known = [{ id: 'c1', provider: 'openai', name: 'OpenAI', label: 'Default', authType: 'api_key' }];
 });
 
@@ -104,13 +108,16 @@ describe('ChooseModelsPanel', () => {
 
     click('Save');
     await waitFor(() => expect(history.get()).toBe('/models'));
-    expect(api.saveConnectionModels).toHaveBeenCalledWith('c1', ['x:1', 'a', 'b']);
+    expect(api.saveConnectionModels).toHaveBeenCalledWith('c1', ['x:1', 'a', 'b'], {});
     expect(reload).toHaveBeenCalledTimes(1);
     const [message, , action] = api.success.mock.calls[0]!;
     expect([message, action.label]).toEqual(['Models saved', 'Undo']);
     action.run();
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
-    expect(api.saveConnectionModels).toHaveBeenLastCalledWith('c1', ['a']);
+    expect(api.saveConnectionModels).toHaveBeenLastCalledWith('c1', ['a'], {
+      without_replacement: true,
+    });
+    expect(api.undoReplace).not.toHaveBeenCalled();
   });
 
   it('turns every model on or off, and takes it back', async () => {
@@ -131,7 +138,9 @@ describe('ChooseModelsPanel', () => {
     await waitFor(() => expect(api.success).toHaveBeenCalled());
     api.saveConnectionModels.mockRejectedValueOnce(new Error('down'));
     api.success.mock.calls[0]![2].run();
-    expect(api.saveConnectionModels).toHaveBeenLastCalledWith('c1', null);
+    expect(api.saveConnectionModels).toHaveBeenLastCalledWith('c1', null, {
+      without_replacement: true,
+    });
   });
 
   it('filters by feature', async () => {
@@ -181,5 +190,125 @@ describe('ChooseModelsPanel', () => {
     expect(await screen.findByText(/This account does not have nope/)).toBeTruthy();
     expect(screen.getByRole('heading').textContent).toBe('Models');
     expect(screen.getByText(/the provider adds later/)).toBeTruthy();
+  });
+
+  describe('when the draft takes a model away from a key', () => {
+    const route = (id: string) => ({ provider: 'openai', authType: 'api_key', model: id });
+    const choice = (id: string) => ({
+      ...route(id),
+      item_id: `openai/${id}`,
+      name: id.toUpperCase(),
+      provider_name: 'OpenAI',
+      connections: ['c1'],
+      context_window: null,
+      features: [],
+      output_modalities: null,
+      input_price: 1,
+      output_price: 1,
+      compare_price: 1,
+    });
+    const use = {
+      key: 'hermes',
+      where: 'tier',
+      where_name: 'default',
+      role: 'primary',
+      position: 0,
+      live: true,
+      route: route('a'),
+      listed: route('a'),
+      item_id: 'openai/a',
+      name: 'A',
+      requests: null,
+      has_params: false,
+    };
+    const uses = (choices: object[]) => ({
+      uses: [use],
+      keys: [
+        {
+          name: 'hermes',
+          display_name: 'Hermes',
+          platform: null,
+          allowed: null,
+          connections: ['c1'],
+        },
+      ],
+      choices,
+    });
+    const ref = {
+      key: 'hermes',
+      where: 'tier',
+      where_name: 'default',
+      role: 'primary',
+      position: 0,
+      route: route('a'),
+    };
+
+    it('asks to fix it before Save, replaces it in the same save, and undoes both', async () => {
+      api.getModelUses.mockResolvedValue(uses([choice('a'), choice('c')]));
+      api.saveConnectionModels.mockResolvedValue({
+        changes: [ref],
+        undo: { rules: ['r'], redirects: [] },
+      });
+      show();
+      await screen.findByRole('button', { name: 'Selected (1)' });
+      await waitFor(() => expect(api.getModelUses).toHaveBeenCalledWith({}));
+      fireEvent.click(box(/^A/));
+      await waitFor(() =>
+        expect(screen.getByRole('status').textContent).toContain('⚠ Hermes uses 1'),
+      );
+      expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+
+      click('Fix 1 issue');
+      expect(screen.getByRole('heading').textContent).toContain('Fix 1 issue');
+      expect((screen.getByLabelText('Default routing') as HTMLSelectElement).value).toBe(
+        'openai::api_key::c',
+      );
+      click('Done');
+      click('Save');
+      await waitFor(() => expect(api.success).toHaveBeenCalled());
+      expect(api.saveConnectionModels).toHaveBeenCalledWith('c1', [], {
+        replacements: [{ ...ref, to: route('c') }],
+      });
+      const [message, , action] = api.success.mock.calls[0]!;
+      expect(message).toBe('Models saved · 1 use replaced');
+      action.run();
+      await waitFor(() =>
+        expect(api.undoReplace).toHaveBeenCalledWith({ rules: ['r'], redirects: [] }),
+      );
+      expect(api.saveConnectionModels).toHaveBeenLastCalledWith('c1', ['a'], {
+        without_replacement: true,
+      });
+    });
+
+    it('waits for a choice when no other model can take its place', async () => {
+      api.getModelUses.mockResolvedValue(uses([choice('a')]));
+      show();
+      await screen.findByRole('button', { name: 'Selected (1)' });
+      await waitFor(() => expect(api.getModelUses).toHaveBeenCalled());
+      fireEvent.click(box(/^A/));
+      fireEvent.click(await screen.findByRole('button', { name: 'Fix 1 issue' }));
+      const done = screen.getByRole('button', { name: 'Done' }) as HTMLButtonElement;
+      expect(done.disabled).toBe(true);
+      fireEvent.change(screen.getByLabelText('Default routing'), { target: { value: 'none' } });
+      expect(done.disabled).toBe(false);
+      // Back settles it too.
+      click(/Models of OpenAI/);
+      click('Save');
+      await waitFor(() =>
+        expect(api.saveConnectionModels).toHaveBeenCalledWith('c1', [], {
+          replacements: [{ ...ref, to: null }],
+        }),
+      );
+    });
+
+    it('sees nothing when the uses cannot be read: the server still refuses', async () => {
+      api.getModelUses.mockRejectedValue(new Error('down'));
+      show();
+      await screen.findByRole('button', { name: 'Selected (1)' });
+      fireEvent.click(box(/^A/));
+      click('Discard');
+      fireEvent.click(box(/^A/));
+      expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
+    });
   });
 });

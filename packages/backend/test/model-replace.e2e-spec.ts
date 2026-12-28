@@ -289,3 +289,62 @@ describe('replacing a model', () => {
 });
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+describe('turning off a model the keys rely on', () => {
+  const models = (body: object) =>
+    api()
+      .put('/api/v1/providers/connections/mr-c/models')
+      .set('x-api-key', TEST_API_KEY)
+      .send(body);
+  const limit = (body: object) =>
+    api().patch('/api/v1/agent-models').set('x-api-key', TEST_API_KEY).send(body);
+  const selection = async () =>
+    (await ds.query(`SELECT model_selection FROM tenant_providers WHERE id = 'mr-c'`))[0]
+      .model_selection;
+  afterEach(async () => {
+    await ds.query(`UPDATE tenant_providers SET model_selection = NULL WHERE id = 'mr-c'`);
+    await ds.query(`UPDATE agents SET allowed_models = NULL WHERE id IN ($1, 'mr-agent-b')`, [
+      TEST_AGENT_ID,
+    ]);
+  });
+
+  it('is refused with the uses it would break, and changes nothing', async () => {
+    const res = await models({ models: ['gpt-4o-mini', 'gpt-4.1-nano'] }).expect(409);
+    expect(res.body.message).toContain('without a model');
+    expect(
+      res.body.uses.map(({ key, where, role }: ModelReplacement) => `${key} ${where} ${role}`),
+    ).toEqual(
+      // Another connection of the test key still serves its default route.
+      ['test-agent header fallback', 'zeta tier primary'],
+    );
+    expect(await selection()).toBeNull();
+    expect((await tier('mr-t')).override_route).toEqual(BIG);
+  });
+
+  it('replaces them in the same save, and the undo puts the routes back', async () => {
+    const res = await models({
+      models: ['gpt-4o-mini', 'gpt-4.1-nano'],
+      replace_with: 'openai/gpt-4o-mini',
+    }).expect(200);
+    expect((await selection()).models).toEqual(['gpt-4o-mini', 'gpt-4.1-nano']);
+    expect((await tier('mr-b')).override_route).toEqual(MINI);
+    expect((await headerRow()).fallback_routes).toEqual([MINI]);
+    await models({ models: null }).expect(200);
+    await post('replace/undo', res.body.undo).expect(200);
+    expect((await tier('mr-b')).override_route).toEqual(BIG);
+    expect((await headerRow()).fallback_routes).toEqual([BIG]);
+  });
+
+  it('leaves them without a model only when asked', async () => {
+    await limit({ agents: ['zeta'], models: [NANO] }).expect(409);
+    expect(
+      (await ds.query(`SELECT allowed_models FROM agents WHERE id = 'mr-agent-b'`))[0]
+        .allowed_models,
+    ).toBeNull();
+    const res = await limit({ agents: ['zeta'], models: [NANO], without_replacement: true }).expect(
+      200,
+    );
+    expect(res.body).toMatchObject({ updated: 1, changes: [], undo: null });
+    expect((await tier('mr-b')).override_route).toEqual(BIG);
+  });
+});

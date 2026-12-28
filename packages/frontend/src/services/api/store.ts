@@ -4,8 +4,10 @@ import type {
   KeyLimits,
   ModelItem,
   ModelKey,
+  ModelFix,
   ModelReplacement,
   ModelSelectionChange,
+  ModelsReplaced,
   ModelUses,
   ReplaceResult,
   ReplaceUndo,
@@ -39,11 +41,16 @@ export function getConnectionModels(connectionId: string): Promise<ConnectionMod
 }
 
 /** These models and no other, or `null` for every model. */
-export function saveConnectionModels(connectionId: string, models: string[] | null) {
+/** A change that takes a model away from a route says what replaces it (`fix`), or is refused. */
+export function saveConnectionModels(
+  connectionId: string,
+  models: string[] | null,
+  fix: ModelFix = {},
+): Promise<ConnectionModels & ModelsReplaced> {
   return fetchMutate(connectionModelsPath(connectionId), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ models }),
+    body: JSON.stringify({ models, ...fix }),
   });
 }
 
@@ -68,11 +75,15 @@ export function getKeyLimits(agents: readonly string[] = []): Promise<KeyLimits>
 }
 
 /** The same change on every key given, or on none. */
-export function changeKeyLimits(agents: readonly string[], change: KeyLimitChange) {
+export function changeKeyLimits(
+  agents: readonly string[],
+  change: KeyLimitChange,
+  fix: ModelFix = {},
+): Promise<{ updated: number } & ModelsReplaced> {
   return fetchMutate('/agent-models', {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ agents, ...change }),
+    body: JSON.stringify({ agents, ...change, ...fix }),
   });
 }
 

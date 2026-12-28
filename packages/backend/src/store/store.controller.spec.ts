@@ -25,7 +25,7 @@ describe('StoreController', () => {
   const keys = {
     listKeys: jest.fn(async (_t: string, id: string) => (id === MODEL.id ? [] : null)),
   };
-  const selection = { apply: jest.fn() };
+  const selection = { apply: jest.fn().mockResolvedValue({ changes: [], undo: null }) };
   const controller = new StoreController(
     catalog as never,
     usage as never,
@@ -64,8 +64,12 @@ describe('StoreController', () => {
 
   it('changes the models in use, for an account that has connections', async () => {
     const changes = [{ connection_id: 'c1', activate: ['gpt-4o'] }];
-    expect(await controller.changeSelection(ctx, { changes })).toEqual({ ok: true });
-    expect(selection.apply).toHaveBeenCalledWith('t1', changes);
+    expect(await controller.changeSelection(ctx, { changes, replace_with: null })).toEqual({
+      ok: true,
+      changes: [],
+      undo: null,
+    });
+    expect(selection.apply).toHaveBeenCalledWith('t1', changes, { replace_with: null }, ctx.userId);
     await expect(
       controller.changeSelection({ tenantId: null, userId: 'u1' }, { changes }),
     ).rejects.toThrow(NotFoundException);

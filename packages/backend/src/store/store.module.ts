@@ -6,6 +6,7 @@ import { ConnectionModelsController } from './connection-models.controller';
 import { KeyLimitsController } from './key-limits.controller';
 import { KeyLimitsService } from './key-limits.service';
 import { ModelReplaceController } from './model-replace.controller';
+import { ModelImpactService } from './model-impact.service';
 import { ModelReplaceService } from './model-replace.service';
 import { ModelSelectionService } from './model-selection.service';
 import { ModelUsesService } from './model-uses.service';
@@ -16,6 +17,7 @@ import { StoreController } from './store.controller';
 
 const STORE_SERVICES = [
   KeyLimitsService,
+  ModelImpactService,
   ModelReplaceService,
   ModelSelectionService,
   ModelUsesService,

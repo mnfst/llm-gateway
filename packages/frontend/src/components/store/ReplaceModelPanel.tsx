@@ -3,7 +3,6 @@ import {
   createEffect,
   createResource,
   createSignal,
-  createUniqueId,
   For,
   on,
   Show,
@@ -21,11 +20,9 @@ import { getModelUses, replaceModel, undoReplace } from '../../services/api/stor
 import { keyIcon } from '../../services/key-icon.js';
 import {
   choiceLabel,
-  choiceReason,
   chooseForAll,
   initialDraft,
   NONE,
-  noneText,
   optionsFor,
   replacedText,
   replacementsOf,
@@ -37,6 +34,7 @@ import type { Panel } from '../../services/panel.js';
 import { toast } from '../../services/toast-store.js';
 import { createUnsavedGuard } from '../../services/unsaved-guard.js';
 import SidePanel from '../ui/SidePanel.jsx';
+import UseRow from './UseRow.jsx';
 import '../../styles/store.css';
 
 interface Props {
@@ -270,52 +268,6 @@ const ReplaceModelPanel: Component<Props> = (props) => {
         )}
       </Show>
     </SidePanel>
-  );
-};
-
-const UseRow: Component<{
-  use: ModelUse;
-  data: ModelUses;
-  value: string;
-  onChange: (value: string) => void;
-}> = (props) => {
-  const options = () => optionsFor(props.use, props.data);
-  const chosen = () =>
-    options().find(({ choice }) => allowedModelKey(choice) === props.value)?.choice;
-  const from = () => replacedModel(props.use, props.data.choices);
-  const id = createUniqueId();
-  return (
-    <div class="replace-model__use">
-      <label for={id}>{useText(props.use)}</label>
-      <select
-        id={id}
-        class="select"
-        value={props.value}
-        onChange={(event) => props.onChange(event.currentTarget.value)}
-      >
-        <option value="" disabled>
-          Choose a model
-        </option>
-        <For each={options()}>
-          {({ choice }) => <option value={allowedModelKey(choice)}>{choiceLabel(choice)}</option>}
-        </For>
-        <option value={NONE}>No replacement</option>
-      </select>
-      <span class="replace-model__why">
-        <Show when={chosen()} fallback={props.value === NONE ? noneText(props.use) : ''}>
-          {(choice) => choiceReason(from(), choice())}
-        </Show>
-        <Show when={options().length === 0 && props.value !== NONE}>
-          {' '}
-          This key may use no other active model.
-        </Show>
-      </span>
-      <Show when={props.use.has_params && chosen()}>
-        <span class="replace-model__why">
-          Its parameters stay with this model: the new one starts with its defaults.
-        </span>
-      </Show>
-    </div>
   );
 };
 

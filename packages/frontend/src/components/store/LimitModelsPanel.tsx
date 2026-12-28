@@ -1,13 +1,21 @@
-import { createMemo, createResource, Show, type Component } from 'solid-js';
-import { allowedModelKey, type AllowedModel } from 'manifest-shared';
-import { changeKeyLimits, getKeyLimits, getStoreModels } from '../../services/api/store.js';
+import { createMemo, createResource, createSignal, Show, type Component } from 'solid-js';
+import { allowedModelKey, withKeyLimits, type AllowedModel } from 'manifest-shared';
+import {
+  changeKeyLimits,
+  getKeyLimits,
+  getModelUses,
+  getStoreModels,
+  undoReplace,
+} from '../../services/api/store.js';
 import { keyCount, limitRows, restoreLimits, sharedLimit } from '../../services/key-limits.js';
 import { createModelChoice } from '../../services/model-choice.js';
+import { createModelImpact, issuesLabel } from '../../services/model-impact.js';
 import type { Panel } from '../../services/panel.js';
 import { toast } from '../../services/toast-store.js';
 import { createUnsavedGuard } from '../../services/unsaved-guard.js';
 import SidePanel from '../ui/SidePanel.jsx';
 import ChooseModels from './ChooseModels.jsx';
+import FixIssues, { ImpactWarning } from './FixIssues.jsx';
 import '../../styles/store.css';
 
 /** The models that one or several keys may use, in the right panel: `?panel=limit:<key>[,<key>…]`. */
@@ -46,33 +54,72 @@ const LimitModelsPanel: Component<{ panel: Panel; onSaved: () => void }> = (prop
     return keys?.length === 1 ? `Models of ${keys[0]!.display_name}` : 'Limit models';
   };
   const dirty = () => draft()?.choice.dirty() ?? false;
+  /** The limit Save gives every key: `null` for every active model. */
+  const chosenModels = () => {
+    const { choice, byId } = draft()!;
+    return choice.body()?.map((id) => plain(byId.get(id)!)) ?? null;
+  };
+
+  // Every use of the account, to see what the new limit takes away from a route.
+  const [uses] = createResource(view, () => getModelUses({}).catch(() => undefined));
+  const impact = createModelImpact(
+    () => (uses.error ? undefined : uses()),
+    () => {
+      const all = uses.error ? undefined : uses();
+      if (!all || !draft()) return undefined;
+      const models = chosenModels();
+      return withKeyLimits(all, new Map(names().map((name) => [name, models])));
+    },
+  );
+  const [fixing, setFixing] = createSignal(false);
 
   const save = async () => {
-    const { keys, choice, byId } = draft()!;
+    const { keys, choice } = draft()!;
     const chosen = names();
-    const models = choice.body()?.map((id) => plain(byId.get(id)!)) ?? null;
+    const models = chosenModels();
+    let replaced;
     try {
-      await changeKeyLimits(chosen, { models });
+      replaced = await changeKeyLimits(chosen, { models }, impact.fix());
     } catch {
       // The request already said why. The draft stays.
       return false;
     }
     choice.settled();
+    impact.reset();
+    setFixing(false);
     props.onSaved();
+    // The limits come back first, then the routes go back to their models.
     const undo = async () => {
       await restoreLimits(keys).catch(() => undefined);
+      if (replaced?.undo) await undoReplace(replaced.undo).catch(() => undefined);
       props.onSaved();
     };
+    const count = replaced?.changes.length ?? 0;
     toast.success(
-      models
+      (models
         ? `${keyCount(chosen.length)} limited to ${models.length} ${models.length === 1 ? 'model' : 'models'}`
-        : `${keyCount(chosen.length)} can use every active model`,
+        : `${keyCount(chosen.length)} can use every active model`) +
+        (count > 0 ? ` · ${count} ${count === 1 ? 'use' : 'uses'} replaced` : ''),
       undefined,
       { label: 'Undo', run: () => void undo() },
     );
     return true;
   };
-  const guard = createUnsavedGuard({ dirty, save, discard: () => draft()?.choice.discard() });
+  const discard = () => {
+    draft()?.choice.discard();
+    impact.reset();
+    setFixing(false);
+  };
+  const guard = createUnsavedGuard({
+    dirty,
+    save,
+    discard,
+    canSave: () => impact.issues() === 0,
+  });
+  const fixed = () => {
+    impact.review();
+    setFixing(false);
+  };
   const saveAndClose = async () => {
     if (await save()) props.panel.close();
   };
@@ -80,37 +127,64 @@ const LimitModelsPanel: Component<{ panel: Panel; onSaved: () => void }> = (prop
   return (
     <SidePanel
       open={view() !== null}
-      label={title()}
-      title={title()}
+      label={fixing() ? issuesLabel(impact.lost().length) : title()}
+      title={fixing() ? issuesLabel(impact.lost().length) : title()}
       contentKey={view() ?? undefined}
       onClose={props.panel.close}
-      onBack={props.panel.canGoBack() ? props.panel.back : undefined}
+      onBack={fixing() ? fixed : props.panel.canGoBack() ? props.panel.back : undefined}
+      backLabel={fixing() ? title() : undefined}
       guard={guard}
       footer={
         <Show
-          when={dirty() || draft()?.mixed}
+          when={!fixing()}
           fallback={
-            <button type="button" class="btn btn--primary btn--sm" onClick={props.panel.close}>
+            <button
+              type="button"
+              class="btn btn--primary btn--sm"
+              disabled={impact.lost().some((use) => impact.value(use) === '')}
+              onClick={fixed}
+            >
               Done
             </button>
           }
         >
-          <Show when={dirty()}>
-            <button
-              type="button"
-              class="btn btn--outline btn--sm"
-              onClick={() => draft()!.choice.discard()}
-            >
-              Discard
-            </button>
-          </Show>
-          <button
-            type="button"
-            class="btn btn--primary btn--sm"
-            onClick={() => void saveAndClose()}
+          <Show
+            when={dirty() || draft()?.mixed}
+            fallback={
+              <button type="button" class="btn btn--primary btn--sm" onClick={props.panel.close}>
+                Done
+              </button>
+            }
           >
-            Save
-          </button>
+            <span class="choose-models__change" role="status">
+              <ImpactWarning impact={impact} />
+            </span>
+            <Show when={dirty()}>
+              <button type="button" class="btn btn--outline btn--sm" onClick={discard}>
+                Discard
+              </button>
+            </Show>
+            <Show
+              when={impact.issues() === 0}
+              fallback={
+                <button
+                  type="button"
+                  class="btn btn--primary btn--sm"
+                  onClick={() => setFixing(true)}
+                >
+                  {issuesLabel(impact.issues())}
+                </button>
+              }
+            >
+              <button
+                type="button"
+                class="btn btn--primary btn--sm"
+                onClick={() => void saveAndClose()}
+              >
+                Save
+              </button>
+            </Show>
+          </Show>
         </Show>
       }
     >
@@ -122,7 +196,13 @@ const LimitModelsPanel: Component<{ panel: Panel; onSaved: () => void }> = (prop
           </button>
         </p>
       </Show>
-      <Show when={draft()} fallback={saved.loading && <span class="skeleton skeleton--text" />}>
+      <Show when={fixing()}>
+        <FixIssues impact={impact} />
+      </Show>
+      <Show
+        when={!fixing() && draft()}
+        fallback={!fixing() && saved.loading && <span class="skeleton skeleton--text" />}
+      >
         {(current) => (
           <>
             <Show when={current().keys.length > 1}>

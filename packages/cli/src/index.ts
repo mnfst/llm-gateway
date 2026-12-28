@@ -144,7 +144,7 @@ Agents
   mnfst agent key path <name> | mnfst agent key show <name> [--raw]
   mnfst agent models get <name>
     (the only models the key may use, the ones its routing uses, and the ones to choose from)
-  mnfst agent models set <name> --models <a,b> | --all | [--add <a,b>] [--remove <a,b>] [--provider <p>] [--auth-type <a>]
+  mnfst agent models set <name> --models <a,b> | --all | [--add <a,b>] [--remove <a,b>] [--provider <p>] [--auth-type <a>] [--replace-with <id>|none] [--no-replacement]
     (--models allows these and no other; --all removes the limit; a request for another model gets M304)
   mnfst agent get <name> | mnfst agent update <name> [--name|--category|--platform] [--tag <name=value> ...] [--unset-tag <name> ...]
     (--tag adds or changes one tag, --unset-tag removes one (20 --unset-tag at most per call); with --name,
@@ -185,7 +185,7 @@ Providers
      the fix for a connection that is active with 0 cached models; --connection refreshes that one only)
   mnfst provider models get <provider> [--auth-type <a>] [--connection <c>]
     (the models of a connection: active ones, and the ones the provider added since you chose)
-  mnfst provider models set <provider> --models <a,b> | --all | [--add <a,b>] [--remove <a,b>] [--auth-type <a>] [--connection <c>]
+  mnfst provider models set <provider> --models <a,b> | --all | [--add <a,b>] [--remove <a,b>] [--auth-type <a>] [--connection <c>] [--replace-with <id>|none] [--no-replacement]
     (--models uses these and no other; --all uses every model, future ones included)
   mnfst provider disconnect <provider> --yes [--agent <name>] [--auth-type <a>] [--connection <c>]
     (--connection names one connection of a provider; --label, and --key-label on agent configure,

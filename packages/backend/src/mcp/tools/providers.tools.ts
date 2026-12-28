@@ -268,26 +268,42 @@ export function registerProviderTools(
     {
       title: 'Choose the models of a connection',
       description:
-        'Turn models of one connection on or off for the whole account. Pass `models` for these and no other, `all: true` for every model with the ones the provider adds later, or `activate` / `deactivate` to change some.',
+        'Turn models of one connection on or off for the whole account. Pass `models` for these and no other, `all: true` for every model with the ones the provider adds later, or `activate` / `deactivate` to change some. A change that leaves a key without a model its routing uses is refused with those uses: pass `replace_with` (a store id such as `openai/gpt-4o-mini`, or null for none) to replace them in the same change, or `without_replacement: true` to leave them. The `undo` of the answer goes to manifest_model_replace_undo.',
       inputSchema: z.strictObject({
         connection_id: z.string().min(1).describe('From manifest_provider_list'),
         models: z.array(z.string().min(1)).optional(),
         all: z.literal(true).optional(),
         activate: z.array(z.string().min(1)).optional(),
         deactivate: z.array(z.string().min(1)).optional(),
+        replace_with: z.string().min(1).nullable().optional(),
+        without_replacement: z.boolean().optional(),
       }),
     },
-    async ({ connection_id, models, all, activate, deactivate }) =>
+    async ({
+      connection_id,
+      models,
+      all,
+      activate,
+      deactivate,
+      replace_with,
+      without_replacement,
+    }) =>
       result(
         (async () => {
           const ways = [models, all, activate ?? deactivate].filter((way) => way !== undefined);
           if (ways.length !== 1) {
             throw new Error('Pass models, or all, or activate and deactivate.');
           }
-          await deps.modelSelection.apply(operator.tenantId, [
-            { connection_id, models: all ? null : models, activate, deactivate },
-          ]);
-          return deps.modelSelection.read(operator.tenantId, connection_id);
+          const replaced = await deps.modelSelection.apply(
+            operator.tenantId,
+            [{ connection_id, models: all ? null : models, activate, deactivate }],
+            { replace_with, without_replacement },
+            operator.userId,
+          );
+          return {
+            ...(await deps.modelSelection.read(operator.tenantId, connection_id)),
+            ...replaced,
+          };
         })(),
       ),
   );

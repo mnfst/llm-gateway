@@ -235,7 +235,7 @@ function makeDeps(): McpToolDeps {
       read: jest.fn(async (_tenant: string, id: string) =>
         id === 'conn-1' ? { connection_id: id, all: false, models: [] } : null,
       ),
-      apply: jest.fn().mockResolvedValue(undefined),
+      apply: jest.fn().mockResolvedValue({ changes: [], undo: null }),
     } as never,
     modelUses: { read: jest.fn().mockResolvedValue({ uses: [], keys: [], choices: [] }) } as never,
     modelReplace: {
@@ -244,7 +244,7 @@ function makeDeps(): McpToolDeps {
     } as never,
     keyLimits: {
       read: jest.fn().mockResolvedValue({ keys: [{ name: 'demo', allowed: null }], models: [] }),
-      apply: jest.fn().mockResolvedValue({ updated: 1 }),
+      apply: jest.fn().mockResolvedValue({ updated: 1, changes: [], undo: null }),
     } as never,
     storeKeys: {
       listKeys: jest.fn(async (_tenant: string, id: string) =>
@@ -1170,7 +1170,11 @@ describe('MCP tools', () => {
 
       const update = (args: object) =>
         call(tools, 'manifest_provider_models_update', { connection_id: 'conn-1', ...args });
-      expect((await update({ models: ['a'] })).data).toMatchObject({ connection_id: 'conn-1' });
+      expect((await update({ models: ['a'] })).data).toMatchObject({
+        connection_id: 'conn-1',
+        changes: [],
+        undo: null,
+      });
       await update({ all: true });
       await update({ deactivate: ['a'] });
       const applied = (deps.modelSelection.apply as jest.Mock).mock.calls.map(([, [c]]) => c);
@@ -1179,9 +1183,15 @@ describe('MCP tools', () => {
         { connection_id: 'conn-1', models: null },
         { connection_id: 'conn-1', deactivate: ['a'] },
       ]);
+      await update({ deactivate: ['a'], replace_with: 'openai/b' });
+      expect((deps.modelSelection.apply as jest.Mock).mock.calls[3].slice(2)).toEqual([
+        { replace_with: 'openai/b', without_replacement: undefined },
+        expect.anything(),
+      ]);
+      (deps.modelSelection.apply as jest.Mock).mockClear();
       expect((await update({})).error).toBeTruthy();
       expect((await update({ all: true, models: ['a'] })).error).toBeTruthy();
-      expect(applied).toHaveLength(3);
+      expect((deps.modelSelection.apply as jest.Mock).mock.calls).toHaveLength(0);
     });
 
     it('reads and changes the models keys may use', async () => {
@@ -1195,11 +1205,18 @@ describe('MCP tools', () => {
         call(tools, 'manifest_agent_models_update', { agents: ['demo'], ...args });
       expect((await update({ models: [model] })).data).toEqual({
         keys: [{ name: 'demo', allowed: null }],
+        changes: [],
+        undo: null,
       });
       await update({ all: true });
       await update({ add: [model] });
       const applied = (deps.keyLimits.apply as jest.Mock).mock.calls.map(([, , change]) => change);
       expect(applied).toEqual([{ models: [model] }, { models: null }, { add: [model] }]);
+      await update({ remove: [model], without_replacement: true });
+      expect((deps.keyLimits.apply as jest.Mock).mock.calls[3][4]).toEqual({
+        replace_with: undefined,
+        without_replacement: true,
+      });
       expect((await update({})).error).toBeTruthy();
       expect((await update({ all: true, models: [model] })).error).toBeTruthy();
     });

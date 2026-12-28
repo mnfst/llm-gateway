@@ -21,7 +21,7 @@ import {
   type RouteRole,
   type RuleRoutes,
 } from 'manifest-shared';
-import { AllowedModelDto } from './key-limits.dto';
+import { AllowedModelDto } from './allowed-model.dto';
 
 export class ModelUsesQueryDto {
   @IsOptional()

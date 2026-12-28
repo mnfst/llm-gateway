@@ -8,6 +8,8 @@ const api = vi.hoisted(() => ({
   changeKeyLimits: vi.fn(),
   getStoreModels: vi.fn(),
   getModelKeys: vi.fn(),
+  getModelUses: vi.fn(),
+  undoReplace: vi.fn(),
   success: vi.fn(),
 }));
 vi.mock('../../../src/services/api/store.js', () => api);
@@ -82,8 +84,10 @@ const lastToast = () => api.success.mock.calls.at(-1)!;
 
 beforeEach(() => {
   for (const mock of [...Object.values(api), onSaved]) mock.mockReset();
-  api.changeKeyLimits.mockResolvedValue({});
+  api.changeKeyLimits.mockResolvedValue({ updated: 1, changes: [], undo: null });
   api.getStoreModels.mockResolvedValue(ITEMS);
+  api.getModelUses.mockResolvedValue({ uses: [], keys: [], choices: [] });
+  api.undoReplace.mockResolvedValue(undefined);
 });
 
 describe('LimitModelsPanel', () => {
@@ -109,13 +113,17 @@ describe('LimitModelsPanel', () => {
     fireEvent.click(box(/^b/));
     click('Save');
     await waitFor(() => expect(history.get()).toBe('/keys'));
-    expect(api.changeKeyLimits).toHaveBeenCalledWith(['one'], { models: [B] });
+    expect(api.changeKeyLimits).toHaveBeenCalledWith(['one'], { models: [B] }, {});
     expect(onSaved).toHaveBeenCalledTimes(1);
     const [message, , undo] = lastToast();
     expect(message).toBe('1 key limited to 1 model');
     undo.run();
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));
-    expect(api.changeKeyLimits).toHaveBeenLastCalledWith(['one'], { models: null });
+    expect(api.changeKeyLimits).toHaveBeenLastCalledWith(
+      ['one'],
+      { models: null },
+      { without_replacement: true },
+    );
   });
 
   it('gives several keys one limit, and each its own back', async () => {
@@ -132,7 +140,11 @@ describe('LimitModelsPanel', () => {
     api.changeKeyLimits.mockRejectedValue(new Error('down'));
     lastToast()[2].run();
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));
-    expect(api.changeKeyLimits).toHaveBeenCalledWith(['two'], { models: null });
+    expect(api.changeKeyLimits).toHaveBeenCalledWith(
+      ['two'],
+      { models: null },
+      { without_replacement: true },
+    );
   });
 
   it('removes a limit, keeps the draft when saving fails, and discards it', async () => {
@@ -159,6 +171,76 @@ describe('LimitModelsPanel', () => {
     click('Save');
     await waitFor(() => expect(api.success).toHaveBeenCalled());
     expect(lastToast()[0]).toBe('1 key can use every active model');
+  });
+
+  it('asks to fix a route the limit takes away, then replaces it in the same save', async () => {
+    const choice = (allowed: AllowedModel) => ({
+      ...allowed,
+      item_id: `${allowed.provider}/${allowed.model}`,
+      name: allowed.model,
+      provider_name: 'OpenAI',
+      connections: ['c1'],
+      context_window: null,
+      features: [],
+      output_modalities: null,
+      input_price: 1,
+      output_price: 1,
+      compare_price: 1,
+    });
+    const ref = {
+      key: 'one',
+      where: 'tier',
+      where_name: 'default',
+      role: 'primary',
+      position: 0,
+      route: A,
+    };
+    api.getModelUses.mockResolvedValue({
+      uses: [
+        {
+          ...ref,
+          live: true,
+          listed: A,
+          item_id: 'openai/a',
+          name: 'a',
+          requests: null,
+          has_params: false,
+        },
+      ],
+      keys: [
+        { name: 'one', display_name: 'ONE', platform: null, allowed: null, connections: ['c1'] },
+      ],
+      choices: [choice(A), choice(B)],
+    });
+    api.changeKeyLimits.mockResolvedValue({
+      updated: 1,
+      changes: [ref],
+      undo: { rules: ['r'], redirects: [] },
+    });
+    limits(key('one', null, [A]));
+    show('/keys?panel=limit:one');
+    fireEvent.click(await radio(/Only the models I pick/));
+    await waitFor(() => expect(api.getModelUses).toHaveBeenCalledWith({}));
+    click('Unselect all');
+    fireEvent.click(box(/^b/));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('⚠ ONE uses 1'));
+    click('Fix 1 issue');
+    expect(screen.getByRole('heading').textContent).toContain('Fix 1 issue');
+    click('Done');
+    click('Save');
+    await waitFor(() => expect(api.success).toHaveBeenCalled());
+    expect(api.changeKeyLimits).toHaveBeenCalledWith(
+      ['one'],
+      { models: [B] },
+      {
+        replacements: [{ ...ref, to: B }],
+      },
+    );
+    expect(lastToast()[0]).toBe('1 key limited to 1 model · 1 use replaced');
+    lastToast()[2].run();
+    await waitFor(() =>
+      expect(api.undoReplace).toHaveBeenCalledWith({ rules: ['r'], redirects: [] }),
+    );
   });
 
   it('can be tried again when it does not load, and goes back', async () => {
@@ -195,7 +277,11 @@ describe('ShareModelsPanel', () => {
     await waitFor(() => expect(history.get()).toBe('/keys'));
     expect(api.changeKeyLimits).toHaveBeenLastCalledWith(['one'], { add: [A] });
     lastToast()[2].run();
-    expect(api.changeKeyLimits).toHaveBeenLastCalledWith(['one'], { models: [B] });
+    expect(api.changeKeyLimits).toHaveBeenLastCalledWith(
+      ['one'],
+      { models: [B] },
+      { without_replacement: true },
+    );
     api.changeKeyLimits.mockRejectedValueOnce(new Error('down'));
     lastToast()[2].run();
   });

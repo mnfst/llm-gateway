@@ -8,6 +8,9 @@ import {
   type KeyLimitChange,
   type KeyLimits,
   type KeyModel,
+  type ModelFix,
+  type ModelsReplaced,
+  withKeyLimits,
 } from 'manifest-shared';
 import { DataSource } from 'typeorm';
 import { AgentListCacheService } from '../common/services/agent-list-cache.service';
@@ -16,6 +19,7 @@ import { Agent } from '../entities/agent.entity';
 import { ModelDiscoveryService } from '../model-discovery/model-discovery.service';
 import { RouteUsagesService } from '../routing/routing-core/route-usages.service';
 import { RoutingCacheService } from '../routing/routing-core/routing-cache.service';
+import { ModelImpactService, type Settled } from './model-impact.service';
 
 /** Which models each key may use, among the ones of the account. */
 @Injectable()
@@ -27,6 +31,7 @@ export class KeyLimitsService {
     private readonly routingCache: RoutingCacheService,
     private readonly agentListCache: AgentListCacheService,
     private readonly eventBus: IngestEventBusService,
+    private readonly impact: ModelImpactService,
   ) {}
 
   /** The limits of these keys, and the models to choose from. No name reads every key. */
@@ -73,7 +78,8 @@ export class KeyLimitsService {
     names: readonly string[],
     change: KeyLimitChange,
     userId?: string | null,
-  ): Promise<{ updated: number }> {
+    fix: ModelFix = {},
+  ): Promise<{ updated: number } & ModelsReplaced> {
     if (change.models === undefined && !change.add?.length && !change.remove?.length) {
       throw new BadRequestException('Send "models", or "add" and "remove".');
     }
@@ -81,6 +87,10 @@ export class KeyLimitsService {
     const listed = await this.listModels(tenantId);
     const active = listed.filter((model) => model.active);
     const known = new Set(listed.map(allowedModelKey));
+    const narrows =
+      change.models !== null && (change.models !== undefined || !!change.remove?.length);
+    const account = narrows ? await this.impact.load(tenantId) : null;
+    let settled: Settled = { changes: [], undo: null, agentIds: [] };
     const agents = await this.dataSource.transaction(async (manager) => {
       const rows = await manager
         .getRepository(Agent)
@@ -98,19 +108,26 @@ export class KeyLimitsService {
         rows.map((row) => row.name),
       );
       assertKnown(change, known, rows);
+      const limits = new Map<string, AllowedModel[] | null>();
       for (const row of rows) {
         const next = applyKeyLimitChange(row.allowed_models, active, change);
         await manager.query(
           `UPDATE "agents" SET "allowed_models" = $1::jsonb, "updated_at" = NOW() WHERE "id" = $2`,
           [next && JSON.stringify(next), row.id],
         );
+        limits.set(row.name, next);
+      }
+      if (account) {
+        const after = withKeyLimits(account, limits);
+        settled = await this.impact.settle(manager, tenantId, account, after, fix);
       }
       return rows;
     });
     for (const agent of agents) this.routingCache.invalidateAgent(agent.id);
     await this.agentListCache.invalidate(tenantId);
     this.eventBus.emit(tenantId, 'agent', userId);
-    return { updated: agents.length };
+    this.impact.changed(tenantId, settled, userId);
+    return { updated: agents.length, changes: settled.changes, undo: settled.undo };
   }
 
   /** One line per provider, way to pay and model, whichever connections serve it. */

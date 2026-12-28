@@ -43,16 +43,16 @@ The CLI uses that gateway for later commands. You can select another gateway wit
 
 ## Useful commands
 
-| Task                           | Command                                                 |
-| ------------------------------ | ------------------------------------------------------- |
-| Check your connection          | `mnfst doctor`                                          |
-| List available agent platforms | `mnfst agent platforms`                                 |
-| List connectable providers     | `mnfst provider catalog`                                |
-| Review an agent's routing      | `mnfst routing status my-app`                           |
-| Read or set model params       | `mnfst routing params get my-app`                       |
-| Read recent requests           | `mnfst requests get --agent my-app --range 7d`          |
-| Read the requests of one tag | `mnfst requests get --tag project=website --range 7d` |
-| See all commands and options   | `mnfst --help`                                          |
+| Task                           | Command                                               |
+| ------------------------------ | ----------------------------------------------------- |
+| Check your connection          | `mnfst doctor`                                        |
+| List available agent platforms | `mnfst agent platforms`                               |
+| List connectable providers     | `mnfst provider catalog`                              |
+| Review an agent's routing      | `mnfst routing status my-app`                         |
+| Read or set model params       | `mnfst routing params get my-app`                     |
+| Read recent requests           | `mnfst requests get --agent my-app --range 7d`        |
+| Read the requests of one tag   | `mnfst requests get --tag project=website --range 7d` |
+| See all commands and options   | `mnfst --help`                                        |
 
 ## Tags
 
@@ -64,6 +64,8 @@ mnfst agent update website-bot --tag client=acme        # add or change one tag
 mnfst agent update website-bot --unset-tag team         # remove one tag
 mnfst agent models get website-bot                      # the models the key may use
 mnfst agent models set website-bot --models gpt-5       # only these; or --add, --remove, --all
+# A change that leaves a route without its model is refused with the uses (409).
+# Add --replace-with <store id> (or none) to replace them, or --no-replacement to leave them.
 mnfst agent list                                          # tags_display is the TAGS column
 mnfst tags list                                         # every name, its values, how many keys carry each
 mnfst requests get --tag project=weflayr --tag project=acme   # either project
@@ -87,6 +89,7 @@ mnfst models replace openai/gpt-4o --with openai/gpt-5 --except website-bot > re
 mnfst models undo-replace replaced.json             # puts it back, unless a key changed since
 mnfst provider models get openai                   # the models of a connection, and which ones you use
 mnfst provider models set openai --add gpt-5       # or --models <a,b> for these and no other, --all for every model
+mnfst provider models set openai --remove gpt-4o --replace-with openai/gpt-5  # a route uses gpt-4o: replace it in the same change
 ```
 
 Prices are dollars per million tokens. Filters add up; a name given twice matches either value, except `--feature`, which asks for all of them.

@@ -89,7 +89,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (312 BEM blocks, 1550 classes)
+## Blocks (312 BEM blocks, 1552 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -134,7 +134,7 @@ breadcrumb (theme.css): breadcrumb
 btn (agents.css, controls.css, layout.css, limits.css, modals.css, routing-providers.css, routing.css, skeleton.css, store.css, theme.css): btn btn--danger btn--ghost btn--outline btn--primary btn--sm
 bulk-tags (tags.css): bulk-tags__error
 chart-card (cards.css, page-layout.css, tag-group-select.css, theme.css): chart-card chart-card__body chart-card__filter-btn chart-card__filter-btn--active chart-card__filters chart-card__header chart-card__label chart-card__stat chart-card__stat--active chart-card__stat--clickable chart-card__subtitle chart-card__subtitle-title chart-card__value chart-card__value-row
-choose-models (store.css): choose-models choose-models__asked choose-models__bulk choose-models__change choose-models__chip choose-models__chip--on choose-models__chips choose-models__facts choose-models__later choose-models__list choose-models__name choose-models__new choose-models__row choose-models__row--off
+choose-models (store.css): choose-models choose-models__asked choose-models__bulk choose-models__change choose-models__chip choose-models__chip--on choose-models__chips choose-models__facts choose-models__later choose-models__list choose-models__name choose-models__new choose-models__row choose-models__row--off choose-models__warning
 class_ (syntax-highlight.css): class_
 cloud-email-info (notifications.css): cloud-email-info cloud-email-info__desc cloud-email-info__icon cloud-email-info__title
 confirm-modal (limits.css): confirm-modal__confirm-row confirm-modal__footer
@@ -302,7 +302,7 @@ recovery-opt-icon (data.css): recovery-opt-icon recovery-opt-icon__none recovery
 rel-chart (reliability-card.css): rel-chart__legend rel-chart__legend-dot rel-chart__legend-item
 rel-col (theme.css): rel-col
 replace-key (store.css): replace-key replace-key__actions replace-key__error replace-key__field
-replace-model (store.css): replace-model replace-model__all replace-model__key replace-model__key-head replace-model__use replace-model__why
+replace-model (store.css): replace-model replace-model__all replace-model__key replace-model__key-head replace-model__model replace-model__use replace-model__why
 request-drawer (tags.css): request-drawer__tags
 request-message (request-drawer.css): request-message request-message--active request-message__body request-message__body--capped request-message__chevron request-message__chevron--open request-message__content request-message__footer request-message__header request-message__index request-message__meta-code request-message__preview request-message__role request-message__role--assistant request-message__role--system request-message__role--tool request-message__role--unknown request-message__role--user request-message__uncap
 request-messages (request-drawer.css): request-messages request-messages__empty request-messages__empty--sm request-messages__empty-icon request-messages__raw request-messages__scroll-area request-messages__tool-call request-messages__tool-call-head request-messages__tool-calls request-messages__tool-icon request-messages__tool-id request-messages__tool-name request-messages__tools request-messages__tools-page

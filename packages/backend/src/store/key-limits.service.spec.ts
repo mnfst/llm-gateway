@@ -61,6 +61,17 @@ function build(
   const cache = { invalidateAgent: jest.fn() };
   const list = { invalidate: jest.fn().mockResolvedValue(undefined) };
   const bus = { emit: jest.fn() };
+  const account = { keys: [{ name: 'one', allowed: null }], choices: [] };
+  const settled = {
+    changes: [{ key: 'one' }],
+    undo: { rules: [], redirects: [] },
+    agentIds: ['1'],
+  };
+  const impact = {
+    load: jest.fn().mockResolvedValue(account),
+    settle: jest.fn().mockResolvedValue(settled),
+    changed: jest.fn(),
+  };
   const service = new KeyLimitsService(
     { transaction: (run: (m: unknown) => unknown) => run(manager) } as unknown as DataSource,
     discovery as unknown as ModelDiscoveryService,
@@ -68,8 +79,9 @@ function build(
     cache as unknown as RoutingCacheService,
     list as unknown as AgentListCacheService,
     bus as unknown as IngestEventBusService,
+    impact as never,
   );
-  return { service, query, cache, list, bus };
+  return { service, query, cache, list, bus, impact, account, settled, manager };
 }
 
 describe('KeyLimitsService', () => {
@@ -100,12 +112,26 @@ describe('KeyLimitsService', () => {
   });
 
   it('changes every key at once and tells every reader', async () => {
-    const { service, query, cache, list, bus } = build([
+    const { service, query, cache, list, bus, impact, account, settled, manager } = build([
       { id: '1', name: 'one', allowed_models: [GONE] },
       { id: '2', name: 'two', allowed_models: null },
     ]);
     const change = { add: [B], remove: [GONE] };
-    await expect(service.apply('t', ['one', 'two'], change, 'u')).resolves.toEqual({ updated: 2 });
+    const fix = { replace_with: 'openai/b' };
+    await expect(service.apply('t', ['one', 'two'], change, 'u', fix)).resolves.toEqual({
+      updated: 2,
+      changes: settled.changes,
+      undo: settled.undo,
+    });
+    // The new limits are checked against the routes in the same transaction.
+    expect(impact.settle).toHaveBeenCalledWith(
+      manager,
+      't',
+      account,
+      { keys: [{ name: 'one', allowed: [B] }], choices: [] },
+      fix,
+    );
+    expect(impact.changed).toHaveBeenCalledWith('t', settled, 'u');
     expect(query.mock.calls.map(([, values]) => values)).toEqual([
       [JSON.stringify([B]), '1'],
       [JSON.stringify([A, B]), '2'],
@@ -116,15 +142,18 @@ describe('KeyLimitsService', () => {
   });
 
   it('refuses an empty change, an unknown key and an unknown model', async () => {
-    const { service, query } = build([{ id: '1', name: 'one', allowed_models: null }]);
+    const { service, query, impact } = build([{ id: '1', name: 'one', allowed_models: null }]);
     await expect(service.apply('t', ['one'], {})).rejects.toThrow('Send "models"');
     await expect(service.apply('t', ['one', 'x'], { models: null })).rejects.toThrow('Key "x"');
     await expect(service.apply('t', ['one'], { models: [GONE] })).rejects.toThrow(
       'gone (openai, api_key)',
     );
     expect(query).not.toHaveBeenCalled();
+    impact.load.mockClear();
     await service.apply('t', ['one'], { models: null });
     expect(query).toHaveBeenCalledWith(expect.any(String), [null, '1']);
+    // Removing a limit only widens what a key may use.
+    expect(impact.load).not.toHaveBeenCalled();
   });
 });
 
@@ -135,8 +164,12 @@ describe('KeyLimitsController', () => {
     const ctx = { tenantId: 't', userId: 'u' };
     await controller.read(ctx, { agent: ['one'] });
     expect(limits.read).toHaveBeenCalledWith('t', ['one']);
-    await controller.change(ctx, { agents: ['one', 'one'], add: [A] });
-    expect(limits.apply).toHaveBeenCalledWith('t', ['one'], { add: [A] }, 'u');
+    await controller.change(ctx, { agents: ['one', 'one'], add: [A], without_replacement: true });
+    expect(limits.apply).toHaveBeenCalledWith('t', ['one'], { add: [A] }, 'u', {
+      replacements: undefined,
+      replace_with: undefined,
+      without_replacement: true,
+    });
   });
 });
 

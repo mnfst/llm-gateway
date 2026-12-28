@@ -7,6 +7,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { ModelFixDto } from './model-fix.dto';
 
 /** `models` is the whole choice (`null` for every model); the other two only say what moves. */
 export class ConnectionSelectionDto {
@@ -29,7 +30,7 @@ export class ConnectionSelectionDto {
   deactivate?: string[];
 }
 
-export class ConnectionModelsDto {
+export class ConnectionModelsDto extends ModelFixDto {
   /** `null` is said on purpose: a body that forgets the field is refused. */
   @ValidateIf((body: ConnectionModelsDto) => body.models !== null)
   @IsArray()
@@ -37,7 +38,7 @@ export class ConnectionModelsDto {
   models!: string[] | null;
 }
 
-export class ModelSelectionsDto {
+export class ModelSelectionsDto extends ModelFixDto {
   @IsArray()
   @ArrayMinSize(1)
   @ValidateNested({ each: true })

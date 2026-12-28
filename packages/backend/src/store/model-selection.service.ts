@@ -4,7 +4,11 @@ import {
   applySelectionChange,
   isModelSelected,
   isNewModel,
+  withModelsOff,
   type ConnectionModels,
+  type ModelAccess,
+  type ModelFix,
+  type ModelsReplaced,
   type ModelSelection,
   type ModelSelectionChange,
 } from 'manifest-shared';
@@ -12,6 +16,7 @@ import { DataSource } from 'typeorm';
 import { TenantProvider } from '../entities/tenant-provider.entity';
 import { ModelDiscoveryService } from '../model-discovery/model-discovery.service';
 import { ProviderService } from '../routing/routing-core/provider.service';
+import { ModelImpactService, type Settled } from './model-impact.service';
 
 export interface ConnectionSelectionChange extends ModelSelectionChange {
   connection_id: string;
@@ -24,6 +29,7 @@ export class ModelSelectionService {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly discovery: ModelDiscoveryService,
     private readonly providers: ProviderService,
+    private readonly impact: ModelImpactService,
   ) {}
 
   async read(tenantId: string | null, connectionId: string): Promise<ConnectionModels | null> {
@@ -50,9 +56,21 @@ export class ModelSelectionService {
 
   /**
    * Applies every change, or none. Each connection row is locked while it
-   * changes, so two people who each add a model both keep theirs.
+   * changes, so two people who each add a model both keep theirs. A change
+   * that turns off a model a key relies on is refused unless `fix` says what
+   * takes its place (see ModelImpactService).
    */
-  async apply(tenantId: string, changes: readonly ConnectionSelectionChange[]): Promise<void> {
+  async apply(
+    tenantId: string,
+    changes: readonly ConnectionSelectionChange[],
+    fix: ModelFix = {},
+    userId?: string | null,
+  ): Promise<ModelsReplaced> {
+    const narrows = changes.some(
+      ({ models, deactivate }) => (models !== undefined && models !== null) || !!deactivate?.length,
+    );
+    const account = narrows ? await this.impact.load(tenantId) : null;
+    let settled: Settled = { changes: [], undo: null, agentIds: [] };
     const listed = new Map(
       (await this.discovery.listConnectionModels(tenantId)).map(({ connection, models }) => [
         connection.id,
@@ -62,6 +80,7 @@ export class ModelSelectionService {
     // One order for everyone: two saves can wait for each other, never forever.
     const ordered = [...changes].sort((a, b) => (a.connection_id < b.connection_id ? -1 : 1));
     await this.dataSource.transaction(async (manager) => {
+      let after: ModelAccess = account ?? { keys: [], choices: [] };
       for (const { connection_id: id, ...change } of ordered) {
         const row = await manager.findOne(TenantProvider, {
           where: { id, tenant_id: tenantId, is_active: true },
@@ -74,9 +93,13 @@ export class ModelSelectionService {
           `UPDATE "tenant_providers" SET "model_selection" = $1::jsonb WHERE "id" = $2`,
           [next && JSON.stringify(next), id],
         );
+        after = withModelsOff(after, id, (model) => isModelSelected(next, model));
       }
+      if (account) settled = await this.impact.settle(manager, tenantId, account, after, fix);
     });
     await this.providers.recalculateTiersForTenant(tenantId);
+    this.impact.changed(tenantId, settled, userId);
+    return { changes: settled.changes, undo: settled.undo };
   }
 }
 

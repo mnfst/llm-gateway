@@ -44,11 +44,13 @@ const chat = (body: object = {}, headers: Record<string, string> = {}) =>
     .post('/v1/chat/completions')
     .set({ Authorization: `Bearer ${TEST_OTLP_KEY}`, ...headers })
     .send({ model: 'auto', messages: [{ role: 'user', content: 'hello' }], ...body });
+// These tests take models away from routes on purpose, to see what the proxy
+// then does, so they say that the routes may be left without them.
 const limit = (body: object, agents = ['test-agent']) =>
   api()
     .patch('/api/v1/agent-models')
     .set('x-api-key', TEST_API_KEY)
-    .send({ agents, ...body });
+    .send({ agents, without_replacement: true, ...body });
 const read = async (query = '?agent=test-agent'): Promise<KeyLimits> =>
   (await api().get(`/api/v1/agent-models${query}`).set('x-api-key', TEST_API_KEY).expect(200)).body;
 
@@ -356,7 +358,7 @@ describe('a model turned off in the account', () => {
     api()
       .patch('/api/v1/models/selection')
       .set('x-api-key', TEST_API_KEY)
-      .send({ changes: [{ connection_id, models }] })
+      .send({ changes: [{ connection_id, models }], without_replacement: true })
       .expect(200);
 
   beforeEach(() => limit({ models: null }).expect(200));

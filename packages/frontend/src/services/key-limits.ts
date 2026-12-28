@@ -85,9 +85,11 @@ export async function restoreLimits(keys: readonly KeyLimit[]): Promise<void> {
   }
   await Promise.all(
     [...groups.values()].map((group) =>
+      // An undo puts back the limits as they were, whatever the routes use since.
       changeKeyLimits(
         group.map(({ name }) => name),
         { models: group[0]!.allowed },
+        { without_replacement: true },
       ),
     ),
   );

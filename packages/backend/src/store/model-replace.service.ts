@@ -240,7 +240,9 @@ function chooseEverywhere(
   const replacements = uses.flatMap((use): ModelReplacement[] => {
     if (wanted === null) return [{ ...modelUseRef(use), to: null }];
     const choice =
-      wanted === undefined ? suggestReplacement(use, account) : pick(account, use, wanted);
+      wanted === undefined
+        ? suggestReplacement(use, account)
+        : pickReplacement(account, use, wanted);
     if (choice) return [{ ...modelUseRef(use), to: choiceRoute(choice) }];
     unresolved.push(use);
     return [];
@@ -249,7 +251,11 @@ function chooseEverywhere(
 }
 
 /** The model asked for, served the way that suits the key best. */
-function pick(account: AccountUses, use: ModelUse, wanted: string) {
+export function pickReplacement(
+  account: Pick<AccountUses, 'keys' | 'choices'>,
+  use: ModelUse,
+  wanted: string,
+) {
   const named = account.choices.filter(
     (choice) => choice.item_id === wanted || choice.model === wanted,
   );
@@ -285,7 +291,7 @@ function agentOf(agentIds: Map<string, string>, name: string): string {
   return id;
 }
 
-function useText({ key, where, where_name }: ModelUse): string {
+export function useText({ key, where, where_name }: ModelUse): string {
   return `"${key}" (${where} ${where_name})`;
 }
 

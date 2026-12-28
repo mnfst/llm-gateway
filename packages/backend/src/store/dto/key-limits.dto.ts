@@ -1,13 +1,7 @@
 import { Transform, Type } from 'class-transformer';
-import {
-  ArrayNotEmpty,
-  IsArray,
-  IsIn,
-  IsOptional,
-  IsString,
-  ValidateNested,
-} from 'class-validator';
-import { AUTH_TYPES, type AuthType } from 'manifest-shared';
+import { ArrayNotEmpty, IsArray, IsOptional, IsString, ValidateNested } from 'class-validator';
+import { AllowedModelDto } from './allowed-model.dto';
+import { ModelFixDto } from './model-fix.dto';
 
 export class KeyLimitsQueryDto {
   /** `?agent=a&agent=b`; none reads every key. */
@@ -18,19 +12,10 @@ export class KeyLimitsQueryDto {
   agent?: string[];
 }
 
-export class AllowedModelDto {
-  @IsString()
-  provider!: string;
-
-  @IsIn(AUTH_TYPES)
-  authType!: AuthType;
-
-  @IsString()
-  model!: string;
-}
+export { AllowedModelDto };
 
 /** `models` is the whole limit (`null` removes it); the other two only say what moves. */
-export class KeyLimitsDto {
+export class KeyLimitsDto extends ModelFixDto {
   @IsArray()
   @ArrayNotEmpty()
   @IsString({ each: true })

@@ -703,6 +703,14 @@
   margin-right: auto;
   font-size: var(--font-size-sm);
 }
+.choose-models__warning {
+  margin-left: var(--gap-sm);
+  color: hsl(var(--warning));
+}
+.replace-model__model {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
 .connect-panel__get .choose-models__row {
   height: auto;
   padding: 0;

@@ -4231,6 +4231,16 @@ describe('agent models', () => {
     });
   });
 
+  it('says what takes the place of a model the routes lose', async () => {
+    const sent = async (...flags: string[]) => (await set('--remove', 'b', ...flags)).sent;
+    expect(await sent('--replace-with', 'openai/a')).toMatchObject({ replace_with: 'openai/a' });
+    expect(await sent('--replace-with', 'none')).toMatchObject({ replace_with: null });
+    expect(await sent('--no-replacement')).toMatchObject({ without_replacement: true });
+    const both = await set('--remove', 'b', '--replace-with', 'x', '--no-replacement');
+    expect(both.io.lastJson()).toMatchObject({ error: 'invalid_flag' });
+    expect(both.calls).toHaveLength(0);
+  });
+
   it('refuses an unknown model, no choice, and two at once', async () => {
     const unknown = await set('--models', 'nope');
     expect(unknown.code).toBe(1);
@@ -4284,6 +4294,16 @@ describe('provider models', () => {
       changes: [{ connection_id: 'c/1', activate: ['a'], deactivate: ['b'] }],
     });
     expect(calls[2].url).toBe(PATH);
+  });
+
+  it('passes on what replaces a model the routes lose', async () => {
+    const argv = ['provider', 'models', 'set', 'openai'];
+    const whole = authedIo(replies());
+    expect(await run(whole.io, [...argv, '--models', 'a', '--no-replacement'])).toBe(0);
+    expect(JSON.parse(whole.calls[1].body!)).toEqual({ models: ['a'], without_replacement: true });
+    const part = authedIo(replies());
+    expect(await run(part.io, [...argv, '--remove', 'b', '--replace-with', 'openai/a'])).toBe(0);
+    expect(JSON.parse(part.calls[1].body!)).toMatchObject({ replace_with: 'openai/a' });
   });
 
   it('refuses no choice, and two at once', async () => {

@@ -1,6 +1,7 @@
 import { type ParsedArgs, parseArgs, requirePositional } from '../args';
 import { CliIo, clientFromFlags, printJson } from '../context';
 import { CliError } from '../errors';
+import { FIX_BOOLEANS, FIX_STRINGS, fixBody } from './model-fix';
 import { modelList, resolveProviderId } from './provider';
 
 interface AllowedModel {
@@ -59,8 +60,8 @@ function pick(models: KeyModel[], args: ParsedArgs, flag: string): AllowedModel[
 /** Limits a key (--models), removes its limit (--all) or changes part of it (--add, --remove). */
 export async function agentModelsSet(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, {
-    strings: ['url', 'models', 'add', 'remove', 'provider', 'auth-type'],
-    booleans: ['all'],
+    strings: ['url', 'models', 'add', 'remove', 'provider', 'auth-type', ...FIX_STRINGS],
+    booleans: ['all', ...FIX_BOOLEANS],
     maxPositionals: 1,
   });
   const agent = requirePositional(args, 0, '<agent>');
@@ -74,16 +75,18 @@ export async function agentModelsSet(io: CliIo, argv: string[]): Promise<void> {
       'Pass --models <a,b> for these and no other, --all for no limit, or --add and --remove',
     );
   }
+  const fix = fixBody(args);
   const { client } = clientFromFlags(io, args);
   const { models } = (await client.request('GET', path(agent))) as KeyLimits;
-  await client.request('PATCH', '/agent-models', {
+  const { changes, undo } = (await client.request('PATCH', '/agent-models', {
     body: {
       agents: [agent],
       ...(all ? { models: null } : { models: pick(models, args, 'models') }),
       add: pick(models, args, 'add'),
       remove: pick(models, args, 'remove'),
+      ...fix,
     },
-  });
+  })) as { changes: unknown[]; undo: unknown };
   const { keys } = (await client.request('GET', path(agent))) as KeyLimits;
-  printJson(io, keys[0]);
+  printJson(io, { ...keys[0], changes, undo });
 }

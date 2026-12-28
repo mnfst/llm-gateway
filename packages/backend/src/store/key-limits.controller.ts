@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Patch, Query } from '@nestjs/common';
-import type { KeyLimits } from 'manifest-shared';
+import type { KeyLimits, ModelsReplaced } from 'manifest-shared';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
 import { KeyLimitsDto, KeyLimitsQueryDto } from './dto/key-limits.dto';
 import { KeyLimitsService } from './key-limits.service';
@@ -21,8 +21,9 @@ export class KeyLimitsController {
   @Patch()
   async change(
     @TenantCtx() ctx: TenantContext,
-    @Body() { agents, ...change }: KeyLimitsDto,
-  ): Promise<{ updated: number }> {
-    return this.limits.apply(ctx.tenantId, [...new Set(agents)], change, ctx.userId);
+    @Body() { agents, replacements, replace_with, without_replacement, ...change }: KeyLimitsDto,
+  ): Promise<{ updated: number } & ModelsReplaced> {
+    const fix = { replacements, replace_with, without_replacement };
+    return this.limits.apply(ctx.tenantId, [...new Set(agents)], change, ctx.userId, fix);
   }
 }

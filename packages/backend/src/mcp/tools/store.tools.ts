@@ -194,27 +194,31 @@ export function registerStoreTools(
     {
       title: 'Limit the models of keys',
       description:
-        'Limit one or several keys to some models, all or nothing. Pass `models` for these and no other, `all: true` to remove the limit, or `add` / `remove` to change some. A request of a limited key for another model is refused (M304).',
+        'Limit one or several keys to some models, all or nothing. Pass `models` for these and no other, `all: true` to remove the limit, or `add` / `remove` to change some. A request of a limited key for another model is refused (M304). A change that leaves a key without a model its routing uses is refused with those uses: pass `replace_with` (a store id such as `openai/gpt-4o-mini`, or null for none) to replace them in the same change, or `without_replacement: true` to leave them. The `undo` of the answer goes to manifest_model_replace_undo.',
       inputSchema: z.strictObject({
         agents: z.array(z.string().min(1)).min(1),
         models: ALLOWED_MODELS.optional(),
         all: z.literal(true).optional(),
         add: ALLOWED_MODELS.optional(),
         remove: ALLOWED_MODELS.optional(),
+        replace_with: z.string().min(1).nullable().optional(),
+        without_replacement: z.boolean().optional(),
       }),
     },
-    async ({ agents, models, all, add, remove }) =>
+    async ({ agents, models, all, add, remove, replace_with, without_replacement }) =>
       result(
         (async () => {
           const ways = [models, all, add ?? remove].filter((way) => way !== undefined);
           if (ways.length !== 1) throw new Error('Pass models, or all, or add and remove.');
-          await deps.keyLimits.apply(operator.tenantId, agents, {
-            models: all ? null : models,
-            add,
-            remove,
-          });
+          const { changes, undo } = await deps.keyLimits.apply(
+            operator.tenantId,
+            agents,
+            { models: all ? null : models, add, remove },
+            operator.userId,
+            { replace_with, without_replacement },
+          );
           const { keys } = await deps.keyLimits.read(operator.tenantId, agents);
-          return { keys };
+          return { keys, changes, undo };
         })(),
       ),
   );

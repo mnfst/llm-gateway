@@ -10,7 +10,13 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { DASHBOARD_CACHE_TTL_MS } from '../common/constants/cache.constants';
-import { filterModels, type ModelItem, type ModelKey, type StoreUsage } from 'manifest-shared';
+import {
+  filterModels,
+  type ModelItem,
+  type ModelKey,
+  type ModelsReplaced,
+  type StoreUsage,
+} from 'manifest-shared';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
 import { DashboardReadInterceptor } from '../common/interceptors/dashboard-read.interceptor';
 import { UserCacheInterceptor } from '../common/interceptors/user-cache.interceptor';
@@ -54,11 +60,11 @@ export class StoreController {
   @Patch('selection')
   async changeSelection(
     @TenantCtx() ctx: TenantContext,
-    @Body() body: ModelSelectionsDto,
-  ): Promise<{ ok: true }> {
+    @Body() { changes, ...fix }: ModelSelectionsDto,
+  ): Promise<{ ok: true } & ModelsReplaced> {
     if (!ctx.tenantId) throw new NotFoundException('Connection not found');
-    await this.selection.apply(ctx.tenantId, body.changes);
-    return { ok: true };
+    const replaced = await this.selection.apply(ctx.tenantId, changes, fix, ctx.userId);
+    return { ok: true, ...replaced };
   }
 
   @Get(':maker/:slug')
