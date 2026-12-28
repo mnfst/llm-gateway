@@ -59,6 +59,13 @@ export function formatPerRequestCost(cost: number | null | undefined): string | 
   return `Included ($${n.toFixed(4)} quota/req)`;
 }
 
+/** The cost of one attempt in full: `costLabel` with four digits, and the quota a plan charged. */
+export function attemptCost(cost: number | null | undefined, authType?: string | null): string {
+  if (authType === 'subscription') return formatPerRequestCost(cost) ?? 'Included';
+  if (authType === 'local' || cost == null || cost < 0) return costLabel(cost, authType);
+  return `$${cost.toFixed(4)}`;
+}
+
 /**
  * Format a trend percentage (e.g., +18%, -7%).
  */

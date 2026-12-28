@@ -1170,7 +1170,7 @@ const ConnectionDetail: Component = () => {
                               </td>
                               <Show when={isByok()}>
                                 <td style="font-weight: 600; color: hsl(var(--foreground));">
-                                  {formatCost(m.cost) ?? '$0.00'}
+                                  {formatCost(m.cost) ?? '—'}
                                 </td>
                               </Show>
                             </tr>
@@ -1253,7 +1253,7 @@ const ConnectionDetail: Component = () => {
                                 </div>
                               </td>
                               <Show when={isByok()}>
-                                <td>{formatCost(agent.cost_30d) ?? '$0.00'}</td>
+                                <td>{formatCost(agent.cost_30d) ?? '—'}</td>
                               </Show>
                               <td class="rel-col">{formatNumber(agent.attempts_30d ?? 0)}</td>
                               <td class="rel-col">
