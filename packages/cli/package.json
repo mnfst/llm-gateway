@@ -53,6 +53,6 @@
     "ts-jest": "^29.4.15",
     "typescript": "^5.7.3",
     "manifest-shared": "*",
-    "prettier": "^3.10.2"
+    "prettier": "^3.10.3"
   }
 }
