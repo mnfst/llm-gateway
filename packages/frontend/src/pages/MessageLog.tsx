@@ -788,15 +788,6 @@ const MessageLog: Component = () => {
     { label: 'Transport', value: 'transport' },
   ];
 
-  // Jump to a linked message (the Autofix sibling of an expanded row).
-  const scrollToMessage = (id: string) => {
-    const el = document.getElementById(`msg-${id}`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    el.classList.add('msg-highlight');
-    setTimeout(() => el.classList.remove('msg-highlight'), 2000);
-  };
-
   // Drawer state. `?request=<id>` deep-links a request into the side panel
   // (the Recent Requests lists navigate here instead of expanding inline).
   const [selectedMessageId, setSelectedMessageId] = createSignal<string | null>(
@@ -1141,7 +1132,6 @@ const MessageLog: Component = () => {
                   agentName={params.agentName}
                   customProviderName={() => undefined}
                   agentPlatformLookup={(name) => agentPlatformMap().get(name)}
-                  onOpenMessage={scrollToMessage}
                   onRowSelect={openDrawer}
                   selectedRowId={selectedMessageId()}
                   rowIdPrefix="msg-"

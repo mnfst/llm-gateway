@@ -141,20 +141,4 @@ describe('messages API client', () => {
     expect(url).toContain('/api/v1/messages/m-1/feedback');
     expect((init as RequestInit).method).toBe('DELETE');
   });
-
-  it('flagMessageMiscategorized PATCHes the miscategorized resource', async () => {
-    const fetchMock = setupFetch({});
-    await messages.flagMessageMiscategorized('m-1');
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toContain('/api/v1/messages/m-1/miscategorized');
-    expect((init as RequestInit).method).toBe('PATCH');
-  });
-
-  it('clearMessageMiscategorized DELETEs the miscategorized resource', async () => {
-    const fetchMock = setupFetch({});
-    await messages.clearMessageMiscategorized('m-1');
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toContain('/api/v1/messages/m-1/miscategorized');
-    expect((init as RequestInit).method).toBe('DELETE');
-  });
 });
