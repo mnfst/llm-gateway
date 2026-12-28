@@ -1,5 +1,12 @@
 # manifest
 
+## 6.36.1
+
+### Patch Changes
+
+- 88dced0: Show the model a key routes to on its Routing page when that route was assigned automatically by an older version. The gateway kept using it, but the Default card only showed "+ Add model".
+- aafab9b: Creating several keys at once on a new account no longer answers "already exists", and connecting the same provider from several keys at once no longer fails with a 500 error.
+
 ## 6.36.0
 
 ### Minor Changes
