@@ -36,6 +36,7 @@ vi.mock('../../src/services/providers.js', () => ({
     // to the loop (lines 36-47).
     { id: 'qwen-cloud', name: 'Qwen', models: [{ value: 'qwen2.5', label: 'Qwen 2.5' }] },
   ],
+  DEFAULT_STAGE: { id: 'default', step: 0, label: 'Default', desc: '' },
 }));
 
 vi.mock('../../src/services/provider-utils.js', () => ({
@@ -379,6 +380,63 @@ describe('RoutingTierCard', () => {
       ) as HTMLButtonElement,
     );
     expect(onDropdownOpen).toHaveBeenCalledWith('simple');
+  });
+
+  describe('Default card without a model', () => {
+    const defaultStage = { id: 'default', step: 0, label: 'Default', desc: '' };
+    const emptyTier = {
+      ...baseTier,
+      tier: 'default',
+      override_route: null,
+      auto_assigned_route: null,
+      fallback_routes: null,
+    };
+
+    it('says there is no default model and what happens to requests', () => {
+      const { container } = render(() => (
+        <RoutingTierCard {...makeProps({ stage: defaultStage, tier: () => emptyTier })} />
+      ));
+      const empty = container.querySelector('.routing-card__empty');
+      expect(empty?.textContent).toContain('No default model');
+      expect(empty?.textContent).toContain('Requests that name a model still work.');
+      expect(empty?.textContent).toContain('auto requests get an error message.');
+      expect(empty?.querySelector('code')?.textContent).toBe('auto');
+      // One way to add a model, in the message itself.
+      expect(container.querySelector('.routing-card__header-add')).toBeNull();
+    });
+
+    it('opens the model picker from the message', () => {
+      const onDropdownOpen = vi.fn();
+      const { container } = render(() => (
+        <RoutingTierCard
+          {...makeProps({ stage: defaultStage, tier: () => emptyTier, onDropdownOpen })}
+        />
+      ));
+      fireEvent.click(container.querySelector('.routing-card__empty button') as HTMLButtonElement);
+      expect(onDropdownOpen).toHaveBeenCalledWith('default');
+    });
+
+    it('shows no message while the tiers load, or once a model is picked', () => {
+      const loading = render(() => (
+        <RoutingTierCard
+          {...makeProps({ stage: defaultStage, tier: () => emptyTier, tiersLoading: true })}
+        />
+      ));
+      expect(loading.container.querySelector('.routing-card__empty')).toBeNull();
+      const picked = render(() => (
+        <RoutingTierCard
+          {...makeProps({ stage: defaultStage, tier: () => ({ ...baseTier, tier: 'default' }) })}
+        />
+      ));
+      expect(picked.container.querySelector('.routing-card__empty')).toBeNull();
+    });
+
+    it('keeps the one-line "+ Add model" on the other tiers', () => {
+      const tier = { ...baseTier, override_route: null, auto_assigned_route: null };
+      const { container } = render(() => <RoutingTierCard {...makeProps({ tier: () => tier })} />);
+      expect(container.querySelector('.routing-card__empty')).toBeNull();
+      expect(container.querySelector('.routing-card__header-add')).not.toBeNull();
+    });
   });
 
   it('opens the confirm-reset modal when Reset is clicked', () => {
