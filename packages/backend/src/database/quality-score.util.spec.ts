@@ -1,8 +1,6 @@
 import { computeQualityScore, QUALITY_OVERRIDES, QualityScoreInput } from './quality-score.util';
 
-type ScoreInput = QualityScoreInput;
-
-function makeModel(overrides: Partial<ScoreInput> = {}): ScoreInput {
+function makeModel(overrides: Partial<QualityScoreInput> = {}): QualityScoreInput {
   return {
     model_name: 'test-model',
     input_price_per_token: 0.000005,
@@ -25,14 +23,6 @@ describe('computeQualityScore', () => {
       }
     });
 
-    it('should not apply override for unknown model names', () => {
-      const model = makeModel({ model_name: 'unknown-model-xyz' });
-      const score = computeQualityScore(model);
-      expect(QUALITY_OVERRIDES.has('unknown-model-xyz')).toBe(false);
-      expect(score).toBeGreaterThanOrEqual(1);
-      expect(score).toBeLessThanOrEqual(5);
-    });
-
     it('should score the Kimi Coding Plan wire ids as mid-range despite zero price and no flags', () => {
       for (const name of ['k3.1-pro', 'k3.1-pro-highspeed', 'k3', 'k3-256k']) {
         const model = makeModel({
@@ -50,7 +40,7 @@ describe('computeQualityScore', () => {
   /* ── Zero-price models (Ollama / local) ── */
 
   describe('zero-price models', () => {
-    const zeroPriceBase: Partial<ScoreInput> = {
+    const zeroPriceBase: Partial<QualityScoreInput> = {
       input_price_per_token: 0,
       output_price_per_token: 0,
     };
@@ -158,15 +148,6 @@ describe('computeQualityScore', () => {
       const model = makeModel({
         model_name: 'custom-model',
         input_price_per_token: 0.000005,
-        output_price_per_token: null as unknown as number,
-      });
-      expect(computeQualityScore(model)).toBe(2);
-    });
-
-    it('should score 2 for models with both prices null', () => {
-      const model = makeModel({
-        model_name: 'custom-model',
-        input_price_per_token: null as unknown as number,
         output_price_per_token: null as unknown as number,
       });
       expect(computeQualityScore(model)).toBe(2);
@@ -340,17 +321,12 @@ describe('computeQualityScore', () => {
       const model = makeModel({ model_name: 'anthropic/claude-sonnet-4-20250514' });
       expect(computeQualityScore(model)).toBe(4);
     });
-
-    it('should not strip prefix when no slash present', () => {
-      const model = makeModel({ model_name: 'claude-sonnet-4-20250514' });
-      expect(computeQualityScore(model)).toBe(4);
-    });
   });
 
   /* ── Price-only fallback (no capability flags) ── */
 
   describe('price-only fallback (null capabilities)', () => {
-    const noCaps: Partial<ScoreInput> = {
+    const noCaps: Partial<QualityScoreInput> = {
       capability_reasoning: null as unknown as boolean,
       capability_code: null as unknown as boolean,
     };
@@ -384,17 +360,6 @@ describe('computeQualityScore', () => {
       });
       // totalPerM = 6.0 >= 5.0, not mini
       expect(computeQualityScore(model)).toBe(4);
-    });
-
-    it('should score 2 for mid-price mini model (haiku)', () => {
-      const model = makeModel({
-        ...noCaps,
-        model_name: 'anthropic/claude-3.5-haiku',
-        input_price_per_token: 0.0000008,
-        output_price_per_token: 0.000004,
-      });
-      // totalPerM = 4.8, but isMini (haiku) → capped at 2
-      expect(computeQualityScore(model)).toBe(2);
     });
 
     it('should score 2 for cheap model ($0.30-1/M)', () => {

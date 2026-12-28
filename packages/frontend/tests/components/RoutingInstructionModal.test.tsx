@@ -62,13 +62,6 @@ describe("RoutingInstructionModal", () => {
     expect(screen.getByText("test-agent")).toBeDefined();
   });
 
-  it("shows SetupStepAddProvider in enable mode", () => {
-    const { container } = render(() => (
-      <RoutingInstructionModal open={true} mode="enable" agentName="test-agent" onClose={() => {}} />
-    ));
-    expect(container.querySelector('[data-testid="setup-add-provider"]')).not.toBeNull();
-  });
-
   it("shows 'Deactivate routing' title in disable mode", () => {
     render(() => (
       <RoutingInstructionModal open={true} mode="disable" agentName="test-agent" onClose={() => {}} />
@@ -263,17 +256,6 @@ describe("RoutingInstructionModal", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("passes apiKey to SetupStepAddProvider in enable mode", async () => {
-    const { container } = render(() => (
-      <RoutingInstructionModal open={true} mode="enable" agentName="test-agent" onClose={() => {}} />
-    ));
-    await vi.waitFor(() => {
-      const el = container.querySelector('[data-testid="setup-add-provider"]');
-      expect(el).not.toBeNull();
-      expect(el!.getAttribute("data-api-key")).toBe("mnfst_abc123");
-    });
-  });
-
   it("shows unset command in disable mode", () => {
     const { container } = render(() => (
       <RoutingInstructionModal open={true} mode="disable" agentName="test-agent" onClose={() => {}} />
@@ -290,18 +272,6 @@ describe("RoutingInstructionModal", () => {
       const el = container.querySelector('[data-testid="setup-add-provider"]');
       expect(el).not.toBeNull();
       expect(el!.getAttribute("data-api-key")).toBe("");
-    });
-  });
-
-  it("passes full apiKey to SetupStepAddProvider when available", async () => {
-    mockGetAgentKey.mockResolvedValue({ keyPrefix: "mnfst_abc", apiKey: "mnfst_abc123full" });
-    const { container } = render(() => (
-      <RoutingInstructionModal open={true} mode="enable" agentName="test-agent" onClose={() => {}} />
-    ));
-    await vi.waitFor(() => {
-      const el = container.querySelector('[data-testid="setup-add-provider"]');
-      expect(el).not.toBeNull();
-      expect(el!.getAttribute("data-api-key")).toBe("mnfst_abc123full");
     });
   });
 
@@ -328,5 +298,17 @@ describe("RoutingInstructionModal", () => {
       expect(el!.getAttribute("data-api-key")).toBe("");
       expect(el!.getAttribute("data-key-prefix")).toBe("");
     });
+  });
+
+  it("shows an error instead of setup steps when the key fails to load, and retries", async () => {
+    mockGetAgentKey.mockRejectedValueOnce(new Error("down"));
+    render(() => (
+      <RoutingInstructionModal open={true} mode="enable" agentName="test-agent" onClose={() => {}} />
+    ));
+    const retry = await screen.findByText("Try again");
+    expect(screen.queryByTestId("setup-add-provider")).toBeNull();
+
+    fireEvent.click(retry);
+    expect((await screen.findByTestId("setup-add-provider")).dataset.apiKey).toBe("mnfst_abc123");
   });
 });

@@ -1,5 +1,4 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createSignal } from 'solid-js';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { MAX_TAG_FILTERS, type TagFilters } from 'manifest-shared';
 import TagFilter, { tagFilterOptionsFrom } from '../../src/components/TagFilter';

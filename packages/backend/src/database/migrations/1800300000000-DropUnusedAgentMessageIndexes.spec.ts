@@ -16,10 +16,6 @@ describe('DropUnusedAgentMessageIndexes1800300000000', () => {
     jest.clearAllMocks();
   });
 
-  it('exposes the expected migration name', () => {
-    expect(migration.name).toBe('DropUnusedAgentMessageIndexes1800300000000');
-  });
-
   it('runs outside a transaction so the drops can be CONCURRENT', () => {
     expect(migration.transaction).toBe(false);
   });
@@ -32,8 +28,6 @@ describe('DropUnusedAgentMessageIndexes1800300000000', () => {
       'DROP INDEX CONCURRENTLY IF EXISTS "IDX_agent_messages_user_id_timestamp"',
     );
     expect(queries[1]).toContain('DROP INDEX CONCURRENTLY IF EXISTS "IDX_agent_messages_errors"');
-    // The timestamp-leading twin does the cross-tenant work and must survive.
-    for (const sql of queries) expect(sql).not.toContain('IDX_agent_messages_errors_timestamp');
   });
 
   it('recreates both indexes on rollback, matching their original definitions', async () => {

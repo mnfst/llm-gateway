@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as api from '../../../src/services/api';
 import {
   connectionUsage,
   ensureManagedFreeProvider,
@@ -96,22 +95,22 @@ describe('providers API client', () => {
     await ensureManagedFreeProvider('gemini-free');
   });
 
-  it('pastes a manually provisioned Gemini Free virtual key', async () => {
+  it('returns the connection provisioned for Gemini Free', async () => {
     const response = {
       connected: true,
       connection_id: 'conn-1',
-      source: 'manual',
+      source: 'auto',
       auto_available: false,
     };
     const fetchMock = setupFetch(response);
 
-    await expect(ensureManagedFreeProvider('gemini-free', 'sk-virtual')).resolves.toEqual(response);
+    await expect(ensureManagedFreeProvider('gemini-free')).resolves.toEqual(response);
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/providers/gemini-free/ensure',
       expect.objectContaining({
         method: 'POST',
         credentials: 'include',
-        body: JSON.stringify({ apiKey: 'sk-virtual' }),
+        body: JSON.stringify({}),
       }),
     );
   });
@@ -126,9 +125,7 @@ describe('providers API client', () => {
       }),
     );
 
-    await expect(ensureManagedFreeProvider('gemini-free', 'bad-key')).rejects.toThrow(
-      'Invalid gifted key',
-    );
+    await expect(ensureManagedFreeProvider('gemini-free')).rejects.toThrow('Invalid gifted key');
   });
 
   it('GETs provider USAGE from the dedicated endpoint', async () => {
@@ -151,12 +148,6 @@ describe('providers API client', () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toContain('/api/v1/providers/usage');
     expect((init as RequestInit).credentials).toBe('include');
-  });
-
-  it('re-exports the tenant provider clients from the root API barrel', () => {
-    expect(api.getGlobalProviders).toBe(getProviders);
-    expect(api.getGlobalProviderUsage).toBe(getProviderUsage);
-    expect(api.mergeUsage).toBe(mergeUsage);
   });
 });
 

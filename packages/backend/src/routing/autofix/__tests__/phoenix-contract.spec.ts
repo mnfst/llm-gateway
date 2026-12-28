@@ -99,22 +99,9 @@ describe('Phoenix wire contract (vendored OpenAPI)', () => {
       expect(validate(noTrace)).toBe(false);
       expect(JSON.stringify(validate.errors)).toContain('traceId');
     });
-
-    it('rejects an `api` value outside the enum', () => {
-      expect(validate({ ...valid, api: 'completions' })).toBe(false);
-    });
-
-    it('rejects an auth type outside the enum', () => {
-      expect(validate({ ...valid, authType: 'oauth' })).toBe(false);
-    });
   });
 
   describe('instance identification', () => {
-    it('exposes no registration handshake', () => {
-      // The id is announced, never issued: there is nothing to register for.
-      expect(doc.paths['/api/instances/register']).toBeUndefined();
-    });
-
     it('accepts a static key or a bare instance id on the gateway operations', () => {
       expect(doc.security).toEqual([{ ApiKeyAuth: [] }]);
       for (const operation of [

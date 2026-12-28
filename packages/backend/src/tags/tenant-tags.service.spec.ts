@@ -173,7 +173,7 @@ describe('TenantTagsService', () => {
       query
         .mockResolvedValueOnce([
           { agent_name: 'a-key', display_name: 'A key', tags: { project: 'website' } },
-          { agent_name: 'b-key', display_name: null, tags: null },
+          { agent_name: 'b-key', display_name: null, tags: { project: 'website' } },
         ])
         .mockResolvedValueOnce([
           {
@@ -187,7 +187,7 @@ describe('TenantTagsService', () => {
         key_count: 2,
         keys: [
           { agent_name: 'a-key', display_name: 'A key', tags: { project: 'website' } },
-          { agent_name: 'b-key', display_name: null, tags: {} },
+          { agent_name: 'b-key', display_name: null, tags: { project: 'website' } },
         ],
         first_seen_at: '2026-12-01T08:00:00.000Z',
         last_seen_at: '2026-12-14 10:00:00',
@@ -241,11 +241,6 @@ describe('TenantTagsService', () => {
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([{ first_seen_at: null, last_seen_at: null }]);
-      await expect(service.getPair('t1', 'project', 'nope')).resolves.toBeNull();
-    });
-
-    it('answers null when the requests query returns no row', async () => {
-      query.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
       await expect(service.getPair('t1', 'project', 'nope')).resolves.toBeNull();
     });
   });

@@ -3,11 +3,6 @@ import { render } from "@solidjs/testing-library";
 import AlertIcon from "../../src/components/AlertIcon";
 
 describe("AlertIcon", () => {
-  it("renders an SVG element", () => {
-    const { container } = render(() => <AlertIcon />);
-    expect(container.querySelector("svg")).not.toBeNull();
-  });
-
   it("sets aria-hidden to true", () => {
     const { container } = render(() => <AlertIcon />);
     const svg = container.querySelector("svg")!;

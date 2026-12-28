@@ -6,6 +6,7 @@ import { AgentDuplicationService } from './agent-duplication.service';
 import { Agent } from '../../entities/agent.entity';
 import { RoutingCacheService } from '../../routing/routing-core/routing-cache.service';
 import { TenantTagsService } from '../../tags/tenant-tags.service';
+import { AutofixStatsService } from './autofix-stats.service';
 
 process.env['BETTER_AUTH_SECRET'] = 'a'.repeat(64);
 
@@ -21,6 +22,7 @@ describe('AgentDuplicationService', () => {
   let countMock: jest.Mock;
   let insertedRows: Record<string, unknown[]>;
   let mockUpsertTags: jest.Mock;
+  let mockRecordConsent: jest.Mock;
 
   const makeRepoMock = (entityName: string) => ({
     find: jest.fn(async () => repoRows[entityName] ?? []),
@@ -51,12 +53,14 @@ describe('AgentDuplicationService', () => {
 
     mockInvalidateAgent = jest.fn();
     mockUpsertTags = jest.fn().mockResolvedValue(undefined);
+    mockRecordConsent = jest.fn().mockResolvedValue(undefined);
 
     mockTransaction = jest.fn(async (cb: (manager: unknown) => unknown) => {
       const agentRepo = makeRepoMock('Agent');
       const apiKeyRepo = makeRepoMock('AgentApiKey');
       const tierRepo = makeRepoMock('TierAssignment');
       const specRepo = makeRepoMock('SpecificityAssignment');
+      const headerTierRepo = makeRepoMock('HeaderTier');
       const modelParamsRepo = makeRepoMock('AgentModelParams');
       const agentProviderAccessRepo = makeRepoMock('AgentEnabledProvider');
       const manager = {
@@ -70,6 +74,8 @@ describe('AgentDuplicationService', () => {
               return tierRepo;
             case 'SpecificityAssignment':
               return specRepo;
+            case 'HeaderTier':
+              return headerTierRepo;
             case 'AgentModelParams':
               return modelParamsRepo;
             case 'AgentEnabledProvider':
@@ -102,6 +108,7 @@ describe('AgentDuplicationService', () => {
     const dataSourceMock = {
       transaction: mockTransaction,
       getRepository: (entity: { name: string }) => ({
+        find: jest.fn(async () => repoRows[entity.name] ?? []),
         count: jest.fn(async (args: unknown) => {
           const res = countMock(entity.name, args);
           if (typeof res === 'number') return res;
@@ -123,6 +130,7 @@ describe('AgentDuplicationService', () => {
           useValue: { invalidateAgent: mockInvalidateAgent },
         },
         { provide: TenantTagsService, useValue: { upsert: mockUpsertTags } },
+        { provide: AutofixStatsService, useValue: { recordAutofixConsent: mockRecordConsent } },
       ],
     }).compile();
 
@@ -140,7 +148,15 @@ describe('AgentDuplicationService', () => {
         AgentEnabledProvider: 3,
         TierAssignment: 4,
         SpecificityAssignment: 2,
-        AgentModelParams: 5,
+      };
+      repoRows = {
+        HeaderTier: [{ id: 'ht-1' }],
+        AgentModelParams: [
+          { id: 'mp1', scope_key: 'tier:default' },
+          { id: 'mp2', scope_key: 'header:ht-1' },
+          // Left behind by a deleted custom tier: not copied, so not counted.
+          { id: 'mp3', scope_key: 'header:deleted' },
+        ],
       };
 
       const result = await service.getCopySummary('tenant-1', 'source-agent');
@@ -148,7 +164,8 @@ describe('AgentDuplicationService', () => {
         providers: 3,
         tierAssignments: 4,
         specificityAssignments: 2,
-        modelParams: 5,
+        headerTiers: 1,
+        modelParams: 2,
         tags: 2,
       });
     });
@@ -176,11 +193,11 @@ describe('AgentDuplicationService', () => {
         AgentEnabledProvider: 1,
         TierAssignment: 0,
         SpecificityAssignment: 0,
-        AgentModelParams: 0,
       };
 
       const result = await service.getCopySummary('tenant-1', 'source-agent');
       expect(Object.keys(result).sort()).toEqual([
+        'headerTiers',
         'modelParams',
         'providers',
         'specificityAssignments',
@@ -322,6 +339,7 @@ describe('AgentDuplicationService', () => {
         providers: 2,
         tierAssignments: 1,
         specificityAssignments: 1,
+        headerTiers: 0,
         modelParams: 2,
         tags: 1,
       });
@@ -365,6 +383,72 @@ describe('AgentDuplicationService', () => {
       expect(mockInvalidateAgent).toHaveBeenCalledWith(agentRow['id']);
     });
 
+    it('copies custom tiers under new ids, with their model params', async () => {
+      mockAgentGetOne
+        .mockResolvedValueOnce({ id: 'src-1', tenant_id: 't1', name: 'source' })
+        .mockResolvedValueOnce(null);
+      const tier = {
+        tenant_id: 't1',
+        name: 'Premium',
+        header_key: 'x-tier',
+        header_value: 'premium',
+        badge_color: 'indigo',
+        sort_order: 1,
+        enabled: false,
+        override_route: { provider: 'openai', authType: 'api_key', model: 'gpt-4o' },
+        fallback_routes: [{ provider: 'openai', authType: 'api_key', model: 'gpt-4o-mini' }],
+        output_modality: 'text',
+        response_mode: 'stream',
+      };
+      const params = { provider: 'openai', auth_type: 'api_key', model_name: 'gpt-4o', params: {} };
+      repoRows = {
+        HeaderTier: [{ ...tier, id: 'ht-1', agent_id: 'src-1' }],
+        AgentModelParams: [
+          { ...params, id: 'mp1', scope_key: 'header:ht-1' },
+          { ...params, id: 'mp2', scope_key: 'header:deleted' },
+        ],
+      };
+
+      const result = await service.duplicate('tenant-1', 'source', {
+        name: 'copy',
+        displayName: 'copy',
+      });
+
+      const [copy] = insertedRows['HeaderTier'] as Array<Record<string, unknown>>;
+      expect(copy).toMatchObject({ ...tier, agent_id: result.agentId });
+      expect(copy['id']).not.toBe('ht-1');
+      const paramRows = insertedRows['AgentModelParams'] as Array<Record<string, unknown>>;
+      expect(paramRows.map((r) => r['scope_key'])).toEqual([`header:${copy['id']}`]);
+      expect(result.copied).toMatchObject({ headerTiers: 1, modelParams: 1 });
+    });
+
+    it.each([
+      [true, true, 1],
+      [false, false, 0],
+      // No explicit choice: the copy inherits the deployment default too.
+      [null, true, 0],
+    ])(
+      'keeps Autofix %s and recording %s, recording consent %i time(s)',
+      async (autofix, recording, consents) => {
+        mockAgentGetOne
+          .mockResolvedValueOnce({
+            id: 'src-1',
+            tenant_id: 't1',
+            name: 'source',
+            autofix_enabled: autofix,
+            record_messages: recording,
+          })
+          .mockResolvedValueOnce(null);
+
+        await service.duplicate('tenant-1', 'source', { name: 'copy', displayName: 'copy' });
+
+        const [agentRow] = insertedRows['Agent'] as Array<Record<string, unknown>>;
+        expect(agentRow['autofix_enabled']).toBe(autofix);
+        expect(agentRow['record_messages']).toBe(recording);
+        expect(mockRecordConsent).toHaveBeenCalledTimes(consents);
+      },
+    );
+
     it('skips insert batches when source has no enabled providers or rows', async () => {
       // Covers the `sourceEnabledRows.length === 0` branch and empty-row branches.
       mockAgentGetOne
@@ -388,6 +472,7 @@ describe('AgentDuplicationService', () => {
         providers: 0,
         tierAssignments: 0,
         specificityAssignments: 0,
+        headerTiers: 0,
         modelParams: 0,
         tags: 0,
       });
@@ -395,43 +480,6 @@ describe('AgentDuplicationService', () => {
       expect(insertedRows['SpecificityAssignment']).toBeUndefined();
       expect(insertedRows['AgentModelParams']).toBeUndefined();
       expect(insertedRows['AgentEnabledProvider']).toBeUndefined();
-    });
-
-    it('copies multiple enabled-provider rows pointing at their original tenant_provider_id values', async () => {
-      // Covers copying 3 enabled-provider rows (two custom, one global) all verbatim.
-      mockAgentGetOne
-        .mockResolvedValueOnce({ id: 'src-1', tenant_id: 't1', name: 'source' })
-        .mockResolvedValueOnce(null);
-
-      repoRows = {
-        AgentEnabledProvider: [
-          { agent_id: 'src-1', tenant_provider_id: 'up1' },
-          { agent_id: 'src-1', tenant_provider_id: 'up2' },
-          { agent_id: 'src-1', tenant_provider_id: 'up3' },
-        ],
-      };
-
-      const result = await service.duplicate('tenant-1', 'source', {
-        name: 'copy',
-        displayName: 'copy',
-      });
-
-      const enabledRows = insertedRows['AgentEnabledProvider'] as Array<Record<string, unknown>>;
-      expect(enabledRows).toHaveLength(3);
-      expect(enabledRows.map((g) => g['tenant_provider_id'])).toEqual(
-        expect.arrayContaining(['up1', 'up2', 'up3']),
-      );
-      expect(result.copied.providers).toBe(3);
-    });
-
-    it('rejects the reserved Playground agent as a duplication source (404)', async () => {
-      // findOwnedAgent now includes `is_playground = false`, so the Playground agent
-      // is invisible to duplication lookups — getOne returns null as if it doesn't exist.
-      mockAgentGetOne.mockResolvedValueOnce(null);
-
-      await expect(
-        service.duplicate('tenant-1', 'Playground', { name: 'copy', displayName: 'copy' }),
-      ).rejects.toThrow(NotFoundException);
     });
 
     it('passes is_playground = false filter in every findOwnedAgent query builder call', async () => {
@@ -448,27 +496,6 @@ describe('AgentDuplicationService', () => {
         /is_playground.*false/i.test(expr),
       );
       expect(hasPlaygroundFilter).toBe(true);
-    });
-  });
-
-  describe('getCopySummary playground-agent block', () => {
-    it('rejects the reserved Playground agent as a source for getCopySummary (404)', async () => {
-      // Same filter applies: the Playground agent is invisible to findOwnedAgent.
-      mockAgentGetOne.mockResolvedValueOnce(null);
-
-      await expect(service.getCopySummary('tenant-1', 'Playground')).rejects.toThrow(
-        NotFoundException,
-      );
-    });
-  });
-
-  describe('suggestName playground-agent block', () => {
-    it('rejects the reserved Playground agent as a source for suggestName (404)', async () => {
-      mockAgentGetOne.mockResolvedValueOnce(null);
-
-      await expect(service.suggestName('tenant-1', 'Playground')).rejects.toThrow(
-        NotFoundException,
-      );
     });
   });
 });

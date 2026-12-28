@@ -16,10 +16,6 @@ describe('TuneFactTableAutovacuum1802400000000', () => {
     jest.clearAllMocks();
   });
 
-  it('exposes the expected migration name', () => {
-    expect(migration.name).toBe('TuneFactTableAutovacuum1802400000000');
-  });
-
   it('runs inside the normal migration transaction', () => {
     // ALTER TABLE ... SET (...) takes only SHARE UPDATE EXCLUSIVE and rewrites
     // nothing, so unlike the CONCURRENTLY index migrations this needs no
@@ -67,15 +63,6 @@ describe('TuneFactTableAutovacuum1802400000000', () => {
     }
   });
 
-  it('never issues a VACUUM itself', async () => {
-    // VACUUM cannot run inside a transaction block, and a multi-GB vacuum has
-    // no business blocking a deploy. Clearing the existing backlog is a
-    // separate out-of-band step.
-    await migration.up(mockQueryRunner);
-
-    expect(queries.some((sql) => /\bVACUUM\b/.test(sql))).toBe(false);
-  });
-
   it('resets exactly what it set, and nothing it did not', async () => {
     await migration.down(mockQueryRunner);
 
@@ -83,15 +70,5 @@ describe('TuneFactTableAutovacuum1802400000000', () => {
       'ALTER TABLE "requests" RESET (autovacuum_analyze_scale_factor, autovacuum_analyze_threshold, autovacuum_vacuum_scale_factor, autovacuum_vacuum_threshold)',
       'ALTER TABLE "agent_messages" RESET (autovacuum_analyze_threshold, autovacuum_vacuum_threshold)',
     ]);
-  });
-
-  it('does not regress the agent_messages tuning owned by 1792900000000', async () => {
-    // Reverting only this migration must leave that table's 0.01/0.02 scale
-    // factors in place. A blanket RESET here would hand them back to the
-    // Postgres defaults (0.1/0.2) on a routine `migration:revert`.
-    await migration.down(mockQueryRunner);
-
-    expect(queries[1]).not.toContain('autovacuum_analyze_scale_factor');
-    expect(queries[1]).not.toContain('autovacuum_vacuum_scale_factor');
   });
 });

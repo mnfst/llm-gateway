@@ -5,8 +5,7 @@
   "scripts": {
     "build": "rm -f tsconfig.build.tsbuildinfo && nest build",
     "start": "node dist/main",
-    "start:dev": "nest start --watch",
-    "start:prod": "node dist/main",
+    "start:dev": "node --watch --watch-preserve-output --enable-source-maps -r dotenv/config -r ./scripts/swc-register.cjs src/main.ts",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:e2e": "jest --config ./test/jest-e2e.json",
@@ -22,10 +21,9 @@
     "backfill:message-providers:prod": "node dist/database/backfills/backfill-message-providers.cli.js",
     "backfill:requests": "ts-node -T src/database/backfills/request-backfill.cli.ts",
     "backfill:requests:prod": "node dist/database/backfills/request-backfill.cli.js",
-    "billing:migrate-stripe-account": "ts-node -T src/billing/stripe-account-migration.cli.ts",
-    "billing:migrate-stripe-account:prod": "node dist/billing/stripe-account-migration.cli.js",
     "billing:transfer-subscriptions": "ts-node -T src/billing/subscription-transfer.cli.ts",
-    "billing:transfer-subscriptions:prod": "node dist/billing/subscription-transfer.cli.js"
+    "billing:transfer-subscriptions:prod": "node dist/billing/subscription-transfer.cli.js",
+    "typecheck": "node ../../node_modules/typescript7/bin/tsc -p tsconfig.typecheck.json --singleThreaded"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
@@ -43,8 +41,18 @@
     "@nestjs/serve-static": "^5.0.5",
     "@nestjs/throttler": "^6.8.0",
     "@nestjs/typeorm": "^11.0.3",
-    "@react-email/components": "^1.0.12",
+    "@react-email/body": "^0.3.0",
+    "@react-email/button": "^0.2.1",
+    "@react-email/container": "^0.0.16",
+    "@react-email/head": "^0.0.13",
+    "@react-email/hr": "^0.0.12",
+    "@react-email/html": "^0.0.12",
+    "@react-email/img": "^0.0.12",
+    "@react-email/link": "^0.0.13",
+    "@react-email/preview": "^0.0.14",
     "@react-email/render": "^2.3.2",
+    "@react-email/section": "^0.0.17",
+    "@react-email/text": "^0.1.6",
     "@sentry/nestjs": "^10.73.0",
     "better-auth": "1.7.30",
     "cache-manager": "^7.2.9",
@@ -71,6 +79,7 @@
     "@nestjs/cli": "^11.0.24",
     "@nestjs/schematics": "^11.0.0",
     "@nestjs/testing": "^11.2.12",
+    "@swc/core": "^1.16.32",
     "@types/compression": "^1.8.1",
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
@@ -84,38 +93,10 @@
     "ajv": "8.20.0",
     "ajv-formats": "^3.0.1",
     "jest": "^30.5.1",
-    "js-yaml": "^4.3.2",
+    "js-yaml": "^5.6.0",
     "supertest": "^7.3.2",
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "typescript": "^5.7.0"
-  },
-  "jest": {
-    "moduleFileExtensions": [
-      "js",
-      "json",
-      "ts",
-      "tsx"
-    ],
-    "rootDir": "src",
-    "testRegex": ".*\\.spec\\.ts$",
-    "transform": {
-      "^.+\\.tsx?$": "ts-jest"
-    },
-    "collectCoverageFrom": [
-      "**/*.ts",
-      "!**/*.spec.ts",
-      "!main.ts",
-      "!instrument.ts",
-      "!**/database/migrations/**",
-      "!**/database/datasource.ts",
-      "!**/database/data-source-definitions.ts",
-      "!**/database/migrate.ts",
-      "!**/*.module.ts",
-      "!**/otlp/interfaces/index.ts",
-      "!**/otlp/proto/**"
-    ],
-    "coverageDirectory": "../coverage",
-    "testEnvironment": "node"
   }
 }

@@ -2,7 +2,7 @@ import type { ParentComponent } from 'solid-js';
 
 const AuthLayout: ParentComponent = (props) => {
   return (
-    <div class="auth-layout">
+    <div class="auth-layout" role="main">
       <div class="auth-card">
         <div class="auth-logo">
           <a href="https://manifest.build" class="auth-logo__link">

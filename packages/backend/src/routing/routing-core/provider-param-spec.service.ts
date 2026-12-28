@@ -67,10 +67,6 @@ const MOONSHOT_PARAM_MODEL_ALIASES: Readonly<Record<string, string>> = {
   'kimi-for-coding-highspeed': 'kimi-k2.7-code-highspeed',
 };
 
-interface ModelParametersApiResponse {
-  models?: unknown;
-}
-
 interface ProviderlessModelParamCandidate {
   authType: AuthType;
   model: string;
@@ -125,7 +121,7 @@ export class ProviderParamSpecService implements OnModuleInit {
   }
 
   private async fetchAndSwapCatalog(): Promise<boolean> {
-    const url = process.env.MODELPARAMS_API_URL ?? MODELPARAMS_API_DEFAULT_URL;
+    const url = process.env.MODELPARAMS_API_URL || MODELPARAMS_API_DEFAULT_URL;
     let response: Response;
     try {
       response = await fetch(url, {
@@ -175,10 +171,6 @@ export class ProviderParamSpecService implements OnModuleInit {
     this.catalogEtag = response.headers.get('etag');
     this.logger.log(`modelparams catalog refreshed: ${catalog.length} entries`);
     return true;
-  }
-
-  async list(): Promise<ProviderParamSpecCatalog> {
-    return this.specs;
   }
 
   /**
@@ -426,7 +418,6 @@ function pushUniqueCandidate(
 function freezeCatalog(catalog: ProviderParamSpecCatalog): ProviderParamSpecCatalog {
   return Object.freeze(
     catalog
-      .filter((entry) => entry.params.length > 0 || (entry.capabilities?.length ?? 0) > 0)
       .map((entry) =>
         Object.freeze({
           ...entry,
@@ -440,7 +431,7 @@ function freezeCatalog(catalog: ProviderParamSpecCatalog): ProviderParamSpecCata
 
 function parseModelParametersCatalog(raw: unknown): ProviderParamSpecCatalog | null {
   if (!isRecord(raw)) return null;
-  const models = (raw as ModelParametersApiResponse).models;
+  const models = raw.models;
   if (!Array.isArray(models)) return null;
 
   const catalog: ProviderModelParamSpec[] = [];

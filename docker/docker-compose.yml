@@ -46,6 +46,9 @@ name: mnfst
 services:
   manifest:
     image: manifestdotbuild/manifest:${MANIFEST_VERSION:-latest}
+    # Come back after a crash or a host reboot. `docker compose stop` and `down`
+    # still keep it stopped.
+    restart: unless-stopped
     ports:
       - "${HOST_BIND_ADDRESS:-127.0.0.1}:${HOST_PORT:-${PORT:-2099}}:${PORT:-2099}"
     # Lets the container reach LLM servers running on the host (Ollama,
@@ -64,11 +67,23 @@ services:
       # Optional dedicated at-rest encryption key for stored provider/OAuth
       # credentials. When unset, the backend falls back to BETTER_AUTH_SECRET.
       - MANIFEST_ENCRYPTION_KEY=${MANIFEST_ENCRYPTION_KEY:-}
+      # The entries below without a value (`- NAME`) reach the container only when
+      # `.env` sets them, so an unset one keeps the app's own default.
+      #
+      # Key rotation only: the previous encryption key.
+      - MANIFEST_ENCRYPTION_KEY_PREVIOUS
+      # One-off answer to an upgrade that stops on rows without a tenant.
+      - MANIFEST_MIGRATION_FORCE
       - BETTER_AUTH_URL=${BETTER_AUTH_URL:-http://localhost:${HOST_PORT:-${PORT:-2099}}}
       # Extra hosts that may serve the dashboard/API, comma-separated. The
       # OAuth callback and session cookie follow the request host, so set this
       # when the same instance answers on more than one domain.
       - BETTER_AUTH_ALLOWED_HOSTS=${BETTER_AUTH_ALLOWED_HOSTS:-}
+      # Trusted reverse proxies, another origin trusted for sign-in, and sites
+      # that may embed the dashboard in a frame.
+      - TRUST_PROXY
+      - CORS_ORIGIN
+      - FRAME_ANCESTORS
       - MCP_ENABLED=${MCP_ENABLED:-}
       - MCP_ALLOW_ANONYMOUS_CLIENT_REGISTRATION=${MCP_ALLOW_ANONYMOUS_CLIENT_REGISTRATION:-}
       # Registration is closed once the admin exists; set true to reopen it.
@@ -78,12 +93,21 @@ services:
       - OLLAMA_HOST=${OLLAMA_HOST:-http://host.docker.internal:11434}
       - PROVIDER_TIMEOUT_MS=${PROVIDER_TIMEOUT_MS:-180000}
       - STREAM_WARMUP_MS=${STREAM_WARMUP_MS:-15000}
+      - STREAM_IDLE_TIMEOUT_MS
       - CODEX_SEMANTIC_OUTPUT_TIMEOUT_MS=${CODEX_SEMANTIC_OUTPUT_TIMEOUT_MS:-60000}
+      - BEDROCK_RUNTIME_CHAT_VIA_RESPONSES
       # Per-tenant concurrent in-flight request limit for this backend process.
       - MANIFEST_CONCURRENCY_MAX=${MANIFEST_CONCURRENCY_MAX:-10}
       # Per-tenant (M201) and per-IP (M202) requests/minute for this backend process.
       - MANIFEST_RATE_MAX_REQUESTS=${MANIFEST_RATE_MAX_REQUESTS:-200}
       - MANIFEST_IP_RATE_MAX_REQUESTS=${MANIFEST_IP_RATE_MAX_REQUESTS:-500}
+      # Autofix kill switch: false makes no call to the Autofix service at all.
+      - AUTOFIX_GLOBAL_ENABLED
+      # Managed free providers (optional).
+      - CREDITS_BASE_URL
+      - CREDITS_MASTER_KEY
+      - CREDITS_AUTO_PROVISION_ALLOWLIST
+      - CREDITS_GEMINI_FREE_MAX_BUDGET
       # Both are deliberately hardcoded, not `${VAR:-default}`. The image is a
       # production artifact: NODE_ENV=production is what makes it one, and the
       # seeder refuses to run under it anyway (database-seeder.service.ts logs
@@ -131,6 +155,9 @@ services:
       # Programmatic API access via the X-API-Key header. Optional — the
       # dashboard uses cookie sessions and agents use their own mnfst_* keys.
       - API_KEY=${API_KEY:-}
+      # Lifetime of the tokens `mnfst login` creates.
+      - CLI_TOKEN_TTL_DAYS
+      - CLI_TOKEN_ABSOLUTE_TTL_DAYS
       # Rate limiting. Window in ms + max requests per window per client.
       - THROTTLE_TTL=${THROTTLE_TTL:-60000}
       - THROTTLE_LIMIT=${THROTTLE_LIMIT:-100}
@@ -142,10 +169,13 @@ services:
       # Set false for multi-replica deploys where only one instance should run
       # migrations. A single-container compose install wants the default.
       - RUN_MIGRATIONS_ON_BOOT=${RUN_MIGRATIONS_ON_BOOT:-true}
-      # Grace period (ms) to finish in-flight requests on SIGTERM. Spelled with
-      # a real default rather than `:-` because the app reads it as
-      # `Number(env ?? 10000)` — an empty string would coerce to 0, not 10000.
-      - SHUTDOWN_DRAIN_MS=${SHUTDOWN_DRAIN_MS:-10000}
+      # How long (ms) to keep accepting new requests after SIGTERM, so a load
+      # balancer can move traffic to another replica. This file runs a single
+      # container, so there is nothing to wait for: answers in flight can
+      # still finish, until Docker's 10 s stop timeout. Behind a load balancer,
+      # set 10000 (the image default) and `stop_grace_period: 30s`, which leaves
+      # time after the drain for answers and their records.
+      - SHUTDOWN_DRAIN_MS=${SHUTDOWN_DRAIN_MS:-0}
       # Suppresses the boot warning about HSTS on plain-HTTP deployments. Set
       # to 1 for HTTP-only LAN installs; prefer a real https:// BETTER_AUTH_URL
       # anywhere reachable from the internet.
@@ -179,6 +209,9 @@ services:
       # MODEL_DEPRECATIONS_URL at your own mirror of the file.
       - MODEL_DEPRECATIONS_DISABLED=${MODEL_DEPRECATIONS_DISABLED:-}
       - MODEL_DEPRECATIONS_URL=${MODEL_DEPRECATIONS_URL:-}
+      # Refresh of the provider parameter catalogue, at boot and hourly (opt-out).
+      - MODELPARAMS_API_DISABLED
+      - MODELPARAMS_API_URL
     depends_on:
       postgres:
         condition: service_healthy
@@ -187,7 +220,7 @@ services:
         - "CMD"
         - "node"
         - "-e"
-        - "const p=process.env.PORT||'2099';fetch(`http://127.0.0.1:$${p}/api/v1/health`).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        - "const p=process.env.PORT||'2099';require('http').get(`http://127.0.0.1:$${p}/api/v1/health`,r=>process.exit(r.statusCode>=200&&r.statusCode<300?0:1)).on('error',()=>process.exit(1))"
       interval: 30s
       timeout: 5s
       # Cold first-pull with migrations + pricing-cache warmup comfortably
@@ -221,6 +254,7 @@ services:
 
   postgres:
     image: postgres:16-alpine@sha256:20edbde7749f822887a1a022ad526fde0a47d6b2be9a8364433605cf65099416
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=manifest
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-manifest}

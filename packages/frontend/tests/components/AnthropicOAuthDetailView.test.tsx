@@ -50,7 +50,6 @@ function renderView(connectedValue = false) {
   const [busy, setBusy] = createSignal(false);
   const onBack = vi.fn();
   const onUpdate = vi.fn();
-  const onClose = vi.fn();
   const result = render(() => (
     <AnthropicOAuthDetailView
       provDef={provDef}
@@ -62,10 +61,9 @@ function renderView(connectedValue = false) {
       setBusy={setBusy}
       onBack={onBack}
       onUpdate={onUpdate}
-      onClose={onClose}
     />
   ));
-  return { ...result, onBack, onUpdate, onClose };
+  return { ...result, onBack, onUpdate };
 }
 
 const OAUTH_PAYLOAD = 'auth-code-123#state-xyz';
@@ -129,7 +127,7 @@ describe('AnthropicOAuthDetailView', () => {
     mockSubmitAnthropicOAuth.mockResolvedValue({ ok: true });
     mockOpenPopup();
 
-    const { onClose, onUpdate } = renderView();
+    const { onUpdate } = renderView();
     fireEvent.click(screen.getByText('Sign in with Claude'));
     await waitFor(() => expect(mockStartAnthropicOAuth).toHaveBeenCalled());
 
@@ -146,7 +144,6 @@ describe('AnthropicOAuthDetailView', () => {
     });
     expect(mockToastSuccess).toHaveBeenCalledWith('Anthropic subscription connected');
     expect(onUpdate).toHaveBeenCalled();
-    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('rejects input that does not look like an authorization code', () => {
@@ -175,46 +172,6 @@ describe('AnthropicOAuthDetailView', () => {
         'test-agent',
         'fresh-code#persisted-state',
         'persisted-state',
-      );
-    });
-  });
-
-  it('uses the pasted state when the local signal was lost', async () => {
-    mockGetAnthropicOAuthPending.mockResolvedValue({ state: null });
-    mockSubmitAnthropicOAuth.mockResolvedValue({ ok: true });
-
-    renderView();
-    await waitFor(() => expect(mockGetAnthropicOAuthPending).toHaveBeenCalledTimes(1));
-
-    const codeInput = screen.getByLabelText('Anthropic authorization code');
-    fireEvent.input(codeInput, { target: { value: 'code#whatever' } });
-    fireEvent.click(screen.getByText('Connect'));
-
-    await waitFor(() => {
-      expect(mockSubmitAnthropicOAuth).toHaveBeenCalledWith(
-        'test-agent',
-        'code#whatever',
-        'whatever',
-      );
-    });
-  });
-
-  it('submits the full pasted payload even when no pending state hydrates locally', async () => {
-    mockGetAnthropicOAuthPending.mockResolvedValue({ state: null });
-    mockSubmitAnthropicOAuth.mockResolvedValue({ ok: true });
-
-    renderView();
-    await waitFor(() => expect(mockGetAnthropicOAuthPending).toHaveBeenCalled());
-
-    const codeInput = screen.getByLabelText('Anthropic authorization code');
-    fireEvent.input(codeInput, { target: { value: 'orphan-code#orphan-state' } });
-    fireEvent.click(screen.getByText('Connect'));
-
-    await waitFor(() => {
-      expect(mockSubmitAnthropicOAuth).toHaveBeenCalledWith(
-        'test-agent',
-        'orphan-code#orphan-state',
-        'orphan-state',
       );
     });
   });
@@ -351,16 +308,6 @@ describe('AnthropicOAuthDetailView', () => {
     expect(onUpdate).not.toHaveBeenCalled();
   });
 
-  it('does not navigate back when revoke request fails', async () => {
-    mockRevokeAnthropicOAuth.mockRejectedValue(new Error('network'));
-
-    const { onBack } = renderView(true);
-    fireEvent.click(screen.getByText('Disconnect'));
-
-    await waitFor(() => expect(mockRevokeAnthropicOAuth).toHaveBeenCalledWith('test-agent'));
-    expect(onBack).not.toHaveBeenCalled();
-  });
-
   it('swallows errors thrown by startAnthropicOAuth', async () => {
     mockStartAnthropicOAuth.mockRejectedValue(new Error('network'));
     const { close } = mockOpenPopup();
@@ -392,7 +339,6 @@ function renderMultiKeyView(keys: RoutingProvider[]) {
   const [busy, setBusy] = createSignal(false);
   const onBack = vi.fn();
   const onUpdate = vi.fn();
-  const onClose = vi.fn();
   const result = render(() => (
     <AnthropicOAuthDetailView
       provDef={provDef}
@@ -404,11 +350,10 @@ function renderMultiKeyView(keys: RoutingProvider[]) {
       setBusy={setBusy}
       onBack={onBack}
       onUpdate={onUpdate}
-      onClose={onClose}
       activeKeys={() => keys}
     />
   ));
-  return { ...result, onBack, onUpdate, onClose };
+  return { ...result, onBack, onUpdate };
 }
 
 describe('AnthropicOAuthDetailView — multi-key', () => {
@@ -543,7 +488,6 @@ function renderViewWithAddKeyOpen() {
   const [addKeyOpen, setAddKeyOpen] = createSignal(true);
   const onBack = vi.fn();
   const onUpdate = vi.fn();
-  const onClose = vi.fn();
   const keys = [makeKey()];
   const result = render(() => (
     <AnthropicOAuthDetailView
@@ -556,13 +500,12 @@ function renderViewWithAddKeyOpen() {
       setBusy={setBusy}
       onBack={onBack}
       onUpdate={onUpdate}
-      onClose={onClose}
       addKeyOpen={addKeyOpen}
       setAddKeyOpen={setAddKeyOpen}
       activeKeys={() => keys}
     />
   ));
-  return { ...result, onBack, onUpdate, onClose, setAddKeyOpen };
+  return { ...result, onBack, onUpdate, setAddKeyOpen };
 }
 
 describe('AnthropicOAuthDetailView — addKeyOpen effect', () => {

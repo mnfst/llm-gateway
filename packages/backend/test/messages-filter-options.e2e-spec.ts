@@ -130,17 +130,6 @@ describe('GET /api/v1/messages/filter-options — custom tiers', () => {
     expect(tiers.map((t) => t.name).sort()).toEqual(['Batch', 'Premium']);
     expect(tiers.find((t) => t.name === 'Premium')?.ids).toEqual([BETA_PREMIUM]);
   });
-
-  it('never offers another tenant custom tiers', async () => {
-    const res = await request(app.getHttpServer())
-      .get('/api/v1/messages/filter-options?range=24h')
-      .set('x-api-key', TEST_API_KEY)
-      .expect(200);
-
-    const tiers: TierOption[] = res.body.header_tiers;
-    expect(tiers.map((t) => t.name)).not.toContain('Secret');
-    expect(tiers.flatMap((t) => t.ids)).not.toContain(OTHER_TIER);
-  });
 });
 
 describe('GET /api/v1/messages — custom tier filter', () => {

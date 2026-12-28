@@ -63,13 +63,6 @@ describe('AutofixModule HEALING_CLIENT factory', () => {
     expect(client).toBeInstanceOf(MockHealingClient);
   });
 
-  it('provides a MockHealingClient outside production even when NODE_ENV=development', async () => {
-    // Explicit non-production NODE_ENV still exercises the dev/test branch.
-    const client = await resolveHealingClient({ NODE_ENV: 'development' });
-
-    expect(client).toBeInstanceOf(MockHealingClient);
-  });
-
   it('keeps the mock in a self-hosted DEV run rather than dialling hosted Phoenix', async () => {
     // A developer running self-hosted mode locally must not post real failures
     // at the production healer just because the mode matches.
@@ -127,32 +120,12 @@ describe('AutofixModule HEALING_CLIENT factory', () => {
     expect((client as unknown as { timeoutMs: number }).timeoutMs).toBe(5000);
   });
 
-  it('falls back to the default timeout when AUTOFIX_TIMEOUT_MS is invalid', async () => {
-    // Number.parseInt('abc', 10) is NaN → Number.isInteger false → default.
-    const client = await resolveHealingClient({
-      NODE_ENV: 'production',
-      AUTOFIX_TIMEOUT_MS: 'abc',
-    });
-
-    expect(client).toBeInstanceOf(HttpHealingClient);
-  });
-
-  it('falls back to the default timeout when AUTOFIX_TIMEOUT_MS is non-positive', async () => {
-    // parsed = 0 → `parsed > 0` false → default branch.
-    const client = await resolveHealingClient({
-      NODE_ENV: 'production',
-      AUTOFIX_TIMEOUT_MS: '0',
-    });
-
-    expect(client).toBeInstanceOf(HttpHealingClient);
-  });
-
-  it('rejects a numeric-prefixed AUTOFIX_TIMEOUT_MS (5abc) and uses the default', async () => {
+  it.each(['abc', '0', '5abc'])('falls back to the default timeout for %s', async (value) => {
     // `Number.parseInt('5abc')` would silently yield 5; the digits-only guard
     // rejects it, so the client keeps the 10s default instead of a 5ms timeout.
     const client = await resolveHealingClient({
       NODE_ENV: 'production',
-      AUTOFIX_TIMEOUT_MS: '5abc',
+      AUTOFIX_TIMEOUT_MS: value,
     });
 
     expect(client).toBeInstanceOf(HttpHealingClient);

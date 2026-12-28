@@ -13,6 +13,7 @@ services:
       - NODE_ENV=production
       - DB_POOL_MAX=10
       - AUTH_DB_POOL_MAX=5
+      - SHUTDOWN_DRAIN_MS=${SHUTDOWN_DRAIN_MS:-0}
       - REQUEST_RECORDING_STORAGE=filesystem
       - REQUEST_RECORDING_FILESYSTEM_PATH=/data/request-recordings
     volumes:
@@ -25,7 +26,7 @@ services:
         - CMD
         - node
         - -e
-        - "const p=process.env.PORT||'2099';fetch(`http://127.0.0.1:$${p}/api/v1/health`).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        - "const p=process.env.PORT||'2099';require('http').get(`http://127.0.0.1:$${p}/api/v1/health`,r=>process.exit(r.statusCode>=200&&r.statusCode<300?0:1)).on('error',()=>process.exit(1))"
       interval: 30s
       timeout: 5s
       start_period: 90s

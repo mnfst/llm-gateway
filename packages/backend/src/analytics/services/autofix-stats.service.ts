@@ -262,12 +262,11 @@ export class AutofixStatsService {
   > {
     const range = params.range ?? '7d';
     const cutoff = rangeCutoff(range);
-    const providerExpr = "CASE WHEN at.provider LIKE 'custom:%' THEN 'custom' ELSE at.provider END";
     const authExpr = "COALESCE(at.auth_type, 'api_key')";
     const labelExpr = "COALESCE(at.provider_key_label, 'Default')";
     const qb = this.messageRepo
       .createQueryBuilder('at')
-      .select(providerExpr, 'provider')
+      .select('at.provider', 'provider')
       .addSelect(authExpr, 'auth_type')
       .addSelect(labelExpr, 'key_label')
       .addSelect('COUNT(*)', 'attempts')
@@ -275,7 +274,7 @@ export class AutofixStatsService {
       .addSelect(`COUNT(*) FILTER (WHERE ${sqlIsFailedStatus('at.status')})`, 'failed')
       .where('at.timestamp >= :cutoff', { cutoff })
       .andWhere(sqlIsCompletedStatus('at.status'))
-      .groupBy(providerExpr)
+      .groupBy('at.provider')
       .addGroupBy(authExpr)
       .addGroupBy(labelExpr);
     addTenantFilter(qb, params.tenantId, params.agentScope);
@@ -428,14 +427,8 @@ export class AutofixStatsService {
     return this.pivotTimeseries(range, by, rows);
   }
 
-  private dimensionExpr(by: AutofixTsDimension): string {
+  private dimensionExpr(by: Exclude<AutofixTsDimension, 'disposition'>): string {
     switch (by) {
-      case 'disposition':
-        return `CASE
-          WHEN at.status = 'auto_fixed' THEN 'healed'
-          WHEN at.status IN ('error','fallback_error','rate_limited') THEN 'error'
-          WHEN ${sqlIsSuccessStatus('at.status')} AND at.fallback_from_model IS NOT NULL THEN 'fallback'
-          ELSE 'success' END`;
       case 'http_status':
         return `CASE WHEN ${sqlIsSuccessStatus('at.status')} THEN '200'
           ELSE COALESCE(at.error_http_status::text, 'No response') END`;

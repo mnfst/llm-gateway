@@ -31,7 +31,7 @@ The `container` and `container-apiserver` rows should report the same version. S
 
 ## Configure Manifest
 
-The script reads `docker/.env`, the same configuration file used by Docker Compose.
+The script reads `docker/.env`, the same configuration file used by Docker Compose, and passes the same settings to Manifest. Only `HOST_PORT` and `HOST_BIND_ADDRESS` are not used: the dashboard is always published on `127.0.0.1` at `PORT`.
 
 Create it from the example if it does not exist:
 
@@ -140,7 +140,7 @@ First, back up the database:
 container exec mnfst-postgres pg_dump -U manifest manifest > manifest-backup-$(date +%F).sql
 ```
 
-The script always launches `manifestdotbuild/manifest:latest`, but `container run` uses the locally cached copy of that tag. To upgrade to a new release, pull the image explicitly and re-run `up`:
+The script launches `manifestdotbuild/manifest:latest`, or the tag set as `MANIFEST_VERSION` in `docker/.env`, but `container run` uses the locally cached copy of that tag. To upgrade to a new release, pull the image explicitly (with your own tag instead of `latest` if you set one) and re-run `up`:
 
 ```bash
 container image pull manifestdotbuild/manifest:latest

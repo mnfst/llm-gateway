@@ -1,6 +1,8 @@
-import { createResource, createSignal, Show, For, type Component } from 'solid-js';
+import { createSignal, Show, For, type Component } from 'solid-js';
 import { useNavigate, useSearchParams } from '@solidjs/router';
+import ErrorState from '../components/ErrorState.jsx';
 import { getAgents, createAgent } from '../services/api.js';
+import { createSafeResource } from '../services/safe-resource.js';
 import { markAgentCreated } from '../services/recent-agents.js';
 
 interface Agent {
@@ -42,12 +44,12 @@ const ConnectProvider: Component = () => {
       const slug = result?.agent?.name ?? 'my-agent';
       markAgentCreated(slug);
       navigate(buildTarget(slug), { replace: true });
-    } catch {
+    } finally {
       setCreating(false);
     }
   };
 
-  const [data] = createResource(async () => {
+  const [data, { refetch }] = createSafeResource(async () => {
     const result = (await getAgents()) as AgentsData;
     const agents = result?.agents ?? [];
 
@@ -88,7 +90,11 @@ const ConnectProvider: Component = () => {
         </div>
       </Show>
 
-      <Show when={data.loading || creating() || (data()?.length ?? 0) <= 1}>
+      <Show when={data.error}>
+        <ErrorState error={data.error} onRetry={refetch} />
+      </Show>
+
+      <Show when={!data.error && (data.loading || creating() || (data()?.length ?? 0) <= 1)}>
         <div style="display: flex; align-items: center; justify-content: center; min-height: 200px;">
           <span
             class="spinner"

@@ -10,7 +10,6 @@ const logger = {
 };
 
 export class MailgunProvider implements EmailProvider {
-  readonly name = 'mailgun';
   private readonly apiKey: string;
   private readonly domain: string;
   private readonly defaultFrom: string;

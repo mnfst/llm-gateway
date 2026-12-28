@@ -12,7 +12,6 @@ vi.mock("@solidjs/meta", () => ({
 }));
 
 let mockRules: any[] = [];
-let mockRoutingStatus = { enabled: false };
 
 vi.mock("../../src/services/api.js", () => ({
   getNotificationRules: vi.fn(() => Promise.resolve(mockRules)),
@@ -22,7 +21,6 @@ vi.mock("../../src/services/api.js", () => ({
   deleteNotificationRule: vi.fn(() => Promise.resolve({})),
   getEmailProvider: vi.fn(() => Promise.resolve(null)),
   removeEmailProvider: vi.fn(() => Promise.resolve({})),
-  getRoutingStatus: vi.fn(() => Promise.resolve(mockRoutingStatus)),
 }));
 
 vi.mock("../../src/services/setup-status.js", () => ({
@@ -66,7 +64,6 @@ import Limits from "../../src/pages/Limits";
 describe("Limits page interactions", () => {
   beforeEach(() => {
     mockRules = [];
-    mockRoutingStatus = { enabled: false };
     vi.clearAllMocks();
   });
 

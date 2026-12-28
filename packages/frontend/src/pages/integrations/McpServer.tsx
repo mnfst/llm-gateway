@@ -138,15 +138,7 @@ const McpServer: Component = () => {
                     aria-selected={activeId() === client.id}
                     onClick={() => setActiveId(client.id)}
                   >
-                    <Show when={client.icon}>
-                      <img
-                        class="panel__tab-icon"
-                        src={client.icon}
-                        alt=""
-                        width="16"
-                        height="16"
-                      />
-                    </Show>
+                    <img class="panel__tab-icon" src={client.icon} alt="" width="16" height="16" />
                     {client.label}
                   </button>
                 )}

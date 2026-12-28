@@ -85,22 +85,6 @@ export function useChartLifecycle<T>(opts: UseChartLifecycleOptions<T>): void {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-export function createFormatLegendTimestamp(
-  range?: string,
-): (_u: uPlot, epochSec: number) => string {
-  const multiDay = MULTI_DAY_RANGES.has(range ?? '');
-  return (_u: uPlot, epochSec: number): string => {
-    if (epochSec == null || isNaN(epochSec)) return '';
-    const d = new Date(epochSec * 1000);
-    const mon = MONTHS[d.getMonth()]!;
-    const day = d.getDate();
-    if (multiDay) return `${mon} ${day}`;
-    const hh = String(d.getHours()).padStart(2, '0');
-    const mm = String(d.getMinutes()).padStart(2, '0');
-    return `${mon} ${day}, ${hh}:${mm}`;
-  };
-}
-
 export function formatLegendTokens(_u: uPlot, val: number): string {
   if (val == null || isNaN(val)) return '';
   return formatNumber(Math.round(val));
@@ -146,19 +130,14 @@ export function fillDailyGaps<T extends Record<string, unknown>>(
 ): T[] {
   const hours = RANGE_HOURS[range];
   if (hours) {
-    // Use local time to match the backend, which stores timestamps in the
-    // Node process's local timezone via the pg driver.
+    // Keyed like the API's UTC hours. Only the axis labels are in local time.
     const now = new Date();
-    now.setMinutes(0, 0, 0);
+    now.setUTCMinutes(0, 0, 0);
 
     const hourMap = new Map<string, T>();
     for (let i = hours; i >= 0; i--) {
       const d = new Date(now.getTime() - i * 3600000);
-      const y = d.getFullYear();
-      const mo = String(d.getMonth() + 1).padStart(2, '0');
-      const da = String(d.getDate()).padStart(2, '0');
-      const hh = String(d.getHours()).padStart(2, '0');
-      const key = `${y}-${mo}-${da}T${hh}:00:00`;
+      const key = `${d.toISOString().slice(0, 13)}:00:00Z`;
       hourMap.set(key, zeroEntry(key));
     }
 
@@ -273,9 +252,7 @@ export function parseTimestamps(
 ): number[] {
   return data.map((d) => {
     if (d.hour) {
-      // Hour strings from the backend are in local time (the pg driver
-      // serialises JS Dates using the Node process's local timezone).
-      // Parse without appending 'Z' so they stay in local time.
+      // Hour strings from the backend are UTC instants, with a 'Z'.
       const iso = d.hour.replace(' ', 'T');
       return new Date(iso).getTime() / 1000;
     }

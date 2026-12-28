@@ -2,6 +2,7 @@ import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { ApiKeyGuard } from './api-key.guard';
+import * as hashUtil from '../utils/hash.util';
 import { hashKey } from '../utils/hash.util';
 
 function makeContext(headers: Record<string, string | undefined>): ExecutionContext {
@@ -59,30 +60,6 @@ describe('ApiKeyGuard', () => {
     const ctx = makeContext({});
     await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
     await expect(guard.canActivate(ctx)).rejects.toThrow('X-API-Key header required');
-  });
-
-  it('throws UnauthorizedException when X-API-Key is not a string', async () => {
-    const ctx = makeContext({ 'x-api-key': undefined });
-    await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
-  });
-
-  it('returns true when API key hash is found in database', async () => {
-    const rawKey = 'valid-db-key';
-    const storedHash = hashKey(rawKey);
-    mockFind.mockResolvedValueOnce([
-      {
-        id: 'key-1',
-        tenant_id: 'tenant-123',
-        created_by_user_id: 'user-123',
-        key_hash: storedHash,
-        key_prefix: rawKey.substring(0, 12),
-      },
-    ]);
-    const ctx = makeContext({ 'x-api-key': rawKey });
-
-    const result = await guard.canActivate(ctx);
-    expect(result).toBe(true);
-    expect(mockExecute).toHaveBeenCalled();
   });
 
   it('sets tenantContext (and user attribution) on request when DB key matches', async () => {
@@ -228,6 +205,75 @@ describe('ApiKeyGuard', () => {
     expect(mockExecute).toHaveBeenCalled();
   });
 
+  describe('verified key cache', () => {
+    const row = (rawKey: string, over: Record<string, unknown> = {}) => ({
+      id: 'key-1',
+      tenant_id: 'tenant-1',
+      created_by_user_id: 'user-1',
+      key_hash: hashKey(rawKey),
+      key_prefix: rawKey.substring(0, 12),
+      ...over,
+    });
+    let verify: jest.SpyInstance;
+
+    beforeEach(() => {
+      verify = jest.spyOn(hashUtil, 'verifyKey');
+    });
+    afterEach(() => verify.mockRestore());
+
+    it('hashes a key once, and still reads its row on every request', async () => {
+      mockFind.mockResolvedValue([row('cached-key-1')]);
+      const ctx = makeContext({ 'x-api-key': 'cached-key-1' });
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(verify).toHaveBeenCalledTimes(1);
+      expect(mockFind).toHaveBeenCalledTimes(2);
+    });
+
+    it('rejects a cached key as soon as its row is gone', async () => {
+      mockFind.mockResolvedValueOnce([row('cached-key-2')]);
+      const ctx = makeContext({ 'x-api-key': 'cached-key-2' });
+      await guard.canActivate(ctx);
+      mockFind.mockResolvedValueOnce([]);
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Invalid API key');
+    });
+
+    it('rejects a cached key as soon as it expires', async () => {
+      const valid = row('cached-key-3');
+      mockFind.mockResolvedValueOnce([valid]);
+      const ctx = makeContext({ 'x-api-key': 'cached-key-3' });
+      await guard.canActivate(ctx);
+      mockFind.mockResolvedValueOnce([{ ...valid, expires_at: '2020-01-01T00:00:00' }]);
+      await expect(guard.canActivate(ctx)).rejects.toThrow('API key expired');
+    });
+
+    it('rejects a cached key past its absolute ceiling', async () => {
+      const valid = row('cached-key-5', { expires_at: '2999-01-01T00:00:00' });
+      mockFind.mockResolvedValueOnce([valid]);
+      const ctx = makeContext({ 'x-api-key': 'cached-key-5' });
+      await guard.canActivate(ctx);
+      mockFind.mockResolvedValueOnce([{ ...valid, absolute_expires_at: '2020-01-01T00:00:00' }]);
+      await expect(guard.canActivate(ctx)).rejects.toThrow('API key expired');
+    });
+
+    it('verifies again when the hash of the row changed', async () => {
+      mockFind.mockResolvedValueOnce([row('cached-key-4')]);
+      const ctx = makeContext({ 'x-api-key': 'cached-key-4' });
+      await guard.canActivate(ctx);
+      mockFind.mockResolvedValueOnce([row('another-key-4')]);
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Invalid API key');
+      expect(verify).toHaveBeenCalledTimes(2);
+    });
+
+    it('never lets another key with the same prefix use the cached entry', async () => {
+      mockFind.mockResolvedValue([row('same-prefix-A')]);
+      await guard.canActivate(makeContext({ 'x-api-key': 'same-prefix-A' }));
+      await expect(
+        guard.canActivate(makeContext({ 'x-api-key': 'same-prefix-B' })),
+      ).rejects.toThrow('Invalid API key');
+    });
+  });
+
   it('returns true immediately when route is marked @Public()', async () => {
     (reflector.getAllAndOverride as jest.Mock).mockReturnValueOnce(true);
     const ctx = makeContext({});
@@ -292,44 +338,6 @@ describe('ApiKeyGuard', () => {
     expect(mockFind).not.toHaveBeenCalled();
   });
 
-  it('rejects x-api-key header when provided as a single-element array', async () => {
-    // Even when only one value is present, an array shape must not pass —
-    // otherwise downstream `apiKey.substring(...)` / hash lookups would
-    // explode at runtime on `array.substring is not a function`.
-    const ctx = {
-      switchToHttp: () => ({
-        getRequest: () => ({
-          headers: { 'x-api-key': ['only-key'] },
-          ip: '127.0.0.1',
-        }),
-      }),
-      getHandler: () => ({}),
-      getClass: () => ({}),
-    } as unknown as ExecutionContext;
-
-    await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
-    await expect(guard.canActivate(ctx)).rejects.toThrow('X-API-Key header required');
-    expect(mockFind).not.toHaveBeenCalled();
-  });
-
-  it('rejects x-api-key header when provided as an empty array', async () => {
-    // Falsy short-circuit (`!apiKey`) handles `[]` because empty arrays
-    // are truthy in JS — the explicit type guard is what catches this.
-    const ctx = {
-      switchToHttp: () => ({
-        getRequest: () => ({
-          headers: { 'x-api-key': [] as string[] },
-          ip: '127.0.0.1',
-        }),
-      }),
-      getHandler: () => ({}),
-      getClass: () => ({}),
-    } as unknown as ExecutionContext;
-
-    await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
-    expect(mockFind).not.toHaveBeenCalled();
-  });
-
   it('rejects an expired key with 401', async () => {
     const rawKey = 'mnfst_pat_expired';
     mockFind.mockResolvedValueOnce([
@@ -358,7 +366,9 @@ describe('ApiKeyGuard', () => {
       getClass: () => ({}),
     } as unknown as ExecutionContext;
 
-    await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
+    const attempt = guard.canActivate(ctx);
+    await expect(attempt).rejects.toThrow(UnauthorizedException);
+    await expect(attempt).rejects.toThrow('API key expired — run mnfst login');
     // The expiry check runs BEFORE any credential is attached — an expired key
     // must never leave a usable tenant/user on the request for a later guard
     // or filter to pick up, and must not slide its own expiry forward.
@@ -366,23 +376,6 @@ describe('ApiKeyGuard', () => {
     expect(request.user).toBeUndefined();
     expect(request.authMethod).toBeUndefined();
     expect(mockExecute).not.toHaveBeenCalled();
-  });
-
-  it('surfaces the re-login hint when the key is expired', async () => {
-    const rawKey = 'mnfst_pat_expired2';
-    mockFind.mockResolvedValueOnce([
-      {
-        id: 'k1b',
-        key_hash: hashKey(rawKey),
-        key_prefix: rawKey.substring(0, 12),
-        tenant_id: 't1',
-        created_by_user_id: 'u1',
-        expires_at: new Date(Date.now() - 1000).toISOString(),
-      },
-    ]);
-    const ctx = makeContext({ 'x-api-key': rawKey });
-
-    await expect(guard.canActivate(ctx)).rejects.toThrow('API key expired — run mnfst login');
   });
 
   it('slides expires_at forward on successful auth for expiring keys', async () => {

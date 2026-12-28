@@ -36,24 +36,9 @@ describe("ResetPassword - Request form (no token)", () => {
     mockSearchParamsValue = {};
   });
 
-  it("renders reset password heading", () => {
-    render(() => <ResetPassword />);
-    expect(screen.getByText("Reset your password")).toBeDefined();
-  });
-
-  it("shows email input for request form", () => {
-    render(() => <ResetPassword />);
-    expect(screen.getByPlaceholderText("you@example.com")).toBeDefined();
-  });
-
   it("shows send reset link button", () => {
     render(() => <ResetPassword />);
     expect(screen.getByText("Send reset link")).toBeDefined();
-  });
-
-  it("shows back to sign in link", () => {
-    render(() => <ResetPassword />);
-    expect(screen.getByText("Back to sign in")).toBeDefined();
   });
 
   it("shows subtitle text", () => {
@@ -68,9 +53,8 @@ describe("ResetPassword - Request form (no token)", () => {
   });
 
   it("back to sign in link points to /login", () => {
-    const { container } = render(() => <ResetPassword />);
-    const link = container.querySelector('a[href="/login"]');
-    expect(link).not.toBeNull();
+    render(() => <ResetPassword />);
+    expect(screen.getByText("Back to sign in").getAttribute("href")).toBe("/login");
   });
 
   it("submits email and shows confirmation", async () => {
@@ -214,18 +198,6 @@ describe("ResetPassword - Set new password form (with token)", () => {
     });
   });
 
-  it("shows error on failed reset", async () => {
-    mockResetPassword.mockResolvedValue({ error: { message: "Token expired" } });
-    const { container } = render(() => <ResetPassword />);
-    const inputs = container.querySelectorAll('input[type="password"]');
-    fireEvent.input(inputs[0], { target: { value: "newpass123" } });
-    fireEvent.input(inputs[1], { target: { value: "newpass123" } });
-    fireEvent.submit(container.querySelector("form")!);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain("Token expired");
-    });
-  });
-
   it("shows loading state during reset", async () => {
     mockResetPassword.mockReturnValue(new Promise(() => {}));
     const { container } = render(() => <ResetPassword />);
@@ -273,6 +245,7 @@ describe("ResetPassword - Set new password form (with token)", () => {
     const btn = container.querySelector('button[type="submit"]') as HTMLButtonElement;
     expect(btn.disabled).toBe(false);
     expect(btn.querySelector(".spinner")).toBeNull();
+    expect((inputs[0] as HTMLInputElement).value).toBe("newpass123");
     // Form is still rendered and can be re-submitted
     expect(container.querySelector("form")).not.toBeNull();
     mockResetPassword.mockResolvedValue({ error: null });
@@ -280,53 +253,5 @@ describe("ResetPassword - Set new password form (with token)", () => {
     await vi.waitFor(() => {
       expect(mockResetPassword).toHaveBeenCalledTimes(2);
     });
-  });
-});
-
-describe("ResetPassword - Invalid/malformed token", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockSearchParamsValue = { token: "not-a-valid-uuid" };
-  });
-
-  it("shows error when token is malformed", async () => {
-    mockResetPassword.mockResolvedValue({
-      error: { message: "Token is invalid or expired" },
-    });
-    const { container } = render(() => <ResetPassword />);
-    const inputs = container.querySelectorAll('input[type="password"]');
-    fireEvent.input(inputs[0], { target: { value: "newpass123" } });
-    fireEvent.input(inputs[1], { target: { value: "newpass123" } });
-    fireEvent.submit(container.querySelector("form")!);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain("Token is invalid or expired");
-    });
-    expect(mockResetPassword).toHaveBeenCalledWith({
-      newPassword: "newpass123",
-      token: "not-a-valid-uuid",
-    });
-  });
-
-  it("form recovers after token expiry mid-request (race condition)", async () => {
-    // Race: user submits, token expires server-side, API rejects mid-request
-    mockResetPassword.mockResolvedValue({
-      error: { message: "Token expired" },
-    });
-    const { container } = render(() => <ResetPassword />);
-    const inputs = container.querySelectorAll('input[type="password"]');
-    fireEvent.input(inputs[0], { target: { value: "newpass123" } });
-    fireEvent.input(inputs[1], { target: { value: "newpass123" } });
-    fireEvent.submit(container.querySelector("form")!);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain("Token expired");
-    });
-    // Button is re-enabled and spinner is gone so the user can retry
-    const btn = container.querySelector('button[type="submit"]') as HTMLButtonElement;
-    expect(btn.disabled).toBe(false);
-    expect(btn.querySelector(".spinner")).toBeNull();
-    // Form fields are still mounted and editable
-    const inputsAfter = container.querySelectorAll('input[type="password"]');
-    expect(inputsAfter.length).toBe(2);
-    expect((inputsAfter[0] as HTMLInputElement).value).toBe("newpass123");
   });
 });

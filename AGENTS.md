@@ -241,8 +241,9 @@ The backend requires a `.env` file at `packages/backend/.env` with at least `BET
 **Quick start (run these in parallel):**
 
 ```bash
-# Backend — must preload dotenv since auth.instance.ts reads process.env at import time
-cd packages/backend && NODE_OPTIONS='-r dotenv/config' npx nest start --watch
+# Backend. Preloads dotenv, because auth.instance.ts reads process.env at import time.
+# Only transpiles: run `npm run typecheck` for type errors.
+cd packages/backend && npm run start:dev
 
 # Frontend
 cd packages/frontend && npx vite
@@ -307,29 +308,42 @@ npm test --workspace=packages/cli              # Jest unit tests (mnfst CLI)
 
 ### Testing: run what you touched, CI runs everything
 
-Do **not** run the full suites locally before a PR. Several agents share one small machine, so a full local run takes 10–15 min per suite and blocks the others. CI runs every suite the PR needs and is the gate; `/commit-push-pr` waits for it. Locally, run the tests related to your change:
+Do **not** run the full suites locally before a PR. Several agents share one small machine, so a full local run slows everyone down. CI runs every suite the PR needs and is the gate; `/commit-push-pr` waits for it. Locally, run the tests related to your change:
 
 ```bash
 # Backend unit: specs that import the changed files (follows the import graph)
 cd packages/backend && npx jest --findRelatedTests src/path/changed.ts src/path/other.ts
-# Coverage for the files you changed only (collectCoverageFrom is relative to Jest's rootDir, src/)
-cd packages/backend && npx jest --findRelatedTests src/routing/x.ts --coverage --collectCoverageFrom=routing/x.ts
+# Coverage of a file you changed, from its own spec (collectCoverageFrom is relative to Jest's rootDir, src/)
+cd packages/backend && npx jest src/routing/x.spec.ts --coverage --collectCoverageFrom=routing/x.ts
 # Frontend: tests that import the changed files
 cd packages/frontend && npx vitest related src/path/Changed.tsx --run
 # Backend e2e: only the specs of the area you changed (each file boots the whole backend)
 cd packages/backend && npx jest --config ./test/jest-e2e.json test/tags
-# Type check (e2e Jest transpiles without type-checking): sources + unit + e2e specs
-cd packages/backend && npx tsc -p tsconfig.e2e.json
+# Type check backend and frontend (e2e Jest transpiles without type-checking): sources + unit + e2e specs
+npm run typecheck
+# Or one of them
+npm run typecheck --workspace=packages/backend
 ```
+
+To keep a run cheap:
+
+- Work with the specs you are changing, and run the "related" command once, at the end, without coverage. A widely imported file pulls in dozens of suites.
+- Save the output of a long run to a file and search that file. Do not run the tests again with another `grep` or `tail`.
+- Build the shared package with `npx turbo build --filter=manifest-shared`. Turbo shares its cache between the git worktrees of a checkout, so it is often already built.
+
+`npm run typecheck` uses the native TypeScript 7 compiler (`typescript7` in the root manifest), which checks everything from scratch for less CPU than an incremental `tsc` run. CI and the builds stay on TypeScript 5 and have the last word: if the two disagree, run `npx tsc -p tsconfig.e2e.json` in `packages/backend` or `npx tsc --noEmit` in `packages/frontend`.
 
 Run a full suite locally only when you changed the test infrastructure itself (Jest config, `test/helpers.ts`, a shared fixture) or when CI fails in a way you cannot reproduce with a targeted run.
 
 How the suites are set up, and why:
 
-- **e2e transpiles without type-checking** (`ts-jest` with `tsconfig.spec.json`, `isolatedModules`): each file boots the whole backend, and type-checking that graph in every worker was most of its cost. `tsc -p tsconfig.e2e.json` type-checks `src/` and `test/` once in CI instead. The unit suite keeps type-checking `ts-jest`: transpile-only emits `typeof X === "function" ? X : Object` decorator metadata, which Codecov counts as ~650 partial lines (project coverage −1.5%).
+- **e2e transpiles without type-checking** (`ts-jest` with `tsconfig.spec.json`, `isolatedModules`): each file boots the whole backend, and type-checking that graph in every worker was most of its cost. `tsc -p tsconfig.e2e.json` type-checks `src/` and `test/` once in CI instead. The unit suite type-checks in `ts-jest` only in CI: transpile-only emits `typeof X === "function" ? X : Object` decorator metadata, which Codecov counts as ~650 partial lines (project coverage −1.5%). A local unit run only transpiles (`packages/backend/jest.config.js`), `--coverage` included (same line coverage, slightly lower branch numbers), for about a quarter of the CPU and a third of the memory, so run the type check above as well: a passing local test does not prove the types are right. Local unit runs also use half the cores and keep their cache in `packages/backend/.cache/jest`, so it is on disk and goes away with the worktree.
+- **Frontend tests run in 3 shards.** The required `frontend` check is a gate over the `Frontend tests` shards and `Frontend build` (type check and `vite build`). The gate uploads the coverage of all shards at once: Codecov fails `codecov/project` when it scores one shard alone.
 - **e2e runs in parallel, one database per worker.** `test/global-setup.ts` creates `<db>_e2e_<run>_w<n>` from `DATABASE_URL` (default `mydatabase`, never read from `.env`), each worker points at its own, and `test/global-teardown.ts` drops them. Do not reintroduce `--runInBand`. Never hardcode a database name in a spec: read `process.env.DATABASE_URL`.
-- **CI only runs the suites a PR touches** (`.github/scripts/ci-changes.cjs`): a frontend-only PR skips the backend jobs and the reverse; root manifests, `packages/shared/` and `ci.yml` run everything; a push to `main` runs everything. The required `Backend (PostgreSQL)` check is a gate over the `Backend unit` and `Backend e2e` jobs, which run in parallel. Codecov flags use `carryforward`, so a skipped suite keeps its last coverage.
+- **CI only runs the suites a PR touches** (`.github/scripts/ci-changes.cjs`): a frontend-only PR skips the backend jobs and the reverse; root manifests, `packages/shared/` and `ci.yml` run everything. A push to `main` is filtered the same way, against the commit before it; a weekly scheduled run and manual runs run everything. The required `Backend (PostgreSQL)` check is a gate over the `Backend unit` (3 shards), `Backend e2e` (2 shards) and `Backend build` (type check and `nest build`) jobs, which run in parallel. It merges the unit shards into one coverage report (`.github/scripts/merge-lcov.cjs`) before it uploads it. Codecov flags use `carryforward`, so a skipped suite keeps its last coverage.
 - **Migration replay e2e specs run only when they can break**: the 8 specs listed in `MIGRATION_REPLAY_SPECS` (`ci-changes.cjs`) replay frozen migrations, so a PR runs them when `src/database/`, `src/entities/`, the e2e harness, those specs or any file they import (followed transitively) change. A new spec that only replays migrations belongs in that list; one that imports live services does not.
+- **The jobs in `ci.yml` restore `node_modules` from the Actions cache** and run `npm ci` only when there is no cache for the current lockfile and `package.json` files.
+- **Key features are tested from outside this repo** ([`mnfst/gateway-guard`](https://github.com/mnfst/gateway-guard)): the `Key features` check builds the PR's Docker image and runs black-box tests on it, from sign-up to budgets. They live there so that a PR here cannot remove a feature and its test together. When it is red, its summary page names the broken feature: fix the gateway. If the feature changed on purpose, say so in the PR and let the maintainer change the test there first. Never edit `key-features.yml` or `key-features-lock.yml` in a PR: the `Key features lock` check fails.
 
 ### Database Migrations
 
@@ -512,7 +526,7 @@ Provider connections (`tenant_providers`) belong to the tenant; an agent routes 
 
 ## Environment Variables
 
-See `packages/backend/.env.example` for all variables. Key ones:
+See `packages/backend/.env.example` for all variables. The Compose install only passes the variables `docker/docker-compose.yml` names: one documented in `docker/.env.example` or in the Docker README table must be listed there too (`scripts/compose-env.test.js` checks it in CI). List it without a value (`- NAME`), so an unset one never reaches the app as an empty string. Key ones:
 
 - `BETTER_AUTH_SECRET` — **Required.** Secret for Better Auth session signing (min 32 chars). Generate with `openssl rand -hex 32`.
 - `DATABASE_URL` — **Required** in every environment except `NODE_ENV=test` (which falls back to `postgresql://myuser:mypassword@localhost:5432/mydatabase`, matching the local Docker command). Dev and production both throw on boot if unset. Format: `postgresql://user:password@host:port/database`.
@@ -532,8 +546,9 @@ See `packages/backend/.env.example` for all variables. Key ones:
 - `CLI_TOKEN_ABSOLUTE_TTL_DAYS` — Hard ceiling in days from issuance for CLI-minted tokens; the sliding TTL never outlives it. Default: `90`
 - `THROTTLE_TTL` — Rate limit window in ms. Default: `60000`
 - `THROTTLE_LIMIT` — Max requests per window. Default: `100`
-- `DB_POOL_MAX` — PostgreSQL connection pool size. Default: `10`
+- `DB_POOL_MAX` — PostgreSQL connection pool size. Default: `10`. Dashboard reads hold at most 80% of it (`database/dashboard-capped-pool.ts`), so slow pages cannot starve `/v1`; a pool of `1` has nothing to reserve. A new GET route that scans `requests` or `agent_messages` needs `@UseInterceptors(DashboardReadInterceptor)`.
 - `RUN_MIGRATIONS_ON_BOOT` — Whether the app runs pending migrations at startup. Default: `true`; set `false` for multi-replica deploys where only one instance should migrate.
+- `SHUTDOWN_DRAIN_MS` — How long (ms) the server keeps accepting requests after SIGTERM in production, while `/api/v1/health` answers 503, so a load balancer can move traffic away. Default: `10000`; must stay below the platform's SIGKILL grace. The single-container templates (`docker/docker-compose.yml`, Coolify, Apple Containers) set `0`. After the drain the server closes, in-flight responses finish, `ShutdownService` waits for work passed to `trackPendingWork()` (request rows, recordings), then the process exits. Wrap any new write that outlives its response in `trackPendingWork()`.
 - `MANIFEST_MIGRATION_FORCE` — Set `1` to let the tenant-scoping migrations (`1792500000000`, `1792600000000`) delete pre-tenant rows with a NULL `tenant_id` instead of aborting boot with instructions. One-off upgrade escape hatch; never set it permanently.
 - `MODELPARAMS_API_URL` / `MODELPARAMS_API_DISABLED` — Live refresh of the modelparams provider-parameter catalog (`routing-core/provider-param-spec.service.ts`) from `https://modelparams.dev/api/v1/models.json`, fire-and-forget on boot. Override the URL, or set `DISABLED=true` to stay on the vendored `modelparams` package data (air-gapped installs).
 - `MODEL_DEPRECATIONS_URL` / `MODEL_DEPRECATIONS_DISABLED`: the model deprecation catalogue (`model-deprecations/model-deprecation-catalog.service.ts`), one public JSON file read from `https://manifest.build/models/catalog.json` at boot (not awaited) and about once a day, with a plain GET that sends nothing about the install. Override the URL, or set `DISABLED=true` for no fetch at all (air-gapped installs): with no catalogue the dashboard shows no deprecation tag and no notification. Cloud and self-hosted alike. See [Model deprecation notes](#model-deprecation-notes).
@@ -541,7 +556,7 @@ See `packages/backend/.env.example` for all variables. Key ones:
 - `ANNOUNCE_APP_URL` / `DOCTOR_TUTORIAL_URL` — Inputs to the release-announcement React Email template only; the sending tool lives outside this repo. Not read by the server.
 - `MIGRATION_DATABASE_URL` / `BACKFILL_DATABASE_URL` — Cloud-only direct (non-PgBouncer) database URLs used for migrations and backfills; unset on self-hosted (falls back to `DATABASE_URL`).
 - `PROVIDER_TIMEOUT_MS` — Per-attempt timeout (ms) for upstream provider requests. Default: `180000`
-- `STREAM_WARMUP_MS` — Timeout (ms) to wait for the first chunk of a streaming response before trying a fallback. Default: `15000`
+- `STREAM_WARMUP_MS` — Timeout (ms) to wait for a streaming response to start before trying a fallback. A stream that sends a provider error before any output falls back too, and so does a Chat Completions stream that ends without output and either reports zero prompt tokens, or reports neither prompt tokens nor a finish reason (the rule of `empty-completion-qualifier.ts`; a `content_filter` finish always passes). One that only sent keep-alive comments or empty chunks by then is passed on. Default: `15000`
 - `STREAM_IDLE_TIMEOUT_MS` — Max silence (ms) between upstream streaming events before the attempt is failed with HTTP 504. Default: `180000`
 - `CODEX_SEMANTIC_OUTPUT_TIMEOUT_MS` — Timeout (ms) to wait for deliverable ChatGPT Codex text or tool output. Default: `60000`
 - `BEDROCK_RUNTIME_CHAT_VIA_RESPONSES` — Serve Chat Completions requests with function tools and reasoning for Bedrock GPT cross-Region inference profiles, and GPT-6 Astra requests with function tools whatever the effort, through the Bedrock Runtime Responses API (Runtime Chat Completions rejects them). Only the exact value `false` turns it off; anything else (unset included) leaves it on. Default: on.
@@ -572,7 +587,7 @@ See `packages/backend/.env.example` for all variables. Key ones:
 - `AUTOFIX_REPORT_ALL_4XX` — Set `true` to stream an agent's request-side 4xx (4xx except 401/402/403/429) to Phoenix's `POST /api/heal/observe` as evidence, carrying the full request body. Serves no fix and creates no heal attempt; it only lets Phoenix see the body that failed. Wider than the heal path in scope (not limited to `AUTOFIX_REPAIRABLE_STATUSES`) but **gated to agents with Autofix on** — `AutofixService.isActiveFor()`, the same per-agent flag that healing checks. Turning Autofix on is what consents to sending failing requests to the healing service; the check fails closed. Off by default: a second, deployment-level switch on top. Manifest persists nothing; the body is secret-scrubbed, capped at 256 KB, batched, and dropped under backpressure. Skipped when Autofix already reported the same failure via `/api/heal`. See `routing/autofix/observation-reporter.ts`.
 - `REQUEST_RECORDING_STORAGE` / `REQUEST_RECORDING_FILESYSTEM_PATH` / `REQUEST_RECORDING_S3_*` / `REQUEST_RECORDING_RETENTION_DAYS` — Provider Attempt body recording storage + retention. See [Request Recording](#request-recording-provider-attempt-bodies).
 - `CREDITS_BASE_URL` / `CREDITS_MASTER_KEY` / `CREDITS_AUTO_PROVISION_ALLOWLIST` / `CREDITS_GEMINI_FREE_MAX_BUDGET` — Managed free providers (e.g. Gemini Free) via the credits gateway (default base URL `https://credits.manifest.build`; free-provider budget default `10`).
-- `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` / `STRIPE_PRO_PRICE_ID` — Billing (cloud only). See `packages/backend/src/billing/`. The Stripe account belongs to Buddyweb since 2026-11-30. The Pro price is tax-exclusive: Checkout runs with Stripe Tax on, collects the billing address and lets a business enter its VAT number (`billing/checkout-session-params.ts`, passed as the plugin's `getCheckoutSessionParams`), and the dashboard shows "+ tax" next to every price. The webhook endpoint is `${BETTER_AUTH_URL}/api/auth/stripe/webhook`; the plugin acts on `checkout.session.completed` and `customer.subscription.created` / `.updated` / `.deleted`. Subscribers moved from the former account (MNFST, Inc.) without doing anything: Stripe copied their customers and cards to the Buddyweb account under the same `cus_…` ids, migration `1803300000000-DetachFormerStripeAccount` (cloud only; `npm run billing:migrate-stripe-account` previews it) kept `user.stripeCustomerId` for users with a paid subscription, cleared it for everyone else, and turned the old paid rows into `legacy_grace` (`LEGACY_GRACE_STATUS`), which keeps the tenant on Pro until `periodEnd`. `npm run billing:transfer-subscriptions -- <export.csv>` (`billing/subscription-transfer.ts`, dry run unless `--apply --account=acct_…`) then created each subscription on the Buddyweb account: same customer, the Pro price (it refuses to run if that price differs from what the subscriber paid), no automatic tax, and `trial_end` on the old renewal date so the first charge falls on the same day. better-auth's webhook records them by `stripeCustomerId`, `PlanService` prefers them over the `legacy_grace` rows, and the `manifest_account_transfer` metadata key suppresses the "subscription confirmed" email.
+- `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` / `STRIPE_PRO_PRICE_ID` — Billing (cloud only). See `packages/backend/src/billing/`. The Stripe account belongs to Buddyweb since 2026-11-30. The Pro price is tax-exclusive: Checkout runs with Stripe Tax on, collects the billing address and lets a business enter its VAT number (`billing/checkout-session-params.ts`, passed as the plugin's `getCheckoutSessionParams`), and the dashboard shows "+ tax" next to every price. The webhook endpoint is `${BETTER_AUTH_URL}/api/auth/stripe/webhook`; the plugin acts on `checkout.session.completed` and `customer.subscription.created` / `.updated` / `.deleted`. Subscribers moved from the former account (MNFST, Inc.) without doing anything: Stripe copied their customers and cards to the Buddyweb account under the same `cus_…` ids, migration `1803300000000-DetachFormerStripeAccount` (cloud only) kept `user.stripeCustomerId` for users with a paid subscription, cleared it for everyone else, and turned the old paid rows into `legacy_grace` (`LEGACY_GRACE_STATUS`), which keeps the tenant on Pro until `periodEnd`. `npm run billing:transfer-subscriptions -- <export.csv>` (`billing/subscription-transfer.ts`, dry run unless `--apply --account=acct_…`) then created each subscription on the Buddyweb account: same customer, the Pro price (it refuses to run if that price differs from what the subscriber paid), no automatic tax, and `trial_end` on the old renewal date so the first charge falls on the same day. better-auth's webhook records them by `stripeCustomerId`, `PlanService` prefers them over the `legacy_grace` rows, and the `manifest_account_transfer` metadata key suppresses the "subscription confirmed" email.
 - `PLAN_LIMIT_FREE_REQUESTS` / `PLAN_LIMIT_PRO_REQUESTS` / `PLAN_REQUEST_QUOTA_RESET_AT` — Per-plan request quotas enforced by `plan.service.ts`. The Cloud Free plan ended on 2026-11-02: `free` is the plan id of a tenant without a subscription, its default allowance is `0` (`FREE_PLAN_REQUESTS_PER_MONTH` in `packages/shared/src/plan-limits.ts`), so every `/v1` request from it is refused with M204 "Subscription required" before any provider is contacted. A positive `PLAN_LIMIT_FREE_REQUESTS` or a per-tenant `tenants.limit_overrides.requestsPerMonth` still grants an allowance (case-by-case extensions).
 
 ## Domain Terminology
@@ -592,7 +607,7 @@ Any backend endpoint that returns provider-attempt fields rendered by the fronte
 
 - Adding a new column the UI needs → edit the helper once, never duplicate the projection across query services.
 - Endpoint-specific fields that don't belong to the shared `MessageRow` contract (e.g. `description`, `service_type`, `cache_read_tokens`, `duration_ms` for the full Messages log) stay as explicit `.addSelect` chained after the helper call.
-- Current call sites: `getRecentActivity()` in `timeseries-queries.service.ts` (Overview "Recent Messages"), `getMessages()` in `messages-query.service.ts` (Messages log), and `provider-analytics.controller.ts` (provider-scoped message list).
+- Current call sites: `getMessages()` in `messages-query.service.ts` (Overview "Recent Messages" and Messages log), and `provider-analytics.controller.ts` (provider-scoped message list).
 - A `query-helpers.spec.ts` test pins the required alias set — it fails loudly if anyone drops a field from the helper. Don't bypass it by hand-rolling a new SELECT chain.
 
 This rule exists because the Overview and Messages pages previously drifted and the Recent Messages badge read `STANDARD` instead of the specificity category (`CODING` etc.) — the frontend already shares the rendering code, so the divergence was purely backend projection drift.
@@ -614,7 +629,7 @@ A key carries free `name: value` tags (`agents.tags`, jsonb), set only by whoeve
 The Keys list (table view) and the global Requests log show **one column per tag name** (`tag:<name>`), plus one for the key's platform (`platform`) when a key has one. A tag name gets its column by itself, also in a list the account already arranged; a column goes only when the account hides it. The account can also move a column and rename a heading. **In the dashboard, a list is arranged from its headings, as in Twenty**: a click on a heading opens a menu (Move left, Move right, Hide), and the last heading is a "+" that lists the hidden columns, with a search box, and brings the picked one back as the last column. There is no Columns button, no rename and no reset in the dashboard: an agent (MCP) or the CLI does those, and everything else too.
 
 - **No cap on the number of columns.** A wide table scrolls sideways. Do not add a threshold ("at least N keys", "the N most used names") that decides which tag names deserve a column.
-- **The rules live once, in `packages/shared/src/list-views.ts`**: the built-in columns of each list (`LIST_VIEW_DEFINITIONS`: order, headings, `locked`, `tagsAfter`), `resolveListView()` (what the list shows and hides), `resolveColumnRef()` and `applyListViewAction()`. The backend, the dashboard, the CLI and the MCP tools all use them; never redo them per surface.
+- **The rules live once, in `packages/shared/src/list-views.ts`**: the built-in columns of each list (`LIST_VIEW_DEFINITIONS`: order, headings, `locked`, `tagsAfter`), `resolveListView()` (what the list shows and hides), `matchColumnRef()` and `applyListViewAction()`. The backend, the dashboard, the CLI and the MCP tools all use them; never redo them per surface.
 - **What is saved is an arrangement, not a list of visible columns**: one row per tenant and list in `list_views`, with `columns` (the order and the renamed headings, `{ id, label? }`) and `hidden` (the ids the account hid). The view is worked out from it and the tag names in use, which is how a new tag name shows up in an arranged list. No row means nobody arranged the list. A column that is in neither is new: a tag or platform column goes after the last tag or platform column, a built-in one after the built-in column before it. A tag or platform column the account arranged stays in `columns` while no key carries the tag: it is not shown, and it comes back at its place and under its heading when the tag does.
 - **There is no column for all the tags at once.** Every tag has its own column, so a Tags column would repeat them; a tag whose column is hidden is not shown in the list. `key` and `status` are locked and cannot be hidden.
 - **Tag names in use**: the Keys list takes the names its live, non-Playground keys carry; the Requests log adds the names `tenant_tags` remembers, since past requests still carry them.
@@ -773,8 +788,10 @@ so above its fields.
 minute after boot (a one-off timer in `TelemetryService`, armed again on
 each boot until a report goes through), so short-lived installs are still
 counted. The cron stands down while that timer is pending. After that, `@Cron(CronExpression.EVERY_HOUR)`
-fires once an hour but short-circuits unless the last send was ≥24h ago.
-Hourly tick + timestamp check beats a daily cron because it survives
+fires once an hour but short-circuits unless the last send was ≥23.5h ago.
+Half an hour short of a day on purpose: a 24h check skipped the next day's
+same-hour tick whenever it fired a few ms early, so the send slipped an hour
+a day. Hourly tick + timestamp check beats a daily cron because it survives
 restarts without missing windows. `install_metadata.first_send_at` is a
 legacy column: it is no longer written or read.
 
@@ -821,10 +838,10 @@ configuration simply leaves it unset by default.
 - **Better Auth database**: Uses a `pg.Pool` instance passed directly to `betterAuth({ database: pool })`. See `packages/backend/src/auth/auth.instance.ts`.
 - **PostgreSQL container**: `docker run -d --name postgres_db -e POSTGRES_USER=myuser -e POSTGRES_PASSWORD=mypassword -e POSTGRES_DB=mydatabase -p 5432:5432 postgres:16`
 - **Validation**: Global `ValidationPipe` with `whitelist: true`, `forbidNonWhitelisted: true`. Explicit `@Type()` decorators on numeric DTO fields.
-- **Routing cache sync across instances**: `RoutingCacheService` (tiers, providers, keys, header tiers, specificity, model params) and the discovered-model cache live in each process's memory with a 2-min TTL. Every `invalidateAgent` / `invalidateTenant` is also appended to the `cache_invalidations` table by `RoutingCacheSyncService`, which every instance polls once a second, so the proxy on every instance picks up a routing write within ~1s. Management surfaces that resolve the agent through `ResolveAgentService.resolve()` (uncached) read their own writes: `RoutingCacheFlushInterceptor` (global) holds a mutating response until its invalidations are committed (the MCP controller, which writes its own response, flushes explicitly), and the resolver catches up on the feed first. Route any new routing-config write through `invalidateAgent` / `invalidateTenant`, never a local-only cache delete.
-- **Agent key auth caching**: `AgentKeyAuthGuard` caches verified API-key context in-memory for 5 minutes, but checks that the key row is still active on every request so rotation and deletion apply across replicas immediately.
+- **Routing cache sync across instances**: `RoutingCacheService` (tiers, providers, keys, header tiers, specificity, model params) and the discovered-model cache live in each process's memory with a 2-min TTL. Every `invalidateAgent` / `invalidateTenant` is also appended to the `cache_invalidations` table by `RoutingCacheSyncService`, which every instance polls once a second, so the proxy on every instance picks up a routing write within ~1s. A tenant invalidation also makes each instance re-read that tenant's custom provider prices (`ModelPricingCacheService.reloadCustomPrices`). Management surfaces that resolve the agent through `ResolveAgentService.resolve()` (uncached) read their own writes: `RoutingCacheFlushInterceptor` (global) holds a mutating response until its invalidations are committed (the MCP controller, which writes its own response, flushes explicitly), and the resolver catches up on the feed first. Route any new routing-config write through `invalidateAgent` / `invalidateTenant`, never a local-only cache delete.
+- **Agent key auth caching**: `AgentKeyAuthGuard` caches verified API-key context in-memory for 5 minutes, but checks that the key row is still active on every request so rotation and deletion apply across replicas immediately. When the query that checks the key fails, the request is refused as a temporary fault (`M500`), never as a bad key (`M005`), and neither cache changes. The answer is a real HTTP 503 for streaming callers too, so their SDKs retry it. That refusal is not recorded: the key was not verified.
 - **Database migrations**: TypeORM migrations are version-controlled in `src/database/migrations/`. `synchronize` is permanently `false`. Migrations auto-run on boot by default, gated by `RUN_MIGRATIONS_ON_BOOT` (default `true`; disable for multi-replica deploys). `migrationsTransactionMode` is `'each'` (one transaction per migration, not one for the whole run) because some `agent_messages` index migrations run `CONCURRENTLY`, which PostgreSQL forbids inside a shared transaction. The CLI DataSource is at `src/database/datasource.ts`. Better Auth manages its own tables separately via `ctx.runMigrations()`.
-- **SSE**: `SseController` provides `/api/v1/events` for real-time dashboard updates.
+- **SSE**: `SseController` provides `/api/v1/events` for real-time dashboard updates. All tabs of one login share a single connection through a SharedWorker (`services/event-stream.worker.ts`): browsers allow 6 HTTP/1.1 connections per origin, so one stream per tab blocked the 7th. Tabs fall back to their own `EventSource` when the worker cannot start. A new event type must be added to `STREAM_EVENTS` in `services/event-stream-types.ts`.
 - **Notifications**: Cron-based threshold checking, supports Mailgun + Resend + SendGrid email providers.
 - **LLM Routing**: Two-layer routing system with provider key management (AES-256-GCM encrypted) and OpenAI-compatible proxy at `/v1/chat/completions`:
   - **Complexity tiers** (_being retired_ — see [Routing deprecation](#routing-deprecation-legacy-vs-clean-cohorts)): 4 tiers (simple/standard/complex/reasoning) based on request content scoring with 31 weighted keyword dimensions. Per-agent, gated by `complexity_routing_enabled`; agents with it off route everything to the `default` tier.
@@ -894,9 +911,9 @@ The id is minted lazily by `InstallIdService.getOrCreate()` (exported from `Tele
 
 **Recording separates the request verdict from attempt audit.** `requests.autofix_status` is the one outcome for the logical request; only `retry_succeeded` means the request was recovered by Autofix. Actual provider calls remain `agent_messages` rows with their own `status`. When Manifest sends a patched retry, the related attempt rows use `autofix_applied`, `autofix_group_id`, `autofix_role`, and `autofix_operations`; Phoenix's decision metadata is exposed by the entity as `autofix_decision` (`{status,issueId,patchId,healAttemptId,explanation}`) and mapped to the retained physical column `autofix_phoenix`. A Phoenix consultation that produces no patched retry must not create a fake provider attempt.
 
-**Frontend:** `pages/SettingsAutofixSection.tsx` — a single on/off toggle in the per-agent **Settings** page (shown for every agent; `services/api/routing.ts` `getAutofix`/`updateAutofix`; `.settings-switch` styling). `components/MessageDetails.tsx` renders the Autofix panel + sibling link.
+**Frontend:** `pages/SettingsAutofixSection.tsx` — a single on/off toggle in the per-agent **Settings** page (shown for every agent; `services/api/routing.ts` `getAutofix`/`updateAutofix`; `.settings-switch` styling). `components/RequestDrawer.tsx`, the side panel a click on a request row opens, shows the Autofix outcome.
 
-**Self-hosted consent is once, and rides on the per-agent enable.** On self-hosted, consent is remembered via `install_metadata.autofix_consented_at` — a single nullable column on the existing telemetry singleton. Consent is recorded by **any** enable path: the per-agent `PATCH …/autofix` with `enabled: true` (a disable never mints it), the enable-all endpoint, and the Autofix switch on first agent creation. The singleton row is upserted, minting an `install_id` if telemetry never did — so consent alone never starts telemetry.
+**Self-hosted consent is once, and rides on the per-agent enable.** On self-hosted, consent is remembered via `install_metadata.autofix_consented_at` — a single nullable column on the existing telemetry singleton. Consent is recorded by **any** enable path: the per-agent `PATCH …/autofix` with `enabled: true` (a disable never mints it), the enable-all endpoint, the Autofix switch on first agent creation, and duplicating a key that has Autofix on (the copy keeps the stored flag, `NULL` included). The singleton row is upserted, minting an `install_id` if telemetry never did — so consent alone never starts telemetry.
 
 **The sidebar carries no Autofix card, and the notification bell carries no "Autofix is inactive" items.** Neither surface nags about Autofix, and the cards promoting the self-healing product are gone. The sidebar carries no announcement card at all. The per-key **Settings** toggle (`SettingsAutofixSection.tsx`) is the enablement path in the dashboard.
 
@@ -956,7 +973,7 @@ The `specificity_assignments` table and UI components handle new categories auto
 
 ### Model Discovery
 
-Each provider's model list is fetched from **that provider's own API first**. If the native API fails or returns no models (some providers like MiniMax don't have a `/models` endpoint), the system falls back to building a model list from the OpenRouter pricing cache for that provider.
+Each provider's model list is fetched from **that provider's own API first**. If the native API fails or returns no models (some providers like MiniMax don't have a `/models` endpoint), the system falls back to building a model list from the OpenRouter pricing cache for that provider. A connection that already has a list keeps it when a refresh fails (network error, timeout, 401, 408, 429, 5xx except 501): `fetch()` then throws `ModelListUnavailableError`. The refresh of one connection answers with an error; a refresh of every connection logs it and goes on. A 403 or 404 still uses the fallback, because a provider without a readable list answers that every time.
 
 ```
 User connects provider (POST /routing/:agent/providers)
@@ -1031,13 +1048,13 @@ Merging the `chore: version packages` PR to `main` automatically publishes a new
 2. The `publish` job reads `packages/manifest/package.json`, resolves the version automatically, and pushes `manifestdotbuild/manifest:{version}` + `{major}.{minor}` + `{major}` + `sha-<short>` to Docker Hub. The image is multi-arch (amd64 + arm64) and cosign-signed.
 3. **Manually update the Docker Hub description** on hub.docker.com by copy-pasting the current contents of `docker/DOCKER_README.md`. (Automating this sync hit a wall because `docker-pushrm` and the Docker Hub web API need a personal-user PAT and the existing secrets are scoped to the org — tracked as a follow-up, not blocking releases.)
 
-**Manual override:** `workflow_dispatch` on `Docker → Run workflow` still works for hotfixes and retags. Leave the `version` input blank to use `packages/manifest/package.json`, or pass a semver string to retag an older commit / publish a hotfix version.
+**Manual override:** `workflow_dispatch` on `Docker → Run workflow` still works for hotfixes and retags. Leave the `version` input blank to use `packages/manifest/package.json`, or pass a semver string to retag an older commit / publish a hotfix version. `latest`, `{major}` and `{major}.{minor}` only move when no higher stable version they cover is already published (`.github/scripts/docker-moving-tags.cjs`), so an older version gets its exact tag without downgrading the installs on them.
 
 ### Summary of what CI does on each trigger
 
 | Trigger                                         | What happens                                                                                                                                                                                    |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PR opened/updated (runtime files)               | `ci.yml` runs tests, lint, typecheck, coverage. `docker.yml` validates the Docker build (no push). `changeset-check` warns softly if no changeset is present.                                   |
+| PR opened/updated (runtime files)               | `ci.yml` runs tests, lint, typecheck, coverage. `docker-smoke.yml` builds the amd64 image once and boots it in three smoke jobs; `docker.yml` validates the arm64 build (no push). `changeset-check` warns softly if no changeset is present.                                   |
 | Merge to `main`                                 | `release.yml` runs `changesets/action` to open or update the `chore: version packages` PR. No publish — the version on `main` hasn't changed yet.                                               |
 | Merge of `chore: version packages` PR           | `release.yml` runs again, detects the version bump in `packages/manifest/package.json`, and calls `docker.yml` as a reusable workflow. This pushes a new image tag to Docker Hub automatically. |
 | Manual `workflow_dispatch` on `Docker` workflow | Reads `packages/manifest/package.json` (or the `version` input override) and pushes a new image tag to Docker Hub. Used for hotfixes and retags.                                                |
@@ -1058,7 +1075,7 @@ Codecov runs on every PR via the `codecov/patch` and `codecov/project` checks. C
 - All new source files must have corresponding tests with 100% line coverage
 - All modified functions must have tests covering every line, including error paths
 - **Patch coverage must be 100%** — no new uncovered lines allowed
-- Check coverage of the files you changed locally (`--findRelatedTests … --coverage --collectCoverageFrom=<path under src/>`, see [Testing](#testing-run-what-you-touched-ci-runs-everything)); CI computes the full coverage
+- Check coverage of the files you changed locally (`npx jest <its spec> --coverage --collectCoverageFrom=<path under src/>`, see [Testing](#testing-run-what-you-touched-ci-runs-everything)); CI computes the full coverage
 
 This applies to:
 
@@ -1072,7 +1089,7 @@ This applies to:
 | ---------- | ------------------------ | -------------------- |
 | `backend`  | `packages/backend/src/`  | Backend (PostgreSQL) |
 | `frontend` | `packages/frontend/src/` | frontend             |
-| `shared`   | `packages/shared/src/`   | shared               |
+| `shared`   | `packages/shared/src/`   | lint                 |
 
 ### E2E Test Entities
 

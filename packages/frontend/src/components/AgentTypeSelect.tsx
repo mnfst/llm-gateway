@@ -103,7 +103,6 @@ const AgentTypeSelect: Component<Props> = (props) => {
       </button>
       <Show when={open()}>
         <AgentTypeGrid
-          inline={false}
           category={props.category}
           platform={props.platform}
           onCategoryChange={props.onCategoryChange}

@@ -157,8 +157,7 @@ describe('McpController', () => {
     await makeController('tenant-1').handle(req, res as never);
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.send).toHaveBeenCalledWith('OK');
-    const { internalAdapter, baseURL } = await auth.$context;
-    expect(baseURL).toBe('');
+    const { internalAdapter } = await auth.$context;
     expect(createDpopReplayStore).toHaveBeenCalledWith(internalAdapter);
     expect(createMcpProtectedRequestHandler).toHaveBeenCalledWith(
       {

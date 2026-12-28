@@ -38,6 +38,7 @@ import { getAgents, deleteAgent } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
 import { formatCost, formatNumber, formatTime } from '../services/formatters.js';
 import Sparkline from '../components/Sparkline.jsx';
+import { PlusIcon } from '../components/icons.jsx';
 import { agentPing, analyticsPing } from '../services/sse.js';
 import { type TagFilters, type Tags } from 'manifest-shared';
 import { keyIcon } from '../services/key-icon.js';
@@ -168,15 +169,13 @@ const Workspace: Component = () => {
 
   const keyCell = (agent: Agent): JSX.Element => (
     <A href={`/keys/${encodeURIComponent(agent.agent_name)}`} class="workspace-table__name">
-      <Show when={keyIcon(agent.agent_platform, agent.agent_category)}>
-        <img
-          src={keyIcon(agent.agent_platform, agent.agent_category)}
-          alt=""
-          width="16"
-          height="16"
-          class="platform-icon workspace-table__icon"
-        />
-      </Show>
+      <img
+        src={keyIcon(agent.agent_platform, agent.agent_category)}
+        alt=""
+        width="16"
+        height="16"
+        class="platform-icon workspace-table__icon"
+      />
       {agent.display_name ?? agent.agent_name}
     </A>
   );
@@ -344,20 +343,7 @@ const Workspace: Component = () => {
             </button>
           </div>
           <button class="btn btn--primary btn--sm" onClick={() => setModalOpen(true)}>
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
+            <PlusIcon size={14} />
             New key
           </button>
         </div>
@@ -583,15 +569,13 @@ const Workspace: Component = () => {
                           onClick={(e) => selectInsteadOfOpen(e, agent.agent_name)}
                         >
                           <div class="agent-card__top">
-                            <Show when={keyIcon(agent.agent_platform, agent.agent_category)}>
-                              <img
-                                src={keyIcon(agent.agent_platform, agent.agent_category)}
-                                alt=""
-                                width="18"
-                                height="18"
-                                class="platform-icon agent-card__platform-icon"
-                              />
-                            </Show>
+                            <img
+                              src={keyIcon(agent.agent_platform, agent.agent_category)}
+                              alt=""
+                              width="18"
+                              height="18"
+                              class="platform-icon agent-card__platform-icon"
+                            />
                             <span class="agent-card__name">
                               {agent.display_name ?? agent.agent_name}
                             </span>

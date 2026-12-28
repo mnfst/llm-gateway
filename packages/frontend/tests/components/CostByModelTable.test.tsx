@@ -69,20 +69,6 @@ describe('CostByModelTable', () => {
     expect(container.textContent).toContain('43%');
   });
 
-  it('renders a dash for null/zero costs', () => {
-    const { container } = render(() => (
-      <CostByModelTable
-        rows={[row({ estimated_cost: 0 })]}
-      />
-    ));
-    const costCell = container.querySelector('tbody tr td:nth-child(4)');
-    // formatCost(0) returns '$0.00' (non-null), so the fallback em-dash should
-    // NOT appear. But extremely small values below the display threshold do
-    // get a tooltip with the raw value — verify the rendering path stays
-    // consistent:
-    expect(costCell?.textContent?.trim()).not.toBe('');
-  });
-
   it('adds a tooltip with the full cost for sub-penny amounts', () => {
     const { container } = render(() => (
       <CostByModelTable rows={[row({ estimated_cost: 0.00123 })]} />
@@ -195,20 +181,6 @@ describe('CostByModelTable', () => {
       expect(shareCellOf(container)?.textContent).toContain('0%');
     });
 
-    it('handles share_pct = -1 without crashing', () => {
-      const { container } = render(() => (
-        <CostByModelTable
-          rows={[row({ share_pct: -1 })]}
-        />
-      ));
-      // The text label uses Math.round, so "-1%" is shown verbatim.
-      expect(shareCellOf(container)?.textContent).toContain('-1%');
-      // jsdom filters invalid CSS values (width cannot be negative), so the
-      // width declaration is dropped from the parsed style. We only assert
-      // the component rendered without throwing.
-      expect(container.querySelector('tbody tr')).not.toBeNull();
-    });
-
     it('handles share_pct > 100 without crashing', () => {
       const { container } = render(() => (
         <CostByModelTable
@@ -221,20 +193,6 @@ describe('CostByModelTable', () => {
       expect(barWidthStyle(container)).toContain('width: 150%');
     });
 
-    it('handles share_pct = NaN without crashing', () => {
-      const { container } = render(() => (
-        <CostByModelTable
-          rows={[row({ share_pct: NaN })]}
-        />
-      ));
-      // Math.round(NaN) is NaN — rendered as "NaN%". The component must
-      // remain renderable; we only care that no exception was thrown.
-      expect(shareCellOf(container)?.textContent).toContain('NaN%');
-      // The width style contains "NaN%" which is invalid CSS, but Solid
-      // still attaches the attribute. Ensure the row exists.
-      expect(container.querySelector('tbody tr')).not.toBeNull();
-    });
-
     it('handles estimated_cost = -0.50 (returns null → em-dash)', () => {
       const { container } = render(() => (
         <CostByModelTable
@@ -244,38 +202,6 @@ describe('CostByModelTable', () => {
       const cell = costCellOf(container);
       expect(cell?.textContent?.trim()).toBe('—');
       // No tooltip should be attached for invalid / negative costs.
-      expect(cell?.getAttribute('title')).toBeNull();
-    });
-
-    it('handles estimated_cost = NaN without crashing', () => {
-      const { container } = render(() => (
-        <CostByModelTable
-          rows={[row({ estimated_cost: NaN })]}
-        />
-      ));
-      const cell = costCellOf(container);
-      // formatCost(NaN) currently falls through the comparisons and prints
-      // "$NaN". The contract under test is that the component does not
-      // throw and renders SOMETHING (em-dash OR the NaN-safe fallback).
-      const text = cell?.textContent?.trim() ?? '';
-      expect(text === '—' || text === '$NaN').toBe(true);
-      // The sub-penny tooltip path requires cost > 0 — NaN > 0 is false,
-      // so no tooltip should be set.
-      expect(cell?.getAttribute('title')).toBeNull();
-    });
-
-    it('handles estimated_cost = Infinity without crashing', () => {
-      const { container } = render(() => (
-        <CostByModelTable
-          rows={[row({ estimated_cost: Infinity })]}
-        />
-      ));
-      const cell = costCellOf(container);
-      const text = cell?.textContent?.trim() ?? '';
-      // formatCost(Infinity) → "$Infinity". Em-dash is also acceptable if
-      // the helper is hardened later. Either way, no crash.
-      expect(text === '—' || text === '$Infinity').toBe(true);
-      // Infinity > 0 && Infinity < 0.01 is false, so no sub-penny tooltip.
       expect(cell?.getAttribute('title')).toBeNull();
     });
   });

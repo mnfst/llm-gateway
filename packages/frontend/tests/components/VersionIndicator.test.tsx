@@ -51,18 +51,13 @@ describe('VersionIndicator', () => {
     vi.stubEnv('VITE_MANIFEST_SELFHOSTED', '');
     const { container } = render(() => <VersionIndicator />);
     expect(container.querySelector('.version-indicator')).toBeNull();
+    expect(mockGetVersionInfo).not.toHaveBeenCalled();
   });
 
   it("renders nothing when the flag is anything other than 'true'", () => {
     vi.stubEnv('VITE_MANIFEST_SELFHOSTED', 'false');
     const { container } = render(() => <VersionIndicator />);
     expect(container.querySelector('.version-indicator')).toBeNull();
-  });
-
-  it('does not ask the backend for version info when not self-hosted', () => {
-    vi.stubEnv('VITE_MANIFEST_SELFHOSTED', '');
-    render(() => <VersionIndicator />);
-    expect(mockGetVersionInfo).not.toHaveBeenCalled();
   });
 
   it('renders v{version} when self-hosted', () => {
@@ -100,17 +95,6 @@ describe('VersionIndicator', () => {
     expect(badge?.getAttribute('aria-label')).toBe(
       `Version ${__MANIFEST_VERSION__}, update to 9.9.9 available`,
     );
-  });
-
-  it('shows neither an upgrade link nor a releases-behind count', async () => {
-    vi.stubEnv('VITE_MANIFEST_SELFHOSTED', 'true');
-    mockGetVersionInfo.mockResolvedValue(newer());
-    const { container, findByText } = render(() => <VersionIndicator />);
-
-    await findByText('v9.9.9 available');
-    expect(container.querySelector('.version-indicator__upgrade')).toBeNull();
-    expect(container.textContent).not.toContain('behind');
-    expect(container.textContent).not.toContain('How to upgrade');
   });
 
   it('hides the update notice when dismissed and remembers the dismissed version', async () => {

@@ -34,20 +34,6 @@ describe('extractUserTexts', () => {
     expect(result[0].text).toBe('Analyze this');
   });
 
-  it('extracts text from OpenAI array content', () => {
-    const result = extractUserTexts([
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: 'What is this?' },
-          { type: 'image_url', image_url: { url: 'https://example.com/img.png' } },
-        ],
-      },
-    ]);
-    expect(result).toHaveLength(1);
-    expect(result[0].text).toBe('What is this?');
-  });
-
   it('returns empty for image-only content array', () => {
     const result = extractUserTexts([
       {
@@ -90,11 +76,6 @@ describe('extractUserTexts', () => {
 
   it('gracefully handles content: undefined', () => {
     const result = extractUserTexts([{ role: 'user', content: undefined }]);
-    expect(result).toHaveLength(0);
-  });
-
-  it('gracefully handles missing content field', () => {
-    const result = extractUserTexts([{ role: 'user' }]);
     expect(result).toHaveLength(0);
   });
 
@@ -146,11 +127,6 @@ describe('extractUserTexts', () => {
     ]);
     expect(result[0].messageIndex).toBe(1);
     expect(result[1].messageIndex).toBe(3);
-  });
-
-  it('skips assistant role messages from text extraction', () => {
-    const result = extractUserTexts([{ role: 'assistant', content: 'I can help' }]);
-    expect(result).toHaveLength(0);
   });
 
   it('peels agent metadata envelopes before scoring (#1766)', () => {

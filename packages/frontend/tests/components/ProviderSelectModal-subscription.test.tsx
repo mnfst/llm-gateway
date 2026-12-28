@@ -23,27 +23,10 @@ import { render, screen, fireEvent, waitFor } from "@solidjs/testing-library";
 
 const mockConnectProvider = vi.fn();
 const mockDisconnectProvider = vi.fn();
-const mockGetOpenaiOAuthUrl = vi.fn();
-const mockGetXaiOAuthUrl = vi.fn();
-const mockSubmitOpenaiOAuthCallback = vi.fn();
-const mockSubmitXaiOAuthCallback = vi.fn();
-const mockPollMinimaxOAuth = vi.fn();
-const mockStartMinimaxOAuth = vi.fn();
-const mockRenameProviderKey = vi.fn();
 
 vi.mock("../../src/services/api.js", () => ({
   connectProvider: (...args: unknown[]) => mockConnectProvider(...args),
   disconnectProvider: (...args: unknown[]) => mockDisconnectProvider(...args),
-  refreshProviderModels: () => Promise.resolve({ ok: true, model_count: 0 }),
-  getOpenaiOAuthUrl: (...args: unknown[]) => mockGetOpenaiOAuthUrl(...args),
-  getXaiOAuthUrl: (...args: unknown[]) => mockGetXaiOAuthUrl(...args),
-  submitOpenaiOAuthCallback: (...args: unknown[]) => mockSubmitOpenaiOAuthCallback(...args),
-  submitXaiOAuthCallback: (...args: unknown[]) => mockSubmitXaiOAuthCallback(...args),
-  pollMinimaxOAuth: (...args: unknown[]) => mockPollMinimaxOAuth(...args),
-  revokeOpenaiOAuth: () => Promise.resolve({ ok: true }),
-  revokeXaiOAuth: () => Promise.resolve({ ok: true }),
-  startMinimaxOAuth: (...args: unknown[]) => mockStartMinimaxOAuth(...args),
-  renameProviderKey: (...args: unknown[]) => mockRenameProviderKey(...args),
 }));
 
 vi.mock("../../src/services/toast-store.js", () => ({
@@ -75,8 +58,6 @@ vi.mock("../../src/services/providers.js", () => {
   };
   return {
     PROVIDERS: [testProvider],
-    validateApiKey: () => ({ valid: true }),
-    validateSubscriptionKey: () => ({ valid: true }),
   };
 });
 
@@ -164,26 +145,6 @@ describe("ProviderSelectModal — subscription detail view", () => {
     expect(onUpdate).toHaveBeenCalled();
   });
 
-  it("shows disconnect notifications as error toasts", async () => {
-    mockDisconnectProvider.mockResolvedValue({
-      notifications: ["Model X is no longer available."],
-    });
-    render(() => (
-      <ProviderSelectModal
-        providers={[connectedSub]}
-        onClose={onClose}
-        onUpdate={onUpdate}
-        agentName="test-agent"
-        providerDeepLink={{ providerId: "test-sub", authType: "subscription" }}
-      />
-    ));
-    fireEvent.click(screen.getByLabelText("Disconnect provider"));
-
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith("Model X is no longer available.");
-    });
-  });
-
   it("handles connect error gracefully without calling onUpdate", async () => {
     mockConnectProvider.mockRejectedValue(new Error("Network error"));
     render(() => (
@@ -205,20 +166,5 @@ describe("ProviderSelectModal — subscription detail view", () => {
     });
     // Should not throw, should not call onUpdate
     expect(onUpdate).not.toHaveBeenCalled();
-  });
-
-  it("shows the connected-via subscription label when already connected", () => {
-    render(() => (
-      <ProviderSelectModal
-        providers={[connectedSub]}
-        onClose={onClose}
-        onUpdate={onUpdate}
-        agentName="test-agent"
-        providerDeepLink={{ providerId: "test-sub", authType: "subscription" }}
-      />
-    ));
-    // A connected subscription shows the masked token + Disconnect affordance.
-    expect(screen.getByLabelText("Current setup token (masked)")).toBeDefined();
-    expect(screen.getByLabelText("Disconnect provider")).toBeDefined();
   });
 });

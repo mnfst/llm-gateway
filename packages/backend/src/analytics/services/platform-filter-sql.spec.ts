@@ -1,5 +1,4 @@
 import {
-  PLATFORM_SERIES_ALIAS,
   platformPredicate,
   platformSeriesJoin,
   platformSeriesJoinCondition,
@@ -14,7 +13,6 @@ describe('platform filter SQL', () => {
   });
 
   it('reads the platform series from a joined key, __none__ without a platform', () => {
-    expect(PLATFORM_SERIES_ALIAS).toBe('ps');
     expect(platformSeriesJoinCondition('at')).toBe(
       'ps.id = at.agent_id AND ps.tenant_id = at.tenant_id',
     );

@@ -64,14 +64,6 @@ describe('TagsController', () => {
       expect(tenantTags.getPair).toHaveBeenCalledWith('t1', 'project', 'acme');
     });
 
-    it('answers 404 with the page sentence for a pair never seen', async () => {
-      const { controller } = setup();
-      await expect(controller.getTagValue(ctx, 'project', 'nope')).rejects.toMatchObject({
-        status: 404,
-        message: 'No request or key uses project: nope yet.',
-      });
-    });
-
     it.each([
       ['Project', 'x', 'The tag name "Project" has uppercase letters, use lowercase.'],
       ['__proto__', 'x', 'The tag name "__proto__" is reserved.'],

@@ -224,15 +224,6 @@ describe('RouteKeyChip', () => {
     expect(button.hasAttribute('disabled')).toBe(true);
   });
 
-  it('does not open the dropdown when disabled prop is true', () => {
-    const { container } = renderChip({ disabled: true });
-    fireEvent.click(getTriggerButton(container));
-
-    // A disabled <button> swallows click events, so the dropdown never renders.
-    const options = getOptionButtons(container);
-    expect(options.length).toBe(0);
-  });
-
   it('applies margin-left: 4px inline style when leadingMargin is true', () => {
     const { container } = renderChip({ leadingMargin: true });
     const style = getTriggerButton(container).getAttribute('style') ?? '';

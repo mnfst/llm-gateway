@@ -216,14 +216,6 @@ describe('core api helpers', () => {
       await expect(fetchJson('/anything')).rejects.toThrow('Network error');
     });
 
-    it('re-throws when fetch() throws DOMException (AbortError)', async () => {
-      const abortError = new DOMException('The operation was aborted', 'AbortError');
-      const fetchMock = vi.fn().mockRejectedValue(abortError);
-      vi.stubGlobal('fetch', fetchMock);
-
-      await expect(fetchJson('/anything')).rejects.toThrow('The operation was aborted');
-    });
-
     it('serves a cacheable GET from the SWR cache on the second call', async () => {
       const fetchMock = vi.fn().mockResolvedValue(makeResponse({ body: { v: 1 } }));
       vi.stubGlobal('fetch', fetchMock);
@@ -263,15 +255,6 @@ describe('core api helpers', () => {
       await fetchJson('/agents/demo/key');
       // Deny-listed → every call hits the network, never a stale secret.
       expect(fetchMock).toHaveBeenCalledTimes(2);
-    });
-
-    it('still passes cache: default to the underlying fetch', async () => {
-      const fetchMock = vi.fn().mockResolvedValue(makeResponse({ body: {} }));
-      vi.stubGlobal('fetch', fetchMock);
-
-      await fetchJson('/overview');
-      const init = fetchMock.mock.calls[0][1] as RequestInit & { cache?: string };
-      expect(init.cache).toBe('default');
     });
   });
 

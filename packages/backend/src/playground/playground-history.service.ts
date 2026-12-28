@@ -53,6 +53,9 @@ export class PlaygroundHistoryService {
     const columnId = uuid();
 
     const insertedRun = await this.ensureRun(runId, input);
+    // A client-supplied runId may already name another tenant's run, which the
+    // insert above then skips. Never attach a column to a run this agent does not own.
+    if (input.runId && !(await this.ownsRun(runId, input))) return null;
 
     try {
       await this.columnRepo.insert({
@@ -100,7 +103,9 @@ export class PlaygroundHistoryService {
    * out concurrently and share `runId`; without `ON CONFLICT DO NOTHING` the
    * losers race-fail with a primary-key violation and we silently drop their
    * column inserts. Returns whether *this* call inserted the row, so the
-   * caller knows when it owns the prune.
+   * caller knows when it owns the prune. That comes from the RETURNING rows in
+   * `raw`, which are empty when `ON CONFLICT DO NOTHING` skipped the insert.
+   * Not from `identifiers`: TypeORM fills it from the id we pass, inserted or not.
    */
   private async ensureRun(runId: string, input: SaveColumnInput): Promise<boolean> {
     try {
@@ -118,14 +123,31 @@ export class PlaygroundHistoryService {
           created_at: new Date().toISOString(),
         })
         .orIgnore()
+        .returning('id')
         .execute();
-      return (result.identifiers ?? []).length > 0;
+      return Array.isArray(result.raw) && result.raw.length > 0;
     } catch (err) {
       this.logger.warn(
         `Failed to ensure playground run row: ${err instanceof Error ? err.message : err}`,
       );
       return false;
     }
+  }
+
+  private async ownsRun(runId: string, input: SaveColumnInput): Promise<boolean> {
+    try {
+      const run = await this.runRepo.findOne({
+        where: { id: runId, tenant_id: input.agent.tenant_id, agent_id: input.agent.id },
+        select: { id: true },
+      });
+      if (run) return true;
+      this.logger.warn(`Playground run ${runId} is not owned by this agent; column not saved`);
+    } catch (err) {
+      this.logger.warn(
+        `Failed to check playground run ownership: ${err instanceof Error ? err.message : err}`,
+      );
+    }
+    return false;
   }
 
   async listRuns(tenantId: string, agentId: string): Promise<PlaygroundHistoryRunSummary[]> {

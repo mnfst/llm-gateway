@@ -4,17 +4,6 @@ import { plainToInstance } from 'class-transformer';
 import { CreateNotificationRuleDto, UpdateNotificationRuleDto } from './notification-rule.dto';
 
 describe('CreateNotificationRuleDto', () => {
-  it('validates a correct DTO', async () => {
-    const dto = plainToInstance(CreateNotificationRuleDto, {
-      agent_name: 'demo-agent',
-      metric_type: 'tokens',
-      threshold: 1000,
-      period: 'hour',
-    });
-    const errors = await validate(dto);
-    expect(errors).toHaveLength(0);
-  });
-
   it('rejects invalid metric_type', async () => {
     const dto = plainToInstance(CreateNotificationRuleDto, {
       agent_name: 'demo-agent',
@@ -48,56 +37,27 @@ describe('CreateNotificationRuleDto', () => {
     expect(errors).toHaveLength(0);
   });
 
-  it.each([['invalid'], ['daily'], ['yearly'], ['HOUR'], ['Day'], ['minute'], ['second'], ['']])(
-    'rejects invalid period "%s"',
-    async (period) => {
-      const dto = plainToInstance(CreateNotificationRuleDto, {
-        agent_name: 'demo-agent',
-        metric_type: 'tokens',
-        threshold: 1000,
-        period,
-      });
-      const errors = await validate(dto);
-      expect(errors.length).toBeGreaterThan(0);
-      const periodError = errors.find((e) => e.property === 'period');
-      expect(periodError).toBeDefined();
-      expect(periodError?.constraints).toHaveProperty('isIn');
-    },
-  );
-
-  it('rejects missing period (required field)', async () => {
+  it.each([
+    ['invalid'],
+    ['daily'],
+    ['yearly'],
+    ['HOUR'],
+    ['Day'],
+    ['minute'],
+    ['second'],
+    [''],
+    [undefined],
+    [null],
+    [1],
+  ])('rejects invalid period "%s"', async (period) => {
     const dto = plainToInstance(CreateNotificationRuleDto, {
       agent_name: 'demo-agent',
       metric_type: 'tokens',
       threshold: 1000,
+      period,
     });
     const errors = await validate(dto);
-    const periodError = errors.find((e) => e.property === 'period');
-    expect(periodError).toBeDefined();
-    expect(periodError?.constraints).toHaveProperty('isIn');
-  });
-
-  it('rejects numeric period', async () => {
-    const dto = plainToInstance(CreateNotificationRuleDto, {
-      agent_name: 'demo-agent',
-      metric_type: 'tokens',
-      threshold: 1000,
-      period: 1,
-    });
-    const errors = await validate(dto);
-    const periodError = errors.find((e) => e.property === 'period');
-    expect(periodError).toBeDefined();
-    expect(periodError?.constraints).toHaveProperty('isIn');
-  });
-
-  it('rejects null period', async () => {
-    const dto = plainToInstance(CreateNotificationRuleDto, {
-      agent_name: 'demo-agent',
-      metric_type: 'tokens',
-      threshold: 1000,
-      period: null,
-    });
-    const errors = await validate(dto);
+    expect(errors.length).toBeGreaterThan(0);
     const periodError = errors.find((e) => e.property === 'period');
     expect(periodError).toBeDefined();
     expect(periodError?.constraints).toHaveProperty('isIn');
@@ -153,33 +113,24 @@ describe('UpdateNotificationRuleDto', () => {
     expect(errors).toHaveLength(0);
   });
 
-  it('rejects invalid period', async () => {
-    const dto = plainToInstance(UpdateNotificationRuleDto, {
-      period: 'yearly',
-    });
-    const errors = await validate(dto);
-    expect(errors.length).toBeGreaterThan(0);
-  });
-
   it.each([['hour'], ['day'], ['week'], ['month']])('accepts valid period "%s"', async (period) => {
     const dto = plainToInstance(UpdateNotificationRuleDto, { period });
     const errors = await validate(dto);
     expect(errors).toHaveLength(0);
   });
 
-  it.each([['invalid'], ['daily'], ['HOUR'], ['Day'], ['minute'], ['second'], ['']])(
-    'rejects invalid period "%s" with isIn constraint',
-    async (period) => {
-      const dto = plainToInstance(UpdateNotificationRuleDto, { period });
-      const errors = await validate(dto);
-      const periodError = errors.find((e) => e.property === 'period');
-      expect(periodError).toBeDefined();
-      expect(periodError?.constraints).toHaveProperty('isIn');
-    },
-  );
-
-  it('rejects numeric period', async () => {
-    const dto = plainToInstance(UpdateNotificationRuleDto, { period: 7 });
+  it.each([
+    ['invalid'],
+    ['daily'],
+    ['yearly'],
+    ['HOUR'],
+    ['Day'],
+    ['minute'],
+    ['second'],
+    [''],
+    [7],
+  ])('rejects invalid period "%s" with isIn constraint', async (period) => {
+    const dto = plainToInstance(UpdateNotificationRuleDto, { period });
     const errors = await validate(dto);
     const periodError = errors.find((e) => e.property === 'period');
     expect(periodError).toBeDefined();

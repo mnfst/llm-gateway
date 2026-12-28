@@ -66,20 +66,10 @@ describe('dialog focus: in on open, Escape closes, back to the opener', () => {
     document.body.innerHTML = '';
   });
 
-  it('bulk Add tag dialog focuses its first field', () => {
+  it.each(['add', 'remove'] as const)('bulk %s tag dialog focuses its first field', (mode) => {
     const { opener, isOpen } = renderWithOpener((open, close) => (
       <Show when={open()}>
-        <BulkTagsModal mode="add" agents={['a']} onClose={close} onDone={vi.fn()} />
-      </Show>
-    ));
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Tag name');
-    expectFocusCycle(opener, isOpen, true);
-  });
-
-  it('bulk Remove tag dialog focuses its name field', () => {
-    const { opener, isOpen } = renderWithOpener((open, close) => (
-      <Show when={open()}>
-        <BulkTagsModal mode="remove" agents={['a']} onClose={close} onDone={vi.fn()} />
+        <BulkTagsModal mode={mode} agents={['a']} onClose={close} onDone={vi.fn()} />
       </Show>
     ));
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Tag name');

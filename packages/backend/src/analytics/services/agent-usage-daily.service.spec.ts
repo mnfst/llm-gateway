@@ -4,26 +4,13 @@ import { computeCutoff, toLocalSqlTimestamp } from '../../common/utils/postgres-
 import { setAgentUsageDailyAutomaticReadsReady } from '../../common/utils/agent-usage-daily-flags';
 
 describe('AgentUsageDailyService', () => {
-  const originalReads = process.env['AGENT_USAGE_DAILY_READS'];
-  const originalTenants = process.env['AGENT_USAGE_DAILY_READ_TENANTS'];
-  const originalWorker = process.env['AGENT_USAGE_DAILY_WORKER'];
-  const originalBatchSize = process.env['AGENT_USAGE_DAILY_BATCH_SIZE'];
-  const originalRunBudget = process.env['AGENT_USAGE_DAILY_RUN_BUDGET_MS'];
+  const originalEnv = { ...process.env };
 
   afterEach(() => {
     setAgentUsageDailyAutomaticReadsReady(false);
     jest.useRealTimers();
     jest.restoreAllMocks();
-    if (originalReads === undefined) delete process.env['AGENT_USAGE_DAILY_READS'];
-    else process.env['AGENT_USAGE_DAILY_READS'] = originalReads;
-    if (originalTenants === undefined) delete process.env['AGENT_USAGE_DAILY_READ_TENANTS'];
-    else process.env['AGENT_USAGE_DAILY_READ_TENANTS'] = originalTenants;
-    if (originalWorker === undefined) delete process.env['AGENT_USAGE_DAILY_WORKER'];
-    else process.env['AGENT_USAGE_DAILY_WORKER'] = originalWorker;
-    if (originalBatchSize === undefined) delete process.env['AGENT_USAGE_DAILY_BATCH_SIZE'];
-    else process.env['AGENT_USAGE_DAILY_BATCH_SIZE'] = originalBatchSize;
-    if (originalRunBudget === undefined) delete process.env['AGENT_USAGE_DAILY_RUN_BUDGET_MS'];
-    else process.env['AGENT_USAGE_DAILY_RUN_BUDGET_MS'] = originalRunBudget;
+    process.env = { ...originalEnv };
   });
 
   it('keeps reads off before automatic cutover and supports a selected-tenant rollout', () => {
@@ -149,61 +136,40 @@ describe('AgentUsageDailyService', () => {
     expect(service.supportsRange(null, '30d')).toBe(false);
   });
 
-  it('reads the selected UTC range and subtracts rolled-up direct usage', async () => {
+  it('reads the selected UTC range', async () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-09-21T12:00:00.000Z'));
-    const query = jest
-      .fn()
-      .mockResolvedValueOnce([
-        {
-          agent_id: 'agent-1',
-          agent_name: 'bot-1',
-          day: '2026-09-21',
-          request_count: '10',
-          successful_request_count: '9',
-          failed_request_count: '1',
-          input_tokens: '100',
-          output_tokens: '50',
-          cost_usd: '2.5',
-          last_active_at: '2026-09-21T10:00:00.000Z',
-        },
-      ])
-      .mockResolvedValueOnce([
-        {
-          day: '2026-09-21',
-          request_count: '2',
-          successful_request_count: '2',
-          failed_request_count: '0',
-          input_tokens: '20',
-          output_tokens: '5',
-          cost_usd: '0.5',
-        },
-      ]);
+    const query = jest.fn().mockResolvedValueOnce([
+      {
+        agent_id: 'agent-1',
+        agent_name: 'bot-1',
+        day: '2026-09-21',
+        request_count: '10',
+        successful_request_count: '9',
+        failed_request_count: '1',
+        input_tokens: '100',
+        output_tokens: '50',
+        cost_usd: '2.5',
+        last_active_at: '2026-09-21T10:00:00.000Z',
+      },
+    ]);
     const service = new AgentUsageDailyService({ query } as never);
 
     await expect(
       service.getRangeRows('tenant-a', '30d', {
         agentScope: selectedAgent('tenant-a', 'bot-1'),
-        excludeDirect: true,
       }),
     ).resolves.toEqual([
       expect.objectContaining({
-        request_count: '8',
-        successful_request_count: '7',
+        request_count: '10',
+        successful_request_count: '9',
         failed_request_count: '1',
-        input_tokens: '80',
-        output_tokens: '45',
-        cost_usd: '2',
+        input_tokens: '100',
+        output_tokens: '50',
+        cost_usd: '2.5',
       }),
     ]);
     expect(query.mock.calls[0][1]).toEqual(['tenant-a', '2026-08-23', null, 'bot-1']);
     expect(query.mock.calls[0][0]).toContain('u."agent_id" = $4');
-    expect(query.mock.calls[1][0]).toContain('pa."agent_usage_rolled_up_at" IS NOT NULL');
-    expect(query.mock.calls[1][0]).toContain(`AT TIME ZONE 'UTC'`);
-    expect(query.mock.calls[1][0]).toContain('pa."timestamp" >= (($2::date::timestamp');
-    expect(query.mock.calls[1][0]).not.toContain('pa."timestamp"::date >=');
-    expect(query.mock.calls[1][0]).toContain('pa."request_id" = r."id"');
-    expect(query.mock.calls[1][1].slice(0, 4)).toEqual(['tenant-a', '2026-08-23', null, 'bot-1']);
-    expect(query.mock.calls[1][1][4]).toEqual(expect.any(String));
   });
 
   it('uses the preceding calendar window for trend totals', async () => {

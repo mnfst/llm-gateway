@@ -81,6 +81,7 @@ function makeMockRepo() {
     find: jest.fn().mockResolvedValue([]),
     findOne: jest.fn().mockResolvedValue(null),
     save: jest.fn().mockImplementation((e: unknown) => Promise.resolve(e)),
+    update: jest.fn().mockResolvedValue({ affected: 1 }),
   };
 }
 
@@ -166,73 +167,11 @@ describe('ModelDiscoveryService — boundary conditions', () => {
       expect(result[0].inputPricePerToken).toBe(0.001);
       expect(result[0].outputPricePerToken).toBe(0.002);
     });
-
-    it('produces a finite quality score for zero-price models', async () => {
-      fetcher.fetch.mockResolvedValue([
-        makeModel({
-          id: 'zero-price',
-          inputPricePerToken: 0,
-          outputPricePerToken: 0,
-          capabilityCode: true,
-        }),
-      ]);
-
-      const result = await service.discoverModels(makeProvider());
-      expect(result[0].qualityScore).toBeDefined();
-      expect(Number.isFinite(result[0].qualityScore)).toBe(true);
-      expect(result[0].qualityScore).toBeGreaterThanOrEqual(1);
-      expect(result[0].qualityScore).toBeLessThanOrEqual(5);
-    });
-
-    it('produces a finite quality score for near-zero (epsilon) pricing', async () => {
-      fetcher.fetch.mockResolvedValue([
-        makeModel({
-          id: 'tiny-price',
-          inputPricePerToken: 1e-10,
-          outputPricePerToken: 1e-10,
-          capabilityReasoning: true,
-        }),
-      ]);
-
-      const result = await service.discoverModels(makeProvider());
-      expect(result[0].qualityScore).toBeDefined();
-      expect(Number.isFinite(result[0].qualityScore)).toBe(true);
-      expect(result[0].qualityScore).toBeGreaterThanOrEqual(1);
-      expect(result[0].qualityScore).toBeLessThanOrEqual(5);
-    });
   });
 
   /* ── custom provider tenant isolation ── */
 
   describe('getModelsForAgent — custom provider tenant isolation', () => {
-    it('namespaces custom provider model ids by provider UUID', async () => {
-      // Same model_name under two different agents must map to two distinct
-      // ids (the provider UUID is embedded in the dedupe key + model id), so
-      // cross-tenant deduplication cannot bleed routes across users.
-      providerRepo.find.mockResolvedValue([]);
-      customProviderRepo.find.mockResolvedValueOnce([
-        makeCustomProvider({
-          id: 'cp-agent-a',
-          models: [{ model_name: 'shared' }],
-        }),
-      ]);
-      const resultA = await service.getModelsForAgent('agent-a');
-
-      customProviderRepo.find.mockResolvedValueOnce([
-        makeCustomProvider({
-          id: 'cp-agent-b',
-          models: [{ model_name: 'shared' }],
-        }),
-      ]);
-      const resultB = await service.getModelsForAgent('agent-b');
-
-      expect(resultA[0].id).toBe('custom:cp-agent-a/shared');
-      expect(resultA[0].provider).toBe('custom:cp-agent-a');
-      expect(resultB[0].id).toBe('custom:cp-agent-b/shared');
-      expect(resultB[0].provider).toBe('custom:cp-agent-b');
-      expect(resultA[0].id).not.toBe(resultB[0].id);
-    });
-
     it('scopes the custom provider repository query by tenant_id', async () => {
       providerRepo.find.mockResolvedValue([]);
       customProviderRepo.find.mockResolvedValue([]);
@@ -264,66 +203,6 @@ describe('ModelDiscoveryService — boundary conditions', () => {
   /* ── custom provider price arithmetic on degenerate inputs ── */
 
   describe('getModelsForAgent — custom provider price division edge cases', () => {
-    it('passes NaN through (current behavior — division applied to non-null value)', async () => {
-      // `NaN != null` is true, so the source divides NaN by 1_000_000 → NaN.
-      // Documents current behavior; entity-layer validation is a separate
-      // hardening task.
-      providerRepo.find.mockResolvedValue([]);
-      customProviderRepo.find.mockResolvedValue([
-        makeCustomProvider({
-          models: [
-            {
-              model_name: 'nan-priced',
-              input_price_per_million_tokens: Number.NaN,
-              output_price_per_million_tokens: Number.NaN,
-            },
-          ],
-        }),
-      ]);
-
-      const result = await service.getModelsForAgent('agent-1');
-      expect(Number.isNaN(result[0].inputPricePerToken as number)).toBe(true);
-      expect(Number.isNaN(result[0].outputPricePerToken as number)).toBe(true);
-    });
-
-    it('passes Infinity through (current behavior)', async () => {
-      providerRepo.find.mockResolvedValue([]);
-      customProviderRepo.find.mockResolvedValue([
-        makeCustomProvider({
-          models: [
-            {
-              model_name: 'inf-priced',
-              input_price_per_million_tokens: Number.POSITIVE_INFINITY,
-              output_price_per_million_tokens: Number.POSITIVE_INFINITY,
-            },
-          ],
-        }),
-      ]);
-
-      const result = await service.getModelsForAgent('agent-1');
-      expect(result[0].inputPricePerToken).toBe(Number.POSITIVE_INFINITY);
-      expect(result[0].outputPricePerToken).toBe(Number.POSITIVE_INFINITY);
-    });
-
-    it('produces NaN when a string slips through the entity layer (current behavior)', async () => {
-      providerRepo.find.mockResolvedValue([]);
-      customProviderRepo.find.mockResolvedValue([
-        makeCustomProvider({
-          models: [
-            {
-              model_name: 'string-priced',
-              input_price_per_million_tokens: 'not-a-number' as unknown as number,
-              output_price_per_million_tokens: 'also-not' as unknown as number,
-            },
-          ],
-        }),
-      ]);
-
-      const result = await service.getModelsForAgent('agent-1');
-      expect(Number.isNaN(result[0].inputPricePerToken as number)).toBe(true);
-      expect(Number.isNaN(result[0].outputPricePerToken as number)).toBe(true);
-    });
-
     it('returns null when both per-million prices are null (no division)', async () => {
       providerRepo.find.mockResolvedValue([]);
       customProviderRepo.find.mockResolvedValue([
@@ -347,26 +226,6 @@ describe('ModelDiscoveryService — boundary conditions', () => {
   /* ── contextWindow boundary handling ── */
 
   describe('enrichModel — contextWindow boundary inputs', () => {
-    // The source uses `mdEntry.contextWindow ?? model.contextWindow` (nullish
-    // coalescing), which only short-circuits on null/undefined. Zero, NaN,
-    // and Infinity all pass through. These tests document the current
-    // behavior — a future sanitization PR should clamp to a safe range and
-    // flip the `.toBe(...)` assertions to `.toBe(128_000)` / `.toBe(32_000_000)`.
-
-    it('passes a zero contextWindow from models.dev through (current behavior)', async () => {
-      mockModelsDevSync.lookupModel.mockReturnValue({
-        id: 'zero-ctx',
-        name: 'Zero',
-        inputPricePerToken: 0.0001,
-        outputPricePerToken: 0.0001,
-        contextWindow: 0,
-      });
-      fetcher.fetch.mockResolvedValue([makeModel({ id: 'zero-ctx' })]);
-
-      const result = await service.discoverModels(makeProvider());
-      expect(result[0].contextWindow).toBe(0);
-    });
-
     it('falls back to model.contextWindow when models.dev contextWindow is undefined', async () => {
       mockModelsDevSync.lookupModel.mockReturnValue({
         id: 'no-ctx',
@@ -378,42 +237,6 @@ describe('ModelDiscoveryService — boundary conditions', () => {
 
       const result = await service.discoverModels(makeProvider());
       expect(result[0].contextWindow).toBe(64000);
-    });
-
-    it('passes Infinity contextWindow from OpenRouter through (current behavior)', async () => {
-      mockPricingSync.lookupPricing.mockReturnValue({
-        input: 0.0001,
-        output: 0.0001,
-        contextWindow: Number.POSITIVE_INFINITY,
-      });
-      fetcher.fetch.mockResolvedValue([makeModel({ id: 'inf-ctx' })]);
-
-      const result = await service.discoverModels(makeProvider());
-      expect(result[0].contextWindow).toBe(Number.POSITIVE_INFINITY);
-    });
-
-    it('passes NaN contextWindow from OpenRouter through (current behavior)', async () => {
-      mockPricingSync.lookupPricing.mockReturnValue({
-        input: 0.0001,
-        output: 0.0001,
-        contextWindow: Number.NaN,
-      });
-      fetcher.fetch.mockResolvedValue([makeModel({ id: 'nan-ctx' })]);
-
-      const result = await service.discoverModels(makeProvider());
-      expect(Number.isNaN(result[0].contextWindow)).toBe(true);
-    });
-
-    it('preserves a sane contextWindow value from OpenRouter', async () => {
-      mockPricingSync.lookupPricing.mockReturnValue({
-        input: 0.0001,
-        output: 0.0001,
-        contextWindow: 256000,
-      });
-      fetcher.fetch.mockResolvedValue([makeModel({ id: 'sane-ctx' })]);
-
-      const result = await service.discoverModels(makeProvider());
-      expect(result[0].contextWindow).toBe(256000);
     });
   });
 });

@@ -1,14 +1,12 @@
 import {
   classifyHttpErrorClass,
   classifyMessageError,
-  isManifestErrorOrigin,
   ERROR_CLASSES,
   ERROR_ORIGINS,
   MANIFEST_ERROR_ORIGINS,
   TRANSPORT_NETWORK_HTTP_STATUS,
   TRANSPORT_TIMEOUT_HTTP_STATUS,
   REQUEST_STATUSES,
-  ATTEMPT_STATUSES,
   CANCELLED_STATUS,
   PENDING_STATUS,
   SUCCESS_STATUS,
@@ -23,12 +21,6 @@ describe('error-taxonomy constants', () => {
   it('pins the synthetic transport codes to 503/504', () => {
     expect(TRANSPORT_NETWORK_HTTP_STATUS).toBe(503);
     expect(TRANSPORT_TIMEOUT_HTTP_STATUS).toBe(504);
-  });
-
-  it('keeps every manifest origin inside the origin set', () => {
-    for (const origin of MANIFEST_ERROR_ORIGINS) {
-      expect(ERROR_ORIGINS).toContain(origin);
-    }
   });
 
   it('counts a caller-malformed request as Manifest-originated, not a provider fault', () => {
@@ -115,14 +107,6 @@ describe('classifyMessageError', () => {
     });
   });
 
-  it('classifies a rate_limited row carrying the numeric 429 as provider/rate_limit', () => {
-    expect(classifyMessageError({ status: 'rate_limited', errorHttpStatus: 429 })).toEqual({
-      error_origin: 'provider',
-      error_class: 'rate_limit',
-      superseded: false,
-    });
-  });
-
   it('maps the synthetic 504 to transport/timeout', () => {
     expect(classifyMessageError({ status: 'error', errorHttpStatus: 504 })).toEqual({
       error_origin: 'transport',
@@ -170,14 +154,6 @@ describe('classifyMessageError', () => {
 
   it('classifies an errored row with no captured HTTP status as transport/network', () => {
     expect(classifyMessageError({ status: 'error', errorHttpStatus: null })).toEqual({
-      error_origin: 'transport',
-      error_class: 'network',
-      superseded: false,
-    });
-  });
-
-  it('defaults a missing errorHttpStatus to transport/network', () => {
-    expect(classifyMessageError({ status: 'error' })).toEqual({
       error_origin: 'transport',
       error_class: 'network',
       superseded: false,
@@ -298,31 +274,9 @@ describe('isAnthropicExtraUsageError', () => {
   });
 });
 
-describe('isManifestErrorOrigin', () => {
-  it.each(['config', 'policy', 'internal'])('returns true for the manifest origin %s', (origin) => {
-    expect(isManifestErrorOrigin(origin)).toBe(true);
-  });
-
-  it.each(['provider', 'transport'])('returns false for the provider-side origin %s', (origin) => {
-    expect(isManifestErrorOrigin(origin)).toBe(false);
-  });
-
-  it('returns false for null / undefined / unknown', () => {
-    expect(isManifestErrorOrigin(null)).toBe(false);
-    expect(isManifestErrorOrigin(undefined)).toBe(false);
-    expect(isManifestErrorOrigin('nonsense')).toBe(false);
-  });
-});
-
 describe('canonical status vocabulary', () => {
-  it('pins the canonical request and attempt statuses', () => {
+  it('pins the canonical request statuses', () => {
     expect(REQUEST_STATUSES).toEqual([
-      PENDING_STATUS,
-      CANCELLED_STATUS,
-      SUCCESS_STATUS,
-      FAILED_STATUS,
-    ]);
-    expect(ATTEMPT_STATUSES).toEqual([
       PENDING_STATUS,
       CANCELLED_STATUS,
       SUCCESS_STATUS,

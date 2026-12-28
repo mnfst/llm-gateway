@@ -71,7 +71,7 @@ describe('messages API client', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('getMessageCount requests one row with an exact total', async () => {
+  it('getMessageCount requests only the total', async () => {
     const fetchMock = setupFetch({ total_count: 42 });
 
     await messages.getMessageCount({ range: '30d', agent_name: 'demo' });
@@ -80,10 +80,9 @@ describe('messages API client', () => {
     expect(url).toContain('/api/v1/messages');
     expect(url).toContain('range=30d');
     expect(url).toContain('agent_name=demo');
-    expect(url).toContain('limit=1');
-    expect(url).toContain('include_total=true');
+    expect(url).toContain('count_only=true');
     expect(url).toContain('cache_total=true');
-    expect(url).toContain('include_filter_options=false');
+    expect(url).not.toContain('limit=');
   });
 
   it('getRecentRequests asks for five rows without count, facets, or Playground', async () => {
@@ -140,22 +139,6 @@ describe('messages API client', () => {
     await messages.clearMessageFeedback('m-1');
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toContain('/api/v1/messages/m-1/feedback');
-    expect((init as RequestInit).method).toBe('DELETE');
-  });
-
-  it('flagMessageMiscategorized PATCHes the miscategorized resource', async () => {
-    const fetchMock = setupFetch({});
-    await messages.flagMessageMiscategorized('m-1');
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toContain('/api/v1/messages/m-1/miscategorized');
-    expect((init as RequestInit).method).toBe('PATCH');
-  });
-
-  it('clearMessageMiscategorized DELETEs the miscategorized resource', async () => {
-    const fetchMock = setupFetch({});
-    await messages.clearMessageMiscategorized('m-1');
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toContain('/api/v1/messages/m-1/miscategorized');
     expect((init as RequestInit).method).toBe('DELETE');
   });
 });

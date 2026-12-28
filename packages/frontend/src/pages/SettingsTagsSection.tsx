@@ -1,19 +1,10 @@
 import { createEffect, createSignal, Show, untrack, type Component } from 'solid-js';
-import type { AgentPlatform, Tags } from 'manifest-shared';
+import { sameTags, type AgentPlatform, type Tags } from 'manifest-shared';
 import TagEditor, { type TagEditorState } from '../components/TagEditor.jsx';
 import PlatformTagRow from '../components/PlatformTagRow.jsx';
 import { TagChips } from '../components/TagChip.jsx';
 import { updateAgent } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
-
-/** Same pairs, whatever their order. */
-export function sameTags(a: Tags, b: Tags): boolean {
-  const aNames = Object.keys(a);
-  if (aNames.length !== Object.keys(b).length) return false;
-  return aNames.every(
-    (name) => Object.prototype.hasOwnProperty.call(b, name) && a[name] === b[name],
-  );
-}
 
 interface Props {
   agentName: () => string;
@@ -63,7 +54,6 @@ const SettingsTagsSection: Component<Props> = (props) => {
   const canSave = () => props.loaded() && changed() && state().valid && !saving();
 
   const handleSave = async () => {
-    if (!canSave()) return;
     const agentName = props.agentName();
     setSaving(true);
     try {

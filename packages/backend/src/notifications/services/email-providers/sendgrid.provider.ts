@@ -7,7 +7,6 @@ const logger = {
 };
 
 export class SendGridProvider implements EmailProvider {
-  readonly name = 'sendgrid';
   private readonly apiKey: string;
   private readonly defaultFrom: string;
 

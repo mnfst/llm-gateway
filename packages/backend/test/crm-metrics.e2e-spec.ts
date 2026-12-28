@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 import { createTestApp, TEST_TENANT_ID, TEST_AGENT_ID } from './helpers';
+import { toLocalSqlTimestamp } from '../src/common/utils/postgres-sql';
 import { AddRequestsAutofixHealedIndex1802200000000 } from '../src/database/migrations/1802200000000-AddRequestsAutofixHealedIndex';
 
 /**
@@ -18,26 +19,15 @@ const TENANT_TIMESTAMP_INDEX = 'IDX_requests_tenant_timestamp';
 const OWNER_ID = 'crm-owner-001';
 const OWNER_EMAIL = 'healed.user@example.com';
 
-/** Local wall clock, matching how the pg driver writes these naive columns. */
-function localSqlTimestamp(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return (
-    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
-    `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-  );
-}
-
 describe('Internal CRM metrics (e2e)', () => {
   let app: INestApplication;
   let ds: DataSource;
-  let previousMode: string | undefined;
 
   beforeAll(async () => {
     process.env['CRM_METRICS_SECRET'] = SECRET;
     // The migration and the module registration are both Cloud-only. Pin the
     // mode so this suite does not depend on whether the runner happens to look
     // containerised to `isSelfHosted()`.
-    previousMode = process.env['MANIFEST_MODE'];
     process.env['MANIFEST_MODE'] = 'cloud';
     app = await createTestApp();
     ds = app.get(DataSource);
@@ -86,12 +76,6 @@ describe('Internal CRM metrics (e2e)', () => {
 
   afterAll(async () => {
     await app.close();
-    delete process.env['CRM_METRICS_SECRET'];
-    // Restore rather than delete: e2e runs --runInBand, so every spec shares one
-    // process, and a shell that exports MANIFEST_MODE would otherwise lose it
-    // for every sibling suite that reads isSelfHosted().
-    if (previousMode === undefined) delete process.env['MANIFEST_MODE'];
-    else process.env['MANIFEST_MODE'] = previousMode;
   });
 
   beforeEach(async () => {
@@ -112,7 +96,7 @@ describe('Internal CRM metrics (e2e)', () => {
 
   async function seedHealedRequest(ageDays: number, status = 'success'): Promise<void> {
     const requestId = uuid();
-    const at = localSqlTimestamp(new Date(Date.now() - ageDays * 86_400_000));
+    const at = toLocalSqlTimestamp(new Date(Date.now() - ageDays * 86_400_000));
     await ds.query(
       `INSERT INTO requests (id, tenant_id, agent_id, agent_name, timestamp, status, autofix_status)
        VALUES ($1, $2, $3, 'demo-agent', $4, $5, 'retry_succeeded')`,
@@ -303,7 +287,7 @@ describe('Internal CRM metrics (e2e)', () => {
       await ds.query(
         `INSERT INTO requests (id, tenant_id, agent_id, agent_name, timestamp, status)
          VALUES ($1, $2, $3, 'demo-agent', $4, 'success')`,
-        [uuid(), TEST_TENANT_ID, TEST_AGENT_ID, localSqlTimestamp(new Date())],
+        [uuid(), TEST_TENANT_ID, TEST_AGENT_ID, toLocalSqlTimestamp(new Date())],
       );
 
       const res = await get(nextSignupWindow()).set('x-internal-secret', SECRET).expect(200);

@@ -31,17 +31,8 @@ import { applyMomentum, MomentumInput } from './momentum';
 import { computeConfidence, scoreToTier } from './sigmoid';
 import { checkFormalLogicOverride, estimateTotalTokens } from './overrides';
 
-export type {
-  ScorerInput,
-  ScoringResult,
-  ScorerConfig,
-  DimensionScore,
-  Tier,
-  ScoringReason,
-} from './types';
+export type { ScorerInput, DimensionScore, ScoringReason } from './types';
 export type { MomentumInput } from './momentum';
-export { detectSpecificity } from './specificity-detector';
-export type { SpecificityResult } from './specificity-detector';
 export { scanMessages } from './scan-messages';
 
 let defaultTrie: KeywordTrie | null = null;
@@ -281,8 +272,4 @@ function applyTierFloors(
 
   if (momentumApplied) reason = 'momentum';
   return { tier, reason };
-}
-
-export function getDefaultConfig(): ScorerConfig {
-  return { ...DEFAULT_CONFIG };
 }

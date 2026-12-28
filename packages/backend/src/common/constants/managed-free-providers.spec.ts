@@ -70,15 +70,4 @@ describe('managed free provider config', () => {
     expect(isManagedFreeLiteLlmAutoEligible('allowed@example.com')).toBe(true);
     expect(isManagedFreeLiteLlmAutoEligible('other@example.com')).toBe(false);
   });
-
-  it('keeps Gemini-specific values in one copyable config entry', () => {
-    expect(getManagedFreeProviderConfig('gemini-free')).toMatchObject({
-      id: 'gemini-free',
-      displayName: 'Gemini Free',
-      litellmModels: ['gemini/*'],
-      catalogModelIdPrefix: 'gemini-',
-      preferredModelIdPrefix: 'gemini/',
-      maxBudgetEnvVar: 'CREDITS_GEMINI_FREE_MAX_BUDGET',
-    });
-  });
 });

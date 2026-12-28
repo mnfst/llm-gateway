@@ -33,8 +33,6 @@ vi.mock('../../src/pages/RoutingTierCard.js', () => ({
       props.onAddFallback,
       props.getFallbacksFor,
       props.connectedProviders,
-      props.persistParamDefaults,
-      props.onParamDefaultsSaved,
       props.onPinKey,
       props.getModelParams,
       props.setModelParams,
@@ -94,12 +92,6 @@ function makeProps(
 describe('RoutingDefaultTierSection', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it('renders the standalone section title and Default subtitle when complexity is off', () => {
-    render(() => <RoutingDefaultTierSection {...makeProps()} />);
-    expect(screen.getByText('Default routing')).toBeDefined();
-    expect(screen.getByText(/Pick one model and up to 5 fallbacks/)).toBeDefined();
   });
 
   it('renders only the Default tier card when complexity is off', () => {
@@ -184,12 +176,6 @@ describe('RoutingDefaultTierSection', () => {
     expect(screen.queryByText("We're deprecating rule-based routing.")).toBeNull();
   });
 
-  it('does not render the section title in embedded mode', () => {
-    render(() => <RoutingDefaultTierSection {...makeProps({ embedded: true })} />);
-    expect(screen.queryByText('Default routing')).toBeNull();
-    expect(screen.getByText(/Pick one model and up to 5 fallbacks/)).toBeDefined();
-  });
-
   it('forwards onDropdownOpen calls from a tier card up to the parent', () => {
     const onDropdownOpen = vi.fn();
     render(() => (
@@ -199,24 +185,6 @@ describe('RoutingDefaultTierSection', () => {
     ));
     fireEvent.click(screen.getByTestId('tier-dropdown-simple'));
     expect(onDropdownOpen).toHaveBeenCalledWith('simple');
-  });
-
-  it('renders the four complexity tier cards in embedded mode when complexity is on', () => {
-    render(() => (
-      <RoutingDefaultTierSection
-        {...makeProps({ embedded: true, complexityEnabled: () => true })}
-      />
-    ));
-    expect(screen.getByTestId('tier-card-simple')).toBeDefined();
-    expect(screen.getByTestId('tier-card-standard')).toBeDefined();
-    expect(screen.getByTestId('tier-card-complex')).toBeDefined();
-    expect(screen.getByTestId('tier-card-reasoning')).toBeDefined();
-    expect(screen.queryByTestId('tier-card-default')).toBeNull();
-  });
-
-  it('renders the Default tier card in embedded mode when complexity is off', () => {
-    render(() => <RoutingDefaultTierSection {...makeProps({ embedded: true })} />);
-    expect(screen.getByTestId('tier-card-default')).toBeDefined();
   });
 
   it('getTier on a complexity card returns the per-tier assignment (read via mock)', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentInstructions, ANY_PLATFORM_SENTENCE } from '../../src/services/agent-instructions';
+import { agentInstructions } from '../../src/services/agent-instructions';
 
 const BASE = 'https://gw.example/v1';
 const KEY = 'mnfst_secret';
@@ -59,9 +59,11 @@ describe('agentInstructions', () => {
     expect(agentInstructions(BASE, KEY, null)).not.toContain('To set up ');
   });
 
-  it('exports the sentence of the block', () => {
-    expect(ANY_PLATFORM_SENTENCE).toBe(
-      'Any OpenAI-compatible platform works with these two values.',
-    );
+  it('says to set up the main agent only where sub-agents share its config', () => {
+    const hint = 'Set this up once, on the main agent only.';
+    expect(agentInstructions(BASE, KEY, 'openclaw')).toContain(hint);
+    expect(agentInstructions(BASE, KEY, 'hermes')).toContain(hint);
+    expect(agentInstructions(BASE, KEY, 'codex')).not.toContain(hint);
+    expect(agentInstructions(BASE, KEY)).not.toContain(hint);
   });
 });

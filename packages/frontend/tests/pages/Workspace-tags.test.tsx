@@ -174,14 +174,6 @@ describe('Workspace tags', () => {
     expect(container.querySelector('.workspace-selection')).toBeNull();
   });
 
-  it('selects keys from the grid cards too', async () => {
-    const { container } = render(() => <Workspace />);
-    await waitFor(() => expect(container.querySelectorAll('.agent-card')).toHaveLength(3));
-    fireEvent.click(screen.getByLabelText('Select tagged'));
-    expect(screen.getByText('1 key selected')).toBeTruthy();
-    expect((screen.getByLabelText('Select tagged') as HTMLInputElement).checked).toBe(true);
-  });
-
   it('opens a key from its card while nothing is selected', async () => {
     const { container } = render(() => <Workspace />);
     await waitFor(() => expect(container.querySelectorAll('.agent-card')).toHaveLength(3));

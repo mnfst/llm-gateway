@@ -4,7 +4,6 @@ import type { AuthType, ModelRoute, RoutingProvider } from './api.js';
 
 export interface RouteSlots {
   override_route?: ModelRoute | null;
-  auto_assigned_route?: ModelRoute | null;
   fallback_routes?: ModelRoute[] | null;
 }
 

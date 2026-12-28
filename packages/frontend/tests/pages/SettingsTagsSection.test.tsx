@@ -29,20 +29,11 @@ vi.mock('../../src/components/PlatformTagRow.jsx', () => ({
   ),
 }));
 
-import SettingsTagsSection, { sameTags } from '../../src/pages/SettingsTagsSection';
+import SettingsTagsSection from '../../src/pages/SettingsTagsSection';
 
 const valueInputs = () =>
   Array.from(document.querySelectorAll('input[aria-label^="Tag value"]')) as HTMLInputElement[];
 const saveButton = () => screen.getByText('Save tags').closest('button') as HTMLButtonElement;
-
-describe('sameTags', () => {
-  it('compares pairs whatever their order', () => {
-    expect(sameTags({ a: '1', b: '2' }, { b: '2', a: '1' })).toBe(true);
-    expect(sameTags({ a: '1' }, { a: '2' })).toBe(false);
-    expect(sameTags({ a: '1' }, { a: '1', b: '2' })).toBe(false);
-    expect(sameTags({ a: '1' }, { b: '1' })).toBe(false);
-  });
-});
 
 describe('SettingsTagsSection', () => {
   beforeEach(() => {

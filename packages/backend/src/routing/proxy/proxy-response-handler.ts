@@ -22,6 +22,7 @@ import {
   parseStructuredProviderError,
   sanitizeProviderError,
 } from './proxy-error-sanitizer';
+import { trackPendingWork } from '../../common/utils/pending-work';
 import { scrubSecrets } from '../../common/utils/secret-scrub';
 import {
   collectResponsesSseResponse,
@@ -107,7 +108,7 @@ export function nextResponsesSequenceNumber(res: ExpressResponse): number {
 }
 
 function recordSafely(promise: Promise<unknown>, label: string): void {
-  promise.catch((e) => logger.warn(`Failed to record ${label}: ${e}`));
+  void trackPendingWork(promise.catch((e) => logger.warn(`Failed to record ${label}: ${e}`)));
 }
 
 function recordAutofixOriginalIfRetried(
@@ -352,7 +353,6 @@ function handleFallbackExhausted(
       firstAttemptNumber: primaryAttemptNumber + 1,
       traceId,
       baseTimeMs: baseTime,
-      markHandled: true,
       lastAsError: true,
       authType: meta.auth_type,
       providerKeyLabel: meta.provider_key_label,
@@ -582,7 +582,6 @@ export function recordFallbackFailures(
         requestId,
         firstAttemptNumber: primaryAttemptNumber + 1,
         baseTimeMs: fallbackBaseTime,
-        markHandled: true,
         authType: primaryAuthType,
         providerKeyLabel: meta.primaryKeyLabel ?? meta.provider_key_label,
         reason: meta.reason,

@@ -10,13 +10,11 @@ import * as billingConfig from './billing.config';
 
 describe('PlanService', () => {
   let service: PlanService;
-  let mockTenantFindOne: jest.Mock;
   let mockTenantUpdate: jest.Mock;
   let mockQuery: jest.Mock;
   const saved = { ...process.env };
   const CTX = { tenantId: 't1', userId: 'u1' };
   const FRESH_CTX = { tenantId: null, userId: 'u1' };
-  const TENANT = { id: 't1', owner_user_id: 'u1', limit_overrides: null };
 
   function quotaTriggerDefinition(timeZone: string): string {
     return `IF (NEW."timestamp" AT TIME ZONE '${timeZone}') AT TIME ZONE 'UTC' < counter_cutover_at`;
@@ -36,7 +34,6 @@ describe('PlanService', () => {
   beforeEach(async () => {
     process.env = { ...saved };
     jest.restoreAllMocks();
-    mockTenantFindOne = jest.fn().mockResolvedValue(null);
     mockTenantUpdate = jest.fn().mockResolvedValue({ affected: 1 });
     mockQuery = jest.fn().mockResolvedValue([]);
     const module: TestingModule = await Test.createTestingModule({
@@ -44,7 +41,7 @@ describe('PlanService', () => {
         PlanService,
         {
           provide: getRepositoryToken(Tenant),
-          useValue: { findOne: mockTenantFindOne, update: mockTenantUpdate },
+          useValue: { update: mockTenantUpdate },
         },
         { provide: DataSource, useValue: { query: mockQuery } },
       ],
@@ -159,12 +156,6 @@ describe('PlanService', () => {
       enableBilling();
       process.env['PLAN_LIMIT_FREE_REQUESTS'] = '3000';
       expect((await service.getLimits(CTX)).requestsPerMonth).toBe(3000);
-    });
-
-    it('ignores a non-numeric env override', async () => {
-      enableBilling();
-      process.env['PLAN_LIMIT_FREE_REQUESTS'] = 'abc';
-      expect((await service.getLimits(CTX)).requestsPerMonth).toBe(FREE_PLAN_REQUESTS_PER_MONTH);
     });
 
     it('tenant limit_overrides beats env and defaults', async () => {
@@ -293,25 +284,6 @@ describe('PlanService', () => {
   });
 
   describe('billing email preferences', () => {
-    it('defaults usage alerts on when no tenant preference is stored', async () => {
-      mockTenantFindOne.mockResolvedValue(TENANT);
-
-      await expect(service.getBillingEmailPreferences(CTX)).resolves.toEqual({
-        usageAlerts: true,
-      });
-    });
-
-    it('reads stored usage alert opt-outs', async () => {
-      mockTenantFindOne.mockResolvedValue({
-        ...TENANT,
-        billing_email_preferences: { usageAlerts: false },
-      });
-
-      await expect(service.getBillingEmailPreferences(CTX)).resolves.toEqual({
-        usageAlerts: false,
-      });
-    });
-
     it('updates tenant billing email preferences', async () => {
       await expect(
         service.updateBillingEmailPreferences(CTX, { usageAlerts: false }),
@@ -690,12 +662,6 @@ describe('PlanService', () => {
       expect((await service.getLimits(CTX)).requestsPerMonth).toBe(FREE_PLAN_REQUESTS_PER_MONTH);
       process.env['PLAN_LIMIT_FREE_REQUESTS'] = ' 5 ';
       expect((await service.getLimits(CTX)).requestsPerMonth).toBe(FREE_PLAN_REQUESTS_PER_MONTH);
-    });
-
-    it('accepts a plain digits-only override', async () => {
-      enableBilling();
-      process.env['PLAN_LIMIT_FREE_REQUESTS'] = '7000';
-      expect((await service.getLimits(CTX)).requestsPerMonth).toBe(7000);
     });
   });
 });

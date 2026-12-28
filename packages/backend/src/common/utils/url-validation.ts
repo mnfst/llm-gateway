@@ -11,10 +11,14 @@ const PRIVATE_RANGES: { addr: bigint; mask: bigint }[] = [
   cidr('0.0.0.0', 8), // Current network
 ];
 
-// ULA (fc00::/7) covers fc00::–fdff::, link-local is fe80::/10.
+// ULA (fc00::/7) covers fc00::–fdff::.
 // We match by two-character hex prefix to avoid false negatives on
 // addresses like fdc4:… that don't literally start with "fd00::".
-const PRIVATE_V6_PREFIXES = ['::1', 'fc', 'fd', 'fe80::'];
+const PRIVATE_V6_PREFIXES = ['::1', 'fc', 'fd'];
+// Link-local is fe80::/10: a full first hextet fe80–febf (fe90::1 included).
+const LINK_LOCAL_V6 = /^fe[89ab][0-9a-f]:/;
+// The unspecified address `::` reaches the local host when connected to.
+const UNSPECIFIED_V6 = '::';
 
 function cidr(base: string, prefix: number): { addr: bigint; mask: bigint } {
   const addr = ipv4ToBigInt(base);
@@ -81,6 +85,7 @@ export function isPrivateIp(ip: string): boolean {
   // Check IPv6 private ranges
   if (normalizedIp.includes(':')) {
     const lower = normalizedIp.toLowerCase();
+    if (lower === UNSPECIFIED_V6 || LINK_LOCAL_V6.test(lower)) return true;
     return PRIVATE_V6_PREFIXES.some((prefix) => lower.startsWith(prefix));
   }
 

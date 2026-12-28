@@ -119,10 +119,6 @@
   color: hsl(var(--muted-foreground));
 }
 
-.dark .model-filter__provider-icon--mono {
-  filter: invert(1);
-}
-
 /* ── Dropdown ──────────────────────────────────────── */
 .model-filter__dropdown {
   position: absolute;

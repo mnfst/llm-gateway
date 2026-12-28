@@ -28,7 +28,7 @@ const TagGroupSelect: Component<Props> = (props) => (
         value={props.active ?? ''}
         onChange={props.onSelect}
         displayValue={props.active !== null ? `By ${props.active}` : 'By tag'}
-        label={props.active !== null ? `Group by tag: ${props.active}` : 'Group by tag'}
+        label="Group by tag"
       />
     </div>
   </Show>

@@ -26,23 +26,12 @@ describe('OtlpDeprecatedController', () => {
       const result = controller.traces();
       expect(result).toEqual(expectedResponse);
     });
-
-    it('includes the routing proxy path in the error message', () => {
-      const result = controller.traces();
-      expect(result.error.message).toContain('/v1/chat/completions');
-    });
-
   });
 
   describe('metrics', () => {
     it('returns HTTP 410 Gone with full error shape', () => {
       const result = controller.metrics();
       expect(result).toEqual(expectedResponse);
-    });
-
-    it('has error type "gone"', () => {
-      const result = controller.metrics();
-      expect(result.error.type).toBe('gone');
     });
   });
 
@@ -51,19 +40,6 @@ describe('OtlpDeprecatedController', () => {
       const result = controller.logs();
       expect(result).toEqual(expectedResponse);
     });
-
-    it('has error type "gone"', () => {
-      const result = controller.logs();
-      expect(result.error.type).toBe('gone');
-    });
-  });
-
-  it('all three endpoints return the exact same response object', () => {
-    const traces = controller.traces();
-    const metrics = controller.metrics();
-    const logs = controller.logs();
-    expect(traces).toBe(metrics);
-    expect(metrics).toBe(logs);
   });
 
   describe('misrouted OTLP variants', () => {

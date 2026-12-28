@@ -21,12 +21,12 @@ interface Props {
   onConnected: () => void;
   onBack: () => void;
   /**
-   * Optional: open the generic custom-provider form as an escape hatch.
+   * Open the generic custom-provider form as an escape hatch.
    * Surfaced under the setup command when the provider hint supplies a
    * `notReachableHint` (llama.cpp pre-b3800 builds don't expose
    * `/v1/models`, so the probe can 404 even when the server is up).
    */
-  onOpenCustomForm?: () => void;
+  onOpenCustomForm: () => void;
 }
 
 interface ProbeState {
@@ -41,7 +41,7 @@ const LocalServerDetailView: Component<Props> = (props) => {
 
   const [hostResource] = createResource(() => checkLocalLlmHost());
   // `defaultLocalPort` is the gate that routes the tile click here in
-  // the first place (see ProviderApiKeyTab), so it's always defined.
+  // the first place, so it's always defined.
   const resolvedBaseUrl = () => {
     if (props.editData) return props.editData.base_url;
     return `http://${hostResource() ?? 'localhost'}:${props.provider.defaultLocalPort!}/v1`;
@@ -336,6 +336,7 @@ const SuccessState: Component<{
               class="provider-toggle"
               style="display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 10px 0; border: none; background: transparent; cursor: pointer; border-bottom: 1px solid hsl(var(--border));"
               onClick={() => p.onToggle(name)}
+              aria-pressed={p.selected.has(name)}
             >
               <span style="font-size: var(--font-size-sm); color: hsl(var(--foreground));">
                 {name}
@@ -420,7 +421,7 @@ const FailureState: Component<{
   hint?: LocalServerHint;
   error: unknown;
   onRetry: () => void;
-  onOpenCustomForm?: () => void;
+  onOpenCustomForm: () => void;
 }> = (p) => {
   const errorMsg = () =>
     p.error instanceof Error ? p.error.message : 'Could not reach the server';
@@ -549,19 +550,14 @@ const FailureState: Component<{
             {(hint) => (
               <div style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground)); margin-top: 12px; line-height: 1.5;">
                 {hint().before}
-                <Show
-                  when={p.onOpenCustomForm}
-                  fallback={<span>&ldquo;{hint().linkLabel}&rdquo;</span>}
+                <button
+                  type="button"
+                  class="link-button"
+                  onClick={p.onOpenCustomForm}
+                  style="background: none; border: none; padding: 0; color: hsl(var(--primary)); text-decoration: underline; cursor: pointer; font: inherit;"
                 >
-                  <button
-                    type="button"
-                    class="link-button"
-                    onClick={p.onOpenCustomForm}
-                    style="background: none; border: none; padding: 0; color: hsl(var(--primary)); text-decoration: underline; cursor: pointer; font: inherit;"
-                  >
-                    {hint().linkLabel}
-                  </button>
-                </Show>
+                  {hint().linkLabel}
+                </button>
                 {hint().after}
               </div>
             )}

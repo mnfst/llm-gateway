@@ -1,5 +1,6 @@
 import { Title } from '@solidjs/meta';
 import { toggleScrollFade } from '../services/scroll-fade.js';
+import { createSafeResource } from '../services/safe-resource.js';
 import { A, useNavigate, useSearchParams } from '@solidjs/router';
 import {
   createResource,
@@ -11,6 +12,7 @@ import {
   Show,
   type Component,
 } from 'solid-js';
+import ErrorState from '../components/ErrorState.jsx';
 import AddAgentModal from '../components/AddAgentModal.jsx';
 import UpgradeSuccessModal from '../components/UpgradeSuccessModal.jsx';
 import { markPlanChosen } from '../services/plan-selection.js';
@@ -96,7 +98,6 @@ import {
   attemptSuccessRate,
   totalAttemptsTooltip,
   MODEL_SUCCESS_RATE_TOOLTIP,
-  PROVIDER_SUCCESS_RATE_TOOLTIP,
   CONNECTION_SUCCESS_RATE_TOOLTIP,
   HARNESS_SUCCESS_RATE_TOOLTIP,
   HARNESS_TOTAL_REQUESTS_TOOLTIP,
@@ -318,7 +319,7 @@ const GlobalOverview: Component = () => {
   });
 
   // ── Data resources (5 parallel) ──────────────────────────────────────
-  const [overviewResult] = createResource(
+  const [overviewResult, { refetch: refetchOverview }] = createSafeResource(
     ...guard.args(
       () => ({
         range: effectiveChartRange(),
@@ -348,7 +349,7 @@ const GlobalOverview: Component = () => {
   // Each keeps the range it was loaded for, so a range change shows the
   // panel's skeleton instead of the previous range's rows.
   const panelScope = () => `${effectiveChartRange()}|${filtersKey()}`;
-  const [recentRequestsResult] = createResource(
+  const [recentRequestsResult, { refetch: refetchRecentRequests }] = createSafeResource(
     ...guard.args(
       () => ({
         range: effectiveChartRange(),
@@ -365,7 +366,7 @@ const GlobalOverview: Component = () => {
     const result = recentRequestsResult();
     return result?.scope === panelScope() ? result.data : undefined;
   };
-  const [modelUsageResult] = createResource(
+  const [modelUsageResult, { refetch: refetchModelUsage }] = createSafeResource(
     ...guard.args(
       () => ({
         range: effectiveChartRange(),
@@ -431,7 +432,7 @@ const GlobalOverview: Component = () => {
     range: effectiveChartRange(),
     filters: filtersKey(),
   }));
-  const [autofixStatsResult] = createResource(
+  const [autofixStatsResult] = createSafeResource(
     ...guard.args(
       () => ({ scope: autofixScope(), _ping: analyticsPing() }),
       async (p) => ({
@@ -447,7 +448,7 @@ const GlobalOverview: Component = () => {
 
   // Disposition timeseries: feeds the "By request status" chart view AND the
   // Self-healed requests tab (recovered subset: healed + fallback series).
-  const [requestStatusTs] = createResource(
+  const [requestStatusTs] = createSafeResource(
     ...guard.args(
       () => ({
         range: effectiveChartRange(),
@@ -475,7 +476,7 @@ const GlobalOverview: Component = () => {
 
   // Key table usage, driven by the page range selector (the workspace
   // agents endpoint is a fixed window; this table must follow the filter).
-  const [harnessUsage] = createResource(
+  const [harnessUsage] = createSafeResource(
     ...guard.args(
       () => ({
         range: effectiveChartRange(),
@@ -498,7 +499,7 @@ const GlobalOverview: Component = () => {
     return { total, spark };
   };
 
-  const [agentReliability] = createResource(
+  const [agentReliability] = createSafeResource(
     ...guard.args(
       () => ({
         range: effectiveChartRange(),
@@ -509,7 +510,7 @@ const GlobalOverview: Component = () => {
     ),
   );
 
-  const [providerReliability] = createResource(
+  const [providerReliability] = createSafeResource(
     ...guard.args(
       () => ({
         range: effectiveChartRange(),
@@ -520,7 +521,7 @@ const GlobalOverview: Component = () => {
     ),
   );
 
-  const [modelReliability] = createResource(
+  const [modelReliability] = createSafeResource(
     ...guard.args(
       () => ({
         range: effectiveChartRange(),
@@ -560,7 +561,7 @@ const GlobalOverview: Component = () => {
     return getOverviewAgentUsage(range, filters) as Promise<UsageTSResult>;
   };
 
-  const [usageTimeseries] = createResource(
+  const [usageTimeseries] = createSafeResource(
     ...guard.args(
       () => ({
         range: effectiveChartRange(),
@@ -930,7 +931,9 @@ const GlobalOverview: Component = () => {
         }
         fallback={
           <Show when={!hasNoAgents() && !hasNoProviders() && guard.problem() === null}>
-            <GlobalOverviewSkeleton />
+            <Show when={overviewResult.error} fallback={<GlobalOverviewSkeleton />}>
+              <ErrorState error={overviewResult.error} onRetry={refetchOverview} />
+            </Show>
           </Show>
         }
       >
@@ -1029,6 +1032,12 @@ const GlobalOverview: Component = () => {
                       agentTimeseries={filteredAgentTimeseries() ?? undefined}
                       agentCostTimeseries={filteredAgentCostTimeseries() ?? undefined}
                       colorMap={agentColorMap()}
+                      loadError={
+                        chartView() === 'selfheal' ||
+                        (chartView() === 'requests' && requestsGroup() === 'status')
+                          ? requestStatusTs.error
+                          : usageTimeseries.error
+                      }
                       seriesFilters={
                         <>
                           <Show when={chartView() === 'requests'}>
@@ -1133,7 +1142,20 @@ const GlobalOverview: Component = () => {
                         ];
                       };
                       return (
-                        <Show when={recentRequests()} fallback={<PanelRowsSkeleton />}>
+                        <Show
+                          when={recentRequests()}
+                          fallback={
+                            <Show
+                              when={recentRequestsResult.error}
+                              fallback={<PanelRowsSkeleton />}
+                            >
+                              <ErrorState
+                                error={recentRequestsResult.error}
+                                onRetry={refetchRecentRequests}
+                              />
+                            </Show>
+                          }
+                        >
                           {(items) => (
                             <MessageTable
                               items={items()}
@@ -1178,7 +1200,12 @@ const GlobalOverview: Component = () => {
                         <Show when={modelUsage() === undefined}>
                           <tr>
                             <td colspan="6">
-                              <PanelRowsSkeleton />
+                              <Show when={modelUsageResult.error} fallback={<PanelRowsSkeleton />}>
+                                <ErrorState
+                                  error={modelUsageResult.error}
+                                  onRetry={refetchModelUsage}
+                                />
+                              </Show>
                             </td>
                           </tr>
                         </Show>
@@ -1337,6 +1364,15 @@ const GlobalOverview: Component = () => {
                                   if (connection.id)
                                     navigate(`/providers/connections/${connection.id}`);
                                 }}
+                                onKeyDown={(event) => {
+                                  if (event.target !== event.currentTarget || !connection.id)
+                                    return;
+                                  if (event.key === 'Enter' || event.key === ' ') {
+                                    event.preventDefault();
+                                    navigate(`/providers/connections/${connection.id}`);
+                                  }
+                                }}
+                                tabindex={connection.id ? 0 : undefined}
                               >
                                 <td>
                                   <div style="display: flex; align-items: center; gap: 8px;">
@@ -1420,14 +1456,11 @@ const GlobalOverview: Component = () => {
                                   </Show>
                                 </td>
                                 {(() => {
-                                  const pKey = group.provider.startsWith('custom:')
-                                    ? 'custom'
-                                    : group.provider;
                                   const wantedLabel = (connection.label || 'Default').toLowerCase();
                                   const rel = () =>
                                     providerReliability()?.find(
                                       (r) =>
-                                        r.provider === pKey &&
+                                        r.provider === group.provider &&
                                         r.auth_type === group.auth_type &&
                                         (r.key_label ?? 'Default').toLowerCase() === wantedLabel,
                                     );
@@ -1532,6 +1565,14 @@ const GlobalOverview: Component = () => {
                                   if ((event.target as HTMLElement).closest('a')) return;
                                   navigate(`/keys/${encodeURIComponent(agent.agent_name)}`);
                                 }}
+                                onKeyDown={(event) => {
+                                  if (event.target !== event.currentTarget) return;
+                                  if (event.key === 'Enter' || event.key === ' ') {
+                                    event.preventDefault();
+                                    navigate(`/keys/${encodeURIComponent(agent.agent_name)}`);
+                                  }
+                                }}
+                                tabindex="0"
                               >
                                 <td>
                                   <div style="display: flex; align-items: center; gap: 8px;">

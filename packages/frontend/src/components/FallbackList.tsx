@@ -20,11 +20,13 @@ import {
   usedKeyLabelsForModelInTier,
 } from '../services/routing-utils.js';
 import { toast } from '../services/toast-store.js';
+import { modelNameTitle } from '../services/model-name-title.js';
 import { authBadgeFor } from './AuthBadge.js';
 import { providerIcon, customProviderLogo } from './ProviderIcon.js';
 import ModelParamsAffordance from './ModelParamsAffordance.jsx';
 import RouteKeyChip from './RouteKeyChip.js';
 import ModelDeprecationTag from './ModelDeprecationTag.jsx';
+import { CloseIcon } from './icons.jsx';
 import { modelParamsScopeForTier } from 'manifest-shared';
 
 interface FallbackListProps {
@@ -362,7 +364,6 @@ const FallbackList: Component<FallbackListProps> = (props) => {
     if (fromIndex === null || toSlot === null) return;
 
     const insertAt = toSlot > fromIndex ? toSlot - 1 : toSlot;
-    if (insertAt === fromIndex) return;
 
     const original = [...props.fallbacks];
     const originalRoutes = props.fallbackRoutes ? [...props.fallbackRoutes] : null;
@@ -508,7 +509,18 @@ const FallbackList: Component<FallbackListProps> = (props) => {
                           );
                         })()}
                       </Show>
-                      <span class="fallback-list__model">{modelLabel(model())}</span>
+                      <span
+                        class="fallback-list__model"
+                        title={modelNameTitle(
+                          modelLabel(model()),
+                          model(),
+                          skippedInStream(model(), i())
+                            ? 'Skipped while Stream mode is active'
+                            : null,
+                        )}
+                      >
+                        {modelLabel(model())}
+                      </span>
                       <ModelDeprecationTag
                         provider={route()?.provider ?? provId()}
                         model={model()}
@@ -565,20 +577,7 @@ const FallbackList: Component<FallbackListProps> = (props) => {
                         {removingIndex() === i() ? (
                           <span class="spinner" style="width: 10px; height: 10px;" />
                         ) : (
-                          <svg
-                            width="12"
-                            height="12"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2.5"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path d="M18 6 6 18" />
-                            <path d="m6 6 12 12" />
-                          </svg>
+                          <CloseIcon size={12} strokeWidth={2.5} />
                         )}
                       </button>
                     </Show>

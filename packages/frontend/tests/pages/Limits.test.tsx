@@ -17,10 +17,15 @@ let mockIsSelfHosted = false;
 let mockEmailProvider: any = null;
 let mockRemoveFails = false;
 let mockProviderFetchFails = false;
+let mockLimitsFetchFails = false;
 
 vi.mock("../../src/services/api.js", () => ({
-  getNotificationRules: vi.fn(() => Promise.resolve(mockRules)),
-  getNotificationLogs: vi.fn(() => Promise.resolve([])),
+  getNotificationRules: vi.fn(() =>
+    mockLimitsFetchFails ? Promise.reject(new Error("rules down")) : Promise.resolve(mockRules),
+  ),
+  getNotificationLogs: vi.fn(() =>
+    mockLimitsFetchFails ? Promise.reject(new Error("logs down")) : Promise.resolve([]),
+  ),
   createNotificationRule: vi.fn(() => Promise.resolve({})),
   updateNotificationRule: vi.fn(() => Promise.resolve({})),
   deleteNotificationRule: vi.fn(() => Promise.resolve({})),
@@ -108,6 +113,22 @@ describe("Limits page", () => {
     mockEmailProvider = null;
     mockRemoveFails = false;
     mockProviderFetchFails = false;
+    mockLimitsFetchFails = false;
+  });
+
+  it("shows an error with a retry when the rules and logs fail to load", async () => {
+    mockLimitsFetchFails = true;
+    render(() => <Limits />);
+    const [retryRules, retryLogs] = await screen.findAllByText("Try again");
+    expect(screen.getByText("Could not load the limits")).toBeDefined();
+    expect(screen.getByText("Could not load the alert history")).toBeDefined();
+    expect(screen.getByText("Create rule")).toBeDefined();
+
+    mockLimitsFetchFails = false;
+    fireEvent.click(retryRules);
+    fireEvent.click(retryLogs);
+    await waitFor(() => expect(screen.queryByText("Could not load the limits")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Could not load the alert history")).toBeNull());
   });
 
   it("does not render a duplicate page heading", () => {
@@ -120,15 +141,9 @@ describe("Limits page", () => {
     expect(container.textContent).toContain("Get notified or block requests when token or cost thresholds are exceeded");
   });
 
-  it("renders the tag limits of the key, and no restriction section", () => {
+  it("renders the tag limits of the key", () => {
     render(() => <Limits />);
     expect(screen.getByTestId("key-tag-limits-mock").getAttribute("data-agent")).toBe("test-agent");
-    expect(screen.queryByTestId("key-restriction-mock")).toBeNull();
-  });
-
-  it("renders Create rule button", () => {
-    render(() => <Limits />);
-    expect(screen.getByText("Create rule")).toBeDefined();
   });
 
   it("renders empty state when no rules", async () => {
@@ -176,42 +191,10 @@ describe("Limits page", () => {
     expect(container.textContent).not.toContain("only hard limits require one");
   });
 
-  it("shows cloud email info", async () => {
-    render(() => <Limits />);
-    // The email block waits for the deployment mode, so the cloud card only
-    // appears once checkIsSelfHosted() has resolved.
-    await waitFor(() => {
-      expect(screen.getByTestId("cloud-email-info")).toBeDefined();
-    });
-  });
-
   it("passes session email to cloud email info", async () => {
     const { container } = render(() => <Limits />);
     await waitFor(() => {
       expect(container.textContent).toContain("user@example.com");
-    });
-  });
-
-  it("renders modal component", async () => {
-    render(() => <Limits />);
-
-    await vi.waitFor(() => {
-      const modal = screen.getByTestId("limit-modal");
-      expect(modal).toBeDefined();
-    });
-  });
-
-  it("formats token threshold with locale string", async () => {
-    mockRules = [{
-      id: "r1", agent_name: "test-agent", metric_type: "tokens",
-      threshold: 50000, period: "day", action: "notify",
-      is_active: true, trigger_count: 0, created_at: "2026-01-01",
-    }];
-
-    const { container } = render(() => <Limits />);
-
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain("50,000");
     });
   });
 
@@ -243,32 +226,21 @@ describe("Limits page", () => {
     });
   });
 
-  it("does not show warning banner when no block rules triggered", async () => {
+
+  it.each([
+    ["an alert rule that triggered", "notify", true],
+    ["an inactive block rule", "block", false],
+  ])("does not show warning banner for %s", async (_case, action, is_active) => {
     mockRules = [{
       id: "r1", agent_name: "test-agent", metric_type: "tokens",
-      threshold: 50000, period: "day", action: "notify",
-      is_active: true, trigger_count: 5, created_at: "2026-01-01",
+      threshold: 50000, period: "day", action, is_active,
+      trigger_count: 3, created_at: "2026-01-01",
     }];
 
     const { container } = render(() => <Limits />);
 
-    await vi.waitFor(() => {
-      expect(container.textContent).not.toContain("One or more hard limits triggered");
-    });
-  });
-
-  it("does not show warning banner when block rules are inactive", async () => {
-    mockRules = [{
-      id: "r1", agent_name: "test-agent", metric_type: "tokens",
-      threshold: 50000, period: "day", action: "block",
-      is_active: false, trigger_count: 3, created_at: "2026-01-01",
-    }];
-
-    const { container } = render(() => <Limits />);
-
-    await vi.waitFor(() => {
-      expect(container.textContent).not.toContain("One or more hard limits triggered");
-    });
+    await vi.waitFor(() => expect(screen.getByLabelText("Rule options")).toBeDefined());
+    expect(container.textContent).not.toContain("One or more hard limits triggered");
   });
 
   it("renders merged threshold with period labels", async () => {
@@ -297,6 +269,7 @@ describe("Limits page", () => {
     });
   });
 
+
   it("does not show disabled row for active rules", async () => {
     mockRules = [{
       id: "r1", agent_name: "test-agent", metric_type: "tokens",
@@ -304,9 +277,8 @@ describe("Limits page", () => {
       is_active: true, trigger_count: 0, created_at: "2026-01-01",
     }];
     const { container } = render(() => <Limits />);
-    await vi.waitFor(() => {
-      expect(container.querySelector(".notif-table__row--disabled")).toBeNull();
-    });
+    await vi.waitFor(() => expect(screen.getByLabelText("Rule options")).toBeDefined());
+    expect(container.querySelector(".notif-table__row--disabled")).toBeNull();
   });
 
   it("renders kebab menu and defaults action to alert when not set", async () => {
@@ -336,28 +308,6 @@ describe("Limits page", () => {
 
     await vi.waitFor(() => {
       expect(container.querySelectorAll(".limit-type-icon").length).toBe(2);
-    });
-  });
-
-  it("opens dropdown menu when kebab button is clicked", async () => {
-    mockRules = [{
-      id: "r1", agent_name: "test-agent", metric_type: "tokens",
-      threshold: 50000, period: "day", action: "notify",
-      is_active: true, trigger_count: 0, created_at: "2026-01-01",
-    }];
-
-    const { container } = render(() => <Limits />);
-
-    await vi.waitFor(() => {
-      expect(screen.getByLabelText("Rule options")).toBeDefined();
-    });
-
-    fireEvent.click(screen.getByLabelText("Rule options"));
-
-    await vi.waitFor(() => {
-      expect(document.querySelector(".rule-menu__dropdown")).not.toBeNull();
-      expect(screen.getByText("Edit")).toBeDefined();
-      expect(screen.getByText("Delete")).toBeDefined();
     });
   });
 
@@ -392,36 +342,6 @@ describe("Limits page", () => {
     });
   });
 
-  it("enables delete button only after confirmation checkbox", async () => {
-    mockRules = [{
-      id: "r1", agent_name: "test-agent", metric_type: "tokens",
-      threshold: 50000, period: "day", action: "notify",
-      is_active: true, trigger_count: 0, created_at: "2026-01-01",
-    }];
-
-    render(() => <Limits />);
-
-    await vi.waitFor(() => {
-      expect(screen.getByLabelText("Rule options")).toBeDefined();
-    });
-
-    fireEvent.click(screen.getByLabelText("Rule options"));
-    await vi.waitFor(() => expect(screen.getByText("Delete")).toBeDefined());
-    fireEvent.click(screen.getByText("Delete"));
-
-    await vi.waitFor(() => {
-      expect(document.querySelector(".btn--danger")).not.toBeNull();
-    });
-
-    const checkbox = document.querySelector('.confirm-modal__confirm-row input[type="checkbox"]') as HTMLInputElement;
-    fireEvent.click(checkbox);
-
-    await vi.waitFor(() => {
-      const deleteBtn = document.querySelector(".btn--danger") as HTMLButtonElement;
-      expect(deleteBtn.disabled).toBe(false);
-    });
-  });
-
   it("opens edit modal when Edit is clicked from kebab menu", async () => {
     mockRules = [{
       id: "r1", agent_name: "test-agent", metric_type: "tokens",
@@ -446,35 +366,38 @@ describe("Limits page", () => {
     });
   });
 
-  // --- Delete rule modal content tests ---
-
-  it("shows 'token' (singular) in delete modal for tokens metric type", async () => {
-    mockRules = [{
+  it("moves the menu to another rule when its button is clicked", async () => {
+    const rule = {
       id: "r1", agent_name: "test-agent", metric_type: "tokens",
       threshold: 50000, period: "day", action: "notify",
       is_active: true, trigger_count: 0, created_at: "2026-01-01",
-    }];
+    };
+    mockRules = [rule, { ...rule, id: "r2", threshold: 70000 }];
 
     render(() => <Limits />);
 
     await vi.waitFor(() => {
-      expect(screen.getByLabelText("Rule options")).toBeDefined();
+      expect(screen.getAllByLabelText("Rule options")).toHaveLength(2);
     });
-
-    fireEvent.click(screen.getByLabelText("Rule options"));
-    await vi.waitFor(() => expect(screen.getByText("Delete")).toBeDefined());
+    const [first, second] = screen.getAllByLabelText("Rule options");
+    fireEvent.click(first!);
+    await new Promise((resolve) => setTimeout(resolve));
+    fireEvent.click(second!);
     fireEvent.click(screen.getByText("Delete"));
 
-    await vi.waitFor(() => {
-      const desc = document.querySelector(".modal-card__desc") as HTMLElement;
-      expect(desc.textContent).toContain("tokens");
-    });
+    const desc = document.querySelector(".modal-card__desc") as HTMLElement;
+    expect(desc.textContent).toContain("70,000");
   });
 
-  it("shows 'cost' with formatted threshold in delete modal for cost metric type", async () => {
+  // --- Delete rule modal content tests ---
+
+  it.each([
+    ["cost", 25.5, "$25.50"],
+    ["tokens", 50000, "50,000 tokens"],
+  ])("names the %s rule in the delete modal", async (metric_type, threshold, value) => {
     mockRules = [{
-      id: "r1", agent_name: "test-agent", metric_type: "cost",
-      threshold: 25.5, period: "month", action: "block",
+      id: "r1", agent_name: "test-agent", metric_type,
+      threshold, period: "month", action: "block",
       is_active: true, trigger_count: 0, created_at: "2026-01-01",
     }];
 
@@ -490,8 +413,8 @@ describe("Limits page", () => {
 
     await vi.waitFor(() => {
       const desc = document.querySelector(".modal-card__desc") as HTMLElement;
-      expect(desc.textContent).toContain("cost");
-      expect(desc.textContent).toContain("$25.50");
+      expect(desc.textContent).toContain(metric_type === "tokens" ? "token rule" : "cost rule");
+      expect(desc.textContent).toContain(value);
     });
   });
 

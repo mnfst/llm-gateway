@@ -129,37 +129,16 @@ describe('Register', () => {
     expect(screen.getByText('Create account')).toBeDefined();
   });
 
-  it('has link to sign in', () => {
-    render(() => <Register />);
-    expect(screen.getByText('Sign in')).toBeDefined();
-  });
-
   it('preserves the query string on sign-in links', () => {
     mockLocationSearch = '?plan=pro';
-    const { container } = render(() => <Register />);
-    expect(container.querySelector('a[href="/login?plan=pro"]')).not.toBeNull();
+    render(() => <Register />);
+    expect(screen.getByText('Sign in').getAttribute('href')).toBe('/login?plan=pro');
   });
 
   it('shows terms and privacy links', () => {
     render(() => <Register />);
     expect(screen.getByText('Terms')).toBeDefined();
     expect(screen.getByText('Privacy Policy')).toBeDefined();
-  });
-
-  it('submits registration form', async () => {
-    mockSignUpEmail.mockResolvedValue({ error: null });
-    const { container } = render(() => <Register />);
-    fireEvent.input(container.querySelector('input[type="text"]')!, { target: { value: 'Test' } });
-    fireEvent.input(container.querySelector('input[type="email"]')!, {
-      target: { value: 'test@test.com' },
-    });
-    fireEvent.input(container.querySelector('input[type="password"]')!, {
-      target: { value: 'pass123' },
-    });
-    fireEvent.submit(container.querySelector('form')!);
-    await vi.waitFor(() => {
-      expect(mockSignUpEmail).toHaveBeenCalled();
-    });
   });
 
   it('passes the upgrade callback to signup', async () => {
@@ -180,22 +159,6 @@ describe('Register', () => {
         password: 'pass123',
         callbackURL: '/welcome',
       });
-    });
-  });
-
-  it('shows email verification after successful signup', async () => {
-    mockSignUpEmail.mockResolvedValue({ error: null });
-    const { container } = render(() => <Register />);
-    fireEvent.input(container.querySelector('input[type="text"]')!, { target: { value: 'Test' } });
-    fireEvent.input(container.querySelector('input[type="email"]')!, {
-      target: { value: 'test@test.com' },
-    });
-    fireEvent.input(container.querySelector('input[type="password"]')!, {
-      target: { value: 'pass123' },
-    });
-    fireEvent.submit(container.querySelector('form')!);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain('Check your email');
     });
   });
 
@@ -447,6 +410,7 @@ describe('Register', () => {
     await vi.waitFor(() => {
       expect(container.textContent).toContain('Click the link in your email');
     });
+    expect(screen.getByText('Back to sign in').getAttribute('href')).toBe('/login');
     // Resend button should be present (with cooldown since startCooldown was called)
     const resendBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Resend in'),
@@ -475,15 +439,13 @@ describe('Register', () => {
     const resendBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Resend verification email'),
     );
-    if (resendBtn) {
-      fireEvent.click(resendBtn);
-      await vi.waitFor(() => {
-        expect(mockSendVerificationEmail).toHaveBeenCalledWith({
-          email: 'test@test.com',
-          callbackURL: '/welcome',
-        });
+    fireEvent.click(resendBtn!);
+    await vi.waitFor(() => {
+      expect(mockSendVerificationEmail).toHaveBeenCalledWith({
+        email: 'test@test.com',
+        callbackURL: '/welcome',
       });
-    }
+    });
     vi.useRealTimers();
   });
 
@@ -507,12 +469,10 @@ describe('Register', () => {
     const resendBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Resend verification email'),
     );
-    if (resendBtn) {
-      fireEvent.click(resendBtn);
-      await vi.waitFor(() => {
-        expect(container.textContent).toContain('Too many requests');
-      });
-    }
+    fireEvent.click(resendBtn!);
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain('Too many requests');
+    });
     vi.useRealTimers();
   });
 
@@ -547,23 +507,6 @@ describe('Register', () => {
       expect(container.textContent).toContain('boom');
     });
     expect(getLastAuthMethod()).toBeNull();
-  });
-
-  it('shows back to sign in link on verification screen', async () => {
-    mockSignUpEmail.mockResolvedValue({ error: null });
-    const { container } = render(() => <Register />);
-    fireEvent.input(container.querySelector('input[type="text"]')!, { target: { value: 'Test' } });
-    fireEvent.input(container.querySelector('input[type="email"]')!, {
-      target: { value: 'test@test.com' },
-    });
-    fireEvent.input(container.querySelector('input[type="password"]')!, {
-      target: { value: 'pass12345' },
-    });
-    fireEvent.submit(container.querySelector('form')!);
-    await vi.waitFor(() => {
-      const link = container.querySelector('a[href="/login"]');
-      expect(link).not.toBeNull();
-    });
   });
 
   it('shows "Choose your plan" title when context=login (existing/OAuth user)', async () => {

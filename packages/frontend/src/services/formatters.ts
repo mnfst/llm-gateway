@@ -66,25 +66,6 @@ export function formatTime(ts: string): string {
 }
 
 /**
- * Map raw status codes to user-friendly labels.
- */
-const STATUS_LABELS: Record<string, string> = {
-  ok: 'Success',
-  retry: 'Retried',
-  error: 'Failed',
-  // A rate limit is just a provider failure — the origin pill ("Provider") and
-  // the details drawer ("Type: Rate limit") carry the nuance, so the status
-  // column stays the simple Success/Failed it was before.
-  rate_limited: 'Failed',
-  fallback_error: 'Handled',
-  auto_fixed: 'Autofixed',
-};
-
-export function formatStatus(status: string): string {
-  return STATUS_LABELS[status.toLowerCase()] ?? status;
-}
-
-/**
  * Map an error_origin to a user-facing label. Manifest-originated errors
  * (config/policy/internal) are labelled as Manifest's own so they read
  * distinctly from a provider's failure.
@@ -133,44 +114,12 @@ export function formatErrorClass(errorClass: string | null | undefined): string 
 }
 
 /**
- * Map raw metric_type values to user-friendly labels.
- */
-const METRIC_LABELS: Record<string, string> = {
-  tokens: 'Token usage',
-  cost: 'Cost',
-};
-
-export function formatMetricType(metricType: string): string {
-  return METRIC_LABELS[metricType] ?? metricType;
-}
-
-/**
  * Format a duration in milliseconds (e.g., "423ms", "1.2s").
  */
 export function formatDuration(ms: number): string {
   ms = Number(ms);
   if (ms < 1000) return `${ms}ms`;
   return `${(ms / 1000).toFixed(1)}s`;
-}
-
-/**
- * Extract a human-readable error from a raw error_message string.
- * Provider APIs return JSON like {"error":{"message":"...","code":401}}.
- * Caught exceptions produce plain strings like "timeout".
- */
-export function formatErrorMessage(raw: string): string {
-  try {
-    const parsed = JSON.parse(raw);
-    const err = parsed?.error?.error ?? parsed?.error ?? parsed;
-    const msg = err?.message ?? err?.msg;
-    if (typeof msg === 'string' && msg.length > 0) {
-      const code = err?.code ?? err?.status ?? err?.type ?? parsed?.error?.code;
-      return code != null ? `${msg} (${code})` : msg;
-    }
-  } catch {
-    /* not JSON, fall through */
-  }
-  return raw;
 }
 
 /**
@@ -197,21 +146,6 @@ export function customProviderColor(name: string): string {
   return CUSTOM_PROVIDER_COLORS[Math.abs(hash) % CUSTOM_PROVIDER_COLORS.length]!;
 }
 
-/**
- * Format a timestamp to relative display (e.g., "Yesterday", "09:14").
- */
-export function formatRelativeTime(ts: string): string {
-  const normalized = ts.replace(' ', 'T');
-  const d = new Date(normalized.endsWith('Z') ? normalized : normalized + 'Z');
-  const now = new Date();
-  const diffMs = now.getTime() - d.getTime();
-  const diffDays = Math.floor(diffMs / 86_400_000);
-
-  if (diffDays === 0) return formatTime(ts);
-  if (diffDays === 1) return 'Yesterday';
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-}
-
 export function formatTimeAgo(ts: string | null | undefined): string | null {
   if (!ts) return null;
   const normalized = ts.replace(' ', 'T');
@@ -228,11 +162,4 @@ export function formatTimeAgo(ts: string | null | undefined): string | null {
   if (diffDays === 1) return 'Yesterday';
   if (diffDays < 7) return `${diffDays}d ago`;
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-}
-
-export function sortedHeaderEntries(
-  headers: Record<string, string> | null | undefined,
-): Array<[string, string]> {
-  if (!headers) return [];
-  return Object.entries(headers).sort(([a], [b]) => a.localeCompare(b));
 }

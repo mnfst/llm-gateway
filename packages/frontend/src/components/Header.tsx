@@ -1,4 +1,4 @@
-import { A, useLocation, useNavigate } from '@solidjs/router';
+import { A, useLocation } from '@solidjs/router';
 import {
   Show,
   createSignal,
@@ -50,7 +50,6 @@ const Header: Component<HeaderProps> = (props) => {
   );
   const [isSelfHosted, setIsSelfHosted] = createSignal(false);
   const session = authClient.useSession();
-  const navigate = useNavigate();
   const [billing] = createResource(async () => {
     try {
       return await getBillingStatus();
@@ -393,11 +392,7 @@ const Header: Component<HeaderProps> = (props) => {
                 </svg>
                 Account Preferences
               </A>
-              <button
-                class="header__dropdown-item header__dropdown-item--danger"
-                role="menuitem"
-                onClick={handleLogout}
-              >
+              <button class="header__dropdown-item" role="menuitem" onClick={handleLogout}>
                 <svg
                   width="14"
                   height="14"

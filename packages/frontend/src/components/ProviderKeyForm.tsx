@@ -17,7 +17,6 @@ import {
   connectProvider,
   disconnectProvider,
   renameProviderKey,
-  revokeOpenaiOAuth,
   type AuthType,
   type RoutingProvider,
 } from '../services/api.js';
@@ -27,6 +26,7 @@ import {
 } from '../services/provider-api-key-urls.js';
 import { suggestNextProviderKeyLabel } from '../services/provider-key-labels.js';
 import { toast } from '../services/toast-store.js';
+import { TrashIcon } from './icons.jsx';
 
 export const MAX_KEYS_PER_PROVIDER = SHARED_MAX_KEYS_PER_PROVIDER;
 const MAX_LABEL_LENGTH = 50;
@@ -72,8 +72,8 @@ export interface ProviderKeyFormProps {
    * the form falls back to legacy single-key UX).
    */
   providers?: RoutingProvider[];
-  addKeyOpen?: Accessor<boolean>;
-  setAddKeyOpen?: Setter<boolean>;
+  addKeyOpen: Accessor<boolean>;
+  setAddKeyOpen: Setter<boolean>;
   /**
    * False hides the single-key "Disconnect provider" action. A custom
    * provider is removed with its definition, never by dropping its last key.
@@ -84,9 +84,6 @@ export interface ProviderKeyFormProps {
 }
 
 const ProviderKeyForm: Component<ProviderKeyFormProps> = (props) => {
-  const isPopupOAuth = () => props.provDef.subscriptionAuthMode === 'popup_oauth';
-  const shouldRevokeOpenaiOAuth = () =>
-    props.provId === 'openai' && isPopupOAuth() && props.selectedAuthType() === 'subscription';
   const isApiKeyCredential = () =>
     !props.isSubMode() || props.provDef.subscriptionCredentialKind === 'api-key';
   const credentialNoun = () => (isApiKeyCredential() ? 'API key' : 'setup token');
@@ -317,12 +314,6 @@ const ProviderKeyForm: Component<ProviderKeyFormProps> = (props) => {
   const handleDisconnect = async (label?: string) => {
     props.setBusy(true);
     try {
-      // OpenAI subscription OAuth needs an explicit revoke call. Skip for
-      // labeled deletes inside list mode (those are api_key keys, never the
-      // OAuth subscription token).
-      if (!label && shouldRevokeOpenaiOAuth()) {
-        await revokeOpenaiOAuth(props.agentName).catch(() => {});
-      }
       const result = await disconnectProvider(
         props.agentName,
         props.provId,
@@ -377,7 +368,9 @@ const ProviderKeyForm: Component<ProviderKeyFormProps> = (props) => {
             }}
           />
           <Show when={props.validationError()}>
-            <div class="provider-detail__error">{props.validationError()}</div>
+            <div class="provider-detail__error" role="alert">
+              {props.validationError()}
+            </div>
           </Show>
           <Show when={whereToGetUrl()}>
             <p class="provider-detail__key-help">
@@ -437,21 +430,7 @@ const ProviderKeyForm: Component<ProviderKeyFormProps> = (props) => {
                   title="Disconnect"
                 >
                   <Show when={!props.busy()} fallback={<span class="spinner" />}>
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M3 6h18" />
-                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                    </svg>
+                    <TrashIcon />
                   </Show>
                 </button>
               </Show>
@@ -460,8 +439,6 @@ const ProviderKeyForm: Component<ProviderKeyFormProps> = (props) => {
               <AddAnotherKeyAction
                 onAdd={(label, apiKey, region) => handleAddKey(props, label, apiKey, region)}
                 busy={props.busy}
-                setBusy={props.setBusy}
-                provDef={props.provDef}
                 placeholder={placeholder() ?? 'Paste API key'}
                 whereToGetUrl={whereToGetUrl}
                 credentialNoun={credentialNoun}
@@ -469,7 +446,6 @@ const ProviderKeyForm: Component<ProviderKeyFormProps> = (props) => {
                 existingLabels={() => activeKeys().map((k) => k.label)}
                 open={props.addKeyOpen}
                 setOpen={props.setAddKeyOpen}
-                isSubscription={props.isSubMode()}
                 endpointRegions={endpointRegions()}
                 initialEndpointRegion={displayedEndpointRegion()}
               />
@@ -494,7 +470,9 @@ const ProviderKeyForm: Component<ProviderKeyFormProps> = (props) => {
               }}
             />
             <Show when={props.validationError()}>
-              <div class="provider-detail__error">{props.validationError()}</div>
+              <div class="provider-detail__error" role="alert">
+                {props.validationError()}
+              </div>
             </Show>
             <Show when={whereToGetUrl()}>
               <p class="provider-detail__key-help">
@@ -582,31 +560,21 @@ async function handleAddKey(
   }
 }
 
-/** @internal Exported for testing only. */
-export interface AddAnotherKeyActionProps {
+interface AddAnotherKeyActionProps {
   onAdd: (label: string, apiKey: string, region?: string) => Promise<boolean>;
   busy: Accessor<boolean>;
-  setBusy: Setter<boolean>;
-  provDef: ProviderDef;
   placeholder: string;
   whereToGetUrl: () => string | undefined;
   credentialNoun: () => string;
   credentialOwnerName: () => string;
   existingLabels: () => string[];
-  open?: Accessor<boolean>;
-  setOpen?: Setter<boolean>;
-  isSubscription?: boolean;
+  open: Accessor<boolean>;
+  setOpen: Setter<boolean>;
   endpointRegions?: SubscriptionEndpointRegion[];
   initialEndpointRegion?: string;
 }
 
-/** @internal Exported for testing only. */
-export const AddAnotherKeyAction: Component<AddAnotherKeyActionProps> = (props) => {
-  const [localOpen, setLocalOpen] = createSignal(false);
-  const isOpen = () => (props.open ?? localOpen)();
-  const setIsOpen = (v: boolean) => {
-    (props.setOpen ?? setLocalOpen)(v);
-  };
+const AddAnotherKeyAction: Component<AddAnotherKeyActionProps> = (props) => {
   const [label, setLabel] = createSignal('');
   const [apiKey, setApiKey] = createSignal('');
   const [endpointRegion, setEndpointRegion] = createSignal<string | undefined>(
@@ -627,13 +595,9 @@ export const AddAnotherKeyAction: Component<AddAnotherKeyActionProps> = (props) 
   // Use `on()` with explicit deps to avoid tracking label/endpointRegion signals,
   // which would re-fire the effect (and steal focus) on every keystroke.
   createEffect(
-    on(isOpen, (open, prevOpen) => {
+    on(props.open, (open, prevOpen) => {
       if (open && !label().trim()) {
         setLabel(defaultLabel());
-      }
-      const defaultEndpointRegion = props.endpointRegions?.[0]?.value;
-      if (open && defaultEndpointRegion && !endpointRegion()) {
-        setEndpointRegion(props.initialEndpointRegion ?? defaultEndpointRegion);
       }
       if (open && !prevOpen) {
         requestAnimationFrame(() => apiKeyInputRef?.focus());
@@ -649,7 +613,7 @@ export const AddAnotherKeyAction: Component<AddAnotherKeyActionProps> = (props) 
     const labelToUse = (label().trim() || defaultLabel()).slice(0, MAX_LABEL_LENGTH);
     const ok = await props.onAdd(labelToUse, apiKey().trim(), customEndpointPayload());
     if (ok) {
-      setIsOpen(false);
+      props.setOpen(false);
       setLabel('');
       setApiKey('');
       setCustomEndpointUrl('');
@@ -657,35 +621,7 @@ export const AddAnotherKeyAction: Component<AddAnotherKeyActionProps> = (props) 
   };
 
   return (
-    <Show
-      when={isOpen()}
-      fallback={
-        !props.open ? (
-          <button
-            type="button"
-            class="provider-detail__add-link"
-            style="margin-top: 12px; background: none; border: none; padding: 0; color: hsl(var(--muted-foreground)); font-size: var(--font-size-sm); cursor: pointer; text-align: left;"
-            onClick={() => {
-              setLabel(defaultLabel());
-              setIsOpen(true);
-            }}
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="14"
-              height="14"
-              fill="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              style="vertical-align: -2px; margin-right: 2px;"
-            >
-              <path d="M4 11h11v2H4zm0-5h16v2H4zm0 10h8v2H4zm15-3h-2v3h-3v2h3v3h2v-3h3v-2h-3z" />
-            </svg>
-            {props.isSubscription ? ' Add connection' : ' Add another key'}
-          </button>
-        ) : undefined
-      }
-    >
+    <Show when={props.open()}>
       <div
         class="provider-detail__add-form"
         style="margin-top: 12px; padding: 12px; border: 1px solid hsl(var(--border)); border-radius: 6px;"
@@ -774,7 +710,7 @@ export const AddAnotherKeyAction: Component<AddAnotherKeyActionProps> = (props) 
         <div style="display: flex; justify-content: space-between; margin-top: 12px;">
           <button
             class="btn btn--outline btn--sm"
-            onClick={() => setIsOpen(false)}
+            onClick={() => props.setOpen(false)}
             disabled={props.busy()}
           >
             Cancel
@@ -806,8 +742,8 @@ interface KeyChainViewProps {
   credentialNoun: () => string;
   credentialOwnerName: () => string;
   whereToGetUrl: () => string | undefined;
-  addKeyOpen?: Accessor<boolean>;
-  setAddKeyOpen?: Setter<boolean>;
+  addKeyOpen: Accessor<boolean>;
+  setAddKeyOpen: Setter<boolean>;
   endpointRegions: SubscriptionEndpointRegion[];
   endpointRegionLabel: (value: string | null | undefined) => string | undefined;
   onUpdate: () => void;
@@ -885,21 +821,7 @@ const KeyChainView: Component<KeyChainViewProps> = (props) => {
                       aria-label={`Delete key ${k.label}`}
                       title="Delete key"
                     >
-                      <svg
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M3 6h18" />
-                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                      </svg>
+                      <TrashIcon />
                     </button>
                   </>
                 }
@@ -968,8 +890,6 @@ const KeyChainView: Component<KeyChainViewProps> = (props) => {
             }
           }}
           busy={props.busy}
-          setBusy={props.setBusy}
-          provDef={props.provDef}
           placeholder={props.placeholder}
           whereToGetUrl={props.whereToGetUrl}
           credentialNoun={props.credentialNoun}
@@ -977,7 +897,6 @@ const KeyChainView: Component<KeyChainViewProps> = (props) => {
           existingLabels={() => props.activeKeys().map((k) => k.label)}
           open={props.addKeyOpen}
           setOpen={props.setAddKeyOpen}
-          isSubscription={props.authType() === 'subscription'}
           endpointRegions={props.endpointRegions}
           initialEndpointRegion={props.activeKeys()[0]?.region ?? props.endpointRegions[0]?.value}
         />

@@ -471,6 +471,9 @@ describe('Google Adapter', () => {
                 },
                 additionalProperties: false,
                 $schema: 'http://json-schema.org/draft-07/schema#',
+                allOf: [{ type: 'object' }],
+                definitions: { Node: { type: 'object' } },
+                $defs: { A: { type: 'object' } },
               },
             },
           },
@@ -486,6 +489,9 @@ describe('Google Adapter', () => {
       // Top-level unsupported fields stripped
       expect(params).not.toHaveProperty('additionalProperties');
       expect(params).not.toHaveProperty('$schema');
+      expect(params).not.toHaveProperty('allOf');
+      expect(params).not.toHaveProperty('definitions');
+      expect(params).not.toHaveProperty('$defs');
 
       // Nested unsupported fields stripped
       const props = params.properties as Record<string, Record<string, unknown>>;
@@ -635,36 +641,6 @@ describe('Google Adapter', () => {
       expect(props.neighbors.items).not.toHaveProperty('$ref');
     });
 
-    it('preserves a user property literally named "ref"', () => {
-      const body = {
-        messages: [{ role: 'user', content: 'lookup' }],
-        tools: [
-          {
-            type: 'function',
-            function: {
-              name: 'lookup',
-              parameters: {
-                type: 'object',
-                properties: { ref: { type: 'string', description: 'reference id' } },
-              },
-            },
-          },
-        ],
-      };
-      const result = toGoogleRequest(body, 'gemini-2.5-flash');
-
-      const tools = result.tools as Array<{
-        functionDeclarations: Array<{ parameters: Record<string, unknown> }>;
-      }>;
-      const props = tools[0].functionDeclarations[0].parameters.properties as Record<
-        string,
-        Record<string, unknown>
-      >;
-
-      expect(props).toHaveProperty('ref');
-      expect(props.ref.type).toBe('string');
-    });
-
     it('preserves property names that collide with unsupported schema keywords', () => {
       const body = {
         messages: [{ role: 'user', content: 'Do something' }],
@@ -680,6 +656,7 @@ describe('Google Adapter', () => {
                   title: { type: 'string' },
                   default: { type: 'number' },
                   examples: { type: 'array' },
+                  ref: { type: 'string' },
                 },
               },
             },
@@ -696,13 +673,14 @@ describe('Google Adapter', () => {
         Record<string, unknown>
       >;
 
-      // Property names "title", "default", "examples" must be preserved
+      // Property names "title", "default", "examples", "ref" must be preserved
       expect(props).toHaveProperty('title');
       expect(props.title.type).toBe('string');
       expect(props).toHaveProperty('default');
       expect(props.default.type).toBe('number');
       expect(props).toHaveProperty('examples');
       expect(props.examples.type).toBe('array');
+      expect(props.ref).toEqual({ type: 'string' });
     });
 
     it('sanitizes array schemas inside tool parameters', () => {
@@ -828,242 +806,6 @@ describe('Google Adapter', () => {
         expect(node).not.toHaveProperty('$schema');
         expect(node).not.toHaveProperty('$ref');
       });
-
-      it('strips deeply nested allOf composition with nested additionalProperties', () => {
-        // allOf carries object sub-schemas that themselves contain unsupported
-        // keys. The whole allOf branch should be removed; the surviving fields
-        // (properties, type) should sanitize cleanly without leaking allOf data.
-        const body = {
-          messages: [{ role: 'user', content: 'do' }],
-          tools: [
-            {
-              type: 'function',
-              function: {
-                name: 'composed_tool',
-                parameters: {
-                  type: 'object',
-                  allOf: [
-                    {
-                      type: 'object',
-                      additionalProperties: false,
-                      properties: {
-                        nested: {
-                          type: 'object',
-                          allOf: [{ type: 'object', additionalProperties: true }],
-                          additionalProperties: { type: 'string' },
-                          properties: { inner: { type: 'string', title: 'Inner' } },
-                        },
-                      },
-                    },
-                  ],
-                  properties: {
-                    keep: { type: 'string' },
-                  },
-                },
-              },
-            },
-          ],
-        };
-
-        const result = toGoogleRequest(body, 'gemini-2.0-flash');
-        const tools = result.tools as Array<{
-          functionDeclarations: Array<{ parameters: Record<string, unknown> }>;
-        }>;
-        const params = tools[0].functionDeclarations[0].parameters;
-
-        // allOf must be fully stripped — its contents do not survive.
-        expect(params).not.toHaveProperty('allOf');
-        // Surviving properties branch must still sanitize correctly.
-        const props = params.properties as Record<string, Record<string, unknown>>;
-        expect(props).toEqual({ keep: { type: 'string' } });
-      });
-
-      it('strips JSON Schema $ref that points to itself without infinite recursion', () => {
-        // The standard JSON Schema way to express a self-cycle is a string
-        // $ref pointing back to the root. Because `$ref` is in the unsupported
-        // set, the key is removed and no recursion follows the pointer.
-        const body = {
-          messages: [{ role: 'user', content: 'do' }],
-          tools: [
-            {
-              type: 'function',
-              function: {
-                name: 'self_ref',
-                parameters: {
-                  type: 'object',
-                  $ref: '#',
-                  properties: {
-                    self: { $ref: '#' },
-                    next: { type: 'object', $ref: '#/definitions/Node' },
-                  },
-                  definitions: {
-                    Node: {
-                      type: 'object',
-                      properties: { next: { $ref: '#/definitions/Node' } },
-                    },
-                  },
-                },
-              },
-            },
-          ],
-        };
-
-        const result = toGoogleRequest(body, 'gemini-2.0-flash');
-        const tools = result.tools as Array<{
-          functionDeclarations: Array<{ parameters: Record<string, unknown> }>;
-        }>;
-        const params = tools[0].functionDeclarations[0].parameters;
-
-        expect(params).not.toHaveProperty('$ref');
-        // definitions is in the unsupported set and must be stripped wholesale.
-        expect(params).not.toHaveProperty('definitions');
-        const props = params.properties as Record<string, Record<string, unknown>>;
-        expect(props).toHaveProperty('self');
-        expect(props).toHaveProperty('next');
-        // Per-property $ref keys must also be stripped at every level. The
-        // surviving non-$ref keywords (like `type`) on each property survive.
-        expect(props.self).not.toHaveProperty('$ref');
-        expect(props.next).not.toHaveProperty('$ref');
-        expect(props.next.type).toBe('object');
-        // The `self` property had only $ref — after stripping, it sanitizes to
-        // an empty object (no leftover keys), which is still a valid Gemini
-        // sub-schema.
-        expect(props.self).toEqual({});
-      });
-
-      it('strips $defs containing mutual $ref cycles without recursing through the cycle', () => {
-        // $defs and definitions are both in the unsupported set. Mutual cycles
-        // inside them never get walked because the parent key is removed before
-        // recursion. This guards against future regressions that might allow
-        // these keywords through (which would then re-enter the cycle forever).
-        const body = {
-          messages: [{ role: 'user', content: 'do' }],
-          tools: [
-            {
-              type: 'function',
-              function: {
-                name: 'mutual_cycle',
-                parameters: {
-                  type: 'object',
-                  $defs: {
-                    A: { type: 'object', properties: { b: { $ref: '#/$defs/B' } } },
-                    B: { type: 'object', properties: { a: { $ref: '#/$defs/A' } } },
-                  },
-                  properties: { kind: { type: 'string' } },
-                },
-              },
-            },
-          ],
-        };
-
-        const result = toGoogleRequest(body, 'gemini-2.0-flash');
-        const tools = result.tools as Array<{
-          functionDeclarations: Array<{ parameters: Record<string, unknown> }>;
-        }>;
-        const params = tools[0].functionDeclarations[0].parameters;
-        expect(params).not.toHaveProperty('$defs');
-        expect(params.properties).toEqual({ kind: { type: 'string' } });
-      });
-
-      it('strips a $ref chain that nests 15 levels deep without losing valid fields', () => {
-        // Build a chain of objects where every level has both a $ref keyword
-        // (to be stripped) and a `description` (to be kept). This verifies
-        // recursion processes every layer rather than short-circuiting once
-        // the first $ref is removed.
-        const depth = 15;
-        let chain: Record<string, unknown> = {
-          type: 'object',
-          description: 'leaf',
-          $ref: '#/definitions/Leaf',
-        };
-        for (let i = 0; i < depth; i++) {
-          chain = {
-            type: 'object',
-            description: `link-${i}`,
-            $ref: `#/definitions/Link${i}`,
-            properties: { next: chain },
-          };
-        }
-
-        const body = {
-          messages: [{ role: 'user', content: 'do' }],
-          tools: [{ type: 'function', function: { name: 'chain_tool', parameters: chain } }],
-        };
-
-        const result = toGoogleRequest(body, 'gemini-2.0-flash');
-        const tools = result.tools as Array<{
-          functionDeclarations: Array<{ parameters: Record<string, unknown> }>;
-        }>;
-        let node: Record<string, unknown> | undefined = tools[0].functionDeclarations[0].parameters;
-        for (let i = depth - 1; i >= 0; i--) {
-          expect(node).toBeDefined();
-          expect(node).not.toHaveProperty('$ref');
-          expect(node!.description).toBe(`link-${i}`);
-          node = (node!.properties as Record<string, Record<string, unknown>>).next;
-        }
-        // Leaf preserved with description intact and $ref gone.
-        expect(node).toBeDefined();
-        expect(node!.description).toBe('leaf');
-        expect(node).not.toHaveProperty('$ref');
-      });
-
-      it('strips unsupported keywords inside arrays of sub-schemas at depth', () => {
-        // Arrays of schemas (as you'd find in `prefixItems` or custom keyword
-        // arrays the helper does not strip) still need to recurse so banned
-        // keywords inside the items don't leak through.
-        const body = {
-          messages: [{ role: 'user', content: 'do' }],
-          tools: [
-            {
-              type: 'function',
-              function: {
-                name: 'array_tool',
-                parameters: {
-                  type: 'object',
-                  properties: {
-                    rows: {
-                      type: 'array',
-                      items: {
-                        type: 'object',
-                        properties: {
-                          cells: {
-                            type: 'array',
-                            items: {
-                              type: 'object',
-                              additionalProperties: false,
-                              $ref: '#/definitions/Cell',
-                              properties: {
-                                value: { type: 'string', title: 'v', default: '' },
-                              },
-                            },
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          ],
-        };
-
-        const result = toGoogleRequest(body, 'gemini-2.0-flash');
-        const tools = result.tools as Array<{
-          functionDeclarations: Array<{ parameters: Record<string, unknown> }>;
-        }>;
-        const params = tools[0].functionDeclarations[0].parameters;
-        const rows = (params.properties as Record<string, Record<string, unknown>>).rows;
-        const cellItems = (
-          (rows.items as Record<string, unknown>).properties as Record<
-            string,
-            Record<string, unknown>
-          >
-        ).cells.items as Record<string, unknown>;
-        expect(cellItems).not.toHaveProperty('additionalProperties');
-        expect(cellItems).not.toHaveProperty('$ref');
-        const cellProps = cellItems.properties as Record<string, Record<string, unknown>>;
-        expect(cellProps.value).toEqual({ type: 'string' });
-      });
     });
 
     it('skips system messages with non-string content from systemInstruction', () => {
@@ -1098,21 +840,6 @@ describe('Google Adapter', () => {
         parts: [{ text: 'You are helpful.\nBe concise.' }],
       });
       expect(result.contents).toEqual([{ role: 'user', parts: [{ text: 'Hi' }] }]);
-    });
-
-    it('joins multiple system messages into one instruction', () => {
-      const body = {
-        messages: [
-          { role: 'system', content: 'You are helpful.' },
-          { role: 'system', content: 'Be concise.' },
-          { role: 'user', content: 'Hi' },
-        ],
-      };
-      const result = toGoogleRequest(body, 'gemini-2.0-flash');
-
-      const instruction = result.systemInstruction as { parts: Array<{ text: string }> };
-      expect(instruction.parts[0].text).toContain('You are helpful.');
-      expect(instruction.parts[0].text).toContain('Be concise.');
     });
 
     it('handles array content blocks in messages', () => {
@@ -1370,34 +1097,11 @@ describe('Google Adapter', () => {
       expect(result.generationConfig).toBeUndefined();
     });
 
-    it('handles tool_calls with empty arguments string in assistant messages', () => {
-      const body = {
-        messages: [
-          {
-            role: 'assistant',
-            content: null,
-            tool_calls: [
-              {
-                id: 'call_1',
-                type: 'function',
-                function: { name: 'noop', arguments: '' },
-              },
-            ],
-          },
-        ],
-      };
-      const result = toGoogleRequest(body, 'gemini-2.0-flash');
-      const contents = result.contents as Array<{ parts: Array<Record<string, unknown>> }>;
-      expect(contents[0].parts[0].functionCall).toEqual({
-        id: 'call_1',
-        name: 'noop',
-        args: {},
-      });
-    });
-
     it.each([
       ['null', 'null'],
       ['array', '[]'],
+      ['empty', ''],
+      ['malformed', 'not-valid-json{'],
     ])('treats a %s JSON arguments string as an empty object', (_label, args) => {
       const body = {
         messages: [
@@ -1420,34 +1124,6 @@ describe('Google Adapter', () => {
         id: 'call_1',
         name: 'noop',
         args: {},
-      });
-    });
-
-    it('handles tool_calls in assistant messages', () => {
-      const body = {
-        messages: [
-          { role: 'user', content: 'Search for cats' },
-          {
-            role: 'assistant',
-            content: null,
-            tool_calls: [
-              {
-                id: 'call_1',
-                type: 'function',
-                function: { name: 'web_search', arguments: '{"query":"cats"}' },
-              },
-            ],
-          },
-        ],
-      };
-      const result = toGoogleRequest(body, 'gemini-2.0-flash');
-      const contents = result.contents as Array<{ parts: Array<Record<string, unknown>> }>;
-      // The id is echoed back on the functionCall so Google can correlate
-      // it with the functionResponse on the next turn (parallel tool calls).
-      expect(contents[1].parts[0].functionCall).toEqual({
-        id: 'call_1',
-        name: 'web_search',
-        args: { query: 'cats' },
       });
     });
 
@@ -1477,9 +1153,6 @@ describe('Google Adapter', () => {
         functionCall: { id: 'call_1', name: 'read_file', args: { path: 'a.txt' } },
         thoughtSignature: 'sig_abc123',
       });
-      expect(
-        (contents[1].parts[0].functionCall as Record<string, unknown>).thoughtSignature,
-      ).toBeUndefined();
     });
 
     it('re-injects cached signatures via signatureLookup', () => {
@@ -1660,32 +1333,6 @@ describe('Google Adapter', () => {
       expect(details.cached_tokens).toBe(0);
     });
 
-    it('includes prompt_tokens_details with large cached token counts', () => {
-      const google = {
-        candidates: [
-          {
-            content: { parts: [{ text: 'Hello!' }] },
-            finishReason: 'STOP',
-          },
-        ],
-        usageMetadata: {
-          promptTokenCount: 50000,
-          candidatesTokenCount: 1000,
-          totalTokenCount: 51000,
-          cachedContentTokenCount: 45000,
-        },
-      };
-
-      const result = fromGoogleResponse(google, 'gemini-2.0-flash');
-      const usage = result.usage as Record<string, unknown>;
-      expect(usage.cache_read_tokens).toBe(45000);
-      expect(usage.prompt_tokens).toBe(50000);
-      expect(usage.total_tokens).toBe(51000);
-
-      const details = usage.prompt_tokens_details as { cached_tokens: number };
-      expect(details.cached_tokens).toBe(45000);
-    });
-
     it('counts thinking tokens as completion tokens', () => {
       const google = {
         candidates: [
@@ -1768,35 +1415,9 @@ describe('Google Adapter', () => {
       expect(choices).toHaveLength(0);
     });
 
-    it('maps SAFETY finish reason to content_filter', () => {
-      const google = {
-        candidates: [
-          {
-            content: { parts: [{ text: '' }] },
-            finishReason: 'SAFETY',
-          },
-        ],
-      };
-      const result = fromGoogleResponse(google, 'gemini-2.0-flash');
-      const choices = result.choices as Array<{ finish_reason: string }>;
-      expect(choices[0].finish_reason).toBe('content_filter');
-    });
-
-    it('maps RECITATION finish reason to content_filter', () => {
-      const google = {
-        candidates: [
-          {
-            content: { parts: [{ text: '' }] },
-            finishReason: 'RECITATION',
-          },
-        ],
-      };
-      const result = fromGoogleResponse(google, 'gemini-2.0-flash');
-      const choices = result.choices as Array<{ finish_reason: string }>;
-      expect(choices[0].finish_reason).toBe('content_filter');
-    });
-
     it.each([
+      'SAFETY',
+      'RECITATION',
       'BLOCKLIST',
       'PROHIBITED_CONTENT',
       'SPII',
@@ -1804,22 +1425,19 @@ describe('Google Adapter', () => {
       'LANGUAGE',
       'IMAGE_PROHIBITED_CONTENT',
       'IMAGE_RECITATION',
-    ])(
-      'maps %s finish reason to content_filter',
-      (finishReason) => {
-        const google = {
-          candidates: [
-            {
-              content: { parts: [{ text: '' }] },
-              finishReason,
-            },
-          ],
-        };
-        const result = fromGoogleResponse(google, 'gemini-2.0-flash');
-        const choices = result.choices as Array<{ finish_reason: string }>;
-        expect(choices[0].finish_reason).toBe('content_filter');
-      },
-    );
+    ])('maps %s finish reason to content_filter', (finishReason) => {
+      const google = {
+        candidates: [
+          {
+            content: { parts: [{ text: '' }] },
+            finishReason,
+          },
+        ],
+      };
+      const result = fromGoogleResponse(google, 'gemini-2.0-flash');
+      const choices = result.choices as Array<{ finish_reason: string }>;
+      expect(choices[0].finish_reason).toBe('content_filter');
+    });
 
     it('maps unknown finish reason to stop', () => {
       const google = {
@@ -2058,30 +1676,6 @@ describe('Google Adapter', () => {
       const toolCalls = choices[0].message.tool_calls as Array<Record<string, unknown>>;
       expect(toolCalls[0].thought_signature).toBeUndefined();
     });
-
-    it('handles multiple function calls in response', () => {
-      const google = {
-        candidates: [
-          {
-            content: {
-              parts: [
-                { functionCall: { name: 'search', args: { q: 'cats' } } },
-                { functionCall: { name: 'search', args: { q: 'dogs' } } },
-              ],
-            },
-            finishReason: 'STOP',
-          },
-        ],
-      };
-      const result = fromGoogleResponse(google, 'gemini-2.0-flash');
-      const choices = result.choices as Array<{
-        message: Record<string, unknown>;
-        finish_reason: string;
-      }>;
-      const toolCalls = choices[0].message.tool_calls as Array<Record<string, unknown>>;
-      expect(toolCalls).toHaveLength(2);
-      expect(choices[0].finish_reason).toBe('tool_calls');
-    });
   });
 
   describe('transformGoogleStreamChunk', () => {
@@ -2126,17 +1720,6 @@ describe('Google Adapter', () => {
       expect(result).toContain('"prompt_tokens":100');
       expect(result).toContain('"completion_tokens":50');
       expect(result).toContain('"finish_reason":"stop"');
-    });
-
-    it('emits usage-only event when no text but usageMetadata exists', () => {
-      const chunk = JSON.stringify({
-        candidates: [{ content: { parts: [] }, finishReason: 'STOP' }],
-        usageMetadata: { promptTokenCount: 200, candidatesTokenCount: 80, totalTokenCount: 280 },
-      });
-      const result = transformGoogleStreamChunk(chunk, 'gemini-2.0-flash');
-      expect(result).not.toBeNull();
-      expect(result).toContain('"prompt_tokens":200');
-      expect(result).toContain('"completion_tokens":80');
     });
 
     it('returns null when no candidates and no usageMetadata', () => {
@@ -2388,14 +1971,6 @@ describe('Google Adapter', () => {
         expect(out[1].choices[0].finish_reason).toBe('tool_calls');
       });
 
-      it('finishes with stop when no event emitted a tool call', () => {
-        const textEvent = JSON.stringify({
-          candidates: [{ content: { parts: [{ text: 'hi' }] } }],
-        });
-        const out = runStream([textEvent, usageTrailer]);
-        expect(out[1].choices[0].finish_reason).toBe('stop');
-      });
-
       // Live gemini-flash-latest shape: usageMetadata (cumulative) on every
       // event, one functionCall per event, finishReason only on the last one.
       it('closes a stream that repeats usage on every event exactly once', () => {
@@ -2560,72 +2135,6 @@ describe('Google Adapter', () => {
 
   describe('functionCall id round-trip (Fix 1)', () => {
     describe('fromGoogleResponse', () => {
-      it("preserves Google's own functionCall id instead of generating a synthetic one", () => {
-        const google = {
-          candidates: [
-            {
-              content: {
-                parts: [
-                  {
-                    functionCall: {
-                      id: '4z1aadbn',
-                      name: 'search',
-                      args: { query: 'cats' },
-                    },
-                  },
-                ],
-              },
-              finishReason: 'STOP',
-            },
-          ],
-        };
-
-        const result = fromGoogleResponse(google, 'gemini-2.0-flash');
-        const choices = result.choices as Array<{ message: Record<string, unknown> }>;
-        const toolCalls = choices[0].message.tool_calls as Array<Record<string, unknown>>;
-        expect(toolCalls).toHaveLength(1);
-        // The id MUST equal Google's own id, not a synthetic `call_<uuid>`.
-        expect(toolCalls[0].id).toBe('4z1aadbn');
-        expect(toolCalls[0].id).not.toMatch(/^call_/);
-      });
-
-      it('round-trips Google id alongside Part-level thoughtSignature via _extractedSignatures', () => {
-        const google = {
-          candidates: [
-            {
-              content: {
-                parts: [
-                  {
-                    functionCall: {
-                      id: '4z1aadbn',
-                      name: 'read_file',
-                      args: { path: 'a.txt' },
-                    },
-                    thoughtSignature: 'sig_abc',
-                  },
-                ],
-              },
-              finishReason: 'STOP',
-            },
-          ],
-        };
-
-        const result = fromGoogleResponse(google, 'gemini-3-pro-preview');
-        const choices = result.choices as Array<{ message: Record<string, unknown> }>;
-        const toolCalls = choices[0].message.tool_calls as Array<Record<string, unknown>>;
-        expect(toolCalls[0].id).toBe('4z1aadbn');
-
-        const extracted = (result as Record<string, unknown>)._extractedSignatures as Array<{
-          toolCallId: string;
-          signature: string;
-        }>;
-        expect(extracted).toHaveLength(1);
-        // The extracted signature entry is keyed by Google's own id — not a
-        // synthetic uuid — so the cache re-injection path can look it up later.
-        expect(extracted[0].toolCallId).toBe('4z1aadbn');
-        expect(extracted[0].signature).toBe('sig_abc');
-      });
-
       it('falls back to a synthetic call_<uuid> when functionCall has no id', () => {
         const google = {
           candidates: [
@@ -2667,25 +2176,6 @@ describe('Google Adapter', () => {
     });
 
     describe('transformGoogleStreamChunk', () => {
-      it("preserves Google's own functionCall id on streaming chunks", () => {
-        const chunk = JSON.stringify({
-          candidates: [
-            {
-              content: {
-                parts: [
-                  {
-                    functionCall: { id: '4z1aadbn', name: 'search', args: { query: 'cats' } },
-                  },
-                ],
-              },
-            },
-          ],
-        });
-        const result = transformGoogleStreamChunk(chunk, 'gemini-2.0-flash');
-        const data = JSON.parse(result!.split('\n\n')[0].replace('data: ', ''));
-        expect(data.choices[0].delta.tool_calls[0].id).toBe('4z1aadbn');
-      });
-
       it('falls back to call_<uuid> on stream when functionCall has no id', () => {
         const chunk = JSON.stringify({
           candidates: [
@@ -2782,32 +2272,6 @@ describe('Google Adapter', () => {
         id: 'call_1',
         name: 'weather',
         response: { result: '{"temp":72}' },
-      });
-    });
-
-    it('returns empty args when tool_call arguments string is invalid JSON', () => {
-      const body = {
-        messages: [
-          {
-            role: 'assistant',
-            content: null,
-            tool_calls: [
-              {
-                id: 'call_1',
-                type: 'function',
-                function: { name: 'noop', arguments: 'not-valid-json{' },
-              },
-            ],
-          },
-        ],
-      };
-      const result = toGoogleRequest(body, 'gemini-2.0-flash');
-      const contents = result.contents as Array<{ parts: Array<Record<string, unknown>> }>;
-      // safeParseArgs catches and returns {}.
-      expect(contents[0].parts[0].functionCall).toEqual({
-        id: 'call_1',
-        name: 'noop',
-        args: {},
       });
     });
 

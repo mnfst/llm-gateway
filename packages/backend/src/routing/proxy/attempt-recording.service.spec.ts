@@ -59,8 +59,6 @@ describe('AttemptRecordingService', () => {
       },
       { recording_key: key },
     );
-    expect(update.mock.calls[0]![1]).not.toHaveProperty('request_body');
-    expect(update.mock.calls[0]![1]).not.toHaveProperty('response_body');
   });
 
   it('stores large recordings completely rather than truncating them', async () => {

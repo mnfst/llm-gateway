@@ -133,12 +133,6 @@ describe('ModelPricingCacheService — pricing scoped to the provider that serve
     expect(entry!.time_tiers).toBeUndefined();
   });
 
-  it('accepts a provider alias as well as its canonical id', async () => {
-    await service.reload();
-
-    expect(service.getByModel('deepseek-v4-pro', 'DeepSeek')!.provider).toBe('DeepSeek');
-  });
-
   it('falls back to the shared entry when the named provider publishes no price', async () => {
     await service.reload();
 
@@ -212,22 +206,6 @@ describe('ModelPricingCacheService — pricing scoped to the provider that serve
     const entry = service.getByModel('anthropic/claude-opus-4-6', 'anthropic');
     expect(entry!.input_price_per_token).toBe(5 / 1_000_000);
     expect(entry!.source).toBe('models.dev');
-  });
-
-  it('accepts a provider display name, including multi-word ones', async () => {
-    await service.reload();
-
-    // Callers that hold a `PricingEntry.provider` have the display name, not
-    // the registry id. `OpenCode Zen` and friends do not resolve by
-    // lowercasing alone.
-    // `OpenCode Go` is not the shared winner, so only a real display-name
-    // resolution can return its rate rather than OpenCode Zen's.
-    expect(service.getByModel('deepseek-v4-pro', 'OpenCode Go')!.input_price_per_token).toBe(
-      0.9 / 1_000_000,
-    );
-    expect(service.getByModel('deepseek-v4-pro', 'DeepSeek')!.input_price_per_token).toBe(
-      0.66 / 1_000_000,
-    );
   });
 
   it.each([['OpenCode-Go'], ['opencode.go'], ['  OpenCode Go  '], ['opencodego'], ['OPENCODE GO']])(

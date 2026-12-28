@@ -91,10 +91,6 @@ describe("ClaudeCodeSetup", () => {
     const { container } = render(() => (
       <ClaudeCodeSetup {...baseProps} apiKey="mnfst_full_secret_value" keyPrefix="mnfst_full" />
     ));
-    const copyBtn = container.querySelector(".modal-terminal__copy + *, .copy-btn") as
-      | HTMLElement
-      | null;
-    // The CopyButton component's click handler uses the prop text — find it by class then click.
     const copyButton = container.querySelector('button[aria-label*="Copy" i]') as HTMLButtonElement
       | null;
     expect(copyButton).not.toBeNull();
@@ -102,7 +98,6 @@ describe("ClaudeCodeSetup", () => {
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText.mock.calls[0][0]).toContain("mnfst_full_secret_value");
     expect(writeText.mock.calls[0][0]).toContain('"model": "auto"');
-    void copyBtn;
   });
 
   it("renders inside a setup-agents-card so card styling applies", () => {

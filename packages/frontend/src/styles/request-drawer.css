@@ -108,23 +108,6 @@
   background: hsl(var(--muted));
   color: hsl(var(--muted-foreground));
 }
-.drawer__badge {
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 2px 8px;
-  border-radius: 9999px;
-}
-.drawer__badge--fallback {
-  background: hsl(36 80% 60% / 0.12);
-  color: hsl(36 80% 40%);
-}
-.drawer__badge--autofix {
-  background: hsl(222 47% 50% / 0.1);
-  color: hsl(222 47% 50%);
-}
-
 /* ── Split layout: sidebar + content ── */
 .drawer__split {
   display: flex;
@@ -223,13 +206,6 @@
   color: hsl(var(--muted-foreground));
 }
 
-.attempt-item__empty {
-  font-size: var(--font-size-xs);
-  color: hsl(var(--muted-foreground));
-  font-style: italic;
-  padding: 8px 12px;
-}
-
 /* ── Content area ── */
 .drawer__content {
   flex: 1;
@@ -237,9 +213,6 @@
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
-}
-.drawer__content-empty {
-  padding: 24px;
 }
 
 /* Tabs override for drawer */
@@ -341,67 +314,11 @@
   min-height: 0;
   overflow: hidden;
 }
-.request-messages__toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
-  flex-shrink: 0;
-}
 /* Generic scrollable area (tools / raw / empty states) */
 .request-messages__scroll-area {
   flex: 1;
   overflow-y: auto;
   padding: 12px;
-}
-.request-messages__views {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px;
-  border-radius: var(--radius);
-  background: hsl(var(--muted) / 0.55);
-}
-.request-messages__views button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 28px;
-  padding: 4px 9px;
-  border: 0;
-  border-radius: calc(var(--radius) - 2px);
-  background: transparent;
-  color: hsl(var(--muted-foreground));
-  font: inherit;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  cursor: pointer;
-}
-.request-messages__views button:hover {
-  color: hsl(var(--foreground));
-}
-.request-messages__views button.request-messages__view--active {
-  background: hsl(var(--card));
-  color: hsl(var(--foreground));
-  box-shadow: 0 1px 2px hsl(var(--foreground) / 0.08);
-}
-.request-messages__views button span {
-  min-width: 16px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: hsl(var(--muted));
-  color: hsl(var(--muted-foreground));
-  font-size: 10px;
-  line-height: 16px;
-  text-align: center;
-}
-.request-messages__format {
-  color: hsl(var(--muted-foreground));
-  font-family: var(--font-mono);
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 .request-messages__tools,
 .request-messages__raw {

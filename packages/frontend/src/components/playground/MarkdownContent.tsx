@@ -1,4 +1,11 @@
-import { createMemo, createResource, Show, type Component } from 'solid-js';
+import {
+  createMemo,
+  createResource,
+  createSignal,
+  onCleanup,
+  Show,
+  type Component,
+} from 'solid-js';
 import type { Tokens } from 'marked';
 import { highlight, isSupported } from '../../services/syntax-highlight.js';
 
@@ -58,17 +65,54 @@ function loadRenderer(): Promise<MarkdownRenderer> {
   return rendererPromise;
 }
 
+// Every render re-parses the whole answer, so its cost grows with the answer.
+// While streaming, wait this many times the cost of the last render before the
+// next one: the share of the main thread spent here stays flat at any length.
+// The upper bound keeps the text moving after one unusually slow render.
+const STREAM_WAIT_RATIO = 4;
+const STREAM_MIN_WAIT_MS = 16;
+const STREAM_MAX_WAIT_MS = 1000;
+
 interface Props {
   text: string;
   class?: string;
+  /** More text is coming: `text` may be shown a little late until this clears. */
+  streaming?: boolean;
 }
 
 const MarkdownContent: Component<Props> = (props) => {
   const [renderMarkdown] = createResource(loadRenderer);
-  const html = createMemo(() => {
+  const [retry, setRetry] = createSignal(0);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let nextRenderAt = 0;
+
+  const cancelTimer = () => {
+    clearTimeout(timer);
+    timer = undefined;
+  };
+  onCleanup(cancelTimer);
+
+  const html = createMemo<string | null>((shown) => {
     const render = renderMarkdown();
-    return render ? render(props.text ?? '') : null;
-  });
+    if (!render) return null;
+    const text = props.text ?? '';
+    retry();
+    const start = performance.now();
+    if (props.streaming && start < nextRenderAt) {
+      // A timer, not requestAnimationFrame: frames stop in a hidden tab.
+      timer ??= setTimeout(() => {
+        cancelTimer();
+        setRetry((n) => n + 1);
+      }, nextRenderAt - start);
+      return shown;
+    }
+    cancelTimer();
+    const next = render(text);
+    const end = performance.now();
+    const wait = Math.max(STREAM_MIN_WAIT_MS, (end - start) * STREAM_WAIT_RATIO);
+    nextRenderAt = end + Math.min(STREAM_MAX_WAIT_MS, wait);
+    return next;
+  }, null);
 
   return (
     <Show

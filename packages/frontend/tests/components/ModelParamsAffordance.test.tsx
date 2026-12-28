@@ -216,19 +216,6 @@ describe('ModelParamsAffordance', () => {
     });
   });
 
-  it('shows an empty state when the model has no configurable params', async () => {
-    mockGetSpecs.mockResolvedValue([]);
-    const { container, findByText, queryByRole } = render(() => (
-      <ModelParamsAffordance {...baseProps} />
-    ));
-    fireEvent.click(findButton(container) as HTMLButtonElement);
-
-    expect(
-      await findByText('No parameter controls are published for deepseek-v4 yet.'),
-    ).toBeTruthy();
-    expect(queryByRole('button', { name: 'Save' })).toBeNull();
-  });
-
   it('swallows a fetch error and shows the empty state', async () => {
     mockGetSpecs.mockRejectedValue(new Error('boom'));
     const { container, findByText } = render(() => <ModelParamsAffordance {...baseProps} />);

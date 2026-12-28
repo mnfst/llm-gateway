@@ -101,9 +101,3 @@ export function clearSpecificityFallbacks(agentName: string, category: string) {
     { method: 'DELETE' },
   );
 }
-
-export function resetAllSpecificity(agentName: string) {
-  return fetchMutate(routingPath(agentName, 'specificity/reset-all'), {
-    method: 'POST',
-  });
-}

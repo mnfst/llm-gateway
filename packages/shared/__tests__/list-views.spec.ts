@@ -5,7 +5,6 @@ import {
   defaultColumnLabel,
   isListViewId,
   matchColumnRef,
-  resolveColumnRef,
   resolveListView,
   tagColumnId,
   tagNameOfColumn,
@@ -144,32 +143,31 @@ describe('resolveListView', () => {
   });
 });
 
-describe('resolveColumnRef', () => {
+describe('matchColumnRef', () => {
   it('reads an id, a tag name or a default heading', () => {
-    expect(resolveColumnRef(KEYS, CTX, 'tag:team')).toBe('tag:team');
-    expect(resolveColumnRef(KEYS, CTX, ' team ')).toBe('tag:team');
-    expect(resolveColumnRef(KEYS, CTX, 'cost')).toBe('cost');
-    expect(resolveColumnRef(KEYS, CTX, 'Last Active')).toBe('last_active');
-    expect(resolveColumnRef(KEYS, CTX, 'workflow')).toBeNull();
+    expect(matchColumnRef(KEYS, CTX, 'tag:team')).toEqual(['tag:team']);
+    expect(matchColumnRef(KEYS, CTX, ' team ')).toEqual(['tag:team']);
+    expect(matchColumnRef(KEYS, CTX, 'cost')).toEqual(['cost']);
+    expect(matchColumnRef(KEYS, CTX, 'Last Active')).toEqual(['last_active']);
+    expect(matchColumnRef(KEYS, CTX, 'workflow')).toEqual([]);
   });
 
   it('reads the heading the list shows once a column is renamed', () => {
     const saved: SavedListView = { columns: [{ id: 'tag:team', label: 'Squad' }], hidden: [] };
-    expect(resolveColumnRef(KEYS, CTX, 'squad', saved)).toBe('tag:team');
+    expect(matchColumnRef(KEYS, CTX, 'squad', saved)).toEqual(['tag:team']);
     // Its tag name still names it, and a hidden column answers too.
-    expect(resolveColumnRef(KEYS, CTX, 'team', saved)).toBe('tag:team');
-    expect(resolveColumnRef(KEYS, CTX, 'Squad', { ...saved, hidden: ['tag:team'] })).toBe(
+    expect(matchColumnRef(KEYS, CTX, 'team', saved)).toEqual(['tag:team']);
+    expect(matchColumnRef(KEYS, CTX, 'Squad', { ...saved, hidden: ['tag:team'] })).toEqual([
       'tag:team',
-    );
+    ]);
     // There is no column for all the tags at once: each tag has its own.
-    expect(resolveColumnRef(KEYS, CTX, 'Tags', saved)).toBeNull();
+    expect(matchColumnRef(KEYS, CTX, 'Tags', saved)).toEqual([]);
   });
 
   it('names every column an ambiguous reference could mean', () => {
     const context: ListViewContext = { tagNames: ['team', 'squad'], hasPlatform: false };
     const saved: SavedListView = { columns: [{ id: 'tag:team', label: 'Squad' }], hidden: [] };
     expect(matchColumnRef(KEYS, context, 'squad', saved).sort()).toEqual(['tag:squad', 'tag:team']);
-    expect(resolveColumnRef(KEYS, context, 'squad', saved)).toBeNull();
     // An id is never ambiguous.
     expect(matchColumnRef(KEYS, context, 'tag:squad', saved)).toEqual(['tag:squad']);
   });

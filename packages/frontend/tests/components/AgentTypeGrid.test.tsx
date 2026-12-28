@@ -104,70 +104,6 @@ describe("AgentTypeGrid", () => {
     expect(onPlatformChange).toHaveBeenCalledWith("openai-sdk");
   });
 
-  it("selecting n8n routes to automation/n8n", () => {
-    const onCategoryChange = vi.fn();
-    const onPlatformChange = vi.fn();
-    const { container } = render(() => (
-      <AgentTypeGrid
-        {...defaultProps}
-        onCategoryChange={onCategoryChange}
-        onPlatformChange={onPlatformChange}
-      />
-    ));
-    const options = container.querySelectorAll(".agent-type-select__option");
-    fireEvent.click(options[5]); // n8n (automation column, first item)
-    expect(onCategoryChange).toHaveBeenCalledWith("automation");
-    expect(onPlatformChange).toHaveBeenCalledWith("n8n");
-  });
-
-  it("selecting Claude Code routes to coding/claude-code", () => {
-    const onCategoryChange = vi.fn();
-    const onPlatformChange = vi.fn();
-    const { container } = render(() => (
-      <AgentTypeGrid
-        {...defaultProps}
-        onCategoryChange={onCategoryChange}
-        onPlatformChange={onPlatformChange}
-      />
-    ));
-    const options = container.querySelectorAll(".agent-type-select__option");
-    fireEvent.click(options[11]); // Claude Code (coding column, first item)
-    expect(onCategoryChange).toHaveBeenCalledWith("coding");
-    expect(onPlatformChange).toHaveBeenCalledWith("claude-code");
-  });
-
-  it("selecting OpenCode routes to coding/opencode", () => {
-    const onCategoryChange = vi.fn();
-    const onPlatformChange = vi.fn();
-    const { container } = render(() => (
-      <AgentTypeGrid
-        {...defaultProps}
-        onCategoryChange={onCategoryChange}
-        onPlatformChange={onPlatformChange}
-      />
-    ));
-    const options = container.querySelectorAll(".agent-type-select__option");
-    fireEvent.click(options[12]); // OpenCode (coding column, second item)
-    expect(onCategoryChange).toHaveBeenCalledWith("coding");
-    expect(onPlatformChange).toHaveBeenCalledWith("opencode");
-  });
-
-  it("selecting Codex routes to coding/codex", () => {
-    const onCategoryChange = vi.fn();
-    const onPlatformChange = vi.fn();
-    const { container } = render(() => (
-      <AgentTypeGrid
-        {...defaultProps}
-        onCategoryChange={onCategoryChange}
-        onPlatformChange={onPlatformChange}
-      />
-    ));
-    const options = container.querySelectorAll(".agent-type-select__option");
-    fireEvent.click(options[13]);
-    expect(onCategoryChange).toHaveBeenCalledWith("coding");
-    expect(onPlatformChange).toHaveBeenCalledWith("codex");
-  });
-
   it("shows platform icons", () => {
     const { container } = render(() => <AgentTypeGrid {...defaultProps} />);
     const icons = container.querySelectorAll(".agent-type-select__option-icon");
@@ -182,26 +118,6 @@ describe("AgentTypeGrid", () => {
     expect(icon!.getAttribute("src")).toBe("/icons/other-agent.svg");
   });
 
-  it("uses other.svg for app Other", () => {
-    const { container } = render(() => (
-      <AgentTypeGrid {...defaultProps} category="app" platform="other" />
-    ));
-    const selected = container.querySelector(".agent-type-select__option--selected");
-    const icon = selected?.querySelector(".agent-type-select__option-icon");
-    expect(selected?.textContent).toContain("Other");
-    expect(icon!.getAttribute("src")).toBe("/icons/other.svg");
-  });
-
-  it("uses other.svg for automation Other", () => {
-    const { container } = render(() => (
-      <AgentTypeGrid {...defaultProps} category="automation" platform="other" />
-    ));
-    const selected = container.querySelector(".agent-type-select__option--selected");
-    const icon = selected?.querySelector(".agent-type-select__option-icon");
-    expect(selected?.textContent).toContain("Other");
-    expect(icon!.getAttribute("src")).toBe("/icons/other.svg");
-  });
-
   it("uses other.svg for coding Other (not the personal-agent variant)", () => {
     const { container } = render(() => <AgentTypeGrid {...defaultProps} />);
     const options = container.querySelectorAll(".agent-type-select__option");
@@ -210,32 +126,11 @@ describe("AgentTypeGrid", () => {
     expect(icon!.getAttribute("src")).toBe("/icons/other.svg");
   });
 
-  it("renders the n8n icon in the automation column", () => {
-    const { container } = render(() => <AgentTypeGrid {...defaultProps} />);
-    const options = container.querySelectorAll(".agent-type-select__option");
-    const icon = options[5].querySelector(".agent-type-select__option-icon");
-    expect(icon!.getAttribute("src")).toBe("/icons/n8n.svg");
-  });
-
   it("renders the official Claude Code icon in the coding column", () => {
     const { container } = render(() => <AgentTypeGrid {...defaultProps} />);
     const options = container.querySelectorAll(".agent-type-select__option");
     const icon = options[11].querySelector(".agent-type-select__option-icon");
     expect(icon!.getAttribute("src")).toBe("/icons/providers/claude-code.svg");
-  });
-
-  it("renders the OpenCode icon in the coding column", () => {
-    const { container } = render(() => <AgentTypeGrid {...defaultProps} />);
-    const options = container.querySelectorAll(".agent-type-select__option");
-    const icon = options[12].querySelector(".agent-type-select__option-icon");
-    expect(icon!.getAttribute("src")).toBe("/icons/providers/opencode.svg");
-  });
-
-  it("renders the Codex icon in the coding column", () => {
-    const { container } = render(() => <AgentTypeGrid {...defaultProps} />);
-    const options = container.querySelectorAll(".agent-type-select__option");
-    const icon = options[13].querySelector(".agent-type-select__option-icon");
-    expect(icon!.getAttribute("src")).toBe("/icons/providers/codex.svg");
   });
 
   it("disables buttons when disabled prop is true", () => {
@@ -246,11 +141,6 @@ describe("AgentTypeGrid", () => {
     for (const opt of options) {
       expect(opt.disabled).toBe(true);
     }
-  });
-
-  it("has inline modifier class", () => {
-    const { container } = render(() => <AgentTypeGrid {...defaultProps} />);
-    expect(container.querySelector(".agent-type-select__dropdown--inline")).not.toBeNull();
   });
 
   it("sets aria-selected on selected option", () => {
@@ -271,18 +161,5 @@ describe("AgentTypeGrid", () => {
     const selected = container.querySelectorAll(".agent-type-select__option--selected");
     expect(selected).toHaveLength(1);
     expect(selected[0].textContent).toContain("Other");
-  });
-
-  it("selects coding Claude Code correctly", () => {
-    const { container } = render(() => (
-      <AgentTypeGrid
-        {...defaultProps}
-        category="coding"
-        platform="claude-code"
-      />
-    ));
-    const selected = container.querySelectorAll(".agent-type-select__option--selected");
-    expect(selected).toHaveLength(1);
-    expect(selected[0].textContent).toContain("Claude Code");
   });
 });

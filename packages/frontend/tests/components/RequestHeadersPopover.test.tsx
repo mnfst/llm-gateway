@@ -67,6 +67,23 @@ describe('RequestHeadersPopover', () => {
     expect(entries().length).toBe(2);
   });
 
+  it('keeps the focused input while the user types', () => {
+    const [entries, setEntries] = createSignal<HeaderEntry[]>([blankEntry()]);
+    const { getByLabelText } = render(() => (
+      <RequestHeadersPopover
+        open={true}
+        entries={entries()}
+        onChange={setEntries}
+        onClose={() => {}}
+      />
+    ));
+    const input = getByLabelText('Header name') as HTMLInputElement;
+    input.focus();
+    fireEvent.input(input, { target: { value: 'x' } });
+    expect(entries()[0]!.key).toBe('x');
+    expect(document.activeElement).toBe(input);
+  });
+
   it('shows an inline warning when the user types a Manifest-managed key', () => {
     const initial: HeaderEntry = { id: '1', key: 'Authorization', value: 'Bearer x' };
     const { container } = render(() => (
@@ -80,9 +97,7 @@ describe('RequestHeadersPopover', () => {
     expect(container.querySelector('.playground-headers__warning')?.textContent).toContain(
       'Authorization',
     );
-    expect(
-      container.querySelector('.playground-headers__row--blocked'),
-    ).toBeDefined();
+    expect(container.querySelector('.playground-headers__row--blocked')).not.toBeNull();
   });
 
   it('calls onClose when the backdrop is clicked', () => {
@@ -105,7 +120,6 @@ describe('RequestHeadersPopover', () => {
       <RequestHeadersPopover open={true} entries={[]} onChange={() => {}} onClose={() => {}} />
     ));
     const dialog = container.querySelector('[role="dialog"]');
-    expect(dialog).toBeDefined();
     expect(dialog?.getAttribute('aria-modal')).toBe('true');
   });
 

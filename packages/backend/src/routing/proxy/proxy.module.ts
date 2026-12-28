@@ -27,8 +27,8 @@ import { ThinkingBlockCache } from './thinking-block-cache';
 import { ReasoningContentCache } from './reasoning-content-cache';
 import { ModelsDevReasoningCatalog } from './reasoning-model-catalog';
 import { CodexSessionAffinity } from './codex-session-affinity';
-import { ProxyExceptionFilter } from './proxy-exception.filter';
 import { AttemptRecordingService } from './attempt-recording.service';
+import { AutoRouteCandidatesService } from './auto-route-candidates.service';
 
 @Module({
   imports: [
@@ -59,8 +59,8 @@ import { AttemptRecordingService } from './attempt-recording.service';
     ReasoningContentCache,
     ModelsDevReasoningCatalog,
     CodexSessionAffinity,
-    ProxyExceptionFilter,
     AttemptRecordingService,
+    AutoRouteCandidatesService,
   ],
   exports: [ProviderClient],
 })

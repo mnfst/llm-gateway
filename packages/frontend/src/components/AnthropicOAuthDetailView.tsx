@@ -19,6 +19,7 @@ import {
   type RoutingProvider,
 } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
+import { TrashIcon } from './icons.jsx';
 
 interface Props {
   provDef: ProviderDef;
@@ -30,7 +31,6 @@ interface Props {
   setBusy: Setter<boolean>;
   onBack: () => void;
   onUpdate: () => void;
-  onClose: () => void;
   addKeyOpen?: Accessor<boolean>;
   setAddKeyOpen?: Setter<boolean>;
   activeKeys?: Accessor<RoutingProvider[]>;
@@ -260,7 +260,9 @@ const AnthropicOAuthDetailView: Component<Props> = (props) => {
             }}
           />
           <Show when={error()}>
-            <div class="provider-detail__error">{error()}</div>
+            <div class="provider-detail__error" role="alert">
+              {error()}
+            </div>
           </Show>
           <button
             class="btn btn--primary anthropic-detail__btn"
@@ -322,21 +324,7 @@ const AnthropicOAuthDetailView: Component<Props> = (props) => {
                             aria-label={`Delete account ${k.label}`}
                             title="Delete account"
                           >
-                            <svg
-                              width="16"
-                              height="16"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                              aria-hidden="true"
-                            >
-                              <path d="M3 6h18" />
-                              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                            </svg>
+                            <TrashIcon />
                           </button>
                         </>
                       }

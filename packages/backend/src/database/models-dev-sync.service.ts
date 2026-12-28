@@ -101,10 +101,8 @@ export interface ModelsDevTimeTier {
 export interface ModelsDevModelEntry {
   id: string;
   name: string;
-  family?: string;
   reasoning?: boolean;
   toolCall?: boolean;
-  structuredOutput?: boolean;
   contextWindow?: number;
   maxOutputTokens?: number;
   inputPricePerToken: number | null;
@@ -128,10 +126,8 @@ interface RawModelsDevCostTier {
 interface RawModelsDevModel {
   id: string;
   name?: string;
-  family?: string;
   reasoning?: boolean;
   tool_call?: boolean;
-  structured_output?: boolean;
   cost?: {
     input?: number;
     output?: number;
@@ -190,25 +186,13 @@ const DEEPSEEK_FLASH_RATES: DeepSeekRateCard = {
   peak: { input: 0.3, output: 1.2, cacheRead: 0.006 },
 };
 
-/** V4 Pro, unchanged until it starts routing to Flash. */
-const DEEPSEEK_PRO_RATES: DeepSeekRateCard = {
-  input: 0.66,
-  output: 1.98,
-  cacheRead: 0.022,
-  peak: { input: 1.32, output: 3.96, cacheRead: 0.044 },
-};
-
-/**
- * 12:00 Beijing on 2026-09-14 = 04:00 UTC. From then, `deepseek-v4-pro` is
- * served by V4.1 Flash and billed on the Flash card.
- */
-const DEEPSEEK_PRO_FLASH_CUTOVER_MS = Date.parse('2026-09-14T04:00:00Z');
-
 /** GA id plus the retired aliases DeepSeek still accepts at Flash prices. */
 const DEEPSEEK_FLASH_MODEL_IDS: ReadonlySet<string> = new Set([
   'deepseek-flash',
   'deepseek-v4-flash',
   'deepseek-v4-flash-vision-exp',
+  // Served by V4.1 Flash and billed on the Flash card since 2026-09-14.
+  'deepseek-v4-pro',
 ]);
 
 /** Stub used when the catalog has not listed `deepseek-flash` yet. */
@@ -220,12 +204,8 @@ const DEEPSEEK_FLASH_CATALOG_STUB: RawModelsDevModel = {
   modalities: { input: ['text', 'image'], output: ['text'] },
 };
 
-function deepseekSeedRates(modelId: string, atMs = Date.now()): DeepSeekRateCard | undefined {
-  if (DEEPSEEK_FLASH_MODEL_IDS.has(modelId)) return DEEPSEEK_FLASH_RATES;
-  if (modelId === 'deepseek-v4-pro') {
-    return atMs >= DEEPSEEK_PRO_FLASH_CUTOVER_MS ? DEEPSEEK_FLASH_RATES : DEEPSEEK_PRO_RATES;
-  }
-  return undefined;
+function deepseekSeedRates(modelId: string): DeepSeekRateCard | undefined {
+  return DEEPSEEK_FLASH_MODEL_IDS.has(modelId) ? DEEPSEEK_FLASH_RATES : undefined;
 }
 
 /** Matches trailing version suffixes like -001, -002 (Google API convention). */
@@ -279,7 +259,6 @@ export class ModelsDevSyncService implements OnModuleInit {
   private customProviderCache = new Map<string, Map<string, ModelsDevModelEntry>>();
   /** Map: provider id/display-name aliases → models.dev provider ID. */
   private customProviderIndex = new Map<string, string>();
-  private lastFetchedAt: Date | null = null;
   private initialLoad: Promise<void> | null = null;
 
   onModuleInit(): void {
@@ -370,7 +349,6 @@ export class ModelsDevSyncService implements OnModuleInit {
     this.capabilityCache = newCapabilityCache;
     this.customProviderCache = newCustomProviderCache;
     this.customProviderIndex = newCustomProviderIndex;
-    this.lastFetchedAt = new Date();
     this.logger.log(`models.dev cache loaded: ${newCache.size} providers, ${totalModels} models`);
 
     return totalModels;
@@ -475,10 +453,7 @@ export class ModelsDevSyncService implements OnModuleInit {
       .replace(DATE_SUFFIX_RE, '')
       .replace(SHORT_DATE_SUFFIX_RE, '')
       .replace(/-latest$/, '');
-    const aliasTarget =
-      LEGACY_NAME_ALIASES.get(aliasBase) ??
-      LEGACY_NAME_ALIASES.get(modelId) ??
-      LEGACY_NAME_ALIASES.get(modelId.replace(/-latest$/, ''));
+    const aliasTarget = LEGACY_NAME_ALIASES.get(aliasBase);
     if (aliasTarget) {
       const found = providerModels.get(aliasTarget);
       if (found) return found;
@@ -586,10 +561,6 @@ export class ModelsDevSyncService implements OnModuleInit {
       for (const [key, entry] of providerModels) {
         if (key.startsWith(prefix) && key !== modelId) return entry;
       }
-      // Also try exact base name (e.g. gemini-pro-latest → gemini-pro is unlikely
-      // but handles edge cases where models.dev stores the bare name)
-      const baseMatch = providerModels.get(base);
-      if (baseMatch) return baseMatch;
     }
 
     return null;
@@ -648,10 +619,6 @@ export class ModelsDevSyncService implements OnModuleInit {
   /** Whether a provider ID is mapped for models.dev lookups. */
   isProviderSupported(providerId: string): boolean {
     return SUPPORTED_PROVIDERS.has(resolveProviderId(providerId));
-  }
-
-  getLastFetchedAt(): Date | null {
-    return this.lastFetchedAt;
   }
 
   private indexCustomProvider(
@@ -770,10 +737,8 @@ export class ModelsDevSyncService implements OnModuleInit {
     return {
       id: modelId,
       name: raw.name || modelId,
-      family: raw.family,
       reasoning: raw.reasoning ?? false,
       toolCall: raw.tool_call ?? false,
-      structuredOutput: raw.structured_output ?? false,
       contextWindow: raw.limit?.context,
       maxOutputTokens: raw.limit?.output,
       capabilities: capabilitiesFromModelsDev(providerId, modelId, raw.modalities, raw.tool_call),

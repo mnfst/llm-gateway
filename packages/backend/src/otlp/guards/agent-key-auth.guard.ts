@@ -1,6 +1,7 @@
 import {
   CanActivate,
   ExecutionContext,
+  HttpStatus,
   Injectable,
   Logger,
   OnModuleDestroy,
@@ -10,28 +11,34 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { createHash } from 'crypto';
 import { Request } from 'express';
 import { AgentApiKey } from '../../entities/agent-api-key.entity';
 import {
   IngestionContext,
   RequestWithManifestErrorContext,
 } from '../interfaces/ingestion-context.interface';
-import { verifyKey, keyPrefix as computePrefix } from '../../common/utils/hash.util';
+import { verifyKey, keyPrefix as computePrefix, tokenCacheKey } from '../../common/utils/hash.util';
 import { API_KEY_PREFIX } from '../../common/constants/api-key.constants';
 import { isLoopbackPeer } from '../../common/utils/local-ip';
+import { ManifestError } from '../../common/errors/manifest-error';
 import { CurrentKeyRow, DevLoopbackContext } from './dev-loopback-key';
 const MIN_TOKEN_LENGTH = 12;
 
-function cacheKey(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
+/**
+ * The caller's credential: `Authorization` first, then `x-api-key`, which is
+ * where Anthropic's SDKs (and tools built on them) send the key by default.
+ */
+function readCredential(request: Request): string | undefined {
+  const authHeader = request.headers['authorization'];
+  if (authHeader) return authHeader;
+  const apiKey = request.headers['x-api-key'];
+  return typeof apiKey === 'string' && apiKey ? apiKey : undefined;
 }
 
 interface CachedKey {
   keyId: string;
   tenantId: string;
   agentId: string;
-  agentName: string;
   userId: string | null;
   // When this cache entry stops being trusted (the 5-min cache TTL).
   expiresAt: number;
@@ -120,7 +127,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
-    const authHeader = request.headers['authorization'];
+    const authHeader = readCredential(request);
 
     // Use socket.remoteAddress (TCP peer) — request.ip honors X-Forwarded-For
     // and is spoofable when `trust proxy` is enabled.
@@ -152,7 +159,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
   }
 
   invalidateCache(key: string) {
-    const hashed = cacheKey(key);
+    const hashed = tokenCacheKey(key);
     AgentKeyAuthGuard.cache.delete(hashed);
     // Drop any negative entry too, so re-creating or rotating a key that was
     // briefly rejected (e.g. a client raced ahead of key creation) takes
@@ -178,7 +185,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
   }
 
   private async validateMnfstToken(request: Request, token: string): Promise<boolean> {
-    const hashed = cacheKey(token);
+    const hashed = tokenCacheKey(token);
     const now = Date.now();
 
     // Negative cache first: a recently-rejected token short-circuits here
@@ -212,8 +219,7 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
       try {
         current = await this.readCurrentKey(cached.keyId);
       } catch (err) {
-        this.logger.warn(`Agent-key activity recheck failed: ${(err as Error).message}`);
-        throw new UnauthorizedException('Invalid API key');
+        throw this.keyCheckFailed('activity recheck', err);
       }
       if (!current) {
         AgentKeyAuthGuard.cache.delete(hashed);
@@ -252,7 +258,10 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
       .where('k.key_prefix = :prefix', { prefix })
       .andWhere('k.is_active = true')
       .andWhere('a.deleted_at IS NULL')
-      .getMany();
+      .getMany()
+      .catch((err: unknown) => {
+        throw this.keyCheckFailed('lookup', err);
+      });
 
     const keyRecord = candidates.find((c) => verifyKey(token, c.key_hash));
 
@@ -316,7 +325,6 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
       keyId: keyRecord.id,
       tenantId: keyRecord.tenant_id,
       agentId: keyRecord.agent_id,
-      agentName: keyRecord.agent.name,
       userId: keyRecord.tenant.owner_user_id,
       expiresAt: Date.now() + this.CACHE_TTL_MS,
       keyExpiresAt: keyRecord.expires_at ? new Date(keyRecord.expires_at).getTime() : null,
@@ -331,6 +339,17 @@ export class AgentKeyAuthGuard implements CanActivate, OnModuleInit, OnModuleDes
     });
 
     return true;
+  }
+
+  /**
+   * The query that checks the key failed, so nothing is known about the key.
+   * The request is still refused, but as a temporary fault on our side (M500):
+   * "Invalid API key" would tell the caller to replace a key that works. The
+   * caches are left alone, so the key works again as soon as the database does.
+   */
+  private keyCheckFailed(step: string, err: unknown): ManifestError {
+    this.logger.warn(`Agent-key ${step} failed: ${(err as Error).message}`);
+    return new ManifestError('M500', HttpStatus.SERVICE_UNAVAILABLE);
   }
 
   /** The current name and tags of an active key of a live agent, by key id. */

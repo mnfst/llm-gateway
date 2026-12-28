@@ -27,20 +27,6 @@ describe("NanobotSetup", () => {
     expect(labels).toContain("custom");
   });
 
-  it("renders the JSON config with custom provider and apiBase", () => {
-    const { container } = render(() => <NanobotSetup {...baseProps} />);
-    const text = container.textContent ?? "";
-    expect(text).toContain('"agents"');
-    expect(text).toContain('"defaults"');
-    expect(text).toContain('"provider"');
-    expect(text).toContain('"custom"');
-    expect(text).toContain('"model"');
-    expect(text).toContain('"auto"');
-    expect(text).toContain('"providers"');
-    expect(text).toContain("apiKey");
-    expect(text).toContain("apiBase");
-  });
-
   it("emits the baseUrl verbatim into the JSON (no /v1 stripping)", () => {
     // Nanobot's apiBase points at the OpenAI-compatible endpoint, which is
     // /v1 on Manifest — preserve the suffix unlike the Anthropic-compatible
@@ -94,11 +80,6 @@ describe("NanobotSetup", () => {
     fireEvent.click(copyButton!);
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText.mock.calls[0][0]).toContain("mnfst_full_secret_value");
-  });
-
-  it("renders inside a setup-agents-card so card styling applies", () => {
-    const { container } = render(() => <NanobotSetup {...baseProps} />);
-    expect(container.querySelector(".setup-agents-card")).not.toBeNull();
   });
 
   it("uses a JSON code block (not bash, not yaml)", () => {

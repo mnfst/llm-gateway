@@ -4,12 +4,10 @@ import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
 let searchParams: Record<string, string> = {};
 vi.mock('@solidjs/router', () => ({
   useSearchParams: () => [searchParams, vi.fn()],
-  useNavigate: () => vi.fn(),
 }));
 
 vi.mock('@solidjs/meta', () => ({
   Title: (props: { children?: unknown }) => <title>{String(props.children ?? '')}</title>,
-  Meta: () => null,
 }));
 
 import Consent from '../../src/pages/Consent';

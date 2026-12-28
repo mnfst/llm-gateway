@@ -29,7 +29,7 @@ export const REQUEST_BACKFILL_LOCK_KEY = MESSAGE_PROVIDER_BACKFILL_LOCK_KEY;
 type RequestBackfillRunner = (
   dataSource: DataSource,
   logger: Pick<Logger, 'log'>,
-  options: Pick<RequestBackfillOptions, 'analyze' | 'before' | 'fallbackBefore' | 'finalize'>,
+  options: Pick<RequestBackfillOptions, 'analyze' | 'before' | 'fallbackBefore'>,
 ) => Promise<RequestBackfillResult>;
 
 type RequestTransitionFinalizer = (
@@ -305,11 +305,10 @@ export class RequestBackfillBootService implements OnApplicationBootstrap, OnApp
 
   private runOptions(
     initial: boolean,
-  ): Pick<RequestBackfillOptions, 'analyze' | 'before' | 'fallbackBefore' | 'finalize'> {
+  ): Pick<RequestBackfillOptions, 'analyze' | 'before' | 'fallbackBefore'> {
     const now = Date.now();
     return {
       analyze: initial,
-      finalize: true,
       fallbackBefore: toLocalSqlTimestamp(new Date(now - REQUEST_BACKFILL_FALLBACK_GRACE_MS)),
       before: toLocalSqlTimestamp(new Date(now - REQUEST_BACKFILL_GENERIC_GRACE_MS)),
     };

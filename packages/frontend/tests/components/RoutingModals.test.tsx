@@ -114,7 +114,6 @@ vi.mock('../../src/components/RoutingInstructionModal.js', () => ({
       open: props.open,
       mode: props.mode,
       agentName: props.agentName,
-      connectedProvider: props.connectedProvider,
     });
     return (
       <div
@@ -240,7 +239,6 @@ function makeProps(overrides: Partial<Parameters<typeof RoutingModals>[0]> = {})
     fallbackPickerTier: () => null,
     showProviderModal: () => false,
     instructionModal: () => null,
-    instructionProvider: () => null,
     ...overrides,
   } as Parameters<typeof RoutingModals>[0];
 }
@@ -278,6 +276,14 @@ describe('RoutingModals', () => {
             id === 'simple' ? { ...tiers[0]!, response_mode: 'stream' } : undefined,
         })}
       />
+    ));
+    await waitForPicker();
+    expect(pickerCalls[0].requiredCapability).toBe('stream');
+  });
+
+  it('requires stream-capable models on a buffered tier when streamOnly is set', async () => {
+    render(() => (
+      <RoutingModals {...makeProps({ dropdownTier: () => 'simple', streamOnly: () => true })} />
     ));
     await waitForPicker();
     expect(pickerCalls[0].requiredCapability).toBe('stream');
@@ -346,14 +352,6 @@ describe('RoutingModals', () => {
       // gpt-4o on openai/subscription should remain (different auth tuple).
       const list = pickerCalls[0].modelsList as string[];
       expect(list).toEqual(['gpt-4o:subscription']);
-    });
-
-    it('does NOT dedupe same model name on different authType', async () => {
-      // The primary route is api_key. The subscription variant must remain.
-      render(() => <RoutingModals {...makeProps({ fallbackPickerTier: () => 'simple' })} />);
-      await waitForPicker();
-      const list = pickerCalls[0].modelsList as string[];
-      expect(list).toContain('gpt-4o:subscription');
     });
 
     it('treats no-auth-type model rows as non-primary and non-fallback (kept in list)', async () => {
@@ -516,19 +514,17 @@ describe('RoutingModals', () => {
     expect(onAddFallback).toHaveBeenCalledWith('simple', 'gpt-4o', 'openai', 'api_key');
   });
 
-  it('renders RoutingInstructionModal with the provider name from the accessor', () => {
+  it('renders RoutingInstructionModal in the mode from the accessor', () => {
     render(() => (
       <RoutingModals
         {...makeProps({
           instructionModal: () => 'disable',
-          instructionProvider: () => 'openai',
         })}
       />
     ));
     const last = riProps[riProps.length - 1];
     expect(last.open).toBe(true);
     expect(last.mode).toBe('disable');
-    expect(last.connectedProvider).toBe('openai');
   });
 
   it("falls back to mode='enable' when instructionModal returns null", () => {
@@ -605,6 +601,31 @@ describe('RoutingModals', () => {
       fireEvent.click(getByTestId('picker-simple'));
       fireEvent.click(getByTestId('kpm-pick-work'));
       expect(onOverride).toHaveBeenCalledWith('simple', 'gpt-4o', 'openai', 'api_key', 'Work');
+      expect(queryByTestId('key-picker-modal')).toBeNull();
+    });
+
+    it('asks which key to use for the primary model of a task-specific tier', async () => {
+      const onSpecificityOverride = vi.fn();
+      const { getByTestId, queryByTestId } = render(() => (
+        <RoutingModals
+          {...makeProps({
+            specificityDropdown: () => 'coding',
+            connectedProviders: () => multiKeyProviders,
+            onSpecificityOverride,
+          })}
+        />
+      ));
+      await waitForPicker();
+      fireEvent.click(getByTestId('picker-coding'));
+      expect(onSpecificityOverride).not.toHaveBeenCalled();
+      fireEvent.click(getByTestId('kpm-pick-work'));
+      expect(onSpecificityOverride).toHaveBeenCalledWith(
+        'coding',
+        'gpt-4o',
+        'openai',
+        'api_key',
+        'Work',
+      );
       expect(queryByTestId('key-picker-modal')).toBeNull();
     });
 

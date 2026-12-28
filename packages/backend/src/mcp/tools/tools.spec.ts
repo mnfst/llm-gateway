@@ -194,8 +194,12 @@ function makeDeps(): McpToolDeps {
         lastSyncedAt: null,
       }),
     } as never,
-    tenantProviderRepo: {} as never,
+    // The connections the agent routes through (active + enabled on it).
+    tenantProviderRepo: {
+      find: jest.fn().mockResolvedValue([{ ...CONNECTION, api_key_encrypted: 'enc' }]),
+    } as never,
     agentEnabledProviderRepo: {
+      find: jest.fn().mockResolvedValue([{ agent_id: 'agent-1', tenant_provider_id: 'conn-1' }]),
       createQueryBuilder: jest.fn().mockReturnValue(chainable),
       delete: jest.fn().mockResolvedValue(undefined),
     } as never,
@@ -419,7 +423,6 @@ describe('MCP tools', () => {
       const list = await call(tools, 'manifest_agent_list');
       const listed = (list.data as { agents: Record<string, unknown>[] }).agents[0];
       expect(listed).toMatchObject({ tags: { team: 'growth' } });
-      expect(listed).not.toHaveProperty('allowed_tags');
       const get = await call(tools, 'manifest_agent_get', { agent: 'demo' });
       expect(get.data).toMatchObject({ agent: { tags: { team: 'growth' } } });
     });
@@ -1200,8 +1203,12 @@ describe('MCP tools', () => {
 
     it('scans tier, header-tier, and specificity fallbacks for the disabled provider', async () => {
       const deps = makeDeps();
-      (deps.providers.getProviders as jest.Mock).mockResolvedValue([
-        { ...CONNECTION, priority: 1, label: 'work' },
+      const work = { ...CONNECTION, priority: 1, label: 'work' };
+      (deps.providers.getProviders as jest.Mock).mockResolvedValue([work]);
+      // Another openai key stays enabled on the agent, so unlabeled routes can move to it.
+      (deps.tenantProviderRepo.find as jest.Mock).mockResolvedValue([
+        { ...work, api_key_encrypted: 'enc' },
+        { ...CONNECTION, id: 'conn-2', api_key_encrypted: 'enc' },
       ]);
       const matching = {
         provider: 'openai',
@@ -1210,7 +1217,7 @@ describe('MCP tools', () => {
         keyLabel: 'work',
       };
       (deps.tiers.getTiers as jest.Mock).mockResolvedValue([
-        // No keyLabel, priority!=0, label!='default' → not affected.
+        // No keyLabel and another enabled key can serve it → not affected.
         {
           tier: 'default',
           override_route: { provider: 'openai', authType: 'api_key', model: 'gpt-4o' },
@@ -1230,6 +1237,28 @@ describe('MCP tools', () => {
         provider: 'openai',
       });
       expect(blocked.error).toBe(true);
+    });
+    it('lets the priority-0 key go when another key of the provider stays enabled (#3219)', async () => {
+      const deps = makeDeps();
+      const mine = { ...CONNECTION, id: 'conn-mine', label: 'mine', priority: 1 };
+      (deps.tenantProviderRepo.find as jest.Mock).mockResolvedValue([
+        { ...CONNECTION, api_key_encrypted: 'enc' },
+        { ...mine, api_key_encrypted: 'enc' },
+      ]);
+      // The default tier's route is unlabeled: runtime moves it to `mine`.
+      const allowed = await call(registerAll(deps), 'manifest_agent_provider_disable', {
+        agent: 'demo',
+        provider: 'openai',
+        connection: 'default',
+      });
+      expect(allowed.error).toBe(false);
+      expect(deps.agentEnabledProviderRepo.delete).toHaveBeenCalledWith({
+        agent_id: 'agent-1',
+        tenant_provider_id: 'conn-1',
+      });
+      expect(deps.agentEnabledProviderRepo.find).toHaveBeenCalledWith({
+        where: { agent_id: 'agent-1' },
+      });
     });
   });
 
@@ -1507,6 +1536,136 @@ describe('MCP tools', () => {
       );
     });
 
+    describe('fallbacks of manifest_agent_configure', () => {
+      const model = (id: string, provider: string, authType = 'api_key') => ({
+        id,
+        provider,
+        displayName: id,
+        authType,
+      });
+      const route = (id: string, provider: string, authType = 'api_key', keyLabel?: string) => ({
+        provider,
+        authType,
+        model: id,
+        ...(keyLabel ? { keyLabel } : {}),
+      });
+      const withModels = (models: unknown[], defaultTier: Record<string, unknown> = {}) => {
+        const deps = makeDeps();
+        (deps.modelDiscovery.getModelsForAgent as jest.Mock).mockResolvedValue(models);
+        (deps.tiers.getTiers as jest.Mock).mockResolvedValue([
+          { tier: 'default', override_route: null, fallback_routes: null, ...defaultTier },
+        ]);
+        return deps;
+      };
+
+      it('run on the named connection, on the default route and on a custom tier', async () => {
+        const deps = withModels([
+          model('gpt-4o', 'openai'),
+          model('gpt-4o-mini', 'openai'),
+          model('gpt-5.4', 'openai', 'subscription'),
+          model('claude-sonnet-4', 'anthropic'),
+        ]);
+        const tools = registerAll(deps);
+        const args = {
+          agent: 'demo',
+          models: ['gpt-4o', 'gpt-4o-mini', 'gpt-5.4', 'claude-sonnet-4'],
+          provider: 'openai',
+          connection: 'Work',
+        };
+        const names = ['gpt-4o-mini', 'gpt-5.4', 'claude-sonnet-4'];
+        const routes = [
+          route('gpt-4o-mini', 'openai', 'api_key', 'Work'),
+          route('gpt-5.4', 'openai', 'subscription', 'Work'),
+          route('claude-sonnet-4', 'anthropic'),
+        ];
+
+        await call(tools, 'manifest_agent_configure', args);
+        expect(deps.tiers.setFallbacks).toHaveBeenCalledWith(
+          'agent-1',
+          TENANT,
+          'default',
+          names,
+          routes,
+        );
+        await call(tools, 'manifest_agent_configure', { ...args, tier: 'tier' });
+        expect(deps.headerTiers.setFallbacks).toHaveBeenCalledWith(
+          'agent-1',
+          TENANT,
+          'h1',
+          names,
+          routes,
+        );
+      });
+
+      it('take the auth type of the route when a model is offered with two', async () => {
+        const deps = withModels([
+          model('gpt-5.4', 'openai', 'subscription'),
+          model('gpt-4o', 'openai'),
+          model('gpt-4o', 'openai', 'subscription'),
+        ]);
+        await call(registerAll(deps), 'manifest_agent_configure', {
+          agent: 'demo',
+          models: ['gpt-5.4', 'gpt-4o'],
+          provider: 'openai',
+        });
+        expect((deps.tiers.setFallbacks as jest.Mock).mock.calls[0][4]).toEqual([
+          route('gpt-4o', 'openai', 'subscription'),
+        ]);
+      });
+
+      it('keep the connection they already have when none is named', async () => {
+        const stored = [
+          route('gpt-4o-mini', 'openai', 'api_key', 'Work'),
+          route('gone', 'mistral', 'api_key', 'Old'),
+          route('claude-sonnet-4', 'anthropic', 'subscription', 'Team'),
+        ];
+        const deps = withModels(
+          [
+            model('gpt-4o', 'openai'),
+            model('gpt-4o-mini', 'openai'),
+            model('claude-sonnet-4', 'anthropic', 'subscription'),
+          ],
+          { fallback_routes: stored },
+        );
+        await call(registerAll(deps), 'manifest_agent_configure', {
+          agent: 'demo',
+          models: ['gpt-4o', 'gpt-4o-mini', 'gone', 'anthropic/claude-sonnet-4-subscription'],
+          provider: 'openai',
+          force: true,
+        });
+        expect((deps.tiers.setFallbacks as jest.Mock).mock.calls[0][4]).toEqual(stored);
+      });
+
+      it.each([
+        ['is offered with two auth types', ['claude-x', 'gpt-4o'], {}, {}],
+        ['is unknown and force is on', ['claude-x', 'nope'], { force: true }, {}],
+        [
+          'leaves a streaming tier without a model that streams',
+          ['gpt-image-1', 'gpt-image-1'],
+          { provider: 'openai' },
+          { response_mode: 'stream' },
+        ],
+      ])('change nothing when one %s', async (_case, models, args, defaultTier) => {
+        const deps = withModels(
+          [
+            model('claude-x', 'anthropic'),
+            model('gpt-4o', 'openai'),
+            model('gpt-4o', 'openai', 'subscription'),
+            model('gpt-image-1', 'openai'),
+          ],
+          defaultTier,
+        );
+        const res = await call(registerAll(deps), 'manifest_agent_configure', {
+          agent: 'demo',
+          models,
+          provider: 'anthropic',
+          ...args,
+        });
+        expect(res.error).toBe(true);
+        expect(deps.tiers.setOverride).not.toHaveBeenCalled();
+      });
+    });
+
     it('rejects tier-only config and rolls back a failed new custom tier', async () => {
       const tools = registerAll(makeDeps());
       // tier with another toggle set reaches the "tier needs models" guard.
@@ -1707,12 +1866,6 @@ describe('MCP tools', () => {
       expect(schema.safeParse({ project: 3 }).success).toBe(false);
       expect(schema.safeParse(JSON.parse('{"__proto__":["x"]}')).success).toBe(false);
     });
-
-    it('describes the tags filter', () => {
-      const config = registerConfigs().get('manifest_requests_get')!;
-      expect(config.description).toContain('tags keeps the requests that carry every given tag');
-      expect(config.inputSchema!.shape).toHaveProperty('tags');
-    });
   });
 
   describe('identity tools', () => {
@@ -1741,6 +1894,24 @@ describe('MCP tools', () => {
       ]);
       expect((await call(registerAll(hollowNoLabel), 'manifest_doctor')).data).toMatchObject({
         ok: false,
+      });
+    });
+
+    it('doctor counts the models entered on a custom provider', async () => {
+      const deps = makeDeps();
+      (deps.providers.getProviders as jest.Mock).mockResolvedValue([
+        { ...CONNECTION, provider: 'custom:c1', cached_models: null },
+        { ...CONNECTION, provider: 'custom:c2', label: 'empty', cached_models: null },
+      ]);
+      (deps.customProviders.list as jest.Mock).mockResolvedValue([
+        { id: 'c1', name: 'cp', models: [{ model_name: 'a' }] },
+        { id: 'c2', name: 'empty', models: [] },
+      ]);
+      const { data } = await call(registerAll(deps), 'manifest_doctor');
+      const { checks } = data as { checks: { name: string; detail: unknown }[] };
+      expect(checks.find((c) => c.name === 'providers')?.detail).toEqual({
+        connections: 2,
+        hollow_connections: ['custom:c2/api_key/empty'],
       });
     });
   });

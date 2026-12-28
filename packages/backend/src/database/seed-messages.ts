@@ -15,7 +15,6 @@ interface SeedOutcome {
   error_message: string | null;
   error_http_status: number | null;
   routing_reason: string | null;
-  fallback_from_model: string | null;
   fallback_index: number | null;
 }
 
@@ -70,7 +69,7 @@ const SEED_OUTCOME_SCENARIOS: SeedOutcome[][] = [
       '{"error":{"message":"Overloaded","type":"overloaded_error"}}',
       'scored',
     ),
-    fallbackSuccess(0),
+    fallbackSuccess(),
   ],
   [
     wire(
@@ -79,7 +78,7 @@ const SEED_OUTCOME_SCENARIOS: SeedOutcome[][] = [
       '{"error":{"message":"The server had an error","code":500}}',
       'scored',
     ),
-    fallbackSuccess(0),
+    fallbackSuccess(),
   ],
   // ── Fallback NOT HANDLED: every Attempt in the chain failed ──
   [
@@ -89,7 +88,7 @@ const SEED_OUTCOME_SCENARIOS: SeedOutcome[][] = [
       '{"error":{"message":"The server had an error","code":500}}',
       'scored',
     ),
-    fallbackWire('error', 500, '{"error":{"message":"The server had an error","code":500}}', 0),
+    fallbackWire('error', 500, '{"error":{"message":"The server had an error","code":500}}'),
   ],
   [
     wire(
@@ -102,7 +101,6 @@ const SEED_OUTCOME_SCENARIOS: SeedOutcome[][] = [
       'rate_limited',
       429,
       '{"error":{"message":"Rate limit exceeded","type":"rate_limit_error"}}',
-      0,
     ),
   ],
 ];
@@ -114,36 +112,28 @@ function wire(status: string, http: number | null, message: string, reason: stri
     error_message: message,
     error_http_status: http,
     routing_reason: reason,
-    fallback_from_model: null,
     fallback_index: null,
   };
 }
 
 /** An outcome that carries fallback context. Its source model is set per scenario. */
-function fallbackWire(
-  status: string,
-  http: number | null,
-  message: string,
-  index: number,
-): SeedOutcome {
+function fallbackWire(status: string, http: number | null, message: string): SeedOutcome {
   return {
     status,
     error_message: message,
     error_http_status: http,
     routing_reason: 'scored',
-    fallback_from_model: null,
-    fallback_index: index,
+    fallback_index: 0,
   };
 }
 
-function fallbackSuccess(index: number): SeedOutcome {
+function fallbackSuccess(): SeedOutcome {
   return {
     status: 'ok',
     error_message: null,
     error_http_status: null,
     routing_reason: 'scored',
-    fallback_from_model: null,
-    fallback_index: index,
+    fallback_index: 0,
   };
 }
 
@@ -321,8 +311,7 @@ export async function seedAgentMessages(
           error_message: outcome?.error_message ?? null,
           error_http_status: outcome?.error_http_status ?? null,
           routing_reason: outcome?.routing_reason ?? null,
-          fallback_from_model:
-            outcome?.fallback_index != null ? primaryModel : (outcome?.fallback_from_model ?? null),
+          fallback_from_model: outcome?.fallback_index != null ? primaryModel : null,
           fallback_index: outcome?.fallback_index ?? null,
           error_origin: classification.error_origin,
           error_class: classification.error_class,

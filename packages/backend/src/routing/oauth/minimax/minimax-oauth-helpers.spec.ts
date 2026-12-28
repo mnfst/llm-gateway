@@ -5,7 +5,6 @@ import {
   DEFAULT_BASE_URL,
   DEFAULT_POLL_INTERVAL_MS,
   DEFAULT_REGION,
-  DEFAULT_RESOURCE_URL,
   getMinimaxBaseUrl,
   getMinimaxOauthBaseUrl,
   getMinimaxResourceUrl,
@@ -21,7 +20,6 @@ describe('minimax-oauth-helpers', () => {
   it('exposes the correct default region and base URLs', () => {
     expect(DEFAULT_REGION).toBe('global');
     expect(DEFAULT_BASE_URL).toBe('https://api.minimax.io');
-    expect(DEFAULT_RESOURCE_URL).toBe('https://api.minimax.io/anthropic/v1');
     expect(MINIMAX_BASE_URLS.cn).toBe('https://api.minimaxi.com');
   });
 

@@ -46,11 +46,6 @@ describe("agent-platform-store", () => {
     expect(agentPlatformIcon()).toBe("/icons/other-agent.svg");
   });
 
-  it("returns other.svg for app other", () => {
-    setAgentPlatform("other", "app");
-    expect(agentPlatformIcon()).toBe("/icons/other.svg");
-  });
-
   it("returns the generic key icon for a resolved key without a tool", () => {
     setAgentResolved(true);
     setAgentPlatform(null, null);

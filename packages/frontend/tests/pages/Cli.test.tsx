@@ -86,10 +86,4 @@ describe('CLI page', () => {
     expect(link).not.toBeNull();
     expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
   });
-
-  it('does not mention Vibe', () => {
-    const { container, queryByRole } = render(() => <Cli />);
-    expect(container.textContent).not.toContain('Vibe');
-    expect(queryByRole('link', { name: 'MCP setup' })).toBeNull();
-  });
 });

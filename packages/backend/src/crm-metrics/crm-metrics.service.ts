@@ -78,7 +78,6 @@ const IS_HEALED = `r.autofix_status = 'retry_succeeded' AND ${sqlIsSuccessStatus
 const COHORT_SQL = `
   SELECT lower(u.email)                             AS email,
          u.name                                     AS user_name,
-         r.tenant_id                                AS tenant_id,
          count(*) FILTER (WHERE r.timestamp > $1)   AS healed_recent,
          count(*)                                   AS healed_all,
          min(r.timestamp)                           AS first_heal_at,

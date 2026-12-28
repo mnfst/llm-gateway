@@ -15,6 +15,7 @@ import { RoutingCacheService } from '../routing-core/routing-cache.service';
 import { explicitRoute, readFallbackRoutes } from '../routing-core/route-helpers';
 import {
   describeUnresolvedFallback,
+  describeUnresolvedModel,
   resolveFallbackRoutes,
   resolveModelRoute,
 } from '../routing-core/resolve-model-route';
@@ -167,9 +168,6 @@ export class HeaderTierService {
   }
 
   async reorder(agentId: string, ids: string[]): Promise<void> {
-    if (!Array.isArray(ids)) {
-      throw new BadRequestException('reorder: ids must be an array');
-    }
     const rows = await this.repo.find({ where: { agent_id: agentId } });
     // Bound the loop by the DB-backed tier count, not the user-supplied array
     // length, so a pathological payload can't turn this into an O(user-input)
@@ -210,14 +208,20 @@ export class HeaderTierService {
     // Store the canonical route whichever published name the caller used. An
     // explicit (provider, authType) the discovery list does not know is kept
     // as given, as before.
-    const resolution = resolveModelRoute(
-      model,
-      await this.discoveryService.getModelsForAgent(tenantId, row.agent_id),
-      { provider, authType, keyLabel: providerKeyLabel },
-    );
+    const available = await this.discoveryService.getModelsForAgent(tenantId, row.agent_id);
+    const resolution = resolveModelRoute(model, available, {
+      provider,
+      authType,
+      keyLabel: providerKeyLabel,
+    });
     const route = resolution.ok
       ? resolution.route
       : explicitRoute(model, provider, authType, providerKeyLabel);
+    if (!resolution.ok && !route) {
+      throw new BadRequestException(
+        describeUnresolvedModel(model, resolution.reason, available, { provider, authType }),
+      );
+    }
     assertStreamableResponseMode(
       row.response_mode,
       `custom tier "${row.name}"`,
@@ -235,7 +239,6 @@ export class HeaderTierService {
     const row = await this.findOrThrow(agentId, id);
     row.override_route = null;
     row.fallback_routes = null;
-    assertStreamableResponseMode(row.response_mode, `custom tier "${row.name}"`, null, null);
     row.updated_at = new Date().toISOString();
     await this.repo.save(row);
     this.routingCache.invalidateAgent(agentId);

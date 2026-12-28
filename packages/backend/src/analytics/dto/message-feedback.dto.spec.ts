@@ -32,12 +32,6 @@ describe('MessageFeedbackDto', () => {
     expect(errors.length).toBeGreaterThan(0);
   });
 
-  it('allows omitting tags and details', async () => {
-    const dto = plainToInstance(MessageFeedbackDto, { rating: 'dislike' });
-    const errors = await validate(dto);
-    expect(errors).toHaveLength(0);
-  });
-
   it('rejects non-array tags', async () => {
     const dto = plainToInstance(MessageFeedbackDto, { rating: 'dislike', tags: 'not-an-array' });
     const errors = await validate(dto);

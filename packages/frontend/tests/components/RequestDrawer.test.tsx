@@ -152,21 +152,6 @@ describe('RequestDrawer', () => {
   });
 
   it.each([
-    ['no_patch', 'No patch'],
-    ['resolving', 'Resolving'],
-    ['retry_succeeded', 'Retry succeeded'],
-    ['retry_failed', 'Retry failed'],
-    ['service_error', 'Service error'],
-  ] as const)('labels the %s request outcome as %s', async (autofix_status, label) => {
-    mockGetMessageDetails.mockResolvedValue({
-      message: { ...fullMessage, autofix_status },
-    });
-    render(() => <RequestDrawer messageId={`status-${autofix_status}`} onClose={vi.fn()} />);
-
-    await waitFor(() => expect(screen.getByText(`Autofix: ${label}`)).toBeDefined());
-  });
-
-  it.each([
     [{ fallback_from_model: 'old' }, 'fallback'],
     [{ autofix_role: 'retry' }, 'autofix'],
     [{}, 'initial'],

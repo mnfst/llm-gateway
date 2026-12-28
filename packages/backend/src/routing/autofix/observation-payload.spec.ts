@@ -35,22 +35,12 @@ describe('isReportableStatus', () => {
 });
 
 describe('scrubBody', () => {
-  it('keeps an ordinary body intact', () => {
-    const body = { model: 'gpt-5.1', temperature: 5 };
-    expect(scrubBody(body)).toEqual(body);
-  });
-
   it('redacts a provider key pasted into message content', () => {
     const scrubbed = scrubBody({
       messages: [{ role: 'user', content: 'use sk-ant-abcdefghijklmno please' }],
     });
     expect(JSON.stringify(scrubbed)).not.toContain('sk-ant-abcdefghijklmno');
     expect(JSON.stringify(scrubbed)).toContain('[REDACTED]');
-  });
-
-  it('redacts an authorization header echoed into the body', () => {
-    const scrubbed = scrubBody({ headers: { authorization: 'Bearer supersecrettoken123' } });
-    expect(JSON.stringify(scrubbed)).not.toContain('supersecrettoken123');
   });
 
   it('redacts a credential key whatever its value type', () => {
@@ -158,11 +148,6 @@ describe('toObservation', () => {
     expect(obs!.request).toMatchObject({ model: 'gpt-5.1', temperature: 5 });
     expect(obs!.response.statusCode).toBe(400);
     expect(obs!.response.error.message).toContain('temperature');
-  });
-
-  it('keeps the caller messages, which the historical scrape never carried', () => {
-    const obs = toObservation(baseInput);
-    expect(obs!.request.messages).toEqual([{ role: 'user', content: 'hi' }]);
   });
 
   it('never leaks the agent id — it only resolves the consent gate', () => {

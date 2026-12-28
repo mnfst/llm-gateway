@@ -1,4 +1,11 @@
-import { createResource, createSignal, onCleanup, Show, type Component } from 'solid-js';
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  onCleanup,
+  Show,
+  type Component,
+} from 'solid-js';
 import { formatTag } from 'manifest-shared';
 import LimitRuleModal, { type LimitRuleData } from './LimitRuleModal.js';
 import LimitRuleTable from './LimitRuleTable.js';
@@ -6,6 +13,7 @@ import LimitHistoryTable from './LimitHistoryTable.js';
 import ErrorState from './ErrorState.jsx';
 import { errorMessage } from './TagPageParts.jsx';
 import { KebabMenu, DeleteRuleModal } from './LimitModals.js';
+import { PlusIcon } from './icons.jsx';
 import { toast } from '../services/toast-store.js';
 import { checkEmailConfigured, checkIsSelfHosted } from '../services/setup-status.js';
 import {
@@ -56,8 +64,15 @@ const TagLimitsSection: Component<Props> = (props) => {
   const [deleting, setDeleting] = createSignal(false);
 
   const closeMenu = () => setOpenMenuId(null);
-  const handleDocClick = () => closeMenu();
-  onCleanup(() => document.removeEventListener('click', handleDocClick));
+  // The button of a rule opens and closes its own menu.
+  const handleClickOutside = (e: MouseEvent) => {
+    if (!(e.target as Element).closest('.rule-menu__btn')) closeMenu();
+  };
+  createEffect(() => {
+    if (openMenuId() === null) return;
+    document.addEventListener('click', handleClickOutside);
+    onCleanup(() => document.removeEventListener('click', handleClickOutside));
+  });
 
   const toggleMenu = (ruleId: string, e: MouseEvent) => {
     e.stopPropagation();
@@ -68,7 +83,6 @@ const TagLimitsSection: Component<Props> = (props) => {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setMenuPos({ top: rect.bottom + 4, left: rect.right });
     setOpenMenuId(ruleId);
-    setTimeout(() => document.addEventListener('click', handleDocClick, { once: true }), 0);
   };
 
   const handleSave = async (data: LimitRuleData) => {
@@ -131,20 +145,7 @@ const TagLimitsSection: Component<Props> = (props) => {
           }}
         >
           {/* Same button as the key's Limits tab, which opens the same dialog */}
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
+          <PlusIcon size={14} />
           Create rule
         </button>
       </div>
@@ -172,7 +173,7 @@ const TagLimitsSection: Component<Props> = (props) => {
 
       <Show when={logList().length > 0}>
         <div style="margin-top: var(--gap-lg);">
-          <LimitHistoryTable logs={logList()} loading={false} />
+          <LimitHistoryTable logs={logList()} />
         </div>
       </Show>
 

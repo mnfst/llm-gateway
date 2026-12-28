@@ -2,6 +2,7 @@ import { useNavigate } from '@solidjs/router';
 import { createEffect, createSignal, on, Show, type Component } from 'solid-js';
 import { deleteAgent } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
+import { CloseIcon } from '../components/icons.jsx';
 
 interface Props {
   agentName: () => string;
@@ -98,20 +99,7 @@ const SettingsDangerZone: Component<Props> = (props) => {
                 onClick={() => setShowDeleteModal(false)}
                 aria-label="Close"
               >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M18 6 6 18" />
-                  <path d="m6 6 12 12" />
-                </svg>
+                <CloseIcon />
               </button>
             </div>
             <p style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); margin-bottom: var(--gap-md);">

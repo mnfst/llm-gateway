@@ -36,37 +36,6 @@ describe('chatgpt-adapter', () => {
       expect(req.stream).toBe(false);
     });
 
-    it('converts assistant tool_calls to function_call items and keeps any preceding text', () => {
-      const body = {
-        messages: [
-          { role: 'user', content: 'run foo' },
-          {
-            role: 'assistant',
-            content: 'thinking…',
-            tool_calls: [{ id: 'call-1', function: { name: 'foo', arguments: '{"a":1}' } }],
-          },
-          { role: 'tool', tool_call_id: 'call-1', content: 'ok' },
-        ],
-      };
-      const req = toResponsesRequest(body, 'gpt-5');
-      const input = req.input as Array<Record<string, unknown>>;
-      // user, assistant text, function_call, function_call_output
-      expect(input).toHaveLength(4);
-      expect(input[0].role).toBe('user');
-      expect(input[1]).toMatchObject({ role: 'assistant' });
-      expect(input[2]).toMatchObject({
-        type: 'function_call',
-        call_id: 'call-1',
-        name: 'foo',
-        arguments: '{"a":1}',
-      });
-      expect(input[3]).toMatchObject({
-        type: 'function_call_output',
-        call_id: 'call-1',
-        output: 'ok',
-      });
-    });
-
     it('falls back to a UUID call_id when a tool message omits tool_call_id', () => {
       const body = {
         messages: [{ role: 'tool', content: 'result' }],
@@ -90,7 +59,7 @@ describe('chatgpt-adapter', () => {
       };
       const req = toResponsesRequest(body, 'gpt-5');
       expect(req.tools).toEqual([
-        { type: 'function', name: 'add', parameters: { type: 'object' } },
+        { type: 'function', name: 'add', parameters: { type: 'object' }, strict: false },
       ]);
     });
 
@@ -252,6 +221,7 @@ describe('chatgpt-adapter', () => {
             properties: { code: { type: 'string' } },
             required: ['code'],
           },
+          strict: false,
         },
       ]);
 
@@ -817,32 +787,6 @@ describe('chatgpt-adapter', () => {
       }
     });
 
-    it('maps a nested response.failed context error to HTTP 400', () => {
-      const sse =
-        'event: response.failed\ndata: {"response":{"error":{"type":"invalid_request_error","code":"context_length_exceeded","message":"Prompt is too large"}}}';
-
-      try {
-        collectChatGptSseResponse(sse, 'gpt-5.6-terra');
-        fail('Expected ResponsesSseError');
-      } catch (err) {
-        expect(err).toBeInstanceOf(ResponsesSseError);
-        expect((err as ResponsesSseError).status).toBe(400);
-      }
-    });
-
-    it('uses a useful error type when an unfamiliar code is present', () => {
-      const sse =
-        'event: error\ndata: {"type":"invalid_request_error","code":"request_rejected","message":"Invalid request"}';
-
-      try {
-        collectChatGptSseResponse(sse, 'gpt-5.6-sol');
-        fail('Expected ResponsesSseError');
-      } catch (err) {
-        expect(err).toBeInstanceOf(ResponsesSseError);
-        expect((err as ResponsesSseError).status).toBe(400);
-      }
-    });
-
     it.each([
       [{ code: 'resource_not_found' }, 404],
       [{ code: 'unauthorized' }, 401],
@@ -853,6 +797,8 @@ describe('chatgpt-adapter', () => {
       [{ code: 'rate_limit_exceeded' }, 429],
       [{ code: 'bad_request' }, 400],
       [{ type: 'invalid_request_error' }, 400],
+      [{ code: 'model_not_found' }, 404],
+      [{ code: 'request_rejected', type: 'invalid_request_error' }, 400],
       [{}, 502],
     ])('preserves Responses error status precedence for %j', (details, expectedStatus) => {
       const sse = `event: error\ndata: ${JSON.stringify({ ...details, message: 'failed' })}`;
@@ -873,6 +819,7 @@ describe('chatgpt-adapter', () => {
         'event: response.completed\ndata: {"response":{"usage":{"input_tokens":1,"output_tokens":2,"total_tokens":3}}}',
       ].join('\n\n');
       const out = collectChatGptSseResponse(sse, 'gpt-5');
+      expect(out).toMatchObject({ object: 'chat.completion', model: 'gpt-5' });
       const choices = out.choices as Array<Record<string, unknown>>;
       expect((choices[0].message as Record<string, unknown>).content).toBe('Hello world');
       expect(choices[0].finish_reason).toBe('stop');
@@ -1009,21 +956,6 @@ describe('chatgpt-adapter', () => {
       expect(out.usage).toEqual({ prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 });
       const choices = out.choices as Array<Record<string, unknown>>;
       expect((choices[0].message as Record<string, unknown>).content).toBeNull();
-    });
-
-    it('throws an upstream error when the Responses stream emits an error event', () => {
-      const sse =
-        'event: error\ndata: {"type":"invalid_request_error","code":"model_not_found","message":"Model unavailable"}';
-
-      expect(() => collectChatGptSseResponse(sse, 'gpt-5')).toThrow(ResponsesSseError);
-
-      try {
-        collectChatGptSseResponse(sse, 'gpt-5');
-      } catch (err) {
-        expect(err).toBeInstanceOf(ResponsesSseError);
-        expect((err as ResponsesSseError).status).toBe(404);
-        expect((err as ResponsesSseError).body).toContain('Model unavailable');
-      }
     });
 
     it('throws an upstream error when the Responses stream emits response.failed', () => {

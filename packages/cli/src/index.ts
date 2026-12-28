@@ -12,6 +12,7 @@ import * as view from './commands/view';
 import * as layout from './commands/layout';
 import * as customProvider from './commands/custom-provider';
 import * as routing from './commands/routing';
+import { routingTest } from './commands/routing-test';
 import * as runCommand from './commands/run';
 import { reportUsage, urlFlagOf } from './telemetry';
 import * as models from './commands/models';
@@ -76,7 +77,7 @@ export const COMMANDS: Record<string, Handler> = {
   'provider refresh': provider.providerRefresh,
 
   'routing status': routing.routingStatus,
-  'routing test': routing.routingTest,
+  'routing test': routingTest,
   'routing fallbacks get': routing.routingFallbacksGet,
   'routing fallbacks clear': routing.routingFallbacksClear,
   'routing custom list': routing.routingCustom.list,

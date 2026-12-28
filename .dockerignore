@@ -6,6 +6,7 @@ node_modules/
 .husky/
 .vscode/
 .turbo/
+**/.cache/
 dist/
 build/
 coverage/
@@ -21,5 +22,4 @@ LICENSE
 # Test files
 packages/backend/test/
 packages/frontend/tests/
-packages/shared/src/**/*.spec.ts
 packages/backend/src/**/*.spec.ts

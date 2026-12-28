@@ -72,7 +72,7 @@ import { CopilotTokenService } from './copilot-token.service';
 import { ReasoningContentCache } from './reasoning-content-cache';
 import { buildProviderExtraHeaders } from './provider-hooks';
 import { shouldTriggerFallback } from './fallback-status-codes';
-import { peekStream, STREAM_WARMUP_MS } from './stream-warmup';
+import { peekStream, STREAM_WARMUP_MS, warmupFailureResponse } from './stream-warmup';
 import { inferProviderFromModelName } from '../../common/utils/provider-aliases';
 import { normalizeProviderModel } from '../../common/utils/anthropic-model-id';
 import {
@@ -95,7 +95,11 @@ import {
   resolveRouteCredentials,
   type RouteCredentialDeps,
 } from './route-credentials';
-import { recordingResponseFromText } from './attempt-recording-capture';
+import {
+  markFailedAttempt,
+  readFailedAttempt,
+  recordingResponseFromText,
+} from './attempt-recording-capture';
 import {
   CredentialRejectionCooldown,
   type RejectedCredentialRef,
@@ -110,6 +114,15 @@ const RATE_LIMIT_COOLDOWN_DEFAULT_MS = 15_000;
 const RATE_LIMIT_COOLDOWN_MAX_MS = 5 * 60_000;
 const MAX_RATE_LIMIT_COOLDOWNS = 2_000;
 const PROVIDER_ATTEMPT_REF = Symbol('providerAttemptRef');
+
+/** The fields that identify a route for the rate-limit cooldown. */
+interface RateLimitedRoute {
+  agentId?: string;
+  authType?: string;
+  provider: string;
+  providerKeyLabel?: string;
+  model: string;
+}
 
 type AttemptTaggedError = Error & { [PROVIDER_ATTEMPT_REF]?: ProviderAttemptRef };
 
@@ -363,7 +376,7 @@ export class ProxyFallbackService {
           tenantProviderId,
           startProviderAttempt,
         }),
-        { stream, provider, model },
+        { stream, signal, provider, model, agentId, authType, providerKeyLabel },
       );
 
       // Autofix runs on a failed fallback hop too, not just the primary: a
@@ -447,8 +460,7 @@ export class ProxyFallbackService {
         };
       }
 
-      const errorBody = await finalForward.response.text();
-      await finalForward.attempt?.finishRecording?.(recordingResponseFromText(errorBody));
+      const errorBody = await readFailedAttempt(finalForward.response, finalForward.attempt);
       // A failed patched retry is a second provider attempt: record the original
       // hop too, so Autofix never leaves it dangling `pending`.
       if (retrySent) failures.push(originalFailure());
@@ -517,6 +529,7 @@ export class ProxyFallbackService {
       authType: input.authType,
       apiMode: input.apiMode,
       requestBody: input.requestBody,
+      signal: input.signal,
       // Warm up the patched retry before Autofix sees it, so a retry whose
       // stream stalls counts as a failed patch rather than a healed request.
       reforward: async (healedBody) =>
@@ -539,17 +552,17 @@ export class ProxyFallbackService {
 
   /**
    * Streaming counterpart of {@link bufferNonStreamBody} for fallback hops.
-   * Peek at the first chunk before the hop is committed; on a stall, error or
-   * empty stream, return a synthetic 502 so the chain treats it as a failed
-   * hop. The primary gets the same warm-up in ProxyService.proxyRequest.
+   * Peek at the first event before the hop is committed; on a stall, an empty
+   * stream or a provider error, return an error response so the chain treats
+   * it as a failed hop. The primary gets the same warm-up in ProxyService.proxyRequest.
    */
   private async warmUpStreamBody(
     forward: ForwardResult,
-    opts: { stream: boolean; provider: string; model: string },
+    opts: { stream: boolean; signal?: AbortSignal } & RateLimitedRoute,
   ): Promise<ForwardResult> {
     const { response, attempt } = forward;
     if (!opts.stream || !response.ok || !response.body) return forward;
-    const warmup = await peekStream(response.body, STREAM_WARMUP_MS);
+    const warmup = await peekStream(response.body, STREAM_WARMUP_MS, opts.signal);
     if (warmup.ok) {
       return {
         ...forward,
@@ -564,13 +577,17 @@ export class ProxyFallbackService {
     this.logger.warn(
       `Fallback stream warmup failed: provider=${opts.provider} model=${opts.model} reason=${warmup.reason} message=${warmup.message}`,
     );
-    return {
-      ...forward,
-      response: new Response(
-        JSON.stringify({ error: { message: `Stream warmup failed: ${warmup.message}` } }),
-        { status: 502, headers: { 'content-type': 'application/json' } },
-      ),
-    };
+    const failed = warmupFailureResponse(warmup);
+    this.recordStreamRateLimit(opts, failed);
+    return { ...forward, response: failed };
+  }
+
+  /**
+   * A 429 sent as the first event of a streaming 200 arrives after
+   * {@link tryForwardToProvider} looked at the status: cool the route down here.
+   */
+  recordStreamRateLimit(route: RateLimitedRoute, response: Response): void {
+    this.recordRateLimitCooldownForKey(this.rateLimitCooldownKey(route), response);
   }
 
   private routeCredentialDeps(): RouteCredentialDeps {
@@ -664,9 +681,6 @@ export class ProxyFallbackService {
     } catch (error) {
       if (attempt) attempt.completedAtMs = Date.now();
       if (opts.signal?.aborted || !isTransportError(error)) {
-        if (attempt && error instanceof Error) {
-          (error as AttemptTaggedError)[PROVIDER_ATTEMPT_REF] = attempt;
-        }
         throw error;
       }
       const failureResponse = buildTransportErrorResponse(error);
@@ -681,7 +695,7 @@ export class ProxyFallbackService {
   async retryWireBody(
     forward: ForwardResult,
     healedBody: Record<string, unknown>,
-    opts?: Pick<
+    opts: Pick<
       ForwardProviderOptions,
       | 'provider'
       | 'model'
@@ -696,7 +710,7 @@ export class ProxyFallbackService {
     if (!forward.retryWireBody) {
       throw new Error('Provider forward does not support wire-body retry');
     }
-    if (!opts) return forward.retryWireBody(healedBody);
+    opts.signal?.throwIfAborted();
     const attempt = opts.startProviderAttempt?.({
       provider: opts.provider,
       model: opts.model,
@@ -707,6 +721,7 @@ export class ProxyFallbackService {
     try {
       const retried = await forward.retryWireBody(healedBody, attempt);
       if (attempt) attempt.completedAtMs = Date.now();
+      markFailedAttempt(retried.response, attempt);
       // A healed retry can itself be rate-limited. Record the cooldown so the
       // next attempt on this route skips it, exactly as tryForwardToProvider
       // does for a first attempt.
@@ -726,9 +741,6 @@ export class ProxyFallbackService {
       );
     } catch (error) {
       if (attempt) attempt.completedAtMs = Date.now();
-      if (attempt && error instanceof Error) {
-        (error as AttemptTaggedError)[PROVIDER_ATTEMPT_REF] = attempt;
-      }
       if (opts.signal?.aborted || !isTransportError(error)) throw error;
 
       const failureResponse = buildTransportErrorResponse(error);
@@ -878,13 +890,7 @@ export class ProxyFallbackService {
     return Math.min(deltaMs, RATE_LIMIT_COOLDOWN_MAX_MS);
   }
 
-  private rateLimitCooldownKey(opts: {
-    agentId?: string;
-    authType?: string;
-    provider: string;
-    providerKeyLabel?: string;
-    model: string;
-  }): string | null {
+  private rateLimitCooldownKey(opts: RateLimitedRoute): string | null {
     if (!opts.agentId || !opts.authType) return null;
     return [
       opts.agentId,
@@ -956,22 +962,7 @@ export class ProxyFallbackService {
       apiKey: refreshed.apiKey,
       resourceUrl: refreshed.resourceUrl ?? opts.resourceUrl,
     };
-    try {
-      return { forward: await this.forwardToProvider(retryOpts), apiKey: refreshed.apiKey };
-    } catch (error) {
-      if (opts.signal?.aborted || !isTransportError(error)) throw error;
-      return {
-        forward: {
-          response: buildTransportErrorResponse(error),
-          attempt: attemptFromError(error),
-          providerCallStarted: true,
-          isGoogle: false,
-          isAnthropic: false,
-          isChatGpt: false,
-        },
-        apiKey: refreshed.apiKey,
-      };
-    }
+    return { forward: await this.forwardToProvider(retryOpts), apiKey: refreshed.apiKey };
   }
 
   private async forwardToProvider(opts: ForwardProviderOptions): Promise<ForwardResult> {
@@ -1075,6 +1066,9 @@ export class ProxyFallbackService {
     const providerResource =
       authType === 'subscription' && provider.toLowerCase() === 'gemini' ? resourceUrl : undefined;
 
+    // The caller may have left while the previous attempt failed or while the
+    // credentials were loading. Never open an attempt nobody is waiting for.
+    signal?.throwIfAborted();
     const attempt = opts.startProviderAttempt?.({
       provider,
       model: opts.model,
@@ -1098,7 +1092,7 @@ export class ProxyFallbackService {
         customEndpoint,
         authType,
         apiMode: opts.apiMode,
-        sessionKey: opts.sessionKey,
+        sessionCacheKey: opts.reasoningCacheKey,
         providerCacheKey: opts.providerCacheKey,
         signatureLookup,
         thinkingLookup,
@@ -1116,6 +1110,7 @@ export class ProxyFallbackService {
         attempt,
       });
       if (attempt) attempt.completedAtMs = Date.now();
+      markFailedAttempt(forward.response, attempt);
       return { ...forward, attempt, providerCallStarted: true };
     } catch (error) {
       if (attempt) attempt.completedAtMs = Date.now();

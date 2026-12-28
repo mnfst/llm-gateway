@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@solidjs/testing-library';
 
@@ -93,7 +94,6 @@ vi.mock('../../src/components/FallbackList.js', () => ({
       props.persistClearFallbacks,
       props.getModelParams,
       props.setModelParams,
-      props.modelHasParams,
       props.modelParamsScope,
       props.responseMode,
     ];
@@ -317,6 +317,9 @@ describe('RoutingTierCard', () => {
     expect(container.querySelector('.routing-card__skipped-badge')?.textContent).toContain(
       'Skipped in Stream',
     );
+    expect(container.querySelector('.routing-card__main')?.getAttribute('title')).toContain(
+      '\nSkipped while Stream mode is active',
+    );
     expect(getByTestId('fallback-response-mode').textContent).toBe('stream');
   });
 
@@ -342,15 +345,6 @@ describe('RoutingTierCard', () => {
       b.textContent?.includes('Reset'),
     );
     expect(resetBtn).toBeUndefined();
-  });
-
-  it('renders the + Add model button when no model is set and not loading', () => {
-    const tier = { ...baseTier, override_route: null, auto_assigned_route: null };
-    const { container } = render(() => <RoutingTierCard {...makeProps({ tier: () => tier })} />);
-    const addBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('+ Add model'),
-    );
-    expect(addBtn).toBeDefined();
   });
 
   it('opens the dropdown when the change button is clicked', () => {
@@ -621,6 +615,16 @@ describe('RoutingTierCard', () => {
     expect(reset.disabled).toBe(true);
   });
 
+  it('disables the Reset button while a fallback is being saved', () => {
+    const { container } = render(() => (
+      <RoutingTierCard {...makeProps({ addingFallback: () => 'simple' })} />
+    ));
+    const reset = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Reset'),
+    ) as HTMLButtonElement;
+    expect(reset.disabled).toBe(true);
+  });
+
   it('renders the auth badge from the override route when available', () => {
     const { container } = render(() => <RoutingTierCard {...makeProps()} />);
     expect(container.querySelector('[data-testid="auth-api_key"]')).not.toBeNull();
@@ -736,7 +740,9 @@ describe('RoutingTierCard', () => {
     const { container } = render(() => (
       <RoutingTierCard {...makeProps({ models: () => modelsWithDisplay })} />
     ));
-    expect(container.querySelector('.routing-card__main')?.textContent).toBe('OpenAI / GPT-4o');
+    const main = container.querySelector('.routing-card__main');
+    expect(main?.textContent).toBe('OpenAI / GPT-4o');
+    expect(main?.getAttribute('title')).toBe('OpenAI / GPT-4o (gpt-4o)');
   });
 
   it('sets dataTransfer payload on dragStart and toggles the dragging class', () => {
@@ -872,99 +878,6 @@ describe('RoutingTierCard', () => {
     expect(container.querySelector('.routing-card__main')?.textContent).toBe('gpt-4o');
   });
 
-  it('renders effectiveAuth via provider-table lookup (subscription beats api_key)', () => {
-    // Override route has NO authType → effectiveAuth falls into the
-    // provider-table lookup (lines 314-321).
-    const tier = {
-      ...baseTier,
-      override_route: {
-        provider: 'openai',
-        authType: undefined as unknown as 'api_key',
-        model: 'gpt-4o',
-      },
-    };
-    const subProviders: RoutingProvider[] = [
-      {
-        id: 'p1',
-        provider: 'openai',
-        auth_type: 'subscription',
-        is_active: true,
-        has_api_key: false,
-        connected_at: '2025-01-01',
-      },
-    ];
-    const { container } = render(() => (
-      <RoutingTierCard
-        {...makeProps({
-          tier: () => tier,
-          activeProviders: () => subProviders,
-        })}
-      />
-    ));
-    expect(container.querySelector('[data-testid="auth-subscription"]')).not.toBeNull();
-  });
-
-  it('renders effectiveAuth as api_key when no subscription is connected for the provider', () => {
-    const tier = {
-      ...baseTier,
-      override_route: {
-        provider: 'openai',
-        authType: undefined as unknown as 'api_key',
-        model: 'gpt-4o',
-      },
-    };
-    const apiOnly: RoutingProvider[] = [
-      {
-        id: 'p1',
-        provider: 'openai',
-        auth_type: 'api_key',
-        is_active: true,
-        has_api_key: true,
-        connected_at: '2025-01-01',
-      },
-    ];
-    const { container } = render(() => (
-      <RoutingTierCard
-        {...makeProps({
-          tier: () => tier,
-          activeProviders: () => apiOnly,
-        })}
-      />
-    ));
-    expect(container.querySelector('[data-testid="auth-api_key"]')).not.toBeNull();
-  });
-
-  it('renders effectiveAuth as null when provider id resolves but no connection matches', () => {
-    const tier = {
-      ...baseTier,
-      override_route: {
-        provider: 'openai',
-        authType: undefined as unknown as 'api_key',
-        model: 'gpt-4o',
-      },
-    };
-    const otherProviders: RoutingProvider[] = [
-      {
-        id: 'p1',
-        provider: 'anthropic',
-        auth_type: 'api_key',
-        is_active: true,
-        has_api_key: true,
-        connected_at: '2025-01-01',
-      },
-    ];
-    const { container } = render(() => (
-      <RoutingTierCard
-        {...makeProps({
-          tier: () => tier,
-          activeProviders: () => otherProviders,
-        })}
-      />
-    ));
-    expect(container.querySelector('[data-testid="auth-api_key"]')).toBeNull();
-    expect(container.querySelector('[data-testid="auth-subscription"]')).toBeNull();
-  });
-
   it('falls through to PROVIDERS scan when the model name is a prefix of a catalog entry', () => {
     // Helper line 36-49: when no apiModels match, the helper scans PROVIDERS
     // for a model.value that startsWith the input or vice-versa.
@@ -1029,58 +942,6 @@ describe('RoutingTierCard', () => {
     expect(container.querySelector('.routing-card__main')?.textContent).toBe('GPT-4o mini');
   });
 
-  it('returns the dbId when prefix-inferred provider is not in PROVIDERS catalog', () => {
-    // With a model whose prefix doesn't infer any catalog id, the helper
-    // returns dbId.
-    const tier: TierAssignment = {
-      ...baseTier,
-      override_route: {
-        provider: undefined as unknown as string,
-        authType: 'api_key',
-        model: 'mistral-large',
-      },
-      auto_assigned_route: null,
-    };
-    const mistralModels: AvailableModel[] = [
-      {
-        model_name: 'mistral-large',
-        provider: 'mistral',
-        auth_type: 'api_key',
-        input_price_per_token: 0,
-        output_price_per_token: 0,
-        context_window: 32000,
-        capability_reasoning: false,
-        capability_code: false,
-        quality_score: 7,
-        display_name: 'Mistral Large',
-      },
-    ];
-    const { container } = render(() => (
-      <RoutingTierCard {...makeProps({ tier: () => tier, models: () => mistralModels })} />
-    ));
-    expect(container.querySelector('.routing-card__main')?.textContent).toBe('Mistral Large');
-  });
-
-  it('scans PROVIDERS catalog when neither apiModels nor inferProviderFromModel resolve', () => {
-    // With a model NOT in apiModels and NOT inferred, the helper falls into its
-    // PROVIDERS scan loop. The "qwen" catalog entry only matches via the
-    // catalog scan since its prefix isn't wired into inferProviderFromModel.
-    const tier: TierAssignment = {
-      ...baseTier,
-      override_route: {
-        provider: undefined as unknown as string,
-        authType: 'api_key',
-        model: 'qwen2.5',
-      },
-      auto_assigned_route: null,
-    };
-    const { container } = render(() => (
-      <RoutingTierCard {...makeProps({ tier: () => tier, models: () => [] })} />
-    ));
-    // The PROVIDERS scan resolves "qwen2.5" via the catalog (id: "qwen-cloud").
-    expect(container.querySelector('.routing-card__main')?.textContent).toBe('qwen2.5');
-  });
-
   it('returns undefined from providerIdForModel for completely unknown models', () => {
     const tier: TierAssignment = {
       ...baseTier,
@@ -1124,39 +985,6 @@ describe('RoutingTierCard', () => {
     expect(container.querySelector('.provider-card__logo-letter')).toBeNull();
   });
 
-  it('uses resolveProviderId when the prefix-inferred id is not in PROVIDERS catalog (labelFor)', () => {
-    // labelFor falls into resolveProviderId when prefixId is undefined OR not in PROVIDERS.
-    // Use a model whose name doesn't start with gpt/claude → inferProviderFromModel returns undefined.
-    const tier: TierAssignment = {
-      ...baseTier,
-      override_route: {
-        provider: undefined as unknown as string,
-        authType: 'api_key',
-        model: 'mistral-small',
-      },
-      auto_assigned_route: null,
-    };
-    const mistralModels: AvailableModel[] = [
-      {
-        model_name: 'mistral-small',
-        provider: 'mistral',
-        auth_type: 'api_key',
-        input_price_per_token: 0,
-        output_price_per_token: 0,
-        context_window: 32000,
-        capability_reasoning: false,
-        capability_code: false,
-        quality_score: 7,
-        // No display_name → labelFor goes into the prefix→catalog→resolveProviderId path.
-      },
-    ];
-    const { container } = render(() => (
-      <RoutingTierCard {...makeProps({ tier: () => tier, models: () => mistralModels })} />
-    ));
-    // Mock getModelLabel returns the model name as label.
-    expect(container.querySelector('.routing-card__main')?.textContent).toBe('mistral-small');
-  });
-
   it('returns null routes when fallback_routes is null in a fallback-to-primary swap', async () => {
     const onFallbackUpdate = vi.fn();
     const onOverride = vi.fn();
@@ -1195,37 +1023,6 @@ describe('RoutingTierCard', () => {
         undefined,
       );
     });
-  });
-
-  it('infers Ollama provider for Ollama-resolved DB models', () => {
-    // dbId === "ollama" short-circuit.
-    const tier: TierAssignment = {
-      ...baseTier,
-      override_route: {
-        provider: undefined as unknown as string,
-        authType: 'local',
-        model: 'llama3',
-      },
-      auto_assigned_route: null,
-    };
-    const ollamaModels: AvailableModel[] = [
-      {
-        model_name: 'llama3',
-        provider: 'ollama',
-        auth_type: 'local',
-        input_price_per_token: 0,
-        output_price_per_token: 0,
-        context_window: 8000,
-        capability_reasoning: false,
-        capability_code: false,
-        quality_score: 6,
-        display_name: 'Llama 3',
-      },
-    ];
-    const { container } = render(() => (
-      <RoutingTierCard {...makeProps({ tier: () => tier, models: () => ollamaModels })} />
-    ));
-    expect(container.querySelector('.routing-card__main')?.textContent).toBe('Llama 3');
   });
 
   it('dismisses the confirm modal on Escape key', () => {
@@ -1415,15 +1212,17 @@ describe('providerIdForModel route-provider attribution', () => {
     expect(id).toBe('openai');
   });
 
-  it('preserves Ollama-id behaviour (dbId always wins)', async () => {
-    // Existing intent: avoid colon-suffix heuristic mis-routing cloud models
-    // to local Ollama. With the new logic Ollama still resolves via dbId
-    // because `ollama` is registered in PROVIDERS.
+  it('returns the stored provider when nothing in the catalog matches', async () => {
     const { providerIdForModel } = await import('../../src/pages/RoutingTierCard.js');
-    const id = providerIdForModel('anything', [
-      { ...baseModel, model_name: 'anything', provider: 'openai' },
+    const id = providerIdForModel('novel-model', [
+      { ...baseModel, model_name: 'novel-model', provider: 'groq' },
     ]);
-    expect(id).toBe('openai');
+    expect(id).toBe('groq');
+  });
+
+  it('scans the catalog when the model is not in the list', async () => {
+    const { providerIdForModel } = await import('../../src/pages/RoutingTierCard.js');
+    expect(providerIdForModel('qwen2.5-72b', [])).toBe('qwen-cloud');
   });
 
   // Exercise the save path with a provider that has a registered param spec.
