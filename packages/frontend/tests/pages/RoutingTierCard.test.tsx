@@ -328,14 +328,23 @@ describe('RoutingTierCard', () => {
     expect(container.querySelector('.skeleton')).not.toBeNull();
   });
 
-  it('ignores a legacy auto_assigned_route when there is no override', () => {
+  it('shows a legacy auto_assigned_route, tagged auto, when there is no override', () => {
+    // The gateway routes to it, so the card must show it rather than "+ Add model".
     const tier = {
       ...baseTier,
       override_route: null,
       auto_assigned_route: { provider: 'openai', authType: 'api_key' as const, model: 'gpt-4o' },
     };
     const { container } = render(() => <RoutingTierCard {...makeProps({ tier: () => tier })} />);
-    expect(container.querySelector('.routing-card__main')).toBeNull();
+    expect(container.querySelector('.routing-card__main')?.textContent).toContain('GPT-4o');
+    expect(container.querySelector('.routing-card__auto-tag')).not.toBeNull();
+    expect(container.textContent).not.toContain('+ Add model');
+  });
+
+  it('does not tag a model picked by hand as auto', () => {
+    const { container } = render(() => <RoutingTierCard {...makeProps()} />);
+    expect(container.querySelector('.routing-card__main')).not.toBeNull();
+    expect(container.querySelector('.routing-card__auto-tag')).toBeNull();
   });
 
   it('does NOT render the Reset button when there are no customizations', () => {

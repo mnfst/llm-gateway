@@ -55,6 +55,7 @@ import {
   type ResponseMode,
 } from '../services/api.js';
 import { parseCustomProviderParams, parseProviderDeepLink } from '../services/routing-params.js';
+import { effectiveTierRoute } from '../services/effective-tier-route.js';
 import { DEFAULT_STAGE, STAGES } from '../services/providers.js';
 // Route-scoped: keep the large routing stylesheet (and its sub-imports) out
 // of the global theme bundle so login/overview/etc. don't download it.
@@ -487,7 +488,7 @@ const Routing: Component = () => {
     authType?: 'api_key' | 'subscription' | 'local',
   ) => {
     const assignment = specificityAssignments()?.find((a) => a.category === category);
-    const effective = assignment?.override_route ?? null;
+    const effective = effectiveTierRoute(assignment);
     const model = effective?.model;
     if (!assignment || !model || !provider) return;
     setChangingSpecificity(category);

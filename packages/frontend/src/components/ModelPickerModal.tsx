@@ -23,6 +23,7 @@ import {
 import { PROVIDERS, STAGES, SPECIFICITY_STAGES, DEFAULT_STAGE } from '../services/providers.js';
 import { customProviderColor, formatPerRequestCost } from '../services/formatters.js';
 import { inferProviderFromModel, pricePerM, resolveProviderId } from '../services/routing-utils.js';
+import { effectiveTierRoute } from '../services/effective-tier-route.js';
 import { providerIcon, customProviderLogo } from './ProviderIcon.js';
 import { CloseIcon } from './icons.jsx';
 import { toast } from '../services/toast-store.js';
@@ -390,7 +391,7 @@ const ModelPickerModal: Component<Props> = (props) => {
   ): string | null => {
     const t = props.tiers.find((r) => r.tier === props.tierId);
     if (!t) return null;
-    const primaryRoute = t.override_route ?? null;
+    const primaryRoute = effectiveTierRoute(t);
     if (primaryRoute) {
       const matches =
         providerId && authType

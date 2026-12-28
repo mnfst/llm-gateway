@@ -10,6 +10,7 @@ import {
   inferProviderFromModel,
   usedKeyLabelsForModelInTier,
 } from '../services/routing-utils.js';
+import { effectiveTierRoute } from '../services/effective-tier-route.js';
 import { customProviderColor, formatPerRequestCost } from '../services/formatters.js';
 import FallbackList from '../components/FallbackList.js';
 import ModelParamsAffordance from '../components/ModelParamsAffordance.jsx';
@@ -135,7 +136,7 @@ export interface RoutingTierCardProps {
 
 const effectiveRoute = (
   t: TierAssignment,
-): { provider: string; authType: AuthType; model: string } | null => t.override_route;
+): { provider: string; authType: AuthType; model: string } | null => effectiveTierRoute(t);
 
 const effectiveModel = (t: TierAssignment): string | null => effectiveRoute(t)?.model ?? null;
 
@@ -146,7 +147,7 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
   };
   const manualProviderId = () => {
     const t = props.tier();
-    return t?.override_route?.provider;
+    return t ? effectiveRoute(t)?.provider : undefined;
   };
   const isManual = () => props.tier()?.override_route != null;
   const hasFallbacks = () => (props.tier()?.fallback_routes ?? []).length > 0;
@@ -730,8 +731,7 @@ const PrimaryKeyChip: Component<PrimaryKeyChipProps> = (props) => {
   // field. When no pin is set, fall back to the first connected key.
   const pinned = () => {
     const t = props.tier();
-    const effective = t?.override_route ?? null;
-    return effective?.keyLabel ?? null;
+    return effectiveTierRoute(t)?.keyLabel ?? null;
   };
 
   const usedByFallbacks = () =>
