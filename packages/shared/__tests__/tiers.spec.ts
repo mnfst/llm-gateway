@@ -4,10 +4,6 @@ describe('TIERS', () => {
   it('contains exactly four tier values', () => {
     expect(TIERS).toEqual(['simple', 'standard', 'complex', 'reasoning']);
   });
-
-  it('has exactly four entries', () => {
-    expect(TIERS).toHaveLength(4);
-  });
 });
 
 describe('TIER_LABELS', () => {
@@ -16,12 +12,6 @@ describe('TIER_LABELS', () => {
     expect(TIER_LABELS.standard).toBe('Standard');
     expect(TIER_LABELS.complex).toBe('Complex');
     expect(TIER_LABELS.reasoning).toBe('Reasoning');
-  });
-
-  it('has an entry for every tier', () => {
-    for (const tier of TIERS) {
-      expect(TIER_LABELS[tier]).toBeDefined();
-    }
   });
 });
 

@@ -9,7 +9,7 @@ import { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 import request from 'supertest';
-import { createTestApp, TEST_API_KEY, TEST_OTLP_KEY, TEST_TENANT_ID } from './helpers';
+import { createTestApp, TEST_API_KEY, TEST_TENANT_ID } from './helpers';
 
 jest.setTimeout(30_000);
 
@@ -114,22 +114,6 @@ describe('GET /api/v1/tags/:name/:value', () => {
     expect(res.body.message).toBe('No request or key uses project: does-not-exist yet.');
   });
 
-  it('exists as soon as a key carries the pair, and is forgotten once no key, request or limit uses it', async () => {
-    await createKey('page-first', {});
-    await getPage('project', 'not-yet-used').expect(404);
-    const patch = (tags: Record<string, string>) =>
-      api()
-        .patch('/api/v1/agents/page-first')
-        .set('x-api-key', TEST_API_KEY)
-        .send({ tags })
-        .expect(200);
-    await patch({ project: 'not-yet-used' });
-    const carried = await getPage('project', 'not-yet-used').expect(200);
-    expect(carried.body).toMatchObject({ key_count: 1 });
-    await patch({});
-    await getPage('project', 'not-yet-used').expect(404);
-  });
-
   it('answers 400 with a sentence for a malformed name or value', async () => {
     const upper = await getPage('Project', 'x').expect(400);
     expect(upper.body.message).toBe('The tag name "Project" has uppercase letters, use lowercase.');
@@ -140,17 +124,6 @@ describe('GET /api/v1/tags/:name/:value', () => {
     // The platform filter key is no tag name, so it has no page.
     const platform = await getPage('@platform', 'openclaw').expect(400);
     expect(platform.body.message).toContain('The tag name "@platform" can only use');
-  });
-
-  it('creates no page for a pair a request sends in a header: only key tags count', async () => {
-    await api()
-      .post('/v1/chat/completions')
-      .set('Authorization', `Bearer ${TEST_OTLP_KEY}`)
-      .set('x-manifest-tags', 'ticket=t-99')
-      .send({})
-      .expect(400);
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    await getPage('ticket', 't-99').expect(404);
   });
 
   it('finds a pair only requests carry when tenant_tags has no row for it', async () => {

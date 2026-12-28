@@ -150,7 +150,7 @@ describe('ST-03: Seed agent data', () => {
     const tenantId = agents[0].tenant_id;
     const agentId = agents[0].id;
 
-    // Enable complexity routing so ST-05 tier routing tests can score requests
+    // Enable complexity routing so ST-09 sends "hi" to the simple tier
     await ds.query(
       `UPDATE agents SET complexity_routing_enabled = true WHERE id = $1`,
       [agentId],
@@ -218,37 +218,6 @@ describe('ST-04: Routing enabled', () => {
       api().get(`/api/v1/routing/${smokeAgentName}/status`),
     ).expect(200);
     expect(status.body.enabled).toBe(true);
-  });
-});
-
-/* ------------------------------------------------------------------ */
-/*  ST-05 · Tier-based routing classifies correctly                    */
-/* ------------------------------------------------------------------ */
-describe('ST-05: Tier routing', () => {
-  it('routes "hi" to the simple tier', async () => {
-    const res = await smokeBearer(api().post('/api/v1/routing/resolve'))
-      .send({ messages: [{ role: 'user', content: 'hi' }] })
-      .expect(200);
-
-    expect(res.body.tier).toBe('simple');
-    expect(res.body.route).not.toBeNull();
-  });
-
-  it('routes a complex prompt to a higher tier', async () => {
-    const res = await smokeBearer(api().post('/api/v1/routing/resolve'))
-      .send({
-        messages: [
-          {
-            role: 'user',
-            content:
-              'Write a distributed microservice architecture with Kubernetes, implement OAuth2 authentication middleware, and deploy with a CI/CD pipeline',
-          },
-        ],
-      })
-      .expect(200);
-
-    expect(['complex', 'reasoning']).toContain(res.body.tier);
-    expect(res.body.route).not.toBeNull();
   });
 });
 

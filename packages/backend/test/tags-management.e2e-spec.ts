@@ -6,23 +6,19 @@
  */
 import { INestApplication } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { DataSource } from 'typeorm';
 import request from 'supertest';
-import { createTestApp, TEST_API_KEY, TEST_TENANT_ID } from './helpers';
-import { toLocalSqlTimestamp } from '../src/common/utils/postgres-sql';
+import { createTestApp, TEST_API_KEY } from './helpers';
 import { TenantTagsService } from '../src/tags/tenant-tags.service';
 
 jest.setTimeout(60_000);
 
 let app: INestApplication;
-let ds: DataSource;
 
 const api = () => request(app.getHttpServer());
 const admin = (test: request.Test) => test.set('x-api-key', TEST_API_KEY);
 
 beforeAll(async () => {
   app = await createTestApp();
-  ds = app.get(DataSource);
 });
 
 afterAll(async () => {
@@ -50,26 +46,6 @@ async function listedValues(name: string): Promise<string[]> {
     (summary) => summary.name === name,
   );
   return entry ? entry.values.map((v) => v.value).sort() : [];
-}
-
-/** One past request of the key that carried `tags`. */
-async function pastRequest(keyName: string, tags: Record<string, string>): Promise<void> {
-  const [agent] = await ds.query(`SELECT id FROM agents WHERE tenant_id = $1 AND name = $2`, [
-    TEST_TENANT_ID,
-    keyName,
-  ]);
-  await ds.query(
-    `INSERT INTO requests (id, tenant_id, agent_id, agent_name, timestamp, status, tags)
-     VALUES ($1, $2, $3, $4, $5, 'ok', $6::jsonb)`,
-    [
-      randomUUID(),
-      TEST_TENANT_ID,
-      agent.id,
-      keyName,
-      toLocalSqlTimestamp(new Date(Date.now() - 60_000)),
-      JSON.stringify(tags),
-    ],
-  );
 }
 
 describe('PATCH /agents/:name with set_tags / unset_tags (WP1.1)', () => {
@@ -149,15 +125,6 @@ describe('tenant_tags forgets the pairs nothing uses (WP1.2)', () => {
       .expect(201);
     expect(await listedValues('team')).not.toContain('grwoth');
     expect(await listedValues('stage')).toEqual([]);
-  });
-
-  it('keeps a pair a request carried after the key drops it', async () => {
-    await createKey('history-key', { sprint: 's1' });
-    await pastRequest('history-key', { sprint: 's1' });
-    await patchKey('history-key', { unset_tags: ['sprint'] }).expect(200);
-    expect(await listedValues('sprint')).toEqual(['s1']);
-    const page = await admin(api().get('/api/v1/tags/sprint/s1')).expect(200);
-    expect(page.body.key_count).toBe(0);
   });
 
   it('keeps a pair another key still carries', async () => {

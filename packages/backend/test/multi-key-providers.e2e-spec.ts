@@ -18,23 +18,15 @@ import { AgentEnabledProvider } from '../src/entities/agent-enabled-provider.ent
 import { TenantProvider } from '../src/entities/tenant-provider.entity';
 import { ProviderKeyService } from '../src/routing/routing-core/provider-key.service';
 import request from 'supertest';
-import {
-  createTestApp,
-  stubProviderDiscoveryFetch,
-  TEST_AGENT_ID,
-  TEST_API_KEY,
-} from './helpers';
+import { createTestApp, TEST_API_KEY } from './helpers';
 
 let app: INestApplication;
-let restoreDiscoveryFetch: () => void;
 
 beforeAll(async () => {
   app = await createTestApp();
-  restoreDiscoveryFetch = stubProviderDiscoveryFetch();
 }, 30000);
 
 afterAll(async () => {
-  restoreDiscoveryFetch?.();
   await app.close();
 });
 

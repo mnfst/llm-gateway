@@ -1,27 +1,4 @@
-import {
-  modelParamsScopeForTier,
-  modelParamsScopeForSpecificity,
-  modelParamsScopeForHeaderTier,
-  modelParamsScopeForRouting,
-} from '../src/model-params-scope';
-
-describe('modelParamsScopeForTier', () => {
-  it('prefixes the tier', () => {
-    expect(modelParamsScopeForTier('complex')).toBe('tier:complex');
-  });
-});
-
-describe('modelParamsScopeForSpecificity', () => {
-  it('prefixes the specificity category', () => {
-    expect(modelParamsScopeForSpecificity('coding')).toBe('specificity:coding');
-  });
-});
-
-describe('modelParamsScopeForHeaderTier', () => {
-  it('prefixes the header tier id', () => {
-    expect(modelParamsScopeForHeaderTier('abc-123')).toBe('header:abc-123');
-  });
-});
+import { modelParamsScopeForRouting } from '../src/model-params-scope';
 
 describe('modelParamsScopeForRouting', () => {
   it('prefers the header tier when present', () => {

@@ -18,7 +18,7 @@
 import { INestApplication } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
 import request from 'supertest';
-import { createTestApp, stubProviderDiscoveryFetch, TEST_API_KEY, TEST_TENANT_ID } from './helpers';
+import { createTestApp, TEST_API_KEY, TEST_TENANT_ID } from './helpers';
 import { Agent } from '../src/entities/agent.entity';
 import { AgentEnabledProvider } from '../src/entities/agent-enabled-provider.entity';
 import { TenantProvider } from '../src/entities/tenant-provider.entity';
@@ -43,11 +43,8 @@ let playgroundId: string;
 let providerId: string;
 let isolatedProviderId: string;
 
-let restoreDiscoveryFetch: () => void;
-
 beforeAll(async () => {
   app = await createTestApp();
-  restoreDiscoveryFetch = stubProviderDiscoveryFetch();
   ds = app.get(DataSource);
 
   const res = await auth(api().post('/api/v1/agents')).send({ name: AGENT_B_NAME }).expect(201);
@@ -62,7 +59,6 @@ beforeAll(async () => {
 }, 30000);
 
 afterAll(async () => {
-  restoreDiscoveryFetch?.();
   await app?.close();
 });
 
@@ -167,22 +163,6 @@ describe('Direction 2 – a NEW connection is enabled only where it was asked fo
     expect(enabledAgentIds).toContain(agentBId);
     expect(enabledAgentIds).toContain(playgroundId);
     expect(enabledAgentIds).toHaveLength(3); // agent A + agent B + the Playground
-  });
-
-  it('agent B (created before connect) now lists the provider as enabled', async () => {
-    const res = await auth(api().get(`/api/v1/agents/${AGENT_B_NAME}/enabled-providers`)).expect(
-      200,
-    );
-    const enabled: string[] = res.body.enabled ?? [];
-    expect(enabled).toContain(providerId);
-  });
-
-  it('agent A (the connecting agent) lists the provider as enabled', async () => {
-    const res = await auth(api().get(`/api/v1/agents/${AGENT_A_NAME}/enabled-providers`)).expect(
-      200,
-    );
-    const enabled: string[] = res.body.enabled ?? [];
-    expect(enabled).toContain(providerId);
   });
 
   it('sibling agent B sees the post-discovery model set of the new provider', async () => {

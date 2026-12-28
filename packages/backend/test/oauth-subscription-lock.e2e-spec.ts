@@ -30,7 +30,6 @@ import type { ModelPricingCacheService } from '../src/model-prices/model-pricing
 import { encrypt, decrypt, getEncryptionSecret } from '../src/common/utils/crypto.util';
 
 const TENANT = 'oauthlock-tenant-1';
-const AGENT = 'oauthlock-agent-1';
 const PROVIDER = 'anthropic';
 
 /** Wall-clock sleep — used to hold the lock long enough to observe blocking. */
@@ -104,10 +103,6 @@ describe('withSubscriptionCredentialLock — real Postgres (e2e)', () => {
     await ds.runMigrations({ transaction: 'each' });
 
     await ds.query(`INSERT INTO tenants (id, name, is_active) VALUES ($1,$1,true)`, [TENANT]);
-    await ds.query(`INSERT INTO agents (id, name, display_name, tenant_id) VALUES ($1,$1,$1,$2)`, [
-      AGENT,
-      TENANT,
-    ]);
 
     svc = makeService(ds);
   }, 120_000);

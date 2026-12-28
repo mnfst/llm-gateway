@@ -139,7 +139,6 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  delete process.env['AGENT_USAGE_DAILY_READS'];
   await app.close();
 });
 

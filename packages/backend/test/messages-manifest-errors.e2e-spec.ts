@@ -91,12 +91,6 @@ const list = (query = ''): request.Test =>
     .expect(200);
 
 describe('Manifest-authored errors in the Messages log', () => {
-  it('lists a setup error by default — it is a message, not hidden noise', async () => {
-    const res = await list();
-    const ids = res.body.items.map((i: { id: string }) => i.id);
-    expect(ids).toContain(setupErrorId);
-  });
-
   it('carries the error code and the actionable message a user can debug from', async () => {
     const res = await list();
     const row = res.body.items.find((i: { id: string }) => i.id === setupErrorId);

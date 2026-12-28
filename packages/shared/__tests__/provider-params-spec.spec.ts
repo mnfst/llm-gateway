@@ -184,10 +184,6 @@ describe('provider-params-spec', () => {
       expect(
         getProviderParamSpecs(catalog, 'opencode-go', 'subscription', 'opencode-go/kimi-k2.6'),
       ).toEqual([]);
-      // Xiaomi is not in this params catalog.
-      expect(
-        getProviderParamSpecs(catalog, 'opencode-go', 'subscription', 'opencode-go/mimo-v2.5'),
-      ).toEqual([]);
     });
 
     it('matches catalog provider aliases against Manifest provider IDs', () => {

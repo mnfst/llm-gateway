@@ -8,8 +8,6 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { createTestApp, TEST_API_KEY } from './helpers';
 
-jest.setTimeout(30_000);
-
 let app: INestApplication;
 
 const api = () => request(app.getHttpServer());
