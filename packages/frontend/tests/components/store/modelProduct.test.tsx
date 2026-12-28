@@ -419,7 +419,7 @@ describe('Usage', () => {
   it('shows the usage of the model, with its keys, and replaces from there', async () => {
     api.getModelKeys.mockResolvedValue([key('hermes', { routes: [route] }), key('b'), key('c')]);
     const history = open();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Usage 1' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Usage' }));
     const usage = await screen.findByTestId('usage');
     expect(screen.queryByRole('button', { name: 'Use' })).toBeNull();
     expect(usage.dataset.keys).toBe('3');

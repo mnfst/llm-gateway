@@ -276,9 +276,8 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
         if (!item().active) return [];
         // A key uses it, or it served requests in the last 30 days.
         const shown = using().length > 0 || usage().length > 0;
-        const tab = { id: 'usage', label: 'Usage' };
         return [
-          ...(shown ? [using().length > 0 ? { ...tab, count: using().length } : tab] : []),
+          ...(shown ? [{ id: 'usage', label: 'Usage' }] : []),
           { id: 'setup', label: 'Setup' },
         ];
       },

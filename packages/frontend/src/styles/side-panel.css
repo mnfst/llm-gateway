@@ -6,6 +6,12 @@
   min-width: 0;
   max-width: 100vw;
 }
+/* A product page: as wide as the detail of a request. */
+.side-panel.side-panel--wide {
+  width: 55%;
+  min-width: 650px;
+  max-width: 1334px;
+}
 .drawer:focus {
   outline: none;
 }
@@ -94,7 +100,9 @@
 }
 
 @media (max-width: 768px) {
-  .side-panel {
+  .side-panel,
+  .side-panel.side-panel--wide {
+    min-width: 0;
     width: 100vw;
   }
 }
