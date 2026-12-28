@@ -80,6 +80,8 @@ jobs:
           key: eslint-${{ hashFiles('package-lock.json', 'eslint.config.*') }}-${{ github.run_id }}
           restore-keys: eslint-${{ hashFiles('package-lock.json', 'eslint.config.*') }}-
       - run: npm run lint
+      - name: Docker tag rules test
+        run: node --test .github/scripts/docker-moving-tags.test.cjs
       - name: DB diagram renderer smoke test
         run: node .github/scripts/db-diagram/smoke-test.cjs
       - name: Coverage merge test
