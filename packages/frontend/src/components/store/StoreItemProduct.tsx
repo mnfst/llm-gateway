@@ -12,13 +12,21 @@ export const STORE_PRODUCTS: {
   model: modelKind,
 };
 
+/**
+ * The definition of an item's own kind. TypeScript cannot tie a lookup by
+ * `item.kind` to the item's type once there are several kinds, so it is widened
+ * here, the one place that pairs them.
+ */
+export const productOf = (item: StoreItem): StoreKindDefinition<StoreItem> =>
+  STORE_PRODUCTS[item.kind] as unknown as StoreKindDefinition<StoreItem>;
+
 /** The page of one item of the store, through its kind. */
 const StoreItemProduct: Component<{ item: StoreItem; store: StoreData; panel: Panel }> = (
   props,
 ) => (
   <StoreProduct
     item={props.item}
-    definition={STORE_PRODUCTS[props.item.kind]}
+    definition={productOf(props.item)}
     store={props.store}
     panel={props.panel}
   />
