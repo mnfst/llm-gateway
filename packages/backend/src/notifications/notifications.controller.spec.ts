@@ -282,7 +282,23 @@ describe('NotificationsController', () => {
 
   it('tests saved email provider config', async () => {
     const result = await controller.testSavedEmailProvider(mockCtx, { to: 'test@test.com' });
-    expect(emailProviderConfigService.testSavedConfig).toHaveBeenCalledWith('t-1', 'test@test.com');
+    expect(emailProviderConfigService.testSavedConfig).toHaveBeenCalledWith(
+      't-1',
+      'test@test.com',
+      undefined,
+    );
     expect(result).toEqual({ success: true });
+  });
+
+  it('tests the saved email provider with the domain of the form', async () => {
+    await controller.testSavedEmailProvider(mockCtx, {
+      to: 'test@test.com',
+      domain: 'mg.example.com',
+    });
+    expect(emailProviderConfigService.testSavedConfig).toHaveBeenCalledWith(
+      't-1',
+      'test@test.com',
+      'mg.example.com',
+    );
   });
 });
