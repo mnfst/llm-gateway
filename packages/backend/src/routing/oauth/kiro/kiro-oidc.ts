@@ -133,7 +133,12 @@ export function isKiroOAuthTokenBlob(value: unknown): value is KiroOAuthTokenBlo
     typeof blob.cid === 'string' &&
     typeof blob.cs === 'string' &&
     typeof blob.e === 'number' &&
-    Number.isFinite(blob.e)
+    Number.isFinite(blob.e) &&
+    // The region becomes part of the host the token is refreshed against. A
+    // credential can also be stored by hand, so one with a region that is not
+    // an AWS region name is not a Kiro credential (GHSA-9x7c-hjqh-433m).
+    (blob.region === undefined ||
+      (typeof blob.region === 'string' && KIRO_REGION_PATTERN.test(blob.region)))
   );
 }
 

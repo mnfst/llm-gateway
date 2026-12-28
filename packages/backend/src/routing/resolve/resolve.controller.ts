@@ -68,6 +68,12 @@ export class ResolveController {
     for (const item of body.providers) {
       let isNew: boolean;
       if (item.token) {
+        const allowed = await this.providerService.agentMayReportSubscriptionToken(
+          agentId,
+          tenantId,
+          item.provider,
+        );
+        if (!allowed) continue;
         const result = await this.providerService.upsertProvider(
           agentId,
           tenantId,

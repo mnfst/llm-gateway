@@ -34,6 +34,7 @@ import { createRateLimitReachedHandler } from './common/middleware/rate-limit-lo
 import { shouldCompress } from './routing/proxy/compression-filter';
 import { applyTagQueryParser } from './common/utils/tag-query-parser';
 import { createGlobalValidationPipe } from './common/pipes/global-validation.pipe';
+import { isSelfHosted } from './common/utils/detect-self-hosted';
 
 export async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -175,6 +176,20 @@ export async function bootstrap() {
     message: { error: 'Too many sign-up attempts. Try again later.' },
     handler: createRateLimitReachedHandler('sign-up'),
   });
+  // A script that stays under the short window still registers hundreds of
+  // accounts a day, each one a verification email. Manifest Cloud only: a
+  // self-hosted install often sees every user behind one proxy address.
+  // Counted per process, like the other limiters: with several replicas an
+  // address gets this many on each.
+  const signupDailyLimiter = rateLimit({
+    windowMs: 24 * 60 * 60 * 1000,
+    max: 10,
+    skip: () => isSelfHosted(),
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many sign-up attempts. Try again tomorrow.' },
+    handler: createRateLimitReachedHandler('sign-up'),
+  });
   // forget-password is the worst offender: each request sends an email and
   // can be used for account enumeration via timing differences. Tight cap.
   const forgetPasswordLimiter = rateLimit({
@@ -194,7 +209,7 @@ export async function bootstrap() {
     handler: createRateLimitReachedHandler('verify-email'),
   });
   expressApp.use('/api/auth/sign-in', loginLimiter);
-  expressApp.use('/api/auth/sign-up', signupLimiter);
+  expressApp.use('/api/auth/sign-up', signupLimiter, signupDailyLimiter);
   expressApp.use('/api/auth/forget-password', forgetPasswordLimiter);
   expressApp.use('/api/auth/forgot-password', forgetPasswordLimiter);
   expressApp.use('/api/auth/reset-password', forgetPasswordLimiter);

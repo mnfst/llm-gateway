@@ -56,3 +56,25 @@ export async function canCreateUser(db: Queryable, enabled: boolean): Promise<bo
   const { rows } = await db.query('SELECT EXISTS (SELECT 1 FROM "user") AS "exists"');
   return rows[0]?.exists !== true;
 }
+
+export const UNDELIVERABLE_EMAIL_MESSAGE =
+  'This email address cannot receive mail. Sign up with an address you can open.';
+
+/** Names reserved for documentation and testing: no mailbox exists under them. */
+const RESERVED_DOMAINS = ['example.com', 'example.net', 'example.org'];
+const RESERVED_TLDS = ['example', 'invalid', 'test', 'localhost', 'local'];
+
+/**
+ * True when no verification email can ever reach the address: its domain is
+ * one of the names RFC 2606 and RFC 6761 reserve (`example.com`, `.invalid`,
+ * `.test`…). Scripts that probe the sign-up form use these, and each one costs
+ * a bounced email. An address without a domain is left to Better Auth's own
+ * format check.
+ */
+export function isUndeliverableEmail(email: string | null | undefined): boolean {
+  const address = (email ?? '').trim().toLowerCase();
+  const host = address.slice(address.lastIndexOf('@') + 1).replace(/\.$/, '');
+  if (!address.includes('@') || !host) return false;
+  if (RESERVED_TLDS.includes(host.slice(host.lastIndexOf('.') + 1))) return true;
+  return RESERVED_DOMAINS.some((reserved) => host === reserved || host.endsWith(`.${reserved}`));
+}

@@ -119,6 +119,44 @@ describe('auth.instance', () => {
         body: { code: 'SIGNUPS_DISABLED' },
       });
     });
+
+    describe('addresses that cannot receive mail', () => {
+      function createUser(email: string, env: Record<string, string>): Promise<unknown> {
+        Object.assign(process.env, { SIGNUPS_ENABLED: 'true', ...env });
+        loadModule();
+        const config = mockBetterAuth.mock.calls[0][0];
+        return config.databaseHooks.user.create.before({ email });
+      }
+      const cloud = {
+        NODE_ENV: 'production',
+        MANIFEST_MODE: 'cloud',
+        MAILGUN_API_KEY: 'key-test',
+        MAILGUN_DOMAIN: 'mg.manifest.build',
+      };
+
+      it('refuses a reserved domain on Manifest Cloud', async () => {
+        await expect(createUser('probe@example.com', cloud)).rejects.toMatchObject({
+          status: 'BAD_REQUEST',
+          body: { code: 'EMAIL_NOT_DELIVERABLE' },
+        });
+      });
+
+      it('accepts a real domain on Manifest Cloud', async () => {
+        await expect(createUser('jane@gmail.com', cloud)).resolves.toBeUndefined();
+      });
+
+      it('accepts a reserved domain on a self-hosted install', async () => {
+        await expect(
+          createUser('admin@example.com', { ...cloud, MANIFEST_MODE: 'selfhosted' }),
+        ).resolves.toBeUndefined();
+      });
+
+      it('accepts a reserved domain where no verification email is sent', async () => {
+        await expect(
+          createUser('dev@example.com', { MANIFEST_MODE: 'cloud' }),
+        ).resolves.toBeUndefined();
+      });
+    });
   });
 
   it('calls betterAuth with telemetry disabled', () => {
@@ -150,13 +188,13 @@ describe('auth.instance', () => {
     expect(config.account).not.toHaveProperty('skipStateCookieCheck');
   });
 
-  it('enables account linking with trusted providers', () => {
+  it('links accounts only for providers that verify the email address', () => {
     loadModule();
 
     const config = mockBetterAuth.mock.calls[0][0];
     expect(config.account.accountLinking).toEqual({
       enabled: true,
-      trustedProviders: ['google', 'github', 'discord'],
+      trustedProviders: ['google', 'github'],
     });
   });
 

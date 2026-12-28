@@ -1478,6 +1478,12 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
     return {
       createQueryBuilder: jest.fn().mockReturnValue(insertChain),
       delete: jest.fn().mockResolvedValue(undefined),
+      count: jest.fn(
+        async ({ where }: { where: { agent_id: string; tenant_provider_id: string } }) =>
+          enabled.filter(
+            (g) => g.agent === where.agent_id && g.provider === where.tenant_provider_id,
+          ).length,
+      ),
     };
   };
 
@@ -1900,7 +1906,112 @@ describe('ProviderService — symmetric provider↔agent auto-connect', () => {
       expect(dead.is_active).toBe(false);
       expect(providerRepo.save).not.toHaveBeenCalled();
       expect(enableSpy).not.toHaveBeenCalled();
-      expect(enabled.some((g) => g.agent === 'agent-2' && g.provider === 'p-sub-dead')).toBe(false);
+      expect(enabled).toEqual([]);
+    });
+
+    it('does not enable an existing subscription for the key that reports it', async () => {
+      // The user connected the subscription for agent-2 only. agent-1's own
+      // report must not hand it the connection (GHSA-v8hc-7jq9-w323).
+      const enabled = [{ agent: 'agent-2', provider: 'p-sub' }];
+      const { svc, providerRepo, routingCache } = build(['agent-1', 'agent-2'], enabled);
+      providerRepo.findOne.mockResolvedValue({
+        id: 'p-sub',
+        provider: 'anthropic',
+        auth_type: 'subscription',
+        label: 'Default',
+        is_active: true,
+      });
+
+      const { isNew } = await svc.registerSubscriptionProvider('agent-1', 'tenant-1', 'anthropic');
+
+      expect(isNew).toBe(false);
+      expect(enabled).toEqual([{ agent: 'agent-2', provider: 'p-sub' }]);
+      expect(providerRepo.save).not.toHaveBeenCalled();
+      expect(routingCache.invalidateAgent).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('agentMayReportSubscriptionToken', () => {
+    const row = (overrides: Partial<TenantProvider> = {}) =>
+      ({
+        id: 'p-sub',
+        provider: 'anthropic',
+        auth_type: 'subscription',
+        label: 'Default',
+        is_active: true,
+        ...overrides,
+      }) as TenantProvider;
+
+    it('allows the first report, when the tenant has no such connection', async () => {
+      const { svc, providerRepo } = build(['agent-1'], []);
+      providerRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        svc.agentMayReportSubscriptionToken('agent-1', 'tenant-1', 'anthropic'),
+      ).resolves.toBe(true);
+      expect(providerRepo.findOne).toHaveBeenCalledWith({
+        where: {
+          tenant_id: 'tenant-1',
+          provider: 'anthropic',
+          auth_type: 'subscription',
+          label: 'Default',
+        },
+      });
+    });
+
+    it('allows a key to refresh a connection that is enabled for it', async () => {
+      const { svc, providerRepo } = build(['agent-1'], [{ agent: 'agent-1', provider: 'p-sub' }]);
+      providerRepo.findOne.mockResolvedValue(row());
+
+      await expect(
+        svc.agentMayReportSubscriptionToken('agent-1', 'tenant-1', 'anthropic'),
+      ).resolves.toBe(true);
+    });
+
+    it('refuses a key the connection is not enabled for', async () => {
+      const { svc, providerRepo } = build(
+        ['agent-1', 'agent-2'],
+        [{ agent: 'agent-2', provider: 'p-sub' }],
+      );
+      providerRepo.findOne.mockResolvedValue(row());
+
+      await expect(
+        svc.agentMayReportSubscriptionToken('agent-1', 'tenant-1', 'anthropic'),
+      ).resolves.toBe(false);
+    });
+
+    it('refuses to bring back a connection the user removed', async () => {
+      const { svc, providerRepo, enabledProviderRepo } = build(
+        ['agent-1'],
+        [{ agent: 'agent-1', provider: 'p-sub' }],
+      );
+      providerRepo.findOne.mockResolvedValue(row({ is_active: false }));
+
+      await expect(
+        svc.agentMayReportSubscriptionToken('agent-1', 'tenant-1', 'anthropic'),
+      ).resolves.toBe(false);
+      expect(enabledProviderRepo.count).not.toHaveBeenCalled();
+    });
+
+    it('refuses when access cannot be read', async () => {
+      const providerRepo = makeRepo();
+      providerRepo.findOne.mockResolvedValue(row());
+      const svc = new ProviderService(
+        providerRepo as unknown as Repository<TenantProvider>,
+        makeRepo() as unknown as Repository<TierAssignment>,
+        makeRepo() as unknown as Repository<SpecificityAssignment>,
+        makeRepo() as unknown as Repository<Agent>,
+        makeRepo() as unknown as Repository<HeaderTier>,
+        { getByModel: jest.fn() } as unknown as ModelPricingCacheService,
+        {
+          invalidateAgent: jest.fn(),
+          invalidateTenant: jest.fn(),
+        } as unknown as RoutingCacheService,
+      );
+
+      await expect(
+        svc.agentMayReportSubscriptionToken('agent-1', 'tenant-1', 'anthropic'),
+      ).resolves.toBe(false);
     });
   });
 

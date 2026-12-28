@@ -336,9 +336,11 @@ export class KiroOauthService {
   }
 
   private async refreshAccessToken(blob: KiroOAuthTokenBlob): Promise<KiroOAuthTokenBlob> {
-    const baseUrl = getKiroOidcBaseUrl(blob.region ?? this.region);
+    const baseUrl = getKiroOidcBaseUrl(normalizeKiroRegion(blob.region ?? this.region));
     const response = await fetch(buildKiroTokenUrl(baseUrl), {
       method: 'POST',
+      // The token endpoint never redirects: refuse to be sent anywhere else.
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
         clientId: blob.cid,

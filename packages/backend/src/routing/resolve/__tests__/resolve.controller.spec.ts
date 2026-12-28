@@ -35,7 +35,10 @@ describe('ResolveController', () => {
   let controller: ResolveController;
   let resolveService: jest.Mocked<Pick<ResolveService, 'resolve'>>;
   let providerService: jest.Mocked<
-    Pick<ProviderService, 'upsertProvider' | 'registerSubscriptionProvider'>
+    Pick<
+      ProviderService,
+      'upsertProvider' | 'registerSubscriptionProvider' | 'agentMayReportSubscriptionToken'
+    >
   >;
 
   beforeEach(() => {
@@ -46,6 +49,7 @@ describe('ResolveController', () => {
     providerService = {
       upsertProvider: jest.fn().mockResolvedValue({ provider: {}, isNew: true }),
       registerSubscriptionProvider: jest.fn().mockResolvedValue({ isNew: true }),
+      agentMayReportSubscriptionToken: jest.fn().mockResolvedValue(true),
     };
     controller = new ResolveController(
       resolveService as unknown as ResolveService,
@@ -175,6 +179,24 @@ describe('ResolveController', () => {
       );
       expect(providerService.registerSubscriptionProvider).not.toHaveBeenCalled();
       expect(result).toEqual({ registered: 1 });
+    });
+
+    it('ignores a token for a connection the key may not write to', async () => {
+      providerService.agentMayReportSubscriptionToken.mockResolvedValueOnce(false);
+      const body: RegisterSubscriptionsDto = {
+        providers: [{ provider: 'anthropic', token: 'sk-ant-oat01-from-another-app' }],
+      };
+
+      const result = await controller.registerSubscriptions(body, mockReq());
+
+      expect(providerService.agentMayReportSubscriptionToken).toHaveBeenCalledWith(
+        'agent-1',
+        'tenant-1',
+        'anthropic',
+      );
+      expect(providerService.upsertProvider).not.toHaveBeenCalled();
+      expect(providerService.registerSubscriptionProvider).not.toHaveBeenCalled();
+      expect(result).toEqual({ registered: 0 });
     });
 
     it('uses registerSubscriptionProvider when no token is provided', async () => {

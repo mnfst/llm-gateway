@@ -16,6 +16,7 @@ import type { XaiOauthService } from '../routing/oauth/xai/xai-oauth.service';
 import type { ModelPricingCacheService } from '../model-prices/model-pricing-cache.service';
 import type { IngestEventBusService } from '../common/services/ingest-event-bus.service';
 import type { PlaygroundHistoryService } from './playground-history.service';
+import type { PlaygroundPlanGate } from './playground-plan-gate';
 import type { Repository } from 'typeorm';
 import type { AgentMessage } from '../entities/agent-message.entity';
 import type { CustomProvider } from '../entities/custom-provider.entity';
@@ -165,6 +166,7 @@ function errorForward(status: number, bodyText: string) {
 interface Mocks {
   customProviders: { canonicalizeAgentMessageKeys: jest.Mock };
   opencodeGoCatalog: { resolveCostPerRequest: jest.Mock };
+  planGate: { refusal: jest.Mock };
   playgroundAgent: { resolve: jest.Mock };
   providerKeyService: {
     hasActiveProvider: jest.Mock;
@@ -235,6 +237,7 @@ function buildService(mocks: Partial<Mocks> = {}): { service: PlaygroundService;
         ),
     },
     opencodeGoCatalog: { resolveCostPerRequest: jest.fn().mockResolvedValue(null) },
+    planGate: { refusal: jest.fn().mockResolvedValue(null) },
     ...mocks,
   };
   const service = new PlaygroundService(
@@ -254,6 +257,7 @@ function buildService(mocks: Partial<Mocks> = {}): { service: PlaygroundService;
     full.customProviderRepo as unknown as Repository<CustomProvider>,
     full.customProviders as unknown as CustomProviderService,
     full.opencodeGoCatalog as unknown as OpencodeGoCatalogService,
+    full.planGate as unknown as PlaygroundPlanGate,
   );
   return { service, mocks: full };
 }
@@ -579,6 +583,36 @@ describe('PlaygroundService.runStream', () => {
       expect.objectContaining({ status: 'failed', error_origin: 'config' }),
     );
     expect(mocks.messageRepo.insert).not.toHaveBeenCalled();
+  });
+
+  it('refuses the run with M204 before any provider lookup when the plan has no request left', async () => {
+    const requestInsert = jest.fn().mockResolvedValue(undefined);
+    const refusal = '[Manifest M204] Manifest Cloud needs a Pro subscription to route requests.';
+    const { service, mocks } = buildService({
+      planGate: { refusal: jest.fn().mockResolvedValue(refusal) },
+      messageRepo: {
+        insert: jest.fn(),
+        manager: { getRepository: jest.fn(() => ({ insert: requestInsert })) },
+      },
+    });
+    const res = mockRes();
+
+    await service.runStream(CTX, makeDto(), asRes(res));
+
+    expect(mocks.planGate.refusal).toHaveBeenCalledWith(CTX);
+    expect(res._status).toBe(402);
+    expect(res._json).toEqual({ statusCode: 402, message: refusal });
+    expect(requestInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'failed',
+        error_origin: 'policy',
+        error_code: 'M204',
+        error_http_status: 402,
+        error_message: refusal,
+      }),
+    );
+    expect(mocks.providerKeyService.hasActiveProvider).not.toHaveBeenCalled();
+    expect(mocks.providerClient.forward).not.toHaveBeenCalled();
   });
 
   it('sends a 404 JSON error when no usable API key is found', async () => {

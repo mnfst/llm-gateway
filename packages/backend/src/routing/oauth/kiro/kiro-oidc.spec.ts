@@ -68,8 +68,15 @@ describe('kiro-oidc helpers', () => {
       ['missing clientSecret', { ...validBlob, cs: undefined }],
       ['non-finite expiry', { ...validBlob, e: Number.NaN }],
       ['non-number expiry', { ...validBlob, e: '123' }],
+      ['a region that names another host', { ...validBlob, region: 'attacker.test/x?' }],
+      ['a region that is not a string', { ...validBlob, region: 7 }],
     ])('rejects %s', (_label, value) => {
       expect(isKiroOAuthTokenBlob(value)).toBe(false);
+    });
+
+    it('accepts a blob with an AWS region or without one', () => {
+      expect(isKiroOAuthTokenBlob({ ...validBlob, region: 'eu-central-1' })).toBe(true);
+      expect(isKiroOAuthTokenBlob({ ...validBlob, region: undefined })).toBe(true);
     });
   });
 
