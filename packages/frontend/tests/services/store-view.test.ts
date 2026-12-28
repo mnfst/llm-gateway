@@ -6,7 +6,6 @@ import {
   countStoreFilters,
   formatContext,
   formatTokenPrice,
-  makerOptions,
   offerPrice,
   priceSummary,
   providerOptions,
@@ -72,7 +71,6 @@ describe('address of the page', () => {
       search: 'opus',
       authTypes: ['subscription'],
       providers: ['openai'],
-      makers: [],
       connections: [],
       features: ['tools'],
       outputs: ['image'],
@@ -197,10 +195,8 @@ describe('list', () => {
     ]);
   });
 
-  it('names each provider and maker once', () => {
+  it('names each provider once', () => {
     expect(providerOptions([cheap, plain])).toEqual([{ value: 'openai', label: 'OpenAI' }]);
-    const other = item([], { maker: 'a', maker_name: 'Acme' });
-    expect(makerOptions([plain, cheap, other]).map((m) => m.label)).toEqual(['Acme', 'OpenAI']);
   });
 
   it('writes the context window', () => {

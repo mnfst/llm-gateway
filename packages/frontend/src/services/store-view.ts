@@ -69,7 +69,6 @@ export function readStoreFilter(query: StoreQuery): ModelFilter {
     search: queryList(query['q'])[0],
     authTypes: known(query['type'], AUTH_TYPES),
     providers: queryList(query['provider']),
-    makers: queryList(query['maker']),
     connections: queryList(query['connection']),
     features: known(query['feature'], MODEL_FEATURES),
     outputs: known(query['output'], MODEL_OUTPUTS),
@@ -97,7 +96,6 @@ export const STORE_FILTER_PARAMS = [
   'type',
   'output',
   'provider',
-  'maker',
   'connection',
   'feature',
   'price',
@@ -208,9 +206,4 @@ export function providerOptions(items: readonly ModelItem[]): FilterOption[] {
       items.flatMap((item) => item.offers.map((offer) => [offer.provider, offer.provider_name])),
     ),
   );
-}
-
-/** Every company that makes one of the models, once, by name. */
-export function makerOptions(items: readonly ModelItem[]): FilterOption[] {
-  return byLabel(new Map(items.map((item) => [item.maker, item.maker_name])));
 }

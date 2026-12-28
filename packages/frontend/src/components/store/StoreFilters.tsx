@@ -4,7 +4,6 @@ import { formatNumber } from '../../services/formatters.js';
 import {
   CONTEXT_STEPS,
   FEATURE_LABELS,
-  makerOptions,
   OUTPUT_LABELS,
   PAYMENT_LABELS,
   PRICE_STEPS,
@@ -118,7 +117,6 @@ const FilterGroup: Component<{
 /** The filters beside the list of models. They all add up, and live in the page address. */
 const StoreFilters: Component<StoreFiltersProps> = (props) => {
   const providers = createMemo(() => providerOptions(props.items));
-  const makers = createMemo(() => makerOptions(props.items));
   const payments = (): FilterOption[] =>
     AUTH_TYPES.filter((type) => type !== 'local' || props.showLocal).map((type) => ({
       value: type,
@@ -144,7 +142,6 @@ const StoreFilters: Component<StoreFiltersProps> = (props) => {
         logos
         {...group('provider')}
       />
-      <FilterGroup title="Made by" options={makers()} searchable {...group('maker')} />
     </div>
   );
 };
