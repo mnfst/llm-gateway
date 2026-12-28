@@ -135,7 +135,6 @@ describe('usage of a model', () => {
     // A key that used the model and no longer exists keeps its line.
     expect(gone.getAttribute('href')).toBe('/keys/gone/routing');
     expect(gone.textContent).toContain('gone—120 tokens—');
-    expect(screen.getByText('1 other key can use it.')).toBeDefined();
 
     const chart = screen.getByTestId('chart');
     expect(JSON.parse(chart.dataset.attempts!)).toEqual({
@@ -178,7 +177,6 @@ describe('usage of a model', () => {
     // Only the key asked for, and what it used.
     await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(3));
     expect(screen.getByRole('button', { name: 'Replace in this key…' })).toBeDefined();
-    expect(screen.getByText('1 other key can use it.')).toBeDefined();
   });
 
   it('says so when nothing used the model, and when nothing was paid', async () => {
@@ -198,7 +196,7 @@ describe('usage of a model', () => {
     expect(screen.getByTestId('chart').dataset.tokenTotal).toBe('0');
     expect(screen.getByTestId('chart').dataset.attempts).toBeUndefined();
     expect(screen.queryByRole('button', { name: /Replace/ })).toBeNull();
-    expect(screen.getByText('1 key can use it.')).toBeDefined();
+    expect(document.body.textContent).not.toContain('can use it');
   });
 
   it('says when the usage cannot be loaded', async () => {

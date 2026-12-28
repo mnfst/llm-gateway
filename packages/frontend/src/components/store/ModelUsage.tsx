@@ -99,7 +99,6 @@ const ModelUsage: Component<Props> = (props) => {
     ];
   });
   const using = () => props.keys.filter(keyUsesModel).length;
-  const others = () => props.keys.filter((key) => key.can_use && !keyUsesModel(key)).length;
   const series = (points: 'attempts' | 'tokens' | 'cost') => {
     const found = data()?.series;
     return found && { agents: found.keys.map(displayName), timeseries: named(found[points]) };
@@ -261,12 +260,6 @@ const ModelUsage: Component<Props> = (props) => {
                           )}
                         </For>
                       </div>
-                    </Show>
-                    <Show when={others() > 0}>
-                      <p class="model-product__none">
-                        {others()} {using() > 0 ? 'other ' : ''}
-                        {others() === 1 ? 'key' : 'keys'} can use it.
-                      </p>
                     </Show>
                   </div>
                 ),
