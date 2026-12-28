@@ -2191,6 +2191,26 @@ describe('ProxyController', () => {
     );
   });
 
+  it.each([
+    ['messages', 'event: message_start'],
+    ['responses', 'event: response.created'],
+  ] as const)('should stream a Manifest error in the %s format', async (route, firstEvent) => {
+    proxyService.proxyRequest.mockRejectedValue(new Error('Internal failure'));
+
+    const req = mockRequest({
+      stream: true,
+      input: 'test',
+      messages: [{ role: 'user', content: 'test' }],
+    });
+    const { res } = mockResponse();
+
+    await controller[route](req as never, res as never);
+
+    const payload = (res.send as jest.Mock).mock.calls[0][0] as string;
+    expect(payload.startsWith(`${firstEvent}\n`)).toBe(true);
+    expect(payload).toContain('[🦚 Manifest M500]');
+  });
+
   it('should return HTTP 500 with structured envelope for non-chat clients', async () => {
     proxyService.proxyRequest.mockRejectedValue(new Error('Internal failure'));
 
