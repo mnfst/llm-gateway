@@ -24,6 +24,8 @@ import {
   priceSummary,
   usageSummary,
 } from '../../services/store-view.js';
+import CopyButton from '../CopyButton.jsx';
+import { FEATURE_ICONS, OUTPUT_ICONS } from './FeatureIcon.jsx';
 import OfferAction from './OfferAction.jsx';
 import ProviderLogo from './ProviderLogo.jsx';
 import type { StoreKindDefinition } from './StoreProduct.jsx';
@@ -63,7 +65,6 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
     const keyList = () => keys.latest?.map(scoped);
     const using = () => keyList()?.filter(keyUsesModel) ?? [];
     const offers = () => sortOffers(item().offers);
-    const mine = () => (focus() ? [focus()!] : offers());
     const others = () => offers().filter((offer) => offer !== focus());
     const offerUsage = (offer: StoreOffer) =>
       store.usageOf(item().id).filter((row) => servedBy(offer, row.provider, row.auth_type));
@@ -123,70 +124,104 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
       <>
         <section aria-labelledby="model-offers">
           <h3 class="model-product__heading" id="model-offers">
-            {focus() ? 'Your access' : 'Get it from'}
+            {focus() ? 'Provider' : 'Get it from'}
           </h3>
-          <div
-            class="model-offers model-offers--table"
-            role="table"
-            aria-label={focus() ? 'Your access' : 'Get it from'}
+          <Show
+            when={focus()}
+            fallback={
+              <div class="model-offers model-offers--table" role="table" aria-label="Get it from">
+                <div class="model-offers__row model-offers__row--head" role="row">
+                  <span role="columnheader">Provider</span>
+                  <span role="columnheader">Paid by</span>
+                  <span role="columnheader" class="model-offers__number">
+                    Price / 1M
+                  </span>
+                  <span role="columnheader" class="model-offers__number">
+                    30 days
+                  </span>
+                  <span role="columnheader">Status</span>
+                  <span role="columnheader">
+                    <span class="sr-only">Active</span>
+                  </span>
+                </div>
+                <For each={offers()}>
+                  {(offer) => (
+                    <div class="model-offers__row" role="row">
+                      <span class="model-offers__provider" role="cell">
+                        <ProviderLogo id={offer.provider} name={offer.provider_name} size={20} />
+                        <span class="model-offers__text" title={offer.model}>
+                          {offerName(offer)}
+                        </span>
+                      </span>
+                      <span class="model-offers__text model-offers__status" role="cell">
+                        {PAYMENT_LABELS[offer.auth_type]}
+                      </span>
+                      <span class="model-offers__number" role="cell">
+                        {offer.auth_type === 'api_key' ? offerPrice(offer) : 'Included'}
+                      </span>
+                      <span class="model-offers__number" role="cell">
+                        {offerUsage(offer).length > 0 ? usageSummary(offerUsage(offer)) : '—'}
+                      </span>
+                      <span
+                        class="model-offers__text model-offers__status"
+                        role="cell"
+                        title={connectionNames(offer) || undefined}
+                      >
+                        {offerStatus(offer)}
+                      </span>
+                      <span role="cell">
+                        <OfferAction
+                          row={{ item: item(), offer }}
+                          onGet={() => getFrom(offer)}
+                          onSwitch={(on) => (on ? turnOn(offer) : turnOff(offer))}
+                        />
+                      </span>
+                    </div>
+                  )}
+                </For>
+              </div>
+            }
           >
-            <div class="model-offers__row model-offers__row--head" role="row">
-              <span role="columnheader">Provider</span>
-              <span role="columnheader">Paid by</span>
-              <span role="columnheader" class="model-offers__number">
-                Price / 1M
-              </span>
-              <span role="columnheader" class="model-offers__number">
-                30 days
-              </span>
-              <span role="columnheader">Status</span>
-              <span role="columnheader">
-                <span class="sr-only">Active</span>
-              </span>
-            </div>
-            <For each={mine()}>
-              {(offer) => (
-                <div class="model-offers__row" role="row">
-                  <span class="model-offers__provider" role="cell">
-                    <ProviderLogo id={offer.provider} name={offer.provider_name} size={20} />
-                    <span class="model-offers__text" title={offer.model}>
-                      {offerName(offer)}
-                    </span>
-                  </span>
-                  <span class="model-offers__text model-offers__status" role="cell">
-                    {PAYMENT_LABELS[offer.auth_type]}
-                  </span>
-                  <span class="model-offers__number" role="cell">
-                    {offer.auth_type === 'api_key' ? offerPrice(offer) : 'Included'}
-                  </span>
-                  <span class="model-offers__number" role="cell">
-                    {offerUsage(offer).length > 0 ? usageSummary(offerUsage(offer)) : '—'}
+            {(offer) => (
+              <div class="model-offers">
+                <div class="model-offers__row">
+                  <ProviderLogo id={offer().provider} name={offer().provider_name} size={24} />
+                  <span class="model-offers__names">
+                    <span>{offerName(offer())}</span>
+                    <span>{PAYMENT_LABELS[offer().auth_type]}</span>
                   </span>
                   <span
                     class="model-offers__text model-offers__status"
-                    role="cell"
-                    title={connectionNames(offer) || undefined}
+                    title={connectionNames(offer()) || undefined}
                   >
-                    {offerStatus(offer)}
+                    {offerStatus(offer())}
                   </span>
-                  <span role="cell">
-                    <OfferAction
-                      row={{ item: item(), offer }}
-                      onGet={() => getFrom(offer)}
-                      onSwitch={(on) => (on ? turnOn(offer) : turnOff(offer))}
-                    />
-                  </span>
+                  <OfferAction
+                    row={{ item: item(), offer: offer() }}
+                    onGet={() => getFrom(offer())}
+                    onSwitch={(on) => (on ? turnOn(offer()) : turnOff(offer()))}
+                  />
                 </div>
-              )}
-            </For>
-          </div>
+                {/* What an agent that asks for this model by name writes in `model`. */}
+                <Show when={offer().request_model}>
+                  {(name) => (
+                    <div class="model-offers__row model-offers__send">
+                      <span>Name to send</span>
+                      <code>{name()}</code>
+                      <CopyButton text={name()} label="Copy" />
+                    </div>
+                  )}
+                </Show>
+              </div>
+            )}
+          </Show>
           <p class="model-product__source">
             Prices are dollars per million input / output tokens. They come from models.dev and
             OpenRouter, or from the provider's own list once it is connected.
           </p>
         </section>
 
-        <Show when={usage().length > 0}>
+        <Show when={!focus() && usage().length > 0}>
           <section aria-labelledby="model-usage">
             <h3 class="model-product__heading" id="model-usage">
               Your last 30 days
@@ -293,8 +328,6 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
 
     return {
       description: () => describeModel(item()),
-      subtitle: () => focus() && `${offerName(focus()!)} · ${PAYMENT_LABELS[focus()!.auth_type]}`,
-      provider: () => focus() && { id: focus()!.provider, name: focus()!.provider_name },
       facts: () => {
         const offer = focus();
         const summary = priceSummary(item());
@@ -307,22 +340,20 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
           { label: 'Context', value: context ? `${formatContext(context)} tokens` : UNKNOWN },
           {
             label: 'Returns',
-            value:
-              item()
-                .output_modalities?.map((modality) => OUTPUT_LABELS[modality])
-                .join(', ') || UNKNOWN,
+            value: UNKNOWN,
+            tags: item().output_modalities?.map((modality) => ({
+              label: OUTPUT_LABELS[modality],
+              svg: OUTPUT_ICONS[modality],
+            })),
           },
           {
             label: 'Features',
-            value:
-              item()
-                .features.map((feature) => FEATURE_LABELS[feature])
-                .join(', ') || UNKNOWN,
+            value: UNKNOWN,
+            tags: item().features.map((feature) => ({
+              label: FEATURE_LABELS[feature],
+              svg: FEATURE_ICONS[feature],
+            })),
           },
-          // What an agent that asks for this model by name writes in `model`.
-          ...(offer?.request_model
-            ? [{ label: 'Name to send', value: offer.request_model, copy: true }]
-            : []),
         ];
       },
       // Get until a connection serves it, Use until a key routes to it, then nothing.

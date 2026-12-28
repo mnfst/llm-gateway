@@ -89,7 +89,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (314 BEM blocks, 1597 classes)
+## Blocks (314 BEM blocks, 1598 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -250,10 +250,10 @@ model-capability-badges (routing.css): model-capability-badges model-capability-
 model-deprecation-tag (model-deprecation.css): model-deprecation-tag model-deprecation-tag--danger model-deprecation-tag--warning
 model-filter (model-filter.css): model-filter model-filter__clear-all model-filter__combobox model-filter__dropdown model-filter__dropdown-group model-filter__dropdown-item model-filter__dropdown-item--highlighted model-filter__dropdown-item-name model-filter__dropdown-item-type model-filter__dropdown-label model-filter__empty model-filter__empty-hint model-filter__empty-title model-filter__input-wrapper model-filter__provider-icon model-filter__row model-filter__search model-filter__search-icon model-filter__summary model-filter__tag model-filter__tag--provider model-filter__tag-remove model-filter__tag-type model-filter__tag-value model-filter__tags
 model-modality-badges (routing-modal.css): model-modality-badges
-model-offers (store.css): model-offers model-offers--table model-offers__names model-offers__number model-offers__on model-offers__price model-offers__provider model-offers__row model-offers__row--head model-offers__row--link model-offers__status model-offers__text
+model-offers (store.css): model-offers model-offers--table model-offers__names model-offers__number model-offers__on model-offers__price model-offers__provider model-offers__row model-offers__row--head model-offers__row--link model-offers__send model-offers__status model-offers__text
 model-params (params-card.css, routing.css): model-params__body model-params__default-hint model-params__dialog model-params__empty model-params__empty-link model-params__field model-params__footer model-params__footer-actions model-params__group model-params__group-card model-params__group-header model-params__help model-params__help-tooltip model-params__label-hint model-params__label-title model-params__number model-params__number--slider model-params__param-key model-params__request-link model-params__reset model-params__row model-params__row--disabled model-params__row-control model-params__row-text model-params__separator model-params__slider model-params__slider-bound model-params__slider-bounds model-params__slider-control model-params__slider-field model-params__slider-field--disabled model-params__slider-tick model-params__slider-track-bg model-params__slider-track-wrapper model-params__status model-params__toggle
 model-params-modal (routing.css): model-params-modal model-params-modal--empty
-model-product (store.css): model-product model-product__by model-product__copy model-product__cta model-product__facts model-product__heading model-product__hero model-product__logo model-product__none model-product__others model-product__source model-product__title model-product__what
+model-product (store.css): model-product model-product__cta model-product__facts model-product__heading model-product__hero model-product__logo model-product__none model-product__others model-product__source model-product__tag model-product__tags model-product__title model-product__what
 model-table (store.css): model-table model-table__action model-table__body model-table__cell model-table__features model-table__model model-table__muted model-table__name model-table__number model-table__provider model-table__row model-table__row--head model-table__row--item model-table__row--open model-table__text
 model-usage (store.css): model-usage model-usage__filters model-usage__key model-usage__keys-title model-usage__manage model-usage__muted model-usage__number model-usage__row model-usage__row--head model-usage__spacer model-usage__stats model-usage__table model-usage__text
 msg-detail (data.css): msg-detail__chevron-th

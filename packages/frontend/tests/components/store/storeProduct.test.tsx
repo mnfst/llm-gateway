@@ -61,7 +61,6 @@ describe('StoreProduct', () => {
       skillKind(() => ({ label: 'Get', run }), false),
     );
     expect(screen.getByRole('article', { name: 'Review a pull request' })).toBeTruthy();
-    expect(screen.getByText('Acme')).toBeTruthy();
     expect(screen.getByText('A skill in 4 steps.')).toBeTruthy();
     expect(screen.getByText('Steps').nextElementSibling?.textContent).toBe('4');
     expect(screen.getByText('git').getAttribute('title')).toBe('What it reads');

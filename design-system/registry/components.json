@@ -2083,6 +2083,7 @@
         "model-offers__row",
         "model-offers__row--head",
         "model-offers__row--link",
+        "model-offers__send",
         "model-offers__status",
         "model-offers__text"
       ],
@@ -2146,8 +2147,6 @@
     "model-product": {
       "classes": [
         "model-product",
-        "model-product__by",
-        "model-product__copy",
         "model-product__cta",
         "model-product__facts",
         "model-product__heading",
@@ -2156,6 +2155,8 @@
         "model-product__none",
         "model-product__others",
         "model-product__source",
+        "model-product__tag",
+        "model-product__tags",
         "model-product__title",
         "model-product__what"
       ],
@@ -4559,7 +4560,7 @@
     "tokens": 72,
     "darkOverrides": 30,
     "blocks": 314,
-    "classes": 1597,
+    "classes": 1598,
     "canonicalRules": 17,
     "ghostRules": 17
   }

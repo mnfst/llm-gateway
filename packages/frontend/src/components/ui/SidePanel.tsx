@@ -16,6 +16,9 @@ export interface PanelShellProps {
   children: JSX.Element;
 }
 
+/** How long a view that left waits for the next one before it shows again. */
+const STAYED_MS = 300;
+
 /** Escape belongs to what is on top: an open menu or a dialog over the panel takes it first. */
 const isTakenElsewhere = (event: KeyboardEvent, panel: HTMLElement): boolean => {
   if (event.defaultPrevented) return true;
@@ -82,8 +85,17 @@ export const PanelShell: Component<PanelShellProps> = (props) => {
       body.scrollTop = 0;
       return body.animate([away, here], { duration: 180, easing: 'ease-out' }).finished;
     }
-    leaving = body.animate([here, away], { duration: 120, easing: 'ease-in', fill: 'forwards' });
-    return leaving.finished;
+    const gone = body.animate([here, away], { duration: 120, easing: 'ease-in', fill: 'forwards' });
+    leaving = gone;
+    // The next view may never come (unsaved changes keep this one): the content shows again.
+    const back = () =>
+      setTimeout(() => {
+        if (leaving !== gone) return;
+        gone.cancel();
+        leaving = undefined;
+      }, STAYED_MS);
+    void gone.finished.then(back, () => undefined);
+    return gone.finished;
   };
   onCleanup(onPanelLeave((direction) => (props.open ? slide(direction, 'out') : undefined)));
 

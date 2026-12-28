@@ -4,7 +4,7 @@ import type { StoreItemBase } from 'manifest-shared';
 import { modelLogoKey } from '../../services/model-product.js';
 import type { Panel } from '../../services/panel.js';
 import type { StoreData } from '../../services/store-data.js';
-import CopyButton from '../CopyButton.jsx';
+import FeatureIcon from './FeatureIcon.jsx';
 import ProviderLogo from './ProviderLogo.jsx';
 
 /** One line of the facts of an item. */
@@ -12,8 +12,8 @@ export interface StoreFact {
   label: string;
   value: string;
   hint?: string;
-  /** A value people paste elsewhere gets a copy button. */
-  copy?: boolean;
+  /** Several values, each a tag with its icon, in place of the text. */
+  tags?: { label: string; svg: string }[];
 }
 
 export interface StoreAction {
@@ -31,10 +31,6 @@ export interface StoreTab {
 export interface StoreProductParts {
   /** What the item is, in one sentence. */
   description: () => string;
-  /** Under the name, in place of the maker: what this page is about. */
-  subtitle?: () => string | undefined;
-  /** The provider the subtitle names: its logo goes before it, small. */
-  provider?: () => { id: string; name: string } | undefined;
   facts: () => StoreFact[];
   /** The button at the top, or none when there is nothing left to do. */
   action: () => StoreAction | null;
@@ -115,12 +111,6 @@ function StoreProduct<T extends StoreItemBase>(props: {
         <div class="model-product__title">
           <strong>{props.item.name}</strong>
           <p class="model-product__what">{parts.description()}</p>
-          <span class="model-product__by">
-            <Show when={parts.provider?.()}>
-              {(provider) => <ProviderLogo id={provider().id} name={provider().name} size={14} />}
-            </Show>
-            {parts.subtitle?.() ?? props.item.maker_name}
-          </span>
           <Show when={parts.action()}>
             {(action) => (
               <button
@@ -130,6 +120,19 @@ function StoreProduct<T extends StoreItemBase>(props: {
                 onClick={() => action().run()}
               >
                 {action().label}
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14M13 6l6 6-6 6" />
+                </svg>
               </button>
             )}
           </Show>
@@ -137,24 +140,28 @@ function StoreProduct<T extends StoreItemBase>(props: {
       </header>
 
       <dl class="model-product__facts">
-        <For each={parts.facts().filter((fact) => !fact.copy)}>
+        <For each={parts.facts()}>
           {(fact) => (
             <div>
               <dt>{fact.label}</dt>
-              <dd title={fact.hint}>{fact.value}</dd>
+              <dd title={fact.hint}>
+                <Show when={fact.tags?.length} fallback={fact.value}>
+                  <span class="model-product__tags">
+                    <For each={fact.tags}>
+                      {(tag) => (
+                        <span class="model-product__tag">
+                          <FeatureIcon svg={tag.svg} />
+                          {tag.label}
+                        </span>
+                      )}
+                    </For>
+                  </span>
+                </Show>
+              </dd>
             </div>
           )}
         </For>
       </dl>
-      <For each={parts.facts().filter((fact) => fact.copy)}>
-        {(fact) => (
-          <p class="model-product__copy">
-            <span>{fact.label}</span>
-            <code>{fact.value}</code>
-            <CopyButton text={fact.value} label="Copy" />
-          </p>
-        )}
-      </For>
 
       <Show when={tabs().length > 0}>
         <div class="panel__tabs" role="tablist" aria-label={props.item.name}>

@@ -576,21 +576,17 @@
 }
 .model-product__what,
 .model-product__none,
-.model-product__source,
-.model-product__copy {
+.model-product__source {
   margin: 0;
 }
 .model-product__what {
   opacity: 0.85;
 }
-.model-product__by {
+/* Icons and text line up in the button. */
+.btn.model-product__cta {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: var(--font-size-xs);
-  opacity: 0.7;
-}
-.btn.model-product__cta {
   margin-top: var(--gap-sm);
   border-color: hsl(var(--background));
   background: hsl(var(--background));
@@ -638,19 +634,36 @@
   font-size: var(--font-size-base, 15px);
   font-weight: 600;
 }
-.model-product__copy {
+.model-product__tags {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap-sm);
+  justify-content: center;
+  gap: 6px;
 }
-.model-product__copy > span {
+.model-product__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-full, 999px);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+}
+/* The name to send, under the provider it goes to. */
+.model-offers__send {
+  min-height: 44px;
+  background: hsl(var(--muted) / 0.4);
   font-size: var(--font-size-xs);
   color: hsl(var(--muted-foreground));
 }
-.model-product__copy > code {
+.model-offers__send > code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--font-mono);
   font-size: var(--font-size-sm);
+  color: hsl(var(--foreground));
 }
 /* The other ways to get the model are another subject: a line sets them apart. */
 .model-product__others {

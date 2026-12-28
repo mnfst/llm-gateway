@@ -277,7 +277,9 @@ describe('Get', () => {
     ]);
     api.changeModelSelection.mockRejectedValue(new Error('no'));
     open();
-    const get = (await screen.findByRole('button', { name: 'Get this model' })) as HTMLButtonElement;
+    const get = (await screen.findByRole('button', {
+      name: 'Get this model',
+    })) as HTMLButtonElement;
     fireEvent.click(get);
     expect(get.disabled).toBe(true);
     await waitFor(() => expect(get.disabled).toBe(false));
@@ -385,25 +387,41 @@ describe('page of a model from one provider', () => {
     ]);
     const history = open(FROM_OPENAI);
     const page = await product();
-    expect(page.textContent).toContain('OPENAI · Pay per use');
+    expect(page.textContent).toContain('OPENAIPay per use');
     expect(page.textContent).toContain('Price$1 / $2');
     expect(page.textContent).toContain('64k tokens');
     expect(page.textContent).toContain('Name to sendopenai/gpt');
     expect(within(page).getByRole('button', { name: 'Copy' })).toBeDefined();
 
-    const offers = within(await screen.findByRole('table', { name: 'Your access' }));
-    expect(offers.getAllByRole('row')).toHaveLength(2);
-    expect(screen.queryByRole('table', { name: 'Get it from' })).toBeNull();
+    // One line says who serves it and whether it is on: no table, and no usage to repeat.
+    const provider = screen.getByText('Provider').closest('section')!;
+    expect(provider.textContent).toContain('OPENAIPay per useConnected');
+    expect(within(provider).getByRole('switch')).toBeDefined();
+    expect(provider.textContent).toContain('Name to sendopenai/gpt');
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByText('Your last 30 days')).toBeNull();
 
     const others = screen.getByText('Other providers with this model').closest('section')!;
     expect(others.textContent).toContain('ANTHROPICSubscriptionIncludedConnected');
     fireEvent.click(within(others).getByRole('button', { name: /GPT from ANTHROPIC/ }));
     await waitFor(() => expect(history.get()).toBe(FROM_ANTHROPIC));
     const next = await product();
-    await waitFor(() => expect(next.textContent).toContain('ANTHROPIC · Subscription'));
+    await waitFor(() => expect(next.textContent).toContain('ANTHROPICSubscription'));
     expect((await product()).textContent).toContain('PriceIncluded');
     expect((await product()).textContent).toContain('128k tokens');
     expect((await product()).textContent).toContain('Name to sendanthropic/gpt-subscription');
+  });
+
+  it('turns the model off from the line of its provider', async () => {
+    open(FROM_OPENAI);
+    await product();
+    const provider = screen.getByText('Provider').closest('section')!;
+    fireEvent.click(within(provider).getByRole('switch'));
+    await waitFor(() =>
+      expect(api.changeModelSelection).toHaveBeenCalledWith([
+        expect.objectContaining({ deactivate: ['gpt'] }),
+      ]),
+    );
   });
 
   it('opens another provider deeper in the panel, and links to its page', async () => {
@@ -416,7 +434,7 @@ describe('page of a model from one provider', () => {
     await waitFor(() =>
       expect(history.get()).toContain('panel=model:openai/gpt~subscription:anthropic:gpt'),
     );
-    expect((await product()).textContent).toContain('ANTHROPIC · Subscription');
+    expect((await product()).textContent).toContain('ANTHROPICSubscription');
   });
 
   it('shows the whole model when it has no such offer', async () => {
@@ -435,7 +453,10 @@ describe('page of a model from one provider', () => {
     expect(page.textContent).toContain('PriceNot published');
     expect(page.textContent).not.toContain('Name to send');
     expect(screen.queryByRole('tab')).toBeNull();
-    fireEvent.click(within(page).getAllByRole('button', { name: 'Get this model' })[0]);
+    expect(within(page).getByRole('button', { name: 'Get this model' })).toBeDefined();
+    // The line of the provider has the same Get.
+    const line = within(page).getByText('Provider').closest('section')!;
+    fireEvent.click(within(line).getByRole('button', { name: /^Get GPT/ }));
     await waitFor(() => expect(history.get()).toContain('panel=get:api_key:mistral:gpt'));
   });
 

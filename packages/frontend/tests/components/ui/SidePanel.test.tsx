@@ -115,6 +115,17 @@ describe('SidePanel', () => {
       expect(frames().slice(2)).toEqual(['translateX(24px)', 'translateX(0)']);
     });
 
+    it('shows the content again when the next view never comes', async () => {
+      HTMLElement.prototype.animate = animate as never;
+      open('/models?panel=model:a/b');
+      await screen.findByText('Open hermes');
+      // The same view again: nothing new arrives in the panel.
+      panel.push('model', 'a/b');
+      await waitFor(() => expect(animate).toHaveBeenCalledTimes(1));
+      const left = animate.mock.results[0]!.value as { cancel: ReturnType<typeof vi.fn> };
+      await waitFor(() => expect(left.cancel).toHaveBeenCalled());
+    });
+
     it('moves at once for someone who asked for less motion', async () => {
       HTMLElement.prototype.animate = animate as never;
       window.matchMedia = (() => ({ matches: true })) as never;
