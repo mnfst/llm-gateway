@@ -63,7 +63,7 @@ const NoConnectionsPrompt: Component = () => {
       </div>
       <div class="no-connections-prompt__cards">
         <A
-          href="/providers/subscriptions"
+          href="/models?panel=add:subscription"
           class="no-connections-prompt__card"
           style="text-decoration: none;"
         >
@@ -79,14 +79,14 @@ const NoConnectionsPrompt: Component = () => {
           </button>
         </A>
         <A
-          href="/providers/usage-based"
+          href="/models?panel=add:api_key"
           class="no-connections-prompt__card"
           style="text-decoration: none;"
         >
           <span class="no-connections-prompt__card-icon">
             <ApiKeyIcon />
           </span>
-          <span class="no-connections-prompt__card-title">Usage-based</span>
+          <span class="no-connections-prompt__card-title">Pay per use</span>
           <span class="no-connections-prompt__card-desc">
             Connect providers you pay per token or per usage with your own API keys.
           </span>
@@ -96,7 +96,7 @@ const NoConnectionsPrompt: Component = () => {
         </A>
         <Show when={selfHosted()}>
           <A
-            href="/providers/local"
+            href="/models?panel=add:local"
             class="no-connections-prompt__card"
             style="text-decoration: none;"
           >

@@ -10,6 +10,8 @@ import ProviderLogo from './ProviderLogo.jsx';
 export interface ProviderChoicesProps {
   connections: Connection[];
   showLocal: boolean;
+  /** Listed first: how the person who opened this already said they pay. */
+  first?: string;
   onPick: (authType: AuthType, providerId: string) => void;
   onCustom: () => void;
 }
@@ -24,7 +26,8 @@ const ProviderChoices: Component<ProviderChoicesProps> = (props) => {
         authType,
         choices: choices.filter(({ provider }) => provider.name.toLowerCase().includes(text)),
       }))
-      .filter((group) => group.choices.length > 0);
+      .filter((group) => group.choices.length > 0)
+      .sort((a, b) => Number(b.authType === props.first) - Number(a.authType === props.first));
   });
 
   return (

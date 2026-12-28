@@ -37,9 +37,7 @@ vi.mock('../../src/services/api/billing.js', () => ({
   getBillingStatus: (...args: unknown[]) => mockGetBillingStatus(...args),
 }));
 
-// Local providers only exist on self-hosted installs; the Sidebar hides the
-// Local nav entry in cloud. Default to self-hosted so the legacy link
-// assertions keep applying; cloud tests flip the flag.
+// The plan usage only shows on a cloud install; cloud tests flip the flag.
 let mockIsSelfHosted = true;
 // MCP is on by default; an install served over plain HTTP runs without it and
 // the nav entry goes with it.
@@ -73,22 +71,21 @@ describe('Sidebar — global nav links', () => {
     expect(screen.getByText('Requests')).toBeDefined();
   });
 
-  it('renders provider section links (Local resolves async, self-hosted)', async () => {
-    render(() => <Sidebar />);
-    expect(screen.getByText('PROVIDERS')).toBeDefined();
-    expect(screen.getByText('Subscriptions')).toBeDefined();
-    expect(screen.getByText('Usage-based')).toBeDefined();
-    await waitFor(() => expect(screen.getByText('Local')).toBeDefined());
+  it('lists what the account uses under My stack, with a way to add to it', () => {
+    const onNavigate = vi.fn();
+    const { container } = render(() => <Sidebar onNavigate={onNavigate} />);
+    expect(screen.getByText('MY STACK')).toBeDefined();
+    expect(container.querySelector('a.sidebar__link[href="/models"]')?.textContent).toBe('Models');
+    const add = screen.getByText('+ Add');
+    expect(add.getAttribute('href')).toBe('/models?panel=add');
+    fireEvent.click(add);
+    expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 
-  it('hides the Local link in cloud', async () => {
-    mockIsSelfHosted = false;
+  it('has no provider entry', () => {
     const { container } = render(() => <Sidebar />);
-    // Wait for the self-hosted resource to settle (Usage-based is always present).
-    await waitFor(() => expect(screen.getByText('Usage-based')).toBeDefined());
-    await Promise.resolve();
-    expect(container.querySelector('a[href="/providers/local"]')).toBeNull();
-    expect(container.textContent).not.toContain('Local');
+    expect(container.querySelector('a[href^="/providers"]')).toBeNull();
+    expect(container.textContent).not.toMatch(/providers|subscriptions|usage-based|local/i);
   });
 
   it('renders the TOOLS section with Playground link', () => {
@@ -100,7 +97,7 @@ describe('Sidebar — global nav links', () => {
   it('keeps exactly the expected sidebar__link set', async () => {
     const { container } = render(() => <Sidebar />);
     await waitFor(() =>
-      expect(container.querySelector('a[href="/providers/local"]')).not.toBeNull(),
+      expect(container.querySelector('a[href="/integrations/mcp"]')).not.toBeNull(),
     );
     const links = Array.from(container.querySelectorAll('a.sidebar__link')).map((a) =>
       a.getAttribute('href'),
@@ -109,9 +106,7 @@ describe('Sidebar — global nav links', () => {
       '/overview',
       '/messages',
       '/keys',
-      '/providers/local',
-      '/providers/usage-based',
-      '/providers/subscriptions',
+      '/models',
       '/integrations/mcp',
       '/integrations/cli',
       '/playground',
@@ -135,7 +130,7 @@ describe('Sidebar — global nav links', () => {
   it('shows the MCP server and CLI links', async () => {
     const { container } = render(() => <Sidebar />);
     await waitFor(() =>
-      expect(container.querySelector('a[href="/providers/local"]')).not.toBeNull(),
+      expect(container.querySelector('a[href="/integrations/mcp"]')).not.toBeNull(),
     );
     const mcp = container.querySelector('a[href="/integrations/mcp"]');
     const cli = container.querySelector('a[href="/integrations/cli"]');
@@ -153,8 +148,7 @@ describe('Sidebar — global nav active state', () => {
 
   it.each([
     '/messages',
-    '/providers/usage-based',
-    '/providers/subscriptions',
+    '/models',
     '/playground',
   ])('marks the %s link active on its page', (path) => {
     mockPathname = path;
@@ -163,13 +157,12 @@ describe('Sidebar — global nav active state', () => {
     expect(link?.getAttribute('aria-current')).toBe('page');
   });
 
-  it('marks Local active on /providers/local', async () => {
-    mockPathname = '/providers/local';
+  it('marks Models active on the page of a connection', () => {
+    mockPathname = '/models/connections/c1';
     const { container } = render(() => <Sidebar />);
-    await waitFor(() => {
-      const link = container.querySelector('a[href="/providers/local"]');
-      expect(link?.getAttribute('aria-current')).toBe('page');
-    });
+    const link = container.querySelector('a.sidebar__link[href="/models"]');
+    expect(link?.getAttribute('aria-current')).toBe('page');
+    expect(link?.classList.contains('active')).toBe(true);
   });
 
   it('does not mark Overview active when on /messages', () => {

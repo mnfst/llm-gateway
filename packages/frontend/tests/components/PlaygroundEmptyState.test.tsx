@@ -23,7 +23,7 @@ describe('PlaygroundEmptyState', () => {
     expect(container.textContent).toContain('No providers connected');
     expect(container.textContent).toContain('Connect a provider to start routing your requests.');
     expect(container.textContent).toContain('Subscriptions');
-    expect(container.textContent).toContain('Usage-based');
+    expect(container.textContent).toContain('Pay per use');
     // Each connection card carries a (decorative) "Connect provider" button.
     const connectButtons = container.querySelectorAll('button.btn--primary');
     expect(connectButtons.length).toBeGreaterThanOrEqual(2);

@@ -101,13 +101,9 @@ const Header: Component<HeaderProps> = (props) => {
     if (p.includes('/guardrails') || p.includes('/limits'))
       return `${DOCS_BASE_URL}/observability/`;
     if (p.includes('/routing')) return `${DOCS_BASE_URL}/llm-gateway/`;
-    if (p.startsWith('/providers/subscriptions')) {
-      return `${DOCS_BASE_URL}/providers/subscription-based-providers/`;
-    }
-    if (p.startsWith('/providers/usage-based'))
-      return `${DOCS_BASE_URL}/providers/api-key-providers/`;
-    if (p.startsWith('/providers/local')) return `${DOCS_BASE_URL}/providers/local-models/`;
-    if (p.includes('/providers')) return `${DOCS_BASE_URL}/providers/api-key-providers/`;
+    if (p.startsWith('/models/connections')) return `${DOCS_BASE_URL}/connections/`;
+    if (p.startsWith('/models')) return `${DOCS_BASE_URL}/models/`;
+    if (p.includes('/providers')) return `${DOCS_BASE_URL}/connections/`;
     return `${DOCS_BASE_URL}/introduction/`;
   };
 

@@ -111,7 +111,7 @@ export class TenantProvidersController {
   /**
    * Enable one connection on every agent of the tenant (inactive ones and the
    * Playground included). A new connection is enabled only on the agent it was
-   * connected through; the workspace Providers page and the CLI without
+   * connected through; the Models page and the CLI without
    * --agent call this to make theirs tenant-wide, which also covers OAuth
    * sign-ins whose flow cannot carry that choice.
    */

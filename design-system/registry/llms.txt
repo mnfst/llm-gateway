@@ -89,7 +89,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (305 BEM blocks, 1508 classes)
+## Blocks (303 BEM blocks, 1502 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -142,8 +142,6 @@ connect-platform (connect-platform.css): connect-platform connect-platform--plai
 connection-band (store.css): connection-band connection-band__actions connection-band__close connection-band__facts connection-band__foot connection-band__head connection-band__names connection-band__problem connection-band__rename
 connection-delete-confirmation (routing-providers.css): connection-delete-confirmation connection-delete-confirmation__copy connection-delete-confirmation__footer connection-delete-confirmation__label connection-delete-confirmation__title connection-delete-confirmation__warning
 connection-detail (connection-detail.css): connection-detail__badge connection-detail__badges connection-detail__controls connection-detail__header connection-detail__identity connection-detail__meta connection-detail__title connection-detail__title-row
-connection-label-cell (routing-providers.css): connection-label-cell connection-label-cell__edit
-connections-panel (routing-providers.css): connections-panel connections-panel--collapsed connections-panel__body connections-panel__chevron connections-panel__toggle connections-panel__viewport
 container (layout.css, routing.css, theme.css): container--full container--lg container--sm
 conv-outline-row (request-drawer.css): conv-outline-row conv-outline-row--active conv-outline-row__badge conv-outline-row__badge--assistant conv-outline-row__badge--system conv-outline-row__badge--tool conv-outline-row__badge--unknown conv-outline-row__badge--user conv-outline-row__num conv-outline-row__preview conv-outline-row__tokens
 conv-rail (request-drawer.css): conv-rail conv-rail__empty conv-rail__list conv-rail__role-pill conv-rail__role-pill--assistant conv-rail__role-pill--off conv-rail__role-pill--system conv-rail__role-pill--tool conv-rail__role-pill--unknown conv-rail__role-pill--user conv-rail__roles conv-rail__search conv-rail__search-wrap
@@ -321,7 +319,7 @@ routing-tabs (routing-tabs.css): routing-tabs routing-tabs__dot routing-tabs__do
 routing-tooltip (routing.css): routing-tooltip
 routing-unified-add-card (routing.css): routing-unified-add-card
 rule-menu (limits.css): rule-menu__btn rule-menu__dropdown rule-menu__item rule-menu__item--danger
-scroll-panel (analytics-overview.css, routing-providers.css): scroll-panel scroll-panel--at-bottom scroll-panel__body
+scroll-panel (analytics-overview.css): scroll-panel scroll-panel--at-bottom scroll-panel__body
 select (theme.css): select
 settings-card (agents.css, connect-platform.css, controls.css, modals.css): settings-card settings-card--danger settings-card--flush settings-card--highlight settings-card__body settings-card__control settings-card__control--end settings-card__copy-btn settings-card__desc settings-card__footer settings-card__id-row settings-card__id-value settings-card__input settings-card__key-actions settings-card__key-row settings-card__key-value settings-card__label settings-card__label-desc settings-card__label-title settings-card__legal settings-card__row
 settings-section (agents.css, controls.css): settings-section__title settings-section__title--danger
@@ -337,7 +335,7 @@ setup-onboard-fields (wizard.css): setup-onboard-fields setup-onboard-fields__ey
 setup-segment (wizard.css): setup-segment setup-segment--full setup-segment__btn setup-segment__btn--active
 setup-step (wizard.css): setup-step__desc setup-step__heading
 side-panel (side-panel.css): side-panel side-panel__actions side-panel__back side-panel__body side-panel__footer side-panel__header side-panel__icon side-panel__title side-panel__title-row
-sidebar (theme.css): sidebar sidebar--mobile-open sidebar__link sidebar__section-label sidebar__spacer
+sidebar (theme.css): sidebar sidebar--mobile-open sidebar__link sidebar__section-add sidebar__section-label sidebar__section-label--action sidebar__spacer
 sidebar-upgrade (modals.css): sidebar-upgrade
 sidebar-usage (modals.css): sidebar-usage sidebar-usage__alert sidebar-usage__bar sidebar-usage__count sidebar-usage__count--danger sidebar-usage__fill sidebar-usage__fill--danger sidebar-usage__fill--warning sidebar-usage__title
 skeleton (skeleton.css): skeleton skeleton--rect skeleton--text
@@ -447,7 +445,7 @@ SidePanel: src/components/ui/SidePanel.tsx
 
 ## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (28)
 agent-chart-tooltip.css ← components/ChartHoverTooltip.tsx
-analytics-overview.css ← components/AutofixKpiCards.tsx, pages/GlobalOverview.tsx, pages/TagPage.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
+analytics-overview.css ← components/AutofixKpiCards.tsx, pages/GlobalOverview.tsx, pages/TagPage.tsx, pages/providers/ConnectionDetail.tsx
 connection-detail.css ← pages/providers/ConnectionDetail.tsx
 discovery.css ← pages/Discovery.tsx
 filter-select.css ← components/FilterSelect.tsx
@@ -466,7 +464,7 @@ routing-modal.css ← pages/Welcome.tsx
 routing-providers.css ← pages/Welcome.tsx
 routing-specificity.css ← pages/RoutingSpecificitySection.tsx
 routing-tabs.css ← (via @import)
-routing.css ← components/store/ConnectPanel.tsx, pages/AgentProviders.tsx, pages/GlobalOverview.tsx, pages/MessageLog.tsx, pages/Overview.tsx, pages/Playground.tsx, pages/Routing.tsx, pages/TagPage.tsx, pages/Welcome.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
+routing.css ← components/store/ConnectPanel.tsx, pages/AgentProviders.tsx, pages/GlobalOverview.tsx, pages/MessageLog.tsx, pages/Overview.tsx, pages/Playground.tsx, pages/Routing.tsx, pages/TagPage.tsx, pages/Welcome.tsx, pages/providers/ConnectionDetail.tsx
 side-panel.css ← components/ui/SidePanel.tsx
 store.css ← pages/Models.tsx
 syntax-highlight.css ← services/syntax-highlight.ts

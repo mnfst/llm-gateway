@@ -23,15 +23,15 @@ describe('NoConnectionsPrompt', () => {
     vi.clearAllMocks();
   });
 
-  it('always renders the Subscriptions and Usage-based provider cards', async () => {
+  it('always renders the Subscriptions and Pay per use provider cards', async () => {
     mockCheckIsSelfHosted.mockResolvedValue(false);
     const { container } = render(() => <NoConnectionsPrompt />);
     await waitFor(() => {
-      expect(container.querySelector('a[href="/providers/subscriptions"]')).not.toBeNull();
+      expect(container.querySelector('a[href="/models?panel=add:subscription"]')).not.toBeNull();
     });
-    expect(container.querySelector('a[href="/providers/usage-based"]')).not.toBeNull();
+    expect(container.querySelector('a[href="/models?panel=add:api_key"]')).not.toBeNull();
     expect(container.textContent).toContain('Subscriptions');
-    expect(container.textContent).toContain('Usage-based');
+    expect(container.textContent).toContain('Pay per use');
   });
 
   it('renders the Local provider card when self-hosted', async () => {
@@ -39,7 +39,7 @@ describe('NoConnectionsPrompt', () => {
     const { container } = render(() => <NoConnectionsPrompt />);
     // The Local card only appears once the self-hosted resource resolves true.
     const localCard = await waitFor(() => {
-      const card = container.querySelector('a[href="/providers/local"]');
+      const card = container.querySelector('a[href="/models?panel=add:local"]');
       if (!card) throw new Error('Local card not rendered yet');
       return card;
     });
@@ -54,8 +54,8 @@ describe('NoConnectionsPrompt', () => {
     // Wait for the always-present cards so the resource has had a chance to
     // resolve; the Local card must still be absent in cloud mode.
     await waitFor(() => {
-      expect(container.querySelector('a[href="/providers/subscriptions"]')).not.toBeNull();
+      expect(container.querySelector('a[href="/models?panel=add:subscription"]')).not.toBeNull();
     });
-    expect(container.querySelector('a[href="/providers/local"]')).toBeNull();
+    expect(container.querySelector('a[href="/models?panel=add:local"]')).toBeNull();
   });
 });

@@ -862,28 +862,6 @@
         "connection-detail.css"
       ]
     },
-    "connection-label-cell": {
-      "classes": [
-        "connection-label-cell",
-        "connection-label-cell__edit"
-      ],
-      "files": [
-        "routing-providers.css"
-      ]
-    },
-    "connections-panel": {
-      "classes": [
-        "connections-panel",
-        "connections-panel--collapsed",
-        "connections-panel__body",
-        "connections-panel__chevron",
-        "connections-panel__toggle",
-        "connections-panel__viewport"
-      ],
-      "files": [
-        "routing-providers.css"
-      ]
-    },
     "container": {
       "classes": [
         "container--full",
@@ -3123,8 +3101,7 @@
         "scroll-panel__body"
       ],
       "files": [
-        "analytics-overview.css",
-        "routing-providers.css"
+        "analytics-overview.css"
       ]
     },
     "select": {
@@ -3301,7 +3278,9 @@
         "sidebar",
         "sidebar--mobile-open",
         "sidebar__link",
+        "sidebar__section-add",
         "sidebar__section-label",
+        "sidebar__section-label--action",
         "sidebar__spacer"
       ],
       "files": [
@@ -4318,8 +4297,7 @@
       "components/AutofixKpiCards.tsx",
       "pages/GlobalOverview.tsx",
       "pages/TagPage.tsx",
-      "pages/providers/ConnectionDetail.tsx",
-      "pages/providers/ProviderConnectionsPage.tsx"
+      "pages/providers/ConnectionDetail.tsx"
     ],
     "connection-detail.css": [
       "pages/providers/ConnectionDetail.tsx"
@@ -4390,8 +4368,7 @@
       "pages/Routing.tsx",
       "pages/TagPage.tsx",
       "pages/Welcome.tsx",
-      "pages/providers/ConnectionDetail.tsx",
-      "pages/providers/ProviderConnectionsPage.tsx"
+      "pages/providers/ConnectionDetail.tsx"
     ],
     "side-panel.css": [
       "components/ui/SidePanel.tsx"
@@ -4426,8 +4403,8 @@
   "stats": {
     "tokens": 72,
     "darkOverrides": 30,
-    "blocks": 305,
-    "classes": 1508,
+    "blocks": 303,
+    "classes": 1502,
     "canonicalRules": 19,
     "ghostRules": 19
   }

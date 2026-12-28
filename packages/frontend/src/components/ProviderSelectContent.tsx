@@ -194,7 +194,7 @@ const ProviderSelectContent: Component<ProviderSelectContentProps> = (props) => 
       </Show>
 
       {/* List view with tabs removed. Connection now happens via deep-link
-           from the Subscriptions / Usage-based / Local pages directly. */}
+           from the Models page. */}
 
       {/* -- Device Login Detail View (Copilot) -- */}
       <Show

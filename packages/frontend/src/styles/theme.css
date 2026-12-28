@@ -552,6 +552,24 @@ h6 {
   letter-spacing: 0.05em;
 }
 
+.sidebar__section-label--action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sidebar__section-add {
+  color: hsl(var(--muted-foreground));
+  text-decoration: none;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.sidebar__section-add:hover,
+.sidebar__section-add:focus-visible {
+  color: hsl(var(--foreground));
+}
+
 .sidebar__link {
   display: flex;
   align-items: center;

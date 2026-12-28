@@ -759,7 +759,7 @@ describe('GlobalOverview (analytics)', () => {
       .map((el) => el.closest('tr'))
       .find((tr) => tr?.querySelector('td'));
     fireEvent.click(providerCell!);
-    expect(routerState.navigate).toHaveBeenCalledWith('/providers/connections/conn-openai');
+    expect(routerState.navigate).toHaveBeenCalledWith('/models/connections/conn-openai');
 
     // key row → key detail
     const harnessRow = screen
@@ -780,7 +780,7 @@ describe('GlobalOverview (analytics)', () => {
       .find((tr) => tr?.querySelector('td'))!;
     expect(connectionRow.getAttribute('tabindex')).toBe('0');
     fireEvent.keyDown(connectionRow, { key: 'Enter' });
-    expect(routerState.navigate).toHaveBeenCalledWith('/providers/connections/conn-openai');
+    expect(routerState.navigate).toHaveBeenCalledWith('/models/connections/conn-openai');
 
     const keyRow = screen
       .getAllByText('Worker Agent')
@@ -818,7 +818,7 @@ describe('GlobalOverview (analytics)', () => {
     expect(row.hasAttribute('tabindex')).toBe(false);
     fireEvent.keyDown(row, { key: 'Enter' });
     expect(routerState.navigate).not.toHaveBeenCalledWith(
-      expect.stringContaining('/providers/connections/'),
+      expect.stringContaining('/models/connections/'),
     );
   });
 

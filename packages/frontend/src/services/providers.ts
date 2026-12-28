@@ -279,7 +279,7 @@ const PROVIDER_UI: Record<string, ProviderUIOverlay> = {
     // Google refuses gemini-cli's OAuth client for Gemini Code Assist for
     // individuals (google-gemini/gemini-cli#29279), so new sign-ins fail.
     subscriptionClosedNote:
-      'Google no longer allows new Gemini sign-ins from apps outside Google. Existing connections keep working. To add Gemini, connect a Gemini API key under Usage-based providers.',
+      'Google no longer allows new Gemini sign-ins from apps outside Google. Existing connections keep working. To add Gemini, connect a Gemini API key under Pay per use.',
     models: [],
   },
   'gemini-free': {

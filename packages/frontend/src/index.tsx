@@ -46,9 +46,7 @@ const ModelPrices = lazyReload(() => import('./pages/ModelPrices.jsx'));
 const Help = lazyReload(() => import('./pages/Help.jsx'));
 const FreeModels = lazyReload(() => import('./pages/FreeModels.jsx'));
 const ConnectProvider = lazyReload(() => import('./pages/ConnectProvider.jsx'));
-const Subscriptions = lazyReload(() => import('./pages/providers/Subscriptions.jsx'));
-const Byok = lazyReload(() => import('./pages/providers/Byok.jsx'));
-const LocalProviders = lazyReload(() => import('./pages/providers/Local.jsx'));
+const ProvidersRedirect = lazyReload(() => import('./pages/providers/ProvidersRedirect.jsx'));
 const ConnectionDetail = lazyReload(() => import('./pages/providers/ConnectionDetail.jsx'));
 const McpServer = lazyReload(() => import('./pages/integrations/McpServer.jsx'));
 const Cli = lazyReload(() => import('./pages/integrations/Cli.jsx'));
@@ -102,10 +100,8 @@ render(
           <Route path="/models" component={Models} />
           <Route path="/models/connections/:connectionId" component={ConnectionDetail} />
           <Route path="/playground" component={Playground} />
-          <Route path="/providers/subscriptions" component={Subscriptions} />
-          <Route path="/providers/usage-based" component={Byok} />
-          <Route path="/providers/local" component={LocalProviders} />
-          <Route path="/providers/connections/:connectionId" component={ConnectionDetail} />
+          {/* The former provider pages: the Models page holds the connections now. */}
+          <Route path={['/providers', '/providers/*rest']} component={ProvidersRedirect} />
           <Route path="/integrations/mcp" component={McpServer} />
           <Route path="/integrations/cli" component={Cli} />
           <Route path="/keys/:agentName" component={AgentGuard}>

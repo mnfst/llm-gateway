@@ -22,13 +22,11 @@ function makeIsGlobalActive(pathname: () => string) {
 const Sidebar: Component<SidebarProps> = (props) => {
   const location = useLocation();
   const isGlobalActive = makeIsGlobalActive(() => location.pathname);
-  // Local providers only exist on self-hosted installs — a cloud backend
-  // can't reach the user's localhost, so the Local entry is hidden there.
   const [selfHosted] = createResource(checkIsSelfHosted);
   // An install served over plain HTTP cannot host the MCP OAuth resource, so
   // the backend runs without the endpoint entirely. The entry waits for the
-  // status like the Local one does, rather than appearing and then vanishing
-  // on the installs that don't have it.
+  // status, rather than appearing and then vanishing on the installs that
+  // don't have it.
   const [mcpEnabled] = createResource(checkMcpEnabled);
   const [billing] = createResource(async () => {
     try {
@@ -85,32 +83,24 @@ const Sidebar: Component<SidebarProps> = (props) => {
       >
         Keys
       </A>
-      <div class="sidebar__section-label">PROVIDERS</div>
-      <Show when={selfHosted()}>
+      <div class="sidebar__section-label sidebar__section-label--action">
+        MY STACK
         <A
-          href="/providers/local"
-          class="sidebar__link"
-          classList={{ active: isGlobalActive('/providers/local') }}
-          aria-current={isGlobalActive('/providers/local') ? 'page' : undefined}
+          href="/models?panel=add"
+          class="sidebar__section-add"
+          title="Add to my stack"
+          onClick={handleNav}
         >
-          Local
+          + Add
         </A>
-      </Show>
+      </div>
       <A
-        href="/providers/usage-based"
+        href="/models"
         class="sidebar__link"
-        classList={{ active: isGlobalActive('/providers/usage-based') }}
-        aria-current={isGlobalActive('/providers/usage-based') ? 'page' : undefined}
+        classList={{ active: isGlobalActive('/models') }}
+        aria-current={isGlobalActive('/models') ? 'page' : undefined}
       >
-        Usage-based
-      </A>
-      <A
-        href="/providers/subscriptions"
-        class="sidebar__link"
-        classList={{ active: isGlobalActive('/providers/subscriptions') }}
-        aria-current={isGlobalActive('/providers/subscriptions') ? 'page' : undefined}
-      >
-        Subscriptions
+        Models
       </A>
 
       <div class="sidebar__section-label">INTEGRATIONS</div>

@@ -394,8 +394,7 @@ EOF
   Open:   http://localhost:${HOST_PORT}
 
   Next:   1. Create your admin account — the first visit walks you through it.
-          2. Connect a provider: Providers → Usage-based (API key) or
-             Subscriptions, in the dashboard sidebar.
+          2. Connect a provider: Models → + Add, in the dashboard sidebar.
           3. Copy your agent's mnfst_ key and point your agent at
              http://localhost:${HOST_PORT}/v1
 

@@ -55,7 +55,7 @@ import ProviderSelectContent from "../../src/components/ProviderSelectContent";
 // NOTE: The provider list/tile view (header, footer, Subscription/API Keys/Local
 // tabs, and clickable provider tiles) was removed from ProviderSelectContent on
 // this branch — connection now happens via deep links from the dedicated
-// Subscriptions / Usage-based / Local provider pages. The component renders
+// Models page. The component renders
 // ONLY a detail view, driven by `providerDeepLink` or `customProviderPrefill`.
 // These tests therefore enter every flow through a deep link / prefill rather
 // than by clicking a tile that no longer exists.

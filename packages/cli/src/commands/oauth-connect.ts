@@ -91,7 +91,7 @@ export async function subscriptionConnect(
     throw new CliError(
       'subscription_unsupported',
       `Subscription connect for ${providerId} is not supported by the CLI yet`,
-      'Connect it from the dashboard (Providers → Subscriptions)',
+      'Connect it from the dashboard (Models → + Add)',
     );
   }
 

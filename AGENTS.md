@@ -181,7 +181,7 @@ packages/
 │   │   │   ├── ModelPrices.tsx              # Model pricing table
 │   │   │   ├── Playground.tsx               # Prompt playground
 │   │   │   ├── ConnectProvider.tsx          # Provider connection flow
-│   │   │   ├── providers/                   # Subscriptions.tsx, Byok.tsx, Local.tsx, ConnectionDetail.tsx, ProviderConnectionsPage.tsx (/providers/* pages)
+│   │   │   ├── providers/                   # ConnectionDetail.tsx (/models/connections/:id), ProvidersRedirect.tsx (former /providers/* addresses → /models)
 │   │   │   ├── Discovery.tsx                # Self-hosted discovery form (one-time, post-signup)
 │   │   │   ├── Welcome.tsx                  # Post-signup welcome flow (+ welcome-helpers.ts)
 │   │   │   ├── FreeModels.tsx               # Free model catalog
@@ -453,7 +453,7 @@ Every resource belongs to a tenant; users only authenticate and (optionally) app
 Provider connections (`tenant_providers`) belong to the tenant; an agent routes only through the ones enabled for it (`agent_enabled_providers`, `GET/PUT/DELETE /api/v1/agents/:agentName/enabled-providers/:id`). Who gets a connection is decided once, when it becomes usable (`ProviderService.grantNewConnection`; issue #3220):
 
 - **Connected for an agent** (`POST /api/v1/routing/:agentName/providers`, OAuth/device sign-ins, `mnfst provider connect --agent`, the MCP connect tool, an agent's own subscription report): that agent plus the reserved Playground agent only. A sibling agent's routes never reach a key added for another app.
-- **Every agent**: `enableForAllAgents: true` on the connect body (MCP `all_agents`), a connect made through the Playground agent, `mnfst provider connect` without `--agent`, and tenant-level writes with no agent (`agentId = null`: custom provider definitions, the managed free provider). `POST /api/v1/providers/connections/:id/enable-all-agents` enables an existing connection on every agent (inactive ones and the Playground too): the workspace Providers page connects through the first key and calls it for what it added (`services/connection-access.ts`), and so does the CLI after a subscription sign-in without `--agent` (`commands/subscription-all-agents.ts`), since OAuth flows cannot carry the choice.
+- **Every agent**: `enableForAllAgents: true` on the connect body (MCP `all_agents`), a connect made through the Playground agent, `mnfst provider connect` without `--agent`, and tenant-level writes with no agent (`agentId = null`: custom provider definitions, the managed free provider). `POST /api/v1/providers/connections/:id/enable-all-agents` enables an existing connection on every agent (inactive ones and the Playground too): the Models page connects through the first key and calls it for what it added (`services/connection-access.ts`), and so does the CLI after a subscription sign-in without `--agent` (`commands/subscription-all-agents.ts`), since OAuth flows cannot carry the choice.
 - **An agent key never widens its own access.** `POST /api/v1/routing/subscription-providers` (agent key only) creates a subscription connection the tenant does not have yet. It leaves an existing one alone: no grant, no reactivation, and a reported token is stored only on a connection that is active and already enabled for that key (`ProviderService.agentMayReportSubscriptionToken`, GHSA-v8hc-7jq9-w323).
 - **Reconnecting a disconnected row** is granted the same way (a disconnect deletes its access rows). Rotating or relabelling an active row keeps every agent's current access.
 - **A new agent** starts with every usable connection the tenant already has (`enableAllProvidersForAgent`); turn off the ones it must not use on the key's Providers tab.
@@ -467,6 +467,7 @@ The Models page (`/models`) shows every model Manifest can serve, one line per m
 - **The list** (`store/store-catalog.service.ts`) comes from models.dev, OpenRouter and the subscription lists. For a connected provider, the connection's own list replaces the public one.
 - **Usage** (`GET /api/v1/models/usage`) is a separate, slower read: `{ models, connections }`, over 30 days. It has dollars for API keys and tokens for subscriptions and local models; never add the two.
 - **A connection is a filter of the page** (`?connection=<id>`), not a page of its own. `services/connections.ts` holds what the dashboard says about one, its state included (`connectionProblem()`); `ConnectionBand` acts on the one picked, and `ConnectPanel` adds a provider or replaces a key in the right panel. Its detail is at `/models/connections/:id`.
+- **The sidebar has one section for it, My stack**, with Models in it and later the other kinds of items. The former provider pages redirect there (`pages/providers/ProvidersRedirect.tsx`). In UI copy an API key connection is "Pay per use", never "Usage-based".
 - **An account without a key can connect a provider**: the dashboard then goes through the Playground agent, which the connect, OAuth and custom provider routes accept (`allowPlayground`).
 
 ### Dollars and tokens

@@ -36,7 +36,7 @@ Namespace = scope: `provider *` acts tenant-wide, `agent *` acts on one agent, `
 | Symptom | Reality |
 |---|---|
 | Proxy returns HTTP 200 but the "answer" starts with `[🦚 Manifest M###]` | An error wearing an assistant costume — check the content, not the status. `routing test` unmasks these automatically |
-| `cost: "0.000000"` on subscription-auth traffic | Flat-rate subscription: per-request cost is genuinely zero, not broken billing |
+| `cost: null` on subscription or local traffic | Dollars only count API keys: a subscription and a local model are counted in tokens. On an API key, `null` means the price is unknown |
 | `agent configure`'s echo differs from later reads | Mutation bodies echo raw API rows — the canonical readback is `routing status <agent>` |
 | "Which requests used a fallback or Auto-fix?" | Those fields are trimmed from default output — `requests get --full` |
 | 401s missing from the request log | Rejected-auth attempts are never recorded (no tenant to attribute them to); a leaked key's blast radius cannot be proven from the log |

@@ -261,6 +261,17 @@ describe('ConnectPanel', () => {
     expect(screen.getByText('No provider with this name.')).toBeTruthy();
   });
 
+  it('lists first the way to pay it was opened for', async () => {
+    show('/models?panel=add:local');
+    await screen.findByLabelText('Search a provider');
+    const groups = [...document.querySelectorAll('.provider-choices section')];
+    expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual([
+      'Local',
+      'Subscriptions',
+      'Pay per use',
+    ]);
+  });
+
   it('closes on Escape', async () => {
     const history = show('/models?panel=add');
     fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });

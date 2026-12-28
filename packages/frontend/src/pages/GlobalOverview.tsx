@@ -905,7 +905,7 @@ const GlobalOverview: Component = () => {
             Connect a model provider to start routing your keys' LLM calls.
           </div>
           <A
-            href="/providers/subscriptions"
+            href="/models?panel=add"
             class="btn btn--primary btn--sm"
             style="text-decoration: none;"
           >
@@ -1362,14 +1362,14 @@ const GlobalOverview: Component = () => {
                                 style="cursor: pointer;"
                                 onClick={() => {
                                   if (connection.id)
-                                    navigate(`/providers/connections/${connection.id}`);
+                                    navigate(`/models/connections/${connection.id}`);
                                 }}
                                 onKeyDown={(event) => {
                                   if (event.target !== event.currentTarget || !connection.id)
                                     return;
                                   if (event.key === 'Enter' || event.key === ' ') {
                                     event.preventDefault();
-                                    navigate(`/providers/connections/${connection.id}`);
+                                    navigate(`/models/connections/${connection.id}`);
                                   }
                                 }}
                                 tabindex={connection.id ? 0 : undefined}

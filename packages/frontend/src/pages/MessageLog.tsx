@@ -670,7 +670,7 @@ const MessageLog: Component = () => {
 
   const AUTH_TYPE_LABELS: Record<string, string> = {
     subscription: 'Subscription',
-    api_key: 'Usage-based',
+    api_key: 'Pay per use',
     local: 'Local',
   };
   // Every connection the tenant has, active or not: the log keeps history for

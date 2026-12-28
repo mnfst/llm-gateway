@@ -109,6 +109,7 @@ const ConnectPanel: Component<ConnectPanelProps> = (props) => {
         <ProviderChoices
           connections={props.connections}
           showLocal={props.showLocal}
+          first={view()!.id}
           onPick={(authType, providerId) =>
             props.panel.push('connect', `${authType}:${providerId}`)
           }
