@@ -1,5 +1,5 @@
 import { A } from '@solidjs/router';
-import { createEffect, createSignal, on, Show, type Component } from 'solid-js';
+import { createEffect, createSignal, For, on, Show, type Component } from 'solid-js';
 import type { ConnectionUsage } from 'manifest-shared';
 import { refreshConnectionModels, renameConnection } from '../../services/api/routing.js';
 import {
@@ -42,7 +42,7 @@ const ConnectionBand: Component<ConnectionBandProps> = (props) => {
   const problem = () => connectionProblem(props.connection, props.usage);
   const successRate = () =>
     props.usage && props.usage.attempts > 0
-      ? `${((props.usage.succeeded / props.usage.attempts) * 100).toFixed(1)}% succeeded`
+      ? `${((props.usage.succeeded / props.usage.attempts) * 100).toFixed(1)}%`
       : null;
   const repairLabel = () => {
     if (props.connection.custom) return 'Edit';
@@ -72,6 +72,33 @@ const ConnectionBand: Component<ConnectionBandProps> = (props) => {
     const chosen = `${activeModelCount} of ${all} active`;
     return newModelCount > 0 ? `${chosen}, ${newModelCount} new` : chosen;
   };
+  /** Every fact with its name, so a bare value never has to be guessed. */
+  const facts = (): Array<{ label: string; value: string }> => {
+    const { connection, usage } = props;
+    const paidBy = CONNECTION_GROUP_LABELS[connection.authType];
+    const list: Array<{ label: string; value: string }> = [
+      { label: 'Connection name', value: connection.label },
+      { label: 'Paid by', value: connection.custom ? `${paidBy}, custom provider` : paidBy },
+      { label: 'Models', value: modelsText() },
+    ];
+    if (connection.modelsFetchedAt) {
+      list.push({ label: 'List read', value: formatTimeAgo(connection.modelsFetchedAt) ?? '—' });
+    }
+    const spent = connection.authType === 'api_key' ? 'Cost over 30 days' : 'Tokens over 30 days';
+    if (props.usageLoading) return [...list, { label: spent, value: 'Reading…' }];
+    if (!usage) return [...list, { label: 'Requests over 30 days', value: 'None' }];
+    return [
+      ...list,
+      {
+        label: spent,
+        value:
+          connection.authType === 'api_key' ? usageSummary([usage]) : formatNumber(usage.tokens),
+      },
+      { label: 'Attempts', value: formatNumber(usage.attempts) },
+      ...(successRate() ? [{ label: 'Succeeded', value: successRate()! }] : []),
+      { label: 'Last used', value: formatTimeAgo(usage.last_used_at) ?? '—' },
+    ];
+  };
   const rename = (event: SubmitEvent) => {
     event.preventDefault();
     const { provider, label, authType } = props.connection;
@@ -98,20 +125,7 @@ const ConnectionBand: Component<ConnectionBandProps> = (props) => {
         <ProviderLogo id={props.connection.logoId} name={props.connection.name} size={24} />
         <Show
           when={mode() === 'rename'}
-          fallback={
-            <div class="connection-band__names">
-              <strong>
-                {props.connection.name} · {props.connection.label}
-              </strong>
-              <span class="connection-band__facts">
-                {CONNECTION_GROUP_LABELS[props.connection.authType]}
-                {props.connection.custom ? ' · Custom' : ''} · {modelsText()}
-                <Show when={props.connection.modelsFetchedAt}>
-                  {(at) => <>, list read {formatTimeAgo(at())}</>}
-                </Show>
-              </span>
-            </div>
-          }
+          fallback={<strong class="connection-band__name">{props.connection.name}</strong>}
         >
           <form class="connection-band__rename" onSubmit={rename}>
             <input
@@ -148,23 +162,18 @@ const ConnectionBand: Component<ConnectionBandProps> = (props) => {
         )}
       </Show>
 
+      <dl class="connection-band__facts">
+        <For each={facts()}>
+          {(fact) => (
+            <div>
+              <dt>{fact.label}</dt>
+              <dd>{fact.value}</dd>
+            </div>
+          )}
+        </For>
+      </dl>
+
       <div class="connection-band__foot">
-        <span class="connection-band__facts">
-          <Show when={!props.usageLoading} fallback="Reading usage…">
-            <Show when={props.usage} fallback="No request in the last 30 days">
-              {(usage) => (
-                <>
-                  <strong>{usageSummary([usage()])}</strong> in 30 days ·{' '}
-                  {usage().attempts === 1
-                    ? '1 attempt'
-                    : `${formatNumber(usage().attempts)} attempts`}
-                  <Show when={successRate()}>{(rate) => <> · {rate()}</>}</Show> · last used{' '}
-                  {formatTimeAgo(usage().last_used_at)}
-                </>
-              )}
-            </Show>
-          </Show>
-        </span>
         <span class="connection-band__actions">
           <button
             type="button"

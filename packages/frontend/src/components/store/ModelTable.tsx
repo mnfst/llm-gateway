@@ -1,6 +1,7 @@
 import { For, type Component, type JSX } from 'solid-js';
 import type { ModelOfferRow } from 'manifest-shared';
-import { AddColumnHeader, ColumnHeader } from '../ListViewControls.jsx';
+import { AddColumnHeader, ColumnHeader, type SortDirection } from '../ListViewControls.jsx';
+import FeatureIcon, { FEATURE_ICONS } from './FeatureIcon.jsx';
 import VirtualList from '../VirtualList.jsx';
 import OfferAction from './OfferAction.jsx';
 import ProviderLogo from './ProviderLogo.jsx';
@@ -18,22 +19,23 @@ const ROW_HEIGHT = 48;
 
 /** How wide each column is: the grid follows the order the account chose. */
 const COLUMN_WIDTHS: Record<string, string> = {
-  model: 'minmax(160px, 2fr)',
+  model: 'minmax(160px, 1.6fr)',
   provider: 'minmax(112px, 1.2fr)',
   payment: '88px',
-  price: 'minmax(92px, 1fr)',
-  usage: '92px',
+  price: 'minmax(112px, 1fr)',
+  usage: '104px',
   context: '52px',
-  features: 'minmax(72px, 1.2fr)',
+  features: '112px',
   action: '48px',
 };
 /** The width of the "+" heading, which has no cell under it. */
 const ADD_WIDTH = '32px';
 
 /** The columns the list can sort on, and the order each one stands for. */
-const SORTS: Partial<Record<string, StoreSort>> = {
+const SORTS: Partial<Record<string, StoreSort['by']>> = {
   model: 'name',
   price: 'price',
+  usage: 'usage',
   context: 'context',
 };
 
@@ -74,10 +76,6 @@ const ModelRow: Component<{
 }> = (props) => {
   const item = () => props.row.item;
   const offer = () => props.row.offer;
-  const features = () =>
-    item()
-      .features.map((feature) => FEATURE_LABELS[feature])
-      .join(', ');
   const price = () => {
     if (offer().auth_type === 'subscription') return 'Included';
     if (offer().auth_type === 'local') return 'Local';
@@ -108,8 +106,12 @@ const ModelRow: Component<{
     usage: () => props.usage,
     context: () => formatContext(offer().context_window ?? item().context_window),
     features: () => (
-      <span class="model-table__text model-table__muted" title={features()}>
-        {features() || '—'}
+      <span class="model-table__features">
+        <For each={item().features} fallback="—">
+          {(feature) => (
+            <FeatureIcon svg={FEATURE_ICONS[feature]} label={FEATURE_LABELS[feature]} />
+          )}
+        </For>
       </span>
     ),
     action: () => (
@@ -179,14 +181,23 @@ const ModelTable: Component<ModelTableProps> = (props) => {
       <div class="model-table__row model-table__row--head" role="row">
         <For each={columns()}>
           {(id) => {
-            const sort = SORTS[id];
+            const by = SORTS[id];
+            const direction = (): SortDirection | undefined => {
+              if (props.sort.by !== by) return undefined;
+              return props.sort.desc ? 'descending' : 'ascending';
+            };
             return (
               <ColumnHeader
                 listView={props.listView}
                 columnId={id}
                 cell="span"
                 class={NUMBERS.has(id) ? 'model-table__number' : undefined}
-                sort={sort ? { on: props.sort === sort, run: () => props.onSort(sort) } : undefined}
+                sort={
+                  by && {
+                    direction: direction(),
+                    run: (next) => props.onSort({ by, desc: next === 'descending' }),
+                  }
+                }
               />
             );
           }}

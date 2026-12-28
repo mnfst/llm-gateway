@@ -198,20 +198,24 @@
 }
 
 /* ── Connections ── */
-.my-connections__head,
-.my-connections__type,
 .my-connections__row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--gap-sm);
 }
-.my-connections__head .store-filters__title {
+.my-connections .store-filters__title {
   float: none;
-  width: auto;
   margin: 0;
 }
+/* One pixel between two lines, so a picked one and a hovered one stay two things. */
+.my-connections__kind {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
 .my-connections__type {
+  display: flex;
+  align-items: center;
   margin-top: var(--gap-sm);
   min-height: 24px;
   font-size: var(--font-size-xs);
@@ -253,13 +257,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.my-connections__usage {
-  flex-shrink: 0;
-  font-size: var(--font-size-xs);
-  font-weight: 400;
-  color: hsl(var(--muted-foreground));
-  font-variant-numeric: tabular-nums;
-}
 .my-connections__problem {
   flex-shrink: 0;
   color: hsl(var(--warning-foreground, var(--destructive)));
@@ -289,9 +286,7 @@
 .connection-band__foot {
   justify-content: space-between;
 }
-.connection-band__names {
-  display: flex;
-  flex-direction: column;
+.connection-band__name {
   min-width: 0;
 }
 .connection-band__rename {
@@ -306,10 +301,19 @@
   margin-left: auto;
 }
 .connection-band__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-md) var(--gap-lg);
+  margin: 0;
+}
+.connection-band__facts dt {
+  font-size: var(--font-size-xs);
   color: hsl(var(--muted-foreground));
 }
-.connection-band__facts strong {
-  color: hsl(var(--foreground));
+.connection-band__facts dd {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
 }
 .connection-band__problem {
   margin: 0;
@@ -471,8 +475,26 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.model-table__number .list-view-th__trigger {
-  margin-left: auto;
+/* A heading shows its whole hover background: nothing clips it. */
+.model-table__row--head > .model-table__number {
+  display: flex;
+  justify-content: flex-end;
+  overflow: visible;
+}
+.model-table__features {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: hsl(var(--muted-foreground));
+}
+.feature-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: hsl(var(--muted-foreground));
+}
+.feature-icon svg {
+  width: 14px;
+  height: 14px;
 }
 .model-table__action {
   display: flex;

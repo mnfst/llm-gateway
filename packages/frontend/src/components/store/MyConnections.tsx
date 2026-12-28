@@ -1,52 +1,47 @@
 import { For, Show, type Component } from 'solid-js';
-import type { AuthType, ConnectionUsage } from 'manifest-shared';
+import type { ConnectionUsage } from 'manifest-shared';
 import {
-  CONNECTION_GROUP_LABELS,
-  CONNECTION_GROUPS,
   connectionProblem,
   connectionTitle,
   problemText,
   type Connection,
 } from '../../services/connections.js';
-import { usageSummary } from '../../services/store-view.js';
 import ProviderLogo from './ProviderLogo.jsx';
 
 export interface MyConnectionsProps {
   connections: Connection[];
+  /** Read to tell a connection that stopped working, never shown here. */
   usage: ReadonlyMap<string, ConnectionUsage>;
-  usageLoading: boolean;
   selected: string | undefined;
   /** The same connection again takes the filter off. */
   onSelect: (id: string | undefined) => void;
-  onAdd: () => void;
 }
 
-/** The account's connections, each one a filter on the list of models. */
+/** The kinds of providers an account connects, in the order the list shows them. */
+const KINDS: ReadonlyArray<{ label: string; has: (connection: Connection) => boolean }> = [
+  { label: 'Subscription', has: (c) => c.authType === 'subscription' },
+  { label: 'Pay per use', has: (c) => c.authType === 'api_key' && !c.custom },
+  { label: 'Local', has: (c) => c.authType === 'local' },
+  { label: 'Custom', has: (c) => c.authType === 'api_key' && c.custom },
+];
+
+/** The providers the account connected, each one a filter on the list of models. */
 const MyConnections: Component<MyConnectionsProps> = (props) => {
-  const group = (type: AuthType) => props.connections.filter((c) => c.authType === type);
-  const usageOf = (rows: Connection[]) =>
-    rows.flatMap((connection) => props.usage.get(connection.id) ?? []);
+  const kinds = () =>
+    KINDS.map((kind) => ({ label: kind.label, rows: props.connections.filter(kind.has) })).filter(
+      (kind) => kind.rows.length > 0,
+    );
 
   return (
     <section class="store-filters__group my-connections" aria-labelledby="my-connections-title">
-      <div class="my-connections__head">
-        <h3 class="store-filters__title" id="my-connections-title">
-          My connections
-        </h3>
-        <button type="button" class="btn btn--ghost btn--sm" onClick={props.onAdd}>
-          + Add
-        </button>
-      </div>
-      <For each={CONNECTION_GROUPS.filter((type) => group(type).length > 0)}>
-        {(type) => (
-          <div role="group" aria-label={CONNECTION_GROUP_LABELS[type]}>
-            <div class="my-connections__type">
-              <span>{CONNECTION_GROUP_LABELS[type]}</span>
-              <span title="Over the last 30 days">
-                {props.usageLoading ? '' : usageSummary(usageOf(group(type)))}
-              </span>
-            </div>
-            <For each={group(type)}>
+      <h3 class="store-filters__title" id="my-connections-title">
+        My providers
+      </h3>
+      <For each={kinds()}>
+        {(kind) => (
+          <div class="my-connections__kind" role="group" aria-label={kind.label}>
+            <div class="my-connections__type">{kind.label}</div>
+            <For each={kind.rows}>
               {(connection) => {
                 const problem = () => connectionProblem(connection, props.usage.get(connection.id));
                 return (
@@ -66,14 +61,7 @@ const MyConnections: Component<MyConnectionsProps> = (props) => {
                     <span class="my-connections__name">
                       {connectionTitle(connection, props.connections)}
                     </span>
-                    <Show
-                      when={problem()}
-                      fallback={
-                        <span class="my-connections__usage">
-                          {props.usageLoading ? '' : usageSummary(usageOf([connection]))}
-                        </span>
-                      }
-                    >
+                    <Show when={problem()}>
                       {(found) => (
                         <span
                           class="my-connections__problem"

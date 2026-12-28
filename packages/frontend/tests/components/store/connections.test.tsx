@@ -105,32 +105,43 @@ describe('MyConnections', () => {
       <MyConnections
         connections={[]}
         usage={new Map()}
-        usageLoading={false}
         selected={undefined}
         onSelect={vi.fn()}
-        onAdd={vi.fn()}
         {...props}
       />
     ));
 
-  it('totals each group and warns about a connection in trouble', () => {
+  it('puts each provider under its kind, with no figure, and warns about one in trouble', () => {
     show({
-      connections: [connection(), connection({ id: 'c2', label: 'Work' })],
+      connections: [
+        connection(),
+        connection({ id: 'c2', label: 'Work' }),
+        connection({ id: 'c3', authType: 'subscription' }),
+        connection({ id: 'c4', authType: 'local', custom: true }),
+        connection({ id: 'c5', custom: true, name: 'Mine' }),
+      ],
       usage: new Map([
         ['c1', usage],
         ['c2', { ...REFUSED, cost_usd: 1 }],
       ]),
     });
+    expect(screen.getAllByRole('group').map((group) => group.getAttribute('aria-label'))).toEqual([
+      'Subscription',
+      'Pay per use',
+      'Local',
+      'Custom',
+    ]);
     const group = screen.getByRole('group', { name: 'Pay per use' });
-    expect(group.textContent).toContain('$3.00');
+    expect(within(group).getAllByRole('button')).toHaveLength(2);
+    expect(group.textContent).not.toContain('$');
     expect(within(group).getByLabelText(/refused the key/)).toBeTruthy();
+    expect(screen.queryByText('+ Add')).toBeNull();
   });
 
-  it('writes no usage while it loads, and invites an account without a connection', () => {
-    show({ connections: [connection()], usageLoading: true });
-    expect(screen.getByRole('group').textContent).not.toContain('—');
+  it('invites an account without a provider', () => {
     show({});
     expect(screen.getByText(/None yet/)).toBeTruthy();
+    expect(screen.queryByRole('group')).toBeNull();
   });
 });
 
@@ -156,8 +167,14 @@ describe('ConnectionBand', () => {
   it('says the state and the usage, and links to the detail', () => {
     show();
     const band = screen.getByRole('region');
-    expect(band.textContent).toContain('2 models, list read');
-    expect(band.textContent).toContain('$2.00 in 30 days · 4 attempts · 75.0% succeeded');
+    const fact = (label: string) => within(band).getByText(label).nextElementSibling?.textContent;
+    expect(fact('Connection name')).toBe('Default');
+    expect(fact('Paid by')).toBe('Pay per use');
+    expect(fact('Models')).toBe('2 models');
+    expect(fact('List read')).toBeTruthy();
+    expect(fact('Cost over 30 days')).toBe('$2.00');
+    expect(fact('Attempts')).toBe('4');
+    expect(fact('Succeeded')).toBe('75.0%');
     expect(screen.getByText('Details').getAttribute('href')).toBe('/models/connections/c1');
     click('Replace key');
     expect(handlers.onRepair).toHaveBeenCalled();
@@ -171,7 +188,7 @@ describe('ConnectionBand', () => {
   ])('names the repair of %o', (over, label) => {
     show(over, null);
     expect(screen.getByRole('button', { name: label })).toBeTruthy();
-    expect(screen.getByText('No request in the last 30 days')).toBeTruthy();
+    expect(screen.getByText('Requests over 30 days').nextElementSibling?.textContent).toBe('None');
   });
 
   it('says how many models are in use, and opens the choice', () => {
@@ -194,9 +211,10 @@ describe('ConnectionBand', () => {
 
   it('waits for the usage, and counts none without an attempt', () => {
     show({}, null, true);
-    expect(screen.getByText('Reading usage…')).toBeTruthy();
+    expect(screen.getByText('Reading…')).toBeTruthy();
     show({ modelsFetchedAt: null }, { ...usage, attempts: 0 });
-    expect(screen.queryByText(/succeeded/)).toBeNull();
+    expect(screen.queryByText('Succeeded')).toBeNull();
+    expect(screen.getAllByText('List read')).toHaveLength(1);
   });
 
   it('renames in place', async () => {

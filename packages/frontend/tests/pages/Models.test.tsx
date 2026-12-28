@@ -120,9 +120,9 @@ const rows = () =>
 /** Each model once, in the order of its first line. */
 const names = () => [...new Set(rows())];
 const tab = (name: RegExp) => screen.getByRole('tab', { name });
-const sortBy = async (column: string) => {
+const sortBy = async (column: string, way: 'ascending' | 'descending' = 'ascending') => {
   fireEvent.click(await screen.findByRole('button', { name: `${column} column options` }));
-  fireEvent.click(screen.getByText('Sort by this column'));
+  fireEvent.click(screen.getByText(`Sort ${way}`));
 };
 
 beforeEach(() => {
@@ -179,7 +179,9 @@ describe('Models page', () => {
   it('adds up filters, keeps them in the address, and clears them', async () => {
     const history = open('/models?tab=all');
     await waitFor(() => expect(rows()).toHaveLength(7));
-    fireEvent.click(screen.getByLabelText('Tools'));
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Features' })).getByLabelText('Tools'),
+    );
     await waitFor(() => expect(names()).toEqual(['Unused', 'Everywhere']));
     fireEvent.click(screen.getByLabelText('Up to $0.50 / 1M'));
     await waitFor(() => expect(names()).toEqual(['Everywhere']));
@@ -196,9 +198,9 @@ describe('Models page', () => {
 
   it('finds an option in the long lists', async () => {
     open('/models?tab=all');
-    const group = await screen.findByRole('group', { name: 'Served by' });
+    const group = await screen.findByRole('group', { name: 'Providers' });
     await within(group).findByLabelText('groq');
-    const search = within(group).getByLabelText('Search in Served by');
+    const search = within(group).getByLabelText('Search in Providers');
     fireEvent.input(search, { target: { value: 'router' } });
     expect(within(group).queryByLabelText('groq')).toBeNull();
     fireEvent.click(within(group).getByLabelText('OpenRouter'));
@@ -225,8 +227,13 @@ describe('Models page', () => {
     await sortBy('Price / 1M');
     await waitFor(() => expect(rows()[0]).toBe('Everywhere'));
     expect(history.get()).toContain('sort=price');
-    await sortBy('Context');
-    await waitFor(() => expect(history.get()).toContain('sort=context'));
+    await sortBy('Context', 'descending');
+    await waitFor(() => expect(history.get()).toContain('sort=-context'));
+    await sortBy('Usage (30d)', 'descending');
+    await waitFor(() => expect(history.get()).toContain('sort=-usage'));
+    expect(screen.getByRole('columnheader', { name: /Usage/ }).getAttribute('aria-sort')).toBe(
+      'descending',
+    );
     await sortBy('Model');
     await waitFor(() => expect(history.get()).toBe('/models?tab=all'));
   });
@@ -464,19 +471,19 @@ describe('Models page: connections', () => {
     expect(screen.queryByRole('group', { name: 'Your connections' })).toBeNull();
   });
 
-  it('adds a provider from the header or from the connections', async () => {
+  it('adds a provider from the header only', async () => {
     open();
-    const [header, aside] = await screen.findAllByText('+ Add');
-    fireEvent.click(header!);
+    await screen.findByRole('group', { name: 'Subscription' });
+    const add = screen.getAllByText('+ Add');
+    expect(add).toHaveLength(1);
+    fireEvent.click(add[0]!);
     await waitFor(() => expect(screen.getByTestId('connect-panel').textContent).toContain('add:'));
-    fireEvent.click(aside!);
-    expect(screen.getByTestId('connect-panel').textContent).toContain('add:');
   });
 
   it('leaves local servers out on the cloud', async () => {
     checkIsSelfHosted.mockResolvedValue(false);
     open();
-    await screen.findByRole('group', { name: 'Subscriptions' });
+    await screen.findByRole('group', { name: 'Subscription' });
     expect(screen.queryByRole('group', { name: 'Local' })).toBeNull();
   });
 });

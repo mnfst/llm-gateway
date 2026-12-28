@@ -12,9 +12,11 @@ import {
   providerOptions,
   readStoreFilter,
   readStoreSort,
+  writeStoreSort,
   usageSummary,
 } from '../../src/services/store-view';
 import { sortRows } from '../../src/services/store-rows';
+import type { StoreSort } from '../../src/services/store-view';
 
 const offer = (over: Partial<StoreOffer> = {}): StoreOffer => ({
   provider: 'openai',
@@ -78,8 +80,13 @@ describe('address of the page', () => {
       minContext: undefined,
     });
     expect(countStoreFilters({ q: 'opus', type: ['a', 'b'], price: '1' })).toBe(3);
-    expect(readStoreSort({ sort: 'price' })).toBe('price');
-    expect(readStoreSort({ sort: 'color' })).toBe('name');
+    expect(readStoreSort({ sort: 'price' })).toEqual({ by: 'price', desc: false });
+    expect(readStoreSort({ sort: '-usage' })).toEqual({ by: 'usage', desc: true });
+    expect(readStoreSort({ sort: 'color' })).toEqual({ by: 'name', desc: false });
+    expect(readStoreSort({})).toEqual({ by: 'name', desc: false });
+    expect(writeStoreSort({ by: 'name', desc: false })).toBeUndefined();
+    expect(writeStoreSort({ by: 'name', desc: true })).toBe('-name');
+    expect(writeStoreSort({ by: 'price', desc: false })).toBe('price');
   });
 });
 
@@ -139,19 +146,33 @@ describe('list', () => {
   const large = item([offer({ input_price: null })], { id: 'large', context_window: 99 });
   const plain = item([offer()], { id: 'plain' });
   const all = [plain, large, cheap];
-  const order = (sort: Parameters<typeof sortRows>[1]) =>
+  const USED: Record<string, object[]> = {
+    plain: [{ auth_type: 'api_key', cost_usd: 2, tokens: 10 }],
+    large: [{ auth_type: 'subscription', cost_usd: null, tokens: 500 }],
+  };
+  const order = (by: StoreSort['by'], desc = false) =>
     sortRows(
       all.map((model) => ({ item: model, offer: model.offers[0]! })),
-      sort,
+      { by, desc },
+      (row) => (USED[row.item.id] ?? []) as never,
     ).map(({ item: model }) => model.id);
 
-  it('sorts lines, unknown values last', () => {
+  it('sorts lines both ways, a line with nothing to compare last', () => {
     expect(order('name')).toEqual(['plain', 'large', 'cheap']);
+    expect(order('name', true)).toEqual(['cheap', 'large', 'plain']);
     expect(order('price')).toEqual(['cheap', 'plain', 'large']);
-    expect(order('context')).toEqual(['large', 'cheap', 'plain']);
+    expect(order('price', true)).toEqual(['plain', 'cheap', 'large']);
+    expect(order('context')).toEqual(['cheap', 'large', 'plain']);
+    expect(order('context', true)).toEqual(['large', 'cheap', 'plain']);
+    // Dollars first, then tokens; a line the account did not use comes last.
+    expect(order('usage')).toEqual(['large', 'plain', 'cheap']);
+    expect(order('usage', true)).toEqual(['plain', 'large', 'cheap']);
     // The window the provider gives wins over the model's.
     const wide = { item: cheap, offer: offer({ context_window: 500 }) };
-    expect(sortRows([{ item: large, offer: large.offers[0]! }, wide], 'context')[0]).toBe(wide);
+    const rows = [{ item: large, offer: large.offers[0]! }, wide];
+    expect(sortRows(rows, { by: 'context', desc: true })[0]).toBe(wide);
+    // Without usage to read, no line has any.
+    expect(sortRows(rows, { by: 'usage', desc: true })).toEqual(rows);
   });
 
   it('names each provider and maker once', () => {

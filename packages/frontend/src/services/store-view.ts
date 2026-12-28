@@ -37,8 +37,13 @@ export const OUTPUT_LABELS: Record<(typeof MODEL_OUTPUTS)[number], string> = {
 export const PRICE_STEPS = [0, 0.5, 1, 5] as const;
 export const CONTEXT_STEPS = [128_000, 200_000, 1_000_000] as const;
 
-export const STORE_SORTS = ['name', 'price', 'context'] as const;
-export type StoreSort = (typeof STORE_SORTS)[number];
+export const STORE_SORTS = ['name', 'price', 'usage', 'context'] as const;
+/** What the list is ordered on, and whether the order goes down. */
+export interface StoreSort {
+  by: (typeof STORE_SORTS)[number];
+  desc: boolean;
+}
+export const DEFAULT_STORE_SORT: StoreSort = { by: 'name', desc: false };
 
 export type QueryValue = string | string[] | undefined;
 export type StoreQuery = Record<string, QueryValue>;
@@ -73,8 +78,18 @@ export function readStoreFilter(query: StoreQuery): ModelFilter {
   };
 }
 
+/** `price` goes up and `-price` goes down. */
 export function readStoreSort(query: StoreQuery): StoreSort {
-  return known(query['sort'], STORE_SORTS)[0] ?? 'name';
+  const [value = ''] = queryList(query['sort']);
+  const desc = value.startsWith('-');
+  const [by] = known(desc ? value.slice(1) : value, STORE_SORTS);
+  return by ? { by, desc } : DEFAULT_STORE_SORT;
+}
+
+/** The address parameter of an order; none for the order the list has by itself. */
+export function writeStoreSort(sort: StoreSort): string | undefined {
+  if (sort.by === 'name' && !sort.desc) return undefined;
+  return sort.desc ? `-${sort.by}` : sort.by;
 }
 
 /** The address parameters of the filters, the search aside: it has its own field. */
@@ -177,6 +192,8 @@ export function usageSummary(
 export interface FilterOption {
   value: string;
   label: string;
+  /** The markup of a small icon shown before the label. */
+  icon?: string;
 }
 
 const byLabel = (names: ReadonlyMap<string, string>): FilterOption[] =>

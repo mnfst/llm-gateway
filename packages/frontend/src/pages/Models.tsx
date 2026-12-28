@@ -26,6 +26,7 @@ import {
   queryList,
   readStoreFilter,
   readStoreSort,
+  writeStoreSort,
   STORE_FILTER_PARAMS,
   type StoreFilterParam,
   type StoreSort,
@@ -58,7 +59,9 @@ const Models: Component = () => {
     const lines = filterModelOffers(all(), filter());
     return { all: lines, active: lines.filter(({ offer }) => isOfferActive(offer)) };
   });
-  const shown = createMemo(() => sortRows(matching()[tab()], sort()));
+  const usageRows = (row: ModelOfferRow) =>
+    store.usageOf(row.item.id).filter((use) => servedBy(row.offer, use.provider, use.auth_type));
+  const shown = createMemo(() => sortRows(matching()[tab()], sort(), usageRows));
   const get = ({ offer }: ModelOfferRow) =>
     panel.show('get', `${offer.auth_type}:${offer.provider}:${offer.model}`);
   const flip = async ({ item, offer }: ModelOfferRow, on: boolean) => {
@@ -77,7 +80,7 @@ const Models: Component = () => {
     clearFilters();
     change({ q: undefined });
   };
-  const changeSort = (next: StoreSort) => change({ sort: next === 'name' ? undefined : next });
+  const changeSort = (next: StoreSort) => change({ sort: writeStoreSort(next) });
 
   const filterCount = () => countStoreFilters(query);
   const connection = () => {
@@ -200,10 +203,8 @@ const Models: Component = () => {
               <MyConnections
                 connections={connections()}
                 usage={usageByConnection()}
-                usageLoading={usageLoading()}
                 selected={connection()?.id}
                 onSelect={(id) => changeFilter('connection', id ? [id] : [])}
-                onAdd={() => panel.show('add')}
               />
             </StoreFilters>
           </aside>
@@ -271,13 +272,7 @@ const Models: Component = () => {
                   onSort={changeSort}
                   opened={panel.view()?.kind === 'model' ? panel.view()!.id : undefined}
                   onOpen={(row) => panel.show('model', modelView(row.item.id, row.offer))}
-                  usageOf={(row) =>
-                    usageSummary(
-                      store
-                        .usageOf(row.item.id)
-                        .filter((use) => servedBy(row.offer, use.provider, use.auth_type)),
-                    )
-                  }
+                  usageOf={(row) => usageSummary(usageRows(row))}
                   onGet={get}
                   onSwitch={flip}
                   resetKey={JSON.stringify([tab(), sort(), filter()])}

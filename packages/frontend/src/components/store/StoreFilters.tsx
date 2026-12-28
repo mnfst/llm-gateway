@@ -14,6 +14,7 @@ import {
   type StoreFilterParam,
   type StoreQuery,
 } from '../../services/store-view.js';
+import FeatureIcon, { FEATURE_ICONS, OUTPUT_ICONS } from './FeatureIcon.jsx';
 
 export interface StoreFiltersProps {
   items: readonly ModelItem[];
@@ -38,11 +39,13 @@ const CONTEXT_OPTIONS: FilterOption[] = CONTEXT_STEPS.map((step) => ({
 const FEATURE_OPTIONS: FilterOption[] = MODEL_FEATURES.map((feature) => ({
   value: feature,
   label: FEATURE_LABELS[feature],
+  icon: FEATURE_ICONS[feature],
 }));
 
 const OUTPUT_OPTIONS: FilterOption[] = MODEL_OUTPUTS.map((output) => ({
   value: output,
   label: OUTPUT_LABELS[output],
+  icon: OUTPUT_ICONS[output],
 }));
 
 const FilterGroup: Component<{
@@ -96,6 +99,7 @@ const FilterGroup: Component<{
                 checked={props.values.includes(option.value)}
                 onChange={() => toggle(option.value)}
               />
+              <Show when={option.icon}>{(svg) => <FeatureIcon svg={svg()} />}</Show>
               <span>{option.label}</span>
             </label>
           )}
@@ -127,7 +131,7 @@ const StoreFilters: Component<StoreFiltersProps> = (props) => {
       <FilterGroup title="Price" options={PRICE_OPTIONS} single {...group('price')} />
       <FilterGroup title="Features" options={FEATURE_OPTIONS} {...group('feature')} />
       <FilterGroup title="Context" options={CONTEXT_OPTIONS} single {...group('context')} />
-      <FilterGroup title="Served by" options={providers()} searchable {...group('provider')} />
+      <FilterGroup title="Providers" options={providers()} searchable {...group('provider')} />
       <FilterGroup title="Made by" options={makers()} searchable {...group('maker')} />
     </div>
   );

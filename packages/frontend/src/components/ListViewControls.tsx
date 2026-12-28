@@ -91,8 +91,11 @@ interface ColumnHeaderProps {
   class?: string;
   /** `span` for a table drawn as a grid of rows (role="columnheader"). */
   cell?: 'th' | 'span';
-  /** The list sorts on this column: the menu offers it, and the heading says when it is on. */
-  sort?: { on: boolean; run: () => void };
+  /**
+   * The list sorts on this column: the menu offers both ways, and the heading
+   * says which one is on.
+   */
+  sort?: { direction?: SortDirection; run: (direction: SortDirection) => void };
 }
 
 /**
@@ -101,6 +104,13 @@ interface ColumnHeaderProps {
  * cannot be hidden. Until the list is editable (its saved view has loaded) the
  * heading is plain text. A heading is renamed by asking an agent or with the CLI.
  */
+export type SortDirection = 'ascending' | 'descending';
+const SORT_DIRECTIONS: readonly SortDirection[] = ['ascending', 'descending'];
+const SORT_LABELS: Record<SortDirection, string> = {
+  ascending: 'Sort ascending',
+  descending: 'Sort descending',
+};
+
 export const ColumnHeader: Component<ColumnHeaderProps> = (props) => {
   const menu = createMenu();
   const id = () => props.columnId;
@@ -118,7 +128,7 @@ export const ColumnHeader: Component<ColumnHeaderProps> = (props) => {
       component={props.cell ?? 'th'}
       class={props.class}
       role={props.cell === 'span' ? 'columnheader' : undefined}
-      aria-sort={props.sort?.on ? 'ascending' : undefined}
+      aria-sort={props.sort?.direction}
       data-col={id()}
     >
       <Show when={props.listView.editable()} fallback={label()}>
@@ -127,7 +137,7 @@ export const ColumnHeader: Component<ColumnHeaderProps> = (props) => {
           class="list-view-th__trigger"
           classList={{
             'list-view-th__trigger--open': menu.open(),
-            'list-view-th__trigger--sorted': props.sort?.on,
+            'list-view-th__trigger--sorted': !!props.sort?.direction,
           }}
           ref={menu.setTrigger}
           aria-expanded={menu.open()}
@@ -144,14 +154,18 @@ export const ColumnHeader: Component<ColumnHeaderProps> = (props) => {
           <div class="action-menu__dropdown list-view-menu" style={menu.style()} ref={menu.setMenu}>
             <Show when={props.sort}>
               {(sort) => (
-                <button
-                  type="button"
-                  class="action-menu__item"
-                  disabled={sort().on}
-                  onClick={() => act(sort().run)}
-                >
-                  Sort by this column
-                </button>
+                <For each={SORT_DIRECTIONS}>
+                  {(direction) => (
+                    <button
+                      type="button"
+                      class="action-menu__item"
+                      disabled={sort().direction === direction}
+                      onClick={() => act(() => sort().run(direction))}
+                    >
+                      {SORT_LABELS[direction]}
+                    </button>
+                  )}
+                </For>
               )}
             </Show>
             <button

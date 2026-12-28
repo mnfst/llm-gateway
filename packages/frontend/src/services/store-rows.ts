@@ -1,16 +1,46 @@
-import type { ModelOfferRow } from 'manifest-shared';
+import type { ModelConnectionUsage, ModelOfferRow } from 'manifest-shared';
 import type { StoreSort } from './store-view.js';
 
-function rankOf({ item, offer }: ModelOfferRow, sort: StoreSort): number {
-  if (sort === 'price') return offer.input_price ?? Number.MAX_VALUE;
-  return -(offer.context_window ?? item.context_window ?? 0);
+type Usage = readonly Pick<ModelConnectionUsage, 'auth_type' | 'cost_usd' | 'tokens'>[];
+
+/**
+ * What a line weighs for the order by usage: dollars first, then tokens, since
+ * the two never add up. Null when the account did not use the line.
+ */
+export function usageRank(usage: Usage): [number, number] | null {
+  if (usage.length === 0) return null;
+  const dollars = usage.reduce((total, row) => total + (row.cost_usd ?? 0), 0);
+  const tokens = usage.reduce((total, row) => total + row.tokens, 0);
+  return [dollars, tokens];
 }
 
-/** By name keeps the order of the list; the others put the cheapest or the widest first. */
-export function sortRows(rows: readonly ModelOfferRow[], sort: StoreSort): ModelOfferRow[] {
-  if (sort === 'name') return [...rows];
+function rankOf(
+  row: ModelOfferRow,
+  by: StoreSort['by'],
+  usageOf: (row: ModelOfferRow) => Usage,
+): [number, number] | null {
+  if (by === 'price') return row.offer.input_price === null ? null : [row.offer.input_price, 0];
+  if (by === 'usage') return usageRank(usageOf(row));
+  const context = row.offer.context_window ?? row.item.context_window;
+  return context ? [context, 0] : null;
+}
+
+/**
+ * By name keeps the order of the list, or turns it over. The other orders go
+ * up or down, and a line with nothing to compare always comes last.
+ */
+export function sortRows(
+  rows: readonly ModelOfferRow[],
+  sort: StoreSort,
+  usageOf: (row: ModelOfferRow) => Usage = () => [],
+): ModelOfferRow[] {
+  if (sort.by === 'name') return sort.desc ? [...rows].reverse() : [...rows];
+  const way = sort.desc ? -1 : 1;
   return rows
-    .map((row) => ({ row, rank: rankOf(row, sort) }))
-    .sort((a, b) => a.rank - b.rank)
+    .map((row) => ({ row, rank: rankOf(row, sort.by, usageOf) }))
+    .sort((a, b) => {
+      if (!a.rank || !b.rank) return Number(!a.rank) - Number(!b.rank);
+      return way * (a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1]);
+    })
     .map(({ row }) => row);
 }
