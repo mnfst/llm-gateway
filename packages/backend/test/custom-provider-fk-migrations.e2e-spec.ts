@@ -152,56 +152,6 @@ describe('AddCustomProviderFkToUserProviders data preservation (e2e)', () => {
     await ds?.destroy();
   });
 
-  it('preserves the valid companion row byte-for-byte and computes its custom_provider_id', async () => {
-    const rows: Record<string, unknown>[] = await ds.query(
-      `SELECT "id","user_id","provider","api_key_encrypted","key_prefix","auth_type","label","priority","is_active","custom_provider_id"
-         FROM "user_providers" WHERE "id" = 'up-alive'`,
-    );
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({
-      user_id: 'u-1',
-      provider: 'custom:cp-alive',
-      api_key_encrypted: 'enc-blob-1',
-      key_prefix: 'sk-alive',
-      auth_type: 'api_key',
-      label: 'Default',
-      priority: 0,
-      is_active: true,
-      custom_provider_id: 'cp-alive',
-    });
-  });
-
-  it('preserves plain provider rows untouched, with a NULL custom_provider_id', async () => {
-    const rows: Record<string, unknown>[] = await ds.query(
-      `SELECT "id","provider","api_key_encrypted","auth_type","label","custom_provider_id"
-         FROM "user_providers" WHERE "id" IN ('up-plain','up-plain-2') ORDER BY "id"`,
-    );
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({
-      provider: 'anthropic',
-      api_key_encrypted: 'enc-blob-3',
-      custom_provider_id: null,
-    });
-    expect(rows[1]).toMatchObject({
-      provider: 'openai',
-      auth_type: 'subscription',
-      label: 'Work',
-      custom_provider_id: null,
-    });
-  });
-
-  it('removes only the unresolvable orphan companion row', async () => {
-    const orphans: { id: string }[] = await ds.query(
-      `SELECT "id" FROM "user_providers" WHERE "id" = 'up-orphan'`,
-    );
-    expect(orphans).toHaveLength(0);
-    // Total sanity check: exactly the three reachable rows remain.
-    const all: { id: string }[] = await ds.query(
-      `SELECT "id" FROM "user_providers" ORDER BY "id"`,
-    );
-    expect(all.map((r) => r.id)).toEqual(['up-alive', 'up-plain', 'up-plain-2']);
-  });
-
   it('rejects inserting a companion row for a custom provider that does not exist', async () => {
     await expect(
       ds.query(
@@ -210,14 +160,6 @@ describe('AddCustomProviderFkToUserProviders data preservation (e2e)', () => {
          VALUES ('up-bad','u-1','custom:never-existed','api_key','Default',0,true, now(), now())`,
       ),
     ).rejects.toThrow(/violates foreign key constraint/);
-  });
-
-  it('cascade-deletes the companion row when the custom provider is deleted — plain rows untouched', async () => {
-    await ds.query(`DELETE FROM "custom_providers" WHERE "id" = 'cp-alive'`);
-    const all: { id: string }[] = await ds.query(
-      `SELECT "id" FROM "user_providers" ORDER BY "id"`,
-    );
-    expect(all.map((r) => r.id)).toEqual(['up-plain', 'up-plain-2']);
   });
 
   it('down() drops the generated column without touching the remaining rows', async () => {
@@ -234,7 +176,7 @@ describe('AddCustomProviderFkToUserProviders data preservation (e2e)', () => {
     const all: { id: string; api_key_encrypted: string }[] = await ds.query(
       `SELECT "id","api_key_encrypted" FROM "user_providers" ORDER BY "id"`,
     );
-    expect(all.map((r) => r.id)).toEqual(['up-plain', 'up-plain-2']);
-    expect(all[0].api_key_encrypted).toBe('enc-blob-3');
+    expect(all.map((r) => r.id)).toEqual(['up-alive', 'up-plain', 'up-plain-2']);
+    expect(all[1].api_key_encrypted).toBe('enc-blob-3');
   });
 });

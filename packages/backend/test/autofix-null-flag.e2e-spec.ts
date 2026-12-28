@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { createTestApp, TEST_TENANT_ID } from './helpers';
 import { Agent } from '../src/entities/agent.entity';
+import { AutofixService } from '../src/routing/autofix/autofix.service';
 
 /**
  * Regression for the prod bug where Autofix silently never ran for any agent
@@ -20,6 +21,7 @@ let app: INestApplication;
 let ds: DataSource;
 
 beforeAll(async () => {
+  process.env['MANIFEST_MODE'] = 'cloud';
   app = await createTestApp();
   ds = app.get(DataSource);
 });
@@ -29,29 +31,17 @@ afterAll(async () => {
 });
 
 describe('Autofix NULL-flag agent lookup (real TypeORM)', () => {
-  it('materialises a NULL autofix_enabled agent only when the PK is selected', async () => {
-    const agentRepo = ds.getRepository(Agent);
-    await agentRepo.save({
+  it('resolves an agent whose autofix_enabled is NULL to the mode default', async () => {
+    await ds.getRepository(Agent).save({
       id: 'nullflag-agent',
       name: 'nullflag-agent',
       tenant_id: TEST_TENANT_ID,
       autofix_enabled: null,
     });
 
-    // The fix: selecting the PK alongside the NULL flag keeps the row.
-    const withId = await agentRepo.findOne({
-      where: { id: 'nullflag-agent', tenant_id: TEST_TENANT_ID },
-      select: ['id', 'autofix_enabled'],
-    });
-    expect(withId).not.toBeNull();
-    expect(withId!.autofix_enabled).toBeNull();
-
-    // The footgun the fix works around: selecting only the NULL column drops the
-    // whole row, which is what silently disabled Autofix for default agents.
-    const flagOnly = await agentRepo.findOne({
-      where: { id: 'nullflag-agent', tenant_id: TEST_TENANT_ID },
-      select: ['autofix_enabled'],
-    });
-    expect(flagOnly).toBeNull();
+    const context = await app
+      .get(AutofixService)
+      .getHealingContext(TEST_TENANT_ID, 'nullflag-agent');
+    expect(context).not.toBeNull();
   });
 });

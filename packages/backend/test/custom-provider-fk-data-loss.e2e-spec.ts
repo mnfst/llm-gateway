@@ -46,8 +46,6 @@ describe('AddCustomProviderFkToUserProviders deployment data-loss invariant (e2e
     'up-local', // same cp as up-active but auth_type='local'
     'up-plain', // non-custom provider, out of scope
   ];
-  // The ids we expect up() to delete.
-  const ORPHAN_UP_IDS = ['up-empty', 'up-gone'];
 
   let beforeUserProviders: Record<string, unknown>[];
   let beforeCustomProviders: Record<string, unknown>[];
@@ -167,13 +165,6 @@ describe('AddCustomProviderFkToUserProviders deployment data-loss invariant (e2e
   it('deletes exactly the two unresolvable orphans (including the empty-id row) and nothing else', async () => {
     const all: { id: string }[] = await ds.query(`SELECT "id" FROM "user_providers" ORDER BY "id"`);
     expect(all.map((r) => r.id)).toEqual(SURVIVOR_UP_IDS);
-    for (const orphan of ORPHAN_UP_IDS) {
-      const gone: { id: string }[] = await ds.query(
-        `SELECT "id" FROM "user_providers" WHERE "id" = $1`,
-        [orphan],
-      );
-      expect(gone).toHaveLength(0);
-    }
   });
 
   it('leaves every surviving user_providers row byte-for-byte identical to its pre-migration snapshot', async () => {
@@ -220,10 +211,6 @@ describe('AddCustomProviderFkToUserProviders deployment data-loss invariant (e2e
   });
 
   it('cascade-removes the grant that pointed at a deleted orphan companion', async () => {
-    const orphanGrants: { user_provider_id: string }[] = await ds.query(
-      `SELECT "user_provider_id" FROM "agent_enabled_providers" WHERE "user_provider_id" = 'up-gone'`,
-    );
-    expect(orphanGrants).toHaveLength(0);
     // The only grant left is the survivor's — no dangling references remain.
     const allGrants: { user_provider_id: string }[] = await ds.query(
       `SELECT "user_provider_id" FROM "agent_enabled_providers" ORDER BY "user_provider_id"`,

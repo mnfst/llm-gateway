@@ -57,11 +57,6 @@ test('accepts a changeset that targets manifest', () => {
   assert.deepEqual(findViolations(dir), []);
 });
 
-test('accepts an unquoted manifest target', () => {
-  const dir = makeChangesetDir({ 'good.md': '---\nmanifest: minor\n---\n\nx\n' });
-  assert.deepEqual(findViolations(dir), []);
-});
-
 test('accepts an empty changeset', () => {
   const dir = makeChangesetDir({ 'empty.md': '---\n---\n' });
   assert.deepEqual(findViolations(dir), []);

@@ -220,6 +220,14 @@ describe('Messages — user B never sees tenant A rows', () => {
     }
   });
 
+  it('message list filtered by A agent name is empty', async () => {
+    const res = await asB(api().get('/api/v1/messages?range=24h&agent_name=test-agent')).expect(
+      200,
+    );
+    expect(res.body.items).toEqual([]);
+    expect(JSON.stringify(res.body)).not.toContain('test-agent');
+  });
+
   it('GET /messages/:id/details → 404 for A message', async () => {
     await asB(api().get(`/api/v1/messages/${A_MESSAGE_ID}/details`)).expect(404);
   });
@@ -283,6 +291,11 @@ describe('Routing — user B cannot reach tenant A routing config', () => {
     await asB(api().put('/api/v1/routing/test-agent/tiers/simple'))
       .send({ model: 'gpt-4o-mini' })
       .expect(404);
+  });
+
+  it('autofix and recording settings of A agent → 404', async () => {
+    await asB(api().get('/api/v1/routing/test-agent/autofix')).expect(404);
+    await asB(api().get('/api/v1/routing/test-agent/recording')).expect(404);
   });
 
   it('provider endpoints on A agent → 404', async () => {

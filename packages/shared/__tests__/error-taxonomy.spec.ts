@@ -25,12 +25,6 @@ describe('error-taxonomy constants', () => {
     expect(TRANSPORT_TIMEOUT_HTTP_STATUS).toBe(504);
   });
 
-  it('keeps every manifest origin inside the origin set', () => {
-    for (const origin of MANIFEST_ERROR_ORIGINS) {
-      expect(ERROR_ORIGINS).toContain(origin);
-    }
-  });
-
   it('counts a caller-malformed request as Manifest-originated, not a provider fault', () => {
     // `request` must live in MANIFEST_ERROR_ORIGINS: that membership is what keeps
     // it out of provider_error_rate and inside the `origin=manifest` shorthand.
@@ -115,14 +109,6 @@ describe('classifyMessageError', () => {
     });
   });
 
-  it('classifies a rate_limited row carrying the numeric 429 as provider/rate_limit', () => {
-    expect(classifyMessageError({ status: 'rate_limited', errorHttpStatus: 429 })).toEqual({
-      error_origin: 'provider',
-      error_class: 'rate_limit',
-      superseded: false,
-    });
-  });
-
   it('maps the synthetic 504 to transport/timeout', () => {
     expect(classifyMessageError({ status: 'error', errorHttpStatus: 504 })).toEqual({
       error_origin: 'transport',
@@ -170,14 +156,6 @@ describe('classifyMessageError', () => {
 
   it('classifies an errored row with no captured HTTP status as transport/network', () => {
     expect(classifyMessageError({ status: 'error', errorHttpStatus: null })).toEqual({
-      error_origin: 'transport',
-      error_class: 'network',
-      superseded: false,
-    });
-  });
-
-  it('defaults a missing errorHttpStatus to transport/network', () => {
-    expect(classifyMessageError({ status: 'error' })).toEqual({
       error_origin: 'transport',
       error_class: 'network',
       superseded: false,

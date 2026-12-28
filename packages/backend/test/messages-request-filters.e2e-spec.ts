@@ -167,12 +167,6 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  const ds = app.get(DataSource);
-  for (const id of Object.values(seeded)) {
-    await ds.query('DELETE FROM agent_messages WHERE request_id = $1', [id]);
-    await ds.query('DELETE FROM requests WHERE id = $1', [id]);
-  }
-  await ds.query('DELETE FROM agents WHERE id IN ($1, $2)', [HARNESS_ID, OTHER_HARNESS_ID]);
   await app.close();
 });
 

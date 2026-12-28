@@ -51,15 +51,9 @@ describe('agent-message attribution backfill after provider lift (e2e)', () => {
     await new AddRequestsAndProviderAttempts1801000000000().down(schemaQr);
     await schemaQr.release();
 
-    // Clean slate (FK-safe order), then rewind to the pre-lift schema by
-    // reverting the relevant migrations in reverse chronological order. The
-    // providers table is named `tenant_providers` at HEAD (after next's rename).
-    await ds.query(`DELETE FROM "agent_messages"`);
-    await ds.query(`DELETE FROM "agent_enabled_providers"`);
-    await ds.query(`DELETE FROM "tenant_providers"`);
-    await ds.query(`DELETE FROM "agents"`);
-    await ds.query(`DELETE FROM "tenants"`);
-
+    // Rewind to the pre-lift schema by reverting the relevant migrations in
+    // reverse chronological order. The providers table is named
+    // `tenant_providers` at HEAD (after next's rename).
     const rewindQr = ds.createQueryRunner();
     await new DropUserScopeFromRouting1792700000000().down(rewindQr);
     await new TenantScopedConfigs1792600000000().down(rewindQr);

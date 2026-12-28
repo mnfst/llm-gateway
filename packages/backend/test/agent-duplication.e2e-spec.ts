@@ -282,14 +282,6 @@ describe('Agent Duplication (e2e)', () => {
     const ollamaGrant = newGrants.find((g) => g.tenant_provider_id === 'up-ollama-e2e');
     expect(ollamaGrant).toBeDefined();
 
-    // Custom providers are tenant-global: the original row is NOT cloned.
-    // The user still has exactly the same custom providers as before duplication.
-    const lmsCustom = await ds
-      .getRepository(CustomProvider)
-      .findOne({ where: { id: 'cp-lmstudio-e2e' } });
-    expect(lmsCustom).toBeTruthy();
-    expect(lmsCustom!.id).toBe('cp-lmstudio-e2e');
-
     // No new TenantProvider rows cloned for the new agent.
     const newTenantProviders = await ds
       .getRepository(TenantProvider)

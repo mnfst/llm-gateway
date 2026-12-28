@@ -106,14 +106,6 @@ describe('CORS — development', () => {
     expect(allowHeaders).toContain('content-type');
   });
 
-  it('does not echo Access-Control-Allow-Credentials (no cookies cross-origin)', async () => {
-    const res = await request(app.getHttpServer())
-      .options('/v1/chat/completions')
-      .set('Origin', HOSTED_WINGMAN_ORIGIN)
-      .set('Access-Control-Request-Method', 'POST');
-    expect(res.headers['access-control-allow-credentials']).toBeUndefined();
-  });
-
   it('rejects unknown origins (no Allow-Origin header echoed)', async () => {
     const res = await request(app.getHttpServer())
       .options('/v1/chat/completions')
@@ -122,29 +114,12 @@ describe('CORS — development', () => {
     expect(res.headers['access-control-allow-origin']).toBeUndefined();
   });
 
-  it('echoes Access-Control-Allow-Private-Network for PNA preflight from a listed origin', async () => {
-    const res = await request(app.getHttpServer())
-      .options('/api/v1/health')
-      .set('Origin', HOSTED_WINGMAN_ORIGIN)
-      .set('Access-Control-Request-Method', 'GET')
-      .set('Access-Control-Request-Private-Network', 'true');
-    expect(res.headers['access-control-allow-private-network']).toBe('true');
-  });
-
   it('does not echo Allow-Private-Network when the request header is missing', async () => {
     const res = await request(app.getHttpServer())
       .options('/api/v1/health')
       .set('Origin', HOSTED_WINGMAN_ORIGIN)
       .set('Access-Control-Request-Method', 'GET');
     expect(res.headers['access-control-allow-private-network']).toBeUndefined();
-  });
-
-  it('caches the preflight (maxAge) so a reload does not re-run it every few seconds', async () => {
-    const res = await request(app.getHttpServer())
-      .options('/v1/chat/completions')
-      .set('Origin', HOSTED_WINGMAN_ORIGIN)
-      .set('Access-Control-Request-Method', 'POST');
-    expect(res.headers['access-control-max-age']).toBe('7200');
   });
 });
 

@@ -38,6 +38,7 @@ describe('Notifications API', () => {
     expect(res.body.metric_type).toBe('tokens');
     expect(Number(res.body.threshold)).toBe(50000);
     expect(res.body.period).toBe('day');
+    expect(res.body.action).toBe('notify');
     ruleId = res.body.id;
   });
 

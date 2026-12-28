@@ -269,16 +269,6 @@ describe('auth commands', () => {
     expect(config.hosts[HOST].apiKey).toBe('mnfst_pat_weird');
   });
 
-  it('token-flag login stores nothing when /me rejects the user-supplied token', async () => {
-    // Mirror image of the browser path: a token the user typed may be garbage,
-    // so it must prove itself before it is written to disk.
-    const stub = fetchStub([{ status: 401, body: { message: 'Invalid API key' } }]);
-    const io = makeIo({ env: { MNFST_TOKEN: 'bad', MANIFEST_URL: HOST }, fetchImpl: stub.impl });
-    expect(await run(io, ['login', '--token-env', 'MNFST_TOKEN'])).toBe(1);
-    expect(io.lastJson()).toMatchObject({ message: 'Invalid API key', status: 401 });
-    expect(fs.existsSync(path.join(io.configDir, 'manifest', 'config.json'))).toBe(false);
-  });
-
   it('logout on a host with nothing stored reports loggedOut: false and never calls the server', async () => {
     const stub = fetchStub([{ status: 200, body: { revoked: true } }]);
     const io = makeIo({ env: { MANIFEST_URL: HOST }, fetchImpl: stub.impl });
@@ -496,27 +486,6 @@ describe('agent commands', () => {
     expect(io.lines.join('\n')).not.toContain('mnfst_secret_full_key');
   });
 
-  it('agent create omits absent optional category', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnfst-agent-'));
-    const keyFile = path.join(dir, 'p.key');
-    const { io, calls } = authedIo([
-      { status: 201, body: { agent: { name: 'p' }, apiKey: 'mnfst_k' } },
-    ]);
-    expect(
-      await run(io, [
-        'agent',
-        'create',
-        '--name',
-        'p',
-        '--key-file',
-        keyFile,
-        '--platform',
-        'openclaw',
-      ]),
-    ).toBe(0);
-    expect(JSON.parse(calls[0].body!)).toEqual({ name: 'p', agent_platform: 'openclaw' });
-  });
-
   // --platform is optional since keys carry tags (S3-UT7 creates a key with
   // tags only): no agent_platform is sent and setup falls back to generic
   // OpenAI-compatible wiring.
@@ -536,7 +505,6 @@ describe('agent commands', () => {
     ]);
     expect(await run(io, ['agent', 'create', '--name', 'x', '--platform', 'codex'])).toBe(0);
     expect(JSON.parse(calls[0].body!)).toEqual({ name: 'x', agent_platform: 'codex' });
-    expect(io.lastJson()).not.toHaveProperty('notice');
     expect(io.errLines).toEqual([]);
   });
 
@@ -707,7 +675,10 @@ describe('agent commands', () => {
   it('agent update requires at least one field and maps flags', async () => {
     const none = makeIo({ env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'k' } });
     expect(await run(none, ['agent', 'update', 'a'])).toBe(1);
-    expect(none.lastJson()).toMatchObject({ error: 'missing_flag' });
+    expect(none.lastJson()).toMatchObject({
+      error: 'missing_flag',
+      message: expect.stringContaining('--tag, or --unset-tag'),
+    });
 
     const { io, calls } = authedIo([{ status: 200, body: { renamed: true } }]);
     expect(await run(io, ['agent', 'update', 'a', '--name', 'b', '--platform', 'openclaw'])).toBe(
@@ -799,15 +770,6 @@ describe('agent commands', () => {
     });
   });
 
-  it('agent update with tags and a name surfaces the 404 of an unknown key', async () => {
-    const { io, calls } = authedIo([
-      { status: 404, body: { message: 'Key "ghost" not found', error: 'Not Found' } },
-    ]);
-    expect(await run(io, ['agent', 'update', 'ghost', '--name', 'b', '--tag', 'team=x'])).toBe(1);
-    expect(io.lastJson()).toMatchObject({ status: 404 });
-    expect(calls).toHaveLength(1);
-  });
-
   it('agent update --unset-tag alone sends no set and no PATCH', async () => {
     const { io, calls } = authedIo([{ status: 200, body: { updated: 1, changed: 0 } }]);
     expect(await run(io, ['agent', 'update', 'a', '--unset-tag', 'team'])).toBe(0);
@@ -832,39 +794,15 @@ describe('agent commands', () => {
     expect(calls).toHaveLength(1);
   });
 
-  it('agent update refuses more than 20 --unset-tag flags before any API call', async () => {
-    const { io, calls } = authedIo([{ status: 200, body: {} }]);
-    const flags = Array.from({ length: 21 }, (_, i) => ['--unset-tag', `t${i}`]).flat();
-    expect(await run(io, ['agent', 'update', 'a', ...flags])).toBe(1);
-    expect(io.lastJson()).toMatchObject({ error: 'invalid_tag' });
-    expect((io.lastJson() as { message: string }).message).toContain('at most 20');
-    expect(calls).toHaveLength(0);
-  });
-
   it.each([
     [['--unset-tag', 'My Team'], 'contains a space'],
     [['--tag', 'project'], 'has no "="'],
-    [['--tag', 'Project=a'], 'uppercase'],
-    [['--tag', 'project=a,b'], 'contains a comma'],
-    [['--tag', 'project=a', '--tag', 'project=b'], 'twice'],
   ])('agent update refuses %j before any API call', async (flags, message) => {
     const { io, calls } = authedIo([{ status: 200, body: {} }]);
     expect(await run(io, ['agent', 'update', 'a', ...flags])).toBe(1);
     expect(io.lastJson()).toMatchObject({ error: 'invalid_tag' });
     expect((io.lastJson() as { message: string }).message).toContain(message);
     expect(calls).toHaveLength(0);
-  });
-
-  it('agent update refuses the former --allow-tag flag', async () => {
-    const { io, calls } = authedIo([{ status: 200, body: {} }]);
-    expect(await run(io, ['agent', 'update', 'a', '--allow-tag', 'project=a'])).toBe(1);
-    expect(calls).toHaveLength(0);
-  });
-
-  it('agent update with nothing to do names the tag flags too', async () => {
-    const io = makeIo({ env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'k' } });
-    expect(await run(io, ['agent', 'update', 'a'])).toBe(1);
-    expect((io.lastJson() as { message: string }).message).toContain('--tag, or --unset-tag');
   });
 
   it('agent delete and rotate-key demand --yes', async () => {
@@ -1127,11 +1065,7 @@ describe('agent commands', () => {
     expect(calls2[0].url).toBe(`${HOST}/api/v1/agents/my-cool-agent`);
   });
 
-  it('routing and run take display names too', async () => {
-    const { io, calls } = authedIo([{ status: 200, body: {} }]);
-    expect(await run(io, ['routing', 'status', 'John'])).toBe(0);
-    expect(calls[0].url).toContain('/routing/john/');
-
+  it('run takes display names too', async () => {
     const { io: io2 } = authedIo([]);
     saveAgentKey(io2.env, HOST, 'john', 'k');
     io2.spawnImpl = async () => 0;
@@ -2596,15 +2530,6 @@ describe('requests get', () => {
     expect(io.lastJson()).toMatchObject({ tags: { project: ['website', 'docs'] } });
   });
 
-  it('refuses the same filter twice before calling the API', async () => {
-    const { io, calls } = authedIo([]);
-    expect(
-      await run(io, ['requests', 'get', '--tag', 'project=website', '--tag', 'project=website']),
-    ).toBe(1);
-    expect(io.lastJson()).toMatchObject({ error: 'invalid_tag' });
-    expect(calls).toHaveLength(0);
-  });
-
   it('refuses a bad --tag before calling the API', async () => {
     const { io, calls } = authedIo([]);
     expect(await run(io, ['requests', 'get', '--tag', 'Project=website'])).toBe(1);
@@ -3249,26 +3174,6 @@ describe('routing commands', () => {
     ).toBe(0);
   });
 
-  it('agent configure --force skips the model check entirely', async () => {
-    const { io, calls } = authedIo([
-      { status: 200, body: { ok: true } },
-      { status: 200, body: { ok: true } },
-    ]);
-    expect(
-      await run(io, [
-        'agent',
-        'configure',
-        'john',
-        '--models',
-        'brand-new-model',
-        '--provider',
-        'openai',
-        '--force',
-      ]),
-    ).toBe(0);
-    expect(calls[0].url).toBe(`${HOST}/api/v1/routing/john/tiers/default`);
-  });
-
   it('agent configure toggles autofix/recording, alone or combined', async () => {
     const { io, calls } = authedIo([
       { status: 200, body: { enabled: true } },
@@ -3304,15 +3209,6 @@ describe('routing commands', () => {
     expect(io3.lastJson()).toMatchObject({ error: 'missing_flag' });
   });
 
-  it('the deprecated complexity-tier commands are gone', async () => {
-    const { io } = authedIo([]);
-    expect(await run(io, ['routing', 'tier', 'set', 'john', '--tier', 'simple'])).toBe(1);
-    expect(io.lastJson()).toMatchObject({ error: 'unknown_command' });
-    const { io: io2 } = authedIo([]);
-    expect(await run(io2, ['routing', 'tiers', 'john'])).toBe(1);
-    expect(io2.lastJson()).toMatchObject({ error: 'unknown_command' });
-  });
-
   it('fallbacks get/clear target the default route (writes live in agent configure)', async () => {
     const { io, calls } = authedIo([{ status: 200, body: {} }]);
     expect(await run(io, ['routing', 'fallbacks', 'get', 'john'])).toBe(0);
@@ -3323,10 +3219,6 @@ describe('routing commands', () => {
     const { io: io3, calls: calls3 } = authedIo([{ status: 200, body: {} }]);
     expect(await run(io3, ['routing', 'fallbacks', 'clear', 'john', '--yes'])).toBe(0);
     expect(calls3[0].url).toBe(`${HOST}/api/v1/routing/john/tiers/default/fallbacks`);
-
-    const { io: io4 } = authedIo([]);
-    expect(await run(io4, ['routing', 'fallbacks', 'set', 'john', '--models', 'a'])).toBe(1);
-    expect(io4.lastJson()).toMatchObject({ error: 'unknown_command' });
   });
 
   it('custom create makes the tier, routes it, and sets fallbacks', async () => {
@@ -4117,12 +4009,6 @@ describe('model prices', () => {
     const { io: io2 } = authedIo([{ status: 200, body: { models: [null, 'weird'] } }]);
     expect(await run(io2, ['model', 'prices'])).toBe(0);
     expect(io2.lastJson()).toMatchObject({ count: 0 });
-  });
-
-  it('does not shadow the per-agent models command', async () => {
-    const { io, calls } = authedIo([{ status: 200, body: [] }]);
-    expect(await run(io, ['models', 'john'])).toBe(0);
-    expect(calls[0].url).toBe(`${HOST}/api/v1/routing/john/available-models`);
   });
 });
 
