@@ -1,5 +1,6 @@
 import { createEffect, on, onCleanup, Show, type Component, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { onPanelLeave, takePanelDirection, type PanelDirection } from '../../services/panel.js';
 import type { UnsavedGuard } from '../../services/unsaved-guard.js';
 import '../../styles/side-panel.css';
 
@@ -58,8 +59,33 @@ export const PanelShell: Component<PanelShellProps> = (props) => {
     const key = props.contentKey;
     if (key === shownKey) return;
     shownKey = key;
-    if (props.open) panel.focus({ preventScroll: true });
+    if (!props.open) return;
+    panel.focus({ preventScroll: true });
+    const direction = takePanelDirection();
+    if (direction) slide(direction, 'in');
   });
+
+  // Going further in the panel, or back: the content leaves on one side and the
+  // next one comes from the other, so the change reads as a new view.
+  let leaving: Animation | undefined;
+  const slide = (direction: PanelDirection, way: 'in' | 'out'): Promise<unknown> | undefined => {
+    const body = panel.querySelector<HTMLElement>('.side-panel__body');
+    if (!body?.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return undefined;
+    }
+    const side = direction === 'forward' ? 1 : -1;
+    const away = { opacity: 0, transform: `translateX(${(way === 'in' ? side : -side) * 24}px)` };
+    const here = { opacity: 1, transform: 'translateX(0)' };
+    leaving?.cancel();
+    if (way === 'in') {
+      leaving = undefined;
+      body.scrollTop = 0;
+      return body.animate([away, here], { duration: 180, easing: 'ease-out' }).finished;
+    }
+    leaving = body.animate([here, away], { duration: 120, easing: 'ease-in', fill: 'forwards' });
+    return leaving.finished;
+  };
+  onCleanup(onPanelLeave((direction) => (props.open ? slide(direction, 'out') : undefined)));
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || !props.open || isTakenElsewhere(event, panel)) return;

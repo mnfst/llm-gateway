@@ -224,7 +224,7 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
         </Show>
 
         <Show when={focus() && others().length > 0}>
-          <section aria-labelledby="model-others">
+          <section class="model-product__others" aria-labelledby="model-others">
             <h3 class="model-product__heading" id="model-others">
               Other providers with this model
             </h3>

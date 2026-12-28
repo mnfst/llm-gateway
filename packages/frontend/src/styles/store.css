@@ -557,6 +557,16 @@
   margin: 0;
   font-weight: 500;
 }
+/* The other ways to get the model are another subject: a line sets them apart. */
+.model-product__others {
+  padding-top: var(--gap-lg);
+  border-top: 1px solid hsl(var(--border));
+}
+/* In the panel the line runs from one edge to the other; the padding is inside. */
+.side-panel__body .model-product__others {
+  margin-inline: calc(-1 * var(--gap-lg));
+  padding-inline: var(--gap-lg);
+}
 .model-product__heading {
   margin: 0 0 var(--gap-sm);
   font-size: var(--font-size-sm);

@@ -2150,6 +2150,7 @@
         "model-product__head",
         "model-product__heading",
         "model-product__none",
+        "model-product__others",
         "model-product__source",
         "model-product__title",
         "model-product__what"
@@ -3446,7 +3447,8 @@
       ],
       "files": [
         "controls.css",
-        "side-panel.css"
+        "side-panel.css",
+        "store.css"
       ]
     },
     "sidebar": {
@@ -4584,7 +4586,7 @@
     "tokens": 72,
     "darkOverrides": 30,
     "blocks": 314,
-    "classes": 1593,
+    "classes": 1594,
     "canonicalRules": 19,
     "ghostRules": 19
   }

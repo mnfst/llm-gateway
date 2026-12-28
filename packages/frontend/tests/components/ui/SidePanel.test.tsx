@@ -3,7 +3,13 @@ import { createMemoryHistory, MemoryRouter, Route, Router } from '@solidjs/route
 import { createSignal, Show } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import SidePanel from '../../../src/components/ui/SidePanel';
-import { panelHref, readPanel, usePanel, type Panel } from '../../../src/services/panel';
+import {
+  panelHref,
+  readPanel,
+  takePanelDirection,
+  usePanel,
+  type Panel,
+} from '../../../src/services/panel';
 import { createUnsavedGuard } from '../../../src/services/unsaved-guard';
 
 const save = vi.fn(async () => true);
@@ -77,6 +83,59 @@ describe('panel address', () => {
 });
 
 describe('SidePanel', () => {
+  describe('moving in the panel', () => {
+    const animate = vi.fn(() => ({ finished: Promise.resolve(), cancel: vi.fn() }));
+    const frames = () =>
+      animate.mock.calls.map(([steps]: any) => steps[1].transform ?? steps[0].transform);
+    const original = HTMLElement.prototype.animate;
+    const media = window.matchMedia;
+    afterEach(() => {
+      HTMLElement.prototype.animate = original;
+      animate.mockClear();
+      window.matchMedia = media;
+      vi.restoreAllMocks();
+      takePanelDirection();
+    });
+
+    it('lets the content leave on one side and the next come from the other, both ways', async () => {
+      HTMLElement.prototype.animate = animate as never;
+      const history = open('/models?panel=model:a/b');
+      fireEvent.click(await screen.findByText('Open hermes'));
+      await waitFor(() => expect(history.get()).toBe('/models?panel=key:hermes'));
+      await waitFor(() => expect(animate).toHaveBeenCalledTimes(2));
+      expect(
+        animate.mock.calls.map(([steps]: any) => steps.map((step: any) => step.transform)),
+      ).toEqual([
+        ['translateX(0)', 'translateX(-24px)'],
+        ['translateX(24px)', 'translateX(0)'],
+      ]);
+      fireEvent.click(screen.getByText('← Opus'));
+      await waitFor(() => expect(history.get()).toBe('/models?panel=model:a/b'));
+      await waitFor(() => expect(animate).toHaveBeenCalledTimes(4));
+      expect(frames().slice(2)).toEqual(['translateX(24px)', 'translateX(0)']);
+    });
+
+    it('moves at once for someone who asked for less motion', async () => {
+      HTMLElement.prototype.animate = animate as never;
+      window.matchMedia = (() => ({ matches: true })) as never;
+      const history = open('/models?panel=model:a/b');
+      fireEvent.click(await screen.findByText('Open hermes'));
+      await waitFor(() => expect(history.get()).toBe('/models?panel=key:hermes'));
+      expect(animate).not.toHaveBeenCalled();
+    });
+
+    it('forgets a move the panel did not show in time', () => {
+      open();
+      panel.push('key', 'hermes');
+      expect(takePanelDirection()).toBe('forward');
+      expect(takePanelDirection()).toBeNull();
+      panel.back();
+      const now = Date.now();
+      vi.spyOn(Date, 'now').mockReturnValue(now + 5000);
+      expect(takePanelDirection()).toBeNull();
+    });
+  });
+
   it('leaves focus on the page when its address changes and the panel shows the same thing', async () => {
     const history = open('/models?panel=model:a/b');
     await waitFor(() => expect(document.activeElement).toBe(dialog()));
