@@ -1,4 +1,4 @@
-import { MOCK_RENAME_CATALOG, MockHealingClient } from '../mock-healing-client';
+import { MockHealingClient } from '../mock-healing-client';
 import type { HealRequest, PhoenixProviderError } from '../phoenix.types';
 
 /**
@@ -18,13 +18,6 @@ function makeRequest(error: PhoenixProviderError, request: Record<string, unknow
 }
 
 const context = { harness: 'claude-code' } as const;
-
-describe('MOCK_RENAME_CATALOG', () => {
-  it('is exported and maps max_tokens to max_output_tokens', () => {
-    expect(MOCK_RENAME_CATALOG).toBeDefined();
-    expect(MOCK_RENAME_CATALOG.max_tokens).toBe('max_output_tokens');
-  });
-});
 
 describe('MockHealingClient', () => {
   let client: MockHealingClient;

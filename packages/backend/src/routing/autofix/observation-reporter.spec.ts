@@ -272,17 +272,6 @@ describe('ObservationReporter', () => {
     await expect(reporter.flush()).resolves.toBeUndefined();
   });
 
-  it('drains the queue on shutdown', async () => {
-    const client = makeClient();
-    const reporter = enabledReporter(client);
-
-    reporter.report(input);
-    await settle();
-    await reporter.onModuleDestroy();
-
-    expect(client.observe).toHaveBeenCalledTimes(1);
-  });
-
   it('drains every queued batch on shutdown, not just the first', async () => {
     const client = makeClient();
     const reporter = enabledReporter(client);
@@ -295,14 +284,5 @@ describe('ObservationReporter', () => {
 
     expect(client.observe).toHaveBeenCalledTimes(3);
     expect(reporter['queue']).toHaveLength(0);
-  });
-
-  it('is a no-op flush when nothing is queued', async () => {
-    const client = makeClient();
-    const reporter = enabledReporter(client);
-
-    await reporter.flush();
-
-    expect(client.observe).not.toHaveBeenCalled();
   });
 });

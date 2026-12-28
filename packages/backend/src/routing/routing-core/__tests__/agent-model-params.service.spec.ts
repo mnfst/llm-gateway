@@ -6,16 +6,9 @@ import { RoutingCacheService } from '../routing-cache.service';
 
 describe('AgentModelParamsService', () => {
   let service: AgentModelParamsService;
-  // Repository<T>.create has overloaded signatures (no-arg, one-arg, array) that
-  // are awkward to mock with `jest.Mocked<Pick<…>>`. Type the repo loosely so
-  // the constructor accepts our test double; runtime behavior is what we care
-  // about here, not the precise overload set.
   let repo: {
     find: jest.Mock;
-    findOne: jest.Mock;
     findOneOrFail: jest.Mock;
-    save: jest.Mock;
-    create: jest.Mock;
     delete: jest.Mock;
     createQueryBuilder: jest.Mock;
   };
@@ -40,10 +33,7 @@ describe('AgentModelParamsService', () => {
 
     repo = {
       find: jest.fn(),
-      findOne: jest.fn(),
       findOneOrFail: jest.fn(),
-      save: jest.fn(),
-      create: jest.fn((entity) => entity as AgentModelParams),
       delete: jest.fn(),
       createQueryBuilder: jest.fn(() => qbChain),
     };

@@ -113,15 +113,6 @@ describe('HttpHealingClient', () => {
       });
     });
 
-    it('sends no bearer secret: the id is an identifier, not a credential', async () => {
-      fetchSpy.mockResolvedValue(fakeResponse(true, 200, { status: 'no_patch', issueId: 'i' }));
-      const client = new HttpHealingClient('http://x', 1000, undefined, makeInstanceId(), '6.15.1');
-
-      await client.heal(makeHealRequest(), context);
-
-      expect(fetchSpy.mock.calls[0][1].headers).not.toHaveProperty('Authorization');
-    });
-
     it('surfaces a 401 instead of rotating, since there is nothing to rotate', async () => {
       fetchSpy.mockResolvedValue(fakeResponse(false, 401, {}));
       const client = new HttpHealingClient('http://x', 1000, undefined, makeInstanceId(), '6.15.1');

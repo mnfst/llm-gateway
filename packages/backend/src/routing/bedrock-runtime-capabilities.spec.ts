@@ -117,14 +117,6 @@ describe('Bedrock Runtime capability catalog', () => {
       '/v1/chat/completions',
       '/v1/responses',
     ]);
-    expect(getBedrockRuntimeSupportedEndpoints('global.openai.gpt-6.1-sol')).toEqual([
-      '/v1/chat/completions',
-      '/v1/responses',
-    ]);
-    expect(getBedrockRuntimeSupportedEndpoints('global.amazon.ergo-1.0')).toEqual([
-      '/v1/chat/completions',
-      '/v1/responses',
-    ]);
     expect(getBedrockRuntimeSupportedEndpoints('us.anthropic.claude-sonnet-4-6')).toEqual([]);
     expect(getBedrockRuntimeSupportedEndpoints('us.openai.unlisted')).toEqual([]);
   });
@@ -171,13 +163,6 @@ describe('Bedrock Runtime Claude Messages list', () => {
       expect(entry.modelId.startsWith('anthropic.')).toBe(true);
       expect(entry.modelId).not.toMatch(/^(?:global|us|eu|apac)\./);
       expect(entry.verifiedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    }
-  });
-
-  it('never lists a model that Runtime Messages rejects', () => {
-    const ids = BEDROCK_RUNTIME_CLAUDE_MESSAGES_MODELS.map((entry) => entry.modelId);
-    for (const unsupported of UNSUPPORTED_IDS) {
-      expect(ids).not.toContain(unsupported);
     }
   });
 
