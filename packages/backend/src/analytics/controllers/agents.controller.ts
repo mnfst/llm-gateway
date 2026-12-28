@@ -36,6 +36,7 @@ import { RouteTestRefusal, RouteTestService } from '../../routing/route-test/rou
 import { ReservedTagNamesInterceptor } from '../../tags/reserved-tag-names.interceptor';
 import { tagFieldsSent } from '../../tags/key-tags';
 import { keyChangesFromBody, keySlug } from './key-update-body';
+import { DashboardReadInterceptor } from '../../common/interceptors/dashboard-read.interceptor';
 
 @Controller('api/v1')
 export class AgentsController {
@@ -76,7 +77,7 @@ export class AgentsController {
   }
 
   @Get('agents')
-  @UseInterceptors(AgentListCacheInterceptor)
+  @UseInterceptors(DashboardReadInterceptor, AgentListCacheInterceptor)
   @CacheTTL(AGENT_LIST_CACHE_TTL_MS)
   async getAgents(@TenantCtx() ctx: TenantContext, @Query() query: AgentListQueryDto) {
     const includePlayground = query.includePlayground === 'true';

@@ -17,6 +17,7 @@ import { MessagesQueryService } from '../services/messages-query.service';
 import { OverviewQueryDto } from '../dto/overview-query.dto';
 import { GroupedRangeQueryDto, TagRangeQueryDto, groupByTagName } from '../dto/tag-query.dto';
 import type { TagFilters } from 'manifest-shared';
+import { DashboardReadInterceptor } from '../../common/interceptors/dashboard-read.interceptor';
 
 /** Sum the timeseries buckets into current-window totals for the summary cards. */
 function sumTimeseries(tsData: {
@@ -36,7 +37,7 @@ function sumTimeseries(tsData: {
 }
 
 @Controller('api/v1')
-@UseInterceptors(UserCacheInterceptor)
+@UseInterceptors(DashboardReadInterceptor, UserCacheInterceptor)
 @CacheTTL(DASHBOARD_CACHE_TTL_MS)
 export class OverviewController {
   constructor(
