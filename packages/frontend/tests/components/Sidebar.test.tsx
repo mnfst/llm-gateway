@@ -112,6 +112,7 @@ describe('Sidebar — global nav links', () => {
       '/providers/local',
       '/providers/usage-based',
       '/providers/subscriptions',
+      '/guardrails',
       '/integrations/mcp',
       '/integrations/cli',
       '/playground',
@@ -155,6 +156,7 @@ describe('Sidebar — global nav active state', () => {
     '/messages',
     '/providers/usage-based',
     '/providers/subscriptions',
+    '/guardrails',
     '/playground',
   ])('marks the %s link active on its page', (path) => {
     mockPathname = path;
@@ -170,6 +172,17 @@ describe('Sidebar — global nav active state', () => {
       const link = container.querySelector('a[href="/providers/local"]');
       expect(link?.getAttribute('aria-current')).toBe('page');
     });
+  });
+
+  it("lists Guardrails last in the Providers group, and leaves it idle on a key's Limits tab", () => {
+    mockPathname = '/keys/alpha/guardrails';
+    const { container } = render(() => <Sidebar />);
+    const link = container.querySelector('a.sidebar__link[href="/guardrails"]');
+    expect(link?.textContent).toBe('Guardrails');
+    expect(link?.previousElementSibling?.getAttribute('href')).toBe('/providers/subscriptions');
+    expect(link?.nextElementSibling?.textContent).toBe('INTEGRATIONS');
+    expect(link?.classList.contains('active')).toBe(false);
+    expect(link?.getAttribute('aria-current')).toBeNull();
   });
 
   it('does not mark Overview active when on /messages', () => {

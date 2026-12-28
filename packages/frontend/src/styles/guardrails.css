@@ -1,0 +1,224 @@
+/*
+ * Guardrails page (/guardrails): the connected guardrails, the catalogue of
+ * the ones that can be connected. Imported by the page only. The dialogs are
+ * in guardrail-dialogs.css, and both share the chips of this file.
+ */
+@import './guardrail-dialogs.css';
+
+.guardrails-section__title {
+  margin: var(--gap-xl) 0 var(--gap-md);
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-md);
+  font-weight: 600;
+}
+
+.guardrails-loading {
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-sm);
+}
+
+/* ── Logo tile ───────────────────────────────────── */
+.guardrail-mark {
+  --guardrail-tint: var(--muted-foreground);
+
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: hsl(var(--guardrail-tint) / 0.2);
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.guardrail-mark--llama_guard {
+  --guardrail-tint: var(--chart-2);
+}
+
+.guardrail-mark--gpt_oss_safeguard {
+  --guardrail-tint: var(--chart-1);
+}
+
+.guardrail-mark--presidio {
+  --guardrail-tint: var(--chart-5);
+}
+
+.guardrail-mark--lakera_guard {
+  --guardrail-tint: var(--chart-4);
+}
+
+.guardrail-mark--bedrock_guardrails {
+  --guardrail-tint: var(--warning);
+}
+
+/* ── Connected ───────────────────────────────────── */
+.guardrails-connected {
+  padding: 0;
+}
+
+.guardrails-connected .data-table {
+  width: 100%;
+}
+
+.guardrails-empty {
+  margin-bottom: 0;
+}
+
+.guardrail-row__name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+}
+
+.guardrail-row__vendor,
+.guardrail-row__returns {
+  color: hsl(var(--muted-foreground));
+}
+
+.guardrail-row__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--gap-sm);
+}
+
+/* ── Available ───────────────────────────────────── */
+.guardrails-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--gap-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guardrail-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 0;
+  padding: var(--gap-md);
+}
+
+.guardrail-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.guardrail-card__identity {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.guardrail-card__name {
+  margin: 0;
+  overflow: hidden;
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.guardrail-card__vendor {
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+}
+
+.guardrail-badge {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-2xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.guardrail-card__tagline {
+  margin: 0;
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+.guardrail-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guardrail-chip {
+  padding: 1px 8px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-pill);
+  background: hsl(var(--muted) / 0.5);
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.guardrail-card__action {
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+}
+
+.guardrail-card__foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  /* The buttons of a row of cards line up whatever the length of their text. */
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.guardrail-card__docs {
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.guardrail-card__docs:hover {
+  color: hsl(var(--foreground));
+}
+
+.guardrail-card__docs:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+.guardrail-card__connected {
+  color: hsl(var(--success));
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+}
+
+.guardrail-card__foot .btn {
+  margin-left: auto;
+}
+
+@media (max-width: 768px) {
+  .guardrails-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .guardrail-row__actions {
+    justify-content: flex-start;
+  }
+}

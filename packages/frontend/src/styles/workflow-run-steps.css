@@ -1,0 +1,121 @@
+/* ── Every step of a request's workflow, in the request details panel ── */
+.wf-steps {
+  margin-top: 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-md, 8px);
+  background: hsl(var(--card));
+  font-size: var(--font-size-xs);
+}
+
+.wf-steps__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.wf-steps__title {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: var(--font-size-2xs);
+  color: hsl(var(--muted-foreground));
+}
+
+.wf-steps__meta,
+.wf-steps__time {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+  color: hsl(var(--muted-foreground));
+}
+
+.wf-steps__list {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.wf-steps__row {
+  display: grid;
+  grid-template-columns:
+    112px 20px minmax(110px, 1.1fr) minmax(120px, 1fr) minmax(120px, 1.4fr)
+    auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px;
+  color: hsl(var(--foreground));
+}
+
+/* A thin rule where the model starts, and where the answer starts. */
+.wf-steps__row--stage:not(:first-child) {
+  border-top: 1px dashed hsl(var(--border));
+}
+
+.wf-steps__stage {
+  font-size: var(--font-size-2xs);
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
+}
+
+.wf-steps__num {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: hsl(var(--muted));
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+  color: hsl(var(--muted-foreground));
+}
+
+.wf-steps__row[data-stage='model'] .wf-steps__num {
+  background: hsl(var(--foreground));
+  color: hsl(var(--background));
+}
+
+.wf-steps__name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-steps__kind {
+  color: hsl(var(--muted-foreground));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-steps__outcome {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+}
+
+.wf-steps__time {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.wf-steps__row--blocked {
+  background: hsl(var(--destructive) / 0.08);
+}
+
+.wf-steps__row--blocked .wf-steps__outcome {
+  color: hsl(var(--destructive));
+  font-weight: 600;
+}
+
+.wf-steps__row--warn .wf-steps__outcome {
+  color: hsl(var(--warning));
+}
+
+.wf-steps__error {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid hsl(var(--border));
+  color: hsl(var(--destructive));
+}

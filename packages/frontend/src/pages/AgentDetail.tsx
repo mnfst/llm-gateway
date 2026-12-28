@@ -89,6 +89,15 @@ const AgentDetail: ParentComponent = (props) => {
           Routing
         </A>
         <A
+          href={path('/workflow')}
+          role="tab"
+          aria-selected={isActive('/workflow')}
+          class="panel__tab"
+          classList={{ 'panel__tab--active': isActive('/workflow') }}
+        >
+          Workflow
+        </A>
+        <A
           href={path('/providers')}
           role="tab"
           aria-selected={isActive('/providers')}

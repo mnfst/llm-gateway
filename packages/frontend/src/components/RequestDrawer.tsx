@@ -25,6 +25,7 @@ import { AutofixIcon, FallbackIcon } from './message-table-cells.jsx';
 import { authBadgeFor } from './AuthBadge.js';
 import RequestMessages, { type RecordingView } from './RequestMessages.jsx';
 import { TagChips } from './TagChip.jsx';
+import WorkflowRunSteps from './workflow/WorkflowRunSteps.jsx';
 import '../styles/request-drawer.css';
 
 export interface RequestDrawerProps {
@@ -360,6 +361,7 @@ const RequestDrawer: Component<RequestDrawerProps> = (props) => {
                     <TagChips tags={msg().tags} />
                   </div>
                 </Show>
+                <Show when={msg().id}>{(id) => <WorkflowRunSteps requestId={id()} />}</Show>
               </div>
 
               <div class="drawer__split">

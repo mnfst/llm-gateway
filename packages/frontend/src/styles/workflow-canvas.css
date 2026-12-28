@@ -1,0 +1,295 @@
+/* ── Workflow canvas: canvas, connectors and floating controls ─────────────────────────── */
+
+/* ── Canvas ── */
+.wf-canvas {
+  position: relative;
+  height: clamp(480px, calc(100vh - 330px), 760px);
+  overflow: hidden;
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  background-color: hsl(var(--muted) / 0.4);
+  background-image: radial-gradient(hsl(var(--foreground) / 0.14) 1px, transparent 1.3px);
+  background-size: 22px 22px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.dark .wf-canvas {
+  background-color: hsl(var(--background));
+}
+
+.wf-canvas--dragging {
+  cursor: grabbing;
+}
+
+.wf-canvas--loading {
+  cursor: default;
+  animation: wf-pulse 1.4s ease-in-out infinite;
+}
+
+.wf-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  transition: transform 240ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.wf-canvas--dragging .wf-stage {
+  transition: none;
+}
+
+/* ── Zones: before the model, the model, after the model ── */
+.wf-zone {
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  border-radius: 18px;
+  pointer-events: none;
+}
+
+.wf-zone--model {
+  background: hsl(var(--foreground) / 0.035);
+}
+
+.wf-zone--after {
+  background: hsl(var(--wf-guard) / 0.05);
+}
+
+.wf-zone__label {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-2xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* ── Connectors ── */
+.wf-edges {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.wf-edge {
+  fill: none;
+  stroke: hsl(var(--foreground) / 0.3);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+
+.wf-edge--end {
+  stroke: hsl(var(--foreground) / 0.2);
+}
+
+.wf-edge--open {
+  stroke: hsl(var(--foreground) / 0.22);
+  stroke-dasharray: 5 6;
+}
+
+.wf-edge--traced {
+  stroke: hsl(var(--success));
+  stroke-width: 2.5;
+  stroke-dasharray: 7 7;
+  animation: wf-flow 0.7s linear infinite;
+}
+
+.wf-arrow {
+  fill: none;
+  stroke: hsl(var(--foreground) / 0.38);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wf-arrow--traced {
+  stroke: hsl(var(--success));
+}
+
+.wf-edge-label {
+  position: absolute;
+  transform: translateY(-50%);
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: hsl(var(--background));
+  color: hsl(var(--muted-foreground));
+  font-family: var(--font-family);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: 1.5;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.wf-edge-label--positive {
+  color: hsl(var(--private));
+}
+
+.wf-edge-label--traced {
+  background: hsl(var(--success));
+  border-color: hsl(var(--success));
+  color: hsl(var(--success-foreground));
+}
+
+.wf-edge-add {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 1px solid hsl(var(--border));
+  border-radius: 50%;
+  background: hsl(var(--card));
+  color: hsl(var(--muted-foreground));
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  /* Only while the pointer is on the canvas: less noise at rest. */
+  opacity: 0;
+  transition:
+    opacity var(--transition-fast),
+    background var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.wf-canvas:hover .wf-edge-add,
+.wf-edge-add:focus-visible {
+  opacity: 1;
+}
+
+.wf-edge-add:hover,
+.wf-edge-add:focus-visible {
+  background: hsl(var(--primary));
+  border-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  transform: translate(-50%, -50%) scale(1.18);
+  outline: none;
+}
+
+/* ── Floating pieces on the canvas ── */
+.wf-overlay {
+  cursor: default;
+  user-select: text;
+}
+
+.wf-controls {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid hsl(var(--border));
+  border-radius: 10px;
+  background: hsl(var(--card));
+  box-shadow: var(--shadow-sm);
+}
+
+.wf-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.wf-controls button + button {
+  border-left: 1px solid hsl(var(--border));
+}
+
+.wf-controls button:hover {
+  background: hsl(var(--accent));
+  color: hsl(var(--foreground));
+}
+
+/* Centred in what the side panel leaves visible. */
+.wf-test-button {
+  position: absolute;
+  bottom: 18px;
+  left: calc((100% - var(--wf-inset-right, 0px)) / 2);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 20px;
+  transform: translateX(-50%);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.wf-test-button:hover {
+  transform: translateX(-50%) translateY(-1px);
+  box-shadow: var(--shadow-lg);
+}
+
+.wf-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  flex-shrink: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+}
+
+.wf-icon-button:hover {
+  background: hsl(var(--accent));
+  color: hsl(var(--foreground));
+}
+
+.wf-text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  color: hsl(var(--muted-foreground));
+  font-family: var(--font-family);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+
+.wf-text-button:hover {
+  color: hsl(var(--foreground));
+}
+
+.wf-text-button--danger:hover {
+  color: hsl(var(--destructive));
+}

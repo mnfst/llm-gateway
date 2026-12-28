@@ -112,6 +112,14 @@ const Sidebar: Component<SidebarProps> = (props) => {
       >
         Subscriptions
       </A>
+      <A
+        href="/guardrails"
+        class="sidebar__link"
+        classList={{ active: isGlobalActive('/guardrails') }}
+        aria-current={isGlobalActive('/guardrails') ? 'page' : undefined}
+      >
+        Guardrails
+      </A>
 
       <div class="sidebar__section-label">INTEGRATIONS</div>
       <Show when={mcpEnabled()}>

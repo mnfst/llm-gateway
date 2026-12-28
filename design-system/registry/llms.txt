@@ -5,8 +5,9 @@
 # reuse an existing block before inventing one, and when a canonical rule
 # exists for a selector, edit THAT rule — never add a competing one.
 
-## Tokens (72 on :root, 30 dark overrides)
+## Tokens (87 on :root, 37 dark overrides)
 ### chart
+--bar-input: 178 75% 28% | dark: 178 70% 62%
 --chart-1: 178 75% 44% | dark: 178 70% 50%
 --chart-2: 197 37% 24% | dark: 197 50% 55%
 --chart-4: 349 52% 61% | dark: 349 52% 65%
@@ -14,6 +15,7 @@
 ### color
 --accent: 40 33% 93% | dark: 0 0% 15%
 --accent-foreground: 222.2 47.4% 11.2% | dark: 0 0% 93%
+--backdrop: rgb(40 40 48 / 0.2)
 --background: 45 49% 97% | dark: 0 0% 9%
 --border: 36 25% 88% | dark: 0 0% 18%
 --card: 44 60% 99% | dark: 0 0% 11%
@@ -28,11 +30,19 @@
 --popover-foreground: 222.2 84% 4.9% | dark: 0 0% 93%
 --primary: 222.2 47.4% 11.2% | dark: 0 0% 93%
 --primary-foreground: 45 30% 97% | dark: 0 0% 9%
+--private: 238 56% 42% | dark: 241 87% 65%
+--private-foreground: 0 0% 100%
 --ring: 222.2 84% 4.9% | dark: 0 0% 60%
 --secondary: 40 33% 93% | dark: 0 0% 15%
 --secondary-foreground: 222.2 47.4% 11.2% | dark: 0 0% 93%
 --success: 178 75% 44% | dark: 178 70% 50%
+--success-foreground: 0 0% 100%
+--surface-tint: 221 73% 96% | dark: 237 39% 19%
 --warning: 38 92% 50%
+--wf-block: 0 72% 45% | dark: 0 84% 70%
+--wf-block-tint: 0 84% 95% | dark: 0 50% 18%
+--wf-guard: 162 72% 27% | dark: 160 62% 60%
+--wf-guard-tint: 160 60% 93% | dark: 162 45% 16%
 ### font
 --font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif
 --font-heading: 'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, system-ui, sans-serif
@@ -43,8 +53,10 @@
 --font-size-3xs: 0.625rem
 --font-size-4xl: 3rem
 --font-size-base: 0.9375rem
+--font-size-card-title: 0.9375rem
 --font-size-lg: 1.125rem
 --font-size-md: 1rem
+--font-size-section: 1.375rem
 --font-size-sm: 0.875rem
 --font-size-xl: 1.5rem
 --font-size-xs: 0.75rem
@@ -61,6 +73,8 @@
 --sidebar-width: 230px
 ### radius
 --radius: 0.5rem
+--radius-card: 16px
+--radius-icon-button: 12px
 --radius-pill: 9999px
 --radius-sm: 0.375rem
 ### shadow
@@ -80,6 +94,7 @@
 ### transition
 --transition-base: 200ms cubic-bezier(0.4, 0, 0.2, 1)
 --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1)
+--transition-reveal: 260ms ease-out
 ### z-index
 --z-dropdown: 100
 --z-modal: 1000
@@ -89,7 +104,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (294 BEM blocks, 1435 classes)
+## Blocks (350 BEM blocks, 1666 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -131,12 +146,12 @@ billing-footer (agents.css): billing-footer billing-footer__actions billing-foot
 billing-stat (agents.css): billing-stat billing-stat__cancel billing-stat__label billing-stat__meta billing-stat__value
 billing-stats (agents.css): billing-stats
 breadcrumb (theme.css): breadcrumb
-btn (agents.css, controls.css, layout.css, limits.css, modals.css, routing-providers.css, routing.css, skeleton.css, theme.css): btn btn--danger btn--ghost btn--outline btn--primary btn--sm
+btn (agents.css, controls.css, guardrail-dialogs.css, guardrails.css, layout.css, limits.css, modals.css, routing-providers.css, routing.css, skeleton.css, theme.css, workflow.css): btn btn--danger btn--ghost btn--outline btn--primary btn--sm
 bulk-tags (tags.css): bulk-tags__error
 chart-card (cards.css, page-layout.css, tag-group-select.css, theme.css): chart-card chart-card__body chart-card__filter-btn chart-card__filter-btn--active chart-card__filters chart-card__header chart-card__label chart-card__stat chart-card__stat--active chart-card__stat--clickable chart-card__subtitle chart-card__subtitle-title chart-card__value chart-card__value-row
 class_ (syntax-highlight.css): class_
 cloud-email-info (notifications.css): cloud-email-info cloud-email-info__desc cloud-email-info__icon cloud-email-info__title
-confirm-modal (limits.css): confirm-modal__confirm-row confirm-modal__footer
+confirm-modal (guardrail-dialogs.css, limits.css): confirm-modal__confirm-row confirm-modal__footer
 connect-platform (connect-platform.css): connect-platform connect-platform--plain connect-platform--settings connect-platform__agent connect-platform__agent-actions connect-platform__agent-head connect-platform__agent-hint connect-platform__agent-row connect-platform__agent-text connect-platform__agent-title connect-platform__desc connect-platform__manual-link connect-platform__steps connect-platform__title connect-platform__value connect-platform__value-tag connect-platform__values
 connection-delete-confirmation (routing-providers.css): connection-delete-confirmation connection-delete-confirmation__copy connection-delete-confirmation__footer connection-delete-confirmation__label connection-delete-confirmation__title connection-delete-confirmation__warning
 connection-detail (connection-detail.css): connection-detail__badge connection-detail__badges connection-detail__controls connection-detail__header connection-detail__identity connection-detail__meta connection-detail__title connection-detail__title-row
@@ -154,8 +169,8 @@ count-link (theme.css): count-link
 custom-provider-model-row (routing-providers.css): custom-provider-model-row custom-provider-model-row__name custom-provider-model-row__price custom-provider-model-row__remove
 custom-provider-models (routing-providers.css): custom-provider-models custom-provider-models__column custom-provider-models__column--name custom-provider-models__column--price custom-provider-models__column-spacer custom-provider-models__columns custom-provider-models__label
 custom-select (connection-detail.css, custom-select.css, discovery.css, routing-providers.css, tag-filter.css, tag-group-select.css, tags.css, wizard.css): custom-select custom-select__chevron custom-select__dropdown custom-select__dropdown--portal custom-select__dropdown--wide custom-select__option custom-select__option--disabled custom-select__option--selected custom-select__option--top custom-select__option-desc custom-select__option-text custom-select__option-text--inline custom-select__trigger custom-select__trigger--open custom-select__value
-dark (agent-type-select.css, analytics-overview.css, auth.css, connect-platform.css, controls.css, data.css, modals.css, platform-icons.css, request-drawer.css, routing-deprecation.css, routing-providers.css, routing.css, syntax-highlight.css, tokens.css, welcome.css, wizard.css): dark
-data-table (data.css, theme.css): data-table data-table__sortable
+dark (agent-type-select.css, analytics-overview.css, auth.css, connect-platform.css, controls.css, data.css, modals.css, platform-icons.css, request-drawer.css, routing-deprecation.css, routing-providers.css, routing.css, syntax-highlight.css, tokens.css, welcome.css, wizard.css, workflow-canvas.css, workflow-steps.css, workflow.css): dark
+data-table (data.css, guardrails.css, theme.css): data-table data-table__sortable
 data-table-scroll (data.css): data-table-scroll
 discovery-actions (discovery.css): discovery-actions
 discovery-card (discovery.css): discovery-card discovery-card__desc discovery-card__form discovery-card__intro discovery-card__logo discovery-card__title
@@ -181,6 +196,19 @@ free-models-logo-dark (data.css): free-models-logo-dark
 free-models-logo-light (data.css): free-models-logo-light
 free-tag (theme.css): free-tag
 function_ (syntax-highlight.css): function_
+guardrail-badge (guardrails.css): guardrail-badge
+guardrail-card (guardrails.css): guardrail-card guardrail-card__action guardrail-card__connected guardrail-card__docs guardrail-card__foot guardrail-card__head guardrail-card__identity guardrail-card__name guardrail-card__tagline guardrail-card__vendor
+guardrail-chip (guardrails.css): guardrail-chip
+guardrail-chips (guardrails.css): guardrail-chips
+guardrail-dialog (guardrail-dialogs.css): guardrail-dialog guardrail-dialog__alert guardrail-dialog__error guardrail-dialog__field guardrail-dialog__help guardrail-dialog__optional guardrail-dialog__textarea
+guardrail-mark (guardrails.css): guardrail-mark guardrail-mark--bedrock_guardrails guardrail-mark--gpt_oss_safeguard guardrail-mark--lakera_guard guardrail-mark--llama_guard guardrail-mark--presidio
+guardrail-row (guardrails.css): guardrail-row__actions guardrail-row__name guardrail-row__returns guardrail-row__vendor
+guardrail-test (guardrail-dialogs.css): guardrail-test__duration guardrail-test__entities guardrail-test__entity-type guardrail-test__result guardrail-test__verdict guardrail-test__verdict--flagged
+guardrails-connected (guardrails.css): guardrails-connected
+guardrails-empty (guardrails.css): guardrails-empty
+guardrails-grid (guardrails.css): guardrails-grid
+guardrails-loading (guardrails.css): guardrails-loading
+guardrails-section (guardrails.css): guardrails-section__title
 header (controls.css, theme.css): header header__avatar header__avatar-btn header__breadcrumb-current header__breadcrumb-icon header__breadcrumb-label header__breadcrumb-link header__breadcrumb-provider-icon header__docs-link header__dropdown header__dropdown-divider header__dropdown-email header__dropdown-header header__dropdown-item header__dropdown-name header__gear header__gear-btn header__github-icon header__github-star header__github-star-action header__github-star-btn header__github-star-close header__github-star-count header__github-star-label header__left header__logo header__logo-img header__logo-img--dark header__logo-img--light header__mode-badge header__pro-badge header__right header__separator header__star-separator
 header-combo (routing-header-tiers.css, tags.css): header-combo header-combo--invalid header-combo__error header-combo__input header-combo__menu header-combo__option header-combo__option--free header-combo__option--hover header-combo__option-group header-combo__option-label header-combo__option-row header-combo__option-sublabel
 header-controls (theme.css): header-controls
@@ -378,6 +406,49 @@ version-indicator (version-indicator.css): version-indicator version-indicator--
 view-more-link (analytics-overview.css, cards.css): view-more-link
 waiting-banner (overview.css): waiting-banner waiting-banner__link
 welcome (welcome.css): welcome welcome__actions welcome__actions--split welcome__actions--sticky welcome__actions-note welcome__agent-wait welcome__agent-wait--success welcome__agent-wait-heading welcome__availability-note welcome__error welcome__eyebrow welcome__liftoff welcome__liftoff-action welcome__liftoff-beacon welcome__liftoff-copy welcome__liftoff-description welcome__liftoff-earth welcome__liftoff-exit welcome__liftoff-flash welcome__liftoff-kicker welcome__liftoff-orbit welcome__liftoff-plume welcome__liftoff-plume-inner welcome__liftoff-rocket welcome__liftoff-smoke welcome__liftoff-stars welcome__liftoff-stars--far welcome__liftoff-stars--near welcome__liftoff-status welcome__liftoff-title welcome__liftoff-title--launch welcome__liftoff-title--orbit welcome__liftoff-titles welcome__logo-dark welcome__logo-light welcome__logo-mark welcome__main welcome__nav welcome__nav-btn welcome__nav-check welcome__nav-item welcome__nav-item--active welcome__nav-item--done welcome__nav-label welcome__panel welcome__panel--playground welcome__panel--setup welcome__panel-desc welcome__panel-header welcome__panel-title welcome__pending welcome__progress welcome__progress-header welcome__provider-connected welcome__provider-list welcome__request-failure welcome__route-test-title welcome__section-desc welcome__sidebar welcome__sidebar-footer welcome__sidebar-top welcome__spinner welcome__success-icon welcome__test-request welcome__text-link
+wf-add (workflow-steps.css, workflow.css): wf-add
+wf-arrow (workflow-canvas.css): wf-arrow wf-arrow--traced
+wf-canvas (workflow-canvas.css, workflow.css): wf-canvas wf-canvas--dragging wf-canvas--loading
+wf-check (workflow-inspector.css): wf-check wf-check__hint wf-check__label
+wf-checks (workflow-inspector.css): wf-checks
+wf-chip-toggle (workflow-runs.css): wf-chip-toggle wf-chip-toggle--on
+wf-controls (workflow-canvas.css): wf-controls
+wf-drawer-backdrop (workflow-inspector.css): wf-drawer-backdrop
+wf-edge (workflow-canvas.css, workflow.css): wf-edge wf-edge--end wf-edge--open wf-edge--traced
+wf-edge-add (workflow-canvas.css): wf-edge-add
+wf-edge-label (workflow-canvas.css): wf-edge-label wf-edge-label--positive wf-edge-label--traced
+wf-edges (workflow-canvas.css): wf-edges
+wf-end (workflow-steps.css): wf-end wf-end--traced
+wf-field (workflow-guardrail.css, workflow-inspector.css): wf-field wf-field__hint wf-field__hint--lead wf-field__label wf-field__row
+wf-guardrail (workflow-guardrail.css): wf-guardrail wf-guardrail--on wf-guardrail__meta wf-guardrail__name
+wf-guardrails (workflow-guardrail.css): wf-guardrails
+wf-icon-button (workflow-canvas.css): wf-icon-button
+wf-input (workflow-inspector.css): wf-input wf-input--area
+wf-inspector (workflow-inspector.css, workflow-steps.css, workflow.css): wf-inspector wf-inspector__body wf-inspector__footer wf-inspector__header wf-inspector__heading wf-inspector__hint wf-inspector__issues wf-inspector__kind wf-inspector__note wf-inspector__tile wf-inspector__tile--block wf-inspector__tile--classifier wf-inspector__tile--condition wf-inspector__tile--guard wf-inspector__tile--restore wf-inspector__tile--start
+wf-issues (workflow.css): wf-issues wf-issues__item wf-issues__label wf-issues__more
+wf-menu (workflow-panels.css, workflow-steps.css, workflow.css): wf-menu wf-menu__heading wf-menu__heading--divided wf-menu__hint wf-menu__hint--wrap wf-menu__item wf-menu__text wf-menu__tile wf-menu__tile--block wf-menu__tile--classifier wf-menu__tile--condition wf-menu__tile--guard wf-menu__tile--inference wf-menu__tile--link wf-menu__tile--restore wf-menu__title
+wf-model-button (workflow-inspector.css): wf-model-button wf-model-button--empty wf-model-button__action wf-model-button__icon wf-model-button__meta wf-model-button__name wf-model-button__text
+wf-node (workflow-steps.css, workflow.css): wf-node wf-node--block wf-node--classifier wf-node--condition wf-node--guard wf-node--private wf-node--restore wf-node--selected wf-node--start wf-node--traced wf-node__badge wf-node__badge--blocked wf-node__badge--issue wf-node__badge--ok wf-node__badge--warn wf-node__handle wf-node__handle--in wf-node__handle--out wf-node__outcome wf-node__outcome--blocked wf-node__outcome--warn wf-node__summary wf-node__text wf-node__tile wf-node__title
+wf-overlay (workflow-canvas.css): wf-overlay
+wf-page (workflow-inspector.css, workflow.css): wf-page
+wf-pair (workflow-inspector.css): wf-pair wf-pair__equals
+wf-preview (workflow-runs.css): wf-preview wf-preview__count wf-preview__text wf-preview__text--blocked
+wf-question (workflow-inspector.css): wf-question
+wf-range (workflow-inspector.css): wf-range
+wf-route-letter (workflow-steps.css): wf-route-letter
+wf-run (workflow-runs.css): wf-run wf-run--selected wf-run__duration wf-run__model wf-run__model--blocked wf-run__path wf-run__step wf-run__step--blocked wf-run__step--warn wf-run__time
+wf-runs (workflow-runs.css): wf-runs wf-runs__empty wf-runs__header wf-runs__hint wf-runs__list wf-runs__title
+wf-segmented (workflow-inspector.css): wf-segmented wf-segmented__option wf-segmented__option--active
+wf-stage (workflow-canvas.css, workflow.css): wf-stage
+wf-status (workflow.css): wf-status wf-status--draft wf-status--on wf-status__dot
+wf-steps (workflow-run-steps.css): wf-steps wf-steps__error wf-steps__head wf-steps__kind wf-steps__list wf-steps__meta wf-steps__name wf-steps__num wf-steps__outcome wf-steps__row wf-steps__row--blocked wf-steps__row--stage wf-steps__row--warn wf-steps__stage wf-steps__time wf-steps__title
+wf-subfields (workflow-inspector.css): wf-subfields
+wf-templates (workflow.css): wf-templates wf-templates__backdrop wf-templates__menu
+wf-test (workflow-runs.css, workflow.css): wf-test wf-test__arrow wf-test__footer wf-test__header wf-test__hint wf-test__input wf-test__marks wf-test__result wf-test__result--blocked wf-test__result--error wf-test__row wf-test__run wf-test__summary wf-test__time wf-test__title
+wf-test-button (workflow-canvas.css): wf-test-button
+wf-text-button (workflow-canvas.css): wf-text-button wf-text-button--danger
+wf-toolbar (workflow.css): wf-toolbar wf-toolbar__desc wf-toolbar__heading wf-toolbar__left wf-toolbar__right wf-toolbar__switch wf-toolbar__title
+wf-zone (workflow-canvas.css): wf-zone wf-zone--after wf-zone--model wf-zone__label
 wingman-drawer (controls.css): wingman-drawer wingman-drawer--resizing wingman-drawer__actions wingman-drawer__frame wingman-drawer__head wingman-drawer__icon-btn wingman-drawer__resizer wingman-drawer__title
 wingman-fab (controls.css, version-indicator.css): wingman-fab wingman-fab__label
 workspace-select (tags.css): workspace-select
@@ -426,12 +497,14 @@ workspace-table (agents.css, tags.css): workspace-table__actions workspace-table
 .hljs-attr { color: hsl(187 60% 38%) }  at request-drawer.css:1015 loses to syntax-highlight.css:41
 .welcome__progress-header span { letter-spacing: 0.09em }  at welcome.css:149 loses to welcome.css:155
 
-## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (26)
+## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (36)
 agent-chart-tooltip.css ← components/ChartHoverTooltip.tsx
-analytics-overview.css ← components/AutofixKpiCards.tsx, pages/GlobalOverview.tsx, pages/TagPage.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
+analytics-overview.css ← components/AutofixKpiCards.tsx, pages/GlobalOverview.tsx, pages/Guardrails.tsx, pages/TagPage.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
 connection-detail.css ← pages/providers/ConnectionDetail.tsx
 discovery.css ← pages/Discovery.tsx
 filter-select.css ← components/FilterSelect.tsx
+guardrail-dialogs.css ← (via @import)
+guardrails.css ← pages/Guardrails.tsx
 list-view.css ← components/ListViewControls.tsx
 model-deprecation.css ← components/ModelDeprecationTag.tsx
 model-filter.css ← components/ModelPricesFilterBar.tsx, pages/MessageLog.tsx
@@ -447,9 +520,41 @@ routing-modal.css ← pages/Welcome.tsx
 routing-providers.css ← pages/Welcome.tsx
 routing-specificity.css ← pages/RoutingSpecificitySection.tsx
 routing-tabs.css ← (via @import)
-routing.css ← pages/AgentProviders.tsx, pages/GlobalOverview.tsx, pages/MessageLog.tsx, pages/Overview.tsx, pages/Playground.tsx, pages/Routing.tsx, pages/TagPage.tsx, pages/Welcome.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
+routing.css ← pages/AgentProviders.tsx, pages/GlobalOverview.tsx, pages/MessageLog.tsx, pages/Overview.tsx, pages/Playground.tsx, pages/Routing.tsx, pages/TagPage.tsx, pages/Welcome.tsx, pages/Workflow.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
 syntax-highlight.css ← services/syntax-highlight.ts
 tag-filter.css ← components/TagFilter.tsx, components/TagFilterProblem.tsx, components/TagPageParts.tsx
 tag-group-select.css ← components/TagGroupSelect.tsx
 tags.css ← components/PlatformTagRow.tsx, components/TagChip.tsx, components/TagEditor.tsx, pages/TagPage.tsx, pages/Workspace.tsx
 welcome.css ← pages/Welcome.tsx
+workflow-guardrail.css ← components/workflow/WorkflowGuardrailPicker.tsx
+workflow-run-steps.css ← components/workflow/WorkflowRunSteps.tsx
+workflow-canvas.css ← (via @import)
+workflow-steps.css ← (via @import)
+workflow-inspector.css ← (via @import)
+workflow-panels.css ← (via @import)
+workflow-runs.css ← (via @import)
+workflow.css ← pages/Workflow.tsx
+
+## Token definitions outside tokens.css (single-source violations)
+:root --backdrop at workflow.css:11
+:root --bar-input at workflow.css:12
+:root --font-size-card-title at workflow.css:13
+:root --font-size-section at workflow.css:14
+:root --private at workflow.css:15
+:root --private-foreground at workflow.css:16
+:root --radius-card at workflow.css:17
+:root --radius-icon-button at workflow.css:18
+:root --success-foreground at workflow.css:19
+:root --surface-tint at workflow.css:20
+:root --transition-reveal at workflow.css:21
+:root --wf-guard at workflow.css:23
+:root --wf-guard-tint at workflow.css:24
+:root --wf-block at workflow.css:25
+:root --wf-block-tint at workflow.css:26
+.dark --bar-input at workflow.css:30
+.dark --private at workflow.css:31
+.dark --surface-tint at workflow.css:32
+.dark --wf-guard at workflow.css:33
+.dark --wf-guard-tint at workflow.css:34
+.dark --wf-block at workflow.css:35
+.dark --wf-block-tint at workflow.css:36

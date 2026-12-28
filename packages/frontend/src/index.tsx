@@ -28,6 +28,7 @@ const MessageLog = lazyReload(() => import('./pages/MessageLog.jsx'));
 const TagPage = lazyReload(() => import('./pages/TagPage.jsx'));
 const Settings = lazyReload(() => import('./pages/Settings.jsx'));
 const Routing = lazyReload(() => import('./pages/Routing.jsx'));
+const Workflow = lazyReload(() => import('./pages/Workflow.jsx'));
 const Playground = lazyReload(() => import('./pages/Playground.jsx'));
 const Limits = lazyReload(() => import('./pages/Limits.jsx'));
 const Account = lazyReload(() => import('./pages/Account.jsx'));
@@ -49,6 +50,7 @@ const Subscriptions = lazyReload(() => import('./pages/providers/Subscriptions.j
 const Byok = lazyReload(() => import('./pages/providers/Byok.jsx'));
 const LocalProviders = lazyReload(() => import('./pages/providers/Local.jsx'));
 const ConnectionDetail = lazyReload(() => import('./pages/providers/ConnectionDetail.jsx'));
+const Guardrails = lazyReload(() => import('./pages/Guardrails.jsx'));
 const McpServer = lazyReload(() => import('./pages/integrations/McpServer.jsx'));
 const Cli = lazyReload(() => import('./pages/integrations/Cli.jsx'));
 
@@ -103,6 +105,7 @@ render(
           <Route path="/providers/usage-based" component={Byok} />
           <Route path="/providers/local" component={LocalProviders} />
           <Route path="/providers/connections/:connectionId" component={ConnectionDetail} />
+          <Route path="/guardrails" component={Guardrails} />
           <Route path="/integrations/mcp" component={McpServer} />
           <Route path="/integrations/cli" component={Cli} />
           <Route path="/keys/:agentName" component={AgentGuard}>
@@ -117,6 +120,7 @@ render(
               {/* The Requests log, scoped to this key (MessageLog's per-key mode) */}
               <Route path="/requests" component={MessageLog} />
               <Route path="/routing" component={Routing} />
+              <Route path="/workflow" component={Workflow} />
               <Route path="/providers" component={AgentProviders} />
               <Route path="/guardrails" component={Limits} />
               <Route path="/settings/*" component={Settings} />
