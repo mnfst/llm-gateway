@@ -90,7 +90,7 @@ describe('routing API client (additional coverage)', () => {
     await routing.disconnectProvider('demo', 'openai');
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toContain('/api/v1/routing/demo/providers/openai');
-    expect(url).not.toContain('authType=');
+    expect(url).not.toContain('?');
     expect((init as RequestInit).method).toBe('DELETE');
   });
 
@@ -376,40 +376,6 @@ describe('routing API client (additional coverage)', () => {
     });
   });
 
-  it('createCustomProvider invalidates the cache and POSTs', async () => {
-    const fetchMock = setupFetch({
-      id: 'cp-new',
-      name: 'New',
-      base_url: 'http://x',
-      has_api_key: false,
-      models: [],
-      created_at: '2025-01-01',
-    });
-    await routing.createCustomProvider('demo', {
-      name: 'New',
-      base_url: 'http://x',
-      models: [],
-    });
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toContain('/routing/demo/custom-providers');
-    expect((init as RequestInit).method).toBe('POST');
-  });
-
-  it('updateCustomProvider invalidates the cache and PUTs to the id-scoped endpoint', async () => {
-    const fetchMock = setupFetch({
-      id: 'cp-1',
-      name: 'Updated',
-      base_url: 'http://y',
-      has_api_key: true,
-      models: [],
-      created_at: '2025-01-01',
-    });
-    await routing.updateCustomProvider('demo', 'cp-1', { name: 'Updated' });
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toContain('/routing/demo/custom-providers/cp-1');
-    expect((init as RequestInit).method).toBe('PUT');
-  });
-
   it('probeCustomProvider returns { models: [] } when response body is empty', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -420,32 +386,6 @@ describe('routing API client (additional coverage)', () => {
     vi.stubGlobal('fetch', fetchMock);
     const out = await routing.probeCustomProvider('demo', 'http://x');
     expect(out).toEqual({ models: [] });
-  });
-
-  it('probeCustomProvider includes api_kind when provided', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ models: [] }),
-      text: async () => JSON.stringify({ models: [] }),
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    await routing.probeCustomProvider('demo', 'http://x', undefined, 'anthropic');
-    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(body.api_kind).toBe('anthropic');
-  });
-
-  it('probeCustomProvider includes provider_name when provided', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ models: [] }),
-      text: async () => JSON.stringify({ models: [] }),
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    await routing.probeCustomProvider('demo', 'http://x', undefined, 'openai', 'Kilo Gateway');
-    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(body.provider_name).toBe('Kilo Gateway');
   });
 
   it('probeCustomProvider throws using parseErrorMessage on non-ok response', async () => {

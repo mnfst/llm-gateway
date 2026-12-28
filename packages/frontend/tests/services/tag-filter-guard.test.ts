@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { createRoot, createSignal } from 'solid-js';
 import { ApiError } from '../../src/services/api/core';
 import { createTagFilterGuard } from '../../src/services/tag-filter-guard';
@@ -79,6 +79,5 @@ describe('createTagFilterGuard (LEAD-D15)', () => {
     });
     await expect(failing(undefined)).rejects.toThrow('boom');
     expect(guard.problem()).toBeNull();
-    vi.restoreAllMocks();
   });
 });

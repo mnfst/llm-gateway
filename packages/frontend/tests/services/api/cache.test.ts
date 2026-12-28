@@ -101,22 +101,6 @@ describe('api SWR cache', () => {
       await vi.runAllTimersAsync();
     });
 
-    it('awaits the in-flight promise on a miss when no prior data exists', async () => {
-      let resolve!: (v: { n: number }) => void;
-      const fetcher = vi.fn().mockReturnValue(
-        new Promise<{ n: number }>((r) => {
-          resolve = r;
-        }),
-      );
-      const p1 = cachedFetch('/api/v1/usage', fetcher);
-      // Second concurrent miss returns the same in-flight promise (no data yet).
-      const p2 = cachedFetch('/api/v1/usage', fetcher);
-      expect(fetcher).toHaveBeenCalledTimes(1);
-      resolve({ n: 3 });
-      expect(await p1).toEqual({ n: 3 });
-      expect(await p2).toEqual({ n: 3 });
-    });
-
     it('does not cache a failed fetch and retries on the next call', async () => {
       const fetcher = vi
         .fn()

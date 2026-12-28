@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { bulkUpdateTags, getTagValue, getTags } from '../../../src/services/api/tags.js';
-import * as api from '../../../src/services/api.js';
 
 vi.mock('../../../src/services/toast-store.js', () => ({
   toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
@@ -20,11 +19,6 @@ afterEach(() => {
 });
 
 describe('tags api', () => {
-  it('re-exports the tag calls from the api barrel', () => {
-    expect(api.getTags).toBe(getTags);
-    expect(api.bulkUpdateTags).toBe(bulkUpdateTags);
-  });
-
   it('reads GET /api/v1/tags', async () => {
     const payload = [
       {

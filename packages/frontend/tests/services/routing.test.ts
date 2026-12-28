@@ -145,19 +145,6 @@ describe("multi-key provider API helpers", () => {
     );
   });
 
-  it("disconnectProvider drops both query params when neither is given", async () => {
-    vi.mocked(fetch).mockResolvedValue({
-      ok: true,
-      status: 200,
-      text: () => Promise.resolve(JSON.stringify({ ok: true, notifications: [] })),
-    } as Response);
-
-    await disconnectProvider("my-agent", "openai");
-
-    const url = vi.mocked(fetch).mock.calls[0]![0] as string;
-    expect(url).not.toContain("?");
-  });
-
   it("renameProviderKey targets the labeled key endpoint with PATCH", async () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,

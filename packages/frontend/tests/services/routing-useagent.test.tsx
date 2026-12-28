@@ -11,9 +11,4 @@ describe("useAgentName", () => {
     const getAgentName = useAgentName();
     expect(getAgentName()).toBe("test-agent");
   });
-
-  it("returns a function", () => {
-    const getAgentName = useAgentName();
-    expect(typeof getAgentName).toBe("function");
-  });
 });

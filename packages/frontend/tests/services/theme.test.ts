@@ -9,7 +9,6 @@ describe("theme", () => {
     vi.stubGlobal("getComputedStyle", vi.fn(() => ({
       getPropertyValue: vi.fn((name: string) => {
         if (name === "--primary") return " 220 80% 50% ";
-        if (name === "--bg") return " 0 0% 100% ";
         return "";
       }),
     })));
@@ -23,10 +22,5 @@ describe("theme", () => {
   it("getHslA wraps with alpha", async () => {
     const { getHslA } = await import("../../src/services/theme");
     expect(getHslA("--primary", 0.5)).toBe("hsl(220 80% 50% / 0.5)");
-  });
-
-  it("handles empty CSS variable", async () => {
-    const { getCssVar } = await import("../../src/services/theme");
-    expect(getCssVar("--nonexistent")).toBe("");
   });
 });

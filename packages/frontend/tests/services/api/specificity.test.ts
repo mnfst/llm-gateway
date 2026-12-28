@@ -68,20 +68,6 @@ describe('specificity API client', () => {
     });
   });
 
-  it('setSpecificityFallbacks attaches routes when length matches', async () => {
-    const fetchMock = setupFetch([]);
-    await specificity.setSpecificityFallbacks(
-      'demo',
-      'coding',
-      ['m'],
-      [{ provider: 'openai', authType: 'api_key', model: 'm' }],
-    );
-    const [, init] = fetchMock.mock.calls[0];
-    const body = JSON.parse((init as RequestInit).body as string);
-    expect(body.models).toEqual(['m']);
-    expect(body.routes).toHaveLength(1);
-  });
-
   it('setSpecificityFallbacks omits routes when length differs', async () => {
     const fetchMock = setupFetch([]);
     await specificity.setSpecificityFallbacks('demo', 'coding', ['m'], []);

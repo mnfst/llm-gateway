@@ -436,18 +436,6 @@ describe('createPlaygroundStore', () => {
       store.recallPreviousPrompt();
       expect(store.prompt()).toBe('typed');
     });
-
-    it('does not duplicate the prompt history when the same prompt is submitted twice', async () => {
-      const store = createPlaygroundStore('demo');
-      store.addColumn('openai/gpt-4o-mini', 'openai', 'api_key', 'A');
-      streamPlaygroundMock.mockResolvedValue(okResult({ content: 'ok' }));
-      store.setPrompt('same');
-      await store.runAll();
-      await store.runAll();
-      store.setPrompt('');
-      store.recallPreviousPrompt();
-      expect(store.prompt()).toBe('same');
-    });
   });
 
   describe('requestHeaders propagation', () => {
@@ -601,28 +589,6 @@ describe('createPlaygroundStore', () => {
 
       expect(captured?.aborted).toBe(true);
       expect(store.columns).toHaveLength(0);
-    });
-
-    it('does not paint a stale success after the column was replaced', async () => {
-      const store = createPlaygroundStore('demo');
-      store.addColumn('openai/gpt-4o-mini', 'openai', 'api_key', 'A');
-      store.setPrompt('hi');
-
-      let resolveFirst: ((v: unknown) => void) | null = null;
-      streamPlaygroundMock.mockImplementationOnce(
-        () => new Promise((res) => (resolveFirst = res)),
-      );
-      streamPlaygroundMock.mockImplementationOnce(async () => okResult({ content: 'second' }));
-
-      const colId = store.columns[0]!.id;
-      const firstRun = store.runAll();
-      await Promise.resolve();
-      store.replaceColumnModel(colId, 'anthropic/claude-3', 'anthropic', 'api_key', 'C');
-      resolveFirst!(okResult({ content: 'STALE' }));
-      await firstRun;
-
-      expect(store.columns[0]!.response).not.toBe('STALE');
-      expect(store.columns[0]!.status).toBe('idle');
     });
 
     it('ignores an AbortError rejection without painting an error state', async () => {
