@@ -113,6 +113,30 @@ describe('SidePanel', () => {
     await waitFor(() => expect(isOpen()).toBe(false));
   });
 
+  it('leaves nothing behind in the history once closed', async () => {
+    const history = open();
+    fireEvent.click(screen.getByText('row'));
+    fireEvent.click(await screen.findByText('Open hermes'));
+    await waitFor(() => expect(history.get()).toContain('key:hermes'));
+    // Shows another row without closing first.
+    panel.show('model', 'c/d');
+    await waitFor(() => expect(history.get()).toContain('model:c/d'));
+    panel.close();
+    await waitFor(() => expect(isOpen()).toBe(false));
+    expect(history.get()).toBe('/models?q=x');
+    history.forward();
+    expect(history.get()).toContain('model:a/b');
+  });
+
+  it('closes on the page itself when a link opened it', async () => {
+    const history = open('/models?q=x&panel=model:a/b');
+    panel.show('model', 'c/d');
+    fireEvent.click(await screen.findByText('Open hermes'));
+    await waitFor(() => expect(history.get()).toContain('key:hermes'));
+    panel.close();
+    await waitFor(() => expect(history.get()).toBe('/models?q=x'));
+  });
+
   it('asks before a draft is lost', async () => {
     open('/models?panel=model:a/b');
     setDirty(true);

@@ -1126,8 +1126,8 @@ describe('ConnectionDetail (analytics)', () => {
     expect(screen.getByText('No keys have used this provider yet.')).toBeDefined();
     // Manage button is present even for inactive connections.
     expect(screen.getByText('Manage')).toBeDefined();
-    // back link points to subscriptions for subscription auth type
-    expect(screen.getByText(/Subscriptions/)).toBeDefined();
+    // The back link goes to the list of models.
+    expect(screen.getByText(/← Models/)).toBeDefined();
   });
 
   it('requires typing an inactive connection name before deleting usage history', async () => {
@@ -1182,7 +1182,7 @@ describe('ConnectionDetail (analytics)', () => {
         'Default',
       ),
     );
-    expect(routerState.navigate).toHaveBeenCalledWith('/providers/subscriptions');
+    expect(routerState.navigate).toHaveBeenCalledWith('/models');
   });
 
   it('shows a loading state until the connection detail resolves', async () => {
@@ -1323,7 +1323,7 @@ describe('ConnectionDetail (analytics)', () => {
 
     render(() => <ConnectionDetail />);
     await waitFor(() =>
-      expect(routerState.navigate).toHaveBeenCalledWith('/providers/connections/conn-new-llama', {
+      expect(routerState.navigate).toHaveBeenCalledWith('/models/connections/conn-new-llama', {
         replace: true,
       }),
     );
@@ -1414,7 +1414,7 @@ describe('ConnectionDetail (analytics)', () => {
       expect(screen.queryByRole('dialog', { name: 'Edit custom provider' })).toBeNull(),
     );
     // onDeleted navigates to backLink() (usage-based for api_key auth type).
-    expect(routerState.navigate).toHaveBeenCalledWith('/providers/usage-based');
+    expect(routerState.navigate).toHaveBeenCalledWith('/models');
   });
 
   it('falls back to empty data when the custom provider lookup rejects', async () => {
@@ -1594,7 +1594,7 @@ describe('ConnectionDetail (analytics)', () => {
     );
     expect(toastMock.success).toHaveBeenCalledWith('Connection removed');
     // BYOK connection → back link is the usage-based providers page.
-    expect(routerState.navigate).toHaveBeenCalledWith('/providers/usage-based');
+    expect(routerState.navigate).toHaveBeenCalledWith('/models');
   });
 
   it('disables the Disconnect and Done buttons and shows progress while in flight', async () => {
@@ -1617,9 +1617,7 @@ describe('ConnectionDetail (analytics)', () => {
     expect((screen.getByText('Done') as HTMLButtonElement).disabled).toBe(true);
 
     resolveDisconnect({ notifications: [] });
-    await waitFor(() =>
-      expect(routerState.navigate).toHaveBeenCalledWith('/providers/usage-based'),
-    );
+    await waitFor(() => expect(routerState.navigate).toHaveBeenCalledWith('/models'));
   });
 
   it('shows an error toast when disconnecting fails', async () => {
@@ -1654,7 +1652,7 @@ describe('ConnectionDetail (analytics)', () => {
       expect(apiMocks.disconnectConnection).toHaveBeenCalledWith('openai', 'api_key', 'Default'),
     );
     expect(toastMock.success).toHaveBeenCalledWith('Connection removed');
-    expect(routerState.navigate).toHaveBeenCalledWith('/providers/usage-based');
+    expect(routerState.navigate).toHaveBeenCalledWith('/models');
   });
 
   it('updates the model count without remounting the manage dialog', async () => {
@@ -1880,7 +1878,7 @@ describe('ConnectionDetail (analytics)', () => {
         'Old Claude',
       ),
     );
-    expect(routerState.navigate).toHaveBeenCalledWith('/providers/subscriptions');
+    expect(routerState.navigate).toHaveBeenCalledWith('/models');
   });
 
   it('keeps the connection on screen when its analytics fail, and retries the chart', async () => {

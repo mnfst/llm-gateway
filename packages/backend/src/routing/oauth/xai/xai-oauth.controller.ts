@@ -43,7 +43,9 @@ export class XaiOauthController {
     if (!agentName) {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
     }
-    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     const trustedBackendUrl = this.configService.get<string>('BETTER_AUTH_URL');
     const backendUrl = trustedBackendUrl || `${req.protocol}://${req.get('host')}`;
     try {
@@ -90,7 +92,9 @@ export class XaiOauthController {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
     }
     const keyLabel = optionalTrimmedStringQuery(label, 'label');
-    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     const keys = await this.providerKeyService.getProviderKeys(
       agent.tenant_id,
       'xai',

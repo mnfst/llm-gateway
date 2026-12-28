@@ -66,18 +66,6 @@ import { getModelDisplayName } from '../../services/model-display.js';
 import CustomProviderForm from '../../components/CustomProviderForm.jsx';
 import '../../styles/routing.css';
 
-const AUTH_TYPE_LABELS: Record<string, string> = {
-  subscription: 'Subscriptions',
-  api_key: 'Usage-based',
-  local: 'Local',
-};
-
-const BACK_LINKS: Record<string, string> = {
-  subscription: '/providers/subscriptions',
-  api_key: '/providers/usage-based',
-  local: '/providers/local',
-};
-
 interface AgentRow {
   agent_name: string;
   agent_platform: string | null;
@@ -202,15 +190,14 @@ const ConnectionDetail: Component = () => {
     `/messages?connections=${encodeURIComponent(params.connectionId)}&range=${chartRange()}${extra}`;
   const viewMore = () => <span class="view-more-link">View more</span>;
 
-  const backLink = () =>
-    BACK_LINKS[conn()?.auth_type ?? 'subscription'] ?? '/providers/subscriptions';
-  const backLabel = () => AUTH_TYPE_LABELS[conn()?.auth_type ?? 'subscription'] ?? 'Providers';
+  // The list of models, filtered on this connection.
+  const backLink = () => `/models?connection=${encodeURIComponent(params.connectionId)}`;
 
   // Set breadcrumb for Header
   createEffect(() => {
     const c = conn();
     if (c) {
-      setConnectionBreadcrumb(providerDisplayName(), backLink(), backLabel(), c.provider, c.label);
+      setConnectionBreadcrumb(providerDisplayName(), backLink(), 'Models', c.provider, c.label);
     }
   });
   onCleanup(() => setConnectionBreadcrumb(null));
@@ -601,7 +588,7 @@ const ConnectionDetail: Component = () => {
     const id = activeLocalConnectionId();
     if (id && id !== params.connectionId && inactiveLocalServer()) {
       closeManageModal();
-      navigate(`/providers/connections/${encodeURIComponent(id)}`, { replace: true });
+      navigate(`/models/connections/${encodeURIComponent(id)}`, { replace: true });
     }
   });
 
@@ -656,7 +643,7 @@ const ConnectionDetail: Component = () => {
     try {
       await disconnectConnection(c.provider, c.auth_type as any, c.label);
       toast.success('Connection removed');
-      navigate(backLink());
+      navigate('/models');
     } catch (e: any) {
       if (!(e instanceof ReportedMutationError)) {
         toast.error(e?.message ?? 'Failed to disconnect');
@@ -742,7 +729,7 @@ const ConnectionDetail: Component = () => {
                   href={backLink()}
                   style="color: hsl(var(--muted-foreground)); font-size: var(--font-size-sm); text-decoration: none;"
                 >
-                  ← {backLabel()}
+                  ← Models
                 </A>
               </div>
 
@@ -1537,7 +1524,7 @@ const ConnectionDetail: Component = () => {
                         onBack={closeManageModal}
                         onDeleted={() => {
                           closeManageModal();
-                          navigate(backLink());
+                          navigate('/models');
                         }}
                       />
                     </div>

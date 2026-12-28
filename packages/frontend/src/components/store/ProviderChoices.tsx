@@ -1,0 +1,77 @@
+import { createMemo, createSignal, For, Show, type Component } from 'solid-js';
+import type { AuthType } from 'manifest-shared';
+import {
+  CONNECTION_GROUP_LABELS,
+  providerChoices,
+  type Connection,
+} from '../../services/connections.js';
+import ProviderLogo from './ProviderLogo.jsx';
+
+export interface ProviderChoicesProps {
+  connections: Connection[];
+  showLocal: boolean;
+  onPick: (authType: AuthType, providerId: string) => void;
+  onCustom: () => void;
+}
+
+/** Every provider Manifest can connect, by the way it is paid. */
+const ProviderChoices: Component<ProviderChoicesProps> = (props) => {
+  const [search, setSearch] = createSignal('');
+  const groups = createMemo(() => {
+    const text = search().trim().toLowerCase();
+    return [...providerChoices(props.connections, props.showLocal)]
+      .map(([authType, choices]) => ({
+        authType,
+        choices: choices.filter(({ provider }) => provider.name.toLowerCase().includes(text)),
+      }))
+      .filter((group) => group.choices.length > 0);
+  });
+
+  return (
+    <div class="provider-choices">
+      <input
+        type="search"
+        class="store-page__search"
+        placeholder="Search a provider"
+        aria-label="Search a provider"
+        value={search()}
+        onInput={(event) => setSearch(event.currentTarget.value)}
+      />
+      <For
+        each={groups()}
+        fallback={<p class="store-filters__none">No provider with this name.</p>}
+      >
+        {(group) => (
+          <section aria-label={CONNECTION_GROUP_LABELS[group.authType]}>
+            <h3 class="store-filters__title">{CONNECTION_GROUP_LABELS[group.authType]}</h3>
+            <div class="provider-choices__list">
+              <For each={group.choices}>
+                {({ provider, connected }) => (
+                  <button
+                    type="button"
+                    class="provider-choices__row"
+                    onClick={() => props.onPick(group.authType, provider.id)}
+                  >
+                    <ProviderLogo id={provider.id} name={provider.name} size={20} />
+                    <span class="my-connections__name">{provider.name}</span>
+                    <Show when={connected > 0}>
+                      <span class="my-connections__usage">{connected} connected</span>
+                    </Show>
+                  </button>
+                )}
+              </For>
+            </div>
+          </section>
+        )}
+      </For>
+      <div class="provider-choices__custom">
+        <span>Another provider, with an address compatible with OpenAI or Anthropic</span>
+        <button type="button" class="btn btn--outline btn--sm" onClick={props.onCustom}>
+          Add a custom provider
+        </button>
+      </div>
+    </div>
+  );
+};
+
+export default ProviderChoices;

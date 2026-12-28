@@ -41,7 +41,9 @@ export class KiroOauthController {
     if (trimmedRegion !== undefined) {
       options.region = trimmedRegion;
     }
-    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     try {
       return await this.oauthService.startAuthorization(
         agent.id,
@@ -84,7 +86,9 @@ export class KiroOauthController {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
     }
     const keyLabel = optionalTrimmedStringQuery(label, 'label');
-    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     const { notifications } = await this.providerService.removeProvider(
       agent.id,
       agent.tenant_id,

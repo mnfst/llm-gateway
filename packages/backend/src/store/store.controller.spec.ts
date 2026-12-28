@@ -21,7 +21,7 @@ describe('StoreController', () => {
     listModels: jest.fn().mockResolvedValue([MODEL]),
     findModel: jest.fn(async (_t: string, id: string) => (id === MODEL.id ? MODEL : null)),
   };
-  const usage = { getUsage: jest.fn().mockResolvedValue([]) };
+  const usage = { getUsage: jest.fn().mockResolvedValue({ models: [], connections: [] }) };
   const controller = new StoreController(catalog as never, usage as never);
 
   it('filters the account’s list with the query', async () => {
@@ -48,7 +48,7 @@ describe('StoreController', () => {
   });
 
   it('reads usage for the tenant', async () => {
-    expect(await controller.listUsage(ctx)).toEqual({ models: [] });
+    expect(await controller.listUsage(ctx)).toEqual({ models: [], connections: [] });
     expect(usage.getUsage).toHaveBeenCalledWith('t1');
   });
 });
@@ -64,6 +64,8 @@ describe('StoreUsageService', () => {
     tokens: '30',
     cost: '1.5',
     last_used_at: new Date(0),
+    last_success_at: null as Date | null,
+    last_refused_at: null as Date | null,
   };
   const setup = (rows: object[]) => {
     const query: Record<string, jest.Mock> = { getRawMany: jest.fn().mockResolvedValue(rows) };
@@ -86,7 +88,7 @@ describe('StoreUsageService', () => {
 
   it('has nothing to read without a tenant', async () => {
     const { service, createQueryBuilder } = setup([]);
-    expect(await service.getUsage(null)).toEqual([]);
+    expect(await service.getUsage(null)).toEqual({ models: [], connections: [] });
     expect(createQueryBuilder).not.toHaveBeenCalled();
   });
 
@@ -96,7 +98,7 @@ describe('StoreUsageService', () => {
       { ...row, auth_type: 'subscription' },
       { ...row, provider: 'openrouter', model: 'openai/gpt-4o' },
     ]);
-    const [gpt, ...others] = await service.getUsage('t1');
+    const [gpt, ...others] = (await service.getUsage('t1')).models;
     expect(others).toEqual([]);
     expect(gpt.id).toBe('openai/gpt-4o');
     expect(gpt.usage.map((u) => [u.provider, u.auth_type, u.cost_usd])).toEqual([
@@ -109,6 +111,32 @@ describe('StoreUsageService', () => {
 
   it('files a host name under the model the store puts it with', async () => {
     const { service } = setup([{ ...row, provider: 'ollama-cloud', model: 'hy4' }]);
-    expect((await service.getUsage('t1')).map((model) => model.id)).toEqual(['tencent/hy4']);
+    expect((await service.getUsage('t1')).models.map((model) => model.id)).toEqual(['tencent/hy4']);
+  });
+
+  it('totals each connection, with its last success and its last refusal', async () => {
+    const { service } = setup([
+      { ...row, last_success_at: new Date(5) },
+      { ...row, model: null, last_used_at: new Date(9), last_refused_at: new Date(9) },
+      { ...row, model: 'gpt-4o-mini', last_used_at: new Date(3), last_success_at: new Date(3) },
+      { ...row, connection_id: 'c2', auth_type: 'subscription' },
+      { ...row, connection_id: null, auth_type: null },
+    ]);
+    const { models, connections } = await service.getUsage('t1');
+    expect(connections).toEqual([
+      {
+        connection_id: 'c1',
+        attempts: 9,
+        succeeded: 6,
+        tokens: 90,
+        cost_usd: 4.5,
+        last_used_at: new Date(9).toISOString(),
+        last_success_at: new Date(5).toISOString(),
+        last_refused_at: new Date(9).toISOString(),
+      },
+      expect.objectContaining({ connection_id: 'c2', cost_usd: null, last_success_at: null }),
+    ]);
+    // An attempt without a model counts for its connection only.
+    expect(models.flatMap((model) => model.usage)).toHaveLength(4);
   });
 });

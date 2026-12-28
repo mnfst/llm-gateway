@@ -4,8 +4,9 @@ import {
   modelItemId,
   resolveModelIdentity,
   type AuthType,
+  type ConnectionUsage,
   type ModelConnectionUsage,
-  type ModelUsage,
+  type StoreUsage,
 } from 'manifest-shared';
 import { Repository } from 'typeorm';
 import {
@@ -21,14 +22,21 @@ export const STORE_USAGE_DAYS = 30;
 interface UsageRow {
   provider: string;
   auth_type: AuthType | null;
-  model: string;
+  model: string | null;
   connection_id: string | null;
   attempts: string;
   succeeded: string;
   tokens: string;
   cost: string;
   last_used_at: Date;
+  last_success_at: Date | null;
+  last_refused_at: Date | null;
 }
+
+const latest = (a: string | null, b: Date | null): string | null => {
+  const next = b?.toISOString() ?? null;
+  return a && (!next || a > next) ? a : next;
+};
 
 @Injectable()
 export class StoreUsageService {
@@ -37,9 +45,9 @@ export class StoreUsageService {
     private readonly catalog: StoreCatalogService,
   ) {}
 
-  /** Usage of every model over the last 30 days, per connection. */
-  async getUsage(tenantId: string | null): Promise<ModelUsage[]> {
-    if (!tenantId) return [];
+  /** Usage over the last 30 days, of every model per connection and of every connection. */
+  async getUsage(tenantId: string | null): Promise<StoreUsage> {
+    if (!tenantId) return { models: [], connections: [] };
     const query = this.attempts
       .createQueryBuilder('at')
       .select('at.provider', 'provider')
@@ -51,9 +59,17 @@ export class StoreUsageService {
       .addSelect('SUM(COALESCE(at.input_tokens, 0) + COALESCE(at.output_tokens, 0))', 'tokens')
       .addSelect('SUM(COALESCE(at.cost_usd, 0))', 'cost')
       .addSelect('MAX(at.timestamp)', 'last_used_at')
+      .addSelect(
+        `MAX(at.timestamp) FILTER (WHERE ${sqlIsSuccessStatus('at.status')})`,
+        'last_success_at',
+      )
+      .addSelect(
+        'MAX(at.timestamp) FILTER (WHERE at.error_http_status IN (401, 403))',
+        'last_refused_at',
+      )
       .where(`at.timestamp >= NOW() - INTERVAL '${STORE_USAGE_DAYS} days'`)
       .andWhere(sqlIsCompletedStatus('at.status'))
-      .andWhere('at.provider IS NOT NULL AND at.model IS NOT NULL')
+      .andWhere('at.provider IS NOT NULL')
       .groupBy('at.provider')
       .addGroupBy('at.auth_type')
       .addGroupBy('at.model')
@@ -71,6 +87,7 @@ export class StoreUsageService {
 
     const byModel = new Map<string, ModelConnectionUsage[]>();
     for (const row of rows) {
+      if (row.model === null) continue;
       const id =
         idByOffer.get(`${row.provider}::${row.model}`) ??
         modelItemId(resolveModelIdentity(row.provider, row.model));
@@ -89,6 +106,36 @@ export class StoreUsageService {
         last_used_at: row.last_used_at.toISOString(),
       });
     }
-    return [...byModel].map(([id, usage]) => ({ id, usage }));
+    return {
+      models: [...byModel].map(([id, usage]) => ({ id, usage })),
+      connections: this.byConnection(rows),
+    };
+  }
+
+  private byConnection(rows: readonly UsageRow[]): ConnectionUsage[] {
+    const byId = new Map<string, ConnectionUsage>();
+    for (const row of rows) {
+      if (!row.connection_id) continue;
+      const paid = (row.auth_type ?? 'api_key') === 'api_key';
+      const total = byId.get(row.connection_id) ?? {
+        connection_id: row.connection_id,
+        attempts: 0,
+        succeeded: 0,
+        tokens: 0,
+        cost_usd: null,
+        last_used_at: row.last_used_at.toISOString(),
+        last_success_at: null,
+        last_refused_at: null,
+      };
+      byId.set(row.connection_id, total);
+      total.attempts += Number(row.attempts);
+      total.succeeded += Number(row.succeeded);
+      total.tokens += Number(row.tokens);
+      if (paid) total.cost_usd = (total.cost_usd ?? 0) + Number(row.cost);
+      total.last_used_at = latest(total.last_used_at, row.last_used_at)!;
+      total.last_success_at = latest(total.last_success_at, row.last_success_at);
+      total.last_refused_at = latest(total.last_refused_at, row.last_refused_at);
+    }
+    return [...byId.values()];
   }
 }

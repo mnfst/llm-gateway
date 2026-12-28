@@ -1,7 +1,7 @@
 import { CacheTTL } from '@nestjs/cache-manager';
 import { Controller, Get, NotFoundException, Param, Query, UseInterceptors } from '@nestjs/common';
 import { DASHBOARD_CACHE_TTL_MS } from '../common/constants/cache.constants';
-import { filterModels, type ModelItem, type ModelUsage } from 'manifest-shared';
+import { filterModels, type ModelItem, type StoreUsage } from 'manifest-shared';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
 import { DashboardReadInterceptor } from '../common/interceptors/dashboard-read.interceptor';
 import { UserCacheInterceptor } from '../common/interceptors/user-cache.interceptor';
@@ -32,8 +32,8 @@ export class StoreController {
   @Get('usage')
   @UseInterceptors(DashboardReadInterceptor, UserCacheInterceptor)
   @CacheTTL(DASHBOARD_CACHE_TTL_MS)
-  async listUsage(@TenantCtx() ctx: TenantContext): Promise<{ models: ModelUsage[] }> {
-    return { models: await this.usage.getUsage(ctx.tenantId) };
+  async listUsage(@TenantCtx() ctx: TenantContext): Promise<StoreUsage> {
+    return this.usage.getUsage(ctx.tenantId);
   }
 
   @Get(':maker/:slug')

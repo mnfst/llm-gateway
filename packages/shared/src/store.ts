@@ -104,6 +104,25 @@ export interface ModelUsage {
   usage: ModelConnectionUsage[];
 }
 
+/** What one connection did over the usage window, whatever the model. */
+export interface ConnectionUsage {
+  connection_id: string;
+  attempts: number;
+  succeeded: number;
+  tokens: number;
+  /** Same rule as `ModelConnectionUsage`: null when the connection is not paid per token. */
+  cost_usd: number | null;
+  last_used_at: string;
+  last_success_at: string | null;
+  /** Last time the provider refused the credential (401 or 403). */
+  last_refused_at: string | null;
+}
+
+export interface StoreUsage {
+  models: ModelUsage[];
+  connections: ConnectionUsage[];
+}
+
 export type StoreItem = ModelItem;
 
 /** Routing variants of one same model, not models of their own. */

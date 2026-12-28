@@ -9,6 +9,7 @@ import {
   storageTimeZone,
   toSqlTimestamp,
   toLocalSqlTimestamp,
+  utcColumnToIso,
 } from './postgres-sql';
 
 describe('postgres-sql', () => {
@@ -147,6 +148,15 @@ describe('postgres-sql', () => {
       jest.setSystemTime(new Date('2026-01-02T03:04:05.000Z').getTime());
       expect(toLocalSqlTimestamp()).toBe(toLocalSqlTimestamp(new Date()));
       jest.useRealTimers();
+    });
+  });
+
+  describe('utcColumnToIso', () => {
+    it('reads the digits of the column as UTC, whatever the zone of the server', () => {
+      // The driver builds the Date from the digits as local time.
+      const read = new Date(2026, 5, 16, 10, 30);
+      expect(utcColumnToIso(read)).toBe('2026-06-16T10:30:00.000Z');
+      expect(utcColumnToIso('2026-06-16T10:30:00.000Z')).toBe('2026-06-16T10:30:00.000Z');
     });
   });
 });

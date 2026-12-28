@@ -1,16 +1,24 @@
 import { Title } from '@solidjs/meta';
 import { useSearchParams } from '@solidjs/router';
-import { createMemo, createResource, createSignal, Show, type Component } from 'solid-js';
+import { createMemo, createResource, createSignal, For, Show, type Component } from 'solid-js';
 import { filterModels } from 'manifest-shared';
 import ErrorState from '../components/ErrorState.jsx';
+import ConnectionBand from '../components/store/ConnectionBand.jsx';
+import ConnectPanel from '../components/store/ConnectPanel.jsx';
 import ModelTable, { ModelTableSkeleton } from '../components/store/ModelTable.jsx';
+import MyConnections from '../components/store/MyConnections.jsx';
+import ProviderLogo from '../components/store/ProviderLogo.jsx';
 import StoreFilters from '../components/store/StoreFilters.jsx';
+import { getProviders } from '../services/api/providers.js';
 import { getStoreModels, getStoreUsage } from '../services/api/store.js';
+import { connectionTitle, findConnections, listConnections } from '../services/connections.js';
+import { usePanel } from '../services/panel.js';
 import { createSafeResource } from '../services/safe-resource.js';
 import { checkIsSelfHosted } from '../services/setup-status.js';
 import { analyticsPing, routingPing } from '../services/sse.js';
 import {
   countStoreFilters,
+  queryList,
   readStoreFilter,
   readStoreSort,
   sortModels,
@@ -30,14 +38,37 @@ const Models: Component = () => {
   const [filtersOpen, setFiltersOpen] = createSignal(false);
   const [models, { refetch }] = createSafeResource(routingPing, () => getStoreModels());
   const [usage] = createSafeResource(analyticsPing, () => getStoreUsage());
+  const [providers, { refetch: refetchProviders }] = createSafeResource(routingPing, () =>
+    getProviders(),
+  );
   const [selfHosted] = createResource(checkIsSelfHosted);
 
   // `latest` keeps the list on screen while a change elsewhere reloads it.
   const all = () => models.latest ?? [];
   const active = createMemo(() => all().filter((model) => model.active));
-  const usageByModel = createMemo(
-    () => new Map((usage.latest ?? []).map((model) => [model.id, model.usage])),
+  /** Of one connection when the list is filtered on it, of all of them otherwise. */
+  const usageByModel = createMemo(() => {
+    const picked = queryList(query['connection']);
+    return new Map(
+      (usage.latest?.models ?? []).map((model) => [
+        model.id,
+        picked.length > 0
+          ? model.usage.filter((row) => picked.includes(row.connection_id ?? ''))
+          : model.usage,
+      ]),
+    );
+  });
+  const usageByConnection = createMemo(
+    () => new Map((usage.latest?.connections ?? []).map((row) => [row.connection_id, row])),
   );
+  const usageLoading = () => usage.loading && !usage.latest;
+  // A cloud install cannot reach a server on the user's machine.
+  const connections = createMemo(() =>
+    listConnections(providers.latest?.providers ?? []).filter(
+      (connection) => connection.authType !== 'local' || selfHosted() === true,
+    ),
+  );
+  const panel = usePanel();
 
   /** An account that uses no model yet lands on the catalogue, not on an empty list. */
   const tab = (): Tab => {
@@ -64,6 +95,23 @@ const Models: Component = () => {
   const changeSort = (next: StoreSort) => change({ sort: next === 'name' ? undefined : next });
 
   const filterCount = () => countStoreFilters(query);
+  const connection = () => {
+    const [id] = queryList(query['connection']);
+    return connections().find((candidate) => candidate.id === id);
+  };
+  const found = () => (connection() ? [] : findConnections(connections(), filter().search ?? ''));
+  const reload = () => {
+    void refetch();
+    void refetchProviders();
+  };
+  const repair = () => {
+    const picked = connection()!;
+    if (picked.authType === 'api_key' && !picked.custom && picked.active) {
+      panel.show('key', picked.id);
+    } else {
+      panel.show('connect', `${picked.authType}:${picked.provider}`);
+    }
+  };
   const narrowed = () => filterCount() > 0 || !!filter().search;
 
   const TabButton: Component<{ tab: Tab; label: string }> = (props) => (
@@ -132,6 +180,9 @@ const Models: Component = () => {
           <h1>Models</h1>
           <span class="breadcrumb">Every model Manifest can serve, and the ones you use.</span>
         </div>
+        <button type="button" class="btn btn--primary btn--sm" onClick={() => panel.show('add')}>
+          + Add
+        </button>
       </div>
 
       <Show
@@ -170,12 +221,45 @@ const Models: Component = () => {
 
         <div class="store-page__body">
           <div class="store-page__list">
+            <Show when={connection()}>
+              {(picked) => (
+                <ConnectionBand
+                  connection={picked()}
+                  usage={usageByConnection().get(picked().id)}
+                  usageLoading={usageLoading()}
+                  onRepair={repair}
+                  onChanged={reload}
+                  onRemoved={() => {
+                    changeFilter('connection', []);
+                    reload();
+                  }}
+                  onClose={() => changeFilter('connection', [])}
+                />
+              )}
+            </Show>
+            <Show when={found().length > 0}>
+              <div class="store-page__found" role="group" aria-label="Your connections">
+                <span>Your connections</span>
+                <For each={found()}>
+                  {(match) => (
+                    <button
+                      type="button"
+                      class="btn btn--outline btn--sm"
+                      onClick={() => change({ connection: match.id, q: undefined })}
+                    >
+                      <ProviderLogo id={match.logoId} name={match.name} size={16} />
+                      {connectionTitle(match, connections())}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Show>
             <Show when={models.latest} fallback={<ModelTableSkeleton rows={ROWS_WHILE_LOADING} />}>
               <Show when={shown().length > 0} fallback={<Empty />}>
                 <ModelTable
                   items={shown()}
                   usage={usageByModel()}
-                  usageLoading={usage.loading && !usage.latest}
+                  usageLoading={usageLoading()}
                   sort={sort()}
                   onSort={changeSort}
                   resetKey={JSON.stringify([tab(), sort(), filter()])}
@@ -202,10 +286,25 @@ const Models: Component = () => {
               query={query}
               onChange={changeFilter}
               showLocal={selfHosted() === true}
-            />
+            >
+              <MyConnections
+                connections={connections()}
+                usage={usageByConnection()}
+                usageLoading={usageLoading()}
+                selected={connection()?.id}
+                onSelect={(id) => changeFilter('connection', id ? [id] : [])}
+                onAdd={() => panel.show('add')}
+              />
+            </StoreFilters>
           </aside>
         </div>
       </Show>
+      <ConnectPanel
+        panel={panel}
+        connections={connections()}
+        showLocal={selfHosted() === true}
+        onChanged={reload}
+      />
     </div>
   );
 };

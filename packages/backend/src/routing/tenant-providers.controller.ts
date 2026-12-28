@@ -16,6 +16,7 @@ import type { Cache } from 'cache-manager';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
+import { utcColumnToIso } from '../common/utils/postgres-sql';
 import { TenantProvider } from '../entities/tenant-provider.entity';
 import { ModelPricingCacheService } from '../model-prices/model-pricing-cache.service';
 import { CustomProviderService } from './custom-provider/custom-provider.service';
@@ -200,6 +201,7 @@ export class TenantProvidersController {
           key_prefix: string | null;
           priority: number;
           connected_at: string;
+          updated_at: string;
           models_fetched_at: string | null;
           cached_model_count: number;
           is_active: boolean;
@@ -221,6 +223,7 @@ export class TenantProvidersController {
           key_prefix: p.key_prefix,
           priority: p.priority,
           connected_at: p.connected_at,
+          updated_at: utcColumnToIso(p.updated_at),
           models_fetched_at: p.models_fetched_at,
           cached_model_count: modelCount,
           is_active: p.is_active,
@@ -237,6 +240,7 @@ export class TenantProvidersController {
               key_prefix: p.key_prefix,
               priority: p.priority,
               connected_at: p.connected_at,
+              updated_at: utcColumnToIso(p.updated_at),
               models_fetched_at: p.models_fetched_at,
               cached_model_count: modelCount,
               is_active: p.is_active,

@@ -100,6 +100,7 @@ render(
           <Route path="/tags/:tagName/:tagValue" component={TagPage} />
           <Route path="/keys" component={Workspace} />
           <Route path="/models" component={Models} />
+          <Route path="/models/connections/:connectionId" component={ConnectionDetail} />
           <Route path="/playground" component={Playground} />
           <Route path="/providers/subscriptions" component={Subscriptions} />
           <Route path="/providers/usage-based" component={Byok} />

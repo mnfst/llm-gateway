@@ -149,3 +149,14 @@ export function formatLocalIso(d: Date): string {
     `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
   );
 }
+
+/**
+ * The instant a column written with `toISOString()` or `NOW()` holds. Those
+ * columns keep UTC digits without a zone, and the driver reads them back as
+ * local time, hours off on a server that does not run in UTC.
+ */
+export function utcColumnToIso(value: Date | string): string {
+  if (typeof value === 'string') return value;
+  const offsetMs = value.getTimezoneOffset() * 60_000;
+  return new Date(value.getTime() - offsetMs).toISOString();
+}

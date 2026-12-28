@@ -89,7 +89,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (300 BEM blocks, 1481 classes)
+## Blocks (305 BEM blocks, 1508 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -137,7 +137,9 @@ chart-card (cards.css, page-layout.css, tag-group-select.css, theme.css): chart-
 class_ (syntax-highlight.css): class_
 cloud-email-info (notifications.css): cloud-email-info cloud-email-info__desc cloud-email-info__icon cloud-email-info__title
 confirm-modal (limits.css): confirm-modal__confirm-row confirm-modal__footer
+connect-panel (store.css): connect-panel
 connect-platform (connect-platform.css): connect-platform connect-platform--plain connect-platform--settings connect-platform__agent connect-platform__agent-actions connect-platform__agent-head connect-platform__agent-hint connect-platform__agent-row connect-platform__agent-text connect-platform__agent-title connect-platform__desc connect-platform__manual-link connect-platform__steps connect-platform__title connect-platform__value connect-platform__value-tag connect-platform__values
+connection-band (store.css): connection-band connection-band__actions connection-band__close connection-band__facts connection-band__foot connection-band__head connection-band__names connection-band__problem connection-band__rename
 connection-delete-confirmation (routing-providers.css): connection-delete-confirmation connection-delete-confirmation__copy connection-delete-confirmation__footer connection-delete-confirmation__label connection-delete-confirmation__title connection-delete-confirmation__warning
 connection-detail (connection-detail.css): connection-detail__badge connection-detail__badges connection-detail__controls connection-detail__header connection-detail__identity connection-detail__meta connection-detail__title connection-detail__title-row
 connection-label-cell (routing-providers.css): connection-label-cell connection-label-cell__edit
@@ -236,7 +238,7 @@ masked-key (notifications.css): masked-key masked-key__edit masked-key__value
 mobile-nav-backdrop (theme.css): mobile-nav-backdrop
 mobile-nav-toggle (theme.css): mobile-nav-toggle
 modal (modals.css, theme.css): modal modal__body modal__close modal__header
-modal-back-btn (modals.css): modal-back-btn
+modal-back-btn (modals.css, store.css): modal-back-btn
 modal-backdrop (theme.css): modal-backdrop
 modal-card (limits.css, modals.css, notifications.css, routing-header-tiers.css, routing.css, tags.css): modal-card modal-card__desc modal-card__field-error modal-card__field-hint modal-card__field-label modal-card__field-link modal-card__footer modal-card__footer--split modal-card__input modal-card__input--error modal-card__input--lg modal-card__title
 modal-overlay (modals.css): modal-overlay
@@ -252,6 +254,7 @@ model-table (store.css): model-table model-table__body model-table__features mod
 msg-detail (data.css): msg-detail__chevron-th
 msg-row (data.css): msg-row--clickable msg-row--selected
 msg-tags-cell (tags.css): msg-tags-cell
+my-connections (store.css): my-connections__head my-connections__name my-connections__problem my-connections__row my-connections__row--off my-connections__row--on my-connections__type my-connections__usage
 no-connections-prompt (routing.css): no-connections-prompt no-connections-prompt__card no-connections-prompt__card-desc no-connections-prompt__card-title no-connections-prompt__cards no-connections-prompt__desc no-connections-prompt__header no-connections-prompt__title
 not-found (layout.css): not-found not-found__code not-found__link not-found__text not-found__title
 notif-dropdown (notifications-bell.css): notif-dropdown notif-dropdown__dot notif-dropdown__dot-col notif-dropdown__header notif-dropdown__item notif-dropdown__item--read notif-dropdown__list notif-dropdown__text
@@ -280,7 +283,8 @@ playground-summary (playground.css): playground-summary playground-summary__best
 pro-range-badge (custom-select.css): pro-range-badge
 provider-auth-badge (routing.css): provider-auth-badge provider-auth-badge--key provider-auth-badge--local provider-auth-badge--overlay provider-auth-badge--sub
 provider-card (notifications.css, routing-providers.css): provider-card provider-card__body provider-card__dropdown provider-card__dropdown-item provider-card__dropdown-item--danger provider-card__email provider-card__header provider-card__key provider-card__label provider-card__logo provider-card__logo-letter provider-card__menu provider-card__menu-btn provider-card__meta provider-card__name
-provider-detail (routing-providers.css): provider-detail provider-detail__action provider-detail__beta-badge provider-detail__disconnect provider-detail__disconnect-icon provider-detail__error provider-detail__field provider-detail__footer provider-detail__format provider-detail__format-help provider-detail__format-legend provider-detail__format-option provider-detail__format-option--active provider-detail__format-option--disabled provider-detail__format-option-path provider-detail__format-option-title provider-detail__format-options provider-detail__header provider-detail__header-actions provider-detail__hint provider-detail__icon provider-detail__input provider-detail__input--disabled provider-detail__input--error provider-detail__input--masked provider-detail__key-help provider-detail__key-help-link provider-detail__key-row provider-detail__label provider-detail__label-muted provider-detail__models-bar provider-detail__name provider-detail__no-key provider-detail__refresh-btn provider-detail__refresh-icon--spinning provider-detail__signin-btn provider-detail__title-group
+provider-choices (store.css): provider-choices provider-choices__custom provider-choices__list provider-choices__row
+provider-detail (routing-providers.css, store.css): provider-detail provider-detail__action provider-detail__beta-badge provider-detail__disconnect provider-detail__disconnect-icon provider-detail__error provider-detail__field provider-detail__footer provider-detail__format provider-detail__format-help provider-detail__format-legend provider-detail__format-option provider-detail__format-option--active provider-detail__format-option--disabled provider-detail__format-option-path provider-detail__format-option-title provider-detail__format-options provider-detail__header provider-detail__header-actions provider-detail__hint provider-detail__icon provider-detail__input provider-detail__input--disabled provider-detail__input--error provider-detail__input--masked provider-detail__key-help provider-detail__key-help-link provider-detail__key-row provider-detail__label provider-detail__label-muted provider-detail__models-bar provider-detail__name provider-detail__no-key provider-detail__refresh-btn provider-detail__refresh-icon--spinning provider-detail__signin-btn provider-detail__title-group
 provider-icon (routing-providers.css): provider-icon--opencode-go-dark provider-icon--opencode-go-light provider-icon--opencode-zen-dark provider-icon--opencode-zen-light
 provider-logo (store.css): provider-logo provider-logo__letter
 provider-modal (routing-providers.css): provider-modal__list provider-modal__tab-icon provider-modal__tabs-wrapper provider-modal__view provider-modal__view--from-right
@@ -293,6 +297,7 @@ provider-toggle (routing-providers.css, welcome.css): provider-toggle provider-t
 recovery-opt-icon (data.css): recovery-opt-icon recovery-opt-icon__none recovery-opt-icon__plus
 rel-chart (reliability-card.css): rel-chart__legend rel-chart__legend-dot rel-chart__legend-item
 rel-col (theme.css): rel-col
+replace-key (store.css): replace-key replace-key__actions replace-key__error replace-key__field
 request-drawer (tags.css): request-drawer__tags
 request-message (request-drawer.css): request-message request-message--active request-message__body request-message__body--capped request-message__chevron request-message__chevron--open request-message__content request-message__footer request-message__header request-message__index request-message__meta-code request-message__preview request-message__role request-message__role--assistant request-message__role--system request-message__role--tool request-message__role--unknown request-message__role--user request-message__uncap
 request-messages (request-drawer.css): request-messages request-messages__empty request-messages__empty--sm request-messages__empty-icon request-messages__raw request-messages__scroll-area request-messages__tool-call request-messages__tool-call-head request-messages__tool-calls request-messages__tool-icon request-messages__tool-id request-messages__tool-name request-messages__tools request-messages__tools-page
@@ -305,7 +310,7 @@ routing-cards (routing.css, welcome.css): routing-cards routing-cards--centered 
 routing-cards-backdrop (routing.css): routing-cards-backdrop
 routing-deprecation (routing-deprecation.css): routing-deprecation routing-deprecation__body routing-deprecation__icon routing-deprecation__link routing-deprecation__title
 routing-footer (routing.css): routing-footer routing-footer__instructions routing-footer__sep
-routing-modal (model-deprecation.css, routing-modal.css, routing.css): routing-modal__cap-pill routing-modal__cap-pill--active routing-modal__card routing-modal__empty routing-modal__filter-bar routing-modal__filter-left routing-modal__filter-pill-icon routing-modal__filter-right routing-modal__group routing-modal__group-header routing-modal__group-icon routing-modal__group-name routing-modal__group-refresh routing-modal__group-refresh-icon--spinning routing-modal__header routing-modal__inline-picker routing-modal__list routing-modal__model routing-modal__model--disabled routing-modal__model-cell routing-modal__model-cell--price routing-modal__model-cell-label routing-modal__model-id routing-modal__model-label routing-modal__model-left routing-modal__model-price routing-modal__role-tag routing-modal__search routing-modal__search-icon routing-modal__search-wrap routing-modal__selected-display routing-modal__selected-hint routing-modal__selected-label routing-modal__subtitle routing-modal__table-head routing-modal__title
+routing-modal (model-deprecation.css, routing-modal.css, routing.css, store.css): routing-modal__cap-pill routing-modal__cap-pill--active routing-modal__card routing-modal__empty routing-modal__filter-bar routing-modal__filter-left routing-modal__filter-pill-icon routing-modal__filter-right routing-modal__group routing-modal__group-header routing-modal__group-icon routing-modal__group-name routing-modal__group-refresh routing-modal__group-refresh-icon--spinning routing-modal__header routing-modal__inline-picker routing-modal__list routing-modal__model routing-modal__model--disabled routing-modal__model-cell routing-modal__model-cell--price routing-modal__model-cell-label routing-modal__model-id routing-modal__model-label routing-modal__model-left routing-modal__model-price routing-modal__role-tag routing-modal__search routing-modal__search-icon routing-modal__search-wrap routing-modal__selected-display routing-modal__selected-hint routing-modal__selected-label routing-modal__subtitle routing-modal__table-head routing-modal__title
 routing-pipeline-help-step (routing-tabs.css): routing-pipeline-help-step routing-pipeline-help-step__desc routing-pipeline-help-step__head routing-pipeline-help-step__num routing-pipeline-help-step__tag
 routing-pipeline-help-steps (routing-tabs.css): routing-pipeline-help-steps
 routing-pipeline-help-summary (routing-tabs.css): routing-pipeline-help-summary
@@ -347,7 +352,7 @@ sr-only (skeleton.css): sr-only
 status-badge (data.css, theme.css): status-badge status-badge--error status-badge--neutral status-badge--ok
 status-badge-tooltip (data.css): status-badge-tooltip status-badge-tooltip__bubble
 store-filters (store.css): store-filters__group store-filters__none store-filters__option store-filters__options store-filters__options--long store-filters__search store-filters__title
-store-page (store.css): store-page__body store-page__count store-page__empty store-page__filters store-page__filters--open store-page__filters-head store-page__filters-toggle store-page__list store-page__search store-page__tab store-page__toolbar
+store-page (store.css): store-page__body store-page__count store-page__empty store-page__filters store-page__filters--open store-page__filters-head store-page__filters-toggle store-page__found store-page__list store-page__search store-page__tab store-page__toolbar
 subscription-detail (routing-providers.css): subscription-detail__alt subscription-detail__alt-divider subscription-detail__alt-hint subscription-detail__btn subscription-detail__primary
 subscription-required-modal (modals.css): subscription-required-modal subscription-required-modal__actions subscription-required-modal__body subscription-required-modal__later subscription-required-modal__text subscription-required-modal__title
 tag-chip (tags.css): tag-chip tag-chip--link tag-chip--more
@@ -397,7 +402,7 @@ SidePanel: src/components/ui/SidePanel.tsx
 ## Migration map — legacy component → primitive to use instead (0)
 (empty until primitives exist)
 
-## Canonical rules — same selector+property declared twice with different values; the winner renders (15)
+## Canonical rules — same selector+property declared twice with different values; the winner renders (19)
 .view-more-link { color: hsl(var(--foreground)) }  ← analytics-overview.css:207
 .custom-select__option--top > svg { margin-top: calc((18px - 14px) / 2) }  ← custom-select.css:142
 .custom-select__option--top > img { margin-top: calc((18px - 14px) / 2) }  ← custom-select.css:142
@@ -405,6 +410,10 @@ SidePanel: src/components/ui/SidePanel.tsx
 .request-tool { border: 1px solid hsl(36 80% 50% / 0.24) }  ← request-drawer.css:835
 .request-tool { border-radius: var(--radius-sm) }  ← request-drawer.css:836
 .request-tool { background: hsl(36 80% 50% / 0.04) }  ← request-drawer.css:837
+.my-connections__row { width: calc(100% + 2 * var(--gap-sm)) }  ← store.css:178
+.connection-band__rename { flex-wrap: nowrap }  ← store.css:242
+.connection-band__head { flex-wrap: nowrap }  ← store.css:245
+.provider-choices__row { min-height: 40px }  ← store.css:285
 .hljs-attr { color: hsl(var(--chart-4)) }  ← syntax-highlight.css:41
 .toast { position: static }  ← toast.css:15
 .toast { align-items: flex-start }  ← toast.css:17
@@ -415,7 +424,7 @@ SidePanel: src/components/ui/SidePanel.tsx
 .toast { animation: toastSlideIn 200ms ease-out }  ← toast.css:27
 .welcome__progress-header span { letter-spacing: 0.02em }  ← welcome.css:155
 
-## Ghost rules — declared but always losing; edit the canonical rule instead, delete these in the refactor project (15)
+## Ghost rules — declared but always losing; edit the canonical rule instead, delete these in the refactor project (19)
 .view-more-link { color: hsl(var(--muted-foreground)) }  at cards.css:9 loses to analytics-overview.css:207
 .toast { position: fixed }  at controls.css:7 loses to toast.css:15
 .toast { align-items: center }  at controls.css:11 loses to toast.css:17
@@ -430,6 +439,10 @@ SidePanel: src/components/ui/SidePanel.tsx
 .request-tool { border-radius: var(--radius) }  at request-drawer.css:588 loses to request-drawer.css:836
 .request-tool { background: hsl(var(--card)) }  at request-drawer.css:589 loses to request-drawer.css:837
 .hljs-attr { color: hsl(187 60% 38%) }  at request-drawer.css:1015 loses to syntax-highlight.css:41
+.my-connections__row { width: 100% }  at store.css:165 loses to store.css:178
+.provider-choices__row { min-height: 32px }  at store.css:166 loses to store.css:285
+.connection-band__head { flex-wrap: wrap }  at store.css:229 loses to store.css:245
+.connection-band__rename { flex-wrap: wrap }  at store.css:229 loses to store.css:242
 .welcome__progress-header span { letter-spacing: 0.09em }  at welcome.css:149 loses to welcome.css:155
 
 ## Component-loaded sheets — imported by components, not theme.css; they load after the global styles (28)
@@ -453,7 +466,7 @@ routing-modal.css ← pages/Welcome.tsx
 routing-providers.css ← pages/Welcome.tsx
 routing-specificity.css ← pages/RoutingSpecificitySection.tsx
 routing-tabs.css ← (via @import)
-routing.css ← pages/AgentProviders.tsx, pages/GlobalOverview.tsx, pages/MessageLog.tsx, pages/Overview.tsx, pages/Playground.tsx, pages/Routing.tsx, pages/TagPage.tsx, pages/Welcome.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
+routing.css ← components/store/ConnectPanel.tsx, pages/AgentProviders.tsx, pages/GlobalOverview.tsx, pages/MessageLog.tsx, pages/Overview.tsx, pages/Playground.tsx, pages/Routing.tsx, pages/TagPage.tsx, pages/Welcome.tsx, pages/providers/ConnectionDetail.tsx, pages/providers/ProviderConnectionsPage.tsx
 side-panel.css ← components/ui/SidePanel.tsx
 store.css ← pages/Models.tsx
 syntax-highlight.css ← services/syntax-highlight.ts

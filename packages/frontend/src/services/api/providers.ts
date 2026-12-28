@@ -8,6 +8,8 @@ export interface TenantProviderConnection {
   key_prefix: string | null;
   priority: number;
   connected_at: string;
+  /** Moves when the key is replaced. */
+  updated_at?: string;
   models_fetched_at: string | null;
   cached_model_count: number;
   is_active: boolean;

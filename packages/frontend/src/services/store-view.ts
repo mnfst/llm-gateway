@@ -154,7 +154,9 @@ export function priceSummary(item: ModelItem): PriceSummary {
 }
 
 /** Dollars of the API keys, and tokens of the rest. The two are never added up. */
-export function usageSummary(usage: readonly ModelConnectionUsage[] | undefined): string {
+export function usageSummary(
+  usage: readonly Pick<ModelConnectionUsage, 'cost_usd' | 'tokens'>[] | undefined,
+): string {
   if (!usage?.length) return '—';
   const paid = usage.filter((row) => row.cost_usd !== null);
   const included = usage.filter((row) => row.cost_usd === null);

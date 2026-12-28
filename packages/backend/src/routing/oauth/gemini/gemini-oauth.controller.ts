@@ -49,7 +49,9 @@ export class GeminiOauthController {
     if (!agentName) {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
     }
-    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     // Prefer the operator-configured BETTER_AUTH_URL so a forged Host header
     // cannot redirect the OAuth flow.
     const trustedBackendUrl = this.configService.get<string>('BETTER_AUTH_URL');
@@ -82,7 +84,9 @@ export class GeminiOauthController {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
     }
     const keyLabel = optionalTrimmedStringQuery(label, 'label');
-    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     const keys = await this.providerKeyService.getProviderKeys(
       agent.tenant_id,
       'gemini',

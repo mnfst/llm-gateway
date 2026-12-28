@@ -140,6 +140,201 @@
   color: hsl(var(--muted-foreground));
 }
 
+/* ── Connections ── */
+.my-connections__head,
+.my-connections__type,
+.my-connections__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-sm);
+}
+.my-connections__head .store-filters__title {
+  float: none;
+  width: auto;
+  margin: 0;
+}
+.my-connections__type {
+  margin-top: var(--gap-sm);
+  min-height: 24px;
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+.my-connections__row,
+.provider-choices__row {
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--gap-sm);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  color: hsl(var(--foreground));
+  text-align: left;
+}
+.my-connections__row {
+  width: calc(100% + 2 * var(--gap-sm));
+  margin: 0 calc(-1 * var(--gap-sm));
+}
+.my-connections__row:hover,
+.my-connections__row--on,
+.provider-choices__row:hover {
+  background: hsl(var(--muted));
+}
+.my-connections__row--on {
+  font-weight: 600;
+}
+.my-connections__row--off {
+  color: hsl(var(--muted-foreground));
+}
+.my-connections__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.my-connections__usage {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  color: hsl(var(--muted-foreground));
+  font-variant-numeric: tabular-nums;
+}
+.my-connections__problem {
+  flex-shrink: 0;
+  color: hsl(var(--warning-foreground, var(--destructive)));
+}
+
+.connection-band {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: var(--gap-md);
+  padding: var(--gap-md);
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+  font-size: var(--font-size-sm);
+}
+.connection-band__head,
+.connection-band__foot,
+.connection-band__actions,
+.connection-band__rename,
+.store-page__found {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-sm);
+}
+.connection-band__foot {
+  justify-content: space-between;
+}
+.connection-band__names {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.connection-band__rename {
+  flex: 1;
+  flex-wrap: nowrap;
+}
+.connection-band__head {
+  flex-wrap: nowrap;
+}
+.connection-band__close {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.connection-band__facts {
+  color: hsl(var(--muted-foreground));
+}
+.connection-band__facts strong {
+  color: hsl(var(--foreground));
+}
+.connection-band__problem {
+  margin: 0;
+  color: hsl(var(--destructive));
+}
+.store-page__found {
+  margin-bottom: var(--gap-md);
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+}
+
+.provider-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-lg);
+}
+.provider-choices > .store-page__search {
+  flex: none;
+}
+.provider-choices__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-xs);
+  clear: both;
+}
+.provider-choices__row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  min-height: 40px;
+}
+.provider-choices__custom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-md);
+  padding-top: var(--gap-md);
+  border-top: 1px solid hsl(var(--border));
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+}
+.provider-choices__custom .btn {
+  flex-shrink: 0;
+}
+
+/* The provider forms bring their own title and back arrow: the panel has both. */
+.connect-panel .provider-detail {
+  padding: 0;
+}
+.connect-panel .modal-back-btn,
+.connect-panel .provider-detail > .routing-modal__header {
+  display: none;
+}
+
+.replace-key {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+  font-size: var(--font-size-sm);
+}
+.replace-key p {
+  margin: 0;
+}
+.replace-key__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+}
+.replace-key__field .store-page__search {
+  flex: none;
+}
+.replace-key__error {
+  color: hsl(var(--destructive));
+}
+.replace-key__error:empty {
+  display: none;
+}
+.replace-key__actions {
+  display: flex;
+  gap: var(--gap-sm);
+}
+
 /* ── Table: a grid, so that rows off screen need no layout ── */
 .model-table {
   border: 1px solid hsl(var(--border));
@@ -256,10 +451,13 @@
 }
 
 @media (max-width: 768px) {
+  .provider-choices__list {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .store-page__toolbar {
     flex-wrap: wrap;
   }
-  .store-page__search {
+  .store-page__toolbar > .store-page__search {
     order: 1;
     flex-basis: 100%;
   }

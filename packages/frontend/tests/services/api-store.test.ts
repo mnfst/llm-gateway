@@ -8,6 +8,6 @@ import { getStoreModels, getStoreUsage } from '../../src/services/api/store';
 it('reads the models and their usage', async () => {
   fetchJson.mockResolvedValue({ models: [{ id: 'a' }] });
   expect(await getStoreModels()).toEqual([{ id: 'a' }]);
-  expect(await getStoreUsage()).toEqual([{ id: 'a' }]);
+  expect(await getStoreUsage()).toEqual({ models: [{ id: 'a' }] });
   expect(fetchJson.mock.calls).toEqual([['/models'], ['/models/usage']]);
 });

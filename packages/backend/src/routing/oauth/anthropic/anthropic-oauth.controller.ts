@@ -34,7 +34,9 @@ export class AnthropicOauthController {
     if (!agentName) {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
     }
-    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     return this.oauthService.generateAuthorizationUrl(agent.id, agent.tenant_id);
   }
 
@@ -56,7 +58,9 @@ export class AnthropicOauthController {
       throw new HttpException('code is required', HttpStatus.BAD_REQUEST);
     }
     // Resolve the agent so unknown agents still 404 even if state is valid.
-    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     try {
       await this.oauthService.exchangeCode(code, state, agent.id, agent.tenant_id, ctx.userId);
       return { ok: true };
@@ -80,7 +84,9 @@ export class AnthropicOauthController {
     if (!agentName) {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
     }
-    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     return (
       (await this.oauthService.findPendingForAgent(agent.id, agent.tenant_id)) ?? { state: null }
     );
@@ -97,7 +103,9 @@ export class AnthropicOauthController {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
     }
     const keyLabel = optionalTrimmedStringQuery(label, 'label');
-    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     const { notifications } = await this.providerService.removeProvider(
       agent.id,
       agent.tenant_id,

@@ -64,7 +64,11 @@ beforeAll(async () => {
   await connect('store-conn', TEST_TENANT_ID, { models: ['gpt-4o'], initial: null });
   await connect('store-other', 'store-b', null);
   await insertAttempt('u1', TEST_TENANT_ID, { tenant_provider_id: 'store-conn' });
-  await insertAttempt('u2', TEST_TENANT_ID, { tenant_provider_id: 'store-conn', status: 'error' });
+  await insertAttempt('u2', TEST_TENANT_ID, {
+    tenant_provider_id: 'store-conn',
+    status: 'error',
+    error_http_status: 401,
+  });
   await insertAttempt('u3', TEST_TENANT_ID, { auth_type: 'subscription' });
   await insertAttempt('u4', TEST_TENANT_ID, { model: null });
   await insertAttempt('u5', 'store-b', { tenant_provider_id: 'store-other' });
@@ -110,7 +114,16 @@ describe('store', () => {
   });
 
   it('counts dollars for a key and only tokens for a subscription', async () => {
-    const { models } = (await get('/usage').expect(200)).body;
+    const { models, connections } = (await get('/usage').expect(200)).body;
+    expect(connections).toEqual([
+      expect.objectContaining({
+        connection_id: 'store-conn',
+        attempts: 2,
+        succeeded: 1,
+        cost_usd: 1,
+        last_refused_at: expect.any(String),
+      }),
+    ]);
     const usage = models.find((model: { id: string }) => model.id === 'openai/gpt-4o').usage;
     expect(usage).toHaveLength(2);
     expect(usage).toEqual(
@@ -132,6 +145,9 @@ describe('store', () => {
   it('gives an account without a tenant the catalogue and no usage', async () => {
     const { models } = (await get('?active=true', 'store-no-tenant').expect(200)).body;
     expect(models).toEqual([]);
-    expect((await get('/usage', 'store-no-tenant').expect(200)).body).toEqual({ models: [] });
+    expect((await get('/usage', 'store-no-tenant').expect(200)).body).toEqual({
+      models: [],
+      connections: [],
+    });
   });
 });

@@ -7,9 +7,28 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const getStoreModels = vi.fn();
 const getStoreUsage = vi.fn();
 const checkIsSelfHosted = vi.fn();
+const getProviders = vi.fn();
 vi.mock('../../src/services/api/store.js', () => ({
   getStoreModels: () => getStoreModels(),
   getStoreUsage: () => getStoreUsage(),
+}));
+vi.mock('../../src/services/api/providers.js', () => ({ getProviders: () => getProviders() }));
+vi.mock('../../src/components/store/ConnectPanel.jsx', () => ({
+  default: (props: any) => (
+    <button data-testid="connect-panel" data-local={props.showLocal} onClick={props.onChanged}>
+      {`${props.panel.view()?.kind ?? 'closed'}:${props.panel.view()?.id ?? ''} ${props.connections.length}`}
+    </button>
+  ),
+}));
+vi.mock('../../src/components/store/ConnectionBand.jsx', () => ({
+  default: (props: any) => (
+    <div data-testid="band" data-loading={props.usageLoading}>
+      <span>{`${props.connection.id} ${props.usage?.attempts ?? 'none'}`}</span>
+      <button onClick={props.onRepair}>repair</button>
+      <button onClick={props.onRemoved}>removed</button>
+      <button onClick={props.onClose}>show all</button>
+    </div>
+  ),
 }));
 vi.mock('../../src/services/setup-status.js', () => ({
   checkIsSelfHosted: () => checkIsSelfHosted(),
@@ -77,15 +96,17 @@ const tab = (name: RegExp) => screen.getByRole('tab', { name });
 
 beforeEach(() => {
   getStoreModels.mockReset().mockResolvedValue(MODELS);
-  getStoreUsage.mockReset().mockResolvedValue([]);
+  getStoreUsage.mockReset().mockResolvedValue({ models: [], connections: [] });
+  getProviders.mockReset().mockResolvedValue({ providers: [], model_counts: {} });
   checkIsSelfHosted.mockReset().mockResolvedValue(true);
 });
 
 describe('Models page', () => {
   it('opens on the models in use, with the size of each tab', async () => {
-    getStoreUsage.mockResolvedValue([
-      { id: 'acme/Used', usage: [{ tokens: 1, attempts: 1, cost_usd: 3 }] },
-    ]);
+    getStoreUsage.mockResolvedValue({
+      models: [{ id: 'acme/Used', usage: [{ tokens: 1, attempts: 1, cost_usd: 3 }] }],
+      connections: [],
+    });
     open();
     await waitFor(() => expect(rows()).toEqual(['Used']));
     expect(tab(/Active 1/).getAttribute('aria-selected')).toBe('true');
@@ -188,5 +209,131 @@ describe('Models page', () => {
     open();
     await waitFor(() => expect(tab(/All 3000/)).toBeTruthy());
     expect(screen.getAllByRole('row').length).toBeLessThan(40);
+  });
+});
+
+describe('Models page: connections', () => {
+  const connection = (id: string, over: object = {}) => ({
+    id,
+    label: 'Default',
+    is_active: true,
+    cached_model_count: 1,
+    models_fetched_at: null,
+    ...over,
+  });
+  const group = (provider: string, auth_type: string, connections: object[], over = {}) => ({
+    provider,
+    auth_type,
+    display_name: null,
+    connections,
+    ...over,
+  });
+  const served = (name: string, ids: string[]) =>
+    model(name, {
+      active: true,
+      offers: [
+        {
+          ...model('x').offers[0]!,
+          connections: ids.map((id) => ({ id, label: 'Default', active: true })),
+        },
+      ],
+    });
+  const band = () => screen.findByTestId('band');
+
+  beforeEach(() => {
+    getStoreModels.mockResolvedValue([served('By key', ['key']), served('By plan', ['plan'])]);
+    getProviders.mockResolvedValue({
+      providers: [
+        group('openai', 'api_key', [connection('key'), connection('empty', { label: 'Work' })]),
+        group('openai', 'subscription', [connection('plan')]),
+        group('custom:1', 'api_key', [connection('own')], { display_name: 'Mine' }),
+        group('ollama', 'local', [connection('box')]),
+      ],
+    });
+    getStoreUsage.mockResolvedValue({
+      models: [
+        {
+          id: 'acme/By key',
+          usage: [
+            { connection_id: 'key', tokens: 1, attempts: 1, cost_usd: 3 },
+            { connection_id: null, tokens: 1, attempts: 1, cost_usd: 4 },
+          ],
+        },
+      ],
+      connections: [{ connection_id: 'key', attempts: 7, tokens: 1, cost_usd: 3 }],
+    });
+  });
+
+  it('filters the list and its usage on a connection, then shows everything again', async () => {
+    const history = open();
+    await waitFor(() => expect(rows()).toEqual(['By key', 'By plan']));
+    expect(await screen.findByText('$7.00')).toBeTruthy();
+    const paid = await screen.findByRole('group', { name: 'Pay per use' });
+    fireEvent.click(within(paid).getByRole('button', { name: /OpenAI · Default/ }));
+    await waitFor(() => expect(rows()).toEqual(['By key']));
+    expect(history.get()).toBe('/models?connection=key');
+    expect((await band()).textContent).toContain('key 7');
+    expect(screen.queryByText('$7.00')).toBeNull();
+    fireEvent.click(screen.getByText('show all'));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    fireEvent.click(within(paid).getByRole('button', { name: /OpenAI · Default/ }));
+    await band();
+    fireEvent.click(within(paid).getByRole('button', { name: /OpenAI · Default/ }));
+    await waitFor(() => expect(history.get()).toBe('/models'));
+  });
+
+  it('shows a connection whose models are all off, and forgets a removed one', async () => {
+    const history = open('/models?connection=empty');
+    expect((await band()).textContent).toContain('empty none');
+    expect(await screen.findByText('No model matches')).toBeTruthy();
+    const reads = getProviders.mock.calls.length;
+    fireEvent.click(screen.getByText('removed'));
+    await waitFor(() => expect(history.get()).toBe('/models'));
+    expect(getProviders.mock.calls.length).toBeGreaterThan(reads);
+  });
+
+  it('repairs a key in its own form, and anything else in the provider form', async () => {
+    open('/models?connection=key');
+    await band();
+    fireEvent.click(screen.getByText('repair'));
+    await waitFor(() =>
+      expect(screen.getByTestId('connect-panel').textContent).toContain('key:key'),
+    );
+    fireEvent.click(screen.getByTestId('connect-panel'));
+    fireEvent.click(screen.getByRole('button', { name: /Mine/ }));
+    await waitFor(() => expect(screen.getByTestId('band').textContent).toContain('own'));
+    fireEvent.click(screen.getByText('repair'));
+    await waitFor(() =>
+      expect(screen.getByTestId('connect-panel').textContent).toContain('connect:api_key:custom:1'),
+    );
+  });
+
+  it('leads a search to the connections it names', async () => {
+    const history = open('/models?q=openai');
+    const found = await screen.findByRole('group', { name: 'Your connections' });
+    expect(
+      within(found)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['OpenAI · Default', 'OpenAI', 'OpenAI · Work']);
+    fireEvent.click(within(found).getByText('OpenAI · Work'));
+    await waitFor(() => expect(history.get()).toBe('/models?connection=empty'));
+    expect(screen.queryByRole('group', { name: 'Your connections' })).toBeNull();
+  });
+
+  it('adds a provider from the header or from the connections', async () => {
+    open();
+    const [header, aside] = await screen.findAllByText('+ Add');
+    fireEvent.click(header!);
+    await waitFor(() => expect(screen.getByTestId('connect-panel').textContent).toContain('add:'));
+    fireEvent.click(aside!);
+    expect(screen.getByTestId('connect-panel').textContent).toContain('add:');
+  });
+
+  it('leaves local servers out on the cloud', async () => {
+    checkIsSelfHosted.mockResolvedValue(false);
+    open();
+    await screen.findByRole('group', { name: 'Subscriptions' });
+    expect(screen.queryByRole('group', { name: 'Local' })).toBeNull();
   });
 });

@@ -1,0 +1,324 @@
+import { fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
+import { createMemoryHistory, MemoryRouter, Route } from '@solidjs/router';
+import { createSignal, type JSX } from 'solid-js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const api = vi.hoisted(() => ({
+  getAgents: vi.fn(),
+  getProviders: vi.fn(),
+  getCustomProviders: vi.fn(),
+  getPlaygroundAgent: vi.fn(),
+  connectProvider: vi.fn(),
+  disconnectConnection: vi.fn(),
+  refreshConnectionModels: vi.fn(),
+  renameConnection: vi.fn(),
+  enableConnectionForAllKeys: vi.fn(),
+  success: vi.fn(),
+}));
+vi.mock('../../../src/services/api.js', () => api);
+vi.mock('../../../src/services/api/routing.js', () => api);
+vi.mock('../../../src/services/api/playground.js', () => api);
+vi.mock('../../../src/services/toast-store.js', () => ({ toast: { success: api.success } }));
+vi.mock('../../../src/components/ProviderSelectContent.jsx', () => ({
+  default: (props: any) => (
+    <div data-testid="form">
+      <span>
+        {JSON.stringify([props.agentName, props.providerDeepLink, !!props.customProviderPrefill])}
+      </span>
+      <p>{`${props.providers.length} ${props.customProviders.length}`}</p>
+      <button onClick={() => void props.onUpdate()}>connected</button>
+      <button onClick={() => void props.onPollProviders()}>polled</button>
+      <button onClick={props.onClose}>done</button>
+    </div>
+  ),
+}));
+
+import ConnectionBand from '../../../src/components/store/ConnectionBand';
+import ConnectPanel from '../../../src/components/store/ConnectPanel';
+import MyConnections from '../../../src/components/store/MyConnections';
+import type { Connection } from '../../../src/services/connections';
+import { usePanel } from '../../../src/services/panel';
+
+const connection = (over: Partial<Connection> = {}): Connection => ({
+  id: 'c1',
+  provider: 'openai',
+  name: 'OpenAI',
+  label: 'Default',
+  authType: 'api_key',
+  logoId: 'openai',
+  custom: false,
+  active: true,
+  modelCount: 2,
+  modelsFetchedAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: null,
+  ...over,
+});
+const usage = {
+  connection_id: 'c1',
+  attempts: 4,
+  succeeded: 3,
+  tokens: 1000,
+  cost_usd: 2,
+  last_used_at: '2026-01-01T00:00:00.000Z',
+  last_success_at: null,
+  last_refused_at: null,
+};
+const REFUSED = { ...usage, last_refused_at: '2026-01-01T00:00:00.000Z' };
+
+function mount(ui: () => JSX.Element, address = '/models') {
+  const history = createMemoryHistory();
+  history.set({ value: address });
+  render(() => (
+    <MemoryRouter history={history}>
+      <Route path="/models" component={ui} />
+    </MemoryRouter>
+  ));
+  return history;
+}
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+
+beforeEach(() => {
+  for (const mock of Object.values(api)) mock.mockReset().mockResolvedValue({});
+  api.getAgents.mockResolvedValue({ agents: [{ agent_name: 'hermes' }] });
+  api.getProviders.mockResolvedValue([]);
+  api.getCustomProviders.mockResolvedValue([]);
+  api.getPlaygroundAgent.mockResolvedValue({ name: 'Playground' });
+});
+
+describe('MyConnections', () => {
+  const show = (props: object) =>
+    mount(() => (
+      <MyConnections
+        connections={[]}
+        usage={new Map()}
+        usageLoading={false}
+        selected={undefined}
+        onSelect={vi.fn()}
+        onAdd={vi.fn()}
+        {...props}
+      />
+    ));
+
+  it('totals each group and warns about a connection in trouble', () => {
+    show({
+      connections: [connection(), connection({ id: 'c2', label: 'Work' })],
+      usage: new Map([
+        ['c1', usage],
+        ['c2', { ...REFUSED, cost_usd: 1 }],
+      ]),
+    });
+    const group = screen.getByRole('group', { name: 'Pay per use' });
+    expect(group.textContent).toContain('$3.00');
+    expect(within(group).getByLabelText(/refused the key/)).toBeTruthy();
+  });
+
+  it('writes no usage while it loads, and invites an account without a connection', () => {
+    show({ connections: [connection()], usageLoading: true });
+    expect(screen.getByRole('group').textContent).not.toContain('—');
+    show({});
+    expect(screen.getByText(/None yet/)).toBeTruthy();
+  });
+});
+
+describe('ConnectionBand', () => {
+  const handlers = {
+    onRepair: vi.fn(),
+    onChanged: vi.fn(),
+    onRemoved: vi.fn(),
+    onClose: vi.fn(),
+  };
+  const show = (over: Partial<Connection> = {}, used: object | null = usage, loading = false) =>
+    mount(() => (
+      <ConnectionBand
+        connection={connection(over)}
+        usage={(used ?? undefined) as typeof usage | undefined}
+        usageLoading={loading}
+        {...handlers}
+      />
+    ));
+  beforeEach(() => Object.values(handlers).forEach((handler) => handler.mockReset()));
+
+  it('says the state and the usage, and links to the detail', () => {
+    show();
+    const band = screen.getByRole('region');
+    expect(band.textContent).toContain('2 models, list read');
+    expect(band.textContent).toContain('$2.00 in 30 days · 4 attempts · 75.0% succeeded');
+    expect(screen.getByText('Details').getAttribute('href')).toBe('/models/connections/c1');
+    click('Replace key');
+    expect(handlers.onRepair).toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ custom: true, modelCount: 1 }, 'Edit'],
+    [{ active: false }, 'Reconnect'],
+    [{ authType: 'subscription' as const }, 'Sign in again'],
+    [{ authType: 'local' as const }, 'Edit'],
+  ])('names the repair of %o', (over, label) => {
+    show(over, null);
+    expect(screen.getByRole('button', { name: label })).toBeTruthy();
+    expect(screen.getByText('No request in the last 30 days')).toBeTruthy();
+  });
+
+  it('puts the repair forward when the provider refused the key', () => {
+    show({}, REFUSED);
+    expect(screen.getByRole('status').textContent).toContain('Replace it');
+    expect(screen.getByRole('button', { name: 'Replace key' }).className).toContain('btn--primary');
+  });
+
+  it('waits for the usage, and counts none without an attempt', () => {
+    show({}, null, true);
+    expect(screen.getByText('Reading usage…')).toBeTruthy();
+    show({ modelsFetchedAt: null }, { ...usage, attempts: 0 });
+    expect(screen.queryByText(/succeeded/)).toBeNull();
+  });
+
+  it('renames in place', async () => {
+    show();
+    click('Rename');
+    const input = await screen.findByLabelText('Connection name');
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    click('Save');
+    expect(api.renameConnection).not.toHaveBeenCalled();
+    click('Rename');
+    click('Cancel');
+    click('Rename');
+    fireEvent.input(screen.getByLabelText('Connection name'), { target: { value: ' Work ' } });
+    click('Save');
+    await waitFor(() => expect(handlers.onChanged).toHaveBeenCalled());
+    expect(api.renameConnection).toHaveBeenCalledWith('openai', 'Default', 'Work', 'api_key');
+  });
+
+  it('refreshes, and stays as it is when that fails', async () => {
+    api.refreshConnectionModels.mockRejectedValueOnce(new Error('down'));
+    show();
+    click('Refresh models');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Refresh models' })).toHaveProperty(
+        'disabled',
+        false,
+      ),
+    );
+    expect(handlers.onChanged).not.toHaveBeenCalled();
+    click('Refresh models');
+    await waitFor(() => expect(handlers.onChanged).toHaveBeenCalled());
+  });
+
+  it('asks before it removes', async () => {
+    show();
+    click('Remove');
+    click('Keep it');
+    expect(api.disconnectConnection).not.toHaveBeenCalled();
+    click('Remove');
+    click('Remove');
+    await waitFor(() => expect(handlers.onRemoved).toHaveBeenCalled());
+    expect(api.disconnectConnection).toHaveBeenCalledWith('openai', 'api_key', 'Default');
+    click('Show all');
+    expect(handlers.onClose).toHaveBeenCalled();
+  });
+});
+
+describe('ConnectPanel', () => {
+  const onChanged = vi.fn();
+  const [connections, setConnections] = createSignal<Connection[]>([]);
+  const show = (address: string) =>
+    mount(() => {
+      const panel = usePanel();
+      return (
+        <ConnectPanel panel={panel} connections={connections()} showLocal onChanged={onChanged} />
+      );
+    }, address);
+  beforeEach(() => {
+    onChanged.mockReset();
+    setConnections([connection()]);
+  });
+
+  it('goes from the list of providers to the form of one, and back', async () => {
+    const history = show('/models?panel=add');
+    fireEvent.input(await screen.findByLabelText('Search a provider'), {
+      target: { value: 'openai' },
+    });
+    const paid = screen.getByRole('region', { name: 'Pay per use' });
+    expect(paid.textContent).toContain('1 connected');
+    fireEvent.click(within(paid).getByRole('button', { name: /OpenAI/ }));
+    expect((await screen.findByTestId('form')).textContent).toContain(
+      '["hermes",{"authType":"api_key","providerId":"openai"},false]',
+    );
+    expect(screen.getByRole('heading', { name: 'Connect OpenAI' })).toBeTruthy();
+    click(/Back/);
+    await waitFor(() => expect(history.get()).toBe('/models?panel=add'));
+    fireEvent.input(await screen.findByLabelText('Search a provider'), {
+      target: { value: 'zzz' },
+    });
+    expect(screen.getByText('No provider with this name.')).toBeTruthy();
+  });
+
+  it('gives a new connection to every key', async () => {
+    show('/models?panel=connect:api_key:openai');
+    await screen.findByTestId('form');
+    api.getProviders.mockResolvedValue([{ id: 'new', is_active: true }]);
+    fireEvent.click(screen.getByText('connected'));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(api.enableConnectionForAllKeys).toHaveBeenCalledWith('new');
+    expect(screen.getByTestId('form')).toBeTruthy();
+  });
+
+  it('connects a custom provider for an account without a key, then closes', async () => {
+    api.getAgents.mockResolvedValue({ agents: [] });
+    const history = show('/models?panel=add');
+    fireEvent.click(await screen.findByText('Add a custom provider'));
+    expect((await screen.findByTestId('form')).textContent).toContain('["Playground",null,true]');
+    fireEvent.click(screen.getByText('connected'));
+    await waitFor(() => expect(history.get()).toBe('/models'));
+  });
+
+  it('names the custom provider it edits', async () => {
+    setConnections([connection({ provider: 'custom:1', name: 'Mine', custom: true })]);
+    show('/models?panel=connect:api_key:custom:1');
+    expect(await screen.findByRole('heading', { name: 'Edit Mine' })).toBeTruthy();
+    expect((await screen.findByTestId('form')).textContent).toContain('custom:1');
+    click('done');
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Edit Mine' })).toBeNull());
+  });
+
+  it('offers to read the form again after a failure', async () => {
+    api.getAgents.mockRejectedValueOnce(new Error('down'));
+    show('/models?panel=connect:api_key:openai');
+    fireEvent.click(await screen.findByText('Retry'));
+    expect(await screen.findByTestId('form')).toBeTruthy();
+  });
+
+  it('replaces a key without touching which keys use the connection', async () => {
+    const history = show('/models?panel=key:c1');
+    const input = await screen.findByLabelText('New OpenAI API key');
+    click('Replace key');
+    expect(screen.getByRole('alert').textContent).toBe('API key is required');
+    fireEvent.input(input, { target: { value: `sk-${'a'.repeat(60)}` } });
+
+    api.connectProvider.mockRejectedValueOnce(new Error('refused'));
+    click('Replace key');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Replace key' })).toBeTruthy());
+
+    api.refreshConnectionModels.mockRejectedValueOnce(new Error('401'));
+    click('Replace key');
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain('did not list its models'),
+    );
+    click('Replace key');
+    await waitFor(() => expect(history.get()).toBe('/models'));
+    expect(onChanged).toHaveBeenCalled();
+    expect(api.connectProvider).toHaveBeenLastCalledWith('Playground', {
+      provider: 'openai',
+      authType: 'api_key',
+      label: 'Default',
+      apiKey: `sk-${'a'.repeat(60)}`,
+    });
+  });
+
+  it('asks a provider it does not know for any key', async () => {
+    setConnections([connection({ provider: 'gone', name: 'Gone' })]);
+    show('/models?panel=key:c1');
+    await screen.findByLabelText('New Gone API key');
+    click('Replace key');
+    expect(screen.getByRole('alert').textContent).toBe('API key is required');
+  });
+});

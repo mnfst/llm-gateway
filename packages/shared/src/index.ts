@@ -80,6 +80,7 @@ export {
 export { filterModels, lowestInputPrice, matchesModelFilter } from './store-filters';
 export type { ModelFilter } from './store-filters';
 export type {
+  ConnectionUsage,
   ModelConnectionUsage,
   ModelFeature,
   ModelIdentity,
@@ -89,6 +90,7 @@ export type {
   StoreItemBase,
   StoreItemKind,
   StoreOffer,
+  StoreUsage,
   StoreOfferConnection,
 } from './store';
 export {
