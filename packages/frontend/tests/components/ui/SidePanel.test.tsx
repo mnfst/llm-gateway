@@ -146,11 +146,26 @@ describe('SidePanel', () => {
     fireEvent.click(screen.getByLabelText('Close'));
     fireEvent.click(await screen.findByText('Keep editing'));
     expect(isOpen()).toBe(true);
-    expect(screen.queryByText('You have unsaved changes')).toBeNull();
+    expect(screen.queryByText('Discard your changes?')).toBeNull();
+
+    // Escape and a click beside the modal keep the draft too.
+    fireEvent.click(screen.getByLabelText('Close'));
+    const question = await screen.findByRole('dialog', { name: 'Discard your changes?' });
+    fireEvent.keyDown(question, { key: 'Enter' });
+    expect(screen.queryByText('Discard your changes?')).not.toBeNull();
+    fireEvent.keyDown(question, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByText('Discard your changes?')).toBeNull());
+    expect(isOpen()).toBe(true);
+    fireEvent.click(screen.getByLabelText('Close'));
+    fireEvent.click((await screen.findByText('Discard your changes?')).closest('.modal-overlay')!);
+    await waitFor(() => expect(screen.queryByText('Discard your changes?')).toBeNull());
 
     setFixable(true);
     fireEvent.click(screen.getByLabelText('Close'));
     await screen.findByText('Discard');
+    // A click inside the modal keeps it open.
+    fireEvent.click(screen.getByText('Discard your changes?'));
+    expect(screen.queryByText('Discard your changes?')).not.toBeNull();
     expect(screen.queryByText('Save')).toBeNull();
     fireEvent.click(screen.getByText('Discard'));
     await waitFor(() => expect(isOpen()).toBe(false));
@@ -172,7 +187,7 @@ describe('SidePanel', () => {
     panel.back();
     fireEvent.click(await screen.findByText('Save'));
     // The save failed: nothing is lost, the panel stays.
-    await waitFor(() => expect(screen.queryByText('You have unsaved changes')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Discard your changes?')).toBeNull());
     expect(isOpen()).toBe(true);
     save.mockImplementationOnce(async () => {
       setDirty(false);

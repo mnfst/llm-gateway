@@ -79,26 +79,18 @@
   border-top: 1px solid hsl(var(--border));
 }
 
-.unsaved {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: flex-end;
-  background: hsl(var(--foreground) / 0.2);
+.unsaved-modal {
+  max-width: 440px;
 }
-.unsaved__card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-md);
-  width: 100%;
-  padding: var(--gap-lg);
-  border-top: 1px solid hsl(var(--border));
-  background: hsl(var(--card));
+/* Over the panel it is asked from (the panel sits at z-index 200). */
+.modal-overlay:has(> .unsaved-modal) {
+  z-index: 210;
 }
-.unsaved__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap-sm);
+.unsaved-modal__footer {
+  align-items: center;
+}
+.unsaved-modal__spacer {
+  flex: 1;
 }
 
 @media (max-width: 768px) {

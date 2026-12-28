@@ -479,7 +479,7 @@ The Models page (`/models`) shows every model Manifest can serve, one line per m
 
 ### Right panel
 
-A detail opens in a panel on the right of its list, and has a page of its own (the ⤢ link). `components/ui/SidePanel.tsx` is the only panel: `PanelShell` is the frame (dialog role, focus, Escape; `RequestDrawer` uses it with its own content), `SidePanel` adds the header, body and footer. What it shows lives in the address (`usePanel()` in `services/panel.ts`, `?panel=model:<id>`), so the browser's back button goes back through its views and closes it. Go deeper inside the panel (`panel.push`), never open a dialog over it. A bulk change is a draft: `createUnsavedGuard()` asks before it is lost, whatever the way out. A small change saves at once.
+A detail opens in a panel on the right of its list, and has a page of its own (the ⤢ link). `components/ui/SidePanel.tsx` is the only panel: `PanelShell` is the frame (dialog role, focus, Escape; `RequestDrawer` uses it with its own content), `SidePanel` adds the header, body and footer. What it shows lives in the address (`usePanel()` in `services/panel.ts`, `?panel=model:<id>`), so the browser's back button goes back through its views and closes it. Go deeper inside the panel (`panel.push`), never open a dialog over it. A bulk change is a draft: `createUnsavedGuard()` asks before it is lost, whatever the way out, in a modal at the center of the screen (`UnsavedQuestion`: Discard on the left, Keep editing and Save on the right), the one dialog that opens over a panel. A small change saves at once.
 
 ### Model access
 

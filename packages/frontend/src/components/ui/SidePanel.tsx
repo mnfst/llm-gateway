@@ -1,4 +1,5 @@
 import { createEffect, on, onCleanup, Show, type Component, type JSX } from 'solid-js';
+import { Portal } from 'solid-js/web';
 import type { UnsavedGuard } from '../../services/unsaved-guard.js';
 import '../../styles/side-panel.css';
 
@@ -167,35 +168,55 @@ const SidePanel: Component<SidePanelProps> = (props) => (
   </PanelShell>
 );
 
-/** Asked over the panel itself when it would close with changes that are not saved. */
+/**
+ * Asked in a modal at the center of the screen when the panel would close with
+ * changes that are not saved. Discard sits alone on the left, away from Save.
+ */
 export const UnsavedQuestion: Component<{ guard: UnsavedGuard }> = (props) => (
-  <div class="unsaved" role="alertdialog" aria-label="Unsaved changes">
-    <div class="unsaved__card">
-      <strong>You have unsaved changes</strong>
-      <div class="unsaved__actions">
-        <Show when={props.guard.canSave()}>
+  <Portal>
+    <div class="modal-overlay" onClick={props.guard.stay}>
+      <div
+        class="modal-card unsaved-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="unsaved-modal-title"
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          props.guard.stay();
+        }}
+      >
+        <h2 class="modal-card__title" id="unsaved-modal-title">
+          Discard your changes?
+        </h2>
+        <p class="modal-card__desc">You have changes that are not saved yet.</p>
+        <div class="confirm-modal__footer unsaved-modal__footer">
+          <button type="button" class="btn btn--danger btn--sm" onClick={props.guard.discard}>
+            Discard
+          </button>
+          <span class="unsaved-modal__spacer" />
           <button
             type="button"
-            class="btn btn--primary btn--sm"
-            onClick={() => void props.guard.save()}
+            class="btn btn--outline btn--sm"
+            ref={(element) => queueMicrotask(() => element.focus())}
+            onClick={props.guard.stay}
           >
-            Save
+            Keep editing
           </button>
-        </Show>
-        <button type="button" class="btn btn--outline btn--sm" onClick={props.guard.discard}>
-          Discard
-        </button>
-        <button
-          type="button"
-          class="btn btn--ghost btn--sm"
-          ref={(element) => queueMicrotask(() => element.focus())}
-          onClick={props.guard.stay}
-        >
-          Keep editing
-        </button>
+          <Show when={props.guard.canSave()}>
+            <button
+              type="button"
+              class="btn btn--primary btn--sm"
+              onClick={() => void props.guard.save()}
+            >
+              Save
+            </button>
+          </Show>
+        </div>
       </div>
     </div>
-  </div>
+  </Portal>
 );
 
 export default SidePanel;

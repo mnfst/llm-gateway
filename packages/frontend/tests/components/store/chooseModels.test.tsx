@@ -161,12 +161,8 @@ describe('ChooseModelsPanel', () => {
     await waitFor(() => expect(api.saveConnectionModels).toHaveBeenCalled());
     expect(box(/^B/).checked).toBe(true);
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-    const discard = await waitFor(() => {
-      const found = document.querySelector('.unsaved')!;
-      expect(found).toBeTruthy();
-      return [...found.querySelectorAll('button')].find((b) => b.textContent === 'Discard')!;
-    });
-    fireEvent.click(discard);
+    const question = await screen.findByRole('dialog', { name: 'Discard your changes?' });
+    fireEvent.click(question.querySelector('.btn--danger')!);
     await waitFor(() => expect(history.get()).toBe('/models'));
   });
 

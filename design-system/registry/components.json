@@ -1963,7 +1963,8 @@
         "modal-overlay"
       ],
       "files": [
-        "modals.css"
+        "modals.css",
+        "side-panel.css"
       ]
     },
     "modal-terminal": {
@@ -3846,11 +3847,11 @@
         "theme.css"
       ]
     },
-    "unsaved": {
+    "unsaved-modal": {
       "classes": [
-        "unsaved",
-        "unsaved__actions",
-        "unsaved__card"
+        "unsaved-modal",
+        "unsaved-modal__footer",
+        "unsaved-modal__spacer"
       ],
       "files": [
         "side-panel.css"

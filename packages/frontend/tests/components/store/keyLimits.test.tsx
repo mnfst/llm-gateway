@@ -160,7 +160,8 @@ describe('LimitModelsPanel', () => {
     expect((await radio(/Only the models/)).checked).toBe(true);
     fireEvent.click(await radio(/Every active model/));
     click(/Close/);
-    fireEvent.click((await screen.findByRole('alertdialog')).querySelector('.btn--outline')!);
+    const question = await screen.findByRole('dialog', { name: 'Discard your changes?' });
+    fireEvent.click(question.querySelector('.btn--danger')!);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 

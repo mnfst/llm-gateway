@@ -242,7 +242,7 @@ modal (modals.css, theme.css): modal modal__body modal__close modal__header
 modal-back-btn (modals.css, store.css): modal-back-btn
 modal-backdrop (theme.css): modal-backdrop
 modal-card (limits.css, modals.css, notifications.css, routing-header-tiers.css, routing.css, tags.css): modal-card modal-card__desc modal-card__field-error modal-card__field-hint modal-card__field-label modal-card__field-link modal-card__footer modal-card__footer--split modal-card__input modal-card__input--error modal-card__input--lg modal-card__title
-modal-overlay (modals.css): modal-overlay
+modal-overlay (modals.css, side-panel.css): modal-overlay
 modal-terminal (agents.css, wizard.css): modal-terminal modal-terminal__body modal-terminal__code modal-terminal__copy modal-terminal__copy--disabled modal-terminal__dot modal-terminal__dot--green modal-terminal__dot--red modal-terminal__dot--yellow modal-terminal__dots modal-terminal__header modal-terminal__prompt modal-terminal__tab modal-terminal__tab--active modal-terminal__tabs
 model-capability-badge (routing.css): model-capability-badge model-capability-badge--icon-only model-capability-badge--unknown model-capability-badge__icon
 model-capability-badges (routing.css): model-capability-badges model-capability-badges--compact
@@ -382,7 +382,7 @@ trigger-badge (data.css): trigger-badge
 u-cursor-x (charts.css): u-cursor-x
 u-cursor-y (charts.css): u-cursor-y
 u-wrap (cards.css, charts.css, theme.css): u-wrap
-unsaved (side-panel.css): unsaved unsaved__actions unsaved__card
+unsaved-modal (side-panel.css): unsaved-modal unsaved-modal__footer unsaved-modal__spacer
 upgrade-back (agents.css): upgrade-back
 upgrade-limit-notice (agents.css): upgrade-limit-notice
 upgrade-page-header (agents.css): upgrade-page-header upgrade-page-header--centered upgrade-page-header__copy
