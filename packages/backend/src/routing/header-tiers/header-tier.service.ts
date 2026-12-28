@@ -15,6 +15,7 @@ import { RoutingCacheService } from '../routing-core/routing-cache.service';
 import { explicitRoute, readFallbackRoutes } from '../routing-core/route-helpers';
 import {
   describeUnresolvedFallback,
+  describeUnresolvedModel,
   resolveFallbackRoutes,
   resolveModelRoute,
 } from '../routing-core/resolve-model-route';
@@ -210,14 +211,20 @@ export class HeaderTierService {
     // Store the canonical route whichever published name the caller used. An
     // explicit (provider, authType) the discovery list does not know is kept
     // as given, as before.
-    const resolution = resolveModelRoute(
-      model,
-      await this.discoveryService.getModelsForAgent(tenantId, row.agent_id),
-      { provider, authType, keyLabel: providerKeyLabel },
-    );
+    const available = await this.discoveryService.getModelsForAgent(tenantId, row.agent_id);
+    const resolution = resolveModelRoute(model, available, {
+      provider,
+      authType,
+      keyLabel: providerKeyLabel,
+    });
     const route = resolution.ok
       ? resolution.route
       : explicitRoute(model, provider, authType, providerKeyLabel);
+    if (!resolution.ok && !route) {
+      throw new BadRequestException(
+        describeUnresolvedModel(model, resolution.reason, available, { provider, authType }),
+      );
+    }
     assertStreamableResponseMode(
       row.response_mode,
       `custom tier "${row.name}"`,
