@@ -1,5 +1,12 @@
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsOptional, IsString, ValidateNested } from 'class-validator';
+import {
+  ArrayMinSize,
+  IsArray,
+  IsOptional,
+  IsString,
+  ValidateIf,
+  ValidateNested,
+} from 'class-validator';
 
 /** `models` is the whole choice (`null` for every model); the other two only say what moves. */
 export class ConnectionSelectionDto {
@@ -20,6 +27,14 @@ export class ConnectionSelectionDto {
   @IsArray()
   @IsString({ each: true })
   deactivate?: string[];
+}
+
+export class ConnectionModelsDto {
+  /** `null` is said on purpose: a body that forgets the field is refused. */
+  @ValidateIf((body: ConnectionModelsDto) => body.models !== null)
+  @IsArray()
+  @IsString({ each: true })
+  models!: string[] | null;
 }
 
 export class ModelSelectionsDto {

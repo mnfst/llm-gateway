@@ -409,6 +409,47 @@ describe('TenantProvidersController', () => {
     expect(result.model_counts).toEqual({ openai: 2, anthropic: 1 });
   });
 
+  it('counts the models in use and the new ones', async () => {
+    const chosen = (models: string[], known: string[]) => ({ models, initial: null, known });
+    const rows = [
+      {
+        ...makeProvider('p1', 'Work'),
+        cached_models: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
+        model_selection: chosen(['a'], ['a', 'b']),
+      },
+      {
+        ...makeProvider('p2', 'Gateway'),
+        provider: 'custom:u-9',
+        model_selection: chosen(['custom:u-9/x'], ['custom:u-9/x', 'custom:u-9/y']),
+      },
+      makeProvider('p3', 'All'),
+    ];
+    const custom = { id: 'u-9', name: 'MyLLM', models: [{ model_name: 'x' }, { model_name: 'y' }] };
+    const controller = new TenantProvidersController(
+      { find: jest.fn().mockResolvedValue(rows) } as never,
+      { getAll: jest.fn().mockReturnValue([]) } as never,
+      { list: jest.fn().mockResolvedValue([custom]) } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const { providers } = await controller.listProviders(ctx);
+    const counts = providers.flatMap((group) =>
+      group.connections.map((c) => [
+        c.id,
+        c.cached_model_count,
+        c.active_model_count,
+        c.new_model_count,
+      ]),
+    );
+    expect(counts).toEqual([
+      ['p1', 3, 1, 1],
+      ['p3', 1, 1, 0],
+      ['p2', 2, 1, 0],
+    ]);
+  });
+
   it('resolves display_name for custom provider groups', async () => {
     const providerRepo = {
       find: jest

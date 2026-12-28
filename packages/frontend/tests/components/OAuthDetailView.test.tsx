@@ -225,7 +225,7 @@ describe('OAuthDetailView', () => {
     renderView({ connected: true, activeKeys: [makeKey()], addKeyOpen: true });
 
     await waitFor(() => {
-      expect(mockGetOpenaiOAuthUrl).toHaveBeenCalledWith('test-agent', undefined);
+      expect(mockGetOpenaiOAuthUrl).toHaveBeenCalledWith('test-agent', undefined, undefined);
     });
     expect(screen.getByPlaceholderText(/localhost:1455/)).toBeDefined();
   });
@@ -257,7 +257,7 @@ describe('OAuthDetailView', () => {
     fireEvent.click(screen.getByText('Log in with xAI'));
 
     await waitFor(() => {
-      expect(mockGetXaiOAuthUrl).toHaveBeenCalledWith('test-agent', undefined);
+      expect(mockGetXaiOAuthUrl).toHaveBeenCalledWith('test-agent', undefined, undefined);
     });
     expect(
       screen.getByPlaceholderText('Paste the xAI authorization code or callback URL'),

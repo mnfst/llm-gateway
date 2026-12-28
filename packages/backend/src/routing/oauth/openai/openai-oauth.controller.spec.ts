@@ -72,6 +72,7 @@ describe('OpenaiOauthController', () => {
         'http://localhost:3001',
         'user-1',
         'Work',
+        undefined,
       );
       expect(result).toEqual({ url: 'https://auth.openai.com/oauth/...' });
     });

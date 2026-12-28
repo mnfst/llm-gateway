@@ -11,7 +11,7 @@ import { TenantCtx, TenantContext } from '../../../common/decorators/tenant-cont
 import { isMinimaxRegion, MinimaxOauthService } from './minimax-oauth.service';
 import { ResolveAgentService } from '../../routing-core/resolve-agent.service';
 import { ProviderService } from '../../routing-core/provider.service';
-import { optionalTrimmedStringQuery } from '../core/query-params';
+import { optionalStringListQuery, optionalTrimmedStringQuery } from '../core/query-params';
 
 @Controller('api/v1/oauth/minimax')
 export class MinimaxOauthController {
@@ -27,6 +27,7 @@ export class MinimaxOauthController {
     @Query('region') region: string | undefined,
     @TenantCtx() ctx: TenantContext,
     @Query('label') label?: string | string[],
+    @Query('models') models?: string | string[],
   ) {
     if (!agentName) {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
@@ -42,6 +43,7 @@ export class MinimaxOauthController {
       allowPlayground: true,
     });
     const keyLabel = optionalTrimmedStringQuery(label, 'label');
+    const modelIds = optionalStringListQuery(models, 'models');
     const selectedRegion = region && isMinimaxRegion(region) ? region : 'global';
     try {
       return await this.oauthService.startAuthorization(
@@ -50,6 +52,7 @@ export class MinimaxOauthController {
         selectedRegion,
         ctx.userId,
         keyLabel,
+        modelIds,
       );
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to start MiniMax OAuth';

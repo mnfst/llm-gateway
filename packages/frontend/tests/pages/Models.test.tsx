@@ -16,16 +16,24 @@ vi.mock('../../src/services/api/store.js', () => ({
 vi.mock('../../src/services/api/providers.js', () => ({ getProviders: () => getProviders() }));
 vi.mock('../../src/components/store/ConnectPanel.jsx', () => ({
   default: (props: any) => (
-    <button data-testid="connect-panel" data-local={props.showLocal} onClick={props.onChanged}>
-      {`${props.panel.view()?.kind ?? 'closed'}:${props.panel.view()?.id ?? ''} ${props.connections.length}`}
+    <button
+      data-testid="connect-panel"
+      data-local={props.store.selfHosted()}
+      onClick={props.store.reload}
+    >
+      {`${props.panel.view()?.kind ?? 'closed'}:${props.panel.view()?.id ?? ''} ${props.store.connections().length}`}
     </button>
   ),
+}));
+vi.mock('../../src/components/store/ChooseModelsPanel.jsx', () => ({
+  default: (props: any) => <p data-testid="choose">{props.panel.view()?.id}</p>,
 }));
 vi.mock('../../src/components/store/ConnectionBand.jsx', () => ({
   default: (props: any) => (
     <div data-testid="band" data-loading={props.usageLoading}>
       <span>{`${props.connection.id} ${props.usage?.attempts ?? 'none'}`}</span>
       <button onClick={props.onRepair}>repair</button>
+      <button onClick={props.onChooseModels}>choose</button>
       <button onClick={props.onRemoved}>removed</button>
       <button onClick={props.onClose}>show all</button>
     </div>
@@ -311,6 +319,13 @@ describe('Models page: connections', () => {
     fireEvent.click(screen.getByText('removed'));
     await waitFor(() => expect(history.get()).toBe('/models'));
     expect(getProviders.mock.calls.length).toBeGreaterThan(reads);
+  });
+
+  it('opens the choice of models of a connection', async () => {
+    open('/models?connection=key');
+    await band();
+    fireEvent.click(screen.getByText('choose'));
+    await waitFor(() => expect(screen.getByTestId('choose').textContent).toBe('key'));
   });
 
   it('repairs a key in its own form, and anything else in the provider form', async () => {

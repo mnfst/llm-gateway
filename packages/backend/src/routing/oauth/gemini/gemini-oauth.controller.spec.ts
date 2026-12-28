@@ -74,6 +74,7 @@ describe('GeminiOauthController', () => {
         'http://localhost:3001',
         'user-1',
         'Work',
+        undefined,
       );
       expect(result).toEqual({ url: 'https://accounts.google.com/o/oauth2/v2/auth?...' });
     });
@@ -157,6 +158,7 @@ describe('GeminiOauthController', () => {
         'tenant-1',
         'https://manifest.example.com',
         'user-1',
+        undefined,
         undefined,
       );
     });

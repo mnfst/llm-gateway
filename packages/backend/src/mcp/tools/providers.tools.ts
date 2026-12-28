@@ -145,6 +145,27 @@ export function registerProviderTools(
       ),
   );
 
+  server.registerTool(
+    'manifest_provider_models_get',
+    {
+      title: 'See the models of a connection',
+      description:
+        'The models of one connection: `active` ones the account uses, `is_new` ones the provider added since the choice was made, and `all` when every model is used.',
+      inputSchema: z.strictObject({
+        connection_id: z.string().min(1).describe('From manifest_provider_list'),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ connection_id }) =>
+      result(
+        (async () => {
+          const read = await deps.modelSelection.read(operator.tenantId, connection_id);
+          if (!read) throw new Error(`Connection not found: ${connection_id}`);
+          return read;
+        })(),
+      ),
+  );
+
   // Everything below connects, disconnects, or mutates provider access — a
   // read-only token must not see these tools.
   if (!operator.scopes.has(MCP_WRITE_SCOPE)) return;
@@ -162,6 +183,11 @@ export function registerProviderTools(
         region: z.string().min(1).optional(),
         connection: z.string().max(50).optional().describe(CONNECTION_DESCRIPTION),
         label: z.string().max(50).optional(),
+        models: z
+          .array(z.string().min(1))
+          .min(1)
+          .optional()
+          .describe('The models to use on a new connection, and no other. Every model by default.'),
         agent: z
           .string()
           .min(1)
@@ -172,7 +198,17 @@ export function registerProviderTools(
           .describe('Enable a new connection on every agent instead of the given one only.'),
       }),
     },
-    async ({ provider, api_key, auth_type, region, connection, label, agent, all_agents }) =>
+    async ({
+      provider,
+      api_key,
+      auth_type,
+      region,
+      connection,
+      label,
+      models,
+      agent,
+      all_agents,
+    }) =>
       result(
         (async () => {
           const connectionName = connectionNameOf(connection, label);
@@ -200,7 +236,10 @@ export function registerProviderTools(
             operator.userId,
             undefined,
             // The Playground is not an app: a connection made from it is tenant-level.
-            { enableForAllAgents: all_agents === true || resolved.is_playground === true },
+            {
+              enableForAllAgents: all_agents === true || resolved.is_playground === true,
+              models,
+            },
           );
           let modelsDiscovered = true;
           let discoveryError: string | undefined;
@@ -220,6 +259,35 @@ export function registerProviderTools(
             models_discovered: modelsDiscovered,
             ...(discoveryError ? { discovery_error: discoveryError } : {}),
           };
+        })(),
+      ),
+  );
+
+  server.registerTool(
+    'manifest_provider_models_update',
+    {
+      title: 'Choose the models of a connection',
+      description:
+        'Turn models of one connection on or off for the whole account. Pass `models` for these and no other, `all: true` for every model with the ones the provider adds later, or `activate` / `deactivate` to change some.',
+      inputSchema: z.strictObject({
+        connection_id: z.string().min(1).describe('From manifest_provider_list'),
+        models: z.array(z.string().min(1)).optional(),
+        all: z.literal(true).optional(),
+        activate: z.array(z.string().min(1)).optional(),
+        deactivate: z.array(z.string().min(1)).optional(),
+      }),
+    },
+    async ({ connection_id, models, all, activate, deactivate }) =>
+      result(
+        (async () => {
+          const ways = [models, all, activate ?? deactivate].filter((way) => way !== undefined);
+          if (ways.length !== 1) {
+            throw new Error('Pass models, or all, or activate and deactivate.');
+          }
+          await deps.modelSelection.apply(operator.tenantId, [
+            { connection_id, models: all ? null : models, activate, deactivate },
+          ]);
+          return deps.modelSelection.read(operator.tenantId, connection_id);
         })(),
       ),
   );

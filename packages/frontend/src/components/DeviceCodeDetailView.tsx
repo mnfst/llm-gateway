@@ -38,6 +38,8 @@ interface Props {
   activeKeys?: Accessor<RoutingProvider[]>;
   /** Sign in again to this connection: its tokens are replaced, no connection is added. */
   label?: string;
+  /** The only models to use on the new connection. Every model when left out. */
+  models?: string[];
 }
 
 const MAX_LABEL_LENGTH = 50;
@@ -140,6 +142,7 @@ const DeviceCodeDetailView: Component<Props> = (props) => {
         // the proxy fallback honors CN tokens.
         region: selectedRegion(),
         ...(label && { label }),
+        ...(props.models && { models: props.models }),
       });
       toast.success(`${props.provDef.name} subscription connected`);
       setAddingAccount(false);
@@ -353,7 +356,13 @@ const DeviceCodeDetailView: Component<Props> = (props) => {
       const current = api();
       const nextFlow = await current.start(
         props.agentName,
-        props.label ? { ...startOptions, label: props.label } : startOptions,
+        props.label || props.models
+          ? {
+              ...startOptions,
+              ...(props.label && { label: props.label }),
+              ...(props.models && { models: props.models }),
+            }
+          : startOptions,
       );
       if (isDisposed || flowGeneration !== activeFlowGeneration) {
         popup.close();

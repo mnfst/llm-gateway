@@ -27,7 +27,13 @@ import {
   isManifestUsableProvider,
   isSupportedSubscriptionProvider,
 } from '../../common/utils/subscription-support';
-import { MAX_KEYS_PER_PROVIDER, type AuthType, type ModelRoute } from 'manifest-shared';
+import {
+  applySelectionChange,
+  firstSelection,
+  MAX_KEYS_PER_PROVIDER,
+  type AuthType,
+  type ModelRoute,
+} from 'manifest-shared';
 import {
   QWEN_REGION_VALIDATION_MESSAGE,
   detectQwenRegion,
@@ -70,15 +76,28 @@ interface ProviderRouteReference {
   position: string;
 }
 
-/** How a new connection is shared beyond the agent it was connected for. */
+/** What a new connection starts with: who can use it, and which of its models. */
 export interface ConnectionAccess {
   /** Enable it on every agent the tenant owns, not only the connecting agent. */
   enableForAllAgents?: boolean;
+  /** The models to use, and no other. Every model when left out. */
+  models?: readonly string[];
 }
 
 interface OwnedAgentRouteTarget {
   id: string;
   name: string;
+}
+
+/** Connecting for a model turns it on. A connection in use keeps its other models. */
+function chooseModels(row: TenantProvider, wasInactive: boolean, models?: readonly string[]): void {
+  if (!models) return;
+  if (wasInactive) row.model_selection = firstSelection(models);
+  else if (row.model_selection) {
+    row.model_selection = applySelectionChange(row.model_selection, row.model_selection.known, {
+      activate: models,
+    });
+  }
 }
 
 @Injectable()
@@ -444,6 +463,7 @@ export class ProviderService {
       existing.region = resolvedRegion;
       existing.is_active = true;
       existing.updated_at = new Date().toISOString();
+      chooseModels(existing, wasInactive, access.models);
       // Access rows written while it was disconnected must not come back with it.
       if (wasInactive) await this.deleteProviderAccess([existing.id], manager);
       await repo.save(existing);
@@ -464,6 +484,7 @@ export class ProviderService {
       key_prefix: keyPrefix,
       region: resolvedRegion,
       is_active: true,
+      model_selection: access.models ? firstSelection(access.models) : null,
       connected_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     });
@@ -511,6 +532,7 @@ export class ProviderService {
       existing.region = resolvedRegion;
       existing.is_active = true;
       existing.updated_at = new Date().toISOString();
+      chooseModels(existing, wasInactive, access.models);
       // Access rows written while it was disconnected must not come back with it.
       if (wasInactive) await this.deleteProviderAccess([existing.id], manager);
       await repo.save(existing);
@@ -543,6 +565,7 @@ export class ProviderService {
         sameKey.region = resolvedRegion;
         sameKey.is_active = true;
         sameKey.updated_at = new Date().toISOString();
+        chooseModels(sameKey, wasInactive, access.models);
         if (wasInactive) await this.deleteProviderAccess([sameKey.id], manager);
         await repo.save(sameKey);
         await this.grantIfReactivated(wasInactive, agentId, tenantId, sameKey.id, access, manager);
@@ -563,6 +586,7 @@ export class ProviderService {
       key_prefix: keyPrefix,
       region: resolvedRegion,
       is_active: true,
+      model_selection: access.models ? firstSelection(access.models) : null,
       connected_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     });

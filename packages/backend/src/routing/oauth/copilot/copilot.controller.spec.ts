@@ -91,6 +91,8 @@ describe('CopilotController', () => {
         undefined,
         undefined,
         'user-1',
+        undefined,
+        { models: undefined },
       );
     });
 
@@ -120,6 +122,8 @@ describe('CopilotController', () => {
         undefined,
         'Key 2',
         'user-1',
+        undefined,
+        { models: undefined },
       );
     });
 

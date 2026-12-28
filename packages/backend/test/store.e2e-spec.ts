@@ -208,6 +208,69 @@ describe('store', () => {
     expect(await active()).toEqual(['openai/gpt-4o']);
   });
 
+  it('reads and replaces the models of one connection', async () => {
+    const path = '/api/v1/providers/connections/store-conn/models';
+    const put = (body: object) => api().put(path).set('x-api-key', TEST_API_KEY).send(body);
+    const read = (await api().get(path).set('x-api-key', TEST_API_KEY).expect(200)).body;
+    expect(read).toMatchObject({ connection_id: 'store-conn', provider: 'openai', all: false });
+    expect(read.models).toEqual([
+      { id: 'gpt-4o', name: 'GPT-4o', active: true, is_new: false },
+      { id: 'gpt-4o-mini', name: 'GPT-4o mini', active: false, is_new: false },
+    ]);
+    // The provider adds a model: it is new, and stays off.
+    await ds.query(
+      `UPDATE "tenant_providers"
+          SET "cached_models" = ("cached_models"::jsonb || $1::jsonb)::text WHERE "id" = 'store-conn'`,
+      [JSON.stringify([{ id: 'gpt-9', displayName: 'GPT-9', provider: 'openai' }])],
+    );
+    const later = (await api().get(path).set('x-api-key', TEST_API_KEY).expect(200)).body;
+    expect(later.models[2]).toMatchObject({ id: 'gpt-9', active: false, is_new: true });
+
+    const chosen = (await put({ models: ['gpt-9'] }).expect(200)).body;
+    expect(chosen.models.map((model: { active: boolean }) => model.active)).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    expect((await put({ models: null }).expect(200)).body.all).toBe(true);
+    await put({}).expect(400);
+    await put({ models: ['nope'] }).expect(400);
+    const other = '/api/v1/providers/connections/store-other/models';
+    await api().get(other).set('x-api-key', TEST_API_KEY).expect(404);
+    await api().put(other).set('x-api-key', TEST_API_KEY).send({ models: null }).expect(404);
+    await api()
+      .get(path)
+      .set('x-api-key', TEST_API_KEY)
+      .set('x-test-user-id', 'store-no-tenant')
+      .expect(404);
+    await api()
+      .put(path)
+      .set('x-api-key', TEST_API_KEY)
+      .set('x-test-user-id', 'store-no-tenant')
+      .send({ models: null })
+      .expect(404);
+  });
+
+  it('connects a provider for the models asked for, and no other', async () => {
+    const connect = (body: object) =>
+      api()
+        .post('/api/v1/routing/test-agent/providers')
+        .set('x-api-key', TEST_API_KEY)
+        .send({ provider: 'anthropic', apiKey: 'sk-ant-api03-get', ...body });
+    const row = async (id: string) =>
+      (await ds.query(`SELECT "model_selection" FROM "tenant_providers" WHERE "id" = $1`, [id]))[0]
+        .model_selection;
+    const { id } = (await connect({ models: ['claude-a'] }).expect(201)).body;
+    expect(await row(id)).toMatchObject({ models: ['claude-a'], initial: ['claude-a'] });
+    // The same key for another model: both stay on.
+    await connect({ models: ['claude-b'] }).expect(201);
+    expect((await row(id)).models).toEqual(['claude-a', 'claude-b']);
+    // Without a choice, the connection keeps the one it has.
+    await connect({}).expect(201);
+    expect((await row(id)).models).toEqual(['claude-a', 'claude-b']);
+    await connect({ models: [] }).expect(400);
+  });
+
   it('gives an account without a tenant the catalogue and no usage', async () => {
     const { models } = (await get('?active=true', 'store-no-tenant').expect(200)).body;
     expect(models).toEqual([]);

@@ -19,7 +19,7 @@ import { ResolveAgentService } from '../../routing-core/resolve-agent.service';
 import { ProviderKeyService } from '../../routing-core/provider-key.service';
 import { ProviderService } from '../../routing-core/provider.service';
 import { oauthDoneHtml, type OAuthTokenBlob } from '../core';
-import { optionalTrimmedStringQuery } from '../core/query-params';
+import { optionalStringListQuery, optionalTrimmedStringQuery } from '../core/query-params';
 import { XaiOauthService } from './xai-oauth.service';
 
 @Controller('api/v1/oauth/xai')
@@ -40,6 +40,7 @@ export class XaiOauthController {
     @TenantCtx() ctx: TenantContext,
     @Req() req: Request,
     @Query('label') label?: string | string[],
+    @Query('models') models?: string | string[],
   ) {
     if (!agentName) {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
@@ -48,6 +49,7 @@ export class XaiOauthController {
       allowPlayground: true,
     });
     const keyLabel = optionalTrimmedStringQuery(label, 'label');
+    const modelIds = optionalStringListQuery(models, 'models');
     const trustedBackendUrl = this.configService.get<string>('BETTER_AUTH_URL');
     const backendUrl = trustedBackendUrl || `${req.protocol}://${req.get('host')}`;
     try {
@@ -57,6 +59,7 @@ export class XaiOauthController {
         backendUrl,
         ctx.userId,
         keyLabel,
+        modelIds,
       );
       return { url };
     } catch (err) {

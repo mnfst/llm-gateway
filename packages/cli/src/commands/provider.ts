@@ -7,6 +7,14 @@ import { PROVIDER_CATALOG } from '../provider-catalog.gen';
 import { subscriptionConnect, supportsSubscription } from './oauth-connect';
 import { subscriptionConnectForAllAgents } from './subscription-all-agents';
 
+/** A comma-separated list of model ids. */
+export function modelList(value: string | undefined): string[] | undefined {
+  return value
+    ?.split(',')
+    .map((model) => model.trim())
+    .filter(Boolean);
+}
+
 /**
  * C16: a provider connection's name is set with --connection. --label is its
  * former name, still accepted and announced once on stderr.
@@ -218,7 +226,7 @@ interface ProviderGroup {
  * Accepts catalog ids/aliases, raw `custom:<id>` keys, and custom-provider
  * display names. Zero matches list what exists; several demand a filter.
  */
-async function resolveConnection(
+export async function resolveConnection(
   io: CliIo,
   args: ReturnType<typeof parseArgs>,
   input: string,
@@ -321,7 +329,16 @@ export async function agentProviderDisable(io: CliIo, argv: string[]): Promise<v
 
 export async function providerConnect(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, {
-    strings: ['url', 'provider', 'agent', 'credential-env', 'connection', 'region', 'auth-type'],
+    strings: [
+      'url',
+      'provider',
+      'agent',
+      'credential-env',
+      'connection',
+      'region',
+      'auth-type',
+      'models',
+    ],
     aliases: CONNECTION_ALIAS,
     booleans: ['credential-stdin'],
     maxPositionals: 1,
@@ -348,6 +365,13 @@ export async function providerConnect(io: CliIo, argv: string[]): Promise<void> 
         'invalid_flag',
         '--connection cannot name a subscription connection: the browser sign-in names it',
         'Drop --connection, or rename the connection from the dashboard afterwards',
+      );
+    }
+    if (args.strings['models']) {
+      throw new CliError(
+        'invalid_flag',
+        '--models works with an API key, not with a browser sign-in',
+        `Sign in first, then run mnfst provider models set ${provider} --models <a,b>`,
       );
     }
     const { client } = clientFromFlags(io, args);
@@ -377,6 +401,7 @@ export async function providerConnect(io: CliIo, argv: string[]): Promise<void> 
       ...(args.strings['connection'] ? { label: args.strings['connection'] } : {}),
       ...(args.strings['region'] ? { region: args.strings['region'] } : {}),
       ...(allAgents ? { enableForAllAgents: true } : {}),
+      ...(args.strings['models'] ? { models: modelList(args.strings['models']) } : {}),
     },
   });
   printJson(

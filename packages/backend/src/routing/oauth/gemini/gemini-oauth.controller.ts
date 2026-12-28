@@ -20,7 +20,7 @@ import { GeminiOauthService } from './gemini-oauth.service';
 import { ResolveAgentService } from '../../routing-core/resolve-agent.service';
 import { ProviderService } from '../../routing-core/provider.service';
 import { ProviderKeyService } from '../../routing-core/provider-key.service';
-import { optionalTrimmedStringQuery } from '../core/query-params';
+import { optionalStringListQuery, optionalTrimmedStringQuery } from '../core/query-params';
 
 @Controller('api/v1/oauth/gemini')
 export class GeminiOauthController {
@@ -46,6 +46,7 @@ export class GeminiOauthController {
     @TenantCtx() ctx: TenantContext,
     @Req() req: Request,
     @Query('label') label?: string | string[],
+    @Query('models') models?: string | string[],
   ) {
     if (!agentName) {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
@@ -54,6 +55,7 @@ export class GeminiOauthController {
       allowPlayground: true,
     });
     const keyLabel = optionalTrimmedStringQuery(label, 'label');
+    const modelIds = optionalStringListQuery(models, 'models');
     // Prefer the operator-configured BETTER_AUTH_URL so a forged Host header
     // cannot redirect the OAuth flow.
     const trustedBackendUrl = this.configService.get<string>('BETTER_AUTH_URL');
@@ -65,6 +67,7 @@ export class GeminiOauthController {
         backendUrl,
         ctx.userId,
         keyLabel,
+        modelIds,
       );
       return { url };
     } catch (err) {

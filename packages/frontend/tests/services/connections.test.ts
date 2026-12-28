@@ -9,6 +9,7 @@ import {
   problemText,
   providerChoices,
   readConnectTarget,
+  readGetTarget,
   type Connection,
 } from '../../src/services/connections';
 
@@ -127,5 +128,26 @@ describe('connections', () => {
     });
     expect(readConnectTarget('custom')).toBeNull();
     expect(readConnectTarget('free:openai')).toBeNull();
+  });
+
+  it('reads the model an address asks for, whatever its id holds', () => {
+    expect(readGetTarget('api_key:openrouter:meta/llama:free')).toEqual({
+      authType: 'api_key',
+      providerId: 'openrouter',
+      model: 'meta/llama:free',
+    });
+    expect(readGetTarget('api_key:openai')).toBeNull();
+    expect(readGetTarget('custom')).toBeNull();
+  });
+
+  it('counts the models in use, all of them when the server does not say', () => {
+    const [counted, old] = listConnections([
+      group('openai', 'api_key', [
+        row('a', { active_model_count: 1, new_model_count: 2 }),
+        row('b'),
+      ]),
+    ]);
+    expect([counted!.activeModelCount, counted!.newModelCount]).toEqual([1, 2]);
+    expect([old!.activeModelCount, old!.newModelCount]).toEqual([3, 0]);
   });
 });

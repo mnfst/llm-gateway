@@ -1,4 +1,10 @@
-import type { ModelItem, ModelKey, ModelSelectionChange, StoreUsage } from 'manifest-shared';
+import type {
+  ConnectionModels,
+  ModelItem,
+  ModelKey,
+  ModelSelectionChange,
+  StoreUsage,
+} from 'manifest-shared';
 import { fetchJson, fetchMutate } from './core.js';
 
 /** Every model Manifest can serve, with who serves it and the account's connections. */
@@ -15,6 +21,24 @@ export function getStoreUsage(): Promise<StoreUsage> {
 export async function getModelKeys(id: string): Promise<ModelKey[]> {
   const path = id.split('/').map(encodeURIComponent).join('/');
   return (await fetchJson<{ keys: ModelKey[] }>(`/models/${path}/keys`)).keys;
+}
+
+const connectionModelsPath = (id: string) =>
+  `/providers/connections/${encodeURIComponent(id)}/models`;
+
+/** The models of one connection: which the account uses, and which are new. */
+export function getConnectionModels(connectionId: string): Promise<ConnectionModels> {
+  // Read fresh: a draft must start from what is saved.
+  return fetchJson(connectionModelsPath(connectionId), undefined, { cache: false });
+}
+
+/** These models and no other, or `null` for every model. */
+export function saveConnectionModels(connectionId: string, models: string[] | null) {
+  return fetchMutate(connectionModelsPath(connectionId), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ models }),
+  });
 }
 
 export interface ConnectionSelectionChange extends ModelSelectionChange {

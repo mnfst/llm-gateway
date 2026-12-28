@@ -3,6 +3,7 @@ import { useSearchParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show, type Component } from 'solid-js';
 import { filterModels } from 'manifest-shared';
 import ErrorState from '../components/ErrorState.jsx';
+import ChooseModelsPanel from '../components/store/ChooseModelsPanel.jsx';
 import ConnectionBand from '../components/store/ConnectionBand.jsx';
 import ConnectPanel from '../components/store/ConnectPanel.jsx';
 import ModelPanel from '../components/store/ModelPanel.jsx';
@@ -206,6 +207,7 @@ const Models: Component = () => {
                   usage={usageByConnection().get(picked().id)}
                   usageLoading={usageLoading()}
                   onRepair={repair}
+                  onChooseModels={() => panel.show('models', picked().id)}
                   onChanged={store.reload}
                   onRemoved={() => {
                     changeFilter('connection', []);
@@ -280,12 +282,8 @@ const Models: Component = () => {
         </div>
       </Show>
       <ModelPanel store={store} panel={panel} />
-      <ConnectPanel
-        panel={panel}
-        connections={connections()}
-        showLocal={store.selfHosted()}
-        onChanged={store.reload}
-      />
+      <ConnectPanel panel={panel} store={store} />
+      <ChooseModelsPanel panel={panel} store={store} />
     </div>
   );
 };

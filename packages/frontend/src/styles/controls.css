@@ -362,6 +362,10 @@
 }
 
 /* ── Wingman dev tools (dev-only) ─────────────────── */
+/* Above the actions at the bottom of a right panel, not over them. */
+body:has(.side-panel.drawer--open) .wingman-fab {
+  bottom: 88px;
+}
 /* Floating action button — bottom-right when drawer is closed.        */
 /* Pink gradient so contributors notice it but never confuse it with   */
 /* the rest of the dashboard chrome.                                   */

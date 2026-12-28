@@ -89,7 +89,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (308 BEM blocks, 1524 classes)
+## Blocks (309 BEM blocks, 1539 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -134,10 +134,11 @@ breadcrumb (theme.css): breadcrumb
 btn (agents.css, controls.css, layout.css, limits.css, modals.css, routing-providers.css, routing.css, skeleton.css, store.css, theme.css): btn btn--danger btn--ghost btn--outline btn--primary btn--sm
 bulk-tags (tags.css): bulk-tags__error
 chart-card (cards.css, page-layout.css, tag-group-select.css, theme.css): chart-card chart-card__body chart-card__filter-btn chart-card__filter-btn--active chart-card__filters chart-card__header chart-card__label chart-card__stat chart-card__stat--active chart-card__stat--clickable chart-card__subtitle chart-card__subtitle-title chart-card__value chart-card__value-row
+choose-models (store.css): choose-models choose-models__asked choose-models__bulk choose-models__change choose-models__chip choose-models__chip--on choose-models__chips choose-models__facts choose-models__later choose-models__list choose-models__name choose-models__new choose-models__row
 class_ (syntax-highlight.css): class_
 cloud-email-info (notifications.css): cloud-email-info cloud-email-info__desc cloud-email-info__icon cloud-email-info__title
 confirm-modal (limits.css): confirm-modal__confirm-row confirm-modal__footer
-connect-panel (store.css): connect-panel
+connect-panel (store.css): connect-panel connect-panel__get
 connect-platform (connect-platform.css): connect-platform connect-platform--plain connect-platform--settings connect-platform__agent connect-platform__agent-actions connect-platform__agent-head connect-platform__agent-hint connect-platform__agent-row connect-platform__agent-text connect-platform__agent-title connect-platform__desc connect-platform__manual-link connect-platform__steps connect-platform__title connect-platform__value connect-platform__value-tag connect-platform__values
 connection-band (store.css): connection-band connection-band__actions connection-band__close connection-band__facts connection-band__foot connection-band__head connection-band__names connection-band__problem connection-band__rename
 connection-delete-confirmation (routing-providers.css): connection-delete-confirmation connection-delete-confirmation__copy connection-delete-confirmation__footer connection-delete-confirmation__label connection-delete-confirmation__title connection-delete-confirmation__warning
@@ -161,7 +162,7 @@ discovery-actions (discovery.css): discovery-actions
 discovery-card (discovery.css): discovery-card discovery-card__desc discovery-card__form discovery-card__intro discovery-card__logo discovery-card__title
 discovery-form (discovery.css): discovery-form
 discovery-select (discovery.css): discovery-select--empty
-drawer (request-drawer.css, side-panel.css): drawer drawer--open drawer__body drawer__close drawer__content drawer__header drawer__messages-pane drawer__meta-row drawer__meta-sep drawer__meta-text drawer__sidebar drawer__sidebar-title drawer__split drawer__tabs-full drawer__title drawer__title-row
+drawer (controls.css, request-drawer.css, side-panel.css): drawer drawer--open drawer__body drawer__close drawer__content drawer__header drawer__messages-pane drawer__meta-row drawer__meta-sep drawer__meta-text drawer__sidebar drawer__sidebar-title drawer__split drawer__tabs-full drawer__title drawer__title-row
 drawer-context-card (request-drawer.css): drawer-context-card drawer-context-card--autofix drawer-context-card--error drawer-context-card--fallback
 drawer-kv (request-drawer.css): drawer-kv drawer-kv__key
 drawer-metadata (request-drawer.css): drawer-metadata
@@ -337,7 +338,7 @@ setup-model-hint (wizard.css): setup-model-hint__code
 setup-onboard-fields (wizard.css): setup-onboard-fields setup-onboard-fields__eye setup-onboard-fields__label setup-onboard-fields__row setup-onboard-fields__value
 setup-segment (wizard.css): setup-segment setup-segment--full setup-segment__btn setup-segment__btn--active
 setup-step (wizard.css): setup-step__desc setup-step__heading
-side-panel (side-panel.css): side-panel side-panel__actions side-panel__back side-panel__body side-panel__footer side-panel__header side-panel__icon side-panel__title side-panel__title-row
+side-panel (controls.css, side-panel.css): side-panel side-panel__actions side-panel__back side-panel__body side-panel__footer side-panel__header side-panel__icon side-panel__title side-panel__title-row
 sidebar (theme.css): sidebar sidebar--mobile-open sidebar__link sidebar__section-add sidebar__section-label sidebar__section-label--action sidebar__spacer
 sidebar-upgrade (modals.css): sidebar-upgrade
 sidebar-usage (modals.css): sidebar-usage sidebar-usage__alert sidebar-usage__bar sidebar-usage__count sidebar-usage__count--danger sidebar-usage__fill sidebar-usage__fill--danger sidebar-usage__fill--warning sidebar-usage__title
@@ -367,7 +368,7 @@ theme-picker (agents.css): theme-picker theme-picker__option theme-picker__optio
 tier-badge (data.css): tier-badge tier-badge--complex tier-badge--custom tier-badge--default tier-badge--direct tier-badge--playground tier-badge--reasoning tier-badge--simple tier-badge--specificity tier-badge--standard
 tier-badge-tooltip (data.css): tier-badge-tooltip tier-badge-tooltip__bubble
 tier-color (data.css): tier-color--amber tier-color--blue tier-color--brown tier-color--coral tier-color--cyan tier-color--emerald tier-color--fuchsia tier-color--gray tier-color--green tier-color--indigo tier-color--lime tier-color--navy tier-color--orange tier-color--pink tier-color--purple tier-color--red tier-color--rose tier-color--sky tier-color--slate tier-color--stone tier-color--teal tier-color--violet tier-color--yellow tier-color--zinc
-toast (controls.css, toast.css): toast toast--error toast--success toast--warning toast__dismiss toast__icon toast__message
+toast (controls.css, toast.css): toast toast--error toast--success toast--warning toast__action toast__dismiss toast__icon toast__message
 toast-container (toast.css): toast-container
 toolkit-api-toggle (wizard.css): toolkit-api-toggle toolkit-api-toggle__btn toolkit-api-toggle__btn--active
 toolkit-lang-toggle (wizard.css): toolkit-lang-toggle toolkit-lang-toggle__btn toolkit-lang-toggle__btn--active

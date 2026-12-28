@@ -18,10 +18,15 @@ vi.mock('../../../src/services/api/providers.js', () => ({ getProviders: api.get
 vi.mock('../../../src/services/api/agents.js', () => ({ getAgentKey: api.getAgentKey }));
 vi.mock('../../../src/services/toast-store.js', () => ({ toast: { success: api.success } }));
 vi.mock('../../../src/services/setup-status.js', () => ({ checkIsSelfHosted: async () => true }));
+vi.mock('../../../src/components/store/ChooseModelsPanel.jsx', () => ({ default: () => null }));
 vi.mock('../../../src/components/store/ConnectPanel.jsx', () => ({
   default: (props: any) => (
-    <button data-testid="connect" data-local={props.showLocal} onClick={props.onChanged}>
-      {props.connections.length}
+    <button
+      data-testid="connect"
+      data-local={props.store.selfHosted()}
+      onClick={props.store.reload}
+    >
+      {props.store.connections().length}
     </button>
   ),
 }));
@@ -179,7 +184,7 @@ describe('Get', () => {
   it('opens the provider when it is the only one', async () => {
     const history = open();
     fireEvent.click(await screen.findByRole('button', { name: 'Get' }));
-    await waitFor(() => expect(history.get()).toContain('panel=connect:api_key:openai'));
+    await waitFor(() => expect(history.get()).toContain('panel=get:api_key:openai:gpt'));
   });
 
   it('lets the user choose among several providers', async () => {
@@ -191,7 +196,7 @@ describe('Get', () => {
     const first = screen.getByRole('button', { name: /^Get GPT from BEDROCK · gpt/ });
     expect(document.activeElement).toBe(first);
     fireEvent.click(screen.getByRole('button', { name: /BEDROCK · eu\.gpt, Pay per use/ }));
-    await waitFor(() => expect(history.get()).toContain('panel=connect:api_key:bedrock'));
+    await waitFor(() => expect(history.get()).toContain('panel=get:api_key:bedrock:eu.gpt'));
   });
 
   it('takes one click when the provider is connected', async () => {

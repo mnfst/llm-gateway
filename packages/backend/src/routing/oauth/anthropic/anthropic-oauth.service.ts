@@ -107,6 +107,7 @@ export class AnthropicOauthService {
     tenantId: string,
     createdByUserId?: string | null,
     again?: string,
+    models?: string[],
   ): Promise<void> {
     const { code, state: extractedState } = splitAnthropicAuthPayload(payload);
     let state = extractedState ?? fallbackState?.trim();
@@ -159,6 +160,8 @@ export class AnthropicOauthService {
       undefined,
       label,
       createdByUserId,
+      undefined,
+      { models },
     );
     try {
       await this.discoveryService.discoverModels(savedProvider);

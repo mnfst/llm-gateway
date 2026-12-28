@@ -49,6 +49,8 @@ interface PendingMinimaxOAuth {
   createdByUserId: string | null;
   /** The connection being signed in to again, by its label. */
   label?: string;
+  /** The models to use on the new connection, and no other. */
+  models?: string[];
   baseUrl: string;
   resourceUrl: string;
   expiresAt: number;
@@ -109,6 +111,7 @@ export class MinimaxOauthService {
     region: MinimaxRegion = DEFAULT_REGION,
     createdByUserId?: string | null,
     label?: string,
+    models?: string[],
   ): Promise<MinimaxOAuthStartResult> {
     this.cleanupExpired();
     const verifier = randomBytes(32).toString('base64url');
@@ -154,6 +157,7 @@ export class MinimaxOauthService {
       tenantId,
       createdByUserId: createdByUserId ?? null,
       label,
+      models,
       baseUrl,
       resourceUrl,
       expiresAt,
@@ -245,6 +249,8 @@ export class MinimaxOauthService {
       undefined,
       label,
       pending.createdByUserId,
+      undefined,
+      { models: pending.models },
     );
     try {
       await this.discoveryService.discoverModels(savedProvider);

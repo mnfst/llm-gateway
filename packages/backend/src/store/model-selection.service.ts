@@ -2,6 +2,9 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
   applySelectionChange,
+  isModelSelected,
+  isNewModel,
+  type ConnectionModels,
   type ModelSelection,
   type ModelSelectionChange,
 } from 'manifest-shared';
@@ -22,6 +25,28 @@ export class ModelSelectionService {
     private readonly discovery: ModelDiscoveryService,
     private readonly providers: ProviderService,
   ) {}
+
+  async read(tenantId: string | null, connectionId: string): Promise<ConnectionModels | null> {
+    const connections = tenantId ? await this.discovery.listConnectionModels(tenantId) : [];
+    const found = connections.find(({ connection }) => connection.id === connectionId);
+    if (!found) return null;
+    const { connection, models } = found;
+    const selection = connection.model_selection;
+    return {
+      connection_id: connection.id,
+      provider: connection.provider,
+      auth_type: connection.auth_type,
+      label: connection.label,
+      all: !selection,
+      initial: selection?.initial ?? null,
+      models: models.map((model) => ({
+        id: model.id,
+        name: model.displayName || model.id,
+        active: isModelSelected(selection, model.id),
+        is_new: isNewModel(selection, model.id),
+      })),
+    };
+  }
 
   /**
    * Applies every change, or none. Each connection row is locked while it

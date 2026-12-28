@@ -221,6 +221,8 @@ describe('AnthropicOauthService', () => {
         undefined,
         undefined,
         undefined,
+        undefined,
+        { models: undefined },
       );
       expect(discovery.discoverModels).toHaveBeenCalledWith({ id: 'p1' });
       expect(providerService.recalculateTiers).not.toHaveBeenCalled();
@@ -263,6 +265,8 @@ describe('AnthropicOauthService', () => {
         undefined,
         'Key 2',
         null,
+        undefined,
+        { models: undefined },
       );
     });
 

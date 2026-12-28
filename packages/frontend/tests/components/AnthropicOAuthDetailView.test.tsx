@@ -141,6 +141,7 @@ describe('AnthropicOAuthDetailView', () => {
         OAUTH_PAYLOAD,
         'state-xyz',
         undefined,
+        undefined,
       );
     });
     expect(mockToastSuccess).toHaveBeenCalledWith('Anthropic subscription connected');
@@ -173,6 +174,7 @@ describe('AnthropicOAuthDetailView', () => {
         'test-agent',
         'fresh-code#persisted-state',
         'persisted-state',
+        undefined,
         undefined,
       );
     });
@@ -257,6 +259,7 @@ describe('AnthropicOAuthDetailView', () => {
         'test-agent',
         'code#whatever',
         'whatever',
+        undefined,
         undefined,
       );
     });

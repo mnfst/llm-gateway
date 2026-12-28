@@ -26,6 +26,7 @@ vi.mock('../../../src/components/ProviderSelectContent.jsx', () => ({
         {JSON.stringify([props.agentName, props.providerDeepLink, !!props.customProviderPrefill])}
       </span>
       <p>{`${props.providers.length} ${props.customProviders.length}`}</p>
+      <p>{JSON.stringify(props.models)}</p>
       <button onClick={() => void props.onUpdate()}>connected</button>
       <button onClick={() => void props.onPollProviders()}>polled</button>
       <button onClick={props.onClose}>done</button>
@@ -47,6 +48,7 @@ import ConnectPanel from '../../../src/components/store/ConnectPanel';
 import MyConnections from '../../../src/components/store/MyConnections';
 import type { Connection } from '../../../src/services/connections';
 import { usePanel } from '../../../src/services/panel';
+import type { StoreData } from '../../../src/services/store-data';
 
 const connection = (over: Partial<Connection> = {}): Connection => ({
   id: 'c1',
@@ -58,6 +60,8 @@ const connection = (over: Partial<Connection> = {}): Connection => ({
   custom: false,
   active: true,
   modelCount: 2,
+  activeModelCount: 2,
+  newModelCount: 0,
   modelsFetchedAt: '2026-01-01T00:00:00.000Z',
   updatedAt: null,
   ...over,
@@ -133,6 +137,7 @@ describe('MyConnections', () => {
 describe('ConnectionBand', () => {
   const handlers = {
     onRepair: vi.fn(),
+    onChooseModels: vi.fn(),
     onChanged: vi.fn(),
     onRemoved: vi.fn(),
     onClose: vi.fn(),
@@ -167,6 +172,18 @@ describe('ConnectionBand', () => {
     show(over, null);
     expect(screen.getByRole('button', { name: label })).toBeTruthy();
     expect(screen.getByText('No request in the last 30 days')).toBeTruthy();
+  });
+
+  it('says how many models are in use, and opens the choice', () => {
+    show({ modelCount: 9, activeModelCount: 3 });
+    expect(screen.getByRole('region').textContent).toContain('3 of 9 models active');
+    click('Choose models');
+    expect(handlers.onChooseModels).toHaveBeenCalled();
+  });
+
+  it('counts the new models', () => {
+    show({ modelCount: 9, activeModelCount: 3, newModelCount: 2 });
+    expect(screen.getByRole('region').textContent).toContain('3 of 9 models active, 2 new');
   });
 
   it('puts the repair forward when the provider refused the key', () => {
@@ -233,9 +250,18 @@ describe('ConnectPanel', () => {
   const show = (address: string) =>
     mount(() => {
       const panel = usePanel();
-      return (
-        <ConnectPanel panel={panel} connections={connections()} showLocal onChanged={onChanged} />
-      );
+      const store = {
+        all: () => [
+          {
+            name: 'GPT-4o',
+            offers: [{ auth_type: 'api_key', provider: 'openai', model: 'gpt:4' }],
+          },
+        ],
+        connections,
+        selfHosted: () => true,
+        reload: onChanged,
+      } as unknown as StoreData;
+      return <ConnectPanel panel={panel} store={store} />;
     }, address);
   beforeEach(() => {
     onChanged.mockReset();
@@ -280,13 +306,61 @@ describe('ConnectPanel', () => {
   });
 
   it('gives a new connection to every key', async () => {
-    show('/models?panel=connect:api_key:openai');
+    const history = show('/models?panel=connect:api_key:openai');
     await screen.findByTestId('form');
     api.getProviders.mockResolvedValue([{ id: 'new', is_active: true }]);
     fireEvent.click(screen.getByText('connected'));
-    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    await waitFor(() => expect(history.get()).toBe('/models?panel=models:new'));
+    expect(onChanged).toHaveBeenCalled();
     expect(api.enableConnectionForAllKeys).toHaveBeenCalledWith('new');
+  });
+
+  it('gets one model: only that one is asked for, and the others come next', async () => {
+    const history = show('/models?panel=get:api_key:openai:gpt:4');
+    expect(await screen.findByRole('heading', { name: 'Get GPT-4o' })).toBeTruthy();
+    const form = await screen.findByTestId('form');
+    expect(form.textContent).toContain(
+      '{"authType":"api_key","providerId":"openai","model":"gpt:4"}',
+    );
+    expect(form.textContent).toContain('["gpt:4"]');
+    expect(screen.getByText(/does not list this model/)).toBeTruthy();
+    api.getProviders.mockResolvedValue([{ id: 'new', is_active: true }]);
+    // A key form asks to close, then says what changed.
+    click('done');
+    click('connected');
+    await waitFor(() => expect(history.get()).toBe('/models?panel=models:new:gpt:4'));
+  });
+
+  it('gets a model the store does not name, from a provider not connected yet', async () => {
+    setConnections([]);
+    show('/models?panel=get:api_key:openai:other');
+    expect(await screen.findByRole('heading', { name: 'Get other' })).toBeTruthy();
+    expect(screen.getByText(/Connect OpenAI to use it/)).toBeTruthy();
+  });
+
+  it('closes after a change that adds no connection', async () => {
+    const history = show('/models?panel=connect:api_key:openai');
+    await screen.findByTestId('form');
+    click('polled');
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(screen.getByTestId('form')).toBeTruthy();
+    click('done');
+    click('connected');
+    await waitFor(() => expect(history.get()).toBe('/models'));
+  });
+
+  it('stays on the view the person opened while it was connecting', async () => {
+    let answer!: (value: unknown) => void;
+    const history = show('/models?panel=connect:api_key:openai');
+    await screen.findByTestId('form');
+    api.enableConnectionForAllKeys.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    api.getProviders.mockResolvedValue([{ id: 'new', is_active: true }]);
+    click('connected');
+    await waitFor(() => expect(api.enableConnectionForAllKeys).toHaveBeenCalled());
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    answer({});
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(history.get()).toBe('/models');
   });
 
   it('connects a custom provider for an account without a key, then closes', async () => {

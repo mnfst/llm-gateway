@@ -63,13 +63,22 @@ export type { ModelRoute } from './model-route';
 export {
   allowedModelKey,
   applySelectionChange,
+  firstSelection,
+  settleSelection,
+  isNewModel,
   isAllowedModel,
   isAllowedModelArray,
   isModelAllowed,
   isModelSelected,
   isModelSelection,
 } from './model-access';
-export type { AllowedModel, ModelSelection, ModelSelectionChange } from './model-access';
+export type {
+  AllowedModel,
+  ConnectionModel,
+  ConnectionModels,
+  ModelSelection,
+  ModelSelectionChange,
+} from './model-access';
 export {
   makerDisplayName,
   MODEL_FEATURES,

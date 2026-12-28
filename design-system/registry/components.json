@@ -758,6 +758,26 @@
         "theme.css"
       ]
     },
+    "choose-models": {
+      "classes": [
+        "choose-models",
+        "choose-models__asked",
+        "choose-models__bulk",
+        "choose-models__change",
+        "choose-models__chip",
+        "choose-models__chip--on",
+        "choose-models__chips",
+        "choose-models__facts",
+        "choose-models__later",
+        "choose-models__list",
+        "choose-models__name",
+        "choose-models__new",
+        "choose-models__row"
+      ],
+      "files": [
+        "store.css"
+      ]
+    },
     "class_": {
       "classes": [
         "class_"
@@ -788,7 +808,8 @@
     },
     "connect-panel": {
       "classes": [
-        "connect-panel"
+        "connect-panel",
+        "connect-panel__get"
       ],
       "files": [
         "store.css"
@@ -1117,6 +1138,7 @@
         "drawer__title-row"
       ],
       "files": [
+        "controls.css",
         "request-drawer.css",
         "side-panel.css"
       ]
@@ -3307,6 +3329,7 @@
         "side-panel__title-row"
       ],
       "files": [
+        "controls.css",
         "side-panel.css"
       ]
     },
@@ -3678,6 +3701,7 @@
         "toast--error",
         "toast--success",
         "toast--warning",
+        "toast__action",
         "toast__dismiss",
         "toast__icon",
         "toast__message"
@@ -4461,8 +4485,8 @@
   "stats": {
     "tokens": 72,
     "darkOverrides": 30,
-    "blocks": 308,
-    "classes": 1524,
+    "blocks": 309,
+    "classes": 1539,
     "canonicalRules": 19,
     "ghostRules": 19
   }

@@ -608,3 +608,102 @@
     margin-left: auto;
   }
 }
+
+/* ── Models of a connection ── */
+.choose-models,
+.connect-panel__get {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+}
+.choose-models__asked,
+.connect-panel__get {
+  margin: 0 0 var(--gap-md);
+  font-size: var(--font-size-sm);
+}
+.choose-models .store-page__search {
+  flex: none;
+}
+.choose-models__chips,
+.choose-models__bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-sm);
+}
+.choose-models__chip {
+  min-height: 28px;
+  padding: 0 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 999px;
+  background: none;
+  font-family: var(--font-family);
+  font-size: var(--font-size-xs);
+  color: hsl(var(--foreground));
+  cursor: pointer;
+}
+.choose-models__chip:hover,
+.choose-models__chip--on {
+  background: hsl(var(--muted));
+}
+.choose-models__chip--on {
+  border-color: hsl(var(--foreground));
+  font-weight: 600;
+}
+.choose-models__list {
+  height: calc(100dvh - 420px);
+  min-height: 260px;
+  overflow-y: auto;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+}
+.choose-models__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  box-sizing: border-box;
+  padding: 0 var(--gap-md);
+  border-bottom: 1px solid hsl(var(--border));
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+.choose-models__row:hover {
+  background: hsl(var(--muted) / 0.5);
+}
+.choose-models__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.choose-models__new {
+  flex-shrink: 0;
+  padding: 0 var(--gap-sm);
+  border-radius: 999px;
+  background: hsl(var(--success) / 0.15);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+.choose-models__facts {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+  font-variant-numeric: tabular-nums;
+}
+.choose-models__later {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+.choose-models__change {
+  margin-right: auto;
+  font-size: var(--font-size-sm);
+}
+.connect-panel__get .choose-models__row {
+  height: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: default;
+}

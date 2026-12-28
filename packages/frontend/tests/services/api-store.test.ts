@@ -3,12 +3,14 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const fetchJson = vi.fn();
 const fetchMutate = vi.fn();
 vi.mock('../../src/services/api/core.js', () => ({
-  fetchJson: (path: string) => fetchJson(path),
+  fetchJson: (...args: unknown[]) => fetchJson(...args),
   fetchMutate: (...args: unknown[]) => fetchMutate(...args),
 }));
 
 import {
   changeModelSelection,
+  getConnectionModels,
+  saveConnectionModels,
   getModelKeys,
   getStoreModels,
   getStoreUsage,
@@ -37,5 +39,18 @@ it('changes the models of connections in one request', async () => {
     // Without it the server reads an empty body.
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ changes }),
+  });
+});
+
+it('reads the models of a connection fresh, and saves a choice', async () => {
+  await getConnectionModels('c 1');
+  expect(fetchJson).toHaveBeenLastCalledWith('/providers/connections/c%201/models', undefined, {
+    cache: false,
+  });
+  await saveConnectionModels('c1', null);
+  expect(fetchMutate).toHaveBeenLastCalledWith('/providers/connections/c1/models', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{"models":null}',
   });
 });

@@ -53,6 +53,7 @@ describe('MinimaxOauthController', () => {
       'cn',
       'user-1',
       'Work',
+      undefined,
     );
     expect(result.flowId).toBe('flow-1');
   });

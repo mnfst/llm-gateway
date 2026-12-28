@@ -91,6 +91,8 @@ interface RedirectPkcePendingOAuth {
   createdByUserId: string | null;
   /** The connection being signed in to again, by its label. */
   label?: string;
+  /** The models to use on the new connection, and no other. */
+  models?: string[];
   backendUrl: string;
   expiresAt: number;
 }
@@ -145,6 +147,7 @@ export abstract class RedirectPkceOauthBaseService {
     backendUrl?: string,
     createdByUserId?: string | null,
     label?: string,
+    models?: string[],
   ): Promise<string> {
     const state = generateState();
     const { verifier, challenge } = generatePkce();
@@ -158,6 +161,7 @@ export abstract class RedirectPkceOauthBaseService {
       tenantId,
       createdByUserId: createdByUserId ?? null,
       label,
+      models,
       backendUrl: safeBackendUrl,
     });
     if (this.useCallbackServer) {
@@ -230,6 +234,8 @@ export abstract class RedirectPkceOauthBaseService {
       undefined,
       label,
       pending.createdByUserId,
+      undefined,
+      { models: pending.models },
     );
     try {
       await this.discoveryService.discoverModels(savedProvider);

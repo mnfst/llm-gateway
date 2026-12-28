@@ -991,6 +991,39 @@ describe('ModelDiscoveryService', () => {
     });
   });
 
+  describe('refusesKey', () => {
+    it('is true on a 401 only', async () => {
+      const refuses = () => service.refusesKey('openai', 'sk-1', null);
+      fetcher.fetch.mockResolvedValueOnce([]);
+      expect(await refuses()).toBe(false);
+      fetcher.fetch.mockRejectedValueOnce(new ModelListUnavailableError('no', 500));
+      expect(await refuses()).toBe(false);
+      fetcher.fetch.mockRejectedValueOnce(new Error('bug'));
+      expect(await refuses()).toBe(false);
+      fetcher.fetch.mockRejectedValueOnce(new ModelListUnavailableError('no', 401));
+      expect(await refuses()).toBe(true);
+      expect(fetcher.fetch).toHaveBeenLastCalledWith('openai', 'sk-1', 'api_key', undefined, {
+        requireAnswer: true,
+      });
+    });
+
+    it('asks the address of the region, and not at all when the region is unknown', async () => {
+      fetcher.fetch.mockResolvedValue([]);
+      await service.refusesKey('minimax', 'k', 'cn');
+      expect(fetcher.fetch.mock.calls[0][3]).toMatch(/v1$/);
+      expect(await service.refusesKey('qwen', 'k', null)).toBe(false);
+      expect(fetcher.fetch).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('completes a choice made while connecting with the list of the provider', async () => {
+    fetcher.fetch.mockResolvedValue([makeModel({ id: 'gpt-4' }), makeModel({ id: 'gpt-5' })]);
+    const model_selection = { models: ['gpt-4'], initial: ['gpt-4'], known: [] };
+    const provider = makeProvider({ model_selection });
+    await service.discoverModels(provider);
+    expect(provider.model_selection).toEqual({ ...model_selection, known: ['gpt-4', 'gpt-5'] });
+  });
+
   /* ── getModelsForAgent ── */
 
   describe('getModelsForAgent', () => {

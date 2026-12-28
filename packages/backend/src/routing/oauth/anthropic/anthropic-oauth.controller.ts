@@ -12,7 +12,7 @@ import { TenantCtx, TenantContext } from '../../../common/decorators/tenant-cont
 import { ResolveAgentService } from '../../routing-core/resolve-agent.service';
 import { ProviderService } from '../../routing-core/provider.service';
 import { AnthropicOauthExchangeError, AnthropicOauthService } from './anthropic-oauth.service';
-import { optionalTrimmedStringQuery } from '../core/query-params';
+import { optionalStringListQuery, optionalTrimmedStringQuery } from '../core/query-params';
 
 @Controller('api/v1/oauth/anthropic')
 export class AnthropicOauthController {
@@ -51,6 +51,7 @@ export class AnthropicOauthController {
     @Body('state') state: string,
     @TenantCtx() ctx: TenantContext,
     @Body('label') label?: string,
+    @Body('models') models?: string[],
   ) {
     if (!agentName) {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
@@ -59,6 +60,7 @@ export class AnthropicOauthController {
       throw new HttpException('code is required', HttpStatus.BAD_REQUEST);
     }
     const keyLabel = optionalTrimmedStringQuery(label, 'label');
+    const modelIds = optionalStringListQuery(models, 'models');
     // Resolve the agent so unknown agents still 404 even if state is valid.
     const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
       allowPlayground: true,
@@ -71,6 +73,7 @@ export class AnthropicOauthController {
         agent.tenant_id,
         ctx.userId,
         keyLabel,
+        modelIds,
       );
       return { ok: true };
     } catch (err) {

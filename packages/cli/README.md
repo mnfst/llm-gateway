@@ -80,6 +80,8 @@ mnfst store list --feature tools --feature vision  # both features
 mnfst store list --provider openrouter --max-input-price 1
 mnfst store show anthropic/claude-opus-5-5         # who serves it, at what price, through which connections
 mnfst store keys anthropic/claude-opus-5-5         # which keys can use it, and where each one does
+mnfst provider models get openai                   # the models of a connection, and which ones you use
+mnfst provider models set openai --add gpt-5       # or --models <a,b> for these and no other, --all for every model
 ```
 
 Prices are dollars per million tokens. Filters add up; a name given twice matches either value, except `--feature`, which asks for all of them.

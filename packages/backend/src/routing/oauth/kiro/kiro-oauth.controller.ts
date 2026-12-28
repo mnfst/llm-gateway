@@ -12,7 +12,7 @@ import { KiroOauthService } from './kiro-oauth.service';
 import { KiroAuthorizationOptionsError, type KiroAuthorizationOptions } from './kiro-oidc';
 import { ResolveAgentService } from '../../routing-core/resolve-agent.service';
 import { ProviderService } from '../../routing-core/provider.service';
-import { optionalTrimmedStringQuery } from '../core/query-params';
+import { optionalStringListQuery, optionalTrimmedStringQuery } from '../core/query-params';
 
 @Controller('api/v1/oauth/kiro')
 export class KiroOauthController {
@@ -29,6 +29,7 @@ export class KiroOauthController {
     @Query('startUrl') startUrl?: string | string[],
     @Query('region') region?: string | string[],
     @Query('label') label?: string | string[],
+    @Query('models') models?: string | string[],
   ) {
     if (!agentName) {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
@@ -36,6 +37,7 @@ export class KiroOauthController {
     const options: KiroAuthorizationOptions = {};
     const trimmedStartUrl = optionalTrimmedStringQuery(startUrl, 'startUrl');
     const keyLabel = optionalTrimmedStringQuery(label, 'label');
+    const modelIds = optionalStringListQuery(models, 'models');
     const trimmedRegion = optionalTrimmedStringQuery(region, 'region');
     if (trimmedStartUrl !== undefined) {
       options.startUrl = trimmedStartUrl;
@@ -53,6 +55,7 @@ export class KiroOauthController {
         ctx.userId,
         options,
         keyLabel,
+        modelIds,
       );
     } catch (err) {
       if (err instanceof KiroAuthorizationOptionsError) {

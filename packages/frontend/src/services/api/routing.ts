@@ -59,6 +59,8 @@ export function connectProvider(
     authType?: AuthType;
     label?: string;
     region?: string;
+    /** The only models to use on the new connection. */
+    models?: string[];
   },
 ) {
   return fetchMutate<{
@@ -72,7 +74,8 @@ export function connectProvider(
   }>(routingPath(agentName, 'providers'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
+    // A key the provider refuses is an error in the form, not a broken connection.
+    body: JSON.stringify(data.apiKey ? { ...data, verify: true } : data),
   });
 }
 
@@ -173,12 +176,17 @@ export function copilotDeviceCode(agentName: string) {
   });
 }
 
-export async function copilotPollToken(agentName: string, deviceCode: string, label?: string) {
+export async function copilotPollToken(
+  agentName: string,
+  deviceCode: string,
+  label?: string,
+  models?: string[],
+) {
   const res = await fetch(`/api/v1${routingPath(agentName, 'copilot/poll-token')}`, {
     credentials: 'include',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ deviceCode, label }),
+    body: JSON.stringify({ deviceCode, label, models }),
   });
   if (!res.ok) throw new Error(`Poll failed: ${res.status}`);
   return res.json() as Promise<{ status: CopilotPollStatus }>;

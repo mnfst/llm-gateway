@@ -75,7 +75,7 @@ describe('SignInAgain', () => {
     show('openai');
     fireEvent.click(screen.getByText('Log in with OpenAI'));
     const input = await screen.findByLabelText('Authorization code or callback URL');
-    expect(api.getUrl).toHaveBeenCalledWith('Playground', 'Work');
+    expect(api.getUrl).toHaveBeenCalledWith('Playground', 'Work', undefined);
     await new Promise((resolve) => setTimeout(resolve, 2100));
     expect(onDone).not.toHaveBeenCalled();
     fireEvent.input(input, {
@@ -97,6 +97,7 @@ describe('SignInAgain', () => {
       'code#state',
       'state',
       'Work',
+      undefined,
     );
   });
 
@@ -130,7 +131,7 @@ describe('SignInAgain', () => {
     show('copilot');
     fireEvent.click(screen.getByText('Sign in with GitHub'));
     await vi.advanceTimersByTimeAsync(5000);
-    expect(api.copilotPollToken).toHaveBeenCalledWith('Playground', 'dc', 'Work');
+    expect(api.copilotPollToken).toHaveBeenCalledWith('Playground', 'dc', 'Work', undefined);
     expect(onDone).toHaveBeenCalled();
   });
 });

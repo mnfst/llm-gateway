@@ -82,6 +82,7 @@ describe('routing API client (additional coverage)', () => {
       provider: 'openai',
       apiKey: 'sk-1',
       authType: 'api_key',
+      verify: true,
     });
   });
 

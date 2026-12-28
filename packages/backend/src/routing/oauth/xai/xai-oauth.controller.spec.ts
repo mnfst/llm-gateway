@@ -92,6 +92,7 @@ describe('XaiOauthController', () => {
         'https://xai.example.com',
         'user-1',
         'Work',
+        undefined,
       );
     });
 
@@ -104,6 +105,7 @@ describe('XaiOauthController', () => {
         'tenant-1',
         'https://api.example.com',
         'user-1',
+        undefined,
         undefined,
       );
     });

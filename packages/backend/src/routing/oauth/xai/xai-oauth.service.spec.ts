@@ -188,6 +188,8 @@ describe('XaiOauthService', () => {
       undefined,
       'X Account',
       'user-1',
+      undefined,
+      { models: undefined },
     );
     expect(discovery.discoverModels).toHaveBeenCalledWith({ id: 'p1' });
     expect(providerService.recalculateTiers).not.toHaveBeenCalled();

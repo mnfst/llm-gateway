@@ -48,6 +48,8 @@ export class CopilotController {
         undefined,
         label,
         ctx.userId,
+        undefined,
+        { models: body.models },
       );
       try {
         await this.discoveryService.discoverModels(record);

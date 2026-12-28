@@ -65,6 +65,8 @@ export function usePanel() {
     /** Goes further in the panel: Back returns to what it shows now. */
     push: (kind: string, id = '') =>
       go({ kind, id }, { panelDepth: Math.max(depth(), 1) + 1, panelSteps: oneMore() }),
+    /** Shows the next step in place of this one: Back skips the step that is done. */
+    replace: (kind: string, id = '') => go({ kind, id }, location.state ?? {}, true),
     canGoBack: () => depth() > 1,
     back: () => navigate(-1),
     /** Leaves no view behind it, so the browser's back button does not reopen the panel. */

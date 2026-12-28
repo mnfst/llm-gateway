@@ -616,7 +616,7 @@ describe('ProviderSelectModal', () => {
       fireEvent.click(screen.getByText('Log in with OpenAI'));
 
       await waitFor(() => {
-        expect(mockGetOpenaiOAuthUrl).toHaveBeenCalledWith('test-agent', undefined);
+        expect(mockGetOpenaiOAuthUrl).toHaveBeenCalledWith('test-agent', undefined, undefined);
       });
       expect(window.open).toHaveBeenCalledWith(
         'https://auth.openai.com/oauth/authorize?test=1',

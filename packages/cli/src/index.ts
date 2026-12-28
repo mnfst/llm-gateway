@@ -10,6 +10,7 @@ import * as provider from './commands/provider';
 import * as tags from './commands/tags';
 import * as view from './commands/view';
 import * as layout from './commands/layout';
+import * as providerModels from './commands/provider-models';
 import * as customProvider from './commands/custom-provider';
 import * as routing from './commands/routing';
 import { routingTest } from './commands/routing-test';
@@ -76,6 +77,8 @@ export const COMMANDS: Record<string, Handler> = {
   'provider custom remove': customProvider.providerCustom.remove,
   'provider disconnect': provider.providerDisconnect,
   'provider refresh': provider.providerRefresh,
+  'provider models get': providerModels.providerModelsGet,
+  'provider models set': providerModels.providerModelsSet,
 
   'routing status': routing.routingStatus,
   'routing test': routingTest,
@@ -164,12 +167,16 @@ Dashboard page layout
 Providers
   mnfst provider list [--agent <name>]                 (connections; --agent annotates enabled per agent)
   mnfst provider catalog                               (everything connectable: ids + auth types)
-  mnfst provider connect <provider> [--credential-stdin | --credential-env <name>] [--agent <name>] [--connection <c>] [--region <r>] [--auth-type <a>]
+  mnfst provider connect <provider> [--credential-stdin | --credential-env <name>] [--agent <name>] [--connection <c>] [--region <r>] [--auth-type <a>] [--models <a,b>]
     (interactive terminals are prompted for the key, input hidden; a new connection is enabled on --agent (and the Playground) only,
-     or on every agent when --agent is omitted)
+     or on every agent when --agent is omitted; --models uses these models and no other, every model by default)
   mnfst provider refresh [<provider>] [--agent <name>] [--auth-type <a>] [--connection <c>]
     (re-runs model discovery tenant-wide and reports each connection's model count;
      the fix for a connection that is active with 0 cached models; --connection refreshes that one only)
+  mnfst provider models get <provider> [--auth-type <a>] [--connection <c>]
+    (the models of a connection: active ones, and the ones the provider added since you chose)
+  mnfst provider models set <provider> --models <a,b> | --all | [--add <a,b>] [--remove <a,b>] [--auth-type <a>] [--connection <c>]
+    (--models uses these and no other; --all uses every model, future ones included)
   mnfst provider disconnect <provider> --yes [--agent <name>] [--auth-type <a>] [--connection <c>]
     (--connection names one connection of a provider; --label, and --key-label on agent configure,
      still work as its former names)

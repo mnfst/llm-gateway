@@ -39,6 +39,8 @@ interface PendingKiroOAuth {
   createdByUserId: string | null;
   /** The connection being signed in to again, by its label. */
   label?: string;
+  /** The models to use on the new connection, and no other. */
+  models?: string[];
   region: string;
   expiresAt: number;
   pollIntervalMs: number;
@@ -119,6 +121,7 @@ export class KiroOauthService {
     createdByUserId?: string | null,
     options: KiroAuthorizationOptions = {},
     label?: string,
+    models?: string[],
   ): Promise<KiroOAuthStartResult> {
     this.cleanupExpired();
     const { region, startUrl } = this.resolveAuthorizationOptions(options);
@@ -137,6 +140,7 @@ export class KiroOauthService {
       tenantId,
       createdByUserId: createdByUserId ?? null,
       label,
+      models,
       region,
       expiresAt,
       pollIntervalMs,
@@ -230,6 +234,8 @@ export class KiroOauthService {
       undefined,
       label,
       pending.createdByUserId,
+      undefined,
+      { models: pending.models },
     );
     try {
       await this.discoveryService.discoverModels(savedProvider);

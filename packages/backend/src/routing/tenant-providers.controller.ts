@@ -15,6 +15,7 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { isModelSelected, isNewModel } from 'manifest-shared';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
 import { TenantProvider } from '../entities/tenant-provider.entity';
 import { ModelPricingCacheService } from '../model-prices/model-pricing-cache.service';
@@ -25,7 +26,10 @@ import {
 } from '../common/utils/provider-availability';
 import { ProviderService } from './routing-core/provider.service';
 import { RoutingCacheService } from './routing-core/routing-cache.service';
-import { ModelDiscoveryService } from '../model-discovery/model-discovery.service';
+import {
+  ModelDiscoveryService,
+  nativeConnectionModels,
+} from '../model-discovery/model-discovery.service';
 import {
   ProviderKeyParamDto,
   ProviderParamDto,
@@ -203,6 +207,10 @@ export class TenantProvidersController {
           updated_at: string;
           models_fetched_at: string | null;
           cached_model_count: number;
+          /** How many of them the account uses. */
+          active_model_count: number;
+          /** How many the provider added since the account chose. */
+          new_model_count: number;
           is_active: boolean;
         }>;
         total_models: number;
@@ -212,42 +220,34 @@ export class TenantProvidersController {
     for (const p of providers) {
       const key = `${p.provider}::${p.auth_type}`;
       const existing = grouped.get(key);
-      const models = customByKey.get(p.provider)?.models ?? p.cached_models;
-      const modelCount = Array.isArray(models) ? models.length : 0;
+      const custom = customByKey.get(p.provider);
 
-      if (existing) {
-        existing.connections.push({
-          id: p.id,
-          label: p.label,
-          key_prefix: p.key_prefix,
-          priority: p.priority,
-          connected_at: p.connected_at,
-          updated_at: p.updated_at,
-          models_fetched_at: p.models_fetched_at,
-          cached_model_count: modelCount,
-          is_active: p.is_active,
-        });
-        existing.total_models = Math.max(existing.total_models, modelCount);
-      } else {
-        grouped.set(key, {
-          provider: p.provider,
-          auth_type: p.auth_type,
-          connections: [
-            {
-              id: p.id,
-              label: p.label,
-              key_prefix: p.key_prefix,
-              priority: p.priority,
-              connected_at: p.connected_at,
-              updated_at: p.updated_at,
-              models_fetched_at: p.models_fetched_at,
-              cached_model_count: modelCount,
-              is_active: p.is_active,
-            },
-          ],
-          total_models: modelCount,
-        });
-      }
+      const selection = p.model_selection;
+      const ids = custom?.models
+        ? custom.models.map((m) => CustomProviderService.modelKey(custom.id, m.model_name))
+        : nativeConnectionModels(p).map((m) => m.id);
+      const modelCount = ids.length;
+      const group = existing ?? {
+        provider: p.provider,
+        auth_type: p.auth_type,
+        connections: [],
+        total_models: 0,
+      };
+      grouped.set(key, group);
+      group.connections.push({
+        id: p.id,
+        label: p.label,
+        key_prefix: p.key_prefix,
+        priority: p.priority,
+        connected_at: p.connected_at,
+        updated_at: p.updated_at,
+        models_fetched_at: p.models_fetched_at,
+        cached_model_count: modelCount,
+        active_model_count: ids.filter((id) => isModelSelected(selection, id)).length,
+        new_model_count: ids.filter((id) => isNewModel(selection, id)).length,
+        is_active: p.is_active,
+      });
+      group.total_models = Math.max(group.total_models, modelCount);
     }
 
     const result = Array.from(grouped.values()).map((g) => ({

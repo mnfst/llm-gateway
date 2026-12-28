@@ -4127,6 +4127,69 @@ describe('store', () => {
   });
 });
 
+describe('provider models', () => {
+  const CONNECTIONS = {
+    providers: [{ provider: 'openai', auth_type: 'api_key', connections: [{ id: 'c/1' }] }],
+  };
+  const PATH = `${HOST}/api/v1/providers/connections/c%2F1/models`;
+  const MODELS = { connection_id: 'c/1', all: false, models: [] };
+  const replies = () => [
+    { status: 200, body: CONNECTIONS },
+    { status: 200, body: MODELS },
+    { status: 200, body: MODELS },
+  ];
+
+  it('reads the models of a connection', async () => {
+    const { io, calls } = authedIo(replies());
+    expect(await run(io, ['provider', 'models', 'get', 'openai'])).toBe(0);
+    expect(calls[1].url).toBe(PATH);
+    expect(io.lastJson()).toEqual(MODELS);
+  });
+
+  it('replaces the choice, or goes back to every model', async () => {
+    const some = authedIo(replies());
+    const argv = ['provider', 'models', 'set', 'openai'];
+    expect(await run(some.io, [...argv, '--models', 'a, b'])).toBe(0);
+    expect(some.calls[1]).toMatchObject({ url: PATH, method: 'PUT', body: '{"models":["a","b"]}' });
+    const all = authedIo(replies());
+    expect(await run(all.io, [...argv, '--all'])).toBe(0);
+    expect(all.calls[1].body).toBe('{"models":null}');
+  });
+
+  it('changes part of the choice, then shows the result', async () => {
+    const { io, calls } = authedIo(replies());
+    const argv = ['provider', 'models', 'set', 'openai', '--add', 'a', '--remove', 'b'];
+    expect(await run(io, argv)).toBe(0);
+    expect(calls[1]).toMatchObject({
+      url: `${HOST}/api/v1/models/selection`,
+      method: 'PATCH',
+    });
+    expect(JSON.parse(calls[1].body!)).toEqual({
+      changes: [{ connection_id: 'c/1', activate: ['a'], deactivate: ['b'] }],
+    });
+    expect(calls[2].url).toBe(PATH);
+  });
+
+  it('refuses no choice, and two at once', async () => {
+    for (const flags of [[], ['--all', '--models', 'a'], ['--all', '--add', 'a']]) {
+      const { io, calls } = authedIo([]);
+      expect(await run(io, ['provider', 'models', 'set', 'openai', ...flags])).toBe(1);
+      expect(io.lastJson()).toMatchObject({ error: 'invalid_flag' });
+      expect(calls).toHaveLength(0);
+    }
+  });
+
+  it('chooses the models while connecting with a key, not with a sign-in', async () => {
+    const { io, calls } = authedIo([{ status: 201, body: { id: 'c1' } }], { KEY: 'sk-1' });
+    const argv = ['provider', 'connect', 'openai', '--agent', 'john', '--models', 'a, b'];
+    expect(await run(io, [...argv, '--credential-env', 'KEY'])).toBe(0);
+    expect(JSON.parse(calls[0].body!)).toMatchObject({ models: ['a', 'b'] });
+    const sub = authedIo([]);
+    expect(await run(sub.io, [...argv, '--auth-type', 'subscription'])).toBe(1);
+    expect(sub.io.lastJson()).toMatchObject({ error: 'invalid_flag' });
+  });
+});
+
 describe('model prices', () => {
   const PRICES = {
     models: [

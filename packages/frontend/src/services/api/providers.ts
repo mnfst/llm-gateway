@@ -12,6 +12,10 @@ export interface TenantProviderConnection {
   updated_at?: string;
   models_fetched_at: string | null;
   cached_model_count: number;
+  /** How many of them the account uses. */
+  active_model_count?: number;
+  /** How many the provider added since the account chose. */
+  new_model_count?: number;
   is_active: boolean;
 }
 

@@ -31,6 +31,8 @@ interface Props {
   activeKeys?: RoutingProvider[];
   /** Sign in again to this connection: its tokens are replaced, no connection is added. */
   label?: string;
+  /** The only models to use on the new connection. Every model when left out. */
+  models?: string[];
   onBack: () => void;
   onConnected: () => void;
   onUpdated?: () => void;
@@ -81,7 +83,7 @@ const CopilotDeviceLogin: Component<Props> = (props) => {
     pollTimeout = setTimeout(async () => {
       if (cancelled) return;
       try {
-        const result = await copilotPollToken(props.agentName, code, props.label);
+        const result = await copilotPollToken(props.agentName, code, props.label, props.models);
         if (cancelled) return;
         const next = handlePollResult(result.status, delaySec);
         if (next > 0) schedulePoll(code, next, 0);

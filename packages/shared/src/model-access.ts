@@ -14,6 +14,28 @@ export interface ModelSelection {
   known: string[];
 }
 
+/** One model of a connection, and whether the account uses it. */
+export interface ConnectionModel {
+  /** The provider's own id, the one a selection holds. */
+  id: string;
+  name: string;
+  active: boolean;
+  /** The provider added it since the choice was made. */
+  is_new: boolean;
+}
+
+export interface ConnectionModels {
+  connection_id: string;
+  provider: string;
+  auth_type: AuthType;
+  label: string;
+  /** Every model is used, the ones the provider adds later included. */
+  all: boolean;
+  /** What Reset goes back to; `null` is every model. */
+  initial: string[] | null;
+  models: ConnectionModel[];
+}
+
 /** A change to the models of a connection: a whole new choice, or only what moves. */
 export interface ModelSelectionChange {
   /** The whole choice; `null` is every model, future ones included. */
@@ -41,6 +63,25 @@ export function isModelSelection(value: unknown): value is ModelSelection {
     isStringArray(v.known) &&
     (v.initial === null || isStringArray(v.initial))
   );
+}
+
+/** The choice made while connecting, before the provider's list is known. */
+export function firstSelection(models: readonly string[]): ModelSelection {
+  return { models: [...models], initial: [...models], known: [] };
+}
+
+/** The same choice once the provider's list is known: what comes later is new. */
+export function settleSelection(
+  selection: ModelSelection | null | undefined,
+  listed: readonly string[],
+): ModelSelection | null {
+  if (!selection || selection.known.length > 0) return selection ?? null;
+  return { ...selection, known: [...listed] };
+}
+
+/** Whether the provider added this model since the choice was made. Never when every model is used. */
+export function isNewModel(selection: ModelSelection | null | undefined, modelId: string): boolean {
+  return !!selection && selection.known.length > 0 && !selection.known.includes(modelId);
 }
 
 /** Whether the account uses this model of the connection. */

@@ -77,7 +77,7 @@ const ModelProduct: Component<{ item: ModelItem; store: StoreData; panel: Panel 
   const getFrom = (offer: StoreOffer) =>
     offerState(offer) === 'ready'
       ? void turnOn(offer)
-      : props.panel.push('connect', `${offer.auth_type}:${offer.provider}`);
+      : props.panel.push('get', `${offer.auth_type}:${offer.provider}:${offer.model}`);
   /** One way to get it: take it. Several: the choice is the user's. */
   const get = () => {
     const ready = offers().filter((offer) => offerState(offer) === 'ready');

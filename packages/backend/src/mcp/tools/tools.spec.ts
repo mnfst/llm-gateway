@@ -231,6 +231,12 @@ function makeDeps(): McpToolDeps {
         id === STORE_MODEL.id ? STORE_MODEL : null,
       ),
     } as never,
+    modelSelection: {
+      read: jest.fn(async (_tenant: string, id: string) =>
+        id === 'conn-1' ? { connection_id: id, all: false, models: [] } : null,
+      ),
+      apply: jest.fn().mockResolvedValue(undefined),
+    } as never,
     storeKeys: {
       listKeys: jest.fn(async (_tenant: string, id: string) =>
         id === STORE_MODEL.id ? [{ name: 'demo', can_use: true }] : null,
@@ -1143,6 +1149,30 @@ describe('MCP tools', () => {
           .error,
       ).toBeFalsy();
       expect((await call(tools, 'manifest_provider_refresh', { agent: 'demo' })).error).toBeFalsy();
+    });
+
+    it('reads and chooses the models of a connection', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const read = (id: string) =>
+        call(tools, 'manifest_provider_models_get', { connection_id: id });
+      expect((await read('conn-1')).data).toMatchObject({ connection_id: 'conn-1' });
+      expect((await read('nope')).error).toBeTruthy();
+
+      const update = (args: object) =>
+        call(tools, 'manifest_provider_models_update', { connection_id: 'conn-1', ...args });
+      expect((await update({ models: ['a'] })).data).toMatchObject({ connection_id: 'conn-1' });
+      await update({ all: true });
+      await update({ deactivate: ['a'] });
+      const applied = (deps.modelSelection.apply as jest.Mock).mock.calls.map(([, [c]]) => c);
+      expect(applied).toEqual([
+        { connection_id: 'conn-1', models: ['a'] },
+        { connection_id: 'conn-1', models: null },
+        { connection_id: 'conn-1', deactivate: ['a'] },
+      ]);
+      expect((await update({})).error).toBeTruthy();
+      expect((await update({ all: true, models: ['a'] })).error).toBeTruthy();
+      expect(applied).toHaveLength(3);
     });
 
     it('adds and removes a custom provider', async () => {

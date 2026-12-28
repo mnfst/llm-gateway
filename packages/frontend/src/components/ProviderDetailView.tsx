@@ -27,6 +27,8 @@ import { getRoutingProviderApiKeyUrl } from '../services/provider-api-key-urls.j
 export interface ProviderDetailViewProps {
   provId: string;
   agentName: string;
+  /** The only models to use on the new connection. Every model when left out. */
+  models?: string[];
   providers: RoutingProvider[];
   selectedAuthType: Accessor<AuthType>;
   busy: Accessor<boolean>;
@@ -120,6 +122,7 @@ const ProviderDetailView: Component<ProviderDetailViewProps> = (props) => {
       await connectProvider(props.agentName, {
         provider: props.provId,
         authType: props.selectedAuthType(),
+        ...(props.models && { models: props.models }),
       });
       toast.success(`${provDef.name} connected`);
       props.onBack();
@@ -335,6 +338,7 @@ const ProviderDetailView: Component<ProviderDetailViewProps> = (props) => {
           provDef={provDef}
           provId={props.provId}
           agentName={props.agentName}
+          models={props.models}
           connected={connected}
           selectedAuthType={props.selectedAuthType}
           busy={props.busy}
@@ -355,6 +359,7 @@ const ProviderDetailView: Component<ProviderDetailViewProps> = (props) => {
           provDef={provDef}
           provId={props.provId}
           agentName={props.agentName}
+          models={props.models}
           connected={connected}
           selectedAuthType={props.selectedAuthType}
           busy={props.busy}
@@ -373,6 +378,7 @@ const ProviderDetailView: Component<ProviderDetailViewProps> = (props) => {
           provDef={provDef}
           provId={props.provId}
           agentName={props.agentName}
+          models={props.models}
           connected={connected}
           selectedAuthType={props.selectedAuthType}
           busy={props.busy}
@@ -439,6 +445,7 @@ const ProviderDetailView: Component<ProviderDetailViewProps> = (props) => {
           provDef={provDef}
           provId={props.provId}
           agentName={props.agentName}
+          models={props.models}
           isSubMode={isSubMode}
           connected={connected}
           selectedAuthType={props.selectedAuthType}

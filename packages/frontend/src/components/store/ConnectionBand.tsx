@@ -24,6 +24,7 @@ export interface ConnectionBandProps {
   usageLoading: boolean;
   /** Replace the key, sign in again, or edit a custom provider. */
   onRepair: () => void;
+  onChooseModels: () => void;
   onChanged: () => void;
   onRemoved: () => void;
   onClose: () => void;
@@ -67,6 +68,13 @@ const ConnectionBand: Component<ConnectionBandProps> = (props) => {
       setBusy(false);
     }
   };
+  const modelsText = () => {
+    const { modelCount, activeModelCount, newModelCount } = props.connection;
+    const all = modelCount === 1 ? '1 model' : `${modelCount} models`;
+    if (activeModelCount === modelCount) return all;
+    const chosen = `${activeModelCount} of ${all} active`;
+    return newModelCount > 0 ? `${chosen}, ${newModelCount} new` : chosen;
+  };
   const rename = (event: SubmitEvent) => {
     event.preventDefault();
     const { provider, label, authType } = props.connection;
@@ -108,10 +116,7 @@ const ConnectionBand: Component<ConnectionBandProps> = (props) => {
               </strong>
               <span class="connection-band__facts">
                 {CONNECTION_GROUP_LABELS[props.connection.authType]}
-                {props.connection.custom ? ' · Custom' : ''} ·{' '}
-                {props.connection.modelCount === 1
-                  ? '1 model'
-                  : `${props.connection.modelCount} models`}
+                {props.connection.custom ? ' · Custom' : ''} · {modelsText()}
                 <Show when={props.connection.modelsFetchedAt}>
                   {(at) => <>, list read {formatTimeAgo(at())}</>}
                 </Show>
@@ -186,6 +191,15 @@ const ConnectionBand: Component<ConnectionBandProps> = (props) => {
               >
                 {repairLabel()}
               </button>
+              <Show when={props.connection.active && props.connection.modelCount > 0}>
+                <button
+                  type="button"
+                  class="btn btn--outline btn--sm"
+                  onClick={props.onChooseModels}
+                >
+                  Choose models
+                </button>
+              </Show>
               <Show when={props.connection.active && !props.connection.custom}>
                 <button
                   type="button"

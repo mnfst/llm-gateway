@@ -1,11 +1,14 @@
 import {
   allowedModelKey,
   applySelectionChange,
+  firstSelection,
   isAllowedModel,
   isAllowedModelArray,
   isModelAllowed,
   isModelSelected,
   isModelSelection,
+  isNewModel,
+  settleSelection,
   type AllowedModel,
 } from '../src';
 
@@ -62,6 +65,22 @@ describe('applySelectionChange', () => {
     expect(
       applySelectionChange(some, listed, { models: ['b'], deactivate: ['b'] })?.models,
     ).toEqual([]);
+  });
+});
+
+describe('a choice made while connecting', () => {
+  it('calls nothing new until the list of the provider is known', () => {
+    const first = firstSelection(['a']);
+    expect(first).toEqual({ models: ['a'], initial: ['a'], known: [] });
+    expect(isNewModel(first, 'b')).toBe(false);
+    const settled = settleSelection(first, ['a', 'b']);
+    expect(settled).toEqual({ models: ['a'], initial: ['a'], known: ['a', 'b'] });
+    expect(isNewModel(settled, 'b')).toBe(false);
+    expect(isNewModel(settled, 'c')).toBe(true);
+    // A later refresh leaves the choice alone.
+    expect(settleSelection(settled, ['c'])).toBe(settled);
+    expect(settleSelection(undefined, ['c'])).toBeNull();
+    expect(isNewModel(null, 'c')).toBe(false);
   });
 });
 

@@ -127,6 +127,7 @@ describe("multi-key provider API helpers", () => {
       apiKey: "sk-test",
       authType: "api_key",
       label: "Work",
+      verify: true,
     });
   });
 

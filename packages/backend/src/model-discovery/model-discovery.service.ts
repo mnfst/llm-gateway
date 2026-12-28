@@ -1,7 +1,12 @@
 import { Injectable, Logger, Inject, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { isModelSelected, type AuthType, type ModelModality } from 'manifest-shared';
+import {
+  isModelSelected,
+  settleSelection,
+  type AuthType,
+  type ModelModality,
+} from 'manifest-shared';
 import { TenantProvider } from '../entities/tenant-provider.entity';
 import { AgentEnabledProvider } from '../entities/agent-enabled-provider.entity';
 import { CustomProvider } from '../entities/custom-provider.entity';
@@ -11,6 +16,7 @@ import {
   PROVIDER_NON_CHAT,
   filterNonChatModels,
   type ProviderModelFetchOptions,
+  ModelListUnavailableError,
 } from './provider-model-fetcher.service';
 import { ProviderModelRegistryService } from './provider-model-registry.service';
 import { DiscoveredModel, DEFAULT_CONTEXT_WINDOW } from './model-fetcher';
@@ -91,7 +97,7 @@ function isCustomConnection(connection: TenantProvider): boolean {
 }
 
 /** The chat models of a connection to a known provider, as its last refresh stored them. */
-function nativeConnectionModels(connection: TenantProvider): DiscoveredModel[] {
+export function nativeConnectionModels(connection: TenantProvider): DiscoveredModel[] {
   const { provider, auth_type: authType, cached_models: cached } = connection;
   if (!Array.isArray(cached)) return [];
   return filterNonChatModels(cached, nonChatFilterKey(provider, authType)).map((model) => ({
@@ -123,6 +129,26 @@ function customProviderModels(custom: CustomProvider, authType: AuthType): Disco
     providerName: custom.name,
     ...(custom.alias ? { providerAlias: custom.alias } : {}),
   }));
+}
+
+/** The address of a provider that has one per region. */
+function regionalEndpoint(
+  provider: Pick<TenantProvider, 'provider' | 'auth_type' | 'region'>,
+): string | undefined {
+  if (
+    provider.provider.toLowerCase() === 'minimax' &&
+    provider.auth_type === 'api_key' &&
+    provider.region === 'cn'
+  ) {
+    return `${MINIMAX_BASE_URLS.cn}/v1`;
+  }
+  if (isQwenProvider(provider.provider) && isQwenResolvedEndpoint(provider.region)) {
+    return getQwenCompatibleBaseUrl(provider.region);
+  }
+  if (isBedrockProvider(provider.provider) && isBedrockRegion(provider.region)) {
+    return getBedrockMantleBaseUrl(provider.region);
+  }
+  return undefined;
 }
 
 /** 2-minute TTL for the per-agent discovered-model list, matching RoutingCacheService. */
@@ -191,6 +217,22 @@ export class ModelDiscoveryService {
     );
   }
 
+  /**
+   * Whether the provider rejects an API key outright (401), asked before the
+   * key is saved. Any other answer, or none, says nothing about the key.
+   */
+  async refusesKey(provider: string, apiKey: string, region: string | null): Promise<boolean> {
+    // Which region a Qwen key belongs to is only worked out when it is saved.
+    if (isQwenProvider(provider) && !isQwenResolvedEndpoint(region)) return false;
+    const endpoint = regionalEndpoint({ provider, auth_type: 'api_key', region });
+    try {
+      await this.fetcher.fetch(provider, apiKey, 'api_key', endpoint, { requireAnswer: true });
+      return false;
+    } catch (err) {
+      return err instanceof ModelListUnavailableError && err.status === 401;
+    }
+  }
+
   async discoverModels(
     provider: TenantProvider,
     options: DiscoverModelsOptions = {},
@@ -250,19 +292,7 @@ export class ModelDiscoveryService {
         }
       }
     }
-    if (
-      lowerProvider === 'minimax' &&
-      provider.auth_type === 'api_key' &&
-      provider.region === 'cn'
-    ) {
-      endpointOverride = `${MINIMAX_BASE_URLS.cn}/v1`;
-    }
-    if (isQwenProvider(provider.provider) && isQwenResolvedEndpoint(provider.region)) {
-      endpointOverride = getQwenCompatibleBaseUrl(provider.region);
-    }
-    if (isBedrockProvider(provider.provider) && isBedrockRegion(provider.region)) {
-      endpointOverride = getBedrockMantleBaseUrl(provider.region);
-    }
+    endpointOverride = regionalEndpoint(provider) ?? endpointOverride;
     if (
       provider.provider.toLowerCase() === 'zai' &&
       provider.auth_type === 'subscription' &&
@@ -452,9 +482,16 @@ export class ModelDiscoveryService {
     provider.models_fetched_at = new Date().toISOString();
     // Only these columns: the credential may have been refreshed, or the
     // connection disconnected, since this row was read.
+    // A choice made while connecting could not say yet what the provider lists.
+    const unsettled = provider.model_selection?.known.length === 0;
+    provider.model_selection = settleSelection(
+      provider.model_selection,
+      filtered.map((model) => model.id),
+    );
     await this.providerRepo.update(provider.id, {
       cached_models: provider.cached_models,
       models_fetched_at: provider.models_fetched_at,
+      ...(unsettled && { model_selection: provider.model_selection }),
     });
     await this.invalidateProviderAccess(provider);
 

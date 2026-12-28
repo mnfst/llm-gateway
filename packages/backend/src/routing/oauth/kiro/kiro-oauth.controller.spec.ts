@@ -53,6 +53,7 @@ describe('KiroOauthController', () => {
         'user-1',
         {},
         undefined,
+        undefined,
       );
       expect(result.flowId).toBe('flow-1');
     });
@@ -84,6 +85,7 @@ describe('KiroOauthController', () => {
           region: 'eu-west-1',
         },
         'Work',
+        undefined,
       );
     });
 

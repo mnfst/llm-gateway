@@ -22,6 +22,10 @@ export interface Connection {
   custom: boolean;
   active: boolean;
   modelCount: number;
+  /** How many of its models the account uses. */
+  activeModelCount: number;
+  /** Models the provider added since the account chose. */
+  newModelCount: number;
   modelsFetchedAt: string | null;
   updatedAt: string | null;
 }
@@ -60,6 +64,8 @@ export function listConnections(groups: readonly TenantProviderConfig[]): Connec
         custom,
         active: connection.is_active,
         modelCount: connection.cached_model_count,
+        activeModelCount: connection.active_model_count ?? connection.cached_model_count,
+        newModelCount: connection.new_model_count ?? 0,
         modelsFetchedAt: connection.models_fetched_at,
         updatedAt: connection.updated_at ?? null,
       }));
@@ -154,4 +160,15 @@ export function readConnectTarget(id: string): { authType: AuthType; providerId:
   const authType = AUTH_TYPES.find((type) => type === id.slice(0, cut));
   const providerId = id.slice(cut + 1);
   return authType && providerId ? { authType, providerId } : null;
+}
+
+/** The panel address of a model to get: `api_key:openai:gpt-4o`. */
+export function readGetTarget(
+  id: string,
+): { authType: AuthType; providerId: string; model: string } | null {
+  const target = readConnectTarget(id);
+  const cut = target?.providerId.indexOf(':') ?? -1;
+  if (!target || cut < 1) return null;
+  const model = target.providerId.slice(cut + 1);
+  return { authType: target.authType, providerId: target.providerId.slice(0, cut), model };
 }
