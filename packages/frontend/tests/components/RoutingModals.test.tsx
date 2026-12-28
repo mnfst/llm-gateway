@@ -616,6 +616,31 @@ describe('RoutingModals', () => {
       expect(queryByTestId('key-picker-modal')).toBeNull();
     });
 
+    it('asks which key to use for the primary model of a task-specific tier', async () => {
+      const onSpecificityOverride = vi.fn();
+      const { getByTestId, queryByTestId } = render(() => (
+        <RoutingModals
+          {...makeProps({
+            specificityDropdown: () => 'coding',
+            connectedProviders: () => multiKeyProviders,
+            onSpecificityOverride,
+          })}
+        />
+      ));
+      await waitForPicker();
+      fireEvent.click(getByTestId('picker-coding'));
+      expect(onSpecificityOverride).not.toHaveBeenCalled();
+      fireEvent.click(getByTestId('kpm-pick-work'));
+      expect(onSpecificityOverride).toHaveBeenCalledWith(
+        'coding',
+        'gpt-4o',
+        'openai',
+        'api_key',
+        'Work',
+      );
+      expect(queryByTestId('key-picker-modal')).toBeNull();
+    });
+
     it("forwards null label as 'use default' to onOverride", async () => {
       const onOverride = vi.fn();
       const { getByTestId } = render(() => (

@@ -239,8 +239,9 @@ vi.mock('../../src/components/RoutingModals.js', () => ({
                 model: string,
                 provider: string,
                 authType: string,
+                providerKeyLabel: string,
               ) => void
-            )('coding', 'claude', 'anthropic', 'api_key')
+            )('coding', 'claude', 'anthropic', 'api_key', 'Work')
           }
         >
           spec-override
@@ -1132,7 +1133,7 @@ describe('Routing page', () => {
         'claude',
         'anthropic',
         'api_key',
-        undefined,
+        'Work',
       );
     });
   });

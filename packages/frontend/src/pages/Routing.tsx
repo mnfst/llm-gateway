@@ -903,9 +903,9 @@ const Routing: Component = () => {
         onDropdownClose={() => setDropdownTier(null)}
         specificityDropdown={specificityDropdown}
         onSpecificityDropdownClose={() => setSpecificityDropdown(null)}
-        onSpecificityOverride={(category, model, provider, authType) => {
+        onSpecificityOverride={(category, model, provider, authType, providerKeyLabel) => {
           setSpecificityDropdown(null);
-          void handleSpecificityOverride(category, model, provider, authType);
+          void handleSpecificityOverride(category, model, provider, authType, providerKeyLabel);
         }}
         fallbackPickerTier={fallbackPickerTier}
         streamOnly={pickingForStream}
