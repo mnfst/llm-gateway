@@ -2,8 +2,10 @@
 
 set -euo pipefail
 
-PACKAGE_NAME=${NPM_PACKAGE_NAME:-mnfst-gateway-cli}
-EXPECTED_MAINTAINER=${NPM_PACKAGE_MAINTAINER:-guillaumegay}
+# The CLI is published under two names (see publish-cli-as.sh); the workflows
+# run this once per name.
+PACKAGE_NAME=${NPM_PACKAGE_NAME:-manifest}
+EXPECTED_MAINTAINER=${NPM_PACKAGE_MAINTAINER:-brunobuddy}
 VERSION=${NPM_PACKAGE_VERSION:-$(jq -r .version packages/cli/package.json)}
 
 if [ -z "${GITHUB_OUTPUT:-}" ]; then
