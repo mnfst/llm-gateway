@@ -752,6 +752,7 @@
       ],
       "files": [
         "cards.css",
+        "page-layout.css",
         "tag-group-select.css",
         "theme.css"
       ]
@@ -1700,6 +1701,22 @@
         "request-drawer.css"
       ]
     },
+    "layout-bar": {
+      "classes": [
+        "layout-bar",
+        "layout-bar__actions",
+        "layout-bar__btn",
+        "layout-bar__btn--save",
+        "layout-bar__chip",
+        "layout-bar__hint",
+        "layout-bar__row",
+        "layout-bar__row--hidden",
+        "layout-bar__title"
+      ],
+      "files": [
+        "page-layout.css"
+      ]
+    },
     "limit-action": {
       "classes": [
         "limit-action",
@@ -2177,7 +2194,8 @@
         "overview-stat-card__value-row"
       ],
       "files": [
-        "analytics-overview.css"
+        "analytics-overview.css",
+        "page-layout.css"
       ]
     },
     "overview-stats": {
@@ -2187,7 +2205,29 @@
         "overview-stats--5"
       ],
       "files": [
-        "analytics-overview.css"
+        "analytics-overview.css",
+        "page-layout.css"
+      ]
+    },
+    "page-grid": {
+      "classes": [
+        "page-grid",
+        "page-grid--editing",
+        "page-grid__bar",
+        "page-grid__content",
+        "page-grid__handle",
+        "page-grid__item",
+        "page-grid__item--dragged",
+        "page-grid__item--medium",
+        "page-grid__item--narrow",
+        "page-grid__item--target",
+        "page-grid__resize",
+        "page-grid__span",
+        "page-grid__tool",
+        "page-grid__tools"
+      ],
+      "files": [
+        "page-layout.css"
       ]
     },
     "page-header": {
@@ -4089,6 +4129,9 @@
       "pages/Overview.tsx",
       "pages/TagPage.tsx"
     ],
+    "page-layout.css": [
+      "components/PageLayoutControls.tsx"
+    ],
     "playground.css": [
       "pages/Playground.tsx"
     ],
@@ -4156,8 +4199,8 @@
   "stats": {
     "tokens": 72,
     "darkOverrides": 30,
-    "blocks": 292,
-    "classes": 1412,
+    "blocks": 294,
+    "classes": 1435,
     "canonicalRules": 15,
     "ghostRules": 15
   }

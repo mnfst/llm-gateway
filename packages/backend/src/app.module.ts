@@ -41,6 +41,7 @@ import { isSelfHosted } from './common/utils/detect-self-hosted';
 import { DebugSentryController } from './sentry/debug-sentry.controller';
 import { TagsModule } from './tags/tags.module';
 import { ListViewsModule } from './list-views/list-views.module';
+import { PageLayoutsModule } from './page-layouts/page-layouts.module';
 
 const frontendPath = resolveFrontendDir();
 const ONE_YEAR_S = 365 * 24 * 60 * 60;
@@ -109,6 +110,7 @@ const mcpImports = mcpAvailability().enabled ? [McpModule] : [];
     AnalyticsModule,
     TagsModule,
     ListViewsModule,
+    PageLayoutsModule,
     OtlpModule,
     ModelPricesModule,
     NotificationsModule,
