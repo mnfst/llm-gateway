@@ -536,6 +536,7 @@
 }
 
 .routing-card__main {
+  min-width: 6em;
   font-size: var(--font-size-xs);
   font-weight: 500;
   color: hsl(var(--foreground));
@@ -1420,7 +1421,8 @@
 
 .fallback-list__model {
   flex: 1;
-  min-width: 0;
+  /* The connection beside it shrinks first, so the name stays readable. */
+  min-width: 6em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

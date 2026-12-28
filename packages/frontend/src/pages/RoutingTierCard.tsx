@@ -530,7 +530,7 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
                             </Show>
                           </div>
                         </div>
-                        <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
+                        <div style="display: flex; align-items: center; gap: 4px; min-width: 0;">
                           <PrimaryKeyChip
                             tier={props.tier}
                             provId={provId}
@@ -694,8 +694,8 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
  * Compact inline chip for the primary model row that shows the currently-
  * pinned provider key and lets the user change it without leaving the card.
  * Mirrors the pill on each fallback row so multi-key users see a consistent
- * affordance across primary + fallbacks. Renders nothing when only one key
- * exists for the provider — single-key users never see it.
+ * affordance across primary + fallbacks. With one connection it only says
+ * which one serves the model.
  */
 interface PrimaryKeyChipProps {
   tier: () => TierAssignment | undefined;
@@ -738,21 +738,18 @@ const PrimaryKeyChip: Component<PrimaryKeyChipProps> = (props) => {
     usedKeyLabelsForModelInTier(props.tier(), props.modelName(), 'primary', keys()[0]?.label);
 
   return (
-    <Show when={keys().length > 1}>
-      <RouteKeyChip
-        keys={keys()}
-        currentLabel={pinned()}
-        modelLabel={props.modelLabel}
-        usedLabels={usedByFallbacks}
-        buttonClass="routing-card__key-chip"
-        disabled={props.disabled()}
-        leadingMargin
-        menuMinWidth={140}
-        onPick={(label) => {
-          if (label) props.onPinKey(label);
-        }}
-      />
-    </Show>
+    <RouteKeyChip
+      keys={keys()}
+      currentLabel={pinned()}
+      modelLabel={props.modelLabel}
+      usedLabels={usedByFallbacks}
+      buttonClass="routing-card__key-chip"
+      disabled={props.disabled()}
+      leadingMargin
+      allowClear
+      staticLabel={props.effectiveAuth() === 'local' ? 'Local' : undefined}
+      onPick={(label) => props.onPinKey(label)}
+    />
   );
 };
 

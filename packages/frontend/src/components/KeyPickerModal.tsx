@@ -33,10 +33,10 @@ const KeyPickerModal: Component<KeyPickerModalProps> = (props) => (
       >
         <div>
           <h2 id="key-picker-modal-title" style="margin: 0; font-size: var(--font-size-lg);">
-            Which {props.providerName} key?
+            Which {props.providerName} connection?
           </h2>
           <p style="margin: 4px 0 0; font-size: var(--font-size-sm); color: hsl(var(--muted-foreground));">
-            Picking a key for <strong>{props.modelName}</strong>
+            Picking the connection that serves <strong>{props.modelName}</strong>
           </p>
         </div>
         <button
@@ -51,9 +51,22 @@ const KeyPickerModal: Component<KeyPickerModalProps> = (props) => (
       <div class="modal__body" style="padding: 12px 16px 16px;">
         <ul
           role="list"
-          aria-label={`Choose a ${props.providerName} key`}
+          aria-label={`Choose a ${props.providerName} connection`}
           style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px;"
         >
+          <li>
+            <button
+              type="button"
+              class="key-picker-modal__option"
+              onClick={() => props.onPick(null)}
+              style="width: 100%; text-align: left; padding: 10px 12px; border: 1px solid hsl(var(--border)); border-radius: 6px; background: hsl(var(--background)); color: hsl(var(--foreground)); cursor: pointer;"
+            >
+              <div style="font-weight: 500;">First available</div>
+              <div style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">
+                The first of these connections, in their order, that serves this model
+              </div>
+            </button>
+          </li>
           <For each={props.keys}>
             {(k) => (
               <li>

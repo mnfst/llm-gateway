@@ -32,7 +32,7 @@ describe('KeyPickerModal', () => {
         onClose={onClose}
       />
     ));
-    expect(screen.getByText('Which Google key?')).toBeDefined();
+    expect(screen.getByText('Which Google connection?')).toBeDefined();
     expect(screen.getByText('Gemini 2.5 Pro')).toBeDefined();
     expect(screen.getByText('Personal')).toBeDefined();
     expect(screen.getByText('Work')).toBeDefined();
@@ -51,6 +51,21 @@ describe('KeyPickerModal', () => {
     ));
     fireEvent.click(screen.getByText('Work'));
     expect(onPick).toHaveBeenCalledWith('Work');
+  });
+
+  it('offers First available, which leaves the route unpinned', () => {
+    const onPick = vi.fn();
+    render(() => (
+      <KeyPickerModal
+        providerName="Google"
+        modelName="Gemini 2.5 Pro"
+        keys={[k({ label: 'Personal' }), k({ label: 'Work', id: 'p2' })]}
+        onPick={onPick}
+        onClose={vi.fn()}
+      />
+    ));
+    fireEvent.click(screen.getByText('First available'));
+    expect(onPick).toHaveBeenCalledWith(null);
   });
 
   it('shows the masked key prefix beside each label', () => {

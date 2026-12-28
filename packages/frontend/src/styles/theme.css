@@ -166,6 +166,112 @@ h6 {
 
 /* Removed connections in the Provider connections table: hidden behind one
    line that counts them, greyed when shown. */
+.route-via {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 200px;
+  padding: 2px 8px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 999px;
+  background: hsl(var(--muted) / 0.5);
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.route-via--spaced {
+  margin-left: 4px;
+}
+
+.route-via__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: hsl(var(--foreground));
+  font-weight: 500;
+}
+
+.route-via--menu {
+  cursor: pointer;
+}
+
+.route-via--menu:hover:not(:disabled) {
+  border-color: hsl(var(--foreground) / 0.3);
+}
+
+.route-via--menu:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 1px;
+}
+
+.route-via__picker {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.route-via__menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+  background: hsl(var(--background));
+  box-shadow: 0 4px 12px hsl(var(--foreground) / 0.08);
+}
+
+.route-via__option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.route-via__option:hover:not(:disabled) {
+  background: hsl(var(--muted));
+}
+
+.route-via__option--first {
+  margin-bottom: 2px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid hsl(var(--border));
+  border-radius: 4px 4px 0 0;
+}
+
+.route-via__option--used {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.route-via__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.route-via__dot--on {
+  background: currentColor;
+}
+
 .data-table__row--removed td {
   color: hsl(var(--muted-foreground));
 }

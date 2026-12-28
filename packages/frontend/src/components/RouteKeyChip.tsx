@@ -2,19 +2,35 @@ import { createEffect, createSignal, For, onCleanup, Show, type Component } from
 import type { RoutingProvider } from '../services/api.js';
 
 interface RouteKeyChipProps {
+  /** The usable connections of the route's provider and sign-in type, in priority order. */
   keys: RoutingProvider[];
+  /** The connection the route is pinned to. None: the first connection that works. */
   currentLabel?: string | null;
   modelLabel: string;
   usedLabels?: () => Set<string>;
   onPick: (label: string | null) => void | Promise<void>;
   buttonClass: string;
   disabled?: boolean;
+  /** Offers "First available", which takes the pin off. */
   allowClear?: boolean;
   leadingMargin?: boolean;
   menuMinWidth?: number;
   stopPropagation?: boolean;
+  /** Shown when the route has no connection to pick from, such as a local model. */
+  staticLabel?: string;
 }
 
+export const FIRST_AVAILABLE = 'first available';
+const firstAvailableTitle = (keys: RoutingProvider[]) =>
+  `Manifest uses the first of these connections, in their order, that serves this model${
+    keys[0] ? `: ${keys[0].label} today` : ''
+  }.`;
+
+/**
+ * Says which connection serves a model in a route: "via Personal", or
+ * "via first available" when the route is not pinned and several connections
+ * can serve it. With several connections it is a menu to pin one.
+ */
 const RouteKeyChip: Component<RouteKeyChipProps> = (props) => {
   const [open, setOpen] = createSignal(false);
   let containerRef: HTMLSpanElement | undefined;
@@ -31,95 +47,110 @@ const RouteKeyChip: Component<RouteKeyChipProps> = (props) => {
   const stop = (event: Event) => {
     if (props.stopPropagation) event.stopPropagation();
   };
-  const displayLabel = () => props.currentLabel ?? props.keys[0]?.label ?? '';
+  const several = () => props.keys.length > 1;
+  const pinned = () => props.currentLabel || null;
+  const displayLabel = () =>
+    pinned() ?? (several() ? FIRST_AVAILABLE : (props.keys[0]?.label ?? props.staticLabel ?? ''));
   const usedLabels = () => props.usedLabels?.() ?? new Set<string>();
-  const buttonStyle = () =>
-    `background: hsl(var(--muted) / 0.5); border: 1px solid hsl(var(--border)); border-radius: 999px; padding: 2px 8px; font-size: var(--font-size-xs); color: hsl(var(--muted-foreground)); cursor: pointer; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px;${props.leadingMargin ? ' margin-left: 4px;' : ''}`;
-  const menuStyle = () =>
-    `position: absolute; top: 100%; right: 0; margin-top: 4px; list-style: none; padding: 4px; min-width: ${props.menuMinWidth ?? 160}px; border: 1px solid hsl(var(--border)); border-radius: 6px; background: hsl(var(--background)); box-shadow: 0 4px 12px hsl(var(--foreground) / 0.08); z-index: 10; display: flex; flex-direction: column; gap: 2px;`;
+  const isPinnedTo = (label: string) => pinned()?.toLowerCase() === label.toLowerCase();
 
   return (
-    <span ref={containerRef} style="position: relative; display: inline-flex; flex-shrink: 0;">
-      <button
-        type="button"
-        class={props.buttonClass}
-        aria-haspopup="listbox"
-        aria-expanded={open()}
-        aria-label={`API key for ${props.modelLabel}: currently ${displayLabel()}. Click to change.`}
-        title={displayLabel()}
-        disabled={props.disabled}
-        onClick={(event) => {
-          stop(event);
-          setOpen(!open());
-        }}
-        style={buttonStyle()}
-      >
-        <span style="overflow: hidden; text-overflow: ellipsis;">{displayLabel()}</span>
-        <span aria-hidden="true">▾</span>
-      </button>
-      <Show when={open()}>
-        <ul role="listbox" aria-label="Choose API key" onClick={stop} style={menuStyle()}>
-          <Show when={props.allowClear && props.currentLabel}>
-            <li>
-              <button
-                type="button"
-                role="option"
-                aria-selected={false}
-                onClick={(event) => {
-                  stop(event);
-                  setOpen(false);
-                  void props.onPick(null);
-                }}
-                style="width: 100%; text-align: left; background: none; border: none; padding: 4px 6px; cursor: pointer; border-radius: 4px; font-size: var(--font-size-xs); color: hsl(var(--muted-foreground)); border-bottom: 1px solid hsl(var(--border)); margin-bottom: 2px; padding-bottom: 6px;"
-              >
-                Clear pin
-              </button>
-            </li>
-          </Show>
-          <For each={props.keys}>
-            {(key) => {
-              const isUsedElsewhere = () => usedLabels().has(key.label.toLowerCase());
-              const isSelected = () =>
-                props.currentLabel
-                  ? props.currentLabel.toLowerCase() === key.label.toLowerCase()
-                  : displayLabel().toLowerCase() === key.label.toLowerCase();
-              const shouldPick = () =>
-                (props.currentLabel ?? '').toLowerCase() !== key.label.toLowerCase();
-              return (
-                <li>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected()}
-                    disabled={props.disabled || isUsedElsewhere()}
-                    onClick={(event) => {
-                      stop(event);
-                      setOpen(false);
-                      if (shouldPick()) {
-                        void props.onPick(key.label);
+    <Show
+      when={several()}
+      fallback={
+        <Show when={displayLabel()}>
+          <span
+            class="route-via"
+            classList={{ 'route-via--spaced': !!props.leadingMargin }}
+            title={`${props.modelLabel} is served by your ${displayLabel()} connection`}
+          >
+            via <span class="route-via__name">{displayLabel()}</span>
+          </span>
+        </Show>
+      }
+    >
+      <span ref={containerRef} class="route-via__picker">
+        <button
+          type="button"
+          class={`${props.buttonClass} route-via route-via--menu`}
+          classList={{ 'route-via--spaced': !!props.leadingMargin }}
+          aria-haspopup="listbox"
+          aria-expanded={open()}
+          aria-label={`Connection for ${props.modelLabel}: ${displayLabel()}. Click to change.`}
+          title={pinned() ? displayLabel() : firstAvailableTitle(props.keys)}
+          disabled={props.disabled}
+          onClick={(event) => {
+            stop(event);
+            setOpen(!open());
+          }}
+        >
+          via <span class="route-via__name">{displayLabel()}</span>
+          <span aria-hidden="true">▾</span>
+        </button>
+        <Show when={open()}>
+          <ul
+            role="listbox"
+            aria-label="Choose a connection"
+            class="route-via__menu"
+            style={`min-width: ${props.menuMinWidth ?? 180}px;`}
+            onClick={stop}
+          >
+            <Show when={props.allowClear}>
+              <li>
+                <button
+                  type="button"
+                  role="option"
+                  class="route-via__option route-via__option--first"
+                  aria-selected={!pinned()}
+                  title={firstAvailableTitle(props.keys)}
+                  onClick={(event) => {
+                    stop(event);
+                    setOpen(false);
+                    if (pinned()) void props.onPick(null);
+                  }}
+                >
+                  <span class="route-via__dot" classList={{ 'route-via__dot--on': !pinned() }} />
+                  First available
+                </button>
+              </li>
+            </Show>
+            <For each={props.keys}>
+              {(key) => {
+                const usedElsewhere = () => usedLabels().has(key.label.toLowerCase());
+                return (
+                  <li>
+                    <button
+                      type="button"
+                      role="option"
+                      class="route-via__option"
+                      classList={{ 'route-via__option--used': usedElsewhere() }}
+                      aria-selected={isPinnedTo(key.label)}
+                      disabled={props.disabled || usedElsewhere()}
+                      title={
+                        usedElsewhere()
+                          ? `${props.modelLabel} already uses ${key.label} in this route`
+                          : undefined
                       }
-                    }}
-                    style={`width: 100%; text-align: left; background: none; border: none; padding: 4px 6px; cursor: pointer; border-radius: 4px; font-size: var(--font-size-xs); color: hsl(var(--foreground)); display: flex; align-items: center; gap: 6px;${isUsedElsewhere() ? ' opacity: 0.4; cursor: not-allowed;' : ''}`}
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="8"
-                      height="8"
-                      fill="currentColor"
-                      viewBox="0 0 24 24"
-                      style={`visibility: ${isSelected() ? 'visible' : 'hidden'}`}
+                      onClick={(event) => {
+                        stop(event);
+                        setOpen(false);
+                        if (!isPinnedTo(key.label)) void props.onPick(key.label);
+                      }}
                     >
-                      <path d="M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14" />
-                    </svg>
-                    {key.label}
-                  </button>
-                </li>
-              );
-            }}
-          </For>
-        </ul>
-      </Show>
-    </span>
+                      <span
+                        class="route-via__dot"
+                        classList={{ 'route-via__dot--on': isPinnedTo(key.label) }}
+                      />
+                      {key.label}
+                    </button>
+                  </li>
+                );
+              }}
+            </For>
+          </ul>
+        </Show>
+      </span>
+    </Show>
   );
 };
 

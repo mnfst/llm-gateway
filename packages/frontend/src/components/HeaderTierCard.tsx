@@ -393,26 +393,26 @@ const HeaderTierCard: Component<Props> = (props) => {
                   </span>
                   <ModelDeprecationTag provider={providerId()} model={modelName()} />
                 </div>
-                <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
-                  <Show when={primaryKeys().length > 1}>
-                    <RouteKeyChip
-                      keys={primaryKeys()}
-                      currentLabel={props.tier.override_route?.keyLabel ?? undefined}
-                      modelLabel={modelLabel() || modelName()}
-                      usedLabels={() =>
-                        usedKeyLabelsForModelInTier(
-                          props.tier,
-                          modelName(),
-                          'primary',
-                          primaryKeys()[0]?.label,
-                        )
-                      }
-                      buttonClass="routing-card__key-chip"
-                      leadingMargin
-                      stopPropagation
-                      onPick={handlePrimaryKeyPick}
-                    />
-                  </Show>
+                <div style="display: flex; align-items: center; gap: 4px; min-width: 0;">
+                  <RouteKeyChip
+                    keys={primaryKeys()}
+                    currentLabel={props.tier.override_route?.keyLabel ?? undefined}
+                    modelLabel={modelLabel() || modelName()}
+                    usedLabels={() =>
+                      usedKeyLabelsForModelInTier(
+                        props.tier,
+                        modelName(),
+                        'primary',
+                        primaryKeys()[0]?.label,
+                      )
+                    }
+                    buttonClass="routing-card__key-chip"
+                    leadingMargin
+                    stopPropagation
+                    allowClear
+                    staticLabel={effectiveAuth() === 'local' ? 'Local' : undefined}
+                    onPick={handlePrimaryKeyPick}
+                  />
                   <Show
                     when={
                       props.getModelParams &&

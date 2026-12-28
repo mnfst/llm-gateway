@@ -17,7 +17,10 @@ function makeKey(label: string, overrides: Partial<RoutingProvider> = {}): Routi
   };
 }
 
-const twoKeys: RoutingProvider[] = [makeKey('key-1'), makeKey('key-2', { id: 'id-key-2', priority: 1 })];
+const twoKeys: RoutingProvider[] = [
+  makeKey('key-1'),
+  makeKey('key-2', { id: 'id-key-2', priority: 1 }),
+];
 
 function renderChip(propsOverride: Partial<Parameters<typeof RouteKeyChip>[0]> = {}) {
   const onPick = propsOverride.onPick ?? vi.fn();
@@ -34,6 +37,7 @@ function renderChip(propsOverride: Partial<Parameters<typeof RouteKeyChip>[0]> =
       leadingMargin={propsOverride.leadingMargin}
       menuMinWidth={propsOverride.menuMinWidth}
       stopPropagation={propsOverride.stopPropagation}
+      staticLabel={propsOverride.staticLabel}
     />
   ));
   return { ...result, onPick };
@@ -125,18 +129,32 @@ describe('RouteKeyChip', () => {
     expect(optKey2!.hasAttribute('disabled')).toBe(false);
   });
 
-  it('calls onPick with null when Clear pin is clicked and closes dropdown', () => {
+  it('takes the pin off with First available and closes the menu', () => {
     const onPick = vi.fn();
     const { container } = renderChip({ allowClear: true, currentLabel: 'key-1', onPick });
     fireEvent.click(getTriggerButton(container));
 
-    const clearBtn = getOptionButtons(container).find((b) => b.textContent?.includes('Clear pin'));
-    expect(clearBtn).toBeDefined();
-    fireEvent.click(clearBtn!);
+    const first = getOptionButtons(container).find((b) =>
+      b.textContent?.includes('First available'),
+    );
+    expect(first?.getAttribute('aria-selected')).toBe('false');
+    fireEvent.click(first!);
 
     expect(onPick).toHaveBeenCalledTimes(1);
     expect(onPick).toHaveBeenCalledWith(null);
     expect(getListbox(container)).toBeNull();
+  });
+
+  it('does nothing when First available is picked on a route with no pin', () => {
+    const onPick = vi.fn();
+    const { container } = renderChip({ allowClear: true, currentLabel: null, onPick });
+    fireEvent.click(getTriggerButton(container));
+    const first = getOptionButtons(container).find((b) =>
+      b.textContent?.includes('First available'),
+    );
+    expect(first?.getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(first!);
+    expect(onPick).not.toHaveBeenCalled();
   });
 
   it('calls onPick with selected label when a non-selected option is clicked', () => {
@@ -177,14 +195,29 @@ describe('RouteKeyChip', () => {
     expect(optKey2!.getAttribute('aria-selected')).toBe('false');
   });
 
-  it('falls back to first key label when currentLabel is null', () => {
+  it('says "via first available" when several connections serve an unpinned route', () => {
     const { container } = renderChip({
       currentLabel: null,
       keys: [makeKey('default-key'), makeKey('other-key', { id: 'id-other', priority: 1 })],
     });
     const button = getTriggerButton(container);
-    expect(button.textContent).toContain('default-key');
-    expect(button.textContent).not.toContain('other-key');
+    expect(button.textContent).toContain('via first available');
+    expect(button.getAttribute('title')).toContain('default-key today');
+    fireEvent.click(button);
+    expect(
+      getOptionButtons(container).some((b) => b.getAttribute('aria-selected') === 'true'),
+    ).toBe(false);
+  });
+
+  it('names the only connection without a menu', () => {
+    const { container } = renderChip({ keys: [makeKey('Personal')], currentLabel: null });
+    expect(getTriggerButton(container)).toBeNull();
+    expect(container.querySelector('.route-via')?.textContent).toBe('via Personal');
+  });
+
+  it('names a local model with its static label', () => {
+    const { container } = renderChip({ keys: [], currentLabel: null, staticLabel: 'Local' });
+    expect(container.querySelector('.route-via')?.textContent).toBe('via Local');
   });
 
   it('calls event.stopPropagation when stopPropagation prop is true', () => {
@@ -224,10 +257,9 @@ describe('RouteKeyChip', () => {
     expect(button.hasAttribute('disabled')).toBe(true);
   });
 
-  it('applies margin-left: 4px inline style when leadingMargin is true', () => {
+  it('spaces itself from the model name when leadingMargin is true', () => {
     const { container } = renderChip({ leadingMargin: true });
-    const style = getTriggerButton(container).getAttribute('style') ?? '';
-    expect(style).toContain('margin-left: 4px');
+    expect(getTriggerButton(container).classList.contains('route-via--spaced')).toBe(true);
   });
 
   it('omits the margin-left rule when leadingMargin is false/undefined', () => {
@@ -245,27 +277,24 @@ describe('RouteKeyChip', () => {
     expect(style).toContain('min-width: 200px');
   });
 
-  it('falls back to a 160px min-width when menuMinWidth is not provided', () => {
+  it('falls back to a 180px min-width when menuMinWidth is not provided', () => {
     const { container } = renderChip();
     fireEvent.click(getTriggerButton(container));
     const ul = getListbox(container);
     const style = ul!.getAttribute('style') ?? '';
-    expect(style).toContain('min-width: 160px');
+    expect(style).toContain('min-width: 180px');
   });
 
-  it('renders an empty string when keys is empty and currentLabel is null', () => {
+  it('renders nothing when no connection serves the route', () => {
     const { container } = renderChip({ keys: [], currentLabel: null });
-    const button = getTriggerButton(container);
-    // The displayed label span is the first child span — its text should be empty.
-    const labelSpan = button.querySelector('span:first-child');
-    expect(labelSpan?.textContent).toBe('');
+    expect(container.textContent).toBe('');
   });
 
   it('treats usedLabels as case-insensitive (lowercase set lookup)', () => {
     // The component lowercases the key.label before checking usedLabels —
     // a Set containing the lowercase form must mark it as used.
     const { container } = renderChip({
-      keys: [makeKey('Key-MixedCase')],
+      keys: [makeKey('Key-MixedCase'), makeKey('Other', { id: 'id-other', priority: 1 })],
       usedLabels: () => new Set(['key-mixedcase']),
     });
     fireEvent.click(getTriggerButton(container));

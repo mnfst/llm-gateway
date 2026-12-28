@@ -188,7 +188,10 @@ export function createRoutingActions(input: RoutingActionsInput) {
       providerKeyLabel,
       replaceIndex,
     );
-    if (!updatedRoutes) return;
+    if (!updatedRoutes) {
+      toast.error('This model already uses that connection in this route');
+      return;
+    }
     const updated = updatedRoutes.map((r) => r.model);
     setFallbackOverrides((prev) => ({ ...prev, [tierId]: updated }));
     setAddingFallback(tierId);
