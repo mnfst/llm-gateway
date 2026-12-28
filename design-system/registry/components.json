@@ -4219,28 +4219,28 @@
       "prop": "width",
       "value": "calc(100% + 2 * var(--gap-sm))",
       "file": "store.css",
-      "line": 239
+      "line": 249
     },
     {
       "selector": ".connection-band__rename",
       "prop": "flex-wrap",
       "value": "nowrap",
       "file": "store.css",
-      "line": 294
+      "line": 304
     },
     {
       "selector": ".connection-band__head",
       "prop": "flex-wrap",
       "value": "nowrap",
       "file": "store.css",
-      "line": 297
+      "line": 307
     },
     {
       "selector": ".provider-choices__row",
       "prop": "min-height",
       "value": "40px",
       "file": "store.css",
-      "line": 346
+      "line": 356
     },
     {
       "selector": ".hljs-attr",
@@ -4408,32 +4408,32 @@
       "prop": "width",
       "value": "100%",
       "file": "store.css",
-      "line": 226,
-      "losesTo": "store.css:239"
+      "line": 236,
+      "losesTo": "store.css:249"
     },
     {
       "selector": ".provider-choices__row",
       "prop": "min-height",
       "value": "32px",
       "file": "store.css",
-      "line": 227,
-      "losesTo": "store.css:346"
+      "line": 237,
+      "losesTo": "store.css:356"
     },
     {
       "selector": ".connection-band__head",
       "prop": "flex-wrap",
       "value": "wrap",
       "file": "store.css",
-      "line": 283,
-      "losesTo": "store.css:297"
+      "line": 293,
+      "losesTo": "store.css:307"
     },
     {
       "selector": ".connection-band__rename",
       "prop": "flex-wrap",
       "value": "wrap",
       "file": "store.css",
-      "line": 283,
-      "losesTo": "store.css:294"
+      "line": 293,
+      "losesTo": "store.css:304"
     },
     {
       "selector": "input[type='radio']",

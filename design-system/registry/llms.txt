@@ -417,10 +417,10 @@ SidePanel: src/components/ui/SidePanel.tsx
 .request-tool { border: 1px solid hsl(36 80% 50% / 0.24) }  ← request-drawer.css:835
 .request-tool { border-radius: var(--radius-sm) }  ← request-drawer.css:836
 .request-tool { background: hsl(36 80% 50% / 0.04) }  ← request-drawer.css:837
-.my-connections__row { width: calc(100% + 2 * var(--gap-sm)) }  ← store.css:239
-.connection-band__rename { flex-wrap: nowrap }  ← store.css:294
-.connection-band__head { flex-wrap: nowrap }  ← store.css:297
-.provider-choices__row { min-height: 40px }  ← store.css:346
+.my-connections__row { width: calc(100% + 2 * var(--gap-sm)) }  ← store.css:249
+.connection-band__rename { flex-wrap: nowrap }  ← store.css:304
+.connection-band__head { flex-wrap: nowrap }  ← store.css:307
+.provider-choices__row { min-height: 40px }  ← store.css:356
 .hljs-attr { color: hsl(var(--chart-4)) }  ← syntax-highlight.css:41
 input[type='radio'] { border-radius: 50% }  ← theme.css:103
 .toast { position: static }  ← toast.css:15
@@ -445,10 +445,10 @@ input[type='radio'] { border-radius: 50% }  ← theme.css:103
 .request-tool { border-radius: var(--radius) }  at request-drawer.css:588 loses to request-drawer.css:836
 .request-tool { background: hsl(var(--card)) }  at request-drawer.css:589 loses to request-drawer.css:837
 .hljs-attr { color: hsl(187 60% 38%) }  at request-drawer.css:1015 loses to syntax-highlight.css:41
-.my-connections__row { width: 100% }  at store.css:226 loses to store.css:239
-.provider-choices__row { min-height: 32px }  at store.css:227 loses to store.css:346
-.connection-band__head { flex-wrap: wrap }  at store.css:283 loses to store.css:297
-.connection-band__rename { flex-wrap: wrap }  at store.css:283 loses to store.css:294
+.my-connections__row { width: 100% }  at store.css:236 loses to store.css:249
+.provider-choices__row { min-height: 32px }  at store.css:237 loses to store.css:356
+.connection-band__head { flex-wrap: wrap }  at store.css:293 loses to store.css:307
+.connection-band__rename { flex-wrap: wrap }  at store.css:293 loses to store.css:304
 input[type='radio'] { border-radius: 4px }  at theme.css:95 loses to theme.css:103
 .welcome__progress-header span { letter-spacing: 0.09em }  at welcome.css:149 loses to welcome.css:155
 

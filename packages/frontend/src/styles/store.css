@@ -135,6 +135,16 @@
   justify-content: space-between;
   height: 48px;
   padding: 0 var(--gap-lg);
+  /* Stays at the top while the filters scroll: it says what the column is, and Clear stays at hand. */
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-bottom: 1px solid hsl(var(--border));
+  background: hsl(var(--background));
+}
+.store-page__filters-head + * > .store-filters__group:first-child,
+.store-page__filters-head + .store-filters__group {
+  border-top: none;
 }
 .store-page__filters-head h2 {
   margin: 0;
