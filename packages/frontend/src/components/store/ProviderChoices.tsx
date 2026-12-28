@@ -56,9 +56,9 @@ const ProviderChoices: Component<ProviderChoicesProps> = (props) => {
                     onClick={() => props.onPick(group.authType, provider.id)}
                   >
                     <ProviderLogo id={provider.id} name={provider.name} size={20} />
-                    <span class="my-connections__name">{provider.name}</span>
+                    <span class="provider-choices__name">{provider.name}</span>
                     <Show when={connected > 0}>
-                      <span class="my-connections__usage">{connected} connected</span>
+                      <span class="provider-choices__usage">{connected} connected</span>
                     </Show>
                   </button>
                 )}

@@ -12,10 +12,9 @@ import ShareModelsPanel from '../components/store/ShareModelsPanel.jsx';
 import ConnectPanel from '../components/store/ConnectPanel.jsx';
 import ModelPanel from '../components/store/ModelPanel.jsx';
 import ModelTable, { ModelTableSkeleton } from '../components/store/ModelTable.jsx';
-import MyConnections from '../components/store/MyConnections.jsx';
 import ProviderLogo from '../components/store/ProviderLogo.jsx';
 import StoreFilters from '../components/store/StoreFilters.jsx';
-import { connectionTitle, findConnections } from '../services/connections.js';
+import { connectionTitle, findConnections, type Connection } from '../services/connections.js';
 import { createListView } from '../services/list-view.js';
 import { turnOffOffer, turnOnOffer } from '../services/offer-switch.js';
 import { usePanel } from '../services/panel.js';
@@ -87,9 +86,24 @@ const Models: Component = () => {
     const [id] = queryList(query['connection']);
     return connections().find((candidate) => candidate.id === id);
   };
+  /** The connections the filters point at: the one of the address, and those of a ticked provider. */
+  const picked = createMemo(() => {
+    const providers = filter().providers ?? [];
+    return connections().filter(
+      (candidate) => candidate.id === connection()?.id || providers.includes(candidate.provider),
+    );
+  });
+  const connected = createMemo(() => new Set(connections().map((c) => c.provider)));
+  /** Closing a card takes off the filter that brought it. */
+  const close = (closed: Connection) => {
+    if (closed.id === connection()?.id) changeFilter('connection', []);
+    changeFilter(
+      'provider',
+      (filter().providers ?? []).filter((provider) => provider !== closed.provider),
+    );
+  };
   const found = () => (connection() ? [] : findConnections(connections(), filter().search ?? ''));
-  const repair = () => {
-    const picked = connection()!;
+  const repair = (picked: Connection) => {
     if (picked.authType !== 'local' && !picked.custom && picked.active) {
       panel.show('key', picked.id);
     } else {
@@ -199,14 +213,8 @@ const Models: Component = () => {
               query={query}
               onChange={changeFilter}
               showLocal={store.selfHosted()}
-            >
-              <MyConnections
-                connections={connections()}
-                usage={usageByConnection()}
-                selected={connection()?.id}
-                onSelect={(id) => changeFilter('connection', id ? [id] : [])}
-              />
-            </StoreFilters>
+              connected={connected()}
+            />
           </aside>
           <div class="store-page__list">
             <div class="store-page__toolbar">
@@ -232,20 +240,20 @@ const Models: Component = () => {
                 {filterCount() > 0 ? `Filters (${filterCount()})` : 'Filters'}
               </button>
             </div>
-            <Show when={connection()}>
-              {(picked) => (
+            <For each={picked()}>
+              {(one) => (
                 <ConnectionBand
-                  connection={picked()}
-                  usage={usageByConnection().get(picked().id)}
+                  connection={one}
+                  usage={usageByConnection().get(one.id)}
                   usageLoading={usageLoading()}
-                  onRepair={repair}
-                  onChooseModels={() => panel.show('models', picked().id)}
+                  onRepair={() => repair(one)}
+                  onChooseModels={() => panel.show('models', one.id)}
                   onChanged={store.reload}
-                  onRemove={() => panel.show('remove', picked().id)}
-                  onClose={() => changeFilter('connection', [])}
+                  onRemove={() => panel.show('remove', one.id)}
+                  onClose={() => close(one)}
                 />
               )}
-            </Show>
+            </For>
             <Show when={found().length > 0}>
               <div class="store-page__found" role="group" aria-label="Your connections">
                 <span>Your connections</span>

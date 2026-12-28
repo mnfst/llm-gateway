@@ -1,7 +1,8 @@
-import { createMemo, createSignal, For, Show, type Component, type JSX } from 'solid-js';
+import { createMemo, createSignal, For, Show, type Component } from 'solid-js';
 import { AUTH_TYPES, MODEL_FEATURES, MODEL_OUTPUTS, type ModelItem } from 'manifest-shared';
 import { formatNumber } from '../../services/formatters.js';
 import {
+  connectedFirst,
   CONTEXT_STEPS,
   FEATURE_LABELS,
   OUTPUT_LABELS,
@@ -22,8 +23,8 @@ export interface StoreFiltersProps {
   onChange: (param: StoreFilterParam, values: string[]) => void;
   /** Local servers only exist on a self-hosted install. */
   showLocal: boolean;
-  /** Placed above the filters: the account's connections. */
-  children?: JSX.Element;
+  /** The providers the account is connected to: first in the list, and marked. */
+  connected: ReadonlySet<string>;
 }
 
 const PRICE_OPTIONS: FilterOption[] = PRICE_STEPS.map((step) => ({
@@ -106,6 +107,9 @@ const FilterGroup: Component<{
               </Show>
               <Show when={option.icon}>{(svg) => <FeatureIcon svg={svg()} />}</Show>
               <span>{option.label}</span>
+              <Show when={option.note}>
+                <span class="store-filters__note">{option.note}</span>
+              </Show>
             </label>
           )}
         </For>
@@ -116,7 +120,7 @@ const FilterGroup: Component<{
 
 /** The filters beside the list of models. They all add up, and live in the page address. */
 const StoreFilters: Component<StoreFiltersProps> = (props) => {
-  const providers = createMemo(() => providerOptions(props.items));
+  const providers = createMemo(() => connectedFirst(providerOptions(props.items), props.connected));
   const payments = (): FilterOption[] =>
     AUTH_TYPES.filter((type) => type !== 'local' || props.showLocal).map((type) => ({
       value: type,
@@ -129,7 +133,6 @@ const StoreFilters: Component<StoreFiltersProps> = (props) => {
 
   return (
     <div class="store-filters">
-      {props.children}
       <FilterGroup
         title="Providers"
         options={providers()}

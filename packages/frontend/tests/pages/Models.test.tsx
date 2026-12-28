@@ -404,23 +404,38 @@ describe('Models page: connections', () => {
     });
   });
 
-  it('filters the list on a connection, then shows everything again', async () => {
-    const history = open();
-    await waitFor(() => expect(rows()).toEqual(['By key', 'By plan']));
+  it('filters the list on the connection of the address, then closes its card', async () => {
+    const history = open('/models?connection=key');
+    await waitFor(() => expect(rows()).toEqual(['By key']));
     // What the line's provider served, paid its way: the subscription's tokens stay out.
     await waitFor(() => expect(screen.getAllByRole('row')[1]!.textContent).toContain('$7.00'));
-    expect(screen.getAllByRole('row')[2]!.textContent).toContain('—');
-    const paid = await screen.findByRole('group', { name: 'Pay per use' });
-    fireEvent.click(within(paid).getByRole('button', { name: /OpenAI · Default/ }));
-    await waitFor(() => expect(rows()).toEqual(['By key']));
-    expect(history.get()).toBe('/models?connection=key');
     expect((await band()).textContent).toContain('key 7');
     fireEvent.click(screen.getByText('show all'));
-    await waitFor(() => expect(rows()).toHaveLength(2));
-    fireEvent.click(within(paid).getByRole('button', { name: /OpenAI · Default/ }));
-    await band();
-    fireEvent.click(within(paid).getByRole('button', { name: /OpenAI · Default/ }));
+    await waitFor(() => expect(rows()).toEqual(['By key', 'By plan']));
+    expect(history.get()).toBe('/models');
+    expect(screen.getAllByRole('row')[2]!.textContent).toContain('—');
+  });
+
+  it('lists the connected providers first, and shows the cards of a ticked one', async () => {
+    getStoreModels.mockResolvedValue([served('By key', ['key']), servedByFive]);
+    const history = open();
+    const providers = await screen.findByRole('group', { name: 'Providers' });
+    await waitFor(() =>
+      expect(providers.querySelector('.store-filters__option')!.textContent).toContain(
+        'openaiConnected',
+      ),
+    );
+    expect(providers.querySelectorAll('.store-filters__note')).toHaveLength(1);
+    fireEvent.click(within(providers).getByLabelText(/openai/));
+    await waitFor(() => expect(screen.getAllByTestId('band')).toHaveLength(3));
+    expect(screen.getAllByTestId('band').map((b) => b.textContent!.split(' ')[0])).toEqual([
+      'key',
+      'plan',
+      'empty',
+    ]);
+    fireEvent.click(screen.getAllByText('show all')[0]!);
     await waitFor(() => expect(history.get()).toBe('/models'));
+    expect(screen.queryByTestId('band')).toBeNull();
   });
 
   it('shows a connection whose models are all off, and forgets a removed one', async () => {
@@ -449,9 +464,11 @@ describe('Models page: connections', () => {
     await waitFor(() =>
       expect(screen.getByTestId('connect-panel').textContent).toContain('key:key'),
     );
-    fireEvent.click(screen.getByTestId('connect-panel'));
-    fireEvent.click(screen.getByRole('button', { name: /Mine/ }));
-    await waitFor(() => expect(screen.getByTestId('band').textContent).toContain('own'));
+  });
+
+  it('repairs a custom provider in the provider form', async () => {
+    open('/models?connection=own');
+    await waitFor(async () => expect((await band()).textContent).toContain('own'));
     fireEvent.click(screen.getByText('repair'));
     await waitFor(() =>
       expect(screen.getByTestId('connect-panel').textContent).toContain('connect:api_key:custom:1'),
@@ -473,7 +490,7 @@ describe('Models page: connections', () => {
 
   it('adds a provider from the header only', async () => {
     open();
-    await screen.findByRole('group', { name: 'Subscription' });
+    await screen.findByRole('group', { name: 'Providers' });
     const add = screen.getAllByText('+ Add');
     expect(add).toHaveLength(1);
     fireEvent.click(add[0]!);
@@ -483,7 +500,7 @@ describe('Models page: connections', () => {
   it('leaves local servers out on the cloud', async () => {
     checkIsSelfHosted.mockResolvedValue(false);
     open();
-    await screen.findByRole('group', { name: 'Subscription' });
-    expect(screen.queryByRole('group', { name: 'Local' })).toBeNull();
+    const paidBy = await screen.findByRole('group', { name: 'Paid by' });
+    expect(within(paidBy).queryByLabelText('Local')).toBeNull();
   });
 });

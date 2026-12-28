@@ -3,6 +3,7 @@ import type { ModelConnectionUsage, ModelItem, StoreOffer } from 'manifest-share
 import { SUBSCRIPTION_ONLY_PROVIDERS } from 'manifest-shared';
 import { PROVIDERS } from '../../src/services/providers';
 import {
+  connectedFirst,
   countStoreFilters,
   formatContext,
   formatTokenPrice,
@@ -192,6 +193,17 @@ describe('list', () => {
     expect(lines({ connections: ['c'], providers: ['groq'], maxInputPrice: 10 })).toEqual([
       'a',
       'b',
+    ]);
+  });
+
+  it('puts the connected providers first and marks them', () => {
+    const options = [
+      { value: 'a', label: 'A' },
+      { value: 'b', label: 'B' },
+    ];
+    expect(connectedFirst(options, new Set(['b']))).toEqual([
+      { value: 'b', label: 'B', note: 'Connected' },
+      { value: 'a', label: 'A' },
     ]);
   });
 

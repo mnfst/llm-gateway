@@ -192,6 +192,18 @@ export interface FilterOption {
   label: string;
   /** The markup of a small icon shown before the label. */
   icon?: string;
+  /** A short word after the label, such as "Connected". */
+  note?: string;
+}
+
+/** The providers the account is connected to come first, and say so. */
+export function connectedFirst(
+  options: readonly FilterOption[],
+  connected: ReadonlySet<string>,
+): FilterOption[] {
+  const mine = options.filter((option) => connected.has(option.value));
+  const others = options.filter((option) => !connected.has(option.value));
+  return [...mine.map((option) => ({ ...option, note: 'Connected' })), ...others];
 }
 
 const byLabel = (names: ReadonlyMap<string, string>): FilterOption[] =>

@@ -45,7 +45,6 @@ vi.mock('../../../src/components/store/SignInAgain.jsx', () => ({
 
 import ConnectionBand from '../../../src/components/store/ConnectionBand';
 import ConnectPanel from '../../../src/components/store/ConnectPanel';
-import MyConnections from '../../../src/components/store/MyConnections';
 import type { Connection } from '../../../src/services/connections';
 import { usePanel } from '../../../src/services/panel';
 import type { StoreData } from '../../../src/services/store-data';
@@ -97,52 +96,6 @@ beforeEach(() => {
   api.getProviders.mockResolvedValue([]);
   api.getCustomProviders.mockResolvedValue([]);
   api.getPlaygroundAgent.mockResolvedValue({ name: 'Playground' });
-});
-
-describe('MyConnections', () => {
-  const show = (props: object) =>
-    mount(() => (
-      <MyConnections
-        connections={[]}
-        usage={new Map()}
-        selected={undefined}
-        onSelect={vi.fn()}
-        {...props}
-      />
-    ));
-
-  it('puts each provider under its kind, with no figure, and warns about one in trouble', () => {
-    show({
-      connections: [
-        connection(),
-        connection({ id: 'c2', label: 'Work' }),
-        connection({ id: 'c3', authType: 'subscription' }),
-        connection({ id: 'c4', authType: 'local', custom: true }),
-        connection({ id: 'c5', custom: true, name: 'Mine' }),
-      ],
-      usage: new Map([
-        ['c1', usage],
-        ['c2', { ...REFUSED, cost_usd: 1 }],
-      ]),
-    });
-    expect(screen.getAllByRole('group').map((group) => group.getAttribute('aria-label'))).toEqual([
-      'Subscription',
-      'Pay per use',
-      'Local',
-      'Custom',
-    ]);
-    const group = screen.getByRole('group', { name: 'Pay per use' });
-    expect(within(group).getAllByRole('button')).toHaveLength(2);
-    expect(group.textContent).not.toContain('$');
-    expect(within(group).getByLabelText(/refused the key/)).toBeTruthy();
-    expect(screen.queryByText('+ Add')).toBeNull();
-  });
-
-  it('invites an account without a provider', () => {
-    show({});
-    expect(screen.getByText(/None yet/)).toBeTruthy();
-    expect(screen.queryByRole('group')).toBeNull();
-  });
 });
 
 describe('ConnectionBand', () => {

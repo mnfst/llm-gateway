@@ -202,37 +202,23 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.store-filters__option > .store-filters__note {
+  flex-shrink: 0;
+  margin-left: auto;
+  overflow: visible;
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
 .store-filters__none {
   font-size: var(--font-size-sm);
   color: hsl(var(--muted-foreground));
 }
 
 /* ── Connections ── */
-.my-connections__row {
+.provider-choices__row {
   display: flex;
   align-items: center;
   gap: var(--gap-sm);
-}
-.my-connections .store-filters__title {
-  float: none;
-  margin: 0;
-}
-/* One pixel between two lines, so a picked one and a hovered one stay two things. */
-.my-connections__kind {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.my-connections__type {
-  display: flex;
-  align-items: center;
-  margin-top: var(--gap-sm);
-  min-height: 24px;
-  font-size: var(--font-size-xs);
-  color: hsl(var(--muted-foreground));
-}
-.my-connections__row,
-.provider-choices__row {
   width: 100%;
   min-height: 32px;
   padding: 0 var(--gap-sm);
@@ -245,31 +231,15 @@
   color: hsl(var(--foreground));
   text-align: left;
 }
-.my-connections__row {
-  width: calc(100% + 2 * var(--gap-sm));
-  margin: 0 calc(-1 * var(--gap-sm));
-}
-.my-connections__row:hover,
-.my-connections__row--on,
 .provider-choices__row:hover {
   background: hsl(var(--muted));
 }
-.my-connections__row--on {
-  font-weight: 600;
-}
-.my-connections__row--off {
-  color: hsl(var(--muted-foreground));
-}
-.my-connections__name {
+.provider-choices__name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.my-connections__problem {
-  flex-shrink: 0;
-  color: hsl(var(--warning-foreground, var(--destructive)));
 }
 
 .connection-band {

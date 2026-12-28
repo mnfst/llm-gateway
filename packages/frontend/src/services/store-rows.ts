@@ -9,8 +9,8 @@ import { offerKey } from './model-product.js';
 import type { StoreSort } from './store-view.js';
 
 /**
- * The lines of the page. "My providers" and "Providers" both say who serves a
- * line, so a line from either one is kept: a connection of one provider and
+ * The lines of the page. A connection named in the address and a provider
+ * ticked in "Providers" both say who serves a line, so a line from either one is kept: a connection of one provider and
  * another provider never leave the list empty. Every other filter still applies.
  */
 export function filterLines(items: readonly ModelItem[], filter: ModelFilter): ModelOfferRow[] {
