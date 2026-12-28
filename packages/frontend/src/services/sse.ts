@@ -20,6 +20,21 @@ export function refreshAgents(): void {
   setAgentPing((n) => n + 1);
 }
 
+/**
+ * Refresh the figures and the request lists after history was erased here: at
+ * once, and again when the server no longer answers from what it kept.
+ */
+export function refreshAnalytics(): void {
+  const refresh = () => {
+    invalidateGroup('analytics');
+    invalidateGroup('message');
+    setAnalyticsPing((n) => n + 1);
+    setMessagePing((n) => n + 1);
+  };
+  refresh();
+  setTimeout(refresh, DEFAULT_TTL_MS);
+}
+
 /** `sessionId` keeps the tabs of different logins on separate streams. */
 export function connectSse(sessionId: string): () => void {
   const es = openEventStream(sessionId);

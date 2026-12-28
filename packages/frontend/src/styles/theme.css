@@ -281,6 +281,28 @@ h6 {
   opacity: 0.7;
 }
 
+.removed-connections__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+
+.removed-connections__erase {
+  padding: 0;
+  border: none;
+  background: none;
+  color: hsl(var(--muted-foreground));
+  font: inherit;
+  font-size: var(--font-size-xs);
+  text-decoration: underline;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.removed-connections__erase:hover {
+  color: hsl(var(--destructive));
+}
+
 .removed-connections__badge {
   display: inline-flex;
   padding: 2px 8px;

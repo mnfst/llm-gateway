@@ -89,7 +89,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (314 BEM blocks, 1586 classes)
+## Blocks (314 BEM blocks, 1588 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -301,7 +301,7 @@ provider-toggle (routing-providers.css, welcome.css): provider-toggle provider-t
 recovery-opt-icon (data.css): recovery-opt-icon recovery-opt-icon__none recovery-opt-icon__plus
 rel-chart (reliability-card.css): rel-chart__legend rel-chart__legend-dot rel-chart__legend-item
 rel-col (theme.css): rel-col
-removed-connections (theme.css): removed-connections removed-connections__badge removed-connections__toggle
+removed-connections (theme.css): removed-connections removed-connections__badge removed-connections__erase removed-connections__status removed-connections__toggle
 replace-key (store.css): replace-key replace-key__actions replace-key__error replace-key__field
 replace-model (store.css): replace-model replace-model__all replace-model__key replace-model__key-head replace-model__model replace-model__use replace-model__why
 request-drawer (tags.css): request-drawer__tags

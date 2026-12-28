@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import type { ProviderReliabilityRow } from './api/analytics.js';
 
 /** A connection the user removed that still served requests in the period. */
@@ -53,13 +54,23 @@ export function connectionReliability(
   );
 }
 
+const [erased, setErased] = createSignal<readonly string[]>([]);
+
+/**
+ * A removed connection whose history was just erased here. The server keeps its
+ * answers for 30 seconds, so the list leaves it out by itself until then.
+ */
+export function markErased(connectionId: string): void {
+  setErased((ids) => [...ids, connectionId]);
+}
+
 /** The removed connections that served requests in the period, the latest removal first. */
 export function removedConnections(
   rows: readonly ProviderReliabilityRow[] | undefined,
 ): RemovedConnection[] {
   const byId = new Map<string, RemovedConnection>();
   for (const row of rows ?? []) {
-    if (!row.removed_at || !row.connection_id) continue;
+    if (!row.removed_at || !row.connection_id || erased().includes(row.connection_id)) continue;
     const total = byId.get(row.connection_id) ?? {
       id: row.connection_id,
       provider: row.provider,

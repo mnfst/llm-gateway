@@ -31,6 +31,17 @@ describe('sse', { timeout: 20000 }, () => {
     vi.restoreAllMocks();
   });
 
+  it('refreshes the figures and the request lists when history is erased here', async () => {
+    const { refreshAnalytics, analyticsPing, messagePing } = await import('../../src/services/sse');
+    const before = [analyticsPing(), messagePing()];
+    vi.useFakeTimers();
+    refreshAnalytics();
+    expect([analyticsPing(), messagePing()]).toEqual([before[0] + 1, before[1] + 1]);
+    // The server answers from what it kept for 30 seconds: read once more after that.
+    vi.advanceTimersByTime(30_000);
+    expect([analyticsPing(), messagePing()]).toEqual([before[0] + 2, before[1] + 2]);
+  });
+
   it('creates EventSource with correct URL', async () => {
     const { connectSse } = await import('../../src/services/sse');
     connectSse();
