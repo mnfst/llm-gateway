@@ -9,6 +9,7 @@ import {
   type AuthType,
   type ModelRoute,
 } from '../services/api.js';
+import { effectiveTierRoute } from '../services/effective-tier-route.js';
 
 interface RoutingActionsInput {
   agentName: () => string;
@@ -111,7 +112,7 @@ export function createRoutingActions(input: RoutingActionsInput) {
     authType?: AuthType,
   ) => {
     const tier = getTier(tierId);
-    const effective = tier?.override_route ?? null;
+    const effective = effectiveTierRoute(tier);
     const model = effective?.model;
     if (!tier || !model || !providerId) return;
     setChangingTier(tierId);

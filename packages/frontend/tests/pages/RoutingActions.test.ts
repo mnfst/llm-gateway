@@ -317,9 +317,22 @@ describe("createRoutingActions", () => {
       expect(actions.getTier("simple")?.override_route?.keyLabel).toBe("Work");
     });
 
-    it("does not pin a legacy auto_assigned_route when the tier has no override", async () => {
+    it("pins a key on a legacy auto_assigned_route when the tier has no override", async () => {
       mockOverrideTier.mockResolvedValue({ ...baseTier });
       const { actions } = setupActions();
+      await actions.handlePinKey("simple", "openai", "Personal");
+      expect(mockOverrideTier).toHaveBeenCalledWith(
+        "demo",
+        "simple",
+        "auto-1",
+        "openai",
+        "api_key",
+        "Personal",
+      );
+    });
+
+    it("does nothing when the tier has no primary route at all", async () => {
+      const { actions } = setupActions([{ ...baseTier, auto_assigned_route: null }]);
       await actions.handlePinKey("simple", "openai", "Personal");
       expect(mockOverrideTier).not.toHaveBeenCalled();
     });

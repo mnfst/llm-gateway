@@ -24,6 +24,7 @@ import {
   availableRouteKeysForModel,
   routeKeySelectionForModel,
 } from '../services/routing-utils.js';
+import { effectiveTierRoute } from '../services/effective-tier-route.js';
 
 interface RoutingModalsProps {
   agentName: () => string;
@@ -229,7 +230,7 @@ const RoutingModals: Component<RoutingModalsProps> = (props) => {
                 // (matched on the full route tuple — same model on a different
                 // (provider, auth) is intentionally NOT filtered).
                 const tier = props.getTier(tierId());
-                const primaryRoute = tier?.override_route ?? null;
+                const primaryRoute = effectiveTierRoute(tier);
                 if (
                   primaryRoute &&
                   primaryRoute.model === m.model_name &&

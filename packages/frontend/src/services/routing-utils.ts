@@ -1,9 +1,11 @@
 import { PROVIDERS } from './providers.js';
 import { inferProviderFromModel, SHARED_PROVIDERS } from 'manifest-shared';
 import type { AuthType, ModelRoute, RoutingProvider } from './api.js';
+import { effectiveTierRoute } from './effective-tier-route.js';
 
 export interface RouteSlots {
   override_route?: ModelRoute | null;
+  auto_assigned_route?: ModelRoute | null;
   fallback_routes?: ModelRoute[] | null;
 }
 
@@ -29,7 +31,7 @@ export function usedKeyLabelsForModelInTier(
   if (!tier) return used;
   // Check primary
   if (excludeSlot !== 'primary') {
-    const primary = tier.override_route ?? null;
+    const primary = effectiveTierRoute(tier);
     if (primary && primary.model === modelName) {
       const label = primary.keyLabel ?? defaultKeyLabel;
       if (label) used.add(label.toLowerCase());
