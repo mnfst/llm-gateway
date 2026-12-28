@@ -456,6 +456,16 @@ Provider connections (`tenant_providers`) belong to the tenant; an agent routes 
 - **Reconnecting a disconnected row** is granted the same way (a disconnect deletes its access rows). Rotating or relabelling an active row keeps every agent's current access.
 - **A new agent** starts with every usable connection the tenant already has (`enableAllProvidersForAgent`); turn off the ones it must not use on the key's Providers tab.
 
+### Model access
+
+Which model a request may use is decided at two levels. The rules live once, in `packages/shared/src/model-access.ts`; use its helpers, never redo them.
+
+- **Account**: `tenant_providers.model_selection` holds the models the account uses on one connection (`{ models, initial }`). It is a column of its own because a refresh replaces the whole of `cached_models`.
+- **Key**: `agents.allowed_models` holds the only `(provider, authType, model)` a key may use.
+- **`NULL` means everything**, future models included. Every row that existed before these columns is `NULL`, so an upgrade changes nothing. An empty list means none.
+- `model_redirects` sends the requests of one key that name a replaced model to another one, since the name is written in the agent's own code.
+- `tenant_providers.removed_at` marks a connection the user removed: no credential left, history kept. The unique index on a connection's name skips these rows, so the name can be used again.
+
 ## API Endpoints
 
 | Method                    | Route                                                                                           | Auth                                      | Purpose                                                                                                                                                                                                                                           |

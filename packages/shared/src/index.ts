@@ -61,6 +61,15 @@ export type { OutputModality } from './output-modality';
 export { routeEquals, isModelRoute, isModelRouteArray } from './model-route';
 export type { ModelRoute } from './model-route';
 export {
+  allowedModelKey,
+  isAllowedModel,
+  isAllowedModelArray,
+  isModelAllowed,
+  isModelSelected,
+  isModelSelection,
+} from './model-access';
+export type { AllowedModel, ModelSelection } from './model-access';
+export {
   applyRequestParamDefaults,
   applyRequestParamDefaultsWithOverrides,
 } from './request-params';

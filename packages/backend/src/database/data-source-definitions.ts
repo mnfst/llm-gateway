@@ -31,6 +31,7 @@ import { CacheInvalidation } from '../entities/cache-invalidation.entity';
 import { AgentUsageDaily } from '../entities/agent-usage-daily.entity';
 import { TenantTag } from '../entities/tenant-tag.entity';
 import { ListView } from '../entities/list-view.entity';
+import { ModelRedirect } from '../entities/model-redirect.entity';
 import { PageLayout } from '../entities/page-layout.entity';
 import { RenameWaitlistClaimsTable1800000000000 } from './migrations/1800000000000-RenameWaitlistClaimsTable';
 import { ReclassifyPlanRequestLimitMessages1800100000000 } from './migrations/1800100000000-ReclassifyPlanRequestLimitMessages';
@@ -70,6 +71,7 @@ import { WidenLimitAmounts1803800000000 } from './migrations/1803800000000-Widen
 import { CreateListViews1803900000000 } from './migrations/1803900000000-CreateListViews';
 import { CreatePageLayouts1804000000000 } from './migrations/1804000000000-CreatePageLayouts';
 import { AddAlertEmailRetry1804100000000 } from './migrations/1804100000000-AddAlertEmailRetry';
+import { AddModelAccess1804200000000 } from './migrations/1804200000000-AddModelAccess';
 import { InitialSchema1771464895790 } from './migrations/1771464895790-InitialSchema';
 import { HashApiKeys1771500000000 } from './migrations/1771500000000-HashApiKeys';
 import { ModelPricingImprovements1771600000000 } from './migrations/1771600000000-ModelPricingImprovements';
@@ -218,6 +220,7 @@ export const entities = [
   CacheInvalidation,
   TenantTag,
   ListView,
+  ModelRedirect,
   PageLayout,
 ];
 
@@ -378,4 +381,5 @@ export const migrations = [
   CreateListViews1803900000000,
   CreatePageLayouts1804000000000,
   AddAlertEmailRetry1804100000000,
+  AddModelAccess1804200000000,
 ];

@@ -44,6 +44,7 @@ import { CliAuthCode } from '../src/entities/cli-auth-code.entity';
 import { CacheInvalidation } from '../src/entities/cache-invalidation.entity';
 import { TenantTag } from '../src/entities/tenant-tag.entity';
 import { ListView } from '../src/entities/list-view.entity';
+import { ModelRedirect } from '../src/entities/model-redirect.entity';
 import { PageLayout } from '../src/entities/page-layout.entity';
 import { AuthModule } from '../src/auth/auth.module';
 import { HealthModule } from '../src/health/health.module';
@@ -99,6 +100,7 @@ const entities = [
   CacheInvalidation,
   TenantTag,
   ListView,
+  ModelRedirect,
   PageLayout,
 ];
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
