@@ -10,6 +10,7 @@ import {
   PRICE_STEPS,
   providerOptions,
   queryList,
+  STORE_FILTER_PARAMS,
   type FilterOption,
   type StoreFilterParam,
   type StoreQuery,
@@ -146,6 +147,103 @@ const StoreFilters: Component<StoreFiltersProps> = (props) => {
       <FilterGroup title="Features" options={FEATURE_OPTIONS} {...group('feature')} />
       <FilterGroup title="Context" options={CONTEXT_OPTIONS} single {...group('context')} />
     </div>
+  );
+};
+
+/** What each filter is called on a chip. */
+const CHIP_TITLES: Record<StoreFilterParam, string> = {
+  provider: 'Provider',
+  connection: 'Connection',
+  type: 'Paid by',
+  output: 'Returns',
+  price: 'Price',
+  feature: 'Feature',
+  context: 'Context',
+};
+
+const CHIP_LABELS: Partial<Record<StoreFilterParam, FilterOption[]>> = {
+  output: OUTPUT_OPTIONS,
+  price: PRICE_OPTIONS,
+  feature: FEATURE_OPTIONS,
+  context: CONTEXT_OPTIONS,
+};
+
+export interface ActiveFiltersProps {
+  items: readonly ModelItem[];
+  query: StoreQuery;
+  onChange: (param: StoreFilterParam, values: string[]) => void;
+  /** The name of a connection named in the address. */
+  connectionName: (id: string) => string | undefined;
+  /** Set on the Active tab: the list only holds the models the account uses. */
+  onShowAll?: () => void;
+  /** How many more lines the same filters find in All. */
+  moreInAll: number;
+}
+
+/**
+ * Everything that narrows the list, above it: one chip per value, each with a
+ * cross. A filter ticked further down the column, or the Active tab, is then
+ * never the hidden reason for a short list.
+ */
+export const ActiveFilters: Component<ActiveFiltersProps> = (props) => {
+  const providers = createMemo(() => providerOptions(props.items));
+  const label = (param: StoreFilterParam, value: string): string => {
+    if (param === 'connection') return props.connectionName(value) ?? value;
+    if (param === 'type') return PAYMENT_LABELS[value as keyof typeof PAYMENT_LABELS] ?? value;
+    const options = param === 'provider' ? providers() : CHIP_LABELS[param]!;
+    return options.find((option) => option.value === value)?.label ?? value;
+  };
+  const chips = createMemo(() =>
+    STORE_FILTER_PARAMS.flatMap((param) =>
+      queryList(props.query[param]).map((value) => ({ param, value })),
+    ),
+  );
+  const remove = (param: StoreFilterParam, value: string) =>
+    props.onChange(
+      param,
+      queryList(props.query[param]).filter((picked) => picked !== value),
+    );
+
+  return (
+    <Show when={chips().length > 0 || props.onShowAll}>
+      <div class="store-chips" role="group" aria-label="Active filters">
+        <Show when={props.onShowAll}>
+          <span class="store-chips__chip">
+            <span>Only the models you use</span>
+            <button
+              type="button"
+              class="store-chips__remove"
+              aria-label="Show all models"
+              title="Show all models"
+              onClick={() => props.onShowAll!()}
+            >
+              ×
+            </button>
+          </span>
+        </Show>
+        <For each={chips()}>
+          {(chip) => (
+            <span class="store-chips__chip">
+              <span class="store-chips__title">{CHIP_TITLES[chip.param]}</span>
+              <span>{label(chip.param, chip.value)}</span>
+              <button
+                type="button"
+                class="store-chips__remove"
+                aria-label={`Remove the filter ${CHIP_TITLES[chip.param]}: ${label(chip.param, chip.value)}`}
+                onClick={() => remove(chip.param, chip.value)}
+              >
+                ×
+              </button>
+            </span>
+          )}
+        </For>
+        <Show when={props.onShowAll && props.moreInAll > 0}>
+          <button type="button" class="store-chips__more" onClick={() => props.onShowAll!()}>
+            {props.moreInAll} more in All
+          </button>
+        </Show>
+      </div>
+    </Show>
   );
 };
 

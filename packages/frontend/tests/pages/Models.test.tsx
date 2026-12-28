@@ -416,6 +416,42 @@ describe('Models page: connections', () => {
     expect(screen.getAllByRole('row')[2]!.textContent).toContain('—');
   });
 
+  it('says above the list what narrows it, and takes a filter off with its cross', async () => {
+    getStoreModels.mockResolvedValue([served('By key', ['key']), model('Idle')]);
+    const history = open(
+      '/models?tab=active&connection=key&connection=gone&type=api_key&provider=openrouter&feature=tools&price=5',
+    );
+    const chips = await screen.findByRole('group', { name: 'Active filters' });
+    await waitFor(() =>
+      expect([...chips.querySelectorAll('.store-chips__chip')].map((c) => c.textContent)).toEqual([
+        'Only the models you use×',
+        'Paid byPay per use×',
+        'ProviderOpenRouter×',
+        'ConnectionOpenAI · Default×',
+        'Connectiongone×',
+        'FeatureTools×',
+        'PriceUp to $5 / 1M×',
+      ]),
+    );
+    fireEvent.click(within(chips).getByLabelText('Remove the filter Connection: gone'));
+    await waitFor(() => expect(history.get()).not.toContain('gone'));
+    expect(history.get()).toContain('connection=key');
+    fireEvent.click(within(chips).getByLabelText('Remove the filter Connection: OpenAI · Default'));
+    // The same filters find one more line in All.
+    fireEvent.click(await within(chips).findByText('1 more in All'));
+    await waitFor(() => expect(history.get()).toContain('tab=all'));
+    expect(within(chips).queryByText('Only the models you use')).toBeNull();
+    fireEvent.click(tab(/Active/));
+    fireEvent.click(await within(chips).findByLabelText('Show all models'));
+    await waitFor(() => expect(history.get()).toContain('tab=all'));
+  });
+
+  it('shows no chip when nothing narrows the list', async () => {
+    open('/models?tab=all');
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(screen.queryByRole('group', { name: 'Active filters' })).toBeNull();
+  });
+
   it('lists the connected providers first, and shows the cards of a ticked one', async () => {
     getStoreModels.mockResolvedValue([served('By key', ['key']), servedByFive]);
     const history = open();

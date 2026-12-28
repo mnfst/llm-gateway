@@ -13,7 +13,7 @@ import ConnectPanel from '../components/store/ConnectPanel.jsx';
 import ModelPanel from '../components/store/ModelPanel.jsx';
 import ModelTable, { ModelTableSkeleton } from '../components/store/ModelTable.jsx';
 import ProviderLogo from '../components/store/ProviderLogo.jsx';
-import StoreFilters from '../components/store/StoreFilters.jsx';
+import StoreFilters, { ActiveFilters } from '../components/store/StoreFilters.jsx';
 import { connectionTitle, findConnections, type Connection } from '../services/connections.js';
 import { createListView } from '../services/list-view.js';
 import { turnOffOffer, turnOnOffer } from '../services/offer-switch.js';
@@ -240,6 +240,17 @@ const Models: Component = () => {
                 {filterCount() > 0 ? `Filters (${filterCount()})` : 'Filters'}
               </button>
             </div>
+            <ActiveFilters
+              items={all()}
+              query={query}
+              onChange={changeFilter}
+              connectionName={(id) => {
+                const named = connections().find((candidate) => candidate.id === id);
+                return named && connectionTitle(named, connections());
+              }}
+              onShowAll={tab() === 'active' ? () => change({ tab: 'all' }) : undefined}
+              moreInAll={matching().all.length - matching().active.length}
+            />
             <For each={picked()}>
               {(one) => (
                 <ConnectionBand

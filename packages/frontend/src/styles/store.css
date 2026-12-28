@@ -45,6 +45,59 @@
   gap: var(--gap-md);
   margin-bottom: var(--gap-md);
 }
+/* What narrows the list, said above it. */
+.store-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-sm);
+  margin-bottom: var(--gap-md);
+}
+.store-chips__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 4px 0 10px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-sm);
+  background: hsl(var(--card));
+  font-size: var(--font-size-sm);
+  color: hsl(var(--foreground));
+}
+.store-chips__title {
+  color: hsl(var(--muted-foreground));
+}
+.store-chips__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  color: hsl(var(--muted-foreground));
+}
+.store-chips__remove:hover {
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+}
+.store-chips__more {
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+  text-decoration: underline;
+}
+
 .store-page__tab,
 .model-product .panel__tab {
   gap: var(--gap-sm);

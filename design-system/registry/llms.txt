@@ -89,7 +89,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (313 BEM blocks, 1588 classes)
+## Blocks (314 BEM blocks, 1593 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -359,6 +359,7 @@ spinner (skeleton.css): spinner
 sr-only (skeleton.css): sr-only
 status-badge (data.css, theme.css): status-badge status-badge--error status-badge--neutral status-badge--ok
 status-badge-tooltip (data.css): status-badge-tooltip status-badge-tooltip__bubble
+store-chips (store.css): store-chips store-chips__chip store-chips__more store-chips__remove store-chips__title
 store-filters (store.css): store-filters__group store-filters__none store-filters__note store-filters__option store-filters__options store-filters__options--long store-filters__search store-filters__title
 store-page (store.css): store-page store-page__body store-page__count store-page__empty store-page__filters store-page__filters--open store-page__filters-head store-page__filters-toggle store-page__found store-page__list store-page__search store-page__tab store-page__toolbar
 subscription-detail (routing-providers.css): subscription-detail__alt subscription-detail__alt-divider subscription-detail__alt-hint subscription-detail__btn subscription-detail__primary
@@ -416,9 +417,9 @@ SidePanel: src/components/ui/SidePanel.tsx
 .request-tool { border: 1px solid hsl(36 80% 50% / 0.24) }  ← request-drawer.css:835
 .request-tool { border-radius: var(--radius-sm) }  ← request-drawer.css:836
 .request-tool { background: hsl(36 80% 50% / 0.04) }  ← request-drawer.css:837
-.connection-band__rename { flex-wrap: nowrap }  ← store.css:274
-.connection-band__head { flex-wrap: nowrap }  ← store.css:277
-.provider-choices__row { min-height: 40px }  ← store.css:326
+.connection-band__rename { flex-wrap: nowrap }  ← store.css:327
+.connection-band__head { flex-wrap: nowrap }  ← store.css:330
+.provider-choices__row { min-height: 40px }  ← store.css:379
 .hljs-attr { color: hsl(var(--chart-4)) }  ← syntax-highlight.css:41
 input[type='radio'] { border-radius: 50% }  ← theme.css:103
 .toast { position: static }  ← toast.css:15
@@ -443,9 +444,9 @@ input[type='radio'] { border-radius: 50% }  ← theme.css:103
 .request-tool { border-radius: var(--radius) }  at request-drawer.css:588 loses to request-drawer.css:836
 .request-tool { background: hsl(var(--card)) }  at request-drawer.css:589 loses to request-drawer.css:837
 .hljs-attr { color: hsl(187 60% 38%) }  at request-drawer.css:1015 loses to syntax-highlight.css:41
-.provider-choices__row { min-height: 32px }  at store.css:223 loses to store.css:326
-.connection-band__head { flex-wrap: wrap }  at store.css:263 loses to store.css:277
-.connection-band__rename { flex-wrap: wrap }  at store.css:263 loses to store.css:274
+.provider-choices__row { min-height: 32px }  at store.css:276 loses to store.css:379
+.connection-band__head { flex-wrap: wrap }  at store.css:316 loses to store.css:330
+.connection-band__rename { flex-wrap: wrap }  at store.css:316 loses to store.css:327
 input[type='radio'] { border-radius: 4px }  at theme.css:95 loses to theme.css:103
 .welcome__progress-header span { letter-spacing: 0.09em }  at welcome.css:149 loses to welcome.css:155
 
