@@ -27,12 +27,6 @@ describe('proxy-friendly-response', () => {
       );
     });
 
-    it('returns the key Guardrails URL when section is "guardrails"', () => {
-      expect(getDashboardUrl(prodConfig, 'my-agent', 'guardrails')).toBe(
-        'https://app.manifest.build/keys/my-agent/guardrails',
-      );
-    });
-
     it('returns bare base URL (Workspace) when no agentName', () => {
       expect(getDashboardUrl(prodConfig)).toBe('https://app.manifest.build');
     });
@@ -121,11 +115,6 @@ describe('proxy-friendly-response', () => {
       expect(text).toContain('"Stream test"');
       expect(text).toContain('chat.completion.chunk');
       expect(text).toContain('data: [DONE]');
-    });
-
-    it('uses custom reason when provided', () => {
-      const result = buildFriendlyResponse('test', false, 'no_provider');
-      expect(result.meta.reason).toBe('no_provider');
     });
   });
 

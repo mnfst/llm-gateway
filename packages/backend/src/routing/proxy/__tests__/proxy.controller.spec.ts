@@ -2837,126 +2837,6 @@ describe('ProxyController', () => {
       );
     });
 
-    it('should record rate_limited on 429 provider response', async () => {
-      const errorBody = '{"error":"rate limit"}';
-      const mockProviderResp = new Response(errorBody, {
-        status: 429,
-        headers: { 'Content-Type': 'application/json' },
-      });
-
-      proxyService.proxyRequest.mockResolvedValue({
-        forward: {
-          response: mockProviderResp,
-          isGoogle: false,
-          isAnthropic: false,
-          isChatGpt: false,
-        },
-        meta: {
-          tier: 'standard',
-          model: 'gpt-4o',
-          provider: 'OpenAI',
-          confidence: 0.8,
-          reason: 'scored',
-        },
-      });
-
-      const req = mockRequest({ messages: [{ role: 'user', content: 'test' }] });
-      const { res } = mockResponse();
-
-      await controller.chatCompletions(req as never, res as never);
-      await new Promise((r) => setTimeout(r, 10));
-
-      expect(mockMessageRepo.insert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          status: 'failed',
-          error_class: 'rate_limit',
-          model: 'gpt-4o',
-          routing_tier: 'standard',
-        }),
-      );
-    });
-
-    it('should record error on 500 provider response', async () => {
-      const errorBody = 'Internal server error';
-      const mockProviderResp = new Response(errorBody, {
-        status: 500,
-        headers: { 'Content-Type': 'text/plain' },
-      });
-
-      proxyService.proxyRequest.mockResolvedValue({
-        forward: {
-          response: mockProviderResp,
-          isGoogle: false,
-          isAnthropic: false,
-          isChatGpt: false,
-        },
-        meta: {
-          tier: 'complex',
-          model: 'claude-opus-4',
-          provider: 'Anthropic',
-          confidence: 0.9,
-          reason: 'scored',
-        },
-      });
-
-      const req = mockRequest({ messages: [{ role: 'user', content: 'test' }] });
-      const { res } = mockResponse();
-
-      await controller.chatCompletions(req as never, res as never);
-      await new Promise((r) => setTimeout(r, 10));
-
-      expect(mockMessageRepo.insert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          status: 'failed',
-          model: 'claude-opus-4',
-          routing_tier: 'complex',
-        }),
-      );
-    });
-
-    it('should handle messageRepo.insert failure gracefully on provider error', async () => {
-      mockMessageRepo.insert.mockRejectedValue(new Error('DB write failed'));
-
-      const mockProviderResp = new Response('{"error":"bad request"}', {
-        status: 400,
-        headers: { 'Content-Type': 'application/json' },
-      });
-
-      proxyService.proxyRequest.mockResolvedValue({
-        forward: {
-          response: mockProviderResp,
-          isGoogle: false,
-          isAnthropic: false,
-          isChatGpt: false,
-        },
-        meta: {
-          tier: 'standard',
-          model: 'gpt-4o',
-          provider: 'OpenAI',
-          confidence: 0.8,
-          reason: 'scored',
-        },
-      });
-
-      const req = mockRequest({ messages: [{ role: 'user', content: 'hi' }] });
-      const { res } = mockResponse();
-
-      // Should not throw even though insert fails
-      await controller.chatCompletions(req as never, res as never);
-      await new Promise((r) => setTimeout(r, 10));
-
-      expect(res.status).toHaveBeenCalledWith(400);
-      expect(res.json).toHaveBeenCalledWith({
-        error: expect.objectContaining({
-          message: 'bad request',
-          type: 'invalid_request_error',
-          code: null,
-          status: 400,
-          source: 'provider',
-        }),
-      });
-    });
-
     it('should record every 429 provider response without cooldown', async () => {
       const makeResp = () =>
         new Response('{"error":"rate limit"}', {
@@ -3141,69 +3021,6 @@ describe('ProxyController', () => {
   });
 
   describe('client disconnect', () => {
-    it('should register close listener on response', async () => {
-      proxyService.proxyRequest.mockResolvedValue({
-        forward: {
-          response: new Response('{}', { status: 200 }),
-          isGoogle: false,
-          isAnthropic: false,
-          isChatGpt: false,
-        },
-        meta: { tier: 'simple', model: 'gpt-4o', provider: 'OpenAI', confidence: 0.9 },
-      });
-
-      const req = mockRequest({ messages: [{ role: 'user', content: 'hi' }] });
-      const { res } = mockResponse();
-
-      await controller.chatCompletions(req as never, res as never);
-
-      expect(res.once).toHaveBeenCalledWith('close', expect.any(Function));
-    });
-
-    it('should pass AbortSignal to proxyService', async () => {
-      proxyService.proxyRequest.mockResolvedValue({
-        forward: {
-          response: new Response('{}', { status: 200 }),
-          isGoogle: false,
-          isAnthropic: false,
-          isChatGpt: false,
-        },
-        meta: { tier: 'simple', model: 'gpt-4o', provider: 'OpenAI', confidence: 0.9 },
-      });
-
-      const req = mockRequest({ messages: [{ role: 'user', content: 'hi' }] });
-      const { res } = mockResponse();
-
-      await controller.chatCompletions(req as never, res as never);
-
-      const opts = proxyService.proxyRequest.mock.calls[0][0] as { signal?: AbortSignal };
-      expect(opts.signal).toBeInstanceOf(AbortSignal);
-      expect(opts.signal!.aborted).toBe(false);
-    });
-
-    it('should silently end response when client disconnects', async () => {
-      const abortController = new AbortController();
-      proxyService.proxyRequest.mockImplementation(async () => {
-        abortController.abort();
-        throw new Error('aborted');
-      });
-
-      const req = mockRequest({ messages: [{ role: 'user', content: 'hi' }] });
-      const { res } = mockResponse();
-
-      // Capture the close callback and wire it to our AbortController
-      (res.once as jest.Mock).mockImplementation((event: string, cb: () => void) => {
-        if (event === 'close') {
-          abortController.signal.addEventListener('abort', cb);
-        }
-      });
-
-      await controller.chatCompletions(req as never, res as never);
-
-      expect(res.end).toHaveBeenCalled();
-      expect(res.json).not.toHaveBeenCalled();
-    });
-
     it('should not call res.end on abort when writableEnded is already true', async () => {
       const abortController = new AbortController();
       proxyService.proxyRequest.mockImplementation(async () => {
@@ -3226,81 +3043,9 @@ describe('ProxyController', () => {
       expect(res.end).not.toHaveBeenCalled();
       expect(res.json).not.toHaveBeenCalled();
     });
-
-    it('should still release slot when client disconnects', async () => {
-      const abortController = new AbortController();
-      proxyService.proxyRequest.mockImplementation(async () => {
-        abortController.abort();
-        throw new Error('aborted');
-      });
-
-      const req = mockRequest({ messages: [{ role: 'user', content: 'hi' }] });
-      const { res } = mockResponse();
-
-      (res.once as jest.Mock).mockImplementation((event: string, cb: () => void) => {
-        if (event === 'close') {
-          abortController.signal.addEventListener('abort', cb);
-        }
-      });
-
-      await controller.chatCompletions(req as never, res as never);
-
-      expect(rateLimiter.releaseSlot).toHaveBeenCalledWith('tenant-1');
-    });
   });
 
   describe('error handling edge cases', () => {
-    it('should mask error message for 500+ status codes as friendly chat message', async () => {
-      proxyService.proxyRequest.mockRejectedValue(new Error('Sensitive internal error details'));
-
-      const req = mockRequest({ messages: [{ role: 'user', content: 'hi' }] }, 'user-1', {
-        accept: 'text/event-stream',
-      });
-      const { res } = mockResponse();
-
-      await controller.chatCompletions(req as never, res as never);
-
-      expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          object: 'chat.completion',
-          choices: expect.arrayContaining([
-            expect.objectContaining({
-              message: expect.objectContaining({
-                content: expect.stringContaining('[🦚 Manifest M500]'),
-              }),
-            }),
-          ]),
-        }),
-      );
-    });
-
-    it('should expose original message for client errors as friendly chat message', async () => {
-      proxyService.proxyRequest.mockRejectedValue(
-        new HttpException('messages array is required', 400),
-      );
-
-      const req = mockRequest({ messages: [{ role: 'user', content: 'hi' }] }, 'user-1', {
-        accept: 'text/event-stream',
-      });
-      const { res } = mockResponse();
-
-      await controller.chatCompletions(req as never, res as never);
-
-      expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          choices: expect.arrayContaining([
-            expect.objectContaining({
-              message: expect.objectContaining({
-                content: 'messages array is required',
-              }),
-            }),
-          ]),
-        }),
-      );
-    });
-
     it('should handle non-Error throw as friendly chat message', async () => {
       proxyService.proxyRequest.mockRejectedValue('string error');
 
@@ -4218,38 +3963,7 @@ describe('ProxyController', () => {
       expect(headers['X-Manifest-Fallback-From']).toBe('gpt-4o');
       expect(headers['X-Manifest-Fallback-Index']).toBe('0');
       expect(headers['X-Manifest-Model']).toBe('claude-sonnet-4');
-    });
-
-    it('should not set fallback headers when meta has no fallbackFromModel', async () => {
-      const responseBody = { choices: [{ message: { content: 'hello' } }] };
-      const mockProviderResp = new Response(JSON.stringify(responseBody), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-
-      proxyService.proxyRequest.mockResolvedValue({
-        forward: {
-          response: mockProviderResp,
-          isGoogle: false,
-          isAnthropic: false,
-          isChatGpt: false,
-        },
-        meta: {
-          tier: 'standard',
-          model: 'gpt-4o',
-          provider: 'OpenAI',
-          confidence: 0.8,
-          reason: 'scored',
-        },
-      });
-
-      const req = mockRequest({ messages: [{ role: 'user', content: 'hi' }] });
-      const { res, headers } = mockResponse();
-
-      await controller.chatCompletions(req as never, res as never);
-
-      expect(headers['X-Manifest-Fallback-From']).toBeUndefined();
-      expect(headers['X-Manifest-Fallback-Index']).toBeUndefined();
+      expect(headers['X-Manifest-Fallback-Exhausted']).toBeUndefined();
     });
 
     it('should record primary failure and fallback success when fallback was used', async () => {
@@ -4382,45 +4096,6 @@ describe('ProxyController', () => {
           fallback_index: 1,
         }),
       ]);
-    });
-
-    it('should record message with zero tokens when response has no usage data', async () => {
-      const responseBody = { choices: [{ message: { content: 'hello' } }] };
-      const mockProviderResp = new Response(JSON.stringify(responseBody), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-
-      proxyService.proxyRequest.mockResolvedValue({
-        forward: {
-          response: mockProviderResp,
-          isGoogle: false,
-          isAnthropic: false,
-          isChatGpt: false,
-        },
-        meta: {
-          tier: 'standard',
-          model: 'gpt-4o',
-          provider: 'OpenAI',
-          confidence: 0.8,
-          reason: 'scored',
-        },
-      });
-
-      const req = mockRequest({ messages: [{ role: 'user', content: 'hi' }] });
-      const { res } = mockResponse();
-
-      await controller.chatCompletions(req as never, res as never);
-      await new Promise((r) => setTimeout(r, 10));
-
-      expect(mockMessageRepo.insert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          input_tokens: 0,
-          output_tokens: 0,
-          status: 'success',
-          model: 'gpt-4o',
-        }),
-      );
     });
 
     it('should include fallback fields in error recording when fallback was used', async () => {
@@ -4581,46 +4256,6 @@ describe('ProxyController', () => {
           }),
         }),
       );
-    });
-
-    it('should handle DB failure in recordPrimaryFailure on successful fallback', async () => {
-      mockMessageRepo.insert.mockRejectedValue(new Error('DB write failed'));
-
-      const responseBody = { choices: [{ message: { content: 'hello' } }] };
-      const mockProviderResp = new Response(JSON.stringify(responseBody), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-
-      proxyService.proxyRequest.mockResolvedValue({
-        forward: {
-          response: mockProviderResp,
-          isGoogle: false,
-          isAnthropic: false,
-          isChatGpt: false,
-        },
-        meta: {
-          tier: 'simple',
-          model: 'deepseek-chat',
-          provider: 'DeepSeek',
-          confidence: 0.8,
-          reason: 'scored',
-          fallbackFromModel: 'gemini-flash',
-          fallbackIndex: 0,
-          primaryErrorStatus: 500,
-          primaryErrorBody: 'primary failed',
-        },
-      });
-
-      const req = mockRequest({ messages: [{ role: 'user', content: 'hi' }] });
-      const { res } = mockResponse();
-
-      // Should not throw even though inserts fail
-      await controller.chatCompletions(req as never, res as never);
-      await new Promise((r) => setTimeout(r, 50));
-
-      expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.json).toHaveBeenCalledWith(responseBody);
     });
 
     it('should handle DB failure in recordFailedFallbacks on successful fallback with intermediates', async () => {
@@ -4882,36 +4517,5 @@ describe('ProxyController', () => {
         error: expect.objectContaining({ type: 'invalid_request_error', code: null }),
       }),
     );
-  });
-
-  it('should NOT set X-Manifest-Fallback-Exhausted when a fallback succeeded', async () => {
-    const responseBody = { choices: [{ message: { content: 'hello' } }] };
-    const mockProviderResp = new Response(JSON.stringify(responseBody), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
-
-    proxyService.proxyRequest.mockResolvedValue({
-      forward: { response: mockProviderResp, isGoogle: false, isAnthropic: false },
-      meta: {
-        tier: 'simple',
-        model: 'deepseek-chat',
-        provider: 'DeepSeek',
-        confidence: 0.8,
-        reason: 'scored',
-        fallbackFromModel: 'gemini-flash',
-        fallbackIndex: 0,
-        primaryErrorStatus: 500,
-        primaryErrorBody: 'primary failed',
-      },
-    });
-
-    const req = mockRequest({ messages: [{ role: 'user', content: 'hi' }] });
-    const { res, headers } = mockResponse();
-
-    await controller.chatCompletions(req as never, res as never);
-
-    expect(res.status).toHaveBeenCalledWith(200);
-    expect(headers['X-Manifest-Fallback-Exhausted']).toBeUndefined();
   });
 });

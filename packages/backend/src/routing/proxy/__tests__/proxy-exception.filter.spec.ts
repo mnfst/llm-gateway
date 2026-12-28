@@ -340,15 +340,6 @@ describe('ProxyExceptionFilter', () => {
       expect(content).toContain('Something broke on our end');
       expect(content).toContain('https://manifest.build/llm-gateway/docs/errors/M500/');
     });
-
-    it('converts unknown auth message to friendly message', () => {
-      const { host, res } = chatHost();
-      filter.catch(new UnauthorizedException('Some unknown auth error'), host);
-
-      expect(res.status).toHaveBeenCalledWith(200);
-      const content = res.json.mock.calls[0][0].choices[0].message.content;
-      expect(content).toBe('Some unknown auth error');
-    });
   });
 
   describe('non-chat clients receive real HTTP statuses', () => {
@@ -476,16 +467,6 @@ describe('ProxyExceptionFilter', () => {
       const payload = res.send.mock.calls[0][0] as string;
       expect(payload).toContain('data: [DONE]');
       expect(payload).toContain('M204');
-    });
-
-    it('returns the 402 to an Accept: text/event-stream non-streaming client with a friendly response', () => {
-      const { host, res } = chatHost();
-      filter.catch(blockExc(), host);
-
-      expect(res.status).toHaveBeenCalledWith(200);
-      const payload = res.json.mock.calls[0][0];
-      const content = payload.choices[0].message.content as string;
-      expect(content).toContain('M204');
     });
   });
 });

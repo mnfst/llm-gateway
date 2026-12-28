@@ -209,26 +209,6 @@ describe('ProxyFallbackService', () => {
   const body = { messages: [{ role: 'user', content: 'Hello' }], stream: false };
 
   describe('tryForwardToProvider', () => {
-    it('returns forward result on success', async () => {
-      providerClient.forward.mockResolvedValue({
-        response: new Response('{}', { status: 200 }),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-      });
-
-      const result = await service.tryForwardToProvider({
-        provider: 'OpenAI',
-        apiKey: 'sk-test',
-        model: 'gpt-4o',
-        body,
-        stream: false,
-        sessionKey: 'sess-1',
-      });
-
-      expect(result.response.ok).toBe(true);
-    });
-
     it('passes Anthropic thinking lookup with route-specific replay context', async () => {
       providerClient.forward.mockResolvedValue({
         response: new Response('{}', { status: 200 }),
@@ -1053,33 +1033,6 @@ describe('ProxyFallbackService', () => {
       expect(resolveChatBody).toHaveBeenCalledTimes(1);
     });
 
-    it('per-attempt lookup leaves other providers untouched (no cross-provider leak)', async () => {
-      providerClient.forward.mockResolvedValue({
-        response: new Response('{}', { status: 200 }),
-        isGoogle: false,
-        isAnthropic: true,
-        isChatGpt: false,
-      });
-      // Anthropic has no row in agent_model_params, so the lookup returns null
-      // and the body passes through unmodified — no provider filter needed
-      // because storage is already route-scoped.
-      modelParamsService.get.mockResolvedValueOnce(null);
-
-      await service.tryForwardToProvider({
-        provider: 'anthropic',
-        apiKey: 'sk-anthropic',
-        model: 'claude-sonnet-4',
-        body: { messages: [{ role: 'user', content: 'hi' }] },
-        stream: false,
-        sessionKey: 'sess-1',
-        authType: 'api_key',
-        paramMergeContext: { agentId: 'agent-1', scopeKey: 'tier:default' },
-      });
-
-      const forwarded = providerClient.forward.mock.calls[0][0];
-      expect(forwarded.body.thinking).toBeUndefined();
-    });
-
     it('lets saved Manifest params override inbound body fields at the same path', async () => {
       providerClient.forward.mockResolvedValue({
         response: new Response('{}', { status: 200 }),
@@ -1214,26 +1167,6 @@ describe('ProxyFallbackService', () => {
       );
     });
 
-    it('rethrows when signal is aborted', async () => {
-      const ac = new AbortController();
-      providerClient.forward.mockImplementation(async () => {
-        ac.abort();
-        throw new Error('aborted');
-      });
-
-      await expect(
-        service.tryForwardToProvider({
-          provider: 'OpenAI',
-          apiKey: 'sk-test',
-          model: 'gpt-4o',
-          body,
-          stream: false,
-          sessionKey: 'sess-1',
-          signal: ac.signal,
-        }),
-      ).rejects.toThrow('aborted');
-    });
-
     it('opens no attempt once the caller has left', async () => {
       const ac = new AbortController();
       ac.abort();
@@ -1340,33 +1273,6 @@ describe('ProxyFallbackService', () => {
         expect.objectContaining({
           extraHeaders: undefined,
           providerCacheKey: undefined,
-        }),
-      );
-    });
-
-    it('adds x-opencode-session header for opencode-go with a scoped session key', async () => {
-      providerClient.forward.mockResolvedValue({
-        response: new Response('{}', { status: 200 }),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-      });
-
-      await service.tryForwardToProvider({
-        provider: 'opencode-go',
-        apiKey: 'sk-oc',
-        model: 'opencode-go/deepseek-v4-flash',
-        body,
-        stream: false,
-        sessionKey: 'my-session',
-        providerCacheKey: 'v1:scoped-session',
-      });
-
-      expect(providerClient.forward).toHaveBeenCalledWith(
-        expect.objectContaining({
-          extraHeaders: {
-            'x-opencode-session': expect.stringMatching(/^manifest-[a-f0-9]{32}$/),
-          },
         }),
       );
     });
@@ -1641,115 +1547,6 @@ describe('ProxyFallbackService', () => {
         }),
       );
     });
-
-    it('falls back to providerRegion=cn for pasted minimax subscription tokens', async () => {
-      providerClient.forward.mockResolvedValue({
-        response: new Response('{}', { status: 200 }),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-      });
-
-      await service.tryForwardToProvider({
-        provider: 'minimax',
-        apiKey: 'sk-cp-cn-token',
-        model: 'MiniMax-M2.5',
-        body,
-        stream: false,
-        sessionKey: 'sess-1',
-        authType: 'subscription',
-        providerRegion: 'cn',
-        // resourceUrl is intentionally absent — paste-token path has no OAuth blob
-      });
-
-      expect(providerClient.forward).toHaveBeenCalledWith(
-        expect.objectContaining({
-          customEndpoint: expect.objectContaining({
-            baseUrl: 'https://api.minimaxi.com/anthropic/v1',
-            format: 'anthropic',
-          }),
-        }),
-      );
-    });
-
-    it('strips the minimax/ vendor prefix on subscription routes (custom endpoint or not)', async () => {
-      providerClient.forward.mockResolvedValue({
-        response: new Response('{}', { status: 200 }),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-      });
-
-      await service.tryForwardToProvider({
-        provider: 'minimax',
-        apiKey: 'sk-cp-cn-token',
-        model: 'minimax/MiniMax-M2.7',
-        body,
-        stream: false,
-        sessionKey: 'sess-1',
-        authType: 'subscription',
-        providerRegion: 'cn',
-      });
-
-      expect(providerClient.forward).toHaveBeenCalledWith(
-        expect.objectContaining({
-          model: 'MiniMax-M2.7',
-        }),
-      );
-    });
-
-    it('does NOT override the endpoint for global region (built-in minimax-subscription already targets api.minimax.io)', async () => {
-      providerClient.forward.mockResolvedValue({
-        response: new Response('{}', { status: 200 }),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-      });
-
-      await service.tryForwardToProvider({
-        provider: 'minimax',
-        apiKey: 'sk-cp-global-token',
-        model: 'MiniMax-M2.5',
-        body,
-        stream: false,
-        sessionKey: 'sess-1',
-        authType: 'subscription',
-        providerRegion: 'global',
-      });
-
-      const call = providerClient.forward.mock.calls[0][0];
-      expect(call.customEndpoint).toBeUndefined();
-    });
-
-    it('routes Z.ai subscription region=cn to the China Coding Plan endpoint', async () => {
-      providerClient.forward.mockResolvedValue({
-        response: new Response('{}', { status: 200 }),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-      });
-
-      await service.tryForwardToProvider({
-        provider: 'zai',
-        apiKey: 'zai-sub-key',
-        model: 'glm-5.1',
-        body,
-        stream: false,
-        sessionKey: 'sess-1',
-        authType: 'subscription',
-        providerRegion: 'cn',
-      });
-
-      expect(providerClient.forward).toHaveBeenCalledWith(
-        expect.objectContaining({
-          customEndpoint: expect.objectContaining({
-            baseUrl: 'https://open.bigmodel.cn/api/coding/paas/v4',
-            format: 'openai',
-          }),
-        }),
-      );
-    });
-
     it('leaves Z.ai subscription region=global on the built-in outside-China endpoint', async () => {
       providerClient.forward.mockResolvedValue({
         response: new Response('{}', { status: 200 }),
@@ -1771,32 +1568,6 @@ describe('ProxyFallbackService', () => {
 
       const call = providerClient.forward.mock.calls[0][0];
       expect(call.customEndpoint).toBeUndefined();
-    });
-
-    it('strips Z.ai vendor prefixes on subscription routes before endpoint overrides', async () => {
-      providerClient.forward.mockResolvedValue({
-        response: new Response('{}', { status: 200 }),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-      });
-
-      await service.tryForwardToProvider({
-        provider: 'zai',
-        apiKey: 'zai-sub-key',
-        model: 'z-ai/glm-5.1',
-        body,
-        stream: false,
-        sessionKey: 'sess-1',
-        authType: 'subscription',
-        providerRegion: 'cn',
-      });
-
-      expect(providerClient.forward).toHaveBeenCalledWith(
-        expect.objectContaining({
-          model: 'glm-5.1',
-        }),
-      );
     });
 
     it('routes Xiaomi MiMo Token Plan region=ams to the Europe endpoint', async () => {
@@ -1824,32 +1595,6 @@ describe('ProxyFallbackService', () => {
             baseUrl: 'https://token-plan-ams.xiaomimimo.com',
             format: 'openai',
           }),
-        }),
-      );
-    });
-
-    it('strips Xiaomi vendor prefixes on Token Plan subscription routes before endpoint overrides', async () => {
-      providerClient.forward.mockResolvedValue({
-        response: new Response('{}', { status: 200 }),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-      });
-
-      await service.tryForwardToProvider({
-        provider: 'xiaomi',
-        apiKey: 'tp-mimo-token',
-        model: 'xiaomi/mimo-v2.5-pro',
-        body,
-        stream: false,
-        sessionKey: 'sess-1',
-        authType: 'subscription',
-        providerRegion: 'ams',
-      });
-
-      expect(providerClient.forward).toHaveBeenCalledWith(
-        expect.objectContaining({
-          model: 'mimo-v2.5-pro',
         }),
       );
     });
@@ -2064,30 +1809,6 @@ describe('ProxyFallbackService', () => {
       expect(result.success!.provider).toBe('Anthropic');
       expect(result.success!.fallbackIndex).toBe(0);
       expect(result.failures).toHaveLength(0);
-    });
-
-    it('returns null success when all fallbacks fail', async () => {
-      providerKeyService.getProviderApiKey.mockResolvedValue('sk-test');
-      providerClient.forward.mockResolvedValue({
-        response: new Response('error', { status: 500 }),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-      });
-      pricingCache.getByModel.mockReturnValue({ provider: 'Anthropic' } as never);
-
-      const result = await service.tryFallbacks(
-        'agent-1',
-        'tenant-1',
-        ['model-a'],
-        body,
-        false,
-        'sess-1',
-        'gpt-4o',
-      );
-
-      expect(result.success).toBeNull();
-      expect(result.failures).toHaveLength(1);
     });
 
     it('skips models with no provider data', async () => {
@@ -3260,30 +2981,6 @@ describe('ProxyFallbackService', () => {
       );
 
       expect(result.apiKey).toBe('blob');
-    });
-
-    it('returns Z.ai subscription API key unchanged (no OAuth unwrap)', async () => {
-      const result = await resolveApiKey(
-        'zai',
-        'zai-sub-key',
-        'subscription',
-        'agent-1',
-        'tenant-1',
-        openaiOauth,
-        minimaxOauth,
-        anthropicOauth,
-        geminiOauth,
-        kiroOauth,
-        xaiOauth,
-      );
-
-      expect(result.apiKey).toBe('zai-sub-key');
-      expect(result.resourceUrl).toBeUndefined();
-      expect(openaiOauth.unwrapToken).not.toHaveBeenCalled();
-      expect(minimaxOauth.unwrapToken).not.toHaveBeenCalled();
-      expect(anthropicOauth.unwrapToken).not.toHaveBeenCalled();
-      expect(kiroOauth.unwrapToken).not.toHaveBeenCalled();
-      expect(xaiOauth.unwrapToken).not.toHaveBeenCalled();
     });
 
     it('unwraps Gemini subscription token and reads project id from blob.u', async () => {

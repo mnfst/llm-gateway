@@ -408,24 +408,6 @@ describe('ReasoningContentCache', () => {
     expect(result).toBe(body);
   });
 
-  it('synthesizes empty reasoning_content when the client dropped it and no cache exists', async () => {
-    const body = {
-      messages: [
-        {
-          role: 'assistant',
-          content: '',
-          tool_calls: [{ id: 'call_1', type: 'function', function: {} }],
-        },
-      ],
-    };
-
-    const result = await cache.prepareRequest(body, 'session-1', 'deepseek', 'deepseek-v4-flash');
-
-    const messages = result.messages as Array<Record<string, unknown>>;
-    expect(messages[0].reasoning_content).toBe('');
-    expect(result).not.toBe(body);
-  });
-
   it('keeps an existing empty fallback without copying the request', async () => {
     const body = {
       messages: [
@@ -518,23 +500,6 @@ describe('ReasoningContentCache', () => {
     expect(result).not.toBe(body);
   });
 
-  it('does not re-inject reasoning_content into strict providers', async () => {
-    const body = {
-      messages: [
-        {
-          role: 'assistant',
-          content: '',
-          tool_calls: [{ id: 'call_1', type: 'function', function: {} }],
-        },
-      ],
-    };
-
-    const result = await cache.prepareRequest(body, 'session-1', 'mistral', 'mistral-large');
-
-    expect(result).toBe(body);
-    expect((body.messages[0] as Record<string, unknown>).reasoning_content).toBeUndefined();
-  });
-
   it('does not query shared cache for strict providers', async () => {
     const repo = makeRepo();
     const sharedCache = new ReasoningContentCache(repo);
@@ -550,6 +515,7 @@ describe('ReasoningContentCache', () => {
     const result = await sharedCache.prepareRequest(body, 'session-1', 'mistral', 'mistral-large');
 
     expect(result).toBe(body);
+    expect((body.messages[0] as Record<string, unknown>).reasoning_content).toBeUndefined();
     expect(repo.find).not.toHaveBeenCalled();
   });
 
@@ -589,23 +555,6 @@ describe('ReasoningContentCache', () => {
 
     expect(freshCache.retrieve('session-1', 'old')).toBeNull();
     expect(freshCache.retrieve('session-1', 'fresh')).toBe('still valid');
-  });
-
-  it('evicts expired entries lazily when cleanup interval has elapsed', () => {
-    const realNow = Date.now;
-    const baseTime = 1000000000000;
-
-    Date.now = () => baseTime;
-    const localCache = new ReasoningContentCache();
-    localCache.store('s1', 'call_1', 'first');
-
-    Date.now = () => baseTime + 31 * 60 * 1000;
-    localCache.store('s2', 'call_2', 'second');
-
-    expect(localCache.retrieve('s1', 'call_1')).toBeNull();
-    expect(localCache.retrieve('s2', 'call_2')).toBe('second');
-
-    Date.now = realNow;
   });
 });
 

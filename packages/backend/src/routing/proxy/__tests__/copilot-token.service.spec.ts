@@ -156,16 +156,8 @@ describe('CopilotTokenService', () => {
     });
     await service.getCopilotToken('ghu_new');
 
-    // The expired entry should be gone — fetching it again triggers a new exchange
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        token: 'tid=refreshed',
-        expires_at: Math.floor(Date.now() / 1000) + 1800,
-      }),
-    });
-    const result = await service.getCopilotToken('ghu_old');
-    expect(result).toBe('tid=refreshed');
-    expect(mockFetch).toHaveBeenCalledTimes(3);
+    const cache = (service as unknown as { cache: Map<string, unknown> }).cache;
+    expect(cache.size).toBe(1);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 });
