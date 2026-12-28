@@ -36,6 +36,12 @@ import {
   normalizeQwenCompatibleBaseUrl,
 } from '../qwen-region';
 import {
+  VERTEX_REGION_VALIDATION_MESSAGE,
+  formatVertexDeployment,
+  isVertexProvider,
+  parseVertexDeployment,
+} from '../vertex-deployment';
+import {
   DEFAULT_BEDROCK_REGION,
   detectBedrockRegionFromApiKey,
   isBedrockProvider,
@@ -49,12 +55,6 @@ import {
   MINIMAX_API_KEY_REGION_VALIDATION_MESSAGE,
   isMinimaxRegion,
 } from '../oauth/minimax/minimax-oauth-helpers';
-import {
-  VERTEX_REGION_VALIDATION_MESSAGE,
-  formatVertexDeployment,
-  isVertexProvider,
-  parseVertexDeployment,
-} from '../vertex-deployment';
 import { filterProvidersForDeployment } from '../../common/utils/provider-availability';
 import { getManagedFreeProviderConfig } from '../../common/constants/managed-free-providers';
 
