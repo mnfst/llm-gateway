@@ -18,7 +18,6 @@ export interface OnboardingAgentSummary {
   agent_category?: string | null;
   agent_platform?: string | null;
   message_count?: number;
-  has_successful_message?: boolean;
 }
 
 export interface OnboardingMessageSummary {
@@ -34,19 +33,14 @@ export interface OnboardingMessageSummary {
  *
  * Only a successful request activates a key. `message_count` covers the last
  * 30 days and counts failed requests too (a failed test request is one), so it
- * answers neither way: every key is asked `hasSuccessfulRequest`, all at once,
- * unless the backend sends `has_successful_message`.
+ * answers neither way: every key is asked `hasSuccessfulRequest`, all at once.
  */
 export async function findResumableAgent(
   agents: OnboardingAgentSummary[],
   hasSuccessfulRequest: (agentName: string) => Promise<boolean>,
 ): Promise<OnboardingAgentSummary | null> {
   const activated = await Promise.all(
-    agents.map((agent) =>
-      typeof agent.has_successful_message === 'boolean'
-        ? agent.has_successful_message
-        : hasSuccessfulRequest(agent.agent_name),
-    ),
+    agents.map((agent) => hasSuccessfulRequest(agent.agent_name)),
   );
   return agents.find((_, index) => !activated[index]) ?? null;
 }

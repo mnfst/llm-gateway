@@ -6,7 +6,6 @@ import { EyeIcon } from './icons.jsx';
 interface Props {
   apiKey: string | null;
   keyPrefix: string | null;
-  baseUrl: string;
 }
 
 const CraftAgentSetup: Component<Props> = (props) => {

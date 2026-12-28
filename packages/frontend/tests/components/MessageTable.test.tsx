@@ -16,11 +16,9 @@ vi.mock('@solidjs/router', () => ({
 vi.mock('../../src/services/formatters.js', () => ({
   formatCost: (v: number) => (v < 0 ? null : `$${v.toFixed(2)}`),
   formatNumber: (v: number) => String(v),
-  formatStatus: (s: string) => s,
   formatErrorOrigin: (o: string | null | undefined) => o ?? null,
   formatTime: (t: string) => t,
   formatDuration: (ms: number) => `${ms}ms`,
-  formatErrorMessage: (s: string) => s,
   customProviderColor: () => '#6366f1',
 }));
 

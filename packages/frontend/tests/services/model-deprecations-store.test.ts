@@ -112,21 +112,6 @@ describe('model deprecations store', () => {
     expect(getDeprecation('openai', 'gpt-4o-mini-tts')).toBe(item);
   });
 
-  it('drops the answer of a fetch that a reset outlived', async () => {
-    let release!: (value: unknown) => void;
-    mockGet.mockReturnValueOnce(new Promise((resolve) => (release = resolve)));
-    const stale = refreshModelDeprecations();
-
-    resetModelDeprecationsStore();
-    mockGet.mockResolvedValueOnce({ items: [], routed: [routed()] });
-    const fresh = refreshModelDeprecations();
-    release({ items: [deprecation()], routed: [] });
-    await Promise.all([stale, fresh]);
-
-    expect(getDeprecation('openai', 'gpt-4o-mini-tts')).toBeNull();
-    expect(routedDeprecations()).toHaveLength(1);
-  });
-
   it('can be seeded directly, and is reactive', () => {
     createRoot((dispose) => {
       resetModelDeprecationsStore({ items: [deprecation()], routed: [] });

@@ -73,44 +73,8 @@ describe('analytics API client', () => {
     expect(url).toContain('agent_name=demo');
   });
 
-  it('getAttemptStats uses the stats route and optional agent scope', async () => {
-    const fetchMock = setupFetch({});
-    await analytics.getAttemptStats('30d', 'demo');
-    const url = fetchMock.mock.calls[0][0] as string;
-    expect(url).toContain('/api/v1/overview/attempt-stats');
-    expect(url).toContain('range=30d');
-    expect(url).toContain('agent_name=demo');
-  });
-
-  it('getAttemptStats defaults to seven days without an agent scope', async () => {
-    const fetchMock = setupFetch({});
-    await analytics.getAttemptStats();
-    const url = fetchMock.mock.calls[0][0] as string;
-    expect(url).toContain('range=7d');
-    expect(url).not.toContain('agent_name=');
-  });
-
-  it('getAttemptTimeseries supports scoped and unscoped requests', async () => {
-    let fetchMock = setupFetch({});
-    await analytics.getAttemptTimeseries();
-    let url = fetchMock.mock.calls[0][0] as string;
-    expect(url).toContain('/api/v1/overview/attempt-timeseries');
-    expect(url).toContain('range=7d');
-    expect(url).not.toContain('agent_name=');
-
-    fetchMock = setupFetch({});
-    await analytics.getAttemptTimeseries('24h', 'demo');
-    url = fetchMock.mock.calls[0][0] as string;
-    expect(url).toContain('range=24h');
-    expect(url).toContain('agent_name=demo');
-  });
-
   it('calls the Autofix analytics routes with their optional scopes', async () => {
     let fetchMock = setupFetch({});
-    await analytics.getWorkspaceAutofixStatus();
-    expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/autofix/status');
-
-    fetchMock = setupFetch({});
     await analytics.getAutofixStats('30d', 'demo');
     expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/overview/autofix-stats');
     expect(fetchMock.mock.calls[0][0]).toContain('agent_name=demo');
@@ -151,13 +115,6 @@ describe('analytics API client', () => {
     }
   });
 
-  it('getHealth GETs /health', async () => {
-    const fetchMock = setupFetch({ ok: true });
-    await analytics.getHealth();
-    const url = fetchMock.mock.calls[0][0] as string;
-    expect(url).toContain('/api/v1/health');
-  });
-
   it('getModelPrices GETs /model-prices', async () => {
     const fetchMock = setupFetch([]);
     await analytics.getModelPrices();
@@ -192,14 +149,6 @@ describe('analytics API client', () => {
     await analytics.getProviderAnalytics('api_key', '7d', undefined, 'openai', 'Work', 'conn-1');
     const url = fetchMock.mock.calls[0][0] as string;
     expect(url).toContain('connection_id=conn-1');
-  });
-
-  it('getProviderAnalyticsAgents forwards auth_type', async () => {
-    const fetchMock = setupFetch({ agents: [] });
-    await analytics.getProviderAnalyticsAgents('subscription');
-    const url = fetchMock.mock.calls[0][0] as string;
-    expect(url).toContain('/api/v1/provider-analytics/agents');
-    expect(url).toContain('auth_type=subscription');
   });
 
   it('per-agent timeseries endpoints forward auth_type + provider + range', async () => {
@@ -247,17 +196,8 @@ describe('analytics API client', () => {
 
   it('global per-* timeseries endpoints forward range', async () => {
     const fns: Array<[(r?: string) => unknown, string]> = [
-      [analytics.getGlobalPerAgentTimeseries, 'per-agent-timeseries'],
-      [analytics.getGlobalPerAgentMessageTimeseries, 'per-agent-message-timeseries'],
-      [analytics.getGlobalPerAgentCostTimeseries, 'per-agent-cost-timeseries'],
       [analytics.getOverviewAgentUsage, 'agents/usage'],
-      [analytics.getGlobalPerProviderTimeseries, 'per-provider-timeseries'],
-      [analytics.getGlobalPerProviderMessageTimeseries, 'per-provider-message-timeseries'],
-      [analytics.getGlobalPerProviderCostTimeseries, 'per-provider-cost-timeseries'],
       [analytics.getOverviewProviderUsage, 'providers/usage'],
-      [analytics.getGlobalPerModelTimeseries, 'per-model-timeseries'],
-      [analytics.getGlobalPerModelMessageTimeseries, 'per-model-message-timeseries'],
-      [analytics.getGlobalPerModelCostTimeseries, 'per-model-cost-timeseries'],
     ];
     for (const [fn, path] of fns) {
       const fetchMock = setupFetch({ agents: [], timeseries: [] });

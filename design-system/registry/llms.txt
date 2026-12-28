@@ -89,7 +89,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (292 BEM blocks, 1415 classes)
+## Blocks (292 BEM blocks, 1414 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -107,7 +107,7 @@ agent-card (action-menu.css, agents.css, tags.css): agent-card agent-card--selec
 agent-card-wrap (action-menu.css, agents.css): agent-card-wrap
 agent-chart-tooltip (agent-chart-tooltip.css): agent-chart-tooltip agent-chart-tooltip__columns agent-chart-tooltip__date agent-chart-tooltip__list agent-chart-tooltip__name agent-chart-tooltip__row agent-chart-tooltip__swatch agent-chart-tooltip__total agent-chart-tooltip__total-value agent-chart-tooltip__value
 agent-filter-select (filter-select.css, theme.css): agent-filter-select agent-filter-select__action-btn agent-filter-select__actions agent-filter-select__dropdown agent-filter-select__item agent-filter-select__name agent-filter-select__swatch agent-filter-select__toggle agent-filter-select__toggle--on agent-filter-select__toggle-thumb agent-filter-select__trigger
-agent-type-select (agent-type-select.css, modals.css): agent-type-select agent-type-select__caret agent-type-select__column agent-type-select__dropdown agent-type-select__dropdown--inline agent-type-select__group-label agent-type-select__groups agent-type-select__option agent-type-select__option--selected agent-type-select__option-icon agent-type-select__trigger agent-type-select__trigger--open agent-type-select__trigger-icon agent-type-select__trigger-label
+agent-type-select (agent-type-select.css, modals.css): agent-type-select agent-type-select__caret agent-type-select__column agent-type-select__dropdown agent-type-select__group-label agent-type-select__groups agent-type-select__option agent-type-select__option--selected agent-type-select__option-icon agent-type-select__trigger agent-type-select__trigger--open agent-type-select__trigger-icon agent-type-select__trigger-label
 agents-grid (agents.css): agents-grid
 anthropic-detail (routing-providers.css): anthropic-detail__alt anthropic-detail__alt-divider anthropic-detail__alt-hint anthropic-detail__btn anthropic-detail__primary
 app-body (layout.css): app-body

@@ -461,7 +461,6 @@
         "agent-type-select__caret",
         "agent-type-select__column",
         "agent-type-select__dropdown",
-        "agent-type-select__dropdown--inline",
         "agent-type-select__group-label",
         "agent-type-select__groups",
         "agent-type-select__option",
@@ -4160,7 +4159,7 @@
     "tokens": 72,
     "darkOverrides": 30,
     "blocks": 292,
-    "classes": 1415,
+    "classes": 1414,
     "canonicalRules": 15,
     "ghostRules": 15
   }

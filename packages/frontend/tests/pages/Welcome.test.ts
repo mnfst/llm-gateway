@@ -149,23 +149,6 @@ describe('onboarding activation helpers', () => {
     expect(peak).toBe(3);
   });
 
-  it('uses has_successful_message when the backend provides it', async () => {
-    const hasSuccessfulRequest = vi.fn(async () => true);
-    expect(
-      (
-        await findResumableAgent(
-          [
-            { agent_name: 'activated', message_count: 3, has_successful_message: true },
-            { agent_name: 'failed-attempts', message_count: 1, has_successful_message: false },
-            { agent_name: 'no-attempts', message_count: 0, has_successful_message: false },
-          ],
-          hasSuccessfulRequest,
-        )
-      )?.agent_name,
-    ).toBe('failed-attempts');
-    expect(hasSuccessfulRequest).not.toHaveBeenCalled();
-  });
-
   it('does not treat a failed request as activation', () => {
     expect(isSuccessfulAgentMessage({ status: 'failed' })).toBe(false);
     expect(isSuccessfulAgentMessage({ status: 'rate_limited' })).toBe(false);

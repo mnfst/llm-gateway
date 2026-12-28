@@ -34,7 +34,6 @@ vi.mock('uplot', () => ({
 }));
 
 vi.mock('../../src/services/theme.js', () => ({
-  getHsl: (name: string) => `hsl(var(${name}))`,
   getHslA: (name: string, alpha: number) => `hsla(var(${name}), ${alpha})`,
 }));
 
@@ -48,7 +47,6 @@ vi.mock('../../src/services/chart-utils.js', () => ({
   ],
   parseTimestamps: (rows: unknown[]) => rows.map((_, i) => 1_700_000_000 + i * 3600),
   createTimeScaleRange: () => vi.fn(),
-  createFormatLegendTimestamp: () => vi.fn(),
   formatLegendTokens: (_u: unknown, value: number) => String(value),
   isMultiDayRange: (range: string) => range !== '24h',
   fillDailyGaps: (

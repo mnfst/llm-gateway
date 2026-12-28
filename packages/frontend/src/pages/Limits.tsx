@@ -283,7 +283,7 @@ const Limits: Component = () => {
       </Show>
       <Show when={!logs.loading && (logs() ?? []).length > 0}>
         <div style="margin-top: var(--gap-lg);">
-          <LimitHistoryTable logs={logs()} loading={false} />
+          <LimitHistoryTable logs={logs()} />
         </div>
       </Show>
 

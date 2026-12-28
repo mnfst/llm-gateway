@@ -85,22 +85,6 @@ export function useChartLifecycle<T>(opts: UseChartLifecycleOptions<T>): void {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-export function createFormatLegendTimestamp(
-  range?: string,
-): (_u: uPlot, epochSec: number) => string {
-  const multiDay = MULTI_DAY_RANGES.has(range ?? '');
-  return (_u: uPlot, epochSec: number): string => {
-    if (epochSec == null || isNaN(epochSec)) return '';
-    const d = new Date(epochSec * 1000);
-    const mon = MONTHS[d.getMonth()]!;
-    const day = d.getDate();
-    if (multiDay) return `${mon} ${day}`;
-    const hh = String(d.getHours()).padStart(2, '0');
-    const mm = String(d.getMinutes()).padStart(2, '0');
-    return `${mon} ${day}, ${hh}:${mm}`;
-  };
-}
-
 export function formatLegendTokens(_u: uPlot, val: number): string {
   if (val == null || isNaN(val)) return '';
   return formatNumber(Math.round(val));

@@ -2,7 +2,6 @@ import { Meta, Title } from '@solidjs/meta';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import { For, Show, createEffect, createResource, createSignal, type Component } from 'solid-js';
 import {
-  type PlanId,
   FALLBACK_PRO_PRICE,
   SELF_HOSTING_GUIDE_URL,
   freeFeatures,
@@ -46,10 +45,7 @@ const Upgrade: Component = () => {
     }
   });
 
-  const handlePlanSelect = async (plan: PlanId) => {
-    if (plan === 'enterprise') {
-      return;
-    }
+  const handlePlanSelect = async () => {
     setBillingBusy(true);
     try {
       const origin = window.location.origin;
@@ -195,7 +191,7 @@ const Upgrade: Component = () => {
                       <button
                         class="btn btn--primary"
                         disabled={billingBusy()}
-                        onClick={() => handlePlanSelect('pro')}
+                        onClick={() => handlePlanSelect()}
                       >
                         {billingBusy() ? <span class="spinner" /> : 'Subscribe'}
                       </button>

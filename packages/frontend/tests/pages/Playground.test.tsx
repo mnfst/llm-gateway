@@ -263,7 +263,6 @@ vi.mock('../../src/components/playground/RequestHeadersPopover.jsx', async (impo
 
 vi.mock('../../src/components/playground/icons.jsx', () => ({
   CodeIcon: () => null,
-  HistoryIcon: () => null,
   XIcon: () => null,
   PlusIcon: () => null,
   TrashIcon: () => null,
@@ -544,8 +543,7 @@ describe('Playground page', () => {
 
   describe('best answer wiring (real store.markBest)', () => {
     it('marks a column best and reflects it in the column + summary props', async () => {
-      const onBestModelChange = vi.fn();
-      render(() => <Playground onBestModelChange={onBestModelChange} />);
+      render(() => <Playground />);
       await find('prompt-set');
       fireEvent.click(await find('prompt-set'));
       fireEvent.click(await find('prompt-submit'));
@@ -566,17 +564,8 @@ describe('Playground page', () => {
       fireEvent.click(await find(`markbest-${markedColumn.id}`));
       await waitFor(() => expect(mockSetPlaygroundRunBest).toHaveBeenCalled());
       await waitFor(() =>
-        expect(onBestModelChange).toHaveBeenCalledWith({
-          model: markedColumn.model,
-          provider: markedColumn.provider,
-          authType: markedColumn.authType,
-        }),
-      );
-      await waitFor(() =>
         expect(document.querySelector('[data-testid="summary-best"]')?.textContent).toBe('dbcol-1'),
       );
-      fireEvent.click(await find(`markbest-${markedColumn.id}`));
-      await waitFor(() => expect(onBestModelChange).toHaveBeenCalledWith(null));
     });
 
     it('toasts the error when persisting the best pick fails', async () => {

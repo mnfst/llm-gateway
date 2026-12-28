@@ -83,7 +83,6 @@ interface AgentRow {
   agent_platform: string | null;
   tokens_30d: number;
   cost_30d: number;
-  messages_30d: number;
   attempts_30d?: number;
   succeeded_30d?: number;
   pct_of_total: number;
@@ -94,7 +93,6 @@ interface ModelRow {
   model: string;
   tokens: number;
   cost: number;
-  messages: number;
   pct_of_total: number;
 }
 
@@ -104,7 +102,6 @@ interface ConnectionInfo {
   auth_type: string;
   label: string;
   cached_model_count: number;
-  key_prefix: string | null;
   connected_at: string;
   is_active: boolean;
   last_used_at: string | null;
@@ -119,12 +116,8 @@ interface DetailResponse {
 
 interface AnalyticsResponse {
   summary: {
-    messages: { value: number; trend_pct: number };
     tokens: { value: number; trend_pct: number };
   };
-  token_usage: Array<{ hour?: string; date?: string; input_tokens: number; output_tokens: number }>;
-  message_usage: Array<{ hour?: string; date?: string; count: number }>;
-  attempts: { total: number; successful: number; success_rate: number };
 }
 
 const PRO_RANGES_CD = new Set(['30d', '90d', '365d']);
@@ -1243,16 +1236,14 @@ const ConnectionDetail: Component = () => {
                                   href={`/keys/${encodeURIComponent(agent.agent_name)}`}
                                   style="text-decoration: none; color: hsl(var(--foreground)); font-weight: 500; display: flex; align-items: center; gap: 8px;"
                                 >
-                                  <Show when={keyIcon(agent.agent_platform, null)}>
-                                    <img
-                                      src={keyIcon(agent.agent_platform, null)!}
-                                      alt=""
-                                      width="16"
-                                      height="16"
-                                      class="platform-icon"
-                                      style="border-radius: 3px;"
-                                    />
-                                  </Show>
+                                  <img
+                                    src={keyIcon(agent.agent_platform, null)!}
+                                    alt=""
+                                    width="16"
+                                    height="16"
+                                    class="platform-icon"
+                                    style="border-radius: 3px;"
+                                  />
                                   {agent.agent_name}
                                 </A>
                               </td>

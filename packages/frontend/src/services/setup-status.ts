@@ -7,7 +7,6 @@ interface SetupStatusResponse {
   needsSetup: boolean;
   socialProviders?: string[];
   isSelfHosted?: boolean;
-  ollamaAvailable?: boolean;
   localLlmHost?: string;
   emailConfigured?: boolean;
   mcpEnabled?: boolean;
@@ -18,7 +17,6 @@ interface SetupStatusResult {
   needsSetup: boolean;
   socialProviders: string[];
   isSelfHosted: boolean;
-  ollamaAvailable: boolean;
   localLlmHost: string;
   emailConfigured: boolean;
   mcpEnabled: boolean;
@@ -38,7 +36,6 @@ async function fetchSetupStatus(): Promise<SetupStatusResult> {
         needsSetup: false,
         socialProviders: [],
         isSelfHosted: false,
-        ollamaAvailable: false,
         localLlmHost: 'localhost',
         emailConfigured: true,
         mcpEnabled: true,
@@ -49,7 +46,6 @@ async function fetchSetupStatus(): Promise<SetupStatusResult> {
       needsSetup: data.needsSetup === true,
       socialProviders: data.socialProviders ?? [],
       isSelfHosted: data.isSelfHosted === true,
-      ollamaAvailable: data.ollamaAvailable === true,
       localLlmHost: data.localLlmHost || 'localhost',
       // Assume available unless the backend explicitly says otherwise, so a
       // transient status glitch never hides the email reset form.
@@ -65,7 +61,6 @@ async function fetchSetupStatus(): Promise<SetupStatusResult> {
       needsSetup: false,
       socialProviders: [],
       isSelfHosted: false,
-      ollamaAvailable: false,
       localLlmHost: 'localhost',
       emailConfigured: true,
       mcpEnabled: true,
@@ -91,10 +86,6 @@ export async function checkSocialProviders(): Promise<string[]> {
 
 export async function checkIsSelfHosted(): Promise<boolean> {
   return (await getSetupStatus()).isSelfHosted;
-}
-
-export async function checkIsOllamaAvailable(): Promise<boolean> {
-  return (await getSetupStatus()).ollamaAvailable;
 }
 
 export async function checkLocalLlmHost(): Promise<string> {

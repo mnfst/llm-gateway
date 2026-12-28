@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   getModelParamSpecs,
-  listModelParamSpecIndex,
   listModelParams,
   setModelParams,
   deleteModelParams,
@@ -80,19 +79,6 @@ describe('model-params API client', () => {
       getModelParamSpecs('demo', 'copilot', 'subscription', 'copilot/gpt-5.5'),
     ).resolves.toEqual([]);
     expect(fetch).toHaveBeenCalledTimes(2);
-  });
-
-  it('listModelParamSpecIndex GETs the spec identity index', async () => {
-    vi.mocked(fetch).mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve([]),
-    } as unknown as Response);
-    await listModelParamSpecIndex('demo');
-    expect(fetch).toHaveBeenCalledWith(
-      expect.stringContaining('/routing/demo/model-param-specs/index'),
-      expect.anything(),
-    );
   });
 
   it('setModelParams PUTs the full route identity + params payload', async () => {

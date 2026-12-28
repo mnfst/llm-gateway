@@ -68,25 +68,10 @@
   animation: fadeInUp 100ms ease-out;
 }
 
-.agent-type-select__dropdown--inline {
-  position: static;
-  box-shadow: none;
-  animation: none;
-  z-index: auto;
-  border: none;
-  padding: 0;
-  max-height: min(55dvh, 480px);
-}
-
 .agent-type-select__groups {
   /* Keep each category intact while stacking shorter groups in the same column. */
   column-count: 2;
   column-gap: 16px;
-}
-
-.agent-type-select__dropdown--inline .agent-type-select__group-label {
-  padding-left: 0;
-  padding-right: 0;
 }
 
 .agent-type-select__column {

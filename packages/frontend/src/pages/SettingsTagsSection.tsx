@@ -54,7 +54,6 @@ const SettingsTagsSection: Component<Props> = (props) => {
   const canSave = () => props.loaded() && changed() && state().valid && !saving();
 
   const handleSave = async () => {
-    if (!canSave()) return;
     const agentName = props.agentName();
     setSaving(true);
     try {
