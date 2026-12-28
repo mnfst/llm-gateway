@@ -427,6 +427,32 @@ export class ModelPricingCacheService implements OnApplicationBootstrap {
       return;
     }
 
+    const count = this.indexCustomPrices(rows);
+    if (count > 0) {
+      this.logger.log(`Loaded ${count} custom provider pricing entries`);
+    }
+  }
+
+  /**
+   * Re-read one tenant's custom provider prices. Runs on every instance when a
+   * routing invalidation reaches it, so a price saved elsewhere applies here.
+   */
+  async reloadCustomPrices(tenantId: string): Promise<void> {
+    if (!this.customProviderRepo) return;
+    try {
+      const rows = await this.customProviderRepo.find({ where: { tenant_id: tenantId } });
+      const prefixes = rows.map((cp) => `custom:${cp.id}/`);
+      if (prefixes.length === 0) return;
+      for (const key of this.cache.keys()) {
+        if (prefixes.some((prefix) => key.startsWith(prefix))) this.cache.delete(key);
+      }
+      this.indexCustomPrices(rows);
+    } catch (err) {
+      this.logger.warn(`Failed to reload custom provider pricing: ${(err as Error).message}`);
+    }
+  }
+
+  private indexCustomPrices(rows: CustomProvider[]): number {
     let count = 0;
     for (const cp of rows) {
       if (!Array.isArray(cp.models)) continue;
@@ -455,10 +481,7 @@ export class ModelPricingCacheService implements OnApplicationBootstrap {
         count++;
       }
     }
-
-    if (count > 0) {
-      this.logger.log(`Loaded ${count} custom provider pricing entries`);
-    }
+    return count;
   }
 
   private resolveValidated(providerId: string | null, canonical: string): boolean | undefined {
