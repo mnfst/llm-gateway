@@ -9,11 +9,13 @@ import {
 } from 'solid-js';
 import { useLocation, useParams, useSearchParams } from '@solidjs/router';
 import { Title, Meta } from '@solidjs/meta';
+import ErrorState from '../components/ErrorState.jsx';
 import RoutingModals from '../components/RoutingModals.js';
 import { buildPipelineHelp } from '../components/RoutingPipelineCard.js';
 import RoutingTabs from '../components/RoutingTabs.js';
 import ResponseModeModal from '../components/ResponseModeModal.js';
 import { toast } from '../services/toast-store.js';
+import { createSafeResource } from '../services/safe-resource.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
 import RoutingDefaultTierSection from './RoutingDefaultTierSection.js';
 import RoutingSpecificitySection from './RoutingSpecificitySection.js';
@@ -70,19 +72,19 @@ const Routing: Component = () => {
   const customProviderPrefill = createMemo(() => parseCustomProviderParams(searchParams));
   const providerDeepLink = createMemo(() => parseProviderDeepLink(searchParams));
 
-  const [tiers, { refetch: refetchTiers, mutate: mutateTiers }] = createResource(
+  const [tiers, { refetch: refetchTiers, mutate: mutateTiers }] = createSafeResource(
     () => agentName(),
     getTierAssignments,
   );
-  const [models, { refetch: refetchModels }] = createResource(
+  const [models, { refetch: refetchModels }] = createSafeResource(
     () => agentName(),
     getAvailableModels,
   );
-  const [connectedProviders, { refetch: refetchProviders }] = createResource(
+  const [connectedProviders, { refetch: refetchProviders }] = createSafeResource(
     () => agentName(),
     getProviders,
   );
-  const [customProviders, { refetch: refetchCustomProviders }] = createResource(
+  const [customProviders, { refetch: refetchCustomProviders }] = createSafeResource(
     () => agentName(),
     getCustomProviders,
   );
@@ -91,15 +93,13 @@ const Routing: Component = () => {
     async (name) => getEnabledProviders(name).catch(() => ({ enabled: [] })),
   );
   const [specificityAssignments, { refetch: refetchSpecificity, mutate: mutateSpecificity }] =
-    createResource(() => agentName(), getSpecificityAssignments);
+    createSafeResource(() => agentName(), getSpecificityAssignments);
   const [headerTiers, { refetch: refetchHeaderTiers, mutate: mutateHeaderTiers }] = createResource(
     () => agentName(),
     (name) => listHeaderTiers(name).catch(() => [] as HeaderTier[]),
   );
-  const [complexityStatus, { mutate: mutateComplexityStatus }] = createResource(
-    () => agentName(),
-    getComplexityStatus,
-  );
+  const [complexityStatus, { refetch: refetchComplexityStatus, mutate: mutateComplexityStatus }] =
+    createSafeResource(() => agentName(), getComplexityStatus);
   const [togglingComplexity, setTogglingComplexity] = createSignal(false);
   const [changingDefaultResponseMode, setChangingDefaultResponseMode] = createSignal(false);
   const [changingSpecificityResponseMode, setChangingSpecificityResponseMode] = createSignal(false);
@@ -323,7 +323,7 @@ const Routing: Component = () => {
     setFallbackPickerTier(tierId);
   };
   const [refreshingModels, setRefreshingModels] = createSignal(false);
-  const [pricingHealth] = createResource(getPricingHealth);
+  const [pricingHealth] = createSafeResource(getPricingHealth);
   const [pricingWarningShown, setPricingWarningShown] = createSignal(false);
   const [wasEnabledBeforeModal, setWasEnabledBeforeModal] = createSignal(false);
   const [hadProvidersBeforeModal, setHadProvidersBeforeModal] = createSignal(false);
@@ -351,6 +351,16 @@ const Routing: Component = () => {
       refetchEnabledProviders(),
     ]);
   };
+
+  // Without one of these the page would show a routing setup the key does not have.
+  const loadError = () =>
+    connectedProviders.error ??
+    tiers.error ??
+    specificityAssignments.error ??
+    complexityStatus.error ??
+    models.error ??
+    customProviders.error;
+  const retryLoad = () => void Promise.all([refetchAll(), refetchComplexityStatus()]);
 
   const actions = createRoutingActions({
     agentName,
@@ -511,8 +521,14 @@ const Routing: Component = () => {
       />
 
       <Show
-        when={connectedProviders() !== undefined && enabledProviders() !== undefined}
-        fallback={<RoutingLoadingSkeleton />}
+        when={
+          !loadError() && connectedProviders() !== undefined && enabledProviders() !== undefined
+        }
+        fallback={
+          <Show when={loadError()} fallback={<RoutingLoadingSkeleton />}>
+            <ErrorState error={loadError()} onRetry={retryLoad} />
+          </Show>
+        }
       >
         <Show when={hasProviders()} fallback={<NoConnectionsPrompt />}>
           {/* Provider icons + action buttons in a single row */}

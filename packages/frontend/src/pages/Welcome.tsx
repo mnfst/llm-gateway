@@ -34,6 +34,7 @@ import {
 import { createRoutingActions } from './RoutingActions.js';
 import { providerIcon } from '../components/ProviderIcon.jsx';
 import { PROVIDERS, subscriptionCatalog } from '../services/providers.js';
+import { createSafeResource } from '../services/safe-resource.js';
 import { authClient } from '../services/auth-client.js';
 import {
   deleteModelParams,
@@ -163,7 +164,7 @@ const Welcome: Component = () => {
 
   // The Playground agent gives provider connections an agent context before
   // the user's own key exists (providers are tenant-global anyway).
-  const [agent] = createResource(() => getPlaygroundAgent());
+  const [agent, { refetch: refetchAgent }] = createSafeResource(() => getPlaygroundAgent());
   const contextAgent = () => agent()?.name;
 
   // Providers connect against the user's key once it exists; the reserved
@@ -172,10 +173,10 @@ const Welcome: Component = () => {
   const [harnessName, setHarnessName] = createSignal('');
   const [harnessSlug, setHarnessSlug] = createSignal('');
   const providerAgent = () => harnessSlug() || contextAgent();
-  const [providers, { refetch: refetchProviders }] = createResource(providerAgent, (name) =>
+  const [providers, { refetch: refetchProviders }] = createSafeResource(providerAgent, (name) =>
     getProviders(name),
   );
-  const [customProviders, { refetch: refetchCustom }] = createResource(providerAgent, (name) =>
+  const [customProviders, { refetch: refetchCustom }] = createSafeResource(providerAgent, (name) =>
     getCustomProviders(name),
   );
   // A new account gets its "default" key here (C10), so the first screen only
@@ -195,6 +196,11 @@ const Welcome: Component = () => {
       },
     }),
   );
+  const providersError = () => agent.error ?? providers.error ?? customProviders.error;
+  const retryProviders = async () => {
+    if (agent.error) await refetchAgent();
+    await Promise.all([refetchProviders(), refetchCustom()]);
+  };
   const handleProvidersUpdate = async () => {
     await Promise.all([refetchProviders(), refetchCustom()]);
     const slug = harnessSlug();
@@ -282,18 +288,18 @@ const Welcome: Component = () => {
   const [platform, setPlatform] = createSignal<string | null>(null);
 
   // ── Step: routing — the app's real default-routing card ──────────────
-  const [models, { refetch: refetchModels }] = createResource(harnessSlug, (slug) =>
+  const [models, { refetch: refetchModels }] = createSafeResource(harnessSlug, (slug) =>
     slug ? getAvailableModels(slug) : Promise.resolve([]),
   );
-  const [tiers, { refetch: refetchTiers, mutate: mutateTiers }] = createResource(
+  const [tiers, { refetch: refetchTiers, mutate: mutateTiers }] = createSafeResource(
     harnessSlug,
     (slug) => (slug ? getTierAssignments(slug) : Promise.resolve([])),
   );
-  const [harnessProviders, { refetch: refetchHarnessProviders }] = createResource(
+  const [harnessProviders, { refetch: refetchHarnessProviders }] = createSafeResource(
     harnessSlug,
     (slug) => (slug ? getProviders(slug) : Promise.resolve([])),
   );
-  const [harnessCustomProviders, { refetch: refetchHarnessCustom }] = createResource(
+  const [harnessCustomProviders, { refetch: refetchHarnessCustom }] = createSafeResource(
     harnessSlug,
     (slug) => (slug ? getCustomProviders(slug) : Promise.resolve([])),
   );
@@ -306,6 +312,9 @@ const Welcome: Component = () => {
       refetchHarnessCustom(),
     ]);
   };
+
+  const routingError = () =>
+    tiers.error ?? models.error ?? harnessProviders.error ?? harnessCustomProviders.error;
 
   // Per-route request params — same wiring as Routing.tsx so the card's
   // params affordance works here too.
@@ -983,10 +992,12 @@ const Welcome: Component = () => {
                   </For>
                 </div>
               </Show>
-              <Show when={agent.error || providers.error}>
-                <p class="welcome__error" role="alert">
-                  We could not load your providers. Refresh the page and try again.
-                </p>
+              <Show when={providersError()}>
+                <ErrorState
+                  title="We could not load your providers"
+                  error={providersError()}
+                  onRetry={() => void retryProviders()}
+                />
               </Show>
 
               <div class="welcome__actions welcome__actions--split welcome__actions--sticky">
@@ -1054,13 +1065,22 @@ const Welcome: Component = () => {
                 <h1 class="welcome__panel-title">Configure default routing</h1>
               </div>
 
+              <Show when={routingError()}>
+                <ErrorState
+                  title="We could not load your routing"
+                  error={routingError()}
+                  onRetry={() => void refetchRouting()}
+                />
+              </Show>
               <Show
-                when={!tiers.loading}
+                when={!tiers.loading && !routingError()}
                 fallback={
-                  <div class="welcome__pending">
-                    <span class="welcome__spinner" />
-                    <span>Loading routing…</span>
-                  </div>
+                  <Show when={!routingError()}>
+                    <div class="welcome__pending">
+                      <span class="welcome__spinner" />
+                      <span>Loading routing…</span>
+                    </div>
+                  </Show>
                 }
               >
                 <RoutingDefaultTierSection

@@ -192,6 +192,24 @@ describe('analytics chart surface components', () => {
     unmount();
   });
 
+  it('says the data could not be loaded instead of showing zero', () => {
+    render(() => (
+      <UnifiedChartCard
+        activeTab="cost"
+        onTabChange={vi.fn()}
+        requestsValue={null}
+        requestsTrendPct={0}
+        costValue={null}
+        tokensValue={3}
+        tokensTrendPct={0}
+        range="24h"
+        loadError={new Error('down')}
+      />
+    ));
+    expect(screen.getAllByText('—')).toHaveLength(2);
+    expect(screen.getByText('Could not load this chart')).toBeDefined();
+  });
+
   it('renders the self-healed empty state and hides the tab without a timeseries', () => {
     const { unmount } = render(() => (
       <UnifiedChartCard
