@@ -1447,6 +1447,15 @@ describe('ProviderService — route-only cleanup paths', () => {
       expect(label).toBe('Key 3');
     });
 
+    it('returns the label of the connection being signed in to again', async () => {
+      providerRepo.find.mockResolvedValue([
+        { label: 'Default', is_active: true },
+        { label: 'Work', is_active: true },
+      ]);
+      expect(await svc.nextOAuthLabel('tenant-1', 'openai', 'work')).toBe('Work');
+      expect(await svc.nextOAuthLabel('tenant-1', 'openai', 'Gone')).toBe('Key 3');
+    });
+
     it('is case-insensitive when checking existing labels', async () => {
       providerRepo.find.mockResolvedValue([
         { label: 'Default', is_active: true },

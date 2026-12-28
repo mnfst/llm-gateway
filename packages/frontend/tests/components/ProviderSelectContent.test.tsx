@@ -352,6 +352,26 @@ describe("ProviderSelectContent", () => {
       });
     });
 
+    it("closes instead of leaving an empty view when the form goes back", async () => {
+      vi.resetModules();
+      const { render, cleanup } = await import("@solidjs/testing-library");
+      freshCleanup = cleanup;
+      const { default: Fresh } = await import("../../src/components/ProviderSelectContent");
+      const onClose = vi.fn();
+      const { container } = render(() => (
+        <Fresh
+          agentName="test-agent"
+          providers={[]}
+          customProviderPrefill={{ name: '', baseUrl: '' }}
+          onUpdate={vi.fn()}
+          onClose={onClose}
+        />
+      ));
+      fireEvent.click(await screen.findByTestId("form-back"));
+      expect(onClose).toHaveBeenCalled();
+      expect(container.querySelector('[data-testid="custom-provider-form"]')).not.toBeNull();
+    });
+
     it("dismisses the form and calls onUpdate when the form fires onDeleted", async () => {
       vi.resetModules();
       // Take render from the same fresh module graph as the component, so

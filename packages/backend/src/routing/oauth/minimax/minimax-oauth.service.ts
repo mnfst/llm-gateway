@@ -47,6 +47,8 @@ interface PendingMinimaxOAuth {
   tenantId: string;
   /** Acting user, audit only (tenant_providers.created_by_user_id). */
   createdByUserId: string | null;
+  /** The connection being signed in to again, by its label. */
+  label?: string;
   baseUrl: string;
   resourceUrl: string;
   expiresAt: number;
@@ -106,6 +108,7 @@ export class MinimaxOauthService {
     tenantId: string,
     region: MinimaxRegion = DEFAULT_REGION,
     createdByUserId?: string | null,
+    label?: string,
   ): Promise<MinimaxOAuthStartResult> {
     this.cleanupExpired();
     const verifier = randomBytes(32).toString('base64url');
@@ -150,6 +153,7 @@ export class MinimaxOauthService {
       agentId,
       tenantId,
       createdByUserId: createdByUserId ?? null,
+      label,
       baseUrl,
       resourceUrl,
       expiresAt,
@@ -227,7 +231,11 @@ export class MinimaxOauthService {
       e: toAbsoluteExpiryTimestamp(payload.expired_in),
       u: resourceUrl,
     };
-    const label = await this.providerService.nextOAuthLabel(pending.tenantId, 'minimax');
+    const label = await this.providerService.nextOAuthLabel(
+      pending.tenantId,
+      'minimax',
+      pending.label,
+    );
     const { provider: savedProvider } = await this.providerService.upsertProvider(
       pending.agentId,
       pending.tenantId,

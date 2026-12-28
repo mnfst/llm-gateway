@@ -173,12 +173,12 @@ export function copilotDeviceCode(agentName: string) {
   });
 }
 
-export async function copilotPollToken(agentName: string, deviceCode: string) {
+export async function copilotPollToken(agentName: string, deviceCode: string, label?: string) {
   const res = await fetch(`/api/v1${routingPath(agentName, 'copilot/poll-token')}`, {
     credentials: 'include',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ deviceCode }),
+    body: JSON.stringify({ deviceCode, label }),
   });
   if (!res.ok) throw new Error(`Poll failed: ${res.status}`);
   return res.json() as Promise<{ status: CopilotPollStatus }>;

@@ -89,6 +89,8 @@ interface RedirectPkcePendingOAuth {
   tenantId: string;
   /** Acting user, audit only (tenant_providers.created_by_user_id). */
   createdByUserId: string | null;
+  /** The connection being signed in to again, by its label. */
+  label?: string;
   backendUrl: string;
   expiresAt: number;
 }
@@ -142,6 +144,7 @@ export abstract class RedirectPkceOauthBaseService {
     tenantId: string,
     backendUrl?: string,
     createdByUserId?: string | null,
+    label?: string,
   ): Promise<string> {
     const state = generateState();
     const { verifier, challenge } = generatePkce();
@@ -154,6 +157,7 @@ export abstract class RedirectPkceOauthBaseService {
       agentId,
       tenantId,
       createdByUserId: createdByUserId ?? null,
+      label,
       backendUrl: safeBackendUrl,
     });
     if (this.useCallbackServer) {
@@ -215,6 +219,7 @@ export abstract class RedirectPkceOauthBaseService {
     const label = await this.providerService.nextOAuthLabel(
       pending.tenantId,
       this.oauthConfig.providerId,
+      pending.label,
     );
     const { provider: savedProvider } = await this.providerService.upsertProvider(
       pending.agentId,

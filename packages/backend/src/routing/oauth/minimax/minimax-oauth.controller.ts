@@ -26,6 +26,7 @@ export class MinimaxOauthController {
     @Query('agentName') agentName: string,
     @Query('region') region: string | undefined,
     @TenantCtx() ctx: TenantContext,
+    @Query('label') label?: string | string[],
   ) {
     if (!agentName) {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
@@ -40,6 +41,7 @@ export class MinimaxOauthController {
     const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
       allowPlayground: true,
     });
+    const keyLabel = optionalTrimmedStringQuery(label, 'label');
     const selectedRegion = region && isMinimaxRegion(region) ? region : 'global';
     try {
       return await this.oauthService.startAuthorization(
@@ -47,6 +49,7 @@ export class MinimaxOauthController {
         agent.tenant_id,
         selectedRegion,
         ctx.userId,
+        keyLabel,
       );
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to start MiniMax OAuth';

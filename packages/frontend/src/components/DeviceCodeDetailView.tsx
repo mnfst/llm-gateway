@@ -36,6 +36,8 @@ interface Props {
   addKeyOpen?: Accessor<boolean>;
   setAddKeyOpen?: Setter<boolean>;
   activeKeys?: Accessor<RoutingProvider[]>;
+  /** Sign in again to this connection: its tokens are replaced, no connection is added. */
+  label?: string;
 }
 
 const MAX_LABEL_LENGTH = 50;
@@ -127,7 +129,7 @@ const DeviceCodeDetailView: Component<Props> = (props) => {
     }
     props.setBusy(true);
     try {
-      const label = addingAccount() ? suggestNextProviderKeyLabel(activeKeyLabels()) : undefined;
+      const label = addingAccount() ? suggestNextProviderKeyLabel(activeKeyLabels()) : props.label;
       await connectProvider(props.agentName, {
         provider: props.provId,
         apiKey: trimmed,
@@ -349,7 +351,10 @@ const DeviceCodeDetailView: Component<Props> = (props) => {
     setStatusMessage(null);
     try {
       const current = api();
-      const nextFlow = await current.start(props.agentName, startOptions);
+      const nextFlow = await current.start(
+        props.agentName,
+        props.label ? { ...startOptions, label: props.label } : startOptions,
+      );
       if (isDisposed || flowGeneration !== activeFlowGeneration) {
         popup.close();
         return;

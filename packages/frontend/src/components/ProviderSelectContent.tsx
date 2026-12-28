@@ -96,9 +96,8 @@ const ProviderSelectContent: Component<ProviderSelectContentProps> = (props) => 
   };
 
   const goBack = () => {
-    // When opened via deep-link (from a provider list page), there is no
-    // "list view" to go back to. Close the modal instead.
-    if (deepLink) {
+    // Opened on one form, there is no "list view" to go back to: close instead.
+    if (deepLink || props.customProviderPrefill) {
       props.onClose();
       return;
     }

@@ -33,6 +33,15 @@ vi.mock('../../../src/components/ProviderSelectContent.jsx', () => ({
   ),
 }));
 
+vi.mock('../../../src/components/store/SignInAgain.jsx', () => ({
+  signsIn: (c: Connection) => c.authType === 'subscription' && c.provider === 'openai',
+  default: (props: any) => (
+    <button
+      onClick={props.onDone}
+    >{`${props.agentName} signs in to ${props.connection.id}`}</button>
+  ),
+}));
+
 import ConnectionBand from '../../../src/components/store/ConnectionBand';
 import ConnectPanel from '../../../src/components/store/ConnectPanel';
 import MyConnections from '../../../src/components/store/MyConnections';
@@ -252,6 +261,12 @@ describe('ConnectPanel', () => {
     expect(screen.getByText('No provider with this name.')).toBeTruthy();
   });
 
+  it('closes on Escape', async () => {
+    const history = show('/models?panel=add');
+    fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(history.get()).toBe('/models'));
+  });
+
   it('gives a new connection to every key', async () => {
     show('/models?panel=connect:api_key:openai');
     await screen.findByTestId('form');
@@ -312,6 +327,24 @@ describe('ConnectPanel', () => {
       label: 'Default',
       apiKey: `sk-${'a'.repeat(60)}`,
     });
+  });
+
+  it('signs in again to a subscription, then closes', async () => {
+    setConnections([connection({ authType: 'subscription' })]);
+    const history = show('/models?panel=key:c1');
+    fireEvent.click(await screen.findByText('Playground signs in to c1'));
+    expect(screen.getByRole('dialog', { name: 'Sign in again to OpenAI' })).toBeTruthy();
+    await waitFor(() => expect(history.get()).toBe('/models'));
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  it('asks a subscription without a sign-in for its key', async () => {
+    setConnections([connection({ authType: 'subscription', provider: 'zai', name: 'Z.ai' })]);
+    show('/models?panel=key:c1');
+    const input = await screen.findByLabelText('New Z.ai API key');
+    expect(input.getAttribute('placeholder')).toBe('Paste your Z.ai API key');
+    click('Replace key');
+    expect(screen.getByRole('alert').textContent).toBe('Token is required');
   });
 
   it('asks a provider it does not know for any key', async () => {

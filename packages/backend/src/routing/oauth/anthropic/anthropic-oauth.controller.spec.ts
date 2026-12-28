@@ -59,7 +59,7 @@ describe('AnthropicOauthController', () => {
     it('exchanges the code via the service and returns ok', async () => {
       const { ctrl, oauth } = build();
       (oauth.exchangeCode as jest.Mock).mockResolvedValue(undefined);
-      await expect(ctrl.exchange('agent', 'auth-code', 'state-1', ctx)).resolves.toEqual({
+      await expect(ctrl.exchange('agent', 'auth-code', 'state-1', ctx, 'Work')).resolves.toEqual({
         ok: true,
       });
       expect(oauth.exchangeCode).toHaveBeenCalledWith(
@@ -68,6 +68,7 @@ describe('AnthropicOauthController', () => {
         'agent-1',
         'tenant-1',
         'user-1',
+        'Work',
       );
     });
 

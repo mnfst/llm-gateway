@@ -50,6 +50,7 @@ export class AnthropicOauthController {
     @Body('code') code: string,
     @Body('state') state: string,
     @TenantCtx() ctx: TenantContext,
+    @Body('label') label?: string,
   ) {
     if (!agentName) {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
@@ -57,12 +58,20 @@ export class AnthropicOauthController {
     if (!code) {
       throw new HttpException('code is required', HttpStatus.BAD_REQUEST);
     }
+    const keyLabel = optionalTrimmedStringQuery(label, 'label');
     // Resolve the agent so unknown agents still 404 even if state is valid.
     const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
       allowPlayground: true,
     });
     try {
-      await this.oauthService.exchangeCode(code, state, agent.id, agent.tenant_id, ctx.userId);
+      await this.oauthService.exchangeCode(
+        code,
+        state,
+        agent.id,
+        agent.tenant_id,
+        ctx.userId,
+        keyLabel,
+      );
       return { ok: true };
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Token exchange failed';

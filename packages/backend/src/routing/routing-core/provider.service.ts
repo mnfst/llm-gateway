@@ -1415,8 +1415,14 @@ export class ProviderService {
    * (user, provider, subscription) tuple, returns undefined so the caller
    * falls through to the legacy single-key upsert (creating "Default"). When
    * a "Default" row already exists, returns "Key 2", "Key 3", etc.
+   * Signing in again to a connection passes its label as `again`: the new
+   * tokens then go to that row, as long as it is still connected.
    */
-  async nextOAuthLabel(tenantId: string, provider: string): Promise<string | undefined> {
+  async nextOAuthLabel(
+    tenantId: string,
+    provider: string,
+    again?: string,
+  ): Promise<string | undefined> {
     const existing = await this.providerRepo.find({
       where: {
         tenant_id: tenantId,
@@ -1426,6 +1432,8 @@ export class ProviderService {
       },
     });
     if (existing.length === 0) return undefined;
+    const renewed = again && existing.find((r) => r.label.toLowerCase() === again.toLowerCase());
+    if (renewed) return renewed.label;
     const lower = new Set(existing.map((r) => r.label.toLowerCase()));
     for (let n = existing.length + 1; n < 100; n++) {
       const candidate = `Key ${n}`;

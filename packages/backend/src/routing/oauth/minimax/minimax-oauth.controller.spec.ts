@@ -37,10 +37,12 @@ describe('MinimaxOauthController', () => {
       pollIntervalMs: 2000,
     });
 
-    const result = await controller.start('my-agent', 'cn', {
-      tenantId: 'tenant-1',
-      userId: 'user-1',
-    } as never);
+    const result = await controller.start(
+      'my-agent',
+      'cn',
+      { tenantId: 'tenant-1', userId: 'user-1' } as never,
+      ' Work ',
+    );
 
     expect(resolveAgent.resolve).toHaveBeenCalledWith('tenant-1', 'my-agent', {
       allowPlayground: true,
@@ -50,6 +52,7 @@ describe('MinimaxOauthController', () => {
       'tenant-1',
       'cn',
       'user-1',
+      'Work',
     );
     expect(result.flowId).toBe('flow-1');
   });

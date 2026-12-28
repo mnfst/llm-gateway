@@ -28,12 +28,14 @@ export class KiroOauthController {
     @TenantCtx() ctx: TenantContext,
     @Query('startUrl') startUrl?: string | string[],
     @Query('region') region?: string | string[],
+    @Query('label') label?: string | string[],
   ) {
     if (!agentName) {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
     }
     const options: KiroAuthorizationOptions = {};
     const trimmedStartUrl = optionalTrimmedStringQuery(startUrl, 'startUrl');
+    const keyLabel = optionalTrimmedStringQuery(label, 'label');
     const trimmedRegion = optionalTrimmedStringQuery(region, 'region');
     if (trimmedStartUrl !== undefined) {
       options.startUrl = trimmedStartUrl;
@@ -50,6 +52,7 @@ export class KiroOauthController {
         agent.tenant_id,
         ctx.userId,
         options,
+        keyLabel,
       );
     } catch (err) {
       if (err instanceof KiroAuthorizationOptionsError) {

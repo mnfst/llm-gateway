@@ -220,6 +220,11 @@ export class CopilotPollDto {
   @IsString()
   @IsNotEmpty()
   deviceCode!: string;
+
+  /** The connection being signed in to again. */
+  @IsOptional()
+  @IsString()
+  label?: string;
 }
 
 export class SetFallbacksDto {

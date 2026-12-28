@@ -39,6 +39,7 @@ export class XaiOauthController {
     @Query('agentName') agentName: string,
     @TenantCtx() ctx: TenantContext,
     @Req() req: Request,
+    @Query('label') label?: string | string[],
   ) {
     if (!agentName) {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
@@ -46,6 +47,7 @@ export class XaiOauthController {
     const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
       allowPlayground: true,
     });
+    const keyLabel = optionalTrimmedStringQuery(label, 'label');
     const trustedBackendUrl = this.configService.get<string>('BETTER_AUTH_URL');
     const backendUrl = trustedBackendUrl || `${req.protocol}://${req.get('host')}`;
     try {
@@ -54,6 +56,7 @@ export class XaiOauthController {
         agent.tenant_id,
         backendUrl,
         ctx.userId,
+        keyLabel,
       );
       return { url };
     } catch (err) {

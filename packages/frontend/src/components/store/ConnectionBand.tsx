@@ -16,6 +16,7 @@ import { formatNumber, formatTimeAgo } from '../../services/formatters.js';
 import { usageSummary } from '../../services/store-view.js';
 import { toast } from '../../services/toast-store.js';
 import ProviderLogo from './ProviderLogo.jsx';
+import { signsIn } from './SignInAgain.jsx';
 
 export interface ConnectionBandProps {
   connection: Connection;
@@ -48,7 +49,7 @@ const ConnectionBand: Component<ConnectionBandProps> = (props) => {
   const repairLabel = () => {
     if (props.connection.custom) return 'Edit';
     if (!props.connection.active) return 'Reconnect';
-    if (props.connection.authType === 'subscription') return 'Sign in again';
+    if (signsIn(props.connection)) return 'Sign in again';
     return props.connection.authType === 'local' ? 'Edit' : 'Replace key';
   };
 
@@ -160,7 +161,9 @@ const ConnectionBand: Component<ConnectionBandProps> = (props) => {
               {(usage) => (
                 <>
                   <strong>{usageSummary([usage()])}</strong> in 30 days ·{' '}
-                  {formatNumber(usage().attempts)} attempts
+                  {usage().attempts === 1
+                    ? '1 attempt'
+                    : `${formatNumber(usage().attempts)} attempts`}
                   <Show when={successRate()}>{(rate) => <> · {rate()}</>}</Show> · last used{' '}
                   {formatTimeAgo(usage().last_used_at)}
                 </>

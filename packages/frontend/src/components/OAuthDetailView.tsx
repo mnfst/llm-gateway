@@ -57,6 +57,8 @@ interface Props {
   addKeyOpen?: Accessor<boolean>;
   setAddKeyOpen?: Setter<boolean>;
   activeKeys?: Accessor<RoutingProvider[]>;
+  /** Sign in again to this connection: its tokens are replaced, no connection is added. */
+  label?: string;
 }
 
 const OAuthDetailView: Component<Props> = (props) => {
@@ -133,7 +135,7 @@ const OAuthDetailView: Component<Props> = (props) => {
     setPasteUrl('');
     setPasteError(null);
     try {
-      const { url } = await oauthApi().getUrl(props.agentName);
+      const { url } = await oauthApi().getUrl(props.agentName, props.label);
       try {
         setOauthState(new URL(url).searchParams.get('state'));
       } catch {

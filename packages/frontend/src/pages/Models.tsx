@@ -106,7 +106,7 @@ const Models: Component = () => {
   };
   const repair = () => {
     const picked = connection()!;
-    if (picked.authType === 'api_key' && !picked.custom && picked.active) {
+    if (picked.authType !== 'local' && !picked.custom && picked.active) {
       panel.show('key', picked.id);
     } else {
       panel.show('connect', `${picked.authType}:${picked.provider}`);

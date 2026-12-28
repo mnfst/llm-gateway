@@ -52,6 +52,7 @@ describe('KiroOauthController', () => {
         'tenant-1',
         'user-1',
         {},
+        undefined,
       );
       expect(result.flowId).toBe('flow-1');
     });
@@ -71,6 +72,7 @@ describe('KiroOauthController', () => {
         { tenantId: 'tenant-1', userId: 'user-1' } as never,
         ' https://org.awsapps.com/start ',
         ' eu-west-1 ',
+        ' Work ',
       );
 
       expect(oauthService.startAuthorization).toHaveBeenCalledWith(
@@ -81,6 +83,7 @@ describe('KiroOauthController', () => {
           startUrl: 'https://org.awsapps.com/start',
           region: 'eu-west-1',
         },
+        'Work',
       );
     });
 

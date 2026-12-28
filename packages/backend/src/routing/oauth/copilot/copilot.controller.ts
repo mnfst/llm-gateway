@@ -34,7 +34,11 @@ export class CopilotController {
     });
     const result = await this.copilotAuth.pollForToken(body.deviceCode);
     if (result.status === 'complete' && result.token) {
-      const label = await this.providerService.nextOAuthLabel(agent.tenant_id, 'copilot');
+      const label = await this.providerService.nextOAuthLabel(
+        agent.tenant_id,
+        'copilot',
+        body.label,
+      );
       const { provider: record } = await this.providerService.upsertProvider(
         agent.id,
         agent.tenant_id,

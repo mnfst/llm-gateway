@@ -244,9 +244,16 @@ describe('AnthropicOauthService', () => {
       );
       const { state } = await svc.generateAuthorizationUrl('agent-1', 'tenant-1');
 
-      await svc.exchangeCode(`second-code#${state}`, undefined, 'agent-1', 'tenant-1');
+      await svc.exchangeCode(
+        `second-code#${state}`,
+        undefined,
+        'agent-1',
+        'tenant-1',
+        null,
+        'Work',
+      );
 
-      expect(providerService.nextOAuthLabel).toHaveBeenCalledWith('tenant-1', 'anthropic');
+      expect(providerService.nextOAuthLabel).toHaveBeenCalledWith('tenant-1', 'anthropic', 'Work');
       expect(providerService.upsertProvider).toHaveBeenCalledWith(
         'agent-1',
         'tenant-1',
@@ -255,7 +262,7 @@ describe('AnthropicOauthService', () => {
         'subscription',
         undefined,
         'Key 2',
-        undefined,
+        null,
       );
     });
 

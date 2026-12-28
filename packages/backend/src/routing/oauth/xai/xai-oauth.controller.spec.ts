@@ -84,13 +84,14 @@ describe('XaiOauthController', () => {
         key === 'BETTER_AUTH_URL' ? 'https://xai.example.com' : undefined,
       );
       (oauth.generateAuthorizationUrl as jest.Mock).mockResolvedValue('https://auth.x.ai/oauth?x');
-      const result = await ctrl.authorize('demo-agent', ctx, buildRequest());
+      const result = await ctrl.authorize('demo-agent', ctx, buildRequest(), 'Work');
       expect(result).toEqual({ url: 'https://auth.x.ai/oauth?x' });
       expect(oauth.generateAuthorizationUrl).toHaveBeenCalledWith(
         'agent-1',
         'tenant-1',
         'https://xai.example.com',
         'user-1',
+        'Work',
       );
     });
 
@@ -103,6 +104,7 @@ describe('XaiOauthController', () => {
         'tenant-1',
         'https://api.example.com',
         'user-1',
+        undefined,
       );
     });
 

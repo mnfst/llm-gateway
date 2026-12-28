@@ -2,7 +2,7 @@ import { createSignal, Show, type Component } from 'solid-js';
 import { connectProvider, refreshConnectionModels } from '../../services/api/routing.js';
 import type { Connection } from '../../services/connections.js';
 import { getRoutingProviderApiKeyUrl } from '../../services/provider-api-key-urls.js';
-import { validateApiKey } from '../../services/provider-utils.js';
+import { validateApiKey, validateSubscriptionKey } from '../../services/provider-utils.js';
 import { PROVIDERS } from '../../services/providers.js';
 import { toast } from '../../services/toast-store.js';
 
@@ -18,12 +18,16 @@ const ReplaceKey: Component<ReplaceKeyProps> = (props) => {
   const [error, setError] = createSignal('');
   const [busy, setBusy] = createSignal(false);
   const provider = () => PROVIDERS.find((p) => p.id === props.connection.provider);
+  const subscription = () => props.connection.authType === 'subscription';
+  const placeholder = () =>
+    subscription() ? provider()?.subscriptionKeyPlaceholder : provider()?.keyPlaceholder;
   const keyUrl = () => getRoutingProviderApiKeyUrl(props.connection.provider);
 
   const save = async (event: SubmitEvent) => {
     event.preventDefault();
     const apiKey = value().trim();
-    const checked = provider() ? validateApiKey(provider()!, apiKey) : { valid: !!apiKey };
+    const validate = subscription() ? validateSubscriptionKey : validateApiKey;
+    const checked = provider() ? validate(provider()!, apiKey) : { valid: !!apiKey };
     if (!checked.valid) {
       setError(checked.error ?? 'API key is required');
       return;
@@ -65,7 +69,7 @@ const ReplaceKey: Component<ReplaceKeyProps> = (props) => {
           type="password"
           class="store-page__search"
           autocomplete="off"
-          placeholder={provider()?.keyPlaceholder ?? 'API key'}
+          placeholder={placeholder() ?? 'API key'}
           aria-invalid={!!error()}
           aria-describedby="replace-key-error"
           value={value()}

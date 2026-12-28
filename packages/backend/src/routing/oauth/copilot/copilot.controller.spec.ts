@@ -103,9 +103,14 @@ describe('CopilotController', () => {
 
       await controller.copilotPollToken(mockCtx, mockAgentName, {
         deviceCode: 'dc_abc',
+        label: 'Work',
       } as never);
 
-      expect(mockProviderService.nextOAuthLabel).toHaveBeenCalledWith(TEST_TENANT_ID, 'copilot');
+      expect(mockProviderService.nextOAuthLabel).toHaveBeenCalledWith(
+        TEST_TENANT_ID,
+        'copilot',
+        'Work',
+      );
       expect(mockProviderService.upsertProvider).toHaveBeenCalledWith(
         TEST_AGENT_ID,
         TEST_TENANT_ID,

@@ -1,4 +1,5 @@
 import { createResource, Show, type Component } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import type { Panel } from '../../services/panel.js';
 import { getAgents, getCustomProviders, getProviders } from '../../services/api.js';
 import { getPlaygroundAgent } from '../../services/api/playground.js';
@@ -13,6 +14,7 @@ import ProviderSelectContent from '../ProviderSelectContent.jsx';
 import SidePanel from '../ui/SidePanel.jsx';
 import ProviderChoices from './ProviderChoices.jsx';
 import ReplaceKey from './ReplaceKey.jsx';
+import SignInAgain, { signsIn } from './SignInAgain.jsx';
 import '../../styles/routing.css';
 
 export interface ConnectPanelProps {
@@ -73,7 +75,10 @@ const ConnectPanel: Component<ConnectPanelProps> = (props) => {
   };
   const title = () => {
     const connection = replacing();
-    if (connection) return `Replace the key of ${connectionTitle(connection, props.connections)}`;
+    if (connection) {
+      const name = connectionTitle(connection, props.connections);
+      return signsIn(connection) ? `Sign in again to ${name}` : `Replace the key of ${name}`;
+    }
     if (view()?.kind !== 'connect') return 'Add a provider';
     if (!providerName()) return 'Add a custom provider';
     const custom = target()?.providerId.startsWith('custom:');
@@ -136,7 +141,8 @@ const ConnectPanel: Component<ConnectPanelProps> = (props) => {
         {(connection) => (
           <Show when={playground.latest}>
             {(agentName) => (
-              <ReplaceKey
+              <Dynamic
+                component={signsIn(connection()) ? SignInAgain : ReplaceKey}
                 connection={connection()}
                 agentName={agentName()}
                 onDone={() => {

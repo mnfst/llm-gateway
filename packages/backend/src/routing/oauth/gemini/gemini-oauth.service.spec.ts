@@ -182,7 +182,7 @@ describe('GeminiOauthService', () => {
         undefined,
         null,
       );
-      expect(providerService.nextOAuthLabel).toHaveBeenCalledWith('user-1', 'gemini');
+      expect(providerService.nextOAuthLabel).toHaveBeenCalledWith('user-1', 'gemini', undefined);
     });
 
     it('aborts exchange when onboard throws, without calling upsertProvider', async () => {

@@ -34,6 +34,8 @@ interface Props {
   addKeyOpen?: Accessor<boolean>;
   setAddKeyOpen?: Setter<boolean>;
   activeKeys?: Accessor<RoutingProvider[]>;
+  /** Sign in again to this connection: its tokens are replaced, no connection is added. */
+  label?: string;
 }
 
 const MAX_LABEL_LENGTH = 50;
@@ -127,7 +129,7 @@ const AnthropicOAuthDetailView: Component<Props> = (props) => {
     setError(null);
     try {
       const authState = state() ?? pastedState;
-      await submitAnthropicOAuth(props.agentName, raw, authState);
+      await submitAnthropicOAuth(props.agentName, raw, authState, props.label);
       toast.success(`${props.provDef.name} subscription connected`);
       setAddingAccount(false);
       setInput('');

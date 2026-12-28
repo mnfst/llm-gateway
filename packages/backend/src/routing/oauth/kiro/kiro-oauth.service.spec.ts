@@ -356,7 +356,7 @@ describe('KiroOauthService', () => {
       const result = await service.pollAuthorization(flowId, 'user-1');
 
       expect(result).toEqual({ status: 'success' });
-      expect(provider.nextOAuthLabel).toHaveBeenCalledWith('user-1', 'kiro');
+      expect(provider.nextOAuthLabel).toHaveBeenCalledWith('user-1', 'kiro', undefined);
       const [, , prov, serialized, authType, , label] = provider.upsertProvider.mock.calls[0];
       expect(prov).toBe('kiro');
       expect(authType).toBe('subscription');
