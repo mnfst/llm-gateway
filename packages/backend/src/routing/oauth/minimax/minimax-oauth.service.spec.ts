@@ -11,6 +11,7 @@ global.fetch = fetchMock;
 describe('MinimaxOauthService', () => {
   let service: MinimaxOauthService;
   let providerService: jest.Mocked<ProviderService>;
+  let storedCredential: jest.Mock;
   let configService: jest.Mocked<ConfigService>;
   let discoveryService: { discoverModels: jest.Mock };
   let dateNowSpy: jest.SpyInstance<number, []>;
@@ -20,6 +21,7 @@ describe('MinimaxOauthService', () => {
     dateNowSpy = jest.spyOn(Date, 'now').mockReturnValue(now);
     const upsertProvider = jest.fn().mockResolvedValue({ provider: {}, isNew: true });
     const getFreshSubscriptionCredential = jest.fn().mockResolvedValue(null);
+    storedCredential = getFreshSubscriptionCredential;
     providerService = {
       upsertProvider,
       recalculateTiers: jest.fn().mockResolvedValue(undefined),
@@ -231,9 +233,7 @@ describe('MinimaxOauthService', () => {
 
     it('refreshes a token MiniMax rejected before its stored expiry', async () => {
       const stored = { t: 'old-access', r: 'old-refresh', e: now + 3_600_000 };
-      (providerService.getFreshSubscriptionCredential as jest.Mock).mockResolvedValue(
-        JSON.stringify(stored),
-      );
+      storedCredential.mockResolvedValue(JSON.stringify(stored));
       fetchMock.mockResolvedValueOnce({
         ok: true,
         json: async () => ({
