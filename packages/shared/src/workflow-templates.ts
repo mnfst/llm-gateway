@@ -1,4 +1,5 @@
 import type { ModelRoute } from './model-route';
+import { WORKFLOW_DECISION_LIMITS, decisionPorts } from './workflow-decision';
 import { WORKFLOW_LIMITS } from './workflow-validate-helpers';
 import {
   WORKFLOW_PORTS,
@@ -6,6 +7,7 @@ import {
   type WorkflowBlockNode,
   type WorkflowClassifierNode,
   type WorkflowConditionNode,
+  type WorkflowDecisionNode,
   type WorkflowDefinition,
   type WorkflowGuardNode,
   type WorkflowInferenceNode,
@@ -34,6 +36,7 @@ export const WORKFLOW_NODE_LABELS: Record<WorkflowNodeType, string> = {
   condition: 'If',
   classifier: 'AI check',
   guard: 'Guardrail',
+  decision: 'Decision',
   inference: 'Model',
   restore: 'Restore',
   block: 'Block',
@@ -87,6 +90,31 @@ export function createGuardNode(id: string): WorkflowGuardNode {
   };
 }
 
+/**
+ * A yes/no Decision step. Before the model it branches three ways; after it,
+ * it lets the answer through, holds it for a person, or stops it.
+ */
+export function createDecisionNode(
+  id: string,
+  place: WorkflowDecisionNode['place'] = 'request',
+): WorkflowDecisionNode {
+  const onAnswer = place === 'response';
+  const settings = {
+    decision: null,
+    place,
+    kind: 'predicate' as const,
+    instructions: '',
+    yesAt: WORKFLOW_DECISION_LIMITS.yesAtDefault,
+    noBelow: WORKFLOW_DECISION_LIMITS.noBelowDefault,
+    choices: [],
+    minConfidence: WORKFLOW_DECISION_LIMITS.minConfidenceDefault,
+    message: onAnswer ? 'This answer was stopped by a policy.' : '',
+    reviewMessage: onAnswer ? 'This answer is held until a person has reviewed it.' : '',
+  };
+  const outputs = Object.fromEntries(decisionPorts(settings).map((port) => [port, null]));
+  return { id, type: 'decision', label: WORKFLOW_NODE_LABELS.decision, ...settings, outputs };
+}
+
 /** A model step that follows the key's routing, or names its own model. */
 export function createInferenceNode(id: string, route: ModelRoute | null): WorkflowInferenceNode {
   return {
@@ -114,11 +142,11 @@ export function createBlockNode(id: string): WorkflowBlockNode {
   };
 }
 
-function startNode(next: string): WorkflowNode {
+export function startNode(next: string): WorkflowNode {
   return { id: 'request', type: 'start', label: WORKFLOW_NODE_LABELS.start, outputs: { next } };
 }
 
-function workflow(nodes: WorkflowNode[]): WorkflowDefinition {
+export function workflow(nodes: WorkflowNode[]): WorkflowDefinition {
   return { version: WORKFLOW_VERSION, start: 'request', nodes };
 }
 
@@ -207,45 +235,4 @@ export function createPrivacyWorkflow(routes: PrivacyWorkflowRoutes): WorkflowDe
   };
   const standard = { ...createInferenceNode('standard', routes.standard), label: 'Standard model' };
   return workflow([startNode(marked.id), marked, check, privateModel, standard]);
-}
-
-export const WORKFLOW_TEMPLATE_IDS = ['masking', 'secrets', 'topic', 'privacy'] as const;
-export type WorkflowTemplateId = (typeof WORKFLOW_TEMPLATE_IDS)[number];
-
-export interface WorkflowTemplate {
-  id: WorkflowTemplateId;
-  name: string;
-  description: string;
-}
-
-export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
-  {
-    id: 'masking',
-    name: 'Mask personal data',
-    description:
-      'Emails, phone numbers, cards and bank accounts are replaced before the request leaves, and put back in the answer.',
-  },
-  {
-    id: 'secrets',
-    name: 'Block secrets',
-    description: 'A request that carries an API key, a token or a card number is refused.',
-  },
-  {
-    id: 'topic',
-    name: 'Refuse a topic',
-    description: 'A model checks each request against your policy. A match gets a fixed answer.',
-  },
-  {
-    id: 'privacy',
-    name: 'Private conversations',
-    description: 'A model spots sensitive conversations and sends them to a model you trust.',
-  },
-];
-
-/** A fresh copy of a template. The model steps follow the key's routing until one is chosen. */
-export function createWorkflowFromTemplate(id: WorkflowTemplateId): WorkflowDefinition {
-  if (id === 'masking') return createMaskingWorkflow();
-  if (id === 'secrets') return createSecretBlockWorkflow();
-  if (id === 'topic') return createTopicBlockWorkflow(null);
-  return createPrivacyWorkflow({ standard: null, private: null, classifier: null });
 }

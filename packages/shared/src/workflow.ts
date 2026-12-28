@@ -1,3 +1,9 @@
+import {
+  WORKFLOW_DECISION_PREDICATE_PORTS,
+  WORKFLOW_DECISION_UNSURE,
+  decisionPorts,
+  type WorkflowDecisionSettings,
+} from './workflow-decision';
 import type { GuardrailProviderId } from './guardrails';
 import type { ModelRoute } from './model-route';
 import type { WorkflowDetectorId } from './workflow-detectors';
@@ -26,6 +32,7 @@ export const WORKFLOW_NODE_TYPES = [
   'condition',
   'classifier',
   'guard',
+  'decision',
   'inference',
   'restore',
   'block',
@@ -39,7 +46,7 @@ export type WorkflowPhase = 'request' | 'response';
 export const WORKFLOW_RESPONSE_NODE_TYPES: readonly WorkflowNodeType[] = ['restore'];
 
 /** Step types that work on the request (before the model) and on the answer (after it). */
-export const WORKFLOW_BOTH_PHASES_NODE_TYPES: readonly WorkflowNodeType[] = ['guard'];
+export const WORKFLOW_BOTH_PHASES_NODE_TYPES: readonly WorkflowNodeType[] = ['guard', 'decision'];
 
 export const WORKFLOW_CONDITION_SOURCES = ['metadata', 'header'] as const;
 export type WorkflowConditionSource = (typeof WORKFLOW_CONDITION_SOURCES)[number];
@@ -72,12 +79,17 @@ export type WorkflowAiEntityKind = (typeof WORKFLOW_AI_ENTITY_KINDS)[number];
 export const WORKFLOW_MODEL_SOURCES = ['routing', 'model'] as const;
 export type WorkflowModelSource = (typeof WORKFLOW_MODEL_SOURCES)[number];
 
-/** Output ports per node type, in display order (the first one is the top branch). */
+/**
+ * Output ports per node type, in display order (the first one is the top
+ * branch). A Decision step has the ports of its question: read them with
+ * `workflowPorts(node)`, which is right for every step.
+ */
 export const WORKFLOW_PORTS: Record<WorkflowNodeType, readonly string[]> = {
   start: ['next'],
   condition: ['true', 'false'],
   classifier: ['yes', 'no'],
   guard: ['next'],
+  decision: WORKFLOW_DECISION_PREDICATE_PORTS,
   inference: ['next'],
   restore: ['next'],
   block: [],
@@ -92,6 +104,7 @@ export const WORKFLOW_PASSTHROUGH_PORT: Record<WorkflowNodeType, string | null> 
   condition: 'false',
   classifier: 'no',
   guard: 'next',
+  decision: 'no',
   inference: 'next',
   restore: 'next',
   block: null,
@@ -173,6 +186,11 @@ export interface WorkflowGuardNode extends WorkflowNodeBase {
   message: string;
 }
 
+/** A decision model answers a typed question, and the workflow branches on the answer. */
+export interface WorkflowDecisionNode extends WorkflowNodeBase, WorkflowDecisionSettings {
+  type: 'decision';
+}
+
 export interface WorkflowInferenceNode extends WorkflowNodeBase {
   type: 'inference';
   source: WorkflowModelSource;
@@ -197,6 +215,7 @@ export type WorkflowNode =
   | WorkflowConditionNode
   | WorkflowClassifierNode
   | WorkflowGuardNode
+  | WorkflowDecisionNode
   | WorkflowInferenceNode
   | WorkflowRestoreNode
   | WorkflowBlockNode;
@@ -205,6 +224,21 @@ export interface WorkflowDefinition {
   version: typeof WORKFLOW_VERSION;
   start: string;
   nodes: WorkflowNode[];
+}
+
+/** The output ports of a step, in display order. */
+export function workflowPorts(node: WorkflowNode): readonly string[] {
+  return node.type === 'decision' ? decisionPorts(node) : WORKFLOW_PORTS[node.type];
+}
+
+/**
+ * The port that keeps the downstream path when a step is inserted on an edge
+ * or removed: "nothing to report, carry on". Null for a step that ends a path.
+ */
+export function workflowPassthroughPort(node: WorkflowNode): string | null {
+  if (node.type !== 'decision') return WORKFLOW_PASSTHROUGH_PORT[node.type];
+  if (node.place === 'response') return 'next';
+  return node.kind === 'predicate' ? 'no' : (node.choices[0]?.value ?? WORKFLOW_DECISION_UNSURE);
 }
 
 export function findWorkflowNode(

@@ -7,6 +7,7 @@ import type {
   WorkflowNode,
 } from '../src/workflow';
 import { workflowIssues } from '../src/workflow-issues';
+import { createWorkflowFromTemplate } from '../src/workflow-template-list';
 import {
   createBlockNode,
   createClassifierNode,
@@ -16,7 +17,6 @@ import {
   createPrivacyWorkflow,
   createRestoreNode,
   createTopicBlockWorkflow,
-  createWorkflowFromTemplate,
 } from '../src/workflow-templates';
 
 const route: ModelRoute = { provider: 'openai', authType: 'api_key', model: 'm' };
@@ -81,7 +81,14 @@ describe('workflowIssues', () => {
   it('asks a guardrail what to look for, its model and its answer', () => {
     const base = { ...createGuardNode('g'), detectors: [], outputs: { next: 'm' } };
     const ai = { route: null, kinds: [], timeoutMs: 1000, onError: 'block' as const };
-    expect(codes(flow(base, model))).toEqual(['g/null/missing_detector']);
+    expect(workflowIssues(flow(base, model))).toEqual([
+      {
+        nodeId: 'g',
+        port: null,
+        code: 'missing_detector',
+        message: 'Mask personal data: choose a guardrail, or what the patterns look for',
+      },
+    ]);
     expect(codes(flow({ ...base, terms: ['Jane'] }, model))).toEqual([]);
     expect(codes(flow({ ...base, ai: { ...ai, route, kinds: ['person'] } }, model))).toEqual([]);
     expect(codes(flow({ ...base, ai, action: 'block', message: '' }, model))).toEqual([

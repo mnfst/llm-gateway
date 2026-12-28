@@ -17,8 +17,11 @@ export interface WorkflowTraceStep {
   detail: WorkflowTraceDetail;
 }
 
-/** How a run ended: on a model, on a refusal, or on a broken workflow. */
-export type WorkflowOutcome = 'model' | 'blocked' | 'error';
+/**
+ * How a run ended: on a model, on a refusal, on an answer held back until a
+ * person has looked (`review`), or on a broken workflow.
+ */
+export type WorkflowOutcome = 'model' | 'blocked' | 'review' | 'error';
 
 /** Tokens and cost of the model calls the steps themselves made (AI check, detection). */
 export interface WorkflowStepUsage {
@@ -59,6 +62,8 @@ export const WORKFLOW_ISSUE_CODES = [
   'missing_message',
   'misplaced',
   'unsupported_action',
+  'missing_decision',
+  'missing_choices',
 ] as const;
 export type WorkflowIssueCode = (typeof WORKFLOW_ISSUE_CODES)[number];
 

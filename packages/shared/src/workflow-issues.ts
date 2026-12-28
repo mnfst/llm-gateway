@@ -2,9 +2,10 @@ import { GUARDRAIL_PROVIDER_BY_ID } from './guardrails';
 import {
   WORKFLOW_BOTH_PHASES_NODE_TYPES,
   WORKFLOW_ENDS_ON_RESPONSE,
-  WORKFLOW_PORTS,
   WORKFLOW_RESPONSE_NODE_TYPES,
+  workflowPorts,
   workflowReach,
+  type WorkflowDecisionNode,
   type WorkflowDefinition,
   type WorkflowGuardNode,
   type WorkflowNode,
@@ -22,7 +23,8 @@ function builtInGuardIssues(node: WorkflowGuardNode, report: Report): void {
   const ai = node.ai;
   const findsSomething =
     node.detectors.length > 0 || node.terms.length > 0 || (ai !== null && ai.kinds.length > 0);
-  if (!findsSomething) report('missing_detector', 'choose what to look for');
+  if (!findsSomething)
+    report('missing_detector', 'choose a guardrail, or what the patterns look for');
   if (ai && !ai.route) report('missing_model', 'choose the model that finds names');
 }
 
@@ -41,6 +43,22 @@ function guardIssues(node: WorkflowGuardNode, afterModel: boolean, report: Repor
   }
 }
 
+function decisionIssues(node: WorkflowDecisionNode, afterModel: boolean, report: Report): void {
+  if (!node.decision) report('missing_decision', 'choose the decision model that answers');
+  if (node.instructions === '') report('missing_question', 'write the question to ask');
+  if (node.kind === 'choice' && node.choices.length < 2) {
+    report('missing_choices', 'give at least two options to choose from');
+  }
+  if (afterModel !== (node.place === 'response')) {
+    report('misplaced', 'add this step again where you want it: it was set up for the other side');
+  } else if (afterModel && node.kind !== 'predicate') {
+    report('unsupported_action', 'after the model, a decision is a yes or no question');
+  }
+  if (afterModel && (node.message === '' || node.reviewMessage === '')) {
+    report('missing_message', 'write the answers sent when the answer is stopped or held');
+  }
+}
+
 function configIssues(node: WorkflowNode, afterModel: boolean, report: Report): void {
   if (node.type === 'condition') {
     if (node.key === '') report('missing_key', `choose which ${node.source} to check`);
@@ -52,6 +70,8 @@ function configIssues(node: WorkflowNode, afterModel: boolean, report: Report): 
     if (node.questions.length === 0) report('missing_question', 'write the question to ask');
   } else if (node.type === 'guard') {
     guardIssues(node, afterModel, report);
+  } else if (node.type === 'decision') {
+    decisionIssues(node, afterModel, report);
   } else if (node.type === 'inference') {
     if (node.source === 'model' && !node.route) report('missing_model', 'choose a model');
   } else if (node.type === 'block') {
@@ -82,12 +102,10 @@ export function workflowIssues(definition: WorkflowDefinition): WorkflowIssue[] 
 
     // After a model, nothing has to follow a step: the answer goes to the caller.
     if (WORKFLOW_ENDS_ON_RESPONSE.includes(node.type) || (bothPhases && afterModel)) continue;
-    for (const port of WORKFLOW_PORTS[node.type]) {
+    const ports = workflowPorts(node);
+    for (const port of ports) {
       if (node.outputs[port]) continue;
-      const branch =
-        WORKFLOW_PORTS[node.type].length === 1
-          ? 'add a step after it'
-          : `connect the "${port}" branch`;
+      const branch = ports.length === 1 ? 'add a step after it' : `connect the "${port}" branch`;
       add(port, 'dangling_output', branch);
     }
   }

@@ -1,4 +1,4 @@
-import { GUARDRAIL_PROVIDER_IDS } from './guardrails';
+import { GUARDRAIL_CHECK_PROVIDER_IDS } from './guardrails';
 import { isModelRoute, type ModelRoute } from './model-route';
 import {
   WORKFLOW_AI_ENTITY_KINDS,
@@ -17,6 +17,7 @@ import {
   type WorkflowNodeType,
 } from './workflow';
 import { WORKFLOW_DETECTORS } from './workflow-detectors';
+import { parseDecisionOutputs, parseDecisionSettings } from './workflow-validate-decision';
 import {
   WORKFLOW_LIMITS,
   WorkflowParseError,
@@ -142,7 +143,7 @@ function parseGuardrailRef(value: unknown, what: string): NodeOf<'guard'>['guard
   if (id === '') fail(`${what} guardrail is missing`);
   return {
     id,
-    provider: oneOf(raw.provider, GUARDRAIL_PROVIDER_IDS, `${what} guardrail provider`),
+    provider: oneOf(raw.provider, GUARDRAIL_CHECK_PROVIDER_IDS, `${what} guardrail provider`),
     timeoutMs: Math.round(clampNumber(raw.timeoutMs, aiTimeoutMin, aiTimeoutMax, aiTimeoutDefault)),
     onError: oneOf(raw.onError, WORKFLOW_GUARD_FAILURE_MODES, `${what} failure mode`),
   };
@@ -184,6 +185,11 @@ function parseNode(value: unknown): WorkflowNode {
   const type = oneOf(raw.type, WORKFLOW_NODE_TYPES, `Step "${id}" type`);
   const label = text(raw.label, WORKFLOW_LIMITS.label, `Step "${id}" name`);
   const what = label || `Step "${id}"`;
+  if (type === 'decision') {
+    const settings = parseDecisionSettings(raw, what);
+    const outputs = parseDecisionOutputs(raw.outputs, settings);
+    return { id, label, type, ...settings, outputs };
+  }
   const base: NodeBase = { id, label, outputs: parseOutputs(raw.outputs, type) };
   if (type === 'condition') return parseCondition(base, raw, what);
   if (type === 'classifier') return parseClassifier(base, raw, what);

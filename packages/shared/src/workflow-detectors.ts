@@ -154,13 +154,12 @@ function looksLikePhone(value: string): boolean {
  */
 function trimUntilValid(value: string, isValid: (candidate: string) => boolean): string | null {
   let candidate = value;
-  while (candidate !== '') {
+  for (;;) {
     if (isValid(candidate)) return candidate;
     const cut = Math.max(candidate.lastIndexOf(' '), candidate.lastIndexOf('-'));
     if (cut <= 0) return null;
     candidate = candidate.slice(0, cut);
   }
-  return null;
 }
 
 interface PatternDetector {

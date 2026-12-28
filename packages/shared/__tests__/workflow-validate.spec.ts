@@ -1,10 +1,7 @@
-import { GUARDRAIL_PROVIDER_IDS } from '../src/guardrails';
+import { DECISION_PROVIDER_IDS, GUARDRAIL_CHECK_PROVIDER_IDS } from '../src/guardrails';
 import { WORKFLOW_MAX_NODES } from '../src/workflow';
-import {
-  createMaskingWorkflow,
-  createWorkflowFromTemplate,
-  WORKFLOW_TEMPLATE_IDS,
-} from '../src/workflow-templates';
+import { createWorkflowFromTemplate, WORKFLOW_TEMPLATE_IDS } from '../src/workflow-template-list';
+import { createMaskingWorkflow } from '../src/workflow-templates';
 import { WORKFLOW_LIMITS, parseWorkflowDefinition } from '../src/workflow-validate';
 
 type Raw = Record<string, unknown>;
@@ -199,9 +196,14 @@ describe('parseWorkflowDefinition', () => {
       );
     });
 
-    it.each(GUARDRAIL_PROVIDER_IDS)('accepts the guardrail provider %s', (provider) => {
+    it.each(GUARDRAIL_CHECK_PROVIDER_IDS)('accepts the guardrail provider %s', (provider) => {
       const guardrail = { id: 'conn-1', provider, onError: 'block' };
       expect(parseNode({ ...guard, guardrail })).toMatchObject({ guardrail: { provider } });
+    });
+
+    it.each(DECISION_PROVIDER_IDS)('refuses the decision model %s as a guardrail', (provider) => {
+      const guardrail = { id: 'conn-1', provider, onError: 'block' };
+      expect(() => parseNode({ ...guard, guardrail })).toThrow(/guardrail provider/);
     });
 
     it.each([
@@ -228,7 +230,7 @@ describe('parseWorkflowDefinition', () => {
       ],
       [
         { id: 'conn-1', provider: 'magic', onError: 'block' },
-        `Step "n" guardrail provider must be one of: ${GUARDRAIL_PROVIDER_IDS.join(', ')}`,
+        `Step "n" guardrail provider must be one of: ${GUARDRAIL_CHECK_PROVIDER_IDS.join(', ')}`,
       ],
       [{ id: 'conn-1', onError: 'block' }, 'Step "n" guardrail provider must be one of'],
       [{ id: 'conn-1', provider: 'presidio' }, 'Step "n" failure mode must be one of: block'],
