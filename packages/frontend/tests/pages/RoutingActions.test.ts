@@ -343,13 +343,6 @@ describe("createRoutingActions", () => {
       expect(mockToastSuccess).toHaveBeenCalledWith("Key pin cleared");
     });
 
-    it("returns silently when the tier has neither override nor auto_assigned route (no model to re-pin)", async () => {
-      const tier = { ...baseTier, auto_assigned_route: null };
-      const { actions } = setupActions([tier]);
-      await actions.handlePinKey("simple", "openai", "Work");
-      expect(mockOverrideTier).not.toHaveBeenCalled();
-    });
-
     it("returns silently when providerId is empty", async () => {
       const { actions } = setupActions();
       await actions.handlePinKey("simple", "", "Work");

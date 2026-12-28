@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
-import { DETAIL, SUMMARY, USAGE, mocks, resetMocks } from './tag-page.mocks';
+import { DETAIL, mocks, resetMocks } from './tag-page.mocks';
 
 vi.mock('@solidjs/meta', async () => (await import('./tag-page.mocks')).metaMock());
 vi.mock('@solidjs/router', async () => (await import('./tag-page.mocks')).routerMock());
@@ -57,14 +56,6 @@ describe('TagPage: missing pairs, errors and ranges', () => {
     vi.restoreAllMocks();
   });
 
-  it('refuses a value with a comma, which no filter can hold, and makes no call', async () => {
-    mocks.params = { tagName: 'odd', tagValue: 'a%2Cb' };
-    render(() => <TagPage />);
-    await waitFor(() => expect(screen.getByTestId('tag-page-invalid')).toBeDefined());
-    expect(screen.getByTestId('tag-page-invalid').textContent).toContain('comma');
-    expect(mocks.getTagValue).not.toHaveBeenCalled();
-  });
-
   it('shows the 404 state when nothing uses the pair, and loads no analytics', async () => {
     mocks.getTagValue.mockResolvedValue(null);
     render(() => <TagPage />);
@@ -88,6 +79,7 @@ describe('TagPage: missing pairs, errors and ranges', () => {
     ['Project', 'x', 'The tag name "Project" has uppercase letters, use lowercase.', 'Project: x'],
     ['my%20project', 'x', 'The tag name "my project" contains a space.', 'my project: x'],
     ['__proto__', 'x', 'The tag name "__proto__" is reserved.', '__proto__: x'],
+    ['odd', 'a%2Cb', 'The value of "odd" contains a comma.', 'odd: a,b'],
     ['project', 'v'.repeat(101), 'The value of "project" is longer than 100 characters.', null],
   ])(
     'refuses the invalid pair %s: %s without any API call (LEAD-D16)',

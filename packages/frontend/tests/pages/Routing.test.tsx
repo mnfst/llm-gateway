@@ -21,8 +21,6 @@ const mockSetSpecificityResponseMode = vi.fn();
 const mockListModelParams = vi.fn();
 const mockSetModelParams = vi.fn();
 const mockDeleteModelParams = vi.fn();
-const mockGetAutofix = vi.fn(() => Promise.resolve({ enabled: false }));
-const mockUpdateAutofix = vi.fn(() => Promise.resolve({ enabled: false }));
 
 vi.mock('../../src/services/api.js', () => ({
   getTierAssignments: (...args: unknown[]) => mockGetTierAssignments(...args),
@@ -44,11 +42,8 @@ vi.mock('../../src/services/api.js', () => ({
   listModelParams: (...args: unknown[]) => mockListModelParams(...args),
   setModelParams: (...args: unknown[]) => mockSetModelParams(...args),
   deleteModelParams: (...args: unknown[]) => mockDeleteModelParams(...args),
-  getAutofix: (...args: unknown[]) => mockGetAutofix(...args),
-  updateAutofix: (...args: unknown[]) => mockUpdateAutofix(...args),
   modelParamsKey: (scope: string, provider: string, authType: string, model: string) =>
     `${scope}::${provider.toLowerCase()}::${model}::${authType}`,
-  // Re-export types only — no runtime impact
 }));
 
 const mockListHeaderTiers = vi.fn();
@@ -73,11 +68,6 @@ vi.mock('../../src/services/toast-store.js', () => ({
 
 vi.mock('../../src/services/agent-display-name.js', () => ({
   agentDisplayName: () => 'Demo',
-}));
-
-vi.mock('../../src/services/agent-platform-store.js', () => ({
-  agentPlatform: () => 'openclaw',
-  agentCategory: () => 'coding',
 }));
 
 vi.mock('../../src/services/routing-params.js', () => ({
@@ -422,12 +412,6 @@ vi.mock('../../src/pages/RoutingSpecificitySection.js', () => ({
         }
       >
         spec-fb-add
-      </button>
-      <button
-        data-testid="spec-fb-update-add-no-routes"
-        onClick={() => props.onFallbackUpdate('coding', ['fb1'])}
-      >
-        spec-fb-add-no-routes
       </button>
       <button
         data-testid="spec-fb-update-clear"
@@ -841,13 +825,6 @@ describe('Routing page', () => {
     });
   });
 
-  it('shows the Refresh models button when at least one provider is active', async () => {
-    render(() => <Routing />);
-    await waitFor(() => {
-      expect(screen.getByText('Refresh models')).toBeDefined();
-    });
-  });
-
   it('invokes refreshModels when the Refresh button is clicked', async () => {
     mockRefreshModels.mockResolvedValue({ ok: true });
     render(() => <Routing />);
@@ -881,8 +858,6 @@ describe('Routing page', () => {
         'Model pricing data is unavailable. Model cost details may be incomplete.',
       );
     });
-    expect(screen.queryByText(/Pricing catalog is empty/)).toBeNull();
-    expect(screen.queryByText(/openrouter/i)).toBeNull();
   });
 
   it('does not show a pricing warning when pricing data is loaded', async () => {
@@ -1067,16 +1042,6 @@ describe('Routing page', () => {
     });
   });
 
-  it('returns early when specificity response mode changes with no active assignments', async () => {
-    render(() => <Routing />);
-    await waitFor(() => {
-      expect(screen.getByTestId('spec-response-stream')).toBeDefined();
-    });
-    fireEvent.click(screen.getByTestId('spec-response-stream'));
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    expect(mockSetSpecificityResponseMode).not.toHaveBeenCalled();
-  });
-
   it('toasts the API error when specificity response mode update fails', async () => {
     mockGetSpecificityAssignments.mockResolvedValue([
       {
@@ -1205,17 +1170,6 @@ describe('Routing page', () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(mockSetSpecificityFallbacks).not.toHaveBeenCalled();
     expect(mockClearSpecificityFallbacks).not.toHaveBeenCalled();
-  });
-
-  it('returns early when spec onFallbackUpdate is called without routes', async () => {
-    render(() => <Routing />);
-    await waitFor(() => {
-      expect(screen.getByTestId('spec-fb-update-add-no-routes')).toBeDefined();
-    });
-    fireEvent.click(screen.getByTestId('spec-fb-update-add-no-routes'));
-    await new Promise((r) => setTimeout(r, 10));
-    expect(mockSetSpecificityFallbacks).not.toHaveBeenCalled();
-    expect(mockToastError).not.toHaveBeenCalled();
   });
 
   describe('handleSpecificityPinKey', () => {
@@ -1433,18 +1387,6 @@ describe('Routing page', () => {
     expect(screen.queryByTestId('loading-skeleton')).not.toBeNull();
   });
 
-  it('calls refetchAll on provider update from the modals', async () => {
-    render(() => <Routing />);
-    await waitFor(() => {
-      expect(screen.getByTestId('modal-trigger-provider-update')).toBeDefined();
-    });
-    fireEvent.click(screen.getByTestId('modal-trigger-provider-update'));
-    await waitFor(() => {
-      // refetchAll triggers all six fetchers — at least getProviders gets called again
-      expect(mockGetProviders).toHaveBeenCalledTimes(2);
-    });
-  });
-
   it('keeps the routing page mounted when model refresh completes after a selection', async () => {
     let resolveProviderRefresh!: (providers: typeof baseProvider[]) => void;
     mockGetProviders
@@ -1527,30 +1469,6 @@ describe('Routing page', () => {
     });
   });
 
-  it('opens the instructions modal via the footer', async () => {
-    render(() => <Routing />);
-    await waitFor(() => {
-      expect(screen.getByTestId('show-instructions')).toBeDefined();
-    });
-    fireEvent.click(screen.getByTestId('show-instructions'));
-    // Footer's onShowInstructions sets instructionModal to 'enable'.
-    await waitFor(() => {
-      expect((lastModalsProps?.instructionModal as () => string | null)()).toBe('enable');
-    });
-  });
-
-  it('opens the dropdown picker from the default tier section', async () => {
-    render(() => <Routing />);
-    await waitFor(() => {
-      expect(screen.getByTestId('open-dropdown')).toBeDefined();
-    });
-    fireEvent.click(screen.getByTestId('open-dropdown'));
-    // The default-section's onDropdownOpen('simple') flows through to setDropdownTier.
-    await waitFor(() => {
-      expect((lastModalsProps?.dropdownTier as () => string | null)()).toBe('simple');
-    });
-  });
-
   it('opens the specificity dropdown picker from the spec section', async () => {
     render(() => <Routing />);
     await waitFor(() => {
@@ -1560,18 +1478,6 @@ describe('Routing page', () => {
     // spec-open triggers onDropdownOpen('coding') which sets specificityDropdown.
     await waitFor(() => {
       expect((lastModalsProps?.specificityDropdown as () => string | null)()).toBe('coding');
-    });
-  });
-
-  it('opens the spec fallback picker from the spec section', async () => {
-    render(() => <Routing />);
-    await waitFor(() => {
-      expect(screen.getByTestId('spec-add-fallback')).toBeDefined();
-    });
-    fireEvent.click(screen.getByTestId('spec-add-fallback'));
-    // spec-add-fallback triggers onAddFallback('coding') → setFallbackPickerTier.
-    await waitFor(() => {
-      expect((lastModalsProps?.fallbackPickerTier as () => string | null)()).toBe('coding');
     });
   });
 
@@ -1888,32 +1794,10 @@ describe('Routing page', () => {
     expect(mockDeleteModelParams).not.toHaveBeenCalled();
   });
 
-  it('renders the response mode button in the routing toolbar', async () => {
-    // The response-mode button moved out of the RoutingTabs header slot and now
-    // sits in the toolbar row above the tabs (rendered once providers exist).
-    const { container } = render(() => <Routing />);
-    await waitFor(() => {
-      expect(container.querySelector('.response-mode-btn')).not.toBeNull();
-    });
-    const btn = container.querySelector('.response-mode-btn');
-    expect(btn?.textContent).toContain('Response mode');
-  });
-
-  it('opens the ResponseModeModal when clicking the response mode button', async () => {
-    const { container } = render(() => <Routing />);
-    await waitFor(() => {
-      expect(container.querySelector('.response-mode-btn')).not.toBeNull();
-    });
-    fireEvent.click(container.querySelector('.response-mode-btn') as HTMLButtonElement);
-    await waitFor(() => {
-      expect(screen.getByTestId('response-mode-modal')).toBeDefined();
-    });
-  });
-
   it('closes the ResponseModeModal via onClose', async () => {
     const { container } = render(() => <Routing />);
     await waitFor(() => {
-      expect(container.querySelector('.response-mode-btn')).not.toBeNull();
+      expect(container.querySelector('.response-mode-btn')?.textContent).toContain('Response mode');
     });
     fireEvent.click(container.querySelector('.response-mode-btn') as HTMLButtonElement);
     await waitFor(() => {

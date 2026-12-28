@@ -37,7 +37,6 @@ const sseMocks = vi.hoisted(() => ({
   bumpAgent: undefined as undefined | (() => void),
   bumpAnalytics: undefined as undefined | (() => void),
   bumpMessage: undefined as undefined | (() => void),
-  bumpRouting: undefined as undefined | (() => void),
   reset: undefined as undefined | (() => void),
 }));
 
@@ -86,12 +85,8 @@ vi.mock('../../src/services/api/analytics.js', () => ({
       : 'Every provider call counts here, including fallback retries. One request can produce several attempts.',
   MODEL_SUCCESS_RATE_TOOLTIP: 'Successful attempts over all attempts for this model.',
   PROVIDER_SUCCESS_RATE_TOOLTIP: 'Successful attempts over all attempts for this provider.',
-  CONNECTION_SUCCESS_RATE_TOOLTIP_30D:
-    'Successful attempts over all attempts for this connection, over the last 30 days.',
   CONNECTION_SUCCESS_RATE_TOOLTIP:
     'Successful attempts over all attempts for this connection, on the filtered period.',
-  CONNECTION_HARNESS_SUCCESS_RATE_TOOLTIP:
-    'Successful attempts over all attempts for this key on this connection.',
   HARNESS_SUCCESS_RATE_TOOLTIP: 'Successful requests over all requests for this key.',
   HARNESS_TOTAL_REQUESTS_TOOLTIP:
     'Logical requests from this key, one per call, whatever the number of attempts.',
@@ -145,7 +140,6 @@ vi.mock('../../src/services/api/analytics.js', () => ({
     apiMocks.getPerModelReliability(...args);
     return Promise.resolve([]);
   },
-  getErrorBreakdown: () => Promise.resolve({ by_class: {}, by_origin: {}, auto_fixed: 0 }),
 }));
 
 vi.mock('../../src/services/api/tags.js', () => ({
@@ -267,7 +261,6 @@ vi.mock('../../src/services/sse.js', async () => {
   sseMocks.bumpAgent = () => setAgentPing((n) => n + 1);
   sseMocks.bumpAnalytics = () => setAnalyticsPing((n) => n + 1);
   sseMocks.bumpMessage = () => setMessagePing((n) => n + 1);
-  sseMocks.bumpRouting = () => setRoutingPing((n) => n + 1);
   sseMocks.reset = () => {
     setAgentPing(0);
     setAnalyticsPing(0);
@@ -308,11 +301,6 @@ vi.mock('manifest-shared', async (importOriginal) => ({
   platformIcon: () => 'robot',
 }));
 
-let mockIsSelfHosted = false;
-vi.mock('../../src/services/setup-status.js', () => ({
-  checkIsSelfHosted: () => Promise.resolve(mockIsSelfHosted),
-}));
-
 import GlobalOverview from '../../src/pages/GlobalOverview';
 import { NO_TAG_COLOR, OTHER_TAG_COLOR } from '../../src/services/tag-filters';
 import { ApiError } from '../../src/services/api/core';
@@ -322,21 +310,6 @@ const overviewResponse = {
     tokens_today: { value: 1200, trend_pct: 12 },
     cost_today: { value: 3.21, trend_pct: -4 },
     messages: { value: 18, trend_pct: 5 },
-  },
-  token_usage: [{ hour: '2026-06-04 10:00:00', input_tokens: 700, output_tokens: 500 }],
-  message_usage: [{ hour: '2026-06-04 10:00:00', count: 18 }],
-  cost_by_model: [],
-  recent_activity: [],
-  has_data: true,
-  has_providers: true,
-  request_reliability: {
-    total: 18,
-    successful: 17,
-    success_rate: 94.4,
-    attempt_success_rate: 88.9,
-    manifest_lift_pct: 5.5,
-    recovered: 1,
-    previous_total: 16,
   },
 };
 
@@ -387,7 +360,6 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   localStorage.setItem('manifest_global_group', 'provider');
-  mockIsSelfHosted = false;
   filterSelectProps = null;
   mockSearchParams = {};
   sseMocks.reset?.();

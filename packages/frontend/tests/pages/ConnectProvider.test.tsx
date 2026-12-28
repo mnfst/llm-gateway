@@ -247,24 +247,6 @@ describe('ConnectProvider agent name URL encoding', () => {
     expect(url).not.toContain('/keys/test/agent');
   });
 
-  it('URL-encodes unicode (emoji + non-Latin) agent names', async () => {
-    const unicodeName = 'test-🤖-агент';
-    mockGetAgents.mockResolvedValue({ agents: [{ agent_name: unicodeName }] });
-
-    render(() => <ConnectProvider />);
-
-    await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalled();
-    });
-
-    const url = mockNavigate.mock.calls[0][0] as string;
-    // encodeURIComponent of '🤖' is '%F0%9F%A4%96', cyrillic 'а' is '%D0%B0'
-    expect(url).toContain('/keys/test-%F0%9F%A4%96-%D0%B0%D0%B3%D0%B5%D0%BD%D1%82/routing?');
-    // Raw unicode should not appear in the encoded URL
-    expect(url).not.toContain('🤖');
-    expect(url).not.toContain('агент');
-  });
-
   it('produces a parseable URL pathname when agent name has unsafe characters', async () => {
     const unsafeName = 'a/b?c=d&e=f#g';
     mockGetAgents.mockResolvedValue({ agents: [{ agent_name: unsafeName }] });

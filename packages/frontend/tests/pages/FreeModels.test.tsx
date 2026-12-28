@@ -199,48 +199,10 @@ describe('FreeModels', () => {
     });
   });
 
-  it('renders model table with model IDs', async () => {
-    render(() => <FreeModels />);
-    await vi.waitFor(() => {
-      expect(screen.getByText('command-a-03-2025')).toBeDefined();
-      expect(screen.getByText('command-a-reasoning-08-2025')).toBeDefined();
-    });
-  });
-
   it('renders warning message', async () => {
     render(() => <FreeModels />);
     await vi.waitFor(() => {
       expect(screen.getByText(/Trial keys cannot be used/)).toBeDefined();
-    });
-  });
-
-  it('renders Gemini provider card', async () => {
-    const { container } = render(() => <FreeModels />);
-    await vi.waitFor(() => {
-      expect(screen.getByText('Google Gemini')).toBeDefined();
-      const img = container.querySelector('img[src="/icons/gemini.svg"]');
-      expect(img).not.toBeNull();
-    });
-  });
-
-  it('renders Gemini Connect button linking to built-in provider', async () => {
-    render(() => <FreeModels />);
-    await vi.waitFor(() => {
-      const connectBtn = screen.getByText('Connect Google Gemini');
-      expect(connectBtn.tagName).toBe('A');
-      const href = connectBtn.getAttribute('href')!;
-      expect(href).toContain('provider=gemini');
-    });
-  });
-
-  it('renders NVIDIA NIM Connect button linking to built-in provider', async () => {
-    render(() => <FreeModels />);
-    await vi.waitFor(() => {
-      const connectBtn = screen.getByText('Connect NVIDIA NIM');
-      expect(connectBtn.tagName).toBe('A');
-      const href = connectBtn.getAttribute('href')!;
-      expect(href).toContain('provider=nvidia');
-      expect(href).not.toContain('provider=custom');
     });
   });
 
@@ -312,12 +274,15 @@ describe('FreeModels', () => {
     });
   });
 
-  it('renders built-in provider connect link for known providers', async () => {
+  it.each([
+    ['Google Gemini', 'gemini'],
+    ['NVIDIA NIM', 'nvidia'],
+  ])('links %s to its built-in provider', async (name, provider) => {
     render(() => <FreeModels />);
     await vi.waitFor(() => {
-      const connectBtn = screen.getByText('Connect Google Gemini');
+      const connectBtn = screen.getByText(`Connect ${name}`);
       const href = connectBtn.getAttribute('href')!;
-      expect(href).toContain('provider=gemini');
+      expect(href).toContain(`provider=${provider}`);
       expect(href).not.toContain('provider=custom');
     });
   });

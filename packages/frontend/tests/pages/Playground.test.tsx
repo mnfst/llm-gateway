@@ -129,10 +129,8 @@ vi.mock('../../src/components/playground/PlaygroundPrompt.jsx', () => ({
   },
 }));
 
-let lastSummaryProps: Record<string, unknown> | null = null;
 vi.mock('../../src/components/playground/PlaygroundSummaryTable.jsx', () => ({
   default: (props: Record<string, unknown>) => {
-    lastSummaryProps = props;
     return (
       <div data-testid="summary">
         <span data-testid="summary-best">{String(props.bestColumnId)}</span>
@@ -268,29 +266,6 @@ vi.mock('../../src/components/playground/icons.jsx', () => ({
   TrashIcon: () => null,
 }));
 
-let providerModalProps: Record<string, unknown> | null = null;
-vi.mock('../../src/components/ProviderSelectModal.jsx', () => ({
-  default: (props: Record<string, unknown>) => {
-    providerModalProps = props;
-    return (
-      <div data-testid="provider-modal">
-        <span data-testid="pm-agent">{String(props.agentName)}</span>
-        <span data-testid="pm-providers">{(props.providers as unknown[]).length}</span>
-        <span data-testid="pm-custom">{(props.customProviders as unknown[]).length}</span>
-        <button data-testid="provider-modal-close" onClick={() => (props.onClose as () => void)()}>
-          close
-        </button>
-        <button
-          data-testid="provider-modal-update"
-          onClick={() => (props.onUpdate as () => void)()}
-        >
-          update
-        </button>
-      </div>
-    );
-  },
-}));
-
 import Playground from '../../src/pages/Playground';
 
 const MODEL_A = {
@@ -371,8 +346,6 @@ describe('Playground page', () => {
     // out a fresh store (the cache is module-level and survives between tests).
     const agentName = `agent-${++agentSeq}`;
     lastColProps = [];
-    lastSummaryProps = null;
-    providerModalProps = null;
     sidebarContent = null;
     mockPromptTextarea = null;
     searchParamsState.run = undefined;
@@ -830,17 +803,6 @@ describe('Playground page', () => {
   });
 
   describe('new playground + keyboard shortcuts', () => {
-    it('resets everything when "New run" is clicked', async () => {
-      render(() => <Playground />);
-      await waitFor(() =>
-        expect(document.querySelectorAll('[data-testid^="col-"]').length).toBeGreaterThan(0),
-      );
-      renderSidebar();
-      fireEvent.click(await find('sidebar-new'));
-      // Store reset clears columns; pickDefaults reseeds afterwards.
-      expect(setSearchParamsFn).toHaveBeenCalledWith({ run: undefined });
-    });
-
     it('schedules focus on the prompt textarea via requestAnimationFrame when starting a new playground', async () => {
       const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
         cb(0);

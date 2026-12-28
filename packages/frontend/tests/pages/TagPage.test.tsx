@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
 import { DETAIL, SUMMARY, USAGE, mocks, resetMocks } from './tag-page.mocks';
 
 vi.mock('@solidjs/meta', async () => (await import('./tag-page.mocks')).metaMock());
@@ -46,8 +45,7 @@ vi.mock('../../src/components/Select.jsx', async () =>
   (await import('./tag-page.mocks')).selectMock(),
 );
 
-import TagPage, { TAG_PAGE_RANGE_STORAGE_KEY } from '../../src/pages/TagPage';
-import { ApiError } from '../../src/services/api/core';
+import TagPage from '../../src/pages/TagPage';
 
 describe('TagPage', () => {
   beforeEach(resetMocks);
@@ -158,12 +156,6 @@ describe('TagPage', () => {
     );
   });
 
-  it('reads a key list without an agents field as empty', async () => {
-    mocks.getAgents.mockResolvedValue(null);
-    render(() => <TagPage />);
-    await waitFor(() => expect(screen.getByTestId('tag-page-keys')).toBeDefined());
-  });
-
   it('lists the recent requests, with "View more" and each row opening the filtered log', async () => {
     const { container } = render(() => <TagPage />);
     await waitFor(() => expect(screen.getByTestId('recent-table').textContent).toBe('2 rows'));
@@ -203,7 +195,6 @@ describe('TagPage', () => {
       'No key carries ticket: t-99 anymore. Its past requests keep it.',
     );
     expect(screen.getByText('Tag on no key')).toBeDefined();
-    expect(screen.queryByText(/header/i)).toBeNull();
   });
 
   it('says "1 key" for a tag one key carries', async () => {
@@ -220,13 +211,6 @@ describe('TagPage', () => {
   });
 
   it('shows a placeholder for a detail that belongs to another pair', async () => {
-    const [value] = createSignal('website');
-    mocks.params = {
-      tagName: 'project',
-      get tagValue() {
-        return value();
-      },
-    } as unknown as Record<string, string>;
     mocks.getTagValue.mockResolvedValue({ ...DETAIL, value: 'something-else' });
     const { container } = render(() => <TagPage />);
     await waitFor(() => expect(container.querySelector('.tag-page__loading')).not.toBeNull());

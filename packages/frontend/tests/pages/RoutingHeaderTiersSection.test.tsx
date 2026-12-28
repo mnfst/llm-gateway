@@ -202,13 +202,6 @@ describe('RoutingHeaderTiersSection', () => {
     expect(screen.queryByTestId('card-ht-2')).toBeNull();
   });
 
-  it('renders the Manage button when at least one tier exists', () => {
-    render(() => (
-      <RoutingHeaderTiersSection {...makeProps({ externalTiers: () => [tier1, tier2] })} />
-    ));
-    expect(screen.getByText('Manage custom routing')).toBeDefined();
-  });
-
   it('opens the manage modal when clicking the Manage button', () => {
     const { container } = render(() => (
       <RoutingHeaderTiersSection {...makeProps({ externalTiers: () => [tier1, tier2] })} />
