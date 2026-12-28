@@ -190,15 +190,36 @@ describe('Get', () => {
     await waitFor(() => expect(history.get()).toContain('panel=get:api_key:openai:gpt'));
   });
 
-  it('lets the user choose among several providers', async () => {
+  it("takes the maker's own offer, else the cheapest", async () => {
     api.getStoreModels.mockResolvedValue([
-      item({ offers: [offer('openai'), offer('bedrock'), offer('bedrock', { model: 'eu.gpt' })] }),
+      item({
+        offers: [offer('bedrock', { input_price: 0.5 }), offer('openai'), offer('azure')],
+      }),
     ]);
     const history = open();
     fireEvent.click(await screen.findByRole('button', { name: 'Get' }));
-    const first = screen.getByRole('button', { name: /^Get GPT from BEDROCK · gpt/ });
-    expect(document.activeElement).toBe(first);
-    fireEvent.click(screen.getByRole('button', { name: /BEDROCK · eu\.gpt, Pay per use/ }));
+    await waitFor(() => expect(history.get()).toContain('panel=get:api_key:openai:gpt'));
+    document.body.innerHTML = '';
+    api.getStoreModels.mockResolvedValue([
+      item({
+        offers: [
+          offer('azure', { input_price: null }),
+          offer('bedrock', { input_price: 3 }),
+          offer('vertex', { input_price: 0.5 }),
+        ],
+      }),
+    ]);
+    const other = open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Get' }));
+    await waitFor(() => expect(other.get()).toContain('panel=get:api_key:vertex:gpt'));
+  });
+
+  it('gets the model from the provider of a line', async () => {
+    api.getStoreModels.mockResolvedValue([
+      item({ offers: [offer('openai'), offer('bedrock', { model: 'eu.gpt' })] }),
+    ]);
+    const history = open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Get GPT with BEDROCK' }));
     await waitFor(() => expect(history.get()).toContain('panel=get:api_key:bedrock:eu.gpt'));
   });
 
@@ -208,7 +229,9 @@ describe('Get', () => {
     });
     api.getStoreModels.mockResolvedValueOnce([connected]).mockResolvedValue([IN_USE]);
     open();
-    expect((await product()).textContent).toContain('Connected, this model is off');
+    const offers = within(await screen.findByRole('table', { name: 'Get it from' }));
+    expect(offers.getAllByRole('row')[1]!.textContent).toContain('Connected');
+    expect(offers.getAllByRole('row')[2]!.textContent).toContain('Not connected');
     fireEvent.click(screen.getByRole('button', { name: 'Get' }));
     expect(await screen.findByRole('button', { name: 'Use' })).toBeTruthy();
     expect(api.changeModelSelection).toHaveBeenCalledWith([
@@ -224,6 +247,13 @@ describe('Get', () => {
     expect(api.changeModelSelection).toHaveBeenLastCalledWith([
       { connection_id: 'c1', deactivate: ['gpt'] },
     ]);
+  });
+
+  it('shows no Get when no provider serves the model', async () => {
+    api.getStoreModels.mockResolvedValue([item({ offers: [] })]);
+    open();
+    await product();
+    expect(screen.queryByRole('button', { name: 'Get' })).toBeNull();
   });
 
   it('can be clicked again after a failure', async () => {
@@ -252,13 +282,75 @@ describe('Connect, from the page of a model', () => {
   });
 });
 
-describe('Use', () => {
+describe('Switch on a line of Get it from', () => {
+  beforeEach(() => api.getStoreModels.mockResolvedValue([IN_USE]));
+
+  it('turns a model off with a provider', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('switch', { name: 'Use GPT with OPENAI' }));
+    await waitFor(() =>
+      expect(api.changeModelSelection).toHaveBeenCalledWith([
+        { connection_id: 'c1', deactivate: ['gpt'] },
+      ]),
+    );
+    expect(api.getStoreModels.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('opens the models of the connection when a route would lose it', async () => {
+    const route = { provider: 'openai', authType: 'api_key', model: 'gpt' };
+    api.getModelUses.mockResolvedValueOnce({
+      keys: [{ name: 'k', display_name: 'k', platform: null, allowed: null, connections: ['c1'] }],
+      choices: [{ ...route, connections: ['c1'] }],
+      uses: [
+        {
+          key: 'k',
+          route,
+          listed: route,
+          item_id: 'openai/gpt',
+          name: 'GPT',
+          where: 'tier',
+          where_name: 'default',
+          role: 'primary',
+          position: 0,
+          live: true,
+          requests: null,
+          has_params: false,
+        },
+      ],
+    } as never);
+    const history = open();
+    fireEvent.click(await screen.findByRole('switch', { name: 'Use GPT with OPENAI' }));
+    await waitFor(() => expect(decodeURIComponent(history.get())).toContain('panel=models:c1~off:gpt'));
+    expect(api.changeModelSelection).not.toHaveBeenCalled();
+  });
+
+  it('turns it on again with a provider', async () => {
+    api.getStoreModels.mockResolvedValue([
+      item({
+        active: true,
+        offers: [
+          offer('openai', { connections: [on('c1')] }),
+          offer('bedrock', { connections: [on('c3', false)] }),
+        ],
+      }),
+    ]);
+    open();
+    fireEvent.click(await screen.findByRole('switch', { name: 'Use GPT with BEDROCK' }));
+    await waitFor(() =>
+      expect(api.changeModelSelection).toHaveBeenCalledWith([
+        { connection_id: 'c3', activate: ['gpt'] },
+      ]),
+    );
+  });
+});
+
+describe('Setup', () => {
   beforeEach(() => api.getStoreModels.mockResolvedValue([IN_USE]));
 
   it('gives the address, the key and code for this model', async () => {
     api.getModelKeys.mockResolvedValue([key('off', { can_use: false }), key('hermes'), key('b')]);
     open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Use' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Setup' }));
     await waitFor(() => expect(screen.getAllByText('mnfst_secret...').length).toBeGreaterThan(0));
     const page = await product();
     expect(page.textContent).toContain(`${window.location.origin}/v1`);
@@ -276,7 +368,7 @@ describe('Use', () => {
 
   it('says what to do when no key can use it', async () => {
     open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Use' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Setup' }));
     expect(await screen.findByText(/No key can use this model yet/)).toBeTruthy();
   });
 
@@ -284,20 +376,21 @@ describe('Use', () => {
     api.getModelKeys.mockResolvedValue([key('hermes')]);
     api.getAgentKey.mockRejectedValue(new Error('no'));
     open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Use' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Setup' }));
     expect((await screen.findAllByText('mnfst_YOUR_KEY')).length).toBeGreaterThan(0);
   });
 
   it('offers to retry when the keys do not load', async () => {
     api.getModelKeys.mockRejectedValueOnce(new Error('down')).mockResolvedValue([key('hermes')]);
     open();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Used by' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Setup' }));
+    expect(screen.queryByRole('button', { name: 'Use' })).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText('1 key can use it.')).toBeTruthy();
+    expect(await screen.findByText('Call it with the key')).toBeTruthy();
   });
 });
 
-describe('Used by and usage', () => {
+describe('Usage', () => {
   beforeEach(() => api.getStoreModels.mockResolvedValue([IN_USE]));
   const route = {
     where: 'tier',
@@ -321,8 +414,9 @@ describe('Used by and usage', () => {
       key('e', { can_use: false }),
     ]);
     const history = open();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Used by 2' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Usage 2' }));
     const page = await product();
+    expect(screen.queryByRole('button', { name: 'Use' })).toBeNull();
     expect(screen.getByRole('link', { name: 'hermes' }).getAttribute('href')).toBe(
       '/keys/hermes/routing',
     );
@@ -335,12 +429,20 @@ describe('Used by and usage', () => {
     await waitFor(() => expect(history.get()).toContain('panel=replace:openai/gpt'));
   });
 
-  it('says when nobody uses it', async () => {
-    open();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Used by 0' }));
-    expect(await screen.findByText('No key routes to this model or calls it.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: 'About' }));
-    expect(await screen.findByText('Get it from')).toBeTruthy();
+  it('has no Usage tab while no key uses it, and says Use', async () => {
+    api.getModelKeys.mockResolvedValue([key('hermes')]);
+    const history = open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Use' }));
+    await waitFor(() => expect(history.get()).toContain('panel=route:openai/gpt'));
+    expect(screen.queryByRole('tab', { name: /Usage/ })).toBeNull();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['About', 'Setup']);
+  });
+
+  it('opens Use deeper in the panel', async () => {
+    const history = open('/models?panel=model:openai/gpt');
+    fireEvent.click(await screen.findByRole('button', { name: 'Use' }));
+    await waitFor(() => expect(history.get()).toContain('panel=route:openai/gpt'));
+    expect(history.get()).not.toContain('panel=model');
   });
 
   it('shows the usage of each connection, a removed one included', async () => {
@@ -367,7 +469,15 @@ describe('Used by and usage', () => {
         },
       ],
     });
+    api.getStoreModels.mockResolvedValue([
+      { ...IN_USE, offers: [...IN_USE.offers, offer('openai', { auth_type: 'subscription' })] },
+    ]);
     open();
+    const offers = within(await screen.findByRole('table', { name: 'Get it from' }));
+    const line = (text: string) =>
+      offers.getAllByRole('row').find((row) => row.textContent!.includes(text))!;
+    expect(line('Pay per use').textContent).toContain('$2.00');
+    expect(line('OPENAISubscription').textContent).toContain('Disconnected');
     const usage = (await screen.findByText('Your last 30 days')).closest('section')!;
     expect(usage.textContent).toContain('OpenAI · WorkPay per use$2.001 call');
     expect(usage.textContent).toContain('A removed connectionSubscription5 tokens3 calls');

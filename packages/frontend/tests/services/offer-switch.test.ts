@@ -28,6 +28,7 @@ const offer: StoreOffer = {
 };
 const item = { id: 'openai/gpt-5', name: 'GPT-5', offers: [offer] } as unknown as ModelItem;
 const panel = { show: vi.fn() };
+const openModels = vi.fn();
 
 /** One key whose default route names gpt-5 through c1. */
 const uses = (live: boolean): ModelUses =>
@@ -81,7 +82,7 @@ describe('offer switch', () => {
 
   it('turns a model off where no route needs it, with an undo', async () => {
     api.getModelUses.mockResolvedValue(uses(false));
-    expect(await turnOffOffer(item, offer, panel as never)).toBe(true);
+    expect(await turnOffOffer(item, offer, openModels)).toBe(true);
     expect(api.getModelUses).toHaveBeenCalledWith({ model: 'openai/gpt-5' });
     expect(api.changeModelSelection).toHaveBeenCalledWith([
       { connection_id: 'c1', deactivate: ['gpt-5'] },
@@ -91,19 +92,19 @@ describe('offer switch', () => {
     expect(api.changeModelSelection).toHaveBeenLastCalledWith([
       { connection_id: 'c1', activate: ['gpt-5'] },
     ]);
-    expect(panel.show).not.toHaveBeenCalled();
+    expect(openModels).not.toHaveBeenCalled();
   });
 
   it('sends nothing when a route would lose the model, and opens its connection instead', async () => {
     api.getModelUses.mockResolvedValue(uses(true));
-    expect(await turnOffOffer(item, offer, panel as never)).toBe(false);
-    expect(panel.show).toHaveBeenCalledWith('models', turnOffView('c1', 'gpt-5'));
+    expect(await turnOffOffer(item, offer, openModels)).toBe(false);
+    expect(openModels).toHaveBeenCalledWith(turnOffView('c1', 'gpt-5'));
     expect(api.changeModelSelection).not.toHaveBeenCalled();
   });
 
   it('leaves the check to the server when the uses cannot be read', async () => {
     api.getModelUses.mockRejectedValue(new Error('down'));
-    expect(await turnOffOffer(item, offer, panel as never)).toBe(true);
+    expect(await turnOffOffer(item, offer, openModels)).toBe(true);
     expect(api.changeModelSelection).toHaveBeenCalled();
   });
 });

@@ -3,12 +3,12 @@ import { keyUsesModel, type ModelItem, type StoreOffer } from 'manifest-shared';
 import { getModelKeys } from '../../services/api/store.js';
 import { connectionTitle } from '../../services/connections.js';
 import {
+  chooseOffer,
   describeModel,
   offerState,
   sortOffers,
-  type OfferState,
 } from '../../services/model-product.js';
-import { turnOnOffer } from '../../services/offer-switch.js';
+import { turnOffOffer, turnOnOffer } from '../../services/offer-switch.js';
 import { createSafeResource } from '../../services/safe-resource.js';
 import {
   FEATURE_LABELS,
@@ -19,6 +19,7 @@ import {
   priceSummary,
   usageSummary,
 } from '../../services/store-view.js';
+import OfferAction from './OfferAction.jsx';
 import ProviderLogo from './ProviderLogo.jsx';
 import type { StoreKindDefinition } from './StoreProduct.jsx';
 import UsedBy from './UsedBy.jsx';
@@ -34,11 +35,12 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
   kind: 'model',
   parts: (item, { store, panel }) => {
     const [busy, setBusy] = createSignal(false);
-    let offersList: HTMLElement | undefined;
+    // Read again with the list: a change of routing or of models shows at once.
     const [keys, { refetch: refetchKeys }] = createSafeResource(
-      () => item().active && item().id,
-      getModelKeys,
+      () => item().active && item(),
+      (current) => getModelKeys(current.id),
     );
+    const using = () => keys.latest?.filter(keyUsesModel) ?? [];
     const offers = () => sortOffers(item().offers);
     const usage = () => store.usageOf(item().id);
 
@@ -62,75 +64,91 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
       try {
         await turnOnOffer(item(), offer, panel);
         store.reload();
-        void refetchKeys();
       } catch {
         // changeModelSelection already said why.
       } finally {
         setBusy(false);
       }
     };
+    /** Deeper in the panel when the model shows in one, else a panel of its own. */
+    const open = (kind: string, id: string) =>
+      panel.view() ? panel.push(kind, id) : panel.show(kind, id);
     const getFrom = (offer: StoreOffer) =>
       offerState(offer) === 'ready'
         ? void turnOn(offer)
-        : panel.push('get', `${offer.auth_type}:${offer.provider}:${offer.model}`);
-    /** One way to get it: take it. Several: the choice is the user's. */
-    const get = () => {
-      const ready = offers().filter((offer) => offerState(offer) === 'ready');
-      const choices = ready.length > 0 ? ready : offers();
-      if (choices.length === 1) getFrom(choices[0]!);
-      else {
-        offersList?.scrollIntoView({ block: 'nearest' });
-        offersList?.querySelector('button')?.focus();
+        : open('get', `${offer.auth_type}:${offer.provider}:${offer.model}`);
+    const turnOff = async (offer: StoreOffer) => {
+      if (await turnOffOffer(item(), offer, (view) => open('models', view))) {
+        store.reload();
       }
     };
-
-    const OFFER_ACTIONS: Record<OfferState, (offer: StoreOffer) => string> = {
-      active: (offer) =>
-        offer.connections
-          .filter((connection) => connection.active)
-          .map(({ id, label }) => connectionName(id, label))
-          .join(', '),
-      ready: () => 'Connected, this model is off',
-      available: () => 'Not connected',
+    const offerUsage = (offer: StoreOffer) =>
+      usage().filter((row) => row.provider === offer.provider && row.auth_type === offer.auth_type);
+    /** Connected, or not; a connection removed since still shows its usage. */
+    const offerStatus = (offer: StoreOffer) => {
+      if (offer.connections.length > 0) return 'Connected';
+      return offerUsage(offer).length > 0 ? 'Disconnected' : 'Not connected';
     };
+    const connectionNames = (offer: StoreOffer) =>
+      offer.connections.map(({ id, label }) => connectionName(id, label)).join(', ');
 
     const About: Component = () => (
       <>
-        <section ref={offersList} aria-labelledby="model-offers">
+        <section aria-labelledby="model-offers">
           <h3 class="model-product__heading" id="model-offers">
             Get it from
           </h3>
-          <ul class="model-offers">
+          <div class="model-offers model-offers--table" role="table" aria-label="Get it from">
+            <div class="model-offers__row model-offers__row--head" role="row">
+              <span role="columnheader">Provider</span>
+              <span role="columnheader">Paid by</span>
+              <span role="columnheader" class="model-offers__number">
+                Price / 1M
+              </span>
+              <span role="columnheader" class="model-offers__number">
+                30 days
+              </span>
+              <span role="columnheader">Status</span>
+              <span role="columnheader">
+                <span class="sr-only">Active</span>
+              </span>
+            </div>
             <For each={offers()}>
               {(offer) => (
-                <li class="model-offers__row">
-                  <ProviderLogo id={offer.provider} name={offer.provider_name} size={24} />
-                  <span class="model-offers__names">
-                    <span>{offerName(offer)}</span>
-                    <span>{OFFER_ACTIONS[offerState(offer)](offer)}</span>
+                <div class="model-offers__row" role="row">
+                  <span class="model-offers__provider" role="cell">
+                    <ProviderLogo id={offer.provider} name={offer.provider_name} size={20} />
+                    <span class="model-offers__text" title={offer.model}>
+                      {offerName(offer)}
+                    </span>
                   </span>
-                  <span class="model-offers__price">
-                    <span>{offer.auth_type === 'api_key' ? offerPrice(offer) : 'Included'}</span>
-                    <span>{PAYMENT_LABELS[offer.auth_type]}</span>
+                  <span class="model-offers__text model-offers__status" role="cell">
+                    {PAYMENT_LABELS[offer.auth_type]}
                   </span>
-                  <Show
-                    when={offerState(offer) !== 'active'}
-                    fallback={<span class="model-offers__on">Active</span>}
+                  <span class="model-offers__number" role="cell">
+                    {offer.auth_type === 'api_key' ? offerPrice(offer) : 'Included'}
+                  </span>
+                  <span class="model-offers__number" role="cell">
+                    {offerUsage(offer).length > 0 ? usageSummary(offerUsage(offer)) : '—'}
+                  </span>
+                  <span
+                    class="model-offers__text model-offers__status"
+                    role="cell"
+                    title={connectionNames(offer) || undefined}
                   >
-                    <button
-                      type="button"
-                      class="btn btn--outline btn--sm"
-                      disabled={busy()}
-                      aria-label={`Get ${item().name} from ${offerName(offer)}, ${PAYMENT_LABELS[offer.auth_type]}`}
-                      onClick={() => getFrom(offer)}
-                    >
-                      Get
-                    </button>
-                  </Show>
-                </li>
+                    {offerStatus(offer)}
+                  </span>
+                  <span role="cell">
+                    <OfferAction
+                      row={{ item: item(), offer }}
+                      onGet={() => getFrom(offer)}
+                      onSwitch={(on) => (on ? turnOn(offer) : turnOff(offer))}
+                    />
+                  </span>
+                </div>
               )}
             </For>
-          </ul>
+          </div>
           <p class="model-product__source">
             Prices are dollars per million input / output tokens. They come from models.dev and
             OpenRouter, or from the provider's own list once it is connected.
@@ -186,8 +204,8 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
       >
         {(list) => (
           <Show
-            when={tab.id === 'use'}
-            fallback={<UsedBy keys={list()} onReplace={() => panel.push('replace', item().id)} />}
+            when={tab.id === 'setup'}
+            fallback={<UsedBy keys={list()} onReplace={() => open('replace', item().id)} />}
           >
             <UseModel item={item()} keys={list()} />
           </Show>
@@ -223,15 +241,22 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
           },
         ];
       },
-      get,
+      // Get until a connection serves it, Use until a key routes to it, then nothing.
+      action: () => {
+        if (!item().active) {
+          const offer = chooseOffer(item());
+          return offer ? { label: 'Get', run: () => getFrom(offer) } : null;
+        }
+        if (!keys.latest || using().length > 0) return null;
+        return { label: 'Use', run: () => open('route', item().id) };
+      },
       busy,
-      tabs: () => [
-        { id: 'use', label: 'Use' },
-        {
-          id: 'keys',
-          label: keys.latest ? `Used by ${keys.latest.filter(keyUsesModel).length}` : 'Used by',
-        },
-      ],
+      tabs: () => {
+        if (!item().active) return [];
+        const usage =
+          using().length > 0 ? [{ id: 'usage', label: 'Usage', count: using().length }] : [];
+        return [...usage, { id: 'setup', label: 'Setup' }];
+      },
       About,
       Tab,
     };

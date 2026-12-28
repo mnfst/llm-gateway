@@ -7,6 +7,7 @@ import ChooseModelsPanel from '../components/store/ChooseModelsPanel.jsx';
 import RemoveConnectionPanel from '../components/store/RemoveConnectionPanel.jsx';
 import ConnectionBand from '../components/store/ConnectionBand.jsx';
 import ReplaceModelPanel from '../components/store/ReplaceModelPanel.jsx';
+import RouteModelPanel from '../components/store/RouteModelPanel.jsx';
 import ShareModelsPanel from '../components/store/ShareModelsPanel.jsx';
 import ConnectPanel from '../components/store/ConnectPanel.jsx';
 import ModelPanel from '../components/store/ModelPanel.jsx';
@@ -61,7 +62,7 @@ const Models: Component = () => {
   const flip = async ({ item, offer }: ModelOfferRow, on: boolean) => {
     const done = on
       ? (await turnOnOffer(item, offer, panel), true)
-      : await turnOffOffer(item, offer, panel);
+      : await turnOffOffer(item, offer, (view) => panel.show('models', view));
     if (done) store.reload();
   };
 
@@ -290,6 +291,7 @@ const Models: Component = () => {
       />
       <ShareModelsPanel panel={panel} store={store} />
       <ReplaceModelPanel panel={panel} onReplaced={store.reload} />
+      <RouteModelPanel panel={panel} store={store} />
     </div>
   );
 };

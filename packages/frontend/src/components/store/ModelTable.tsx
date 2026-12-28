@@ -1,10 +1,11 @@
-import { createSignal, For, Match, Switch, type Component, type JSX } from 'solid-js';
+import { For, type Component, type JSX } from 'solid-js';
 import type { ModelOfferRow } from 'manifest-shared';
 import { AddColumnHeader, ColumnHeader } from '../ListViewControls.jsx';
 import VirtualList from '../VirtualList.jsx';
+import OfferAction from './OfferAction.jsx';
 import ProviderLogo from './ProviderLogo.jsx';
 import type { ListView } from '../../services/list-view.js';
-import { modelHref, offerState } from '../../services/model-product.js';
+import { modelHref } from '../../services/model-product.js';
 import {
   FEATURE_LABELS,
   formatContext,
@@ -58,57 +59,6 @@ export function gridColumns(ids: readonly string[]): string {
   return [...ids.map((id) => COLUMN_WIDTHS[id] ?? 'minmax(100px, 1fr)'), ADD_WIDTH].join(' ');
 }
 
-/** Get when nothing serves it yet, a switch once a connection can. */
-const ActionCell: Component<{
-  row: ModelOfferRow;
-  onGet: () => void;
-  onSwitch: (on: boolean) => Promise<unknown>;
-}> = (props) => {
-  const [busy, setBusy] = createSignal(false);
-  const state = () => offerState(props.row.offer);
-  const name = () => `${props.row.item.name} with ${props.row.offer.provider_name}`;
-  const flip = async () => {
-    setBusy(true);
-    try {
-      await props.onSwitch(state() !== 'active');
-    } catch {
-      // The request already said why.
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Switch>
-      <Match when={state() === 'available'}>
-        <button
-          type="button"
-          class="btn btn--outline btn--sm model-table__get"
-          aria-label={`Get ${name()}`}
-          onClick={props.onGet}
-        >
-          Get
-        </button>
-      </Match>
-      <Match when={true}>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={state() === 'active'}
-          aria-label={`Use ${name()}`}
-          class="settings-switch"
-          classList={{ 'settings-switch--on': state() === 'active' }}
-          disabled={busy()}
-          onClick={() => void flip()}
-        >
-          <span class="settings-switch__track">
-            <span class="settings-switch__thumb" />
-          </span>
-        </button>
-      </Match>
-    </Switch>
-  );
-};
-
 const ModelRow: Component<{
   row: ModelOfferRow;
   columns: readonly string[];
@@ -159,7 +109,7 @@ const ModelRow: Component<{
     action: () => (
       // A click on the switch or on Get is not a click on the line.
       <span class="model-table__action" onClick={(event) => event.stopPropagation()}>
-        <ActionCell row={props.row} onGet={props.onGet} onSwitch={props.onSwitch} />
+        <OfferAction row={props.row} onGet={props.onGet} onSwitch={props.onSwitch} />
       </span>
     ),
   };

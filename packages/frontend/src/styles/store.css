@@ -45,7 +45,8 @@
   gap: var(--gap-md);
   margin-bottom: var(--gap-md);
 }
-.store-page__tab {
+.store-page__tab,
+.model-product .panel__tab {
   gap: var(--gap-sm);
 }
 .store-page__count {
@@ -451,12 +452,6 @@
 }
 
 /* ── Product page of a model, the same in the panel and on its page ── */
-.model-page__back {
-  display: inline-block;
-  margin-bottom: var(--gap-lg);
-  font-size: var(--font-size-sm);
-  color: hsl(var(--muted-foreground));
-}
 .model-product {
   display: flex;
   flex-direction: column;
@@ -569,6 +564,86 @@
 }
 .used-by__replace {
   align-self: flex-start;
+}
+
+/* "Get it from": one line per offer, its status and its switch in columns. */
+.model-offers--table .model-offers__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 104px 80px 104px 48px;
+  gap: var(--gap-sm);
+  min-height: 48px;
+  font-size: var(--font-size-sm);
+}
+.model-offers--table .model-offers__row--head {
+  min-height: 36px;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+}
+.model-offers__provider {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  min-width: 0;
+}
+.model-offers__text,
+.model-offers__number {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-offers__number {
+  padding-right: var(--gap-sm);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.model-offers__status {
+  color: hsl(var(--muted-foreground));
+}
+
+/* ── Use a model in a key ── */
+.route-model__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-xs);
+  margin: 0 0 var(--gap-lg);
+  padding: 0;
+  border: none;
+}
+.route-model__group legend {
+  margin-bottom: var(--gap-sm);
+  padding: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+.route-model__option {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  padding: var(--gap-sm) var(--gap-md);
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+.route-model__option--stacked {
+  align-items: flex-start;
+}
+.route-model__option--off {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.route-model__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.route-model__hint {
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
 }
 .used-by {
   display: flex;

@@ -2065,18 +2065,16 @@
     "model-offers": {
       "classes": [
         "model-offers",
+        "model-offers--table",
         "model-offers__names",
+        "model-offers__number",
         "model-offers__on",
         "model-offers__price",
-        "model-offers__row"
-      ],
-      "files": [
-        "store.css"
-      ]
-    },
-    "model-page": {
-      "classes": [
-        "model-page__back"
+        "model-offers__provider",
+        "model-offers__row",
+        "model-offers__row--head",
+        "model-offers__status",
+        "model-offers__text"
       ],
       "files": [
         "store.css"
@@ -2392,6 +2390,7 @@
         "request-drawer.css",
         "routing-providers.css",
         "routing-tabs.css",
+        "store.css",
         "theme.css",
         "welcome.css",
         "wizard.css"
@@ -2960,6 +2959,19 @@
       ],
       "files": [
         "routing.css"
+      ]
+    },
+    "route-model": {
+      "classes": [
+        "route-model__group",
+        "route-model__hint",
+        "route-model__option",
+        "route-model__option--off",
+        "route-model__option--stacked",
+        "route-model__text"
+      ],
+      "files": [
+        "store.css"
       ]
     },
     "route-via": {
@@ -4201,28 +4213,28 @@
       "prop": "width",
       "value": "calc(100% + 2 * var(--gap-sm))",
       "file": "store.css",
-      "line": 206
+      "line": 207
     },
     {
       "selector": ".connection-band__rename",
       "prop": "flex-wrap",
       "value": "nowrap",
       "file": "store.css",
-      "line": 270
+      "line": 271
     },
     {
       "selector": ".connection-band__head",
       "prop": "flex-wrap",
       "value": "nowrap",
       "file": "store.css",
-      "line": 273
+      "line": 274
     },
     {
       "selector": ".provider-choices__row",
       "prop": "min-height",
       "value": "40px",
       "file": "store.css",
-      "line": 313
+      "line": 314
     },
     {
       "selector": ".hljs-attr",
@@ -4399,32 +4411,32 @@
       "prop": "width",
       "value": "100%",
       "file": "store.css",
-      "line": 193,
-      "losesTo": "store.css:206"
+      "line": 194,
+      "losesTo": "store.css:207"
     },
     {
       "selector": ".provider-choices__row",
       "prop": "min-height",
       "value": "32px",
       "file": "store.css",
-      "line": 194,
-      "losesTo": "store.css:313"
+      "line": 195,
+      "losesTo": "store.css:314"
     },
     {
       "selector": ".connection-band__head",
       "prop": "flex-wrap",
       "value": "wrap",
       "file": "store.css",
-      "line": 257,
-      "losesTo": "store.css:273"
+      "line": 258,
+      "losesTo": "store.css:274"
     },
     {
       "selector": ".connection-band__rename",
       "prop": "flex-wrap",
       "value": "wrap",
       "file": "store.css",
-      "line": 257,
-      "losesTo": "store.css:270"
+      "line": 258,
+      "losesTo": "store.css:271"
     },
     {
       "selector": ".welcome__progress-header span",
@@ -4553,7 +4565,7 @@
     "tokens": 72,
     "darkOverrides": 30,
     "blocks": 314,
-    "classes": 1566,
+    "classes": 1577,
     "canonicalRules": 19,
     "ghostRules": 19
   }

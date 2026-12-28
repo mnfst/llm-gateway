@@ -26,6 +26,22 @@ export function sortOffers(offers: readonly StoreOffer[]): StoreOffer[] {
   );
 }
 
+/**
+ * The offer Get takes: one a connection already serves (a click turns it on),
+ * else the maker's own, else the cheapest to pay per use.
+ */
+export function chooseOffer(item: Pick<ModelItem, 'maker' | 'offers'>): StoreOffer | undefined {
+  const offers = sortOffers(item.offers);
+  const ready = offers.find((offer) => offerState(offer) === 'ready');
+  if (ready) return ready;
+  const own = offers.filter((offer) => offer.provider === item.maker);
+  const paid = (list: StoreOffer[]) =>
+    list
+      .filter((offer) => offer.auth_type === 'api_key' && offer.input_price !== null)
+      .sort((a, b) => a.input_price! - b.input_price!)[0];
+  return paid(own) ?? own[0] ?? paid(offers) ?? offers[0];
+}
+
 const MODALITY_WORDS: Record<ModelModality, string> = {
   text: 'text',
   image: 'images',

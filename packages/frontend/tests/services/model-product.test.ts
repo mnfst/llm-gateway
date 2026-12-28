@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ModelItem, ModelRouteUse, StoreOffer } from 'manifest-shared';
 import {
+  chooseOffer,
   describeModel,
   modelHref,
   offerState,
@@ -96,5 +97,29 @@ describe('routeUseText', () => {
       'Coding requests',
     );
     expect(routeUseText(use({ where_name: 'legacy', live: false }))).toBe('legacy requests (off)');
+  });
+});
+
+describe('the offer Get takes', () => {
+  const maker = (offers: StoreOffer[]) => ({ maker: 'own', offers });
+  it('turns on one a connection serves, before anything else', () => {
+    const ready = offer('Ready', 9, [false]);
+    expect(chooseOffer(maker([offer('Own', 1), ready]))).toBe(ready);
+  });
+
+  it("takes the maker's own, the cheapest of them to pay per use", () => {
+    const own = offer('Own', 2);
+    const cheap = offer('Cheap', 0.1);
+    expect(chooseOffer(maker([cheap, own]))).toBe(own);
+    const plan = { ...offer('Plan', null), provider: 'own' } as StoreOffer;
+    expect(chooseOffer(maker([cheap, plan]))).toBe(plan);
+  });
+
+  it('else the cheapest to pay per use, else the first', () => {
+    const cheap = offer('Cheap', 0.1);
+    expect(chooseOffer(maker([offer('Dear', 4), offer('Unknown', null), cheap]))).toBe(cheap);
+    const plan = offer('Plan', null);
+    expect(chooseOffer(maker([plan]))).toBe(plan);
+    expect(chooseOffer(maker([]))).toBeUndefined();
   });
 });

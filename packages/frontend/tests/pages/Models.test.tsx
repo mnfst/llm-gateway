@@ -253,7 +253,7 @@ describe('Models page', () => {
     const ready = model('Ready');
     ready.offers[0]!.connections = [{ id: 'c1', label: 'Default', active: false }];
     getStoreModels.mockResolvedValue([used, ready]);
-    open('/models?tab=all');
+    const history = open('/models?tab=all');
     const on = await screen.findByRole('switch', { name: 'Use Ready with OpenRouter' });
     expect(on.getAttribute('aria-checked')).toBe('false');
     const reads = getStoreModels.mock.calls.length;
@@ -269,7 +269,12 @@ describe('Models page', () => {
       expect(turnOffOffer).toHaveBeenCalledWith(used, used.offers[0], expect.anything()),
     );
     // Not turned off here (the choice of models opened): nothing to read again.
-    turnOffOffer.mockResolvedValueOnce(false);
+    turnOffOffer.mockImplementationOnce(
+      async (_item: unknown, _offer: unknown, openModels: (view: string) => void) => {
+        openModels('c1~off:used');
+        return false;
+      },
+    );
     await waitFor(() =>
       expect(
         screen.getByRole('switch', { name: 'Use Used with OpenRouter' }).hasAttribute('disabled'),
@@ -279,6 +284,9 @@ describe('Models page', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Use Used with OpenRouter' }));
     await waitFor(() => expect(turnOffOffer).toHaveBeenCalledTimes(2));
     expect(getStoreModels.mock.calls.length).toBe(before);
+    await waitFor(() =>
+      expect(decodeURIComponent(history.get())).toContain('panel=models:c1~off:used'),
+    );
     // A refused change leaves the switch as it was.
     turnOnOffer.mockRejectedValueOnce(new Error('refused'));
     fireEvent.click(screen.getByRole('switch', { name: 'Use Ready with OpenRouter' }));

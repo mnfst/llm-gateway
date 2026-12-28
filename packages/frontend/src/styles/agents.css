@@ -167,6 +167,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  text-decoration: none;
   margin-bottom: var(--gap-lg);
 }
 

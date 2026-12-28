@@ -22,7 +22,10 @@ const skill = (active: boolean): SkillItem => ({
   steps: 4,
 });
 
-const skillKind = (get = vi.fn(), withTabs = true) =>
+const skillKind = (
+  action: (() => { label: string; run: () => void } | null) | null,
+  withTabs = true,
+) =>
   ({
     kind: 'skill',
     parts: (item) => ({
@@ -31,16 +34,16 @@ const skillKind = (get = vi.fn(), withTabs = true) =>
         { label: 'Steps', value: String(item().steps) },
         { label: 'Needs', value: item().features.join(', '), hint: 'What it reads' },
       ],
-      get,
+      action: action ?? (() => null),
       ...(withTabs && {
-        tabs: () => [{ id: 'run', label: 'Run it' }],
+        tabs: () => [{ id: 'run', label: 'Runs', count: item().steps }],
         About: () => <p>Written by Acme.</p>,
         Tab: (tab: { id: string }) => <p>Tab {tab.id}</p>,
       }),
     }),
   }) as unknown as StoreKindDefinition<StoreItemBase>;
 
-const show = (item: SkillItem, definition = skillKind()) =>
+const show = (item: SkillItem, definition: StoreKindDefinition<StoreItemBase>) =>
   render(() => (
     <StoreProduct
       item={item as unknown as StoreItemBase}
@@ -52,33 +55,28 @@ const show = (item: SkillItem, definition = skillKind()) =>
 
 describe('StoreProduct', () => {
   it('shows an item of another kind without a change to the page', () => {
-    const get = vi.fn();
-    show(skill(false), skillKind(get));
+    const run = vi.fn();
+    show(
+      skill(false),
+      skillKind(() => ({ label: 'Get', run }), false),
+    );
     expect(screen.getByRole('article', { name: 'Review a pull request' })).toBeTruthy();
     expect(screen.getByText('Acme')).toBeTruthy();
     expect(screen.getByText('A skill in 4 steps.')).toBeTruthy();
     expect(screen.getByText('Steps').nextElementSibling?.textContent).toBe('4');
     expect(screen.getByText('git').getAttribute('title')).toBe('What it reads');
-    expect(screen.getByText('Written by Acme.')).toBeTruthy();
     expect(screen.queryByRole('tablist')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Get' }));
-    expect(get).toHaveBeenCalledOnce();
+    expect(run).toHaveBeenCalledOnce();
   });
 
-  it('says Use once the item is active, and opens its first tab', () => {
-    show(skill(true));
-    expect(screen.queryByRole('button', { name: 'Get' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Use' }));
+  it('shows the tabs of the kind, with their count', () => {
+    show(skill(true), skillKind(null));
+    expect(screen.queryByRole('button', { name: /Get|Use/ })).toBeNull();
+    expect(screen.getByText('Written by Acme.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Runs 4' }));
     expect(screen.getByText('Tab run')).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Run it' }).getAttribute('aria-selected')).toBe('true');
     fireEvent.click(screen.getByRole('tab', { name: 'About' }));
-    expect(screen.getByText('A skill in 4 steps.')).toBeTruthy();
-  });
-
-  it('shows no tab for a kind that has none', () => {
-    show(skill(true), skillKind(vi.fn(), false));
-    fireEvent.click(screen.getByRole('button', { name: 'Use' }));
-    expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.getByText('A skill in 4 steps.')).toBeTruthy();
   });
 });

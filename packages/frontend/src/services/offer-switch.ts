@@ -27,14 +27,14 @@ export async function turnOnOffer(item: ModelItem, offer: StoreOffer, panel: Pan
 
 /**
  * Turns the model off on the connections it is on. When a route would lose
- * it, nothing is sent: the models of that connection open with the model
- * unticked, where the person says what replaces it. Answers whether it was
- * turned off here.
+ * it, nothing is sent: `openModels` opens the models of that connection with
+ * the model unticked (a `models` panel view), where the person says what
+ * replaces it. Answers whether it was turned off here.
  */
 export async function turnOffOffer(
   item: ModelItem,
   offer: StoreOffer,
-  panel: Panel,
+  openModels: (view: string) => void,
 ): Promise<boolean> {
   const on = offer.connections.filter((connection) => connection.active).map(({ id }) => id);
   const uses = await getModelUses({ model: item.id }).catch(() => undefined);
@@ -48,7 +48,7 @@ export async function turnOffOffer(
         ).length > 0,
     );
     if (lost) {
-      panel.show('models', turnOffView(lost, offer.model));
+      openModels(turnOffView(lost, offer.model));
       return false;
     }
   }

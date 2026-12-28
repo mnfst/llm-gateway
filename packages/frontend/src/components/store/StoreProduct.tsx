@@ -12,16 +12,27 @@ export interface StoreFact {
   hint?: string;
 }
 
+export interface StoreAction {
+  label: string;
+  run: () => void;
+}
+
+export interface StoreTab {
+  id: string;
+  label: string;
+  count?: number;
+}
+
 /** What a kind adds to the page of one of its items. */
 export interface StoreProductParts {
   /** What the item is, in one sentence. */
   description: () => string;
   facts: () => StoreFact[];
-  /** What the Get button does while the item is not active. */
-  get: () => void;
+  /** The button at the top, or none when there is nothing left to do. */
+  action: () => StoreAction | null;
   busy?: () => boolean;
-  /** Tabs after About once the item is active. The first one is what Use opens. */
-  tabs?: () => { id: string; label: string }[];
+  /** Tabs after About. A count shows next to the label. */
+  tabs?: () => StoreTab[];
   /** What About shows after the facts. */
   About?: Component;
   Tab?: Component<{ id: string }>;
@@ -35,9 +46,9 @@ export interface StoreKindDefinition<T extends StoreItemBase> {
 }
 
 /**
- * The page of one item of the store, whatever its kind: its name and maker, a
- * Get button until the account uses it, then Use, what it is, its facts, and
- * what its kind adds. The same in the right panel and on a page of its own.
+ * The page of one item of the store, whatever its kind: its name and maker,
+ * the button its kind says (Get, Use or none), what it is, its facts, and what
+ * its kind adds. The same in the right panel and on a page of its own.
  */
 function StoreProduct<T extends StoreItemBase>(props: {
   item: T;
@@ -50,14 +61,10 @@ function StoreProduct<T extends StoreItemBase>(props: {
     panel: props.panel,
   });
   const [view, setView] = createSignal('about');
-  const tabs = () => (props.item.active ? (parts.tabs?.() ?? []) : []);
+  const tabs = () => parts.tabs?.() ?? [];
   const shownView = () => (tabs().some((tab) => tab.id === view()) ? view() : 'about');
-  const use = () => {
-    const first = tabs()[0];
-    if (first) setView(first.id);
-  };
 
-  const Tab: Component<{ id: string; label: string }> = (tab) => (
+  const Tab: Component<StoreTab> = (tab) => (
     <button
       type="button"
       role="tab"
@@ -67,6 +74,9 @@ function StoreProduct<T extends StoreItemBase>(props: {
       onClick={() => setView(tab.id)}
     >
       {tab.label}
+      <Show when={tab.count !== undefined}>
+        <span class="store-page__count">{tab.count}</span>
+      </Show>
     </button>
   );
 
@@ -78,29 +88,24 @@ function StoreProduct<T extends StoreItemBase>(props: {
           <strong>{props.item.name}</strong>
           <span>{props.item.maker_name}</span>
         </div>
-        <Show
-          when={props.item.active}
-          fallback={
+        <Show when={parts.action()}>
+          {(action) => (
             <button
               type="button"
               class="btn btn--primary btn--sm"
               disabled={parts.busy?.() ?? false}
-              onClick={() => parts.get()}
+              onClick={() => action().run()}
             >
-              Get
+              {action().label}
             </button>
-          }
-        >
-          <button type="button" class="btn btn--primary btn--sm" onClick={use}>
-            Use
-          </button>
+          )}
         </Show>
       </header>
 
       <Show when={tabs().length > 0}>
         <div class="panel__tabs" role="tablist" aria-label={props.item.name}>
           <Tab id="about" label="About" />
-          <For each={tabs()}>{(tab) => <Tab id={tab.id} label={tab.label} />}</For>
+          <For each={tabs()}>{(tab) => <Tab {...tab} />}</For>
         </div>
       </Show>
 
