@@ -8,7 +8,7 @@ import {
   sqlIsCompletedStatus,
   sqlIsSuccessStatus,
 } from './query-helpers';
-import { sqlDateBucket } from '../../common/utils/postgres-sql';
+import { sqlDateBucket, sqlSpend } from '../../common/utils/postgres-sql';
 
 /**
  * Per (provider, auth_type) usage summary surfaced to the dashboard provider
@@ -109,7 +109,7 @@ export class ProviderUsageService {
       .addSelect('SUM(COALESCE(at.input_tokens, 0) + COALESCE(at.output_tokens, 0))', 'tokens')
       // Sum the RAW numeric cost (not a pre-rounded per-row value) so totals stay
       // precise; rounding for display happens client-side.
-      .addSelect('SUM(COALESCE(at.cost_usd, 0))', 'cost')
+      .addSelect(`COALESCE(SUM(${sqlSpend()}), 0)`, 'cost')
       .addSelect(sqlCountMessages(), 'messages')
       // Attempt-world reliability at the SAME grain as this row (provider +
       // auth_type): the connection lists must not blend a subscription's

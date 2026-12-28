@@ -14,6 +14,7 @@ import {
   sqlIsCompletedStatus,
   sqlIsSuccessStatus,
 } from '../analytics/services/query-helpers';
+import { sqlSpend } from '../common/utils/postgres-sql';
 import { AgentMessage } from '../entities/agent-message.entity';
 import { StoreCatalogService } from './store-catalog.service';
 
@@ -57,7 +58,7 @@ export class StoreUsageService {
       .addSelect('COUNT(*)', 'attempts')
       .addSelect(`COUNT(*) FILTER (WHERE ${sqlIsSuccessStatus('at.status')})`, 'succeeded')
       .addSelect('SUM(COALESCE(at.input_tokens, 0) + COALESCE(at.output_tokens, 0))', 'tokens')
-      .addSelect('SUM(COALESCE(at.cost_usd, 0))', 'cost')
+      .addSelect(`COALESCE(SUM(${sqlSpend()}), 0)`, 'cost')
       .addSelect('MAX(at.timestamp)', 'last_used_at')
       .addSelect(
         `MAX(at.timestamp) FILTER (WHERE ${sqlIsSuccessStatus('at.status')})`,

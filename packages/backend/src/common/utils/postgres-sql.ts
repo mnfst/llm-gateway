@@ -92,12 +92,18 @@ export function sqlCastFloat(col: string): string {
 }
 
 /**
- * Returns a SQL expression that treats negative costs as NULL.
- * Negative costs indicate failed pricing lookups and should not be
- * included in aggregations or displayed as real dollar amounts.
+ * The dollars one Provider Attempt spent, NULL when it spent none that is known.
+ * Every sum in dollars goes through it. A negative cost is a failed price
+ * lookup, so it is not known either. A subscription or a local model is
+ * counted in tokens, never in dollars, even when its attempt carries a cost
+ * (GitHub Copilot prices the use of its own plan).
  */
-export function sqlSanitizeCost(col: string): string {
-  return `CASE WHEN ${col} >= 0 THEN ${col} ELSE NULL END`;
+export function sqlSpend(alias = 'at'): string {
+  return (
+    `CASE WHEN ${alias}.cost_usd >= 0 ` +
+    `AND COALESCE(${alias}.auth_type, 'api_key') NOT IN ('subscription', 'local') ` +
+    `THEN ${alias}.cost_usd ELSE NULL END`
+  );
 }
 
 /**
@@ -148,15 +154,4 @@ export function formatLocalIso(d: Date): string {
     `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
     `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
   );
-}
-
-/**
- * The instant a column written with `toISOString()` or `NOW()` holds. Those
- * columns keep UTC digits without a zone, and the driver reads them back as
- * local time, hours off on a server that does not run in UTC.
- */
-export function utcColumnToIso(value: Date | string): string {
-  if (typeof value === 'string') return value;
-  const offsetMs = value.getTimezoneOffset() * 60_000;
-  return new Date(value.getTime() - offsetMs).toISOString();
 }

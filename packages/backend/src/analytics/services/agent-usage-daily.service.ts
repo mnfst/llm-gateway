@@ -4,6 +4,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { DataSource } from 'typeorm';
 import {
   computeCutoff,
+  sqlSpend,
   storageTimeZone as readStorageTimeZone,
   toLocalSqlTimestamp,
 } from '../../common/utils/postgres-sql';
@@ -255,7 +256,7 @@ export class AgentUsageDailyService implements OnModuleInit {
          ), selected_attempts AS MATERIALIZED (
            SELECT
              pa."id", pa."request_id", pa."tenant_id", pa."agent_id", pa."timestamp",
-             pa."status", pa."input_tokens", pa."output_tokens", pa."cost_usd"
+             pa."status", pa."input_tokens", pa."output_tokens", pa."cost_usd", pa."auth_type"
            FROM "agent_messages" pa
            WHERE pa."agent_usage_rolled_up_at" IS NULL
              AND (pa."status" IS NULL OR pa."status" NOT IN ('pending', 'cancelled'))
@@ -296,7 +297,7 @@ export class AgentUsageDailyService implements OnModuleInit {
              )::bigint AS "failed_request_count",
              COALESCE(SUM(pa."input_tokens"), 0)::bigint AS "input_tokens",
              COALESCE(SUM(pa."output_tokens"), 0)::bigint AS "output_tokens",
-             COALESCE(SUM(CASE WHEN pa."cost_usd" >= 0 THEN pa."cost_usd" ELSE 0 END), 0)::numeric AS "cost_usd",
+             COALESCE(SUM(${sqlSpend('pa')}), 0)::numeric AS "cost_usd",
              MAX(pa."timestamp") AS "last_active_at"
            FROM selected_attempts pa
            WHERE EXISTS (SELECT 1 FROM "agents" a WHERE a."id" = pa."agent_id")

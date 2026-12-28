@@ -2,12 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AgentMessage } from '../../entities/agent-message.entity';
+import { sqlSpend } from '../../common/utils/postgres-sql';
 import { Agent } from '../../entities/agent.entity';
 
 function sumExpression(metric: 'tokens' | 'cost'): string {
   return metric === 'tokens'
     ? 'COALESCE(SUM(at.input_tokens + at.output_tokens), 0)'
-    : 'COALESCE(SUM(at.cost_usd), 0)';
+    : `COALESCE(SUM(${sqlSpend()}), 0)`;
 }
 
 /**

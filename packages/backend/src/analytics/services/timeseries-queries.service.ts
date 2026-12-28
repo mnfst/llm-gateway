@@ -27,7 +27,7 @@ import {
   sqlHourBucket,
   sqlDateBucket,
   sqlCastFloat,
-  sqlSanitizeCost,
+  sqlSpend,
 } from '../../common/utils/postgres-sql';
 import { AgentUsageDailyService, type AgentUsageDailyRow } from './agent-usage-daily.service';
 import { toIsoDate } from '../../common/utils/iso-date';
@@ -186,7 +186,7 @@ export class TimeseriesQueriesService {
       .select(bucketExpr, bucketAlias)
       .addSelect('COALESCE(SUM(at.input_tokens), 0)', 'input_tokens')
       .addSelect('COALESCE(SUM(at.output_tokens), 0)', 'output_tokens')
-      .addSelect(`COALESCE(SUM(${sqlSanitizeCost('at.cost_usd')}), 0)`, 'cost')
+      .addSelect(`COALESCE(SUM(${sqlSpend()}), 0)`, 'cost')
       .addSelect(sqlCountMessages(), 'count')
       .where('at.timestamp >= :cutoff', { cutoff });
     addTenantFilter(qb, tenantId, agentScope);
@@ -324,7 +324,7 @@ export class TimeseriesQueriesService {
       .select("COALESCE(at.model, 'unknown')", 'model')
       .addSelect('at.model', 'display_name')
       .addSelect('SUM(at.input_tokens + at.output_tokens)', 'tokens')
-      .addSelect(`COALESCE(SUM(${sqlSanitizeCost('at.cost_usd')}), 0)`, 'estimated_cost')
+      .addSelect(`SUM(${sqlSpend()})`, 'estimated_cost')
       .addSelect('at.auth_type', 'auth_type')
       .addSelect('at.provider', 'provider')
       .addSelect('cp.name', 'custom_provider_name')
@@ -352,7 +352,8 @@ export class TimeseriesQueriesService {
       tokens: Number(r['tokens'] ?? 0),
       share_pct:
         totalTokens === 0 ? 0 : Math.round((Number(r['tokens'] ?? 0) / totalTokens) * 1000) / 10,
-      estimated_cost: Number(r['estimated_cost'] ?? 0),
+      // Null when no dollar amount is known: a subscription, a local model, no price.
+      estimated_cost: r['estimated_cost'] == null ? null : Number(r['estimated_cost']),
       auth_type: r['auth_type'] ? String(r['auth_type']) : null,
       provider: r['provider'] ? String(r['provider']) : null,
       custom_provider_name: r['custom_provider_name'] ? String(r['custom_provider_name']) : null,
@@ -385,7 +386,7 @@ export class TimeseriesQueriesService {
 
     const statsCutoff = computeCutoff('30 days');
     const sparkCutoff = computeCutoff('7 days');
-    const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
+    const costExpr = sqlCastFloat(sqlSpend());
     const dateExpr = sqlDateBucket('at.timestamp');
     // Single per-(agent, day) bucket query keyed by agent_id so soft-deleted
     // agents that share a slug with a live one don't pool their stats.
@@ -742,7 +743,7 @@ export class TimeseriesQueriesService {
     const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
-    const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
+    const costExpr = sqlCastFloat(sqlSpend());
 
     const qb = this.turnRepo.createQueryBuilder('at').select(bucketExpr, bucketAlias);
     const series = selectSeries(qb, 'at', tagOptions.groupTag);
@@ -792,7 +793,7 @@ export class TimeseriesQueriesService {
     const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
-    const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
+    const costExpr = sqlCastFloat(sqlSpend());
 
     const qb = this.turnRepo.createQueryBuilder('at').select(bucketExpr, bucketAlias);
     const series = selectSeries(qb, 'at', tagOptions.groupTag);
@@ -975,7 +976,7 @@ export class TimeseriesQueriesService {
     const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
-    const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
+    const costExpr = sqlCastFloat(sqlSpend());
     const qb = this.turnRepo
       .createQueryBuilder('at')
       .leftJoin(CustomProvider, 'cp', CUSTOM_PROVIDER_JOIN_CONDITION)
@@ -1008,7 +1009,7 @@ export class TimeseriesQueriesService {
     const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
-    const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
+    const costExpr = sqlCastFloat(sqlSpend());
     const qb = this.turnRepo
       .createQueryBuilder('at')
       .leftJoin(CustomProvider, 'cp', CUSTOM_PROVIDER_JOIN_CONDITION)
@@ -1041,7 +1042,7 @@ export class TimeseriesQueriesService {
     const cutoff = rangeCutoff(range);
     const bucketExpr = hourly ? sqlHourBucket('at.timestamp') : sqlDateBucket('at.timestamp');
     const bucketAlias = hourly ? 'hour' : 'date';
-    const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
+    const costExpr = sqlCastFloat(sqlSpend());
     const qb = this.turnRepo
       .createQueryBuilder('at')
       .select(bucketExpr, bucketAlias)

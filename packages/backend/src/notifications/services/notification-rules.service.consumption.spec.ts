@@ -1,3 +1,4 @@
+import { sqlSpend } from '../../common/utils/postgres-sql';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotificationRulesService } from './notification-rules.service';
@@ -96,7 +97,7 @@ describe('NotificationRulesService.getConsumption', () => {
     );
 
     expect(result).toBe(3.45);
-    expect(qb.select).toHaveBeenCalledWith(expect.stringContaining('SUM(at.cost_usd)'), 'total');
+    expect(qb.select).toHaveBeenCalledWith(expect.stringContaining(sqlSpend()), 'total');
   });
 
   it('returns 0 when no rows match', async () => {

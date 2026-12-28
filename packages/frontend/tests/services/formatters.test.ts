@@ -3,6 +3,8 @@ import {
   formatNumber,
   formatCost,
   formatPerRequestCost,
+  costLabel,
+  costTitle,
   formatTrend,
   formatErrorOrigin,
   formatErrorClass,
@@ -62,6 +64,26 @@ describe('formatCost', () => {
   it('formats costs at or above one cent normally', () => {
     expect(formatCost(0.01)).toBe('$0.01');
     expect(formatCost(0.05)).toBe('$0.05');
+  });
+});
+
+describe('costLabel and costTitle', () => {
+  it('never puts dollars on a subscription or a local model', () => {
+    expect(costLabel(3, 'subscription')).toBe('Included');
+    expect(costTitle(3, 'subscription')).toBe('Included in subscription');
+    expect(costLabel(0, 'local')).toBe('Local');
+    expect(costTitle(null, 'local')).toBe('Runs on your own server');
+  });
+
+  it('shows a known amount, and an unknown one as unknown', () => {
+    expect(costLabel(1.5, 'api_key')).toBe('$1.50');
+    expect(costTitle(1.5)).toBeUndefined();
+    expect(costTitle(0.00123)).toBe('$0.001230');
+    expect(costLabel(0)).toBe('$0.00');
+    expect(costTitle(0)).toBeUndefined();
+    expect(costLabel(null)).toBe('\u2014');
+    expect(costLabel(-1)).toBe('\u2014');
+    expect(costTitle(null)).toBe('Cost unknown');
   });
 });
 

@@ -24,6 +24,7 @@ const MIGRATION_REPLAY_SPECS = [
   'custom-providers-lift-migrations',
   'message-error-code-migrations',
   'model-access-migration',
+  'plan-costs-migration',
   'request-backfill-fallbacks',
   'seed-playground-agents-migrations',
   'tenant-scoping-migrations',

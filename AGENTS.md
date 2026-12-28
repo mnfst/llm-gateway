@@ -469,6 +469,10 @@ The Models page (`/models`) shows every model Manifest can serve, one line per m
 - **A connection is a filter of the page** (`?connection=<id>`), not a page of its own. `services/connections.ts` holds what the dashboard says about one, its state included (`connectionProblem()`); `ConnectionBand` acts on the one picked, and `ConnectPanel` adds a provider or replaces a key in the right panel. Its detail is at `/models/connections/:id`.
 - **An account without a key can connect a provider**: the dashboard then goes through the Playground agent, which the connect, OAuth and custom provider routes accept (`allowPlayground`).
 
+### Dollars and tokens
+
+Dollars are what an API key spends. A subscription or a local model is counted in tokens, even when its attempts carry a `cost_usd` (GitHub Copilot and OpenCode Go price the use of their own plan). Every SQL sum in dollars goes through `sqlSpend()` (`common/utils/postgres-sql.ts`), cost limits, the daily rollup and telemetry included; never sum `cost_usd` directly. A sum with no known amount is `null`, not `0`. The dashboard writes a cost with `costLabel()` (`services/formatters.ts`): an amount, "Included", "Local", or a dash when it is unknown.
+
 ### Right panel
 
 A detail opens in a panel on the right of its list, and has a page of its own (the ⤢ link). `components/ui/SidePanel.tsx` is the only panel: `PanelShell` is the frame (dialog role, focus, Escape; `RequestDrawer` uses it with its own content), `SidePanel` adds the header, body and footer. What it shows lives in the address (`usePanel()` in `services/panel.ts`, `?panel=model:<id>`), so the browser's back button goes back through its views and closes it. Go deeper inside the panel (`panel.push`), never open a dialog over it. A bulk change is a draft: `createUnsavedGuard()` asks before it is lost, whatever the way out. A small change saves at once.

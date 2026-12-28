@@ -19,7 +19,7 @@ import {
   sqlIsSuccessStatus,
 } from '../services/query-helpers';
 import { computeCutoff } from '../../common/utils/postgres-sql';
-import { sqlCastFloat, sqlSanitizeCost } from '../../common/utils/postgres-sql';
+import { sqlCastFloat, sqlSpend } from '../../common/utils/postgres-sql';
 import { rangeCutoff } from '../../common/utils/range.util';
 import { DashboardReadInterceptor } from '../../common/interceptors/dashboard-read.interceptor';
 
@@ -311,7 +311,7 @@ export class ProviderAnalyticsController {
     if (!conn) return { connection: null, agents: [], model_usage: [], recent_messages: [] };
 
     const cutoff30d = computeCutoff('30 days');
-    const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
+    const costExpr = sqlCastFloat(sqlSpend());
 
     // A connection is identified by its tenant_providers row id, stamped on
     // agent_messages.tenant_provider_id at proxy time. Filtering on it pins every

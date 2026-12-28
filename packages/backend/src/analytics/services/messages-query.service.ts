@@ -33,7 +33,7 @@ import type {
   MessageStatusFilter,
   MessageTriggerFilter,
 } from '../dto/messages-query.dto';
-import { computeCutoff, sqlCastFloat, sqlSanitizeCost } from '../../common/utils/postgres-sql';
+import { computeCutoff, sqlCastFloat, sqlSpend } from '../../common/utils/postgres-sql';
 import { inferProviderFromModel } from '../../common/utils/provider-inference';
 import { TtlCache } from '../../common/utils/ttl-cache';
 import { ManifestRequest } from '../../entities/request.entity';
@@ -297,7 +297,7 @@ export class MessagesQueryService {
     const countCacheKey = this.buildCountCacheKey(params);
     const countQb = baseQb.clone().select('COUNT(*)', 'total');
 
-    const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
+    const costExpr = sqlCastFloat(sqlSpend());
     const dataQb = selectMessageRowColumns(baseQb.clone(), costExpr)
       .addSelect('at.description', 'description')
       .addSelect('at.service_type', 'service_type')
@@ -603,7 +603,7 @@ export class MessagesQueryService {
     const rank = `CASE WHEN ${sqlIsSuccessStatus('at.status')} THEN 3 WHEN NOT COALESCE(at.superseded, false) AND at.status NOT IN ('fallback_error', 'auto_fixed') THEN 2 ELSE 1 END`;
     const picked = (column: string): string =>
       `(ARRAY_AGG(${column} ORDER BY at.attempt_number DESC NULLS LAST, ${rank} DESC, at.timestamp DESC, at.id DESC) FILTER (WHERE at.id IS NOT NULL))[1]`;
-    const safeCost = sqlSanitizeCost('at.cost_usd');
+    const safeCost = sqlSpend();
     qb.leftJoin(CustomProvider, 'cp', CUSTOM_PROVIDER_JOIN_CONDITION)
       .select('r.id', 'id')
       .addSelect('r.timestamp', 'timestamp')
@@ -615,7 +615,8 @@ export class MessagesQueryService {
       .addSelect('COALESCE(SUM(at.input_tokens), 0)', 'input_tokens')
       .addSelect('COALESCE(SUM(at.output_tokens), 0)', 'output_tokens')
       .addSelect('COALESCE(SUM(at.input_tokens + at.output_tokens), 0)', 'total_tokens')
-      .addSelect(`COALESCE(SUM(${safeCost}), 0)`, 'cost')
+      // A request Manifest refused reached no provider: it cost nothing, known.
+      .addSelect(`CASE WHEN COUNT(at.id) = 0 THEN 0 ELSE SUM(${safeCost}) END`, 'cost')
       .addSelect('r.status', 'status')
       .addSelect('r.api_mode', 'api_mode')
       .addSelect('r.error_message', 'error_message')
@@ -687,10 +688,7 @@ export class MessagesQueryService {
     }
     if (params.exclude_playground) excludePlaygroundAgents(legacyBase);
     const legacyCountQb = legacyBase.clone().select('COUNT(*)', 'total');
-    const legacyDataQb = selectMessageRowColumns(
-      legacyBase.clone(),
-      sqlCastFloat(sqlSanitizeCost('at.cost_usd')),
-    )
+    const legacyDataQb = selectMessageRowColumns(legacyBase.clone(), sqlCastFloat(sqlSpend()))
       .addSelect('at.description', 'description')
       .addSelect('at.service_type', 'service_type')
       .addSelect('at.cache_read_tokens', 'cache_read_tokens')

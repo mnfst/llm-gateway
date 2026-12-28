@@ -18,6 +18,7 @@ import {
   isSuccessStatus,
   type AutofixStatus,
 } from 'manifest-shared';
+import { formatPerRequestCost } from '../services/formatters.js';
 import { formatParamValue } from './MessageDetailsSections.jsx';
 import { providerIcon } from './ProviderIcon.jsx';
 import { AutofixIcon, FallbackIcon } from './message-table-cells.jsx';
@@ -543,10 +544,16 @@ const RequestDrawer: Component<RequestDrawerProps> = (props) => {
                                     <span>{att().duration_ms}ms</span>
                                   </div>
                                 </Show>
-                                <Show when={att().cost != null}>
+                                <Show
+                                  when={att().cost != null || att().auth_type === 'subscription'}
+                                >
                                   <div class="drawer-kv">
                                     <span class="drawer-kv__key">Cost</span>
-                                    <span>${att().cost?.toFixed(4)}</span>
+                                    <span>
+                                      {att().auth_type === 'subscription'
+                                        ? (formatPerRequestCost(att().cost) ?? 'Included')
+                                        : `$${att().cost!.toFixed(4)}`}
+                                    </span>
                                   </div>
                                 </Show>
                                 <div class="drawer-kv">

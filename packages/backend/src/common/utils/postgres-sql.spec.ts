@@ -4,12 +4,11 @@ import {
   sqlDateBucket,
   sqlHourBucket,
   sqlNow,
-  sqlSanitizeCost,
+  sqlSpend,
   sqlUtcTimestamp,
   storageTimeZone,
   toSqlTimestamp,
   toLocalSqlTimestamp,
-  utcColumnToIso,
 } from './postgres-sql';
 
 describe('postgres-sql', () => {
@@ -115,8 +114,11 @@ describe('postgres-sql', () => {
       expect(sqlCastFloat('cost')).toBe('cost::float');
     });
 
-    it('sqlSanitizeCost returns NULL for negative costs', () => {
-      expect(sqlSanitizeCost('cost')).toBe('CASE WHEN cost >= 0 THEN cost ELSE NULL END');
+    it('sqlSpend leaves out negative costs, subscriptions and local models', () => {
+      expect(sqlSpend('pa')).toBe(
+        "CASE WHEN pa.cost_usd >= 0 AND COALESCE(pa.auth_type, 'api_key') NOT IN ('subscription', 'local') THEN pa.cost_usd ELSE NULL END",
+      );
+      expect(sqlSpend()).toContain('at.auth_type');
     });
   });
 
@@ -148,15 +150,6 @@ describe('postgres-sql', () => {
       jest.setSystemTime(new Date('2026-01-02T03:04:05.000Z').getTime());
       expect(toLocalSqlTimestamp()).toBe(toLocalSqlTimestamp(new Date()));
       jest.useRealTimers();
-    });
-  });
-
-  describe('utcColumnToIso', () => {
-    it('reads the digits of the column as UTC, whatever the zone of the server', () => {
-      // The driver builds the Date from the digits as local time.
-      const read = new Date(2026, 5, 16, 10, 30);
-      expect(utcColumnToIso(read)).toBe('2026-06-16T10:30:00.000Z');
-      expect(utcColumnToIso('2026-06-16T10:30:00.000Z')).toBe('2026-06-16T10:30:00.000Z');
     });
   });
 });

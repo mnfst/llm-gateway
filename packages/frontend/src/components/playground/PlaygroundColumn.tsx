@@ -1,6 +1,6 @@
 import { createSignal, For, Show, type Component } from 'solid-js';
 import type { PlaygroundColumn as ColumnData } from '../../services/playground-store.js';
-import { formatCost, formatDuration, formatNumber } from '../../services/formatters.js';
+import { costLabel, formatDuration, formatNumber } from '../../services/formatters.js';
 import { providerIcon } from '../ProviderIcon.jsx';
 import { resolveProviderId } from '../../services/routing-utils.js';
 import MarkdownContent from './MarkdownContent.jsx';
@@ -180,7 +180,7 @@ const PlaygroundColumn: Component<Props> = (props) => {
           <span class="playground-column__metric-value-row">
             <span class="playground-column__metric-value">
               {props.column.metrics?.cost != null
-                ? (formatCost(props.column.metrics.cost) ?? metricsDash)
+                ? costLabel(props.column.metrics.cost, props.column.authType)
                 : metricsDash}
             </span>
             <Show when={props.isCheapest && props.column.status === 'success'}>

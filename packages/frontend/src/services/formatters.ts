@@ -25,6 +25,28 @@ export function formatCost(n: number): string | null {
 }
 
 /**
+ * What a use cost, for a table cell. A subscription or a local model costs no
+ * dollars; an amount nobody knows is a dash, never $0.00.
+ */
+export function costLabel(cost: number | null | undefined, authType?: string | null): string {
+  if (authType === 'subscription') return 'Included';
+  if (authType === 'local') return 'Local';
+  return cost == null ? '\u2014' : (formatCost(cost) ?? '\u2014');
+}
+
+/** What `costLabel` leaves out: a tiny amount in full, or why there is none. */
+export function costTitle(
+  cost: number | null | undefined,
+  authType?: string | null,
+): string | undefined {
+  if (authType === 'subscription') return 'Included in subscription';
+  if (authType === 'local') return 'Runs on your own server';
+  if (cost == null) return 'Cost unknown';
+  const amount = Number(cost);
+  return amount > 0 && amount < 0.01 ? `$${amount.toFixed(6)}` : undefined;
+}
+
+/**
  * Format a per-request subscription quota burn rate (e.g. OpenCode Go's
  * docs-attributed USD per call) as a compact included-plan label. Returns null
  * for a missing, zero, or negative value so callers fall back to a flat-fee label.

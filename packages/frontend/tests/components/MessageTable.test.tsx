@@ -13,7 +13,8 @@ vi.mock('@solidjs/router', () => ({
   ),
 }));
 
-vi.mock('../../src/services/formatters.js', () => ({
+vi.mock('../../src/services/formatters.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   formatCost: (v: number) => (v < 0 ? null : `$${v.toFixed(2)}`),
   formatNumber: (v: number) => String(v),
   formatErrorOrigin: (o: string | null | undefined) => o ?? null,
@@ -289,7 +290,7 @@ describe('MessageTable', () => {
       expect(container.textContent).toContain('$1.50');
     });
 
-    it('renders flat-fee subscription cost as $0.00 when cost is null', () => {
+    it('renders the use of a subscription as included, never in dollars', () => {
       const { container } = render(() => (
         <MessageTable
           items={[makeRow({ auth_type: 'subscription', cost: null })]}
@@ -297,20 +298,22 @@ describe('MessageTable', () => {
           agentName="agent-1"
         />
       ));
-      expect(container.textContent).toContain('$0.00');
+      expect(container.textContent).toContain('Included');
       expect(container.querySelector('[title="Included in subscription"]')).not.toBeNull();
     });
 
-    it('renders the per-request cost for OpenCode-Go-style subscriptions', () => {
+    it('renders a tiny cost in full on hover, and a local model as local', () => {
       const { container } = render(() => (
         <MessageTable
-          items={[makeRow({ auth_type: 'subscription', cost: 0.013636 })]}
+          items={[makeRow({ cost: 0.00123 }), makeRow({ id: 'l', auth_type: 'local', cost: 0 })]}
           columns={['cost']}
           agentName="agent-1"
         />
       ));
-      expect(container.textContent).toContain('$0.01');
-      expect(container.querySelector('[title^="Per-request subscription cost:"]')).not.toBeNull();
+      expect(container.querySelector('[title="$0.001230"]')).not.toBeNull();
+      expect(container.querySelector('[title="Runs on your own server"]')!.textContent).toBe(
+        'Local',
+      );
     });
 
     it('renders em dash for null cost', () => {

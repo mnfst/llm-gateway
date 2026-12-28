@@ -92,7 +92,7 @@ interface OverviewData {
     display_name?: string;
     tokens: number;
     share_pct: number;
-    estimated_cost: number;
+    estimated_cost: number | null;
     auth_type: string | null;
     provider?: string | null;
   }>;

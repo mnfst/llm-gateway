@@ -29,6 +29,19 @@ export function displayedAttempt(attempts: AgentMessage[]): AgentMessage | null 
   );
 }
 
+/** What one attempt cost in dollars; the SQL side is `sqlSpend()`. */
+function attemptSpend(attempt: AgentMessage): number | null {
+  if (attempt.auth_type === 'subscription' || attempt.auth_type === 'local') return null;
+  return attempt.cost_usd == null ? null : Number(attempt.cost_usd);
+}
+
+/** The dollars of a request, or null when no attempt has a known amount. */
+function requestSpend(attempts: AgentMessage[]): number | null {
+  if (attempts.length === 0) return 0;
+  const known = attempts.map(attemptSpend).filter((cost) => cost !== null);
+  return known.length > 0 ? known.reduce((sum, cost) => sum + cost, 0) : null;
+}
+
 /** A grouped request adds up its attempts; a lone attempt reports its own values. */
 export function requestTotals(
   request: ManifestRequest | null,
@@ -46,7 +59,7 @@ export function requestTotals(
     cacheCreationTokens: request
       ? sumOver((attempt) => attempt.cache_creation_tokens)
       : message!.cache_creation_tokens,
-    cost: request ? sumOver((attempt) => Number(attempt.cost_usd ?? 0)) : message!.cost_usd,
+    cost: request ? requestSpend(attempts) : attemptSpend(message!),
     duration: request
       ? attempts.length > 0
         ? sumOver((attempt) => attempt.duration_ms ?? 0)

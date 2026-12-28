@@ -1,11 +1,6 @@
 import { For, Show, type Component } from 'solid-js';
 import type { PlaygroundColumn } from '../../services/playground-store.js';
-import {
-  formatCost,
-  formatDuration,
-  formatNumber,
-  formatTrend,
-} from '../../services/formatters.js';
+import { costLabel, formatDuration, formatNumber, formatTrend } from '../../services/formatters.js';
 import { getProvider } from '../../services/provider-utils.js';
 import { resolveProviderId } from '../../services/routing-utils.js';
 import { providerIcon } from '../ProviderIcon.jsx';
@@ -107,7 +102,7 @@ const PlaygroundSummaryTable: Component<Props> = (props) => {
                 const w = winners();
                 const cost = mkCell(
                   col.metrics?.cost ?? null,
-                  col.metrics?.cost != null ? (formatCost(col.metrics.cost) ?? '—') : '—',
+                  col.metrics ? costLabel(col.metrics.cost, col.authType) : '—',
                   w?.cost ?? null,
                 );
                 const duration = mkCell(

@@ -17,7 +17,7 @@ import { CustomProvider } from '../../entities/custom-provider.entity';
  * skip the value.
  *
  * These tests pin both the SQL clause + the parameter that gets bound, so a
- * future refactor (e.g. swapping the raw column for `sqlSanitizeCost`) is
+ * future refactor (e.g. swapping the raw column for `sqlSpend`) is
  * caught by a failing test instead of a silent behavior change.
  */
 describe('MessagesQueryService — cost filter edge cases', () => {
