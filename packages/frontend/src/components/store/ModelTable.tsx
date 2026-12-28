@@ -6,7 +6,7 @@ import VirtualList from '../VirtualList.jsx';
 import OfferAction from './OfferAction.jsx';
 import ProviderLogo from './ProviderLogo.jsx';
 import type { ListView } from '../../services/list-view.js';
-import { modelHref, modelView } from '../../services/model-product.js';
+import { modelHref, modelLogoKey, modelView } from '../../services/model-product.js';
 import {
   FEATURE_LABELS,
   formatContext,
@@ -85,7 +85,12 @@ const ModelRow: Component<{
   const cells: Record<string, () => JSX.Element> = {
     model: () => (
       <span class="model-table__model">
-        <ProviderLogo id={item().maker} name={item().maker_name} size={20} />
+        <ProviderLogo
+          id={item().maker}
+          name={item().maker_name}
+          size={20}
+          model={modelLogoKey(item())}
+        />
         <a
           class="model-table__name"
           href={modelHref(item().id, offer())}

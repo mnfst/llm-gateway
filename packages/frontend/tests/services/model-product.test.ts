@@ -3,6 +3,7 @@ import type { ModelItem, ModelRouteUse, StoreOffer } from 'manifest-shared';
 import {
   chooseOffer,
   describeModel,
+  modelLogoKey,
   findOffer,
   modelHref,
   modelView,
@@ -52,6 +53,12 @@ describe('offers of a model', () => {
       'Also unknown',
       'Unknown',
     ]);
+  });
+});
+
+describe('modelLogoKey', () => {
+  it('keeps the name and the id of the model, without its maker', () => {
+    expect(modelLogoKey({ id: 'gemini/gemma-3', name: 'Gemma 3' })).toBe('Gemma 3 gemma-3');
   });
 });
 

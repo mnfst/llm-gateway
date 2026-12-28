@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { render } from '@solidjs/testing-library';
-import { providerIcon, customProviderLogo } from '../../src/components/ProviderIcon';
+import { providerIcon, customProviderLogo, modelIcon } from '../../src/components/ProviderIcon';
 
 const KNOWN_PROVIDERS = [
   'openai',
@@ -10,8 +10,6 @@ const KNOWN_PROVIDERS = [
   'cerebras',
   'copilot',
   'commandcode',
-  'gemini',
-  'gemini-free',
   'groq',
   'kiro',
   'deepseek',
@@ -41,6 +39,30 @@ describe('providerIcon', () => {
       expect(svg).not.toBeNull();
     });
   }
+
+  it.each(['gemini', 'gemini-free', 'Gemini'])(
+    'shows the Google logo for the provider "%s"',
+    (id) => {
+      const { container } = render(() => (
+        <div>{id === 'Gemini' ? customProviderLogo(id) : providerIcon(id)}</div>
+      ));
+      expect(container.querySelector('img')!.getAttribute('src')).toBe(
+        '/icons/providers/google.svg',
+      );
+    },
+  );
+
+  it('gives a model the logo of its family, and none to the others', () => {
+    const src = (model: string) => {
+      const { container } = render(() => <div>{modelIcon(model)}</div>);
+      return container.querySelector('img')?.getAttribute('src');
+    };
+    expect(src('Claude Opus 4.7 claude-opus-4-7')).toBe('/icons/providers/claude.svg');
+    expect(src('gemini-2.5-pro')).toBe('/icons/gemini.svg');
+    expect(src('qwen3-coder')).toBe('/icons/qwen.svg');
+    expect(src('QwQ 32B')).toBe('/icons/qwen.svg');
+    expect(src('gpt-5')).toBeUndefined();
+  });
 
   it('returns the branded <img> for "manifest"', () => {
     const { container } = render(() => <div>{providerIcon('manifest')}</div>);
@@ -162,14 +184,10 @@ describe('customProviderLogo', () => {
     'LM Studio',
     'lm-studio',
     'Ollama',
-    'Gemini',
-  ])(
-    'resolves %s to the branded inline icon via the shared registry',
-    (name: string) => {
-      const { container } = render(() => <div>{customProviderLogo(name)}</div>);
-      expect(container.querySelector('svg')).not.toBeNull();
-    },
-  );
+  ])('resolves %s to the branded inline icon via the shared registry', (name: string) => {
+    const { container } = render(() => <div>{customProviderLogo(name)}</div>);
+    expect(container.querySelector('svg')).not.toBeNull();
+  });
 
   it('falls back to the Vertex logo image for an unregistered Vertex name', () => {
     const { container } = render(() => <div>{customProviderLogo('Google Vertex AI')}</div>);

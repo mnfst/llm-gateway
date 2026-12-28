@@ -1,6 +1,7 @@
 import { createSignal, For, Show, type Component } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { StoreItemBase } from 'manifest-shared';
+import { modelLogoKey } from '../../services/model-product.js';
 import type { Panel } from '../../services/panel.js';
 import type { StoreData } from '../../services/store-data.js';
 import CopyButton from '../CopyButton.jsx';
@@ -100,7 +101,12 @@ function StoreProduct<T extends StoreItemBase>(props: {
   return (
     <article class="model-product" aria-label={props.item.name}>
       <header class="model-product__head">
-        <ProviderLogo id={props.item.maker} name={props.item.maker_name} size={48} />
+        <ProviderLogo
+          id={props.item.maker}
+          name={props.item.maker_name}
+          size={48}
+          model={modelLogoKey(props.item)}
+        />
         <div class="model-product__title">
           <strong>{props.item.name}</strong>
           <span>{parts.subtitle?.() ?? props.item.maker_name}</span>

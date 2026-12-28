@@ -56,6 +56,14 @@ function inWords(modalities: readonly ModelModality[]): string {
     : words.join('');
 }
 
+/**
+ * What tells the family of a model: its name and its own id, without the
+ * maker in front (`gemini/gemma-3` is not a Gemini model).
+ */
+export function modelLogoKey(item: { id: string; name: string }): string {
+  return `${item.name} ${item.id.slice(item.id.indexOf('/') + 1)}`;
+}
+
 /** One sentence made of published facts only, so it never claims a quality. */
 export function describeModel(item: ModelItem): string {
   const made = `${item.name} is a model made by ${item.maker_name}.`;
