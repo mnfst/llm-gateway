@@ -989,7 +989,7 @@ export class ProviderClient {
       isBedrockProvider(ctx.provider) && bedrockRuntimeAcceptsChatEffort(ctx.model, effort);
     const sanitized = sanitizeOpenAiBody(requestSource, endpointKey, ctx.model, {
       requireMaxCompletionTokens: isBedrockRuntimeGpt,
-      forwardReasoningEffort: isBedrockRuntimeGpt,
+      forwardReasoningEffort: isBedrockRuntimeGpt || endpointKey === 'custom',
       dropReasoningNone: runtimeCapabilities?.rejectsReasoningNone === true,
       nullEmptyToolCallContent: isBedrockRuntimeGpt,
       keepReasoningEffort: isMinimax || bedrockAcceptsEffort(requestSource.reasoning_effort),
