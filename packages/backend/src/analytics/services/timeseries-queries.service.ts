@@ -12,9 +12,7 @@ import {
   addTagFilter,
   tagSeriesKey,
   GROUP_TAG_PARAMETER,
-  selectMessageRowColumns,
   excludePlaygroundAgents,
-  excludeDirectAttempts,
   scopeToConnection,
   sqlCountMessages,
   CUSTOM_PROVIDER_JOIN_CONDITION,
@@ -131,7 +129,6 @@ export class TimeseriesQueriesService {
     excludePlayground = false,
     label?: string,
     tenantProviderId?: string,
-    excludeDirect = false,
     tagFilters?: TagFilters,
   ) {
     // The daily rollup has no tag dimension, like it has no provider one, but
@@ -148,7 +145,7 @@ export class TimeseriesQueriesService {
       this.agentUsageDaily?.supportsRange(tenantId, range);
     if (useDailyRows) {
       const rows = keepRollupPlatforms(
-        await this.agentUsageDaily!.getRangeRows(tenantId, range, { agentScope, excludeDirect }),
+        await this.agentUsageDaily!.getRangeRows(tenantId, range, { agentScope }),
         tagFilters,
       );
       const byDay = new Map<
@@ -196,7 +193,6 @@ export class TimeseriesQueriesService {
     if (authType) qb.andWhere('at.auth_type = :authType', { authType });
     if (provider) qb.andWhere('at.provider = :provider', { provider });
     if (excludePlayground) excludePlaygroundAgents(qb);
-    if (excludeDirect) excludeDirectAttempts(qb);
     // Scope to this connection: pin to the tenant_providers id when present,
     // else the provider+auth_type+label tuple (see scopeToConnection).
     scopeToConnection(qb, tenantProviderId, label);
@@ -288,7 +284,6 @@ export class TimeseriesQueriesService {
     tenantId: string | null,
     agentScope?: AgentScope,
     excludePlayground = false,
-    excludeDirect = false,
     tagFilters?: TagFilters,
   ) {
     const cutoff = rangeCutoff(range);
@@ -303,7 +298,6 @@ export class TimeseriesQueriesService {
       .andWhere('at.skill_name IS NOT NULL');
     addTenantFilter(qb, tenantId, agentScope);
     if (excludePlayground) excludePlaygroundAgents(qb);
-    if (excludeDirect) excludeDirectAttempts(qb);
     addTagFilter(qb, tagFilters);
     const rows = await qb.groupBy('at.skill_name').orderBy('run_count', 'DESC').getRawMany();
     return rows.map((r: Record<string, unknown>) => ({
@@ -315,36 +309,11 @@ export class TimeseriesQueriesService {
     }));
   }
 
-  async getRecentActivity(
-    range: string,
-    tenantId: string | null,
-    limit = 5,
-    agentScope?: AgentScope,
-    excludePlayground = false,
-    excludeDirect = false,
-    tagFilters?: TagFilters,
-  ) {
-    const cutoff = rangeCutoff(range);
-
-    const costExpr = sqlCastFloat(sqlSanitizeCost('at.cost_usd'));
-
-    const qb = selectMessageRowColumns(this.turnRepo.createQueryBuilder('at'), costExpr).where(
-      'at.timestamp >= :cutoff',
-      { cutoff },
-    );
-    addTenantFilter(qb, tenantId, agentScope);
-    if (excludePlayground) excludePlaygroundAgents(qb);
-    if (excludeDirect) excludeDirectAttempts(qb);
-    addTagFilter(qb, tagFilters);
-    return qb.orderBy('at.timestamp', 'DESC').limit(limit).getRawMany();
-  }
-
   async getCostByModel(
     range: string,
     tenantId: string | null,
     agentScope?: AgentScope,
     excludePlayground = false,
-    excludeDirect = false,
     tagFilters?: TagFilters,
   ) {
     const cutoff = rangeCutoff(range);
@@ -364,7 +333,6 @@ export class TimeseriesQueriesService {
       .andWhere("at.model != ''");
     addTenantFilter(qb, tenantId, agentScope);
     if (excludePlayground) excludePlaygroundAgents(qb);
-    if (excludeDirect) excludeDirectAttempts(qb);
     addTagFilter(qb, tagFilters);
     const rows = await qb
       .groupBy('at.model')
@@ -806,10 +774,6 @@ export class TimeseriesQueriesService {
     range: string,
     tenantId: string | null,
     hourly: boolean,
-    authType?: string,
-    provider?: string,
-    label?: string,
-    tenantProviderId?: string,
     tagOptions: SeriesTagOptions = {},
   ): Promise<UsageTimeseries> {
     // The daily rollup is keyed by agent and has no tag dimension, but a
@@ -819,10 +783,6 @@ export class TimeseriesQueriesService {
       !hourly &&
       !!tenantId &&
       rollupServesSeries(tagOptions) &&
-      !authType &&
-      !provider &&
-      !label &&
-      !tenantProviderId &&
       this.agentUsageDaily?.supportsRange(tenantId, range);
     if (useDailyRows) {
       const rows = await this.agentUsageDaily!.getRangeRows(tenantId, range);
@@ -843,9 +803,6 @@ export class TimeseriesQueriesService {
       .andWhere('at.agent_name IS NOT NULL');
     excludePlaygroundAgents(qb);
     addTenantFilter(qb, tenantId);
-    if (authType) qb.andWhere('at.auth_type = :authType', { authType });
-    if (provider) qb.andWhere('at.provider = :provider', { provider });
-    scopeToConnection(qb, tenantProviderId, label);
     addTagFilter(qb, tagOptions.tagFilters);
 
     const rows = await qb
@@ -855,11 +812,8 @@ export class TimeseriesQueriesService {
       .getRawMany();
 
     const usage = pivotUsageRows(rows, bucketAlias, series.keyField);
-    // #2511: same request-level Requests series as the by-provider view, but
-    // ONLY for the unscoped Overview chart. Connection-scoped calls (authType/
-    // provider/label/tenantProviderId) are usage surfaces: served-only stays.
-    const scoped = authType || provider || label || tenantProviderId;
-    if (this.requestVolume && !scoped) {
+    // #2511: same request-level Requests series as the by-provider view.
+    if (this.requestVolume) {
       const volumeRows = await this.requestVolume.getVolumeByAgentTimeseries(
         range,
         tenantId,

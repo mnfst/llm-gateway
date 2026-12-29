@@ -206,6 +206,22 @@ describe('ProxyController streaming abort', () => {
     expect(rateLimiter.releaseSlot).toHaveBeenCalledWith('tenant-1');
   });
 
+  it('passes an aborted signal when the caller left before the controller ran', async () => {
+    const cancelledSpy = jest.spyOn(recorder, 'recordCancelledRequest');
+    proxyService.proxyRequest.mockImplementation(async ({ signal }: { signal: AbortSignal }) => {
+      signal.throwIfAborted();
+    });
+    const req = mockRequest({ messages: [{ role: 'user', content: 'hi' }], stream: true });
+    const { res } = mockResponse();
+    // The socket closed while the guards ran: `close` was already emitted.
+    res.closed = true;
+
+    await controller.chatCompletions(req as never, res as never);
+
+    expect(cancelledSpy).toHaveBeenCalledTimes(1);
+    expect(res.end).toHaveBeenCalledTimes(1);
+  });
+
   it('does not call res.end again when writableEnded is true at abort time', async () => {
     // Same flow, but the response has already been ended (e.g. by pipeStream's
     // finally block) before the catch block runs. The controller must NOT

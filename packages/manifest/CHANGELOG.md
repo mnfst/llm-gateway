@@ -1,5 +1,115 @@
 # manifest
 
+## 6.36.2
+
+### Patch Changes
+
+- 645f0e4: The CLI is now the npm package `manifest`: install it with `npm install -g manifest`. The command is still `mnfst`. The former name, `mnfst-gateway-cli`, keeps getting every release, so existing installs keep working.
+- 099d812: The Default card on a key's Routing page now says when the key has no default model, and that requests naming a model still work while `auto` requests get an error message.
+
+## 6.36.1
+
+### Patch Changes
+
+- 88dced0: Show the model a key routes to on its Routing page when that route was assigned automatically by an older version. The gateway kept using it, but the Default card only showed "+ Add model".
+- aafab9b: Creating several keys at once on a new account no longer answers "already exists", and connecting the same provider from several keys at once no longer fails with a 500 error.
+
+## 6.36.0
+
+### Minor Changes
+
+- a991fe0: The blocks of the Overview pages (the global one and the one of a key) can be arranged. "Edit layout", in the menu of the gear of the page header, opens a mode where each block is moved, resized on a grid of 12 columns or hidden, and where Save keeps the layout for the whole account and Cancel drops the changes. An agent or the CLI can do the same (`mnfst layout resize overview chart 8`, `manifest_page_layout_update` over MCP).
+
+### Patch Changes
+
+- 1beea81: Security fixes for sign-in, sign-up and provider connections:
+
+  - Discord login no longer links to an existing account when Discord has not verified the email address. Before, anyone could sign in as the owner of an address by putting it on a Discord account.
+  - A stored Kiro credential can no longer send the token refresh to another host through its region.
+  - An agent key can no longer enable for itself a subscription connection that was kept away from it or removed, nor replace that connection's stored token.
+  - On Manifest Cloud, the Playground needs a subscription like `/v1` does, sign-up refuses addresses that cannot receive mail (`example.com`, `.invalid`, `.test`…), and one IP can register at most 10 accounts a day.
+
+## 6.35.8
+
+### Patch Changes
+
+- 8ce7b74: The test email of the alert email settings is now sent like a real alert: from `EMAIL_FROM` when it is set, and from the sending domain you are about to save.
+- d544f26: Daily, weekly and monthly alerts now count the last hour of the period. Before, a threshold crossed after 23:00 on the last day sent no alert. Limits that block requests are not affected.
+- ae2abbc: The Apple Containers script passes Manifest the same settings of `docker/.env` as Docker Compose does. Settings such as `MODEL_DEPRECATIONS_DISABLED`, `TELEMETRY_ENDPOINT`, `SIGNUPS_ENABLED` and `MANIFEST_VERSION` had no effect.
+- a05e3e3: Claude no longer refuses three kinds of requests: an empty system message, tools loaded on demand (`defer_loading`), and a thinking budget above 4096 tokens sent without `max_tokens`.
+- 5473464: `mnfst agent configure --connection` no longer drops the connection from the fallbacks of the named provider when another fallback belongs to a different provider. Run the command again to repair a chain saved by an older version.
+- 5768073: The `mnfst` CLI no longer hands out an agent key that was rotated from the dashboard or another machine. It checks its stored key with the gateway and refreshes it, and warns when it cannot.
+- e8162a1: Pass every documented setting of `.env` to the container with Docker Compose. `AUTOFIX_GLOBAL_ENABLED`, `CREDITS_*`, `MANIFEST_ENCRYPTION_KEY_PREVIOUS`, `MANIFEST_MIGRATION_FORCE`, `TRUST_PROXY` and others had no effect. Existing installs need the new `docker-compose.yml` (`install.sh --upgrade`). MiniMax sign-in and login emails also work again when their optional settings are left empty.
+- 3cc4f31: When Manifest runs on several instances, a custom provider's prices now apply on all of them right away. Before, requests served by the other instances could be recorded without a cost, or at the old price, until the next daily reload.
+- 650df12: Custom providers show how many models they have in the provider list. `mnfst provider list` and `mnfst doctor` no longer report a working custom provider as empty.
+- c13cbd3: The Overview shows the attempts and the success rate of each custom provider on its own. Before, custom providers with the same connection name showed one shared total.
+- 73d0ce5: Setting a custom tier to a model Manifest cannot find now fails with a message that says why. Before, it reported success and left the tier without a model.
+- 6292f8c: Slow dashboard pages no longer freeze agent traffic. Dashboard queries now use at most 80% of the database pool (`DB_POOL_MAX`, unchanged) and wait their turn beyond that. The rest stays free for `/v1` (a pool of 1 has nothing to spare).
+- 675849c: Duplicating a key now copies its custom tiers with their model parameters, and its recording and Autofix choices. Before, requests carrying a custom tier's header went to the default model on the copy, and a key with recording or Autofix turned off gave a copy with the default setting.
+- 42ca110: When a request for data fails, the dashboard page shows an error message instead of going blank.
+- a203f7b: The 24h charts show every hour at its right time when your browser and the server are in different time zones. Before, recent hours could be missing or shifted.
+- c8d347b: Failed, cancelled and fallback requests keep their session, trace, caller and headers in the request details. They were erased when the outcome was saved. A request without a session no longer shows one named "default".
+- d151429: Limits: the menu of a rule opens when the menu of another rule is already open. Before, its button did nothing until you clicked elsewhere on the page.
+- 29d6b0d: Claude Code and other clients that stream from `/v1/messages` or `/v1/responses` now show Manifest's own errors, such as an expired key or a missing subscription. They used to see an empty or malformed reply.
+- 1c7de37: The MCP tool `manifest_agent_configure` now puts every model of the provider you name on the connection you name, not only the first one. When a fallback cannot be used, the call fails before it changes the key.
+- 1cb2709: The MCP tool `manifest_doctor` no longer reports a working custom provider as having no models.
+- b17ce29: A MiniMax subscription token rejected before its expiry is now refreshed and the request is sent again, as for the other subscriptions. Before, requests kept failing until the token expired or you reconnected.
+- 28af8d1: The Model parameters dialog accepts decimals such as 0.7 for every decimal parameter, no longer rewrites a number while you type it, and lets you set text parameters such as `stop`.
+- 6dc611b: Refreshing models no longer signs out a subscription or brings a disconnected provider back when its connection changes during the refresh. When the provider cannot be reached, the connection keeps its model list, fine-tuned models included.
+- 3adf475: A new key no longer gets access to disconnected provider connections. Before, reconnecting one of them for another key also made it usable by the new key.
+- 491cb7e: Disconnecting an OpenAI, Gemini or xAI subscription that a route still uses is refused without signing it out. Before, the tokens were revoked first, so the subscription stayed listed but its requests started to fail.
+- 4341a45: Signing in to MiniMax or Kiro from the dashboard now finishes as soon as you approve it. Before, the dashboard could keep waiting on an old answer for up to 30 seconds.
+- a33bc6d: During the first setup, LM Studio and llama.cpp now open the local server screen instead of an API key form. Connected local servers, Ollama included, show as connected and count as a provider.
+- 5bccaf8: Playground: the request header fields keep the focus while you type. Before, each letter needed a new click in the field.
+- 7862ced: Playground: a finished run stays in the recent runs and stays selected. Before, the list could go back to an older copy without it.
+- e49e192: Playground: an answer that came from a retry can be marked as the best one. Before, the pick failed with an error every time.
+- 608eebe: The memory limit on request bodies in flight now counts the bytes the gateway really holds: what has arrived instead of the declared length, and the uncompressed size of compressed bodies. Compressed bodies can use up to half of the 512 MB.
+- 96f388e: Qwen API key connections now mark prompts for Alibaba's explicit cache. Once the key's region was detected, Manifest had stopped adding the marker, so long conversations only got the cheaper price by chance.
+- db8f0e0: Resetting a custom or task-specific tier works when the tier is in Stream mode. It was refused with an error before.
+- 93a7c02: Resetting a routing tier now removes its fallback models, as the confirmation says. Before, they stayed stored and requests kept going to them while the tier looked empty.
+- 3ad8129: Fixes on the routing page: a fallback added to a task-specific tier runs on the key you picked, "Change" on a fallback that cannot stream replaces that fallback instead of the primary model, and creating a custom tier no longer offers Stream mode, which always failed on a tier without a model.
+- 8736176: Picking the primary model of a task-specific tier asks which provider key to use when the provider has several, as the default tier does.
+
+## 6.35.7
+
+### Patch Changes
+
+- 0a62336: The bundled Docker Compose file now restarts the gateway and its database after a crash or a host reboot. They stay stopped when you stop them yourself. Existing installs keep their old file: add `restart: unless-stopped` to both services, then run `docker compose up -d`.
+- 957be89: The header suggestions in "Create custom tier" load much faster for a key with a long history. For a key with more than 20,000 attempts with headers in the last 7 days, they come from the latest 20,000 only: a header that only older requests carried is no longer suggested, but you can still type it.
+- 01cc650: A gateway that stops now waits for the email of a limit that just blocked a request, within the same 5 seconds it already gives to request records. Before, a stop at that moment could lose the email.
+
+## 6.35.6
+
+### Patch Changes
+
+- 5a59693: Dashboard API and `mnfst` CLI calls answer faster: an API key is hashed once every five minutes instead of on every request. Revoked and expired keys are still refused at once.
+- cffa2d0: The model picker opens faster for providers with many models, such as OpenRouter.
+- 9d0cb63: The gateway no longer loads email components it does not use. Loading the email templates takes about a second of CPU and 35 MB less.
+- 25986fa: The Docker healthcheck uses about half the CPU it did. It runs every 30 seconds, and cost more than the idle gateway itself.
+- a18f5fe: Streaming answers use about half the CPU in the gateway: events that carry no token usage are no longer parsed again to look for it.
+- 27fc1c5: A dashboard tab in the background no longer refreshes with every request. It catches up as soon as you open it again.
+- 735564b: The Docker image is about 16 MB smaller: it no longer carries packages that only the dashboard build needs.
+
+## 6.35.5
+
+### Patch Changes
+
+- cd04ef4: A caller who disconnects before the first token of a streaming answer is now recorded as cancelled, not as a provider failure, and nothing more is sent to a provider for that request.
+- 07db44b: When the database cannot be reached, requests with a valid key get HTTP 503 with a "try again shortly" message. Before, they were told the key might have been rotated or deleted, and streaming requests got that text as a normal HTTP 200 answer.
+- 7336ef6: Streaming requests now fall back when the provider ends an HTTP 200 stream without any output and reports no prompt tokens, as non-streaming requests already do. Before, the client got an empty answer and the request was counted as a success.
+- c00025a: `docker stop` and `docker compose down` take a second or two when the gateway is idle, instead of 10 seconds and a forced kill. The gateway now exits by itself once running answers are finished, after waiting up to 5 seconds for their logs and recordings. Docker still cuts an answer that outlasts its stop timeout. The bundled compose file sets `SHUTDOWN_DRAIN_MS=0`, because a single container has no replica to hand traffic to; the image default stays at 10000 for installs behind a load balancer.
+- e184b16: Recent Requests and Model usage show sooner on a key's Overview page. The page no longer waits for request totals it does not display.
+- 992e99d: The Requests page shows the total for a filter faster on accounts with many requests. The dashboard now asks only for the total, instead of also reading a page of requests it did not use.
+- 1dceb63: The Overview loads faster on accounts with a lot of traffic: its request outcomes (success, healed, fallback, error) and per-key request counts no longer join and sort every provider attempt of the period. These widgets also no longer fail on long ranges when Postgres runs with Docker's default shared memory.
+- 33ee910: Self-hosted: the login page no longer waits up to 3 seconds when the Ollama host does not answer.
+- 92dc543: The routing model picker opens and searches much faster on accounts with many provider connections. Before, it rebuilt the list of enabled connections for every model in the catalog.
+- be89b5d: Fix the dashboard hanging when it is open in more than six tabs over plain HTTP. Tabs now share one live-update connection in browsers with SharedWorker support.
+- 85af6b0: When a dashboard page fails to load, it reloads by itself at most once, then shows an error with a "Try again" button instead of reloading forever. Hovering a sidebar link while offline no longer loses the page.
+- 63be52a: The Playground stays responsive while long answers stream. It used to redraw the whole answer for every token, so a long answer could freeze the page and finish long after the model did.
+- a6a6016: A limit alert email that fails to send is now sent again later, up to two more times, while the limit is still exceeded. Before, one failed try and the alert was lost for the whole period.
+- 44b0ec4: The OpenClaw and Hermes setup instructions now say to connect the main agent only, since its sub-agents use the same connection.
+- 6268206: Keep the gateway running when Postgres restarts. It used to exit when its sign-in connections were closed, and now it reconnects on its own.
+
 ## 6.35.4
 
 ### Patch Changes

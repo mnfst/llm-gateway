@@ -2,50 +2,6 @@
 @import './routing-modal.css';
 @import './routing-tabs.css';
 
-.routing-section--dimmed {
-  opacity: 0.75;
-}
-
-/* ── Enable card (disabled state) ─────────────────── */
-.routing-enable-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 8px;
-  padding: 48px 24px;
-  margin-bottom: var(--gap-lg);
-  width: 100%;
-  background: hsl(var(--muted) / 0.45);
-  border-radius: var(--radius);
-}
-
-.routing-enable-card__icon {
-  color: hsl(var(--muted-foreground));
-}
-
-.routing-enable-card__title {
-  font-size: var(--font-size-base);
-  font-weight: 600;
-  color: hsl(var(--foreground));
-  margin: 0;
-}
-
-.routing-enable-card__desc {
-  font-size: var(--font-size-sm);
-  color: hsl(var(--muted-foreground));
-  max-width: 400px;
-  line-height: 1.6;
-  margin: 0 0 8px;
-}
-
-/* ── Page header with connect button ──────────────── */
-.routing-page-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-}
-
 /* ── Provider info display ───────────────────────── */
 .routing-providers-info {
   display: flex;
@@ -133,17 +89,9 @@
   color: #ffffff;
 }
 
-.dark .provider-auth-badge--local {
-  background: #f72585;
-  color: #ffffff;
-}
-
 .provider-auth-badge--overlay {
   width: 10px;
   height: 10px;
-  top: -4px;
-  right: -4px;
-  border-width: 1px;
 }
 
 /* ── Routing section ────────────────────────────────── */
@@ -179,10 +127,6 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 12px;
-}
-
-.routing-cards--wide {
-  grid-template-columns: 1fr;
 }
 
 .routing-cards--centered {
@@ -390,12 +334,6 @@
   opacity: 0.65;
 }
 
-.output-controls--compact {
-  justify-content: space-between;
-  width: 100%;
-  padding: 6px 0 10px;
-}
-
 /* ── Response mode modal ─────────────────────────── */
 
 .response-mode-modal .routing-modal__header {
@@ -510,41 +448,6 @@
   align-items: center;
 }
 
-/* ── Complexity empty state ───────────────────────── */
-.complexity-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 8px;
-  padding: 48px 24px;
-  width: 100%;
-  background: hsl(var(--muted) / 0.45);
-  border-radius: var(--radius);
-}
-
-.complexity-empty__title {
-  font-size: var(--font-size-base);
-  font-weight: 600;
-  color: hsl(var(--foreground));
-}
-
-.complexity-empty__desc {
-  font-size: var(--font-size-sm);
-  color: hsl(var(--muted-foreground));
-  line-height: 1.5;
-  margin-bottom: 8px;
-}
-
-/* ── Priority legend ──────────────────────────────── */
-.routing-priority-legend {
-  margin-top: 4px;
-  margin-bottom: 12px;
-  font-size: var(--font-size-xs);
-  color: hsl(var(--muted-foreground));
-  text-align: right;
-}
-
 .routing-card {
   display: flex;
   flex-direction: column;
@@ -621,41 +524,43 @@
   margin-bottom: 0;
 }
 
-.routing-card__tier {
+/* Default card of a key with no default model */
+.routing-card__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: hsl(var(--muted) / 0.15);
+}
+
+.routing-card__empty-title {
   font-size: var(--font-size-sm);
   font-weight: 600;
   color: hsl(var(--foreground));
 }
 
-.routing-card__reset-btn {
+.routing-card__empty-desc {
+  margin: 0 0 6px;
   font-size: var(--font-size-xs);
-  font-weight: 500;
+  line-height: 1.5;
   color: hsl(var(--muted-foreground));
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-family: var(--font-family);
-  padding: 2px 0;
-  border-radius: var(--radius);
-  transition: color var(--transition-fast);
 }
 
-.routing-card__reset-btn:hover {
-  color: hsl(var(--destructive));
+.routing-card__empty-code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: hsl(var(--muted) / 0.6);
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  color: hsl(var(--foreground));
 }
 
-.routing-card__reset-btn:focus-visible {
-  outline: 2px solid hsl(var(--ring));
-  outline-offset: 2px;
-}
-
-.routing-card__reset-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.routing-card__desc {
-  display: none;
+.routing-card__tier {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: hsl(var(--foreground));
 }
 
 .routing-card__body {
@@ -670,17 +575,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.routing-card__sub {
-  font-size: var(--font-size-xs);
-  color: hsl(var(--muted-foreground));
-  display: block;
-  margin-top: 2px;
-}
-
-.routing-card__sub--subscription {
-  color: #64748b;
 }
 
 .routing-card__model-chip {
@@ -738,13 +632,6 @@
 
 .model-capability-badges--compact {
   gap: 4px;
-}
-
-.model-capability-badges--empty {
-  color: hsl(var(--muted-foreground));
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1;
 }
 
 .model-capability-badge {
@@ -864,17 +751,9 @@
   color: hsl(var(--foreground));
 }
 
-.routing-card__chip-reset:hover {
-  color: hsl(var(--destructive));
-}
-
 .routing-card__chip-action:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-.routing-card__chip-action--active {
-  color: hsl(var(--primary));
 }
 
 .routing-card__chip-action--configured {
@@ -1412,128 +1291,12 @@
   letter-spacing: 0.02em;
 }
 
-.routing-card__empty {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.routing-card__empty-text {
-  font-size: var(--font-size-sm);
-  color: hsl(var(--muted-foreground));
-}
-
-.routing-card__empty-link {
-  font-size: var(--font-size-xs);
-  color: hsl(var(--foreground));
-  text-decoration: underline;
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-family: var(--font-family);
-  padding: 0;
-  text-align: left;
-}
-
-/* Model row: model info + edit button side by side */
-.routing-card__model-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-/* Fallbacks section inside card */
-.routing-card__fallbacks {
-  flex: 1;
-}
-
-.routing-card__fallbacks-label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-  color: hsl(var(--muted-foreground));
-  margin-bottom: 6px;
-}
-
 .routing-card__right {
   display: flex;
   flex-direction: column;
   gap: 0;
   margin-top: 0;
   position: relative;
-}
-
-.routing-card__actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.routing-action {
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-  color: hsl(var(--muted-foreground));
-  background: hsl(var(--background));
-  border: 1px solid hsl(var(--input));
-  border-radius: var(--radius);
-  cursor: pointer;
-  font-family: var(--font-family);
-  height: 2rem;
-  padding: 0 0.75rem;
-  transition: all var(--transition-fast);
-}
-
-.routing-action:hover {
-  background: hsl(var(--accent));
-  color: hsl(var(--accent-foreground));
-}
-
-.routing-action:focus-visible {
-  outline: 2px solid hsl(var(--ring));
-  outline-offset: 2px;
-}
-
-.routing-action:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.routing-action--danger:hover {
-  color: hsl(var(--destructive));
-}
-
-/* ── Disable routing button ───────────────────────── */
-.routing-disable-btn {
-  font-size: var(--font-size-sm);
-  color: hsl(var(--muted-foreground));
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-family: var(--font-family);
-  padding: 8px 12px;
-  border-radius: var(--radius);
-  transition:
-    color var(--transition-fast),
-    background var(--transition-fast);
-}
-
-.routing-disable-btn:hover {
-  color: hsl(var(--destructive));
-  background: hsl(var(--destructive) / 0.08);
-}
-
-.routing-disable-btn:focus-visible {
-  outline: 2px solid hsl(var(--ring));
-  outline-offset: 2px;
-}
-
-.routing-disable-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 /* ── Setup instructions link ─────────────────────── */
@@ -1679,28 +1442,6 @@
   transform: translateY(-50%);
 }
 
-/* Drag handle dots */
-.fallback-list__drag-handle {
-  display: flex;
-  align-items: center;
-  color: hsl(var(--muted-foreground) / 0.5);
-  flex-shrink: 0;
-  cursor: grab;
-  transition: color var(--transition-fast);
-}
-
-.fallback-list__card:hover .fallback-list__drag-handle {
-  color: hsl(var(--muted-foreground));
-}
-
-.fallback-list__rank {
-  color: hsl(var(--muted-foreground));
-  font-weight: 600;
-  font-size: 10px;
-  min-width: 14px;
-  flex-shrink: 0;
-}
-
 .fallback-list__icon {
   display: flex;
   align-items: center;
@@ -1733,23 +1474,6 @@
 
 .fallback-list__remove:hover {
   color: hsl(var(--destructive));
-}
-
-.fallback-list__params {
-  background: none;
-  border: none;
-  color: hsl(var(--muted-foreground));
-  cursor: pointer;
-  line-height: 1;
-  padding: 2px;
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  transition: color var(--transition-fast);
-}
-
-.fallback-list__params:hover {
-  color: hsl(var(--foreground));
 }
 
 /* Add fallback — uses btn btn--outline btn--sm, just adds spacing */
@@ -1791,86 +1515,6 @@
   color: hsl(var(--muted-foreground) / 0.7);
   line-height: 1.4;
   max-width: 200px;
-}
-
-/* ── Change button: icon/label toggle ────────────── */
-.routing-card__change-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.routing-card__change-icon {
-  display: none;
-}
-
-@media (max-width: 1520px) {
-  .btn.routing-card__change-btn {
-    width: 2rem;
-    height: 2rem;
-    padding: 0;
-    justify-content: center;
-  }
-
-  .routing-card__change-icon {
-    display: block;
-  }
-
-  .routing-card__change-label {
-    display: none;
-  }
-}
-
-/* ── Disabled routing card state ─────────────────── */
-.routing-card--disabled {
-  opacity: 0.6;
-}
-
-.routing-card__disabled-text {
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  color: hsl(var(--muted-foreground));
-  display: block;
-}
-
-.routing-card__disabled-desc {
-  font-size: var(--font-size-xs);
-  color: hsl(var(--muted-foreground));
-  display: block;
-  margin-top: 2px;
-  line-height: 1.5;
-}
-
-/* ── No providers empty state ──────────────────── */
-.routing-no-providers {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: 48px 24px;
-  gap: 8px;
-  width: 100%;
-  background: hsl(var(--muted) / 0.45);
-  border-radius: var(--radius);
-}
-
-.routing-no-providers__icon {
-  color: hsl(var(--muted-foreground));
-  margin-bottom: 4px;
-}
-
-.routing-no-providers__title {
-  font-size: var(--font-size-base);
-  font-weight: 600;
-  color: hsl(var(--foreground));
-}
-
-.routing-no-providers__desc {
-  font-size: var(--font-size-sm);
-  color: hsl(var(--muted-foreground));
-  margin-bottom: 8px;
-  line-height: 1.5;
 }
 
 /* ── No connections prompt ────────────────────────── */
@@ -1947,16 +1591,8 @@
   background: hsl(var(--muted) / 0.24);
 }
 
-.dark .no-connections-prompt__card {
-  background: hsl(var(--card));
-}
-
 .dark .no-connections-prompt__card:hover {
   background: hsl(var(--muted) / 0.55);
-}
-
-.no-connections-prompt__card-icon {
-  margin-bottom: 0;
 }
 
 .no-connections-prompt__card-title {
@@ -1970,12 +1606,6 @@
   color: hsl(var(--muted-foreground));
   line-height: 1.4;
   margin-bottom: 8px;
-}
-
-@media (max-width: 640px) {
-  .no-connections-prompt__cards {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* ── Responsive ──────────────────────────────────── */
@@ -2015,10 +1645,6 @@
   .output-controls {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .provider-toggle__expand {
-    padding-left: 24px;
   }
 }
 

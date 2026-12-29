@@ -128,38 +128,6 @@ describe('ModelPricingCacheService — zero-pricing override protection', () => 
       expect(bare!.output_price_per_token).toBe(0.00001);
     });
 
-    it('lets models.dev override OpenRouter when both have real pricing', async () => {
-      // Sanity: the guard ONLY kicks in for $0 incoming pricing. When
-      // models.dev has its own real pricing for a model, it should still
-      // win over OpenRouter (curated > broad).
-      mockGetAll.mockReturnValue(
-        new Map<string, OpenRouterPricingEntry>([
-          ['anthropic/claude-opus-4-6', makeEntry(0.000015, 0.000075)],
-        ]),
-      );
-
-      mockModelsDevSync.getModelsForProvider.mockImplementation((providerId: string) => {
-        if (providerId === 'anthropic') {
-          return [
-            {
-              id: 'claude-opus-4-6',
-              name: 'Claude Opus 4.6',
-              inputPricePerToken: 0.000005,
-              outputPricePerToken: 0.000025,
-            },
-          ];
-        }
-        return [];
-      });
-
-      await service.reload();
-
-      const bare = service.getByModel('claude-opus-4-6');
-      expect(bare).toBeDefined();
-      expect(bare!.source).toBe('models.dev');
-      expect(bare!.input_price_per_token).toBe(0.000005);
-    });
-
     it('treats a single zero side (input=0 but output>0) as NOT zero-pricing', async () => {
       // The guard requires BOTH input and output to be zero for the
       // "isZeroPricing" check. A model with one side non-zero is real

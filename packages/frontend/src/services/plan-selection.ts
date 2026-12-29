@@ -15,11 +15,3 @@ export function hasPlanBeenChosen(userId: string): boolean {
     return false;
   }
 }
-
-export function clearPlanChosen(userId: string): void {
-  try {
-    localStorage.removeItem(`${PREFIX}${userId}`);
-  } catch {
-    /* noop */
-  }
-}

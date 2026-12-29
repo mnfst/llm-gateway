@@ -97,7 +97,6 @@ describe('Upgrade', () => {
     expect(screen.getAllByText('Unlimited routed requests').length).toBe(2);
     expect(screen.getByText('365 days of dashboard history')).toBeDefined();
     expect(screen.getByText('Servers, database and uptime handled by us')).toBeDefined();
-    expect(screen.queryByText(/Everything in/)).toBeNull();
     expect(screen.getByText('Manifest Cloud')).toBeDefined();
     expect(screen.getByText('Read the self-hosting guide')).toBeDefined();
     expect(screen.getByText('Enterprise')).toBeDefined();
@@ -175,7 +174,6 @@ describe('Upgrade', () => {
     expect(link.tagName).toBe('A');
     expect(link.getAttribute('href')).toBe(SELF_HOSTING_GUIDE_URL);
     expect(link.getAttribute('target')).toBe('_blank');
-    expect(screen.queryByText('Continue without a subscription')).toBeNull();
   });
 
   it('starts checkout with the current upgrade URL as cancel URL', async () => {

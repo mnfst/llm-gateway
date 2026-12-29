@@ -35,11 +35,6 @@ describe('rewriteOgTags', () => {
     expect(result).toContain('content="https://manifest.example.com/og-image.png"');
   });
 
-  it('preserves the og:image path suffix', () => {
-    const result = rewriteOgTags(SAMPLE_HTML, 'http://localhost:3001');
-    expect(result).toContain('content="http://localhost:3001/og-image.png"');
-  });
-
   it('handles a string with no occurrences gracefully', () => {
     expect(rewriteOgTags('<html></html>', 'https://manifest.example.com')).toBe('<html></html>');
   });

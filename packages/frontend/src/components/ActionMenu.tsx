@@ -7,6 +7,7 @@ import {
   type JSX,
   type Component,
 } from 'solid-js';
+import { KebabIcon } from './icons.jsx';
 
 interface MenuItem {
   label: string;
@@ -86,11 +87,7 @@ const ActionMenu: Component<ActionMenuProps> = (props) => {
         aria-label={props.ariaLabel ?? 'Actions'}
         aria-expanded={open()}
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <circle cx="12" cy="5" r="2" />
-          <circle cx="12" cy="12" r="2" />
-          <circle cx="12" cy="19" r="2" />
-        </svg>
+        <KebabIcon />
       </button>
       <Show when={open()}>
         <div class="action-menu__dropdown">

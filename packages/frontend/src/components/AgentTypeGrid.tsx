@@ -15,7 +15,6 @@ interface Props {
   onCategoryChange: (c: AgentCategory) => void;
   onPlatformChange: (p: AgentPlatform) => void;
   disabled?: boolean;
-  inline?: boolean;
 }
 
 const iconFor = (plat: AgentPlatform, cat: AgentCategory): string | undefined => {
@@ -30,11 +29,7 @@ const AgentTypeGrid: Component<Props> = (props) => {
   };
 
   return (
-    <div
-      class="agent-type-select__dropdown"
-      classList={{ 'agent-type-select__dropdown--inline': props.inline !== false }}
-      role="listbox"
-    >
+    <div class="agent-type-select__dropdown" role="listbox">
       <div class="agent-type-select__groups">
         <For each={[...AGENT_CATEGORIES]}>
           {(cat) => (

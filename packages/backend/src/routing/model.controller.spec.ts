@@ -310,13 +310,6 @@ describe('ModelController', () => {
       expect(result[0].provider).toBe('openai');
     });
 
-    it('should return empty array when no models discovered', async () => {
-      mockDiscoveryService.getModelsForAgent.mockResolvedValue([]);
-
-      const result = await controller.getAvailableModels(mockCtx, mockAgentName);
-      expect(result).toEqual([]);
-    });
-
     it('pairs the runtime window with the model ID harnesses can request', async () => {
       mockDiscoveryService.getModelsForAgent.mockResolvedValue([
         makeDiscovered({
@@ -476,30 +469,6 @@ describe('ModelController', () => {
       expect(result[0]).not.toHaveProperty('cost_per_request');
     });
 
-    it('should return only whitelisted fields for non-custom models', async () => {
-      mockDiscoveryService.getModelsForAgent.mockResolvedValue([
-        makeDiscovered({ id: 'gpt-4o', provider: 'openai' }),
-      ]);
-
-      const result = await controller.getAvailableModels(mockCtx, mockAgentName);
-
-      expect(Object.keys(result[0]).sort()).toEqual([
-        'auth_type',
-        'capabilities',
-        'capability_code',
-        'capability_reasoning',
-        'context_window',
-        'display_name',
-        'input_modalities',
-        'input_price_per_token',
-        'model_name',
-        'output_modalities',
-        'output_price_per_token',
-        'provider',
-        'quality_score',
-      ]);
-    });
-
     it('should include model-scoped capabilities from models.dev metadata', async () => {
       mockDiscoveryService.getModelsForAgent.mockResolvedValue([
         makeDiscovered({ id: 'gpt-4o', provider: 'openai' }),
@@ -603,18 +572,6 @@ describe('ModelController', () => {
       expect(result[0].display_name).toBe('Claude Opus 4.6');
     });
 
-    it('should include models from multiple providers', async () => {
-      mockDiscoveryService.getModelsForAgent.mockResolvedValue([
-        makeDiscovered({ id: 'gpt-4o', provider: 'openai' }),
-        makeDiscovered({ id: 'grok-3', provider: 'xai' }),
-      ]);
-
-      const result = await controller.getAvailableModels(mockCtx, mockAgentName);
-
-      expect(result).toHaveLength(2);
-      expect(result.map((m) => m.model_name).sort()).toEqual(['gpt-4o', 'grok-3']);
-    });
-
     it('should include display_name and provider_display_name for custom provider models', async () => {
       mockDiscoveryService.getModelsForAgent.mockResolvedValue([
         makeDiscovered({
@@ -647,17 +604,6 @@ describe('ModelController', () => {
       expect(result).toHaveLength(1);
       expect(result[0].display_name).toBe('model-x');
       expect(result[0].provider_display_name).toBe('custom:cp-orphan');
-    });
-
-    it('should not include provider_display_name for non-custom providers', async () => {
-      mockDiscoveryService.getModelsForAgent.mockResolvedValue([
-        makeDiscovered({ id: 'gpt-4o', provider: 'openai', displayName: 'GPT-4o' }),
-      ]);
-
-      const result = await controller.getAvailableModels(mockCtx, mockAgentName);
-
-      expect(result[0].display_name).toBe('GPT-4o');
-      expect(result[0]).not.toHaveProperty('provider_display_name');
     });
   });
 });

@@ -1,4 +1,6 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
+import { createSignal } from 'solid-js';
 import { render, fireEvent } from '@solidjs/testing-library';
 import PlaygroundColumn from '../../src/components/playground/PlaygroundColumn';
 import type { PlaygroundColumn as ColumnData } from '../../src/services/playground-store';
@@ -54,6 +56,16 @@ describe('PlaygroundColumn', () => {
       expect(md).not.toBeNull();
       expect(md!.textContent).toContain('partial answer');
     });
+  });
+
+  it('shows the whole answer as soon as the run succeeds', async () => {
+    const [column, setColumn] = createSignal(col({ status: 'loading', response: 'first' }));
+    const { container } = render(() => <PlaygroundColumn {...baseProps} column={column()} />);
+    const text = () => container.querySelector('div.playground-column__response')?.textContent;
+    await vi.waitFor(() => expect(text()).toContain('first'));
+    setColumn(col({ status: 'loading', response: 'first second' }));
+    setColumn(col({ status: 'success', response: 'first second last' }));
+    expect(text()).toContain('first second last');
   });
 
   it('renders the final markdown response on success', async () => {

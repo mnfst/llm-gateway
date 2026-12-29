@@ -51,27 +51,20 @@ interface Props {
 }
 
 interface MetricCell {
-  raw: number | null;
   display: string;
   isWinner: boolean;
   delta: string | null;
 }
 
-function mkCell(
-  raw: number | null,
-  display: string,
-  winner: number | null,
-  lowerIsBetter: boolean,
-): MetricCell {
+function mkCell(raw: number | null, display: string, winner: number | null): MetricCell {
   if (raw == null || winner == null) {
-    return { raw, display, isWinner: false, delta: null };
+    return { display, isWinner: false, delta: null };
   }
   const isWinner = raw === winner;
-  if (isWinner) return { raw, display, isWinner: true, delta: null };
-  if (winner === 0) return { raw, display, isWinner: false, delta: null };
+  if (isWinner) return { display, isWinner: true, delta: null };
+  if (winner === 0) return { display, isWinner: false, delta: null };
   const ratio = (raw - winner) / winner;
-  const deltaPct = lowerIsBetter ? ratio * 100 : -ratio * 100;
-  return { raw, display, isWinner: false, delta: formatTrend(deltaPct) };
+  return { display, isWinner: false, delta: formatTrend(ratio * 100) };
 }
 
 const PlaygroundSummaryTable: Component<Props> = (props) => {
@@ -116,13 +109,11 @@ const PlaygroundSummaryTable: Component<Props> = (props) => {
                   col.metrics?.cost ?? null,
                   col.metrics?.cost != null ? (formatCost(col.metrics.cost) ?? '—') : '—',
                   w?.cost ?? null,
-                  true,
                 );
                 const duration = mkCell(
                   col.metrics?.durationMs ?? null,
                   formatDuration(col.metrics?.durationMs ?? 0),
                   w?.duration ?? null,
-                  true,
                 );
                 const provId = providerIdFor(col);
                 const providerName = getProvider(provId)?.name ?? col.provider;

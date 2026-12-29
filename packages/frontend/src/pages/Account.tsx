@@ -1,14 +1,9 @@
-import {
-  createEffect,
-  createResource,
-  createSignal,
-  onMount,
-  Show,
-  type Component,
-} from 'solid-js';
+import { createEffect, createSignal, onMount, Show, type Component } from 'solid-js';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import { Title, Meta } from '@solidjs/meta';
 import { authClient } from '../services/auth-client.js';
+import { createSafeResource } from '../services/safe-resource.js';
+import ErrorState from '../components/ErrorState.jsx';
 import { getBillingStatus, updateBillingEmailPreferences } from '../services/api/billing.js';
 import { toast } from '../services/toast-store.js';
 import { formatBillingPriceWithInterval } from '../services/billing-display.js';
@@ -68,8 +63,10 @@ const Account: Component = () => {
       setPwBusy(false);
     }
   };
-  const [billing, { refetch: refetchBilling }] = createResource(() => getBillingStatus());
-  const [accounts] = createResource(() => authClient.listAccounts());
+  const [billing, { refetch: refetchBilling }] = createSafeResource(() => getBillingStatus());
+  const [accounts, { refetch: refetchAccounts }] = createSafeResource(() =>
+    authClient.listAccounts(),
+  );
   const hasCredentialAccount = () =>
     (accounts()?.data ?? []).some((a) => a.providerId === 'credential');
   const [searchParams, setSearchParams] = useSearchParams();
@@ -257,6 +254,13 @@ const Account: Component = () => {
         </div>
 
         {/* Security */}
+        <Show when={accounts.error}>
+          <ErrorState
+            title="Could not load your security settings"
+            error={accounts.error}
+            onRetry={() => void refetchAccounts()}
+          />
+        </Show>
         <Show when={hasCredentialAccount()}>
           <h2 class="settings-section__title">Security</h2>
 
@@ -378,6 +382,13 @@ const Account: Component = () => {
         </div>
 
         {/* Billing */}
+        <Show when={billing.error}>
+          <ErrorState
+            title="Could not load your billing details"
+            error={billing.error}
+            onRetry={() => void refetchBilling()}
+          />
+        </Show>
         <Show when={billing()?.enabled}>
           <h2 class="settings-section__title" id="billing">
             Billing

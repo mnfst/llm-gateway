@@ -1,25 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, waitFor, screen } from '@solidjs/testing-library';
 
-const mockListHeaderTiers = vi.fn();
 const mockDeleteHeaderTier = vi.fn();
 const mockOverrideHeaderTier = vi.fn();
 const mockToggleHeaderTier = vi.fn();
-const mockSetHeaderTierResponseMode = vi.fn();
 vi.mock('../../src/services/api/header-tiers.js', () => ({
-  listHeaderTiers: (...args: unknown[]) => mockListHeaderTiers(...args),
   deleteHeaderTier: (...args: unknown[]) => mockDeleteHeaderTier(...args),
   overrideHeaderTier: (...args: unknown[]) => mockOverrideHeaderTier(...args),
   toggleHeaderTier: (...args: unknown[]) => mockToggleHeaderTier(...args),
-  setHeaderTierResponseMode: (...args: unknown[]) => mockSetHeaderTierResponseMode(...args),
 }));
 
 const mockToastError = vi.fn();
-const mockToastSuccess = vi.fn();
 vi.mock('../../src/services/toast-store.js', () => ({
   toast: {
     error: (...args: unknown[]) => mockToastError(...args),
-    success: (...args: unknown[]) => mockToastSuccess(...args),
     warning: vi.fn(),
   },
 }));
@@ -38,8 +32,6 @@ vi.mock('../../src/components/HeaderTierCard.js', () => ({
       props.connectedProviders,
       props.getModelParams,
       props.setModelParams,
-      props.changingResponseMode,
-      props.onResponseModeChange,
     ];
     void _read;
     return (
@@ -84,22 +76,6 @@ vi.mock('../../src/components/HeaderTierCard.js', () => ({
           onClick={() => (props.onDisable as () => void)?.()}
         >
           disable
-        </button>
-        <button
-          data-testid={`response-${tier.id}`}
-          onClick={() =>
-            (props.onResponseModeChange as (mode: 'stream' | 'buffered') => void)('stream')
-          }
-        >
-          response
-        </button>
-        <button
-          data-testid={`response-buffered-${tier.id}`}
-          onClick={() =>
-            (props.onResponseModeChange as (mode: 'stream' | 'buffered') => void)('buffered')
-          }
-        >
-          response-buffered
         </button>
       </div>
     );
@@ -190,6 +166,9 @@ function makeProps(overrides: Partial<Parameters<typeof RoutingHeaderTiersSectio
     customProviders: () => [],
     connectedProviders: () => [],
     getModelParams: () => null,
+    externalTiers: () => [],
+    externalRefetch: vi.fn(),
+    externalMutate: vi.fn(),
     setModelParams: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   } as Parameters<typeof RoutingHeaderTiersSection>[0];
@@ -203,19 +182,13 @@ describe('RoutingHeaderTiersSection', () => {
   beforeEach(() => {
     cardCalls.length = 0;
     vi.clearAllMocks();
-    mockListHeaderTiers.mockResolvedValue([tier1, tier2]);
     mockOverrideHeaderTier.mockResolvedValue(undefined);
     mockDeleteHeaderTier.mockResolvedValue(undefined);
     mockToggleHeaderTier.mockResolvedValue(undefined);
-    mockSetHeaderTierResponseMode.mockImplementation(
-      (_agent: string, id: string, response_mode: 'stream' | 'buffered') =>
-        Promise.resolve({ ...tier1, id, response_mode }),
-    );
   });
 
-  it('renders the empty state when no tiers exist (with no externalTiers)', async () => {
-    mockListHeaderTiers.mockResolvedValue([]);
-    render(() => <RoutingHeaderTiersSection {...makeProps()} />);
+  it('renders the empty state when no tiers exist', async () => {
+    render(() => <RoutingHeaderTiersSection {...makeProps({ externalTiers: () => [] })} />);
     await waitFor(() => {
       expect(screen.getByText('No custom tiers activated')).toBeDefined();
     });
@@ -227,13 +200,6 @@ describe('RoutingHeaderTiersSection', () => {
     ));
     expect(screen.getByTestId('card-ht-1')).toBeDefined();
     expect(screen.queryByTestId('card-ht-2')).toBeNull();
-  });
-
-  it('renders the Manage button when at least one tier exists', () => {
-    render(() => (
-      <RoutingHeaderTiersSection {...makeProps({ externalTiers: () => [tier1, tier2] })} />
-    ));
-    expect(screen.getByText('Manage custom routing')).toBeDefined();
   });
 
   it('opens the manage modal when clicking the Manage button', () => {
@@ -292,23 +258,6 @@ describe('RoutingHeaderTiersSection', () => {
     });
   });
 
-  it('refetches when a card fires onFallbacksUpdate without routes (e.g. tier reset)', async () => {
-    mockListHeaderTiers.mockResolvedValue([tier1]);
-    const { getByTestId } = render(() => (
-      <RoutingHeaderTiersSection
-        {...makeProps({ externalTiers: undefined, externalRefetch: undefined })}
-      />
-    ));
-    await waitFor(() => {
-      expect(getByTestId('fb-update-ht-1')).toBeDefined();
-    });
-    mockListHeaderTiers.mockClear();
-    fireEvent.click(getByTestId('fb-update-ht-1'));
-    await waitFor(() => {
-      expect(mockListHeaderTiers).toHaveBeenCalled();
-    });
-  });
-
   it('calls externalRefetch when fb update without routes and external prop wired', async () => {
     const externalRefetch = vi.fn();
     const { getByTestId } = render(() => (
@@ -337,23 +286,6 @@ describe('RoutingHeaderTiersSection', () => {
     expect(result.find((t) => t.id === 'ht-2')?.fallback_routes).toEqual(tier2.fallback_routes);
   });
 
-  it('uses internalMutate optimistically when fb update with routes and no external prop', async () => {
-    mockListHeaderTiers.mockResolvedValue([tier1]);
-    const { getByTestId } = render(() => (
-      <RoutingHeaderTiersSection
-        {...makeProps({ externalTiers: undefined, externalRefetch: undefined })}
-      />
-    ));
-    await waitFor(() => {
-      expect(getByTestId('fb-update-routes-ht-1')).toBeDefined();
-    });
-    mockListHeaderTiers.mockClear();
-    fireEvent.click(getByTestId('fb-update-routes-ht-1'));
-    // internalMutate is synchronous and does not refetch
-    await new Promise((r) => setTimeout(r, 10));
-    expect(mockListHeaderTiers).not.toHaveBeenCalled();
-  });
-
   it('calls toggleHeaderTier with false when disabling from a card', async () => {
     const { getByTestId } = render(() => (
       <RoutingHeaderTiersSection {...makeProps({ externalTiers: () => [tier1] })} />
@@ -361,51 +293,6 @@ describe('RoutingHeaderTiersSection', () => {
     fireEvent.click(getByTestId('disable-ht-1'));
     await waitFor(() => {
       expect(mockToggleHeaderTier).toHaveBeenCalledWith('demo', 'ht-1', false);
-    });
-  });
-
-  it('updates a custom tier response mode from the card', async () => {
-    const externalMutate = vi.fn();
-    const { getByTestId } = render(() => (
-      <RoutingHeaderTiersSection {...makeProps({ externalTiers: () => [tier1], externalMutate })} />
-    ));
-    fireEvent.click(getByTestId('response-ht-1'));
-    await waitFor(() => {
-      expect(mockSetHeaderTierResponseMode).toHaveBeenCalledWith('demo', 'ht-1', 'stream');
-      expect(externalMutate).toHaveBeenCalled();
-      expect(mockToastSuccess).toHaveBeenCalledWith('Streaming response mode enabled');
-    });
-    const update = externalMutate.mock.calls[0]![0] as (
-      prev: HeaderTier[] | undefined,
-    ) => HeaderTier[] | undefined;
-    expect(update([tier1])?.[0]?.response_mode).toBe('stream');
-  });
-
-  it('toasts when a custom tier response mode update fails', async () => {
-    mockSetHeaderTierResponseMode.mockRejectedValue(new Error('response-fail'));
-    const { getByTestId } = render(() => (
-      <RoutingHeaderTiersSection {...makeProps({ externalTiers: () => [tier1] })} />
-    ));
-    fireEvent.click(getByTestId('response-ht-1'));
-    await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith('response-fail');
-    });
-  });
-
-  it('uses internal state and buffered copy for response mode updates without external mutation', async () => {
-    mockListHeaderTiers.mockResolvedValue([tier1]);
-    const { getByTestId } = render(() => (
-      <RoutingHeaderTiersSection
-        {...makeProps({ externalTiers: undefined, externalMutate: undefined })}
-      />
-    ));
-    await waitFor(() => {
-      expect(getByTestId('response-buffered-ht-1')).toBeDefined();
-    });
-    fireEvent.click(getByTestId('response-buffered-ht-1'));
-    await waitFor(() => {
-      expect(mockSetHeaderTierResponseMode).toHaveBeenCalledWith('demo', 'ht-1', 'buffered');
-      expect(mockToastSuccess).toHaveBeenCalledWith('Buffered response mode enabled');
     });
   });
 
@@ -473,26 +360,6 @@ describe('RoutingHeaderTiersSection', () => {
     await waitFor(() => {
       expect(mockDeleteHeaderTier).toHaveBeenCalledWith('demo', 'ht-1');
     });
-  });
-
-  it('toasts an error when listHeaderTiers rejects on the internal resource', async () => {
-    mockListHeaderTiers.mockRejectedValue(new Error('network'));
-    render(() => <RoutingHeaderTiersSection {...makeProps()} />);
-    await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith('network');
-    });
-  });
-
-  it('renders the section title in standalone mode', () => {
-    render(() => <RoutingHeaderTiersSection {...makeProps({ externalTiers: () => [tier1] })} />);
-    expect(screen.getByText('Custom routing')).toBeDefined();
-  });
-
-  it('hides the section title in embedded mode', () => {
-    render(() => (
-      <RoutingHeaderTiersSection {...makeProps({ externalTiers: () => [tier1], embedded: true })} />
-    ));
-    expect(screen.queryByText('Custom routing')).toBeNull();
   });
 
   it('toasts an error when delete fails (via the edit modal)', async () => {

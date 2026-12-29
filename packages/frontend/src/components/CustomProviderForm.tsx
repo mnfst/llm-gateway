@@ -27,6 +27,7 @@ import CustomProviderModelRow, {
   type ModelRow,
   type ModelRowField,
 } from './CustomProviderModelRow.jsx';
+import { CloseIcon } from './icons.jsx';
 
 const BASE_URL_PLACEHOLDERS: Record<CustomProviderApiKind, string> = {
   openai: 'https://api.example.com/v1',
@@ -154,10 +155,6 @@ const CustomProviderForm: Component<Props> = (props) => {
 
   const handleProbe = async () => {
     const url = baseUrl().trim();
-    if (!url) {
-      setProbeError('Enter a base URL first');
-      return;
-    }
     setProbeBusy(true);
     setProbeError(null);
     try {
@@ -211,7 +208,7 @@ const CustomProviderForm: Component<Props> = (props) => {
   const addRow = () => setRows((prev) => [...prev, emptyRow()]);
 
   const removeRow = (index: number) => {
-    setRows((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== index)));
+    setRows((prev) => prev.filter((_, i) => i !== index));
   };
 
   const validModels = () => rows().filter((r) => r.model_name.trim());
@@ -693,20 +690,7 @@ const CustomProviderForm: Component<Props> = (props) => {
                 onClick={() => setShowDeleteConfirm(false)}
                 aria-label="Close"
               >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M18 6 6 18" />
-                  <path d="m6 6 12 12" />
-                </svg>
+                <CloseIcon />
               </button>
             </div>
             <p style="font-size: var(--font-size-sm); color: hsl(var(--muted-foreground)); margin-bottom: var(--gap-lg);">

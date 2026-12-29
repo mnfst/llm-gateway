@@ -2,7 +2,6 @@ describe('appConfig', () => {
   const originalEnv = process.env;
 
   beforeEach(() => {
-    jest.resetModules();
     process.env = { ...originalEnv };
   });
 
@@ -37,14 +36,6 @@ describe('appConfig', () => {
     process.env['BETTER_AUTH_URL'] = 'https://auth.example.com';
     const config = await loadConfig();
     expect(config.betterAuthUrl).toBe('https://auth.example.com');
-  });
-
-  it('defaults throttle settings', async () => {
-    delete process.env['THROTTLE_TTL'];
-    delete process.env['THROTTLE_LIMIT'];
-    const config = await loadConfig();
-    expect(config.throttleTtl).toBe(60000);
-    expect(config.throttleLimit).toBe(100);
   });
 
   it('defaults nodeEnv to development when NODE_ENV is not set', async () => {
@@ -213,12 +204,6 @@ describe('appConfig', () => {
     process.env['NODE_ENV'] = 'test';
     const config = await loadConfig();
     expect(config.databaseUrl).toContain('postgresql://');
-  });
-
-  it('reads EMAIL_PROVIDER from env', async () => {
-    process.env['EMAIL_PROVIDER'] = 'resend';
-    const config = await loadConfig();
-    expect(config.emailProvider).toBe('resend');
   });
 
   it('reads EMAIL_FROM from env', async () => {

@@ -252,25 +252,6 @@ describe('RequestBackfillBootService', () => {
     }
   });
 
-  it('waits and retries when the shared lock is initially busy', async () => {
-    jest.useFakeTimers();
-    const state = makeState(false);
-    state.countBy.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
-    const lock = makeLock(false);
-    const ds = { createQueryRunner: jest.fn(() => lock) } as unknown as DataSource;
-
-    try {
-      const result = new RequestBackfillBootService(ds, state.repo).runUntilComplete();
-      await jest.advanceTimersByTimeAsync(REQUEST_BACKFILL_LOCK_RETRY_MS);
-      await result;
-
-      expect(state.countBy).toHaveBeenCalledTimes(2);
-      expect(lock.release).toHaveBeenCalled();
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
   it('keeps retrying until the competing backfill completes', async () => {
     jest.useFakeTimers();
     const state = makeState(false);
@@ -331,7 +312,6 @@ describe('RequestBackfillBootService', () => {
       expect.objectContaining({ log: expect.any(Function) }),
       expect.objectContaining({
         analyze: true,
-        finalize: true,
         before: expect.any(String),
         fallbackBefore: expect.any(String),
       }),
@@ -399,7 +379,6 @@ describe('RequestBackfillBootService', () => {
       rollbackTransaction: jest.fn().mockResolvedValue(undefined),
       release: jest.fn().mockResolvedValue(undefined),
       query: jest.fn().mockImplementation(async (sql: string) => {
-        if (sql.includes('FALLBACK_PRIMARY_WINDOW_END_SQL')) return [{ end_id: null }];
         if (sql.includes("status = 'fallback_error'") && sql.includes('max(id)')) {
           return [{ end_id: null }];
         }
@@ -464,7 +443,6 @@ describe('RequestBackfillBootService', () => {
         _logger: Pick<Logger, 'log'>,
         _options: {
           analyze?: boolean;
-          finalize?: boolean;
           before?: string;
           fallbackBefore?: string;
         },
@@ -484,7 +462,6 @@ describe('RequestBackfillBootService', () => {
     expect(options).toEqual(
       expect.objectContaining({
         analyze: false,
-        finalize: true,
         before: expect.any(String),
         fallbackBefore: expect.any(String),
       }),
@@ -495,18 +472,6 @@ describe('RequestBackfillBootService', () => {
     expect(lock.query).toHaveBeenCalledWith('SELECT pg_advisory_unlock($1)', [
       REQUEST_BACKFILL_LOCK_KEY,
     ]);
-  });
-
-  it('uses the default tail runner only after eligible attempts are found', async () => {
-    const ds = {
-      query: jest.fn().mockResolvedValue([{ pending: false }]),
-      createQueryRunner: jest.fn(),
-    } as unknown as DataSource;
-
-    await expect(
-      new RequestBackfillBootService(ds, makeState(true).repo).runTailOnce(),
-    ).resolves.toBe(true);
-    expect(ds.createQueryRunner).not.toHaveBeenCalled();
   });
 
   it('returns false when the tail sweep cannot acquire the shared lock', async () => {

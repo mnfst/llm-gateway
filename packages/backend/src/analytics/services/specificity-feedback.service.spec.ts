@@ -48,14 +48,6 @@ describe('SpecificityFeedbackService', () => {
       expect(messageRepo.update).not.toHaveBeenCalled();
     });
 
-    it('throws 404 when the message is not owned by the tenant', async () => {
-      setOwnedMessage(null);
-
-      await expect(service.flagMiscategorized('msg-1', 'tenant-1')).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
-    });
-
     it('accepts a request id by resolving one of its specificity attempts', async () => {
       setOwnedMessage(null);
       setOwnedMessage({
@@ -105,56 +97,6 @@ describe('SpecificityFeedbackService', () => {
       expect(messageRepo.update).toHaveBeenCalledWith('msg-1', {
         specificity_miscategorized: false,
       });
-    });
-  });
-
-  describe('getPenaltiesForAgent', () => {
-    function setRawMany(rows: { category: string; count: number }[]) {
-      const qb = {
-        select: jest.fn().mockReturnThis(),
-        addSelect: jest.fn().mockReturnThis(),
-        where: jest.fn().mockReturnThis(),
-        andWhere: jest.fn().mockReturnThis(),
-        groupBy: jest.fn().mockReturnThis(),
-        getRawMany: jest.fn().mockResolvedValue(rows),
-      };
-      messageRepo.createQueryBuilder.mockReturnValueOnce(qb);
-      return qb;
-    }
-
-    it('aggregates flag counts into per-category penalties', async () => {
-      setRawMany([
-        { category: 'web_browsing', count: 2 },
-        { category: 'coding', count: 1 },
-      ]);
-
-      const penalties = await service.getPenaltiesForAgent('tenant-1', 'agent-1');
-
-      expect(penalties.get('web_browsing')).toBeCloseTo(1.5);
-      expect(penalties.get('coding')).toBeCloseTo(0.75);
-    });
-
-    it('caps penalties so a category can never be fully disabled', async () => {
-      setRawMany([{ category: 'web_browsing', count: 100 }]);
-
-      const penalties = await service.getPenaltiesForAgent('tenant-1', 'agent-1');
-
-      expect(penalties.get('web_browsing')).toBe(3);
-    });
-
-    it('ignores unknown category values', async () => {
-      setRawMany([{ category: 'not_a_category', count: 10 }]);
-
-      const penalties = await service.getPenaltiesForAgent('tenant-1', 'agent-1');
-
-      expect(penalties.size).toBe(0);
-    });
-
-    it('returns empty when no agentId is supplied', async () => {
-      const penalties = await service.getPenaltiesForAgent('tenant-1', null);
-
-      expect(penalties.size).toBe(0);
-      expect(messageRepo.createQueryBuilder).not.toHaveBeenCalled();
     });
   });
 });

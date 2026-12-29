@@ -98,7 +98,7 @@ describe("HeaderTierModal", () => {
       expect(container.textContent).toContain("Custom routing lets you identify");
     });
 
-    it("renders the close button when no onBack handler is provided", () => {
+    it("renders the close button", () => {
       const { container } = render(() => (
         <HeaderTierModal
           agentName="demo"
@@ -109,36 +109,6 @@ describe("HeaderTierModal", () => {
       ));
       expect(container.querySelector(".header-tier-modal__close")).not.toBeNull();
       expect(container.querySelector(".modal-back-btn")).toBeNull();
-    });
-
-    it("renders a back button when onBack is provided and hides Cancel", () => {
-      const { container } = render(() => (
-        <HeaderTierModal
-          agentName="demo"
-          existingTiers={[]}
-          onBack={vi.fn()}
-          onClose={vi.fn()}
-          onSaved={vi.fn()}
-        />
-      ));
-      expect(container.querySelector(".modal-back-btn")).not.toBeNull();
-      const buttons = Array.from(container.querySelectorAll("button"));
-      expect(buttons.find((b) => b.textContent?.trim() === "Cancel")).toBeUndefined();
-    });
-
-    it("invokes onBack when the back button is clicked", () => {
-      const onBack = vi.fn();
-      const { container } = render(() => (
-        <HeaderTierModal
-          agentName="demo"
-          existingTiers={[]}
-          onBack={onBack}
-          onClose={vi.fn()}
-          onSaved={vi.fn()}
-        />
-      ));
-      fireEvent.click(container.querySelector(".modal-back-btn") as HTMLButtonElement);
-      expect(onBack).toHaveBeenCalledTimes(1);
     });
 
     it("invokes onClose when the close button is clicked", () => {
@@ -545,6 +515,13 @@ describe("HeaderTierModal", () => {
   });
 
   describe("stream mode toggle", () => {
+    it("does not offer stream mode while creating, since a new tier has no model", () => {
+      render(() => (
+        <HeaderTierModal agentName="demo" existingTiers={[]} onClose={vi.fn()} onSaved={vi.fn()} />
+      ));
+      expect(screen.queryByRole("switch", { name: "Stream mode" })).toBeNull();
+    });
+
     it("renders the stream mode switch in edit mode, defaults to off for buffered tier", () => {
       const { container } = render(() => (
         <HeaderTierModal
@@ -751,25 +728,6 @@ describe("HeaderTierModal", () => {
     });
   });
 
-  it("filters reserved keys out of suggestions and exposes seen keys with metadata", async () => {
-    mockGetSeenHeaders.mockResolvedValue([
-      { key: "authorization", count: 99, top_values: [], sdks: ["sdk"] },
-      { key: "x-custom", count: 5, top_values: ["a", "b"], sdks: ["sdk"] },
-      { key: "x-empty", count: 1, top_values: [], sdks: ["other"] },
-    ]);
-    render(() => (
-      <HeaderTierModal
-        agentName="demo"
-        existingTiers={[]}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    ));
-    await waitFor(() => {
-      expect(mockGetSeenHeaders).toHaveBeenCalledWith("demo");
-    });
-  });
-
   it("falls back to [] when getSeenHeaders rejects", async () => {
     mockGetSeenHeaders.mockRejectedValue(new Error("boom"));
     render(() => (
@@ -818,6 +776,7 @@ describe("HeaderTierModal", () => {
 
   it("populates the key suggestions list from getSeenHeaders results (with top values)", async () => {
     mockGetSeenHeaders.mockResolvedValue([
+      { key: "authorization", count: 99, top_values: [], sdks: ["sdk"] },
       { key: "x-tier", count: 9, top_values: ["a", "b", "c", "d"], sdks: ["openclaw"] },
     ]);
     const { container } = render(() => (
@@ -832,6 +791,7 @@ describe("HeaderTierModal", () => {
       const keyInput = container.querySelector("#header-tier-key") as HTMLInputElement;
       expect(keyInput.getAttribute("data-suggestion-count")).toBe("1");
     });
+    expect(mockGetSeenHeaders).toHaveBeenCalledWith("demo");
   });
 
   it("populates value suggestions for the entered header key", async () => {

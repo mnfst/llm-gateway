@@ -57,8 +57,6 @@ describe('AutofixStatsService', () => {
       previous: { total: 0, success: 0, healed: 0, fallback: 0, error: 0 },
     }),
     getVolumeByDimension: jest.fn().mockResolvedValue([]),
-    getVolumeByProviderTimeseries: jest.fn().mockResolvedValue([]),
-    getVolumeByAgentTimeseries: jest.fn().mockResolvedValue([]),
   };
   let service: AutofixStatsService;
 
@@ -196,20 +194,6 @@ describe('AutofixStatsService', () => {
         needs_enable_all: false,
         consented: true,
       });
-    });
-  });
-
-  it.each([
-    ['an empty workspace', []],
-    ['only explicitly disabled new agents', [{ name: 'new-agent', autofix_enabled: false }]],
-  ])('does not offer fleet enable for %s', async (_label, agents) => {
-    autofix.resolveEnabled.mockImplementation((stored: boolean | null) => stored ?? false);
-    agentRepo.find.mockResolvedValue(agents);
-
-    await expect(service.getWorkspaceStatus('tenant')).resolves.toMatchObject({
-      any_enabled: false,
-      enabled_agents: [],
-      needs_enable_all: false,
     });
   });
 
@@ -422,7 +406,6 @@ describe('AutofixStatsService', () => {
       const result = await service.getTimeseries({ tenantId: null, range: '7d', by });
       expect(result.keys).toEqual(['alpha', 'zeta']);
       expect(result.buckets[0]!.bucket).toBe('2026-01-01');
-      expect(qb.addSelect.mock.calls[0]![0]).toEqual(expect.any(String));
     },
   );
 

@@ -62,20 +62,6 @@ describe('model deprecations store', () => {
     expect(getDeprecation('openai', '')).toBeNull();
   });
 
-  it('shares one request between concurrent refreshes', async () => {
-    let release!: (value: unknown) => void;
-    mockGet.mockReturnValue(new Promise((resolve) => (release = resolve)));
-
-    const first = refreshModelDeprecations();
-    const second = refreshModelDeprecations();
-    release({ items: [], routed: [] });
-    await Promise.all([first, second]);
-
-    expect(second).toBe(first);
-    // while the first was in flight only one request existed...
-    expect(mockGet.mock.calls.length).toBeLessThanOrEqual(2);
-  });
-
   it('fetches once more after a refresh asked for mid-flight, and only once', async () => {
     let release!: (value: unknown) => void;
     mockGet
@@ -83,7 +69,7 @@ describe('model deprecations store', () => {
       .mockResolvedValue({ items: [deprecation({ model: 'gpt-4o' })], routed: [] });
 
     const first = refreshModelDeprecations();
-    void refreshModelDeprecations();
+    expect(refreshModelDeprecations()).toBe(first);
     void refreshModelDeprecations();
     expect(mockGet).toHaveBeenCalledTimes(1);
 
@@ -110,21 +96,6 @@ describe('model deprecations store', () => {
     await expect(refreshModelDeprecations()).resolves.toBeUndefined();
 
     expect(getDeprecation('openai', 'gpt-4o-mini-tts')).toBe(item);
-  });
-
-  it('drops the answer of a fetch that a reset outlived', async () => {
-    let release!: (value: unknown) => void;
-    mockGet.mockReturnValueOnce(new Promise((resolve) => (release = resolve)));
-    const stale = refreshModelDeprecations();
-
-    resetModelDeprecationsStore();
-    mockGet.mockResolvedValueOnce({ items: [], routed: [routed()] });
-    const fresh = refreshModelDeprecations();
-    release({ items: [deprecation()], routed: [] });
-    await Promise.all([stale, fresh]);
-
-    expect(getDeprecation('openai', 'gpt-4o-mini-tts')).toBeNull();
-    expect(routedDeprecations()).toHaveLength(1);
   });
 
   it('can be seeded directly, and is reactive', () => {

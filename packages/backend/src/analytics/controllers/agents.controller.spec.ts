@@ -63,7 +63,7 @@ describe('AgentsController', () => {
     mockUpdateKey = jest.fn().mockResolvedValue({ tags: {} });
     mockTenantResolve = jest.fn().mockResolvedValue('tenant-123');
     // Mirrors the real DuplicateAgentSummary shape (agent-duplication.service.ts):
-    // exactly { providers, tierAssignments, specificityAssignments, modelParams } —
+    // exactly { providers, tierAssignments, specificityAssignments, headerTiers, modelParams, tags } —
     // there is no `customProviders` field (custom providers are tenant-global and
     // counted under `providers` via the enabled-provider junction).
     mockDuplicate = jest.fn().mockResolvedValue({
@@ -75,14 +75,18 @@ describe('AgentsController', () => {
         providers: 1,
         tierAssignments: 2,
         specificityAssignments: 0,
+        headerTiers: 0,
         modelParams: 0,
+        tags: 0,
       },
     });
     mockGetCopySummary = jest.fn().mockResolvedValue({
       providers: 1,
       tierAssignments: 2,
       specificityAssignments: 0,
+      headerTiers: 0,
       modelParams: 0,
+      tags: 0,
     });
     mockSuggestName = jest.fn().mockResolvedValue('bot-copy');
 
@@ -208,30 +212,12 @@ describe('AgentsController', () => {
     expect(result).toMatchObject({ keyPrefix: 'mnfst_test1234', apiKey: 'mnfst_full_decrypted' });
   });
 
-  it('returns full apiKey when service returns fullKey (persistent mock)', async () => {
-    mockGetKeyForAgent.mockResolvedValue({
-      keyPrefix: 'mnfst_test1234',
-      fullKey: 'mnfst_full_decrypted',
-    });
-    const result = await controller.getAgentKey(ctx as never, 'bot-1');
-
-    expect(result).toMatchObject({ keyPrefix: 'mnfst_test1234', apiKey: 'mnfst_full_decrypted' });
-  });
-
   it('does not return apiKey when service returns no fullKey', async () => {
     mockGetKeyForAgent.mockResolvedValue({ keyPrefix: 'mnfst_test1234' });
     const result = await controller.getAgentKey(ctx as never, 'bot-1');
 
     expect(result).toMatchObject({ keyPrefix: 'mnfst_test1234' });
     expect(result).not.toHaveProperty('apiKey');
-  });
-
-  it('returns empty agents array when no agents exist', async () => {
-    mockGetAgentList.mockResolvedValue([]);
-
-    const result = await controller.getAgents(ctx as never, {});
-
-    expect(result.agents).toEqual([]);
   });
 
   it('rotates agent key and returns new raw key', async () => {
@@ -460,17 +446,6 @@ describe('AgentsController', () => {
       unsetTags: ['b'],
     });
     expect(result).toEqual({ tags: { a: '1' }, tags_changed: false });
-  });
-
-  it('does not send tags when the PATCH carries none', async () => {
-    const result = await controller.updateAgent(ctx as never, 'bot-1', {
-      name: 'Bot Two',
-    } as never);
-    expect(mockUpdateKey).toHaveBeenCalledWith('tenant-123', 'bot-1', {
-      rename: { name: 'bot-two', displayName: 'Bot Two' },
-    });
-    expect(result).not.toHaveProperty('tags');
-    expect(result).not.toHaveProperty('tags_changed');
   });
 
   it('leaves the list cache alone when updateKey refuses the change', async () => {
@@ -776,7 +751,9 @@ describe('AgentsController', () => {
         providers: 1,
         tierAssignments: 2,
         specificityAssignments: 0,
+        headerTiers: 0,
         modelParams: 0,
+        tags: 0,
       },
       suggested_name: 'bot-copy',
     });
@@ -800,6 +777,8 @@ describe('AgentsController', () => {
     // The Messages-filter variant (playground agents included) is a distinct cache
     // entry and must also be cleared so it never goes stale after a duplicate.
     expect(cacheManager.del).toHaveBeenCalledWith('tenant-123:/api/v1/agents:playground=true:g0');
+    // The copy keeps its source's Autofix choice, so the workspace status changes too.
+    expect(cacheManager.del).toHaveBeenCalledWith('tenant-123:/api/v1/autofix/status');
   });
 
   it('rejects duplicateAgent with empty slug', async () => {
@@ -822,6 +801,7 @@ describe('AgentsController', () => {
     await expect(
       controller.duplicateAgent(ctx as never, 'bot-1', { name: 'bot-copy' } as never),
     ).rejects.toThrow('boom');
+    expect(cacheManager.del).toHaveBeenCalledWith('tenant-123:/api/v1/autofix/status');
   });
 
   // P1-B: duplicate must honor the reserved name

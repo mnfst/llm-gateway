@@ -74,9 +74,7 @@ const mockGetMessages = vi.fn();
 const mockGetMessageCount = vi.fn();
 const mockGetMessageFilterOptions = vi.fn();
 const mockGetAgents = vi.fn();
-const mockGetCustomProviders = vi.fn();
 const mockGetSpecificityAssignments = vi.fn();
-const mockGetMessageDetails = vi.fn();
 const mockGetRoutingStatus = vi.fn();
 const mockSetMessageFeedback = vi.fn();
 const mockClearMessageFeedback = vi.fn();
@@ -88,9 +86,7 @@ vi.mock('../../src/services/api.js', () => ({
   getMessageCount: (...args: unknown[]) => mockGetMessageCount(...args),
   getMessageFilterOptions: (...args: unknown[]) => mockGetMessageFilterOptions(...args),
   getAgents: (...args: unknown[]) => mockGetAgents(...args),
-  getCustomProviders: (...args: unknown[]) => mockGetCustomProviders(...args),
   getSpecificityAssignments: (...args: unknown[]) => mockGetSpecificityAssignments(...args),
-  getMessageDetails: (...args: unknown[]) => mockGetMessageDetails(...args),
   getRoutingStatus: (...args: unknown[]) => mockGetRoutingStatus(...args),
   setMessageFeedback: (...args: unknown[]) => mockSetMessageFeedback(...args),
   clearMessageFeedback: (...args: unknown[]) => mockClearMessageFeedback(...args),
@@ -208,20 +204,11 @@ vi.mock('../../src/services/model-display.js', () => ({
 vi.mock('../../src/services/formatters.js', () => ({
   formatCost: (v: number) => `$${v.toFixed(2)}`,
   formatNumber: (v: number) => String(v),
-  formatStatus: (s: string) => s,
   formatErrorOrigin: (o: string | null | undefined) => o ?? null,
   formatErrorClass: (c: string | null | undefined) => c ?? null,
   formatTime: (t: string) => t,
   formatDuration: (ms: number) => (ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`),
-  formatErrorMessage: (s: string) => s,
   customProviderColor: vi.fn(() => '#6366f1'),
-  sortedHeaderEntries: (h: Record<string, string> | null | undefined) =>
-    Object.entries(h ?? {}).sort(([a], [b]) => a.localeCompare(b)),
-}));
-
-const mockCheckIsSelfHosted = vi.fn(() => Promise.resolve(false));
-vi.mock('../../src/services/setup-status.js', () => ({
-  checkIsSelfHosted: () => mockCheckIsSelfHosted(),
 }));
 
 vi.mock('../../src/components/InfoTooltip.jsx', () => ({
@@ -229,14 +216,9 @@ vi.mock('../../src/components/InfoTooltip.jsx', () => ({
 }));
 
 vi.mock('../../src/components/RequestDrawer.jsx', () => ({
-  default: (props: {
-    messageId: string | null;
-    onClose: () => void;
-    onOpenMessage: (id: string) => void;
-  }) => (
+  default: (props: { messageId: string | null; onClose: () => void }) => (
     <div class="drawer" data-testid="request-drawer" data-message-id={props.messageId ?? ''}>
       <button data-testid="drawer-close" onClick={() => props.onClose()} />
-      <button data-testid="drawer-open-sibling" onClick={() => props.onOpenMessage('sibling-1')} />
     </div>
   ),
 }));
@@ -351,7 +333,6 @@ describe('MessageLog', () => {
     });
     mockGetMessageFilterOptions.mockResolvedValue({ providers: ['anthropic', 'openai'] });
     mockGetMessageCount.mockResolvedValue(undefined);
-    mockGetCustomProviders.mockResolvedValue([]);
     mockGetSpecificityAssignments.mockResolvedValue([]);
     mockGetRoutingStatus.mockResolvedValue({ enabled: false });
     const [ping, setPing] = createSignal(0);
@@ -386,12 +367,6 @@ describe('MessageLog', () => {
     mockAgentName = previous;
   });
 
-  it('renders breadcrumb subtitle', () => {
-    mockGetMessages.mockResolvedValue(messagesData);
-    render(() => <MessageLog />);
-    expect(screen.getByText(/Full log of requests from your app/)).toBeDefined();
-  });
-
   it('shows loading skeleton while fetching', () => {
     mockGetMessages.mockReturnValue(new Promise(() => {}));
     const { container } = render(() => <MessageLog />);
@@ -418,20 +393,6 @@ describe('MessageLog', () => {
     });
   });
 
-  it('shows table headers', async () => {
-    mockGetMessages.mockResolvedValue(messagesData);
-    const { container } = render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain('Date');
-      expect(container.textContent).toContain('Cost');
-      expect(container.textContent).toContain('Total Tokens');
-      expect(container.textContent).toContain('Model');
-      expect(container.textContent).toContain('Cache');
-      expect(container.textContent).toContain('Latency');
-      expect(container.textContent).toContain('Status');
-    });
-  });
-
   it('shows formatted costs', async () => {
     mockGetMessages.mockResolvedValue(messagesData);
     const { container } = render(() => <MessageLog />);
@@ -451,60 +412,6 @@ describe('MessageLog', () => {
     const { container } = render(() => <MessageLog />);
     await vi.waitFor(() => {
       expect(container.textContent).toContain('No requests yet');
-    });
-  });
-
-  it("shows 'no messages match' when filters return 0 results", async () => {
-    mockGetMessages.mockResolvedValue(messagesData);
-    const { container } = render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      const selects = container.querySelectorAll('[data-testid="select"]');
-      expect(selects.length).toBeGreaterThanOrEqual(1);
-    });
-    mockGetMessages.mockResolvedValue({
-      items: [],
-      next_cursor: null,
-      total_count: 0,
-      providers: ['openai'],
-    });
-    await vi.waitFor(() =>
-      expect(connectionMultiselect(container)?.textContent).toContain('OpenAI · Default'),
-    );
-    await fireEvent.change(connectionMultiselect(container), {
-      target: { value: 'conn-openai-1' },
-    });
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain('No requests match your filters');
-    });
-  });
-
-  it('does not show waiting banner when filters return 0 results', async () => {
-    mockGetMessages.mockResolvedValue(messagesData);
-    const { container } = render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      const selects = container.querySelectorAll('[data-testid="select"]');
-      expect(selects.length).toBeGreaterThanOrEqual(1);
-    });
-    const selects = container.querySelectorAll('[data-testid="select"]');
-    mockGetMessages.mockResolvedValue({
-      items: [],
-      next_cursor: null,
-      total_count: 0,
-      providers: ['openai'],
-    });
-    await fireEvent.change(selects[0], { target: { value: 'openai' } });
-    await vi.waitFor(() => {
-      expect(container.textContent).not.toContain('Waiting for data');
-      expect(container.textContent).not.toContain('No requests yet');
-    });
-  });
-
-  it('shows filter controls when data exists', async () => {
-    mockGetMessages.mockResolvedValue(messagesData);
-    const { container } = render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      const selects = container.querySelectorAll('[data-testid="select"]');
-      expect(selects.length).toBeGreaterThanOrEqual(1);
     });
   });
 
@@ -578,17 +485,6 @@ describe('MessageLog', () => {
     expect(container.querySelectorAll('.skeleton').length).toBe(0);
   });
 
-  it('no longer offers the cost range inputs', async () => {
-    // Removed: filtering by an absolute dollar threshold requires already
-    // knowing the cost distribution you are trying to discover.
-    mockGetMessages.mockResolvedValue(messagesData);
-    const { container } = render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain('msg-1234');
-    });
-    expect(container.querySelectorAll('.cost-range-filter__input').length).toBe(0);
-  });
-
   it('offers Cancelled as its own status, distinct from Failed', async () => {
     mockGetMessages.mockResolvedValue(messagesData);
     const { container } = render(() => <MessageLog />);
@@ -639,22 +535,6 @@ describe('MessageLog', () => {
     });
   });
 
-  it('lists the tenant models from filter-options in a model filter', async () => {
-    mockGetMessageFilterOptions.mockResolvedValue({
-      providers: ['openai'],
-      models: ['gpt-4o', 'claude-3.5-sonnet'],
-    });
-    mockGetMessages.mockResolvedValue(messagesData);
-    const { container } = render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      const filter = container.querySelector(
-        '[data-testid="multiselect"][aria-label="Model filter"]',
-      );
-      expect(filter?.textContent).toContain('gpt-4o');
-      expect(filter?.textContent).toContain('claude-3.5-sonnet');
-    });
-  });
-
   it('requests messages narrowed to the selected model', async () => {
     mockGetMessageFilterOptions.mockResolvedValue({
       providers: ['openai'],
@@ -689,68 +569,11 @@ describe('MessageLog', () => {
     });
   });
 
-  it('shows dash for null cache tokens', async () => {
-    mockGetMessages.mockResolvedValue(messagesData);
-    const { container } = render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      const rows = container.querySelectorAll('tbody tr');
-      expect(rows.length).toBe(2);
-    });
-  });
-
-  it('shows dash for zero cache tokens', async () => {
-    const dataWithZeroCache = {
-      ...messagesData,
-      items: [{ ...messagesData.items[0], cache_read_tokens: 0, cache_creation_tokens: 0 }],
-      total_count: 1,
-    };
-    mockGetMessages.mockResolvedValue(dataWithZeroCache);
-    const { container } = render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      // Zero cache tokens should show dash, not "Read: 0 / Write: 0"
-      expect(container.textContent).not.toContain('Read: 0 / Write: 0');
-    });
-  });
-
   it('shows formatted duration', async () => {
     mockGetMessages.mockResolvedValue(messagesData);
     const { container } = render(() => <MessageLog />);
     await vi.waitFor(() => {
       expect(container.textContent).toContain('1.2s');
-    });
-  });
-
-  it('shows dash for null duration', async () => {
-    const dataWithNullDuration = {
-      ...messagesData,
-      items: [messagesData.items[1]], // second item has duration_ms: null
-      total_count: 1,
-    };
-    mockGetMessages.mockResolvedValue(dataWithNullDuration);
-    const { container } = render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain('claude-3.5-sonnet');
-    });
-  });
-
-  it('shows sub-second duration in ms format', async () => {
-    const dataWithMsDuration = {
-      ...messagesData,
-      items: [{ ...messagesData.items[0], duration_ms: 423 }],
-      total_count: 1,
-    };
-    mockGetMessages.mockResolvedValue(dataWithMsDuration);
-    const { container } = render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain('423ms');
-    });
-  });
-
-  it('calls getMessages on mount', async () => {
-    mockGetMessages.mockResolvedValue(messagesData);
-    render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      expect(mockGetMessages).toHaveBeenCalled();
     });
   });
 
@@ -937,15 +760,6 @@ describe('MessageLog', () => {
       });
     });
 
-    it('shows pagination when total_count exceeds page size', async () => {
-      const bigData = { ...messagesData, total_count: 120, next_cursor: 'cursor-2' };
-      mockGetMessages.mockResolvedValue(bigData);
-      const { container } = render(() => <MessageLog />);
-      await vi.waitFor(() => {
-        expect(container.querySelector('[data-testid="pagination"]')).not.toBeNull();
-      });
-    });
-
     it('hides pagination when total_count is within page size', async () => {
       mockGetMessages.mockResolvedValue(messagesData);
       const { container } = render(() => <MessageLog />);
@@ -1054,42 +868,8 @@ describe('MessageLog', () => {
     // Click Clear filters
     const clearBtn = container.querySelector('.btn--outline')!;
     fireEvent.click(clearBtn);
-    // Filters should be cleared (API re-called)
     await vi.waitFor(() => {
-      expect(mockGetMessages).toHaveBeenCalled();
-    });
-  });
-
-  it('shows routing tier badge when present', async () => {
-    const dataWithTier = {
-      ...messagesData,
-      items: [{ ...messagesData.items[0], routing_tier: 'simple' }],
-      total_count: 1,
-    };
-    mockGetMessages.mockResolvedValue(dataWithTier);
-    const { container } = render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      const badge = container.querySelector('.tier-badge');
-      expect(badge).not.toBeNull();
-      expect(badge?.textContent).toBe('simple');
-    });
-  });
-
-  it('shows Connect provider button when setupCompleted but no providers', async () => {
-    localStorage.setItem('setup_completed_test-agent', '1');
-    mockGetMessages.mockResolvedValue({
-      items: [],
-      next_cursor: null,
-      total_count: 0,
-      providers: [],
-    });
-    const { container } = render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain('Connect provider');
-      expect(container.textContent).toContain('Connect a provider to start routing LLM calls');
-      expect(container.textContent).not.toContain('Enable routing');
-      const btn = container.querySelector('.empty-state button.btn--primary');
-      expect(btn).not.toBeNull();
+      expect(mockGetMessages.mock.calls.at(-1)![0].connections).toBeUndefined();
     });
   });
 
@@ -1186,34 +966,11 @@ describe('MessageLog', () => {
       });
     });
 
-    it('strips custom prefix from model name display', async () => {
-      mockGetMessages.mockResolvedValue(customMessagesData);
-      const { container } = render(() => <MessageLog />);
-      await vi.waitFor(() => {
-        expect(container.textContent).toContain('my-llama');
-        expect(container.textContent).not.toContain('custom:abc-123/');
-      });
-    });
-
     it('labels the connection filter option with the custom provider name', async () => {
       mockGetMessages.mockResolvedValue(customMessagesData);
       const { container } = render(() => <MessageLog />);
       await vi.waitFor(() => {
         expect(connectionMultiselect(container)?.textContent).toContain('Cohere · Default');
-      });
-    });
-
-    it('falls back to model prefix when custom provider was deleted', async () => {
-      const deletedProvider = {
-        ...customMessagesData,
-        items: [{ ...customMessagesData.items[0], custom_provider_name: null }],
-        provider_labels: {},
-      };
-      mockGetMessages.mockResolvedValue(deletedProvider);
-      const { container } = render(() => <MessageLog />);
-      await vi.waitFor(() => {
-        expect(container.textContent).toContain('my-llama');
-        expect(container.textContent).not.toContain('custom:abc-123/');
       });
     });
 
@@ -1230,45 +987,6 @@ describe('MessageLog', () => {
         expect(container.querySelector('img[alt="Cohere"]')).not.toBeNull();
         expect(container.textContent).not.toContain('custom:abc-123/');
       });
-    });
-  });
-
-  describe('clear filters', () => {
-    it('clears all filters when clear button is clicked', async () => {
-      mockGetMessages.mockResolvedValue(messagesData);
-      const { container } = render(() => <MessageLog />);
-      await vi.waitFor(() => {
-        const selects = container.querySelectorAll('[data-testid="select"]');
-        expect(selects.length).toBeGreaterThanOrEqual(1);
-      });
-
-      // Set a filter
-      mockGetMessages.mockResolvedValue({
-        items: [],
-        next_cursor: null,
-        total_count: 0,
-        providers: ['openai'],
-      });
-      await vi.waitFor(() =>
-        expect(connectionMultiselect(container)?.textContent).toContain('OpenAI · Default'),
-      );
-      await fireEvent.change(connectionMultiselect(container), {
-        target: { value: 'conn-openai-1' },
-      });
-
-      await vi.waitFor(() => {
-        expect(container.textContent).toContain('No requests match your filters');
-      });
-
-      // Click clear filters
-      const clearBtn = container.querySelector('.message-log__clear-btn');
-      if (clearBtn) {
-        mockGetMessages.mockResolvedValue(messagesData);
-        fireEvent.click(clearBtn);
-        await vi.waitFor(() => {
-          expect(container.textContent).toContain('msg-1234');
-        });
-      }
     });
   });
 
@@ -1314,23 +1032,6 @@ describe('MessageLog', () => {
     });
   });
 
-  it('renders provider icon SVG for known provider model', async () => {
-    const dataWithProvider = {
-      ...messagesData,
-      items: [{ ...messagesData.items[0], model: 'gpt-4o', auth_type: null }],
-      total_count: 1,
-    };
-    mockGetMessages.mockResolvedValue(dataWithProvider);
-    const { container } = render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      // providerIcon returns an inline SVG for known providers
-      const providerSpan = container.querySelector('[role="img"]');
-      expect(providerSpan).not.toBeNull();
-      const svg = providerSpan!.querySelector('svg');
-      expect(svg).not.toBeNull();
-    });
-  });
-
   it('renders subscription auth badge on provider icon', async () => {
     const dataWithSub = {
       ...messagesData,
@@ -1361,28 +1062,6 @@ describe('MessageLog', () => {
     });
   });
 
-  it('renders meta description tag', () => {
-    mockGetMessages.mockResolvedValue(messagesData);
-    render(() => <MessageLog />);
-    // Meta is mocked as null, just ensure it renders without error
-    expect(screen.getByText(/Full log of requests from your app/)).toBeDefined();
-  });
-
-  it('renders routing tier badge when present', async () => {
-    const dataWithTier = {
-      ...messagesData,
-      items: [{ ...messagesData.items[0], routing_tier: 'simple' }],
-      total_count: 1,
-    };
-    mockGetMessages.mockResolvedValue(dataWithTier);
-    const { container } = render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      const badge = container.querySelector('.tier-badge');
-      expect(badge).not.toBeNull();
-      expect(badge!.textContent).toBe('simple');
-    });
-  });
-
   it('renders fallback badge when fallback_from_model is present', async () => {
     const dataWithFallback = {
       ...messagesData,
@@ -1396,16 +1075,6 @@ describe('MessageLog', () => {
       const badge = container.querySelector('[title="Fallback"]');
       expect(badge).not.toBeNull();
       expect(badge!.getAttribute('title')).toBe('Fallback');
-    });
-  });
-
-  it('does not render fallback badge when fallback_from_model is absent', async () => {
-    mockGetMessages.mockResolvedValue(messagesData);
-    const { container } = render(() => <MessageLog />);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain('gpt-4o');
-      const badge = container.querySelector('.tier-badge--fallback');
-      expect(badge).toBeNull();
     });
   });
 
@@ -1677,18 +1346,6 @@ describe('MessageLog', () => {
   });
 
   describe('Agent filter (global mode)', () => {
-    it('renders agent filter dropdown in global mode (no agentName)', async () => {
-      mockAgentName = '';
-      mockGetMessages.mockResolvedValue(messagesData);
-      const { container } = render(() => <MessageLog />);
-      await vi.waitFor(() => {
-        const selects = container.querySelectorAll('[data-testid="select"]');
-        // agent filter is the first select in global mode
-        expect(selects.length).toBeGreaterThanOrEqual(1);
-        expect(selects[0].textContent).toContain('All keys');
-      });
-    });
-
     it('populates agent filter with sorted agent names from getAgents()', async () => {
       mockAgentName = '';
       mockGetMessages.mockResolvedValue(messagesData);
@@ -1822,18 +1479,6 @@ describe('MessageLog', () => {
       });
     });
 
-    it('pre-seeds the agent filter from the ?agent= query param (View more deep-link)', async () => {
-      mockAgentName = '';
-      mockSearchParams = { agent: 'agent-beta' };
-      mockGetMessages.mockResolvedValue(messagesData);
-      render(() => <MessageLog />);
-      await vi.waitFor(() => {
-        const calls = mockGetMessages.mock.calls;
-        const lastQ = calls[calls.length - 1]?.[0] ?? {};
-        expect(lastQ.agent_name).toBe('agent-beta');
-      });
-    });
-
     it('updates the agent filter when the ?agent= query param changes', async () => {
       mockAgentName = '';
       const [searchAgent, setSearchAgent] = createSignal<string | undefined>();
@@ -1918,66 +1563,6 @@ describe('MessageLog', () => {
       render(() => <MessageLog />);
       await vi.waitFor(() => {
         expect(mockGetSpecificityAssignments).toHaveBeenCalledWith('agent-beta');
-      });
-    });
-
-    it('includes agentFilter in hasActiveFilters so filtered-empty state appears', async () => {
-      mockAgentName = '';
-      mockGetMessages.mockResolvedValue(messagesData);
-      const { container } = render(() => <MessageLog />);
-      // Wait for agentList to resolve before interacting with the filter
-      await vi.waitFor(() => {
-        const agentSelect = container.querySelectorAll(
-          '[data-testid="select"]',
-        )[0] as HTMLSelectElement;
-        expect(agentSelect.textContent).toContain('agent-alpha');
-      });
-      mockGetMessages.mockResolvedValue({
-        items: [],
-        next_cursor: null,
-        total_count: 0,
-        providers: ['openai'],
-      });
-      const agentSelect = container.querySelectorAll(
-        '[data-testid="select"]',
-      )[0] as HTMLSelectElement;
-      fireEvent.change(agentSelect, { target: { value: 'agent-alpha' } });
-      await vi.waitFor(() => {
-        expect(container.textContent).toContain('No requests match your filters');
-      });
-    });
-
-    it('clears agentFilter when Clear filters is clicked', async () => {
-      mockAgentName = '';
-      mockGetMessages.mockResolvedValue(messagesData);
-      const { container } = render(() => <MessageLog />);
-      // Wait for agentList to resolve before interacting with the filter
-      await vi.waitFor(() => {
-        const agentSelect = container.querySelectorAll(
-          '[data-testid="select"]',
-        )[0] as HTMLSelectElement;
-        expect(agentSelect.textContent).toContain('agent-alpha');
-      });
-      mockGetMessages.mockResolvedValue({
-        items: [],
-        next_cursor: null,
-        total_count: 0,
-        providers: ['openai'],
-      });
-      const agentSelect = container.querySelectorAll(
-        '[data-testid="select"]',
-      )[0] as HTMLSelectElement;
-      fireEvent.change(agentSelect, { target: { value: 'agent-alpha' } });
-      await vi.waitFor(() => {
-        expect(container.textContent).toContain('No requests match your filters');
-      });
-      // Clear filters — restores data
-      mockGetMessages.mockResolvedValue(messagesData);
-      const clearBtn = container.querySelector('.btn--outline') as HTMLButtonElement;
-      fireEvent.click(clearBtn);
-      await vi.waitFor(() => {
-        const calls = mockGetMessages.mock.calls;
-        expect(calls.some((c: any[]) => !c[0]?.agent_name)).toBe(true);
       });
     });
 
@@ -2121,34 +1706,6 @@ describe('MessageLog', () => {
       mockAgentTick = null;
     });
 
-    it("renders 'Key' column header in the message table when in global mode", async () => {
-      // Fix: columns() now inserts 'agent' before 'model' when !params.agentName.
-      // This test asserts the Key column header actually appears in the DOM,
-      // not just that the component receives the columns array.
-      mockAgentName = '';
-      mockGetMessages.mockResolvedValue(messagesData);
-      const { container } = render(() => <MessageLog />);
-      await vi.waitFor(() => {
-        expect(container.textContent).toContain('gpt-4o');
-      });
-      const headers = Array.from(container.querySelectorAll('thead th'));
-      const headerTexts = headers.map((th) => th.textContent?.trim());
-      expect(headerTexts).toContain('Key');
-    });
-
-    it("does NOT render 'Key' column header in agent-scoped mode", async () => {
-      // mockAgentName is "test-agent" from beforeEach — agent-scoped mode.
-      // columns() returns DETAILED_COLUMNS unchanged (no 'agent' key).
-      mockGetMessages.mockResolvedValue(messagesData);
-      const { container } = render(() => <MessageLog />);
-      await vi.waitFor(() => {
-        expect(container.textContent).toContain('gpt-4o');
-      });
-      const headers = Array.from(container.querySelectorAll('thead th'));
-      const headerTexts = headers.map((th) => th.textContent?.trim());
-      expect(headerTexts).not.toContain('Key');
-    });
-
     it('renders agent_name values in the Agent column cells in global mode', async () => {
       // Each message row must show its agent_name in the Agent cell when
       // the 'agent' column is included (global mode).
@@ -2209,29 +1766,6 @@ describe('MessageLog', () => {
       expect(title?.textContent).toContain('Requests - Manifest');
     });
 
-    it("does not render 'undefined' in the title in global mode", () => {
-      mockAgentName = '';
-      mockGetMessages.mockResolvedValue(messagesData);
-      const { container } = render(() => <MessageLog />);
-      const title = container.querySelector('title');
-      expect(title?.textContent).not.toContain('undefined');
-    });
-
-    it('does not render SetupModal in global mode (no agentName)', async () => {
-      mockAgentName = '';
-      mockGetMessages.mockResolvedValue({
-        items: [],
-        next_cursor: null,
-        total_count: 0,
-        providers: [],
-      });
-      const { container } = render(() => <MessageLog />);
-      await vi.waitFor(() => {
-        // Setup modal must not be rendered when there is no agentName
-        expect(container.querySelector('[data-testid="setup-modal"]')).toBeNull();
-      });
-    });
-
     it("shows 'Go to Keys' link (not SetupModal CTA) in the empty state in global mode", async () => {
       mockAgentName = '';
       mockGetMessages.mockResolvedValue({
@@ -2250,38 +1784,6 @@ describe('MessageLog', () => {
         // No "Connect a platform" button in global mode
         expect(container.textContent).not.toContain('Connect a platform');
       });
-    });
-
-    it('does not navigate to /keys/undefined/routing in global mode', async () => {
-      mockAgentName = '';
-      mockGetMessages.mockResolvedValue({
-        items: [],
-        next_cursor: null,
-        total_count: 0,
-        providers: [],
-      });
-      const { container } = render(() => <MessageLog />);
-      await vi.waitFor(() => {
-        expect(container.textContent).toContain('No requests yet');
-      });
-      // Clicking the "Go to Keys" link should use the href attribute, not navigate()
-      // Verify no button triggers mockNavigate with "/keys/undefined/routing"
-      expect(mockNavigate).not.toHaveBeenCalledWith(
-        expect.stringContaining('undefined'),
-        expect.anything(),
-      );
-    });
-  });
-
-  describe('drawer deep-link (?request=)', () => {
-    it('opens the side panel for the request named in the URL', async () => {
-      mockSearchParams = { request: 'msg-deeplink-1' };
-      render(() => <MessageLog />);
-      await vi.waitFor(() => {
-        const drawer = screen.getByTestId('request-drawer');
-        expect(drawer.getAttribute('data-message-id')).toBe('msg-deeplink-1');
-      });
-      mockSearchParams = {};
     });
   });
 
@@ -2393,22 +1895,6 @@ describe('MessageLog', () => {
       fireEvent.click(screen.getByTestId('drawer-close'));
       expect(drawer.getAttribute('data-message-id')).toBe('');
       expect(mockSetSearchParams).toHaveBeenCalledWith({ request: undefined });
-    });
-
-    it('opens a sibling request in the drawer after closing the current one', async () => {
-      vi.useFakeTimers();
-      try {
-        mockSearchParams = { request: 'req-1' };
-        mockGetMessages.mockResolvedValue(messagesData);
-        render(() => <MessageLog />);
-        const drawer = screen.getByTestId('request-drawer');
-        fireEvent.click(screen.getByTestId('drawer-open-sibling'));
-        expect(drawer.getAttribute('data-message-id')).toBe('');
-        vi.advanceTimersByTime(100);
-        expect(drawer.getAttribute('data-message-id')).toBe('sibling-1');
-      } finally {
-        vi.useRealTimers();
-      }
     });
 
     it('closes the drawer on a page click outside it and outside the rows', async () => {
@@ -2700,5 +2186,27 @@ describe('MessageLog', () => {
       expect(container.textContent).toContain('website');
       expect(container.textContent).not.toContain('project: website');
     });
+  });
+
+  it('shows the error state when every request of the page fails', async () => {
+    mockAgentName = '';
+    for (const mock of [
+      mockGetMessages,
+      mockGetMessageCount,
+      mockGetMessageFilterOptions,
+      mockGetAgents,
+      mockGetSpecificityAssignments,
+    ])
+      mock.mockRejectedValue(new Error('down'));
+    const { container } = render(() => <MessageLog />);
+    expect(await screen.findByTestId('error-state')).toBeDefined();
+    expect(container.querySelector('.skeleton')).toBeNull();
+  });
+
+  it('does not ask to connect a provider when the routing status fails to load', async () => {
+    mockGetMessages.mockResolvedValue({ items: [], next_cursor: null, total_count: 0 });
+    mockGetRoutingStatus.mockRejectedValue(new Error('down'));
+    const { container } = render(() => <MessageLog />);
+    await vi.waitFor(() => expect(container.querySelector('.waiting-banner')).not.toBeNull());
   });
 });

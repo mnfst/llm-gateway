@@ -76,14 +76,6 @@ export const REQUEST_STATUSES = [
 ] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
-export const ATTEMPT_STATUSES = [
-  PENDING_STATUS,
-  CANCELLED_STATUS,
-  SUCCESS_STATUS,
-  FAILED_STATUS,
-] as const;
-export type AttemptStatus = (typeof ATTEMPT_STATUSES)[number];
-
 /**
  * Collapse any status value — legacy (`ok`/`error`/`rate_limited`/
  * `fallback_error`/`auto_fixed`) or canonical — onto the canonical vocabulary.
@@ -298,15 +290,4 @@ export function classifyMessageError(signals: MessageErrorSignals): MessageError
   }
 
   return { error_origin: 'transport', error_class: 'network', superseded };
-}
-
-/**
- * True when an origin is Manifest's own — config, policy, internal, or request —
- * rather than a provider round-trip. Reads MANIFEST_ERROR_ORIGINS, so a new
- * origin added there is covered without touching this guard.
- */
-export function isManifestErrorOrigin(
-  origin: string | null | undefined,
-): origin is ManifestErrorOrigin {
-  return origin != null && (MANIFEST_ERROR_ORIGINS as readonly string[]).includes(origin);
 }

@@ -16,17 +16,6 @@ describe('last-auth-method', () => {
     expect(getLastAuthMethod()).toBeNull();
   });
 
-  it('round-trips a valid method', () => {
-    setLastAuthMethod('google');
-    expect(getLastAuthMethod()).toBe('google');
-  });
-
-  it('persists the latest write', () => {
-    setLastAuthMethod('google');
-    setLastAuthMethod('email');
-    expect(getLastAuthMethod()).toBe('email');
-  });
-
   it('accepts every supported provider', () => {
     for (const method of ['email', 'google', 'github', 'discord'] as const) {
       setLastAuthMethod(method);

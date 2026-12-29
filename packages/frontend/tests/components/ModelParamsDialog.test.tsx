@@ -246,11 +246,6 @@ describe('ModelParamsDialog', () => {
     ));
 
     expect(screen.getByText('Controls sampling randomness.')).toBeTruthy();
-    expect(
-      screen.queryByText(
-        'Low values give focused, deterministic answers. High values give more creative, varied responses.',
-      ),
-    ).toBeNull();
   });
 
   it('renders derived select, slider, and number controls from specs', () => {
@@ -375,6 +370,93 @@ describe('ModelParamsDialog', () => {
     fireEvent.click(screen.getByText('Save'));
 
     await waitFor(() => expect(onSave).toHaveBeenCalledWith({ temperature: 0.4 }));
+  });
+
+  describe('fields', () => {
+    const param = (spec: Partial<ProviderParamSpec>): ProviderParamSpec => ({
+      provider: 'test',
+      authType: 'api_key',
+      model: 'test-model',
+      path: 'temperature',
+      type: 'number',
+      label: 'Temperature',
+      description: 'Test param.',
+      group: 'sampling',
+      ...spec,
+    });
+    const renderWith = (spec: ProviderParamSpec) => {
+      const onSave = vi.fn().mockResolvedValue(undefined);
+      render(() => (
+        <ModelParamsDialog {...baseProps} specs={[spec]} slotLabel="test-model" onSave={onSave} />
+      ));
+      return onSave;
+    };
+    // Types one character at a time in the focused field, like a user does.
+    const type = (input: HTMLInputElement, text: string) => {
+      input.focus();
+      for (const char of text) fireEvent.input(input, { target: { value: input.value + char } });
+    };
+
+    it('accepts decimals on a slider whose step is not published', async () => {
+      const onSave = renderWith(param({ default: 0.2, range: { min: 0, max: 1 } }));
+      const slider = screen.getByRole('slider', { name: 'Temperature' }) as HTMLInputElement;
+      fireEvent.input(slider, { target: { value: '0.7' } });
+      expect(slider.value).toBe('0.7');
+      fireEvent.keyDown(slider, { key: 'ArrowRight' });
+      expect(slider.value).toBe('0.71');
+
+      const input = screen.getByLabelText('Temperature value') as HTMLInputElement;
+      fireEvent.input(input, { target: { value: '0.955' } });
+      fireEvent.click(screen.getByText('Save'));
+      await waitFor(() => expect(onSave).toHaveBeenCalledWith({ temperature: 0.955 }));
+    });
+
+    it('leaves a number alone while it is typed below the minimum', async () => {
+      const onSave = renderWith(
+        param({ path: 'max_tokens', type: 'integer', label: 'Max tokens', range: { min: 1024 } }),
+      );
+      const input = screen.getByLabelText('Max tokens') as HTMLInputElement;
+      type(input, '2048');
+      expect(input.value).toBe('2048');
+      fireEvent.click(screen.getByText('Save'));
+      await waitFor(() => expect(onSave).toHaveBeenCalledWith({ max_tokens: 2048 }));
+    });
+
+    it('corrects a number below the minimum when the field loses focus', () => {
+      renderWith(
+        param({ path: 'max_tokens', type: 'integer', label: 'Max tokens', range: { min: 1024 } }),
+      );
+      const input = screen.getByLabelText('Max tokens') as HTMLInputElement;
+      type(input, '20');
+      expect(input.value).toBe('20');
+      input.blur();
+      expect(input.value).toBe('1024');
+    });
+
+    it('shows the default of a string param as its placeholder', () => {
+      renderWith(param({ path: 'stop', type: 'string', label: 'Stop', default: 'END' }));
+      expect(screen.getByLabelText('Stop').getAttribute('placeholder')).toBe('END');
+    });
+
+    it.each(['generationConfig.stopSequences', 'stop_sequences', 'search_domain_filter'])(
+      'does not take a text for %s, which must be a list',
+      (path) => {
+        renderWith(param({ path, type: 'string', label: 'List param' }));
+        expect((screen.getByLabelText('List param') as HTMLInputElement).disabled).toBe(true);
+      },
+    );
+
+    it('saves a string param as text, and unsets it when cleared', async () => {
+      const onSave = renderWith(param({ path: 'stop', type: 'string', label: 'Stop' }));
+      const input = screen.getByLabelText('Stop') as HTMLInputElement;
+      type(input, 'END 5');
+      fireEvent.click(screen.getByText('Save'));
+      await waitFor(() => expect(onSave).toHaveBeenLastCalledWith({ stop: 'END 5' }));
+
+      fireEvent.input(input, { target: { value: '' } });
+      fireEvent.click(screen.getByText('Save'));
+      await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(null));
+    });
   });
 
   it('keeps integer slider values truncated when the number input is edited', async () => {

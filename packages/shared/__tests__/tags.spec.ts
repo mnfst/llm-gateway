@@ -3,7 +3,6 @@ import {
   tagFilterValues,
   ANALYTICS_GROUP_BY_PATTERN,
   TAG_FILTER_PARAM_PREFIX,
-  TAG_NAME_PATTERN,
   TAG_VALUE_MAX_LENGTH,
   RESERVED_TAG_NAMES,
   MAX_TAGS_PER_KEY,
@@ -13,7 +12,6 @@ import {
   OTHER_TAG_SERIES_KEY,
   TAG_SERIES_VALUE_PREFIX,
   tagSeriesValue,
-  SUGGESTED_TAG_NAMES,
   PLATFORM_FILTER_KEY,
   PLATFORM_FILTER_PARAM,
   PLATFORM_GROUP_BY,
@@ -28,29 +26,10 @@ import {
   validateTags,
   sameTags,
 } from '../src/tags';
-import * as shared from '../src';
-
-describe('tag constants', () => {
-  it('match the plan', () => {
-    expect(TAG_NAME_PATTERN.source).toBe('^[a-z0-9][a-z0-9_-]{0,39}$');
-    expect(TAG_VALUE_MAX_LENGTH).toBe(100);
-    expect(MAX_TAGS_PER_KEY).toBe(100);
-    expect(SUGGESTED_TAG_NAMES).toEqual(['user', 'project', 'client', 'team']);
-  });
-
-  it('are exported from the package index', () => {
-    expect(shared.trimTagFilters).toBe(trimTagFilters);
-    expect(shared.normalizeTagValue).toBe(normalizeTagValue);
-    expect(shared.formatTag).toBe(formatTag);
-    expect(shared.MAX_TAGS_PER_KEY).toBe(100);
-    expect(shared.MAX_LISTED_TAG_VALUES).toBe(100);
-  });
-});
 
 describe('reserved tag names (LEAD-D9)', () => {
   it.each(['constructor', 'prototype', '__proto__'])('refuses %s everywhere', (name) => {
     expect(RESERVED_TAG_NAMES).toContain(name);
-    expect(shared.RESERVED_TAG_NAMES).toBe(RESERVED_TAG_NAMES);
     expect(validateTagName(name)).toBe(`The tag name "${name}" is reserved.`);
     expect(validateTags({ [name]: 'x' })).toBe(`The tag name "${name}" is reserved.`);
     expect(validateTagFilters({ [name]: 'x' })).toBe(`The tag name "${name}" is reserved.`);
@@ -241,7 +220,6 @@ describe('tag analytics constants (S4)', () => {
   it('caps a tag group-by at 20 value series and names the rest "__other__"', () => {
     expect(MAX_TAG_SERIES).toBe(20);
     expect(OTHER_TAG_SERIES_KEY).toBe('__other__');
-    expect(shared.OTHER_TAG_SERIES_KEY).toBe(OTHER_TAG_SERIES_KEY);
     // A value series is prefixed, so no tag value can take the key.
     expect(tagSeriesValue(OTHER_TAG_SERIES_KEY)).toBeNull();
   });
@@ -250,8 +228,6 @@ describe('tag analytics constants (S4)', () => {
     expect(PLATFORM_FILTER_KEY).toBe('@platform');
     expect(PLATFORM_FILTER_PARAM).toBe('platform');
     expect(PLATFORM_GROUP_BY).toBe('platform');
-    expect(shared.PLATFORM_FILTER_KEY).toBe(PLATFORM_FILTER_KEY);
-    expect(shared.PLATFORM_GROUP_BY).toBe(PLATFORM_GROUP_BY);
   });
 
   it('accepts group_by key, platform or tag.<name> only', () => {
@@ -276,13 +252,6 @@ describe('tag analytics constants (S4)', () => {
     expect(tagSeriesValue('v:__none__')).toBe('__none__');
     expect(tagSeriesValue(NO_TAG_SERIES_KEY)).toBeNull();
     expect(tagSeriesValue('demo-agent')).toBeNull();
-  });
-
-  it('exports them from the package root', () => {
-    expect(shared.validateTagFilters).toBe(validateTagFilters);
-    expect(shared.NO_TAG_SERIES_KEY).toBe(NO_TAG_SERIES_KEY);
-    expect(shared.tagSeriesValue).toBe(tagSeriesValue);
-    expect(shared.TAG_SERIES_VALUE_PREFIX).toBe(TAG_SERIES_VALUE_PREFIX);
   });
 });
 

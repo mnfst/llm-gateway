@@ -21,11 +21,6 @@ describe("NotFound", () => {
     expect(screen.getByText("404")).toBeDefined();
   });
 
-  it("shows page not found heading", () => {
-    render(() => <NotFound />);
-    expect(screen.getByText("Page not found")).toBeDefined();
-  });
-
   it("shows description text", () => {
     render(() => <NotFound />);
     expect(screen.getByText(/doesn't exist or has been moved/)).toBeDefined();

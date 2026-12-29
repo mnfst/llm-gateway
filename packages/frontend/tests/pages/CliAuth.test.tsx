@@ -4,12 +4,10 @@ import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
 let searchParams: Record<string, string> = {};
 vi.mock('@solidjs/router', () => ({
   useSearchParams: () => [searchParams, vi.fn()],
-  useNavigate: () => vi.fn(),
 }));
 
 vi.mock('@solidjs/meta', () => ({
   Title: (props: { children?: unknown }) => <title>{String(props.children ?? '')}</title>,
-  Meta: () => null,
 }));
 
 const mockFetchMutate = vi.fn();
@@ -80,56 +78,18 @@ describe('CliAuth', () => {
     expect(screen.getByText(/invalid/i)).toBeTruthy();
   });
 
-  it('rejects a port above the valid range', () => {
-    searchParams = { ...VALID, port: '70000' };
-    render(() => <CliAuth />);
-    expect(screen.queryByRole('button', { name: /authorize/i })).toBeNull();
-  });
-
-  it('rejects a non-numeric port', () => {
-    searchParams = { ...VALID, port: '43210abc' };
-    render(() => <CliAuth />);
-    expect(screen.queryByRole('button', { name: /authorize/i })).toBeNull();
-  });
-
-  it('rejects a missing port', () => {
-    searchParams = { state: VALID.state };
-    render(() => <CliAuth />);
-    expect(screen.queryByRole('button', { name: /authorize/i })).toBeNull();
-  });
-
-  it('rejects a malformed state', () => {
-    searchParams = { ...VALID, state: 'bad state!' };
-    render(() => <CliAuth />);
-    expect(screen.queryByRole('button', { name: /authorize/i })).toBeNull();
-  });
-
-  it('rejects a state shorter than 16 characters', () => {
-    searchParams = { ...VALID, state: 'tooshort' };
-    render(() => <CliAuth />);
-    expect(screen.queryByRole('button', { name: /authorize/i })).toBeNull();
-  });
-
-  it('rejects a missing state', () => {
-    searchParams = { port: VALID.port };
-    render(() => <CliAuth />);
-    expect(screen.queryByRole('button', { name: /authorize/i })).toBeNull();
-  });
-
-  it('rejects a missing PKCE challenge', () => {
-    searchParams = { port: VALID.port, state: VALID.state };
-    render(() => <CliAuth />);
-    expect(screen.queryByRole('button', { name: /authorize/i })).toBeNull();
-  });
-
-  it('rejects a malformed PKCE challenge', () => {
-    searchParams = { ...VALID, code_challenge: 'tooshort' };
-    render(() => <CliAuth />);
-    expect(screen.queryByRole('button', { name: /authorize/i })).toBeNull();
-  });
-
-  it('rejects an unsupported PKCE method', () => {
-    searchParams = { ...VALID, code_challenge_method: 'plain' };
+  it.each([
+    ['a port above the valid range', { port: '70000' }],
+    ['a non-numeric port', { port: '43210abc' }],
+    ['a missing port', { port: undefined }],
+    ['a malformed state', { state: 'bad state!' }],
+    ['a state shorter than 16 characters', { state: 'tooshort' }],
+    ['a missing state', { state: undefined }],
+    ['a missing PKCE challenge', { code_challenge: undefined }],
+    ['a malformed PKCE challenge', { code_challenge: 'tooshort' }],
+    ['an unsupported PKCE method', { code_challenge_method: 'plain' }],
+  ])('rejects %s', (_case, override) => {
+    searchParams = { ...VALID, ...override } as Record<string, string>;
     render(() => <CliAuth />);
     expect(screen.queryByRole('button', { name: /authorize/i })).toBeNull();
   });

@@ -74,6 +74,7 @@ export interface DuplicateAgentPreview {
     providers: number;
     tierAssignments: number;
     specificityAssignments: number;
+    headerTiers: number;
     modelParams: number;
     tags: number;
   };

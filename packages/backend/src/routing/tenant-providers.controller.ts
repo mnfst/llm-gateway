@@ -181,6 +181,12 @@ export class TenantProvidersController {
     const providers = filterProvidersForDeployment(
       tenantId ? await this.providerRepo.find({ where: { tenant_id: tenantId } }) : [],
     );
+    // A custom provider (`custom:<uuid>`) keeps its name and models on its own
+    // row, and never fills its connection's `cached_models`.
+    const customProviders = tenantId ? await this.customProviderService.list(tenantId) : [];
+    const customByKey = new Map(
+      customProviders.map((cp) => [CustomProviderService.providerKey(cp.id), cp]),
+    );
 
     // Group providers and build response
     const grouped = new Map<
@@ -205,7 +211,8 @@ export class TenantProvidersController {
     for (const p of providers) {
       const key = `${p.provider}::${p.auth_type}`;
       const existing = grouped.get(key);
-      const modelCount = Array.isArray(p.cached_models) ? p.cached_models.length : 0;
+      const models = customByKey.get(p.provider)?.models ?? p.cached_models;
+      const modelCount = Array.isArray(models) ? models.length : 0;
 
       if (existing) {
         existing.connections.push({
@@ -240,16 +247,10 @@ export class TenantProvidersController {
       }
     }
 
-    // Resolve custom provider display names (provider key = `custom:<uuid>`).
-    const customProviders = tenantId ? await this.customProviderService.list(tenantId) : [];
-    const customNameById = new Map(customProviders.map((cp) => [cp.id, cp.name]));
-
     const result = Array.from(grouped.values()).map((g) => ({
       provider: g.provider,
       auth_type: g.auth_type,
-      display_name: g.provider.startsWith('custom:')
-        ? (customNameById.get(g.provider.slice('custom:'.length)) ?? null)
-        : null,
+      display_name: customByKey.get(g.provider)?.name ?? null,
       connection_count: g.connections.length,
       connections: g.connections,
       total_models: g.total_models,

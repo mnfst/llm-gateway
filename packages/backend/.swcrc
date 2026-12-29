@@ -1,0 +1,16 @@
+{
+  "$schema": "https://swc.rs/schema.json",
+  "sourceMaps": true,
+  "module": { "type": "commonjs" },
+  "jsc": {
+    "target": "es2022",
+    "parser": { "syntax": "typescript", "tsx": false, "decorators": true, "dynamicImport": true },
+    "transform": {
+      "legacyDecorator": true,
+      "decoratorMetadata": true,
+      "useDefineForClassFields": true,
+      "react": { "runtime": "automatic" }
+    },
+    "keepClassNames": true
+  }
+}

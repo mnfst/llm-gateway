@@ -137,6 +137,8 @@ docker compose down       # keeps data
 docker compose down -v    # deletes everything
 ```
 
+Both containers restart by themselves after a crash or a host reboot, unless you stopped them. Installed before this was added? Upgrading the image keeps your old `docker-compose.yml`: add `restart: unless-stopped` under `manifest:` and under `postgres:`, then run `docker compose up -d`.
+
 ### Option 3: Docker Run (bring your own PostgreSQL)
 
 If you already have PostgreSQL running, replace `user`, `pass`, and `host` with your actual database credentials, then run this in your terminal:
@@ -147,9 +149,11 @@ If you already have PostgreSQL running, replace `user`, `pass`, and `host` with 
 ```bash
 docker run -d \
   -p 2099:2099 \
+  -e PORT=2099 \
   -e DATABASE_URL=postgresql://user:pass@host:5432/manifest \
   -e BETTER_AUTH_SECRET=$(openssl rand -hex 32) \
   -e BETTER_AUTH_URL=http://localhost:2099 \
+  -e SHUTDOWN_DRAIN_MS=0 \
   manifestdotbuild/manifest
 ```
 
@@ -163,9 +167,11 @@ $secret = -join ((48..57 + 97..122) | Get-Random -Count 64 | ForEach-Object { [c
 
 docker run -d `
   -p 2099:2099 `
+  -e PORT=2099 `
   -e DATABASE_URL=postgresql://user:pass@host:5432/manifest `
   -e BETTER_AUTH_SECRET=$secret `
   -e BETTER_AUTH_URL=http://localhost:2099 `
+  -e SHUTDOWN_DRAIN_MS=0 `
   manifestdotbuild/manifest
 ```
 
@@ -179,9 +185,11 @@ Generate a 64-character hex secret with any tool you trust, then:
 ```cmd
 docker run -d ^
   -p 2099:2099 ^
+  -e PORT=2099 ^
   -e DATABASE_URL=postgresql://user:pass@host:5432/manifest ^
   -e BETTER_AUTH_SECRET=<your-64-char-secret> ^
   -e BETTER_AUTH_URL=http://localhost:2099 ^
+  -e SHUTDOWN_DRAIN_MS=0 ^
   manifestdotbuild/manifest
 ```
 
@@ -245,11 +253,13 @@ the backend's internal listener, and `BETTER_AUTH_URL` defaults to
 The install script does this for you with `--port 8080`.
 
 **`docker run` installs** have no `.env`, so pass the mapping and the URL
-explicitly. Here the container keeps listening on 2099 and Docker remaps it:
+explicitly. Here the container listens on 2099 and Docker remaps it. Keep
+`PORT=2099`: without it the image listens on 3001.
 
 ```bash
 docker run -d \
   -p 8080:2099 \
+  -e PORT=2099 \
   -e BETTER_AUTH_URL=http://localhost:8080 \
   ...
 ```
@@ -390,12 +400,13 @@ sets this automatically).
 | `BETTER_AUTH_SECRET` | Yes | -- | Session signing secret (min 32 chars) |
 | `MANIFEST_ENCRYPTION_KEY` | Recommended | falls back to `BETTER_AUTH_SECRET` | Separate 32+ char key encrypting stored provider keys and OAuth tokens. The install script generates one; set it before first boot, since introducing it later means re-encrypting what is already stored. |
 | `BETTER_AUTH_URL` | No | `http://localhost:${PORT}` | Public URL. Must match the URL in the browser |
-| `PORT` | No | `2099` | Dashboard port — sets both the published host port and the internal listener |
+| `PORT` | No | `2099` in the bundled compose file, `3001` in the image | Dashboard port. With Compose it sets both the published host port and the internal listener; with `docker run` only the internal listener, so it must match the container side of `-p` |
 | `OLLAMA_HOST` | No | `http://host.docker.internal:11434` | Ollama endpoint for the built-in tile. Override to point at a LAN-hosted Ollama. |
 | `MANIFEST_MODE` | No | auto (Docker → selfhosted) | `selfhosted` or `cloud`. `local` is a legacy alias. Self-hosted mode allows private/http URLs for custom providers. |
 | `MANIFEST_DISABLE_HSTS` | No | unset | Set `1` to silence the boot warning about serving over plain HTTP on a LAN |
 | `THROTTLE_LIMIT` / `THROTTLE_TTL` | No | `100` / `60000` | Rate limit: requests per window, window in ms |
 | `DB_POOL_MAX` / `AUTH_DB_POOL_MAX` | No | `10` / `5` | PostgreSQL pool sizes (app pool, Better Auth pool) |
+| `SHUTDOWN_DRAIN_MS` | No | `0` in the bundled compose file, `10000` in the image | How long to keep accepting new requests after a stop signal, so a load balancer can move traffic to another replica. A single container needs `0`: answers in flight can still finish, until Docker's 10 s stop timeout cuts them. With `10000`, give the container a 30 s stop timeout so answers and their records have time after the drain |
 | `SENTRY_DSN` | No | unset | Opt-in error monitoring. Sentry is not initialised unless set |
 | `MANIFEST_TELEMETRY_DISABLED` | No | `0` | Set `1` to disable anonymous usage telemetry |
 | `TELEMETRY_ENDPOINT` | No | `https://telemetry.manifest.build/v1/report` | Send the usage report to your own collector instead |

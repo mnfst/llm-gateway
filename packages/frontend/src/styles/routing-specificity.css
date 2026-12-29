@@ -179,25 +179,6 @@
   margin-top: 16px;
 }
 
-/* ── CTA card for requesting a custom tier ──────── */
-.routing-card--cta {
-  opacity: 0.5;
-  border-style: dashed;
-  text-decoration: none;
-  cursor: pointer;
-  transition: opacity var(--transition-fast);
-}
-
-.routing-card--cta:hover {
-  opacity: 0.75;
-}
-
-.routing-card--cta:focus-visible {
-  opacity: 0.75;
-  outline: 2px solid hsl(var(--ring));
-  outline-offset: 2px;
-}
-
 /* ── Responsive ─────────────────────────────────── */
 @media (max-width: 1024px) {
   .specificity-cards {

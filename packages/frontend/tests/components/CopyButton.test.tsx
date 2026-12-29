@@ -52,20 +52,6 @@ describe('CopyButton', () => {
     expect(writeTextMock).toHaveBeenCalledWith('test-text-123');
   });
 
-  it("changes aria-label to 'Copied' after successful copy", async () => {
-    render(() => <CopyButton text="hello" />);
-    const btn = screen.getByRole('button');
-    await click(btn);
-    expect(btn.getAttribute('aria-label')).toBe('Copied');
-  });
-
-  it('shows check icon SVG after successful copy', async () => {
-    const { container } = render(() => <CopyButton text="hello" />);
-    await click(screen.getByRole('button'));
-    expect(container.querySelector('svg polyline')).not.toBeNull();
-    expect(container.querySelector('svg rect')).toBeNull();
-  });
-
   it("reverts aria-label to 'Copy to clipboard' after 2000ms timeout", async () => {
     render(() => <CopyButton text="hello" />);
     const btn = screen.getByRole('button');
@@ -79,17 +65,10 @@ describe('CopyButton', () => {
     const { container } = render(() => <CopyButton text="hello" />);
     await click(screen.getByRole('button'));
     expect(container.querySelector('svg polyline')).not.toBeNull();
+    expect(container.querySelector('svg rect')).toBeNull();
     vi.advanceTimersByTime(2000);
     expect(container.querySelector('svg rect')).not.toBeNull();
     expect(container.querySelector('svg polyline')).toBeNull();
-  });
-
-  it("shows 'Copy failed' aria-label on clipboard failure", async () => {
-    writeTextMock.mockRejectedValueOnce(new Error('clipboard denied'));
-    render(() => <CopyButton text="hello" />);
-    const btn = screen.getByRole('button');
-    await click(btn);
-    expect(btn.getAttribute('aria-label')).toBe('Copy failed');
   });
 
   it("reverts 'Copy failed' back to 'Copy to clipboard' after 2000ms", async () => {

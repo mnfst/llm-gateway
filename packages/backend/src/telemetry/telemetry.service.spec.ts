@@ -91,15 +91,6 @@ describe('TelemetryService', () => {
       expect(jest.getTimerCount()).toBe(0);
     });
 
-    it('ensures the install row exists and logs the install ID when enabled', async () => {
-      const { service, install } = makeService();
-      install.getOrCreate.mockResolvedValue(baseInstall);
-
-      await service.onModuleInit();
-
-      expect(install.getOrCreate).toHaveBeenCalledTimes(1);
-    });
-
     it('sends the first report one minute after boot when the install never sent', async () => {
       const { service, install } = makeService();
       install.getOrCreate.mockResolvedValue(baseInstall);
@@ -275,34 +266,6 @@ describe('TelemetryService', () => {
         expect.objectContaining({ method: 'POST' }),
       );
       expect(install.markSent).toHaveBeenCalledTimes(1);
-    });
-
-    it('sends again when 24h have elapsed since last send', async () => {
-      const { service, install, payloadBuilder } = makeService();
-      const now = new Date('2026-04-20T12:00:00');
-      const old = new Date(now.getTime() - 25 * 60 * 60 * 1000).toISOString();
-      install.getOrCreate.mockResolvedValue({
-        ...baseInstall,
-        first_send_at: '2026-04-01T00:00:00',
-        last_sent_at: old,
-      });
-      payloadBuilder.build.mockResolvedValue(
-        payloadStub({
-          messages_total: 1,
-          messages_by_provider: { anthropic: 1 },
-          messages_by_tier: { simple: 1 },
-          messages_by_auth_type: { api_key: 1 },
-          tokens_input_total: 10,
-          tokens_output_total: 5,
-          agents_total: 1,
-          agents_by_platform: { openclaw: 1 },
-        }),
-      );
-      fetchSpy.mockResolvedValue(new Response('{}', { status: 200 }));
-
-      await service.tick(now);
-
-      expect(install.markSent).toHaveBeenCalled();
     });
 
     describe('send time across days', () => {

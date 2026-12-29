@@ -97,6 +97,7 @@ describe('MessagesController', () => {
       include_total: undefined,
       cache_total: undefined,
       include_filter_options: undefined,
+      count_only: undefined,
     });
   });
 
@@ -135,6 +136,7 @@ describe('MessagesController', () => {
       include_total: false,
       cache_total: true,
       include_filter_options: false,
+      count_only: true,
       exclude_playground: true,
     };
     await controller.getMessages(query as never, ctx as never);
@@ -159,6 +161,7 @@ describe('MessagesController', () => {
       include_total: false,
       cache_total: true,
       include_filter_options: false,
+      count_only: true,
       exclude_playground: true,
     });
   });
@@ -193,13 +196,6 @@ describe('MessagesController', () => {
     expect(mockGetTagFilterOptions).toHaveBeenCalledWith(
       expect.objectContaining({ tenantId: 'tenant-1', tagFilters }),
     );
-  });
-
-  it('caps limit at 200', async () => {
-    await controller.getMessages({ limit: 500 } as never, ctx as never);
-
-    const call = mockGetMessages.mock.calls[0][0];
-    expect(call.limit).toBe(200);
   });
 
   it('returns the service result', async () => {

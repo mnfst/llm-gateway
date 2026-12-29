@@ -36,7 +36,6 @@ import {
   convertGoogleResponse as googleResponseConverter,
   convertGoogleStreamChunk as googleStreamChunkConverter,
   convertAnthropicResponse as anthropicResponseConverter,
-  convertAnthropicStreamChunk as anthropicStreamChunkConverter,
   createAnthropicTransformer,
   createReasoningContentStreamTransformer as reasoningContentStreamTransformer,
 } from './provider-client-converters';
@@ -462,7 +461,6 @@ export class ProviderClient {
       thinkingRouteContext: opts.thinkingRouteContext,
       clientAnthropicBeta: opts.clientAnthropicBeta,
       providerResource: opts.providerResource,
-      sessionKey: opts.sessionKey,
       providerCacheKey: opts.providerCacheKey,
     });
 
@@ -526,6 +524,7 @@ export class ProviderClient {
               ...result,
               response: await qualifyChatGptResponse(response, {
                 downstreamFormat: isResponses ? 'responses' : 'chat-completions',
+                signal,
               }),
             }
           : { ...result, response };
@@ -774,7 +773,6 @@ export class ProviderClient {
     thinkingRouteContext?: ForwardOptions['thinkingRouteContext'];
     clientAnthropicBeta?: ForwardOptions['clientAnthropicBeta'];
     providerResource?: string;
-    sessionKey?: string;
     providerCacheKey?: string;
   }): BuiltProviderRequest {
     const { endpoint, endpointKey, bareModel, apiKey, authType, body, chatBody, stream } = ctx;
@@ -1040,7 +1038,8 @@ export class ProviderClient {
     if (endpointKey === 'fireworks') {
       applyHashedPromptCacheKey(requestBody, ctx.providerCacheKey);
     }
-    if (endpointKey === 'qwen' || endpointKey === 'qwen-subscription') {
+    // By provider: a stored region arrives as a `custom` endpoint override.
+    if (resolveEndpointKey(ctx.provider) === 'qwen') {
       injectOpenAiMessageCacheControl(requestBody);
     }
     if (endpointKey === 'openrouter') {
@@ -1130,7 +1129,6 @@ export class ProviderClient {
   readonly convertGoogleResponse = googleResponseConverter;
   readonly convertGoogleStreamChunk = googleStreamChunkConverter;
   readonly convertAnthropicResponse = anthropicResponseConverter;
-  readonly convertAnthropicStreamChunk = anthropicStreamChunkConverter;
   readonly createAnthropicStreamTransformer = createAnthropicTransformer;
   readonly createReasoningContentStreamTransformer = reasoningContentStreamTransformer;
   readonly collectChatGptSseResponse = chatGptSseCollector;

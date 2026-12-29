@@ -34,15 +34,7 @@ vi.mock('../../src/services/routing-utils.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/services/routing-utils.js')>();
   return {
     ...actual,
-    resolveProviderId: (p: string) => p.toLowerCase(),
-    inferProviderFromModel: (m: string) => {
-      if (m.startsWith('gpt')) return 'openai';
-      if (m.startsWith('claude')) return 'anthropic';
-      if (/^[a-z][\w-]*\//.test(m)) return 'openrouter';
-      return undefined;
-    },
     pricePerM: (n: number) => `$${(n * 1_000_000).toFixed(2)}`,
-    stripCustomPrefix: (m: string) => m,
   };
 });
 
@@ -60,11 +52,6 @@ vi.mock('../../src/services/formatters.js', async (importOriginal) => ({
   customProviderColor: () => '#000',
 }));
 
-vi.mock('../../src/services/provider-utils.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/services/provider-utils.js')>()),
-  getModelLabel: (_p: string, m: string) => m,
-}));
-
 vi.mock('../../src/components/FallbackList.js', () => ({
   default: (props: Record<string, unknown>) => {
     // Read every prop so the parent's JSX-attribute getters fire. Without
@@ -79,7 +66,6 @@ vi.mock('../../src/components/FallbackList.js', () => ({
       props.tierData,
       props.getModelParams,
       props.setModelParams,
-      props.modelHasParams,
       props.modelParamsScope,
       props.responseMode,
     ];
@@ -228,22 +214,6 @@ const modelParamSpecs: ProviderParamSpecCatalog = [
     provider: 'deepseek',
     authType: 'api_key',
     model: 'deepseek-v4',
-    params: [
-      {
-        path: 'thinking.type',
-        type: 'enum',
-        label: 'Thinking mode',
-        description: 'Controls whether DeepSeek thinking mode is enabled.',
-        default: 'enabled',
-        values: ['enabled', 'disabled'],
-        group: 'reasoning',
-      },
-    ],
-  },
-  {
-    provider: 'deepseek',
-    authType: 'api_key',
-    model: 'deepseek-v4-flash',
     params: [
       {
         path: 'thinking.type',
@@ -512,25 +482,6 @@ describe('HeaderTierCard', () => {
     expect(container.textContent).toContain('Included ($0.0136 quota/req)');
   });
 
-  it('renders a + Add model button when override_route is null', () => {
-    const tierEmpty = { ...baseTier, override_route: null };
-    const { container } = render(() => (
-      <HeaderTierCard
-        agentName="demo"
-        tier={tierEmpty}
-        models={models}
-        customProviders={customProviders}
-        connectedProviders={connectedProviders}
-        onOverride={vi.fn()}
-        onFallbacksUpdate={vi.fn()}
-      />
-    ));
-    const add = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('+ Add model'),
-    );
-    expect(add).toBeDefined();
-  });
-
   it('opens the picker in primary mode when + Add model is clicked', () => {
     const tierEmpty = { ...baseTier, override_route: null };
     const { container, queryByTestId } = render(() => (
@@ -771,25 +722,6 @@ describe('HeaderTierCard', () => {
     });
   });
 
-  it('opens the picker in fallback mode when FallbackList signals onAddFallback', () => {
-    const { container, getByTestId, queryByTestId } = render(() => (
-      <HeaderTierCard
-        agentName="demo"
-        tier={baseTier}
-        models={models}
-        customProviders={customProviders}
-        connectedProviders={connectedProviders}
-        onOverride={vi.fn()}
-        onFallbacksUpdate={vi.fn()}
-      />
-    ));
-    expect(queryByTestId('model-picker')).toBeNull();
-    fireEvent.click(getByTestId('fb-add') as HTMLButtonElement);
-    expect(queryByTestId('model-picker')).not.toBeNull();
-    // sanity: only one picker is open
-    expect(container.querySelectorAll('[data-testid="model-picker"]').length).toBe(1);
-  });
-
   it('appends to fallbacks via setHeaderTierFallbacks when picker selects in fallback mode', async () => {
     const tierWithFallbacks = {
       ...baseTier,
@@ -957,41 +889,6 @@ describe('HeaderTierCard', () => {
     expect(container.querySelector('.routing-card__model-chip')).toBeNull();
   });
 
-  it('falls back to provider-table auth lookup when override_route has no authType', () => {
-    // A subscription connection takes precedence over api_key when both are present.
-    const tierNoAuth = {
-      ...baseTier,
-      override_route: {
-        provider: 'openai',
-        authType: undefined as unknown as 'api_key',
-        model: 'gpt-4o',
-      },
-    };
-    const subProviders: RoutingProvider[] = [
-      {
-        id: 'p2',
-        provider: 'openai',
-        auth_type: 'subscription',
-        is_active: true,
-        has_api_key: false,
-        connected_at: '2025-01-01',
-      },
-      ...connectedProviders,
-    ];
-    const { container } = render(() => (
-      <HeaderTierCard
-        agentName="demo"
-        tier={tierNoAuth}
-        models={models}
-        customProviders={customProviders}
-        connectedProviders={subProviders}
-        onOverride={vi.fn()}
-        onFallbacksUpdate={vi.fn()}
-      />
-    ));
-    expect(container.querySelector('[data-testid="auth-subscription"]')).not.toBeNull();
-  });
-
   it('opens picker via the chip-action change button without bubbling to the chip click', () => {
     const { container, queryByTestId } = render(() => (
       <HeaderTierCard
@@ -1087,238 +984,6 @@ describe('HeaderTierCard', () => {
     expect(text).toBe('C');
   });
 
-  it('infers providerId from the model name when override_route.provider is missing', () => {
-    // Force the providerIdForModel(...) fallback path by handing the card an
-    // override route with an empty provider string but a model that maps via
-    // PROVIDERS catalog.
-    const tierMissingProv = {
-      ...baseTier,
-      override_route: {
-        provider: '' as unknown as string,
-        authType: 'api_key' as const,
-        model: 'gpt-4o',
-      },
-    };
-    const { container } = render(() => (
-      <HeaderTierCard
-        agentName="demo"
-        tier={tierMissingProv}
-        models={models}
-        customProviders={customProviders}
-        connectedProviders={connectedProviders}
-        onOverride={vi.fn()}
-        onFallbacksUpdate={vi.fn()}
-      />
-    ));
-    // The chip still renders the model — meaning providerIdForModel resolved
-    // (and effectiveAuth lookup followed) without crashing.
-    expect(container.querySelector('.routing-card__main')?.textContent).toBe('GPT-4o');
-  });
-
-  it('uses the model provider over prefix inference for Groq openai-prefixed models', () => {
-    const tierMissingProv = {
-      ...baseTier,
-      override_route: {
-        provider: '' as unknown as string,
-        authType: 'api_key' as const,
-        model: 'openai/gpt-oss-120b',
-      },
-    };
-    const groqModels: AvailableModel[] = [
-      {
-        model_name: 'openai/gpt-oss-120b',
-        provider: 'groq',
-        auth_type: 'api_key',
-        input_price_per_token: 0.00000015,
-        output_price_per_token: 0.0000006,
-        context_window: 131072,
-        capability_reasoning: true,
-        capability_code: true,
-        quality_score: 9,
-        display_name: 'GPT OSS 120B',
-      },
-    ];
-    const groqProviders: RoutingProvider[] = [
-      {
-        id: 'p-groq',
-        provider: 'groq',
-        auth_type: 'api_key',
-        is_active: true,
-        has_api_key: true,
-        connected_at: '2025-01-01',
-      },
-    ];
-    const { container } = render(() => (
-      <HeaderTierCard
-        agentName="demo"
-        tier={tierMissingProv}
-        models={groqModels}
-        customProviders={customProviders}
-        connectedProviders={groqProviders}
-        onOverride={vi.fn()}
-        onFallbacksUpdate={vi.fn()}
-      />
-    ));
-    expect(container.querySelector('.routing-card__main')?.textContent).toBe('GPT OSS 120B');
-    expect(container.querySelector('[data-testid="provider-icon-groq"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="provider-icon-openrouter"]')).toBeNull();
-  });
-
-  it('infers providerId via the model-prefix path when no DB match exists', () => {
-    // Model name not present in props.models and override has no provider
-    // → the helper falls into its prefix-only branch (line 34-35 of the helper).
-    const tierUnknownModel = {
-      ...baseTier,
-      override_route: {
-        provider: '' as unknown as string,
-        authType: 'api_key' as const,
-        model: 'gpt-extra-new',
-      },
-    };
-    const { container } = render(() => (
-      <HeaderTierCard
-        agentName="demo"
-        tier={tierUnknownModel}
-        models={[]}
-        customProviders={customProviders}
-        connectedProviders={connectedProviders}
-        onOverride={vi.fn()}
-        onFallbacksUpdate={vi.fn()}
-      />
-    ));
-    expect(container.querySelector('.routing-card__main')).not.toBeNull();
-  });
-
-  it('uses the DB provider id when the inferred prefix has no PROVIDERS entry', () => {
-    // Force `inferProviderFromModel` to return a value that's NOT in the
-    // PROVIDERS mock list, so the helper keeps the DB id (line 32 of helper).
-    const tierFallback = {
-      ...baseTier,
-      override_route: {
-        provider: '' as unknown as string,
-        authType: 'api_key' as const,
-        model: 'gpt-4o',
-      },
-    };
-    const localOnlyModels: AvailableModel[] = [
-      {
-        ...models[0],
-        provider: 'openai',
-        // The mock infers "openai" prefix — that IS in PROVIDERS, so this
-        // exercises line 31's `if (prefixId && PROVIDERS.find(...))` branch.
-      },
-    ];
-    const { container } = render(() => (
-      <HeaderTierCard
-        agentName="demo"
-        tier={tierFallback}
-        models={localOnlyModels}
-        customProviders={customProviders}
-        connectedProviders={connectedProviders}
-        onOverride={vi.fn()}
-        onFallbacksUpdate={vi.fn()}
-      />
-    ));
-    expect(container.querySelector('.routing-card__override-icon')).not.toBeNull();
-  });
-
-  it('falls back to the DB id when the prefix-inferred provider is not in PROVIDERS', () => {
-    const tierMistral = {
-      ...baseTier,
-      override_route: {
-        provider: '' as unknown as string,
-        authType: 'api_key' as const,
-        model: 'mistral-large',
-      },
-    };
-    const mistralModels: AvailableModel[] = [
-      {
-        ...models[0],
-        model_name: 'mistral-large',
-        provider: 'mistral',
-        display_name: 'Mistral Large',
-      },
-    ];
-    const { container } = render(() => (
-      <HeaderTierCard
-        agentName="demo"
-        tier={tierMistral}
-        models={mistralModels}
-        customProviders={customProviders}
-        connectedProviders={connectedProviders}
-        onOverride={vi.fn()}
-        onFallbacksUpdate={vi.fn()}
-      />
-    ));
-    expect(container.querySelector('.routing-card__main')?.textContent).toBe('Mistral Large');
-  });
-
-  it('returns undefined when neither apiModels nor prefix can resolve the provider', () => {
-    const tierUnknown = {
-      ...baseTier,
-      override_route: {
-        provider: '' as unknown as string,
-        authType: 'api_key' as const,
-        model: 'mystery-model',
-      },
-    };
-    const { container } = render(() => (
-      <HeaderTierCard
-        agentName="demo"
-        tier={tierUnknown}
-        models={[]}
-        customProviders={customProviders}
-        connectedProviders={[]}
-        onOverride={vi.fn()}
-        onFallbacksUpdate={vi.fn()}
-      />
-    ));
-    // No icon resolves: the override-icon is rendered only when providerId() exists.
-    expect(container.querySelector('.routing-card__override-icon')).toBeNull();
-  });
-
-  it('returns the Ollama DB id for an Ollama-provider model when override has no provider', () => {
-    const tierOllama = {
-      ...baseTier,
-      override_route: {
-        provider: '' as unknown as string,
-        authType: 'local' as const,
-        model: 'llama3',
-      },
-    };
-    const ollamaModels: AvailableModel[] = [
-      {
-        ...models[0],
-        model_name: 'llama3',
-        provider: 'ollama',
-        auth_type: 'local',
-        display_name: 'Llama 3',
-      },
-    ];
-    const ollamaProviders: RoutingProvider[] = [
-      {
-        id: 'p10',
-        provider: 'ollama',
-        auth_type: 'local',
-        is_active: true,
-        has_api_key: false,
-        connected_at: '2025-01-01',
-      },
-    ];
-    const { container } = render(() => (
-      <HeaderTierCard
-        agentName="demo"
-        tier={tierOllama}
-        models={ollamaModels}
-        customProviders={customProviders}
-        connectedProviders={ollamaProviders}
-        onOverride={vi.fn()}
-        onFallbacksUpdate={vi.fn()}
-      />
-    ));
-    expect(container.querySelector('[data-testid="auth-local"]')).not.toBeNull();
-  });
-
   it('silently swallows fallback append errors when the picker fires in fallback mode', async () => {
     mockSetHeaderTierFallbacks.mockRejectedValueOnce(new Error('server boom'));
     const onFallbacksUpdate = vi.fn();
@@ -1366,86 +1031,6 @@ describe('HeaderTierCard', () => {
     });
     // Reset failure: onFallbacksUpdate is never called.
     expect(onFallbacksUpdate).not.toHaveBeenCalled();
-  });
-
-  it('effectiveAuth returns null when no provider connection matches the resolved id', () => {
-    // override has no authType + provider has no matching connection → return null path.
-    const tierNoMatch = {
-      ...baseTier,
-      override_route: {
-        provider: 'openai',
-        authType: undefined as unknown as 'api_key',
-        model: 'gpt-4o',
-      },
-    };
-    const otherProviders: RoutingProvider[] = [
-      {
-        id: 'p9',
-        provider: 'anthropic', // non-matching id
-        auth_type: 'api_key',
-        is_active: true,
-        has_api_key: true,
-        connected_at: '2025-01-01',
-      },
-    ];
-    const { container } = render(() => (
-      <HeaderTierCard
-        agentName="demo"
-        tier={tierNoMatch}
-        models={models}
-        customProviders={customProviders}
-        connectedProviders={otherProviders}
-        onOverride={vi.fn()}
-        onFallbacksUpdate={vi.fn()}
-      />
-    ));
-    // No auth badge should appear for an unresolved auth.
-    expect(container.querySelector('[data-testid="auth-api_key"]')).toBeNull();
-    expect(container.querySelector('[data-testid="auth-subscription"]')).toBeNull();
-    expect(container.querySelector('[data-testid="auth-local"]')).toBeNull();
-  });
-
-  it("effectiveAuth picks 'local' as the last-resort connected auth", () => {
-    // No override_route.authType set, no subscription / api_key in connected.
-    const tierLocal = {
-      ...baseTier,
-      override_route: {
-        provider: 'ollama',
-        authType: undefined as unknown as 'api_key',
-        model: 'llama3',
-      },
-    };
-    const localProviders: RoutingProvider[] = [
-      {
-        id: 'p1',
-        provider: 'ollama',
-        auth_type: 'local',
-        is_active: true,
-        has_api_key: false,
-        connected_at: '2025-01-01',
-      },
-    ];
-    const localModels: AvailableModel[] = [
-      {
-        ...models[0],
-        model_name: 'llama3',
-        provider: 'ollama',
-        auth_type: 'local',
-        display_name: 'Llama 3',
-      },
-    ];
-    const { container } = render(() => (
-      <HeaderTierCard
-        agentName="demo"
-        tier={tierLocal}
-        models={localModels}
-        customProviders={[]}
-        connectedProviders={localProviders}
-        onOverride={vi.fn()}
-        onFallbacksUpdate={vi.fn()}
-      />
-    ));
-    expect(container.querySelector('[data-testid="auth-local"]')).not.toBeNull();
   });
 
   // Cover the Show-gated ModelParamsAffordance render on the primary chip and
@@ -1582,32 +1167,6 @@ describe('HeaderTierCard', () => {
     // suppressed and the "+ Add model" affordance takes the fallback slot.
     expect(container.querySelector('.routing-card__model-chip')).toBeNull();
     expect(container.textContent).toContain('+ Add model');
-  });
-
-  it('handles null provider with valid model by inferring from model name', () => {
-    const tierNullProvider = {
-      ...baseTier,
-      override_route: {
-        provider: null as unknown as string,
-        authType: 'api_key' as const,
-        model: 'gpt-4o',
-      },
-    };
-    const { container } = render(() => (
-      <HeaderTierCard
-        agentName="demo"
-        tier={tierNullProvider}
-        models={models}
-        customProviders={customProviders}
-        connectedProviders={connectedProviders}
-        onOverride={vi.fn()}
-        onFallbacksUpdate={vi.fn()}
-      />
-    ));
-    // A null provider is falsy, so providerId() falls to providerIdForModel,
-    // which resolves the openai prefix and renders the matching icon.
-    expect(container.querySelector('.routing-card__main')?.textContent).toBe('GPT-4o');
-    expect(container.querySelector('[data-testid="provider-icon-openai"]')).not.toBeNull();
   });
 });
 

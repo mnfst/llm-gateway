@@ -28,6 +28,7 @@ import { KiroOauthService } from '../routing/oauth/kiro/kiro-oauth.service';
 import { XaiOauthService } from '../routing/oauth/xai/xai-oauth.service';
 import { ModelPricingCacheService } from '../model-prices/model-pricing-cache.service';
 import { computeTokenCost } from '../common/utils/cost-calculator';
+import type { ManifestErrorCode } from '../common/errors/error-codes';
 import { scrubSecrets } from '../common/utils/secret-scrub';
 import { IngestEventBusService } from '../common/services/ingest-event-bus.service';
 import { TenantContext } from '../common/decorators/tenant-context.decorator';
@@ -35,6 +36,7 @@ import { initSseHeaders } from '../routing/proxy/stream-writer';
 import { whitelistResponseHeaders } from './playground-response-headers';
 import { sanitizeRequestHeaders } from './request-header-sanitizer';
 import { PlaygroundHistoryService } from './playground-history.service';
+import { PlaygroundPlanGate } from './playground-plan-gate';
 import { buildForwardBody, derivePromptForHistory } from './playground-payload';
 import { consumeProviderStream } from './playground-stream';
 import type { RunPlaygroundDto } from './dto/run-playground.dto';
@@ -66,6 +68,7 @@ export class PlaygroundService {
     private readonly customProviderRepo: Repository<CustomProvider>,
     private readonly customProviders: CustomProviderService,
     private readonly opencodeGoCatalog: OpencodeGoCatalogService,
+    private readonly planGate: PlaygroundPlanGate,
   ) {}
 
   /**
@@ -120,6 +123,19 @@ export class PlaygroundService {
       // agentName the client sends.
       agent = await this.playgroundAgent.resolve(ctx);
       resolvedAgent = agent;
+      const planRefusal = await this.planGate.refusal(ctx);
+      if (planRefusal) {
+        await this.recordRequestRejection(
+          ctx.userId,
+          agent,
+          dto,
+          402,
+          planRefusal,
+          'policy',
+          'M204',
+        );
+        return this.sendPreStreamError(res, 402, planRefusal);
+      }
       const hasProvider = await this.providerKeyService.hasActiveProvider(
         agent.tenant_id,
         dto.provider,
@@ -363,15 +379,14 @@ export class PlaygroundService {
       const cacheReadTokens = usage?.cache_read_tokens ?? 0;
       const cacheCreationTokens = usage?.cache_creation_tokens ?? 0;
       // Tile-connected local runtimes arrive as `custom:<uuid>`; only the
-      // canonical provider says whether one is local. A tenant-less context
-      // has no custom providers to resolve, so it degrades to the raw name.
+      // canonical provider says whether one is local.
       //
       // Best-effort by design: the answer has already been streamed to the
       // client, so a metadata lookup that fails must not turn a delivered run
       // into an error one. It only refines the cost inputs below, and the raw
       // name is where the lookup starts from anyway.
       const canonicalProvider = await this.customProviders
-        .canonicalizeAgentMessageKeys(ctx.tenantId ?? '', dto.provider, dto.model)
+        .canonicalizeAgentMessageKeys(agent.tenant_id, dto.provider, dto.model)
         .then(({ provider }) => provider ?? dto.provider)
         .catch(() => dto.provider);
       const cost = computeTokenCost({
@@ -661,7 +676,8 @@ export class PlaygroundService {
     dto: RunPlaygroundDto,
     status: number,
     errorBody: string,
-    errorOrigin: 'config' | 'request' | 'internal',
+    errorOrigin: 'config' | 'request' | 'internal' | 'policy',
+    errorCode: ManifestErrorCode | null = null,
   ): Promise<void> {
     try {
       const getRepository = this.messageRepo.manager?.getRepository?.bind(this.messageRepo.manager);
@@ -683,7 +699,7 @@ export class PlaygroundService {
         autofix_status: null,
         error_message: errorMessage,
         error_http_status: status,
-        error_code: null,
+        error_code: errorCode,
         error_origin: errorOrigin,
         error_class: null,
         requested_model: dto.model,

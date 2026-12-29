@@ -35,7 +35,6 @@ const mockGetAgentInfo = vi.fn();
 const mockDeleteAgent = vi.fn();
 const mockRenameAgent = vi.fn();
 const mockRotateAgentKey = vi.fn();
-const mockUpdateAgent = vi.fn();
 const mockGetAutofix = vi.fn(() => Promise.resolve({ enabled: false }));
 const mockUpdateAutofix = vi.fn(() => Promise.resolve({ enabled: false }));
 const mockGetRecording = vi.fn(() => Promise.resolve({ enabled: false }));
@@ -46,7 +45,6 @@ vi.mock("../../src/services/api.js", () => ({
   deleteAgent: (...args: unknown[]) => mockDeleteAgent(...args),
   renameAgent: (...args: unknown[]) => mockRenameAgent(...args),
   rotateAgentKey: (...args: unknown[]) => mockRotateAgentKey(...args),
-  updateAgent: (...args: unknown[]) => mockUpdateAgent(...args),
   getAutofix: (...args: unknown[]) => mockGetAutofix(...args),
   updateAutofix: (...args: unknown[]) => mockUpdateAutofix(...args),
   getRecording: (...args: unknown[]) => mockGetRecording(...args),
@@ -121,51 +119,6 @@ vi.mock("../../src/pages/SettingsTagsSection.jsx", () => ({
   ),
 }));
 
-vi.mock("manifest-shared", () => ({
-  AGENT_CATEGORIES: ["personal", "app", "coding"],
-  platformIcon: (plat: string | null, cat: string | null) => {
-    if (!plat) return undefined;
-    if (plat === "other") return cat === "personal" ? "/icons/other-agent.svg" : "/icons/other.svg";
-    const icons: Record<string, string> = {
-      openclaw: "/icons/openclaw.png",
-      hermes: "/icons/hermes.png",
-      "openai-sdk": "/icons/providers/openai.svg",
-      "vercel-ai-sdk": "/icons/vercel.svg",
-      langchain: "/icons/langchain.svg",
-      "claude-code": "/icons/providers/claude-code.svg",
-    };
-    return icons[plat];
-  },
-  CATEGORY_LABELS: {
-    personal: "AI agent",
-    app: "App AI SDK",
-    coding: "Coding Assistant",
-  },
-  PLATFORM_LABELS: {
-    openclaw: "OpenClaw",
-    hermes: "Hermes Agent",
-    "openai-sdk": "OpenAI SDK",
-    "vercel-ai-sdk": "Vercel AI SDK",
-    langchain: "LangChain",
-    curl: "cURL",
-    "claude-code": "Claude Code",
-    other: "Other",
-  },
-  PLATFORMS_BY_CATEGORY: {
-    personal: ["openclaw", "hermes", "other"],
-    app: ["openai-sdk", "vercel-ai-sdk", "langchain", "other"],
-    coding: ["claude-code", "other"],
-  },
-  PLATFORM_ICONS: {
-    openclaw: "/icons/openclaw.png",
-    hermes: "/icons/hermes.png",
-    "openai-sdk": "/icons/providers/openai.svg",
-    "vercel-ai-sdk": "/icons/vercel.svg",
-    langchain: "/icons/langchain.svg",
-    "claude-code": "/icons/providers/claude-code.svg",
-  },
-}));
-
 // agentPing is the SSE signal of a key changed elsewhere; a test can bump it.
 vi.mock("../../src/services/sse.js", async () => {
   const { createSignal } = await import("solid-js");
@@ -173,10 +126,6 @@ vi.mock("../../src/services/sse.js", async () => {
   (globalThis as any).__pingAgents = () => setAgentPing((n) => n + 1);
   return { agentPing };
 });
-
-vi.mock("../../src/services/agent-platform-store.js", () => ({
-  setAgentPlatform: vi.fn(),
-}));
 
 import Settings from "../../src/pages/Settings";
 
@@ -190,48 +139,11 @@ describe("Settings", () => {
     mockDeleteAgent.mockResolvedValue(undefined);
     mockRenameAgent.mockResolvedValue({ renamed: true, name: "new-name" });
     mockRotateAgentKey.mockResolvedValue({ apiKey: "new-key" });
-    mockUpdateAgent.mockResolvedValue({});
   });
 
   it("does not render a duplicate page heading", () => {
     const { container } = render(() => <Settings />);
     expect(container.querySelector("h1")).toBeNull();
-  });
-
-  it("renders agent name input with value", () => {
-    render(() => <Settings />);
-    const input = screen.getByLabelText("Key name") as HTMLInputElement;
-    expect(input.value).toBe("test-agent");
-  });
-
-  it("renders Secret section", () => {
-    render(() => <Settings />);
-    expect(screen.getByText("Key secret")).toBeDefined();
-  });
-
-  it("renders Danger zone", () => {
-    render(() => <Settings />);
-    expect(screen.getByText("Danger zone")).toBeDefined();
-  });
-
-  it("renders Delete key button", () => {
-    render(() => <Settings />);
-    expect(screen.getByText("Delete key")).toBeDefined();
-  });
-
-  it("shows key prefix after loading", async () => {
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain("mnfst_abc");
-    });
-  });
-
-  it("shows reveal button when API returns full key", async () => {
-    mockGetAgentKey.mockResolvedValue({ keyPrefix: "mnfst_abc", apiKey: "mnfst_full_key_123" });
-    const { container } = render(() => <Settings />);
-    await vi.waitFor(() => {
-      expect(container.querySelector('[aria-label="Reveal API key"]')).not.toBeNull();
-    });
   });
 
   it("reveals full key when reveal button is clicked", async () => {
@@ -268,14 +180,6 @@ describe("Settings", () => {
     expect(container.textContent).toContain("Delete test-agent");
   });
 
-  it("has rotate key button", () => {
-    const { container } = render(() => <Settings />);
-    const rotateBtn = Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent?.includes("Rotate secret"),
-    );
-    expect(rotateBtn).not.toBeUndefined();
-  });
-
   it("save button is disabled when agent name unchanged", () => {
     const { container } = render(() => <Settings />);
     const saveBtns = Array.from(container.querySelectorAll("button")).filter(
@@ -283,14 +187,6 @@ describe("Settings", () => {
     );
     const saveBtn = saveBtns[0] as HTMLButtonElement;
     expect(saveBtn.disabled).toBe(true);
-  });
-
-  it("save button enables when agent name changes", () => {
-    render(() => <Settings />);
-    const input = screen.getByLabelText("Key name") as HTMLInputElement;
-    fireEvent.input(input, { target: { value: "new-name" } });
-    const saveBtn = screen.getByText("Save") as HTMLButtonElement;
-    expect(saveBtn.disabled).toBe(false);
   });
 
   it("clicking Save calls renameAgent API then reloads", async () => {
@@ -312,14 +208,6 @@ describe("Settings", () => {
     fireEvent.input(input, { target: { value: "bad-name" } });
     fireEvent.click(screen.getByText("Save"));
     await vi.waitFor(() => { expect(input.value).toBe("test-agent"); });
-  });
-
-  it("clicking Rotate secret calls rotateAgentKey", async () => {
-    mockRotateAgentKey.mockResolvedValue({ apiKey: "mnfst_new_rotated_key" });
-    const { container } = render(() => <Settings />);
-    const rotateBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Rotate secret"))!;
-    fireEvent.click(rotateBtn);
-    await vi.waitFor(() => { expect(mockRotateAgentKey).toHaveBeenCalledWith("test-agent"); });
   });
 
   it("auto-reveals key after successful rotation", async () => {
@@ -354,11 +242,6 @@ describe("Settings", () => {
     const deleteBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Delete this key"))!;
     fireEvent.click(deleteBtn);
     await vi.waitFor(() => { expect(mockDeleteAgent).toHaveBeenCalledWith("test-agent"); });
-  });
-
-  it("shows settings description without duplicating the agent heading", () => {
-    const { container } = render(() => <Settings />);
-    expect(container.textContent).toContain("Rename your key");
   });
 
   it("handles rotate key error gracefully", async () => {

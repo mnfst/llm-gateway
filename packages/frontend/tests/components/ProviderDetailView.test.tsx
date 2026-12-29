@@ -25,10 +25,6 @@ vi.mock('../../src/components/ProviderIcon.js', () => ({
   customProviderLogo: () => null,
 }));
 
-vi.mock('../../src/components/CopyButton.js', () => ({
-  default: (props: { text: string }) => <span data-testid="copy-btn">{props.text}</span>,
-}));
-
 vi.mock('../../src/components/ProviderKeyForm.js', () => ({
   default: (props: {
     provId: string;
@@ -173,12 +169,6 @@ describe('ProviderDetailView', () => {
   });
 
   describe('Ollama connect flow', () => {
-    it('shows Connect button for disconnected Ollama', () => {
-      const props = createTestProps({ provId: 'ollama', providers: [] });
-      render(() => <ProviderDetailView {...props} />);
-      expect(screen.getByText('Connect')).toBeDefined();
-    });
-
     it('calls connectProvider and callbacks on successful connect', async () => {
       const props = createTestProps({ provId: 'ollama', providers: [] });
       render(() => <ProviderDetailView {...props} />);
@@ -221,15 +211,6 @@ describe('ProviderDetailView', () => {
         connected_at: '2025-01-01',
       },
     ];
-
-    it('shows Disconnect button for connected Ollama', () => {
-      const props = createTestProps({
-        provId: 'ollama',
-        providers: connectedOllamaProviders,
-      });
-      render(() => <ProviderDetailView {...props} />);
-      expect(screen.getByText('Disconnect')).toBeDefined();
-    });
 
     it('calls disconnectProvider on disconnect click', async () => {
       const props = createTestProps({

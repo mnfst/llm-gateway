@@ -1,0 +1,265 @@
+/* ── Page layout: the grid of a page and its "Layout customization" mode ── */
+
+.page-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--gap-lg);
+  margin-bottom: var(--gap-lg);
+}
+
+.page-grid__item {
+  position: relative;
+  grid-column: span var(--span, 12);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Blocks on one line are as tall as the tallest: each fills its cell. The
+   grid's gap spaces them, so a block's own bottom margin goes. */
+.page-grid__content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.page-grid__content > * {
+  flex: 1;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+/* The stat cards follow the width of their block, not of the window. */
+.page-grid__item--medium .overview-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.page-grid__item--narrow .overview-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* The four figures above the chart go two by two once the block is not full width. */
+.page-grid__item--medium .chart-card__header,
+.page-grid__item--narrow .chart-card__header {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.page-grid__item--medium .chart-card__stat,
+.page-grid__item--narrow .chart-card__stat {
+  min-width: 0;
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+/* Beside a taller block the cards keep their own height. */
+.page-grid__content > .overview-stats {
+  align-content: start;
+}
+
+.page-grid__item--medium .overview-stat-card__value-row,
+.page-grid__item--narrow .overview-stat-card__value-row {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+@media (max-width: 768px) {
+  .page-grid__item {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ── The mode ── */
+
+.layout-bar {
+  position: sticky;
+  top: calc(var(--header-height) + var(--gap-sm));
+  z-index: var(--z-sticky);
+  margin-bottom: var(--gap-lg);
+  padding: var(--gap-sm) var(--gap-md);
+  border-radius: var(--radius);
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  box-shadow: var(--shadow-md);
+}
+
+.layout-bar__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-sm) var(--gap-md);
+}
+
+.layout-bar__row--hidden {
+  margin-top: var(--gap-sm);
+  padding-top: var(--gap-sm);
+  border-top: 1px solid hsl(var(--primary-foreground) / 0.2);
+}
+
+.layout-bar__title {
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+}
+
+.layout-bar__hint {
+  font-size: var(--font-size-xs);
+  opacity: 0.75;
+}
+
+.layout-bar__actions {
+  display: flex;
+  gap: var(--gap-sm);
+  margin-left: auto;
+}
+
+.layout-bar__btn,
+.layout-bar__chip {
+  height: 30px;
+  padding: 0 var(--gap-md);
+  border: 1px solid hsl(var(--primary-foreground) / 0.35);
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.layout-bar__btn:hover,
+.layout-bar__chip:hover {
+  background: hsl(var(--primary-foreground) / 0.12);
+}
+
+.layout-bar__btn--save {
+  background: hsl(var(--primary-foreground));
+  border-color: hsl(var(--primary-foreground));
+  color: hsl(var(--primary));
+  font-weight: 600;
+}
+
+.layout-bar__btn--save:hover {
+  background: hsl(var(--primary-foreground) / 0.9);
+}
+
+.layout-bar__btn--save:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.page-grid--editing .page-grid__item {
+  outline: 1px dashed hsl(var(--border));
+  outline-offset: 4px;
+  border-radius: var(--radius);
+}
+
+.page-grid--editing .page-grid__content {
+  opacity: 0.85;
+  pointer-events: none;
+  user-select: none;
+}
+
+.page-grid__item--dragged {
+  opacity: 0.4;
+}
+
+.page-grid__item--target {
+  outline: 2px solid hsl(var(--ring)) !important;
+}
+
+.page-grid__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-sm);
+  margin-bottom: var(--gap-sm);
+  min-width: 0;
+}
+
+.page-grid__handle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-xs);
+  min-width: 0;
+  padding: 4px var(--gap-sm) 4px 4px;
+  border-radius: calc(var(--radius) - 2px);
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.page-grid__handle:active {
+  cursor: grabbing;
+}
+
+.page-grid__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.page-grid__tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+}
+
+.page-grid__tool:hover:not(:disabled) {
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+}
+
+.page-grid__tool:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.page-grid__span {
+  min-width: 36px;
+  text-align: center;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The right edge of a block: pull it to change the width. */
+.page-grid__resize {
+  position: absolute;
+  top: 34px;
+  right: -8px;
+  bottom: 0;
+  width: 12px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.page-grid__resize::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  width: 4px;
+  height: 40px;
+  max-height: 60%;
+  transform: translateY(-50%);
+  border-radius: var(--radius-pill);
+  background: hsl(var(--muted-foreground) / 0.5);
+}
+
+.page-grid__resize:hover::after {
+  background: hsl(var(--ring));
+}

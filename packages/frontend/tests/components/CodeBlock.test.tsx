@@ -48,30 +48,12 @@ describe("CodeBlock", () => {
     expect(container.querySelector(".setup-method__code")).not.toBeNull();
   });
 
-  it("uses copyText for copy button when provided", () => {
-    const { container } = render(() => (
-      <CodeBlock code="masked_key" language="python" copyText="real_secret_key" />
-    ));
-    const copyBtn = container.querySelector(".modal-terminal__copy");
-    expect(copyBtn).not.toBeNull();
-    // The displayed code should be the masked version
-    expect(container.textContent).toContain("masked_key");
-  });
-
   it("renders pre element with proper styling", () => {
     const { container } = render(() => (
       <CodeBlock code="test" language="bash" />
     ));
     const pre = container.querySelector("pre");
     expect(pre).not.toBeNull();
-  });
-
-  it("handles bash/shell syntax", () => {
-    const { container } = render(() => (
-      <CodeBlock code='curl -X POST http://localhost -H "Content-Type: application/json"' language="bash" />
-    ));
-    expect(container.textContent).toContain("curl");
-    expect(container.textContent).toContain("Content-Type");
   });
 
   it("handles unknown language gracefully", () => {

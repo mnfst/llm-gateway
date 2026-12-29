@@ -14,6 +14,7 @@ import { SpecificityAssignment } from '../../../entities/specificity-assignment.
 import { Agent } from '../../../entities/agent.entity';
 import { HeaderTier } from '../../../entities/header-tier.entity';
 import { AgentEnabledProvider } from '../../../entities/agent-enabled-provider.entity';
+import { QueryFailedError } from 'typeorm';
 import type { EntityManager, Repository } from 'typeorm';
 import type { RoutingCacheService } from '../routing-cache.service';
 import type { ModelPricingCacheService } from '../../../model-prices/model-pricing-cache.service';
@@ -282,5 +283,58 @@ describe('ProviderService — transaction manager threading', () => {
       svcWithoutAccess.enableProviderForAgent('agent-1', 'up-1', manager),
     ).resolves.toBeUndefined();
     expect(manager.getRepository).not.toHaveBeenCalled();
+  });
+
+  describe('when a simultaneous request connects the same provider first', () => {
+    const duplicate = new QueryFailedError(
+      'INSERT',
+      [],
+      Object.assign(new Error('duplicate key'), { code: '23505', table: 'tenant_providers' }),
+    );
+    const winner = { id: 'up-1', label: 'Default', is_active: true };
+
+    it.each([
+      ['without a label', undefined],
+      ['with a label', 'Work'],
+    ])('uses its connection and enables the agent on it (%s)', async (_case, label) => {
+      const row = { ...winner, label: label ?? 'Default' };
+      providerRepo.insert.mockRejectedValueOnce(duplicate);
+      providerRepo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(row);
+      providerRepo.find.mockResolvedValueOnce([]).mockResolvedValueOnce([row]);
+      const enable = jest.spyOn(svc, 'enableProviderForAgent');
+
+      const { provider, isNew } = await svc.upsertProvider(
+        'agent-2',
+        'tenant-1',
+        'openai',
+        'sk-key',
+        'api_key',
+        undefined,
+        label,
+      );
+
+      expect(provider.id).toBe('up-1');
+      expect(isNew).toBe(false);
+      expect(enable).toHaveBeenCalledWith('agent-2', 'up-1', undefined);
+    });
+
+    it("throws inside a caller's transaction, which is already aborted", async () => {
+      txProviderRepo.insert.mockRejectedValueOnce(duplicate);
+
+      await expect(
+        svc.upsertProvider(
+          null,
+          'tenant-1',
+          'custom:cp-1',
+          'sk-key',
+          'api_key',
+          undefined,
+          undefined,
+          undefined,
+          manager,
+        ),
+      ).rejects.toBe(duplicate);
+      expect(txProviderRepo.insert).toHaveBeenCalledTimes(1);
+    });
   });
 });

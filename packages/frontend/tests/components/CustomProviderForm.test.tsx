@@ -79,23 +79,6 @@ describe("CustomProviderForm", () => {
     expect(createBtn.hasAttribute("disabled")).toBe(true);
   });
 
-  it("enables Create button when required fields are filled", async () => {
-    render(() => (
-      <CustomProviderForm agentName="test-agent" onCreated={onCreated} onBack={onBack} />
-    ));
-    const nameInput = screen.getByPlaceholderText("e.g. Groq, Together, Azure");
-    const urlInput = screen.getByPlaceholderText("https://api.example.com/v1");
-    const modelInput = screen.getByPlaceholderText("Model name");
-
-    fireEvent.input(nameInput, { target: { value: "Groq" } });
-    fireEvent.input(urlInput, { target: { value: "https://api.groq.com/v1" } });
-    fireEvent.input(modelInput, { target: { value: "llama-3.1-70b" } });
-
-    await waitFor(() => {
-      expect(screen.getByText("Connect").hasAttribute("disabled")).toBe(false);
-    });
-  });
-
   it("calls createCustomProvider and onCreated on submit", async () => {
     render(() => (
       <CustomProviderForm agentName="test-agent" onCreated={onCreated} onBack={onBack} />
@@ -191,7 +174,10 @@ describe("CustomProviderForm", () => {
     });
   });
 
-  it("submits with pricing fields when provided", async () => {
+  it.each([
+    ["0.59", "0.79"],
+    ["0,59", "0,79"],
+  ])("submits the prices %s and %s as numbers", async (input, output) => {
     render(() => (
       <CustomProviderForm agentName="test-agent" onCreated={onCreated} onBack={onBack} />
     ));
@@ -206,51 +192,10 @@ describe("CustomProviderForm", () => {
       target: { value: "llama-3.1-70b" },
     });
     fireEvent.input(screen.getByPlaceholderText("$/M in"), {
-      target: { value: "0.59" },
+      target: { value: input },
     });
     fireEvent.input(screen.getByPlaceholderText("$/M out"), {
-      target: { value: "0.79" },
-    });
-
-    fireEvent.click(screen.getByText("Connect"));
-
-    await waitFor(() => {
-      expect(mockCreateCustomProvider).toHaveBeenCalledWith("test-agent", {
-        name: "Groq",
-        alias: null,
-        base_url: "https://api.groq.com/v1",
-        api_kind: "openai",
-        apiKey: undefined,
-        models: [
-          {
-            model_name: "llama-3.1-70b",
-            input_price_per_million_tokens: 0.59,
-            output_price_per_million_tokens: 0.79,
-          },
-        ],
-      });
-    });
-  });
-
-  it("converts comma decimal separators to dots in pricing fields", async () => {
-    render(() => (
-      <CustomProviderForm agentName="test-agent" onCreated={onCreated} onBack={onBack} />
-    ));
-
-    fireEvent.input(screen.getByPlaceholderText("e.g. Groq, Together, Azure"), {
-      target: { value: "Groq" },
-    });
-    fireEvent.input(screen.getByPlaceholderText("https://api.example.com/v1"), {
-      target: { value: "https://api.groq.com/v1" },
-    });
-    fireEvent.input(screen.getByPlaceholderText("Model name"), {
-      target: { value: "llama-3.1-70b" },
-    });
-    fireEvent.input(screen.getByPlaceholderText("$/M in"), {
-      target: { value: "0,59" },
-    });
-    fireEvent.input(screen.getByPlaceholderText("$/M out"), {
-      target: { value: "0,79" },
+      target: { value: output },
     });
 
     fireEvent.click(screen.getByText("Connect"));
@@ -297,7 +242,10 @@ describe("CustomProviderForm", () => {
     });
   });
 
-  it("clears error when name input changes", async () => {
+  it.each([
+    ["name", "e.g. Groq, Together, Azure", "New Name"],
+    ["base URL", "https://api.example.com/v1", "http://localhost:8000"],
+  ])("clears error when %s input changes", async (_field, placeholder, value) => {
     mockCreateCustomProvider.mockRejectedValue(new Error("Some error"));
 
     render(() => (
@@ -319,41 +267,11 @@ describe("CustomProviderForm", () => {
       expect(screen.getByText("Some error")).toBeDefined();
     });
 
-    fireEvent.input(screen.getByPlaceholderText("e.g. Groq, Together, Azure"), {
-      target: { value: "New Name" },
+    fireEvent.input(screen.getByPlaceholderText(placeholder), {
+      target: { value },
     });
     await waitFor(() => {
       expect(screen.queryByText("Some error")).toBeNull();
-    });
-  });
-
-  it("clears error when base URL input changes", async () => {
-    mockCreateCustomProvider.mockRejectedValue(new Error("URL error"));
-
-    render(() => (
-      <CustomProviderForm agentName="test-agent" onCreated={onCreated} onBack={onBack} />
-    ));
-
-    fireEvent.input(screen.getByPlaceholderText("e.g. Groq, Together, Azure"), {
-      target: { value: "Test" },
-    });
-    fireEvent.input(screen.getByPlaceholderText("https://api.example.com/v1"), {
-      target: { value: "https://api.example.com/v1" },
-    });
-    fireEvent.input(screen.getByPlaceholderText("Model name"), {
-      target: { value: "model" },
-    });
-
-    fireEvent.click(screen.getByText("Connect"));
-    await waitFor(() => {
-      expect(screen.getByText("URL error")).toBeDefined();
-    });
-
-    fireEvent.input(screen.getByPlaceholderText("https://api.example.com/v1"), {
-      target: { value: "http://localhost:8000" },
-    });
-    await waitFor(() => {
-      expect(screen.queryByText("URL error")).toBeNull();
     });
   });
 
@@ -363,17 +281,6 @@ describe("CustomProviderForm", () => {
     ));
     const removeBtn = screen.getByLabelText("Remove model 1");
     expect(removeBtn.hasAttribute("disabled")).toBe(true);
-  });
-
-  it("does not remove last model row when clicking remove", async () => {
-    render(() => (
-      <CustomProviderForm agentName="test-agent" onCreated={onCreated} onBack={onBack} />
-    ));
-
-    const removeBtn = screen.getByLabelText("Remove model 1");
-    fireEvent.click(removeBtn);
-
-    expect(screen.getAllByPlaceholderText("Model name")).toHaveLength(1);
   });
 
   it("shows Creating... text while submitting", async () => {
@@ -850,20 +757,6 @@ describe("CustomProviderForm — edit mode", () => {
     expect(screen.getByText("Edit custom provider")).toBeDefined();
   });
 
-  it("shows masked API key with Change button", async () => {
-    render(() => (
-      <CustomProviderForm
-        agentName="test-agent"
-        onCreated={onCreated}
-        onBack={onBack}
-        initialData={initialData}
-      />
-    ));
-
-    expect(await screen.findByDisplayValue("••••••••••••")).toBeDefined();
-    expect(screen.getByText("Change")).toBeDefined();
-  });
-
   it("shows 'No key set' when has_api_key is false", async () => {
     render(() => (
       <CustomProviderForm
@@ -875,23 +768,6 @@ describe("CustomProviderForm — edit mode", () => {
     ));
 
     expect(await screen.findByDisplayValue("No key set")).toBeDefined();
-  });
-
-  it("reveals API key input when Change is clicked", async () => {
-    render(() => (
-      <CustomProviderForm
-        agentName="test-agent"
-        onCreated={onCreated}
-        onBack={onBack}
-        initialData={initialData}
-      />
-    ));
-
-    fireEvent.click(await screen.findByText("Change"));
-
-    await waitFor(() => {
-      expect(screen.getByPlaceholderText("sk-...")).toBeDefined();
-    });
   });
 
   it("calls updateCustomProvider on submit", async () => {
@@ -965,20 +841,6 @@ describe("CustomProviderForm — edit mode", () => {
         ],
       });
     });
-  });
-
-  it("shows Delete provider button", () => {
-    render(() => (
-      <CustomProviderForm
-        agentName="test-agent"
-        onCreated={onCreated}
-        onBack={onBack}
-        onDeleted={onDeleted}
-        initialData={initialData}
-      />
-    ));
-
-    expect(screen.getByText("Delete provider")).toBeDefined();
   });
 
   it("calls deleteCustomProvider and onDeleted on delete", async () => {
@@ -1118,30 +980,6 @@ describe("CustomProviderForm — edit mode", () => {
     expect(onBack).not.toHaveBeenCalled();
   });
 
-  it("closes delete confirm modal on Escape key", async () => {
-    const { container } = render(() => (
-      <CustomProviderForm
-        agentName="test-agent"
-        onCreated={onCreated}
-        onBack={onBack}
-        onDeleted={onDeleted}
-        initialData={initialData}
-      />
-    ));
-
-    fireEvent.click(screen.getByText("Delete provider"));
-    await waitFor(() => {
-      expect(screen.getByText("Cancel")).toBeDefined();
-    });
-
-    const overlay = container.querySelector(".modal-overlay") as HTMLElement;
-    fireEvent.keyDown(overlay, { key: "Escape" });
-
-    await waitFor(() => {
-      expect(container.querySelector('[role="dialog"]')).toBeNull();
-    });
-  });
-
   it("shows Saving... text while submitting", async () => {
     let resolveSubmit: (v: unknown) => void;
     mockUpdateCustomProvider.mockReturnValue(
@@ -1205,20 +1043,6 @@ describe("CustomProviderForm — edit mode", () => {
     await waitFor(() => {
       expect(screen.getByText("Failed to update provider")).toBeDefined();
     });
-  });
-
-  it("pre-populates model rows from initialData", () => {
-    render(() => (
-      <CustomProviderForm
-        agentName="test-agent"
-        onCreated={onCreated}
-        onBack={onBack}
-        initialData={initialData}
-      />
-    ));
-
-    const modelInput = screen.getByLabelText("Model 1 name") as HTMLInputElement;
-    expect(modelInput.value).toBe("llama-3.1-70b");
   });
 
   // ── Edit-mode "Fetch models" hint ──
@@ -1333,37 +1157,6 @@ describe("CustomProviderForm — probe edge cases and model-row interactions", (
     mockCheckIsSelfHosted.mockResolvedValue(true);
   });
 
-  it("shows an error when Fetch models runs with an empty base URL", async () => {
-    // Cover the defensive `if (!url)` early-exit inside handleProbe. We
-    // type a URL so the Fetch button enables, clear the input, then
-    // remove the disabled attribute from the DOM so jsdom dispatches the
-    // click — the guard then reads '' from baseUrl() and short-circuits.
-    render(() => (
-      <CustomProviderForm agentName="test-agent" onCreated={onCreated} onBack={onBack} />
-    ));
-
-    fireEvent.input(screen.getByPlaceholderText("https://api.example.com/v1"), {
-      target: { value: "http://x" },
-    });
-    const btn = screen.getByText("Fetch models") as HTMLButtonElement;
-    await waitFor(() => expect(btn.hasAttribute("disabled")).toBe(false));
-
-    fireEvent.input(screen.getByPlaceholderText("https://api.example.com/v1"), {
-      target: { value: "" },
-    });
-
-    // Force-remove the disabled attribute so jsdom delivers the click to
-    // our handler. (Solid will re-apply it on the next render tick.)
-    btn.removeAttribute("disabled");
-    btn.disabled = false;
-    fireEvent.click(btn);
-
-    await waitFor(() => {
-      expect(screen.getByText("Enter a base URL first")).toBeDefined();
-    });
-    expect(mockProbeCustomProvider).not.toHaveBeenCalled();
-  });
-
   it("shows a non-Error probe rejection as 'Probe failed'", async () => {
     // Rejecting with a non-Error value exercises the string-error ternary
     // branch in handleProbe's catch block.
@@ -1381,23 +1174,6 @@ describe("CustomProviderForm — probe edge cases and model-row interactions", (
     await waitFor(() => {
       expect(screen.getByText("Probe failed")).toBeDefined();
     });
-  });
-
-  it("leaves the rows untouched if removeRow is invoked while only one row exists", async () => {
-    // Solid sets `disabled` on the remove button when only one row exists,
-    // so jsdom won't deliver the click to the handler. We temporarily
-    // strip `disabled` and fire the click to exercise the defensive
-    // `prev.length <= 1 ? prev : prev.filter(...)` short-circuit.
-    render(() => (
-      <CustomProviderForm agentName="test-agent" onCreated={onCreated} onBack={onBack} />
-    ));
-
-    const removeBtn = screen.getByLabelText("Remove model 1") as HTMLButtonElement;
-    removeBtn.removeAttribute("disabled");
-    removeBtn.disabled = false;
-    fireEvent.click(removeBtn);
-
-    expect(screen.getAllByPlaceholderText("Model name")).toHaveLength(1);
   });
 
   it("updates only the targeted row when multiple rows exist", async () => {

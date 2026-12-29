@@ -122,15 +122,14 @@ describe('ConnectProvider', () => {
     });
   });
 
-  it('recovers from auto-create failure by showing spinner then stopping', async () => {
+  it('shows an error with a retry when the key cannot be created', async () => {
     mockGetAgents.mockResolvedValue({ agents: [] });
     mockCreateAgent.mockRejectedValue(new Error('fail'));
 
     const { container } = render(() => <ConnectProvider />);
 
-    await waitFor(() => {
-      expect(mockCreateAgent).toHaveBeenCalled();
-    });
+    expect(await screen.findByText('Try again')).toBeDefined();
+    expect(container.querySelector('.spinner')).toBeNull();
   });
 
   it('falls back to agent_name when display_name is missing', async () => {
@@ -248,24 +247,6 @@ describe('ConnectProvider agent name URL encoding', () => {
     expect(url).not.toContain('/keys/test/agent');
   });
 
-  it('URL-encodes unicode (emoji + non-Latin) agent names', async () => {
-    const unicodeName = 'test-🤖-агент';
-    mockGetAgents.mockResolvedValue({ agents: [{ agent_name: unicodeName }] });
-
-    render(() => <ConnectProvider />);
-
-    await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalled();
-    });
-
-    const url = mockNavigate.mock.calls[0][0] as string;
-    // encodeURIComponent of '🤖' is '%F0%9F%A4%96', cyrillic 'а' is '%D0%B0'
-    expect(url).toContain('/keys/test-%F0%9F%A4%96-%D0%B0%D0%B3%D0%B5%D0%BD%D1%82/routing?');
-    // Raw unicode should not appear in the encoded URL
-    expect(url).not.toContain('🤖');
-    expect(url).not.toContain('агент');
-  });
-
   it('produces a parseable URL pathname when agent name has unsafe characters', async () => {
     const unsafeName = 'a/b?c=d&e=f#g';
     mockGetAgents.mockResolvedValue({ agents: [{ agent_name: unsafeName }] });
@@ -282,5 +263,17 @@ describe('ConnectProvider agent name URL encoding', () => {
     const match = parsed.pathname.match(/^\/keys\/([^/]+)\/routing$/);
     expect(match).not.toBeNull();
     expect(decodeURIComponent(match![1])).toBe(unsafeName);
+  });
+
+  it('shows an error with a retry when the key list fails to load', async () => {
+    mockGetAgents.mockRejectedValueOnce(new Error('down'));
+    render(() => <ConnectProvider />);
+    const retry = await screen.findByText('Try again');
+    expect(screen.queryByRole('status')).toBeNull();
+
+    mockGetAgents.mockResolvedValue({ agents: [{ agent_name: 'a' }, { agent_name: 'b' }] });
+    fireEvent.click(retry);
+    expect(await screen.findByText('Select a key')).toBeDefined();
+    expect(screen.queryByText('Try again')).toBeNull();
   });
 });

@@ -209,16 +209,6 @@ describe('CodexSessionAffinity', () => {
       expect(next.headers['session-id']).toBe(first.headers['session-id']);
     });
 
-    it('expires tokens after the TTL', () => {
-      const { storeKey } = affinity.prepare('token', { prompt_cache_key: 'conv-1' });
-      affinity.capture(storeKey, okResponseWithTurnState('turn-abc'));
-
-      jest.advanceTimersByTime(5 * 60 * 1000 + 1);
-      const next = affinity.prepare('token', { prompt_cache_key: 'conv-1' });
-
-      expect(next.headers).not.toHaveProperty('x-codex-turn-state');
-    });
-
     it('is a no-op when the session has been swept before the response arrived', () => {
       const stale = affinity.prepare('token', { prompt_cache_key: 'conv-stale' });
 

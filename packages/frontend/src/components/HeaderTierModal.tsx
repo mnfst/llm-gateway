@@ -30,8 +30,6 @@ interface Props {
   editing?: HeaderTier;
   onClose: () => void;
   onSaved: (tier: HeaderTier) => void;
-  /** When set, shows a back arrow instead of close button. */
-  onBack?: () => void;
   /** When set and editing, shows a Delete tier button. */
   onDelete?: (id: string) => void;
   /** Available models for stream compatibility check. */
@@ -214,41 +212,23 @@ const HeaderTierModal: Component<Props> = (props) => {
           if (e.key === 'Escape' && !e.defaultPrevented) props.onClose();
         }}
       >
-        <Show
-          when={props.onBack}
-          fallback={
-            <button
-              type="button"
-              class="modal__close header-tier-modal__close"
-              onClick={props.onClose}
-              aria-label="Close"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path d="m9.17 13.41-3.54 3.54a.996.996 0 0 0 .71 1.7c.26 0 .51-.1.71-.29l2.83-2.83L12 13.41l2.83 2.83 2.12 2.12c.2.2.45.29.71.29s.51-.1.71-.29a.996.996 0 0 0 0-1.41l-3.54-3.54L13.42 12l4.95-4.95a.996.996 0 1 0-1.41-1.41l-4.95 4.95-4.95-4.95a.996.996 0 1 0-1.41 1.41L10.6 12l-1.41 1.41Z" />
-              </svg>
-            </button>
-          }
+        <button
+          type="button"
+          class="modal__close header-tier-modal__close"
+          onClick={props.onClose}
+          aria-label="Close"
         >
-          <button type="button" class="modal-back-btn" onClick={props.onBack} aria-label="Back">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="16"
-              height="16"
-              fill="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path d="M14.71 7.29a.996.996 0 0 0-1.41 0l-4 4a.996.996 0 0 0 0 1.41l4 4c.2.2.45.29.71.29s.51-.1.71-.29a.996.996 0 0 0 0-1.41L11.43 12l3.29-3.29a.996.996 0 0 0 0-1.41Z" />
-            </svg>
-          </button>
-        </Show>
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="16"
+            height="16"
+            fill="currentColor"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path d="m9.17 13.41-3.54 3.54a.996.996 0 0 0 .71 1.7c.26 0 .51-.1.71-.29l2.83-2.83L12 13.41l2.83 2.83 2.12 2.12c.2.2.45.29.71.29s.51-.1.71-.29a.996.996 0 0 0 0-1.41l-3.54-3.54L13.42 12l4.95-4.95a.996.996 0 1 0-1.41-1.41l-4.95 4.95-4.95-4.95a.996.996 0 1 0-1.41 1.41L10.6 12l-1.41 1.41Z" />
+          </svg>
+        </button>
         <h2 class="modal-card__title" id="header-tier-modal-title">
           {titleText}
         </h2>
@@ -323,58 +303,61 @@ const HeaderTierModal: Component<Props> = (props) => {
           </For>
         </div>
 
-        <div class="response-mode-modal__field-header" style="margin-top: 16px;">
-          <span class="response-mode-modal__field-title">Stream mode</span>
-          <button
-            class="routing-switch"
-            role="switch"
-            aria-checked={streamMode()}
-            aria-label="Stream mode"
-            classList={{
-              'routing-switch--on': streamMode(),
-              'routing-switch--disabled': !streamMode() && !canEnableStream(),
-            }}
-            disabled={!streamMode() && !canEnableStream()}
-            onClick={() => {
-              if (streamMode()) setStreamMode(false);
-              else if (canEnableStream()) setStreamMode(true);
-            }}
-          >
-            <span class="routing-switch__track">
-              <span class="routing-switch__thumb" />
-            </span>
-          </button>
-        </div>
-        <Show
-          when={streamMode()}
-          fallback={
-            <p class="response-mode-modal__desc">
-              Responses are returned as a single payload once the model finishes generating.
-            </p>
-          }
-        >
-          <p class="response-mode-modal__desc">
-            Responses are streamed token by token as the model generates them.
-          </p>
-        </Show>
-        <Show when={!streamMode() && incompatibleModels().length > 0}>
-          <div class="response-mode-modal__blocker" style="margin-top: 8px;">
-            <p class="response-mode-modal__blocker-text">
-              {incompatibleModels().length === 1 ? 'This model does' : 'These models do'} not
-              support streaming. Change {incompatibleModels().length === 1 ? 'it' : 'them'} to
-              enable stream mode.
-            </p>
-            <div class="response-mode-modal__blocker-list">
-              <For each={incompatibleModels()}>
-                {(item) => (
-                  <div class="response-mode-modal__blocker-row">
-                    <span class="response-mode-modal__blocker-model">{item.model}</span>
-                    <span class="response-mode-modal__blocker-meta">{item.position}</span>
-                  </div>
-                )}
-              </For>
-            </div>
+        {/* A new tier has no model yet, so the API refuses Stream mode for it. */}
+        <Show when={editingTier}>
+          <div class="response-mode-modal__field-header" style="margin-top: 16px;">
+            <span class="response-mode-modal__field-title">Stream mode</span>
+            <button
+              class="routing-switch"
+              role="switch"
+              aria-checked={streamMode()}
+              aria-label="Stream mode"
+              classList={{
+                'routing-switch--on': streamMode(),
+                'routing-switch--disabled': !streamMode() && !canEnableStream(),
+              }}
+              disabled={!streamMode() && !canEnableStream()}
+              onClick={() => {
+                if (streamMode()) setStreamMode(false);
+                else if (canEnableStream()) setStreamMode(true);
+              }}
+            >
+              <span class="routing-switch__track">
+                <span class="routing-switch__thumb" />
+              </span>
+            </button>
           </div>
+          <Show
+            when={streamMode()}
+            fallback={
+              <p class="response-mode-modal__desc">
+                Responses are returned as a single payload once the model finishes generating.
+              </p>
+            }
+          >
+            <p class="response-mode-modal__desc">
+              Responses are streamed token by token as the model generates them.
+            </p>
+          </Show>
+          <Show when={!streamMode() && incompatibleModels().length > 0}>
+            <div class="response-mode-modal__blocker" style="margin-top: 8px;">
+              <p class="response-mode-modal__blocker-text">
+                {incompatibleModels().length === 1 ? 'This model does' : 'These models do'} not
+                support streaming. Change {incompatibleModels().length === 1 ? 'it' : 'them'} to
+                enable stream mode.
+              </p>
+              <div class="response-mode-modal__blocker-list">
+                <For each={incompatibleModels()}>
+                  {(item) => (
+                    <div class="response-mode-modal__blocker-row">
+                      <span class="response-mode-modal__blocker-model">{item.model}</span>
+                      <span class="response-mode-modal__blocker-meta">{item.position}</span>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </div>
+          </Show>
         </Show>
 
         <div class="header-tier-modal__footer">
@@ -392,11 +375,9 @@ const HeaderTierModal: Component<Props> = (props) => {
             </button>
           </Show>
           <div class="header-tier-modal__footer-right">
-            <Show when={!props.onBack}>
-              <button type="button" class="btn btn--ghost" onClick={props.onClose}>
-                Cancel
-              </button>
-            </Show>
+            <button type="button" class="btn btn--ghost" onClick={props.onClose}>
+              Cancel
+            </button>
             <button type="button" class="btn btn--primary" disabled={submitting()} onClick={submit}>
               {submitLabel()}
             </button>

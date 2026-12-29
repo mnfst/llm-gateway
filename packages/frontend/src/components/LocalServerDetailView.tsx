@@ -21,12 +21,12 @@ interface Props {
   onConnected: () => void;
   onBack: () => void;
   /**
-   * Optional: open the generic custom-provider form as an escape hatch.
+   * Open the generic custom-provider form as an escape hatch.
    * Surfaced under the setup command when the provider hint supplies a
    * `notReachableHint` (llama.cpp pre-b3800 builds don't expose
    * `/v1/models`, so the probe can 404 even when the server is up).
    */
-  onOpenCustomForm?: () => void;
+  onOpenCustomForm: () => void;
 }
 
 interface ProbeState {
@@ -421,7 +421,7 @@ const FailureState: Component<{
   hint?: LocalServerHint;
   error: unknown;
   onRetry: () => void;
-  onOpenCustomForm?: () => void;
+  onOpenCustomForm: () => void;
 }> = (p) => {
   const errorMsg = () =>
     p.error instanceof Error ? p.error.message : 'Could not reach the server';
@@ -550,19 +550,14 @@ const FailureState: Component<{
             {(hint) => (
               <div style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground)); margin-top: 12px; line-height: 1.5;">
                 {hint().before}
-                <Show
-                  when={p.onOpenCustomForm}
-                  fallback={<span>&ldquo;{hint().linkLabel}&rdquo;</span>}
+                <button
+                  type="button"
+                  class="link-button"
+                  onClick={p.onOpenCustomForm}
+                  style="background: none; border: none; padding: 0; color: hsl(var(--primary)); text-decoration: underline; cursor: pointer; font: inherit;"
                 >
-                  <button
-                    type="button"
-                    class="link-button"
-                    onClick={p.onOpenCustomForm}
-                    style="background: none; border: none; padding: 0; color: hsl(var(--primary)); text-decoration: underline; cursor: pointer; font: inherit;"
-                  >
-                    {hint().linkLabel}
-                  </button>
-                </Show>
+                  {hint().linkLabel}
+                </button>
                 {hint().after}
               </div>
             )}

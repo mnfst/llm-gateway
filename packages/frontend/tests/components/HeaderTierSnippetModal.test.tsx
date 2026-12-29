@@ -95,17 +95,6 @@ describe("HeaderTierSnippetModal", () => {
     expect(getByTestId("snippets-base-url").textContent).toBe("http://localhost:3001/v1");
   });
 
-  it("uses the app URL on gateway.manifest.build", () => {
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: { hostname: "app.manifest.build", origin: "https://app.manifest.build" },
-    });
-    const { getByTestId } = render(() => (
-      <HeaderTierSnippetModal agentName="demo" tier={baseTier} onClose={vi.fn()} />
-    ));
-    expect(getByTestId("snippets-base-url").textContent).toBe("https://app.manifest.build/v1");
-  });
-
   it("calls onClose when the close button is clicked", () => {
     const onClose = vi.fn();
     const { container } = render(() => (
@@ -184,5 +173,17 @@ describe("HeaderTierSnippetModal", () => {
     ));
     expect((await findByTestId("snippets-api-key")).textContent).toBe("null");
     expect((await findByTestId("snippets-key-prefix")).textContent).toBe("null");
+  });
+
+  it("shows an error instead of snippets when the key fails to load, and retries", async () => {
+    mockGetAgentKey.mockRejectedValueOnce(new Error("down"));
+    const { findByText, findByTestId, queryByTestId } = render(() => (
+      <HeaderTierSnippetModal agentName="demo" tier={baseTier} onClose={vi.fn()} />
+    ));
+    const retry = await findByText("Try again");
+    expect(queryByTestId("framework-snippets")).toBeNull();
+
+    fireEvent.click(retry);
+    expect((await findByTestId("snippets-api-key")).textContent).toBe("mnfst_abc");
   });
 });

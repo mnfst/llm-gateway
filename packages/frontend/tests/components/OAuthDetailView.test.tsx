@@ -8,7 +8,6 @@ const mockRevokeOpenaiOAuth = vi.fn();
 const mockGetXaiOAuthUrl = vi.fn();
 const mockSubmitXaiOAuthCallback = vi.fn();
 const mockRevokeXaiOAuth = vi.fn();
-const mockDisconnectProvider = vi.fn();
 const mockRenameProviderKey = vi.fn();
 const mockToastError = vi.fn();
 const mockToastSuccess = vi.fn();
@@ -16,12 +15,6 @@ const mockDisposeMonitor = vi.fn();
 
 vi.mock('../../src/services/api.js', async () => ({
   isNetworkFailure: (await import('../../src/services/api/core.js')).isNetworkFailure,
-  getOpenaiOAuthUrl: (...args: unknown[]) => mockGetOpenaiOAuthUrl(...args),
-  submitOpenaiOAuthCallback: (...args: unknown[]) => mockSubmitOpenaiOAuthCallback(...args),
-  revokeOpenaiOAuth: (...args: unknown[]) => mockRevokeOpenaiOAuth(...args),
-  getXaiOAuthUrl: (...args: unknown[]) => mockGetXaiOAuthUrl(...args),
-  submitXaiOAuthCallback: (...args: unknown[]) => mockSubmitXaiOAuthCallback(...args),
-  revokeXaiOAuth: (...args: unknown[]) => mockRevokeXaiOAuth(...args),
   getPopupOauthApi: (providerId: string) =>
     providerId === 'xai'
       ? {
@@ -34,7 +27,6 @@ vi.mock('../../src/services/api.js', async () => ({
           submitCallback: (...args: unknown[]) => mockSubmitOpenaiOAuthCallback(...args),
           revoke: (...args: unknown[]) => mockRevokeOpenaiOAuth(...args),
         },
-  disconnectProvider: (...args: unknown[]) => mockDisconnectProvider(...args),
   renameProviderKey: (...args: unknown[]) => mockRenameProviderKey(...args),
 }));
 
@@ -168,11 +160,6 @@ describe('OAuthDetailView', () => {
     vi.useRealTimers();
   });
 
-  it('shows "Log in with" button when not connected', () => {
-    renderView();
-    expect(screen.getByText('Log in with OpenAI')).toBeDefined();
-  });
-
   it('shows "Connected via" text and Disconnect button for single-key connected state', () => {
     renderView({ connected: true, activeKeys: [makeKey()] });
     expect(screen.getByText(/Connected via ChatGPT Plus subscription/)).toBeDefined();
@@ -188,12 +175,6 @@ describe('OAuthDetailView', () => {
     expect(screen.getByText('Accounts')).toBeDefined();
     expect(screen.getByText('Work account')).toBeDefined();
     expect(screen.getByText('Personal account')).toBeDefined();
-  });
-
-  it('shows "Disconnect all" button in multi-key mode', () => {
-    const keys = [makeKey({ id: 'k1', label: 'A' }), makeKey({ id: 'k2', label: 'B' })];
-    renderView({ connected: true, activeKeys: keys });
-    expect(screen.getByText('Disconnect all')).toBeDefined();
   });
 
   it('clicking Rename shows input and saving calls renameProviderKey', async () => {
@@ -234,7 +215,6 @@ describe('OAuthDetailView', () => {
     await waitFor(() => {
       expect(mockRevokeOpenaiOAuth).toHaveBeenCalledWith('test-agent', 'Primary');
     });
-    expect(mockDisconnectProvider).not.toHaveBeenCalled();
     expect(onUpdate).toHaveBeenCalled();
   });
 
@@ -267,19 +247,6 @@ describe('OAuthDetailView', () => {
 
     expect(screen.queryByPlaceholderText(/localhost:1455/)).toBeNull();
     expect(screen.getByText('Disconnect')).toBeDefined();
-  });
-
-  it('shows paste URL input when adding another OAuth account while already connected', async () => {
-    mockGetOpenaiOAuthUrl.mockResolvedValue({ url: 'https://oauth.openai.com/authorize' });
-    vi.spyOn(window, 'open').mockReturnValue({ closed: false } as unknown as Window);
-
-    renderView({ connected: true, activeKeys: [makeKey()], addKeyOpen: true });
-
-    await waitFor(() => {
-      expect(
-        screen.getByPlaceholderText('http://localhost:1455/auth/callback?code=...'),
-      ).toBeDefined();
-    });
   });
 
   it('starts xAI OAuth with the xAI callback path and manual-code placeholder', async () => {
@@ -424,21 +391,7 @@ describe('OAuthDetailView', () => {
     expect(
       container.querySelector('video[src="/images/oauth-callback-example.mp4"]'),
     ).not.toBeNull();
-  });
-
-  it('sets preload="auto" on the OAuth tutorial video so it plays immediately', async () => {
-    mockGetOpenaiOAuthUrl.mockResolvedValue({ url: 'https://oauth.openai.com/authorize' });
-    vi.spyOn(window, 'open').mockReturnValue({ closed: false } as unknown as Window);
-
-    const { container } = renderView();
-    fireEvent.click(screen.getByText('Log in with OpenAI'));
-
-    await waitFor(() => {
-      expect(screen.getByText(/Copy the full URL/)).toBeDefined();
-    });
-    const video = container.querySelector('video[src="/images/oauth-callback-example.mp4"]');
-    expect(video).not.toBeNull();
-    expect(video!.getAttribute('preload')).toBe('auto');
+    expect(container.querySelector('video')!.getAttribute('preload')).toBe('auto');
   });
 
   it('does not show the callback-URL video tutorial for non-OpenAI providers (e.g. Gemini)', async () => {
@@ -465,7 +418,6 @@ describe('OAuthDetailView', () => {
     await waitFor(() => {
       expect(mockRevokeOpenaiOAuth).toHaveBeenCalledWith('test-agent');
     });
-    expect(mockDisconnectProvider).not.toHaveBeenCalled();
     expect(onBack).toHaveBeenCalled();
     expect(onUpdate).toHaveBeenCalled();
   });
@@ -589,26 +541,6 @@ describe('OAuthDetailView', () => {
     expect(onUpdate).toHaveBeenCalled();
   });
 
-  it('handlePasteSubmit shows error when URL is missing code or state', async () => {
-    mockGetOpenaiOAuthUrl.mockResolvedValue({ url: 'https://oauth.openai.com/authorize' });
-    vi.spyOn(window, 'open').mockReturnValue({ closed: false } as unknown as Window);
-
-    renderView();
-    fireEvent.click(screen.getByText('Log in with OpenAI'));
-    await waitFor(() => expect(mockGetOpenaiOAuthUrl).toHaveBeenCalled());
-
-    const input = await waitFor(() => screen.getByPlaceholderText(/localhost:1455/));
-    fireEvent.input(input, {
-      target: { value: 'http://localhost:1455/auth/callback?code=abc123' },
-    });
-    fireEvent.click(screen.getByText('Connect'));
-
-    await waitFor(() => {
-      expect(screen.getByText(/URL is missing the authorization code/)).toBeDefined();
-    });
-    expect(mockSubmitOpenaiOAuthCallback).not.toHaveBeenCalled();
-  });
-
   it.each([
     [
       'the server message',
@@ -690,7 +622,6 @@ describe('OAuthDetailView', () => {
     await waitFor(() => {
       expect(mockRevokeOpenaiOAuth).toHaveBeenCalledWith('test-agent');
     });
-    expect(mockDisconnectProvider).not.toHaveBeenCalled();
     expect(onBack).toHaveBeenCalled();
     expect(onUpdate).toHaveBeenCalled();
   });
@@ -792,6 +723,7 @@ describe('OAuthDetailView', () => {
     await waitFor(() => {
       expect(screen.getByText(/URL is missing the authorization code/)).toBeDefined();
     });
+    expect(mockSubmitOpenaiOAuthCallback).not.toHaveBeenCalled();
 
     // Typing again should clear the error
     fireEvent.input(input, { target: { value: 'http://other' } });

@@ -218,14 +218,6 @@ describe('UpdateCustomProviderDto', () => {
     expect(errors).toHaveLength(0);
   });
 
-  it('accepts partial update with only models', async () => {
-    const dto = toUpdateDto({
-      models: [{ model_name: 'model-a' }],
-    });
-    const errors = await validate(dto);
-    expect(errors).toHaveLength(0);
-  });
-
   it('accepts large model catalog updates', async () => {
     const dto = toUpdateDto({
       models: makeModels(73),

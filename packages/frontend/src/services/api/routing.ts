@@ -59,8 +59,6 @@ export function connectProvider(
     authType?: AuthType;
     label?: string;
     region?: string;
-    baseUrl?: string;
-    base_url?: string;
   },
 ) {
   return fetchMutate<{
@@ -157,22 +155,6 @@ export function enableConnectionForAllKeys(connectionId: string) {
   );
 }
 
-export function reorderProviderKeys(
-  agentName: string,
-  provider: string,
-  labels: string[],
-  authType?: AuthType,
-) {
-  return fetchMutate<Array<{ id: string; label: string; priority: number }>>(
-    routingPath(agentName, `providers/${encodeURIComponent(provider)}/keys/order`),
-    {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ labels, ...(authType && { authType }) }),
-    },
-  );
-}
-
 /* -- Routing: Copilot Device Login -- */
 
 export interface DeviceCodeResponse {
@@ -222,8 +204,6 @@ export function toggleComplexity(agentName: string) {
 
 export interface AutofixConfig {
   enabled: boolean;
-  /** True once the self-hosted install consented (modal hidden thereafter). */
-  consented?: boolean;
 }
 
 export function getAutofix(agentName: string) {
@@ -335,12 +315,6 @@ export function resetAllTiers(agentName: string) {
 }
 
 /* -- Routing: Fallbacks -- */
-
-export function getFallbacks(agentName: string, tier: string) {
-  return fetchJson<ModelRoute[]>(
-    routingPath(agentName, `tiers/${encodeURIComponent(tier)}/fallbacks`),
-  );
-}
 
 export function setFallbacks(
   agentName: string,
@@ -464,13 +438,6 @@ export function getPricingHealth() {
   return fetchJson<PricingHealth>('/routing/pricing-health');
 }
 
-export function refreshPricing() {
-  return fetchMutate<{ ok: boolean; model_count: number; last_fetched_at: string | null }>(
-    '/routing/pricing/refresh',
-    { method: 'POST' },
-  );
-}
-
 /* -- Routing: Custom Providers -- */
 
 export type CustomProviderApiKind = 'openai' | 'anthropic';
@@ -508,12 +475,8 @@ const customProvidersCache = new Map<string, Promise<CustomProviderData[]>>();
 // drop it with the shared GET cache on every mutation.
 onInvalidateAll(() => customProvidersCache.clear());
 
-export function invalidateCustomProvidersCache(agentName?: string): void {
-  if (agentName === undefined) {
-    customProvidersCache.clear();
-    return;
-  }
-  customProvidersCache.delete(agentName);
+export function invalidateCustomProvidersCache(): void {
+  customProvidersCache.clear();
 }
 
 function customProvidersPath(agentName: string, suffix = '') {

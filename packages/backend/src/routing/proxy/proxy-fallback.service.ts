@@ -95,7 +95,11 @@ import {
   resolveRouteCredentials,
   type RouteCredentialDeps,
 } from './route-credentials';
-import { recordingResponseFromText } from './attempt-recording-capture';
+import {
+  markFailedAttempt,
+  readFailedAttempt,
+  recordingResponseFromText,
+} from './attempt-recording-capture';
 import {
   CredentialRejectionCooldown,
   type RejectedCredentialRef,
@@ -372,7 +376,7 @@ export class ProxyFallbackService {
           tenantProviderId,
           startProviderAttempt,
         }),
-        { stream, provider, model, agentId, authType, providerKeyLabel },
+        { stream, signal, provider, model, agentId, authType, providerKeyLabel },
       );
 
       // Autofix runs on a failed fallback hop too, not just the primary: a
@@ -456,8 +460,7 @@ export class ProxyFallbackService {
         };
       }
 
-      const errorBody = await finalForward.response.text();
-      await finalForward.attempt?.finishRecording?.(recordingResponseFromText(errorBody));
+      const errorBody = await readFailedAttempt(finalForward.response, finalForward.attempt);
       // A failed patched retry is a second provider attempt: record the original
       // hop too, so Autofix never leaves it dangling `pending`.
       if (retrySent) failures.push(originalFailure());
@@ -526,6 +529,7 @@ export class ProxyFallbackService {
       authType: input.authType,
       apiMode: input.apiMode,
       requestBody: input.requestBody,
+      signal: input.signal,
       // Warm up the patched retry before Autofix sees it, so a retry whose
       // stream stalls counts as a failed patch rather than a healed request.
       reforward: async (healedBody) =>
@@ -554,11 +558,11 @@ export class ProxyFallbackService {
    */
   private async warmUpStreamBody(
     forward: ForwardResult,
-    opts: { stream: boolean } & RateLimitedRoute,
+    opts: { stream: boolean; signal?: AbortSignal } & RateLimitedRoute,
   ): Promise<ForwardResult> {
     const { response, attempt } = forward;
     if (!opts.stream || !response.ok || !response.body) return forward;
-    const warmup = await peekStream(response.body, STREAM_WARMUP_MS);
+    const warmup = await peekStream(response.body, STREAM_WARMUP_MS, opts.signal);
     if (warmup.ok) {
       return {
         ...forward,
@@ -677,9 +681,6 @@ export class ProxyFallbackService {
     } catch (error) {
       if (attempt) attempt.completedAtMs = Date.now();
       if (opts.signal?.aborted || !isTransportError(error)) {
-        if (attempt && error instanceof Error) {
-          (error as AttemptTaggedError)[PROVIDER_ATTEMPT_REF] = attempt;
-        }
         throw error;
       }
       const failureResponse = buildTransportErrorResponse(error);
@@ -694,7 +695,7 @@ export class ProxyFallbackService {
   async retryWireBody(
     forward: ForwardResult,
     healedBody: Record<string, unknown>,
-    opts?: Pick<
+    opts: Pick<
       ForwardProviderOptions,
       | 'provider'
       | 'model'
@@ -709,7 +710,7 @@ export class ProxyFallbackService {
     if (!forward.retryWireBody) {
       throw new Error('Provider forward does not support wire-body retry');
     }
-    if (!opts) return forward.retryWireBody(healedBody);
+    opts.signal?.throwIfAborted();
     const attempt = opts.startProviderAttempt?.({
       provider: opts.provider,
       model: opts.model,
@@ -720,6 +721,7 @@ export class ProxyFallbackService {
     try {
       const retried = await forward.retryWireBody(healedBody, attempt);
       if (attempt) attempt.completedAtMs = Date.now();
+      markFailedAttempt(retried.response, attempt);
       // A healed retry can itself be rate-limited. Record the cooldown so the
       // next attempt on this route skips it, exactly as tryForwardToProvider
       // does for a first attempt.
@@ -739,9 +741,6 @@ export class ProxyFallbackService {
       );
     } catch (error) {
       if (attempt) attempt.completedAtMs = Date.now();
-      if (attempt && error instanceof Error) {
-        (error as AttemptTaggedError)[PROVIDER_ATTEMPT_REF] = attempt;
-      }
       if (opts.signal?.aborted || !isTransportError(error)) throw error;
 
       const failureResponse = buildTransportErrorResponse(error);
@@ -963,22 +962,7 @@ export class ProxyFallbackService {
       apiKey: refreshed.apiKey,
       resourceUrl: refreshed.resourceUrl ?? opts.resourceUrl,
     };
-    try {
-      return { forward: await this.forwardToProvider(retryOpts), apiKey: refreshed.apiKey };
-    } catch (error) {
-      if (opts.signal?.aborted || !isTransportError(error)) throw error;
-      return {
-        forward: {
-          response: buildTransportErrorResponse(error),
-          attempt: attemptFromError(error),
-          providerCallStarted: true,
-          isGoogle: false,
-          isAnthropic: false,
-          isChatGpt: false,
-        },
-        apiKey: refreshed.apiKey,
-      };
-    }
+    return { forward: await this.forwardToProvider(retryOpts), apiKey: refreshed.apiKey };
   }
 
   private async forwardToProvider(opts: ForwardProviderOptions): Promise<ForwardResult> {
@@ -1082,6 +1066,9 @@ export class ProxyFallbackService {
     const providerResource =
       authType === 'subscription' && provider.toLowerCase() === 'gemini' ? resourceUrl : undefined;
 
+    // The caller may have left while the previous attempt failed or while the
+    // credentials were loading. Never open an attempt nobody is waiting for.
+    signal?.throwIfAborted();
     const attempt = opts.startProviderAttempt?.({
       provider,
       model: opts.model,
@@ -1105,7 +1092,6 @@ export class ProxyFallbackService {
         customEndpoint,
         authType,
         apiMode: opts.apiMode,
-        sessionKey: opts.sessionKey,
         sessionCacheKey: opts.reasoningCacheKey,
         providerCacheKey: opts.providerCacheKey,
         signatureLookup,
@@ -1124,6 +1110,7 @@ export class ProxyFallbackService {
         attempt,
       });
       if (attempt) attempt.completedAtMs = Date.now();
+      markFailedAttempt(forward.response, attempt);
       return { ...forward, attempt, providerCallStarted: true };
     } catch (error) {
       if (attempt) attempt.completedAtMs = Date.now();

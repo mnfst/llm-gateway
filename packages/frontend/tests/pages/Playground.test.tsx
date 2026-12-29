@@ -129,10 +129,8 @@ vi.mock('../../src/components/playground/PlaygroundPrompt.jsx', () => ({
   },
 }));
 
-let lastSummaryProps: Record<string, unknown> | null = null;
 vi.mock('../../src/components/playground/PlaygroundSummaryTable.jsx', () => ({
   default: (props: Record<string, unknown>) => {
-    lastSummaryProps = props;
     return (
       <div data-testid="summary">
         <span data-testid="summary-best">{String(props.bestColumnId)}</span>
@@ -263,33 +261,9 @@ vi.mock('../../src/components/playground/RequestHeadersPopover.jsx', async (impo
 
 vi.mock('../../src/components/playground/icons.jsx', () => ({
   CodeIcon: () => null,
-  HistoryIcon: () => null,
   XIcon: () => null,
   PlusIcon: () => null,
   TrashIcon: () => null,
-}));
-
-let providerModalProps: Record<string, unknown> | null = null;
-vi.mock('../../src/components/ProviderSelectModal.jsx', () => ({
-  default: (props: Record<string, unknown>) => {
-    providerModalProps = props;
-    return (
-      <div data-testid="provider-modal">
-        <span data-testid="pm-agent">{String(props.agentName)}</span>
-        <span data-testid="pm-providers">{(props.providers as unknown[]).length}</span>
-        <span data-testid="pm-custom">{(props.customProviders as unknown[]).length}</span>
-        <button data-testid="provider-modal-close" onClick={() => (props.onClose as () => void)()}>
-          close
-        </button>
-        <button
-          data-testid="provider-modal-update"
-          onClick={() => (props.onUpdate as () => void)()}
-        >
-          update
-        </button>
-      </div>
-    );
-  },
 }));
 
 import Playground from '../../src/pages/Playground';
@@ -372,8 +346,6 @@ describe('Playground page', () => {
     // out a fresh store (the cache is module-level and survives between tests).
     const agentName = `agent-${++agentSeq}`;
     lastColProps = [];
-    lastSummaryProps = null;
-    providerModalProps = null;
     sidebarContent = null;
     mockPromptTextarea = null;
     searchParamsState.run = undefined;
@@ -544,8 +516,7 @@ describe('Playground page', () => {
 
   describe('best answer wiring (real store.markBest)', () => {
     it('marks a column best and reflects it in the column + summary props', async () => {
-      const onBestModelChange = vi.fn();
-      render(() => <Playground onBestModelChange={onBestModelChange} />);
+      render(() => <Playground />);
       await find('prompt-set');
       fireEvent.click(await find('prompt-set'));
       fireEvent.click(await find('prompt-submit'));
@@ -566,17 +537,8 @@ describe('Playground page', () => {
       fireEvent.click(await find(`markbest-${markedColumn.id}`));
       await waitFor(() => expect(mockSetPlaygroundRunBest).toHaveBeenCalled());
       await waitFor(() =>
-        expect(onBestModelChange).toHaveBeenCalledWith({
-          model: markedColumn.model,
-          provider: markedColumn.provider,
-          authType: markedColumn.authType,
-        }),
-      );
-      await waitFor(() =>
         expect(document.querySelector('[data-testid="summary-best"]')?.textContent).toBe('dbcol-1'),
       );
-      fireEvent.click(await find(`markbest-${markedColumn.id}`));
-      await waitFor(() => expect(onBestModelChange).toHaveBeenCalledWith(null));
     });
 
     it('toasts the error when persisting the best pick fails', async () => {
@@ -841,17 +803,6 @@ describe('Playground page', () => {
   });
 
   describe('new playground + keyboard shortcuts', () => {
-    it('resets everything when "New run" is clicked', async () => {
-      render(() => <Playground />);
-      await waitFor(() =>
-        expect(document.querySelectorAll('[data-testid^="col-"]').length).toBeGreaterThan(0),
-      );
-      renderSidebar();
-      fireEvent.click(await find('sidebar-new'));
-      // Store reset clears columns; pickDefaults reseeds afterwards.
-      expect(setSearchParamsFn).toHaveBeenCalledWith({ run: undefined });
-    });
-
     it('schedules focus on the prompt textarea via requestAnimationFrame when starting a new playground', async () => {
       const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
         cb(0);
@@ -977,5 +928,26 @@ describe('Playground page', () => {
       const live = document.querySelector('[role="status"][aria-live="polite"]');
       expect(live?.textContent ?? '').toMatch(/responded in \d+ milliseconds/);
     });
+  });
+
+  it('shows an error when the reserved agent fails to load, and retries it', async () => {
+    mockGetPlaygroundAgent.mockRejectedValueOnce(new Error('agent down'));
+    render(() => <Playground />);
+    const retry = await screen.findByText('Try again');
+    expect(screen.getByText('agent down')).toBeDefined();
+
+    fireEvent.click(retry);
+    await waitFor(() => expect(lastColProps.length).toBeGreaterThan(0));
+  });
+
+  it('shows an error when the models and providers fail to load, and retries them', async () => {
+    mockGetAvailableModels.mockRejectedValueOnce(new Error('models down'));
+    mockGetProviders.mockRejectedValueOnce(new Error('providers down'));
+    mockGetCustomProviders.mockRejectedValueOnce(new Error('custom down'));
+    render(() => <Playground />);
+    fireEvent.click(await screen.findByText('Try again'));
+    await waitFor(() => expect(lastColProps.length).toBeGreaterThan(0));
+    expect(mockGetPlaygroundAgent).toHaveBeenCalledTimes(1);
+    expect(mockGetCustomProviders).toHaveBeenCalledTimes(2);
   });
 });

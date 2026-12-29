@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, QueryFailedError } from 'typeorm';
 import { ApiKeyGeneratorService } from './api-key.service';
 import { Tenant } from '../../entities/tenant.entity';
 import { Agent } from '../../entities/agent.entity';
@@ -50,7 +50,6 @@ describe('ApiKeyGeneratorService', () => {
   let mockTenantInsert: jest.Mock;
   let mockAgentInsert: jest.Mock;
   let mockKeyInsert: jest.Mock;
-  let mockKeyUpdate: jest.Mock;
   let mockKeyDelete: jest.Mock;
   let mockKeyGetOne: jest.Mock;
   let mockKeyQb: Record<string, jest.Mock>;
@@ -64,7 +63,6 @@ describe('ApiKeyGeneratorService', () => {
     mockTenantInsert = jest.fn().mockResolvedValue({});
     mockAgentInsert = jest.fn().mockResolvedValue({});
     mockKeyInsert = jest.fn().mockResolvedValue({});
-    mockKeyUpdate = jest.fn().mockResolvedValue({});
     mockKeyDelete = jest.fn().mockResolvedValue({});
     mockKeyGetOne = jest.fn();
     mockAgentGetOne = jest.fn();
@@ -79,7 +77,6 @@ describe('ApiKeyGeneratorService', () => {
     };
 
     mockAgentQb = {
-      leftJoin: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
       getOne: mockAgentGetOne,
@@ -95,7 +92,6 @@ describe('ApiKeyGeneratorService', () => {
     };
     const keyRepo = {
       insert: mockKeyInsert,
-      update: mockKeyUpdate,
       delete: mockKeyDelete,
       createQueryBuilder: jest.fn().mockReturnValue(mockKeyQb),
     };
@@ -264,6 +260,7 @@ describe('ApiKeyGeneratorService', () => {
       expect(decrypt(insertCall.key, TEST_SECRET)).toBe(expectedRawKey);
       expect(verifyKey(expectedRawKey, insertCall.key_hash)).toBe(true);
       expect(insertCall.key_prefix).toBe(keyPrefix(expectedRawKey));
+      expect(insertCall.is_active).toBe(true);
     });
 
     it('should set the key label from agent name', async () => {
@@ -480,23 +477,6 @@ describe('ApiKeyGeneratorService', () => {
       );
     });
 
-    it('should mark the new key as active', async () => {
-      mockTenantFindOne.mockResolvedValue(null);
-
-      await service.onboardAgent(defaultParams);
-
-      expect(mockKeyInsert).toHaveBeenCalledWith(expect.objectContaining({ is_active: true }));
-    });
-
-    it('should generate a key starting with mnfst_ prefix', async () => {
-      mockTenantFindOne.mockResolvedValue(null);
-
-      const result = await service.onboardAgent(defaultParams);
-
-      expect(result.apiKey).toMatch(/^mnfst_/);
-      expect(result.apiKey.length).toBeGreaterThan(4);
-    });
-
     it('should use tenant id from existing tenant for agent and key', async () => {
       mockTenantFindOne.mockResolvedValue({
         id: 'pre-existing-tenant',
@@ -704,6 +684,36 @@ describe('ApiKeyGeneratorService', () => {
       await service.rotateKey('tenant-1', 'my-agent');
 
       expect(mockClearCache).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('onboardAgent when several first keys are created at once', () => {
+    const duplicateIn = (table: string) =>
+      new QueryFailedError(
+        'INSERT',
+        [],
+        Object.assign(new Error('duplicate key'), { code: '23505', table }),
+      );
+
+    it('uses the tenant the other request created', async () => {
+      mockTenantFindOne.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'tenant-other' });
+      mockTenantInsert.mockRejectedValueOnce(duplicateIn('tenants'));
+
+      const result = await service.onboardAgent({ ownerUserId: 'user-42', agentName: 'my-agent' });
+
+      expect(result.tenantId).toBe('tenant-other');
+      expect(mockAgentInsert).toHaveBeenCalledTimes(1);
+    });
+
+    it('still refuses a key name that is taken', async () => {
+      mockTenantFindOne.mockResolvedValue({ id: 'tenant-1' });
+      const taken = duplicateIn('agents');
+      mockAgentInsert.mockRejectedValue(taken);
+
+      await expect(
+        service.onboardAgent({ ownerUserId: 'user-42', agentName: 'my-agent' }),
+      ).rejects.toBe(taken);
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
     });
   });
 

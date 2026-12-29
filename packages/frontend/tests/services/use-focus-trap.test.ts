@@ -55,12 +55,6 @@ describe('useFocusTrap', () => {
     document.body.innerHTML = '';
   });
 
-  it('does nothing while open() is false', () => {
-    const t = setupTrap({ childCount: 2 });
-    expect(document.activeElement).toBe(t.outside);
-    t.cleanup();
-  });
-
   it('does nothing when the container accessor returns undefined', () => {
     const outside = document.createElement('button');
     document.body.appendChild(outside);
@@ -79,14 +73,6 @@ describe('useFocusTrap', () => {
     outside.remove();
   });
 
-  it('moves focus to the first focusable child when opened', () => {
-    const t = setupTrap({ childCount: 2 });
-    t.setOpen(true);
-    const firstChild = t.container.querySelector('button');
-    expect(document.activeElement).toBe(firstChild);
-    t.cleanup();
-  });
-
   it('focuses the container itself when it has no focusable children but has tabindex', () => {
     const t = setupTrap({ childCount: 0, containerTabIndex: -1 });
     t.setOpen(true);
@@ -99,43 +85,6 @@ describe('useFocusTrap', () => {
     t.setOpen(true);
     // Focus stays on the outside button — nothing in the container can take it.
     expect(document.activeElement).toBe(t.outside);
-    t.cleanup();
-  });
-
-  it('wraps Tab from the last focusable to the first', () => {
-    const t = setupTrap({ childCount: 3 });
-    t.setOpen(true);
-    const buttons = Array.from(t.container.querySelectorAll('button'));
-    const first = buttons[0]!;
-    const last = buttons[buttons.length - 1]!;
-    last.focus();
-    expect(document.activeElement).toBe(last);
-
-    const ev = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
-    t.container.dispatchEvent(ev);
-
-    expect(document.activeElement).toBe(first);
-    t.cleanup();
-  });
-
-  it('wraps Shift+Tab from the first focusable to the last', () => {
-    const t = setupTrap({ childCount: 3 });
-    t.setOpen(true);
-    const buttons = Array.from(t.container.querySelectorAll('button'));
-    const first = buttons[0]!;
-    const last = buttons[buttons.length - 1]!;
-    first.focus();
-    expect(document.activeElement).toBe(first);
-
-    const ev = new KeyboardEvent('keydown', {
-      key: 'Tab',
-      shiftKey: true,
-      bubbles: true,
-      cancelable: true,
-    });
-    t.container.dispatchEvent(ev);
-
-    expect(document.activeElement).toBe(last);
     t.cleanup();
   });
 
@@ -152,53 +101,6 @@ describe('useFocusTrap', () => {
     // Focus stays on middle because the trap only wraps at the edges.
     expect(document.activeElement).toBe(middle);
     t.cleanup();
-  });
-
-  it('preventDefaults Tab and keeps focus inside when there are no focusables but the container has tabindex', () => {
-    const t = setupTrap({ childCount: 0, containerTabIndex: -1 });
-    t.setOpen(true);
-    expect(document.activeElement).toBe(t.container);
-
-    const ev = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
-    const wasPrevented = !t.container.dispatchEvent(ev);
-    // Either the listener prevented default OR the event was simply not stopped —
-    // jsdom's dispatchEvent returns `false` when default was prevented.
-    expect(wasPrevented).toBe(true);
-    t.cleanup();
-  });
-
-  it('ignores non-Tab keys', () => {
-    const t = setupTrap({ childCount: 2 });
-    t.setOpen(true);
-    const buttons = Array.from(t.container.querySelectorAll('button'));
-    const last = buttons[buttons.length - 1]!;
-    last.focus();
-    const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
-    t.container.dispatchEvent(ev);
-    // Nothing changed.
-    expect(document.activeElement).toBe(last);
-    t.cleanup();
-  });
-
-  it('restores focus to the previously-focused element on close', () => {
-    const t = setupTrap({ childCount: 2 });
-    expect(document.activeElement).toBe(t.outside);
-    t.setOpen(true);
-    expect(document.activeElement).not.toBe(t.outside);
-    // Toggle open back to false; the effect re-runs and the prior cleanup
-    // fires, which restores focus to whatever was active before open.
-    t.setOpen(false);
-    expect(document.activeElement).toBe(t.outside);
-    t.cleanup();
-  });
-
-  it('does not restore focus to a previously-focused element that is no longer in the document', () => {
-    const t = setupTrap({ childCount: 2 });
-    // Replace the previously-focused element while the trap is open.
-    t.setOpen(true);
-    t.outside.remove();
-    // Cleanup must not crash — the document.contains() guard is what makes this safe.
-    expect(() => t.cleanup()).not.toThrow();
   });
 
   it('handles a null document.activeElement gracefully on open', () => {

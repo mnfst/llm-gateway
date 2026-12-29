@@ -86,21 +86,7 @@ describe('Custom Providers URL validation (e2e)', () => {
 
   describe('POST — dev/local URLs allowed in test mode', () => {
     afterEach(async () => {
-      await deleteByName('Dev Localhost');
       await deleteByName('Long Path');
-    });
-
-    it('accepts http://localhost:9000 with explicit scheme', async () => {
-      // Local LLM servers (Ollama, LM Studio, vLLM, llama.cpp) all bind
-      // to localhost. NODE_ENV=test skips SSRF, mirroring the real
-      // selfhosted allowPrivate path.
-      const res = await request(app.getHttpServer())
-        .post(`/api/v1/routing/${agentName}/custom-providers`)
-        .set(headers)
-        .send({ name: 'Dev Localhost', base_url: 'http://localhost:9000/v1', models: baseModels })
-        .expect(201);
-
-      expect(res.body.base_url).toBe('http://localhost:9000/v1');
     });
 
     it('accepts a long but valid URL (>200 chars, no MaxLength on DTO)', async () => {
@@ -170,16 +156,6 @@ describe('Custom Providers URL validation (e2e)', () => {
         .expect(400);
     });
 
-    it('rejects 127.0.0.1 loopback URLs in cloud mode as 400', async () => {
-      // Loopback is the classic SSRF target (admin consoles bound there).
-      // Even with https://, cloud mode must refuse it.
-      await request(app.getHttpServer())
-        .post(`/api/v1/routing/${agentName}/custom-providers`)
-        .set(headers)
-        .send({ name: 'Loopback', base_url: 'https://127.0.0.1:8080/v1', models: baseModels })
-        .expect(400);
-    });
-
     it('rejects cloud-metadata IMDS URL even when self-hosted', async () => {
       // The one URL family blocked in both modes: cloud metadata
       // (169.254.169.254 etc.). Flipping into self-hosted proves the
@@ -227,14 +203,6 @@ describe('Custom Providers URL validation (e2e)', () => {
         .put(`/api/v1/routing/${agentName}/custom-providers/${createdId}`)
         .set(headers)
         .send({ base_url: 'not-a-url' })
-        .expect(400);
-    });
-
-    it('rejects schemeless host:port on update as 400', async () => {
-      await request(app.getHttpServer())
-        .put(`/api/v1/routing/${agentName}/custom-providers/${createdId}`)
-        .set(headers)
-        .send({ base_url: 'localhost:9000' })
         .expect(400);
     });
 

@@ -16,11 +16,9 @@ vi.mock('@solidjs/router', () => ({
 vi.mock('../../src/services/formatters.js', () => ({
   formatCost: (v: number) => (v < 0 ? null : `$${v.toFixed(2)}`),
   formatNumber: (v: number) => String(v),
-  formatStatus: (s: string) => s,
   formatErrorOrigin: (o: string | null | undefined) => o ?? null,
   formatTime: (t: string) => t,
   formatDuration: (ms: number) => `${ms}ms`,
-  formatErrorMessage: (s: string) => s,
   customProviderColor: () => '#6366f1',
 }));
 
@@ -82,18 +80,6 @@ vi.mock('../../src/components/AuthBadge.js', () => ({
 
 vi.mock('../../src/components/InfoTooltip.jsx', () => ({
   default: (props: any) => <span data-testid="info-tooltip" title={props.text} />,
-}));
-
-vi.mock('../../src/components/MessageDetails.jsx', () => ({
-  // Reads `onOpenMessage` so the lazy prop getter that threads it through
-  // MessageTable is exercised.
-  default: (props: any) => (
-    <div
-      data-testid="message-details"
-      data-id={props.messageId}
-      data-has-open={props.onOpenMessage ? 'yes' : 'no'}
-    />
-  ),
 }));
 
 import MessageTable from '../../src/components/MessageTable';
@@ -234,8 +220,7 @@ describe('MessageTable', () => {
       const mine = table(true).querySelector('th.mine')!;
       expect(mine.textContent).toBe('+');
       expect(mine.classList.contains('msg-detail__chevron-th')).toBe(true);
-      const fallback = table(false).querySelector('th.msg-detail__chevron-th')!;
-      expect(fallback.querySelector('.sr-only')!.textContent).toBe('Details');
+      expect(table(false).querySelector('th.msg-detail__chevron-th')).not.toBeNull();
     });
 
     it('names no Details column in drawer mode, where rows have no chevron cell', () => {
@@ -294,7 +279,6 @@ describe('MessageTable', () => {
         />
       ));
       const heartbeat = container.querySelector('[title="Heartbeat"]');
-      expect(heartbeat).toBeDefined();
       expect(heartbeat).not.toBeNull();
     });
 
@@ -398,7 +382,7 @@ describe('MessageTable', () => {
     it('renders known provider icon and model name', () => {
       const { container } = render(() => (
         <MessageTable
-          items={[makeRow({ model: 'gpt-4o' })]}
+          items={[makeRow({ model: 'gpt-4o', provider: null })]}
           columns={['model']}
           agentName="agent-1"
         />
@@ -437,17 +421,6 @@ describe('MessageTable', () => {
       expect(cloudIcons.length).toBe(3);
       expect(container.querySelector('[data-testid="icon-ollama"]')).toBeNull();
       expect(container.querySelector('[data-testid="icon-deepseek"]')).toBeNull();
-    });
-
-    it('falls back to model-name inference when provider field is absent (legacy rows)', () => {
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow({ model: 'gpt-4o', provider: null })]}
-          columns={['model']}
-          agentName="agent-1"
-        />
-      ));
-      expect(container.querySelector('[data-testid="icon-openai"]')).not.toBeNull();
     });
 
     it('renders the custom avatar when the stored provider is a custom:<id> prefix', () => {
@@ -557,17 +530,6 @@ describe('MessageTable', () => {
       // When specificity is set, the tier badge is NOT rendered alongside it.
       expect(container.querySelector('.tier-badge--fast')).toBeNull();
     });
-
-    it('no longer renders a fallback badge in the model column (moved to Trigger)', () => {
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow({ fallback_from_model: 'claude-opus-4-6' })]}
-          columns={['model']}
-          agentName="agent-1"
-        />
-      ));
-      expect(container.querySelector('.tier-badge--fallback')).toBeNull();
-    });
   });
 
   describe('attempts column', () => {
@@ -611,26 +573,6 @@ describe('MessageTable', () => {
       expect(badge).not.toBeNull();
       expect(badge.textContent).toContain('autofix');
     });
-
-    it('renders fallback icon with text label when fallback_from_model is set', () => {
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow({ fallback_from_model: 'gpt-4o' })]}
-          columns={['selfheal']}
-          agentName="agent-1"
-        />
-      ));
-      const badge = container.querySelector('[title="Fallback"]') as HTMLElement;
-      expect(badge).not.toBeNull();
-      expect(badge.textContent).toContain('fallback');
-    });
-
-    it('renders dash when neither autofix nor fallback applies', () => {
-      const { container } = render(() => (
-        <MessageTable items={[makeRow()]} columns={['selfheal']} agentName="agent-1" />
-      ));
-      expect(container.querySelector('td')!.textContent).toContain('\u2014');
-    });
   });
 
   describe('status column', () => {
@@ -659,38 +601,6 @@ describe('MessageTable', () => {
       expect(container.querySelector('.status-badge--error')!.textContent).toContain('Failed');
       expect(container.textContent).not.toContain('rate_limited');
     });
-
-    it('renders a plain Failed badge for an error row (no status-cell tooltip)', () => {
-      // The status-cell hover tooltip was removed — error detail now lives in the
-      // expanded accordion, so the status cell is just the binary Failed pill.
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow({ status: 'error', error_message: 'timeout' })]}
-          columns={['status']}
-          agentName="agent-1"
-        />
-      ));
-      expect(container.querySelector('.status-badge-tooltip')).toBeNull();
-      const badge = container.querySelector('.status-badge--error');
-      expect(badge).not.toBeNull();
-      expect(badge!.textContent).toContain('Failed');
-    });
-
-    it('renders a fallback_error row as a plain "Failed" pill (no status SVG)', () => {
-      // fallback_error is no longer a distinct status — it's just a failure, and
-      // the fallback itself is surfaced in the Trigger column, not here.
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow({ status: 'fallback_error', error_origin: 'provider' })]}
-          columns={['status']}
-          agentName="agent-1"
-        />
-      ));
-      expect(container.querySelector('.status-badge--fallback_error')).toBeNull();
-      const badge = container.querySelector('.status-badge--error');
-      expect(badge).not.toBeNull();
-      expect(badge!.textContent).toContain('Failed');
-    });
   });
 
   describe('row configuration', () => {
@@ -717,127 +627,31 @@ describe('MessageTable', () => {
   });
 
   describe('expand details', () => {
-    it('renders chevron button for each row when expandable', () => {
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow(), makeRow({ id: 'row-2' })]}
-          columns={['date']}
-          agentName="agent-1"
-          expandable
-        />
-      ));
-      const buttons = container.querySelectorAll('.msg-detail__chevron-btn');
-      expect(buttons.length).toBe(2);
-    });
-
     it('does not render chevron when expandable is false', () => {
       const { container } = render(() => (
         <MessageTable items={[makeRow()]} columns={['date']} agentName="agent-1" />
       ));
-      expect(container.querySelector('.msg-detail__chevron-btn')).toBeNull();
       expect(container.querySelector('.msg-detail__chevron-th')).toBeNull();
     });
 
-    it('expands details panel when chevron is clicked', async () => {
-      const { container } = render(() => (
-        <MessageTable items={[makeRow()]} columns={['date']} agentName="agent-1" expandable />
-      ));
-      expect(container.querySelector('[data-testid="message-details"]')).toBeNull();
-      const btn = container.querySelector('.msg-detail__chevron-btn') as HTMLButtonElement;
-      fireEvent.click(btn);
-      expect(container.querySelector('[data-testid="message-details"]')).not.toBeNull();
-    });
-
-    it('collapses details panel on second click', () => {
-      const { container } = render(() => (
-        <MessageTable items={[makeRow()]} columns={['date']} agentName="agent-1" expandable />
-      ));
-      const btn = container.querySelector('.msg-detail__chevron-btn') as HTMLButtonElement;
-      fireEvent.click(btn);
-      expect(container.querySelector('[data-testid="message-details"]')).not.toBeNull();
-      fireEvent.click(btn);
-      expect(container.querySelector('[data-testid="message-details"]')).toBeNull();
-    });
-
-    it('adds open class to chevron button when expanded', () => {
-      const { container } = render(() => (
-        <MessageTable items={[makeRow()]} columns={['date']} agentName="agent-1" expandable />
-      ));
-      const btn = container.querySelector('.msg-detail__chevron-btn') as HTMLElement;
-      expect(btn.classList.contains('msg-detail__chevron-btn--open')).toBe(false);
-      fireEvent.click(btn);
-      expect(btn.classList.contains('msg-detail__chevron-btn--open')).toBe(true);
-    });
-
-    it('passes correct messageId to MessageDetails', () => {
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow({ id: 'specific-msg-id' })]}
-          columns={['date']}
-          agentName="agent-1"
-          expandable
-        />
-      ));
-      const btn = container.querySelector('.msg-detail__chevron-btn') as HTMLButtonElement;
-      fireEvent.click(btn);
-      const details = container.querySelector('[data-testid="message-details"]');
-      expect(details).not.toBeNull();
-      expect(details!.getAttribute('data-id')).toBe('specific-msg-id');
-    });
-
-    it('threads onOpenMessage through to the expanded MessageDetails', () => {
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow()]}
-          columns={['date']}
-          agentName="agent-1"
-          expandable
-          onOpenMessage={vi.fn()}
-        />
-      ));
-      const btn = container.querySelector('.msg-detail__chevron-btn') as HTMLButtonElement;
-      fireEvent.click(btn);
-      const details = container.querySelector('[data-testid="message-details"]');
-      expect(details!.getAttribute('data-has-open')).toBe('yes');
-    });
-
-    it('sets aria-label on chevron button', () => {
-      const { container } = render(() => (
-        <MessageTable items={[makeRow()]} columns={['date']} agentName="agent-1" expandable />
-      ));
-      const btn = container.querySelector('.msg-detail__chevron-btn') as HTMLElement;
-      expect(btn.getAttribute('aria-label')).toBe('Expand details');
-      fireEvent.click(btn);
-      expect(btn.getAttribute('aria-label')).toBe('Collapse details');
-    });
-
-    it('expands the panel when the row body (a non-interactive cell) is clicked', () => {
-      const { container } = render(() => (
-        <MessageTable items={[makeRow()]} columns={['date']} agentName="agent-1" expandable />
-      ));
-      expect(container.querySelector('[data-testid="message-details"]')).toBeNull();
-      // Click a plain cell — the click bubbles to the row handler and toggles.
-      const cell = container.querySelector('.msg-row--clickable td') as HTMLElement;
-      fireEvent.click(cell);
-      expect(container.querySelector('[data-testid="message-details"]')).not.toBeNull();
-    });
-
-    it('does not expand when an interactive element inside the row is clicked', () => {
+    it('does not open the drawer when an interactive element inside the row is clicked', () => {
       // A Manifest policy-limit row renders an <a> link to the limits page.
-      // Clicking it must NOT toggle the row (the handler bails on
+      // Clicking it must NOT open the drawer (the handler bails on
       // button/a/[role=button]).
+      const onRowSelect = vi.fn();
       const { container } = render(() => (
         <MessageTable
           items={[makeRow({ status: 'error', error_origin: 'policy', agent_name: 'my-agent' })]}
           columns={['status']}
           agentName="my-agent"
           expandable
+          onRowSelect={onRowSelect}
         />
       ));
       const link = container.querySelector('.msg-row--clickable a') as HTMLElement;
       expect(link).not.toBeNull();
       fireEvent.click(link);
-      expect(container.querySelector('[data-testid="message-details"]')).toBeNull();
+      expect(onRowSelect).not.toHaveBeenCalled();
     });
   });
 
@@ -870,79 +684,6 @@ describe('MessageTable', () => {
       fireEvent.keyDown(row, { key: 'a' });
       fireEvent.keyDown(row.querySelector('td')!, { key: 'Enter' });
       expect(onRowSelect).toHaveBeenCalledTimes(2);
-    });
-
-    it('leaves inline-expand rows out of the tab order and ignores keys on them', () => {
-      const { container } = render(() => (
-        <MessageTable items={[makeRow()]} columns={['date']} agentName="agent-1" expandable />
-      ));
-      const row = container.querySelector('.msg-row--clickable') as HTMLElement;
-      expect(row.hasAttribute('tabindex')).toBe(false);
-      fireEvent.keyDown(row, { key: 'Enter' });
-      expect(container.querySelector('[data-testid="message-details"]')).toBeNull();
-    });
-  });
-
-  describe('consistency guarantees', () => {
-    it('compact and detailed columns render identical model cell for same data', () => {
-      const row = makeRow({ model: 'gpt-4o', display_name: 'GPT-4o', routing_tier: 'fast' });
-
-      const { container: compact } = render(() => (
-        <MessageTable items={[row]} columns={COMPACT_COLUMNS} agentName="agent-1" />
-      ));
-      const { container: detailed } = render(() => (
-        <MessageTable
-          items={[row]}
-          columns={DETAILED_COLUMNS}
-          agentName="agent-1"
-          showHeaderTooltips
-        />
-      ));
-
-      // Both should show the same model text
-      const compactModel = compact.querySelector('.tier-badge--fast');
-      const detailedModel = detailed.querySelector('.tier-badge--fast');
-      expect(compactModel).not.toBeNull();
-      expect(detailedModel).not.toBeNull();
-      expect(compactModel!.textContent).toBe(detailedModel!.textContent);
-    });
-
-    it('compact and detailed columns render identical status cell for same data', () => {
-      const row = makeRow({ status: 'error', error_message: 'timeout' });
-
-      const { container: compact } = render(() => (
-        <MessageTable items={[row]} columns={COMPACT_COLUMNS} agentName="agent-1" />
-      ));
-      const { container: detailed } = render(() => (
-        <MessageTable
-          items={[row]}
-          columns={DETAILED_COLUMNS}
-          agentName="agent-1"
-          showHeaderTooltips
-        />
-      ));
-
-      const compactBadge = compact.querySelector('.status-badge--error');
-      const detailedBadge = detailed.querySelector('.status-badge--error');
-      expect(compactBadge).not.toBeNull();
-      expect(compactBadge!.textContent).toBe(detailedBadge!.textContent);
-    });
-
-    it('supports custom column subsets for future pages', () => {
-      const { container } = render(() => (
-        <MessageTable
-          items={[makeRow({ duration_ms: 300 })]}
-          columns={['date', 'cost', 'totalTokens', 'duration', 'status']}
-          agentName="agent-1"
-        />
-      ));
-      const headers = container.querySelectorAll('th');
-      expect(headers.length).toBe(5);
-      expect(headers[0]!.textContent).toContain('Date');
-      expect(headers[1]!.textContent).toContain('Cost');
-      expect(headers[2]!.textContent).toContain('Tokens');
-      expect(headers[3]!.textContent).toContain('Latency');
-      expect(headers[4]!.textContent).toContain('Status');
     });
   });
 

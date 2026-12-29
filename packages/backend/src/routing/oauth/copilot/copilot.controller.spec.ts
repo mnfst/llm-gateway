@@ -23,7 +23,7 @@ describe('CopilotController', () => {
       upsertProvider: jest.fn().mockResolvedValue({ provider: {}, isNew: false }),
       nextOAuthLabel: jest.fn().mockResolvedValue(undefined),
       recalculateTiers: jest.fn().mockResolvedValue(undefined),
-      recalculateTiersForUser: jest.fn().mockResolvedValue(undefined),
+      recalculateTiersForTenant: jest.fn().mockResolvedValue(undefined),
     };
     mockResolveAgent = {
       resolve: jest.fn().mockResolvedValue({
@@ -116,7 +116,7 @@ describe('CopilotController', () => {
       );
     });
 
-    it('discovers models without routing agents when the copilot provider is new', async () => {
+    it.each([true, false])('discovers models without routing agents (isNew: %s)', async (isNew) => {
       const providerRecord = { id: 'p1', provider: 'copilot', is_active: true };
       mockCopilotAuth.pollForToken.mockResolvedValue({
         status: 'complete',
@@ -124,7 +124,7 @@ describe('CopilotController', () => {
       });
       mockProviderService.upsertProvider.mockResolvedValue({
         provider: providerRecord,
-        isNew: true,
+        isNew,
       });
 
       await controller.copilotPollToken(mockCtx, mockAgentName, {
@@ -132,28 +132,8 @@ describe('CopilotController', () => {
       } as never);
 
       expect(mockDiscoveryService.discoverModels).toHaveBeenCalledWith(providerRecord);
-      expect(mockProviderService.recalculateTiersForUser).not.toHaveBeenCalled();
+      expect(mockProviderService.recalculateTiersForTenant).not.toHaveBeenCalled();
       expect(mockProviderService.recalculateTiers).not.toHaveBeenCalled();
-    });
-
-    it('discovers models without routing agents on an existing-row copilot reconnect', async () => {
-      const providerRecord = { id: 'p1', provider: 'copilot', is_active: true };
-      mockCopilotAuth.pollForToken.mockResolvedValue({
-        status: 'complete',
-        token: 'ghu_token',
-      });
-      mockProviderService.upsertProvider.mockResolvedValue({
-        provider: providerRecord,
-        isNew: false,
-      });
-
-      await controller.copilotPollToken(mockCtx, mockAgentName, {
-        deviceCode: 'dc_abc',
-      } as never);
-
-      expect(mockDiscoveryService.discoverModels).toHaveBeenCalledWith(providerRecord);
-      expect(mockProviderService.recalculateTiers).not.toHaveBeenCalled();
-      expect(mockProviderService.recalculateTiersForUser).not.toHaveBeenCalled();
     });
 
     it('should swallow discovery errors in copilotPollToken', async () => {
@@ -175,25 +155,14 @@ describe('CopilotController', () => {
       expect(result).toEqual({ status: 'complete' });
     });
 
-    it('should return pending without storing when still waiting', async () => {
-      mockCopilotAuth.pollForToken.mockResolvedValue({ status: 'pending' });
+    it.each(['pending', 'expired'])('should return %s without storing', async (status) => {
+      mockCopilotAuth.pollForToken.mockResolvedValue({ status });
 
       const result = await controller.copilotPollToken(mockCtx, mockAgentName, {
         deviceCode: 'dc_abc',
       } as never);
 
-      expect(result).toEqual({ status: 'pending' });
-      expect(mockProviderService.upsertProvider).not.toHaveBeenCalled();
-    });
-
-    it('should return expired without storing', async () => {
-      mockCopilotAuth.pollForToken.mockResolvedValue({ status: 'expired' });
-
-      const result = await controller.copilotPollToken(mockCtx, mockAgentName, {
-        deviceCode: 'dc_abc',
-      } as never);
-
-      expect(result).toEqual({ status: 'expired' });
+      expect(result).toEqual({ status });
       expect(mockProviderService.upsertProvider).not.toHaveBeenCalled();
     });
   });

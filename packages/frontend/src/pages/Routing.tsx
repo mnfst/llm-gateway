@@ -9,11 +9,13 @@ import {
 } from 'solid-js';
 import { useLocation, useParams, useSearchParams } from '@solidjs/router';
 import { Title, Meta } from '@solidjs/meta';
+import ErrorState from '../components/ErrorState.jsx';
 import RoutingModals from '../components/RoutingModals.js';
 import { buildPipelineHelp } from '../components/RoutingPipelineCard.js';
 import RoutingTabs from '../components/RoutingTabs.js';
 import ResponseModeModal from '../components/ResponseModeModal.js';
 import { toast } from '../services/toast-store.js';
+import { createSafeResource } from '../services/safe-resource.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
 import RoutingDefaultTierSection from './RoutingDefaultTierSection.js';
 import RoutingSpecificitySection from './RoutingSpecificitySection.js';
@@ -21,13 +23,11 @@ import RoutingHeaderTiersSection from './RoutingHeaderTiersSection.js';
 import RoutingTierCard from './RoutingTierCard.js';
 import HeaderTierCard from '../components/HeaderTierCard.js';
 import { RoutingLoadingSkeleton, ActiveProviderIcons, RoutingFooter } from './RoutingPanels.js';
-import { createRoutingActions } from './RoutingActions.js';
+import { createRoutingActions, withFallbackRoute } from './RoutingActions.js';
 import {
   listHeaderTiers,
   overrideHeaderTier,
-  deleteHeaderTier,
   toggleHeaderTier,
-  setHeaderTierResponseMode,
   type HeaderTier,
 } from '../services/api/header-tiers.js';
 import {
@@ -55,6 +55,7 @@ import {
   type ResponseMode,
 } from '../services/api.js';
 import { parseCustomProviderParams, parseProviderDeepLink } from '../services/routing-params.js';
+import { effectiveTierRoute } from '../services/effective-tier-route.js';
 import { DEFAULT_STAGE, STAGES } from '../services/providers.js';
 // Route-scoped: keep the large routing stylesheet (and its sub-imports) out
 // of the global theme bundle so login/overview/etc. don't download it.
@@ -70,19 +71,19 @@ const Routing: Component = () => {
   const customProviderPrefill = createMemo(() => parseCustomProviderParams(searchParams));
   const providerDeepLink = createMemo(() => parseProviderDeepLink(searchParams));
 
-  const [tiers, { refetch: refetchTiers, mutate: mutateTiers }] = createResource(
+  const [tiers, { refetch: refetchTiers, mutate: mutateTiers }] = createSafeResource(
     () => agentName(),
     getTierAssignments,
   );
-  const [models, { refetch: refetchModels }] = createResource(
+  const [models, { refetch: refetchModels }] = createSafeResource(
     () => agentName(),
     getAvailableModels,
   );
-  const [connectedProviders, { refetch: refetchProviders }] = createResource(
+  const [connectedProviders, { refetch: refetchProviders }] = createSafeResource(
     () => agentName(),
     getProviders,
   );
-  const [customProviders, { refetch: refetchCustomProviders }] = createResource(
+  const [customProviders, { refetch: refetchCustomProviders }] = createSafeResource(
     () => agentName(),
     getCustomProviders,
   );
@@ -91,15 +92,13 @@ const Routing: Component = () => {
     async (name) => getEnabledProviders(name).catch(() => ({ enabled: [] })),
   );
   const [specificityAssignments, { refetch: refetchSpecificity, mutate: mutateSpecificity }] =
-    createResource(() => agentName(), getSpecificityAssignments);
+    createSafeResource(() => agentName(), getSpecificityAssignments);
   const [headerTiers, { refetch: refetchHeaderTiers, mutate: mutateHeaderTiers }] = createResource(
     () => agentName(),
     (name) => listHeaderTiers(name).catch(() => [] as HeaderTier[]),
   );
-  const [complexityStatus, { mutate: mutateComplexityStatus }] = createResource(
-    () => agentName(),
-    getComplexityStatus,
-  );
+  const [complexityStatus, { refetch: refetchComplexityStatus, mutate: mutateComplexityStatus }] =
+    createSafeResource(() => agentName(), getComplexityStatus);
   const [togglingComplexity, setTogglingComplexity] = createSignal(false);
   const [changingDefaultResponseMode, setChangingDefaultResponseMode] = createSignal(false);
   const [changingSpecificityResponseMode, setChangingSpecificityResponseMode] = createSignal(false);
@@ -308,10 +307,21 @@ const Routing: Component = () => {
   const [helpOpen, setHelpOpen] = createSignal(false);
   const [responseModeModalOpen, setResponseModeModalOpen] = createSignal(false);
   const [instructionModal, setInstructionModal] = createSignal<'enable' | 'disable' | null>(null);
-  const [instructionProvider, setInstructionProvider] = createSignal<string | null>(null);
   const [fallbackPickerTier, setFallbackPickerTier] = createSignal<string | null>(null);
+  // Set when a picker was opened to change a model that blocks Stream mode.
+  const [pickingForStream, setPickingForStream] = createSignal(false);
+  const [replacedFallback, setReplacedFallback] = createSignal<number | undefined>();
+  const openPrimaryPicker = (tierId: string, forStream = false) => {
+    setPickingForStream(forStream);
+    setDropdownTier(tierId);
+  };
+  const openFallbackPicker = (tierId: string, replaceIndex?: number) => {
+    setPickingForStream(replaceIndex !== undefined);
+    setReplacedFallback(replaceIndex);
+    setFallbackPickerTier(tierId);
+  };
   const [refreshingModels, setRefreshingModels] = createSignal(false);
-  const [pricingHealth] = createResource(getPricingHealth);
+  const [pricingHealth] = createSafeResource(getPricingHealth);
   const [pricingWarningShown, setPricingWarningShown] = createSignal(false);
   const [wasEnabledBeforeModal, setWasEnabledBeforeModal] = createSignal(false);
   const [hadProvidersBeforeModal, setHadProvidersBeforeModal] = createSignal(false);
@@ -339,6 +349,16 @@ const Routing: Component = () => {
       refetchEnabledProviders(),
     ]);
   };
+
+  // Without one of these the page would show a routing setup the key does not have.
+  const loadError = () =>
+    connectedProviders.error ??
+    tiers.error ??
+    specificityAssignments.error ??
+    complexityStatus.error ??
+    models.error ??
+    customProviders.error;
+  const retryLoad = () => void Promise.all([refetchAll(), refetchComplexityStatus()]);
 
   const actions = createRoutingActions({
     agentName,
@@ -368,18 +388,15 @@ const Routing: Component = () => {
     setFallbackPickerTier(null);
     if (isSpecificityTier(tierId)) {
       const sa = specificityAssignments()?.find((a) => a.category === tierId);
-      const currentRoutes = sa?.fallback_routes ?? [];
-      const current = currentRoutes.map((r) => r.model);
-      if (current.includes(modelName)) return;
-      const updated = [...current, modelName];
-      // Pass explicit (provider, authType, model) routes so the backend can
-      // disambiguate when the same model id is offered by multiple connected
-      // providers (e.g. OpenAI subscription + OpenAI API key both expose
-      // gpt-4o). Without this the backend silently stores nothing.
-      const updatedRoutes =
-        authType !== undefined
-          ? [...currentRoutes, { provider: providerId, authType, model: modelName }]
-          : undefined;
+      const updatedRoutes = withFallbackRoute(
+        sa?.fallback_routes ?? [],
+        modelName,
+        providerId,
+        authType,
+        providerKeyLabel,
+      );
+      if (!updatedRoutes) return;
+      const updated = updatedRoutes.map((r) => r.model);
       try {
         const { setSpecificityFallbacks } = await import('../services/api.js');
         await setSpecificityFallbacks(agentName(), tierId, updated, updatedRoutes);
@@ -390,12 +407,22 @@ const Routing: Component = () => {
       }
       return;
     }
-    return actions.handleAddFallback(tierId, modelName, providerId, authType, providerKeyLabel);
+    return actions.handleAddFallback(
+      tierId,
+      modelName,
+      providerId,
+      authType,
+      providerKeyLabel,
+      replacedFallback(),
+    );
   };
 
-  const enabledProviderIds = () => new Set(enabledProviders()?.enabled ?? []);
-  const enabledConnectedProviders = () =>
-    (connectedProviders() ?? []).filter((provider) => enabledProviderIds().has(provider.id));
+  // Memos, not plain functions: the model picker reads the connected providers
+  // for every model, and each call would rebuild the Set for every connection.
+  const enabledProviderIds = createMemo(() => new Set(enabledProviders()?.enabled ?? []));
+  const enabledConnectedProviders = createMemo(() =>
+    (connectedProviders() ?? []).filter((provider) => enabledProviderIds().has(provider.id)),
+  );
   const isEnabled = () => enabledConnectedProviders().some((p) => p.is_active);
   const activeProviders = () => enabledConnectedProviders().filter((p) => p.is_active);
   const hasProviders = () => activeProviders().length > 0;
@@ -461,7 +488,7 @@ const Routing: Component = () => {
     authType?: 'api_key' | 'subscription' | 'local',
   ) => {
     const assignment = specificityAssignments()?.find((a) => a.category === category);
-    const effective = assignment?.override_route ?? null;
+    const effective = effectiveTierRoute(assignment);
     const model = effective?.model;
     if (!assignment || !model || !provider) return;
     setChangingSpecificity(category);
@@ -492,8 +519,14 @@ const Routing: Component = () => {
       />
 
       <Show
-        when={connectedProviders() !== undefined && enabledProviders() !== undefined}
-        fallback={<RoutingLoadingSkeleton />}
+        when={
+          !loadError() && connectedProviders() !== undefined && enabledProviders() !== undefined
+        }
+        fallback={
+          <Show when={loadError()} fallback={<RoutingLoadingSkeleton />}>
+            <ErrorState error={loadError()} onRetry={retryLoad} />
+          </Show>
+        }
       >
         <Show when={hasProviders()} fallback={<NoConnectionsPrompt />}>
           {/* Provider icons + action buttons in a single row */}
@@ -599,12 +632,12 @@ const Routing: Component = () => {
                     resettingAll={actions.resettingAll}
                     addingFallback={actions.addingFallback}
                     agentName={agentName}
-                    onDropdownOpen={(tierId) => setDropdownTier(tierId)}
+                    onDropdownOpen={(tierId) => openPrimaryPicker(tierId)}
                     onOverride={handleOverride}
                     onPinKey={actions.handlePinKey}
                     onReset={actions.handleReset}
                     onFallbackUpdate={actions.handleFallbackUpdate}
-                    onAddFallback={(tierId) => setFallbackPickerTier(tierId)}
+                    onAddFallback={(tierId) => openFallbackPicker(tierId)}
                     getFallbacksFor={actions.getFallbacksFor}
                     connectedProviders={enabledConnectedProviders}
                     getModelParams={getModelParamsFor}
@@ -704,13 +737,6 @@ const Routing: Component = () => {
               specificityEnabled={hasAnySpecificityActive}
               customEnabled={hasCustomTiersEnabled}
               showSpecificity={legacySpecificityVisible}
-              pipelineHelp={() =>
-                buildPipelineHelp(
-                  hasAnySpecificityActive(),
-                  hasCustomTiersEnabled(),
-                  complexityEnabled(),
-                )
-              }
             >
               {{
                 default: (
@@ -726,12 +752,12 @@ const Routing: Component = () => {
                     resettingTier={actions.resettingTier}
                     resettingAll={actions.resettingAll}
                     addingFallback={actions.addingFallback}
-                    onDropdownOpen={(tierId) => setDropdownTier(tierId)}
+                    onDropdownOpen={(tierId) => openPrimaryPicker(tierId)}
                     onOverride={handleOverride}
                     onPinKey={actions.handlePinKey}
                     onReset={actions.handleReset}
                     onFallbackUpdate={actions.handleFallbackUpdate}
-                    onAddFallback={(tierId) => setFallbackPickerTier(tierId)}
+                    onAddFallback={(tierId) => openFallbackPicker(tierId)}
                     getFallbacksFor={actions.getFallbacksFor}
                     getTier={actions.getTier}
                     complexityEnabled={complexityEnabled}
@@ -741,7 +767,6 @@ const Routing: Component = () => {
                     responseMode={defaultResponseMode}
                     changingResponseMode={changingDefaultResponseMode}
                     onResponseModeChange={handleDefaultResponseModeChange}
-                    embedded
                     getModelParams={getModelParamsFor}
                     setModelParams={setModelParamsFor}
                   />
@@ -756,8 +781,6 @@ const Routing: Component = () => {
                     connectedProviders={enabledConnectedProviders}
                     changingTier={changingSpecificity}
                     resettingTier={resettingSpecificity}
-                    resettingAll={() => false}
-                    addingFallback={() => null}
                     onDropdownOpen={(category) => setSpecificityDropdown(category)}
                     onOverride={handleSpecificityOverride}
                     onPinKey={handleSpecificityPinKey}
@@ -780,13 +803,11 @@ const Routing: Component = () => {
                         ),
                       );
                     }}
-                    onAddFallback={(category) => setFallbackPickerTier(category)}
+                    onAddFallback={(category) => openFallbackPicker(category)}
                     responseMode={specificityResponseMode}
                     changingResponseMode={changingSpecificityResponseMode}
                     onResponseModeChange={handleSpecificityResponseModeChange}
-                    refetchAll={refetchAll}
                     refetchSpecificity={() => refetchSpecificity() as unknown as Promise<void>}
-                    embedded
                     getModelParams={getModelParamsFor}
                     setModelParams={setModelParamsFor}
                   />
@@ -800,7 +821,6 @@ const Routing: Component = () => {
                     externalTiers={() => headerTiers()}
                     externalRefetch={() => void refetchHeaderTiers()}
                     externalMutate={mutateHeaderTiers}
-                    embedded
                     getModelParams={getModelParamsFor}
                     setModelParams={setModelParamsFor}
                   />
@@ -870,9 +890,10 @@ const Routing: Component = () => {
           tiers={tiers() ?? []}
           models={models() ?? []}
           onClose={() => setResponseModeModalOpen(false)}
-          onReplace={(tierId) => {
+          onReplace={(tierId, position) => {
             setResponseModeModalOpen(false);
-            setDropdownTier(tierId);
+            if (position === 'primary') openPrimaryPicker(tierId, true);
+            else openFallbackPicker(tierId, position);
           }}
         />
       </Show>
@@ -883,22 +904,19 @@ const Routing: Component = () => {
         onDropdownClose={() => setDropdownTier(null)}
         specificityDropdown={specificityDropdown}
         onSpecificityDropdownClose={() => setSpecificityDropdown(null)}
-        onSpecificityOverride={(category, model, provider, authType) => {
+        onSpecificityOverride={(category, model, provider, authType, providerKeyLabel) => {
           setSpecificityDropdown(null);
-          void handleSpecificityOverride(category, model, provider, authType);
+          void handleSpecificityOverride(category, model, provider, authType, providerKeyLabel);
         }}
         fallbackPickerTier={fallbackPickerTier}
+        streamOnly={pickingForStream}
         onFallbackPickerClose={() => setFallbackPickerTier(null)}
         showProviderModal={showProviderModal}
         onProviderModalClose={closeProviderModal}
         customProviderPrefill={customProviderPrefill()}
         providerDeepLink={providerDeepLink()}
         instructionModal={instructionModal}
-        instructionProvider={instructionProvider}
-        onInstructionClose={() => {
-          setInstructionModal(null);
-          setInstructionProvider(null);
-        }}
+        onInstructionClose={() => setInstructionModal(null)}
         models={() => models() ?? []}
         tiers={() => tiers() ?? []}
         specificityAssignments={() => specificityAssignments() ?? []}

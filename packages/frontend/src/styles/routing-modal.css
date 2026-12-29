@@ -123,43 +123,6 @@
   border-color: hsl(var(--foreground) / 0.3);
 }
 
-.routing-modal__filter-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 14px;
-  font-size: var(--font-size-xs);
-  font-family: var(--font-family);
-  font-weight: 500;
-  color: hsl(var(--muted-foreground));
-  background: transparent;
-  border: 1px solid hsl(var(--border));
-  border-radius: var(--radius);
-  cursor: pointer;
-  transition:
-    background var(--transition-fast),
-    color var(--transition-fast),
-    border-color var(--transition-fast);
-}
-
-.routing-modal__filter-pill:hover {
-  background: hsl(var(--muted) / 0.5);
-  color: hsl(var(--foreground));
-}
-
-.routing-modal__filter-pill--active {
-  color: hsl(var(--foreground));
-  border-color: hsl(var(--foreground) / 0.3);
-}
-
-.routing-modal__filter-pill--active:hover {
-  background: hsl(var(--muted) / 0.5);
-}
-
-.routing-modal__filter-check {
-  flex-shrink: 0;
-}
-
 .routing-modal__list {
   overflow-y: auto;
   flex: 1;
@@ -270,13 +233,7 @@
 }
 
 .routing-modal__group-refresh-icon--spinning {
-  animation: routing-modal-group-refresh-spin 0.9s linear infinite;
-}
-
-@keyframes routing-modal-group-refresh-spin {
-  to {
-    transform: rotate(360deg);
-  }
+  animation: spinner-spin 0.9s linear infinite;
 }
 
 .routing-modal__model {
@@ -382,39 +339,9 @@
   overflow-wrap: anywhere;
 }
 
-.routing-modal__model-meta {
-  display: contents;
-}
-
-.routing-modal__model-disabled-reason {
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  padding: 0 6px;
-  border: 1px dashed hsl(var(--border));
-  border-radius: 4px;
-  background: hsl(var(--muted) / 0.45);
-  color: hsl(var(--muted-foreground));
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1;
-}
-
 .routing-modal__inline-picker .routing-modal__model-id {
   text-align: left;
   width: 50%;
-}
-
-.routing-modal__model-id--subscription {
-  color: #64748b;
-  font-family: var(--font-family);
-}
-
-.routing-modal__recommended {
-  font-size: var(--font-size-xs);
-  color: hsl(var(--success));
-  font-weight: 500;
-  margin-left: 4px;
 }
 
 .routing-modal__role-tag {

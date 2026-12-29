@@ -21,23 +21,12 @@ const makeLogs = (overrides?: Partial<NotificationLog>[]): NotificationLog[] =>
 
 describe('LimitHistoryTable', () => {
   it('renders panel with History title', () => {
-    render(() => <LimitHistoryTable logs={makeLogs()} loading={false} />);
+    render(() => <LimitHistoryTable logs={makeLogs()} />);
     expect(q('.panel__title')!.textContent).toBe('History');
   });
 
-  it('renders skeleton rows when loading', () => {
-    render(() => <LimitHistoryTable logs={undefined} loading={true} />);
-    const skeletons = qa('.skeleton');
-    expect(skeletons.length).toBeGreaterThan(0);
-  });
-
-  it('renders empty state when no logs', () => {
-    render(() => <LimitHistoryTable logs={[]} loading={false} />);
-    expect(q('.empty-state__title')!.textContent).toBe('No alerts triggered yet');
-  });
-
   it('renders log rows with formatted values', () => {
-    render(() => <LimitHistoryTable logs={makeLogs()} loading={false} />);
+    render(() => <LimitHistoryTable logs={makeLogs()} />);
     const rows = qa('tbody tr');
     expect(rows.length).toBe(1);
     const cells = rows[0].querySelectorAll('td');
@@ -49,7 +38,6 @@ describe('LimitHistoryTable', () => {
     render(() => (
       <LimitHistoryTable
         logs={makeLogs([{ metric_type: 'cost', actual_value: 12.5, threshold_value: 10 }])}
-        loading={false}
       />
     ));
     const cells = qa('tbody tr td');
@@ -62,13 +50,13 @@ describe('LimitHistoryTable', () => {
       { actual_value: 100000 },
       { actual_value: 200000 },
     ]);
-    render(() => <LimitHistoryTable logs={logs} loading={false} />);
+    render(() => <LimitHistoryTable logs={logs} />);
     const rows = qa('tbody tr');
     expect(rows.length).toBe(2);
   });
 
   it('renders table headers', () => {
-    render(() => <LimitHistoryTable logs={makeLogs()} loading={false} />);
+    render(() => <LimitHistoryTable logs={makeLogs()} />);
     const headers = qa('thead th');
     expect(headers[0].textContent).toBe('Date');
     expect(headers[1].textContent).toBe('Usage');
@@ -80,7 +68,6 @@ describe('LimitHistoryTable', () => {
     render(() => (
       <LimitHistoryTable
         logs={makeLogs([{ sent_at: '2026-03-29 12:00:00' }])}
-        loading={false}
       />
     ));
     const dateCell = qa('tbody tr td')[0];

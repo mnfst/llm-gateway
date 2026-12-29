@@ -1,10 +1,10 @@
 import { useLocation } from '@solidjs/router';
 import {
   createEffect,
+  createMemo,
   createSignal,
   lazy,
   onCleanup,
-  onMount,
   Show,
   Suspense,
   type ParentComponent,
@@ -15,6 +15,7 @@ import AuthGuard from './components/AuthGuard.jsx';
 import VersionIndicator from './components/VersionIndicator.jsx';
 import UsageLimitBanner from './components/UsageLimitBanner.jsx';
 import SubscriptionRequiredModal from './components/SubscriptionRequiredModal.jsx';
+import { authClient } from './services/auth-client.js';
 import { connectSse } from './services/sse.js';
 import { RightSidebarProvider, useRightSidebar } from './services/right-sidebar.jsx';
 
@@ -27,9 +28,13 @@ const WingmanDevTools = __DEV_MODE__
   : null;
 
 const SseConnector: ParentComponent = (props) => {
-  onMount(() => {
-    const cleanup = connectSse();
-    onCleanup(cleanup);
+  const session = authClient.useSession();
+  const sessionId = createMemo(() => session().data?.session.id);
+  // Signing in as someone else in another tab swaps the session under this one:
+  // leave the stream of the previous login and join the new one.
+  createEffect(() => {
+    const id = sessionId();
+    if (id) onCleanup(connectSse(id));
   });
   return <>{props.children}</>;
 };

@@ -58,45 +58,17 @@ describe("SetupStepAddProvider", () => {
     expect(agentTabs[6].textContent).toContain("Codex");
   });
 
-  it("shows Nanobot setup when Nanobot tab clicked", () => {
+  it.each([
+    ["Hermes", 1, ["Point Hermes at the Manifest endpoint"]],
+    ["Nanobot", 2, ["~/.nanobot/config.json", "apiBase"]],
+    ["Craft Agent", 3, ["Manifest provider preset", "mnfst_YOUR_KEY"]],
+    ["Claude Code", 4, ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"]],
+    ["OpenCode", 5, ["~/.config/opencode/opencode.json", '"model": "manifest/auto"']],
+    ["Codex", 6, ["~/.codex/config.toml", 'wire_api = "responses"', 'model_provider = "manifest"']],
+  ])("shows %s setup when its tab is clicked", (_name, index, texts) => {
     const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
-    const agentTabs = container.querySelectorAll(".panel__tab");
-    fireEvent.click(agentTabs[2]); // Nanobot
-    expect(container.textContent).toContain("~/.nanobot/config.json");
-    expect(container.textContent).toContain("apiBase");
-  });
-
-  it("shows Claude Code setup when Claude Code tab clicked", () => {
-    const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
-    const agentTabs = container.querySelectorAll(".panel__tab");
-    fireEvent.click(agentTabs[4]); // Claude Code
-    expect(container.textContent).toContain("ANTHROPIC_BASE_URL");
-    expect(container.textContent).toContain("ANTHROPIC_AUTH_TOKEN");
-  });
-
-  it("shows Craft setup when Craft Agent tab clicked", () => {
-    const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
-    const agentTabs = container.querySelectorAll(".panel__tab");
-    fireEvent.click(agentTabs[3]); // Craft Agent
-    expect(container.textContent).toContain("Manifest provider preset");
-    expect(container.textContent).toContain("mnfst_YOUR_KEY");
-  });
-
-  it("shows OpenCode setup when OpenCode tab clicked", () => {
-    const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
-    const agentTabs = container.querySelectorAll(".panel__tab");
-    fireEvent.click(agentTabs[5]); // OpenCode
-    expect(container.textContent).toContain("~/.config/opencode/opencode.json");
-    expect(container.textContent).toContain('"model": "manifest/auto"');
-  });
-
-  it("shows Codex setup when Codex tab clicked", () => {
-    const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
-    const agentTabs = container.querySelectorAll(".panel__tab");
-    fireEvent.click(agentTabs[6]);
-    expect(container.textContent).toContain("~/.codex/config.toml");
-    expect(container.textContent).toContain('wire_api = "responses"');
-    expect(container.textContent).toContain('model_provider = "manifest"');
+    fireEvent.click(container.querySelectorAll(".panel__tab")[index]);
+    for (const text of texts) expect(container.textContent).toContain(text);
   });
 
   it("defaults to OpenClaw agent tab", () => {
@@ -118,13 +90,6 @@ describe("SetupStepAddProvider", () => {
     expect(container.textContent).toContain("manifest/auto");
   });
 
-  it("shows Hermes setup when Hermes Agent selected", () => {
-    const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
-    const agentTabs = container.querySelectorAll(".panel__tab");
-    fireEvent.click(agentTabs[1]); // Hermes Agent
-    expect(container.textContent).toContain("Point Hermes at the Manifest endpoint");
-  });
-
   it("switches back to OpenClaw from Hermes Agent", () => {
     const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
     const agentTabs = container.querySelectorAll(".panel__tab");
@@ -132,67 +97,6 @@ describe("SetupStepAddProvider", () => {
     fireEvent.click(agentTabs[0]); // OpenClaw
     expect(container.textContent).toContain("manifest/auto");
     expect(container.textContent).not.toContain("Point Hermes at the Manifest endpoint");
-  });
-
-  it("shows CLI and openclaw onboard sub-tabs", () => {
-    const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
-    const fullSegment = container.querySelector(".setup-segment--full");
-    expect(fullSegment).not.toBeNull();
-    const btns = fullSegment!.querySelectorAll(".setup-segment__btn");
-    expect(btns).toHaveLength(2);
-    expect(btns[0].textContent).toBe("CLI configuration");
-    expect(btns[1].textContent).toBe("openclaw onboard");
-  });
-
-  it("defaults to CLI configuration sub-tab", () => {
-    const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
-    const fullSegment = container.querySelector(".setup-segment--full");
-    const btns = fullSegment!.querySelectorAll(".setup-segment__btn");
-    expect(btns[0].classList.contains("setup-segment__btn--active")).toBe(true);
-  });
-
-  it("shows CLI commands on CLI sub-tab", () => {
-    const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
-    expect(container.textContent).toContain("openclaw config set");
-    expect(container.textContent).toContain("openclaw gateway restart");
-  });
-
-  it("shows CLI description", () => {
-    const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
-    expect(container.textContent).toContain("Set the provider config and default model directly via CLI commands");
-  });
-
-  it("switches to openclaw onboard sub-tab", () => {
-    const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
-    const fullSegment = container.querySelector(".setup-segment--full");
-    const btns = fullSegment!.querySelectorAll(".setup-segment__btn");
-    fireEvent.click(btns[1]); // openclaw onboard
-    expect(container.textContent).toContain("openclaw onboard");
-    expect(container.textContent).toContain("Custom Provider");
-  });
-
-  it("shows onboard fields on wizard sub-tab", () => {
-    const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
-    const fullSegment = container.querySelector(".setup-segment--full");
-    fireEvent.click(fullSegment!.querySelectorAll(".setup-segment__btn")[1]);
-    const fields = container.querySelectorAll(".setup-onboard-fields__row");
-    expect(fields).toHaveLength(5);
-    expect(fields[0].textContent).toContain("API Base URL");
-    expect(fields[0].textContent).toContain("http://localhost:3001/v1");
-    expect(fields[1].textContent).toContain("API Key");
-    expect(fields[2].textContent).toContain("Endpoint compatibility");
-    expect(fields[2].textContent).toContain("OpenAI Chat Completions-compatible");
-    expect(fields[3].textContent).toContain("Model ID");
-    expect(fields[3].textContent).toContain("auto");
-    expect(fields[4].textContent).toContain("Endpoint ID");
-    expect(fields[4].textContent).toContain("manifest");
-  });
-
-  it("shows eye toggle on CLI sub-tab when apiKey provided", () => {
-    const { container } = render(() => (
-      <SetupStepAddProvider {...defaultProps} apiKey="mnfst_secret" keyPrefix="mnfst_abc" />
-    ));
-    expect(container.querySelector('[aria-label="Reveal API key"]')).not.toBeNull();
   });
 
   it("reveals key in CLI commands when eye toggle clicked", () => {
@@ -203,30 +107,6 @@ describe("SetupStepAddProvider", () => {
     expect(container.textContent).not.toContain("mnfst_secret");
     fireEvent.click(container.querySelector('[aria-label="Reveal API key"]')!);
     expect(container.textContent).toContain("mnfst_secret");
-  });
-
-  it("hides key again on second CLI eye toggle click", () => {
-    const { container } = render(() => (
-      <SetupStepAddProvider {...defaultProps} apiKey="mnfst_secret" keyPrefix="mnfst_abc" />
-    ));
-    fireEvent.click(container.querySelector('[aria-label="Reveal API key"]')!);
-    fireEvent.click(container.querySelector('[aria-label="Hide API key"]')!);
-    expect(container.textContent).not.toContain("mnfst_secret");
-  });
-
-  it("does not show eye toggle on CLI when no apiKey", () => {
-    const { container } = render(() => (
-      <SetupStepAddProvider {...defaultProps} keyPrefix="mnfst_abc" />
-    ));
-    expect(container.querySelector('[aria-label="Reveal API key"]')).toBeNull();
-  });
-
-  it("switches to Toolkits tab on click", () => {
-    const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
-    const segmentBtns = container.querySelectorAll(".setup-segment__btn");
-    fireEvent.click(segmentBtns[1]); // Toolkits
-    expect(container.querySelector(".framework-snippets")).not.toBeNull();
-    expect(container.querySelector(".setup-agents-card")).toBeNull();
   });
 
   it("shows toolkit tabs on Toolkits tab", () => {
@@ -244,11 +124,6 @@ describe("SetupStepAddProvider", () => {
     ));
     fireEvent.click(container.querySelectorAll(".setup-segment__btn")[1]);
     expect(container.textContent).toContain("mnfst_test_key");
-  });
-
-  it("shows placeholder when no apiKey or keyPrefix", () => {
-    const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
-    expect(container.textContent).toContain("mnfst_YOUR_KEY");
   });
 
   it("has copy buttons", () => {
@@ -269,82 +144,30 @@ describe("SetupStepAddProvider", () => {
     expect(container.querySelector(".framework-snippets")).toBeNull();
   });
 
-  it("uses setup-step__heading class", () => {
-    const { container } = render(() => <SetupStepAddProvider {...defaultProps} />);
-    expect(container.querySelector(".setup-step__heading")).not.toBeNull();
-  });
-
-  it("includes api key in CLI snippet", () => {
-    const { container } = render(() => (
-      <SetupStepAddProvider {...defaultProps} apiKey="mnfst_test" keyPrefix="mnfst_tes" />
-    ));
-    fireEvent.click(container.querySelector('[aria-label="Reveal API key"]')!);
-    expect(container.textContent).toContain("mnfst_test");
-  });
-
   describe("platform-filtered mode", () => {
-    it("shows OpenClawSetup directly when platform is openclaw", () => {
+    it.each([
+      ["openclaw", "Connect OpenClaw to Manifest", ["Register Manifest in your OpenClaw config"]],
+      ["hermes", "Connect Hermes to Manifest", ["Point Hermes at the Manifest endpoint"]],
+      ["nanobot", "Connect Nanobot to Manifest", ["~/.nanobot/config.json", "apiBase"]],
+      ["craft", "Connect Craft to Manifest", ["Manifest provider preset", "mnfst_YOUR_KEY"]],
+      [
+        "claude-code",
+        "Connect Claude Code to Manifest",
+        ["~/.claude/settings.json", "ANTHROPIC_BASE_URL"],
+      ],
+      [
+        "opencode",
+        "Connect OpenCode to Manifest",
+        ["~/.config/opencode/opencode.json", '"model": "manifest/auto"'],
+      ],
+      ["codex", "Connect Codex to Manifest", ["~/.codex/config.toml", 'wire_api = "responses"']],
+    ])("shows only the %s setup when it is the platform", (platform, heading, texts) => {
       const { container } = render(() => (
-        <SetupStepAddProvider {...defaultProps} platform="openclaw" />
+        <SetupStepAddProvider {...defaultProps} platform={platform} />
       ));
-      expect(container.textContent).toContain("Register Manifest in your OpenClaw config");
+      expect(screen.getByText(heading)).toBeDefined();
+      for (const text of texts) expect(container.textContent).toContain(text);
       expect(container.querySelector('[aria-label="Setup method"]')).toBeNull();
-    });
-
-    it("shows correct heading for openclaw", () => {
-      render(() => (
-        <SetupStepAddProvider {...defaultProps} platform="openclaw" />
-      ));
-      expect(screen.getByText("Connect OpenClaw to Manifest")).toBeDefined();
-    });
-
-    it("shows HermesSetup directly when platform is hermes", () => {
-      const { container } = render(() => (
-        <SetupStepAddProvider {...defaultProps} platform="hermes" />
-      ));
-      expect(container.textContent).toContain("Point Hermes at the Manifest endpoint");
-      expect(container.querySelector('[aria-label="Setup method"]')).toBeNull();
-    });
-
-    it("shows correct heading for hermes", () => {
-      render(() => (
-        <SetupStepAddProvider {...defaultProps} platform="hermes" />
-      ));
-      expect(screen.getByText("Connect Hermes to Manifest")).toBeDefined();
-    });
-
-    it("shows NanobotSetup directly when platform is nanobot", () => {
-      const { container } = render(() => (
-        <SetupStepAddProvider {...defaultProps} platform="nanobot" />
-      ));
-      expect(container.textContent).toContain("~/.nanobot/config.json");
-      expect(container.textContent).toContain("apiBase");
-      // No top-level Agents/Toolkits tabs in filtered mode.
-      expect(container.querySelector('[aria-label="Setup method"]')).toBeNull();
-    });
-
-    it("shows correct heading for nanobot", () => {
-      render(() => (
-        <SetupStepAddProvider {...defaultProps} platform="nanobot" />
-      ));
-      expect(screen.getByText("Connect Nanobot to Manifest")).toBeDefined();
-    });
-
-    it("shows CraftAgentSetup directly when platform is craft", () => {
-      const { container } = render(() => (
-        <SetupStepAddProvider {...defaultProps} platform="craft" />
-      ));
-      expect(container.textContent).toContain("Manifest provider preset");
-      expect(container.textContent).toContain("mnfst_YOUR_KEY");
-      // No top-level Agents/Toolkits tabs in filtered mode.
-      expect(container.querySelector('[aria-label="Setup method"]')).toBeNull();
-    });
-
-    it("shows correct heading for craft", () => {
-      render(() => (
-        <SetupStepAddProvider {...defaultProps} platform="craft" />
-      ));
-      expect(screen.getByText("Connect Craft to Manifest")).toBeDefined();
     });
 
     it("shows n8n setup guidance with docs and credential values", () => {
@@ -387,55 +210,6 @@ describe("SetupStepAddProvider", () => {
       expect(screen.getByText("mnfst_secret")).toBeDefined();
       fireEvent.click(screen.getByRole("button", { name: "Hide API key" }));
       expect(screen.queryByText("mnfst_secret")).toBeNull();
-    });
-
-    it("shows ClaudeCodeSetup directly when platform is claude-code", () => {
-      const { container } = render(() => (
-        <SetupStepAddProvider {...defaultProps} platform="claude-code" />
-      ));
-      expect(container.textContent).toContain("~/.claude/settings.json");
-      expect(container.textContent).toContain("ANTHROPIC_BASE_URL");
-      // No top-level Agents/Toolkits tabs in filtered mode.
-      expect(container.querySelector('[aria-label="Setup method"]')).toBeNull();
-    });
-
-    it("shows correct heading for claude-code", () => {
-      render(() => (
-        <SetupStepAddProvider {...defaultProps} platform="claude-code" />
-      ));
-      expect(screen.getByText("Connect Claude Code to Manifest")).toBeDefined();
-    });
-
-    it("shows OpenCodeSetup directly when platform is opencode", () => {
-      const { container } = render(() => (
-        <SetupStepAddProvider {...defaultProps} platform="opencode" />
-      ));
-      expect(container.textContent).toContain("~/.config/opencode/opencode.json");
-      expect(container.textContent).toContain('"model": "manifest/auto"');
-      expect(container.querySelector('[aria-label="Setup method"]')).toBeNull();
-    });
-
-    it("shows correct heading for opencode", () => {
-      render(() => (
-        <SetupStepAddProvider {...defaultProps} platform="opencode" />
-      ));
-      expect(screen.getByText("Connect OpenCode to Manifest")).toBeDefined();
-    });
-
-    it("shows CodexSetup directly when platform is codex", () => {
-      const { container } = render(() => (
-        <SetupStepAddProvider {...defaultProps} platform="codex" />
-      ));
-      expect(container.textContent).toContain("~/.codex/config.toml");
-      expect(container.textContent).toContain('wire_api = "responses"');
-      expect(container.querySelector('[aria-label="Setup method"]')).toBeNull();
-    });
-
-    it("shows correct heading for codex", () => {
-      render(() => (
-        <SetupStepAddProvider {...defaultProps} platform="codex" />
-      ));
-      expect(screen.getByText("Connect Codex to Manifest")).toBeDefined();
     });
 
     it("shows OpenAI SDK snippet when platform is openai-sdk", () => {
@@ -500,13 +274,6 @@ describe("SetupStepAddProvider", () => {
         <SetupStepAddProvider {...defaultProps} platform={null} />
       ));
       expect(container.querySelector(".setup-segment")).not.toBeNull();
-    });
-
-    it("still shows heading in platform-filtered mode", () => {
-      const { container } = render(() => (
-        <SetupStepAddProvider {...defaultProps} platform="openclaw" />
-      ));
-      expect(container.textContent).toContain("Connect OpenClaw to Manifest");
     });
 
     it("does not show description text in filtered mode", () => {

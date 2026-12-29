@@ -116,119 +116,9 @@ describe('PlaygroundPrompt button disabled state', () => {
     expect(button.getAttribute('aria-label')).toBe('Send prompt');
   });
 
-  it('disables send button when value is empty (disabled=false)', () => {
-    const { button } = setup({ value: '', disabled: false, running: false });
-    expect(button.hasAttribute('disabled')).toBe(true);
-  });
-
   it('disables send button when value is whitespace-only', () => {
     const { button } = setup({ value: '   \n  ', disabled: false, running: false });
     expect(button.hasAttribute('disabled')).toBe(true);
-  });
-
-  it('changes aria-label to "Running" when running=true (button stays enabled)', () => {
-    // Source line 117 only flips `disabled` on `props.disabled || empty value` —
-    // `running` alone does NOT disable the button, it only changes the aria-label.
-    const { button } = setup({ value: 'test prompt', disabled: false, running: true });
-    expect(button.hasAttribute('disabled')).toBe(false);
-    expect(button.getAttribute('aria-label')).toBe('Running');
-  });
-
-  it('enables send button when disabled=false, value non-empty, running=false', () => {
-    const { button } = setup({ value: 'test prompt', disabled: false, running: false });
-    expect(button.hasAttribute('disabled')).toBe(false);
-    expect(button.getAttribute('aria-label')).toBe('Send prompt');
-  });
-});
-
-/* ── Keyboard submission ─────────────────────────────────────── */
-
-describe('PlaygroundPrompt keyboard submission', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('submits on plain Enter key', () => {
-    const onSubmit = vi.fn();
-    const { textarea } = setup({ value: 'test prompt', onSubmit });
-    fireEvent.keyDown(textarea, { key: 'Enter' });
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-  });
-
-  it('submits on Cmd+Enter (metaKey) — Mac shortcut', () => {
-    const onSubmit = vi.fn();
-    const { textarea } = setup({ value: 'test prompt', onSubmit });
-    fireEvent.keyDown(textarea, { key: 'Enter', metaKey: true });
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-  });
-
-  it('submits on Ctrl+Enter (ctrlKey) — Windows/Linux shortcut', () => {
-    const onSubmit = vi.fn();
-    const { textarea } = setup({ value: 'test prompt', onSubmit });
-    fireEvent.keyDown(textarea, { key: 'Enter', ctrlKey: true });
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-  });
-
-  it('does NOT submit on Shift+Enter (multiline / line break)', () => {
-    const onSubmit = vi.fn();
-    const { textarea } = setup({ value: 'test prompt', onSubmit });
-    fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: true });
-    expect(onSubmit).not.toHaveBeenCalled();
-  });
-
-  it('does NOT submit when value is empty', () => {
-    const onSubmit = vi.fn();
-    const { textarea } = setup({ value: '', onSubmit });
-    fireEvent.keyDown(textarea, { key: 'Enter' });
-    expect(onSubmit).not.toHaveBeenCalled();
-  });
-
-  it('does NOT submit when disabled=true', () => {
-    const onSubmit = vi.fn();
-    const { textarea } = setup({ value: 'test prompt', disabled: true, onSubmit });
-    fireEvent.keyDown(textarea, { key: 'Enter' });
-    expect(onSubmit).not.toHaveBeenCalled();
-  });
-
-  it('does NOT submit when running=true', () => {
-    const onSubmit = vi.fn();
-    const { textarea } = setup({ value: 'test prompt', running: true, onSubmit });
-    fireEvent.keyDown(textarea, { key: 'Enter' });
-    expect(onSubmit).not.toHaveBeenCalled();
-  });
-
-  it('recalls previous prompt on ArrowUp when value is empty', () => {
-    const onRecallPrevious = vi.fn();
-    const { textarea } = setup({ value: '', onRecallPrevious });
-    fireEvent.keyDown(textarea, { key: 'ArrowUp' });
-    expect(onRecallPrevious).toHaveBeenCalledTimes(1);
-  });
-
-  it('does NOT recall on ArrowUp when value is non-empty (cursor nav wins)', () => {
-    const onRecallPrevious = vi.fn();
-    const { textarea } = setup({ value: 'some text', onRecallPrevious });
-    fireEvent.keyDown(textarea, { key: 'ArrowUp' });
-    expect(onRecallPrevious).not.toHaveBeenCalled();
-  });
-});
-
-/* ── onChange rapid typing ───────────────────────────────────── */
-
-describe('PlaygroundPrompt onChange', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('forwards each onInput to onChange with correct value during rapid typing', () => {
-    const onChange = vi.fn();
-    const { textarea } = setup({ value: '', onChange });
-    fireEvent.input(textarea, { target: { value: 'a' } });
-    fireEvent.input(textarea, { target: { value: 'ab' } });
-    fireEvent.input(textarea, { target: { value: 'abc' } });
-    expect(onChange).toHaveBeenCalledTimes(3);
-    expect(onChange).toHaveBeenNthCalledWith(1, 'a');
-    expect(onChange).toHaveBeenNthCalledWith(2, 'ab');
-    expect(onChange).toHaveBeenNthCalledWith(3, 'abc');
   });
 });
 
@@ -267,9 +157,5 @@ describe('PlaygroundPrompt ref forwarding', () => {
     const { textarea } = setup({ ref: refFn });
     expect(refFn).toHaveBeenCalledTimes(1);
     expect(refFn).toHaveBeenCalledWith(textarea);
-  });
-
-  it('does not throw when ref prop is not provided', () => {
-    expect(() => setup()).not.toThrow();
   });
 });

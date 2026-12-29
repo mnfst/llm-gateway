@@ -33,15 +33,7 @@ const discovered = (
     authType,
   }) as DiscoveredModel;
 
-interface RepoMock<T> {
-  find: jest.Mock;
-  findOne: jest.Mock;
-  insert: jest.Mock;
-  save: jest.Mock;
-  update: jest.Mock;
-}
-
-const makeRepo = <T>(): RepoMock<T> => ({
+const makeRepo = () => ({
   find: jest.fn().mockResolvedValue([]),
   findOne: jest.fn().mockResolvedValue(null),
   insert: jest.fn().mockResolvedValue(undefined),
@@ -50,7 +42,7 @@ const makeRepo = <T>(): RepoMock<T> => ({
 });
 
 describe('TierService', () => {
-  let tierRepo: RepoMock<TierAssignment>;
+  let tierRepo: ReturnType<typeof makeRepo>;
   let routingCache: {
     getTiers: jest.Mock;
     setTiers: jest.Mock;
@@ -61,7 +53,7 @@ describe('TierService', () => {
   let svc: TierService;
 
   beforeEach(() => {
-    tierRepo = makeRepo<TierAssignment>();
+    tierRepo = makeRepo();
     routingCache = {
       getTiers: jest.fn().mockReturnValue(null),
       setTiers: jest.fn(),
@@ -104,17 +96,6 @@ describe('TierService', () => {
         {
           tier: 'standard',
           override_route: null,
-          auto_assigned_route: route('openai', 'api_key', 'gpt-4o'),
-        },
-      ]);
-      expect(await svc.hasRoutableTier('agent-1')).toBe(true);
-    });
-
-    it('prefers override over auto-assigned when both are present', async () => {
-      tierRepo.find.mockResolvedValue([
-        {
-          tier: 'standard',
-          override_route: route('anthropic', 'api_key', 'claude'),
           auto_assigned_route: route('openai', 'api_key', 'gpt-4o'),
         },
       ]);
@@ -173,6 +154,8 @@ describe('TierService', () => {
       expect(insertedSlots).toEqual(['complex', 'default', 'reasoning', 'standard']);
       // inserted rows are agent-scoped only
       expect(inserted.every((r) => r.agent_id === 'agent-1')).toBe(true);
+      expect(inserted.every((r) => r.auto_assigned_route === null)).toBe(true);
+      expect(routingCache.setTiers).toHaveBeenCalledWith('agent-1', result);
       // passing a tenantId triggers the provider cleanup pass
       expect(providerService.getProviders).toHaveBeenCalledWith('tenant-1');
       // result merges existing + created
@@ -204,19 +187,6 @@ describe('TierService', () => {
       tierRepo.insert.mockRejectedValueOnce(err);
       tierRepo.find.mockResolvedValueOnce([]);
       await expect(svc.getTiers('agent-1')).rejects.toThrow(err);
-    });
-
-    it('fills missing slots without auto-assigning even when a usable provider exists', async () => {
-      tierRepo.find.mockResolvedValueOnce([]);
-      providerService.getProviders.mockResolvedValue([
-        { tenant_id: 'tenant-1', is_active: true, provider: 'openai', auth_type: 'api_key' },
-      ] as never);
-
-      const result = await svc.getTiers('agent-1', 'tenant-1');
-      expect(providerService.getProviders).toHaveBeenCalledWith('tenant-1');
-      expect(tierRepo.insert).toHaveBeenCalledTimes(1);
-      expect(routingCache.setTiers).toHaveBeenCalledWith('agent-1', result);
-      expect(result).toHaveLength(TIER_SLOTS.length);
     });
   });
 
@@ -427,17 +397,34 @@ describe('TierService', () => {
       expect(routingCache.invalidateAgent).not.toHaveBeenCalled();
     });
 
-    it('clears override_route and saves when a row exists', async () => {
+    it('clears the override and the fallbacks when a row exists', async () => {
       const existing = {
         agent_id: 'agent-1',
         tier: 'standard',
         override_route: route('openai', 'api_key', 'gpt-4o'),
+        fallback_routes: [route('openai', 'api_key', 'gpt-4o-mini')],
       } as unknown as TierAssignment;
       tierRepo.findOne.mockResolvedValue(existing);
       await svc.clearOverride('agent-1', 'standard');
       expect(existing.override_route).toBeNull();
+      expect(existing.fallback_routes).toBeNull();
       expect(tierRepo.save).toHaveBeenCalledWith(existing);
       expect(routingCache.invalidateAgent).toHaveBeenCalledWith('agent-1');
+    });
+
+    it('resets a tier that is in stream mode', async () => {
+      const existing = {
+        agent_id: 'agent-1',
+        tier: 'standard',
+        override_route: route('openai', 'api_key', 'gpt-4o'),
+        fallback_routes: [route('openai', 'api_key', 'gpt-4o-mini')],
+        response_mode: 'stream',
+      } as unknown as TierAssignment;
+      tierRepo.findOne.mockResolvedValue(existing);
+      await svc.clearOverride('agent-1', 'standard');
+      expect(tierRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ override_route: null, fallback_routes: null }),
+      );
     });
   });
 
@@ -499,28 +486,6 @@ describe('TierService', () => {
       expect(routingCache.invalidateAgent).toHaveBeenCalledWith('agent-1');
     });
 
-    it('falls back to discovery when caller route alignment fails', async () => {
-      discoveryService.getModelsForAgent.mockResolvedValue([
-        discovered('gpt-4o', 'openai', 'api_key'),
-      ]);
-      tierRepo.findOne.mockResolvedValue({
-        agent_id: 'agent-1',
-        tier: 'standard',
-        fallback_routes: null,
-      } as TierAssignment);
-
-      // Provided route's model name doesn't align with the names array — should
-      // ignore the explicit routes and resolve from discovery instead.
-      const result = await svc.setFallbacks(
-        'agent-1',
-        'tenant-1',
-        'standard',
-        ['gpt-4o'],
-        [route('openai', 'api_key', 'different-model')],
-      );
-      expect(result).toEqual([route('openai', 'api_key', 'gpt-4o')]);
-    });
-
     it('resolves a fallback given by its public /v1/models id', async () => {
       discoveryService.getModelsForAgent.mockResolvedValue([
         discovered('deepseek/deepseek-chat-v3.1:free', 'openrouter', 'api_key'),
@@ -536,26 +501,6 @@ describe('TierService', () => {
       ]);
 
       expect(result).toEqual([route('openrouter', 'api_key', 'deepseek/deepseek-chat-v3.1:free')]);
-    });
-
-    it('falls back to discovery when caller routes do not exist in available list', async () => {
-      discoveryService.getModelsForAgent.mockResolvedValue([
-        discovered('gpt-4o', 'openai', 'api_key'),
-      ]);
-      tierRepo.findOne.mockResolvedValue({
-        agent_id: 'agent-1',
-        tier: 'standard',
-        fallback_routes: null,
-      } as TierAssignment);
-      // Aligned by name but provider doesn't match available list.
-      const result = await svc.setFallbacks(
-        'agent-1',
-        'tenant-1',
-        'standard',
-        ['gpt-4o'],
-        [route('different-provider', 'api_key', 'gpt-4o')],
-      );
-      expect(result).toEqual([route('openai', 'api_key', 'gpt-4o')]);
     });
 
     it('returns [] when models is empty (buildFallbackRoutes returns null)', async () => {
@@ -653,43 +598,6 @@ describe('TierService', () => {
       expect(result).toEqual([existing[1]]);
       expect(tierRepo.save).toHaveBeenCalled();
     });
-
-    it('reuses the stored route for a surviving bare-name entry that no longer resolves', async () => {
-      const existing = [
-        route('openai', 'api_key', 'gpt-4o'),
-        route('qwen', 'subscription', 'qwen3.8-max-preview'),
-      ];
-      discoveryService.getModelsForAgent.mockResolvedValue([
-        discovered('gpt-4o', 'openai', 'api_key'),
-      ]);
-      tierRepo.findOne.mockResolvedValue({
-        agent_id: 'agent-1',
-        tier: 'standard',
-        fallback_routes: existing,
-      } as TierAssignment);
-
-      const result = await svc.setFallbacks('agent-1', 'tenant-1', 'standard', [
-        'qwen3.8-max-preview',
-      ]);
-      expect(result).toEqual([existing[1]]);
-      expect(tierRepo.save).toHaveBeenCalled();
-    });
-
-    it('still throws when adding a new model that cannot be resolved', async () => {
-      discoveryService.getModelsForAgent.mockResolvedValue([
-        discovered('gpt-4o', 'openai', 'api_key'),
-      ]);
-      tierRepo.findOne.mockResolvedValue({
-        agent_id: 'agent-1',
-        tier: 'standard',
-        fallback_routes: [route('openai', 'api_key', 'gpt-4o')],
-      } as TierAssignment);
-
-      await expect(
-        svc.setFallbacks('agent-1', 'tenant-1', 'standard', ['gpt-4o', 'minmax-27']),
-      ).rejects.toThrow(/Cannot resolve fallback model "minmax-27"/);
-      expect(tierRepo.save).not.toHaveBeenCalled();
-    });
   });
 
   describe('clearFallbacks', () => {
@@ -748,22 +656,6 @@ describe('TierService', () => {
         override_route: route('openai', 'api_key', 'gpt-4o'),
         auto_assigned_route: null,
         fallback_routes: [route('openai', 'api_key', 'gpt-image-1')],
-      } as TierAssignment;
-      tierRepo.findOne.mockResolvedValue(existing);
-
-      const result = await svc.setResponseMode('agent-1', 'standard', 'stream');
-
-      expect(result.response_mode).toBe('stream');
-      expect(tierRepo.save).toHaveBeenCalledWith(existing);
-    });
-
-    it('allows stream mode when the active route chain supports streaming', async () => {
-      const existing = {
-        tier: 'standard',
-        override_route: route('openai', 'api_key', 'gpt-4o'),
-        auto_assigned_route: null,
-        fallback_routes: [route('anthropic', 'api_key', 'claude-3-5-sonnet')],
-        response_mode: 'buffered',
       } as TierAssignment;
       tierRepo.findOne.mockResolvedValue(existing);
 

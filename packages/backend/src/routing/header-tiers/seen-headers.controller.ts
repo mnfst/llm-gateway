@@ -1,12 +1,14 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Controller, Get, Param, Query, UseInterceptors } from '@nestjs/common';
 import { TenantCtx, TenantContext } from '../../common/decorators/tenant-context.decorator';
 import { SeenHeadersService } from './seen-headers.service';
+import { DashboardReadInterceptor } from '../../common/interceptors/dashboard-read.interceptor';
 
 @Controller('api/v1/routing')
 export class SeenHeadersController {
   constructor(private readonly seenHeaders: SeenHeadersService) {}
 
   @Get(':agentName/seen-headers')
+  @UseInterceptors(DashboardReadInterceptor)
   async list(
     @TenantCtx() ctx: TenantContext,
     @Param('agentName') agentName: string,

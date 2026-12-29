@@ -44,7 +44,7 @@ function resolveConfig(env?: SendEmailEnvConfig): EmailProviderConfig | null {
       apiKey,
       domain,
       fromEmail:
-        env?.emailFrom ?? process.env['EMAIL_FROM'] ?? process.env['NOTIFICATION_FROM_EMAIL'],
+        env?.emailFrom || process.env['EMAIL_FROM'] || process.env['NOTIFICATION_FROM_EMAIL'],
     };
   }
 

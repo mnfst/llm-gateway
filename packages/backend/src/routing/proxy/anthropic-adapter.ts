@@ -35,6 +35,7 @@ interface AnthropicTool {
 
 const CACHE = { type: 'ephemeral' } as const;
 const MAX_CACHE_CONTROL_BLOCKS = 4;
+const DEFAULT_MAX_TOKENS = 4096;
 const DATA_IMAGE_URL_RE = /^data:([^;,]+)(?:;[^,]*)?;base64,(.*)$/is;
 
 /**
@@ -108,6 +109,15 @@ function tryAddCacheControl(
   if (!block || block.cache_control || budget.remaining <= 0) return;
   block.cache_control = CACHE;
   budget.remaining -= 1;
+}
+
+// Anthropic refuses `cache_control` on a deferred tool. Toolset entries defer
+// through their member configuration instead of a flag of their own.
+function defersLoading(tool: Record<string, unknown>): boolean {
+  const members = isObjectRecord(tool.configs) ? Object.values(tool.configs) : [];
+  return [tool, tool.default_config, ...members].some(
+    (config) => isObjectRecord(config) && config.defer_loading === true,
+  );
 }
 
 export function applyAnthropicAutomaticCacheControl(body: Record<string, unknown>): void {
@@ -194,11 +204,12 @@ function extractSystemBlocks(messages: OpenAIMessage[]): ContentBlock[] {
   const blocks: ContentBlock[] = [];
   for (const msg of messages) {
     if (msg.role !== 'system' && msg.role !== 'developer') continue;
+    // Anthropic refuses empty text blocks; OpenAI accepts an empty system message.
     if (typeof msg.content === 'string') {
-      blocks.push({ type: 'text', text: msg.content });
+      if (msg.content) blocks.push({ type: 'text', text: msg.content });
     } else if (Array.isArray(msg.content)) {
       for (const part of msg.content as Array<Record<string, unknown>>) {
-        if (isObjectRecord(part) && isTextContentPart(part)) {
+        if (isObjectRecord(part) && isTextContentPart(part) && part.text) {
           blocks.push({ type: 'text', text: part.text });
         }
       }
@@ -590,9 +601,10 @@ export function extractThinkingBlocksFromMessagesResponse(
  * what Anthropic would see natively, and Anthropic-only fields don't leak
  * through a chat-completions stencil. Mutations:
  *
- * - Default `max_tokens` to 4096 if unset.
+ * - Default `max_tokens` to 4096 plus the thinking budget if unset.
  * - Inject the subscription-identity system block for OAuth tokens.
- * - Place a `cache_control` breakpoint on the last system block and last tool.
+ * - Place a `cache_control` breakpoint on the last system block and the last
+ *   tool that is not deferred.
  * - Strip unsigned `thinking` blocks that are not replayable to Anthropic.
  * - Replay cached extended-thinking blocks at the head of assistant turns
  *   whose first content block is a `tool_use`.
@@ -650,7 +662,7 @@ export function applyAnthropicMessagesMutations(
   // custom tools' `input_schema` both survive unchanged.
   if (Array.isArray(body.tools)) {
     const tools = (body.tools as Array<Record<string, unknown>>).map((t) => ({ ...t }));
-    tryAddCacheControl(tools[tools.length - 1], cacheBudget);
+    tryAddCacheControl(tools.filter((tool) => !defersLoading(tool)).at(-1), cacheBudget);
     result.tools = tools;
   }
 
@@ -711,7 +723,16 @@ export function applyAnthropicMessagesMutations(
 
 function resolveAnthropicMaxTokens(body: Record<string, unknown>): number {
   const value = body.max_tokens ?? body.max_completion_tokens;
-  return (value as number) || 4096;
+  if (value) return value as number;
+  // Anthropic requires max_tokens to be greater than the thinking budget.
+  const thinking = body.thinking;
+  const budget =
+    isObjectRecord(thinking) &&
+    thinking.type === 'enabled' &&
+    typeof thinking.budget_tokens === 'number'
+      ? thinking.budget_tokens
+      : 0;
+  return DEFAULT_MAX_TOKENS + budget;
 }
 
 /* ── Response conversion ── */
@@ -1060,9 +1081,4 @@ export function createAnthropicStreamTransformer(
     if (type === 'message_delta') return handleMessageDelta(state, data);
     return null;
   };
-}
-
-/** Stateless convenience for single-chunk tests. */
-export function transformAnthropicStreamChunk(chunk: string, model: string): string | null {
-  return createAnthropicStreamTransformer(model)(chunk);
 }

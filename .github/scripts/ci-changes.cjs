@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Decides which CI suites a pull request needs, from the files it changes.
+// Decides which CI suites a pull request or a push to main needs, from the files
+// it changes.
 //
 //   node ci-changes.cjs                   writes backend/frontend/cli/migrations
 //                                         to $GITHUB_OUTPUT (or stdout locally)
@@ -7,7 +8,7 @@
 //                                         migration replay e2e specs
 //
 // Env: EVENT_NAME (github.event_name), BASE_SHA (the commit to compare HEAD to).
-// Anything but a pull request runs everything. So does a diff that fails.
+// Any other event runs everything. So does a diff that fails.
 'use strict';
 
 const { execFileSync } = require('node:child_process');
@@ -43,7 +44,8 @@ const COMMON = [
 const AREAS = {
   backend: [/^packages\/backend\//],
   frontend: [/^packages\/frontend\//],
-  cli: [/^packages\/cli\//],
+  // The CLI embeds the agent skill, and its tests compare the two.
+  cli: [/^packages\/cli\//, /^\.claude\/skills\/mnfst-cli\//],
   migrations: [
     // Loaded by glob in some replay specs, so not visible in their imports.
     /^packages\/backend\/src\/database\//,
@@ -91,7 +93,9 @@ function replayDependencies() {
 }
 
 function changedFiles() {
-  if (process.env.EVENT_NAME !== 'pull_request' || !process.env.BASE_SHA) return null;
+  if (!['pull_request', 'push'].includes(process.env.EVENT_NAME) || !process.env.BASE_SHA) {
+    return null;
+  }
   try {
     const out = execFileSync('git', ['diff', '--name-only', process.env.BASE_SHA, 'HEAD'], {
       encoding: 'utf8',
@@ -126,5 +130,3 @@ function main() {
 }
 
 if (require.main === module) main();
-
-module.exports = { decide, replayDependencies, REPLAY_PATTERN, MIGRATION_REPLAY_SPECS };

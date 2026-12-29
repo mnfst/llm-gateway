@@ -25,7 +25,7 @@ function mockResponse(status: number, body: unknown, text = ''): Response {
 }
 
 function createProviderService() {
-  const upsertProvider = jest.fn().mockResolvedValue({ provider: { id: 'p1' } });
+  const upsertProvider = jest.fn().mockResolvedValue({ provider: { id: 'p1' }, isNew: true });
   const recalculateTiers = jest.fn().mockResolvedValue(undefined);
   const recalculateTiersForTenant = jest.fn().mockResolvedValue(undefined);
   const nextOAuthLabel = jest.fn().mockResolvedValue(undefined);
@@ -98,17 +98,6 @@ function createPendingStore() {
       }
       return null;
     }),
-    clear: jest.fn(async (provider: string, state: string) => {
-      flows.delete(key(provider, state));
-    }),
-    count: jest.fn(async (provider: string) => {
-      cleanup();
-      let total = 0;
-      for (const flow of flows.values()) {
-        if (flow.provider === provider) total += 1;
-      }
-      return total;
-    }),
   } as unknown as OAuthPendingFlowStore;
   return { svc, flows };
 }
@@ -174,7 +163,6 @@ describe('AnthropicOauthService', () => {
         expect.objectContaining({ state, verifier: state }),
         ANTHROPIC_OAUTH.STATE_TTL_MS,
       );
-      await expect(svc.getPendingCount()).resolves.toBe(1);
     });
   });
 
@@ -195,15 +183,6 @@ describe('AnthropicOauthService', () => {
       await expect(
         svc.exchangeCode('code#bogus', undefined, 'agent-1', 'tenant-1'),
       ).rejects.toThrow('Invalid or expired OAuth state');
-    });
-
-    it('rejects (and purges) expired states', async () => {
-      const { state } = await svc.generateAuthorizationUrl('a', 't');
-      jest.advanceTimersByTime(ANTHROPIC_OAUTH.STATE_TTL_MS + 1);
-      await expect(svc.exchangeCode(`code#${state}`, undefined, 'a', 't')).rejects.toThrow(
-        'OAuth state expired',
-      );
-      await expect(svc.getPendingCount()).resolves.toBe(0);
     });
 
     it('exchanges a valid code, stores the blob, and triggers model discovery', async () => {
@@ -243,24 +222,10 @@ describe('AnthropicOauthService', () => {
         undefined,
         undefined,
       );
-      expect(discovery.discoverModels).toHaveBeenCalled();
-      expect(providerService.recalculateTiers).not.toHaveBeenCalled();
-      expect(providerService.recalculateTiersForTenant).not.toHaveBeenCalled();
-      await expect(svc.getPendingCount()).resolves.toBe(0);
-    });
-
-    it('does not route agents after discovery when the provider row is new', async () => {
-      providerService.upsertProvider.mockResolvedValueOnce({ provider: { id: 'p1' }, isNew: true });
-      fetchMock.mockResolvedValue(
-        mockResponse(200, { access_token: 'a', refresh_token: 'r', expires_in: 3600 }),
-      );
-      const { state } = await svc.generateAuthorizationUrl('agent-1', 'tenant-1');
-
-      await svc.exchangeCode(`auth-code#${state}`, undefined, 'agent-1', 'tenant-1');
-
       expect(discovery.discoverModels).toHaveBeenCalledWith({ id: 'p1' });
-      expect(providerService.recalculateTiersForTenant).not.toHaveBeenCalled();
       expect(providerService.recalculateTiers).not.toHaveBeenCalled();
+      expect(providerService.recalculateTiersForTenant).not.toHaveBeenCalled();
+      await expect(svc.findPendingForAgent('agent-1', 'tenant-1')).resolves.toBeNull();
     });
 
     it('accepts the code and state passed separately', async () => {
@@ -337,30 +302,6 @@ describe('AnthropicOauthService', () => {
           'Anthropic rate-limited the OAuth token exchange. Please wait a minute, then sign in again.',
         status: 429,
       } satisfies Partial<AnthropicOauthExchangeError>);
-    });
-
-    it('falls back to state when the pending verifier is missing', async () => {
-      fetchMock.mockResolvedValue(mockResponse(400, {}, 'invalid_request'));
-      const logger = { error: jest.fn(), log: jest.fn(), warn: jest.fn() };
-      (svc as unknown as { logger: typeof logger }).logger = logger;
-      jest.spyOn(pendingStore.svc, 'consume').mockResolvedValue({
-        provider: 'anthropic',
-        state: 'state-1',
-        verifier: undefined as unknown as string,
-        agentId: 'agent-1',
-        tenantId: 'tenant-1',
-        expiresAt: Date.now() + 60_000,
-      });
-
-      await expect(
-        svc.exchangeCode('bad#state-1', undefined, 'agent-1', 'tenant-1'),
-      ).rejects.toThrow('Token exchange failed');
-
-      const [, init] = fetchMock.mock.calls[0];
-      expect(JSON.parse(init.body).code_verifier).toBe('state-1');
-      expect(logger.error).toHaveBeenCalledWith(
-        expect.stringContaining('"stateMatchesCodeVerifier":true'),
-      );
     });
 
     it('stores an empty refresh token when Anthropic omits one in the response', async () => {
@@ -455,15 +396,6 @@ describe('AnthropicOauthService', () => {
     });
   });
 
-  describe('clearPendingState', () => {
-    it('removes a known pending state', async () => {
-      const { state } = await svc.generateAuthorizationUrl('a', 't');
-      await expect(svc.getPendingCount()).resolves.toBe(1);
-      await svc.clearPendingState(state);
-      await expect(svc.getPendingCount()).resolves.toBe(0);
-    });
-  });
-
   describe('findPendingForAgent', () => {
     it('returns the active state when one exists for the agent and user', async () => {
       const { state } = await svc.generateAuthorizationUrl('agent-1', 'tenant-1');
@@ -471,16 +403,6 @@ describe('AnthropicOauthService', () => {
     });
 
     it('returns null when no flow is pending for the agent', async () => {
-      await expect(svc.findPendingForAgent('agent-1', 'tenant-1')).resolves.toBeNull();
-    });
-
-    it('skips entries belonging to other agents', async () => {
-      await svc.generateAuthorizationUrl('other-agent', 'tenant-1');
-      await expect(svc.findPendingForAgent('agent-1', 'tenant-1')).resolves.toBeNull();
-    });
-
-    it('skips entries belonging to other users', async () => {
-      await svc.generateAuthorizationUrl('agent-1', 'other-tenant');
       await expect(svc.findPendingForAgent('agent-1', 'tenant-1')).resolves.toBeNull();
     });
   });

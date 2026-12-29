@@ -26,15 +26,12 @@ const mockedDecrypt = decrypt as jest.MockedFunction<typeof decrypt>;
 describe('ProviderKeyService', () => {
   let providerRepo: {
     find: jest.Mock;
-    findOne: jest.Mock;
   };
   let pricingCache: jest.Mocked<Pick<ModelPricingCacheService, 'getByModel'>>;
   let discoveryService: jest.Mocked<
     Pick<ModelDiscoveryService, 'getModelForAgent' | 'getModelsForAgent'>
   >;
   let routingCache: {
-    getApiKey: jest.Mock;
-    setApiKey: jest.Mock;
     getProviderKeys: jest.Mock;
     setProviderKeys: jest.Mock;
   };
@@ -45,7 +42,6 @@ describe('ProviderKeyService', () => {
     jest.clearAllMocks();
     providerRepo = {
       find: jest.fn().mockResolvedValue([]),
-      findOne: jest.fn().mockResolvedValue(null),
     };
     pricingCache = { getByModel: jest.fn().mockReturnValue(undefined) };
     discoveryService = {
@@ -53,8 +49,6 @@ describe('ProviderKeyService', () => {
       getModelsForAgent: jest.fn().mockResolvedValue([]),
     };
     routingCache = {
-      getApiKey: jest.fn().mockReturnValue(undefined),
-      setApiKey: jest.fn(),
       getProviderKeys: jest.fn().mockReturnValue(undefined),
       setProviderKeys: jest.fn(),
     };

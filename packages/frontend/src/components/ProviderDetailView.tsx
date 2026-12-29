@@ -2,7 +2,6 @@ import {
   Show,
   createSignal,
   createMemo,
-  createEffect,
   type Component,
   type Accessor,
   type Setter,
@@ -18,11 +17,11 @@ import {
 } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
 import { formatTimeAgo } from '../services/formatters.js';
-import CopyButton from './CopyButton.js';
 import ProviderKeyForm, { MAX_KEYS_PER_PROVIDER } from './ProviderKeyForm.js';
 import OAuthDetailView from './OAuthDetailView.js';
 import AnthropicOAuthDetailView from './AnthropicOAuthDetailView.js';
 import DeviceCodeDetailView from './DeviceCodeDetailView.js';
+import { ExternalLinkIcon } from './icons.jsx';
 import { getRoutingProviderApiKeyUrl } from '../services/provider-api-key-urls.js';
 
 export interface ProviderDetailViewProps {
@@ -42,7 +41,6 @@ export interface ProviderDetailViewProps {
   onUpdate: () => void | Promise<void>;
   onPollProviders?: () => void | Promise<void>;
   onClose: () => void;
-  initialAddKey?: boolean;
 }
 
 const ProviderDetailView: Component<ProviderDetailViewProps> = (props) => {
@@ -83,26 +81,15 @@ const ProviderDetailView: Component<ProviderDetailViewProps> = (props) => {
   const isPopupOAuthFlow = () => isSubMode() && subscriptionAuthMode() === 'popup_oauth';
   const isPopupPasteFlow = () => isSubMode() && subscriptionAuthMode() === 'popup_paste';
   const isDeviceCodeFlow = () => isSubMode() && subscriptionAuthMode() === 'device_code';
-  const isCommandOnly = () =>
-    isSubMode() &&
-    !!provDef.subscriptionCommand &&
-    !provDef.subscriptionKeyPlaceholder &&
-    !subscriptionAuthMode();
   const connected = () =>
     isSubMode()
-      ? isCommandOnly()
-        ? isSubscriptionConnected()
-        : subscriptionAuthMode() === 'token'
-          ? isSubscriptionWithToken()
-          : isSubscriptionConnected()
+      ? subscriptionAuthMode() === 'token'
+        ? isSubscriptionWithToken()
+        : isSubscriptionConnected()
       : isConnectedApiKey() || isNoKeyConnected();
   const isOllama = provDef.noKeyRequired;
 
   const [addKeyOpen, setAddKeyOpen] = createSignal(false);
-
-  createEffect(() => {
-    if (props.initialAddKey) setAddKeyOpen(true);
-  });
 
   const supportsMultiKey = () => props.selectedAuthType() !== 'local';
 
@@ -337,75 +324,9 @@ const ProviderDetailView: Component<ProviderDetailViewProps> = (props) => {
           rel="noopener noreferrer"
           aria-label={`${provDef.subscriptionSignInLabel ?? 'Sign in'} (opens in a new tab)`}
         >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-            <polyline points="15 3 21 3 21 9" />
-            <line x1="10" y1="14" x2="21" y2="3" />
-          </svg>
+          <ExternalLinkIcon size={14} />
           {provDef.subscriptionSignInLabel ?? 'Sign in'}
         </a>
-      </Show>
-
-      {/* Subscription terminal instruction */}
-      <Show when={showConnectFlow() && isSubMode() && provDef.subscriptionCommand}>
-        <p class="provider-detail__hint">
-          {isCommandOnly()
-            ? 'Run the command below to log in via your browser.'
-            : 'Run the command below, then paste the token.'}
-        </p>
-        <div class="modal-terminal">
-          <div class="modal-terminal__header">
-            <div class="modal-terminal__dots">
-              <span class="modal-terminal__dot modal-terminal__dot--red" />
-              <span class="modal-terminal__dot modal-terminal__dot--yellow" />
-              <span class="modal-terminal__dot modal-terminal__dot--green" />
-            </div>
-            <div class="modal-terminal__tabs">
-              <span class="modal-terminal__tab modal-terminal__tab--active">Terminal</span>
-            </div>
-          </div>
-          <div class="modal-terminal__body">
-            <CopyButton text={provDef.subscriptionCommand!} />
-            <div>
-              <span class="modal-terminal__prompt">$</span>
-              <span class="modal-terminal__code">{provDef.subscriptionCommand}</span>
-            </div>
-          </div>
-        </div>
-      </Show>
-
-      {/* Command-only subscription */}
-      <Show when={showConnectFlow() && isCommandOnly()}>
-        <p class="provider-detail__hint" style="margin-top: 16px;">
-          A browser window will open for you to log in. Once authenticated, the connection will be
-          detected automatically.
-        </p>
-        <Show when={connected()}>
-          <button
-            class="btn btn--outline provider-detail__action provider-detail__disconnect"
-            disabled={props.busy()}
-            onClick={handleDisconnect}
-          >
-            <Show when={!props.busy()} fallback={<span class="spinner" />}>
-              Disconnect
-            </Show>
-          </button>
-        </Show>
-        <Show when={!connected()}>
-          <button class="btn btn--primary provider-detail__action" onClick={props.onBack}>
-            Done
-          </button>
-        </Show>
       </Show>
 
       {/* OAuth subscription */}
@@ -440,7 +361,6 @@ const ProviderDetailView: Component<ProviderDetailViewProps> = (props) => {
           setBusy={props.setBusy}
           onBack={props.onBack}
           onUpdate={props.onUpdate}
-          onClose={props.onClose}
           addKeyOpen={addKeyOpen}
           setAddKeyOpen={setAddKeyOpen}
           activeKeys={activeKeys}
@@ -459,7 +379,6 @@ const ProviderDetailView: Component<ProviderDetailViewProps> = (props) => {
           setBusy={props.setBusy}
           onBack={props.onBack}
           onUpdate={props.onUpdate}
-          onClose={props.onClose}
           addKeyOpen={addKeyOpen}
           setAddKeyOpen={setAddKeyOpen}
           activeKeys={activeKeys}
@@ -506,12 +425,11 @@ const ProviderDetailView: Component<ProviderDetailViewProps> = (props) => {
         </Show>
       </Show>
 
-      {/* API key / subscription token form (non-Ollama, non-command-only, non-OAuth) */}
+      {/* API key / subscription token form (non-Ollama, non-OAuth) */}
       <Show
         when={
           showConnectFlow() &&
           !isOllama &&
-          !isCommandOnly() &&
           !isPopupOAuthFlow() &&
           !isPopupPasteFlow() &&
           !isDeviceCodeFlow()

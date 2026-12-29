@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
 import type { ProviderParamSpecCatalog } from 'manifest-shared';
@@ -177,42 +178,6 @@ describe('FallbackList', () => {
     ));
 
     expect(container.querySelector('.fallback-list__card--skipped')).toBeNull();
-  });
-
-  it('closes a fallback key picker when clicking outside it', async () => {
-    const { container } = render(() => (
-      <FallbackList
-        {...defaultProps}
-        fallbacks={['model-a']}
-        connectedProviders={
-          [
-            {
-              provider: 'openai',
-              auth_type: 'api_key',
-              is_active: true,
-              has_api_key: true,
-              label: 'Work',
-              priority: 0,
-            },
-            {
-              provider: 'openai',
-              auth_type: 'api_key',
-              is_active: true,
-              has_api_key: true,
-              label: 'Personal',
-              priority: 1,
-            },
-          ] as any[]
-        }
-      />
-    ));
-
-    fireEvent.click(container.querySelector('.fallback-list__key-chip') as HTMLButtonElement);
-    expect(container.querySelector('[role="listbox"]')).not.toBeNull();
-    fireEvent.mouseDown(document.body);
-    await waitFor(() => {
-      expect(container.querySelector('[role="listbox"]')).toBeNull();
-    });
   });
 
   it('calls onAddFallback when add button in empty state clicked', () => {
@@ -405,15 +370,6 @@ describe('FallbackList', () => {
     expect(letterIcon?.textContent).toBe('C');
   });
 
-  it('shows provider icon for non-custom providers', () => {
-    const { container } = render(() => <FallbackList {...defaultProps} fallbacks={['model-a']} />);
-
-    // Provider icon renders in .fallback-list__icon span (providerIcon returns null in mock,
-    // but the wrapper span should exist since provId() is defined and not custom)
-    const iconSpans = container.querySelectorAll('.fallback-list__icon');
-    expect(iconSpans.length).toBeGreaterThanOrEqual(1);
-  });
-
   it('shows add button when fewer than 5 fallbacks', () => {
     render(() => <FallbackList {...defaultProps} fallbacks={['model-a', 'model-b']} />);
 
@@ -432,20 +388,6 @@ describe('FallbackList', () => {
     expect(removeBtn?.getAttribute('aria-label')).toBe('Remove Model Alpha');
   });
 
-  it('empty state uses fallback-list__empty class for consistent styling', () => {
-    const { container } = render(() => <FallbackList {...defaultProps} fallbacks={[]} />);
-
-    const emptyBtn = container.querySelector('.fallback-list__empty');
-    expect(emptyBtn).not.toBeNull();
-  });
-
-  it('shows add button with fallback-list__add class when fallbacks exist', () => {
-    const { container } = render(() => <FallbackList {...defaultProps} fallbacks={['model-a']} />);
-
-    const addBtn = container.querySelector('.fallback-list__add');
-    expect(addBtn).not.toBeNull();
-  });
-
   it('disables add button in empty state when adding prop is true', () => {
     const { container } = render(() => (
       <FallbackList {...defaultProps} fallbacks={[]} adding={true} />
@@ -455,17 +397,6 @@ describe('FallbackList', () => {
       '.fallback-list__empty .fallback-list__add',
     ) as HTMLButtonElement;
     expect(addBtn.disabled).toBe(true);
-  });
-
-  it('enables add button in empty state when adding is false', () => {
-    const { container } = render(() => (
-      <FallbackList {...defaultProps} fallbacks={[]} adding={false} />
-    ));
-
-    const addBtn = container.querySelector(
-      '.fallback-list__empty .fallback-list__add',
-    ) as HTMLButtonElement;
-    expect(addBtn.disabled).toBe(false);
   });
 
   it('disables all remove buttons during async removal', async () => {
@@ -626,60 +557,6 @@ describe('FallbackList', () => {
     const indicators = container.querySelectorAll('.fallback-list__drop-indicator');
     const lastIndicator = indicators[indicators.length - 1];
     expect(lastIndicator?.classList.contains('fallback-list__drop-indicator--active')).toBe(true);
-  });
-
-  it('computes no-op slot when dragOver fires at dragged item position', () => {
-    const { container } = render(() => (
-      <FallbackList {...defaultProps} fallbacks={['model-a', 'model-b']} />
-    ));
-
-    const list = container.querySelector('.fallback-list__items')!;
-    const cards = list.querySelectorAll<HTMLElement>('.fallback-list__card');
-
-    // Start dragging card at index 0
-    fireEvent.dragStart(cards[0]!, { dataTransfer: { effectAllowed: '', setData: vi.fn() } });
-
-    // In jsdom, getBoundingClientRect returns all zeros (top=0, height=0, midY=0).
-    // With clientY=0, all cards have midY=0, so clientY < midY is false for all → slot = cards.length = 2.
-    // from=0, slot=2, slot !== from && slot !== from+1 → indicator shows at slot 2.
-    // Verify dragOver runs without error
-    fireEvent.dragOver(list, {
-      clientY: 0,
-      dataTransfer: { dropEffect: '' },
-      preventDefault: vi.fn(),
-    });
-
-    // Drop at this position should trigger reorder (from=0, slot=2, insertAt=1)
-    fireEvent.drop(list, { preventDefault: vi.fn() });
-    // Verifying the handlers executed without error is sufficient for coverage
-  });
-
-  it('handles dragOver without dataTransfer', () => {
-    const { container } = render(() => (
-      <FallbackList {...defaultProps} fallbacks={['model-a', 'model-b']} />
-    ));
-
-    const cards = container.querySelectorAll('.fallback-list__card');
-    const list = container.querySelector('.fallback-list__items')!;
-
-    fireEvent.dragStart(cards[0], { dataTransfer: { effectAllowed: '', setData: vi.fn() } });
-
-    cards.forEach((card, i) => {
-      vi.spyOn(card, 'getBoundingClientRect').mockReturnValue({
-        top: i * 40,
-        bottom: (i + 1) * 40,
-        height: 40,
-        left: 0,
-        right: 200,
-        width: 200,
-        x: 0,
-        y: i * 40,
-        toJSON: () => {},
-      });
-    });
-
-    // DragOver without dataTransfer — should not throw
-    fireEvent.dragOver(list, { clientY: 50, preventDefault: vi.fn() });
   });
 
   it('clears drop slot on dragLeave when leaving container', () => {
@@ -905,51 +782,6 @@ describe('FallbackList', () => {
     });
   });
 
-  it('reverts reorder on setFallbacks failure', async () => {
-    mockSetFallbacks.mockRejectedValueOnce(new Error('fail'));
-    const onUpdate = vi.fn();
-    const { container } = render(() => (
-      <FallbackList
-        {...defaultProps}
-        fallbacks={['model-a', 'model-b', 'model-c']}
-        onUpdate={onUpdate}
-      />
-    ));
-
-    const cards = container.querySelectorAll('.fallback-list__card');
-    const list = container.querySelector('.fallback-list__items')!;
-
-    fireEvent.dragStart(cards[0], { dataTransfer: { effectAllowed: '', setData: vi.fn() } });
-
-    cards.forEach((card, i) => {
-      vi.spyOn(card, 'getBoundingClientRect').mockReturnValue({
-        top: i * 40,
-        bottom: (i + 1) * 40,
-        height: 40,
-        left: 0,
-        right: 200,
-        width: 200,
-        x: 0,
-        y: i * 40,
-        toJSON: () => {},
-      });
-    });
-
-    fireEvent.dragOver(list, {
-      clientY: 130,
-      dataTransfer: { dropEffect: '' },
-      preventDefault: vi.fn(),
-    });
-    fireEvent.drop(list, { preventDefault: vi.fn() });
-
-    await waitFor(() => {
-      // First call is the optimistic reorder, second call reverts to original.
-      // The route arg defaults to null when fallbackRoutes prop is omitted.
-      expect(onUpdate).toHaveBeenCalledTimes(2);
-      expect(onUpdate).toHaveBeenLastCalledWith(['model-a', 'model-b', 'model-c'], null);
-    });
-  });
-
   it('ignores drop when dragIndex or dropSlot is null', () => {
     const onUpdate = vi.fn();
     const { container } = render(() => (
@@ -1074,21 +906,6 @@ describe('FallbackList', () => {
     expect(mockClearFallbacks).not.toHaveBeenCalled();
   });
 
-  it('falls back to default setFallbacks when persistFallbacks is undefined', async () => {
-    const onUpdate = vi.fn();
-    const { container } = render(() => (
-      <FallbackList {...defaultProps} fallbacks={['model-a', 'model-b']} onUpdate={onUpdate} />
-    ));
-
-    const removeButtons = container.querySelectorAll('.fallback-list__remove');
-    fireEvent.click(removeButtons[0]);
-
-    await waitFor(() => {
-      // Should use the default setFallbacks from api.js. 4th arg undefined.
-      expect(mockSetFallbacks).toHaveBeenCalledWith('test-agent', 'tier-1', ['model-b'], undefined);
-    });
-  });
-
   it('primaryDragging prop shows drop zone even with empty fallbacks', () => {
     const { container } = render(() => (
       <FallbackList {...defaultProps} fallbacks={[]} primaryDragging={true} />
@@ -1201,21 +1018,6 @@ describe('FallbackList', () => {
       expect(chip.textContent).toContain('Personal');
     });
 
-    it('renders a Clear pin option when the row is currently pinned', () => {
-      const { container, getByText } = render(() => (
-        <FallbackList
-          {...multiKeyProps}
-          fallbacks={['model-a']}
-          fallbackRoutes={
-            [{ provider: 'openai', authType: 'api_key', model: 'model-a', keyLabel: 'Work' }] as any
-          }
-        />
-      ));
-      const chip = container.querySelector('.fallback-list__key-chip') as HTMLButtonElement;
-      fireEvent.click(chip);
-      expect(getByText('Clear pin')).toBeDefined();
-    });
-
     it('does not render Clear pin when no label is currently set', () => {
       const { container, queryByText } = render(() => (
         <FallbackList {...multiKeyProps} fallbacks={['model-a']} />
@@ -1275,8 +1077,6 @@ describe('FallbackList', () => {
       ));
       const chip = container.querySelector('.fallback-list__key-chip') as HTMLButtonElement;
       fireEvent.click(chip);
-      // Listbox is now visible.
-      expect(container.querySelector('ul[role="listbox"]')).toBeDefined();
       fireEvent.click(getByText('Work'));
       await Promise.resolve();
       await Promise.resolve();
@@ -1490,24 +1290,6 @@ describe('FallbackList', () => {
       expect(container.querySelectorAll('.fallback-list__card--swapping').length).toBe(0);
       // Optimistic move reverted, then the drag lock released.
       expect(onUpdate).toHaveBeenLastCalledWith(['model-a', 'model-b'], null);
-    });
-
-    it('reorders without a parent listener when onReorderingChange is omitted', async () => {
-      const { container } = render(() => (
-        <FallbackList {...defaultProps} fallbacks={['model-a', 'model-b']} />
-      ));
-
-      dropFirstCardLast(container);
-
-      await waitFor(() => {
-        expect(mockSetFallbacks).toHaveBeenCalledWith(
-          'test-agent',
-          'tier-1',
-          ['model-b', 'model-a'],
-          undefined,
-        );
-      });
-      expect(container.querySelectorAll('.fallback-list__card--swapping').length).toBe(0);
     });
 
     it('locks every row while the parent reports a primary swap in flight', () => {

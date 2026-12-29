@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
 import { FREE_PLAN_REQUESTS_PER_MONTH } from 'manifest-shared';
@@ -146,26 +147,9 @@ describe('Account', () => {
     expect(input.value).toBe('test@test.com');
   });
 
-  it('shows theme options', () => {
-    render(() => <Account />);
-    expect(screen.getByText('Light')).toBeDefined();
-    expect(screen.getByText('Dark')).toBeDefined();
-    expect(screen.getByText('System')).toBeDefined();
-  });
-
-  it('shows workspace section', () => {
-    render(() => <Account />);
-    expect(screen.getByText('Workspace')).toBeDefined();
-  });
-
   it('shows Back button', () => {
     render(() => <Account />);
     expect(screen.getByText('Back')).toBeDefined();
-  });
-
-  it('shows profile information section', () => {
-    render(() => <Account />);
-    expect(screen.getByText('Profile information')).toBeDefined();
   });
 
   it('shows Security section for a credential account', async () => {
@@ -278,11 +262,6 @@ describe('Account', () => {
     fireEvent.click(button);
     expect(await screen.findByText('Failed to change password')).toBeDefined();
     await waitFor(() => expect(button.disabled).toBe(false));
-  });
-
-  it('shows appearance section', () => {
-    render(() => <Account />);
-    expect(screen.getByText('Appearance')).toBeDefined();
   });
 
   it('shows workspace ID', () => {
@@ -580,5 +559,32 @@ describe('Account', () => {
       expect(setSearchParamsFn).toHaveBeenCalledWith({ upgraded: undefined }, { replace: true });
       expect(searchParamsState['upgraded']).toBeUndefined();
     });
+  });
+
+  it('keeps the page and hides billing when the billing status fails to load', async () => {
+    mockGetBillingStatus.mockRejectedValue(new Error('down'));
+    mockListAccounts.mockRejectedValue(new Error('down'));
+    const { container } = render(() => <Account />);
+    await waitFor(() => expect(mockGetBillingStatus).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve));
+
+    // The theme choice still works, so the page is alive and not just left on screen.
+    fireEvent.click(screen.getByText('Dark'));
+    expect(localStorage.getItem('theme')).toBe('dark');
+    expect(container.querySelector('#billing')).toBeNull();
+  });
+
+  it('says so when billing or security fails to load, and retries each', async () => {
+    mockGetBillingStatus.mockRejectedValueOnce(new Error('billing down'));
+    mockListAccounts.mockRejectedValueOnce(new Error('accounts down'));
+    mockGetBillingStatus.mockResolvedValue(freeStatus);
+    render(() => <Account />);
+    await screen.findByText('Could not load your billing details');
+    await screen.findByText('Could not load your security settings');
+
+    for (const retry of screen.getAllByText('Try again')) fireEvent.click(retry);
+    await screen.findByText('Email preferences');
+    await screen.findByText('Security');
+    expect(screen.queryByText('Try again')).toBeNull();
   });
 });

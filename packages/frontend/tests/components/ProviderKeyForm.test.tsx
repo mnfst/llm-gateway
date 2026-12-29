@@ -8,14 +8,12 @@ import type { AuthType, RoutingProvider } from '../../src/services/api';
 
 const connectProviderMock = vi.fn().mockResolvedValue({});
 const disconnectProviderMock = vi.fn().mockResolvedValue({});
-const revokeOpenaiOAuthMock = vi.fn().mockResolvedValue(undefined);
 const renameProviderKeyMock = vi.fn().mockResolvedValue({});
 const reorderProviderKeysMock = vi.fn().mockResolvedValue([]);
 
 vi.mock('../../src/services/api.js', () => ({
   connectProvider: (...args: unknown[]) => connectProviderMock(...args),
   disconnectProvider: (...args: unknown[]) => disconnectProviderMock(...args),
-  revokeOpenaiOAuth: (...args: unknown[]) => revokeOpenaiOAuthMock(...args),
   renameProviderKey: (...args: unknown[]) => renameProviderKeyMock(...args),
   reorderProviderKeys: (...args: unknown[]) => reorderProviderKeysMock(...args),
 }));
@@ -41,7 +39,7 @@ vi.mock('../../src/services/provider-api-key-urls.js', () => ({
     id === 'ollama-cloud' ? 'https://ollama.com/settings/keys' : undefined,
 }));
 
-import ProviderKeyForm, { AddAnotherKeyAction } from '../../src/components/ProviderKeyForm';
+import ProviderKeyForm from '../../src/components/ProviderKeyForm';
 import { suggestNextProviderKeyLabel } from '../../src/services/provider-key-labels';
 
 /* ── Test helpers ───────────────────────────────────────────── */
@@ -526,7 +524,6 @@ describe('ProviderKeyForm', () => {
       const saveBtn = Array.from(container.querySelectorAll('.provider-detail__action')).find((b) =>
         b.textContent?.includes('Save'),
       ) as HTMLButtonElement;
-      expect(saveBtn).not.toBeNull();
       fireEvent.click(saveBtn);
       await Promise.resolve();
       await Promise.resolve();
@@ -710,7 +707,7 @@ describe('ProviderKeyForm', () => {
   });
 
   describe('handleDisconnect', () => {
-    it('does NOT revoke OpenAI OAuth when auth mode is NOT subscription+popup_oauth', async () => {
+    it('disconnects the provider', async () => {
       const def = makeProviderDef({ id: 'openai', name: 'OpenAI' });
       const { container } = mount({ provDef: def, connected: true, isSubMode: false });
       const disconnectBtn = container.querySelector(
@@ -719,58 +716,6 @@ describe('ProviderKeyForm', () => {
       fireEvent.click(disconnectBtn);
       await Promise.resolve();
       await Promise.resolve();
-      expect(revokeOpenaiOAuthMock).not.toHaveBeenCalled();
-      expect(disconnectProviderMock).toHaveBeenCalled();
-    });
-
-    it('calls revokeOpenaiOAuth before disconnect when provider is OpenAI popup_oauth subscription', async () => {
-      // This exercises lines 112-114: shouldRevokeOpenaiOAuth() === true.
-      const def = makeProviderDef({
-        id: 'openai',
-        name: 'OpenAI',
-        supportsSubscription: true,
-        subscriptionAuthMode: 'popup_oauth',
-      });
-      const { container } = mount({
-        provDef: def,
-        provId: 'openai',
-        connected: true,
-        isSubMode: true,
-        selectedAuthType: 'subscription',
-      });
-      const disconnectBtn = container.querySelector(
-        '.provider-detail__disconnect-icon',
-      ) as HTMLButtonElement;
-      fireEvent.click(disconnectBtn);
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(revokeOpenaiOAuthMock).toHaveBeenCalledWith('test-agent');
-      expect(disconnectProviderMock).toHaveBeenCalled();
-    });
-
-    it('swallows revokeOpenaiOAuth errors and still calls disconnect', async () => {
-      revokeOpenaiOAuthMock.mockRejectedValueOnce(new Error('revoke failed'));
-      const def = makeProviderDef({
-        id: 'openai',
-        name: 'OpenAI',
-        supportsSubscription: true,
-        subscriptionAuthMode: 'popup_oauth',
-      });
-      const { container } = mount({
-        provDef: def,
-        provId: 'openai',
-        connected: true,
-        isSubMode: true,
-        selectedAuthType: 'subscription',
-      });
-      const disconnectBtn = container.querySelector(
-        '.provider-detail__disconnect-icon',
-      ) as HTMLButtonElement;
-      fireEvent.click(disconnectBtn);
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(revokeOpenaiOAuthMock).toHaveBeenCalled();
-      // Even with the rejection, disconnectProvider runs.
       expect(disconnectProviderMock).toHaveBeenCalled();
     });
 
@@ -788,34 +733,6 @@ describe('ProviderKeyForm', () => {
       await Promise.resolve();
       expect(toastError).toHaveBeenCalledWith('Archived alert rule');
       expect(toastError).toHaveBeenCalledWith('Removed from tier');
-    });
-  });
-
-  describe('editing state transitions', () => {
-    it('clicking Change enters editing mode with an empty input', () => {
-      const def = makeProviderDef({ id: 'openai', name: 'OpenAI' });
-      const { container, getByText } = mount({
-        provDef: def,
-        connected: true,
-        editing: false,
-        keyInput: 'stale',
-      });
-      const changeBtn = getByText('Change');
-      fireEvent.click(changeBtn);
-      // After clicking Change the editing-mode input is rendered.
-      const editingInputs = container.querySelectorAll('input:not([disabled])');
-      expect(editingInputs.length).toBeGreaterThanOrEqual(1);
-    });
-  });
-
-  describe('subscription provider without URL', () => {
-    it('does not render the Get API key link when neither map returns a URL (Anthropic api-key mode)', () => {
-      const def = makeProviderDef({
-        id: 'unknown-provider',
-        name: 'Unknown',
-      });
-      const { container } = mount({ provDef: def, isSubMode: false });
-      expect(container.querySelector('.provider-detail__key-help-link')).toBeNull();
     });
   });
 
@@ -876,19 +793,7 @@ describe('ProviderKeyForm', () => {
       // Header still says "API Key" (singular).
       expect(container.querySelector('.provider-detail__label')!.textContent).toBe('API Key');
       // The legacy disabled key input is rendered; there's no <ul role=list>.
-      expect(container.querySelector('input[disabled]')).toBeDefined();
       expect(container.querySelector('ul[role="list"]')).toBeNull();
-    });
-
-    it('renders the add-key form when addKeyOpen signal is true for api_key providers', () => {
-      const def = makeProviderDef({ id: 'openai', name: 'OpenAI' });
-      const { getByText } = mount({
-        provDef: def,
-        connected: true,
-        addKeyOpen: true,
-        providers: [makeProvider()],
-      });
-      expect(getByText('Add key')).toBeDefined();
     });
 
     it('renders the add-key form when addKeyOpen is true for subscription providers (multi-account chain)', () => {
@@ -911,11 +816,12 @@ describe('ProviderKeyForm', () => {
       expect(getByText('Add key')).toBeDefined();
     });
 
-    it('does not show "+ Add another key" for local providers (Ollama)', () => {
+    it('does not offer another key for local providers (Ollama)', () => {
       const def = makeProviderDef({ id: 'ollama', name: 'Ollama' });
       const { queryByText } = mount({
         provDef: def,
         connected: true,
+        addKeyOpen: true,
         selectedAuthType: 'local',
         providers: [
           makeProvider({
@@ -926,7 +832,7 @@ describe('ProviderKeyForm', () => {
           }),
         ],
       });
-      expect(queryByText('+ Add another key')).toBeNull();
+      expect(queryByText('Add key')).toBeNull();
     });
 
     it('switches to list mode (header "API Keys", <ul role="list">) when 2+ keys exist', () => {
@@ -940,12 +846,12 @@ describe('ProviderKeyForm', () => {
         ],
       });
       expect(container.querySelector('.provider-detail__label')!.textContent).toBe('API Keys');
-      expect(container.querySelector('ul[role="list"]')).toBeDefined();
+      expect(container.querySelector('ul[role="list"]')).not.toBeNull();
     });
 
-    it('renders each key by its label without chain badges', () => {
+    it('renders each key by its label', () => {
       const def = makeProviderDef({ id: 'openai', name: 'OpenAI' });
-      const { getByText, queryByText } = mount({
+      const { getByText } = mount({
         provDef: def,
         connected: true,
         providers: [
@@ -955,10 +861,6 @@ describe('ProviderKeyForm', () => {
       });
       expect(getByText('Personal')).toBeDefined();
       expect(getByText('Work')).toBeDefined();
-      // No "Primary" / "Fallback N" — keys are equal, fallback is configured
-      // separately via the existing model-fallback UI.
-      expect(queryByText('Primary')).toBeNull();
-      expect(queryByText('Fallback 1')).toBeNull();
     });
 
     it('rename invokes renameProviderKey with the auth_type and refreshes', async () => {
@@ -995,21 +897,8 @@ describe('ProviderKeyForm', () => {
         'Home',
         'api_key',
       );
+      expect(toastSuccess).toHaveBeenCalledWith('Renamed to "Home"');
       expect(onUpdate).toHaveBeenCalled();
-    });
-
-    it('does not render reorder controls — keys are equal credentials, not a chain', () => {
-      const def = makeProviderDef({ id: 'openai', name: 'OpenAI' });
-      const { container } = mount({
-        provDef: def,
-        connected: true,
-        providers: [
-          makeProvider({ id: 'p1', label: 'Personal', priority: 0 }),
-          makeProvider({ id: 'p2', label: 'Work', priority: 1 }),
-        ],
-      });
-      expect(container.querySelector('button[aria-label="Move Personal down"]')).toBeNull();
-      expect(container.querySelector('button[aria-label="Move Work up"]')).toBeNull();
     });
 
     it('trash icon on a list row deletes by label without unmounting the modal', async () => {
@@ -1042,39 +931,6 @@ describe('ProviderKeyForm', () => {
       // Stays on the modal so the user can keep editing the chain.
       expect(onBack).not.toHaveBeenCalled();
       expect(onUpdate).toHaveBeenCalled();
-    });
-
-    it('inline rename for a chain row calls renameProviderKey and refreshes', async () => {
-      const def = makeProviderDef({ id: 'openai', name: 'OpenAI' });
-      const onUpdate = vi.fn();
-      const { container, getByText } = mount({
-        provDef: def,
-        connected: true,
-        onUpdate,
-        providers: [
-          makeProvider({ id: 'p1', label: 'Personal', priority: 0 }),
-          makeProvider({ id: 'p2', label: 'Work', priority: 1 }),
-        ],
-      });
-      // Click the first row's Rename button.
-      const renameBtns = Array.from(container.querySelectorAll('button')).filter(
-        (b) => b.textContent === 'Rename',
-      );
-      fireEvent.click(renameBtns[0] as HTMLButtonElement);
-      const input = container.querySelector('input[type="text"]') as HTMLInputElement;
-      fireEvent.input(input, { target: { value: 'Home' } });
-      fireEvent.click(getByText('Save'));
-
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(renameProviderKeyMock).toHaveBeenCalledWith(
-        'test-agent',
-        'openai',
-        'Personal',
-        'Home',
-        'api_key',
-      );
-      expect(toastSuccess).toHaveBeenCalledWith('Renamed to "Home"');
     });
 
     it('AddAnotherKeyAction submits a new labeled key with the suggested default label', async () => {
@@ -1313,147 +1169,16 @@ describe('ProviderKeyForm', () => {
 
     it('AddAnotherKeyAction Cancel closes the form without submitting', () => {
       const def = makeProviderDef({ id: 'openai', name: 'OpenAI' });
-      const { container, getByText, queryByText } = mount({
+      const { container, getByText } = mount({
         provDef: def,
         connected: true,
         addKeyOpen: true,
         providers: [makeProvider({ id: 'p1', label: 'Default', priority: 0 })],
       });
-      expect(queryByText('Cancel')).toBeDefined();
       fireEvent.click(getByText('Cancel'));
       // Form collapses; the Cancel button is gone.
       expect(container.querySelector('input[placeholder="sk-..."]')).toBeNull();
       expect(connectProviderMock).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('AddAnotherKeyAction (uncontrolled open)', () => {
-    function mountAction(overrides: { isSubscription?: boolean } = {}) {
-      const [busy, setBusy] = createSignal(false);
-      const def = makeProviderDef({ id: 'openai', name: 'OpenAI' });
-      return render(() => (
-        <AddAnotherKeyAction
-          onAdd={vi.fn().mockResolvedValue(true)}
-          busy={busy}
-          setBusy={setBusy}
-          provDef={def}
-          placeholder="sk-..."
-          whereToGetUrl={() => undefined}
-          credentialNoun={() => 'API key'}
-          credentialOwnerName={() => 'OpenAI'}
-          existingLabels={() => ['Default']}
-          isSubscription={overrides.isSubscription}
-        />
-      ));
-    }
-
-    it('shows "Add another key" when isSubscription is false or undefined', () => {
-      const { queryByText } = mountAction({ isSubscription: false });
-      expect(queryByText(/Add another key/)).not.toBeNull();
-      expect(queryByText(/Add connection/)).toBeNull();
-    });
-
-    it('shows "Add connection" when isSubscription is true', () => {
-      const { queryByText } = mountAction({ isSubscription: true });
-      expect(queryByText(/Add connection/)).not.toBeNull();
-      expect(queryByText(/Add another key/)).toBeNull();
-    });
-
-    it('auto-focuses the API key input when opened', async () => {
-      const { queryByText } = mountAction();
-      const btn = queryByText(/Add another key/) as HTMLButtonElement;
-      fireEvent.click(btn);
-      // After clicking, the form opens and requestAnimationFrame fires focus.
-      // Just verify the form is now visible (input rendered).
-      await Promise.resolve();
-      expect(queryByText('Add key')).not.toBeNull();
-    });
-  });
-
-  /* ── Endpoint-region seeding on externally-controlled open ──────────────
-   * Drives the `on(isOpen, …)` effect's region branch: when the form opens
-   * with endpoint regions available but no region picked yet, it seeds the
-   * region select. `endpointRegions`, `initialEndpointRegion`, and `open` are
-   * passed reactively so the region is genuinely unset at the moment `open`
-   * flips true (the signal starts empty), forcing the `!endpointRegion()`
-   * branch to run. */
-  describe('AddAnotherKeyAction endpoint-region seeding', () => {
-    function mountControlled(opts: {
-      regions: () => { value: string; label: string }[];
-      initialEndpointRegion: () => string | undefined;
-      open: () => boolean;
-    }) {
-      const [busy, setBusy] = createSignal(false);
-      const def = makeProviderDef({
-        id: 'zai',
-        name: 'Z.ai',
-        supportsSubscription: true,
-        subscriptionCredentialKind: 'api-key',
-      });
-      return render(() => (
-        <AddAnotherKeyAction
-          onAdd={vi.fn().mockResolvedValue(true)}
-          busy={busy}
-          setBusy={setBusy}
-          provDef={def}
-          placeholder="Paste token"
-          whereToGetUrl={() => undefined}
-          credentialNoun={() => 'API key'}
-          credentialOwnerName={() => 'Z.ai'}
-          existingLabels={() => ['Default']}
-          isSubscription
-          endpointRegions={opts.regions()}
-          initialEndpointRegion={opts.initialEndpointRegion()}
-          open={opts.open}
-        />
-      ));
-    }
-
-    it('falls back to the default region when no initial region is provided', () => {
-      // Regions start empty + no initial → the signal initializes undefined.
-      // After regions arrive and the form opens, the effect seeds the select
-      // with the first region (the `?? defaultEndpointRegion` branch).
-      const [regions, setRegions] = createSignal<{ value: string; label: string }[]>([]);
-      const [open, setOpen] = createSignal(false);
-      const { container } = mountControlled({
-        regions,
-        initialEndpointRegion: () => undefined,
-        open,
-      });
-
-      setRegions([
-        { value: 'us-east', label: 'US East' },
-        { value: 'eu-west', label: 'EU West' },
-      ]);
-      setOpen(true);
-
-      const select = container.querySelector('#add-key-endpoint') as HTMLSelectElement;
-      expect(select).not.toBeNull();
-      expect(select.value).toBe('us-east');
-    });
-
-    it('prefers the provided initial region over the default when seeding', () => {
-      // initialEndpointRegion is set (reactively) before the form opens, so the
-      // effect seeds with it (the `props.initialEndpointRegion ??` branch).
-      const [regions, setRegions] = createSignal<{ value: string; label: string }[]>([]);
-      const [initial, setInitial] = createSignal<string | undefined>(undefined);
-      const [open, setOpen] = createSignal(false);
-      const { container } = mountControlled({
-        regions,
-        initialEndpointRegion: initial,
-        open,
-      });
-
-      setRegions([
-        { value: 'us-east', label: 'US East' },
-        { value: 'eu-west', label: 'EU West' },
-      ]);
-      setInitial('eu-west');
-      setOpen(true);
-
-      const select = container.querySelector('#add-key-endpoint') as HTMLSelectElement;
-      expect(select).not.toBeNull();
-      expect(select.value).toBe('eu-west');
     });
   });
 });

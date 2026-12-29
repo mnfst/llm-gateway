@@ -41,20 +41,15 @@ describe('parseArgs', () => {
 
   it('rejects unknown flags with the supported list as hint', () => {
     expect(() => parseArgs(['--nope'], spec)).toThrow(CliError);
-    try {
-      parseArgs(['--nope'], spec);
-    } catch (e) {
-      expect((e as CliError).code).toBe('unknown_flag');
-      expect((e as CliError).hint).toContain('--name');
-    }
+    expect(() => parseArgs(['--nope'], spec)).toThrow(
+      expect.objectContaining({ code: 'unknown_flag', hint: expect.stringContaining('--name') }),
+    );
   });
 
   it('hints "no flags" for flagless commands', () => {
-    try {
-      parseArgs(['--x'], {});
-    } catch (e) {
-      expect((e as CliError).hint).toBe('This command takes no flags');
-    }
+    expect(() => parseArgs(['--x'], {})).toThrow(
+      expect.objectContaining({ hint: 'This command takes no flags' }),
+    );
   });
 
   it('rejects a valued flag without a value', () => {

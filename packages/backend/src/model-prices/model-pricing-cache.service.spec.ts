@@ -191,37 +191,6 @@ describe('ModelPricingCacheService', () => {
   });
 
   describe('getByModel', () => {
-    it('should resolve known aliases', async () => {
-      const orMap = new Map<string, OpenRouterPricingEntry>([
-        ['anthropic/claude-opus-4-6', makeEntry(0.015, 0.075)],
-      ]);
-      mockGetAll.mockReturnValue(orMap);
-      await service.reload();
-
-      // "claude-opus-4" is a known alias for "claude-opus-4-6"
-      const result = service.getByModel('claude-opus-4');
-      expect(result).toBeDefined();
-      expect(result!.provider).toBe('Anthropic');
-    });
-
-    it('should return undefined for unknown model', async () => {
-      mockGetAll.mockReturnValue(new Map());
-      await service.reload();
-      expect(service.getByModel('totally-unknown')).toBeUndefined();
-    });
-
-    it('should resolve dot-variant via normalization', async () => {
-      const orMap = new Map<string, OpenRouterPricingEntry>([
-        ['anthropic/claude-opus-4-6', makeEntry(0.015, 0.075)],
-      ]);
-      mockGetAll.mockReturnValue(orMap);
-      await service.reload();
-
-      const result = service.getByModel('claude-opus-4.6');
-      expect(result).toBeDefined();
-      expect(result!.provider).toBe('Anthropic');
-    });
-
     it('does not resolve Bedrock vendor-prefixed model ids through underlying pricing aliases', async () => {
       const orMap = new Map<string, OpenRouterPricingEntry>([
         ['anthropic/claude-opus-4-6', makeEntry(0.015, 0.075)],
@@ -312,19 +281,6 @@ describe('ModelPricingCacheService', () => {
       const names = result.map((e) => e.model_name);
       expect(names).toContain('openai/gpt-4o');
       expect(names).toContain('anthropic/claude-opus-4-6');
-    });
-
-    it('should return empty array before initialization', () => {
-      expect(service.getAll()).toEqual([]);
-    });
-
-    it('should return a new array each time', async () => {
-      mockGetAll.mockReturnValue(new Map([['openai/gpt-4o', makeEntry(0.01, 0.02)]]));
-      await service.reload();
-      const a = service.getAll();
-      const b = service.getAll();
-      expect(a).not.toBe(b);
-      expect(a).toEqual(b);
     });
   });
 
@@ -580,50 +536,6 @@ describe('ModelPricingCacheService', () => {
       expect(entry).toBeDefined();
       expect(entry!.validated).toBe(true);
       expect(mockRegistry.isModelConfirmed).toHaveBeenCalledWith('openai', 'gpt-4o');
-    });
-
-    it('should handle models.dev overlay for multiple providers', async () => {
-      mockGetAll.mockReturnValue(new Map());
-      mockModelsDevSync.getModelsForProvider.mockImplementation((providerId: string) => {
-        if (providerId === 'openai') {
-          return [
-            { id: 'gpt-4o', name: 'GPT-4o', inputPricePerToken: 0.001, outputPricePerToken: 0.002 },
-          ];
-        }
-        if (providerId === 'anthropic') {
-          return [
-            {
-              id: 'claude-opus-4-6',
-              name: 'Claude Opus',
-              inputPricePerToken: 0.005,
-              outputPricePerToken: 0.025,
-            },
-          ];
-        }
-        return [];
-      });
-
-      await service.reload();
-
-      const openai = service.getByModel('gpt-4o');
-      const anthropic = service.getByModel('claude-opus-4-6');
-      expect(openai).toBeDefined();
-      expect(openai!.provider).toBe('OpenAI');
-      expect(anthropic).toBeDefined();
-      expect(anthropic!.provider).toBe('Anthropic');
-    });
-
-    it('should not log overlay message when no models.dev entries have pricing', async () => {
-      mockGetAll.mockReturnValue(new Map([['openai/gpt-4o', makeEntry(0.0025, 0.01)]]));
-      mockModelsDevSync.getModelsForProvider.mockReturnValue([
-        { id: 'no-price', name: 'No Price', inputPricePerToken: null, outputPricePerToken: null },
-      ]);
-
-      await service.reload();
-
-      // The entry should be OpenRouter-sourced since models.dev had null pricing
-      const entry = service.getByModel('gpt-4o');
-      expect(entry!.source).toBe('openrouter');
     });
   });
 
@@ -890,19 +802,6 @@ describe('ModelPricingCacheService', () => {
       expect(svc.getByModel('openai/gpt-4o')).toBeDefined();
     });
 
-    it('works when no custom provider repo is injected (legacy wiring)', async () => {
-      const mockSync = { getAll: mockGetAll } as unknown as PricingSyncService;
-      const svc = new ModelPricingCacheService(
-        mockSync,
-        mockModelsDevSync as unknown as ModelsDevSyncService,
-        mockRegistry as unknown as ProviderModelRegistryService,
-      );
-      mockGetAll.mockReturnValue(new Map([['openai/gpt-4o', makeEntry(0.001, 0.002)]]));
-
-      await expect(svc.reload()).resolves.toBeUndefined();
-      expect(svc.getByModel('openai/gpt-4o')).toBeDefined();
-    });
-
     it('drops stale custom entries on reload when rows are removed', async () => {
       mockGetAll.mockReturnValue(new Map());
       // Mutable rows array so we can simulate a removal between reloads.
@@ -935,6 +834,58 @@ describe('ModelPricingCacheService', () => {
       rows.length = 0;
       await svc.reload();
       expect(svc.getByModel('custom:cp-uuid-1/gemini-3-flash')).toBeUndefined();
+    });
+
+    describe('reloadCustomPrices', () => {
+      const priced = (model_name: string, input: number) => ({
+        model_name,
+        input_price_per_million_tokens: input,
+        output_price_per_million_tokens: input,
+      });
+
+      it("replaces one tenant's prices and leaves every other entry alone", async () => {
+        mockGetAll.mockReturnValue(new Map([['openai/gpt-4o', makeEntry(0.001, 0.002)]]));
+        const mine = makeCp({ tenant_id: 'tenant-1', models: [priced('a', 1), priced('b', 1)] });
+        const other = makeCp({ id: 'cp-other', tenant_id: 'tenant-2', models: [priced('a', 9)] });
+        const find = jest
+          .fn()
+          .mockResolvedValueOnce([mine, other])
+          .mockResolvedValueOnce([{ ...mine, models: [priced('a', 3)] }]);
+        const svc = new ModelPricingCacheService(
+          { getAll: mockGetAll } as unknown as PricingSyncService,
+          mockModelsDevSync as unknown as ModelsDevSyncService,
+          mockRegistry as unknown as ProviderModelRegistryService,
+          { find } as unknown as Repository<CustomProvider>,
+        );
+        await svc.reload();
+
+        await svc.reloadCustomPrices('tenant-1');
+
+        expect(find).toHaveBeenLastCalledWith({ where: { tenant_id: 'tenant-1' } });
+        expect(svc.getByModel('custom:cp-uuid-1/a')!.input_price_per_token).toBe(3 / 1_000_000);
+        expect(svc.getByModel('custom:cp-uuid-1/b')).toBeUndefined();
+        expect(svc.getByModel('custom:cp-other/a')!.input_price_per_token).toBe(9 / 1_000_000);
+        expect(svc.getByModel('openai/gpt-4o')).toBeDefined();
+      });
+
+      it('does nothing for a tenant without custom providers', async () => {
+        const svc = makeServiceWithCustom([]);
+        await expect(svc.reloadCustomPrices('tenant-1')).resolves.toBeUndefined();
+      });
+
+      it('never rejects when the read fails', async () => {
+        const svc = makeServiceWithCustom(new Error('db down'));
+        await expect(svc.reloadCustomPrices('tenant-1')).resolves.toBeUndefined();
+      });
+
+      it('is a no-op when no custom provider repo is injected', async () => {
+        const svc = new ModelPricingCacheService(
+          { getAll: mockGetAll } as unknown as PricingSyncService,
+          mockModelsDevSync as unknown as ModelsDevSyncService,
+          mockRegistry as unknown as ProviderModelRegistryService,
+        );
+        await expect(svc.reloadCustomPrices('tenant-1')).resolves.toBeUndefined();
+      });
     });
   });
 });

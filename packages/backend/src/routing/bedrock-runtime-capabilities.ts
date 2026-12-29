@@ -2,21 +2,18 @@ import { stripVendorPrefix } from '../common/constants/openai-models';
 import { getBedrockInferenceProfileBaseModelId } from './bedrock-region';
 import { hasFunctionTools } from './function-tools';
 
-/** A Manifest API that a model serves on Bedrock Runtime. */
-export type BedrockRuntimeApi = 'chat_completions' | 'responses';
-
-/** A model with documented Runtime API support and live Bedrock verification. */
+/**
+ * A model with documented Runtime API support and live Bedrock verification.
+ *
+ * Every entry must serve both Chat Completions and Responses: Manifest keeps the
+ * agent's API on Runtime, except for the chat requests
+ * `bedrockRuntimeChatNeedsResponses` sends to Responses.
+ */
 export interface BedrockRuntimeCapabilities {
   /** Exact base model ID. Lookups are case-sensitive. */
   modelId: string;
   /** Restrict this model to the listed CRIS scopes when set. */
   inferenceProfileScopes?: readonly string[];
-  /**
-   * Every entry must list both APIs: Manifest keeps the agent's API on Runtime,
-   * except for the chat requests `bedrockRuntimeChatNeedsResponses` sends to
-   * Responses.
-   */
-  apis: readonly BedrockRuntimeApi[];
   /**
    * Chat Completions output cap the model accepts. The GPT models reject
    * `max_tokens`; other `max_completion_tokens` entries follow their model card.
@@ -48,12 +45,10 @@ export interface BedrockRuntimeCapabilities {
 
 const AWS_MODEL_CARDS = 'https://docs.aws.amazon.com/bedrock/latest/userguide';
 const VERIFIED_AT = '2026-09-28';
-const CHAT_AND_RESPONSES: readonly BedrockRuntimeApi[] = ['chat_completions', 'responses'];
 
 export const BEDROCK_RUNTIME_CAPABILITY_CATALOG: readonly BedrockRuntimeCapabilities[] = [
   {
     modelId: 'moonshotai.kimi-k3',
-    apis: CHAT_AND_RESPONSES,
     chatTokenParameter: 'max_tokens',
     sourceUrl: `${AWS_MODEL_CARDS}/model-card-moonshot-ai-kimi-k3.html`,
     verifiedAt: VERIFIED_AT,
@@ -65,7 +60,6 @@ export const BEDROCK_RUNTIME_CAPABILITY_CATALOG: readonly BedrockRuntimeCapabili
   {
     modelId: 'zai.glm-5.4',
     inferenceProfileScopes: ['us', 'global'],
-    apis: CHAT_AND_RESPONSES,
     chatTokenParameter: 'max_tokens',
     chatReasoningEfforts: ['low', 'high', 'max'],
     sourceUrl: `${AWS_MODEL_CARDS}/model-card-zai-glm-5-4.html`,
@@ -73,7 +67,6 @@ export const BEDROCK_RUNTIME_CAPABILITY_CATALOG: readonly BedrockRuntimeCapabili
   },
   {
     modelId: 'openai.gpt-6-astra',
-    apis: CHAT_AND_RESPONSES,
     chatTokenParameter: 'max_completion_tokens',
     rejectsReasoningNone: true,
     sourceUrl: `${AWS_MODEL_CARDS}/model-card-openai-gpt-6-astra.html`,
@@ -81,7 +74,6 @@ export const BEDROCK_RUNTIME_CAPABILITY_CATALOG: readonly BedrockRuntimeCapabili
   },
   {
     modelId: 'openai.gpt-6-sol',
-    apis: CHAT_AND_RESPONSES,
     chatTokenParameter: 'max_completion_tokens',
     sourceUrl: `${AWS_MODEL_CARDS}/model-card-openai-gpt-6-sol.html`,
     verifiedAt: VERIFIED_AT,
@@ -89,7 +81,6 @@ export const BEDROCK_RUNTIME_CAPABILITY_CATALOG: readonly BedrockRuntimeCapabili
   {
     modelId: 'openai.gpt-6.1-sol',
     inferenceProfileScopes: ['us', 'global'],
-    apis: CHAT_AND_RESPONSES,
     chatTokenParameter: 'max_completion_tokens',
     rejectsReasoningNone: true,
     sourceUrl: `${AWS_MODEL_CARDS}/model-card-openai-gpt-6-1-sol.html`,
@@ -100,7 +91,6 @@ export const BEDROCK_RUNTIME_CAPABILITY_CATALOG: readonly BedrockRuntimeCapabili
   {
     modelId: 'openai.gpt-6.1-terra',
     inferenceProfileScopes: ['us', 'global'],
-    apis: CHAT_AND_RESPONSES,
     chatTokenParameter: 'max_completion_tokens',
     sourceUrl: `${AWS_MODEL_CARDS}/model-card-openai-gpt-6-1-terra.html`,
     verifiedAt: '2026-11-24',
@@ -108,7 +98,6 @@ export const BEDROCK_RUNTIME_CAPABILITY_CATALOG: readonly BedrockRuntimeCapabili
   {
     modelId: 'openai.gpt-6.2-sol',
     inferenceProfileScopes: ['us', 'global'],
-    apis: CHAT_AND_RESPONSES,
     chatTokenParameter: 'max_completion_tokens',
     rejectsReasoningNone: true,
     sourceUrl: `${AWS_MODEL_CARDS}/model-card-openai-gpt-6-2-sol.html`,
@@ -117,7 +106,6 @@ export const BEDROCK_RUNTIME_CAPABILITY_CATALOG: readonly BedrockRuntimeCapabili
   {
     modelId: 'openai.gpt-6.2-astra',
     inferenceProfileScopes: ['us', 'global'],
-    apis: CHAT_AND_RESPONSES,
     chatTokenParameter: 'max_completion_tokens',
     rejectsReasoningNone: true,
     sourceUrl: `${AWS_MODEL_CARDS}/model-card-openai-gpt-6-2-astra.html`,
@@ -125,14 +113,12 @@ export const BEDROCK_RUNTIME_CAPABILITY_CATALOG: readonly BedrockRuntimeCapabili
   },
   {
     modelId: 'openai.gpt-6-luna',
-    apis: CHAT_AND_RESPONSES,
     chatTokenParameter: 'max_completion_tokens',
     sourceUrl: `${AWS_MODEL_CARDS}/model-card-openai-gpt-6-luna.html`,
     verifiedAt: VERIFIED_AT,
   },
   {
     modelId: 'openai.gpt-5.6-luna',
-    apis: CHAT_AND_RESPONSES,
     chatTokenParameter: 'max_completion_tokens',
     sourceUrl: `${AWS_MODEL_CARDS}/model-card-openai-gpt-56-luna.html`,
     verifiedAt: VERIFIED_AT,
@@ -144,7 +130,6 @@ export const BEDROCK_RUNTIME_CAPABILITY_CATALOG: readonly BedrockRuntimeCapabili
   {
     modelId: 'amazon.ergo-1.0',
     inferenceProfileScopes: ['us', 'global'],
-    apis: CHAT_AND_RESPONSES,
     chatTokenParameter: 'max_completion_tokens',
     rejectsReasoningNone: true,
     chatAcceptsToolsWithReasoning: true,
@@ -199,10 +184,8 @@ const CLAUDE_MESSAGES_MODEL_IDS = new Set(
   BEDROCK_RUNTIME_CLAUDE_MESSAGES_MODELS.map((entry) => entry.modelId),
 );
 
-const MANIFEST_ENDPOINT_BY_API: Record<BedrockRuntimeApi, string> = {
-  chat_completions: '/v1/chat/completions',
-  responses: '/v1/responses',
-};
+/** Manifest endpoints that serve a catalogued model. */
+const CATALOG_ENDPOINTS: readonly string[] = ['/v1/chat/completions', '/v1/responses'];
 
 /** Manifest endpoints that serve a Claude profile through Runtime Messages. */
 const CLAUDE_PROFILE_ENDPOINTS: readonly string[] = ['/v1/chat/completions', '/v1/messages'];
@@ -266,7 +249,5 @@ export function isBedrockRuntimeClaudeProfile(model: string): boolean {
  */
 export function getBedrockRuntimeSupportedEndpoints(model: string): string[] {
   if (isBedrockRuntimeClaudeProfile(model)) return [...CLAUDE_PROFILE_ENDPOINTS];
-  return (
-    getBedrockRuntimeCapabilities(model)?.apis.map((api) => MANIFEST_ENDPOINT_BY_API[api]) ?? []
-  );
+  return getBedrockRuntimeCapabilities(model) ? [...CATALOG_ENDPOINTS] : [];
 }

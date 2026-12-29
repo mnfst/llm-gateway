@@ -25,8 +25,6 @@ import {
   CUSTOM_PROVIDER_JOIN_CONDITION,
   excludePlaygroundAgents,
   sqlExcludePlayground,
-  excludeDirectAttempts,
-  sqlExcludeDirectRequests,
   sqlIsFailedStatus,
   sqlIsSuccessStatus,
 } from './query-helpers';
@@ -153,15 +151,14 @@ interface MessageQueryParams extends MessageFilterParams {
   /** Allow a recent exact total to be reused instead of forcing a fresh first-page count. */
   cache_total?: boolean;
   include_filter_options?: boolean;
-  exclude_playground?: boolean;
   /**
-   * Drop requests whose model the caller pinned in the request body, so the
-   * agent's routing never chose it (`routing_reason='direct'` on the attempt).
-   * Opt-in and used ONLY by the harness Overview's Recent Messages panel — the
-   * Requests log itself must keep showing them, which is where they are
-   * accounted for. See `sqlExcludeDirectRequests` in query-helpers.
+   * Answer the exact total and nothing else: no page of rows, no filter options.
+   * A page of one row is not a cheap way to ask for a total: with a tiny LIMIT
+   * Postgres walks the requests by time until enough of them match, which reads
+   * the whole history when the filter matches few of them.
    */
-  exclude_direct?: boolean;
+  count_only?: boolean;
+  exclude_playground?: boolean;
 }
 
 interface ConnectionIdentity {
@@ -290,6 +287,7 @@ export class MessagesQueryService {
       agentScope:
         params.agentScope ??
         (await this.analyticsScope.resolve(params.tenantId, params.agent_name)),
+      ...(params.count_only ? { include_total: true, include_filter_options: false } : {}),
     };
     if (this.requestRepo) return this.getRequests(params);
     const baseQb = await this.buildBaseMessageQuery(params);
@@ -320,11 +318,13 @@ export class MessagesQueryService {
     const countHit = cachedCount !== undefined;
     const [countResult, rows, filterOptions] = await Promise.all([
       includeTotal ? (countHit ? null : countQb.getRawOne()) : null,
-      dataQb
-        .orderBy('at.timestamp', 'DESC')
-        .addOrderBy('at.id', 'DESC')
-        .limit(params.limit + 1)
-        .getRawMany(),
+      params.count_only
+        ? []
+        : dataQb
+            .orderBy('at.timestamp', 'DESC')
+            .addOrderBy('at.id', 'DESC')
+            .limit(params.limit + 1)
+            .getRawMany(),
       includeFilterOptions
         ? this.getMessageFilterOptions(params)
         : Promise.resolve(emptyFilterOptions()),
@@ -367,9 +367,6 @@ export class MessagesQueryService {
       attemptWindow(alias, 'tenantId', cutoff ? 'requestCutoff' : undefined);
     if (params.exclude_playground) {
       qb.andWhere(sqlExcludePlayground('r'));
-    }
-    if (params.exclude_direct) {
-      qb.andWhere(sqlExcludeDirectRequests('r'));
     }
     addTagFilter(qb, params.tagFilters, 'r');
     if (params.status === 'failed' || params.status === 'errors') {
@@ -543,6 +540,15 @@ export class MessagesQueryService {
       includeTotal && (params.cursor || params.cache_total)
         ? this.countCache.get(countCacheKey)
         : undefined;
+    if (params.count_only && cachedCount !== undefined) {
+      return {
+        items: [],
+        next_cursor: null,
+        total_count: cachedCount,
+        total_count_exact: true,
+        ...emptyFilterOptions(),
+      };
+    }
     const needsCount = includeTotal && cachedCount === undefined;
     const canPageFirst = params.cost_min === undefined && params.cost_max === undefined;
     let requestCountQuery: { sql: string; parameters: unknown[] } | null = null;
@@ -680,9 +686,6 @@ export class MessagesQueryService {
       }
     }
     if (params.exclude_playground) excludePlaygroundAgents(legacyBase);
-    // An unlinked attempt is its own synthetic request here, so `direct` is read
-    // off the attempt row itself rather than through NOT EXISTS on a parent.
-    if (params.exclude_direct) excludeDirectAttempts(legacyBase);
     const legacyCountQb = legacyBase.clone().select('COUNT(*)', 'total');
     const legacyDataQb = selectMessageRowColumns(
       legacyBase.clone(),
@@ -716,6 +719,7 @@ export class MessagesQueryService {
       // statements still share this transaction snapshot.
       const requestCountRows = await requestCountPromise;
       const legacyCount = needsCount ? await legacyCountQb.getRawOne() : null;
+      if (params.count_only) return [requestCountRows, legacyCount, [], []] as const;
       const requestRows = await qb
         .orderBy('r.timestamp', 'DESC')
         .addOrderBy('r.id', 'DESC')
@@ -1165,10 +1169,7 @@ export class MessagesQueryService {
    *      that pre-date the stored column.
    */
   private deriveProviders(models: string[], storedProviders: string[]): string[] {
-    const seen = new Set<string>();
-    for (const p of storedProviders) {
-      if (p) seen.add(p);
-    }
+    const seen = new Set<string>(storedProviders);
     for (const m of models) {
       const p = inferProviderFromModel(m);
       if (p) seen.add(p);
@@ -1310,10 +1311,7 @@ export class MessagesQueryService {
     const modelSet = new Set<string>();
     const providerSet = new Set<string>();
     for (const row of modelsResult) {
-      const modelValue = row['model'];
-      if (modelValue != null && modelValue !== '') {
-        modelSet.add(String(modelValue));
-      }
+      modelSet.add(String(row['model']));
       const providerValue = row['provider'];
       if (providerValue != null && providerValue !== '') {
         providerSet.add(String(providerValue));
@@ -1342,7 +1340,6 @@ export class MessagesQueryService {
     specificity_category?: string;
     header_tier_id?: string;
     exclude_playground?: boolean;
-    exclude_direct?: boolean;
     tagFilters?: TagFilters;
   }): string {
     return [
@@ -1364,7 +1361,6 @@ export class MessagesQueryService {
       params.specificity_category ?? '',
       params.header_tier_id ?? '',
       params.exclude_playground ? 'exclude-playground' : '',
-      params.exclude_direct ? 'exclude-direct' : '',
       tagFiltersCacheKey(params.tagFilters),
     ].join(':');
   }

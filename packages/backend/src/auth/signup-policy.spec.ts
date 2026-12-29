@@ -1,4 +1,9 @@
-import { canCreateUser, runAsDemoSeeder, signupsEnabled } from './signup-policy';
+import {
+  canCreateUser,
+  isUndeliverableEmail,
+  runAsDemoSeeder,
+  signupsEnabled,
+} from './signup-policy';
 
 describe('signupsEnabled', () => {
   const cloud = () => false;
@@ -79,4 +84,39 @@ describe('canCreateUser', () => {
     await seeding;
     await expect(canCreateUser(db(true), false)).resolves.toBe(false);
   });
+});
+
+describe('isUndeliverableEmail', () => {
+  it.each([
+    'probe@example.com',
+    'race+1798443574@EXAMPLE.COM',
+    'a@mail.example.org',
+    'a@example.net',
+    'nonexistent-probe-9@invalid.example',
+    '1797674716@x.invalid',
+    'qa@corp.test',
+    'root@localhost',
+    'me@printer.local',
+    ' a@example.com. ',
+  ])('refuses %s', (email) => {
+    expect(isUndeliverableEmail(email)).toBe(true);
+  });
+
+  it.each([
+    'jane@gmail.com',
+    'jane@manifest.build',
+    'jane@notexample.com',
+    'jane@example.co',
+    'jane@test.io',
+    'jane@invalid.dev',
+  ])('accepts %s', (email) => {
+    expect(isUndeliverableEmail(email)).toBe(false);
+  });
+
+  it.each([undefined, null, '', 'no-at-sign', 'trailing@'])(
+    'leaves a malformed address (%s) to the format check',
+    (email) => {
+      expect(isUndeliverableEmail(email)).toBe(false);
+    },
+  );
 });

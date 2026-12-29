@@ -80,30 +80,6 @@ describe("ProviderSelectContent", () => {
     expect(container.querySelector(".provider-modal__view--from-right")).toBeNull();
   });
 
-  it("hides header when showHeader is false", () => {
-    const { container } = render(() => (
-      <ProviderSelectContent
-        agentName="test-agent"
-        providers={[]}
-        onUpdate={onUpdate}
-        showHeader={false}
-      />
-    ));
-    expect(container.querySelector(".routing-modal__header")).toBeNull();
-  });
-
-  it("hides footer when showFooter is false", () => {
-    const { container } = render(() => (
-      <ProviderSelectContent
-        agentName="test-agent"
-        providers={[]}
-        onUpdate={onUpdate}
-        showFooter={false}
-      />
-    ));
-    expect(container.querySelector(".provider-modal__footer")).toBeNull();
-  });
-
   it("opens the Z.ai subscription detail directly via a deep link", async () => {
     const { container } = render(() => (
       <ProviderSelectContent
@@ -122,59 +98,29 @@ describe("ProviderSelectContent", () => {
     });
   });
 
-  it("shows 'Get Z.ai API key' link in the Z.ai subscription detail view", async () => {
+  it.each([
+    ["zai", "Z.ai", "https://z.ai/manage-apikey/apikey-list", "Z.ai"],
+    ["moonshot", "Moonshot", "https://www.kimi.com/code/console", "Kimi Code"],
+    [
+      "byteplus",
+      "BytePlus",
+      "https://console.byteplus.com/ark/region:ark+ap-southeast-1/apiKey",
+      "ModelArk Coding Plan",
+    ],
+  ])("links the %s subscription detail view to its API key page", async (providerId, name, url, label) => {
     const { container } = render(() => (
       <ProviderSelectContent
         agentName="test-agent"
         providers={[]}
-        providerDeepLink={{ providerId: 'zai', authType: 'subscription' }}
+        providerDeepLink={{ providerId, authType: 'subscription' }}
         onUpdate={onUpdate}
       />
     ));
+    expect(screen.getByText(name)).toBeDefined();
     await waitFor(() => {
-      const link = container.querySelector<HTMLAnchorElement>(
-        'a[href="https://z.ai/manage-apikey/apikey-list"]',
-      );
+      const link = container.querySelector<HTMLAnchorElement>(`a[href="${url}"]`);
       expect(link).not.toBeNull();
-      expect(link!.textContent).toContain("Z.ai");
-    });
-  });
-
-  it("shows 'Get Kimi Code API key' link to the Kimi Code console in the Moonshot subscription detail view", async () => {
-    const { container } = render(() => (
-      <ProviderSelectContent
-        agentName="test-agent"
-        providers={[]}
-        providerDeepLink={{ providerId: 'moonshot', authType: 'subscription' }}
-        onUpdate={onUpdate}
-      />
-    ));
-    expect(screen.getByText("Moonshot")).toBeDefined();
-    await waitFor(() => {
-      const link = container.querySelector<HTMLAnchorElement>(
-        'a[href="https://www.kimi.com/code/console"]',
-      );
-      expect(link).not.toBeNull();
-      expect(link!.textContent).toContain("Kimi Code");
-    });
-  });
-
-  it("shows 'Get ModelArk Coding Plan API key' link to the BytePlus console", async () => {
-    const { container } = render(() => (
-      <ProviderSelectContent
-        agentName="test-agent"
-        providers={[]}
-        providerDeepLink={{ providerId: 'byteplus', authType: 'subscription' }}
-        onUpdate={onUpdate}
-      />
-    ));
-    expect(screen.getByText("BytePlus")).toBeDefined();
-    await waitFor(() => {
-      const link = container.querySelector<HTMLAnchorElement>(
-        'a[href="https://console.byteplus.com/ark/region:ark+ap-southeast-1/apiKey"]',
-      );
-      expect(link).not.toBeNull();
-      expect(link!.textContent).toContain("ModelArk Coding Plan");
+      expect(link!.textContent).toContain(label);
     });
   });
 
@@ -220,19 +166,6 @@ describe("ProviderSelectContent", () => {
     fireEvent.click(backBtn);
     // A deep-link entry has no list view to return to → Back dismisses the modal.
     expect(onClose).toHaveBeenCalled();
-  });
-
-  it("does not throw when onClose is omitted and Back is clicked", () => {
-    const { container } = render(() => (
-      <ProviderSelectContent
-        agentName="test-agent"
-        providers={[]}
-        providerDeepLink={{ providerId: 'zai', authType: 'subscription' }}
-        onUpdate={onUpdate}
-      />
-    ));
-    const backBtn = container.querySelector(".modal-back-btn") as HTMLButtonElement;
-    expect(() => fireEvent.click(backBtn)).not.toThrow();
   });
 
   describe("LocalServerDetailView flow", () => {
@@ -300,37 +233,6 @@ describe("ProviderSelectContent", () => {
       await waitFor(() => {
         expect(onUpdateLocal).toHaveBeenCalled();
       });
-    });
-
-    it("does not expose an Advanced / customize escape hatch from the local-server view", async () => {
-      const lmsCustom = {
-        id: 'cp-lms',
-        name: 'LM Studio',
-        base_url: 'http://localhost:1234/v1',
-        models: [{ model_name: 'llama-3.1-8b', input_price_per_million_tokens: 0, output_price_per_million_tokens: 0 }],
-      };
-      const { container } = render(() => (
-        <ProviderSelectContent
-          agentName="test-agent"
-          providers={[]}
-          customProviders={[lmsCustom]}
-          providerDeepLink={{ providerId: 'custom:cp-lms' }}
-          onUpdate={onUpdate}
-        />
-      ));
-
-      await waitFor(() => {
-        expect(container.textContent).toContain("Edit provider");
-      });
-
-      const advanced = Array.from(container.querySelectorAll("button")).find((el) =>
-        el.textContent?.toLowerCase().includes("advanced"),
-      );
-      const customize = Array.from(container.querySelectorAll("button")).find((el) =>
-        el.textContent?.toLowerCase().includes("customize"),
-      );
-      expect(advanced).toBeUndefined();
-      expect(customize).toBeUndefined();
     });
   });
 

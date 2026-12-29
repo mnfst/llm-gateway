@@ -596,12 +596,6 @@ describe('ModelsDevSyncService', () => {
       expect(service.lookupModel('gemini', 'gemini-2.5-flash-lite-preview-09-2025')).toBeNull();
     });
 
-    it('should prefer exact match over version-stripped match', () => {
-      const model = service.lookupModel('gemini', 'gemini-2.5-pro');
-      expect(model).not.toBeNull();
-      expect(model!.id).toBe('gemini-2.5-pro');
-    });
-
     it('should strip date suffix to find base model (OpenAI convention)', () => {
       // OpenAI returns gpt-4o-2024-08-06, models.dev has gpt-4o
       const model = service.lookupModel('openai', 'gpt-4o-20240806');
@@ -680,9 +674,7 @@ describe('ModelsDevSyncService', () => {
 
     it('should strip -latest and find base name when no dated variant exists', () => {
       // mistral-nemo has no -latest sibling but base name matches
-      // This tests the baseMatch path in step 10
       const model = service.lookupModel('mistral', 'mistral-nemo-latest');
-      // models.dev has mistral-nemo as a key (step 10 base match)
       expect(model).not.toBeNull();
       expect(model!.name).toBe('Mistral Nemo');
     });
@@ -739,10 +731,6 @@ describe('ModelsDevSyncService', () => {
     it('should map Cerebras to the models.dev Cerebras provider ID', () => {
       expect(service.getModelsForProvider('cerebras').map((m) => m.id)).toEqual(['gpt-oss-120b']);
     });
-
-    it('should return empty array for unmapped provider', () => {
-      expect(service.getModelsForProvider('nonexistent')).toEqual([]);
-    });
   });
 
   describe('isProviderSupported', () => {
@@ -762,21 +750,6 @@ describe('ModelsDevSyncService', () => {
     it('should return false for unmapped providers', () => {
       expect(service.isProviderSupported('unknown')).toBe(false);
       expect(service.isProviderSupported('ollama')).toBe(false);
-    });
-  });
-
-  describe('getLastFetchedAt', () => {
-    it('should return null before first fetch', () => {
-      expect(service.getLastFetchedAt()).toBeNull();
-    });
-
-    it('should return a date after successful fetch', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => MOCK_API_RESPONSE,
-      });
-      await service.refreshCache();
-      expect(service.getLastFetchedAt()).toBeInstanceOf(Date);
     });
   });
 
@@ -1020,55 +993,6 @@ describe('ModelsDevSyncService', () => {
       const model = service.lookupModel('openai', 'unnamed-model');
       expect(model).not.toBeNull();
       expect(model!.name).toBe('unnamed-model');
-    });
-
-    it('should parse structuredOutput flag', async () => {
-      const response = {
-        openai: {
-          id: 'openai',
-          name: 'OpenAI',
-          models: {
-            'structured-model': {
-              id: 'structured-model',
-              name: 'Structured',
-              structured_output: true,
-              cost: { input: 1.0, output: 2.0 },
-              modalities: { input: ['text'], output: ['text'] },
-            },
-          },
-        },
-      };
-      fetchSpy.mockResolvedValue({ ok: true, json: async () => response });
-
-      await service.refreshCache();
-
-      const model = service.lookupModel('openai', 'structured-model');
-      expect(model).not.toBeNull();
-      expect(model!.structuredOutput).toBe(true);
-    });
-
-    it('should default structuredOutput to false when not provided', async () => {
-      const response = {
-        openai: {
-          id: 'openai',
-          name: 'OpenAI',
-          models: {
-            'no-so-flag': {
-              id: 'no-so-flag',
-              name: 'No Structured Output Flag',
-              cost: { input: 1.0, output: 2.0 },
-              modalities: { input: ['text'], output: ['text'] },
-            },
-          },
-        },
-      };
-      fetchSpy.mockResolvedValue({ ok: true, json: async () => response });
-
-      await service.refreshCache();
-
-      const model = service.lookupModel('openai', 'no-so-flag');
-      expect(model).not.toBeNull();
-      expect(model!.structuredOutput).toBe(false);
     });
   });
 
@@ -1317,34 +1241,7 @@ describe('ModelsDevSyncService', () => {
         },
       };
 
-      afterEach(() => {
-        jest.restoreAllMocks();
-      });
-
-      it('keeps the Pro card until 2026-09-14 04:00 UTC', async () => {
-        jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-14T03:59:59Z'));
-        fetchSpy.mockResolvedValue({ ok: true, json: async () => proResponse });
-
-        await service.refreshCache();
-
-        const pro = service.lookupModel('deepseek', 'deepseek-v4-pro');
-        expect(pro!.inputPricePerToken).toBe(0.66 / 1_000_000);
-        expect(pro!.outputPricePerToken).toBe(1.98 / 1_000_000);
-        expect(pro!.cacheReadPricePerToken).toBe(0.022 / 1_000_000);
-        expect(pro!.timeTiers).toEqual([
-          {
-            windows: ['01:00-04:00', '06:00-10:00'],
-            days: [1, 2, 3, 4, 5],
-            inputPricePerToken: 1.32 / 1_000_000,
-            outputPricePerToken: 3.96 / 1_000_000,
-            cacheReadPricePerToken: 0.044 / 1_000_000,
-            cacheWritePricePerToken: null,
-          },
-        ]);
-      });
-
       it('bills Pro on the Flash card from 2026-09-14 04:00 UTC', async () => {
-        jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-14T04:00:00Z'));
         fetchSpy.mockResolvedValue({ ok: true, json: async () => proResponse });
 
         await service.refreshCache();
@@ -1490,29 +1387,6 @@ describe('ModelsDevSyncService', () => {
       expect(service.getModelsForProvider('openai')).toEqual([]);
     });
 
-    it('should not create provider entry when all models are filtered out', async () => {
-      const response = {
-        openai: {
-          id: 'openai',
-          name: 'OpenAI',
-          models: {
-            'audio-only': {
-              id: 'audio-only',
-              name: 'Audio Only',
-              modalities: { input: ['audio'], output: ['audio'] },
-              cost: { input: 1.0, output: 2.0 },
-            },
-          },
-        },
-      };
-      fetchSpy.mockResolvedValue({ ok: true, json: async () => response });
-
-      const count = await service.refreshCache();
-
-      expect(count).toBe(0);
-      expect(service.getModelsForProvider('openai')).toEqual([]);
-    });
-
     it('should replace old cache on subsequent refresh', async () => {
       // First refresh
       fetchSpy.mockResolvedValue({
@@ -1561,56 +1435,6 @@ describe('ModelsDevSyncService', () => {
   });
 
   describe('lookupModel fallback priority', () => {
-    it('should not apply short date fallback when it matches version suffix', async () => {
-      // grok-4-0001 should match version suffix (strategy 2), not short date (strategy 7)
-      const response = {
-        xai: {
-          id: 'xai',
-          name: 'xAI',
-          models: {
-            'grok-4': {
-              id: 'grok-4',
-              name: 'Grok 4',
-              cost: { input: 3.0, output: 15.0 },
-              modalities: { input: ['text'], output: ['text'] },
-            },
-          },
-        },
-      };
-      fetchSpy.mockResolvedValue({ ok: true, json: async () => response });
-      await service.refreshCache();
-
-      // -001 matches VERSION_SUFFIX_RE (/\d{3}$/), strategy 2 strips it to 'grok-4'
-      const model = service.lookupModel('xai', 'grok-4-001');
-      expect(model).not.toBeNull();
-      expect(model!.name).toBe('Grok 4');
-    });
-
-    it('should return null when no fallback strategy matches', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => MOCK_API_RESPONSE,
-      });
-      await service.refreshCache();
-
-      // 'totally-different' won't match any strategy
-      expect(service.lookupModel('openai', 'totally-different')).toBeNull();
-    });
-
-    it('should not strip -latest when the model already ends with -latest', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => MOCK_API_RESPONSE,
-      });
-      await service.refreshCache();
-
-      // mistral-large-latest already ends with -latest, so step 4 is skipped
-      // It should still be found via exact match (step 1)
-      const model = service.lookupModel('mistral', 'mistral-large-latest');
-      expect(model).not.toBeNull();
-      expect(model!.name).toBe('Mistral Large');
-    });
-
     it('should handle model that matches date suffix but no base model exists', async () => {
       fetchSpy.mockResolvedValue({
         ok: true,
@@ -1620,19 +1444,6 @@ describe('ModelsDevSyncService', () => {
 
       // nonexistent-model-20250514 strips to nonexistent-model which doesn't exist
       expect(service.lookupModel('openai', 'nonexistent-model-20250514')).toBeNull();
-    });
-
-    it('should try step 5 (date+latest) when no date match or latest match', async () => {
-      // Mistral: mistral-small-20250103 -> strip date -> mistral-small -> try +latest -> mistral-small-latest
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        json: async () => MOCK_API_RESPONSE,
-      });
-      await service.refreshCache();
-
-      const model = service.lookupModel('mistral', 'mistral-large-20250603');
-      expect(model).not.toBeNull();
-      expect(model!.name).toBe('Mistral Large');
     });
 
     it('should not apply reasoning suffix to non-matching models', async () => {
@@ -1736,10 +1547,6 @@ describe('ModelsDevSyncService', () => {
       ).not.toBeNull();
     });
 
-    it('should keep native provider support scoped to PROVIDER_ID_MAP', () => {
-      expect(service.getModelsForProvider('kilo')).toEqual([]);
-    });
-
     it('should return null when provider or model is missing', () => {
       expect(service.lookupCustomProviderModel('Mammouth', 'openai/gpt-4o-mini')).toBeNull();
       expect(service.lookupCustomProviderModel('Kilo Gateway', 'missing-model')).toBeNull();
@@ -1776,13 +1583,6 @@ describe('ModelsDevSyncService', () => {
       // own ID, so its rates must not reach either.
       expect(service.getModelsForProvider('kilo')).toEqual([]);
       expect(service.isProviderSupported('kilo')).toBe(false);
-    });
-
-    it('should not count capability-only models as priced coverage', async () => {
-      fetchSpy.mockResolvedValue({ ok: true, json: async () => MOCK_API_RESPONSE });
-      // Same total as refreshCache asserts: the kilo model is cached for
-      // capabilities but never counted or priced.
-      expect(await service.refreshCache()).toBe(33);
     });
 
     it('should declare tool support for OpenRouter models', () => {

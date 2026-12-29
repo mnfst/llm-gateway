@@ -7,7 +7,6 @@ export interface SendEmailOptions {
 }
 
 export interface EmailProvider {
-  readonly name: string;
   send(opts: SendEmailOptions): Promise<boolean>;
 }
 

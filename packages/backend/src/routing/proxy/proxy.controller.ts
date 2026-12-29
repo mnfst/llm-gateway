@@ -63,13 +63,14 @@ import type {
 import { ResponsesSseError } from './chatgpt-adapter';
 import { ANTHROPIC_ERROR_TYPE_BY_STATUS } from './anthropic-messages-adapter';
 import { redactInlineImageDataUrls } from './inline-image-redaction';
+import { trackPendingWork } from '../../common/utils/pending-work';
 import { scrubSecrets } from '../../common/utils/secret-scrub';
 import { openAiModelId, subscriptionOpenAiModelId } from './openai-model-id';
 import { openAiModelCapabilities, type OpenAiModelCapabilities } from './openai-model-capabilities';
 import { contextLengthFloor, memoizedContextWindow } from './model-context-length';
 import { AutoRouteCandidatesService } from './auto-route-candidates.service';
 import { PlanService } from '../../billing/plan.service';
-import { StreamFailure } from './stream-writer';
+import { StreamFailure } from './stream-protocol';
 import { AgentRecordingConfigService } from '../../common/services/agent-recording-config.service';
 import { AttemptRecordingService } from './attempt-recording.service';
 import {
@@ -77,8 +78,6 @@ import {
   recordingResponseFromText,
 } from './attempt-recording-capture';
 
-const MAX_SEEN_TENANTS = 10_000;
-const SEEN_TENANT_TTL_MS = 24 * 60 * 60 * 1000;
 const MODEL_CREATED_UNKNOWN = 0;
 
 interface OpenAiModelObject {
@@ -131,7 +130,6 @@ function openAiModelCost(
 @SkipThrottle()
 export class ProxyController {
   private readonly logger = new Logger(ProxyController.name);
-  private readonly seenTenants = new Map<string, number>();
 
   constructor(
     private readonly proxyService: ProxyService,
@@ -230,7 +228,7 @@ export class ProxyController {
     @Req() req: Request & { ingestionContext: IngestionContext },
     @Res() res: ExpressResponse,
   ): Promise<void> {
-    await this.handleProxyRequest(req, res, 'chat_completions');
+    await trackPendingWork(this.handleProxyRequest(req, res, 'chat_completions'));
   }
 
   @Post('responses')
@@ -238,7 +236,7 @@ export class ProxyController {
     @Req() req: Request & { ingestionContext: IngestionContext },
     @Res() res: ExpressResponse,
   ): Promise<void> {
-    await this.handleProxyRequest(req, res, 'responses');
+    await trackPendingWork(this.handleProxyRequest(req, res, 'responses'));
   }
 
   @Post('messages')
@@ -246,7 +244,7 @@ export class ProxyController {
     @Req() req: Request & { ingestionContext: IngestionContext },
     @Res() res: ExpressResponse,
   ): Promise<void> {
-    await this.handleProxyRequest(req, res, 'messages');
+    await trackPendingWork(this.handleProxyRequest(req, res, 'messages'));
   }
 
   private async handleProxyRequest(
@@ -273,6 +271,8 @@ export class ProxyController {
 
     const clientAbort = new AbortController();
     res.once('close', () => clientAbort.abort());
+    // The caller can leave while the guards run, before anyone listens for it.
+    if (res.closed) clientAbort.abort();
     const startTime = Date.now();
 
     // The Request exists as pending from ingress, before Manifest routes it or
@@ -406,8 +406,6 @@ export class ProxyController {
         await this.proxyService.proxyRequest({
           agentId: req.ingestionContext.agentId,
           tenantId,
-          // Attribution only — the recorder writes it to agent_messages.user_id.
-          userId: req.ingestionContext.userId,
           body,
           routingBody,
           sessionKey,
@@ -423,8 +421,6 @@ export class ProxyController {
           startProviderAttempt,
         });
       currentMeta = meta;
-
-      this.trackFirstProxyRequest(tenantId);
 
       const metaHeaders = buildMetaHeaders(meta);
       const providerResponse = forward.response;
@@ -598,7 +594,8 @@ export class ProxyController {
       if (clientAbort.signal.aborted) {
         // recordCancelledRequest completes only the last attempt. Earlier ones
         // (a failed primary, failed fallback hops, an Autofix retry) were
-        // carried in the chain's local state, which the abort threw away. The
+        // carried in the chain's local state, which the abort threw away: the
+        // ones the provider failed end as failed, the others as cancelled. The
         // last one is included too: the pending guard makes it a no-op unless
         // recordCancelledRequest failed to write it.
         await this.recorder.cancelPendingProviderAttempts(startedAttempts);
@@ -646,7 +643,7 @@ export class ProxyController {
   ): void {
     const code = meta.manifest_error_code;
     if (!code || !isRecordableManifestCode(code)) return;
-    this.recorder
+    const recorded = this.recorder
       .recordManifestBlockedRequest(req.ingestionContext, {
         requestId,
         errorMessage: meta.manifest_error_message ?? formatManifestError(code),
@@ -664,6 +661,7 @@ export class ProxyController {
         apiMode,
       })
       .catch((e) => this.logger.warn(`Failed to record Manifest stub: ${e}`));
+    void trackPendingWork(recorded);
   }
 
   private async handleProxyError(
@@ -758,7 +756,7 @@ export class ProxyController {
         meta,
       );
     } else {
-      this.recorder
+      const recorded = this.recorder
         .recordProviderError(req.ingestionContext, status, providerErrorBody, {
           requestId,
           ...(meta
@@ -789,6 +787,7 @@ export class ProxyController {
           apiMode,
         })
         .catch((e) => this.logger.warn(`Failed to record provider error: ${e}`));
+      void trackPendingWork(recorded);
     }
 
     if (headersSent) {
@@ -836,7 +835,7 @@ export class ProxyController {
     const isStream = (req.body as Record<string, unknown>)?.stream === true;
     if (isChatRenderingClient(req)) {
       const clientMessage = status >= 500 ? formatManifestError('M500') : message;
-      sendFriendlyResponse(res, clientMessage, isStream);
+      sendFriendlyResponse(res, clientMessage, isStream, apiMode);
       return;
     }
 
@@ -965,7 +964,7 @@ export class ProxyController {
     meta?: RoutingMeta,
   ): void {
     const body = req.body as Record<string, unknown> | undefined;
-    this.recorder
+    const recorded = this.recorder
       .recordManifestBlockedRequest(req.ingestionContext, {
         requestId,
         httpStatus: httpStatus ?? (err instanceof HttpException ? err.getStatus() : 500),
@@ -996,26 +995,6 @@ export class ProxyController {
           : {}),
       })
       .catch((e) => this.logger.warn(`Failed to record Manifest-blocked request: ${e}`));
-  }
-
-  private trackFirstProxyRequest(tenantId: string): void {
-    const now = Date.now();
-    if (this.seenTenants.has(tenantId)) return;
-    this.evictExpiredTenants(now);
-    if (this.seenTenants.size >= MAX_SEEN_TENANTS) {
-      const oldest = this.seenTenants.keys().next().value as string;
-      this.seenTenants.delete(oldest);
-    }
-    this.seenTenants.set(tenantId, now);
-  }
-
-  private evictExpiredTenants(now: number): void {
-    for (const [key, timestamp] of this.seenTenants) {
-      if (now - timestamp > SEEN_TENANT_TTL_MS) {
-        this.seenTenants.delete(key);
-      } else {
-        break;
-      }
-    }
+    void trackPendingWork(recorded);
   }
 }

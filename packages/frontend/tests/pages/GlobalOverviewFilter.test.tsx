@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { Show } from 'solid-js';
 import { createMutable } from 'solid-js/store';
 
@@ -37,7 +37,6 @@ const sseMocks = vi.hoisted(() => ({
   bumpAgent: undefined as undefined | (() => void),
   bumpAnalytics: undefined as undefined | (() => void),
   bumpMessage: undefined as undefined | (() => void),
-  bumpRouting: undefined as undefined | (() => void),
   reset: undefined as undefined | (() => void),
 }));
 
@@ -86,12 +85,8 @@ vi.mock('../../src/services/api/analytics.js', () => ({
       : 'Every provider call counts here, including fallback retries. One request can produce several attempts.',
   MODEL_SUCCESS_RATE_TOOLTIP: 'Successful attempts over all attempts for this model.',
   PROVIDER_SUCCESS_RATE_TOOLTIP: 'Successful attempts over all attempts for this provider.',
-  CONNECTION_SUCCESS_RATE_TOOLTIP_30D:
-    'Successful attempts over all attempts for this connection, over the last 30 days.',
   CONNECTION_SUCCESS_RATE_TOOLTIP:
     'Successful attempts over all attempts for this connection, on the filtered period.',
-  CONNECTION_HARNESS_SUCCESS_RATE_TOOLTIP:
-    'Successful attempts over all attempts for this key on this connection.',
   HARNESS_SUCCESS_RATE_TOOLTIP: 'Successful requests over all requests for this key.',
   HARNESS_TOTAL_REQUESTS_TOOLTIP:
     'Logical requests from this key, one per call, whatever the number of attempts.',
@@ -118,14 +113,6 @@ vi.mock('../../src/services/api/analytics.js', () => ({
   getModelUsage: (...args: unknown[]) => apiMocks.getModelUsage(...args),
   getOverviewAgentUsage: (...args: unknown[]) => apiMocks.getOverviewAgentUsage(...args),
   getOverviewProviderUsage: (...args: unknown[]) => apiMocks.getOverviewProviderUsage(...args),
-  getAttemptStats: () =>
-    Promise.resolve({
-      total_attempts: { value: 20, previous: 10 },
-      fallbacked_attempts: { value: 2, previous: 1 },
-    }),
-  getAttemptTimeseries: () => Promise.resolve({ range: '7d', by: 'metric', keys: [], buckets: [] }),
-  getWorkspaceAutofixStatus: () =>
-    Promise.resolve({ any_enabled: false, enabled_agents: [], consented: true }),
   getAutofixStats: (...args: unknown[]) =>
     Promise.resolve(apiMocks.getAutofixStats(...args) ?? null),
   getAutofixTimeseries: (...args: unknown[]) =>
@@ -137,23 +124,30 @@ vi.mock('../../src/services/api/analytics.js', () => ({
         buckets: [],
       },
     ),
-  getPerProviderReliability: (...args: unknown[]) => {
-    apiMocks.getPerProviderReliability(...args);
-    return Promise.resolve([
-      {
-        provider: 'openai',
-        auth_type: 'api_key',
-        key_label: 'Default',
-        attempts: 10,
-        succeeded: 7,
-      },
-    ]);
-  },
+  getPerProviderReliability: (...args: unknown[]) =>
+    Promise.resolve(
+      apiMocks.getPerProviderReliability(...args) ?? [
+        {
+          provider: 'openai',
+          auth_type: 'api_key',
+          key_label: 'Default',
+          attempts: 10,
+          succeeded: 7,
+        },
+      ],
+    ),
   getPerModelReliability: (...args: unknown[]) => {
     apiMocks.getPerModelReliability(...args);
     return Promise.resolve([]);
   },
-  getErrorBreakdown: () => Promise.resolve({ by_class: {}, by_origin: {}, auto_fixed: 0 }),
+}));
+
+// The saved layout of the page. Null: the account kept the default one.
+const mockGetPageLayout = vi.fn();
+const mockSavePageLayout = vi.fn();
+vi.mock('../../src/services/api/page-layouts.js', () => ({
+  getPageLayout: (...args: unknown[]) => mockGetPageLayout(...args) ?? Promise.resolve(null),
+  savePageLayout: (...args: unknown[]) => mockSavePageLayout(...args) ?? Promise.resolve(),
 }));
 
 vi.mock('../../src/services/api/tags.js', () => ({
@@ -275,7 +269,6 @@ vi.mock('../../src/services/sse.js', async () => {
   sseMocks.bumpAgent = () => setAgentPing((n) => n + 1);
   sseMocks.bumpAnalytics = () => setAnalyticsPing((n) => n + 1);
   sseMocks.bumpMessage = () => setMessagePing((n) => n + 1);
-  sseMocks.bumpRouting = () => setRoutingPing((n) => n + 1);
   sseMocks.reset = () => {
     setAgentPing(0);
     setAnalyticsPing(0);
@@ -316,11 +309,6 @@ vi.mock('manifest-shared', async (importOriginal) => ({
   platformIcon: () => 'robot',
 }));
 
-let mockIsSelfHosted = false;
-vi.mock('../../src/services/setup-status.js', () => ({
-  checkIsSelfHosted: () => Promise.resolve(mockIsSelfHosted),
-}));
-
 import GlobalOverview from '../../src/pages/GlobalOverview';
 import { NO_TAG_COLOR, OTHER_TAG_COLOR } from '../../src/services/tag-filters';
 import { ApiError } from '../../src/services/api/core';
@@ -330,21 +318,6 @@ const overviewResponse = {
     tokens_today: { value: 1200, trend_pct: 12 },
     cost_today: { value: 3.21, trend_pct: -4 },
     messages: { value: 18, trend_pct: 5 },
-  },
-  token_usage: [{ hour: '2026-06-04 10:00:00', input_tokens: 700, output_tokens: 500 }],
-  message_usage: [{ hour: '2026-06-04 10:00:00', count: 18 }],
-  cost_by_model: [],
-  recent_activity: [],
-  has_data: true,
-  has_providers: true,
-  request_reliability: {
-    total: 18,
-    successful: 17,
-    success_rate: 94.4,
-    attempt_success_rate: 88.9,
-    manifest_lift_pct: 5.5,
-    recovered: 1,
-    previous_total: 16,
   },
 };
 
@@ -392,10 +365,11 @@ const providerUsageTimeseries = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockGetPageLayout.mockReset();
+  mockSavePageLayout.mockReset();
   localStorage.clear();
   sessionStorage.clear();
   localStorage.setItem('manifest_global_group', 'provider');
-  mockIsSelfHosted = false;
   filterSelectProps = null;
   mockSearchParams = {};
   sseMocks.reset?.();
@@ -425,6 +399,42 @@ afterEach(() => {
 });
 
 describe('GlobalOverview filter onUnselectAll', () => {
+  it('lays its blocks out as saved, and arranges them in "Layout customization"', async () => {
+    mockGetPageLayout.mockResolvedValue({
+      blocks: [
+        { id: 'chart', span: 8 },
+        { id: 'stats', span: 4 },
+        { id: 'recent_requests', span: 12 },
+        { id: 'model_usage', span: 12 },
+        { id: 'providers', span: 12 },
+        { id: 'keys', span: 12 },
+      ],
+      hidden: ['keys'],
+    });
+    const { container } = render(() => <GlobalOverview />);
+    const order = () =>
+      [...container.querySelectorAll('[data-block]')].map((el) => el.getAttribute('data-block'));
+    await waitFor(() =>
+      expect(order()).toEqual(['chart', 'stats', 'recent_requests', 'model_usage', 'providers']),
+    );
+    const chart = container.querySelector<HTMLElement>('[data-block="chart"]')!;
+    expect(chart.style.getPropertyValue('--span')).toBe('8');
+
+    // No button on the page: "Edit layout" sits in the menu of the header's gear.
+    expect(screen.queryByRole('button', { name: 'Edit layout' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Page options' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));
+    expect(screen.getByRole('region', { name: 'Layout customization' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Add Keys' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Model usage' }));
+    expect(order()).toEqual(['chart', 'stats', 'recent_requests', 'providers', 'keys']);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mockSavePageLayout).toHaveBeenCalledTimes(1));
+    expect(mockSavePageLayout.mock.calls[0]![1].hidden).toEqual(['model_usage']);
+    await waitFor(() => expect(screen.queryByRole('region')).toBeNull());
+    expect(order()).toEqual(['chart', 'stats', 'recent_requests', 'providers', 'keys']);
+  });
+
   it('refetches global usage data when an analytics SSE ping lands', async () => {
     render(() => <GlobalOverview />);
 
@@ -996,6 +1006,9 @@ describe('GlobalOverview with keys and no provider', () => {
     });
     const second = render(() => <GlobalOverview />);
     await second.findByText('No providers connected');
+    // An account still setting up sees no layout option.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(second.queryByRole('button', { name: 'Page options' })).toBeNull();
     expect(second.queryByTestId('only-key')).toBeNull();
   });
 });
@@ -1115,6 +1128,33 @@ describe('GlobalOverview platform', () => {
     expect(apiMocks.navigate).toHaveBeenCalledWith(keyLink);
   });
 
+  it('shows the attempts of each custom provider on its own row', async () => {
+    const [openai] = providersResponse.providers;
+    const custom = (id: string, name: string) => ({
+      ...openai,
+      provider: `custom:${id}`,
+      display_name: name,
+      connections: [{ id: `conn-${id}`, label: 'Default', is_active: true }],
+    });
+    apiMocks.getGlobalProviders.mockResolvedValue({
+      ...providersResponse,
+      providers: [custom('good', 'Good gateway'), custom('bad', 'Bad gateway')],
+    });
+    const row = { auth_type: 'api_key', key_label: 'Default' };
+    apiMocks.getPerProviderReliability.mockReturnValueOnce([
+      { ...row, provider: 'custom:good', attempts: 100, succeeded: 100 },
+      { ...row, provider: 'custom:bad', attempts: 10, succeeded: 0 },
+    ]);
+    const { findByText } = render(() => <GlobalOverview />);
+
+    const cells = async (name: string) =>
+      [...(await findByText(name)).closest('tr')!.querySelectorAll('.rel-col')].map(
+        (cell) => cell.textContent,
+      );
+    await waitFor(async () => expect(await cells('Good gateway')).toEqual(['100', '0', '100.0%']));
+    expect(await cells('Bad gateway')).toEqual(['10', '10', '0.0%']);
+  });
+
   it('carries the filters on the recovered-requests KPI card', async () => {
     mockSearchParams = { platform: 'codex' };
     apiMocks.getAutofixStats.mockReturnValue({
@@ -1136,5 +1176,23 @@ describe('GlobalOverview platform', () => {
     expect(apiMocks.navigate).toHaveBeenCalledWith(
       '/messages?range=7d&status=ok&trigger=autofix,fallback&platform=codex',
     );
+  });
+
+  it('shows the error state, then the page once a retry works', async () => {
+    apiMocks.getOverview.mockRejectedValueOnce(new Error('overview down'));
+    const { findByText, queryByText } = render(() => <GlobalOverview />);
+    const retry = await findByText('Try again');
+    expect(queryByText('overview down')).not.toBeNull();
+
+    fireEvent.click(retry);
+    expect(await findByText('Recent Requests')).toBeDefined();
+  });
+
+  it('shows an error in Recent Requests and Model usage when only they fail', async () => {
+    apiMocks.getRecentRequests.mockRejectedValue(new Error('requests down'));
+    apiMocks.getModelUsage.mockRejectedValue(new Error('usage down'));
+    const { findByText } = render(() => <GlobalOverview />);
+    expect(await findByText('requests down')).toBeDefined();
+    expect(await findByText('usage down')).toBeDefined();
   });
 });

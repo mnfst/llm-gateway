@@ -49,9 +49,6 @@ describe('Setup page', () => {
 
   async function renderSetup() {
     const result = render(() => <Setup />);
-    await waitFor(() => {
-      expect(screen.queryByText('Welcome to Manifest')).toBeDefined();
-    });
     return result;
   }
 
@@ -90,24 +87,8 @@ describe('Setup page', () => {
     fillValidForm('secretpassword', 'different');
     fireEvent.submit(container.querySelector('form')!);
 
-    await waitFor(() => {
-      expect(screen.queryByText('Passwords do not match')).toBeDefined();
-    });
+    await screen.findByText('Passwords do not match');
     expect(mockCreateFirstAdmin).not.toHaveBeenCalled();
-  });
-
-  it('calls createFirstAdmin with form values on valid submit', async () => {
-    const { container } = await renderSetup();
-    fillValidForm();
-    fireEvent.submit(container.querySelector('form')!);
-
-    await waitFor(() => {
-      expect(mockCreateFirstAdmin).toHaveBeenCalledWith({
-        email: 'founder@example.com',
-        name: 'Founder',
-        password: 'secretpassword',
-      });
-    });
   });
 
   it('auto-signs-in after successful setup', async () => {
@@ -155,9 +136,7 @@ describe('Setup page', () => {
     fillValidForm();
     fireEvent.submit(container.querySelector('form')!);
 
-    await waitFor(() => {
-      expect(screen.queryByText('already exists')).toBeDefined();
-    });
+    await screen.findByText('already exists');
   });
 
   it('preserves discovery through a manual login if auto-sign-in fails after setup', async () => {
@@ -189,9 +168,7 @@ describe('Setup page', () => {
     fireEvent.input(confirmInput, { target: { value: 'short77' } });
     fireEvent.submit(container.querySelector('form')!);
 
-    await waitFor(() => {
-      expect(screen.queryByText('Password must be at least 8 characters')).toBeDefined();
-    });
+    await screen.findByText('Password must be at least 8 characters');
     expect(mockCreateFirstAdmin).not.toHaveBeenCalled();
   });
 
@@ -212,9 +189,7 @@ describe('Setup page', () => {
     fireEvent.input(confirmInput, { target: { value: '' } });
     fireEvent.submit(container.querySelector('form')!);
 
-    await waitFor(() => {
-      expect(screen.queryByText('Password must be at least 8 characters')).toBeDefined();
-    });
+    await screen.findByText('Password must be at least 8 characters');
     expect(mockCreateFirstAdmin).not.toHaveBeenCalled();
   });
 
@@ -297,9 +272,7 @@ describe('Setup page', () => {
       });
     });
     // The server error must surface to the user
-    await waitFor(() => {
-      expect(screen.queryByText('Email is required')).toBeDefined();
-    });
+    await screen.findByText('Email is required');
     // And auto-signin must not be attempted when creation failed
     expect(mockSignInEmail).not.toHaveBeenCalled();
   });

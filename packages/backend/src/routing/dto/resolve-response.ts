@@ -7,8 +7,6 @@ import type {
   TierSlot,
 } from 'manifest-shared';
 
-export type { AuthType } from 'manifest-shared';
-
 export interface ResolveResponse {
   tier: TierSlot;
   confidence: number;

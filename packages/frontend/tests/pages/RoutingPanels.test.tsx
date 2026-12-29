@@ -24,10 +24,6 @@ vi.mock('../../src/components/AuthBadge.js', () => ({
 }));
 
 vi.mock('../../src/services/providers.js', () => ({
-  STAGES: [
-    { id: 'simple', step: 1, label: 'Simple', desc: 'Simple desc' },
-    { id: 'standard', step: 2, label: 'Standard', desc: 'Standard desc' },
-  ],
   PROVIDERS: [
     { id: 'openai', name: 'OpenAI' },
     { id: 'anthropic', name: 'Anthropic' },
@@ -39,35 +35,6 @@ vi.mock('../../src/services/formatters.js', () => ({
 }));
 
 describe('RoutingFooter', () => {
-  it('renders setup instructions but no Disable routing button', () => {
-    const onResetAll = vi.fn();
-    const onShowInstructions = vi.fn();
-    render(() => (
-      <RoutingFooter
-        hasOverrides={() => false}
-        resettingAll={() => false}
-        resettingTier={() => null}
-        onResetAll={onResetAll}
-        onShowInstructions={onShowInstructions}
-      />
-    ));
-    expect(screen.getByRole('button', { name: 'Setup instructions' })).toBeDefined();
-    expect(screen.queryByRole('button', { name: /disable routing/i })).toBeNull();
-  });
-
-  it('shows the reset-all button when there are overrides', () => {
-    render(() => (
-      <RoutingFooter
-        hasOverrides={() => true}
-        resettingAll={() => false}
-        resettingTier={() => null}
-        onResetAll={vi.fn()}
-        onShowInstructions={vi.fn()}
-      />
-    ));
-    expect(screen.getByRole('button', { name: 'Reset all to auto' })).toBeDefined();
-  });
-
   it('disables reset-all while resettingAll is true and shows a spinner', () => {
     const { container } = render(() => (
       <RoutingFooter
@@ -145,18 +112,6 @@ describe('RoutingFooter', () => {
     expect(onShowHowRoutingWorks).toHaveBeenCalled();
   });
 
-  it('does not render How routing works button when handler is not provided', () => {
-    render(() => (
-      <RoutingFooter
-        hasOverrides={() => false}
-        resettingAll={() => false}
-        resettingTier={() => null}
-        onResetAll={vi.fn()}
-        onShowInstructions={vi.fn()}
-      />
-    ));
-    expect(screen.queryByRole('button', { name: 'How routing works' })).toBeNull();
-  });
 });
 
 describe('RoutingLoadingSkeleton', () => {

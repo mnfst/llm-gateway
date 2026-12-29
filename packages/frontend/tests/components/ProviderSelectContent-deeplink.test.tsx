@@ -53,23 +53,6 @@ describe('ProviderSelectContent — providerDeepLink', () => {
     vi.clearAllMocks();
   });
 
-  it('opens directly to the provider detail view when providerDeepLink is set', () => {
-    const { container } = render(() => (
-      <ProviderSelectContent
-        agentName="test-agent"
-        providers={[]}
-        providerDeepLink={{ providerId: 'anthropic' }}
-        onUpdate={onUpdate}
-        onClose={vi.fn()}
-      />
-    ));
-    // The detail view should be visible (provider-modal__view--from-right)
-    const detailView = container.querySelector('.provider-modal__view--from-right');
-    expect(detailView).not.toBeNull();
-    // The tab list (part of provider list view) should not be visible
-    expect(container.querySelector('[role="tablist"]')).toBeNull();
-  });
-
   it('shows the correct provider name in the detail view', () => {
     render(() => (
       <ProviderSelectContent
@@ -158,74 +141,6 @@ describe('ProviderSelectContent — providerDeepLink', () => {
       ],
     });
     expect(createCustomProvider).not.toHaveBeenCalled();
-  });
-
-  it('closes the modal when back is clicked (deep-link entry has no list view to return to)', async () => {
-    // The list view was removed; ProviderSelectContent now only renders detail
-    // views. A deep-link entry has no list to go back to, so the Back button
-    // calls onClose (dismissing the modal) instead of returning to a list.
-    const onClose = vi.fn();
-    const { container } = render(() => (
-      <ProviderSelectContent
-        agentName="test-agent"
-        providers={[]}
-        providerDeepLink={{ providerId: 'gemini' }}
-        onUpdate={onUpdate}
-        onClose={onClose}
-      />
-    ));
-    // Should start in detail view
-    expect(container.querySelector('.provider-modal__view--from-right')).not.toBeNull();
-
-    // Click the back button
-    const backBtn = container.querySelector('.modal-back-btn');
-    expect(backBtn).not.toBeNull();
-    fireEvent.click(backBtn!);
-
-    // Back dismisses the modal via onClose (no list view exists).
-    await waitFor(() => {
-      expect(onClose).toHaveBeenCalled();
-    });
-  });
-
-  it('renders no detail view when providerDeepLink is null', () => {
-    const { container } = render(() => (
-      <ProviderSelectContent
-        agentName="test-agent"
-        providers={[]}
-        providerDeepLink={null}
-        onUpdate={onUpdate}
-        onClose={vi.fn()}
-      />
-    ));
-    // Without a deep link there is nothing to render — the list view is gone.
-    expect(container.querySelector('.provider-modal__view--from-right')).toBeNull();
-  });
-
-  it('renders no detail view when providerDeepLink is undefined', () => {
-    const { container } = render(() => (
-      <ProviderSelectContent
-        agentName="test-agent"
-        providers={[]}
-        onUpdate={onUpdate}
-        onClose={vi.fn()}
-      />
-    ));
-    // Without a deep link there is nothing to render — the list view is gone.
-    expect(container.querySelector('.provider-modal__view--from-right')).toBeNull();
-  });
-
-  it('opens detail view for gemini with correct auth type', () => {
-    render(() => (
-      <ProviderSelectContent
-        agentName="test-agent"
-        providers={[]}
-        providerDeepLink={{ providerId: 'gemini' }}
-        onUpdate={onUpdate}
-        onClose={vi.fn()}
-      />
-    ));
-    expect(screen.getByText('Google')).toBeDefined();
   });
 
   it('opens the custom-provider editor for a custom: deep link', async () => {

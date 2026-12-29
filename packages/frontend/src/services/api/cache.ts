@@ -71,12 +71,14 @@ function pruneExpired(now: number): void {
  * match anywhere in the URL is enough (these are unambiguous path fragments):
  *
  * - `/auth`          — Better Auth (sessions, login state) must always be live.
+ * - `/oauth`         — sign-in flows: a poll must see the current state, and every
+ *                      start needs its own single-use authorize URL.
  * - `/key`           — agent API key reveal; never serve a stale/secret value.
  * - `/rotate-key`    — key rotation is a mutation that returns a fresh secret.
  * - `/events`        — SSE stream endpoint; not a JSON GET.
  * - `/health`        — liveness probe must reflect the current instant.
  */
-const DENY_LIST = ['/auth', '/key', '/rotate-key', '/events', '/health'];
+const DENY_LIST = ['/auth', '/oauth', '/key', '/rotate-key', '/events', '/health'];
 
 /** True when a URL is eligible for caching (not on the always-fresh deny-list). */
 export function isCacheable(url: string): boolean {
@@ -166,14 +168,6 @@ export function cachedFetch<T>(
   // Cache miss with no prior data: store the in-flight promise and await it.
   cache.set(url, { expiresAt: 0, inflight });
   return inflight;
-}
-
-/** Drop every cached entry whose URL starts with `prefix`. */
-export function invalidate(prefix: string): void {
-  generation++;
-  for (const key of cache.keys()) {
-    if (key.startsWith(prefix)) cache.delete(key);
-  }
 }
 
 /** Drop every cached entry whose URL matches `predicate`. */

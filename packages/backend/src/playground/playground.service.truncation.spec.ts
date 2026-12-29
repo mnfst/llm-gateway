@@ -8,6 +8,7 @@ import type { PlaygroundAgentService } from './playground-agent.service';
 import type { ModelPricingCacheService } from '../model-prices/model-pricing-cache.service';
 import type { IngestEventBusService } from '../common/services/ingest-event-bus.service';
 import type { PlaygroundHistoryService } from './playground-history.service';
+import type { PlaygroundPlanGate } from './playground-plan-gate';
 import type { OpenaiOauthService } from '../routing/oauth/openai/openai-oauth.service';
 import type { MinimaxOauthService } from '../routing/oauth/minimax/minimax-oauth.service';
 import type { AnthropicOauthService } from '../routing/oauth/anthropic/anthropic-oauth.service';
@@ -89,6 +90,7 @@ const asRes = (r: MockRes): ExpressResponse => r as unknown as ExpressResponse;
 interface Mocks {
   customProviders: { canonicalizeAgentMessageKeys: jest.Mock };
   opencodeGoCatalog: { resolveCostPerRequest: jest.Mock };
+  planGate: { refusal: jest.Mock };
   playgroundAgent: { resolve: jest.Mock };
   providerKeyService: {
     hasActiveProvider: jest.Mock;
@@ -156,6 +158,7 @@ function buildService(mocks: Partial<Mocks> = {}): { service: PlaygroundService;
         ),
     },
     opencodeGoCatalog: { resolveCostPerRequest: jest.fn().mockResolvedValue(null) },
+    planGate: { refusal: jest.fn().mockResolvedValue(null) },
     ...mocks,
   };
   const service = new PlaygroundService(
@@ -175,6 +178,7 @@ function buildService(mocks: Partial<Mocks> = {}): { service: PlaygroundService;
     full.customProviderRepo as unknown as Repository<CustomProvider>,
     full.customProviders as unknown as CustomProviderService,
     full.opencodeGoCatalog as unknown as OpencodeGoCatalogService,
+    full.planGate as unknown as PlaygroundPlanGate,
   );
   return { service, mocks: full };
 }
@@ -205,34 +209,20 @@ describe('PlaygroundService.runStream — error body truncation', () => {
     // --- 1. The user-facing JSON response must NOT contain the full body. ---
     expect(res._status).toBe(502);
     const message = (res._json as { message: string }).message;
-    expect(message.startsWith('Provider returned 502: ')).toBe(true);
-    // Prefix "Provider returned 502: " (23 chars) + max 500 chars snippet
-    // = at most 523 chars. The full 10KB body must NOT leak through.
-    expect(message.length).toBeLessThanOrEqual(523);
-    expect(message.length).toBeLessThan(longBody.length);
-    // Snippet content after the prefix should be exactly 500 chars of 'A'.
-    const snippet = message.slice('Provider returned 502: '.length);
-    expect(snippet.length).toBe(500);
-    expect(snippet).toBe('A'.repeat(500));
+    expect(message).toBe('Provider returned 502: ' + 'A'.repeat(500));
 
     // --- 2. The history column receives the same truncated error message. ---
     expect(mocks.history.saveColumn).toHaveBeenCalledTimes(1);
     const column = mocks.history.saveColumn.mock.calls[0][0];
     expect(column.status).toBe('error');
     expect(column.errorMessage).toBe(message);
-    expect((column.errorMessage as string).length).toBeLessThanOrEqual(523);
 
     // --- 3. The agent_messages row caps error_message to 2000 chars. ---
-    // recordError uses errorBody.slice(0, 2000) on the raw body — the original
-    // body is 10K 'A's, so the persisted value is exactly 2000 'A's.
     expect(mocks.messageRepo.insert).toHaveBeenCalledTimes(1);
     const row = mocks.messageRepo.insert.mock.calls[0][0];
     expect(row.status).toBe('failed');
     expect(row.error_http_status).toBe(502);
-    expect((row.error_message as string).length).toBe(2000);
     expect(row.error_message).toBe('A'.repeat(2000));
-    // Crucially, the full 10KB body never made it to the DB row either.
-    expect((row.error_message as string).length).toBeLessThan(longBody.length);
   });
 
   it('trims whitespace from the truncated snippet so 500 trailing spaces collapse', async () => {

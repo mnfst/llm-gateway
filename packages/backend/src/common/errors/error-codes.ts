@@ -6,79 +6,62 @@ const PEACOCK = '🦚';
 
 export const MANIFEST_ERRORS = {
   M001: {
-    title: 'Missing Authorization header',
     template:
       'Missing the Authorization header. Set it to "Bearer mnfst_<your-key>", or send the key in the x-api-key header.',
   },
   M002: {
-    title: 'Empty Bearer token',
     template: 'The Bearer token is empty. Paste your Manifest key into it.',
   },
   M003: {
-    title: 'Invalid key format',
     template:
       'That doesn\'t look right. Manifest keys start with "mnfst_". Grab yours from the dashboard.',
   },
   M004: {
-    title: 'Key expired',
     template: 'This key has expired. Generate a new one here',
   },
   M005: {
-    title: 'Key not recognized',
     template:
       "I don't recognize this key. It might have been rotated or deleted. Grab the current one from the dashboard.",
   },
   M100: {
-    title: 'Provider API key missing',
     template: 'No {provider} API key yet. Add one here: {dashboardUrl}',
   },
   M101: {
-    title: 'No model to route to',
     template: 'This key has no model to route to yet. Pick a default model here: {dashboardUrl}',
   },
   M102: {
-    title: 'Provider subscription credentials unusable',
     template:
       '{provider} subscription credentials could not be refreshed. Reconnect OAuth here: {dashboardUrl}',
   },
   M200: {
-    title: 'Usage limit exceeded',
     template:
       'Limit reached: {threshold} per {period} for {target}. {used} used. Adjust it here: {dashboardUrl}',
   },
   M201: {
-    title: 'Per-user rate limit exceeded',
     template: 'Too many requests — wait a few seconds and retry.',
   },
   M202: {
-    title: 'Per-IP rate limit exceeded',
     template: 'Too many requests from this IP — wait a few seconds and retry.',
   },
   M203: {
-    title: 'Concurrency limit exceeded',
     template: 'Too many concurrent requests. Give it a moment.',
   },
   M204: {
-    title: 'Subscription required',
     template:
       'Manifest Cloud needs a Pro subscription to route requests. Subscribe here: {upgradeUrl}',
   },
   M300: {
-    title: 'Missing messages array',
     template: '`messages` array is required.',
   },
   M302: {
-    title: 'Model not available',
     template:
       'Model "{model}" is not available for this key. Use GET /v1/models to list available model IDs, or make the provider available for this key here: {dashboardUrl}',
   },
   M303: {
-    title: 'Local provider unavailable on Manifest Cloud',
     template:
       'Built-in local providers are only available in self-hosted Manifest. On Manifest Cloud, expose the runtime through a public URL or tunnel and connect it as a custom provider.',
   },
   M500: {
-    title: 'Internal server error',
     template: 'Something broke on our end. Try again in a moment.',
   },
 } as const;

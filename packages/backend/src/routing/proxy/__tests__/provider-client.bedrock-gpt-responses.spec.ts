@@ -161,18 +161,6 @@ describe('ProviderClient: Bedrock Runtime GPT chat with function tools and reaso
       },
     );
 
-    it('streams a max effort request through Responses', async () => {
-      const { url, sent } = await send(
-        LUNA,
-        { tools, reasoning_effort: 'max' },
-        { connection, stream: true },
-      );
-
-      expect(url).toBe(RUNTIME_RESPONSES_URL);
-      expect(sent.reasoning).toEqual({ effort: 'max', summary: 'auto' });
-      expect(sent.stream).toBe(true);
-    });
-
     it.each([
       'us.openai.gpt-6-luna',
       'global.openai.gpt-6-sol',
@@ -451,7 +439,6 @@ describe('ProviderClient: Bedrock Runtime GPT chat with function tools and reaso
   });
 
   it('keeps Mantle dropping the effort for a base model id', async () => {
-    mockFetch.mockClear();
     await client.forward({
       provider: 'bedrock',
       apiKey: 'bedrock-api-key-test',

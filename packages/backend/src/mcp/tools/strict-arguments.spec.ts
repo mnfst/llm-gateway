@@ -9,6 +9,7 @@ import { registerAgentTools } from './agents.tools';
 import { registerRequestTools } from './requests.tools';
 import { registerTagTools } from './tags.tools';
 import { registerListViewTools } from './list-views.tools';
+import { registerPageLayoutTools } from './page-layouts.tools';
 import type { McpOperator } from '../mcp-auth';
 import type { McpToolDeps } from '../tool-deps';
 
@@ -29,6 +30,7 @@ function makeDeps() {
     },
     tenantTags: { list: jest.fn().mockResolvedValue([]) },
     listViews: { get: jest.fn().mockResolvedValue({}), apply: jest.fn().mockResolvedValue({}) },
+    pageLayouts: { get: jest.fn().mockResolvedValue({}), apply: jest.fn().mockResolvedValue({}) },
     agentListCache: { invalidate: jest.fn().mockResolvedValue(undefined) },
     eventBus: { emit: jest.fn() },
   };
@@ -40,6 +42,7 @@ async function connect(deps: ReturnType<typeof makeDeps>, operator: McpOperator)
   registerRequestTools(server, deps as unknown as McpToolDeps, operator);
   registerTagTools(server, deps as unknown as McpToolDeps, operator);
   registerListViewTools(server, deps as unknown as McpToolDeps, operator);
+  registerPageLayoutTools(server, deps as unknown as McpToolDeps, operator);
   const [client, serverSide] = InMemoryTransport.createLinkedPair();
   const pending = new Map<number, (msg: JSONRPCMessage) => void>();
   client.onmessage = (msg) => {
@@ -85,6 +88,13 @@ describe('MCP tools refuse unknown arguments', () => {
       { list: 'keys', action: 'hide', column: 'team', columns: [] },
       'columns',
     ],
+    [READ_WRITE, 'manifest_page_layout_get', { page: 'overview', layout: 'x' }, 'layout'],
+    [
+      READ_WRITE,
+      'manifest_page_layout_update',
+      { page: 'overview', action: 'resize', block: 'chart', span: 6, width: 6 },
+      'width',
+    ],
     [READ_WRITE, 'manifest_agent_get', { agent: 'demo', tags: {} }, 'tags'],
     [READ_WRITE, 'manifest_agent_update', { agent: 'demo', add_tags: { a: 'b' } }, 'add_tags'],
     [READ_WRITE, 'manifest_agent_create', { name: 'x', label: 'y' }, 'label'],
@@ -104,6 +114,8 @@ describe('MCP tools refuse unknown arguments', () => {
     expect(deps.lifecycle.updateKey).not.toHaveBeenCalled();
     expect(deps.listViews.get).not.toHaveBeenCalled();
     expect(deps.listViews.apply).not.toHaveBeenCalled();
+    expect(deps.pageLayouts.get).not.toHaveBeenCalled();
+    expect(deps.pageLayouts.apply).not.toHaveBeenCalled();
     await mcp.close();
   });
 

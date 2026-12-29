@@ -77,17 +77,16 @@ const managedFreeEnsureInflight = new Map<string, Promise<ManagedFreeEnsureRespo
 
 export async function ensureManagedFreeProvider(
   providerId: string,
-  apiKey?: string,
 ): Promise<ManagedFreeEnsureResponse> {
   const existing = managedFreeEnsureInflight.get(providerId);
-  if (!apiKey && existing) return existing;
+  if (existing) return existing;
 
   const run = (async () => {
     const response = await fetch(`${BASE_URL}/providers/${encodeURIComponent(providerId)}/ensure`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(apiKey ? { apiKey } : {}),
+      body: JSON.stringify({}),
     });
     if (!response.ok) {
       throw new Error(await parseErrorMessage(response));
@@ -99,16 +98,13 @@ export async function ensureManagedFreeProvider(
     return data;
   })();
 
-  if (!apiKey) {
-    const tracked = run.finally(() => {
-      if (managedFreeEnsureInflight.get(providerId) === tracked) {
-        managedFreeEnsureInflight.delete(providerId);
-      }
-    });
-    managedFreeEnsureInflight.set(providerId, tracked);
-    return tracked;
-  }
-  return run;
+  const tracked = run.finally(() => {
+    if (managedFreeEnsureInflight.get(providerId) === tracked) {
+      managedFreeEnsureInflight.delete(providerId);
+    }
+  });
+  managedFreeEnsureInflight.set(providerId, tracked);
+  return tracked;
 }
 
 /**

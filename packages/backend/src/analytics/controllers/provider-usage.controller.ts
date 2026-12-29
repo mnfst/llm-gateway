@@ -5,6 +5,7 @@ import { UserCacheInterceptor } from '../../common/interceptors/user-cache.inter
 import { DASHBOARD_CACHE_TTL_MS } from '../../common/constants/cache.constants';
 import { ProviderUsageService, ProviderUsageSummary } from '../services/provider-usage.service';
 import { filterProvidersForDeployment } from '../../common/utils/provider-availability';
+import { DashboardReadInterceptor } from '../../common/interceptors/dashboard-read.interceptor';
 
 /**
  * Usage half of the provider dashboard split. Config (cheap, from
@@ -17,7 +18,7 @@ import { filterProvidersForDeployment } from '../../common/utils/provider-availa
  * once this resolves.
  */
 @Controller('api/v1/providers/usage')
-@UseInterceptors(UserCacheInterceptor)
+@UseInterceptors(DashboardReadInterceptor, UserCacheInterceptor)
 @CacheTTL(DASHBOARD_CACHE_TTL_MS)
 export class ProviderUsageController {
   constructor(private readonly providerUsage: ProviderUsageService) {}

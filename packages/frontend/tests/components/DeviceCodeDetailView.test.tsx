@@ -72,7 +72,6 @@ function renderMinimax() {
     setBusy,
     onBack: vi.fn(),
     onUpdate: vi.fn(),
-    onClose: vi.fn(),
   };
   const result = render(() => <DeviceCodeDetailView {...props} />);
   return { ...result, props };
@@ -81,12 +80,6 @@ function renderMinimax() {
 describe('DeviceCodeDetailView — MiniMax Coding Plan token alternative', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it('renders the alternative token paste box for MiniMax', () => {
-    renderMinimax();
-    expect(screen.getByLabelText('MiniMax Coding Plan token')).toBeDefined();
-    expect(screen.getByText('Connect with token')).toBeDefined();
   });
 
   it("rejects a token that doesn't start with sk-cp-", async () => {
@@ -117,7 +110,6 @@ describe('DeviceCodeDetailView — MiniMax Coding Plan token alternative', () =>
     });
     expect(mockToast.success).toHaveBeenCalledWith('MiniMax subscription connected');
     expect(props.onUpdate).toHaveBeenCalled();
-    expect(props.onClose).not.toHaveBeenCalled();
   });
 
   it('forwards the selected CN region with the pasted token', async () => {
@@ -167,7 +159,6 @@ describe('DeviceCodeDetailView — MiniMax Coding Plan token alternative', () =>
     await waitFor(() => {
       expect(mockConnectProvider).toHaveBeenCalled();
     });
-    expect(props.onClose).not.toHaveBeenCalled();
     expect(props.onUpdate).not.toHaveBeenCalled();
     expect(mockToast.success).not.toHaveBeenCalled();
   });
@@ -211,7 +202,6 @@ function renderMultiKeyMinimax(keys: RoutingProvider[]) {
   const [authType] = createSignal<AuthType>('subscription');
   const onBack = vi.fn();
   const onUpdate = vi.fn();
-  const onClose = vi.fn();
   const result = render(() => (
     <DeviceCodeDetailView
       provDef={provDef}
@@ -223,11 +213,10 @@ function renderMultiKeyMinimax(keys: RoutingProvider[]) {
       setBusy={setBusy}
       onBack={onBack}
       onUpdate={onUpdate}
-      onClose={onClose}
       activeKeys={() => keys}
     />
   ));
-  return { ...result, onBack, onUpdate, onClose };
+  return { ...result, onBack, onUpdate };
 }
 
 describe('DeviceCodeDetailView — multi-key', () => {
@@ -389,7 +378,6 @@ function renderConnectedWithAddKeyOpen() {
   const [addKeyOpen, setAddKeyOpen] = createSignal(true);
   const onBack = vi.fn();
   const onUpdate = vi.fn();
-  const onClose = vi.fn();
   const keys = [makeKey()];
   const result = render(() => (
     <DeviceCodeDetailView
@@ -402,13 +390,12 @@ function renderConnectedWithAddKeyOpen() {
       setBusy={setBusy}
       onBack={onBack}
       onUpdate={onUpdate}
-      onClose={onClose}
       addKeyOpen={addKeyOpen}
       setAddKeyOpen={setAddKeyOpen}
       activeKeys={() => keys}
     />
   ));
-  return { ...result, onBack, onUpdate, onClose, setAddKeyOpen };
+  return { ...result, onBack, onUpdate, setAddKeyOpen };
 }
 
 describe('DeviceCodeDetailView — addKeyOpen effect', () => {
@@ -535,7 +522,6 @@ function renderKiro() {
     setBusy,
     onBack: vi.fn(),
     onUpdate: vi.fn(),
-    onClose: vi.fn(),
   };
   return { ...render(() => <DeviceCodeDetailView {...props} />), props };
 }
@@ -550,7 +536,7 @@ describe('DeviceCodeDetailView — Kiro', () => {
     vi.clearAllMocks();
   });
 
-  it('shows all supported regions without an Other region option', async () => {
+  it('shows all supported regions', async () => {
     renderKiro();
     expect(screen.getByLabelText(/^Region:/).textContent).toContain('us-east-1');
     await fireEvent.click(screen.getByLabelText(/^Region:/));
@@ -559,14 +545,12 @@ describe('DeviceCodeDetailView — Kiro', () => {
     expect(screen.getByRole('option', { name: 'eu-central-2' })).toBeDefined();
     expect(screen.getByRole('option', { name: 'mx-central-1' })).toBeDefined();
     expect(screen.getByRole('option', { name: 'us-gov-west-1' })).toBeDefined();
-    expect(screen.queryByRole('option', { name: 'Other region...' })).toBeNull();
     expect((screen.getByLabelText(/Start URL/) as HTMLInputElement).value).toBe('');
     expect(
       screen.getByText(
         'Choose the AWS region for Kiro sign-in. Add a Start URL only if your organization uses IAM Identity Center.',
       ),
     ).toBeDefined();
-    expect(screen.queryByLabelText('Sign in with AWS IAM Identity Center')).toBeNull();
   });
 
   it('does not render the MiniMax token-paste alternative', () => {

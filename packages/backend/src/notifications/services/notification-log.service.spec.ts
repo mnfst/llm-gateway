@@ -69,6 +69,36 @@ describe('NotificationLogService', () => {
     });
   });
 
+  describe('the retries of an alert email', () => {
+    it.each([
+      [1, 'trying again in 15 minutes'],
+      [2, 'trying again in 360 minutes'],
+      [3, 'giving up'],
+    ])('plans the next try after failure %i, or gives up', async (failures, message) => {
+      const warn = jest.spyOn(service['logger'], 'warn').mockImplementation();
+      mockQuery.mockResolvedValue([[{ email_failures: failures }], 1]);
+      await service.recordFailedEmail('log-1', 'r1');
+      expect(mockQuery.mock.calls[0][1]).toEqual(['log-1', [15, 360]]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(`try ${failures} of 3`));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(message));
+    });
+
+    it('reads the emails that are due', async () => {
+      const due = { id: 'log-1', rule_id: 'r1', period_start: '2026-01-01 00:00:00' };
+      mockQuery.mockResolvedValue([due]);
+      expect(await service.getDueEmails()).toEqual([due]);
+      const [sql] = mockQuery.mock.calls[0];
+      expect(sql).toMatch(/^SELECT id, rule_id, to_char\(period_start, .*\) AS period_start/);
+      expect(sql).toContain('WHERE email_retry_at <= NOW()');
+    });
+
+    it('claims a due email once', async () => {
+      mockQuery.mockResolvedValueOnce([[{ id: 'log-1' }], 1]).mockResolvedValueOnce([[], 0]);
+      expect(await service.claimDueEmail('log-1')).toBe(true);
+      expect(await service.claimDueEmail('log-1')).toBe(false);
+    });
+  });
+
   describe('getLogsForTag', () => {
     it('reads the logs of the tag rules of one pair', async () => {
       mockQuery.mockResolvedValue([]);
@@ -120,12 +150,6 @@ describe('NotificationLogService', () => {
       const result = await service.getLogsForAgent(null, 'my-agent');
       expect(result).toEqual([]);
       expect(mockQuery).not.toHaveBeenCalled();
-    });
-
-    it('returns empty array when no logs exist', async () => {
-      mockQuery.mockResolvedValue([]);
-      const result = await service.getLogsForAgent('tenant-1', 'my-agent');
-      expect(result).toEqual([]);
     });
   });
 

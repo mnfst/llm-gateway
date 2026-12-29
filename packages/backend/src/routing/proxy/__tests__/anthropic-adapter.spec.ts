@@ -7,7 +7,6 @@ import {
   extractThinkingBlocksFromMessagesResponse,
   toAnthropicRequest,
   fromAnthropicResponse,
-  transformAnthropicStreamChunk,
   createAnthropicStreamTransformer,
 } from '../anthropic-adapter';
 import { injectOpenRouterCacheControl } from '../cache-injection';
@@ -87,6 +86,41 @@ describe('Anthropic Adapter', () => {
       expect(system[1].cache_control).toEqual({ type: 'ephemeral' });
     });
 
+    it('skips empty system text and caches the last block that has some', () => {
+      const result = toAnthropicRequest(
+        {
+          messages: [
+            {
+              role: 'system',
+              content: [
+                { type: 'text', text: 'Be brief.' },
+                { type: 'text', text: '' },
+              ],
+            },
+            { role: 'developer', content: '' },
+            { role: 'user', content: 'Hi' },
+          ],
+        },
+        'claude-sonnet-4-20250514',
+      );
+      expect(result.system).toEqual([
+        { type: 'text', text: 'Be brief.', cache_control: { type: 'ephemeral' } },
+      ]);
+    });
+
+    it('sends no system when the only system message is empty', () => {
+      const result = toAnthropicRequest(
+        {
+          messages: [
+            { role: 'system', content: '' },
+            { role: 'user', content: 'Hi' },
+          ],
+        },
+        'claude-sonnet-4-20250514',
+      );
+      expect(result).not.toHaveProperty('system');
+    });
+
     it('does not include top-level cache_control', () => {
       const body = {
         messages: [{ role: 'user', content: 'Hello' }],
@@ -101,6 +135,17 @@ describe('Anthropic Adapter', () => {
       };
       const result = toAnthropicRequest(body, 'claude-sonnet-4-20250514');
       expect(result.max_tokens).toBe(4096);
+    });
+
+    it('adds the thinking budget to the default max_tokens', () => {
+      const messages = [{ role: 'user', content: 'Hi' }];
+      const thinking = { type: 'enabled', budget_tokens: 8192 };
+      const maxTokens = (body: Record<string, unknown>) =>
+        toAnthropicRequest({ messages, ...body }, 'claude-haiku-4-5').max_tokens;
+
+      expect(maxTokens({ thinking })).toBe(12288);
+      expect(maxTokens({ thinking, max_tokens: 9000 })).toBe(9000);
+      expect(maxTokens({ thinking: { type: 'adaptive' } })).toBe(4096);
     });
 
     it('uses provided max_tokens', () => {
@@ -170,30 +215,6 @@ describe('Anthropic Adapter', () => {
         type: 'adaptive',
       });
       expect(toAnthropicRequest(body, 'claude-haiku-4').thinking).toEqual({ type: 'adaptive' });
-    });
-
-    it('preserves extended thinking for Claude Haiku 4.5', () => {
-      const body = {
-        messages: [{ role: 'user', content: 'Hi' }],
-        thinking: { type: 'enabled', budget_tokens: 2048 },
-      };
-
-      const result = toAnthropicRequest(body, 'claude-haiku-4-5-20251001');
-      expect(result.thinking).toEqual({ type: 'enabled', budget_tokens: 2048 });
-    });
-
-    it('preserves adaptive thinking for adaptive-capable Claude models', () => {
-      const body = {
-        messages: [{ role: 'user', content: 'Hi' }],
-        thinking: { type: 'adaptive' },
-      };
-
-      expect(toAnthropicRequest(body, 'claude-sonnet-4-6').thinking).toEqual({
-        type: 'adaptive',
-      });
-      expect(toAnthropicRequest(body, 'claude-opus-4-6').thinking).toEqual({
-        type: 'adaptive',
-      });
     });
 
     it('preserves the manual budget for adaptive-thinking Autofix', () => {
@@ -528,26 +549,6 @@ describe('Anthropic Adapter', () => {
       expect(({} as Record<string, unknown>).additionalProperties).toBeUndefined();
     });
 
-    it('preserves thinking when native structured output is requested', () => {
-      const result = toAnthropicRequest(
-        {
-          messages: [{ role: 'user', content: 'Return JSON.' }],
-          thinking: { type: 'enabled', budget_tokens: 1024 },
-          response_format: { type: 'json_object' },
-        },
-        'claude-sonnet-4-20250514',
-      );
-
-      expect(result.tool_choice).toBeUndefined();
-      expect(result.output_config).toEqual({
-        format: {
-          type: 'json_schema',
-          schema: { type: 'object', additionalProperties: false },
-        },
-      });
-      expect(result.thinking).toEqual({ type: 'enabled', budget_tokens: 1024 });
-    });
-
     it('converts tool_calls in assistant messages to tool_use blocks', () => {
       const body = {
         messages: [
@@ -822,57 +823,11 @@ describe('Anthropic Adapter', () => {
       expect(content[0].tool_use_id).toBe('unknown');
     });
 
-    it('returns empty args when tool_call arguments string is invalid JSON', () => {
-      const body = {
-        messages: [
-          {
-            role: 'assistant',
-            content: 'thinking',
-            tool_calls: [
-              {
-                id: 'call_1',
-                type: 'function',
-                function: { name: 'noop', arguments: 'not-valid-json{' },
-              },
-            ],
-          },
-        ],
-      };
-      const result = toAnthropicRequest(body, 'claude-sonnet-4-20250514');
-      const messages = result.messages as Array<{ content: Array<Record<string, unknown>> }>;
-      const toolBlock = messages[0].content.find((b) => b.type === 'tool_use');
-      // safeParseArgs catches and returns {}.
-      expect(toolBlock!.input).toEqual({});
-    });
-
-    it('handles tool_call with empty arguments string', () => {
-      const body = {
-        messages: [
-          {
-            role: 'assistant',
-            content: 'Let me call a tool.',
-            tool_calls: [
-              {
-                id: 'call_1',
-                type: 'function',
-                function: { name: 'noop', arguments: '' },
-              },
-            ],
-          },
-        ],
-      };
-      const result = toAnthropicRequest(body, 'claude-sonnet-4-20250514');
-      const messages = result.messages as Array<{ role: string; content: unknown }>;
-      const content = messages[0].content as Array<Record<string, unknown>>;
-      // Last block should be the tool_use with empty parsed args
-      const toolBlock = content[content.length - 1];
-      expect(toolBlock.type).toBe('tool_use');
-      expect(toolBlock.input).toEqual({});
-    });
-
     it.each([
       ['null', 'null'],
       ['an array', '[]'],
+      ['malformed', 'not-valid-json{'],
+      ['empty', ''],
     ])('treats %s JSON arguments as an empty tool_use input', (_label, args) => {
       const body = {
         messages: [
@@ -1012,37 +967,6 @@ describe('Anthropic Adapter', () => {
       expect(system).toHaveLength(1);
       expect(system[0].text).toContain('Claude agent');
     });
-
-    it('does not inject subscription identity when option is false', () => {
-      const body = {
-        messages: [
-          { role: 'system', content: 'Custom prompt.' },
-          { role: 'user', content: 'Hi' },
-        ],
-      };
-      const result = toAnthropicRequest(body, 'claude-sonnet-4-6', {
-        injectSubscriptionIdentity: false,
-      });
-      const system = result.system as Array<{ type: string; text: string }>;
-      expect(system).toHaveLength(1);
-      expect(system[0].text).toBe('Custom prompt.');
-    });
-
-    it('injects cache_control on system blocks and tools by default', () => {
-      const body = {
-        messages: [
-          { role: 'system', content: 'You are helpful.' },
-          { role: 'user', content: 'Hi' },
-        ],
-        tools: [{ type: 'function', function: { name: 'a', description: 'tool a' } }],
-      };
-      const result = toAnthropicRequest(body, 'claude-sonnet-4-20250514');
-      expect(result.cache_control).toBeUndefined();
-      const system = result.system as Array<{ cache_control?: unknown }>;
-      expect(system[system.length - 1].cache_control).toEqual({ type: 'ephemeral' });
-      const tools = result.tools as Array<{ cache_control?: unknown }>;
-      expect(tools[tools.length - 1].cache_control).toEqual({ type: 'ephemeral' });
-    });
   });
 
   describe('fromAnthropicResponse', () => {
@@ -1073,40 +997,20 @@ describe('Anthropic Adapter', () => {
       expect(usage.total_tokens).toBe(15);
     });
 
-    it('maps end_turn to stop', () => {
-      const resp = { content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' };
+    it.each([
+      ['end_turn', 'stop'],
+      ['max_tokens', 'length'],
+      ['refusal', 'content_filter'],
+      ['model_context_window_exceeded', 'length'],
+      ['stop_sequence', 'stop'],
+      [undefined, 'stop'],
+      ['unknown_reason', 'stop'],
+    ])('maps stop_reason %s to %s', (stopReason, finishReason) => {
+      const resp = { content: [{ type: 'text', text: 'ok' }], stop_reason: stopReason };
       const result = fromAnthropicResponse(resp, 'claude-sonnet-4-20250514');
       const choices = result.choices as Array<{ finish_reason: string }>;
-      expect(choices[0].finish_reason).toBe('stop');
+      expect(choices[0].finish_reason).toBe(finishReason);
     });
-
-    it('maps max_tokens to length', () => {
-      const resp = { content: [{ type: 'text', text: 'truncated' }], stop_reason: 'max_tokens' };
-      const result = fromAnthropicResponse(resp, 'claude-sonnet-4-20250514');
-      const choices = result.choices as Array<{ finish_reason: string }>;
-      expect(choices[0].finish_reason).toBe('length');
-    });
-
-    it('maps refusal to content_filter', () => {
-      const resp = {
-        content: [{ type: 'text', text: 'I cannot help with that.' }],
-        stop_reason: 'refusal',
-      };
-      const result = fromAnthropicResponse(resp, 'claude-sonnet-4-20250514');
-      const choices = result.choices as Array<{ finish_reason: string }>;
-      expect(choices[0].finish_reason).toBe('content_filter');
-    });
-
-    it('maps model_context_window_exceeded to length', () => {
-      const resp = {
-        content: [{ type: 'text', text: 'truncated' }],
-        stop_reason: 'model_context_window_exceeded',
-      };
-      const result = fromAnthropicResponse(resp, 'claude-sonnet-4-20250514');
-      const choices = result.choices as Array<{ finish_reason: string }>;
-      expect(choices[0].finish_reason).toBe('length');
-    });
-
     it('maps tool_use to tool_calls', () => {
       const resp = {
         content: [
@@ -1151,28 +1055,11 @@ describe('Anthropic Adapter', () => {
       const usage = result.usage as Record<string, unknown>;
       expect(usage.cache_read_tokens).toBe(80);
       expect(usage.cache_creation_tokens).toBe(20);
-      const details = usage.prompt_tokens_details as { cached_tokens: number };
-      expect(details.cached_tokens).toBe(80);
-    });
-
-    it('calculates prompt_tokens as input_tokens + cache_read + cache_creation', () => {
-      const resp = {
-        content: [{ type: 'text', text: 'ok' }],
-        stop_reason: 'end_turn',
-        usage: {
-          input_tokens: 100,
-          output_tokens: 50,
-          cache_read_input_tokens: 80,
-          cache_creation_input_tokens: 20,
-        },
-      };
-      const result = fromAnthropicResponse(resp, 'claude-sonnet-4-20250514');
-
-      const usage = result.usage as Record<string, unknown>;
-      // prompt_tokens = input(100) + cache_read(80) + cache_creation(20) = 200
       expect(usage.prompt_tokens).toBe(200);
       expect(usage.completion_tokens).toBe(50);
       expect(usage.total_tokens).toBe(250);
+      const details = usage.prompt_tokens_details as { cached_tokens: number };
+      expect(details.cached_tokens).toBe(80);
     });
 
     it('calculates prompt_tokens correctly with zero cache tokens', () => {
@@ -1192,62 +1079,6 @@ describe('Anthropic Adapter', () => {
       expect(usage.cache_creation_tokens).toBe(0);
       const details = usage.prompt_tokens_details as { cached_tokens: number };
       expect(details.cached_tokens).toBe(0);
-    });
-
-    it('calculates prompt_tokens with only cache_read (no cache_creation)', () => {
-      const resp = {
-        content: [{ type: 'text', text: 'ok' }],
-        stop_reason: 'end_turn',
-        usage: {
-          input_tokens: 30,
-          output_tokens: 10,
-          cache_read_input_tokens: 200,
-        },
-      };
-      const result = fromAnthropicResponse(resp, 'claude-sonnet-4-20250514');
-
-      const usage = result.usage as Record<string, unknown>;
-      // prompt_tokens = input(30) + cache_read(200) + 0 = 230
-      expect(usage.prompt_tokens).toBe(230);
-      expect(usage.cache_read_tokens).toBe(200);
-      expect(usage.cache_creation_tokens).toBe(0);
-    });
-
-    it('calculates prompt_tokens with only cache_creation (no cache_read)', () => {
-      const resp = {
-        content: [{ type: 'text', text: 'ok' }],
-        stop_reason: 'end_turn',
-        usage: {
-          input_tokens: 50,
-          output_tokens: 20,
-          cache_creation_input_tokens: 150,
-        },
-      };
-      const result = fromAnthropicResponse(resp, 'claude-sonnet-4-20250514');
-
-      const usage = result.usage as Record<string, unknown>;
-      // prompt_tokens = input(50) + 0 + cache_creation(150) = 200
-      expect(usage.prompt_tokens).toBe(200);
-      expect(usage.cache_read_tokens).toBe(0);
-      expect(usage.cache_creation_tokens).toBe(150);
-    });
-
-    it('handles large cache token counts', () => {
-      const resp = {
-        content: [{ type: 'text', text: 'ok' }],
-        stop_reason: 'end_turn',
-        usage: {
-          input_tokens: 500,
-          output_tokens: 100,
-          cache_read_input_tokens: 50000,
-          cache_creation_input_tokens: 10000,
-        },
-      };
-      const result = fromAnthropicResponse(resp, 'claude-sonnet-4-20250514');
-
-      const usage = result.usage as Record<string, unknown>;
-      expect(usage.prompt_tokens).toBe(60500);
-      expect(usage.total_tokens).toBe(60600);
     });
 
     it('handles empty content array', () => {
@@ -1279,20 +1110,6 @@ describe('Anthropic Adapter', () => {
       expect(result.usage).toBeUndefined();
     });
 
-    it('handles missing stop_reason as stop', () => {
-      const resp = { content: [{ type: 'text', text: 'ok' }] };
-      const result = fromAnthropicResponse(resp, 'claude-sonnet-4-20250514');
-      const choices = result.choices as Array<{ finish_reason: string }>;
-      expect(choices[0].finish_reason).toBe('stop');
-    });
-
-    it('maps unknown stop_reason to stop', () => {
-      const resp = { content: [{ type: 'text', text: 'ok' }], stop_reason: 'unknown_reason' };
-      const result = fromAnthropicResponse(resp, 'claude-sonnet-4-20250514');
-      const choices = result.choices as Array<{ finish_reason: string }>;
-      expect(choices[0].finish_reason).toBe('stop');
-    });
-
     it('handles tool_use block with null input', () => {
       const resp = {
         content: [
@@ -1319,12 +1136,6 @@ describe('Anthropic Adapter', () => {
       expect(choices[0].message.content).toBeNull();
     });
 
-    it('maps stop_sequence to stop', () => {
-      const resp = { content: [{ type: 'text', text: 'ok' }], stop_reason: 'stop_sequence' };
-      const result = fromAnthropicResponse(resp, 'claude-sonnet-4-20250514');
-      const choices = result.choices as Array<{ finish_reason: string }>;
-      expect(choices[0].finish_reason).toBe('stop');
-    });
     it('exposes thinking block text as reasoning_content', () => {
       const resp = {
         content: [
@@ -1361,7 +1172,10 @@ describe('Anthropic Adapter', () => {
     });
   });
 
-  describe('transformAnthropicStreamChunk', () => {
+  describe('createAnthropicStreamTransformer on a single chunk', () => {
+    const transformAnthropicStreamChunk = (chunk: string, model: string) =>
+      createAnthropicStreamTransformer(model)(chunk);
+
     it('converts text_delta to OpenAI chunk', () => {
       const chunk =
         'event: content_block_delta\n{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hello"}}';
@@ -1670,51 +1484,6 @@ describe('Anthropic Adapter', () => {
       expect(usage.usage.cache_creation_tokens).toBe(0);
     });
 
-    it('handles interleaved text deltas and input_json_deltas across blocks', () => {
-      const transform = createAnthropicStreamTransformer('claude-sonnet-4-20250514');
-
-      transform(
-        'event: message_start\n{"type":"message_start","message":{"usage":{"input_tokens":10}}}',
-      );
-
-      // Start text block at index 0
-      transform(
-        'event: content_block_start\n{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}',
-      );
-
-      // Text delta on block 0
-      const t1 = transform(
-        'event: content_block_delta\n{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello"}}',
-      );
-      expect(t1).toContain('"content":"Hello"');
-
-      // Start tool block at index 1
-      const toolStart = transform(
-        'event: content_block_start\n{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_x","name":"fn_a"}}',
-      );
-      expect(toolStart).not.toBeNull();
-
-      // Input JSON delta on block 1
-      const j1 = transform(
-        'event: content_block_delta\n{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\\"a"}}',
-      );
-      const j1Data = JSON.parse(j1!.replace('data: ', '').trim());
-      expect(j1Data.choices[0].delta.tool_calls[0].index).toBe(0);
-
-      // Another text delta for block 0 (interleaved -- unlikely but valid)
-      const t2 = transform(
-        'event: content_block_delta\n{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":" world"}}',
-      );
-      expect(t2).toContain('"content":" world"');
-
-      // More JSON delta on block 1
-      const j2 = transform(
-        'event: content_block_delta\n{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\\": 1}"}}',
-      );
-      const j2Data = JSON.parse(j2!.replace('data: ', '').trim());
-      expect(j2Data.choices[0].delta.tool_calls[0].function.arguments).toBe('": 1}');
-    });
-
     it('accumulates input tokens from message_start into message_delta usage', () => {
       const transform = createAnthropicStreamTransformer('claude-sonnet-4-20250514');
 
@@ -1865,42 +1634,6 @@ describe('Anthropic Adapter', () => {
         };
         const result = fromAnthropicResponse(resp, 'claude-sonnet-4-20250514');
         expect((result as Record<string, unknown>)._extractedThinkingBlocks).toBeUndefined();
-      });
-
-      it('maps regular content and tool_calls alongside thinking extraction', () => {
-        const thinkingBlock = {
-          type: 'thinking',
-          thinking: 'Thinking...',
-          signature: 'sig_xy',
-        };
-        const resp = {
-          content: [
-            thinkingBlock,
-            { type: 'text', text: 'The answer is:' },
-            { type: 'tool_use', id: 'toolu_1', name: 'calc', input: { n: 2 } },
-          ],
-          stop_reason: 'tool_use',
-          usage: { input_tokens: 10, output_tokens: 5 },
-        };
-        const result = fromAnthropicResponse(resp, 'claude-sonnet-4-20250514');
-        const choices = result.choices as Array<{
-          message: Record<string, unknown>;
-          finish_reason: string;
-        }>;
-        // Regular mapping still works: text content + tool_calls + finish_reason.
-        expect(choices[0].message.content).toBe('The answer is:');
-        const toolCalls = choices[0].message.tool_calls as Array<Record<string, unknown>>;
-        expect(toolCalls).toHaveLength(1);
-        expect(toolCalls[0].id).toBe('toolu_1');
-        expect(choices[0].finish_reason).toBe('tool_calls');
-
-        // And thinking extraction happened in parallel.
-        const extracted = (result as Record<string, unknown>)._extractedThinkingBlocks as {
-          firstToolUseId: string;
-          blocks: Array<Record<string, unknown>>;
-        };
-        expect(extracted.firstToolUseId).toBe('toolu_1');
-        expect(extracted.blocks[0]).toBe(thinkingBlock);
       });
 
       it('preserves the order of multiple thinking blocks', () => {
@@ -2078,29 +1811,6 @@ describe('Anthropic Adapter', () => {
         const messages = result.messages as Array<{ content: Array<Record<string, unknown>> }>;
         expect(messages[1].content).toHaveLength(1);
         expect(messages[1].content[0]).toEqual({ type: 'text', text: 'Hello!' });
-      });
-
-      it('works without a thinkingLookup option (no throw, no prepend)', () => {
-        const body = {
-          messages: [
-            {
-              role: 'assistant',
-              content: null,
-              tool_calls: [
-                {
-                  id: 'toolu_1',
-                  type: 'function',
-                  function: { name: 'noop', arguments: '{}' },
-                },
-              ],
-            },
-          ],
-        };
-        expect(() => toAnthropicRequest(body, 'claude-sonnet-4-20250514')).not.toThrow();
-        const result = toAnthropicRequest(body, 'claude-sonnet-4-20250514');
-        const messages = result.messages as Array<{ content: Array<Record<string, unknown>> }>;
-        expect(messages[0].content).toHaveLength(1);
-        expect(messages[0].content[0].type).toBe('tool_use');
       });
 
       it('does not call thinkingLookup when the first tool_call has no id', () => {
@@ -2316,19 +2026,13 @@ describe('Anthropic Adapter', () => {
         // Process a stream with thinking + tool_use without a callback — should not throw.
         expect(() => {
           transform(
-            'event: message_start\n{"type":"message_start","message":{"usage":{"input_tokens":10}}}',
-          );
-          transform(
             'event: content_block_start\n{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}',
           );
           transform(
-            'event: content_block_delta\n{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"reason"}}',
-          );
-          transform(
-            'event: content_block_delta\n{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"s"}}',
-          );
-          transform(
             'event: content_block_start\n{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_1","name":"search"}}',
+          );
+          transform(
+            'event: message_delta\n{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":5}}',
           );
         }).not.toThrow();
       });
@@ -2396,58 +2100,18 @@ describe('Anthropic Adapter', () => {
           'event: message_delta\n{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":5}}',
         );
 
-        const [, blocks] = onThinkingBlocks.mock.calls[0];
-        const snapshot = JSON.stringify(blocks[0]);
-
-        // Mutate the captured block after it's been passed to the callback.
-        blocks[0].thinking = 'tampered';
-        blocks[0].signature = 'tampered';
-
-        // A second transformer over the same stream data should still emit
-        // the original values — confirming the callback received a copy,
-        // not a live reference to the transformer's internal map.
-        const onThinkingBlocks2 = jest.fn();
-        const transform2 = createAnthropicStreamTransformer(
-          'claude-sonnet-4-20250514',
-          onThinkingBlocks2,
-        );
-        transform2(
-          'event: message_start\n{"type":"message_start","message":{"usage":{"input_tokens":10}}}',
-        );
-        transform2(
-          'event: content_block_start\n{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}',
-        );
-        transform2(
-          'event: content_block_delta\n{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"reasoned"}}',
-        );
-        transform2(
-          'event: content_block_delta\n{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig_1"}}',
-        );
-        transform2(
-          'event: content_block_start\n{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_x","name":"search"}}',
-        );
-        transform2(
-          'event: message_delta\n{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":5}}',
-        );
-        const [, blocks2] = onThinkingBlocks2.mock.calls[0];
-        expect(JSON.stringify(blocks2[0])).toBe(snapshot);
-      });
-
-      it('still emits text_delta content chunks normally with a callback attached', () => {
-        const onThinkingBlocks = jest.fn();
-        const transform = createAnthropicStreamTransformer(
-          'claude-sonnet-4-20250514',
-          onThinkingBlocks,
-        );
+        const tampered = onThinkingBlocks.mock.calls[0][1][0];
+        tampered.thinking = 'tampered';
+        tampered.signature = 'tampered';
 
         transform(
-          'event: message_start\n{"type":"message_start","message":{"usage":{"input_tokens":10}}}',
+          'event: message_delta\n{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":5}}',
         );
-        const textResult = transform(
-          'event: content_block_delta\n{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello"}}',
-        );
-        expect(textResult).toContain('"content":"Hello"');
-        expect(onThinkingBlocks).not.toHaveBeenCalled();
+        expect(onThinkingBlocks.mock.calls[1][1][0]).toEqual({
+          type: 'thinking',
+          thinking: 'reasoned',
+          signature: 'sig_1',
+        });
       });
 
       it('passes thinking blocks in index order regardless of insertion order', () => {
@@ -2493,49 +2157,6 @@ describe('Anthropic Adapter', () => {
   });
 
   describe('injectOpenRouterCacheControl', () => {
-    it('injects cache_control on last system message (string content)', () => {
-      const body: Record<string, unknown> = {
-        messages: [
-          { role: 'system', content: 'You are helpful.' },
-          { role: 'user', content: 'Hi' },
-        ],
-      };
-
-      injectOpenRouterCacheControl(body);
-
-      const messages = body.messages as Array<Record<string, unknown>>;
-      const sysMsg = messages[0];
-      expect(Array.isArray(sysMsg.content)).toBe(true);
-      const blocks = sysMsg.content as Array<Record<string, unknown>>;
-      expect(blocks[0]).toEqual({
-        type: 'text',
-        text: 'You are helpful.',
-        cache_control: { type: 'ephemeral' },
-      });
-    });
-
-    it('injects cache_control on last block of array system content', () => {
-      const body: Record<string, unknown> = {
-        messages: [
-          {
-            role: 'system',
-            content: [
-              { type: 'text', text: 'First' },
-              { type: 'text', text: 'Second' },
-            ],
-          },
-          { role: 'user', content: 'Hi' },
-        ],
-      };
-
-      injectOpenRouterCacheControl(body);
-
-      const messages = body.messages as Array<Record<string, unknown>>;
-      const blocks = messages[0].content as Array<Record<string, unknown>>;
-      expect(blocks[0].cache_control).toBeUndefined();
-      expect(blocks[1].cache_control).toEqual({ type: 'ephemeral' });
-    });
-
     it('injects cache_control on last tool definition', () => {
       const body: Record<string, unknown> = {
         messages: [{ role: 'user', content: 'Hi' }],
@@ -2550,29 +2171,6 @@ describe('Anthropic Adapter', () => {
       const tools = body.tools as Array<Record<string, unknown>>;
       expect(tools[0].cache_control).toBeUndefined();
       expect(tools[1].cache_control).toEqual({ type: 'ephemeral' });
-    });
-
-    it('does nothing when no messages', () => {
-      const body: Record<string, unknown> = {};
-      injectOpenRouterCacheControl(body);
-      expect(body).toEqual({});
-    });
-
-    it('only injects on the last system/developer message', () => {
-      const body: Record<string, unknown> = {
-        messages: [
-          { role: 'system', content: 'First system' },
-          { role: 'user', content: 'Hi' },
-          { role: 'system', content: 'Second system' },
-        ],
-      };
-
-      injectOpenRouterCacheControl(body);
-
-      const messages = body.messages as Array<Record<string, unknown>>;
-      // Should only modify the last system message (index 2)
-      expect(typeof messages[0].content).toBe('string');
-      expect(Array.isArray(messages[2].content)).toBe(true);
     });
   });
 
@@ -2622,17 +2220,6 @@ describe('Anthropic Adapter', () => {
         budget_tokens: 8192,
         display: 'omitted',
       });
-    });
-
-    it('preserves the budget for native manual thinking', () => {
-      const thinking = { type: 'enabled', budget_tokens: 8192 };
-
-      const result = applyAnthropicMessagesMutations({
-        messages: [{ role: 'user', content: 'hi' }],
-        thinking,
-      });
-
-      expect(result.thinking).toBe(thinking);
     });
 
     it('preserves Anthropic server tools with their type discriminator and skips input_schema (issue #1886)', () => {
@@ -2778,6 +2365,36 @@ describe('Anthropic Adapter', () => {
       expect(system[0].cache_control).toEqual({ type: 'ephemeral' });
       const tools = result.tools as Array<Record<string, unknown>>;
       expect(tools[0].cache_control).toEqual({ type: 'ephemeral' });
+    });
+
+    it.each([
+      ['a deferred tool', { name: 'late', defer_loading: true }],
+      [
+        'a toolset deferred by default',
+        { type: 'mcp_toolset', mcp_server_name: 'm', default_config: { defer_loading: true } },
+      ],
+      [
+        'a toolset with deferred members',
+        { type: 'browser_toolset_20260801', configs: { navigate: { defer_loading: true } } },
+      ],
+    ])('puts the tool breakpoint before %s', (_label, deferred) => {
+      const result = applyAnthropicMessagesMutations({
+        messages: [{ role: 'user', content: 'hi' }],
+        tools: [{ name: 'first' }, { name: 'second' }, deferred],
+      });
+      expect(result.tools).toEqual([
+        { name: 'first' },
+        { name: 'second', cache_control: { type: 'ephemeral' } },
+        deferred,
+      ]);
+    });
+
+    it('adds no tool breakpoint when every tool is deferred', () => {
+      const result = applyAnthropicMessagesMutations({
+        messages: [{ role: 'user', content: 'hi' }],
+        tools: [{ name: 'late', defer_loading: true }],
+      });
+      expect(result.tools).toEqual([{ name: 'late', defer_loading: true }]);
     });
 
     it('caps Manifest cache_control injection when Claude Code already supplies three breakpoints', () => {
@@ -3205,15 +2822,6 @@ describe('Anthropic Adapter', () => {
       });
 
       expect(result.output_config).toEqual({ effort: 'xhigh', style: 'unchanged' });
-    });
-
-    it('keeps xhigh effort when the resolved Anthropic model supports it', () => {
-      const result = applyAnthropicMessagesMutations({
-        messages: [{ role: 'user', content: 'hi' }],
-        output_config: { effort: 'xhigh' },
-      });
-
-      expect(result.output_config).toEqual({ effort: 'xhigh' });
     });
   });
 

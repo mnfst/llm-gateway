@@ -121,7 +121,6 @@
    3. a faint echo in the opposite corner for mesh-like depth.
    The glow sits opposite the text, so values keep their contrast. */
 .overview-stat-card--autofix {
-  background-color: hsl(var(--card));
   background-image:
     radial-gradient(ellipse 90% 95% at 100% 0%, rgba(21, 30, 180, 0.2), transparent 55%),
     radial-gradient(ellipse 70% 80% at 0% 100%, rgba(38, 50, 239, 0.07), transparent 50%),
@@ -138,7 +137,6 @@
 }
 
 .overview-stat-card--fallback {
-  background-color: hsl(var(--card));
   background-image:
     radial-gradient(ellipse 90% 95% at 100% 0%, rgba(23, 138, 134, 0.22), transparent 55%),
     radial-gradient(ellipse 70% 80% at 0% 100%, rgba(73, 207, 202, 0.08), transparent 50%),
@@ -155,7 +153,6 @@
 }
 
 .overview-stat-card--destructive {
-  background-color: hsl(var(--card));
   background-image:
     radial-gradient(ellipse 90% 95% at 100% 0%, rgba(185, 28, 28, 0.16), transparent 55%),
     radial-gradient(ellipse 70% 80% at 0% 100%, hsl(var(--destructive) / 0.06), transparent 50%),
@@ -174,7 +171,6 @@
 /* Dark mode: quieter fades (the dark card does the work), brighter glows
    (on a dark ground it is the glow that carries the colour). */
 .dark .overview-stat-card--autofix {
-  background-color: hsl(var(--card));
   background-image:
     radial-gradient(ellipse 90% 95% at 100% 0%, rgba(80, 95, 255, 0.28), transparent 55%),
     radial-gradient(ellipse 70% 80% at 0% 100%, rgba(38, 50, 239, 0.1), transparent 50%),
@@ -187,7 +183,6 @@
 }
 
 .dark .overview-stat-card--fallback {
-  background-color: hsl(var(--card));
   background-image:
     radial-gradient(ellipse 90% 95% at 100% 0%, rgba(40, 190, 183, 0.24), transparent 55%),
     radial-gradient(ellipse 70% 80% at 0% 100%, rgba(73, 207, 202, 0.09), transparent 50%),
@@ -196,7 +191,6 @@
 }
 
 .dark .overview-stat-card--destructive {
-  background-color: hsl(var(--card));
   background-image:
     radial-gradient(ellipse 90% 95% at 100% 0%, rgba(248, 90, 90, 0.22), transparent 55%),
     radial-gradient(ellipse 70% 80% at 0% 100%, hsl(var(--destructive) / 0.09), transparent 50%),
@@ -212,26 +206,6 @@
   font-weight: 700;
   color: hsl(var(--foreground));
   white-space: nowrap;
-}
-
-.afx-kpi-line {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 8px 0 16px;
-  font-size: var(--font-size-sm);
-  color: hsl(var(--muted-foreground));
-}
-.afx-kpi-line__primary {
-  font-weight: 700;
-  font-size: var(--font-size-base);
-  color: hsl(var(--foreground));
-}
-.afx-kpi-line__sep {
-  color: hsl(var(--border));
-}
-.afx-kpi-line__stat {
-  font-weight: 500;
 }
 
 /* ── Error class breakdown card ────────────────────── */
@@ -289,12 +263,6 @@
   color: hsl(var(--foreground));
   min-width: 40px;
   text-align: right;
-}
-
-@media (max-width: 768px) {
-  .overview-split {
-    grid-template-columns: 1fr !important;
-  }
 }
 
 /* ── Scrollable panel ────────────────────────────── */

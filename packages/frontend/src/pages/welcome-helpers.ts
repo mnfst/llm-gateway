@@ -1,5 +1,7 @@
-import type { AvailableModel } from '../services/api.js';
+import { normalizeProviderName } from 'manifest-shared';
+import type { AvailableModel, CustomProviderData, RoutingProvider } from '../services/api.js';
 import type { EnsureDefaultKeyResult } from '../services/api/agents.js';
+import { PROVIDERS } from '../services/providers.js';
 
 const MAX_FALLBACKS = 2;
 
@@ -16,7 +18,6 @@ export interface OnboardingAgentSummary {
   agent_category?: string | null;
   agent_platform?: string | null;
   message_count?: number;
-  has_successful_message?: boolean;
 }
 
 export interface OnboardingMessageSummary {
@@ -32,19 +33,14 @@ export interface OnboardingMessageSummary {
  *
  * Only a successful request activates a key. `message_count` covers the last
  * 30 days and counts failed requests too (a failed test request is one), so it
- * answers neither way: every key is asked `hasSuccessfulRequest`, all at once,
- * unless the backend sends `has_successful_message`.
+ * answers neither way: every key is asked `hasSuccessfulRequest`, all at once.
  */
 export async function findResumableAgent(
   agents: OnboardingAgentSummary[],
   hasSuccessfulRequest: (agentName: string) => Promise<boolean>,
 ): Promise<OnboardingAgentSummary | null> {
   const activated = await Promise.all(
-    agents.map((agent) =>
-      typeof agent.has_successful_message === 'boolean'
-        ? agent.has_successful_message
-        : hasSuccessfulRequest(agent.agent_name),
-    ),
+    agents.map((agent) => hasSuccessfulRequest(agent.agent_name)),
   );
   return agents.find((_, index) => !activated[index]) ?? null;
 }
@@ -71,6 +67,26 @@ export async function loadOnboardingStart(deps: {
   const list = await deps.listAgents();
   const candidate = await findResumableAgent(list.agents ?? [], deps.hasSuccessfulRequest);
   return { ensured, candidate };
+}
+
+/**
+ * Whether the local server of this tile (LM Studio, llama.cpp) is connected. It
+ * is saved as a custom provider that carries the name of the tile, and turning
+ * it off keeps that provider: only its connection says whether it is active.
+ */
+export function isLocalServerConnected(
+  providerId: string,
+  customProviders: Pick<CustomProviderData, 'id' | 'name'>[],
+  connections: Pick<RoutingProvider, 'provider' | 'is_active'>[],
+): boolean {
+  const tile = PROVIDERS.find((p) => p.id === providerId && p.defaultLocalPort);
+  if (!tile) return false;
+  const name = normalizeProviderName(tile.name);
+  return customProviders.some(
+    (custom) =>
+      normalizeProviderName(custom.name) === name &&
+      connections.some((c) => c.provider === `custom:${custom.id}` && c.is_active),
+  );
 }
 
 export function isSuccessfulAgentMessage(

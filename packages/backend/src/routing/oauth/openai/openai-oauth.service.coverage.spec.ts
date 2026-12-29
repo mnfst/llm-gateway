@@ -7,12 +7,11 @@ import { ModelDiscoveryService } from '../../../model-discovery/model-discovery.
 const originalFetch = global.fetch;
 
 function mockResponse(status: number, body: unknown, text = ''): Response {
-  const jsonBody = body;
   return {
     ok: status >= 200 && status < 300,
     status,
-    json: async () => jsonBody,
-    text: async () => text || JSON.stringify(jsonBody),
+    json: async () => body,
+    text: async () => text || JSON.stringify(body),
   } as unknown as Response;
 }
 
@@ -20,23 +19,22 @@ function createConfig(nodeEnv = 'production'): ConfigService {
   return {
     get: (key: string) => {
       if (key === 'app.nodeEnv') return nodeEnv;
-      if (key === 'OPENAI_OAUTH_CLIENT_ID') return undefined;
       return undefined;
     },
   } as unknown as ConfigService;
 }
 
 function createProviderService() {
-  const upsertProvider = jest.fn().mockResolvedValue({ provider: { id: 'p1' } });
+  const upsertProvider = jest.fn().mockResolvedValue({ provider: { id: 'p1' }, isNew: true });
   const recalculateTiers = jest.fn().mockResolvedValue(undefined);
-  const recalculateTiersForUser = jest.fn().mockResolvedValue(undefined);
+  const recalculateTiersForTenant = jest.fn().mockResolvedValue(undefined);
   const nextOAuthLabel = jest.fn().mockResolvedValue(undefined);
   const getFreshSubscriptionCredential = jest.fn().mockResolvedValue(null);
   return {
     svc: {
       upsertProvider,
       recalculateTiers,
-      recalculateTiersForUser,
+      recalculateTiersForTenant,
       nextOAuthLabel,
       getFreshSubscriptionCredential,
       withSubscriptionCredentialLock: mockSubscriptionCredentialLock({
@@ -46,7 +44,7 @@ function createProviderService() {
     } as unknown as ProviderService,
     upsertProvider,
     recalculateTiers,
-    recalculateTiersForUser,
+    recalculateTiersForTenant,
     nextOAuthLabel,
     getFreshSubscriptionCredential,
     withSubscriptionCredentialLock: mockSubscriptionCredentialLock({
@@ -165,26 +163,11 @@ describe('OpenaiOauthService', () => {
         undefined,
         null,
       );
-      expect(discovery.discoverModels).toHaveBeenCalled();
+      expect(discovery.discoverModels).toHaveBeenCalledWith({ id: 'p1' });
       expect(providerService.recalculateTiers).not.toHaveBeenCalled();
-      expect(providerService.recalculateTiersForUser).not.toHaveBeenCalled();
+      expect(providerService.recalculateTiersForTenant).not.toHaveBeenCalled();
       // State is one-time-use.
       expect(svc.getPendingCount()).toBe(0);
-    });
-
-    it('does not route agents after discovery when the provider row is new', async () => {
-      providerService.upsertProvider.mockResolvedValueOnce({ provider: { id: 'p1' }, isNew: true });
-      fetchMock.mockResolvedValue(
-        mockResponse(200, { access_token: 'a', refresh_token: 'r', expires_in: 3600 }),
-      );
-      const url = await svc.generateAuthorizationUrl('agent-1', 'user-1');
-      const state = new URL(url).searchParams.get('state')!;
-
-      await svc.exchangeCode(state, 'auth-code');
-
-      expect(discovery.discoverModels).toHaveBeenCalledWith({ id: 'p1' });
-      expect(providerService.recalculateTiersForUser).not.toHaveBeenCalled();
-      expect(providerService.recalculateTiers).not.toHaveBeenCalled();
     });
 
     it('throws when the token endpoint returns an error', async () => {
@@ -337,16 +320,6 @@ describe('OpenaiOauthService', () => {
     it('silently logs on network failure', async () => {
       fetchMock.mockRejectedValue(new Error('network'));
       await expect(svc.revokeToken('x')).resolves.toBeUndefined();
-    });
-  });
-
-  describe('clearPendingState', () => {
-    it('removes a known pending state', async () => {
-      const url = await svc.generateAuthorizationUrl('a', 'u');
-      const state = new URL(url).searchParams.get('state')!;
-      expect(svc.getPendingCount()).toBe(1);
-      svc.clearPendingState(state);
-      expect(svc.getPendingCount()).toBe(0);
     });
   });
 });

@@ -14,9 +14,16 @@ import { signupsEnabled } from '../auth/signup-policy';
  */
 const SETUP_ADVISORY_LOCK_KEY = 9001;
 
+/** Minimum time between two background Ollama probes. */
+const OLLAMA_PROBE_INTERVAL_MS = 1000;
+
 @Injectable()
 export class SetupService {
   private readonly logger = new Logger(SetupService.name);
+
+  private ollamaAvailable = false;
+  private ollamaProbe: Promise<void> | null = null;
+  private ollamaProbedAt = -Infinity;
 
   constructor(private readonly dataSource: DataSource) {}
 
@@ -96,6 +103,29 @@ export class SetupService {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * Result of the last finished Ollama probe, `false` until one has finished.
+   * Pair it with `refreshOllamaAvailability()` so the next read is current.
+   */
+  lastKnownOllamaAvailable(): boolean {
+    return this.ollamaAvailable;
+  }
+
+  /**
+   * Starts an Ollama probe in the background and returns immediately. At most
+   * one probe runs at a time and at most one starts per interval, however many
+   * requests ask: the status endpoint is public.
+   */
+  refreshOllamaAvailability(): void {
+    const now = performance.now();
+    if (this.ollamaProbe || now - this.ollamaProbedAt < OLLAMA_PROBE_INTERVAL_MS) return;
+    this.ollamaProbedAt = now;
+    this.ollamaProbe = this.isOllamaAvailable().then((available) => {
+      this.ollamaAvailable = available;
+      this.ollamaProbe = null;
+    });
   }
 
   /**

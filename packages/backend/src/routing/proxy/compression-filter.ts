@@ -25,17 +25,10 @@ function contentTypeOf(res: Response): string {
  * Everything else falls through to the package default
  * (`compression.filter`), which uses the `compressible` module to decide based
  * on the content type.
- *
- * The default filter is injected (defaulting to `compression.filter`) purely so
- * unit tests can assert delegation without standing up the whole middleware.
  */
-export function shouldCompress(
-  req: Request,
-  res: Response,
-  defaultFilter: (req: Request, res: Response) => boolean = compression.filter,
-): boolean {
+export function shouldCompress(req: Request, res: Response): boolean {
   if (contentTypeOf(res).startsWith('text/event-stream')) {
     return false;
   }
-  return defaultFilter(req, res);
+  return compression.filter(req, res);
 }

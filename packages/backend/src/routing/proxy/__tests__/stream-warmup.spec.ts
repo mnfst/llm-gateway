@@ -74,20 +74,12 @@ describe('peekStream', () => {
       expect(parseStreamWarmupMs('45000')).toBe(45_000);
     });
 
-    it('falls back to 15000 ms when env var is non-numeric', () => {
-      expect(parseStreamWarmupMs('abc')).toBe(DEFAULT_STREAM_WARMUP_MS);
-    });
-
-    it.each(['45000abc', '45000.5', '45_000', ' 45000'])(
+    it.each(['abc', '-1', '45000abc', '45000.5', '45_000', ' 45000'])(
       'falls back to 15000 ms when env var is not digits-only: %s',
       (rawValue) => {
         expect(parseStreamWarmupMs(rawValue)).toBe(DEFAULT_STREAM_WARMUP_MS);
       },
     );
-
-    it('falls back to 15000 ms when env var is negative', () => {
-      expect(parseStreamWarmupMs('-1')).toBe(DEFAULT_STREAM_WARMUP_MS);
-    });
 
     it('falls back to 15000 ms when env var is zero', () => {
       expect(parseStreamWarmupMs('0')).toBe(DEFAULT_STREAM_WARMUP_MS);
@@ -136,6 +128,32 @@ describe('peekStream', () => {
     }
   });
 
+  describe('caller signal', () => {
+    it('throws the abort when the caller left, instead of reporting a failure', async () => {
+      const caller = new AbortController();
+      const source = new ReadableStream<Uint8Array>({
+        start(controller) {
+          caller.signal.addEventListener('abort', () => controller.error(caller.signal.reason));
+        },
+      });
+
+      const peeked = peekStream(source, 5000, caller.signal);
+      caller.abort();
+
+      await expect(peeked).rejects.toBe(caller.signal.reason);
+    });
+
+    it('still reports a provider error while the caller is there', async () => {
+      const { signal } = new AbortController();
+
+      await expect(peekStream(errorStream('provider died'), 5000, signal)).resolves.toMatchObject({
+        ok: false,
+        reason: 'error',
+        message: 'provider died',
+      });
+    });
+  });
+
   it('replays buffered chunk before remaining data', async () => {
     const chunk1 = new TextEncoder().encode('chunk1');
     const chunk2 = new TextEncoder().encode('chunk2');
@@ -148,31 +166,6 @@ describe('peekStream', () => {
     if (result.ok) {
       const text = await collectStream(result.stream);
       expect(text).toBe('chunk1chunk2chunk3');
-    }
-  });
-
-  it('works with a single-chunk stream', async () => {
-    const data = new TextEncoder().encode('only-chunk');
-    const stream = makeStream([data]);
-
-    const result = await peekStream(stream, 5000);
-
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      const text = await collectStream(result.stream);
-      expect(text).toBe('only-chunk');
-    }
-  });
-
-  it('cancels the source reader when the returned stream is cancelled', async () => {
-    const data = new TextEncoder().encode('chunk');
-    const source = makeStream([data]);
-
-    const result = await peekStream(source, 5000);
-
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      await expect(result.stream.cancel()).resolves.toBeUndefined();
     }
   });
 

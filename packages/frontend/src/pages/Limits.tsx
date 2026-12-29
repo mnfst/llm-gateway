@@ -1,7 +1,16 @@
-import { createSignal, createResource, Show, onCleanup, type Component } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  createResource,
+  Show,
+  onCleanup,
+  type Component,
+} from 'solid-js';
 import { useParams } from '@solidjs/router';
 import { Title, Meta } from '@solidjs/meta';
 import { authClient } from '../services/auth-client.js';
+import { createSafeResource } from '../services/safe-resource.js';
+import ErrorState from '../components/ErrorState.jsx';
 import CloudEmailInfo from '../components/CloudEmailInfo.js';
 import EmailProviderModal from '../components/EmailProviderModal.js';
 import EmailProviderSection from '../components/EmailProviderSection.js';
@@ -11,6 +20,7 @@ import LimitRuleTable from '../components/LimitRuleTable.js';
 import LimitHistoryTable from '../components/LimitHistoryTable.js';
 import KeyTagLimitsPanel from '../components/KeyTagLimitsPanel.js';
 import { KebabMenu, DeleteRuleModal, RemoveProviderModal } from '../components/LimitModals.js';
+import { PlusIcon } from '../components/icons.jsx';
 import { toast } from '../services/toast-store.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
 import { checkIsSelfHosted, checkEmailConfigured } from '../services/setup-status.js';
@@ -29,11 +39,11 @@ const Limits: Component = () => {
   const params = useParams<{ agentName: string }>();
   const agentName = () => decodeURIComponent(params.agentName);
 
-  const [rules, { refetch: refetchRules }] = createResource(
+  const [rules, { refetch: refetchRules }] = createSafeResource(
     () => agentName(),
     (name) => getNotificationRules(name),
   );
-  const [logs] = createResource(
+  const [logs, { refetch: refetchLogs }] = createSafeResource(
     () => agentName(),
     (name) => getNotificationLogs(name),
   );
@@ -93,7 +103,15 @@ const Limits: Component = () => {
   };
 
   const closeMenu = () => setOpenMenuId(null);
-  const handleDocClick = () => closeMenu();
+  // The button of a rule opens and closes its own menu.
+  const handleClickOutside = (e: MouseEvent) => {
+    if (!(e.target as Element).closest('.rule-menu__btn')) closeMenu();
+  };
+  createEffect(() => {
+    if (openMenuId() === null) return;
+    document.addEventListener('click', handleClickOutside);
+    onCleanup(() => document.removeEventListener('click', handleClickOutside));
+  });
 
   const toggleMenu = (ruleId: string, e: MouseEvent) => {
     e.stopPropagation();
@@ -104,11 +122,8 @@ const Limits: Component = () => {
       const rect = btn.getBoundingClientRect();
       setMenuPos({ top: rect.bottom + 4, left: rect.right });
       setOpenMenuId(ruleId);
-      setTimeout(() => document.addEventListener('click', handleDocClick, { once: true }), 0);
     }
   };
-
-  onCleanup(() => document.removeEventListener('click', handleDocClick));
 
   const handleEdit = (rule: NotificationRule) => {
     closeMenu();
@@ -189,20 +204,7 @@ const Limits: Component = () => {
             setShowModal(true);
           }}
         >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
+          <PlusIcon size={14} />
           Create rule
         </button>
       </div>
@@ -252,18 +254,36 @@ const Limits: Component = () => {
         </Show>
       </Show>
 
-      <LimitRuleTable
-        rules={rules()}
-        loading={rules.loading}
-        hasProvider={hasProvider()}
-        onToggleMenu={toggleMenu}
-      />
+      <Show
+        when={!rules.error}
+        fallback={
+          <ErrorState
+            title="Could not load the limits"
+            error={rules.error}
+            onRetry={() => void refetchRules()}
+          />
+        }
+      >
+        <LimitRuleTable
+          rules={rules()}
+          loading={rules.loading}
+          hasProvider={hasProvider()}
+          onToggleMenu={toggleMenu}
+        />
+      </Show>
 
       <KeyTagLimitsPanel agentName={agentName()} />
 
+      <Show when={logs.error}>
+        <ErrorState
+          title="Could not load the alert history"
+          error={logs.error}
+          onRetry={() => void refetchLogs()}
+        />
+      </Show>
       <Show when={!logs.loading && (logs() ?? []).length > 0}>
         <div style="margin-top: var(--gap-lg);">
-          <LimitHistoryTable logs={logs()} loading={false} />
+          <LimitHistoryTable logs={logs()} />
         </div>
       </Show>
 

@@ -5,7 +5,6 @@ import type {
   CustomProviderData,
   ModelRoute,
   RequestParamDefaults,
-  ResponseMode,
   RoutingProvider,
 } from '../services/api.js';
 import {
@@ -17,15 +16,12 @@ import {
 import { providerIcon, customProviderLogo } from './ProviderIcon.js';
 import { authBadgeFor } from './AuthBadge.js';
 import {
-  resolveProviderId,
-  inferProviderFromModel,
   pricePerM,
   usedKeyLabelsForModelInTier,
   activeRouteKeys,
   routeKeySelectionForModel,
 } from '../services/routing-utils.js';
 import { customProviderColor, formatPerRequestCost } from '../services/formatters.js';
-import { PROVIDERS } from '../services/providers.js';
 import { providerDisplayName } from '../services/provider-utils.js';
 import FallbackList from './FallbackList.js';
 import ModelParamsAffordance from './ModelParamsAffordance.jsx';
@@ -34,25 +30,10 @@ import HeaderTierSnippetModal from './HeaderTierSnippetModal.js';
 import RouteKeyChip from './RouteKeyChip.js';
 import ModelDeprecationTag from './ModelDeprecationTag.jsx';
 import KeyPickerModal from './KeyPickerModal.js';
+import { PencilIcon } from './icons.jsx';
 import { toast } from '../services/toast-store.js';
 import { modelNameTitle } from '../services/model-name-title.js';
 import { modelParamsScopeForHeaderTier } from 'manifest-shared';
-
-function providerIdForModel(model: string, apiModels: AvailableModel[]): string | undefined {
-  const m =
-    apiModels.find((x) => x.model_name === model) ??
-    apiModels.find((x) => x.model_name.startsWith(model + '-'));
-  if (m) {
-    const dbId = resolveProviderId(m.provider);
-    if (dbId && dbId !== 'openrouter' && PROVIDERS.find((p) => p.id === dbId)) return dbId;
-    const prefixId = inferProviderFromModel(m.model_name);
-    if (prefixId && PROVIDERS.find((p) => p.id === prefixId)) return prefixId;
-    return dbId ?? prefixId;
-  }
-  const prefix = inferProviderFromModel(model);
-  if (prefix && PROVIDERS.find((p) => p.id === prefix)) return prefix;
-  return undefined;
-}
 
 interface Props {
   agentName: string;
@@ -69,8 +50,6 @@ interface Props {
   onFallbacksUpdate: (fallbacks: string[], routes?: ModelRoute[] | null) => void;
   onEdit?: () => void;
   onDisable?: () => void;
-  changingResponseMode?: boolean;
-  onResponseModeChange?: (mode: ResponseMode) => void | Promise<void>;
   /**
    * Per-route params getter, threaded from the routing page boundary. When
    * present, the primary chip and every fallback row render a
@@ -111,14 +90,7 @@ const HeaderTierCard: Component<Props> = (props) => {
   const currentModel = (): string | null => props.tier.override_route?.model ?? null;
   const fallbacks = (): string[] => props.tier.fallback_routes?.map((r) => r.model) ?? [];
 
-  const providerId = (): string | undefined => {
-    const m = currentModel();
-    if (!m) return undefined;
-    if (props.tier.override_route?.provider) {
-      return props.tier.override_route.provider.toLowerCase();
-    }
-    return providerIdForModel(m, props.models);
-  };
+  const providerId = (): string | undefined => props.tier.override_route?.provider.toLowerCase();
 
   const modelInfo = (): AvailableModel | undefined => {
     const m = currentModel();
@@ -140,22 +112,7 @@ const HeaderTierCard: Component<Props> = (props) => {
     return `${pricePerM(info.input_price_per_token)} in · ${pricePerM(info.output_price_per_token)} out per 1M`;
   };
 
-  const effectiveAuth = (): AuthType | null => {
-    if (props.tier.override_route?.authType) return props.tier.override_route.authType;
-    const id = providerId();
-    if (!id) return null;
-    const provs = props.connectedProviders.filter(
-      (p) => p.provider.toLowerCase() === id.toLowerCase(),
-    );
-    // Precedence subscription > api_key > local. Keep the "you already pay a
-    // sub" signal on top so a user with both a subscription and a local
-    // Ollama connection sees the subscription badge first; local is the
-    // weakest signal and only wins when it's the sole connection.
-    if (provs.some((p) => p.auth_type === 'subscription')) return 'subscription';
-    if (provs.some((p) => p.auth_type === 'api_key')) return 'api_key';
-    if (provs.some((p) => p.auth_type === 'local')) return 'local';
-    return null;
-  };
+  const effectiveAuth = (): AuthType | null => props.tier.override_route?.authType ?? null;
 
   const customProviderForId = (id: string | undefined): CustomProviderData | undefined => {
     if (!id?.startsWith('custom:')) return undefined;
@@ -485,17 +442,7 @@ const HeaderTierCard: Component<Props> = (props) => {
                     aria-label={`Change model for ${props.tier.name}`}
                   >
                     <span class="routing-tooltip">Change</span>
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="12"
-                      height="12"
-                      fill="currentColor"
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                    >
-                      <path d="M5 21h14c1.1 0 2-.9 2-2v-7h-2v7H5V5h7V3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2" />
-                      <path d="M7 13v3c0 .55.45 1 1 1h3c.27 0 .52-.11.71-.29l9-9a.996.996 0 0 0 0-1.41l-3-3a.996.996 0 0 0-1.41 0l-9.01 8.99A1 1 0 0 0 7 13m10-7.59L18.59 7 17.5 8.09 15.91 6.5zm-8 8 5.5-5.5 1.59 1.59-5.5 5.5H9z" />
-                    </svg>
+                    <PencilIcon size={12} />
                   </button>
                 </div>
               </div>

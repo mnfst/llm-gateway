@@ -174,7 +174,7 @@ describe('CodeAssistClientService', () => {
       await expect(svc.onboard('access-token')).rejects.toThrow(':onboardUser');
     });
 
-    it('sends Authorization: Bearer and Content-Type: application/json on both requests', async () => {
+    it('sends the auth headers and the metadata block to both paths', async () => {
       fetchMock
         .mockResolvedValueOnce(
           mockOkResponse({ allowedTiers: [{ id: 'free-tier', isDefault: true }] }),
@@ -190,18 +190,6 @@ describe('CodeAssistClientService', () => {
         expect(headers['Authorization']).toBe('Bearer my-token');
         expect(headers['Content-Type']).toBe('application/json');
       }
-    });
-
-    it('POSTs to the loadCodeAssist and onboardUser paths', async () => {
-      fetchMock
-        .mockResolvedValueOnce(
-          mockOkResponse({ allowedTiers: [{ id: 'free-tier', isDefault: true }] }),
-        )
-        .mockResolvedValueOnce(
-          mockOkResponse({ done: true, response: { cloudaicompanionProject: { id: 'p1' } } }),
-        );
-
-      await svc.onboard('my-token');
 
       expect(fetchMock.mock.calls[0][0]).toBe(
         'https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist',
@@ -209,18 +197,6 @@ describe('CodeAssistClientService', () => {
       expect(fetchMock.mock.calls[1][0]).toBe(
         'https://cloudcode-pa.googleapis.com/v1internal:onboardUser',
       );
-    });
-
-    it('includes the metadata block on both requests', async () => {
-      fetchMock
-        .mockResolvedValueOnce(
-          mockOkResponse({ allowedTiers: [{ id: 'free-tier', isDefault: true }] }),
-        )
-        .mockResolvedValueOnce(
-          mockOkResponse({ done: true, response: { cloudaicompanionProject: { id: 'p1' } } }),
-        );
-
-      await svc.onboard('my-token');
 
       for (const [, init] of fetchMock.mock.calls) {
         const body = JSON.parse(init.body as string) as Record<string, unknown>;

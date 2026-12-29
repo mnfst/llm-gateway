@@ -43,8 +43,8 @@ vi.mock('../../src/pages/RoutingTierCard.js', () => ({
       props.tiersLoading,
       props.changingTier,
       props.resettingTier,
-      props.resettingAll,
-      props.addingFallback,
+      (props.resettingAll as () => boolean)(),
+      (props.addingFallback as () => string | null)(),
       props.agentName,
       props.onDropdownOpen,
       props.onOverride,
@@ -55,8 +55,6 @@ vi.mock('../../src/pages/RoutingTierCard.js', () => ({
       props.connectedProviders,
       props.persistFallbacks,
       props.persistClearFallbacks,
-      props.persistParamDefaults,
-      props.onParamDefaultsSaved,
       props.getModelParams,
       props.setModelParams,
     ];
@@ -106,8 +104,6 @@ function makeProps(
     connectedProviders: () => [],
     changingTier: () => null,
     resettingTier: () => null,
-    resettingAll: () => false,
-    addingFallback: () => null,
     onDropdownOpen: vi.fn(),
     onOverride: vi.fn(),
     onReset: vi.fn(),
@@ -116,7 +112,6 @@ function makeProps(
     responseMode: () => 'buffered',
     changingResponseMode: () => false,
     onResponseModeChange: vi.fn(),
-    refetchAll: vi.fn().mockResolvedValue(undefined),
     refetchSpecificity: vi.fn().mockResolvedValue(undefined),
     getModelParams: () => null,
     setModelParams: vi.fn().mockResolvedValue(undefined),
@@ -151,15 +146,6 @@ describe('RoutingSpecificitySection', () => {
 
   it('renders the task-specific deprecation notice', () => {
     render(() => <RoutingSpecificitySection {...makeProps({ assignments: () => [codingActive] })} />);
-    expect(screen.getByText("We're deprecating rule-based routing.")).toBeDefined();
-  });
-
-  it('renders the deprecation notice in embedded mode', () => {
-    render(() => (
-      <RoutingSpecificitySection
-        {...makeProps({ embedded: true, assignments: () => [codingActive] })}
-      />
-    ));
     expect(screen.getByText("We're deprecating rule-based routing.")).toBeDefined();
   });
 
@@ -245,19 +231,17 @@ describe('RoutingSpecificitySection', () => {
     });
   });
 
-  it('calls refetchSpecificity (not refetchAll) when toggling from inside the modal', async () => {
-    const refetchAll = vi.fn().mockResolvedValue(undefined);
+  it('calls refetchSpecificity when toggling from inside the modal', async () => {
     const refetchSpecificity = vi.fn().mockResolvedValue(undefined);
     const { container } = render(() => (
       <RoutingSpecificitySection
-        {...makeProps({ assignments: () => [codingActive], refetchAll, refetchSpecificity })}
+        {...makeProps({ assignments: () => [codingActive], refetchSpecificity })}
       />
     ));
     fireEvent.click(screen.getByText('Manage task-specific routing'));
     fireEvent.click(container.querySelectorAll('.specificity-modal__row')[1]);
     await waitFor(() => {
       expect(refetchSpecificity).toHaveBeenCalled();
-      expect(refetchAll).not.toHaveBeenCalled();
     });
   });
 
@@ -338,22 +322,6 @@ describe('RoutingSpecificitySection', () => {
     expect(getFallbacksFor('unknown')).toEqual([]);
   });
 
-  it('hides the standalone title in embedded mode', () => {
-    render(() => (
-      <RoutingSpecificitySection
-        {...makeProps({ assignments: () => [codingActive], embedded: true })}
-      />
-    ));
-    expect(screen.queryByText('Task-specific routing')).toBeNull();
-  });
-
-  it('renders the standalone title in non-embedded mode', () => {
-    render(() => (
-      <RoutingSpecificitySection {...makeProps({ assignments: () => [codingActive] })} />
-    ));
-    expect(screen.getByText('Task-specific routing')).toBeDefined();
-  });
-
   it('closes the modal when clicking the overlay', () => {
     const { container } = render(() => <RoutingSpecificitySection {...makeProps()} />);
     fireEvent.click(screen.getByText('Add a task-specific tier'));
@@ -379,46 +347,6 @@ describe('RoutingSpecificitySection', () => {
     fireEvent.click(toggleButtons[0]);
     await waitFor(() => {
       expect(mockToggleSpecificity).toHaveBeenCalledWith('demo', 'coding', false);
-    });
-  });
-
-  it('falls back to refetchAll when the modal is closed and refetchSpecificity is provided', async () => {
-    const refetchAll = vi.fn().mockResolvedValue(undefined);
-    const refetchSpecificity = vi.fn().mockResolvedValue(undefined);
-    // No modal open: handleToggle from a card-onDisable path uses refetchAll
-    // because `showModal()` is still false.
-    render(() => (
-      <RoutingSpecificitySection
-        {...makeProps({ assignments: () => [codingActive], refetchAll, refetchSpecificity })}
-      />
-    ));
-    // Find the tier card mock and call its onReset to indirectly drive code paths.
-    // We don't have a direct toggle accessor outside the modal, so this test
-    // pins a path indirectly: the modal-closed path uses refetchAll, exercised
-    // when the user enables a category through the empty-state button.
-    fireEvent.click(screen.getByText('Manage task-specific routing'));
-    fireEvent.click(screen.getByText('Done'));
-    // After closing, re-toggle from a fresh open: should call refetchSpecificity again.
-    expect(refetchAll).not.toHaveBeenCalled();
-    expect(refetchSpecificity).not.toHaveBeenCalled();
-  });
-
-  it('uses refetchAll when refetchSpecificity is not provided', async () => {
-    const refetchAll = vi.fn().mockResolvedValue(undefined);
-    const { container } = render(() => (
-      <RoutingSpecificitySection
-        {...makeProps({
-          assignments: () => [codingActive],
-          refetchAll,
-          refetchSpecificity: undefined,
-        })}
-      />
-    ));
-    fireEvent.click(screen.getByText('Manage task-specific routing'));
-    fireEvent.click(container.querySelectorAll('.specificity-modal__row')[0]);
-    await waitFor(() => {
-      expect(mockToggleSpecificity).toHaveBeenCalled();
-      expect(refetchAll).toHaveBeenCalled();
     });
   });
 

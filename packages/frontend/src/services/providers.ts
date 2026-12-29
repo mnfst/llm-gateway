@@ -46,8 +46,6 @@ export interface ProviderDef {
   subscriptionCredentialKind?: 'setup-token' | 'api-key';
   /** Optional product name used when the subscription credential differs from the provider brand. */
   subscriptionCredentialName?: string;
-  /** Instructions text shown in the subscription detail view. */
-  subscriptionCommand?: string;
   /** Provider uses GitHub device login instead of token paste. */
   deviceLogin?: boolean;
   /** UI auth mode for subscription flows. */
@@ -100,7 +98,6 @@ interface ProviderUIOverlay {
   subscriptionClosedNote?: string;
   subscriptionCredentialKind?: 'setup-token' | 'api-key';
   subscriptionCredentialName?: string;
-  subscriptionCommand?: string;
   deviceLogin?: boolean;
   subscriptionAuthMode?: 'popup_oauth' | 'popup_paste' | 'device_code' | 'token';
   subscriptionEndpointRegions?: SubscriptionEndpointRegion[];
@@ -582,14 +579,12 @@ export function subscriptionCatalog(
 
 export interface StageDef {
   id: string;
-  step: number;
   label: string;
   desc: string;
 }
 
 export const DEFAULT_STAGE: StageDef = {
   id: 'default',
-  step: 0,
   label: 'Default',
   desc: 'Handles every request.',
 };
@@ -597,25 +592,21 @@ export const DEFAULT_STAGE: StageDef = {
 export const STAGES: StageDef[] = [
   {
     id: 'simple',
-    step: 1,
     label: 'Simple',
     desc: 'Heartbeats, greetings, and low-cost tasks that any model can handle.',
   },
   {
     id: 'standard',
-    step: 2,
     label: 'Standard',
     desc: 'General-purpose requests that need a good balance of quality and cost.',
   },
   {
     id: 'complex',
-    step: 3,
     label: 'Complex',
     desc: 'Tasks requiring high quality, nuance, or multi-step reasoning.',
   },
   {
     id: 'reasoning',
-    step: 4,
     label: 'Reasoning',
     desc: 'Advanced reasoning, planning, and critical decision-making.',
   },
@@ -624,55 +615,46 @@ export const STAGES: StageDef[] = [
 export const SPECIFICITY_STAGES: StageDef[] = [
   {
     id: 'coding',
-    step: 1,
     label: 'Coding',
     desc: 'Write, debug, and refactor code.',
   },
   {
     id: 'web_browsing',
-    step: 2,
     label: 'Web Browsing',
     desc: 'Navigate pages, search, and extract content.',
   },
   {
     id: 'data_analysis',
-    step: 3,
     label: 'Data Analysis',
     desc: 'Crunch numbers, run stats, build charts.',
   },
   {
     id: 'image_generation',
-    step: 4,
     label: 'Image Generation',
     desc: 'Create and edit images, logos, visuals.',
   },
   {
     id: 'video_generation',
-    step: 5,
     label: 'Video Generation',
     desc: 'Produce clips, animations, and edits.',
   },
   {
     id: 'social_media',
-    step: 6,
     label: 'Social Media',
     desc: 'Draft posts, plan content, track engagement.',
   },
   {
     id: 'email_management',
-    step: 7,
     label: 'Email',
     desc: 'Compose, reply, and manage your inbox.',
   },
   {
     id: 'calendar_management',
-    step: 8,
     label: 'Calendar',
     desc: 'Book meetings, check availability, reschedule.',
   },
   {
     id: 'trading',
-    step: 9,
     label: 'Trading',
     desc: 'Analyze markets, place trades, track positions.',
   },

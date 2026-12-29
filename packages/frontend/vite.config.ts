@@ -131,7 +131,9 @@ export default defineConfig(({ command }) => ({
     },
   },
   test: {
-    environment: 'jsdom',
+    // About 45% less CPU than jsdom, which each test file loads again. The files
+    // happy-dom cannot run ask for jsdom in their first line.
+    environment: 'happy-dom',
     // About a quarter less CPU than the default `forks` pool. `vmThreads` costs
     // even less, but breaks the tests that stub `window`.
     pool: 'threads',
@@ -139,20 +141,10 @@ export default defineConfig(({ command }) => ({
     ...(process.env.CI ? {} : { maxWorkers: '50%' }),
     globals: true,
     setupFiles: ['./tests/setup.ts'],
-    transformMode: { web: [/\.[jt]sx?$/] },
-    deps: {
-      optimizer: { web: { include: ['solid-js'] } },
-    },
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
-      exclude: [
-        'src/index.tsx',
-        'src/components/CostChart.tsx',
-        'src/components/TokenChart.tsx',
-        'src/components/SingleTokenChart.tsx',
-        'src/components/Sparkline.tsx',
-      ],
+      exclude: ['src/index.tsx', 'src/components/Sparkline.tsx'],
     },
   },
 }));

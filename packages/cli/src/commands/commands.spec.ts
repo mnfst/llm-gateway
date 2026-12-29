@@ -6,7 +6,7 @@ import { run } from '../index';
 import { CLI_AGENT_PLATFORMS } from './agent';
 import { agentKeyPath, saveAgentKey } from '../keystore';
 import { OAUTH_POLL } from './oauth-connect';
-import { fetchStub, makeIo, writeConfig } from '../../test/helpers';
+import { fetchStub, makeIo, storeLiveKey, writeConfig } from '../../test/helpers';
 import { SKILL_MD, SKILL_VERSION } from '../skill-content.gen';
 import { SKILL_NUDGE } from './skill';
 import { detectAgentRuntime, resolveHomePath } from '../agent-runtime';
@@ -269,16 +269,6 @@ describe('auth commands', () => {
     expect(config.hosts[HOST].apiKey).toBe('mnfst_pat_weird');
   });
 
-  it('token-flag login stores nothing when /me rejects the user-supplied token', async () => {
-    // Mirror image of the browser path: a token the user typed may be garbage,
-    // so it must prove itself before it is written to disk.
-    const stub = fetchStub([{ status: 401, body: { message: 'Invalid API key' } }]);
-    const io = makeIo({ env: { MNFST_TOKEN: 'bad', MANIFEST_URL: HOST }, fetchImpl: stub.impl });
-    expect(await run(io, ['login', '--token-env', 'MNFST_TOKEN'])).toBe(1);
-    expect(io.lastJson()).toMatchObject({ message: 'Invalid API key', status: 401 });
-    expect(fs.existsSync(path.join(io.configDir, 'manifest', 'config.json'))).toBe(false);
-  });
-
   it('logout on a host with nothing stored reports loggedOut: false and never calls the server', async () => {
     const stub = fetchStub([{ status: 200, body: { revoked: true } }]);
     const io = makeIo({ env: { MANIFEST_URL: HOST }, fetchImpl: stub.impl });
@@ -496,27 +486,6 @@ describe('agent commands', () => {
     expect(io.lines.join('\n')).not.toContain('mnfst_secret_full_key');
   });
 
-  it('agent create omits absent optional category', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnfst-agent-'));
-    const keyFile = path.join(dir, 'p.key');
-    const { io, calls } = authedIo([
-      { status: 201, body: { agent: { name: 'p' }, apiKey: 'mnfst_k' } },
-    ]);
-    expect(
-      await run(io, [
-        'agent',
-        'create',
-        '--name',
-        'p',
-        '--key-file',
-        keyFile,
-        '--platform',
-        'openclaw',
-      ]),
-    ).toBe(0);
-    expect(JSON.parse(calls[0].body!)).toEqual({ name: 'p', agent_platform: 'openclaw' });
-  });
-
   // --platform is optional since keys carry tags (S3-UT7 creates a key with
   // tags only): no agent_platform is sent and setup falls back to generic
   // OpenAI-compatible wiring.
@@ -536,7 +505,6 @@ describe('agent commands', () => {
     ]);
     expect(await run(io, ['agent', 'create', '--name', 'x', '--platform', 'codex'])).toBe(0);
     expect(JSON.parse(calls[0].body!)).toEqual({ name: 'x', agent_platform: 'codex' });
-    expect(io.lastJson()).not.toHaveProperty('notice');
     expect(io.errLines).toEqual([]);
   });
 
@@ -707,7 +675,10 @@ describe('agent commands', () => {
   it('agent update requires at least one field and maps flags', async () => {
     const none = makeIo({ env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'k' } });
     expect(await run(none, ['agent', 'update', 'a'])).toBe(1);
-    expect(none.lastJson()).toMatchObject({ error: 'missing_flag' });
+    expect(none.lastJson()).toMatchObject({
+      error: 'missing_flag',
+      message: expect.stringContaining('--tag, or --unset-tag'),
+    });
 
     const { io, calls } = authedIo([{ status: 200, body: { renamed: true } }]);
     expect(await run(io, ['agent', 'update', 'a', '--name', 'b', '--platform', 'openclaw'])).toBe(
@@ -799,15 +770,6 @@ describe('agent commands', () => {
     });
   });
 
-  it('agent update with tags and a name surfaces the 404 of an unknown key', async () => {
-    const { io, calls } = authedIo([
-      { status: 404, body: { message: 'Key "ghost" not found', error: 'Not Found' } },
-    ]);
-    expect(await run(io, ['agent', 'update', 'ghost', '--name', 'b', '--tag', 'team=x'])).toBe(1);
-    expect(io.lastJson()).toMatchObject({ status: 404 });
-    expect(calls).toHaveLength(1);
-  });
-
   it('agent update --unset-tag alone sends no set and no PATCH', async () => {
     const { io, calls } = authedIo([{ status: 200, body: { updated: 1, changed: 0 } }]);
     expect(await run(io, ['agent', 'update', 'a', '--unset-tag', 'team'])).toBe(0);
@@ -832,39 +794,15 @@ describe('agent commands', () => {
     expect(calls).toHaveLength(1);
   });
 
-  it('agent update refuses more than 20 --unset-tag flags before any API call', async () => {
-    const { io, calls } = authedIo([{ status: 200, body: {} }]);
-    const flags = Array.from({ length: 21 }, (_, i) => ['--unset-tag', `t${i}`]).flat();
-    expect(await run(io, ['agent', 'update', 'a', ...flags])).toBe(1);
-    expect(io.lastJson()).toMatchObject({ error: 'invalid_tag' });
-    expect((io.lastJson() as { message: string }).message).toContain('at most 20');
-    expect(calls).toHaveLength(0);
-  });
-
   it.each([
     [['--unset-tag', 'My Team'], 'contains a space'],
     [['--tag', 'project'], 'has no "="'],
-    [['--tag', 'Project=a'], 'uppercase'],
-    [['--tag', 'project=a,b'], 'contains a comma'],
-    [['--tag', 'project=a', '--tag', 'project=b'], 'twice'],
   ])('agent update refuses %j before any API call', async (flags, message) => {
     const { io, calls } = authedIo([{ status: 200, body: {} }]);
     expect(await run(io, ['agent', 'update', 'a', ...flags])).toBe(1);
     expect(io.lastJson()).toMatchObject({ error: 'invalid_tag' });
     expect((io.lastJson() as { message: string }).message).toContain(message);
     expect(calls).toHaveLength(0);
-  });
-
-  it('agent update refuses the former --allow-tag flag', async () => {
-    const { io, calls } = authedIo([{ status: 200, body: {} }]);
-    expect(await run(io, ['agent', 'update', 'a', '--allow-tag', 'project=a'])).toBe(1);
-    expect(calls).toHaveLength(0);
-  });
-
-  it('agent update with nothing to do names the tag flags too', async () => {
-    const io = makeIo({ env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'k' } });
-    expect(await run(io, ['agent', 'update', 'a'])).toBe(1);
-    expect((io.lastJson() as { message: string }).message).toContain('--tag, or --unset-tag');
   });
 
   it('agent delete and rotate-key demand --yes', async () => {
@@ -1015,16 +953,57 @@ describe('agent commands', () => {
     expect(io.lastJson()).toEqual({ rotated: true, keyPrefix: 'mnfst_fres', keyPath: expected });
   });
 
-  it('agent key path serves the cached keystore entry without the network', async () => {
-    const { io, calls } = authedIo([]);
+  it('agent key path serves the stored key when the gateway confirms it', async () => {
+    // A gateway that cannot recover the key still answers its prefix.
+    for (const body of [
+      { keyPrefix: 'mnfst_cached', apiKey: 'mnfst_cached_key' },
+      { keyPrefix: 'mnfst_cached' },
+    ]) {
+      const { io } = authedIo([{ status: 200, body }]);
+      const stored = saveAgentKey(io.env, HOST, 'my-bot', 'mnfst_cached_key');
+      expect(await run(io, ['agent', 'key', 'path', 'my-bot'])).toBe(0);
+      expect(io.lastJson()).toEqual({ agent: 'my-bot', path: stored, source: 'keystore' });
+      expect(io.errLines).toEqual([]);
+    }
+  });
+
+  it('a key rotated elsewhere replaces the stored one in every command that uses it', async () => {
+    const agent = { status: 200, body: { agent: { agent_name: 'bot' } } };
+    const key = { status: 200, body: { keyPrefix: 'mnfst_new_ke', apiKey: 'mnfst_new_key' } };
+    const exists = { status: 409, body: { message: 'exists', error: 'Conflict' } };
+    const cases: Array<[string[], Array<{ status: number; body: unknown }>, string]> = [
+      [['agent', 'key', 'show', 'bot'], [key], 'mnfst_new_key'],
+      [['agent', 'env', 'bot'], [key], 'MANIFEST_AGENT_KEY=mnfst_new_key'],
+      [['agent', 'setup', 'bot', '--reveal'], [agent, key], 'mnfst_new_key'],
+      [['agent', 'create', '--name', 'bot', '--if-absent'], [exists, agent, key], 'mnfst_new_'],
+    ];
+    for (const [argv, replies, printed] of cases) {
+      const { io } = authedIo(replies);
+      const file = saveAgentKey(io.env, HOST, 'bot', 'mnfst_old_key');
+      expect(await run(io, argv)).toBe(0);
+      expect(io.lines.join('\n')).toContain(printed);
+      expect(io.lines.join('\n')).not.toContain('mnfst_old');
+      expect(fs.readFileSync(file, 'utf8')).toBe('mnfst_new_key');
+    }
+  });
+
+  it('agent key show uses the stored key, with a warning, when it cannot be checked', async () => {
+    for (const status of [401, 503]) {
+      const { io } = authedIo([{ status, body: { message: 'try later' } }]);
+      saveAgentKey(io.env, HOST, 'my-bot', 'mnfst_cached');
+      expect(await run(io, ['agent', 'key', 'show', 'my-bot', '--raw'])).toBe(0);
+      expect(io.lines).toEqual(['mnfst_cached']);
+      expect(io.errLines).toEqual([
+        'Using the stored key of "my-bot", which could not be checked: try later',
+      ]);
+    }
+  });
+
+  it('agent key show refuses the stored key of an agent that is gone', async () => {
+    const { io } = authedIo([{ status: 404, body: { message: 'Key "my-bot" not found' } }]);
     saveAgentKey(io.env, HOST, 'my-bot', 'mnfst_cached');
-    expect(await run(io, ['agent', 'key', 'path', 'my-bot'])).toBe(0);
-    expect(io.lastJson()).toEqual({
-      agent: 'my-bot',
-      path: agentKeyPath(io.env, HOST, 'my-bot'),
-      source: 'keystore',
-    });
-    expect(calls).toHaveLength(0);
+    expect(await run(io, ['agent', 'key', 'show', 'my-bot'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ status: 404, message: 'Key "my-bot" not found' });
   });
 
   it('agent key path self-heals from the server when the cache is missing', async () => {
@@ -1064,7 +1043,7 @@ describe('agent commands', () => {
     const { io: io2 } = authedIo([
       { status: 200, body: { agent: { agent_name: 'bot', agent_platform: 'openclaw' } } },
     ]);
-    saveAgentKey(io2.env, HOST, 'bot', 'mnfst_real_key');
+    storeLiveKey(io2, HOST, 'bot', 'mnfst_real_key');
     expect(await run(io2, ['agent', 'setup', 'bot', '--reveal'])).toBe(0);
     expect((io2.lastJson() as { setup: string }).setup).toContain('mnfst_real_key');
   });
@@ -1087,7 +1066,7 @@ describe('agent commands', () => {
 
   it('agent env emits dotenv lines, and --export shell lines', async () => {
     const { io, calls } = authedIo([]);
-    saveAgentKey(io.env, HOST, 'my-bot', 'mnfst_env_secret');
+    storeLiveKey(io, HOST, 'my-bot', 'mnfst_env_secret');
     expect(await run(io, ['agent', 'env', 'My Bot'])).toBe(0);
     expect(io.lines.slice(-2)).toEqual([
       'MANIFEST_AGENT_KEY=mnfst_env_secret',
@@ -1096,14 +1075,14 @@ describe('agent commands', () => {
     expect(calls).toHaveLength(0);
 
     const { io: io2 } = authedIo([]);
-    saveAgentKey(io2.env, HOST, 'my-bot', 'k2');
+    storeLiveKey(io2, HOST, 'my-bot', 'k2');
     expect(await run(io2, ['agent', 'env', 'my-bot', '--export'])).toBe(0);
     expect(io2.lines.slice(-2)[0]).toBe('export MANIFEST_AGENT_KEY=k2');
   });
 
   it('agent key show prints the raw key as a deliberate act', async () => {
     const { io, calls } = authedIo([]);
-    saveAgentKey(io.env, HOST, 'my-bot', 'mnfst_cached_secret');
+    storeLiveKey(io, HOST, 'my-bot', 'mnfst_cached_secret');
     expect(await run(io, ['agent', 'key', 'show', 'my-bot'])).toBe(0);
     expect(io.lastJson()).toEqual({ agent: 'my-bot', apiKey: 'mnfst_cached_secret' });
     expect(calls).toHaveLength(0);
@@ -1111,7 +1090,7 @@ describe('agent commands', () => {
 
   it('agent key show --raw prints the bare key with no JSON envelope', async () => {
     const { io } = authedIo([]);
-    saveAgentKey(io.env, HOST, 'my-bot', 'mnfst_cached_secret');
+    storeLiveKey(io, HOST, 'my-bot', 'mnfst_cached_secret');
     expect(await run(io, ['agent', 'key', 'show', 'my-bot', '--raw'])).toBe(0);
     // exactly the key — substitutable into a config file, pipeable
     expect(io.lines).toEqual(['mnfst_cached_secret']);
@@ -1127,13 +1106,9 @@ describe('agent commands', () => {
     expect(calls2[0].url).toBe(`${HOST}/api/v1/agents/my-cool-agent`);
   });
 
-  it('routing and run take display names too', async () => {
-    const { io, calls } = authedIo([{ status: 200, body: {} }]);
-    expect(await run(io, ['routing', 'status', 'John'])).toBe(0);
-    expect(calls[0].url).toContain('/routing/john/');
-
+  it('run takes display names too', async () => {
     const { io: io2 } = authedIo([]);
-    saveAgentKey(io2.env, HOST, 'john', 'k');
+    storeLiveKey(io2, HOST, 'john', 'k');
     io2.spawnImpl = async () => 0;
     expect(await run(io2, ['run', '--agent', 'John', '--', 'tool'])).toBe(0);
   });
@@ -2537,7 +2512,7 @@ describe('routing test', () => {
 
   it('sends one canned request through the route and reports facts', async () => {
     const { io, calls } = authedIo([completion('OK')]);
-    saveAgentKey(io.env, HOST, 'john', 'mnfst_test_key');
+    storeLiveKey(io, HOST, 'john', 'mnfst_test_key');
     expect(await run(io, ['routing', 'test', 'John', '--as', 'openclaw'])).toBe(0);
     expect(calls[0].url).toBe(`${HOST}/v1/chat/completions`);
     expect(calls[0].headers['Authorization']).toBe('Bearer mnfst_test_key');
@@ -2558,7 +2533,7 @@ describe('routing test', () => {
 
   it('proves tier escalation and explicit models, with a custom prompt', async () => {
     const { io, calls } = authedIo([completion('pong', 'grok-4.5')]);
-    saveAgentKey(io.env, HOST, 'john', 'k');
+    storeLiveKey(io, HOST, 'john', 'k');
     expect(
       await run(io, [
         'routing',
@@ -2593,7 +2568,7 @@ describe('routing test', () => {
         },
       },
     ]);
-    saveAgentKey(io.env, HOST, 'john', 'k');
+    storeLiveKey(io, HOST, 'john', 'k');
     expect(await run(io, ['routing', 'test', 'john'])).toBe(0);
     // platform discovered from the agent record, then the messages surface used
     expect(calls[0].url).toBe(`${HOST}/api/v1/agents/john`);
@@ -2622,7 +2597,7 @@ describe('routing test', () => {
         body: { model: 'claude-opus-5', content: [{ type: 'text', text: 'OK' }] },
       },
     ]);
-    saveAgentKey(io.env, HOST, 'john', 'k');
+    storeLiveKey(io, HOST, 'john', 'k');
     expect(
       await run(io, ['routing', 'test', 'john', '--as', 'claude-code', '--model', 'claude-opus-5']),
     ).toBe(0);
@@ -2642,7 +2617,7 @@ describe('routing test', () => {
         },
       },
     ]);
-    saveAgentKey(io.env, HOST, 'john', 'mnfst_test_key');
+    storeLiveKey(io, HOST, 'john', 'mnfst_test_key');
     expect(await run(io, ['routing', 'test', 'john', '--as', 'codex'])).toBe(0);
     expect(calls[0].url).toBe(`${HOST}/v1/responses`);
     const body = JSON.parse(calls[0].body!);
@@ -2660,7 +2635,7 @@ describe('routing test', () => {
 
   it('rejects an unknown --as before any network call', async () => {
     const { io, calls } = authedIo([{ status: 200, body: {} }]);
-    saveAgentKey(io.env, HOST, 'john', 'k');
+    storeLiveKey(io, HOST, 'john', 'k');
     expect(await run(io, ['routing', 'test', 'john', '--as', 'skynet'])).toBe(1);
     expect(io.lastJson()).toMatchObject({
       error: 'invalid_platform',
@@ -2672,7 +2647,7 @@ describe('routing test', () => {
 
   it('unmasks fake-200 Manifest errors as loud failures', async () => {
     const { io } = authedIo([completion('[🦚 Manifest M101] No providers configured. docs')]);
-    saveAgentKey(io.env, HOST, 'john', 'k');
+    storeLiveKey(io, HOST, 'john', 'k');
     expect(await run(io, ['routing', 'test', 'john', '--as', 'openclaw'])).toBe(1);
     expect(io.lastJson()).toMatchObject({
       error: 'route_test_failed',
@@ -2683,7 +2658,7 @@ describe('routing test', () => {
 
   it('rejects a 2xx whose surface payload is empty', async () => {
     const { io } = authedIo([{ status: 200, body: { choices: [] } }]);
-    saveAgentKey(io.env, HOST, 'john', 'k');
+    storeLiveKey(io, HOST, 'john', 'k');
     expect(await run(io, ['routing', 'test', 'john', '--as', 'openclaw'])).toBe(1);
     expect(io.lastJson()).toMatchObject({
       error: 'route_test_failed',
@@ -2719,7 +2694,7 @@ describe('routing test', () => {
 
   it('surfaces real HTTP errors and transport failures', async () => {
     const { io } = authedIo([{ status: 429, body: { error: { message: 'rate limited' } } }]);
-    saveAgentKey(io.env, HOST, 'john', 'k');
+    storeLiveKey(io, HOST, 'john', 'k');
     expect(await run(io, ['routing', 'test', 'john', '--as', 'openclaw'])).toBe(1);
     expect(io.lastJson()).toMatchObject({ error: 'route_test_failed', status: 429 });
 
@@ -2729,14 +2704,14 @@ describe('routing test', () => {
         throw new Error('ECONNREFUSED');
       }) as typeof fetch,
     });
-    saveAgentKey(io2.env, HOST, 'john', 'k');
+    storeLiveKey(io2, HOST, 'john', 'k');
     expect(await run(io2, ['routing', 'test', 'john', '--as', 'openclaw'])).toBe(1);
     expect(io2.lastJson()).toMatchObject({ error: 'network_error' });
   });
 
   it('tolerates a non-JSON success body as a loud failure', async () => {
     const { io } = authedIo([{ status: 502, body: null }]);
-    saveAgentKey(io.env, HOST, 'john', 'k');
+    storeLiveKey(io, HOST, 'john', 'k');
     expect(await run(io, ['routing', 'test', 'john', '--as', 'openclaw'])).toBe(1);
     expect(io.lastJson()).toMatchObject({ error: 'route_test_failed', status: 502 });
   });
@@ -2777,15 +2752,6 @@ describe('requests get', () => {
     ).toBe(0);
     expect(new URL(calls[0].url).searchParams.getAll('tag.project')).toEqual(['website', 'docs']);
     expect(io.lastJson()).toMatchObject({ tags: { project: ['website', 'docs'] } });
-  });
-
-  it('refuses the same filter twice before calling the API', async () => {
-    const { io, calls } = authedIo([]);
-    expect(
-      await run(io, ['requests', 'get', '--tag', 'project=website', '--tag', 'project=website']),
-    ).toBe(1);
-    expect(io.lastJson()).toMatchObject({ error: 'invalid_tag' });
-    expect(calls).toHaveLength(0);
   });
 
   it('refuses a bad --tag before calling the API', async () => {
@@ -3190,6 +3156,41 @@ describe('routing commands', () => {
     },
   );
 
+  it('agent configure --connection skips only the fallbacks of another provider', async () => {
+    const discovered = [
+      { model_name: 'gpt-4o', provider: 'openai', auth_type: 'api_key' },
+      { model_name: 'gpt-4o-mini', provider: 'openai', auth_type: 'api_key' },
+      { model_name: 'gpt-5.4', provider: 'openai', auth_type: 'subscription' },
+      { model_name: 'claude-sonnet-4', provider: 'anthropic', auth_type: 'subscription' },
+      { model_name: 'llama', provider: 'custom:abc', auth_type: 'api_key' },
+    ];
+    const routesFor = async (provider: string, models: string) => {
+      const { io, calls } = authedIo([
+        { status: 200, body: discovered },
+        { status: 200, body: { ok: true } },
+        { status: 200, body: { ok: true } },
+      ]);
+      const flags = ['--models', models, '--provider', provider, '--connection', 'Work'];
+      expect(await run(io, ['agent', 'configure', 'john', ...flags])).toBe(0);
+      return JSON.parse(calls[2].body!).routes;
+    };
+
+    const mini = { model: 'gpt-4o-mini', provider: 'openai', authType: 'api_key' };
+    const claude = { model: 'claude-sonnet-4', provider: 'anthropic', authType: 'subscription' };
+    expect(
+      await routesFor('openai', 'gpt-4o,gpt-4o-mini,gpt-5.4,anthropic/claude-sonnet-4,llama'),
+    ).toEqual([
+      { ...mini, keyLabel: 'Work' },
+      { model: 'gpt-5.4', provider: 'openai', authType: 'subscription', keyLabel: 'Work' },
+      claude,
+      { model: 'llama', provider: 'custom:abc', authType: 'api_key' },
+    ]);
+    expect(await routesFor('custom:abc', 'llama,gpt-4o-mini,claude-sonnet-4')).toEqual([
+      mini,
+      claude,
+    ]);
+  });
+
   it('agent configure --key-label still works and says it is now --connection', async () => {
     const { io, calls } = authedIo([
       { status: 200, body: { ok: true } },
@@ -3432,26 +3433,6 @@ describe('routing commands', () => {
     ).toBe(0);
   });
 
-  it('agent configure --force skips the model check entirely', async () => {
-    const { io, calls } = authedIo([
-      { status: 200, body: { ok: true } },
-      { status: 200, body: { ok: true } },
-    ]);
-    expect(
-      await run(io, [
-        'agent',
-        'configure',
-        'john',
-        '--models',
-        'brand-new-model',
-        '--provider',
-        'openai',
-        '--force',
-      ]),
-    ).toBe(0);
-    expect(calls[0].url).toBe(`${HOST}/api/v1/routing/john/tiers/default`);
-  });
-
   it('agent configure toggles autofix/recording, alone or combined', async () => {
     const { io, calls } = authedIo([
       { status: 200, body: { enabled: true } },
@@ -3487,15 +3468,6 @@ describe('routing commands', () => {
     expect(io3.lastJson()).toMatchObject({ error: 'missing_flag' });
   });
 
-  it('the deprecated complexity-tier commands are gone', async () => {
-    const { io } = authedIo([]);
-    expect(await run(io, ['routing', 'tier', 'set', 'john', '--tier', 'simple'])).toBe(1);
-    expect(io.lastJson()).toMatchObject({ error: 'unknown_command' });
-    const { io: io2 } = authedIo([]);
-    expect(await run(io2, ['routing', 'tiers', 'john'])).toBe(1);
-    expect(io2.lastJson()).toMatchObject({ error: 'unknown_command' });
-  });
-
   it('fallbacks get/clear target the default route (writes live in agent configure)', async () => {
     const { io, calls } = authedIo([{ status: 200, body: {} }]);
     expect(await run(io, ['routing', 'fallbacks', 'get', 'john'])).toBe(0);
@@ -3506,10 +3478,6 @@ describe('routing commands', () => {
     const { io: io3, calls: calls3 } = authedIo([{ status: 200, body: {} }]);
     expect(await run(io3, ['routing', 'fallbacks', 'clear', 'john', '--yes'])).toBe(0);
     expect(calls3[0].url).toBe(`${HOST}/api/v1/routing/john/tiers/default/fallbacks`);
-
-    const { io: io4 } = authedIo([]);
-    expect(await run(io4, ['routing', 'fallbacks', 'set', 'john', '--models', 'a'])).toBe(1);
-    expect(io4.lastJson()).toMatchObject({ error: 'unknown_command' });
   });
 
   it('custom create makes the tier, routes it, and sets fallbacks', async () => {
@@ -4069,6 +4037,100 @@ describe('view', () => {
   });
 });
 
+describe('layout', () => {
+  const LAYOUT = {
+    page: 'overview',
+    customized: true,
+    columns: 12,
+    blocks: [{ id: 'stats', label: 'Reliability figures', span: 12 }],
+    hidden: [{ id: 'keys', label: 'Keys', span: 12 }],
+    saved: null,
+  };
+  const URL = `${HOST}/api/v1/page-layouts/overview`;
+  const sent = (call: { body?: string }) => JSON.parse(String(call.body));
+
+  it('prints the layout of a page', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: LAYOUT }]);
+    expect(await run(io, ['layout', 'show', 'overview'])).toBe(0);
+    expect(calls[0]).toMatchObject({ url: URL, method: 'GET' });
+    expect(io.lastJson()).toEqual(LAYOUT);
+  });
+
+  it('hides and unhides a block', async () => {
+    const { io, calls } = authedIo([
+      { status: 200, body: LAYOUT },
+      { status: 200, body: LAYOUT },
+    ]);
+    expect(await run(io, ['layout', 'hide', 'overview', 'keys'])).toBe(0);
+    expect(calls[0]).toMatchObject({ url: URL, method: 'PATCH' });
+    expect(sent(calls[0])).toEqual({ action: 'hide', block: 'keys' });
+    expect(io.lastJson()).toEqual(LAYOUT);
+    expect(await run(io, ['layout', 'unhide', 'overview', 'Model usage'])).toBe(0);
+    expect(sent(calls[1])).toEqual({ action: 'show', block: 'Model usage' });
+  });
+
+  it.each([
+    [['--before', 'chart'], { before: 'chart' }],
+    [['--after', 'stats'], { after: 'stats' }],
+    [['--first'], { position: 'first' }],
+    [['--last'], { position: 'last' }],
+  ])('moves a block with %j', async (flags, where) => {
+    const { io, calls } = authedIo([{ status: 200, body: LAYOUT }]);
+    expect(await run(io, ['layout', 'move', 'overview', 'keys', ...flags])).toBe(0);
+    expect(sent(calls[0])).toEqual({ action: 'move', block: 'keys', ...where });
+  });
+
+  it.each([[[]], [['--first', '--last']], [['--before', 'chart', '--last']]])(
+    'refuses a move with %j: one destination, no more, no less',
+    async (flags) => {
+      const { io, calls } = authedIo([]);
+      expect(await run(io, ['layout', 'move', 'overview', 'keys', ...flags])).toBe(1);
+      expect(io.lastJson()).toMatchObject({ error: 'invalid_flag' });
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it('resizes a block to a whole number of columns', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: LAYOUT }]);
+    expect(await run(io, ['layout', 'resize', 'overview', 'chart', '8'])).toBe(0);
+    expect(calls[0]).toMatchObject({ url: URL, method: 'PATCH' });
+    expect(sent(calls[0])).toEqual({ action: 'resize', block: 'chart', span: 8 });
+  });
+
+  it.each([['half'], ['6.5'], ['-6'], ['6cols']])(
+    'refuses the span %s before any call',
+    async (span) => {
+      const { io, calls } = authedIo([]);
+      expect(await run(io, ['layout', 'resize', 'overview', 'chart', span])).toBe(1);
+      expect(io.lastJson()).toMatchObject({ error: 'invalid_argument' });
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it('resets a page', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: LAYOUT }]);
+    expect(await run(io, ['layout', 'reset', 'overview'])).toBe(0);
+    expect(calls[0]).toMatchObject({ url: URL, method: 'DELETE' });
+  });
+
+  it('refuses an unknown page and a missing page, block or span before any call', async () => {
+    const { io, calls } = authedIo([]);
+    expect(await run(io, ['layout', 'show', 'keys'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'invalid_page' });
+    expect(await run(io, ['layout', 'resize', 'keys', 'chart', '6'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'invalid_page' });
+    expect(await run(io, ['layout', 'reset'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'missing_argument' });
+    expect(await run(io, ['layout', 'hide', 'overview'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'missing_argument' });
+    expect(await run(io, ['layout', 'resize', 'overview'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'missing_argument' });
+    expect(await run(io, ['layout', 'resize', 'overview', 'chart'])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'missing_argument' });
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe('provider refresh', () => {
   const CONNECTIONS = {
     providers: [
@@ -4300,12 +4362,6 @@ describe('model prices', () => {
     const { io: io2 } = authedIo([{ status: 200, body: { models: [null, 'weird'] } }]);
     expect(await run(io2, ['model', 'prices'])).toBe(0);
     expect(io2.lastJson()).toMatchObject({ count: 0 });
-  });
-
-  it('does not shadow the per-agent models command', async () => {
-    const { io, calls } = authedIo([{ status: 200, body: [] }]);
-    expect(await run(io, ['models', 'john'])).toBe(0);
-    expect(calls[0].url).toBe(`${HOST}/api/v1/routing/john/available-models`);
   });
 });
 

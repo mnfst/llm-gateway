@@ -30,6 +30,11 @@ on:
       - "packages/backend/**"
       - "packages/frontend/**"
       - "packages/shared/**"
+      # Tests are not part of the image (see .dockerignore).
+      - "!packages/backend/test/**"
+      - "!packages/backend/src/**/*.spec.ts"
+      - "!packages/frontend/tests/**"
+      - "!packages/shared/__tests__/**"
       - "package.json"
       - "package-lock.json"
       - "turbo.json"
@@ -59,6 +64,9 @@ jobs:
           persist-credentials: false
 
       - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
+        with:
+          # The runner is thrown away after the job, so is the builder.
+          cleanup: false
 
       - uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
         with:
@@ -66,8 +74,8 @@ jobs:
           file: docker/Dockerfile
           push: false
           platforms: linux/arm64
+          # Read only, like docker-smoke.yml: the release job below saves it.
           cache-from: type=gha,scope=arm64
-          cache-to: type=gha,mode=max,scope=arm64
 
   build:
     name: Build (${{ matrix.platform.arch }})
@@ -165,6 +173,19 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      # `latest`, {{major}} and {{major}}.{{minor}} never move back to an older
+      # version: installs that follow them would be downgraded on a database that
+      # newer migrations already changed.
+      - name: Decide which moving tags this version takes
+        id: moving
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          TOKEN=$(curl -fsS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:${IMAGE}:pull" | jq -r .token)
+          curl -fsS -H "Authorization: Bearer ${TOKEN}" "https://registry-1.docker.io/v2/${IMAGE}/tags/list" \
+            | jq -r '.tags[]' > "${RUNNER_TEMP}/published-tags.txt"
+          node .github/scripts/docker-moving-tags.cjs "$VERSION" < "${RUNNER_TEMP}/published-tags.txt"
+
       - uses: docker/metadata-action@c1e51972afc2121e065aed6d45c65596fe445f3f # v5.8.0
         id: meta
         with:
@@ -173,11 +194,11 @@ jobs:
           # never latest, and metadata-action skips {{major}}.{{minor}} and
           # {{major}} for pre-releases, so users on those tags never get it.
           flavor: |
-            latest=${{ !contains(steps.version.outputs.version, '-') }}
+            latest=${{ steps.moving.outputs.latest }}
           tags: |
             type=semver,pattern={{version}},value=${{ steps.version.outputs.version }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ steps.version.outputs.version }}
-            type=semver,pattern={{major}},value=${{ steps.version.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.version.outputs.version }},enable=${{ steps.moving.outputs.minor }}
+            type=semver,pattern={{major}},value=${{ steps.version.outputs.version }},enable=${{ steps.moving.outputs.major }}
             type=sha
 
       - name: Create manifest list and push

@@ -51,7 +51,6 @@ export interface RoutingDefaultTierSectionProps {
   responseMode: () => ResponseMode;
   changingResponseMode: () => boolean;
   onResponseModeChange: (mode: ResponseMode) => void | Promise<void>;
-  embedded?: boolean;
   /**
    * Read saved per-route params from the parent's loaded map. Threaded
    * down to every model row across the tier card + fallback list so each
@@ -79,13 +78,7 @@ export interface RoutingDefaultTierSectionProps {
 
 const RoutingDefaultTierSection: Component<RoutingDefaultTierSectionProps> = (props) => {
   const defaultCard = () => (
-    <div
-      class="routing-cards"
-      classList={{
-        'routing-cards--wide': !props.embedded,
-        'routing-cards--centered': !!props.embedded,
-      }}
-    >
+    <div class="routing-cards routing-cards--centered">
       <RoutingTierCard
         stage={DEFAULT_STAGE}
         tier={props.tier}
@@ -181,38 +174,20 @@ const RoutingDefaultTierSection: Component<RoutingDefaultTierSectionProps> = (pr
     </Show>
   );
 
-  if (props.embedded) {
-    return (
-      <div>
-        {deprecationNotice()}
-        <div
-          class="routing-section__header routing-section__header--with-control"
-          style="margin-bottom: 16px;"
-        >
-          <span class="routing-section__subtitle">{subtitle()}</span>
-          {controls()}
-        </div>
-        <Show
-          when={props.complexityEnabled()}
-          fallback={<div class="routing-cards-backdrop">{defaultCard()}</div>}
-        >
-          {complexityCards()}
-        </Show>
-      </div>
-    );
-  }
-
   return (
-    <div class="routing-section">
+    <div>
       {deprecationNotice()}
-      <div class="routing-section__header routing-section__header--with-control">
-        <div>
-          <span class="routing-section__title">Default routing</span>
-          <span class="routing-section__subtitle">{subtitle()}</span>
-        </div>
+      <div
+        class="routing-section__header routing-section__header--with-control"
+        style="margin-bottom: 16px;"
+      >
+        <span class="routing-section__subtitle">{subtitle()}</span>
         {controls()}
       </div>
-      <Show when={props.complexityEnabled()} fallback={defaultCard()}>
+      <Show
+        when={props.complexityEnabled()}
+        fallback={<div class="routing-cards-backdrop">{defaultCard()}</div>}
+      >
         {complexityCards()}
       </Show>
     </div>

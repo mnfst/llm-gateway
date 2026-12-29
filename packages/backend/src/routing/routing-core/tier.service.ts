@@ -219,12 +219,7 @@ export class TierService {
     if (!existing) return;
 
     existing.override_route = null;
-    assertStreamableResponseMode(
-      existing.response_mode,
-      `tier "${tier}"`,
-      null,
-      existing.fallback_routes,
-    );
+    existing.fallback_routes = null;
     existing.updated_at = new Date().toISOString();
     await this.tierRepo.save(existing);
     this.routingCache.invalidateAgent(agentId);

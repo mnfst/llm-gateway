@@ -184,10 +184,6 @@ describe('provider-params-spec', () => {
       expect(
         getProviderParamSpecs(catalog, 'opencode-go', 'subscription', 'opencode-go/kimi-k2.6'),
       ).toEqual([]);
-      // Xiaomi is not in this params catalog.
-      expect(
-        getProviderParamSpecs(catalog, 'opencode-go', 'subscription', 'opencode-go/mimo-v2.5'),
-      ).toEqual([]);
     });
 
     it('matches catalog provider aliases against Manifest provider IDs', () => {
@@ -219,6 +215,48 @@ describe('provider-params-spec', () => {
           thinkingBudgetSpec,
         ),
       ).toBeLessThan(0);
+    });
+  });
+
+  describe('catalog lookup', () => {
+    const entry = (over: Partial<ProviderParamSpecCatalog[number]>) =>
+      ({
+        provider: 'openai',
+        authType: 'api_key',
+        model: 'm',
+        capabilities: ['text'],
+        params: [],
+        ...over,
+      }) as ProviderParamSpecCatalog[number];
+    const capabilities = (list: ProviderParamSpecCatalog, model: string, provider = 'openai') =>
+      getProviderModelCapabilities(list, provider, 'api_key', model);
+
+    it('prefers a slug over the wire id of an earlier entry', () => {
+      const list = [
+        entry({ model: 'a', wireId: 'b', capabilities: ['image'] }),
+        entry({ model: 'b', capabilities: ['tools'] }),
+      ];
+      expect(capabilities(list, 'b')).toEqual(['tools']);
+    });
+
+    it('keeps the first of two entries with the same slug or wire id', () => {
+      const list = [
+        entry({ wireId: 'w', capabilities: ['image'] }),
+        entry({ wireId: 'w', capabilities: ['tools'] }),
+      ];
+      expect(capabilities(list, 'm')).toEqual(['image']);
+      expect(capabilities(list, 'w')).toEqual(['image']);
+    });
+
+    it('matches provider aliases on both sides', () => {
+      const list = [entry({ provider: 'google', capabilities: ['audio'] })];
+      expect(capabilities(list, 'm', 'gemini')).toEqual(['audio']);
+    });
+
+    it('reads a refreshed catalog, not the index of the previous one', () => {
+      expect(capabilities([entry({ capabilities: ['image'] })], 'm')).toEqual(['image']);
+      expect(capabilities([entry({ capabilities: ['tools'] })], 'm')).toEqual(['tools']);
+      expect(capabilities([], 'm')).toBeNull();
     });
   });
 
@@ -268,16 +306,6 @@ describe('provider-params-spec', () => {
       expect(providerParamIsApplicable(spec, {})).toBe(true);
       expect(providerParamIsApplicable(spec, { temperature: 1 })).toBe(true);
       expect(providerParamIsApplicable(spec, { temperature: 0.2 })).toBe(false);
-    });
-
-    it('treats defensive undefined conditions as matching only undefined values', () => {
-      const spec = {
-        ...temperatureSpec,
-        applicability: { except: { temperature: undefined } },
-      } as unknown as typeof temperatureSpec;
-
-      expect(providerParamIsApplicable(spec, { temperature: undefined })).toBe(false);
-      expect(providerParamIsApplicable(spec, { temperature: 1 })).toBe(true);
     });
 
     it('does not match primitive conditions against object values', () => {

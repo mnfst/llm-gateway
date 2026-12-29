@@ -172,6 +172,7 @@ export function getRecentRequests(range = '24h', tagFilters?: TagFilters) {
   });
 }
 
+/** The exact total for these filters, without any row. */
 export function getMessageCount(
   params: Omit<
     MessageListParams,
@@ -180,10 +181,8 @@ export function getMessageCount(
 ) {
   return fetchJson('/messages', {
     ...params,
-    limit: '1',
-    include_total: 'true',
+    count_only: 'true',
     cache_total: 'true',
-    include_filter_options: 'false',
   });
 }
 
@@ -214,18 +213,6 @@ export function setMessageFeedback(
 
 export function clearMessageFeedback(id: string) {
   return fetchMutate<void>(`/messages/${encodeURIComponent(id)}/feedback`, {
-    method: 'DELETE',
-  });
-}
-
-export function flagMessageMiscategorized(id: string) {
-  return fetchMutate<void>(`/messages/${encodeURIComponent(id)}/miscategorized`, {
-    method: 'PATCH',
-  });
-}
-
-export function clearMessageMiscategorized(id: string) {
-  return fetchMutate<void>(`/messages/${encodeURIComponent(id)}/miscategorized`, {
     method: 'DELETE',
   });
 }

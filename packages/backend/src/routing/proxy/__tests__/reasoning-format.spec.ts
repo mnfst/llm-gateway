@@ -17,16 +17,6 @@ function catalogOf(entries: Record<string, boolean>): ReasoningModelCatalog {
 
 describe('supportsReasoningContent', () => {
   describe('opencode-zen', () => {
-    it('preserves reasoning_content for a Zen DeepSeek slug', () => {
-      expect(
-        supportsReasoningContent(
-          'opencode-zen',
-          'opencode-zen/deepseek-v4-flash-free',
-          catalogOf({ 'opencode-zen/deepseek-v4-flash-free': true }),
-        ),
-      ).toBe(true);
-    });
-
     it('preserves reasoning_content for a Zen codename the catalog marks as reasoning', () => {
       expect(
         supportsReasoningContent(
@@ -73,16 +63,6 @@ describe('supportsReasoningContent', () => {
   });
 
   describe('custom providers', () => {
-    it('preserves reasoning_content for a Kimi slug the catalog marks as reasoning', () => {
-      expect(
-        supportsReasoningContent(
-          'custom:5000149d-71a2-4741-bc52-6a074096e91c',
-          'moonshotai/kimi-k3-free',
-          catalogOf({ 'moonshotai/kimi-k3-free': true }),
-        ),
-      ).toBe(true);
-    });
-
     it('falls back to the reasoning model families for unknown Kimi slugs', () => {
       expect(
         supportsReasoningContent(

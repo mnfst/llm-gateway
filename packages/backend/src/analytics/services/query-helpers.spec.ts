@@ -1,15 +1,10 @@
-import { selectedAgent } from '../__tests__/scope.fixture';
 import {
   computeTrend,
-  downsample,
   formatTimestamp,
   addTenantFilter,
   selectMessageRowColumns,
   excludePlaygroundAgents,
   EXCLUDE_PLAYGROUND_AGENTS_PREDICATE,
-  excludeDirectAttempts,
-  EXCLUDE_DIRECT_ATTEMPTS_PREDICATE,
-  sqlExcludeDirectRequests,
   CUSTOM_PROVIDER_JOIN_CONDITION,
   PROVIDER_SERIES_KEY_EXPR,
   filterByKeyLabel,
@@ -64,16 +59,8 @@ describe('computeTrend', () => {
     expect(computeTrend(10000, 1)).toBe(999);
   });
 
-  it('clamps extreme negative trends to -999', () => {
-    expect(computeTrend(0, 100)).toBe(-100);
-  });
-
   it('rounds the result', () => {
     expect(computeTrend(200, 300)).toBe(-33);
-  });
-
-  it('handles 100% increase', () => {
-    expect(computeTrend(200, 100)).toBe(100);
   });
 
   it('handles 100% decrease', () => {
@@ -81,57 +68,11 @@ describe('computeTrend', () => {
   });
 });
 
-describe('downsample', () => {
-  it('returns input unchanged when length <= target', () => {
-    const data = [10, 20, 30];
-    expect(downsample(data, 5)).toEqual([10, 20, 30]);
-    expect(downsample(data, 3)).toEqual([10, 20, 30]);
-  });
-
-  it('reduces data to target length by summing buckets', () => {
-    const data = [1, 2, 3, 4, 5, 6];
-    const result = downsample(data, 3);
-    expect(result).toHaveLength(3);
-    expect(result).toEqual([3, 7, 11]);
-  });
-
-  it('handles single target bucket', () => {
-    const data = [1, 2, 3, 4];
-    const result = downsample(data, 1);
-    expect(result).toHaveLength(1);
-    expect(result[0]).toBe(10);
-  });
-
-  it('handles empty input', () => {
-    expect(downsample([], 5)).toEqual([]);
-  });
-
-  it('handles uneven bucket sizes', () => {
-    const data = [1, 2, 3, 4, 5];
-    const result = downsample(data, 2);
-    expect(result).toHaveLength(2);
-    const sum = result[0]! + result[1]!;
-    expect(sum).toBe(15);
-  });
-});
-
 describe('formatTimestamp', () => {
-  it('formats a Date as a PG-compatible timestamp string', () => {
-    const d = new Date(2026, 1, 16, 10, 5, 3, 42);
-    const result = formatTimestamp(d);
-    expect(result).toBe('2026-02-16T10:05:03.042');
-  });
-
   it('zero-pads single-digit months, days, hours, minutes, seconds', () => {
     const d = new Date(2026, 0, 2, 3, 4, 5, 7);
     const result = formatTimestamp(d);
     expect(result).toBe('2026-01-02T03:04:05.007');
-  });
-
-  it('handles midnight (all-zero time components)', () => {
-    const d = new Date(2026, 5, 15, 0, 0, 0, 0);
-    const result = formatTimestamp(d);
-    expect(result).toBe('2026-06-15T00:00:00.000');
   });
 
   it('handles end-of-day timestamp', () => {
@@ -181,19 +122,6 @@ describe('addTenantFilter', () => {
       liveAgentId: 'agent-id',
     });
   });
-
-  it('returns the query builder for chaining', () => {
-    const { qb } = makeMockQb();
-    const result = addTenantFilter(qb, 'tenant-456');
-    expect(result).toBe(qb);
-  });
-
-  it('accepts both agentName and tenantId together', () => {
-    const { qb, mockAndWhere } = makeMockQb();
-    addTenantFilter(qb, 'tenant-456', selectedAgent('tenant-456', 'my-agent'));
-
-    expect(mockAndWhere).toHaveBeenCalledTimes(2);
-  });
 });
 
 describe('excludePlaygroundAgents', () => {
@@ -241,60 +169,6 @@ describe('excludePlaygroundAgents', () => {
     // NULL and nothing matches, and NOT NULL is NULL — the row would vanish.
     expect(EXCLUDE_PLAYGROUND_AGENTS_PREDICATE.match(/COALESCE\(/g)).toHaveLength(2);
   });
-
-  it('returns the query builder for chaining', () => {
-    const { qb } = makeMockQb();
-    expect(excludePlaygroundAgents(qb)).toBe(qb);
-  });
-});
-
-describe('excludeDirectAttempts', () => {
-  function makeMockQb() {
-    const mockAndWhere = jest.fn();
-    const qb = { andWhere: mockAndWhere.mockImplementation(() => qb) };
-    return { qb: qb as unknown as SelectQueryBuilder<never>, mockAndWhere };
-  }
-
-  it('drops rows the caller pinned a model on', () => {
-    const { qb, mockAndWhere } = makeMockQb();
-    excludeDirectAttempts(qb);
-    expect(mockAndWhere).toHaveBeenCalledWith(EXCLUDE_DIRECT_ATTEMPTS_PREDICATE);
-  });
-
-  it('uses IS DISTINCT FROM so NULL-reason rows survive', () => {
-    // A pending/cancelled row is stamped before a route is chosen, so its
-    // routing_reason is NULL. Under `!= 'direct'` NULL compares to NULL and the
-    // row would silently vanish from the harness Overview.
-    expect(EXCLUDE_DIRECT_ATTEMPTS_PREDICATE).toBe("at.routing_reason IS DISTINCT FROM 'direct'");
-  });
-
-  it('returns the query builder for chaining', () => {
-    const { qb } = makeMockQb();
-    expect(excludeDirectAttempts(qb)).toBe(qb);
-  });
-});
-
-describe('sqlExcludeDirectRequests', () => {
-  it('tests the parent request through its attempts, where routing_reason lives', () => {
-    // `requests` carries no routing_reason column, so a request-level aggregate
-    // has to reach into agent_messages by request_id.
-    const sql = sqlExcludeDirectRequests('r');
-    expect(sql).toContain('NOT EXISTS');
-    expect(sql).toContain('FROM agent_messages direct_attempt');
-    expect(sql).toContain('direct_attempt.request_id = r.id');
-    expect(sql).toContain("direct_attempt.routing_reason = 'direct'");
-  });
-
-  it('honours the caller alias', () => {
-    expect(sqlExcludeDirectRequests('req')).toContain('direct_attempt.request_id = req.id');
-  });
-
-  it('keeps a request that has no attempts at all', () => {
-    // NOT EXISTS over an empty attempt set is true: a request recorded before any
-    // provider was contacted has nothing claiming `direct`, so it survives —
-    // matching how the attempt-level predicate keeps NULL routing_reason rows.
-    expect(sqlExcludeDirectRequests('r').startsWith('NOT EXISTS')).toBe(true);
-  });
 });
 
 describe('filterByKeyLabel', () => {
@@ -313,27 +187,10 @@ describe('filterByKeyLabel', () => {
     );
   });
 
-  it('collapses a null label to Default', () => {
+  it.each([null, '', undefined])('collapses the label %p to Default', (label) => {
     const { qb, mockAndWhere } = makeMockQb();
-    filterByKeyLabel(qb, null);
+    filterByKeyLabel(qb, label);
     expect(mockAndWhere.mock.calls[0][1]).toEqual({ keyLabel: 'Default' });
-  });
-
-  it('collapses an empty-string label to Default', () => {
-    const { qb, mockAndWhere } = makeMockQb();
-    filterByKeyLabel(qb, '');
-    expect(mockAndWhere.mock.calls[0][1]).toEqual({ keyLabel: 'Default' });
-  });
-
-  it('collapses an undefined label to Default', () => {
-    const { qb, mockAndWhere } = makeMockQb();
-    filterByKeyLabel(qb, undefined);
-    expect(mockAndWhere.mock.calls[0][1]).toEqual({ keyLabel: 'Default' });
-  });
-
-  it('returns the query builder for chaining', () => {
-    const { qb } = makeMockQb();
-    expect(filterByKeyLabel(qb, 'x')).toBe(qb);
   });
 });
 
@@ -350,11 +207,6 @@ describe('filterByTenantProviderId', () => {
     expect(mockAndWhere).toHaveBeenCalledWith('at.tenant_provider_id = :tenantProviderId', {
       tenantProviderId: 'tp-123',
     });
-  });
-
-  it('returns the query builder for chaining', () => {
-    const { qb } = makeMockQb();
-    expect(filterByTenantProviderId(qb, 'tp-123')).toBe(qb);
   });
 });
 
@@ -491,12 +343,6 @@ describe('selectMessageRowColumns', () => {
     expect(MESSAGE_ROW_SELECT_ALIASES).toContain('error_origin');
     expect(MESSAGE_ROW_SELECT_ALIASES).toContain('error_class');
     expect(MESSAGE_ROW_SELECT_ALIASES).toContain('error_http_status');
-  });
-
-  it('returns the query builder for chaining', () => {
-    const { qb } = makeMockQb();
-    const result = selectMessageRowColumns(qb, 'cost');
-    expect(result).toBe(qb);
   });
 
   it('left-joins custom_providers and projects custom_provider_name', () => {

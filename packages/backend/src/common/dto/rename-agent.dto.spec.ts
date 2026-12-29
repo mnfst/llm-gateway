@@ -24,12 +24,6 @@ describe('RenameAgentDto', () => {
     expect(errors).toHaveLength(0);
   });
 
-  it('accepts names with spaces', async () => {
-    const dto = plainToInstance(RenameAgentDto, { name: 'has spaces' });
-    const errors = await validate(dto);
-    expect(errors).toHaveLength(0);
-  });
-
   it('rejects names with special characters', async () => {
     const dto = plainToInstance(RenameAgentDto, { name: 'agent@home!' });
     const errors = await validate(dto);

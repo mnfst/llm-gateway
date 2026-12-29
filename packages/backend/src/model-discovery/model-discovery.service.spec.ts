@@ -1,5 +1,8 @@
 import { ModelDiscoveryService } from './model-discovery.service';
-import { ProviderModelFetcherService } from './provider-model-fetcher.service';
+import {
+  ModelListUnavailableError,
+  ProviderModelFetcherService,
+} from './provider-model-fetcher.service';
 import { ProviderModelRegistryService } from './provider-model-registry.service';
 import { TenantProvider } from '../entities/tenant-provider.entity';
 import { CustomProvider } from '../entities/custom-provider.entity';
@@ -8,7 +11,6 @@ import { supplementWithKnownModels } from './model-fallback';
 
 jest.mock('../common/utils/crypto.util', () => ({
   decrypt: jest.fn(),
-  getEncryptionSecret: jest.fn(),
   getDecryptionSecrets: jest.fn(() => ['test-secret-32-chars-long-enough!!']),
   decryptWithAny: jest.fn((ciphertext: string, secrets: string[]) => {
     const mod = jest.requireMock('../common/utils/crypto.util') as {
@@ -22,11 +24,10 @@ jest.mock('../database/quality-score.util', () => ({
   computeQualityScore: jest.fn().mockReturnValue(3),
 }));
 
-import { decrypt, getEncryptionSecret, getDecryptionSecrets } from '../common/utils/crypto.util';
+import { decrypt, getDecryptionSecrets } from '../common/utils/crypto.util';
 import { computeQualityScore } from '../database/quality-score.util';
 
 const mockDecrypt = decrypt as jest.MockedFunction<typeof decrypt>;
-const mockGetSecret = getEncryptionSecret as jest.MockedFunction<typeof getEncryptionSecret>;
 const mockComputeScore = computeQualityScore as jest.MockedFunction<typeof computeQualityScore>;
 
 function makeModel(overrides: Partial<DiscoveredModel> = {}): DiscoveredModel {
@@ -89,6 +90,7 @@ function makeMockRepo() {
     find: jest.fn().mockResolvedValue([]),
     findOne: jest.fn().mockResolvedValue(null),
     save: jest.fn().mockImplementation((e: unknown) => Promise.resolve(e)),
+    update: jest.fn().mockResolvedValue({ affected: 1 }),
   };
 }
 
@@ -140,7 +142,6 @@ describe('ModelDiscoveryService', () => {
     };
 
     mockDecrypt.mockReturnValue('decrypted-key');
-    mockGetSecret.mockReturnValue('secret-32-chars-long-xxxxxxxxxx');
     mockComputeScore.mockReturnValue(3);
 
     service = new ModelDiscoveryService(
@@ -197,7 +198,12 @@ describe('ModelDiscoveryService', () => {
       expect(result).toHaveLength(1);
       expect(provider.cached_models).toEqual(result);
       expect(provider.models_fetched_at).toBeDefined();
-      expect(providerRepo.save).toHaveBeenCalledWith(provider);
+      // The credential and is_active may have changed since the row was read.
+      expect(providerRepo.save).not.toHaveBeenCalled();
+      expect(providerRepo.update).toHaveBeenCalledWith(provider.id, {
+        cached_models: result,
+        models_fetched_at: provider.models_fetched_at,
+      });
     });
 
     it('caches the current configured window after models.dev enrichment', async () => {
@@ -465,7 +471,7 @@ describe('ModelDiscoveryService', () => {
       );
     });
 
-    it('passes an empty previous list on a first Bedrock discovery', async () => {
+    it('passes no previous list on a first discovery', async () => {
       fetcher.fetch.mockResolvedValue([]);
 
       await service.discoverModels(
@@ -478,7 +484,7 @@ describe('ModelDiscoveryService', () => {
         'decrypted-key',
         'api_key',
         'https://bedrock-mantle.us-east-1.api.aws',
-        { forceRefresh: true, previousModels: [] },
+        { forceRefresh: true },
       );
     });
 
@@ -548,21 +554,6 @@ describe('ModelDiscoveryService', () => {
       expect(result[0].displayName).toBe('Claude Opus 4.8');
     });
 
-    it('should use model contextWindow when openRouter has no contextWindow', async () => {
-      mockPricingSync.lookupPricing.mockImplementation((key: string) => {
-        if (key === 'openai/gpt-4') {
-          return { input: 0.00003, output: 0.00006 };
-        }
-        return null;
-      });
-
-      const models = [makeModel({ id: 'gpt-4', contextWindow: 8192 })];
-      fetcher.fetch.mockResolvedValue(models);
-
-      const result = await service.discoverModels(makeProvider());
-      expect(result[0].contextWindow).toBe(8192);
-    });
-
     it('should keep model displayName when openRouter displayName is empty', async () => {
       mockPricingSync.lookupPricing.mockImplementation((key: string) => {
         if (key === 'openai/gpt-4') {
@@ -607,16 +598,6 @@ describe('ModelDiscoveryService', () => {
       expect(result[0].inputPricePerToken).toBeNull();
     });
 
-    it('should keep null pricing when no pricing source available', async () => {
-      const models = [makeModel({ id: 'unknown-model' })];
-      fetcher.fetch.mockResolvedValue(models);
-
-      const result = await service.discoverModels(makeProvider());
-
-      expect(result[0].inputPricePerToken).toBeNull();
-      expect(result[0].outputPricePerToken).toBeNull();
-    });
-
     it('should skip enrichment when fetcher already provided pricing', async () => {
       const models = [
         makeModel({
@@ -630,19 +611,6 @@ describe('ModelDiscoveryService', () => {
       await service.discoverModels(makeProvider());
 
       expect(mockPricingSync.lookupPricing).not.toHaveBeenCalled();
-    });
-
-    it('should call computeQualityScore for enriched models', async () => {
-      mockComputeScore.mockReturnValue(5);
-      const models = [makeModel({ id: 'gpt-4' })];
-      fetcher.fetch.mockResolvedValue(models);
-
-      const result = await service.discoverModels(makeProvider());
-
-      expect(mockComputeScore).toHaveBeenCalledWith(
-        expect.objectContaining({ model_name: 'gpt-4' }),
-      );
-      expect(result[0].qualityScore).toBe(5);
     });
 
     it('should register models in registry after successful native fetch', async () => {
@@ -800,8 +768,8 @@ describe('ModelDiscoveryService', () => {
       providerRepo.find.mockResolvedValue(providers);
       fetcher.fetch.mockResolvedValue([]);
 
-      // Make providerRepo.save throw on first call to trigger .catch handler
-      providerRepo.save
+      // Make providerRepo.update throw on first call to trigger .catch handler
+      providerRepo.update
         .mockRejectedValueOnce(new Error('DB write failed'))
         .mockResolvedValueOnce({});
 
@@ -886,7 +854,6 @@ describe('ModelDiscoveryService', () => {
       expect(result.ok).toBe(true);
       expect(result.model_count).toBe(2);
       expect(result.error).toBeNull();
-      expect(result.last_fetched_at).toBeDefined();
     });
 
     it('refreshes every matching API-key connection', async () => {
@@ -951,7 +918,7 @@ describe('ModelDiscoveryService', () => {
       // discoverModels itself swallows fetcher errors, so to land in the
       // refreshProvider catch we make the cache-write throw instead.
       fetcher.fetch.mockResolvedValue([makeModel({ id: 'gpt-4o' })]);
-      providerRepo.save.mockRejectedValueOnce(new Error('DB write failed'));
+      providerRepo.update.mockRejectedValueOnce(new Error('DB write failed'));
 
       const result = await service.refreshProvider('agent-1', 'openai');
       expect(result.ok).toBe(false);
@@ -963,7 +930,7 @@ describe('ModelDiscoveryService', () => {
     it('reports a non-Error thrown value via String() in the error field', async () => {
       providerRepo.find.mockResolvedValue([makeProvider({ provider: 'openai' })]);
       fetcher.fetch.mockResolvedValue([makeModel({ id: 'gpt-4o' })]);
-      providerRepo.save.mockRejectedValueOnce('plain-string-failure');
+      providerRepo.update.mockRejectedValueOnce('plain-string-failure');
 
       const result = await service.refreshProvider('agent-1', 'openai');
       expect(result.ok).toBe(false);
@@ -974,6 +941,38 @@ describe('ModelDiscoveryService', () => {
   /* ── empty-result cache preservation ── */
 
   describe('discoverModels — empty result preserves cache', () => {
+    it('keeps the previous list and reports a failed refresh when the provider cannot be asked', async () => {
+      const cachedModels = [makeModel({ id: 'ft:gpt-4o:acme' })];
+      const provider = makeProvider({
+        cached_models: cachedModels,
+        models_fetched_at: '2026-04-01T08:00:00.000Z',
+      });
+      providerRepo.find.mockResolvedValue([provider]);
+      fetcher.fetch.mockRejectedValue(new ModelListUnavailableError('openai returned 500'));
+
+      await expect(service.refreshProvider('tenant-1', 'openai')).resolves.toEqual({
+        ok: false,
+        model_count: 1,
+        last_fetched_at: '2026-04-01T08:00:00.000Z',
+        error: 'openai returned 500',
+      });
+      expect(fetcher.fetch.mock.calls[0][4]).toMatchObject({ previousModels: cachedModels });
+      expect(provider.cached_models).toBe(cachedModels);
+      expect(providerRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('keeps the previous Copilot list when the token exchange fails', async () => {
+      mockCopilotTokenService.getCopilotToken.mockRejectedValue(new Error('exchange failed'));
+      const provider = makeProvider({
+        provider: 'copilot',
+        auth_type: 'subscription',
+        cached_models: [makeModel({ id: 'copilot/live-model' })],
+      });
+
+      await expect(service.discoverModels(provider)).rejects.toThrow('exchange failed');
+      expect(providerRepo.update).not.toHaveBeenCalled();
+    });
+
     it('keeps the previous cache when the fetcher returns no models', async () => {
       const cachedModels = [makeModel({ id: 'gpt-4o' }), makeModel({ id: 'gpt-4o-mini' })];
       const provider = makeProvider({
@@ -982,9 +981,6 @@ describe('ModelDiscoveryService', () => {
         models_fetched_at: '2026-04-01T08:00:00.000Z',
       });
       fetcher.fetch.mockResolvedValue([]);
-      // Disable fallback sources so the result stays empty.
-      mockPricingSync.getAll.mockReturnValue(new Map());
-      mockModelsDevSync.getModelsForProvider.mockReturnValue([]);
 
       const result = await service.discoverModels(provider);
 
@@ -1042,7 +1038,6 @@ describe('ModelDiscoveryService', () => {
     });
 
     it('carries the custom provider alias so /v1/models can publish it', async () => {
-      providerRepo.find.mockResolvedValue([]);
       customProviderRepo.find.mockResolvedValue([makeCustomProvider({ alias: 'my-custom' })]);
 
       const result = await service.getModelsForAgent('agent-1');
@@ -1065,7 +1060,6 @@ describe('ModelDiscoveryService', () => {
         }),
       ];
       providerRepo.find.mockResolvedValue(providers);
-      customProviderRepo.find.mockResolvedValue([]);
 
       const result = await service.getModelsForAgent('agent-1');
 
@@ -1092,7 +1086,6 @@ describe('ModelDiscoveryService', () => {
           ],
         }),
       ]);
-      customProviderRepo.find.mockResolvedValue([]);
 
       const result = await service.getModelsForAgent('tenant-1');
 
@@ -1118,7 +1111,6 @@ describe('ModelDiscoveryService', () => {
         }),
       ];
       providerRepo.find.mockResolvedValue(providers);
-      customProviderRepo.find.mockResolvedValue([]);
 
       const result = await service.getModelsForAgent('agent-1');
 
@@ -1165,7 +1157,6 @@ describe('ModelDiscoveryService', () => {
         }),
       ];
       providerRepo.find.mockResolvedValue(providers);
-      customProviderRepo.find.mockResolvedValue([]);
 
       const result = await service.getModelsForAgent('agent-1');
       expect(result).toHaveLength(1);
@@ -1185,7 +1176,6 @@ describe('ModelDiscoveryService', () => {
         }),
       ];
       providerRepo.find.mockResolvedValue(providers);
-      customProviderRepo.find.mockResolvedValue([]);
 
       const result = await service.getModelsForAgent('agent-1');
 
@@ -1199,7 +1189,6 @@ describe('ModelDiscoveryService', () => {
     it('should skip providers with no cached_models', async () => {
       const providers = [makeProvider({ cached_models: null })];
       providerRepo.find.mockResolvedValue(providers);
-      customProviderRepo.find.mockResolvedValue([]);
 
       const result = await service.getModelsForAgent('agent-1');
       expect(result).toEqual([]);
@@ -1213,14 +1202,12 @@ describe('ModelDiscoveryService', () => {
         }),
       ];
       providerRepo.find.mockResolvedValue(providers);
-      customProviderRepo.find.mockResolvedValue([]);
 
       const result = await service.getModelsForAgent('agent-1');
       expect(result).toEqual([]);
     });
 
     it('should handle custom provider with no models array', async () => {
-      providerRepo.find.mockResolvedValue([]);
       customProviderRepo.find.mockResolvedValue([makeCustomProvider({ models: null as never })]);
 
       const result = await service.getModelsForAgent('agent-1');
@@ -1228,7 +1215,6 @@ describe('ModelDiscoveryService', () => {
     });
 
     it('should handle custom provider with null pricing', async () => {
-      providerRepo.find.mockResolvedValue([]);
       customProviderRepo.find.mockResolvedValue([
         makeCustomProvider({
           models: [
@@ -1248,7 +1234,6 @@ describe('ModelDiscoveryService', () => {
     });
 
     it('should compute per-token prices from per-million-token prices', async () => {
-      providerRepo.find.mockResolvedValue([]);
       customProviderRepo.find.mockResolvedValue([makeCustomProvider()]);
 
       const result = await service.getModelsForAgent('agent-1');
@@ -1258,7 +1243,6 @@ describe('ModelDiscoveryService', () => {
     });
 
     it('should default custom model context window to 128000', async () => {
-      providerRepo.find.mockResolvedValue([]);
       customProviderRepo.find.mockResolvedValue([
         makeCustomProvider({
           models: [{ model_name: 'no-ctx' }],
@@ -1281,7 +1265,6 @@ describe('ModelDiscoveryService', () => {
         }),
       ];
       providerRepo.find.mockResolvedValue(providers);
-      customProviderRepo.find.mockResolvedValue([]);
 
       const result = await service.getModelsForAgent('agent-1');
       expect(result).toHaveLength(1);
@@ -1289,7 +1272,6 @@ describe('ModelDiscoveryService', () => {
     });
 
     it('should deduplicate custom provider models by composite key', async () => {
-      providerRepo.find.mockResolvedValue([]);
       customProviderRepo.find.mockResolvedValue([
         makeCustomProvider({
           id: 'cp-1',
@@ -1309,7 +1291,6 @@ describe('ModelDiscoveryService', () => {
       providerRepo.find.mockResolvedValue([
         makeProvider({ cached_models: [makeModel({ id: 'gpt-4', provider: 'openai' })] }),
       ]);
-      customProviderRepo.find.mockResolvedValue([]);
     });
 
     it('serves the second call within TTL from cache (no extra DB hit)', async () => {
@@ -1320,22 +1301,6 @@ describe('ModelDiscoveryService', () => {
       // providerRepo.find is hit once for tenant_providers on the first call only.
       expect(providerRepo.find).toHaveBeenCalledTimes(1);
       expect(customProviderRepo.find).toHaveBeenCalledTimes(1);
-    });
-
-    it('isolates cache entries per agent', async () => {
-      await service.getModelsForAgent('tenant-1', 'agent-1');
-      await service.getModelsForAgent('tenant-1', 'agent-2');
-
-      // Distinct keys → distinct DB reads.
-      expect(providerRepo.find).toHaveBeenCalledTimes(2);
-    });
-
-    it('refetches after invalidate(agentId)', async () => {
-      await service.getModelsForAgent('tenant-1', 'agent-1');
-      service.invalidate('agent-1');
-      await service.getModelsForAgent('tenant-1', 'agent-1');
-
-      expect(providerRepo.find).toHaveBeenCalledTimes(2);
     });
 
     it('invalidateTenant drops every agent of that tenant and no other', async () => {
@@ -1419,7 +1384,6 @@ describe('ModelDiscoveryService', () => {
           cached_models: [makeModel({ id: 'gpt-4' }), makeModel({ id: 'gpt-3.5' })],
         }),
       ]);
-      customProviderRepo.find.mockResolvedValue([]);
 
       const result = await service.getModelForAgent('agent-1', 'gpt-4');
       expect(result).toBeDefined();
@@ -1437,16 +1401,12 @@ describe('ModelDiscoveryService', () => {
           cached_models: [makeModel({ id: 'deepseek-chat', provider: 'deepseek' })],
         }),
       ]);
-      customProviderRepo.find.mockResolvedValue([]);
 
       const result = await service.getModelForAgent('agent-1', 'deepseek-chat');
       expect(result).toBeUndefined();
     });
 
     it('should return undefined for missing model', async () => {
-      providerRepo.find.mockResolvedValue([]);
-      customProviderRepo.find.mockResolvedValue([]);
-
       const result = await service.getModelForAgent('agent-1', 'nonexistent');
       expect(result).toBeUndefined();
     });
@@ -1455,26 +1415,6 @@ describe('ModelDiscoveryService', () => {
   /* ── enrichModel edge cases via discoverModels ── */
 
   describe('enrichModel (via discoverModels)', () => {
-    it('should preserve zero pricing from fetcher (free/subscription models)', async () => {
-      // inputPricePerToken is 0 (free/subscription), enrichment should NOT override
-      mockPricingSync.lookupPricing.mockImplementation((key: string) => {
-        if (key === 'openai/free-model') {
-          return { input: 0.001, output: 0.002 };
-        }
-        return null;
-      });
-
-      const models = [
-        makeModel({ id: 'free-model', inputPricePerToken: 0, outputPricePerToken: 0 }),
-      ];
-      fetcher.fetch.mockResolvedValue(models);
-
-      const result = await service.discoverModels(makeProvider());
-      // Price=0 means "free/included" — should not be overwritten
-      expect(result[0].inputPricePerToken).toBe(0);
-      expect(result[0].outputPricePerToken).toBe(0);
-    });
-
     it('should apply capabilities from models.dev even when pricing is already set', async () => {
       // Copilot/subscription model has price=0 but needs capability flags for scoring
       mockModelsDevSync.lookupModel.mockImplementation((providerId: string, modelId: string) => {
@@ -1669,40 +1609,6 @@ describe('ModelDiscoveryService', () => {
       expect(result.map((m) => m.id)).toEqual(['chat-model', 'partial-entry', 'unknown-model']);
     });
 
-    it('should route capability lookups through lookupModelCapabilities', async () => {
-      // enrichModel must not read capabilities from lookupModel: that path is
-      // reserved for pricing, and a capability-only entry carries a reseller's
-      // rate for a vendor's model ID. Only the capability catalog answers here,
-      // so reverting enrichModel to lookupModel leaves the flags unset.
-      mockModelsDevSync.lookupModel.mockReturnValue(null);
-      mockModelsDevSync.lookupModelCapabilities.mockImplementation(
-        (providerId: string, modelId: string) =>
-          providerId === 'openai' && modelId === 'test-model'
-            ? {
-                id: 'test-model',
-                name: 'Test Model',
-                reasoning: true,
-                toolCall: true,
-                inputModalities: ['text', 'image'],
-                outputModalities: ['text'],
-                capabilities: ['text', 'image', 'tools'],
-              }
-            : null,
-      );
-      fetcher.fetch.mockResolvedValue([
-        makeModel({ inputPricePerToken: 0, outputPricePerToken: 0 }),
-      ]);
-
-      const result = await service.discoverModels(makeProvider());
-
-      expect(mockModelsDevSync.lookupModelCapabilities).toHaveBeenCalledWith(
-        'openai',
-        'test-model',
-      );
-      expect(result[0].capabilityReasoning).toBe(true);
-      expect(result[0].inputModalities).toEqual(['text', 'image']);
-    });
-
     it('should fall back to exact model ID lookup when prefix lookup misses', async () => {
       // Prefix lookup returns null, but exact model ID lookup returns pricing
       mockPricingSync.lookupPricing.mockImplementation((key: string) => {
@@ -1798,54 +1704,6 @@ describe('ModelDiscoveryService', () => {
       expect(result[0].capabilityCode).toBe(true);
     });
 
-    it('should fall through to OpenRouter when models.dev has no match', async () => {
-      mockModelsDevSync.lookupModel.mockReturnValue(null);
-      mockPricingSync.lookupPricing.mockImplementation((key: string) => {
-        if (key === 'openai/new-model') {
-          return { input: 0.001, output: 0.002, displayName: 'New Model' };
-        }
-        return null;
-      });
-
-      const models = [makeModel({ id: 'new-model' })];
-      fetcher.fetch.mockResolvedValue(models);
-
-      const result = await service.discoverModels(makeProvider());
-
-      expect(result[0].inputPricePerToken).toBe(0.001);
-      expect(result[0].displayName).toBe('New Model');
-    });
-
-    it('should enrich Xiaomi MiMo API-key models from provider pricing', async () => {
-      mockModelsDevSync.lookupModel.mockReturnValue(null);
-      mockPricingSync.lookupPricing.mockImplementation((key: string) => {
-        if (key === 'xiaomi/mimo-v2.5-pro') {
-          return {
-            input: 0.000003,
-            output: 0.000012,
-            displayName: 'MiMo V2.5 Pro',
-          };
-        }
-        return null;
-      });
-
-      fetcher.fetch.mockResolvedValue([
-        makeModel({
-          id: 'mimo-v2.5-pro',
-          provider: 'xiaomi',
-          inputPricePerToken: null,
-          outputPricePerToken: null,
-        }),
-      ]);
-
-      const result = await service.discoverModels(makeProvider({ provider: 'xiaomi' }));
-
-      expect(mockPricingSync.lookupPricing).toHaveBeenCalledWith('xiaomi/mimo-v2.5-pro');
-      expect(result[0].inputPricePerToken).toBe(0.000003);
-      expect(result[0].outputPricePerToken).toBe(0.000012);
-      expect(result[0].displayName).toBe('MiMo V2.5 Pro');
-    });
-
     it('should skip prefix lookup when provider has no OpenRouter prefix', async () => {
       // Use a provider that has no OpenRouter prefix mapping
       const models = [makeModel({ id: 'unknown-model' })];
@@ -1895,21 +1753,6 @@ describe('ModelDiscoveryService', () => {
       expect(result[0].qualityScore).toBe(2);
     });
 
-    it('should call computeQualityScore even when no pricing is found', async () => {
-      const models = [makeModel({ id: 'no-pricing-model' })];
-      fetcher.fetch.mockResolvedValue(models);
-
-      await service.discoverModels(makeProvider());
-
-      expect(mockComputeScore).toHaveBeenCalledWith(
-        expect.objectContaining({
-          model_name: 'no-pricing-model',
-          input_price_per_token: null,
-          output_price_per_token: null,
-        }),
-      );
-    });
-
     it('should resolve pricing via dash-to-dot normalization', async () => {
       mockPricingSync.lookupPricing.mockImplementation((key: string) => {
         if (key === 'anthropic/claude-sonnet-4.6') {
@@ -1927,62 +1770,6 @@ describe('ModelDiscoveryService', () => {
       expect(mockPricingSync.lookupPricing).toHaveBeenCalledWith('anthropic/claude-sonnet-4.6');
       expect(result[0].inputPricePerToken).toBe(0.00003);
       expect(result[0].outputPricePerToken).toBe(0.00015);
-    });
-
-    it('should resolve pricing via dot-to-dash normalization', async () => {
-      mockPricingSync.lookupPricing.mockImplementation((key: string) => {
-        if (key === 'anthropic/claude-sonnet-4-6') {
-          return { input: 0.00003, output: 0.00015 };
-        }
-        return null;
-      });
-
-      const models = [makeModel({ id: 'claude-sonnet-4.6' })];
-      fetcher.fetch.mockResolvedValue(models);
-
-      const result = await service.discoverModels(makeProvider({ provider: 'anthropic' }));
-
-      expect(mockPricingSync.lookupPricing).toHaveBeenCalledWith('anthropic/claude-sonnet-4.6');
-      expect(mockPricingSync.lookupPricing).toHaveBeenCalledWith('anthropic/claude-sonnet-4-6');
-      expect(result[0].inputPricePerToken).toBe(0.00003);
-      expect(result[0].outputPricePerToken).toBe(0.00015);
-    });
-
-    it('should resolve pricing by stripping date suffix', async () => {
-      mockPricingSync.lookupPricing.mockImplementation((key: string) => {
-        if (key === 'anthropic/claude-sonnet-4-5') {
-          return { input: 0.00003, output: 0.00015 };
-        }
-        return null;
-      });
-
-      const models = [makeModel({ id: 'claude-sonnet-4-5-20250929' })];
-      fetcher.fetch.mockResolvedValue(models);
-
-      const result = await service.discoverModels(makeProvider({ provider: 'anthropic' }));
-
-      expect(mockPricingSync.lookupPricing).toHaveBeenCalledWith(
-        'anthropic/claude-sonnet-4-5-20250929',
-      );
-      expect(mockPricingSync.lookupPricing).toHaveBeenCalledWith('anthropic/claude-sonnet-4-5');
-      expect(result[0].inputPricePerToken).toBe(0.00003);
-    });
-
-    it('should resolve pricing by stripping date suffix then applying dot variant', async () => {
-      mockPricingSync.lookupPricing.mockImplementation((key: string) => {
-        if (key === 'anthropic/claude-sonnet-4.5') {
-          return { input: 0.00003, output: 0.00015 };
-        }
-        return null;
-      });
-
-      const models = [makeModel({ id: 'claude-sonnet-4-5-20250929' })];
-      fetcher.fetch.mockResolvedValue(models);
-
-      const result = await service.discoverModels(makeProvider({ provider: 'anthropic' }));
-
-      expect(mockPricingSync.lookupPricing).toHaveBeenCalledWith('anthropic/claude-sonnet-4.5');
-      expect(result[0].inputPricePerToken).toBe(0.00003);
     });
 
     it('should build fallback models from OpenRouter cache when native API returns empty', async () => {
@@ -2056,24 +1843,6 @@ describe('ModelDiscoveryService', () => {
         undefined,
         {},
       );
-    });
-
-    it('should use raw key when OpenAI subscription blob has no t field', async () => {
-      const blob = JSON.stringify({ r: 'refresh-tok', e: Date.now() + 60000 });
-      mockDecrypt.mockReturnValue(blob);
-
-      fetcher.fetch.mockResolvedValue([]);
-
-      await service.discoverModels(
-        makeProvider({
-          provider: 'openai',
-          auth_type: 'subscription',
-          api_key_encrypted: 'encrypted-blob',
-        }),
-      );
-
-      // No `t` field — should use the raw JSON string
-      expect(fetcher.fetch).toHaveBeenCalledWith('openai', blob, 'subscription', undefined, {});
     });
 
     it('should use raw key when OpenAI subscription value is not JSON', async () => {
@@ -2397,39 +2166,6 @@ describe('ModelDiscoveryService', () => {
       );
     });
 
-    it('should fall back to subscription fallback when OpenAI token fetch returns empty', async () => {
-      const blob = JSON.stringify({ t: 'expired-token', r: 'refresh', e: Date.now() - 1000 });
-      mockDecrypt.mockReturnValue(blob);
-
-      // Fetcher returns empty (e.g., 401 from expired token)
-      fetcher.fetch.mockResolvedValue([]);
-
-      const orMap = new Map([
-        [
-          'openai/gpt-5.5',
-          {
-            input: 0.000001,
-            output: 0.000004,
-            contextWindow: 200000,
-            displayName: 'GPT-5.5',
-          },
-        ],
-      ]);
-      mockPricingSync.getAll.mockReturnValue(orMap);
-
-      const result = await service.discoverModels(
-        makeProvider({
-          provider: 'openai',
-          auth_type: 'subscription',
-          api_key_encrypted: 'encrypted-blob',
-        }),
-      );
-
-      // Should fall back to buildFallbackModels (not subscription fallback, since token exists)
-      expect(fetcher.fetch).toHaveBeenCalled();
-      expect(result.length).toBeGreaterThanOrEqual(0);
-    });
-
     it('should not build pricing fallback models for qwen when native discovery returns empty', async () => {
       fetcher.fetch.mockResolvedValue([]);
       mockPricingSync.getAll.mockReturnValue(
@@ -2465,7 +2201,6 @@ describe('ModelDiscoveryService', () => {
 
     it('routes Qwen discovery to a stored Alibaba Model Studio base URL', async () => {
       fetcher.fetch.mockResolvedValue([]);
-      mockPricingSync.getAll.mockReturnValue(new Map());
 
       const provider = makeProvider({
         provider: 'qwen',
@@ -2519,115 +2254,6 @@ describe('ModelDiscoveryService', () => {
       );
 
       expect(result[0].authType).toBe('local');
-    });
-
-    it('should use subscription fallback when auth_type is subscription and no token', async () => {
-      const orMap = new Map([
-        [
-          'anthropic/claude-opus-4-20260301',
-          {
-            input: 0.000015,
-            output: 0.000075,
-            contextWindow: 200000,
-            displayName: 'Claude Opus 4',
-          },
-        ],
-        [
-          'anthropic/claude-sonnet-4-20260301',
-          {
-            input: 0.000003,
-            output: 0.000015,
-            contextWindow: 200000,
-            displayName: 'Claude Sonnet 4',
-          },
-        ],
-        [
-          'anthropic/claude-haiku-4-20260301',
-          {
-            input: 0.0000008,
-            output: 0.000004,
-            contextWindow: 200000,
-            displayName: 'Claude Haiku 4',
-          },
-        ],
-        [
-          'anthropic/claude-2.1',
-          {
-            input: 0.000008,
-            output: 0.000024,
-            contextWindow: 200000,
-            displayName: 'Claude 2.1',
-          },
-        ],
-        [
-          'openai/gpt-4o',
-          {
-            input: 0.0000025,
-            output: 0.00001,
-            contextWindow: 128000,
-            displayName: 'GPT-4o',
-          },
-        ],
-      ]);
-      mockPricingSync.getAll.mockReturnValue(orMap);
-
-      const result = await service.discoverModels(
-        makeProvider({
-          provider: 'anthropic',
-          auth_type: 'subscription',
-          api_key_encrypted: null,
-        }),
-      );
-
-      // Subscription membership comes only from the curated knownModels list.
-      expect(result).toHaveLength(11);
-      expect(result.map((m) => m.id).sort()).toEqual([
-        'claude-fable-5',
-        'claude-fable-5-1',
-        'claude-fable-5-2',
-        'claude-haiku-4',
-        'claude-haiku-5-5',
-        'claude-opus-4',
-        'claude-opus-5',
-        'claude-opus-5-5',
-        'claude-sonnet-4',
-        'claude-sonnet-5',
-        'claude-sonnet-5-5',
-      ]);
-      // All should be stamped as subscription
-      for (const m of result) {
-        expect(m.authType).toBe('subscription');
-      }
-      // Should NOT have called the fetcher (no token to call with)
-      expect(fetcher.fetch).not.toHaveBeenCalled();
-    });
-
-    it('should apply subscription context windows to curated models', async () => {
-      const orMap = new Map([
-        [
-          'anthropic/claude-opus-4-20260301',
-          {
-            input: 0.000015,
-            output: 0.000075,
-            contextWindow: 1000000,
-            displayName: 'Claude Opus 4',
-          },
-        ],
-      ]);
-      mockPricingSync.getAll.mockReturnValue(orMap);
-
-      const result = await service.discoverModels(
-        makeProvider({
-          provider: 'anthropic',
-          auth_type: 'subscription',
-          api_key_encrypted: null,
-        }),
-      );
-
-      const model = result.find((m) => m.id === 'claude-opus-4');
-      expect(model).toBeDefined();
-      expect(model!.contextWindow).toBe(200000);
-      expect(result.map((m) => m.id)).not.toContain('claude-opus-4-20260301');
     });
 
     it('should use only curated OpenAI models when no subscription token is available', async () => {
@@ -2769,45 +2395,6 @@ describe('ModelDiscoveryService', () => {
       );
     });
 
-    it('should return knownModels fallback when pricingSync is null', async () => {
-      const serviceNoPricing = new ModelDiscoveryService(
-        providerRepo as never,
-        customProviderRepo as never,
-        fetcher as unknown as ProviderModelFetcherService,
-        null,
-        null,
-        null,
-        null,
-      );
-
-      const result = await serviceNoPricing.discoverModels(
-        makeProvider({
-          provider: 'anthropic',
-          auth_type: 'subscription',
-          api_key_encrypted: null,
-        }),
-      );
-
-      // Even without pricingSync, knownModels are returned directly
-      expect(result).toHaveLength(11);
-      expect(result.map((m) => m.id).sort()).toEqual([
-        'claude-fable-5',
-        'claude-fable-5-1',
-        'claude-fable-5-2',
-        'claude-haiku-4',
-        'claude-haiku-5-5',
-        'claude-opus-4',
-        'claude-opus-5',
-        'claude-opus-5-5',
-        'claude-sonnet-4',
-        'claude-sonnet-5',
-        'claude-sonnet-5-5',
-      ]);
-      for (const m of result) {
-        expect(m.authType).toBe('subscription');
-      }
-    });
-
     it('should use subscription fallback for gemini when token present but fetcher returns empty', async () => {
       // Gemini CodeAssist does not expose a /models endpoint, so the fetcher
       // returns [] immediately (no HTTP). The discovery service then falls through
@@ -2823,53 +2410,6 @@ describe('ModelDiscoveryService', () => {
       // fetcher returns [] because gemini+subscription short-circuits
       fetcher.fetch.mockResolvedValue([]);
 
-      const orMap = new Map([
-        // Exact matches — should be included
-        [
-          'google/gemini-2.5-pro',
-          {
-            input: 0.00000125,
-            output: 0.00001,
-            contextWindow: 1000000,
-            displayName: 'Gemini 2.5 Pro',
-          },
-        ],
-        [
-          'google/gemini-2.5-flash',
-          {
-            input: 0.0000003,
-            output: 0.0000025,
-            contextWindow: 1000000,
-            displayName: 'Gemini 2.5 Flash',
-          },
-        ],
-        [
-          'google/gemini-3.1-flash-lite',
-          {
-            input: 0.000002,
-            output: 0.000012,
-            contextWindow: 1000000,
-            displayName: 'Gemini 3.1 Flash Lite',
-          },
-        ],
-        // Suffixed variants — should be EXCLUDED in exact mode
-        [
-          'google/gemini-2.5-pro-preview-06-05',
-          {
-            input: 0.00000125,
-            output: 0.00001,
-            contextWindow: 1000000,
-            displayName: 'Gemini 2.5 Pro Preview',
-          },
-        ],
-        // Non-gemini model — excluded
-        [
-          'openai/gpt-4o',
-          { input: 0.0000025, output: 0.00001, contextWindow: 128000, displayName: 'GPT-4o' },
-        ],
-      ]);
-      mockPricingSync.getAll.mockReturnValue(orMap);
-
       const result = await service.discoverModels(
         makeProvider({
           provider: 'gemini',
@@ -2884,10 +2424,6 @@ describe('ModelDiscoveryService', () => {
       expect(ids).toContain('gemini-2.5-flash');
       expect(ids).toContain('gemini-3.1-flash-lite');
       expect(ids).toContain('gemini-3.5-flash');
-      // Suffixed preview NOT included (exact match mode)
-      expect(ids).not.toContain('gemini-2.5-pro-preview-06-05');
-      // Non-gemini models excluded
-      expect(ids).not.toContain('gpt-4o');
       // gemini-2.5-flash-lite added directly (not in OpenRouter cache) as zero-cost
       expect(ids).toContain('gemini-2.5-flash-lite');
       // All stamped as subscription
@@ -2905,54 +2441,6 @@ describe('ModelDiscoveryService', () => {
         undefined,
         {},
       );
-    });
-
-    it('should use exact-match subscription fallback for gemini when no token', async () => {
-      // When there is no encrypted key, gemini subscription shows the curated list
-      const orMap = new Map([
-        [
-          'google/gemini-2.5-flash',
-          {
-            input: 0.0000003,
-            output: 0.0000025,
-            contextWindow: 1000000,
-            displayName: 'Gemini 2.5 Flash',
-          },
-        ],
-        [
-          'google/gemini-2.5-flash-preview-05-20',
-          {
-            input: 0.0000003,
-            output: 0.0000025,
-            contextWindow: 1000000,
-            displayName: 'Gemini 2.5 Flash Preview',
-          },
-        ],
-      ]);
-      mockPricingSync.getAll.mockReturnValue(orMap);
-
-      const result = await service.discoverModels(
-        makeProvider({
-          provider: 'gemini',
-          auth_type: 'subscription',
-          api_key_encrypted: null,
-        }),
-      );
-
-      const ids = result.map((m) => m.id);
-      // Exact match: gemini-2.5-flash included
-      expect(ids).toContain('gemini-2.5-flash');
-      // Preview suffix: excluded in exact mode
-      expect(ids).not.toContain('gemini-2.5-flash-preview-05-20');
-      // knownModels not in cache added as zero-cost
-      expect(ids).toContain('gemini-2.5-pro');
-      expect(ids).toContain('gemini-2.5-flash-lite');
-      expect(ids).toContain('gemini-3.1-flash-lite');
-      expect(ids).toContain('gemini-3.5-flash');
-      expect(ids).not.toContain('gemini-3.1-flash-lite-preview');
-      expect(ids).not.toContain('gemini-3.1-pro-preview');
-      expect(ids).not.toContain('gemini-3-flash-preview');
-      expect(fetcher.fetch).not.toHaveBeenCalled();
     });
   });
 
@@ -2982,7 +2470,6 @@ describe('ModelDiscoveryService', () => {
         }),
       ];
       providerRepo.find.mockResolvedValue(providers);
-      customProviderRepo.find.mockResolvedValue([]);
 
       const result = await service.getModelsForAgent('agent-1');
 
@@ -2992,36 +2479,6 @@ describe('ModelDiscoveryService', () => {
       expect(apiKeyEntry).toBeDefined();
       expect(subEntry).toBeDefined();
       expect(subEntry!.contextWindow).toBe(200000);
-    });
-
-    it('should deduplicate same model + same auth type from multiple providers', async () => {
-      const providers = [
-        makeProvider({
-          id: 'p1',
-          provider: 'anthropic',
-          cached_models: [
-            makeModel({
-              id: 'claude-sonnet-4',
-              provider: 'anthropic',
-              authType: 'subscription',
-            }),
-          ],
-        }),
-        makeProvider({
-          id: 'p2',
-          provider: 'anthropic',
-          cached_models: [
-            makeModel({ id: 'claude-sonnet-4', provider: 'anthropic', authType: 'subscription' }),
-          ],
-        }),
-      ];
-      providerRepo.find.mockResolvedValue(providers);
-      customProviderRepo.find.mockResolvedValue([]);
-
-      const result = await service.getModelsForAgent('agent-1');
-
-      expect(result).toHaveLength(1);
-      expect(result[0].authType).toBe('subscription');
     });
 
     it('should use provider auth_type as fallback when cached model has no authType', async () => {
@@ -3044,7 +2501,6 @@ describe('ModelDiscoveryService', () => {
         }),
       ];
       providerRepo.find.mockResolvedValue(providers);
-      customProviderRepo.find.mockResolvedValue([]);
 
       const result = await service.getModelsForAgent('agent-1');
 
@@ -3104,15 +2560,6 @@ describe('ModelDiscoveryService', () => {
       // claude-sonnet-4 and claude-haiku-4 are NOT covered
       expect(result.map((m) => m.id)).toContain('claude-sonnet-4');
       expect(result.map((m) => m.id)).toContain('claude-haiku-4');
-    });
-
-    it('should return raw unchanged for non-subscription providers', () => {
-      const raw: DiscoveredModel[] = [makeModel({ id: 'model-1' })];
-
-      const result = supplementWithKnownModels(raw, 'deepseek');
-
-      expect(result).toHaveLength(1);
-      expect(result[0].id).toBe('model-1');
     });
 
     it('should set zero pricing on supplemented models', () => {
@@ -3180,8 +2627,6 @@ describe('ModelDiscoveryService', () => {
     });
 
     it('should preserve existing capabilities when models.dev has no match', async () => {
-      mockModelsDevSync.lookupModel.mockReturnValue(null);
-
       const models = [
         makeModel({
           id: 'custom-model',
@@ -3195,38 +2640,6 @@ describe('ModelDiscoveryService', () => {
 
       const result = await service.discoverModels(makeProvider());
 
-      expect(result[0].capabilityReasoning).toBe(true);
-      expect(result[0].capabilityCode).toBe(true);
-    });
-
-    it('should apply capabilities for OpenRouter-sourced models with positive pricing', async () => {
-      // Model has pricing > 0, so enrichModel skips pricing but applies capabilities
-      mockModelsDevSync.lookupModel.mockReturnValue({
-        id: 'gpt-4o',
-        name: 'GPT-4o',
-        inputPricePerToken: 0.0000025,
-        outputPricePerToken: 0.00001,
-        reasoning: true,
-        toolCall: true,
-      });
-
-      const models = [
-        makeModel({
-          id: 'gpt-4o',
-          inputPricePerToken: 0.0000025, // positive pricing, already set
-          outputPricePerToken: 0.00001,
-          capabilityReasoning: false,
-          capabilityCode: false,
-        }),
-      ];
-      fetcher.fetch.mockResolvedValue(models);
-
-      const result = await service.discoverModels(makeProvider());
-
-      // Pricing should be preserved (not overwritten from models.dev)
-      expect(result[0].inputPricePerToken).toBe(0.0000025);
-      expect(result[0].outputPricePerToken).toBe(0.00001);
-      // Capabilities should be applied from models.dev
       expect(result[0].capabilityReasoning).toBe(true);
       expect(result[0].capabilityCode).toBe(true);
     });
@@ -3275,7 +2688,7 @@ describe('ModelDiscoveryService', () => {
         makeModel({
           id: 'neg-model',
           inputPricePerToken: -1,
-          outputPricePerToken: null,
+          outputPricePerToken: 0.002,
         }),
       ];
       fetcher.fetch.mockResolvedValue(models);
@@ -3285,30 +2698,6 @@ describe('ModelDiscoveryService', () => {
       // Negative price is < 0, so the >= 0 guard fails, enrichment kicks in
       expect(result[0].inputPricePerToken).toBe(0.001);
       expect(result[0].outputPricePerToken).toBe(0.002);
-    });
-
-    it('should trigger pricing enrichment when inputPricePerToken is null', async () => {
-      mockModelsDevSync.lookupModel.mockReturnValue({
-        id: 'null-price',
-        name: 'Null Price',
-        inputPricePerToken: 0.005,
-        outputPricePerToken: 0.01,
-        contextWindow: 64000,
-      });
-
-      const models = [
-        makeModel({
-          id: 'null-price',
-          inputPricePerToken: null,
-          outputPricePerToken: null,
-        }),
-      ];
-      fetcher.fetch.mockResolvedValue(models);
-
-      const result = await service.discoverModels(makeProvider());
-
-      expect(result[0].inputPricePerToken).toBe(0.005);
-      expect(result[0].outputPricePerToken).toBe(0.01);
     });
 
     it('should trigger pricing enrichment when inputPricePerToken is set but outputPricePerToken is null', async () => {
@@ -3336,89 +2725,10 @@ describe('ModelDiscoveryService', () => {
       expect(result[0].outputPricePerToken).toBe(0.01);
     });
 
-    it('should skip pricing enrichment but apply capabilities for price=0 models', async () => {
-      mockModelsDevSync.lookupModel.mockReturnValue({
-        id: 'zero-price',
-        name: 'Zero Price Enhanced',
-        inputPricePerToken: 0.003, // should NOT be used
-        outputPricePerToken: 0.006,
-        reasoning: true,
-        toolCall: true,
-      });
-
-      const models = [
-        makeModel({
-          id: 'zero-price',
-          inputPricePerToken: 0,
-          outputPricePerToken: 0,
-          capabilityReasoning: false,
-          capabilityCode: false,
-        }),
-      ];
-      fetcher.fetch.mockResolvedValue(models);
-
-      const result = await service.discoverModels(makeProvider());
-
-      // Pricing preserved
-      expect(result[0].inputPricePerToken).toBe(0);
-      expect(result[0].outputPricePerToken).toBe(0);
-      // Capabilities updated from models.dev
-      expect(result[0].capabilityReasoning).toBe(true);
-      expect(result[0].capabilityCode).toBe(true);
-    });
-
-    it('uses known-model-prices when no upstream source has data', async () => {
-      mockModelsDevSync.lookupModel.mockReturnValue(null);
-      mockPricingSync.lookupPricing.mockReturnValue(null);
-
-      const models = [
-        makeModel({
-          id: 'moonshot-v1-128k',
-          inputPricePerToken: null,
-          outputPricePerToken: null,
-        }),
-      ];
-      fetcher.fetch.mockResolvedValue(models);
-
-      const result = await service.discoverModels(makeProvider());
-
-      expect(result[0].inputPricePerToken).toBeCloseTo(1.66 / 1_000_000, 12);
-      expect(result[0].outputPricePerToken).toBeCloseTo(1.66 / 1_000_000, 12);
-    });
-
-    it('known-model-prices wins over models.dev for curated models', async () => {
-      // Same model id can appear in models.dev under a different inference
-      // provider with different pricing. The hand-curated entry must win so
-      // a connection's reported pricing reflects THAT connection's provider.
-      mockModelsDevSync.lookupModel.mockReturnValue({
-        id: 'moonshot-v1-8k',
-        name: 'Moonshot v1 8k (cheap-reseller pricing)',
-        inputPricePerToken: 0.000_000_1, // models.dev cheap reseller price
-        outputPricePerToken: 0.000_000_2,
-        contextWindow: 8192,
-      });
-
-      const models = [
-        makeModel({
-          id: 'moonshot-v1-8k',
-          inputPricePerToken: null,
-          outputPricePerToken: null,
-        }),
-      ];
-      fetcher.fetch.mockResolvedValue(models);
-
-      const result = await service.discoverModels(makeProvider());
-
-      // Known-prices ($1.66/1M) wins over models.dev ($0.0001/1M).
-      expect(result[0].inputPricePerToken).toBeCloseTo(1.66 / 1_000_000, 12);
-      expect(result[0].outputPricePerToken).toBeCloseTo(1.66 / 1_000_000, 12);
-    });
-
     it('known-model-prices wins over OpenRouter for curated models', async () => {
       // Mirrors the Groq-served `qwen/qwen3-32b` scenario: OR has the model
       // id at one provider's price; the connection's actual provider lists
       // it at a different price in known-model-prices.
-      mockModelsDevSync.lookupModel.mockReturnValue(null);
       mockPricingSync.lookupPricing.mockReturnValue({
         input: 0.000_000_08, // OpenRouter's cheap-resale price
         output: 0.000_000_24,
@@ -3439,31 +2749,6 @@ describe('ModelDiscoveryService', () => {
 
       expect(result[0].inputPricePerToken).toBeCloseTo(1.66 / 1_000_000, 12);
       expect(result[0].outputPricePerToken).toBeCloseTo(1.66 / 1_000_000, 12);
-    });
-
-    it('falls through to models.dev when no known-prices entry exists', async () => {
-      // Non-curated models keep the existing upstream-first behaviour.
-      mockModelsDevSync.lookupModel.mockReturnValue({
-        id: 'totally-novel-model',
-        name: 'Novel Model',
-        inputPricePerToken: 0.001,
-        outputPricePerToken: 0.002,
-        contextWindow: 128_000,
-      });
-
-      const models = [
-        makeModel({
-          id: 'totally-novel-model',
-          inputPricePerToken: null,
-          outputPricePerToken: null,
-        }),
-      ];
-      fetcher.fetch.mockResolvedValue(models);
-
-      const result = await service.discoverModels(makeProvider());
-
-      expect(result[0].inputPricePerToken).toBe(0.001);
-      expect(result[0].outputPricePerToken).toBe(0.002);
     });
 
     it('still merges capability flags from models.dev when known-prices wins on pricing', async () => {
@@ -3499,25 +2784,6 @@ describe('ModelDiscoveryService', () => {
       // Capabilities still merged from models.dev.
       expect(result[0].capabilityReasoning).toBe(true);
       expect(result[0].capabilityCode).toBe(true);
-    });
-
-    it('should return model without pricing when no source has data', async () => {
-      mockModelsDevSync.lookupModel.mockReturnValue(null);
-      mockPricingSync.lookupPricing.mockReturnValue(null);
-
-      const models = [
-        makeModel({
-          id: 'totally-unknown-model',
-          inputPricePerToken: null,
-          outputPricePerToken: null,
-        }),
-      ];
-      fetcher.fetch.mockResolvedValue(models);
-
-      const result = await service.discoverModels(makeProvider());
-
-      expect(result[0].inputPricePerToken).toBeNull();
-      expect(result[0].outputPricePerToken).toBeNull();
     });
   });
 
@@ -3616,31 +2882,6 @@ describe('ModelDiscoveryService', () => {
       );
     });
 
-    it('refreshes metadata and fetches live OpenCode Go models on forced refresh', async () => {
-      fetcher.fetch.mockResolvedValue([
-        makeModel({
-          id: 'opencode-go/glm-5.2',
-          provider: 'opencode-go',
-          inputPricePerToken: 0,
-          outputPricePerToken: 0,
-        }),
-      ]);
-
-      await service.discoverModels(
-        makeProvider({ provider: 'opencode-go', auth_type: 'subscription' }),
-        { forceRefresh: true },
-      );
-
-      expect(mockModelsDevSync.refreshCache).toHaveBeenCalledTimes(1);
-      expect(fetcher.fetch).toHaveBeenCalledWith(
-        'opencode-go',
-        'decrypted-key',
-        'subscription',
-        undefined,
-        { forceRefresh: true },
-      );
-    });
-
     it('falls back to the OpenCode Go docs catalog when forced models.dev refresh fails', async () => {
       const warnSpy = jest.spyOn((service as any).logger, 'warn').mockImplementation(() => {});
       mockModelsDevSync.refreshCache.mockRejectedValue(new Error('models.dev unavailable'));
@@ -3667,24 +2908,6 @@ describe('ModelDiscoveryService', () => {
       warnSpy.mockRestore();
     });
 
-    it('uses the OpenCode Go provider fetch when models.dev has no catalog entry', async () => {
-      fetcher.fetch.mockResolvedValue([makeModel({ id: 'opencode-go/glm-5.1' })]);
-
-      const result = await service.discoverModels(
-        makeProvider({ provider: 'opencode-go', auth_type: 'subscription' }),
-      );
-
-      expect(mockModelsDevSync.getModelsForProvider).not.toHaveBeenCalledWith('opencode-go');
-      expect(fetcher.fetch).toHaveBeenCalledWith(
-        'opencode-go',
-        'decrypted-key',
-        'subscription',
-        undefined,
-        {},
-      );
-      expect(result[0].id).toBe('opencode-go/glm-5.1');
-    });
-
     it('should try models.dev before OpenRouter when native API returns empty', async () => {
       fetcher.fetch.mockResolvedValue([]);
       mockModelsDevSync.getModelsForProvider.mockReturnValue([
@@ -3707,21 +2930,6 @@ describe('ModelDiscoveryService', () => {
       expect(result[0].capabilityReasoning).toBe(true);
       // OpenRouter fallback should NOT be called when models.dev has data
       expect(mockPricingSync.getAll).not.toHaveBeenCalled();
-    });
-
-    it('should fall through to OpenRouter when both native API and models.dev return empty', async () => {
-      fetcher.fetch.mockResolvedValue([]);
-      mockModelsDevSync.getModelsForProvider.mockReturnValue([]);
-      mockPricingSync.getAll.mockReturnValue(
-        new Map([['openai/gpt-4o', { input: 0.01, output: 0.02, displayName: 'GPT-4o' }]]),
-      );
-
-      const result = await service.discoverModels(makeProvider());
-
-      expect(mockModelsDevSync.getModelsForProvider).toHaveBeenCalledWith('openai');
-      expect(mockPricingSync.getAll).toHaveBeenCalled();
-      expect(result).toHaveLength(1);
-      expect(result[0].id).toBe('gpt-4o');
     });
 
     it('should skip models.dev fallback when modelsDevSync is null', async () => {

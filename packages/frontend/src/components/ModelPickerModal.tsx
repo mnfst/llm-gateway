@@ -23,7 +23,9 @@ import {
 import { PROVIDERS, STAGES, SPECIFICITY_STAGES, DEFAULT_STAGE } from '../services/providers.js';
 import { customProviderColor, formatPerRequestCost } from '../services/formatters.js';
 import { inferProviderFromModel, pricePerM, resolveProviderId } from '../services/routing-utils.js';
+import { effectiveTierRoute } from '../services/effective-tier-route.js';
 import { providerIcon, customProviderLogo } from './ProviderIcon.js';
+import { CloseIcon } from './icons.jsx';
 import { toast } from '../services/toast-store.js';
 import { modelNameTitle } from '../services/model-name-title.js';
 import ModelCapabilityBadges, {
@@ -266,6 +268,7 @@ const ModelPickerModal: Component<Props> = (props) => {
     const providerIds = providerIdSet();
     const cpNames = customProviderNameMap();
     const tab = activeTab();
+    const tabbed = showTabs();
     const hasConnectedProviders = (props.connectedProviders ?? []).length > 0;
 
     const groupMap = new Map<string, { provId: string; name: string; models: ModalModel[] }>();
@@ -278,7 +281,7 @@ const ModelPickerModal: Component<Props> = (props) => {
       // from leaking into the API Keys tab and vice versa (e.g. when the
       // same provider is connected with both auth types and they have
       // different model access levels).
-      if (showTabs() && m.auth_type && m.auth_type !== tab) continue;
+      if (tabbed && m.auth_type && m.auth_type !== tab) continue;
       if (freeOnly && !isFreeModel(m)) continue;
       const required = requiredCapabilities();
       if (required.size > 0) {
@@ -338,17 +341,13 @@ const ModelPickerModal: Component<Props> = (props) => {
           (minimaxTextModelRank(b.pricing.provider, b.value) ?? 2);
         return minimaxOrder || a.label.localeCompare(b.label);
       });
-      if (q) {
-        const nameMatch = group.name.toLowerCase().includes(q);
-        const filtered = nameMatch
-          ? group.models
-          : group.models.filter(
-              (m) => m.label.toLowerCase().includes(q) || m.value.toLowerCase().includes(q),
-            );
-        if (filtered.length > 0) groups.push({ ...group, models: filtered });
-      } else if (group.models.length > 0) {
-        groups.push(group);
-      }
+      const nameMatch = group.name.toLowerCase().includes(q);
+      const filtered = nameMatch
+        ? group.models
+        : group.models.filter(
+            (m) => m.label.toLowerCase().includes(q) || m.value.toLowerCase().includes(q),
+          );
+      if (filtered.length > 0) groups.push({ ...group, models: filtered });
     }
     groups.sort((a, b) => a.name.localeCompare(b.name));
     return groups;
@@ -392,7 +391,7 @@ const ModelPickerModal: Component<Props> = (props) => {
   ): string | null => {
     const t = props.tiers.find((r) => r.tier === props.tierId);
     if (!t) return null;
-    const primaryRoute = t.override_route ?? null;
+    const primaryRoute = effectiveTierRoute(t);
     if (primaryRoute) {
       const matches =
         providerId && authType
@@ -486,20 +485,7 @@ const ModelPickerModal: Component<Props> = (props) => {
             </Show>
           </div>
           <button class="modal__close" onClick={() => props.onClose()} aria-label="Close">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M18 6 6 18" />
-              <path d="m6 6 12 12" />
-            </svg>
+            <CloseIcon />
           </button>
         </div>
 

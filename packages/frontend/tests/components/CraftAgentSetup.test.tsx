@@ -11,7 +11,6 @@ describe("CraftAgentSetup", () => {
   const baseProps = {
     apiKey: null as string | null,
     keyPrefix: null as string | null,
-    baseUrl: "http://localhost:3001/v1",
   };
 
   beforeEach(() => {
@@ -68,10 +67,5 @@ describe("CraftAgentSetup", () => {
     fireEvent.click(copyButton!);
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText.mock.calls[0][0]).toContain("mnfst_full_secret_value");
-  });
-
-  it("renders inside a setup-agents-card", () => {
-    const { container } = render(() => <CraftAgentSetup {...baseProps} />);
-    expect(container.querySelector(".setup-agents-card")).not.toBeNull();
   });
 });

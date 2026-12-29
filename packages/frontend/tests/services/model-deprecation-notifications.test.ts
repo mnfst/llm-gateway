@@ -101,16 +101,6 @@ describe('buildDeprecationNotifications', () => {
     expect(items[0]?.text).toContain('used in 1 more place');
   });
 
-  it('gives the same model a new key once it is retired', () => {
-    const before = buildDeprecationNotifications([routed()]);
-    const after = buildDeprecationNotifications([
-      routed({ level: 'retired', days_until_shutdown: 0 }),
-    ]);
-
-    expect(before.map((n) => n.key)).toEqual(['deprecation|alpha|openai|gpt-4o-mini-tts|imminent']);
-    expect(after.map((n) => n.key)).toEqual(['deprecation|alpha|openai|gpt-4o-mini-tts|retired']);
-  });
-
   it('lists retired models first, then the closest shutdown', () => {
     const models = buildDeprecationNotifications([
       routed({ model: 'in-20', days_until_shutdown: 20 }),

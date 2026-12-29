@@ -83,7 +83,7 @@ import {
 } from './openai-model-id';
 import { AutofixService } from '../autofix/autofix.service';
 import type { AutofixRecord } from '../autofix/autofix.types';
-import { recordingResponseFromText } from './attempt-recording-capture';
+import { readFailedAttempt } from './attempt-recording-capture';
 
 type ResolvedRouting = Awaited<ReturnType<ResolveService['resolve']>> & {
   explicit_model_override?: boolean;
@@ -511,6 +511,7 @@ export class ProxyService {
             authType: route.authType,
             apiMode: autofixApiMode,
             requestBody: wireRequestBody,
+            signal,
             reforward: (healedBody) =>
               this.reforwardHealed(healedBody, forward, {
                 agentId,
@@ -592,7 +593,7 @@ export class ProxyService {
     // actually starts delivering data before committing to the client.
     // If the stream stalls or dies, we can still try fallback providers.
     if (forward.response.ok && stream && forward.response.body) {
-      const warmup = await peekStream(forward.response.body, STREAM_WARMUP_MS);
+      const warmup = await peekStream(forward.response.body, STREAM_WARMUP_MS, signal);
       if (warmup.ok) {
         const peeked: ForwardResult = {
           response: new Response(warmup.stream, {
@@ -760,7 +761,7 @@ export class ProxyService {
     // verdict and the outcome reported to Phoenix see the stall, and the
     // fallback chain runs from a failed retry instead of a "healed" one.
     if (!ctx.stream || !retry.response.ok || !retry.response.body) return retry;
-    const warmup = await peekStream(retry.response.body, STREAM_WARMUP_MS);
+    const warmup = await peekStream(retry.response.body, STREAM_WARMUP_MS, ctx.signal);
     if (!warmup.ok) {
       this.logger.warn(
         `Autofix retry stream warmup failed: provider=${ctx.provider} model=${ctx.model} ` +
@@ -842,12 +843,7 @@ export class ProxyService {
     );
     const route = resolved.route;
     if (!route) {
-      return this.retryHealedOnOriginalTransport(
-        healedBody,
-        originalForward,
-        ctx,
-        'no route resolved for the healed model',
-      );
+      return this.retryHealedOnOriginalTransport(healedBody, originalForward, ctx);
     }
     const credentials = await this.resolveCredentials(ctx.agentId, ctx.tenantId, {
       provider: route.provider,
@@ -855,12 +851,7 @@ export class ProxyService {
       provider_key_label: route.keyLabel ?? undefined,
     });
     if (!credentials.ok) {
-      return this.retryHealedOnOriginalTransport(
-        healedBody,
-        originalForward,
-        ctx,
-        'no provider key for the healed model',
-      );
+      return this.retryHealedOnOriginalTransport(healedBody, originalForward, ctx);
     }
     const model = normalizeProviderModel(route.provider, route.model);
     const explicitModelOverride = resolved.explicit_model_override === true;
@@ -904,23 +895,16 @@ export class ProxyService {
    * `cached_models` snapshot, not a genuinely missing provider: the original
    * request already reached a provider over a working connection. Retry the
    * healed body on that same transport and let the provider judge the model,
-   * instead of synthesizing a 502 the caller can't act on. Only a
-   * Manifest-blocked original (no wire transport to reuse) keeps the
-   * synthetic 502.
+   * instead of synthesizing a 502 the caller can't act on.
    */
   private retryHealedOnOriginalTransport(
     healedBody: Record<string, unknown>,
     originalForward: ForwardResult,
     ctx: HealedReforwardContext,
-    reason: string,
   ): Promise<ForwardResult> {
-    if (!originalForward.retryWireBody) {
-      return Promise.resolve(this.autofixReforwardError(reason));
-    }
-    const healedModel = typeof healedBody.model === 'string' ? healedBody.model : ctx.model;
     return this.fallbackService.retryWireBody(originalForward, healedBody, {
       provider: ctx.provider,
-      model: healedModel,
+      model: healedBody.model as string,
       signal: ctx.signal,
       stream: ctx.stream,
       authType: ctx.authType,
@@ -928,21 +912,6 @@ export class ProxyService {
       providerKeyLabel: ctx.keyLabel,
       startProviderAttempt: ctx.startProviderAttempt,
     });
-  }
-
-  /** Synthetic failed forward so a heal that can't be re-routed surfaces the original error. */
-  private autofixReforwardError(reason: string): ForwardResult {
-    return {
-      response: new Response(JSON.stringify({ error: { message: `Autofix: ${reason}` } }), {
-        status: 502,
-        headers: { 'content-type': 'application/json' },
-      }),
-      isGoogle: false,
-      isAnthropic: false,
-      isChatGpt: false,
-      isResponses: false,
-      isCodeAssist: false,
-    };
   }
 
   private validatePayload(body: ProxyRequestOptions['body'], apiMode: ProxyApiMode): void {
@@ -1285,8 +1254,7 @@ export class ProxyService {
     const fallbackModels = fallbackRoutes.map((r) => r.model);
 
     const primaryStatus = forward.response.status;
-    const primaryErrorBody = await forward.response.text();
-    await forward.attempt?.finishRecording?.(recordingResponseFromText(primaryErrorBody));
+    const primaryErrorBody = await readFailedAttempt(forward.response, forward.attempt);
     const primaryProvider = resolved.route?.provider;
     const primaryAuth = resolved.route?.authType;
     const { success, failures } = await this.fallbackService.tryFallbacks(

@@ -82,13 +82,6 @@ describe('PlaygroundPrompt', () => {
       fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 229 });
       expect(onSubmit).not.toHaveBeenCalled();
     });
-
-    it('fires onSubmit on Enter when isComposing is false (post-composition commit)', () => {
-      const onSubmit = vi.fn();
-      const { textarea } = setup({ onSubmit });
-      fireEvent.keyDown(textarea, { key: 'Enter', isComposing: false });
-      expect(onSubmit).toHaveBeenCalled();
-    });
   });
 
   describe('disabled / running state', () => {
@@ -215,12 +208,6 @@ describe('PlaygroundPrompt', () => {
       const form = container.querySelector('form')!;
       fireEvent.submit(form);
       expect(onSubmit).toHaveBeenCalled();
-    });
-
-    it('autogrows the textarea on input without throwing', () => {
-      const { textarea } = setup({ onChange: vi.fn() });
-      // jsdom has no layout; the autoGrow path still runs (scrollHeight = 0).
-      expect(() => fireEvent.input(textarea, { target: { value: 'line1\nline2' } })).not.toThrow();
     });
 
     it('button click is a no-op when disabled or running', () => {

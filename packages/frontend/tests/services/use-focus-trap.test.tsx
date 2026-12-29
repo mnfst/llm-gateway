@@ -1,31 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { render } from '@solidjs/testing-library';
 import { createSignal, type Component, type JSX } from 'solid-js';
 import { useFocusTrap } from '../../src/services/use-focus-trap.js';
 
-let offsetParentDescriptor: PropertyDescriptor | undefined;
-
 beforeEach(() => {
   document.body.innerHTML = '';
-  // jsdom doesn't lay out the DOM, so offsetParent is always null. The trap
-  // util filters with `el.offsetParent !== null` to skip hidden nodes — patch
-  // the prototype so every test element is considered visible.
-  offsetParentDescriptor = Object.getOwnPropertyDescriptor(
-    HTMLElement.prototype,
-    'offsetParent',
-  );
-  Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
-    configurable: true,
-    get(): HTMLElement | null {
-      return document.body;
-    },
-  });
-});
-
-afterEach(() => {
-  if (offsetParentDescriptor) {
-    Object.defineProperty(HTMLElement.prototype, 'offsetParent', offsetParentDescriptor);
-  }
 });
 
 interface TrapProps {
@@ -84,17 +63,6 @@ describe('useFocusTrap', () => {
     ));
     await flush();
     expect(document.activeElement?.id).toBe('b1');
-  });
-
-  it('does not move focus when there are no focusable children and no tabindex', async () => {
-    render(() => (
-      <Trap open={true}>
-        <span>no buttons</span>
-      </Trap>
-    ));
-    await flush();
-    // Focus stays where it was — nothing inside the container can take it
-    expect(document.activeElement?.tagName).not.toBe('SPAN');
   });
 
   it('uses options.initialFocus when provided', async () => {

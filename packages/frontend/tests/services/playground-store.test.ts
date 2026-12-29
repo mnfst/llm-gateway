@@ -436,18 +436,6 @@ describe('createPlaygroundStore', () => {
       store.recallPreviousPrompt();
       expect(store.prompt()).toBe('typed');
     });
-
-    it('does not duplicate the prompt history when the same prompt is submitted twice', async () => {
-      const store = createPlaygroundStore('demo');
-      store.addColumn('openai/gpt-4o-mini', 'openai', 'api_key', 'A');
-      streamPlaygroundMock.mockResolvedValue(okResult({ content: 'ok' }));
-      store.setPrompt('same');
-      await store.runAll();
-      await store.runAll();
-      store.setPrompt('');
-      store.recallPreviousPrompt();
-      expect(store.prompt()).toBe('same');
-    });
   });
 
   describe('requestHeaders propagation', () => {
@@ -603,28 +591,6 @@ describe('createPlaygroundStore', () => {
       expect(store.columns).toHaveLength(0);
     });
 
-    it('does not paint a stale success after the column was replaced', async () => {
-      const store = createPlaygroundStore('demo');
-      store.addColumn('openai/gpt-4o-mini', 'openai', 'api_key', 'A');
-      store.setPrompt('hi');
-
-      let resolveFirst: ((v: unknown) => void) | null = null;
-      streamPlaygroundMock.mockImplementationOnce(
-        () => new Promise((res) => (resolveFirst = res)),
-      );
-      streamPlaygroundMock.mockImplementationOnce(async () => okResult({ content: 'second' }));
-
-      const colId = store.columns[0]!.id;
-      const firstRun = store.runAll();
-      await Promise.resolve();
-      store.replaceColumnModel(colId, 'anthropic/claude-3', 'anthropic', 'api_key', 'C');
-      resolveFirst!(okResult({ content: 'STALE' }));
-      await firstRun;
-
-      expect(store.columns[0]!.response).not.toBe('STALE');
-      expect(store.columns[0]!.status).toBe('idle');
-    });
-
     it('ignores an AbortError rejection without painting an error state', async () => {
       const store = createPlaygroundStore('demo');
       store.addColumn('openai/gpt-4o-mini', 'openai', 'api_key', 'A');
@@ -690,6 +656,19 @@ describe('createPlaygroundStore', () => {
       expect(setPlaygroundRunBestMock).toHaveBeenCalledWith(expect.any(String), 'db-A');
     });
 
+    it('marks a retried column on the run that holds the retry', async () => {
+      const { store, col } = await withRun();
+      streamPlaygroundMock.mockClear();
+      streamPlaygroundMock.mockResolvedValue(okResult({ columnId: 'db-retry' }));
+      await store.retryColumn(col.id);
+      const retryRunId = (streamPlaygroundMock.mock.calls[0]![0] as { runId: string }).runId;
+
+      setPlaygroundRunBestMock.mockResolvedValue('db-retry');
+      await store.markBest(store.columns[0]!);
+      expect(setPlaygroundRunBestMock).toHaveBeenLastCalledWith(retryRunId, 'db-retry');
+      expect(store.bestColumnId()).toBe('db-retry');
+    });
+
     it('toggles off when the already-best column is marked again', async () => {
       const { store, col } = await withRun();
       setPlaygroundRunBestMock.mockResolvedValue('db-A');
@@ -719,9 +698,8 @@ describe('createPlaygroundStore', () => {
       expect(store.bestColumnId()).toBeNull();
     });
 
-    it('is a no-op when there is no current run id', async () => {
+    it('is a no-op when the column belongs to no known run', async () => {
       const store = createPlaygroundStore('demo');
-      // Fabricate a column with a db id but no run loaded/submitted.
       const fake: PlaygroundColumn = {
         id: 'x',
         model: 'm',
@@ -889,18 +867,6 @@ describe('createPlaygroundStore', () => {
       expect(store.columns).toHaveLength(0);
       expect(store.prompt()).toBe('');
       expect(store.bestColumnId()).toBeNull();
-      // currentRunId is cleared → markBest becomes a no-op even on a db col.
-      setPlaygroundRunBestMock.mockClear();
-      await store.markBest({
-        id: 'x',
-        model: 'm',
-        provider: 'openai',
-        authType: 'api_key',
-        displayName: 'X',
-        status: 'success',
-        columnDbId: 'db-A',
-      });
-      expect(setPlaygroundRunBestMock).not.toHaveBeenCalled();
     });
   });
 

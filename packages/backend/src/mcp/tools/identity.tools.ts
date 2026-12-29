@@ -4,6 +4,8 @@ import { authIssuer, authOrigin, mcpResource } from '../../auth/auth.instance';
 import { McpOperator } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { ok, result } from '../tool-result';
+import { runAsDashboardRead } from '../../database/dashboard-capped-pool';
+import { modelCounter } from './providers.tools';
 
 interface Check {
   name: string;
@@ -62,23 +64,26 @@ export function registerIdentityTools(
           });
 
           const connections = await deps.providers.getProviders(operator.tenantId);
+          const modelCount = await modelCounter(deps, operator.tenantId);
           const hollow = connections
-            .filter((c) => c.is_active && (c.cached_models?.length ?? 0) === 0)
+            .filter((c) => c.is_active && modelCount(c) === 0)
             .map((c) => `${c.provider}/${c.auth_type}${c.label ? `/${c.label}` : ''}`);
           checks.push({
             name: 'providers',
             // No connections means nothing can route; a hollow connection (active
-            // with zero cached models) is equally unusable. Both fail the verdict.
+            // with zero models) is equally unusable. Both fail the verdict.
             status: connections.length === 0 || hollow.length > 0 ? 'fail' : 'ok',
             detail: {
               connections: connections.length,
-              // An active connection with zero cached models is unusable by
+              // An active connection with zero models is unusable by
               // routing — report it instead of letting it read as healthy.
               hollow_connections: hollow,
             },
           });
 
-          const agents = await deps.timeseries.getAgentList(operator.tenantId);
+          const agents = await runAsDashboardRead(() =>
+            deps.timeseries.getAgentList(operator.tenantId),
+          );
           checks.push({
             name: 'agents',
             status: agents.length === 0 ? 'warn' : 'ok',
