@@ -1,4 +1,3 @@
-import type { ModelRoute } from './model-route';
 import type { WorkflowDefinition, WorkflowNodeType, WorkflowPhase } from './workflow';
 
 /** What a run of a workflow leaves behind, and the API shapes built on it. */
@@ -37,8 +36,8 @@ export interface WorkflowRunResult {
   outcome: WorkflowOutcome;
   /** Model step the request ended on; null when it was blocked or the walk failed. */
   inferenceNodeId: string | null;
-  /** Null when the model step uses the key's routing, and when no model was reached. */
-  route: ModelRoute | null;
+  /** The custom tier the model step uses. Null for the key's default route, and when no model was reached. */
+  tier: string | null;
   /** Step that refused the request, and the answer it gave. */
   blocked: { nodeId: string; message: string } | null;
   /** Metadata returned to the caller with the response. */
@@ -69,7 +68,7 @@ export const WORKFLOW_ISSUE_CODES = [
 ] as const;
 export type WorkflowIssueCode = (typeof WORKFLOW_ISSUE_CODES)[number];
 
-/** Something that must be fixed before a workflow can be switched on. */
+/** Something that must be fixed before a workflow can be saved. */
 export interface WorkflowIssue {
   nodeId: string;
   port: string | null;
@@ -79,8 +78,11 @@ export interface WorkflowIssue {
 
 /** `GET/PUT /api/v1/routing/:agentName/workflow` */
 export interface WorkflowState {
-  enabled: boolean;
-  /** False while the definition is the generated default that was never saved. */
+  /**
+   * True when the key has a saved workflow: its requests go through it. False
+   * while the definition is the one worked out from the key's routing (its
+   * default route, and one branch per custom tier), served as it always was.
+   */
   saved: boolean;
   definition: WorkflowDefinition;
   issues: WorkflowIssue[];

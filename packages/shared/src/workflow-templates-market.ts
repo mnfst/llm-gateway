@@ -33,7 +33,7 @@ export function createPolicyWorkflow(): WorkflowDefinition {
   return workflow([
     startNode(request.id),
     { ...request, outputs: { next: 'model' } },
-    { ...createInferenceNode('model', null), outputs: { next: answer.id } },
+    { ...createInferenceNode('model'), outputs: { next: answer.id } },
     answer,
   ]);
 }
@@ -48,7 +48,7 @@ export function createInjectionWorkflow(): WorkflowDefinition {
   return workflow([
     startNode(guard.id),
     { ...guard, outputs: { next: 'model' } },
-    createInferenceNode('model', null),
+    createInferenceNode('model'),
   ]);
 }
 
@@ -74,6 +74,6 @@ export function createDecisionWorkflow(): WorkflowDefinition {
       label: 'Review',
       message: 'This request needs a review by a person before it can be answered.',
     },
-    createInferenceNode('model', null),
+    createInferenceNode('model'),
   ]);
 }

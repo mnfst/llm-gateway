@@ -5,6 +5,7 @@ import { workflowIssues } from '../src/workflow-issues';
 import {
   createBlockNode,
   createConditionNode,
+  createConditionRule,
   createDecisionNode,
   createInferenceNode,
   startNode,
@@ -23,7 +24,7 @@ const codes = (definition: WorkflowDefinition) =>
   workflowIssues(definition).map(({ nodeId, port, code }) => `${nodeId}/${port}/${code}`);
 const messages = (definition: WorkflowDefinition) =>
   workflowIssues(definition).map((issue) => issue.message);
-const model = createInferenceNode('m', null);
+const model = createInferenceNode('m');
 const options = (...values: string[]) => values.map((value) => ({ value, description: '' }));
 
 /** A complete yes/no step before the model: every branch leads to the model. */
@@ -212,8 +213,11 @@ describe('workflowIssues: decision step', () => {
   });
 
   describe('on both sides of the model', () => {
-    const outputs = { true: 'm', false: 'd' };
-    const split = { ...createConditionNode('c'), key: 'k', value: 'v', outputs };
+    const split = {
+      ...createConditionNode('c'),
+      rules: [{ ...createConditionRule('b1'), key: 'x-team', value: 'a' }],
+      outputs: { b1: 'm', else: 'd' },
+    };
 
     it('is misplaced, whichever side it was set up for', () => {
       expect(workflowIssues(flow(split, first, after()))).toEqual([

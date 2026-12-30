@@ -19,7 +19,7 @@ const mask = (next: string | null, over: Partial<ReturnType<typeof createGuardNo
   ...over,
 });
 const model = (id: string, next: string | null = null) => ({
-  ...createInferenceNode(id, null),
+  ...createInferenceNode(id),
   outputs: { next },
 });
 
@@ -58,11 +58,11 @@ describe('workflowWarnings', () => {
   });
 
   it('warns when one of the models the request can reach has no Restore step', () => {
-    const branch = { ...createConditionNode('if'), outputs: { true: 'a', false: 'b' } };
+    const branch = { ...createConditionNode('if'), outputs: { b1: 'a', else: 'b' } };
     const nodes = [mask('if'), branch, model('a', 'restore'), createRestoreNode('restore')];
     expect(workflowWarnings(flow(...nodes, model('b')))).toHaveLength(1);
     // Both branches lead to the same restored model: nothing to say.
-    const joined = { ...branch, outputs: { true: 'a', false: 'a' } };
+    const joined = { ...branch, outputs: { b1: 'a', else: 'a' } };
     expect(workflowWarnings(flow(mask('if'), joined, ...nodes.slice(2)))).toEqual([]);
   });
 

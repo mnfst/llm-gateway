@@ -1,6 +1,6 @@
 import { GUARDRAIL_PROVIDERS, type GuardrailProviderId } from '../src/guardrails';
-import type { ModelRoute } from '../src/model-route';
 import type {
+  WorkflowConditionNode,
   WorkflowDefinition,
   WorkflowGuardNode,
   WorkflowGuardrailRef,
@@ -11,13 +11,13 @@ import { createWorkflowFromTemplate } from '../src/workflow-template-list';
 import {
   createBlockNode,
   createConditionNode,
+  createConditionRule,
   createGuardNode,
   createInferenceNode,
   createPrivacyWorkflow,
   createRestoreNode,
 } from '../src/workflow-templates';
 
-const route: ModelRoute = { provider: 'openai', authType: 'api_key', model: 'm' };
 const flow = (...nodes: WorkflowNode[]): WorkflowDefinition => ({
   version: 1,
   start: 'request',
@@ -28,7 +28,13 @@ const flow = (...nodes: WorkflowNode[]): WorkflowDefinition => ({
 });
 const codes = (definition: WorkflowDefinition) =>
   workflowIssues(definition).map(({ nodeId, port, code }) => `${nodeId}/${port}/${code}`);
-const model = createInferenceNode('m', null);
+const model = createInferenceNode('m');
+/** A complete If step: its branch leads to `then`, otherwise to `otherwise`. */
+const split = (then: string | null, otherwise: string | null): WorkflowConditionNode => ({
+  ...createConditionNode('c'),
+  rules: [{ ...createConditionRule('b1'), key: 'x-team', value: 'a' }],
+  outputs: { b1: then, else: otherwise },
+});
 const ref = (provider: GuardrailProviderId): WorkflowGuardrailRef => ({
   id: 'conn-1',
   provider,
@@ -46,15 +52,13 @@ describe('workflowIssues', () => {
     expect(workflowIssues({ ...template, nodes })).toEqual([]);
   });
 
-  it('asks the privacy template for its decision model and its private model only', () => {
+  it('asks the privacy template for its decision model and its private route only', () => {
     expect(codes(createWorkflowFromTemplate('privacy'))).toEqual([
       'privacy-check/null/missing_decision',
       'private/null/missing_model',
     ]);
-    expect(codes(createPrivacyWorkflow({ standard: route, private: route }))).toEqual([
-      'privacy-check/null/missing_decision',
-    ]);
-    const template = createPrivacyWorkflow({ standard: null, private: route });
+    expect(codes(createPrivacyWorkflow('tier-1'))).toEqual(['privacy-check/null/missing_decision']);
+    const template = createPrivacyWorkflow('tier-1');
     const decision = {
       id: 'conn-1',
       provider: 'vercel_ai_gateway' as const,
@@ -76,19 +80,26 @@ describe('workflowIssues', () => {
         message: 'Request: add a step after it',
       },
     ]);
-    const node = { ...createConditionNode('c'), key: 'k', value: 'v' };
-    expect(workflowIssues(flow(node)).map((issue) => issue.message)).toEqual([
-      'If: connect the "true" branch',
-      'If: connect the "false" branch',
+    expect(workflowIssues(flow(split(null, null))).map((issue) => issue.message)).toEqual([
+      'If: connect the "b1" branch',
+      'If: connect the "otherwise" branch',
     ]);
   });
 
-  it('asks for the key and the value of a condition', () => {
-    const outputs = { true: 'm', false: 'm' };
-    const node = { ...createConditionNode('c'), outputs };
-    expect(codes(flow(node, model))).toEqual(['c/null/missing_key', 'c/null/missing_value']);
-    const exists = { ...node, key: 'k', operator: 'exists' as const };
-    expect(codes(flow(exists, model))).toEqual([]);
+  it('asks a model step that uses a custom tier for the tier', () => {
+    const waiting = { ...createInferenceNode('m'), source: 'tier' as const };
+    expect(workflowIssues(flow(waiting))).toEqual([
+      { nodeId: 'm', port: null, code: 'missing_model', message: 'Model: choose its route' },
+    ]);
+    expect(workflowIssues(flow({ ...waiting, tier: '', label: 'Fast' }))).toEqual([
+      { nodeId: 'm', port: null, code: 'missing_model', message: 'Fast: choose its route' },
+    ]);
+    expect(codes(flow(createInferenceNode('m', 'tier-1')))).toEqual([]);
+  });
+
+  it('asks nothing of a model step on the default route, whatever is left in its tier', () => {
+    expect(codes(flow(model))).toEqual([]);
+    expect(codes(flow({ ...model, tier: 'tier-1' }))).toEqual([]);
   });
 
   it('asks a Guardrail step for the guardrail that checks, and for its answer', () => {
@@ -112,7 +123,7 @@ describe('workflowIssues', () => {
 
   it('has nothing the gateway could check with by itself: an older draft waits for a guardrail', () => {
     const draft = { ...createGuardNode('g'), outputs: { next: 'm' }, detectors: ['email'] };
-    const older = { ...draft, terms: ['Jane'], ai: { route, kinds: ['person'] } };
+    const older = { ...draft, terms: ['Jane'], ai: { model: 'm', kinds: ['person'] } };
     expect(codes(flow(older as WorkflowGuardNode, model))).toEqual(['g/null/missing_guardrail']);
   });
 
@@ -137,10 +148,8 @@ describe('workflowIssues', () => {
   });
 
   it('reports an answer step that is also reached before the model', () => {
-    const outputs = { true: 'm', false: 'r' };
-    const split = { ...createConditionNode('c'), key: 'k', value: 'v', outputs };
     const first = { ...model, outputs: { next: 'r' } };
-    expect(workflowIssues(flow(split, first, createRestoreNode('r')))).toEqual([
+    expect(workflowIssues(flow(split('m', 'r'), first, createRestoreNode('r')))).toEqual([
       {
         nodeId: 'r',
         port: null,
@@ -187,9 +196,8 @@ describe('workflowIssues', () => {
     });
 
     it('cannot be on both sides of the model', () => {
-      const outputs = { true: 'm', false: 'g' };
-      const split = { ...createConditionNode('c'), key: 'k', value: 'v', outputs };
-      expect(workflowIssues(flow(split, first, block))).toEqual([
+      const both = split('m', 'g');
+      expect(workflowIssues(flow(both, first, block))).toEqual([
         {
           nodeId: 'g',
           port: null,
@@ -198,7 +206,7 @@ describe('workflowIssues', () => {
             'Mask personal data: place this step before the model or after it, not on both paths',
         },
       ]);
-      expect(codes(flow(split, first, { ...block, action: 'mask' }))).toEqual([
+      expect(codes(flow(both, first, { ...block, action: 'mask' }))).toEqual([
         'g/null/unsupported_action',
         'g/null/misplaced',
       ]);

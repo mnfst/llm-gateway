@@ -6,7 +6,6 @@ import {
   type WorkflowReads,
 } from './workflow-decision';
 import type { GuardrailProviderId } from './guardrails';
-import type { ModelRoute } from './model-route';
 
 /**
  * Request workflow.
@@ -22,7 +21,11 @@ import type { ModelRoute } from './model-route';
  * values back).
  */
 export const WORKFLOW_VERSION = 1 as const;
-export const WORKFLOW_MAX_NODES = 24;
+export const WORKFLOW_MAX_NODES = 40;
+/** Branches of one If step, on top of `otherwise`. */
+export const WORKFLOW_CONDITION_MAX_RULES = 20;
+/** The branch of an If step taken when none of its rules holds. */
+export const WORKFLOW_CONDITION_ELSE = 'else';
 
 /** Request/response header carrying one metadata entry: `x-manifest-metadata-<key>`. */
 export const WORKFLOW_METADATA_HEADER_PREFIX = 'x-manifest-metadata-';
@@ -79,18 +82,22 @@ export type WorkflowGuardFileMode = (typeof WORKFLOW_GUARD_FILE_MODES)[number];
 export const WORKFLOW_UNREAD_FILES_MESSAGE =
   'This request carries an image or a file that could not be checked, so it was stopped.';
 
-/** Which model a model step uses: the key's own routing, or one chosen on the step. */
-export const WORKFLOW_MODEL_SOURCES = ['routing', 'model'] as const;
+/**
+ * Which route a model step uses: the key's default route (`routing`), or one of
+ * its custom tiers (`tier`). A route is a model, its fallbacks, its parameters
+ * and its response mode; it is stored with the key's routing, not in the workflow.
+ */
+export const WORKFLOW_MODEL_SOURCES = ['routing', 'tier'] as const;
 export type WorkflowModelSource = (typeof WORKFLOW_MODEL_SOURCES)[number];
 
 /**
  * Output ports per node type, in display order (the first one is the top
- * branch). A Decision step has the ports of its question: read them with
- * `workflowPorts(node)`, which is right for every step.
+ * branch). An If step has one port per rule and a Decision step the ports of
+ * its question: read them with `workflowPorts(node)`, which is right for every step.
  */
 export const WORKFLOW_PORTS: Record<WorkflowNodeType, readonly string[]> = {
   start: ['next'],
-  condition: ['true', 'false'],
+  condition: [WORKFLOW_CONDITION_ELSE],
   guard: ['next'],
   decision: WORKFLOW_DECISION_PREDICATE_PORTS,
   inference: ['next'],
@@ -104,7 +111,7 @@ export const WORKFLOW_PORTS: Record<WorkflowNodeType, readonly string[]> = {
  */
 export const WORKFLOW_PASSTHROUGH_PORT: Record<WorkflowNodeType, string | null> = {
   start: 'next',
-  condition: 'false',
+  condition: WORKFLOW_CONDITION_ELSE,
   guard: 'next',
   decision: 'no',
   inference: 'next',
@@ -126,12 +133,25 @@ export interface WorkflowStartNode extends WorkflowNodeBase {
   type: 'start';
 }
 
-export interface WorkflowConditionNode extends WorkflowNodeBase {
-  type: 'condition';
+/** One branch of an If step: what it reads, and what it compares it with. */
+export interface WorkflowConditionRule {
+  /** The output port of the branch. */
+  id: string;
+  /** Name of the branch on the canvas. */
+  label: string;
   source: WorkflowConditionSource;
   key: string;
   operator: WorkflowConditionOperator;
   value: string;
+}
+
+/**
+ * An If step: its rules are checked in order and the first one that holds
+ * gives the branch. When none does, the request takes `else` ("Otherwise").
+ */
+export interface WorkflowConditionNode extends WorkflowNodeBase {
+  type: 'condition';
+  rules: WorkflowConditionRule[];
 }
 
 /** The guardrail of the account's Guardrails page (Llama Guard, Presidio…) a Guardrail step calls. */
@@ -168,8 +188,8 @@ export interface WorkflowDecisionNode extends WorkflowNodeBase, WorkflowDecision
 export interface WorkflowInferenceNode extends WorkflowNodeBase {
   type: 'inference';
   source: WorkflowModelSource;
-  /** The model, when `source` is `model`. Ignored for `routing`. */
-  route: ModelRoute | null;
+  /** Id of the custom tier, when `source` is `tier`. Null until one is chosen. */
+  tier: string | null;
   /** Returned with the response so the caller can send it back on the next turn. */
   metadata: Record<string, string>;
 }
@@ -201,7 +221,14 @@ export interface WorkflowDefinition {
 
 /** The output ports of a step, in display order. */
 export function workflowPorts(node: WorkflowNode): readonly string[] {
-  return node.type === 'decision' ? decisionPorts(node) : WORKFLOW_PORTS[node.type];
+  if (node.type === 'decision') return decisionPorts(node);
+  if (node.type === 'condition') return conditionPorts(node);
+  return WORKFLOW_PORTS[node.type];
+}
+
+/** The branches of an If step: one per rule, then `else`. */
+export function conditionPorts(node: Pick<WorkflowConditionNode, 'rules'>): string[] {
+  return [...node.rules.map((rule) => rule.id), WORKFLOW_CONDITION_ELSE];
 }
 
 /**
@@ -224,18 +251,6 @@ export function findWorkflowNode(
 
 export function workflowMetadataHeader(key: string): string {
   return `${WORKFLOW_METADATA_HEADER_PREFIX}${key.toLowerCase()}`;
-}
-
-/** Trimmed, case-insensitive comparison: `True` and ` true ` both match `true`. */
-export function evaluateWorkflowCondition(
-  node: Pick<WorkflowConditionNode, 'operator' | 'value'>,
-  actual: string | undefined,
-): boolean {
-  const left = (actual ?? '').trim().toLowerCase();
-  if (node.operator === 'exists') return left.length > 0;
-  const right = node.value.trim().toLowerCase();
-  if (node.operator === 'contains') return right.length > 0 && left.includes(right);
-  return left === right;
 }
 
 /** Steps reachable before any model step, and steps reachable behind one. */

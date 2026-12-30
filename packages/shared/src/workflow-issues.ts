@@ -1,11 +1,13 @@
 import { GUARDRAIL_PROVIDER_BY_ID } from './guardrails';
 import {
   WORKFLOW_BOTH_PHASES_NODE_TYPES,
+  WORKFLOW_CONDITION_ELSE,
   WORKFLOW_ENDS_ON_RESPONSE,
   WORKFLOW_RESPONSE_NODE_TYPES,
   findWorkflowNode,
   workflowPorts,
   workflowReach,
+  type WorkflowConditionNode,
   type WorkflowDecisionNode,
   type WorkflowDefinition,
   type WorkflowGuardNode,
@@ -16,6 +18,13 @@ import { WORKFLOW_NODE_LABELS } from './workflow-templates';
 
 function nodeName(node: WorkflowNode): string {
   return node.label || WORKFLOW_NODE_LABELS[node.type];
+}
+
+/** How a branch is called on the canvas. */
+function portName(node: WorkflowNode, port: string): string {
+  if (node.type !== 'condition') return port;
+  if (port === WORKFLOW_CONDITION_ELSE) return 'otherwise';
+  return node.rules.find((rule) => rule.id === port)?.label || port;
 }
 
 type Report = (code: WorkflowIssueCode, message: string) => void;
@@ -51,24 +60,32 @@ function decisionIssues(node: WorkflowDecisionNode, afterModel: boolean, report:
   }
 }
 
+function conditionIssues(node: WorkflowConditionNode, report: Report): void {
+  if (node.rules.length === 0) report('missing_key', 'add a branch');
+  for (const rule of node.rules) {
+    const branch = rule.label ? `branch "${rule.label}": ` : '';
+    if (rule.key === '') report('missing_key', `${branch}choose which ${rule.source} to check`);
+    if (rule.operator !== 'exists' && rule.value === '') {
+      report('missing_value', `${branch}enter the value to compare with`);
+    }
+  }
+}
+
 function configIssues(node: WorkflowNode, afterModel: boolean, report: Report): void {
   if (node.type === 'condition') {
-    if (node.key === '') report('missing_key', `choose which ${node.source} to check`);
-    if (node.operator !== 'exists' && node.value === '') {
-      report('missing_value', 'enter the value to compare with');
-    }
+    conditionIssues(node, report);
   } else if (node.type === 'guard') {
     guardIssues(node, afterModel, report);
   } else if (node.type === 'decision') {
     decisionIssues(node, afterModel, report);
   } else if (node.type === 'inference') {
-    if (node.source === 'model' && !node.route) report('missing_model', 'choose a model');
+    if (node.source === 'tier' && !node.tier) report('missing_model', 'choose its route');
   } else if (node.type === 'block') {
     if (node.message === '') report('missing_message', 'write the answer to send');
   }
 }
 
-/** Everything that must be fixed before the workflow can be switched on. */
+/** Everything that must be fixed before the workflow can be saved: a saved workflow runs. */
 export function workflowIssues(definition: WorkflowDefinition): WorkflowIssue[] {
   const issues: WorkflowIssue[] = [];
   const reach = workflowReach(definition);
@@ -94,7 +111,8 @@ export function workflowIssues(definition: WorkflowDefinition): WorkflowIssue[] 
     const ports = workflowPorts(node);
     for (const port of ports) {
       if (node.outputs[port]) continue;
-      const branch = ports.length === 1 ? 'add a step after it' : `connect the "${port}" branch`;
+      const branch =
+        ports.length === 1 ? 'add a step after it' : `connect the "${portName(node, port)}" branch`;
       add(port, 'dangling_output', branch);
     }
   }

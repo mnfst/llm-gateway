@@ -28,10 +28,7 @@ const nodeError = (node: Raw) => errorOf(wrap([start(), { id: 'n', ...node }]));
 const route = { provider: 'openai', authType: 'api_key', model: 'm' };
 const condition = {
   type: 'condition',
-  source: 'metadata',
-  operator: 'equals',
-  key: 'k',
-  value: 'v',
+  rules: [{ id: 'b1', source: 'metadata', operator: 'equals', key: 'k', value: 'v' }],
 };
 const guard = { type: 'guard', action: 'mask' };
 
@@ -89,10 +86,27 @@ describe('parseWorkflowDefinition', () => {
     it('accepts two branches that join', () => {
       const nodes = [
         start(),
-        { ...condition, id: 'n', outputs: { true: 'm', false: 'm' } },
+        { ...condition, id: 'n', outputs: { b1: 'm', else: 'm' } },
         { id: 'm', type: 'inference' },
       ];
-      expect(parseWorkflowDefinition(wrap(nodes)).ok).toBe(true);
+      const result = parseWorkflowDefinition(wrap(nodes));
+      expect(result.ok && result.definition.nodes.map((node) => node.id)).toEqual([
+        'request',
+        'n',
+        'm',
+      ]);
+    });
+
+    it('refuses a loop that goes through a branch of an If step', () => {
+      const nodes = [
+        start(),
+        { ...condition, id: 'n', outputs: { b1: 'g', else: 'm' } },
+        { ...guard, id: 'g', outputs: { next: 'n' } },
+        { id: 'm', type: 'inference' },
+      ];
+      expect(errorOf(wrap(nodes))).toBe('A workflow cannot loop back on itself');
+      const missing = [start(), { ...condition, id: 'n', label: 'Split', outputs: { b1: 'gone' } }];
+      expect(errorOf(wrap(missing))).toBe('Split: branch "b1" points to a missing step');
     });
 
     it('drops steps nothing leads to and outputs that are not ports', () => {
@@ -117,57 +131,64 @@ describe('parseWorkflowDefinition', () => {
     });
   });
 
-  describe('condition', () => {
-    it('lower-cases the key and keeps an empty one', () => {
-      expect(parseNode({ ...condition, key: ' My_Key ' })).toMatchObject({ key: 'my_key' });
-      expect(parseNode({ ...condition, key: undefined })).toMatchObject({ key: '' });
-    });
-
-    it('checks the key against its source', () => {
-      expect(nodeError({ ...condition, source: 'header', key: 'x_team' })).toContain('header name');
-      expect(parseNode({ ...condition, source: 'header', key: 'X-Team' })).toMatchObject({
-        key: 'x-team',
-      });
-      expect(nodeError({ ...condition, key: 'a.b' })).toContain('not a valid metadata name');
-      expect(nodeError({ ...condition, operator: 'like' })).toContain('operator must be one of');
-    });
-
-    // Good test: a tag is set on the key, so a condition on it cannot be steered by the caller.
-    it('reads a tag of the key, under the rules of a tag name', () => {
-      expect(parseNode({ ...condition, source: 'tag', key: ' Team_a-1 ' })).toMatchObject({
-        source: 'tag',
-        key: 'team_a-1',
-      });
-      expect(parseNode({ ...condition, source: 'tag', key: '' })).toMatchObject({ key: '' });
-      expect(nodeError({ ...condition, source: 'tag', key: 'team.a' })).toBe(
-        'Step "n": "team.a" is not a valid tag name',
-      );
-      expect(nodeError({ ...condition, source: 'tag', key: '-team' })).toContain('valid tag name');
-      expect(nodeError({ ...condition, source: 'tag', key: 'constructor' })).toBe(
-        'Step "n": "constructor" is not a valid tag name',
-      );
-      expect(nodeError({ ...condition, source: 'cookie' })).toBe(
-        'Step "n" source must be one of: metadata, header, tag',
-      );
-    });
-  });
-
   describe('inference and block', () => {
-    it('works out the source of a workflow saved without one', () => {
-      expect(parseNode({ type: 'inference' })).toMatchObject({ source: 'routing', metadata: {} });
-      expect(parseNode({ type: 'inference', route })).toMatchObject({ source: 'model' });
-      expect(nodeError({ type: 'inference', source: 'magic' })).toContain('model must be one of');
+    it('sends a model step saved without a source to the default route of the key', () => {
+      expect(parseNode({ type: 'inference' })).toEqual({
+        id: 'n',
+        type: 'inference',
+        label: '',
+        source: 'routing',
+        tier: null,
+        metadata: {},
+        outputs: { next: null },
+      });
+      // No source: a tier named beside it is not enough to leave the default route.
+      expect(parseNode({ type: 'inference', tier: 't1' })).toMatchObject({
+        source: 'routing',
+        tier: null,
+      });
     });
 
-    it('keeps only the fields of a route', () => {
-      const inference = { type: 'inference' };
-      expect(parseNode({ ...inference, route: { ...route, extra: 1 } })).toMatchObject({
-        route: { ...route, keyLabel: null },
+    it('refuses a route that is neither the default one nor a custom tier', () => {
+      expect(nodeError({ type: 'inference', source: 'magic' })).toBe(
+        'Step "n" route must be one of: routing, tier',
+      );
+      // The inline model of an older draft: a route is stored with the routing of the key.
+      expect(nodeError({ type: 'inference', source: 'model', route })).toBe(
+        'Step "n" route must be one of: routing, tier',
+      );
+      expect(nodeError({ type: 'inference', source: null })).toContain('route must be one of');
+    });
+
+    it('keeps the tier of a step that uses one, trimmed, and null until one is chosen', () => {
+      const tier = (value?: unknown) =>
+        parseNode({ type: 'inference', source: 'tier', tier: value });
+      expect(tier(' t1 ')).toMatchObject({ source: 'tier', tier: 't1' });
+      expect(tier()).toMatchObject({ source: 'tier', tier: null });
+      expect(tier(null)).toMatchObject({ source: 'tier', tier: null });
+      expect(tier('   ')).toMatchObject({ source: 'tier', tier: null });
+      expect(nodeError({ type: 'inference', source: 'tier', tier: 3 })).toBe(
+        'Step "n" route must be text',
+      );
+      expect(
+        nodeError({ type: 'inference', label: 'Fast', source: 'tier', tier: 'x'.repeat(129) }),
+      ).toBe('Fast route is longer than 128 characters');
+    });
+
+    it('drops the tier of a step on the default route, without reading it', () => {
+      const routing = { type: 'inference', source: 'routing' };
+      expect(parseNode({ ...routing, tier: 't1' })).toMatchObject({
+        source: 'routing',
+        tier: null,
       });
-      expect(parseNode({ ...inference, route: { ...route, keyLabel: 'a' } })).toMatchObject({
-        route: { ...route, keyLabel: 'a' },
-      });
-      expect(nodeError({ ...inference, route: { model: 'm' } })).toContain('invalid model');
+      expect(parseNode({ ...routing, tier: 3 })).toMatchObject({ source: 'routing', tier: null });
+    });
+
+    it('keeps nothing of an inline model: only the fields of a model step', () => {
+      const saved = { type: 'inference', route, responseMode: 'stream', outputs: { next: null } };
+      expect(Object.keys(parseNode(saved)).sort()).toEqual(
+        ['id', 'label', 'metadata', 'outputs', 'source', 'tier', 'type'].sort(),
+      );
     });
 
     it('cleans metadata and refuses what a header cannot carry', () => {

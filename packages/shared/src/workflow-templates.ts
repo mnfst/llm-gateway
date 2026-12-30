@@ -1,10 +1,11 @@
-import type { ModelRoute } from './model-route';
 import { WORKFLOW_DECISION_LIMITS, decisionPorts } from './workflow-decision';
 import {
+  WORKFLOW_CONDITION_ELSE,
   WORKFLOW_PORTS,
   WORKFLOW_VERSION,
   type WorkflowBlockNode,
   type WorkflowConditionNode,
+  type WorkflowConditionRule,
   type WorkflowDecisionNode,
   type WorkflowDefinition,
   type WorkflowGuardNode,
@@ -35,16 +36,20 @@ function emptyOutputs(type: WorkflowNodeType): Record<string, string | null> {
   return Object.fromEntries(WORKFLOW_PORTS[type].map((port) => [port, null]));
 }
 
+/** A branch of an If step, waiting for what it checks. */
+export function createConditionRule(id: string, label = ''): WorkflowConditionRule {
+  return { id, label, source: 'header', key: '', operator: 'equals', value: '' };
+}
+
+/** An If step with one branch and "otherwise". */
 export function createConditionNode(id: string): WorkflowConditionNode {
+  const rule = createConditionRule('b1');
   return {
     id,
     type: 'condition',
     label: WORKFLOW_NODE_LABELS.condition,
-    source: 'metadata',
-    key: '',
-    operator: 'equals',
-    value: '',
-    outputs: emptyOutputs('condition'),
+    rules: [rule],
+    outputs: { [rule.id]: null, [WORKFLOW_CONDITION_ELSE]: null },
   };
 }
 
@@ -89,14 +94,14 @@ export function createDecisionNode(
   return { id, type: 'decision', label: WORKFLOW_NODE_LABELS.decision, ...settings, outputs };
 }
 
-/** A model step that follows the key's routing, or names its own model. */
-export function createInferenceNode(id: string, route: ModelRoute | null): WorkflowInferenceNode {
+/** A model step that uses the key's default route, or the custom tier named. */
+export function createInferenceNode(id: string, tier: string | null = null): WorkflowInferenceNode {
   return {
     id,
     type: 'inference',
     label: WORKFLOW_NODE_LABELS.inference,
-    source: route ? 'model' : 'routing',
-    route,
+    source: tier ? 'tier' : 'routing',
+    tier,
     metadata: {},
     outputs: emptyOutputs('inference'),
   };
@@ -124,9 +129,9 @@ export function workflow(nodes: WorkflowNode[]): WorkflowDefinition {
   return { version: WORKFLOW_VERSION, start: 'request', nodes };
 }
 
-/** The workflow every key starts with: the request goes straight to the key's routing. */
+/** The workflow of a key without custom tiers: the request goes straight to its default route. */
 export function createDefaultWorkflow(): WorkflowDefinition {
-  return workflow([startNode('model'), createInferenceNode('model', null)]);
+  return workflow([startNode('model'), createInferenceNode('model')]);
 }
 
 /**
@@ -137,29 +142,31 @@ export function createMaskingWorkflow(): WorkflowDefinition {
   return workflow([
     startNode('mask'),
     { ...createGuardNode('mask'), outputs: { next: 'model' } },
-    { ...createInferenceNode('model', null), outputs: { next: 'restore' } },
+    { ...createInferenceNode('model'), outputs: { next: 'restore' } },
     createRestoreNode('restore'),
   ]);
 }
 
-export interface PrivacyWorkflowRoutes {
-  standard: ModelRoute | null;
-  private: ModelRoute | null;
-}
-
 /**
  * Privacy routing: a conversation already marked private goes straight to the
- * private model; otherwise a decision model says whether it is, a doubt counts
- * as private, and the private model marks the response so the caller sends the
- * mark back on every later turn.
+ * private route; otherwise a decision model says whether it is, a doubt counts
+ * as private, and the private model step marks the response so the caller
+ * sends the mark back on every later turn. `privateTier` is the custom tier
+ * that holds the private model; null leaves the step waiting for one.
  */
-export function createPrivacyWorkflow(routes: PrivacyWorkflowRoutes): WorkflowDefinition {
+export function createPrivacyWorkflow(privateTier: string | null = null): WorkflowDefinition {
   const marked: WorkflowConditionNode = {
     ...createConditionNode('already-private'),
     label: 'Already private?',
-    key: WORKFLOW_PRIVATE_KEY,
-    value: WORKFLOW_PRIVATE_VALUE,
-    outputs: { true: 'private', false: 'privacy-check' },
+    rules: [
+      {
+        ...createConditionRule('marked', 'Marked private'),
+        source: 'metadata',
+        key: WORKFLOW_PRIVATE_KEY,
+        value: WORKFLOW_PRIVATE_VALUE,
+      },
+    ],
+    outputs: { marked: 'private', [WORKFLOW_CONDITION_ELSE]: 'privacy-check' },
   };
   const check: WorkflowDecisionNode = {
     ...createDecisionNode('privacy-check'),
@@ -169,11 +176,11 @@ export function createPrivacyWorkflow(routes: PrivacyWorkflowRoutes): WorkflowDe
     outputs: { yes: 'private', unsure: 'private', no: 'standard' },
   };
   const privateModel: WorkflowInferenceNode = {
-    ...createInferenceNode('private', routes.private),
-    source: 'model',
+    ...createInferenceNode('private', privateTier),
+    source: 'tier',
     label: 'Private model',
     metadata: { [WORKFLOW_PRIVATE_KEY]: WORKFLOW_PRIVATE_VALUE },
   };
-  const standard = { ...createInferenceNode('standard', routes.standard), label: 'Standard model' };
+  const standard = { ...createInferenceNode('standard'), label: 'Standard model' };
   return workflow([startNode(marked.id), marked, check, privateModel, standard]);
 }

@@ -1,6 +1,7 @@
 import { GUARDRAIL_CHECK_PROVIDER_IDS } from './guardrails';
-import { isModelRoute, type ModelRoute } from './model-route';
 import {
+  WORKFLOW_CONDITION_ELSE,
+  WORKFLOW_CONDITION_MAX_RULES,
   WORKFLOW_CONDITION_OPERATORS,
   WORKFLOW_CONDITION_SOURCES,
   WORKFLOW_GUARD_ACTIONS,
@@ -11,6 +12,7 @@ import {
   WORKFLOW_NODE_TYPES,
   WORKFLOW_PORTS,
   WORKFLOW_VERSION,
+  type WorkflowConditionRule,
   type WorkflowConditionSource,
   type WorkflowDefinition,
   type WorkflowNode,
@@ -32,6 +34,7 @@ import {
 export { WORKFLOW_LIMITS } from './workflow-validate-helpers';
 
 const NODE_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+const RULE_ID_RE = /^[a-z0-9_-]{1,24}$/;
 export const WORKFLOW_METADATA_KEY_RE = /^[a-z0-9_-]{1,32}$/;
 export const WORKFLOW_HEADER_KEY_RE = /^[a-z0-9-]{1,64}$/;
 /** Visible ASCII only: metadata values also travel as HTTP header values. */
@@ -43,13 +46,6 @@ export type WorkflowParseResult =
 type NodeOf<T extends WorkflowNodeType> = Extract<WorkflowNode, { type: T }>;
 type NodeBase = Pick<WorkflowNode, 'id' | 'label' | 'outputs'>;
 type RawNode = Record<string, unknown>;
-
-function parseRoute(value: unknown, what: string): ModelRoute | null {
-  if (value === undefined || value === null) return null;
-  if (!isModelRoute(value)) fail(`${what} has an invalid model`);
-  const keyLabel = typeof value.keyLabel === 'string' ? value.keyLabel : null;
-  return { provider: value.provider, authType: value.authType, model: value.model, keyLabel };
-}
 
 function parseMetadata(value: unknown, what: string): Record<string, string> {
   if (value === undefined || value === null) return {};
@@ -100,16 +96,45 @@ function parseOutputs(value: unknown, type: WorkflowNodeType): Record<string, st
   return outputs;
 }
 
-function parseCondition(base: NodeBase, raw: RawNode, what: string): NodeOf<'condition'> {
+function parseRule(value: unknown, what: string, taken: Set<string>): WorkflowConditionRule {
+  const raw = asRecord(value, `Each branch of ${what}`);
+  const id = typeof raw.id === 'string' ? raw.id : '';
+  // `outputs.__proto__ = target` sets no key, so such a branch would lead nowhere.
+  if (!RULE_ID_RE.test(id) || id === WORKFLOW_CONDITION_ELSE || id === '__proto__') {
+    fail(`${what}: each branch needs a valid id`);
+  }
+  if (taken.has(id)) fail(`${what}: two branches share the id "${id}"`);
+  taken.add(id);
   const source = oneOf(raw.source, WORKFLOW_CONDITION_SOURCES, `${what} source`);
   return {
-    ...base,
-    type: 'condition',
+    id,
+    label: text(raw.label, WORKFLOW_LIMITS.label, `${what} branch name`),
     source,
     key: parseConditionKey(raw.key, source, what),
     operator: oneOf(raw.operator, WORKFLOW_CONDITION_OPERATORS, `${what} operator`),
     value: text(raw.value, WORKFLOW_LIMITS.value, `${what} value`),
   };
+}
+
+/** The branches of an If step: only the ones its rules give, then "otherwise". */
+function parseCondition(
+  base: Pick<NodeBase, 'id' | 'label'>,
+  raw: RawNode,
+  what: string,
+): NodeOf<'condition'> {
+  const list = Array.isArray(raw.rules) ? raw.rules : [];
+  if (list.length > WORKFLOW_CONDITION_MAX_RULES) {
+    fail(`${what} has more than ${WORKFLOW_CONDITION_MAX_RULES} branches`);
+  }
+  const taken = new Set<string>();
+  const rules = list.map((rule) => parseRule(rule, what, taken));
+  const targets = raw.outputs && typeof raw.outputs === 'object' ? (raw.outputs as RawNode) : {};
+  const outputs: Record<string, string | null> = {};
+  for (const port of [...taken, WORKFLOW_CONDITION_ELSE]) {
+    const target = Object.hasOwn(targets, port) ? targets[port] : null;
+    outputs[port] = typeof target === 'string' && target !== '' ? target : null;
+  }
+  return { ...base, type: 'condition', rules, outputs };
 }
 
 function parseGuardrailRef(value: unknown, what: string): NodeOf<'guard'>['guardrail'] {
@@ -149,14 +174,18 @@ function parseGuard(base: NodeBase, raw: RawNode, what: string): NodeOf<'guard'>
 }
 
 function parseInference(base: NodeBase, raw: RawNode, what: string): NodeOf<'inference'> {
-  const route = parseRoute(raw.route, what);
-  // A workflow saved before the step could follow the key's routing named its model.
-  const fallback = route ? 'model' : 'routing';
   const source =
     raw.source === undefined
-      ? fallback
-      : oneOf(raw.source, WORKFLOW_MODEL_SOURCES, `${what} model`);
-  return { ...base, type: 'inference', source, route, metadata: parseMetadata(raw.metadata, what) };
+      ? 'routing'
+      : oneOf(raw.source, WORKFLOW_MODEL_SOURCES, `${what} route`);
+  const tier = source === 'tier' ? text(raw.tier, WORKFLOW_LIMITS.value, `${what} route`) : '';
+  return {
+    ...base,
+    type: 'inference',
+    source,
+    tier: tier === '' ? null : tier,
+    metadata: parseMetadata(raw.metadata, what),
+  };
 }
 
 function parseNode(value: unknown): WorkflowNode {
@@ -171,8 +200,8 @@ function parseNode(value: unknown): WorkflowNode {
     const outputs = parseDecisionOutputs(raw.outputs, settings);
     return { id, label, type, ...settings, outputs };
   }
+  if (type === 'condition') return parseCondition({ id, label }, raw, what);
   const base: NodeBase = { id, label, outputs: parseOutputs(raw.outputs, type) };
-  if (type === 'condition') return parseCondition(base, raw, what);
   if (type === 'guard') return parseGuard(base, raw, what);
   if (type === 'inference') return parseInference(base, raw, what);
   if (type === 'block') {
@@ -227,8 +256,8 @@ function parse(value: unknown): WorkflowDefinition {
 
 /**
  * Validates the shape of a workflow and returns a clean copy. A draft may
- * still be incomplete (unconnected branches, no model picked): see
- * `workflowIssues` for what blocks switching it on.
+ * still be incomplete (unconnected branches, no guardrail picked): see
+ * `workflowIssues` for what keeps it from being saved.
  */
 export function parseWorkflowDefinition(value: unknown): WorkflowParseResult {
   try {

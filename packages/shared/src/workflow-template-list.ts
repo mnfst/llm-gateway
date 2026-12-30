@@ -53,11 +53,11 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
   },
 ];
 
-/** A fresh copy of a template. The model steps follow the key's routing until one is chosen. */
+/** A fresh copy of a template. Its model steps use the key's default route until another is chosen. */
 export function createWorkflowFromTemplate(id: WorkflowTemplateId): WorkflowDefinition {
   if (id === 'masking') return createMaskingWorkflow();
   if (id === 'policy') return createPolicyWorkflow();
   if (id === 'injection') return createInjectionWorkflow();
   if (id === 'decision') return createDecisionWorkflow();
-  return createPrivacyWorkflow({ standard: null, private: null });
+  return createPrivacyWorkflow();
 }

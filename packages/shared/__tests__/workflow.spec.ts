@@ -1,11 +1,13 @@
 import {
   WORKFLOW_BOTH_PHASES_NODE_TYPES,
+  WORKFLOW_CONDITION_ELSE,
   WORKFLOW_ENDS_ON_RESPONSE,
+  WORKFLOW_MODEL_SOURCES,
   WORKFLOW_NODE_TYPES,
   WORKFLOW_PASSTHROUGH_PORT,
   WORKFLOW_PORTS,
   WORKFLOW_RESPONSE_NODE_TYPES,
-  evaluateWorkflowCondition,
+  conditionPorts,
   findWorkflowNode,
   workflowMetadataHeader,
   workflowPassthroughPort,
@@ -19,6 +21,7 @@ import { WORKFLOW_DECISION_PREDICATE_PORTS } from '../src/workflow-decision';
 import {
   createBlockNode,
   createConditionNode,
+  createConditionRule,
   createDecisionNode,
   createDefaultWorkflow,
   createGuardNode,
@@ -44,7 +47,8 @@ const steps: WorkflowNode[] = [
   choice(['billing', 'support']),
   choice([]),
   choice(['billing'], { place: 'response' }),
-  createInferenceNode('m', null),
+  createInferenceNode('m'),
+  createInferenceNode('t', 'tier-1'),
   createRestoreNode('r'),
   createBlockNode('b'),
 ];
@@ -71,15 +75,41 @@ describe('workflow step types', () => {
   it('ends on the response only after a step with a single way on', () => {
     for (const type of WORKFLOW_ENDS_ON_RESPONSE) expect(WORKFLOW_PORTS[type]).toEqual(['next']);
   });
+
+  it('sends a model step to the default route of the key or to one of its custom tiers', () => {
+    expect(WORKFLOW_MODEL_SOURCES).toEqual(['routing', 'tier']);
+  });
+
+  it('gives the type of an If step the one branch every If step has: otherwise', () => {
+    expect(WORKFLOW_CONDITION_ELSE).toBe('else');
+    expect(WORKFLOW_PORTS.condition).toEqual([WORKFLOW_CONDITION_ELSE]);
+    expect(WORKFLOW_PASSTHROUGH_PORT.condition).toBe(WORKFLOW_CONDITION_ELSE);
+  });
+});
+
+/** An If step with one branch per id, in that order. */
+const branches = (...ids: string[]) => ({
+  ...createConditionNode('c'),
+  rules: ids.map((id) => createConditionRule(id)),
 });
 
 describe('workflowPorts', () => {
-  it.each(steps.filter((step) => step.type !== 'decision'))(
+  it.each(steps.filter((step) => step.type !== 'decision' && step.type !== 'condition'))(
     'reads the ports of a $type step from its type',
     (step) => {
       expect(workflowPorts(step)).toBe(WORKFLOW_PORTS[step.type]);
     },
   );
+
+  it('gives an If step one branch per rule, in their order, then otherwise', () => {
+    expect(workflowPorts(createConditionNode('c'))).toEqual(['b1', 'else']);
+    expect(workflowPorts(branches('vip', 'b2', 'a'))).toEqual(['vip', 'b2', 'a', 'else']);
+    expect(conditionPorts({ rules: branches('x', 'y').rules })).toEqual(['x', 'y', 'else']);
+  });
+
+  it('leaves an If step without a rule its otherwise branch only', () => {
+    expect(workflowPorts(branches())).toEqual(['else']);
+  });
 
   it('gives a yes/no decision its three branches, the ones of the type', () => {
     expect(workflowPorts(createDecisionNode('d'))).toEqual(['yes', 'unsure', 'no']);
@@ -104,6 +134,11 @@ describe('workflowPassthroughPort', () => {
       expect(workflowPassthroughPort(step)).toBe(WORKFLOW_PASSTHROUGH_PORT[step.type]);
     },
   );
+
+  it('carries on through otherwise after an If step, however many branches it has', () => {
+    expect(workflowPassthroughPort(branches())).toBe('else');
+    expect(workflowPassthroughPort(branches('a', 'b', 'c'))).toBe('else');
+  });
 
   it('ends the path on a Block step', () => {
     expect(workflowPassthroughPort(createBlockNode('b'))).toBeNull();
@@ -142,18 +177,6 @@ describe('workflow helpers', () => {
     expect(workflowMetadataHeader('Private')).toBe('x-manifest-metadata-private');
   });
 
-  it.each([
-    ['equals', ' True ', 'true', true],
-    ['equals', 'truest', 'true', false],
-    ['contains', 'Team A', 'team', true],
-    ['contains', 'anything', ' ', false],
-    ['exists', 'x', '', true],
-    ['exists', '  ', '', false],
-    ['exists', undefined, '', false],
-  ] as const)('evaluates %s on %j against %j as %s', (operator, actual, value, expected) => {
-    expect(evaluateWorkflowCondition({ operator, value }, actual)).toBe(expected);
-  });
-
   it('tells which steps run on the request and which on the answer', () => {
     const reach = workflowReach(createMaskingWorkflow());
     expect(workflowPhaseOf(reach, 'mask')).toBe('request');
@@ -163,7 +186,7 @@ describe('workflow helpers', () => {
 
   it('follows every branch of a decision to tell what runs before the model', () => {
     const decision = { ...choice(['billing', 'support']), outputs: { billing: 'b', unsure: 'm' } };
-    const model = { ...createInferenceNode('m', null), outputs: { next: 'r' } };
+    const model = { ...createInferenceNode('m'), outputs: { next: 'r' } };
     const definition = {
       ...createDefaultWorkflow(),
       nodes: [startNode('d'), decision, createBlockNode('b'), model, createRestoreNode('r')],
@@ -171,5 +194,19 @@ describe('workflow helpers', () => {
     const reach = workflowReach(definition);
     expect([...reach.before]).toEqual(['request', 'd', 'b', 'm']);
     expect([...reach.after]).toEqual(['r']);
+  });
+
+  it('follows every branch of an If step, and what is behind a tier model is the answer', () => {
+    const split = { ...branches('vip'), outputs: { vip: 't', else: 'm' } };
+    const tier = { ...createInferenceNode('t', 'tier-1'), outputs: { next: 'r' } };
+    const definition = {
+      ...createDefaultWorkflow(),
+      nodes: [startNode('c'), split, tier, createInferenceNode('m'), createRestoreNode('r')],
+    };
+    const reach = workflowReach(definition);
+    expect([...reach.before]).toEqual(['request', 'c', 't', 'm']);
+    expect([...reach.after]).toEqual(['r']);
+    expect(workflowPhaseOf(reach, 't')).toBe('request');
+    expect(workflowPhaseOf(reach, 'r')).toBe('response');
   });
 });

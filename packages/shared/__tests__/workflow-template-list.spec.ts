@@ -6,6 +6,7 @@ import {
   createWorkflowFromTemplate,
   type WorkflowTemplateId,
 } from '../src/workflow-template-list';
+import { workflowTierIds } from '../src/workflow-tiers';
 import { parseWorkflowDefinition } from '../src/workflow-validate';
 
 const codes = (id: WorkflowTemplateId) =>
@@ -61,12 +62,13 @@ describe('workflow template list', () => {
       expect(createWorkflowFromTemplate(id)).toEqual(definition);
     });
 
-    it('sends every model step to the routing of the key until a model is chosen', () => {
+    it('names no custom tier: its last model step uses the default route of the key', () => {
       const models = definition.nodes.filter((node) => node.type === 'inference');
       expect(models.length).toBeGreaterThan(0);
-      for (const model of models) expect(model).toMatchObject({ route: null });
+      for (const model of models) expect(model).toMatchObject({ tier: null });
       const [last] = models.slice(-1);
       expect(last).toMatchObject({ source: 'routing' });
+      expect(workflowTierIds(definition)).toEqual([]);
     });
 
     it('gives every step its branches, and reaches a model by carrying on from the request', () => {
@@ -83,7 +85,7 @@ describe('workflow template list', () => {
       expect(workflowReach(definition).before.size).toBeGreaterThan(1);
     });
 
-    it('only misses what the account has to pick: a guardrail, a decision model, a model', () => {
+    it('only misses what the account has to pick: a guardrail, a decision model, a route', () => {
       for (const issue of workflowIssues(definition)) {
         expect(issue.port).toBeNull();
         expect(['missing_guardrail', 'missing_decision', 'missing_model']).toContain(issue.code);
@@ -91,7 +93,7 @@ describe('workflow template list', () => {
     });
   });
 
-  it('has no template that can be switched on as it is: the gateway checks nothing by itself', () => {
+  it('has no template that can be saved as it is: the gateway checks nothing by itself', () => {
     for (const id of WORKFLOW_TEMPLATE_IDS) expect(codes(id)).not.toEqual([]);
   });
 
