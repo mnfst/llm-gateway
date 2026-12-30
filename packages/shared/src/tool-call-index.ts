@@ -30,14 +30,16 @@ export function createToolCallIndexResolver() {
     const startsNewCall =
       !!knownId && id !== '' && id !== knownId && (index === undefined || !!fn?.name);
 
-    if (key === undefined) key = nextKey();
-    else if (startsNewCall) {
+    if (key === undefined) {
+      key = nextKey();
+      if (id !== '') displaced.add(key);
+    } else if (startsNewCall) {
       key = nextKey();
       // The provider did not number this call, so an index equal to its key means another one.
-      if (index !== undefined) displaced.add(key);
+      displaced.add(key);
     }
     if (index !== undefined) keyByIndex.set(index, key);
-    idByKey.set(key, id || (idByKey.get(key) ?? ''));
+    idByKey.set(key, id && (!knownId || startsNewCall) ? id : (idByKey.get(key) ?? ''));
     latest = key;
     return key;
   };
