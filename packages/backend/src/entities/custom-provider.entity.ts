@@ -51,6 +51,15 @@ export class CustomProvider {
   @Column('simple-json')
   models!: CustomProviderModel[];
 
+  /**
+   * Every model id the server has listed so far. A listed model that is neither
+   * here nor in `models` is new and joins the list; one that is only here was
+   * left out by the user. Null until the server has been read (see
+   * CustomModelSyncService).
+   */
+  @Column('simple-json', { nullable: true })
+  known_models!: string[] | null;
+
   @Column(timestampType(), { default: timestampDefault() })
   created_at!: string;
 }

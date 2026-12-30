@@ -94,6 +94,11 @@ function nonChatFilterKey(providerId: string, authType: AuthType): string {
   return normalizedProvider;
 }
 
+/** A list's model ids as one comparable value. */
+function modelIds(models: readonly DiscoveredModel[] | null): string {
+  return JSON.stringify((models ?? []).map((m) => m.id).sort());
+}
+
 /** 2-minute TTL for the per-agent discovered-model list, matching RoutingCacheService. */
 const MODELS_CACHE_TTL_MS = 120_000;
 
@@ -475,6 +480,29 @@ export class ModelDiscoveryService {
     );
   }
 
+  /** Read Ollama again, whose models are whatever was pulled. True when its list changed. */
+  async refreshLocalLists(tenantId: string): Promise<boolean> {
+    const connections = filterProvidersForDeployment(
+      await this.providerRepo.find({
+        where: { tenant_id: tenantId, is_active: true, auth_type: 'local' },
+      }),
+    ).filter((p) => !p.provider.startsWith('custom:'));
+    const changed = await Promise.all(
+      connections.map(async (p) => {
+        const before = modelIds(p.cached_models);
+        try {
+          const options = { forceRefresh: true, skipModelsDevRefresh: true };
+          return modelIds(await this.discoverModels(p, options)) !== before;
+        } catch (err) {
+          // Usually a server that is off: its list stays.
+          this.logger.debug(`${p.provider} not read: ${err}`);
+          return false;
+        }
+      }),
+    );
+    return changed.includes(true);
+  }
+
   private async refreshModelsDevCache(): Promise<void> {
     if (!this.modelsDevSync) return;
     try {
@@ -534,7 +562,8 @@ export class ModelDiscoveryService {
         ok: false,
         model_count: modelCount,
         last_fetched_at: previousFetchedAt ?? null,
-        error: 'Custom providers are managed manually — edit the provider to update its model list',
+        error:
+          'New models of a custom provider are added by themselves. Edit it to change its list.',
       };
     }
 

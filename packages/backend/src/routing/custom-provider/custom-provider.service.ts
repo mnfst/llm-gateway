@@ -103,6 +103,14 @@ function authTypeForCustomProvider(name: string): AuthType {
   return isLocalCustomProviderName(name) ? 'local' : 'api_key';
 }
 
+function sameModels(
+  a: readonly CustomProviderModel[] | null,
+  b: readonly CustomProviderModel[],
+): boolean {
+  const names = new Set((a ?? []).map((m) => m.model_name));
+  return names.size === b.length && b.every((m) => names.has(m.model_name));
+}
+
 const ALIAS_UNIQUE_INDEX = 'IDX_custom_providers_tenant_alias';
 const PG_UNIQUE_VIOLATION = '23505';
 
@@ -332,6 +340,7 @@ export class CustomProviderService {
       base_url: dto.base_url,
       api_kind: dto.api_kind ?? 'openai',
       models: this.enrichCustomProviderModels(dto.name, dto.models),
+      known_models: null,
       created_at: new Date().toISOString(),
     });
     // A custom provider is two rows that must exist together: the
@@ -426,6 +435,7 @@ export class CustomProviderService {
       } catch (err) {
         throw new BadRequestException((err as Error).message);
       }
+      if (cp.base_url !== dto.base_url) cp.known_models = null;
       cp.base_url = dto.base_url;
     }
 
@@ -434,6 +444,9 @@ export class CustomProviderService {
     }
 
     if (dto.models !== undefined) {
+      // The user chose again among what the server lists: what is left out now
+      // must stay out, so the server is read afresh before it adds anything.
+      if (!sameModels(cp.models, dto.models)) cp.known_models = null;
       cp.models = this.enrichCustomProviderModels(cp.name, dto.models);
     }
 
@@ -664,7 +677,8 @@ export class CustomProviderService {
     }
   }
 
-  private enrichCustomProviderModels(
+  /** Fill in the prices and limits models.dev knows, keeping every value given. */
+  enrichCustomProviderModels(
     providerName: string | undefined,
     models: readonly CustomProviderModel[],
     options: { defaultContextWindow?: boolean } = {},

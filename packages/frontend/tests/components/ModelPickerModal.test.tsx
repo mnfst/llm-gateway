@@ -64,6 +64,7 @@ vi.mock('../../src/services/api.js', async (importOriginal) => {
   return {
     ...actual,
     refreshModels: (...args: unknown[]) => mockRefreshModels(...args),
+    syncModels: (...args: unknown[]) => mockSyncModels(...args),
     refreshProviderModels: (...args: unknown[]) => mockRefreshProviderModels(...args),
   };
 });
@@ -71,6 +72,8 @@ vi.mock('../../src/services/api.js', async (importOriginal) => {
 vi.mock('../../src/services/toast-store.js', () => ({
   toast: { success: mockToastSuccess, error: mockToastError, warning: vi.fn() },
 }));
+
+const mockSyncModels = vi.fn();
 
 import ModelPickerModal from '../../src/components/ModelPickerModal';
 import { resetModelDeprecationsStore } from '../../src/services/model-deprecations-store.js';
@@ -165,6 +168,7 @@ describe('ModelPickerModal', () => {
     vi.clearAllMocks();
     sessionStorage.clear();
     mockRefreshModels.mockResolvedValue({ ok: true });
+    mockSyncModels.mockResolvedValue({ changed: false });
     mockRefreshProviderModels.mockResolvedValue({
       ok: true,
       model_count: 4,
@@ -278,6 +282,39 @@ describe('ModelPickerModal', () => {
 
       await Promise.resolve();
       expect(mockRefreshModels).not.toHaveBeenCalled();
+    });
+
+    it('reads local servers and custom providers again each time it opens', async () => {
+      const onProviderRefreshed = vi.fn();
+      const open = (provider: Partial<RoutingProvider>) =>
+        render(() => (
+          <ModelPickerModal
+            tierId="default"
+            agentName="demo-agent"
+            models={baseModels}
+            tiers={[]}
+            connectedProviders={[{ ...apiKeyOnly[0]!, models_fetched_at: null, ...provider }]}
+            onSelect={vi.fn()}
+            onClose={vi.fn()}
+            onProviderRefreshed={onProviderRefreshed}
+          />
+        )).unmount();
+
+      open({ provider: 'ollama', auth_type: 'local' });
+      open({ provider: 'custom:1' });
+      expect(mockSyncModels.mock.calls).toEqual([['demo-agent'], ['demo-agent']]);
+      expect(mockRefreshModels).not.toHaveBeenCalled();
+      open({ provider: 'custom:1', is_active: false });
+      open({ models_fetched_at: new Date().toISOString() });
+      expect(mockSyncModels).toHaveBeenCalledTimes(2);
+
+      mockSyncModels.mockRejectedValueOnce(new Error('off'));
+      open({ provider: 'custom:1' });
+      await Promise.resolve();
+      expect(onProviderRefreshed).not.toHaveBeenCalled();
+      mockSyncModels.mockResolvedValueOnce({ changed: true });
+      open({ provider: 'custom:1' });
+      await waitFor(() => expect(onProviderRefreshed).toHaveBeenCalledOnce());
     });
 
     it('reads a list without a refresh button again after ten minutes', async () => {

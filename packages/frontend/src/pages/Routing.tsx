@@ -426,12 +426,15 @@ const Routing: Component = () => {
   );
   const isEnabled = () => enabledConnectedProviders().some((p) => p.is_active);
   const activeProviders = () => enabledConnectedProviders().filter((p) => p.is_active);
-  // Manifest's catalog keeps most lists current; refresh only matters for the
-  // rest (local servers, providers the catalog does not list).
+  // Manifest's catalog keeps most lists current, and the model picker reads local
+  // servers and custom providers by itself; refresh only matters for the rest.
   void loadProviderCatalog();
   const needsManualRefresh = () =>
     activeProviders().some(
-      (p) => !p.provider.startsWith('custom:') && !modelsFromCatalog(p.provider, p.auth_type),
+      (p) =>
+        p.auth_type !== 'local' &&
+        !p.provider.startsWith('custom:') &&
+        !modelsFromCatalog(p.provider, p.auth_type),
     );
   const hasProviders = () => activeProviders().length > 0;
   const hasOverrides = () => tiers()?.some((t) => t.override_route !== null) ?? false;

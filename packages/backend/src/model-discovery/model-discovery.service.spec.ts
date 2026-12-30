@@ -804,6 +804,26 @@ describe('ModelDiscoveryService', () => {
       });
     });
 
+    it('reads local servers again, and keeps the list of one that is off', async () => {
+      const ollama = makeProvider({ provider: 'ollama', auth_type: 'local', cached_models: null });
+      providerRepo.find.mockResolvedValue([
+        ollama,
+        makeProvider({ provider: 'custom:cp-1', auth_type: 'local' }),
+      ]);
+      const discover = jest.spyOn(service, 'discoverModels');
+      discover.mockResolvedValueOnce([makeModel({ id: 'llama3' })]);
+      expect(await service.refreshLocalLists('tenant-1')).toBe(true);
+      expect(discover).toHaveBeenCalledTimes(1);
+      expect(providerRepo.find).toHaveBeenLastCalledWith({
+        where: { tenant_id: 'tenant-1', is_active: true, auth_type: 'local' },
+      });
+      ollama.cached_models = [makeModel({ id: 'llama3' })];
+      discover.mockResolvedValueOnce([makeModel({ id: 'llama3' })]);
+      expect(await service.refreshLocalLists('tenant-1')).toBe(false);
+      discover.mockRejectedValueOnce(new Error('refused'));
+      expect(await service.refreshLocalLists('tenant-1')).toBe(false);
+    });
+
     it('refuses custom providers and reports the models entered by hand', async () => {
       // The connection row's discovery cache stays empty for custom providers;
       // reporting it read as a wiped catalog (#2962).
@@ -825,7 +845,7 @@ describe('ModelDiscoveryService', () => {
       expect(result.ok).toBe(false);
       expect(result.model_count).toBe(2);
       expect(result.last_fetched_at).toBe('2026-04-12T08:00:00.000Z');
-      expect(result.error).toContain('Custom providers are managed manually');
+      expect(result.error).toContain('added by themselves');
     });
 
     it('reports zero models when the custom provider row is gone', async () => {

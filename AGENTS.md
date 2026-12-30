@@ -980,6 +980,14 @@ The registry exports derived maps used throughout the codebase:
 
 **Custom providers have an `alias`** (`custom_providers.alias`, nullable, unique per tenant case-insensitively): the readable prefix their models publish under in `/v1/models` (`vercel-ai-gateway/alibaba/qwen-3-14b` instead of `custom:<uuid>/alibaba/qwen-3-14b`). It defaults to the provider name, is editable at creation and later, and the proxy accepts **both** the alias form and the internal `custom:<uuid>/…` form in the `model` field, so existing client configs keep working. Existing rows were backfilled on upgrade. Do not add a third naming scheme.
 
+**Lists no catalog can know are read again when the model picker opens** (`POST /api/v1/routing/:agentName/sync-models`, a background call that answers `{ changed }`):
+
+- Ollama's list is replaced by what is pulled now (`ModelDiscoveryService.refreshLocalLists`); a server that is off keeps its list.
+- LM Studio, llama.cpp and hand-added custom providers go through `CustomModelSyncService`: it reads the server's `/models` and **only adds** models the server had never listed before. `custom_providers.known_models` remembers what it listed, so a model the user left out stays out. Names, prices and limits the user typed are never touched, and nothing is removed. Choosing other models or another base URL clears `known_models`, and the server is read right after the save to fill it again.
+- Local servers are read every time, the others at most every 10 minutes per provider and process. A server without `/models` stays manual.
+
+The dashboard shows no "Refresh models" button on the routing page or in the picker for these.
+
 ### Adding a New Specificity Category
 
 1. Add the category ID to `SPECIFICITY_CATEGORIES` in `packages/shared/src/specificity.ts`
