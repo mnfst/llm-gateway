@@ -40,6 +40,13 @@ function deriveSetupTemplates(shared) {
 function deriveCatalog(shared) {
   return shared.SHARED_PROVIDERS.map((p) => {
     const subscription = shared.SUPPORTED_SUBSCRIPTION_PROVIDER_IDS.includes(p.id);
+    // Same rule as the dashboard: a subscription with a key placeholder and no
+    // other mode is one the user pastes a token for, not a browser sign-in.
+    const config = shared.SUBSCRIPTION_PROVIDER_CONFIGS[p.id];
+    const subscriptionToken =
+      subscription &&
+      (config?.subscriptionAuthMode ??
+        (config?.subscriptionKeyPlaceholder ? 'token' : undefined)) === 'token';
     const authTypes = [
       ...(p.localOnly ? ['local'] : []),
       ...(p.requiresApiKey ? ['api_key'] : []),
@@ -50,6 +57,7 @@ function deriveCatalog(shared) {
       displayName: p.displayName,
       ...(p.aliases && p.aliases.length ? { aliases: p.aliases } : {}),
       authTypes,
+      ...(subscriptionToken ? { subscriptionToken: true } : {}),
     };
   });
 }
@@ -82,6 +90,8 @@ export interface ProviderCatalogEntry {
   displayName: string;
   aliases?: readonly string[];
   authTypes: readonly string[];
+  /** The subscription is a pasted token (e.g. \`claude setup-token\`), not a browser sign-in. */
+  subscriptionToken?: boolean;
 }
 
 export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = ${JSON.stringify(catalog, null, 2)};

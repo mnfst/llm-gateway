@@ -7,6 +7,8 @@ export interface ProviderCatalogEntry {
   displayName: string;
   aliases?: readonly string[];
   authTypes: readonly string[];
+  /** The subscription is a pasted token (e.g. `claude setup-token`), not a browser sign-in. */
+  subscriptionToken?: boolean;
 }
 
 export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
@@ -15,11 +17,13 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     displayName: 'Alibaba Cloud',
     aliases: ['alibaba'],
     authTypes: ['api_key', 'subscription'],
+    subscriptionToken: true,
   },
   {
     id: 'anthropic',
     displayName: 'Anthropic',
     authTypes: ['api_key', 'subscription'],
+    subscriptionToken: true,
   },
   {
     id: 'bedrock',
@@ -38,12 +42,14 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     displayName: 'BytePlus',
     aliases: ['byteplus-plan', 'byteplus plan', 'modelark', 'modelark-coding-plan'],
     authTypes: ['api_key', 'subscription'],
+    subscriptionToken: true,
   },
   {
     id: 'cline-pass',
     displayName: 'ClinePass',
     aliases: ['cline'],
     authTypes: ['subscription'],
+    subscriptionToken: true,
   },
   {
     id: 'cerebras',
@@ -88,6 +94,7 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     displayName: 'Command Code',
     aliases: ['command-code', 'command code', 'cmd'],
     authTypes: ['api_key', 'subscription'],
+    subscriptionToken: true,
   },
   {
     id: 'gemini',
@@ -121,23 +128,27 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     displayName: 'Xiaomi MiMo',
     aliases: ['mimo', 'xiaomi-mimo', 'xiaomi mimo'],
     authTypes: ['api_key', 'subscription'],
+    subscriptionToken: true,
   },
   {
     id: 'mistral',
     displayName: 'Mistral',
     authTypes: ['api_key', 'subscription'],
+    subscriptionToken: true,
   },
   {
     id: 'moonshot',
     displayName: 'Moonshot',
     aliases: ['kimi'],
     authTypes: ['api_key', 'subscription'],
+    subscriptionToken: true,
   },
   {
     id: 'nous',
     displayName: 'NousResearch',
     aliases: ['nousresearch', 'nous-research', 'nous research'],
     authTypes: ['api_key', 'subscription'],
+    subscriptionToken: true,
   },
   {
     id: 'nvidia',
@@ -166,6 +177,7 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     id: 'ollama-cloud',
     displayName: 'Ollama Cloud',
     authTypes: ['subscription'],
+    subscriptionToken: true,
   },
   {
     id: 'openai',
@@ -183,6 +195,7 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     displayName: 'OpenCode Go',
     aliases: ['opencodego'],
     authTypes: ['api_key', 'subscription'],
+    subscriptionToken: true,
   },
   {
     id: 'opencode-zen',
@@ -205,6 +218,7 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     displayName: 'Z.ai',
     aliases: ['z.ai'],
     authTypes: ['api_key', 'subscription'],
+    subscriptionToken: true,
   },
 ];
 
