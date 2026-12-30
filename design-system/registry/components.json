@@ -1368,42 +1368,19 @@
         "syntax-highlight.css"
       ]
     },
-    "guardrail-badge": {
-      "classes": [
-        "guardrail-badge"
-      ],
-      "files": [
-        "guardrails.css"
-      ]
-    },
     "guardrail-card": {
       "classes": [
         "guardrail-card",
-        "guardrail-card__action",
+        "guardrail-card__also",
         "guardrail-card__connected",
         "guardrail-card__docs",
         "guardrail-card__foot",
         "guardrail-card__head",
+        "guardrail-card__hosting",
         "guardrail-card__identity",
         "guardrail-card__name",
         "guardrail-card__tagline",
         "guardrail-card__vendor"
-      ],
-      "files": [
-        "guardrails.css"
-      ]
-    },
-    "guardrail-chip": {
-      "classes": [
-        "guardrail-chip"
-      ],
-      "files": [
-        "guardrails.css"
-      ]
-    },
-    "guardrail-chips": {
-      "classes": [
-        "guardrail-chips"
       ],
       "files": [
         "guardrails.css"
@@ -1426,11 +1403,19 @@
     "guardrail-mark": {
       "classes": [
         "guardrail-mark",
-        "guardrail-mark--bedrock_guardrails",
-        "guardrail-mark--gpt_oss_safeguard",
-        "guardrail-mark--lakera_guard",
-        "guardrail-mark--llama_guard",
-        "guardrail-mark--presidio"
+        "guardrail-mark--lg",
+        "guardrail-mark__letter"
+      ],
+      "files": [
+        "guardrails.css"
+      ]
+    },
+    "guardrail-models": {
+      "classes": [
+        "guardrail-models",
+        "guardrail-models__lab",
+        "guardrail-models__list",
+        "guardrail-models__summary"
       ],
       "files": [
         "guardrails.css"
@@ -1439,9 +1424,16 @@
     "guardrail-row": {
       "classes": [
         "guardrail-row__actions",
-        "guardrail-row__name",
-        "guardrail-row__returns",
-        "guardrail-row__vendor"
+        "guardrail-row__muted",
+        "guardrail-row__name"
+      ],
+      "files": [
+        "guardrails.css"
+      ]
+    },
+    "guardrail-tag": {
+      "classes": [
+        "guardrail-tag"
       ],
       "files": [
         "guardrails.css"
@@ -1453,6 +1445,7 @@
         "guardrail-test__entities",
         "guardrail-test__entity-type",
         "guardrail-test__result",
+        "guardrail-test__share",
         "guardrail-test__verdict",
         "guardrail-test__verdict--flagged"
       ],
@@ -1460,9 +1453,9 @@
         "guardrail-dialogs.css"
       ]
     },
-    "guardrails-connected": {
+    "guardrails-connections": {
       "classes": [
-        "guardrails-connected"
+        "guardrails-connections"
       ],
       "files": [
         "guardrails.css"
@@ -1470,7 +1463,8 @@
     },
     "guardrails-empty": {
       "classes": [
-        "guardrails-empty"
+        "guardrails-empty",
+        "guardrails-empty__title"
       ],
       "files": [
         "guardrails.css"
@@ -1484,9 +1478,9 @@
         "guardrails.css"
       ]
     },
-    "guardrails-loading": {
+    "guardrails-header": {
       "classes": [
-        "guardrails-loading"
+        "guardrails-header"
       ],
       "files": [
         "guardrails.css"
@@ -1494,6 +1488,8 @@
     },
     "guardrails-section": {
       "classes": [
+        "guardrails-section",
+        "guardrails-section__desc",
         "guardrails-section__title"
       ],
       "files": [
@@ -1558,8 +1554,10 @@
         "header-combo__option-sublabel"
       ],
       "files": [
+        "guardrail-dialogs.css",
         "routing-header-tiers.css",
-        "tags.css"
+        "tags.css",
+        "workflow-decision.css"
       ]
     },
     "header-controls": {
@@ -3506,11 +3504,13 @@
         "status-badge",
         "status-badge--error",
         "status-badge--neutral",
-        "status-badge--ok"
+        "status-badge--ok",
+        "status-badge--warning"
       ],
       "files": [
         "data.css",
-        "theme.css"
+        "theme.css",
+        "workflow-runs.css"
       ]
     },
     "status-badge-tooltip": {
@@ -3562,6 +3562,8 @@
         "tag-chips"
       ],
       "files": [
+        "guardrail-dialogs.css",
+        "guardrails.css",
         "tags.css"
       ]
     },
@@ -4043,6 +4045,24 @@
         "workflow-runs.css"
       ]
     },
+    "wf-choice": {
+      "classes": [
+        "wf-choice",
+        "wf-choice__name",
+        "wf-choice__problem"
+      ],
+      "files": [
+        "workflow-decision.css"
+      ]
+    },
+    "wf-choices": {
+      "classes": [
+        "wf-choices"
+      ],
+      "files": [
+        "workflow-decision.css"
+      ]
+    },
     "wf-controls": {
       "classes": [
         "wf-controls"
@@ -4086,7 +4106,8 @@
         "wf-edge-label--traced"
       ],
       "files": [
-        "workflow-canvas.css"
+        "workflow-canvas.css",
+        "workflow-decision.css"
       ]
     },
     "wf-edges": {
@@ -4170,11 +4191,13 @@
         "wf-inspector__tile--block",
         "wf-inspector__tile--classifier",
         "wf-inspector__tile--condition",
+        "wf-inspector__tile--decision",
         "wf-inspector__tile--guard",
         "wf-inspector__tile--restore",
         "wf-inspector__tile--start"
       ],
       "files": [
+        "workflow-decision.css",
         "workflow-inspector.css",
         "workflow-steps.css",
         "workflow.css"
@@ -4204,6 +4227,7 @@
         "wf-menu__tile--block",
         "wf-menu__tile--classifier",
         "wf-menu__tile--condition",
+        "wf-menu__tile--decision",
         "wf-menu__tile--guard",
         "wf-menu__tile--inference",
         "wf-menu__tile--link",
@@ -4211,6 +4235,7 @@
         "wf-menu__title"
       ],
       "files": [
+        "workflow-decision.css",
         "workflow-panels.css",
         "workflow-steps.css",
         "workflow.css"
@@ -4236,7 +4261,9 @@
         "wf-node--block",
         "wf-node--classifier",
         "wf-node--condition",
+        "wf-node--decision",
         "wf-node--guard",
+        "wf-node--held",
         "wf-node--private",
         "wf-node--restore",
         "wf-node--selected",
@@ -4259,6 +4286,7 @@
         "wf-node__title"
       ],
       "files": [
+        "workflow-decision.css",
         "workflow-steps.css",
         "workflow.css"
       ]
@@ -4294,9 +4322,11 @@
         "wf-preview",
         "wf-preview__count",
         "wf-preview__text",
-        "wf-preview__text--blocked"
+        "wf-preview__text--blocked",
+        "wf-preview__text--review"
       ],
       "files": [
+        "workflow-decision.css",
         "workflow-runs.css"
       ]
     },
@@ -4327,11 +4357,10 @@
     "wf-run": {
       "classes": [
         "wf-run",
-        "wf-run--selected",
         "wf-run__duration",
         "wf-run__model",
-        "wf-run__model--blocked",
-        "wf-run__path",
+        "wf-run__model-name",
+        "wf-run__status",
         "wf-run__step",
         "wf-run__step--blocked",
         "wf-run__step--warn",
@@ -4346,8 +4375,8 @@
         "wf-runs",
         "wf-runs__empty",
         "wf-runs__header",
-        "wf-runs__hint",
-        "wf-runs__list",
+        "wf-runs__num",
+        "wf-runs__table",
         "wf-runs__title"
       ],
       "files": [
@@ -4397,6 +4426,7 @@
         "wf-steps__outcome",
         "wf-steps__row",
         "wf-steps__row--blocked",
+        "wf-steps__row--review",
         "wf-steps__row--stage",
         "wf-steps__row--warn",
         "wf-steps__stage",
@@ -4437,6 +4467,7 @@
         "wf-test__result",
         "wf-test__result--blocked",
         "wf-test__result--error",
+        "wf-test__result--review",
         "wf-test__row",
         "wf-test__run",
         "wf-test__summary",
@@ -4444,6 +4475,7 @@
         "wf-test__title"
       ],
       "files": [
+        "workflow-decision.css",
         "workflow-runs.css",
         "workflow.css"
       ]
@@ -4463,6 +4495,22 @@
       ],
       "files": [
         "workflow-canvas.css"
+      ]
+    },
+    "wf-threshold": {
+      "classes": [
+        "wf-threshold"
+      ],
+      "files": [
+        "workflow-decision.css"
+      ]
+    },
+    "wf-thresholds": {
+      "classes": [
+        "wf-thresholds"
+      ],
+      "files": [
+        "workflow-decision.css"
       ]
     },
     "wf-toolbar": {
@@ -4791,8 +4839,8 @@
     ],
     "analytics-overview.css": [
       "components/AutofixKpiCards.tsx",
+      "components/guardrails/GuardrailServicesPage.tsx",
       "pages/GlobalOverview.tsx",
-      "pages/Guardrails.tsx",
       "pages/TagPage.tsx",
       "pages/providers/ConnectionDetail.tsx",
       "pages/providers/ProviderConnectionsPage.tsx"
@@ -4810,7 +4858,7 @@
       "(via @import)"
     ],
     "guardrails.css": [
-      "pages/Guardrails.tsx"
+      "components/guardrails/GuardrailServicesPage.tsx"
     ],
     "list-view.css": [
       "components/ListViewControls.tsx"
@@ -4848,12 +4896,15 @@
     ],
     "routing-header-tiers.css": [
       "components/TagEditor.tsx",
+      "components/guardrails/GuardrailFormField.tsx",
+      "components/workflow/WorkflowDecisionPicker.tsx",
       "pages/RoutingHeaderTiersSection.tsx"
     ],
     "routing-modal.css": [
       "pages/Welcome.tsx"
     ],
     "routing-providers.css": [
+      "components/guardrails/GuardrailServicesPage.tsx",
       "pages/Welcome.tsx"
     ],
     "routing-specificity.css": [
@@ -4890,6 +4941,9 @@
       "components/PlatformTagRow.tsx",
       "components/TagChip.tsx",
       "components/TagEditor.tsx",
+      "components/guardrails/GuardrailCatalogCard.tsx",
+      "components/guardrails/GuardrailTestOutcome.tsx",
+      "components/workflow/WorkflowRuns.tsx",
       "pages/TagPage.tsx",
       "pages/Workspace.tsx"
     ],
@@ -4897,6 +4951,7 @@
       "pages/Welcome.tsx"
     ],
     "workflow-guardrail.css": [
+      "components/workflow/WorkflowDecisionPicker.tsx",
       "components/workflow/WorkflowGuardrailPicker.tsx"
     ],
     "workflow-run-steps.css": [
@@ -4917,6 +4972,9 @@
     "workflow-runs.css": [
       "(via @import)"
     ],
+    "workflow-decision.css": [
+      "(via @import)"
+    ],
     "workflow.css": [
       "pages/Workflow.tsx"
     ]
@@ -4927,140 +4985,140 @@
       "scope": ":root",
       "prop": "--backdrop",
       "file": "workflow.css",
-      "line": 11
-    },
-    {
-      "scope": ":root",
-      "prop": "--bar-input",
-      "file": "workflow.css",
       "line": 12
     },
     {
       "scope": ":root",
-      "prop": "--font-size-card-title",
+      "prop": "--bar-input",
       "file": "workflow.css",
       "line": 13
     },
     {
       "scope": ":root",
-      "prop": "--font-size-section",
+      "prop": "--font-size-card-title",
       "file": "workflow.css",
       "line": 14
     },
     {
       "scope": ":root",
-      "prop": "--private",
+      "prop": "--font-size-section",
       "file": "workflow.css",
       "line": 15
     },
     {
       "scope": ":root",
-      "prop": "--private-foreground",
+      "prop": "--private",
       "file": "workflow.css",
       "line": 16
     },
     {
       "scope": ":root",
-      "prop": "--radius-card",
+      "prop": "--private-foreground",
       "file": "workflow.css",
       "line": 17
     },
     {
       "scope": ":root",
-      "prop": "--radius-icon-button",
+      "prop": "--radius-card",
       "file": "workflow.css",
       "line": 18
     },
     {
       "scope": ":root",
-      "prop": "--success-foreground",
+      "prop": "--radius-icon-button",
       "file": "workflow.css",
       "line": 19
     },
     {
       "scope": ":root",
-      "prop": "--surface-tint",
+      "prop": "--success-foreground",
       "file": "workflow.css",
       "line": 20
     },
     {
       "scope": ":root",
-      "prop": "--transition-reveal",
+      "prop": "--surface-tint",
       "file": "workflow.css",
       "line": 21
     },
     {
       "scope": ":root",
-      "prop": "--wf-guard",
+      "prop": "--transition-reveal",
       "file": "workflow.css",
-      "line": 23
+      "line": 22
     },
     {
       "scope": ":root",
-      "prop": "--wf-guard-tint",
+      "prop": "--wf-guard",
       "file": "workflow.css",
       "line": 24
     },
     {
       "scope": ":root",
-      "prop": "--wf-block",
+      "prop": "--wf-guard-tint",
       "file": "workflow.css",
       "line": 25
     },
     {
       "scope": ":root",
-      "prop": "--wf-block-tint",
+      "prop": "--wf-block",
       "file": "workflow.css",
       "line": 26
+    },
+    {
+      "scope": ":root",
+      "prop": "--wf-block-tint",
+      "file": "workflow.css",
+      "line": 27
     },
     {
       "scope": ".dark",
       "prop": "--bar-input",
       "file": "workflow.css",
-      "line": 30
+      "line": 31
     },
     {
       "scope": ".dark",
       "prop": "--private",
       "file": "workflow.css",
-      "line": 31
+      "line": 32
     },
     {
       "scope": ".dark",
       "prop": "--surface-tint",
       "file": "workflow.css",
-      "line": 32
+      "line": 33
     },
     {
       "scope": ".dark",
       "prop": "--wf-guard",
       "file": "workflow.css",
-      "line": 33
+      "line": 34
     },
     {
       "scope": ".dark",
       "prop": "--wf-guard-tint",
       "file": "workflow.css",
-      "line": 34
+      "line": 35
     },
     {
       "scope": ".dark",
       "prop": "--wf-block",
       "file": "workflow.css",
-      "line": 35
+      "line": 36
     },
     {
       "scope": ".dark",
       "prop": "--wf-block-tint",
       "file": "workflow.css",
-      "line": 36
+      "line": 37
     }
   ],
   "stats": {
     "tokens": 87,
     "darkOverrides": 37,
-    "blocks": 350,
-    "classes": 1666,
+    "blocks": 353,
+    "classes": 1682,
     "canonicalRules": 15,
     "ghostRules": 15
   }

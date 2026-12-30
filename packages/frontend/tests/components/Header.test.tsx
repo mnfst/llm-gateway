@@ -314,6 +314,12 @@ describe('Header - docs link', () => {
     expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/observability/');
   });
 
+  it.each(['/guardrails', '/decision-models'])('links %s to the introduction', (path) => {
+    mockPathname = path;
+    const { container } = render(() => <Header />);
+    expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/introduction/');
+  });
+
   it('links provider pages to matching provider docs', () => {
     mockPathname = '/providers/subscriptions';
     const subscriptions = render(() => <Header />);

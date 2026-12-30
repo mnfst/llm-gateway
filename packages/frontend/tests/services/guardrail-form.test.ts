@@ -79,7 +79,7 @@ describe('guardrail form rules', () => {
     expect(mockCreate).toHaveBeenCalledWith({
       provider: 'llama_guard',
       name: 'Safety',
-      settings: { baseUrl: 'https://x.test/v1', model: 'm' },
+      settings: { baseUrl: 'https://x.test/v1', model: 'm', ignoreCategories: '' },
     });
     expect(mockUpdate).not.toHaveBeenCalled();
   });

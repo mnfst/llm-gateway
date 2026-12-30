@@ -98,7 +98,8 @@ const Header: Component<HeaderProps> = (props) => {
     const p = location.pathname.replace(/\/$/, '');
     if (p === '/integrations/mcp') return `${DOCS_BASE_URL}/integrations/mcp/`;
     if (p === '/integrations/cli') return `${DOCS_BASE_URL}/cli/`;
-    if (p.includes('/guardrails') || p.includes('/limits'))
+    // A key's Limits tab (its legacy URL ends in /guardrails), not the Guardrails page.
+    if (p.includes('/limits') || (p !== '/guardrails' && p.includes('/guardrails')))
       return `${DOCS_BASE_URL}/observability/`;
     if (p.includes('/routing')) return `${DOCS_BASE_URL}/llm-gateway/`;
     if (p.startsWith('/providers/subscriptions')) {

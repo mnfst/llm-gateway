@@ -59,16 +59,40 @@ export const type = (id: string, value: string) =>
   fireEvent.input(field(id)!, { target: { value } });
 export const submit = () => fireEvent.submit(dialog()!.querySelector('form')!);
 
+export const vercel = connection({
+  id: 'd-vercel',
+  provider: 'vercel_ai_gateway',
+  name: 'Decisions',
+  settings: { model: 'typesafe-ai/jev' },
+  has_api_key: true,
+});
+
+export type MarketPage = 'guardrails' | 'decision-models';
+
 /** Imported here, once the mocks of the test file are in place. */
-export async function mountPage() {
-  const { default: Guardrails } = await import('../../src/pages/Guardrails');
-  return render(() => <Guardrails />);
+export async function mountPage(page: MarketPage = 'guardrails') {
+  const { default: Page } =
+    page === 'guardrails'
+      ? await import('../../src/pages/Guardrails')
+      : await import('../../src/pages/DecisionModels');
+  return render(() => <Page />);
 }
 
+/** The rows drawn while the connections are read. */
+export const loading = () => screen.queryByRole('status', { name: 'Loading connections' });
+
 /** The page once its list has loaded. */
-export async function renderPage(list: GuardrailConnection[] = []) {
+export async function renderPage(
+  list: GuardrailConnection[] = [],
+  page: MarketPage = 'guardrails',
+) {
   mocks.list.mockResolvedValue(list);
-  const view = await mountPage();
-  await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull());
+  const view = await mountPage(page);
+  await waitFor(() => expect(loading()).toBeNull());
   return view;
 }
+
+/** The cards of the catalogue, in the order of the page. */
+export const cards = () => [...document.querySelectorAll('.guardrail-card')] as HTMLElement[];
+export const card = (name: string) =>
+  cards().find((item) => item.querySelector('h3')!.textContent === name)!;

@@ -7,11 +7,13 @@ import {
   type WorkflowTraceStep,
 } from 'manifest-shared';
 import { getWorkflowRunOfRequest } from '../../services/api/workflow.js';
+import { decisionStepKind } from '../../services/workflow-decision-display.js';
 import {
   formatMs,
   stepBlocked,
-  stepFailed,
+  stepHeld,
   stepOutcome,
+  stepWarned,
   stepsCost,
 } from '../../services/workflow-display.js';
 import '../../styles/workflow-run-steps.css';
@@ -33,18 +35,19 @@ function stageOf(step: WorkflowTraceStep): Stage {
   return step.phase === 'response' ? 'after' : 'before';
 }
 
-/** What kind of step it is, with the guardrail it called when it called one. */
+/** What kind of step it is, with the guardrail or the decision model it called. */
 function kindOf(step: WorkflowTraceStep): string {
   const kind = WORKFLOW_NODE_LABELS[step.type];
   const provider = step.detail.guardrail;
+  if (step.type === 'decision') return decisionStepKind(step);
   if (step.type !== 'guard') return kind;
   if (isGuardrailProviderId(provider))
     return `${kind} · ${GUARDRAIL_PROVIDER_BY_ID[provider].name}`;
   return `${kind} · Built-in patterns`;
 }
 
-function outcomeOf(step: WorkflowTraceStep): string | null {
-  if (step.type !== 'inference') return stepOutcome(step);
+function outcomeOf(step: WorkflowTraceStep, steps: WorkflowTraceStep[]): string | null {
+  if (step.type !== 'inference') return stepOutcome(step, steps);
   const { source, model } = step.detail;
   return source === 'routing' || typeof model !== 'string' ? "This key's routing" : model;
 }
@@ -61,12 +64,21 @@ function summaryOf(result: WorkflowRunResult): string {
   return [count, cost ? `steps ${cost}` : null, time].filter(Boolean).join(' · ');
 }
 
-const StepRow: Component<{ step: WorkflowTraceStep; index: number; first: boolean }> = (props) => (
+interface RowProps {
+  step: WorkflowTraceStep;
+  /** Every step of the run, in order. */
+  steps: WorkflowTraceStep[];
+  index: number;
+  first: boolean;
+}
+
+const StepRow: Component<RowProps> = (props) => (
   <li
     class="wf-steps__row"
     classList={{
-      'wf-steps__row--blocked': stepBlocked(props.step),
-      'wf-steps__row--warn': stepFailed(props.step),
+      'wf-steps__row--blocked': stepBlocked(props.step, props.steps),
+      'wf-steps__row--warn': stepWarned(props.step, props.steps),
+      'wf-steps__row--review': stepHeld(props.step, props.steps),
       'wf-steps__row--stage': props.first,
     }}
     data-stage={stageOf(props.step)}
@@ -75,7 +87,7 @@ const StepRow: Component<{ step: WorkflowTraceStep; index: number; first: boolea
     <span class="wf-steps__num">{props.index + 1}</span>
     <span class="wf-steps__name">{props.step.label || WORKFLOW_NODE_LABELS[props.step.type]}</span>
     <span class="wf-steps__kind">{kindOf(props.step)}</span>
-    <span class="wf-steps__outcome">{outcomeOf(props.step) ?? ''}</span>
+    <span class="wf-steps__outcome">{outcomeOf(props.step, props.steps) ?? ''}</span>
     <span class="wf-steps__time">
       <Show when={costOf(props.step)}>{(cost) => <>{cost()} · </>}</Show>
       {formatMs(props.step.durationMs)}
@@ -107,6 +119,7 @@ const WorkflowRunSteps: Component<Props> = (props) => {
               {(step, index) => (
                 <StepRow
                   step={step}
+                  steps={found().result.steps}
                   index={index()}
                   first={
                     index() === 0 || stageOf(found().result.steps[index() - 1]!) !== stageOf(step)

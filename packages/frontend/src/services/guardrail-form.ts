@@ -6,7 +6,11 @@ import {
   type GuardrailProviderDef,
 } from 'manifest-shared';
 import { createGuardrail, updateGuardrail } from './api/guardrails.js';
-import { guardrailFormSettings, guardrailSettingsPayload } from './guardrail-display.js';
+import {
+  guardrailFormSettings,
+  guardrailNoun,
+  guardrailSettingsPayload,
+} from './guardrail-display.js';
 
 /** What the form is about: a provider, and the connection being edited when there is one. */
 export interface GuardrailFormTarget {
@@ -87,7 +91,11 @@ export function createGuardrailForm(
     try {
       onSaved(await sendGuardrailForm(target, values()));
     } catch (error) {
-      setServerError(error instanceof Error ? error.message : 'The guardrail could not be saved');
+      setServerError(
+        error instanceof Error
+          ? error.message
+          : `The ${guardrailNoun(target.def.id)} could not be saved`,
+      );
       setSaving(false);
     }
   };

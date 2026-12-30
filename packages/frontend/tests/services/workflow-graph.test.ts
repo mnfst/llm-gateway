@@ -78,13 +78,14 @@ describe('addableTypes', () => {
   it('offers the checks on a branch that already leads to a step', () => {
     expect(addableTypes(createDefaultWorkflow(), { nodeId: 'request', port: 'next' })).toEqual([
       'guard',
+      'decision',
       'classifier',
       'condition',
     ]);
   });
 
   it('adds the steps that end a path on an open branch', () => {
-    const expected = ['guard', 'classifier', 'condition', 'inference', 'block'];
+    const expected = ['guard', 'decision', 'classifier', 'condition', 'inference', 'block'];
     const definition = open();
     expect(addableTypes(definition, { nodeId: 'request', port: 'next' })).toEqual(expected);
     // A branch that points at a step that is gone is open too.
@@ -92,19 +93,26 @@ describe('addableTypes', () => {
     expect(addableTypes(definition, { nodeId: 'request', port: 'next' })).toEqual(expected);
   });
 
-  it('offers a guardrail and Restore behind a model, and Restore only once', () => {
+  it('offers a guardrail, a decision and Restore behind a model, and Restore only once', () => {
     const at = { nodeId: 'model', port: 'next' };
-    expect(addableTypes(createDefaultWorkflow(), at)).toEqual(['guard', 'restore']);
+    expect(addableTypes(createDefaultWorkflow(), at)).toEqual(['guard', 'decision', 'restore']);
     const masking = createMaskingWorkflow();
-    expect(addableTypes(masking, at)).toEqual(['guard']);
-    expect(addableTypes(masking, { nodeId: 'restore', port: 'next' })).toEqual(['guard']);
+    expect(addableTypes(masking, at)).toEqual(['guard', 'decision']);
+    expect(addableTypes(masking, { nodeId: 'restore', port: 'next' })).toEqual([
+      'guard',
+      'decision',
+    ]);
   });
 
   it('counts the Restore step per model', () => {
     const { definition } = insertNode(privacy(), { nodeId: 'private', port: 'next' }, 'restore');
-    expect(addableTypes(definition, { nodeId: 'private', port: 'next' })).toEqual(['guard']);
+    expect(addableTypes(definition, { nodeId: 'private', port: 'next' })).toEqual([
+      'guard',
+      'decision',
+    ]);
     expect(addableTypes(definition, { nodeId: 'standard', port: 'next' })).toEqual([
       'guard',
+      'decision',
       'restore',
     ]);
   });
@@ -121,6 +129,7 @@ describe('insertNode', () => {
 
   it.each<[AddableNodeType, string]>([
     ['guard', 'next'],
+    ['decision', 'no'],
     ['classifier', 'no'],
     ['condition', 'false'],
   ])('keeps what followed behind the "otherwise" output of a %s', (type, port) => {

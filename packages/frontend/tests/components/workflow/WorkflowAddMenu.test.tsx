@@ -54,6 +54,26 @@ describe('WorkflowAddMenu', () => {
     expect(screen.queryByText('Mask, remove or block sensitive data')).toBeNull();
   });
 
+  it('offers a Decision step before the model, to branch on its answer', () => {
+    mount(['guard', 'decision', 'classifier', 'condition']);
+    expect(titles()).toEqual(['Guardrail', 'Decision', 'AI check', 'If']);
+    expect(screen.getByText('Ask a decision model, branch on its answer')).toBeDefined();
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Decision/ }));
+    expect(onPick).toHaveBeenCalledExactlyOnceWith('decision');
+  });
+
+  it('offers a Decision step after the model, to let the answer out, hold it or block it', () => {
+    mount(['guard', 'decision', 'restore']);
+    expect(heading()).toBe('Add a step on the answer');
+    expect(titles()).toEqual(['Guardrail', 'Decision', 'Restore data']);
+    const hint = screen.getByText(
+      'Ask a decision model about the answer: let it out, hold it for review, or block it',
+    );
+    expect(hint.className).toContain('wf-menu__hint--wrap');
+    expect(screen.queryByText('Ask a decision model, branch on its answer')).toBeNull();
+    expect(document.querySelector('.wf-menu__tile--decision svg')).not.toBeNull();
+  });
+
   it('picks a step', () => {
     mount(OPEN_BRANCH);
     fireEvent.click(screen.getByRole('menuitem', { name: /^AI check/ }));

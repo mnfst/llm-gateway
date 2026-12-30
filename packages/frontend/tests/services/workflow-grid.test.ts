@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createDecisionWorkflow,
   createDefaultWorkflow,
   createMaskingWorkflow,
   createPrivacyWorkflow,
@@ -129,6 +130,28 @@ describe('assignRows', () => {
     expect(grid.row.get('topic-check')).toBe(0.5);
     expect(grid.row.get('request')).toBe(0.5);
     expect(grid.rows).toBe(2);
+  });
+
+  it('gives one row to each branch of a decision, and centres the step on them', () => {
+    const grid = gridOf(createDecisionWorkflow());
+    expect(grid.row.get('blocked')).toBe(0);
+    expect(grid.row.get('review')).toBe(1);
+    expect(grid.row.get('model')).toBe(2);
+    expect(grid.row.get('risk')).toBe(1);
+    expect(grid.rows).toBe(3);
+  });
+
+  it('keeps the rows a tall step needs when its branches share one', () => {
+    const definition = createTopicBlockWorkflow(null);
+    definition.nodes.find((n) => n.id === 'topic-check')!.outputs = { yes: 'model', no: 'model' };
+    const nodes = mapOf(definition);
+    const tall = assignColumns(definition, nodes);
+    assignRows(definition, nodes, tall, (node) => (node.id === 'topic-check' ? 3 : 1));
+    expect(tall.rows).toBe(3);
+    expect(tall.row.get('model')).toBe(0);
+    expect(tall.row.get('topic-check')).toBe(1);
+    // Without it, the step takes the one row of the model.
+    expect(gridOf(definition).rows).toBe(1);
   });
 
   it('places a model two branches share once', () => {

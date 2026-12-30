@@ -1,6 +1,7 @@
 import { createSignal, Show, type Component } from 'solid-js';
 import type { GuardrailConnection } from 'manifest-shared';
 import { deleteGuardrail } from '../../services/api/guardrails.js';
+import { guardrailNoun } from '../../services/guardrail-display.js';
 import GuardrailDialog from './GuardrailDialog.jsx';
 
 interface GuardrailRemoveDialogProps {
@@ -11,6 +12,8 @@ interface GuardrailRemoveDialogProps {
 
 /** Asks before a connection is removed, and shows the server's refusal when a workflow uses it. */
 const GuardrailRemoveDialog: Component<GuardrailRemoveDialogProps> = (props) => {
+  // The dialog is mounted for one connection and never switches.
+  const noun = guardrailNoun(props.connection.provider);
   const [removing, setRemoving] = createSignal(false);
   const [refusal, setRefusal] = createSignal<string | null>(null);
 
@@ -22,7 +25,7 @@ const GuardrailRemoveDialog: Component<GuardrailRemoveDialogProps> = (props) => 
       await deleteGuardrail(props.connection.id);
       props.onRemoved(props.connection);
     } catch (error) {
-      setRefusal(error instanceof Error ? error.message : 'The guardrail could not be removed');
+      setRefusal(error instanceof Error ? error.message : `The ${noun} could not be removed`);
       setRemoving(false);
     }
   };
@@ -30,8 +33,8 @@ const GuardrailRemoveDialog: Component<GuardrailRemoveDialogProps> = (props) => 
   return (
     <GuardrailDialog
       titleId="guardrail-remove-title"
-      title="Remove guardrail"
-      description={`${props.connection.name} will be removed from your account. This cannot be undone. A guardrail that a key's workflow still uses cannot be removed.`}
+      title={`Remove ${noun}`}
+      description={`${props.connection.name} will be removed from your account. This cannot be undone. A ${noun} that a key's workflow still uses cannot be removed.`}
       onClose={props.onClose}
     >
       <Show when={refusal()}>

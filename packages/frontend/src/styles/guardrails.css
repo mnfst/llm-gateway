@@ -1,71 +1,95 @@
 /*
- * Guardrails page (/guardrails): the connected guardrails, the catalogue of
- * the ones that can be connected. Imported by the page only. The dialogs are
- * in guardrail-dialogs.css, and both share the chips of this file.
+ * Guardrails (/guardrails) and Decision models (/decision-models): the
+ * connections of the account, then the services that can be connected, laid
+ * out like the provider pages. The connections card is `.connections-panel`
+ * (routing-providers.css), the chips are `.tag-chip` (tags.css) and the
+ * dialogs are in guardrail-dialogs.css. Imported by GuardrailServicesPage only.
  */
 @import './guardrail-dialogs.css';
 
+/* The header of a provider page: no rule under it. */
+.guardrails-header {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.guardrails-section {
+  margin-top: var(--gap-xl);
+}
+
 .guardrails-section__title {
-  margin: var(--gap-xl) 0 var(--gap-md);
+  margin: 0 0 12px;
   color: hsl(var(--foreground));
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-base);
   font-weight: 600;
 }
 
-.guardrails-loading {
+/* A title with its one-line description: the description takes the gap. */
+.guardrails-section .guardrails-section__title {
+  margin-bottom: 0;
+}
+
+.guardrails-section__desc {
+  margin: var(--gap-xs) 0 12px;
   color: hsl(var(--muted-foreground));
   font-size: var(--font-size-sm);
 }
 
-/* ── Logo tile ───────────────────────────────────── */
+/* ── Logo ────────────────────────────────────────── */
 .guardrail-mark {
-  --guardrail-tint: var(--muted-foreground);
-
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-sm);
-  background: hsl(var(--guardrail-tint) / 0.2);
   color: hsl(var(--foreground));
+}
+
+.guardrail-mark img {
+  display: block;
+  object-fit: contain;
+}
+
+/* A service without a logo: the tile of a provider without one. */
+.guardrail-mark__letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: calc(var(--radius) - 4px);
+  color: white;
+  font-size: var(--font-size-2xs);
+  font-weight: 600;
+}
+
+.guardrail-mark--lg .guardrail-mark__letter {
   font-size: var(--font-size-xs);
-  font-weight: 700;
-  letter-spacing: 0.02em;
 }
 
-.guardrail-mark--llama_guard {
-  --guardrail-tint: var(--chart-2);
-}
-
-.guardrail-mark--gpt_oss_safeguard {
-  --guardrail-tint: var(--chart-1);
-}
-
-.guardrail-mark--presidio {
-  --guardrail-tint: var(--chart-5);
-}
-
-.guardrail-mark--lakera_guard {
-  --guardrail-tint: var(--chart-4);
-}
-
-.guardrail-mark--bedrock_guardrails {
-  --guardrail-tint: var(--warning);
-}
-
-/* ── Connected ───────────────────────────────────── */
-.guardrails-connected {
+/* ── Connections ─────────────────────────────────── */
+.guardrails-connections {
+  margin-bottom: 0;
   padding: 0;
 }
 
-.guardrails-connected .data-table {
+.guardrails-connections .data-table {
   width: 100%;
 }
 
 .guardrails-empty {
-  margin-bottom: 0;
+  padding: var(--gap-lg);
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.guardrails-empty p {
+  margin: var(--gap-xs) 0 0;
+}
+
+.guardrails-empty__title {
+  color: hsl(var(--foreground));
+  font-weight: 500;
 }
 
 .guardrail-row__name {
@@ -75,8 +99,8 @@
   font-weight: 500;
 }
 
-.guardrail-row__vendor,
-.guardrail-row__returns {
+/* Two classes: a cell of the table has its own colour. */
+.guardrails-connections .guardrail-row__muted {
   color: hsl(var(--muted-foreground));
 }
 
@@ -86,10 +110,15 @@
   gap: var(--gap-sm);
 }
 
-/* ── Available ───────────────────────────────────── */
+.guardrail-row__actions .btn {
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+/* ── Catalogue ───────────────────────────────────── */
 .guardrails-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: var(--gap-md);
   margin: 0;
   padding: 0;
@@ -133,14 +162,8 @@
   font-size: var(--font-size-xs);
 }
 
-.guardrail-badge {
+.guardrail-card__hosting {
   flex-shrink: 0;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: hsl(var(--muted));
-  color: hsl(var(--muted-foreground));
-  font-size: var(--font-size-2xs);
-  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -151,39 +174,98 @@
   line-height: 1.45;
 }
 
-.guardrail-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.guardrail-card .tag-chips {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.guardrail-chip {
-  padding: 1px 8px;
-  border: 1px solid hsl(var(--border));
-  border-radius: var(--radius-pill);
-  background: hsl(var(--muted) / 0.5);
-  color: hsl(var(--foreground));
-  font-size: var(--font-size-xs);
-  line-height: 1.6;
-  white-space: nowrap;
-}
-
-.guardrail-card__action {
-  margin: 0;
+/* The other categories a service serves, after the one it is listed under. */
+.guardrail-card__also {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   color: hsl(var(--muted-foreground));
   font-size: var(--font-size-xs);
 }
 
+.guardrail-card__also ul {
+  display: contents;
+  list-style: none;
+}
+
+/* The outlined tag the provider pages put next to a custom provider. */
+.guardrail-tag {
+  display: inline-flex;
+  padding: 1px 6px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-sm);
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+/* ── Models of a service ─────────────────────────── */
+.guardrail-models {
+  font-size: var(--font-size-xs);
+}
+
+.guardrail-models__summary {
+  width: fit-content;
+  color: hsl(var(--muted-foreground));
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.guardrail-models__summary:hover {
+  color: hsl(var(--foreground));
+}
+
+.guardrail-models__summary:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+/* An open list scrolls in its card, so the cards next to it keep their height. */
+.guardrail-models__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 200px;
+  margin: var(--gap-sm) 0 0;
+  overflow-y: auto;
+}
+
+.guardrail-models__lab dt {
+  color: hsl(var(--foreground));
+  font-weight: 500;
+}
+
+.guardrail-models__lab dd {
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+  line-height: 1.45;
+}
+
+/* ── Foot of a card ──────────────────────────────── */
 .guardrail-card__foot {
   display: flex;
   align-items: center;
   gap: 12px;
   /* The buttons of a row of cards line up whatever the length of their text. */
   margin-top: auto;
-  padding-top: 4px;
+}
+
+.guardrail-card__connected {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-xs);
+  color: hsl(var(--success));
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .guardrail-card__docs {
@@ -203,22 +285,14 @@
   outline-offset: 2px;
 }
 
-.guardrail-card__connected {
-  color: hsl(var(--success));
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-}
-
 .guardrail-card__foot .btn {
   margin-left: auto;
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
 }
 
 @media (max-width: 768px) {
   .guardrails-grid {
     grid-template-columns: 1fr;
-  }
-
-  .guardrail-row__actions {
-    justify-content: flex-start;
   }
 }

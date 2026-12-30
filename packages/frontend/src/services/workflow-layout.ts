@@ -1,10 +1,4 @@
-import {
-  WORKFLOW_PORTS,
-  type WorkflowDefinition,
-  type WorkflowNode,
-  type WorkflowRunResult,
-} from 'manifest-shared';
-import { connectorPath, pointOnConnector } from './workflow-geometry.js';
+import { workflowPorts, type WorkflowDefinition, type WorkflowRunResult } from 'manifest-shared';
 import type { PortRef } from './workflow-graph.js';
 import {
   END_ID,
@@ -15,8 +9,19 @@ import {
   type Grid,
   type NodeMap,
 } from './workflow-grid.js';
+import { buildEdges, edgeId, type LayoutEdge } from './workflow-layout-edges.js';
+import {
+  COL_GAP,
+  NODE_H,
+  NODE_W,
+  ROW_GAP,
+  gapAfter,
+  nodeHeight,
+  nodeRows,
+} from './workflow-metrics.js';
 
-export { END_ID, addItemId };
+export { END_ID, addItemId, edgeId };
+export type { LayoutEdge };
 
 /**
  * Auto-layout for the workflow canvas. Steps are never dragged: columns follow
@@ -25,10 +30,6 @@ export { END_ID, addItemId };
  * Every model sits in one column: what is left of it runs on the request,
  * what is right of it runs on the answer.
  */
-export const NODE_W = 252;
-export const NODE_H = 72;
-export const COL_GAP = 80;
-export const ROW_GAP = 44;
 export const CANVAS_PAD = 44;
 /** Room above the steps for the names of the zones (before, model, after). */
 export const ZONE_HEAD = 30;
@@ -38,8 +39,6 @@ export const END_GAP = 84;
 export const END_H = 48;
 export const ADD_W = 140;
 export const ADD_H = 48;
-/** Where the "+" sits along a connector: past the branch label, before the arrow. */
-const INSERT_AT = 0.62;
 
 export type LayoutItemKind = 'node' | 'add' | 'end';
 
@@ -52,22 +51,6 @@ export interface LayoutItem {
   height: number;
   /** Open branch an "add" item stands for. */
   parent?: PortRef;
-}
-
-export interface LayoutEdge {
-  id: string;
-  from: string;
-  port: string | null;
-  to: string;
-  /** Branch name shown next to the source (true / false / yes / no). */
-  label: string | null;
-  kind: 'branch' | 'open' | 'end';
-  sx: number;
-  sy: number;
-  tx: number;
-  ty: number;
-  path: string;
-  mid: { x: number; y: number };
 }
 
 /** A band of the canvas: the steps before the model, the model, the steps on its answer. */
@@ -86,30 +69,33 @@ export interface WorkflowLayout {
   height: number;
 }
 
-export function edgeId(from: string, port: string | null): string {
-  return `${from}:${port ?? 'end'}`;
+/** Left edge of every column: a column sits further from one whose branch names are long. */
+function columnXs(nodes: NodeMap, grid: Grid): number[] {
+  const gaps: number[] = [];
+  for (const [id, column] of grid.column) {
+    gaps[column] = Math.max(gaps[column] ?? COL_GAP, gapAfter(nodes.get(id)));
+  }
+  const xs = [CANVAS_PAD];
+  for (let column = 0; column < grid.lastColumn; column += 1) {
+    xs.push(xs[column]! + NODE_W + (gaps[column] ?? COL_GAP));
+  }
+  return xs;
 }
 
-/** Vertical offset of an output handle on its step, from the top of the card. */
-export function portOffset(node: WorkflowNode, port: string): number {
-  const ports = WORKFLOW_PORTS[node.type];
-  if (ports.length < 2) return NODE_H / 2;
-  return ports.indexOf(port) === 0 ? Math.round(NODE_H * 0.3) : Math.round(NODE_H * 0.7);
-}
-
-function colX(column: number): number {
-  return CANVAS_PAD + column * (NODE_W + COL_GAP);
-}
-
-function endX(lastColumn: number): number {
-  return colX(lastColumn) + NODE_W + END_GAP;
+function endX(xs: number[]): number {
+  return xs[xs.length - 1]! + NODE_W + END_GAP;
 }
 
 function rowY(row: number, height: number): number {
   return CANVAS_PAD + ZONE_HEAD + row * (NODE_H + ROW_GAP) + (NODE_H - height) / 2;
 }
 
-function buildItems(definition: WorkflowDefinition, nodes: NodeMap, grid: Grid): LayoutItem[] {
+function buildItems(
+  definition: WorkflowDefinition,
+  nodes: NodeMap,
+  grid: Grid,
+  xs: number[],
+): LayoutItem[] {
   const items: LayoutItem[] = [];
   // Rows of the steps the response follows.
   const lastRows: number[] = [];
@@ -117,23 +103,18 @@ function buildItems(definition: WorkflowDefinition, nodes: NodeMap, grid: Grid):
     const row = grid.row.get(id) ?? 0;
     const node = nodes.get(id);
     if (node) {
-      const ports = WORKFLOW_PORTS[node.type];
+      const ports = workflowPorts(node);
       if (ports.some((port) => childId(nodes, node, port) === END_ID)) lastRows.push(row);
-      items.push({
-        id,
-        kind: 'node',
-        x: colX(column),
-        y: rowY(row, NODE_H),
-        width: NODE_W,
-        height: NODE_H,
-      });
+      const height = nodeHeight(node);
+      const y = rowY(row, height);
+      items.push({ id, kind: 'node', x: xs[column]!, y, width: NODE_W, height });
       continue;
     }
     const [, nodeId = '', port = ''] = id.split(':');
     items.push({
       id,
       kind: 'add',
-      x: colX(column),
+      x: xs[column]!,
       y: rowY(row, ADD_H),
       width: ADD_W,
       height: ADD_H,
@@ -147,7 +128,7 @@ function buildItems(definition: WorkflowDefinition, nodes: NodeMap, grid: Grid):
   items.push({
     id: END_ID,
     kind: 'end',
-    x: endX(grid.lastColumn),
+    x: endX(xs),
     y: rowY(endRow, END_H),
     width: END_W,
     height: END_H,
@@ -155,56 +136,13 @@ function buildItems(definition: WorkflowDefinition, nodes: NodeMap, grid: Grid):
   return items;
 }
 
-function buildEdges(
-  definition: WorkflowDefinition,
-  nodes: NodeMap,
-  items: Map<string, LayoutItem>,
-): LayoutEdge[] {
-  const edges: LayoutEdge[] = [];
-  const connect = (
-    node: WorkflowNode,
-    port: string | null,
-    to: string,
-    kind: LayoutEdge['kind'],
-  ): void => {
-    const source = items.get(node.id);
-    const target = items.get(to);
-    if (!source || !target) return;
-    const sx = source.x + source.width;
-    const sy = source.y + (port ? portOffset(node, port) : NODE_H / 2);
-    const tx = target.x;
-    const ty = target.y + target.height / 2;
-    edges.push({
-      id: edgeId(node.id, port),
-      from: node.id,
-      port,
-      to,
-      label: port && WORKFLOW_PORTS[node.type].length > 1 ? port : null,
-      kind,
-      sx,
-      sy,
-      tx,
-      ty,
-      path: connectorPath(sx, sy, tx, ty),
-      mid: pointOnConnector(sx, sy, tx, ty, INSERT_AT),
-    });
-  };
-  for (const node of definition.nodes) {
-    for (const port of WORKFLOW_PORTS[node.type]) {
-      const to = childId(nodes, node, port);
-      connect(node, port, to, to === END_ID ? 'end' : nodes.has(to) ? 'branch' : 'open');
-    }
-  }
-  return edges;
-}
-
 const ZONE_PAD = COL_GAP / 2 - 5;
 
 /** The bands behind the steps. "After" only shows once a step runs on the answer. */
-function buildZones(grid: Grid): LayoutZone[] {
+function buildZones(grid: Grid, xs: number[]): LayoutZone[] {
   const band = (from: number, to: number) => ({
-    x: colX(from) - ZONE_PAD,
-    width: colX(to) + NODE_W + ZONE_PAD - (colX(from) - ZONE_PAD),
+    x: xs[from]! - ZONE_PAD,
+    width: xs[to]! + NODE_W + ZONE_PAD - (xs[from]! - ZONE_PAD),
   });
   const zones: LayoutZone[] = [
     { id: 'before', label: 'Before the model', ...band(0, grid.modelColumn - 1) },
@@ -220,15 +158,16 @@ function buildZones(grid: Grid): LayoutZone[] {
 export function layoutWorkflow(definition: WorkflowDefinition): WorkflowLayout {
   const nodes = new Map(definition.nodes.map((node) => [node.id, node]));
   const grid = assignColumns(definition, nodes);
-  assignRows(definition, nodes, grid);
-  const items = buildItems(definition, nodes, grid);
+  assignRows(definition, nodes, grid, nodeRows);
+  const xs = columnXs(nodes, grid);
+  const items = buildItems(definition, nodes, grid, xs);
   const edges = buildEdges(definition, nodes, new Map(items.map((item) => [item.id, item])));
   const rows = Math.max(grid.rows, 1);
   return {
     items,
     edges,
-    zones: buildZones(grid),
-    width: endX(grid.lastColumn) + END_W + CANVAS_PAD,
+    zones: buildZones(grid, xs),
+    width: endX(xs) + END_W + CANVAS_PAD,
     height: CANVAS_PAD * 2 + ZONE_HEAD + rows * NODE_H + (rows - 1) * ROW_GAP,
   };
 }

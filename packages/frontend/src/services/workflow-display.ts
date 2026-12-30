@@ -1,5 +1,6 @@
 import {
   GUARDRAIL_PROVIDER_BY_ID,
+  WORKFLOW_DECISION_UNSURE,
   type ModelRoute,
   type WorkflowConditionNode,
   type WorkflowDetectorId,
@@ -11,12 +12,18 @@ import {
 } from 'manifest-shared';
 import type { AvailableModel } from './api.js';
 import { stripCustomPrefix } from './routing-utils.js';
+import {
+  ANSWER_DECISION_HINT,
+  decisionOutcome,
+  decisionSummary,
+} from './workflow-decision-display.js';
 
 export const NODE_KIND_LABELS: Record<WorkflowNodeType, string> = {
   start: 'Request',
   condition: 'If',
   classifier: 'AI check',
   guard: 'Guardrail',
+  decision: 'Decision',
   inference: 'Model',
   restore: 'Restore',
   block: 'Block',
@@ -27,6 +34,7 @@ export const NODE_KIND_HINTS: Record<WorkflowNodeType, string> = {
   condition: 'Take one branch or the other, based on what the request carries.',
   classifier: 'Ask a model yes/no questions about the last user message.',
   guard: 'Check the request with a guardrail, then mask, remove or stop what it finds.',
+  decision: 'Ask a decision model a question about the request, and branch on its answer.',
   inference: 'The model that answers the request.',
   restore: 'Put the masked values back in the answer.',
   block: 'Stop the request and answer with a message.',
@@ -97,6 +105,7 @@ export function nodeSummary(node: WorkflowNode, models: AvailableModel[]): strin
   if (node.type === 'start') return 'Every request';
   if (node.type === 'condition') return conditionSummary(node);
   if (node.type === 'guard') return guardSummary(node);
+  if (node.type === 'decision') return decisionSummary(node);
   if (node.type === 'restore') return 'Masked values go back in';
   if (node.type === 'block') return 'Answer with a message';
   if (node.type === 'inference' && node.source === 'routing') return "This key's routing";
@@ -133,11 +142,18 @@ function guardOutcome(step: WorkflowTraceStep): string {
   return `${count} ${GUARD_RESULT_WORDS[String(action)] ?? 'found'}${note}`;
 }
 
-/** Short outcome shown on a step after a run, e.g. "0.93 → yes" or "3 masked". */
-export function stepOutcome(step: WorkflowTraceStep | undefined): string | null {
+/**
+ * Short outcome shown on a step after a run, e.g. "0.93 → yes" or "3 masked".
+ * `steps` is the run the step belongs to: it tells a refusal from a review.
+ */
+export function stepOutcome(
+  step: WorkflowTraceStep | undefined,
+  steps?: readonly WorkflowTraceStep[],
+): string | null {
   if (!step) return null;
   if (step.type === 'guard') return guardOutcome(step);
-  if (step.type === 'block') return 'blocked';
+  if (step.type === 'decision') return decisionOutcome(step);
+  if (step.type === 'block') return stepHeld(step, steps) ? 'held for review' : 'blocked';
   if (step.type === 'restore') {
     const restored = typeof step.detail.restored === 'number' ? step.detail.restored : 0;
     return `${restored} restored`;
@@ -154,14 +170,46 @@ export function stepFailed(step: WorkflowTraceStep | undefined): boolean {
   return typeof step?.detail.failed === 'string';
 }
 
+/**
+ * True when the step held the request, or its answer, until a person has
+ * looked: a Decision step after the model that could not tell, or a Block step
+ * reached through the "unsure" branch of a Decision step.
+ */
+export function stepHeld(
+  step: WorkflowTraceStep | undefined,
+  steps: readonly WorkflowTraceStep[] = [],
+): boolean {
+  if (!step) return false;
+  if (step.detail.review === true) return true;
+  const before = steps[steps.indexOf(step) - 1];
+  return (
+    step.type === 'block' &&
+    before?.type === 'decision' &&
+    before.output === WORKFLOW_DECISION_UNSURE
+  );
+}
+
 /** True when the step refused the request. */
-export function stepBlocked(step: WorkflowTraceStep | undefined): boolean {
+export function stepBlocked(
+  step: WorkflowTraceStep | undefined,
+  steps?: readonly WorkflowTraceStep[],
+): boolean {
+  if (stepHeld(step, steps)) return false;
   return step?.type === 'block' || step?.detail.blocked === true;
+}
+
+/** True when the step needs a second look: it failed, or it holds something for review. */
+export function stepWarned(
+  step: WorkflowTraceStep | undefined,
+  steps?: readonly WorkflowTraceStep[],
+): boolean {
+  return stepFailed(step) || stepHeld(step, steps);
 }
 
 /** The model a run ended on, in words. */
 export function runModelLabel(result: WorkflowRunResult, models: AvailableModel[]): string {
   if (result.outcome === 'blocked') return 'Blocked';
+  if (result.outcome === 'review') return 'Held for review';
   if (result.error) return result.error;
   return result.route ? routeModelLabel(result.route, models) : "Key's routing";
 }
@@ -169,9 +217,10 @@ export function runModelLabel(result: WorkflowRunResult, models: AvailableModel[
 /** One line describing where a run ended. */
 export function runSummary(result: WorkflowRunResult, models: AvailableModel[]): string {
   if (result.error) return result.error;
-  if (result.outcome === 'blocked') {
+  if (result.outcome === 'blocked' || result.outcome === 'review') {
     const step = result.steps.find((s) => s.nodeId === result.blocked?.nodeId);
-    return `Blocked by ${step?.label || 'a step'}`;
+    const what = result.outcome === 'review' ? 'Held for review' : 'Blocked';
+    return `${what} by ${step?.label || 'a step'}`;
   }
   const model = result.steps.find((s) => s.nodeId === result.inferenceNodeId);
   return `${model?.label || NODE_KIND_LABELS.inference} · ${runModelLabel(result, models)}`;
@@ -202,3 +251,10 @@ export function formatRunTime(iso: string, now: Date = new Date()): string {
 /** What a guardrail placed after the model does. */
 export const ANSWER_GUARD_HINT =
   'Check the answer with a guardrail, and hold it back when it is flagged.';
+
+/** What a step is for, where it sits: a guardrail and a decision read the answer after the model. */
+export function nodeKindHint(type: WorkflowNodeType, onAnswer: boolean): string {
+  if (onAnswer && type === 'guard') return ANSWER_GUARD_HINT;
+  if (onAnswer && type === 'decision') return ANSWER_DECISION_HINT;
+  return NODE_KIND_HINTS[type];
+}

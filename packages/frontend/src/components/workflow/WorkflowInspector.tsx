@@ -2,18 +2,15 @@ import { type Component, For, type JSX, Match, Show, Switch, onCleanup, onMount 
 import { Portal } from 'solid-js/web';
 import {
   WORKFLOW_LIMITS,
-  WORKFLOW_PORTS,
+  workflowPorts,
   type WorkflowIssue,
   type WorkflowNode,
 } from 'manifest-shared';
 import type { AvailableModel, CustomProviderData } from '../../services/api.js';
-import {
-  ANSWER_GUARD_HINT,
-  NODE_KIND_HINTS,
-  NODE_KIND_LABELS,
-} from '../../services/workflow-display.js';
+import { NODE_KIND_LABELS, nodeKindHint } from '../../services/workflow-display.js';
 import { routeIcon } from './RouteLabel.js';
 import WorkflowConditionForm from './WorkflowConditionForm.js';
+import WorkflowDecisionForm from './WorkflowDecisionForm.js';
 import { Field } from './WorkflowFields.js';
 import { WorkflowClassifierForm, WorkflowInferenceForm } from './WorkflowModelForms.js';
 import { WorkflowBlockForm, WorkflowGuardForm, WorkflowRestoreNote } from './WorkflowGuardForm.js';
@@ -22,6 +19,7 @@ import {
   IconBlock,
   IconBranch,
   IconClose,
+  IconDecision,
   IconMask,
   IconModel,
   IconRequest,
@@ -64,6 +62,7 @@ function tile(node: WorkflowNode, customProviders: CustomProviderData[]): JSX.El
   if (node.type === 'condition') return <IconBranch size={18} />;
   if (node.type === 'classifier') return <IconShield size={18} />;
   if (node.type === 'guard') return <IconMask size={18} />;
+  if (node.type === 'decision') return <IconDecision size={18} />;
   if (node.type === 'restore') return <IconRestore size={18} />;
   if (node.type === 'block') return <IconBlock size={18} />;
   return <IconRequest size={18} />;
@@ -78,11 +77,7 @@ const InspectorHeader: Component<
     </span>
     <div class="wf-inspector__heading">
       <div class="wf-inspector__kind">{NODE_KIND_LABELS[props.node.type]}</div>
-      <div class="wf-inspector__hint">
-        {props.node.type === 'guard' && props.onAnswer
-          ? ANSWER_GUARD_HINT
-          : NODE_KIND_HINTS[props.node.type]}
-      </div>
+      <div class="wf-inspector__hint">{nodeKindHint(props.node.type, props.onAnswer)}</div>
     </div>
     <button type="button" class="wf-icon-button" onClick={props.onClose} aria-label="Close">
       <IconClose size={15} />
@@ -108,6 +103,9 @@ const InspectorForm: Component<Props> = (props) => (
         onPickModel={props.onPickModel}
         onChange={props.onChange}
       />
+    </Match>
+    <Match when={props.node.type === 'decision'}>
+      <WorkflowDecisionForm node={props.node as NodeOf<'decision'>} onChange={props.onChange} />
     </Match>
     <Match when={props.node.type === 'restore'}>
       <WorkflowRestoreNote />
@@ -140,10 +138,12 @@ const InspectorForm: Component<Props> = (props) => (
 );
 
 const InspectorFooter: Component<Pick<Props, 'node' | 'onSwap' | 'onDelete'>> = (props) => {
-  const ports = () => WORKFLOW_PORTS[props.node.type];
+  const ports = () => workflowPorts(props.node);
+  // The branches of a decision are its answers: swapping two of them would only mislabel them.
+  const swappable = () => ports().length === 2 && props.node.type !== 'decision';
   return (
     <footer class="wf-inspector__footer">
-      <Show when={ports().length === 2}>
+      <Show when={swappable()}>
         <button type="button" class="wf-text-button" onClick={props.onSwap}>
           <IconSwap size={14} />
           Swap {ports().join(' and ')}

@@ -5,7 +5,9 @@ import {
   runSummary,
   stepBlocked,
   stepFailed,
+  stepHeld,
   stepOutcome,
+  stepWarned,
   stepsCost,
 } from '../../src/services/workflow-display';
 
@@ -116,6 +118,46 @@ describe('stepFailed and stepBlocked', () => {
   });
 });
 
+describe('a step that holds something for review', () => {
+  const unsure = step('decision', { verdict: 'unsure', probability: 0.5 }, 'unsure');
+  const yes = step('decision', { verdict: 'yes', probability: 0.9 }, 'yes');
+  const block = step('block', {}, null);
+
+  it('reads what a Decision step answered', () => {
+    expect(stepOutcome(yes)).toBe('Yes · 90%');
+    expect(stepOutcome(unsure)).toBe('Unsure · 50%');
+  });
+
+  it('is a Decision step after the model that could not tell', () => {
+    const held = step('decision', { verdict: 'unsure', review: true }, null);
+    expect(stepHeld(held)).toBe(true);
+    expect(stepWarned(held)).toBe(true);
+    expect(stepBlocked(held)).toBe(false);
+    const blocked = step('decision', { verdict: 'yes', blocked: true }, null);
+    expect(stepHeld(blocked)).toBe(false);
+    expect(stepBlocked(blocked)).toBe(true);
+  });
+
+  it('is a Block step reached through the unsure branch of a decision', () => {
+    expect(stepHeld(block, [unsure, block])).toBe(true);
+    expect(stepBlocked(block, [unsure, block])).toBe(false);
+    expect(stepWarned(block, [unsure, block])).toBe(true);
+    expect(stepOutcome(block, [unsure, block])).toBe('held for review');
+  });
+
+  it('is not a Block step reached any other way', () => {
+    expect(stepHeld(block, [yes, block])).toBe(false);
+    expect(stepBlocked(block, [yes, block])).toBe(true);
+    expect(stepOutcome(block, [yes, block])).toBe('blocked');
+    expect(stepHeld(block, [step('classifier', {}, 'unsure'), block])).toBe(false);
+    expect(stepHeld(block, [block])).toBe(false);
+    expect(stepHeld(block)).toBe(false);
+    expect(stepHeld(undefined, [unsure])).toBe(false);
+    expect(stepWarned(step('guard', { failed: 'timeout' }))).toBe(true);
+    expect(stepWarned(yes)).toBe(false);
+  });
+});
+
 describe('runModelLabel and runSummary', () => {
   const route = { provider: 'openai', authType: 'api_key' as const, model: 'gpt-x' };
 
@@ -136,6 +178,17 @@ describe('runModelLabel and runSummary', () => {
     expect(runModelLabel(blocked, [])).toBe('Blocked');
     expect(runSummary(blocked, [])).toBe('Blocked by Step');
     expect(runSummary({ ...blocked, blocked: null }, [])).toBe('Blocked by a step');
+  });
+
+  it('names the step that holds the request for review', () => {
+    const held = run({
+      outcome: 'review',
+      steps: [step('block')],
+      blocked: { nodeId: 'n', message: 'A person will look' },
+    });
+    expect(runModelLabel(held, [])).toBe('Held for review');
+    expect(runSummary(held, [])).toBe('Held for review by Step');
+    expect(runSummary({ ...held, blocked: null }, [])).toBe('Held for review by a step');
   });
 
   it('gives the reason of a run that broke', () => {

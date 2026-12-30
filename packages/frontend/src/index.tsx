@@ -51,6 +51,7 @@ const Byok = lazyReload(() => import('./pages/providers/Byok.jsx'));
 const LocalProviders = lazyReload(() => import('./pages/providers/Local.jsx'));
 const ConnectionDetail = lazyReload(() => import('./pages/providers/ConnectionDetail.jsx'));
 const Guardrails = lazyReload(() => import('./pages/Guardrails.jsx'));
+const DecisionModels = lazyReload(() => import('./pages/DecisionModels.jsx'));
 const McpServer = lazyReload(() => import('./pages/integrations/McpServer.jsx'));
 const Cli = lazyReload(() => import('./pages/integrations/Cli.jsx'));
 
@@ -106,6 +107,7 @@ render(
           <Route path="/providers/local" component={LocalProviders} />
           <Route path="/providers/connections/:connectionId" component={ConnectionDetail} />
           <Route path="/guardrails" component={Guardrails} />
+          <Route path="/decision-models" component={DecisionModels} />
           <Route path="/integrations/mcp" component={McpServer} />
           <Route path="/integrations/cli" component={Cli} />
           <Route path="/keys/:agentName" component={AgentGuard}>

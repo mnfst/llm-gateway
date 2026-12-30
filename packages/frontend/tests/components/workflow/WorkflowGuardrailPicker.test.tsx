@@ -102,6 +102,27 @@ describe('WorkflowGuardrailPicker: the list', () => {
     expect(radio(/Built-in/)).toBeDefined();
   });
 
+  it('leaves the decision models out: they answer a question, they check nothing', async () => {
+    const decision = connection({
+      id: 'd-vercel',
+      provider: 'vercel_ai_gateway',
+      name: 'Vercel decisions',
+    });
+    mockList.mockResolvedValue([decision, llama]);
+    mount();
+    await screen.findByRole('radio', { name: /Safety/ });
+    expect(screen.queryByText('Vercel decisions')).toBeNull();
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+  });
+
+  it('counts an account with decision models only as one without a guardrail', async () => {
+    mockList.mockResolvedValue([
+      connection({ id: 'd-vercel', provider: 'vercel_ai_gateway', name: 'Vercel decisions' }),
+    ]);
+    mount();
+    await screen.findByText(/No guardrail connected yet/);
+  });
+
   it('leaves out a connection of a provider this dashboard does not know', async () => {
     mockList.mockResolvedValue([connection({ provider: 'future' as never, name: 'New' }), llama]);
     mount();

@@ -1,6 +1,6 @@
 /*
- * Dialogs of the Guardrails page: connect and edit, test, remove.
- * Imported by guardrails.css.
+ * Dialogs of the Guardrails and Decision models pages: connect and edit,
+ * test, remove. Imported by guardrails.css.
  */
 
 /* ── Dialogs ─────────────────────────────────────── */
@@ -96,6 +96,27 @@
   color: hsl(var(--destructive));
 }
 
+.guardrail-test__result .tag-chips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The share of yes in the answer of a decision model. */
+.guardrail-test__share {
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: hsl(var(--muted));
+}
+
+.guardrail-test__share span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: hsl(var(--foreground));
+}
+
 .guardrail-test__entities {
   display: flex;
   flex-direction: column;
@@ -116,4 +137,9 @@
 .guardrail-test__duration {
   color: hsl(var(--muted-foreground));
   font-size: var(--font-size-xs);
+}
+
+/* The suggestions of a field stay inside the dialog, which scrolls what goes past it. */
+.guardrail-dialog .header-combo__menu {
+  max-height: 176px;
 }

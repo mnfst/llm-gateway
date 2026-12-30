@@ -6,6 +6,7 @@ import type { AddableNodeType } from '../../services/workflow-graph.js';
 import {
   IconBlock,
   IconBranch,
+  IconDecision,
   IconLink,
   IconMask,
   IconModel,
@@ -32,13 +33,22 @@ interface Choice {
   icon: () => JSX.Element;
 }
 
-const ANSWER_GUARD_HINT = 'Check the answer, hold it back if flagged';
+/** What a step that also works after the model does there, on the answer. */
+const ANSWER_HINTS: Partial<Record<AddableNodeType, string>> = {
+  guard: 'Check the answer, hold it back if flagged',
+  decision: 'Ask a decision model about the answer: let it out, hold it for review, or block it',
+};
 
 const CHOICES: Record<AddableNodeType, Omit<Choice, 'type'>> = {
   guard: {
     title: 'Guardrail',
     hint: 'Mask, remove or block sensitive data',
     icon: () => <IconMask size={16} />,
+  },
+  decision: {
+    title: 'Decision',
+    hint: 'Ask a decision model, branch on its answer',
+    icon: () => <IconDecision size={16} />,
   },
   classifier: {
     title: 'AI check',
@@ -80,7 +90,7 @@ const MenuItem: Component<ItemProps> = (props) => (
     <span class={`wf-menu__tile wf-menu__tile--${props.tile}`}>{props.icon}</span>
     <span class="wf-menu__text">
       <span class="wf-menu__title">{props.title}</span>
-      <span class="wf-menu__hint">{props.hint}</span>
+      <span class="wf-menu__hint wf-menu__hint--wrap">{props.hint}</span>
     </span>
   </button>
 );
@@ -115,7 +125,7 @@ const WorkflowAddMenu: Component<Props> = (props) => {
     props.types.map((type) => ({
       type,
       ...CHOICES[type],
-      ...(type === 'guard' && onAnswer() ? { hint: ANSWER_GUARD_HINT } : {}),
+      hint: (onAnswer() && ANSWER_HINTS[type]) || CHOICES[type].hint,
     }));
   dismissable(
     () => ref,

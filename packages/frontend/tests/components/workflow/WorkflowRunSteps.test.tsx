@@ -105,6 +105,69 @@ describe('WorkflowRunSteps', () => {
     expect(blocked!.classList.contains('wf-steps__row--warn')).toBe(false);
   });
 
+  it('reads a Decision step before the model, and the review its doubt led to', async () => {
+    await mount(
+      record(
+        [
+          step({
+            type: 'decision',
+            label: 'Risky request?',
+            output: 'unsure',
+            detail: {
+              decision: 'vercel_ai_gateway',
+              model: 'typesafe-ai/jev',
+              verdict: 'unsure',
+              probability: 0.52,
+            },
+          }),
+          step({ type: 'block', label: 'Review', output: null }),
+        ],
+        { outcome: 'review' },
+      ),
+    );
+    expect(column('kind')).toEqual(['Decision · typesafe-ai/jev', 'Block']);
+    expect(column('outcome')).toEqual(['Unsure · 52%', 'held for review']);
+    const [asked, held] = rows();
+    expect(asked!.className).not.toMatch(/--(warn|review|blocked)/);
+    expect(held!.classList.contains('wf-steps__row--review')).toBe(true);
+    expect(held!.classList.contains('wf-steps__row--warn')).toBe(true);
+    expect(held!.classList.contains('wf-steps__row--blocked')).toBe(false);
+  });
+
+  it.each([
+    [{ verdict: 'no', probability: 0.02 }, 'next', 'Let out · 2%', ''],
+    [
+      { verdict: 'unsure', probability: 0.52, review: true },
+      null,
+      'Held for review · 52%',
+      'review',
+    ],
+    [{ verdict: 'yes', probability: 0.99, blocked: true }, null, 'Blocked · 99%', 'blocked'],
+    [
+      { verdict: 'unsure', failed: 'timeout', review: true },
+      null,
+      'Could not answer (timeout) · held for review',
+      'review',
+    ],
+  ])('reads a Decision step after the model: %j', async (detail, output, text, tone) => {
+    await mount(
+      record([
+        step({
+          type: 'decision',
+          phase: 'response',
+          output,
+          detail: { decision: 'typesafe_jev', model: null, ...detail },
+        }),
+      ]),
+    );
+    expect(column('kind')).toEqual(['Decision · Jev']);
+    expect(column('name')).toEqual(['Decision']);
+    expect(column('outcome')).toEqual([text]);
+    expect(rows()[0]!.dataset.stage).toBe('after');
+    expect(rows()[0]!.classList.contains('wf-steps__row--review')).toBe(tone === 'review');
+    expect(rows()[0]!.classList.contains('wf-steps__row--blocked')).toBe(tone === 'blocked');
+  });
+
   it('shows the time of a step, with its cost when it had one', async () => {
     await mount(
       record(

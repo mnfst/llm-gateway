@@ -1,6 +1,6 @@
 import {
   WORKFLOW_ENDS_ON_RESPONSE,
-  WORKFLOW_PORTS,
+  workflowPorts,
   type WorkflowDefinition,
   type WorkflowNode,
 } from 'manifest-shared';
@@ -69,7 +69,7 @@ export function assignColumns(definition: WorkflowDefinition, nodes: NodeMap): G
     const node = nodes.get(id);
     // What follows a model is placed from the model's column, below.
     if (!node || node.type === 'inference') return;
-    for (const port of WORKFLOW_PORTS[node.type]) visit(childId(nodes, node, port), depth + 1);
+    for (const port of workflowPorts(node)) visit(childId(nodes, node, port), depth + 1);
   };
   visit(definition.start, 0);
   let modelColumn = 1;
@@ -87,12 +87,21 @@ export function assignColumns(definition: WorkflowDefinition, nodes: NodeMap): G
   return { column, row: new Map(), rows: 0, modelColumn, lastColumn };
 }
 
-/** Rows: leaves take the next free row in branch order; a step sits mid-way across its own leaves. */
-export function assignRows(definition: WorkflowDefinition, nodes: NodeMap, grid: Grid) {
+/**
+ * Rows: leaves take the next free row in branch order; a step sits mid-way
+ * across its own leaves. `rowsOf` says how many rows a step is tall: one with
+ * many branches that all lead to the same place still gets the room it needs.
+ */
+export function assignRows(
+  definition: WorkflowDefinition,
+  nodes: NodeMap,
+  grid: Grid,
+  rowsOf: (node: WorkflowNode) => number = () => 1,
+) {
   const place = (id: string): [number, number] | null => {
     if (id === END_ID || grid.row.has(id)) return null;
     const node = nodes.get(id);
-    const ports = node ? WORKFLOW_PORTS[node.type] : [];
+    const ports = node ? workflowPorts(node) : [];
     if (!node || ports.length === 0) {
       grid.row.set(id, grid.rows);
       grid.rows += 1;
@@ -109,6 +118,10 @@ export function assignRows(definition: WorkflowDefinition, nodes: NodeMap, grid:
       range = [grid.rows, grid.rows];
       grid.rows += 1;
     }
+    // The rows placed last are the last ones of the grid: a tall step takes more after them.
+    const missing = Math.max(0, rowsOf(node) - (range[1] - range[0] + 1));
+    grid.rows += missing;
+    range = [range[0], range[1] + missing];
     grid.row.set(id, (range[0] + range[1]) / 2);
     return range;
   };

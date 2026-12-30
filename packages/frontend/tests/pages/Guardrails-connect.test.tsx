@@ -72,7 +72,11 @@ describe('Guardrails page: connect', () => {
     expect(mocks.create).toHaveBeenCalledWith({
       provider: 'llama_guard',
       name: 'Safety check',
-      settings: { baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-guard3' },
+      settings: {
+        baseUrl: 'https://api.groq.com/openai/v1',
+        model: 'llama-guard3',
+        ignoreCategories: '',
+      },
       api_key: 'gsk_123',
     });
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Safety check connected');

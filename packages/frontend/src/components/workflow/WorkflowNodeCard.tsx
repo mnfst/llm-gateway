@@ -1,6 +1,6 @@
 import { For, Show, type Component, type JSX } from 'solid-js';
 import {
-  WORKFLOW_PORTS,
+  workflowPorts,
   type WorkflowNode,
   type WorkflowNodeType,
   type WorkflowTraceStep,
@@ -10,16 +10,19 @@ import {
   NODE_KIND_LABELS,
   nodeSummary,
   stepBlocked,
-  stepFailed,
+  stepHeld,
   stepOutcome,
+  stepWarned,
 } from '../../services/workflow-display.js';
-import { portOffset, type LayoutItem } from '../../services/workflow-layout.js';
+import type { LayoutItem } from '../../services/workflow-layout.js';
+import { portOffset } from '../../services/workflow-metrics.js';
 import { routeIcon } from './RouteLabel.js';
 import {
   IconAlert,
   IconBlock,
   IconBranch,
   IconCheck,
+  IconDecision,
   IconMask,
   IconModel,
   IconRequest,
@@ -34,6 +37,8 @@ interface Props {
   issues: number;
   traced: boolean;
   step?: WorkflowTraceStep;
+  /** The run `step` belongs to: it tells a request held for review from a refused one. */
+  steps?: WorkflowTraceStep[];
   models: AvailableModel[];
   customProviders: CustomProviderData[];
   onSelect: (id: string) => void;
@@ -44,6 +49,7 @@ const KIND_ICONS: Record<Exclude<WorkflowNodeType, 'inference'>, () => JSX.Eleme
   condition: () => <IconBranch size={18} />,
   classifier: () => <IconShield size={18} />,
   guard: () => <IconMask size={18} />,
+  decision: () => <IconDecision size={18} />,
   restore: () => <IconRestore size={18} />,
   block: () => <IconBlock size={18} />,
 };
@@ -66,7 +72,7 @@ const NodeHandles: Component<{ node: WorkflowNode }> = (props) => (
     <Show when={props.node.type !== 'start'}>
       <span class="wf-node__handle wf-node__handle--in" />
     </Show>
-    <For each={[...WORKFLOW_PORTS[props.node.type]]}>
+    <For each={[...workflowPorts(props.node)]}>
       {(port) => (
         <span
           class="wf-node__handle wf-node__handle--out"
@@ -78,44 +84,45 @@ const NodeHandles: Component<{ node: WorkflowNode }> = (props) => (
 );
 
 /** What needs attention on a step, or how it went in the run being shown. */
-const NodeStatus: Component<Pick<Props, 'issues' | 'traced' | 'step'>> = (props) => (
-  <>
-    <Show when={props.issues > 0 && !props.traced}>
-      <span class="wf-node__badge wf-node__badge--issue" title="Needs attention">
-        <IconAlert size={11} />
-      </span>
-    </Show>
-    <Show when={props.traced}>
-      <span
-        class="wf-node__badge wf-node__badge--ok"
-        classList={{
-          'wf-node__badge--warn': stepFailed(props.step),
-          'wf-node__badge--blocked': stepBlocked(props.step),
-        }}
-      >
-        <Show
-          when={stepFailed(props.step) || stepBlocked(props.step)}
-          fallback={<IconCheck size={11} />}
-        >
+const NodeStatus: Component<Pick<Props, 'issues' | 'traced' | 'step' | 'steps'>> = (props) => {
+  const warned = () => stepWarned(props.step, props.steps);
+  const blocked = () => stepBlocked(props.step, props.steps);
+  return (
+    <>
+      <Show when={props.issues > 0 && !props.traced}>
+        <span class="wf-node__badge wf-node__badge--issue" title="Needs attention">
           <IconAlert size={11} />
-        </Show>
-      </span>
-    </Show>
-    <Show when={stepOutcome(props.step)}>
-      {(text) => (
+        </span>
+      </Show>
+      <Show when={props.traced}>
         <span
-          class="wf-node__outcome"
+          class="wf-node__badge wf-node__badge--ok"
           classList={{
-            'wf-node__outcome--warn': stepFailed(props.step),
-            'wf-node__outcome--blocked': stepBlocked(props.step),
+            'wf-node__badge--warn': warned(),
+            'wf-node__badge--blocked': blocked(),
           }}
         >
-          {text()}
+          <Show when={warned() || blocked()} fallback={<IconCheck size={11} />}>
+            <IconAlert size={11} />
+          </Show>
         </span>
-      )}
-    </Show>
-  </>
-);
+      </Show>
+      <Show when={stepOutcome(props.step, props.steps)}>
+        {(text) => (
+          <span
+            class="wf-node__outcome"
+            classList={{
+              'wf-node__outcome--warn': warned(),
+              'wf-node__outcome--blocked': blocked(),
+            }}
+          >
+            {text()}
+          </span>
+        )}
+      </Show>
+    </>
+  );
+};
 
 /** One step on the canvas. */
 const WorkflowNodeCard: Component<Props> = (props) => {
@@ -134,6 +141,7 @@ const WorkflowNodeCard: Component<Props> = (props) => {
         'wf-node--selected': props.selected,
         'wf-node--traced': props.traced,
         'wf-node--issue': props.issues > 0,
+        'wf-node--held': stepHeld(props.step, props.steps),
         // The model that answers private requests: drawn in the private color.
         'wf-node--private':
           props.node.type === 'inference' && props.node.metadata.private === 'true',
@@ -155,7 +163,12 @@ const WorkflowNodeCard: Component<Props> = (props) => {
       <span class="wf-node__tile">{tile()}</span>
       <NodeText node={props.node} models={props.models} />
       <NodeHandles node={props.node} />
-      <NodeStatus issues={props.issues} traced={props.traced} step={props.step} />
+      <NodeStatus
+        issues={props.issues}
+        traced={props.traced}
+        step={props.step}
+        steps={props.steps}
+      />
     </button>
   );
 };

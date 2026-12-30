@@ -1,19 +1,20 @@
 import {
-  WORKFLOW_PASSTHROUGH_PORT,
-  WORKFLOW_PORTS,
   createBlockNode,
   createClassifierNode,
   createConditionNode,
+  createDecisionNode,
   createGuardNode,
   createInferenceNode,
   createRestoreNode,
+  workflowPassthroughPort,
+  workflowPorts,
   type WorkflowDefinition,
   type WorkflowNode,
 } from 'manifest-shared';
 
 /** Step types a user can add. The request step is fixed. */
 export type AddableNodeType =
-  'condition' | 'classifier' | 'guard' | 'block' | 'inference' | 'restore';
+  'condition' | 'classifier' | 'guard' | 'decision' | 'block' | 'inference' | 'restore';
 
 export interface PortRef {
   nodeId: string;
@@ -50,6 +51,8 @@ function createNode(type: AddableNodeType, id: string, onAnswer: boolean): Workf
     };
   }
   if (type === 'guard') return createGuardNode(id);
+  // A decision is set up for one side: it branches before the model, and judges the answer after.
+  if (type === 'decision') return createDecisionNode(id, onAnswer ? 'response' : 'request');
   if (type === 'block') return createBlockNode(id);
   if (type === 'restore') return createRestoreNode(id);
   return createInferenceNode(id, null);
@@ -80,19 +83,22 @@ export function isAnswerStep(definition: WorkflowDefinition, id: string): boolea
 }
 
 /**
- * The steps that can be added on a branch. Before the model: checks and
- * guardrails anywhere, and the steps that end a path (a model, a refusal) only
- * where the branch leads nowhere yet. After the model: guardrails that read
- * the answer anywhere, and the Restore step once per model.
+ * The steps that can be added on a branch. Before the model: checks,
+ * guardrails and decisions anywhere, and the steps that end a path (a model, a
+ * refusal) only where the branch leads nowhere yet. After the model: the
+ * guardrails and decisions that read the answer, and the Restore step once per
+ * model.
  */
 export function addableTypes(definition: WorkflowDefinition, at: PortRef): AddableNodeType[] {
   const parent = nodeById(definition, at.nodeId);
   if (!parent || !(at.port in parent.outputs)) return [];
   const chain = answerChain(definition, parent);
-  if (chain)
-    return chain.some((node) => node.type === 'restore') ? ['guard'] : ['guard', 'restore'];
+  if (chain) {
+    const onAnswer: AddableNodeType[] = ['guard', 'decision'];
+    return chain.some((node) => node.type === 'restore') ? onAnswer : [...onAnswer, 'restore'];
+  }
   const target = nodeById(definition, parent.outputs[at.port] ?? '');
-  const before: AddableNodeType[] = ['guard', 'classifier', 'condition'];
+  const before: AddableNodeType[] = ['guard', 'decision', 'classifier', 'condition'];
   return target ? before : [...before, 'inference', 'block'];
 }
 
@@ -125,7 +131,7 @@ export function insertNode(
   if (!parent || !(at.port in parent.outputs)) return { definition, nodeId: '' };
   const created = createNode(type, newNodeId(next), answerChain(next, parent) !== null);
   // A model starts a new end of the flow: nothing that was there follows it.
-  const passthrough = type === 'inference' ? null : WORKFLOW_PASSTHROUGH_PORT[created.type];
+  const passthrough = type === 'inference' ? null : workflowPassthroughPort(created);
   if (passthrough) created.outputs[passthrough] = parent.outputs[at.port] ?? null;
   parent.outputs[at.port] = created.id;
   next.nodes.push(created);
@@ -157,7 +163,7 @@ export function removeNode(definition: WorkflowDefinition, id: string): Workflow
   if (!target || target.type === 'start') return definition;
   const next = clone(definition);
   // What follows a model runs on its answer: it cannot take the model's place.
-  const passthrough = target.type === 'inference' ? null : WORKFLOW_PASSTHROUGH_PORT[target.type];
+  const passthrough = target.type === 'inference' ? null : workflowPassthroughPort(target);
   const heir = passthrough ? (target.outputs[passthrough] ?? null) : null;
   for (const node of next.nodes) {
     for (const port of Object.keys(node.outputs)) {
@@ -168,24 +174,29 @@ export function removeNode(definition: WorkflowDefinition, id: string): Workflow
   return pruneUnreachable(next);
 }
 
+/**
+ * Changes the settings of a step. A change of its branches (a Decision step
+ * that loses an option) drops the steps nothing leads to any more.
+ */
 export function updateNode(
   definition: WorkflowDefinition,
   id: string,
   patch: Partial<WorkflowNode>,
 ): WorkflowDefinition {
-  return {
+  const next = {
     ...definition,
     nodes: definition.nodes.map((node) =>
       node.id === id ? ({ ...node, ...patch, id: node.id, type: node.type } as WorkflowNode) : node,
     ),
   };
+  return patch.outputs ? pruneUnreachable(next) : next;
 }
 
 /** Swaps the two outputs of an If or AI check step. */
 export function swapBranches(definition: WorkflowDefinition, id: string): WorkflowDefinition {
   const node = nodeById(definition, id);
   if (!node) return definition;
-  const ports = WORKFLOW_PORTS[node.type];
+  const ports = workflowPorts(node);
   const [first, second] = ports;
   if (ports.length !== 2 || !first || !second) return definition;
   const outputs = { [first]: node.outputs[second] ?? null, [second]: node.outputs[first] ?? null };

@@ -1,78 +1,35 @@
-import { createSignal, For, Show, type Component } from 'solid-js';
+import { createSignal, Show, type Component } from 'solid-js';
 import {
   GUARDRAIL_LIMITS,
-  type GuardrailCheckResult,
+  isDecisionProvider,
   type GuardrailConnection,
   type GuardrailTestResult,
 } from 'manifest-shared';
 import { testGuardrail } from '../../services/api/guardrails.js';
+import { DECISION_TEST_QUESTION } from '../../services/decision-display.js';
 import { guardrailSampleText } from '../../services/guardrail-display.js';
 import GuardrailDialog from './GuardrailDialog.jsx';
-
-const CHECK_FAILED = 'The check could not run';
-
-/** What a check found: the verdict, then the categories and the values behind it. */
-const GuardrailTestFindings: Component<{ result: GuardrailCheckResult }> = (props) => (
-  <>
-    <div
-      class="guardrail-test__verdict"
-      classList={{ 'guardrail-test__verdict--flagged': props.result.flagged }}
-    >
-      {props.result.flagged ? 'Flagged' : 'Nothing found'}
-    </div>
-    <Show when={props.result.categories.length > 0}>
-      <ul class="guardrail-chips" aria-label="Categories">
-        <For each={props.result.categories}>
-          {(category) => <li class="guardrail-chip">{category}</li>}
-        </For>
-      </ul>
-    </Show>
-    <Show when={props.result.entities.length > 0}>
-      <ul class="guardrail-test__entities" aria-label="Values found">
-        <For each={props.result.entities}>
-          {(entity) => (
-            <li>
-              <span class="guardrail-test__entity-type">{entity.type}:</span> {entity.value}
-            </li>
-          )}
-        </For>
-      </ul>
-    </Show>
-  </>
-);
-
-/** The answer of one check: what was found, or why it could not run, and how long it took. */
-const GuardrailTestOutcome: Component<{ outcome: GuardrailTestResult }> = (props) => (
-  <div class="guardrail-test__result">
-    <Show
-      when={props.outcome.ok && props.outcome.result}
-      fallback={
-        <div class="guardrail-dialog__alert" role="alert">
-          {props.outcome.error ?? CHECK_FAILED}
-        </div>
-      }
-    >
-      {(result) => (
-        <div role="status">
-          <GuardrailTestFindings result={result()} />
-        </div>
-      )}
-    </Show>
-    <div class="guardrail-test__duration">Took {Math.round(props.outcome.duration_ms)} ms</div>
-  </div>
-);
+import GuardrailTestOutcome, { CHECK_FAILED } from './GuardrailTestOutcome.jsx';
 
 interface GuardrailTestDialogProps {
   connection: GuardrailConnection;
   onClose: () => void;
 }
 
-/** The state of a check: the text, the answer of the guardrail, or why none came. */
+/** The state of a check: the text, the question a decision model is asked, and what came back. */
 function createGuardrailCheck(connection: GuardrailConnection) {
+  const decision = isDecisionProvider(connection.provider);
   const [text, setText] = createSignal(guardrailSampleText(connection.provider));
+  const [question, setQuestion] = createSignal(DECISION_TEST_QUESTION);
   const [checking, setChecking] = createSignal(false);
   const [outcome, setOutcome] = createSignal<GuardrailTestResult | null>(null);
   const [failure, setFailure] = createSignal<string | null>(null);
+
+  /** A guardrail has no question. An emptied one is left to the server, which has its own. */
+  const input = () => {
+    const asked = question().trim();
+    return decision && asked ? { text: text(), question: asked } : { text: text() };
+  };
 
   const run = async () => {
     if (checking() || text().trim() === '') return;
@@ -80,7 +37,7 @@ function createGuardrailCheck(connection: GuardrailConnection) {
     setOutcome(null);
     setFailure(null);
     try {
-      setOutcome(await testGuardrail(connection.id, { text: text() }));
+      setOutcome(await testGuardrail(connection.id, input()));
     } catch (error) {
       setFailure(error instanceof Error ? error.message : CHECK_FAILED);
     } finally {
@@ -88,10 +45,54 @@ function createGuardrailCheck(connection: GuardrailConnection) {
     }
   };
 
-  return { text, setText, checking, outcome, failure, run };
+  return { decision, text, setText, question, setQuestion, checking, outcome, failure, run };
 }
 
-/** Runs a connected guardrail on a text the user types, and shows what it answers. */
+type GuardrailCheck = ReturnType<typeof createGuardrailCheck>;
+
+/** The yes/no question a decision model is asked, then the text it is about. */
+const GuardrailTestFields: Component<{ check: GuardrailCheck }> = (props) => (
+  <>
+    <Show when={props.check.decision}>
+      <div class="guardrail-dialog__field">
+        <label class="modal-card__field-label" for="guardrail-test-question">
+          Question
+        </label>
+        <input
+          id="guardrail-test-question"
+          class="modal-card__input"
+          type="text"
+          value={props.check.question()}
+          maxlength={GUARDRAIL_LIMITS.testQuestion}
+          autocomplete="off"
+          aria-describedby="guardrail-test-question-help"
+          onInput={(event) => props.check.setQuestion(event.currentTarget.value)}
+        />
+        <p class="guardrail-dialog__help" id="guardrail-test-question-help">
+          A question the model can answer with yes or no.
+        </p>
+      </div>
+    </Show>
+    <div class="guardrail-dialog__field">
+      <label class="modal-card__field-label" for="guardrail-test-text">
+        {props.check.decision ? 'Text the question is about' : 'Text to check'}
+      </label>
+      <textarea
+        id="guardrail-test-text"
+        class="modal-card__input guardrail-dialog__textarea"
+        rows={5}
+        value={props.check.text()}
+        maxlength={GUARDRAIL_LIMITS.testText}
+        onInput={(event) => props.check.setText(event.currentTarget.value)}
+      />
+    </div>
+  </>
+);
+
+/**
+ * Runs a connected guardrail on a text the user types, or asks a connected
+ * decision model one yes/no question about it, and shows what it answers.
+ */
 const GuardrailTestDialog: Component<GuardrailTestDialogProps> = (props) => {
   // The dialog is mounted for one connection and never switches.
   const check = createGuardrailCheck(props.connection);
@@ -100,20 +101,14 @@ const GuardrailTestDialog: Component<GuardrailTestDialogProps> = (props) => {
     <GuardrailDialog
       titleId="guardrail-test-title"
       title={`Test ${props.connection.name}`}
-      description="Type a text and check what this guardrail answers. Nothing is saved."
+      description={
+        check.decision
+          ? 'Ask a question about a text and check what this decision model answers. Nothing is saved.'
+          : 'Type a text and check what this guardrail answers. Nothing is saved.'
+      }
       onClose={props.onClose}
     >
-      <label class="modal-card__field-label" for="guardrail-test-text">
-        Text to check
-      </label>
-      <textarea
-        id="guardrail-test-text"
-        class="modal-card__input guardrail-dialog__textarea"
-        rows={5}
-        value={check.text()}
-        maxlength={GUARDRAIL_LIMITS.testText}
-        onInput={(event) => check.setText(event.currentTarget.value)}
-      />
+      <GuardrailTestFields check={check} />
       <Show when={check.failure()}>
         <div class="guardrail-dialog__alert" role="alert">
           {check.failure()}
@@ -131,7 +126,7 @@ const GuardrailTestDialog: Component<GuardrailTestDialogProps> = (props) => {
           aria-disabled={check.checking()}
           onClick={() => void check.run()}
         >
-          {check.checking() ? <span class="spinner" /> : 'Check'}
+          {check.checking() ? <span class="spinner" /> : check.decision ? 'Ask' : 'Check'}
         </button>
       </div>
     </GuardrailDialog>

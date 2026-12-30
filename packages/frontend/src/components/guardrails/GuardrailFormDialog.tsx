@@ -13,6 +13,8 @@ import {
   type GuardrailForm,
   type GuardrailFormTarget,
 } from '../../services/guardrail-form.js';
+import { guardrailFieldSuggestions } from '../../services/decision-display.js';
+import { guardrailNoun } from '../../services/guardrail-display.js';
 import GuardrailDialog from './GuardrailDialog.jsx';
 import GuardrailFormField from './GuardrailFormField.jsx';
 
@@ -35,7 +37,7 @@ const GuardrailFormFields: Component<{ target: GuardrailFormTarget; form: Guardr
       kind="text"
       value={props.form.name()}
       maxLength={GUARDRAIL_LIMITS.name}
-      help="The name this guardrail has in the steps of a workflow."
+      help={`The name this ${guardrailNoun(props.target.def.id)} has in the steps of a workflow.`}
       error={props.form.problemOf(GUARDRAIL_NAME_PROBLEM)}
       onInput={props.form.setName}
     />
@@ -50,6 +52,7 @@ const GuardrailFormFields: Component<{ target: GuardrailFormTarget; form: Guardr
           optional={!field.required}
           placeholder={field.placeholder}
           help={field.help}
+          suggestions={guardrailFieldSuggestions(field)}
           error={props.form.problemOf(field.key)}
           onInput={(value) => props.form.setSetting(field.key, value)}
         />
@@ -71,7 +74,7 @@ const GuardrailFormFields: Component<{ target: GuardrailFormTarget; form: Guardr
   </>
 );
 
-/** Connects a guardrail, or edits a connection: its name, its settings and its API key. */
+/** Connects a service, or edits a connection: its name, its settings and its API key. */
 const GuardrailFormDialog: Component<GuardrailFormDialogProps> = (props) => {
   // The dialog is mounted for one provider or one connection and never switches.
   const target: GuardrailFormTarget = { def: props.def, connection: props.connection };

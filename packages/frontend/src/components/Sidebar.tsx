@@ -120,6 +120,14 @@ const Sidebar: Component<SidebarProps> = (props) => {
       >
         Guardrails
       </A>
+      <A
+        href="/decision-models"
+        class="sidebar__link"
+        classList={{ active: isGlobalActive('/decision-models') }}
+        aria-current={isGlobalActive('/decision-models') ? 'page' : undefined}
+      >
+        Decision models
+      </A>
 
       <div class="sidebar__section-label">INTEGRATIONS</div>
       <Show when={mcpEnabled()}>

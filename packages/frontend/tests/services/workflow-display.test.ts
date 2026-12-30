@@ -3,6 +3,7 @@ import {
   createBlockNode,
   createClassifierNode,
   createConditionNode,
+  createDecisionNode,
   createDefaultWorkflow,
   createGuardNode,
   createInferenceNode,
@@ -20,6 +21,7 @@ import {
   formatMs,
   formatRunTime,
   guardSummary,
+  nodeKindHint,
   nodeSummary,
   routeModelLabel,
 } from '../../src/services/workflow-display';
@@ -45,6 +47,16 @@ describe('labels and hints', () => {
     expect(NODE_KIND_HINTS.guard).toContain('Check the request');
     expect(ANSWER_GUARD_HINT).toContain('Check the answer');
     expect(ANSWER_GUARD_HINT).toContain('hold it back');
+  });
+
+  it('names a decision step and says what one does on each side of the model', () => {
+    expect(NODE_KIND_LABELS.decision).toBe('Decision');
+    expect(nodeKindHint('decision', false)).toBe(NODE_KIND_HINTS.decision);
+    expect(nodeKindHint('decision', false)).toContain('branch on its answer');
+    expect(nodeKindHint('decision', true)).toContain('hold it for review');
+    expect(nodeKindHint('guard', true)).toBe(ANSWER_GUARD_HINT);
+    expect(nodeKindHint('guard', false)).toBe(NODE_KIND_HINTS.guard);
+    expect(nodeKindHint('restore', true)).toBe(NODE_KIND_HINTS.restore);
   });
 });
 
@@ -116,6 +128,7 @@ describe('routeModelLabel and nodeSummary', () => {
     expect(nodeSummary(createDefaultWorkflow().nodes[0]!, models)).toBe('Every request');
     expect(nodeSummary(createConditionNode('c'), models)).toBe('Not set up yet');
     expect(nodeSummary(connected('presidio', 'mask'), models)).toContain('Presidio');
+    expect(nodeSummary(createDecisionNode('d'), models)).toBe('Choose a decision model');
     expect(nodeSummary(createRestoreNode('r'), models)).toBe('Masked values go back in');
     expect(nodeSummary(createBlockNode('b'), models)).toBe('Answer with a message');
     expect(nodeSummary(createInferenceNode('m', null), models)).toBe("This key's routing");

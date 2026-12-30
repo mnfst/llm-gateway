@@ -4,6 +4,7 @@
 @import './workflow-inspector.css';
 @import './workflow-panels.css';
 @import './workflow-runs.css';
+@import './workflow-decision.css';
 
 /* Tokens the canvas needs on top of the dashboard theme. On :root because the
    step drawer is rendered outside the page element. */

@@ -58,6 +58,7 @@ const WorkflowItem: Component<Props> = (props) => {
             issues={props.issues.filter((i) => i.nodeId === props.item.id).length}
             traced={props.highlight.nodes.has(props.item.id)}
             step={props.steps.find((s) => s.nodeId === props.item.id)}
+            steps={props.steps}
             models={props.models}
             customProviders={props.customProviders}
             onSelect={props.onSelect}

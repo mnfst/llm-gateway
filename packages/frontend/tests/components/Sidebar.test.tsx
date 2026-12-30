@@ -113,6 +113,7 @@ describe('Sidebar — global nav links', () => {
       '/providers/usage-based',
       '/providers/subscriptions',
       '/guardrails',
+      '/decision-models',
       '/integrations/mcp',
       '/integrations/cli',
       '/playground',
@@ -157,6 +158,7 @@ describe('Sidebar — global nav active state', () => {
     '/providers/usage-based',
     '/providers/subscriptions',
     '/guardrails',
+    '/decision-models',
     '/playground',
   ])('marks the %s link active on its page', (path) => {
     mockPathname = path;
@@ -174,13 +176,16 @@ describe('Sidebar — global nav active state', () => {
     });
   });
 
-  it("lists Guardrails last in the Providers group, and leaves it idle on a key's Limits tab", () => {
+  it("lists Guardrails then Decision models last in the Providers group, and leaves Guardrails idle on a key's Limits tab", () => {
     mockPathname = '/keys/alpha/guardrails';
     const { container } = render(() => <Sidebar />);
     const link = container.querySelector('a.sidebar__link[href="/guardrails"]');
     expect(link?.textContent).toBe('Guardrails');
     expect(link?.previousElementSibling?.getAttribute('href')).toBe('/providers/subscriptions');
-    expect(link?.nextElementSibling?.textContent).toBe('INTEGRATIONS');
+    const decisions = link?.nextElementSibling;
+    expect(decisions?.getAttribute('href')).toBe('/decision-models');
+    expect(decisions?.textContent).toBe('Decision models');
+    expect(decisions?.nextElementSibling?.textContent).toBe('INTEGRATIONS');
     expect(link?.classList.contains('active')).toBe(false);
     expect(link?.getAttribute('aria-current')).toBeNull();
   });

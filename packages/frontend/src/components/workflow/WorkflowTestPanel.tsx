@@ -70,6 +70,7 @@ const TestResult: Component<{ result: WorkflowTestResult; models: AvailableModel
     classList={{
       'wf-test__result--error': !!props.result.error,
       'wf-test__result--blocked': props.result.outcome === 'blocked',
+      'wf-test__result--review': props.result.outcome === 'review',
     }}
   >
     <span class="wf-test__arrow">→</span>
@@ -90,7 +91,15 @@ const TestPreview: Component<{ result: WorkflowTestResult }> = (props) => (
         {(blocked) => (
           <dl class="wf-preview">
             <dt>The caller receives</dt>
-            <dd class="wf-preview__text wf-preview__text--blocked">{blocked().message}</dd>
+            <dd
+              class="wf-preview__text"
+              classList={{
+                'wf-preview__text--blocked': props.result.outcome !== 'review',
+                'wf-preview__text--review': props.result.outcome === 'review',
+              }}
+            >
+              {blocked().message}
+            </dd>
           </dl>
         )}
       </Show>

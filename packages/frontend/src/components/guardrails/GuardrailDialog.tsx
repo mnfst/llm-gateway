@@ -11,7 +11,7 @@ interface GuardrailDialogProps {
 }
 
 /**
- * The shell the dialogs of the Guardrails page share. It is mounted while the
+ * The shell the dialogs of the Guardrails and Decision models pages share. It is mounted while the
  * dialog is open: focus goes in on mount and back to the opener on unmount.
  */
 const GuardrailDialog: ParentComponent<GuardrailDialogProps> = (props) => {
@@ -26,9 +26,12 @@ const GuardrailDialog: ParentComponent<GuardrailDialogProps> = (props) => {
   );
 
   // On the document, not on the card: Escape must also close the dialog when
-  // the focus left it, as it does when the browser drops it to the page.
+  // the focus left it, as it does when the browser drops it to the page. A
+  // field that used the key for itself (the open menu of a combobox) stopped
+  // it: the dialog then stays.
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Escape' && !event.defaultPrevented) props.onClose();
+    if (event.key !== 'Escape' || event.defaultPrevented || event.cancelBubble) return;
+    props.onClose();
   };
   onMount(() => document.addEventListener('keydown', onKeyDown));
   onCleanup(() => document.removeEventListener('keydown', onKeyDown));

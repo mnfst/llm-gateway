@@ -190,139 +190,88 @@
   white-space: nowrap;
 }
 
-/* ── Recent requests ── */
+/* ── Recent requests: the table of the Requests log (.panel, .data-table) ── */
 .wf-runs {
-  margin-top: var(--gap-sm);
+  margin-top: var(--gap-lg);
 }
 
 .wf-runs__header {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: var(--gap-md);
-  margin-bottom: 10px;
+  margin-bottom: var(--gap-lg);
 }
 
 .wf-runs__title {
   margin: 0;
-  font-size: var(--font-size-md);
-  font-weight: 600;
-  color: hsl(var(--foreground));
-}
-
-.wf-runs__hint {
-  margin: 2px 0 0;
-  color: hsl(var(--muted-foreground));
-  font-size: var(--font-size-sm);
 }
 
 .wf-runs__empty {
   margin: 0;
-  padding: 20px;
-  border: 1px dashed hsl(var(--border));
-  border-radius: var(--radius);
+  padding: var(--gap-xl) var(--gap-lg);
   color: hsl(var(--muted-foreground));
   font-size: var(--font-size-sm);
   text-align: center;
 }
 
-.wf-runs__list {
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid hsl(var(--border));
-  border-radius: var(--radius);
-  background: hsl(var(--card));
-  list-style: none;
+.wf-runs__table th.wf-runs__num,
+.wf-run__duration {
+  text-align: right;
 }
 
-.wf-runs__list li + li {
-  border-top: 1px solid hsl(var(--border));
-}
-
-.wf-run {
-  display: grid;
-  grid-template-columns: 104px minmax(0, 1fr) minmax(0, 220px) 70px;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  padding: 10px 14px;
-  border: none;
-  background: none;
-  color: hsl(var(--foreground));
-  font-family: var(--font-family);
-  font-size: var(--font-size-sm);
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--transition-fast);
-}
-
-.wf-run:hover {
-  background: hsl(var(--accent) / 0.6);
-}
-
-.wf-run--selected,
-.wf-run--selected:hover {
-  background: hsl(var(--success) / 0.1);
-  box-shadow: inset 3px 0 0 hsl(var(--success));
+.wf-run__status,
+.wf-run__time,
+.wf-run__duration {
+  width: 1%;
+  white-space: nowrap;
 }
 
 .wf-run__time,
 .wf-run__duration {
   color: hsl(var(--muted-foreground));
+  font-family: var(--font-mono);
   font-size: var(--font-size-xs);
-  white-space: nowrap;
 }
 
-.wf-run__time {
-  font-family: var(--font-mono);
-}
-
-.wf-run__duration {
-  font-family: var(--font-mono);
-  text-align: right;
-}
-
-.wf-run__path {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-}
-
+/* Every other column is as narrow as its content, so the steps get the rest. */
 .wf-run__step {
-  padding: 1px 9px;
-  border-radius: var(--radius-pill);
-  background: hsl(var(--muted));
-  color: hsl(var(--foreground));
-  font-size: var(--font-size-xs);
-  white-space: nowrap;
-}
-
-.wf-run__step--warn {
-  background: hsl(var(--warning) / 0.2);
-}
-
-.wf-run__step--blocked,
-.wf-run__model--blocked {
-  color: hsl(var(--wf-block));
+  max-width: 360px;
 }
 
 .wf-run__model {
+  width: 1%;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+}
+
+.wf-run__model-name {
+  display: block;
+  max-width: 210px;
   overflow: hidden;
-  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-@media (max-width: 760px) {
-  .wf-run {
-    grid-template-columns: 70px minmax(0, 1fr);
-  }
+.wf-run:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -2px;
+}
 
-  .wf-run__model,
-  .wf-run__duration {
-    grid-column: 2;
-    text-align: left;
-  }
+/* Held for a person: the amber of .model-deprecation-tag--warning, text in the
+ * foreground colour because amber on amber is hard to read at this size. */
+.status-badge--warning {
+  background: hsl(var(--chart-5) / 0.15);
+  color: hsl(var(--foreground));
+}
+
+.wf-run__step--warn {
+  border-color: hsl(var(--chart-5) / 0.5);
+  background: hsl(var(--chart-5) / 0.15);
+}
+
+.wf-run__step--blocked {
+  border-color: hsl(var(--destructive) / 0.3);
+  background: hsl(var(--destructive) / 0.1);
+  color: hsl(var(--destructive));
 }

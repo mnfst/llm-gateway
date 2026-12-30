@@ -8,7 +8,7 @@ import {
   type WorkflowGuardNode,
 } from 'manifest-shared';
 import { listGuardrails } from '../../services/api/guardrails.js';
-import { knownGuardrails } from '../../services/guardrail-display.js';
+import { guardrailConnectionsOfKind } from '../../services/guardrail-display.js';
 import { Field, Segmented } from './WorkflowFields.js';
 import '../../styles/workflow-guardrail.css';
 
@@ -39,10 +39,11 @@ function abilityOf(connection: GuardrailConnection): string {
  * Guardrails page, or the patterns built into the gateway.
  */
 const WorkflowGuardrailPicker: Component<Props> = (props) => {
-  // Undefined while the list loads, null when it could not be read.
+  // Undefined while the list loads, null when it could not be read. The account's
+  // decision models come in the same list: they answer a Decision step, not this one.
   const [connections] = createResource(() =>
     listGuardrails()
-      .then(knownGuardrails)
+      .then((list) => guardrailConnectionsOfKind(list, 'guardrail'))
       .catch(() => null),
   );
   const selected = () => props.node.guardrail?.id ?? '';

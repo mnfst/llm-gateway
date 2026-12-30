@@ -113,6 +113,15 @@
   color: hsl(var(--warning));
 }
 
+/* Held until a person has looked: the warning tone, as plain as a refusal. */
+.wf-steps__row--review {
+  background: hsl(var(--warning) / 0.1);
+}
+
+.wf-steps__row--review .wf-steps__outcome {
+  font-weight: 600;
+}
+
 .wf-steps__error {
   margin: 0;
   padding: 8px 12px;
