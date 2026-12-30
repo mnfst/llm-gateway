@@ -317,7 +317,7 @@ describe('Header - docs link', () => {
   it.each(['/guardrails', '/decision-models'])('links %s to the introduction', (path) => {
     mockPathname = path;
     const { container } = render(() => <Header />);
-    expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/introduction/');
+    expect(docsHref(container)).toBe('https://manifest.build/docs/introduction/');
   });
 
   it('links provider pages to matching provider docs', () => {
