@@ -6,6 +6,7 @@ import { bucketsToRecord, type BucketRow } from './buckets';
 import type { TelemetryWorkflowFields } from './dto/telemetry-payload';
 import {
   connectionsByService,
+  decisionModelKey,
   failureClass,
   serviceKey,
   shapeWorkflows,
@@ -82,6 +83,13 @@ const STEPS_SQL = `
   FROM steps
   GROUP BY GROUPING SETS ((service, failed), (service))`;
 
+/** Decision steps of those runs, by the model the step asked. */
+const DECISION_MODELS_SQL = `
+  SELECT s->'detail'->>'model' AS model, COUNT(*) AS count
+  FROM workflow_runs wr CROSS JOIN LATERAL ${STEPS_OF_RUN} s
+  WHERE ${RUN_WINDOW} AND s->>'type' = 'decision'
+  GROUP BY 1`;
+
 interface CountsRow {
   saved: string;
   enabled: string;
@@ -102,6 +110,11 @@ interface StepRow {
   count: string;
   p50: string | number | null;
   p95: string | number | null;
+}
+
+interface ModelRow {
+  model: string | null;
+  count: string;
 }
 
 type RunFields = Pick<
@@ -140,12 +153,13 @@ export class WorkflowAggregatesService {
   async build(): Promise<TelemetryWorkflowFields | Record<string, never>> {
     const db = this.requests.manager;
     try {
-      const [counts, definitions, connections, runs, steps] = await Promise.all([
+      const [counts, definitions, connections, runs, steps, models] = await Promise.all([
         db.query<CountsRow[]>(COUNTS_SQL),
         db.query<WorkflowShapeRow[]>(DEFINITIONS_SQL),
         db.query<ConnectionRow[]>(CONNECTIONS_SQL),
         db.query<RunRow[]>(RUNS_SQL),
         db.query<StepRow[]>(STEPS_SQL),
+        db.query<ModelRow[]>(DECISION_MODELS_SQL),
       ]);
       return {
         workflows_saved: Number(counts[0]?.saved ?? 0),
@@ -155,6 +169,7 @@ export class WorkflowAggregatesService {
         workflow_requests_24h: Number(counts[0]?.requests ?? 0),
         ...runFields(runs),
         ...stepFields(steps),
+        workflow_decision_calls_by_model: callsByModel(models),
       };
     } catch (error) {
       this.logger.debug(
@@ -203,6 +218,13 @@ function stepFields(rows: StepRow[]): StepFields {
     setMs(fields.workflow_step_ms_p95, service, row.p95);
   }
   return fields;
+}
+
+/** A model the public catalogue does not name is counted as `other`, never named. */
+function callsByModel(rows: ModelRow[]): Record<string, number> {
+  const calls: Record<string, number> = {};
+  for (const row of rows) add(calls, decisionModelKey(row.model), Number(row.count));
+  return calls;
 }
 
 const failureKey = (service: string, row: StepRow): string =>

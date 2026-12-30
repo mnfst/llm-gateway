@@ -803,7 +803,8 @@ send one aggregate usage report per 24h to `TELEMETRY_ENDPOINT` (default
   (`model` / `blocked` / `review` / `error`), `workflow_runs_masked_24h`,
   `workflow_step_calls`, `workflow_step_failures` (`<service>:<class>`, class
   `timeout` / `http_4xx` / `http_5xx` / `error`), `workflow_step_ms_p50` /
-  `_p95` per service, and `workflow_ms_p50` / `_p95` (what the steps of a run
+  `_p95` per service, `workflow_decision_calls_by_model` (the decision steps
+  of those runs by the model asked), and `workflow_ms_p50` / `_p95` (what the steps of a run
   add; `null` without runs). Calls to `POST /v1/decisions` are not in it: they
   write to no table.
 
@@ -816,8 +817,8 @@ step labels, option names, block messages, the names and endpoints of
 connections, the metadata and header keys of a condition.
 
 **One exception to "no model names", for decision models only**:
-`workflows_by_decision_model` names a decision model when the public catalogue
-does (`DECISION_MODELS` and the models its services suggest, as `maker:model`).
+`workflows_by_decision_model` and `workflow_decision_calls_by_model` name a
+decision model when the public catalogue does (`DECISION_MODELS` and the models its services suggest, as `maker:model`).
 Any other id is sent as `other`, so a private or fine-tuned model never leaves
 the install. The models requests are routed to are still never named. The
 public telemetry page must say the same before a release sends the group.

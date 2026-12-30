@@ -231,6 +231,7 @@ describe('PayloadBuilderService', () => {
       workflow_step_failures: {},
       workflow_step_ms_p50: { presidio: 30 },
       workflow_step_ms_p95: { presidio: 300 },
+      workflow_decision_calls_by_model: {},
       workflow_ms_p50: 31,
       workflow_ms_p95: 310,
     };

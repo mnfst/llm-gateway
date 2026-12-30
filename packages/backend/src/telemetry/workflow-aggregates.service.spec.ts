@@ -9,16 +9,26 @@ interface Rows {
   connections: unknown[];
   runs: unknown[];
   steps: unknown[];
+  models: unknown[];
 }
 
 function makeService(rows: Partial<Rows>, fail?: Error) {
-  const all: Rows = { counts: [], definitions: [], connections: [], runs: [], steps: [], ...rows };
+  const all: Rows = {
+    counts: [],
+    definitions: [],
+    connections: [],
+    runs: [],
+    steps: [],
+    models: [],
+    ...rows,
+  };
   const query = jest.fn((sql: string) => {
     if (fail) return Promise.reject(fail);
     if (sql.includes('AS requests')) return Promise.resolve(all.counts);
     if (sql.includes('SELECT w.definition')) return Promise.resolve(all.definitions);
     if (sql.includes('FROM guardrail_connections')) return Promise.resolve(all.connections);
     if (sql.includes('WITH runs AS')) return Promise.resolve(all.runs);
+    if (sql.includes("->>'model' AS model")) return Promise.resolve(all.models);
     return Promise.resolve(all.steps);
   });
   const repo = { manager: { query } } as unknown as Repository<ManifestRequest>;
@@ -35,7 +45,7 @@ const step = (service: string | null, failed: string | null, count: number, tota
 });
 
 describe('WorkflowAggregatesService', () => {
-  it('builds the whole group from the five queries', async () => {
+  it('builds the whole group from the six queries', async () => {
     const { service, query } = makeService({
       counts: [{ saved: '3', enabled: '2', requests: '940' }],
       definitions: [{ definition: createMaskingWorkflow() }],
@@ -55,6 +65,7 @@ describe('WorkflowAggregatesService', () => {
         step(null, null, 50, true),
         step(null, null, 50),
       ],
+      models: [{ model: 'typesafe-ai/jev', count: '12' }],
     });
 
     await expect(service.build()).resolves.toEqual({
@@ -74,8 +85,9 @@ describe('WorkflowAggregatesService', () => {
       workflow_step_failures: { 'presidio:timeout': 6, 'presidio:http_5xx': 4 },
       workflow_step_ms_p50: { presidio: 3000, builtin: 500 },
       workflow_step_ms_p95: { presidio: 30000, builtin: 5000 },
+      workflow_decision_calls_by_model: { 'typesafe-ai:jev': 12 },
     });
-    expect(query).toHaveBeenCalledTimes(5);
+    expect(query).toHaveBeenCalledTimes(6);
   });
 
   it('sends real zeros from an install that has no workflow', async () => {
@@ -98,6 +110,23 @@ describe('WorkflowAggregatesService', () => {
       workflow_step_failures: {},
       workflow_step_ms_p50: {},
       workflow_step_ms_p95: {},
+      workflow_decision_calls_by_model: {},
+    });
+  });
+
+  // Good test: a fine-tuned or private model id must never leave the install.
+  it('counts the questions by model, and names only the models of the public catalogue', async () => {
+    const { service } = makeService({
+      models: [
+        { model: 'typesafe-ai/jev', count: '40' },
+        { model: 'acme/support-router-ft-2', count: '7' },
+        { model: 'my-private-model', count: '2' },
+        { model: null, count: '3' },
+      ],
+    });
+
+    await expect(service.build()).resolves.toMatchObject({
+      workflow_decision_calls_by_model: { 'typesafe-ai:jev': 40, other: 9, unknown: 3 },
     });
   });
 

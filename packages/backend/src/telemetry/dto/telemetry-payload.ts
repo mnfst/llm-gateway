@@ -168,6 +168,8 @@ export interface TelemetryWorkflowFields {
   /** Median and 95th percentile of a step's duration in ms, by service. */
   workflow_step_ms_p50: Record<string, number>;
   workflow_step_ms_p95: Record<string, number>;
+  /** Decision steps of those runs by the model asked, named as `workflows_by_decision_model`. */
+  workflow_decision_calls_by_model: Record<string, number>;
   /** Time the steps of a run took together in ms (the model call left out); null without runs. */
   workflow_ms_p50: number | null;
   workflow_ms_p95: number | null;
